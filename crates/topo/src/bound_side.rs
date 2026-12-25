@@ -1553,8 +1553,9 @@ pub(crate) struct BoundCurve<T: geom_core::Real, W> {
     /// partner vertex, and on a divider, which is no edge.
     pub recorded: Vec<W>,
     /// The rims it stands beside: one for each junction of a face it lies on
-    /// with a face of the partner vertex, whichever of its two faces that is.
-    /// Empty where [`Self::recorded`] is, for want of a glue.
+    /// with a face of the partner vertex. An edge lies on two faces, and either
+    /// may hold one; a divider lies on its sector's own. Empty where nothing is
+    /// glued, and where the sectors were built against no partner vertex.
     pub rims: Vec<BesideRim<T, W>>,
 }
 

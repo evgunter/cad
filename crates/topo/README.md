@@ -330,20 +330,31 @@ the *one-sided cover*:
   touch, or two circles, touch once. How far the faces run does not matter:
   not whether one comes back round a torus, nor whether it ends on the whole
   circle. The pose is asked once, where the pair is glued
-  (`geom_brep::coaxial_tangent`), and a junction whose pose does not show it
-  is read as one whose kinds prove no side. It holds of a plane, a cylinder,
-  a sphere and a ring torus. A cone does not count, since its surface is both
-  nappes, and the far one may meet the other surface again.
+  (`meet_at_the_rim_alone`), and a junction whose pose does not show it
+  is read as one whose kinds prove no side. It holds of a sphere with a
+  cylinder or a cone, and of a ring torus with a plane, a cylinder or a sphere.
+  - A cone's surface is both its nappes. A plane through the axis cuts it in
+    two lines, one the mirror image of the other. A sphere on the axis is its
+    own mirror image, so both lines touch it at the one circle and nowhere
+    else. A torus with a cone claims nothing: the other line may cross the
+    tube.
   - Two surfaces the band reads as touching may cross beside the circle, by
     less than the band. Then they stand within the band of each other the
     whole way, and one circle says where they meet.
-  - So an edge of one is read against the circle, and not against the
-    other surface: near the circle the edge is within the band of that
-    surface, so a reading against it decides nothing. The edge touches where
-    it meets the circle, and there it is placed in the face.
+  - So where both surfaces are curved, an edge of one is read against the
+    circle, and not against the other surface: near the circle the edge is
+    within the band of that surface, so a reading against it decides nothing.
+    The edge touches where it meets the circle, and there it is placed in the
+    face. A plane face still reads an edge against its plane.
+  - Either of the edge's two faces may say so, and one is enough. It says so
+    where the side of the other surface that the face is on is read. A corner
+    of the face that is in band of that surface can leave the side unread, and
+    then the face says nothing.
   *Not yet*: an edge's end is still read by its side of the other surface,
   so a cut a little off the circle refuses
-  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`).
+  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
+  and two tori about one axis claim nothing, though they touch once too
+  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by

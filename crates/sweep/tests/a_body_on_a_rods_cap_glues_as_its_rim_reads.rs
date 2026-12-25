@@ -404,6 +404,15 @@ fn a_half_ball_on_a_flanged_rod_unions_to_its_closed_form() {
     }
 }
 
+/// `b` turned `by` about the axis.
+fn turned(b: &AtRestBody<f64>, by: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let axis =
+        geom_core::Affine3::rotation_about_axis(geom_core::Point3::origin(), Vec3::unit_y(), by);
+    let turn = geom_core::test_support::rigid(&axis, tol);
+    finished("turned", topo::transform_rigid(b, &turn).unwrap(), tol)
+}
+
 /// What the union of `a` and `b` answers in both orders: `Ok(volume)` for
 /// one sound solid, else the refusal or the failed check, in words.
 fn outcome(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> [Result<f64, String>; 2] {
@@ -644,6 +653,119 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open_at_their_junction() {
     hold("a box", Interval::from_bounds(-2.0, -2.0 + wide));
 }
 
+/// **A corner of the wall far from the upper body does not stop the rim's
+/// reading**: a rod whose wall runs `4.2e-5` past the rim over one stretch, and
+/// a part turn of a bell on another. The corners of that stretch are in band of
+/// the bell's torus, so no one side of it is read for the wall, and the wall's
+/// edges beside the bell are read as they would be with no claim made of the
+/// rim. All six operations build. Red where a wall whose side is unread is
+/// taken for one that holds no end off the torus: the edge refuses.
+#[test]
+fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
+    let tol = Tol::witness();
+    let past = 4.2e-5;
+    let tall = body(
+        "the tall rod",
+        vec![
+            p(0.0, -1.0, 0.0),
+            p(1.0, -1.0, 0.0),
+            p(1.0, past, 0.0),
+            p(0.0, past, 0.0),
+        ],
+        Revolution::Full,
+    );
+    let above = |by: f64| {
+        body(
+            "what is over the rim",
+            vec![
+                p(0.0, 0.0, 0.0),
+                p(3.0, 0.0, 0.0),
+                p(3.0, 1.0, 0.0),
+                p(0.0, 1.0, 0.0),
+            ],
+            Revolution::Partial(by),
+        )
+    };
+    let rod = match topo::subtract(&tall, &above(2.0 * PI - 1.4), tol) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("the rod builds: {other:?}"),
+    };
+    let bell = body(
+        "a part of the bell",
+        vec![
+            p(0.0, 0.0, 0.0),
+            p(1.0, 0.0, -q()),
+            p(1.0 + BELL_RHO, BELL_RHO, 0.0),
+            p(0.0, BELL_RHO, 0.0),
+        ],
+        Revolution::Partial(0.7),
+    );
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    for by in [0.3, 0.9, 2.0] {
+        let bell = turned(&bell, by);
+        let (va, vb) = (volume(&rod), volume(&bell));
+        let what = format!("the bell turned {by}");
+        for r in outcome(&rod, &bell) {
+            let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+            assert!((v - va - vb).abs() <= 1e-9 * v, "{what}: {v}");
+        }
+        parts_whole(&what, (&rod, va), (&bell, vb));
+    }
+}
+
+/// **A ball on a cone meets it at their rim alone**: both of the cone's nappes
+/// touch the ball there and nowhere else, so the junction is read as a rod's
+/// is. A cone narrowing up and one widening, with a zone of the ball whose
+/// sphere leaves the rim along the cone, whole and a third of a turn: all six
+/// operations, at the parts' volumes. Red where a cone claims nothing.
+#[test]
+fn a_ball_on_a_cone_meets_it_at_the_rim_alone() {
+    let tol = Tol::witness();
+    let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
+    for lean in [0.3, -0.3] {
+        // The cone's radius falls by `lean` a unit up, so the ball's centre is
+        // that far under the rim.
+        let cone = body(
+            "the cone",
+            vec![
+                p(0.0, -0.8, 0.0),
+                p(1.0 + 0.8 * lean, -0.8, 0.0),
+                p(1.0, 0.0, 0.0),
+                p(0.0, 0.0, 0.0),
+            ],
+            Revolution::Full,
+        );
+        let radius = 1.0_f64.hypot(lean);
+        let (from, to) = ((lean / radius).asin(), ((0.5 + lean) / radius).asin());
+        let zone = |turn| {
+            body(
+                "the zone",
+                vec![
+                    p(0.0, 0.0, 0.0),
+                    p(1.0, 0.0, ((to - from) / 4.0).tan()),
+                    p(radius * to.cos(), 0.5, 0.0),
+                    p(0.0, 0.5, 0.0),
+                ],
+                turn,
+            )
+        };
+        for (what, turn) in [
+            ("whole", Revolution::Full),
+            ("a third", Revolution::Partial(2.0)),
+        ] {
+            let zone = zone(turn);
+            let what = format!("a {what} zone on a cone leaning {lean}");
+            door(&what, &cone, &zone, (Cone, Sphere), RimDoor::AloneAtRim);
+            let (va, vb) = (volume(&cone), volume(&zone));
+            for r in outcome(&cone, &zone) {
+                let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
+                assert!((v - va - vb).abs() <= 1e-9 * v, "{what}: {v}");
+            }
+            parts_whole(&what, (&cone, va), (&zone, vb));
+        }
+    }
+}
+
 /// **A wall that runs on past the rim beside what stands on it makes no wrong
 /// body**: a rod with a quarter notch down to `y = 0`, and a third of that turn
 /// of a ball or a bell standing in the notch, its radius the rod's to within
@@ -658,15 +780,6 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open_at_their_junction() {
 #[test]
 fn a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body() {
     let tol = Tol::witness();
-    let turned = |b: &AtRestBody<f64>, by: f64| {
-        let turn = geom_core::Affine3::rotation_about_axis(
-            geom_core::Point3::origin(),
-            Vec3::unit_y(),
-            by,
-        );
-        let turn = geom_core::test_support::rigid(&turn, tol);
-        finished("turned", topo::transform_rigid(b, &turn).unwrap(), tol)
-    };
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for off in [0.0, 0.9, -0.9] {
         let r = 1.0 + off * tol.eps();
@@ -748,6 +861,47 @@ fn a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body() {
     }
 }
 
+/// Two bodies of these volumes that touch and do not overlap part under every
+/// other operation: each difference is its minuend whole, and each ∩ empty.
+#[track_caller]
+fn parts_whole(what: &str, (a, va): (&AtRestBody<f64>, f64), (b, vb): (&AtRestBody<f64>, f64)) {
+    for (op, r, want) in [
+        ("a ∖ b", topo::subtract(a, b, Tol::witness()), va),
+        ("b ∖ a", topo::subtract(b, a, Tol::witness()), vb),
+    ] {
+        let Ok(BooleanResult::Body(bb)) = r else {
+            panic!("{what}, {op}: builds: {:?}", r.map(|_| ()));
+        };
+        assert_eq!(bb.body.solids().count(), 1, "{what}, {op}: one solid");
+        assert_eq!(
+            topo::validate_geometric(&bb.body, Tol::witness()),
+            Ok(()),
+            "{what}, {op}: tier 3"
+        );
+        assert_eq!(
+            topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
+            Ok(()),
+            "{what}, {op}: tier 3′"
+        );
+        let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
+        let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
+        assert!(
+            (v - want).abs() <= 1e-9 * want,
+            "{what}, {op}: the minuend whole: {v} vs {want}"
+        );
+    }
+    for (op, r) in [
+        ("a ∩ b", topo::intersect(a, b, Tol::witness())),
+        ("b ∩ a", topo::intersect(b, a, Tol::witness())),
+    ] {
+        assert!(
+            matches!(r, Ok(BooleanResult::Empty)),
+            "{what}, {op}: empty: {:?}",
+            r.map(|_| ())
+        );
+    }
+}
+
 /// **Every junction on the rim parts under ∖ and ∩**, in both member
 /// orders: the two bodies share only the rim (and the cap's disc), so each
 /// difference is its minuend whole, at tier 3 and 3′, and each ∩ is empty.
@@ -766,41 +920,7 @@ fn every_junction_on_the_rim_parts_under_subtract_and_intersect() {
         ("bowl and bell", bowl(), half, bell(), bell_volume()),
     ];
     for (what, a, va, b, vb) in &rows {
-        for (op, r, want) in [
-            ("a ∖ b", topo::subtract(a, b, Tol::witness()), *va),
-            ("b ∖ a", topo::subtract(b, a, Tol::witness()), *vb),
-        ] {
-            let Ok(BooleanResult::Body(bb)) = r else {
-                panic!("{what}, {op}: builds: {:?}", r.map(|_| ()));
-            };
-            assert_eq!(bb.body.solids().count(), 1, "{what}, {op}: one solid");
-            assert_eq!(
-                topo::validate_geometric(&bb.body, Tol::witness()),
-                Ok(()),
-                "{what}, {op}: tier 3"
-            );
-            assert_eq!(
-                topo::validate_pseudomanifold(&bb.body, bb.contacts(), Tol::witness()),
-                Ok(()),
-                "{what}, {op}: tier 3′"
-            );
-            let at_rest = topo::test_support::finished(what, bb.body, Tol::witness());
-            let v = topo::test_support::pinned_volume(what, &at_rest, Tol::witness()).volume;
-            assert!(
-                (v - want).abs() <= 1e-9 * want,
-                "{what}, {op}: the minuend whole: {v} vs {want}"
-            );
-        }
-        for (op, r) in [
-            ("a ∩ b", topo::intersect(a, b, Tol::witness())),
-            ("b ∩ a", topo::intersect(b, a, Tol::witness())),
-        ] {
-            assert!(
-                matches!(r, Ok(BooleanResult::Empty)),
-                "{what}, {op}: empty: {:?}",
-                r.map(|_| ())
-            );
-        }
+        parts_whole(what, (a, *va), (b, *vb));
     }
 }
 

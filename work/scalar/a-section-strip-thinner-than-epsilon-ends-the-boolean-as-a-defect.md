@@ -30,5 +30,9 @@ notch and its radius within 3ε of the rod's. Where the notch ends near the rim,
 can lie within ε of the ball's own arc, and the union then ends as `UnpairedLooseEnds`: 48 of
 420 unions drawn about that corner, two of them looked at, no wrong body among the 420. Until
 an edge at that rim was read against the rim, these refused earlier, naming a reading in band.
+It happens at exactly equal radii too, and with tori: the review of PR 11116 drew eleven more,
+all flush, with a step of at most 3e-5 past the rim (`wall` 57, 131, 493, 542, 628, 20049,
+20502, 20566 and 20574, `short` 20112, `plate` 106, in `probes/review-one-circle/one_circle.rs`
+on `review/one-circle`, a82762f9f8).
 A sample of the poses is in `a_wall_past_the_rim_beside_what_stands_on_it_makes_no_wrong_body`
 (`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`).

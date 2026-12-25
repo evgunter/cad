@@ -249,7 +249,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 } else {
                     let rim = declared
                         .junction(super::Operand::A, sa.face, super::Operand::B, sb.face)
-                        .and_then(|glued| glued.rim);
+                        .and_then(super::JunctionCert::rim);
                     // Each bound with the edge behind it, which a bound
                     // rides the rim only by being.
                     let side = |body: &Body<T>, operand, face, bound, other| {
@@ -1797,7 +1797,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
             super::sectors::junction_lump(
                 declared
                     .junction(own_op, own_sec.face, other_op, other_sec.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 site()?,
                 (other_body, other_sec.face),
                 own_op,
@@ -2253,7 +2253,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
             super::sectors::junction_lump(
                 declared
                     .junction(own_op, own_sec.face, ref_op, ref_sector.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 site_point(own_sec)?,
                 (ref_body, ref_sector.face),
                 own_op,

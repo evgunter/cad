@@ -3981,98 +3981,89 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
 }
 
 /// **The side a bound leaves the partner's face to, by a junction of either
-/// face its edge lies on** ([`BoundCurve::rims`]): an edge is on both its faces,
-/// so either's glue says where it goes, and the two are asked alike. One that
-/// decides is enough, and what the other left open beside it is superseded.
-/// `None` where neither does.
+/// face its curve lies on** ([`BoundCurve::rims`]): an edge is on both its faces,
+/// so either's glue says where it goes, and the two are asked alike
+/// ([`climb_agreeing`]). One that decides is enough, and what the other left
+/// open beside it is superseded. `None` where neither does: the bound then
+/// reads its departure.
 ///
 /// # Errors
 ///
 /// [`leaves_the_rim`]'s, and [`BooleanError::ClassificationInvariant`] where
 /// the two decide opposite sides.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, superseded: each of an edge's two faces answers the one question of where the edge leaves; where one decides, the answer does not rest on what the other left open"
-)]
 fn leaves_a_rim<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_core::k_stats::{detached, splice, splice_superseded};
-    let edge = s.carried.as_deref().and_then(|c| match which {
+    let curve = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
         Which::End => c.end.as_ref(),
     });
-    let (Some(edge), Some(partner)) = (edge, other.carried.as_deref()) else {
+    let (Some(curve), Some(partner)) = (curve, other.carried.as_deref()) else {
         return Ok(None);
     };
-    let reads: Vec<_> = edge
+    let rims = curve
         .rims
         .iter()
-        .filter(|beside| beside.face == partner.who)
-        .map(|beside| detached(|| leaves_the_rim(s, which, other, (beside.rim, beside.side), band)))
-        .collect();
-    let decided = reads.iter().any(|(read, _)| matches!(read, Ok(Some(_))));
-    let mut codes = Vec::new();
-    for (read, log) in reads {
-        match read {
-            Ok(None) if decided => splice_superseded(log),
-            _ => splice(log),
-        }
-        codes.extend(read?);
-    }
-    if codes.windows(2).any(|pair| pair[0] != pair[1]) {
-        return Err(BooleanError::ClassificationInvariant {
+        .filter(|beside| beside.face == partner.who);
+    match climb_agreeing(
+        rims,
+        |beside| leaves_the_rim(s, which, other, (beside.rim, beside.side), band),
+        |one, other| matches!((one, other), (Ok(one), Ok(other)) if one == other),
+    ) {
+        Ok(Climb::Answered { answer, .. }) => answer.map(Some),
+        Ok(Climb::Passed | Climb::Undecided(())) => Ok(None),
+        Err(_) => Err(BooleanError::ClassificationInvariant {
             what: "an edge's two faces, each glued a junction with one face, leave its rim to \
                    opposite sides of it",
-        });
+        }),
     }
-    Ok(codes.first().copied())
 }
 
-/// **The side a bound at a junction leaves the rim to**: its edge lies on its
+/// **The side a bound at a junction leaves the rim to**: its curve lies on its
 /// own face's carrier, which touches the other's along the rim and is on
-/// `side` of it everywhere else. So an edge that meets the rim at the vertex
+/// `side` of it everywhere else. So a curve that meets the rim at the vertex
 /// and does not run along it leaves to that side, and nothing is measured of
 /// how far off it gets. Both are read of the two curves
 /// ([`crate::tangent_line::span_on_locus`]), on the record: whether it runs
 /// along the rim, and whether its end at this vertex is on it (its other end
-/// says nothing of how it leaves here). `None` where it runs along it, that
-/// end is not read on it, or the bound is no edge: the bound then reads its
-/// departure.
+/// says nothing of how it leaves here).
 ///
-/// # Errors
-///
-/// The curve reading's fault, and the outward normal's
-/// ([`carrier_side_code`]).
+/// It passes where the curve runs along the rim or has that end off it, and is
+/// kept where the reading decides neither. It aborts on the curve reading's
+/// fault, and on the outward normal's ([`carrier_side_code`]).
 fn leaves_the_rim<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
     which: Which,
     other: &BoolSector<T>,
     (rim, side): (crate::rim_wedge::Rim<T>, Sign),
     band: Band,
-) -> Result<Option<SideCode>, BooleanError> {
+) -> Rung<Result<SideCode, BooleanError>, ()> {
     use crate::tangent_line::{LocusMeetings, span_on_locus, whole_turn};
     use geom_brep::curve_face::carrier_distance::Leaves;
     let leaves = match side {
         Sign::Positive => Leaves::Above,
         Sign::Negative => Leaves::Below,
-        Sign::Zero => return Ok(None),
+        Sign::Zero => return Rung::Passes,
     };
-    let Some((edge, surface, normal)) = bound_and_face(s, which, other) else {
-        return Ok(None);
+    let Some((curve, surface, normal)) = bound_and_face(s, which, other) else {
+        return Rung::Passes;
     };
-    let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
+    let span = geom_brep::curve_pair::Span::new(&curve.carrier, curve.params);
     let rim = rim.circle();
-    match span_on_locus(&span, (&rim, whole_turn(&rim)), band)
-        .map_err(|fault| BooleanError::ClassificationInvariant { what: fault.what })?
-    {
-        LocusMeetings::Points { ends, .. } if ends.contains(&edge.from) => {
-            carrier_side_code(edge, surface, normal, leaves, band)
+    match span_on_locus(&span, (&rim, whole_turn(&rim)), band) {
+        Ok(LocusMeetings::Points { ends, .. }) if ends.contains(&curve.from) => {
+            match carrier_side_code(curve, surface, normal, leaves, band) {
+                Ok(Some(code)) => Rung::Answers(Ok(code)),
+                Ok(None) => Rung::Passes,
+                Err(fault) => Rung::Aborts(Err(fault)),
+            }
         }
-        LocusMeetings::Points { .. } | LocusMeetings::Along | LocusMeetings::Unread => Ok(None),
+        Ok(LocusMeetings::Points { .. } | LocusMeetings::Along) => Rung::Passes,
+        Ok(LocusMeetings::Unread) => Rung::InBand(()),
+        Err(fault) => Rung::Aborts(Err(fault.into())),
     }
 }
 
@@ -8456,14 +8447,14 @@ mod edge_on_carrier_rows {
         let [rod, ball] = rod_and_ball();
         let rim = rim_at(0.0);
         let read = |s, other, side| leaves_the_rim(s, Which::Start, other, (rim, side), b);
-        assert_eq!(
-            read(&rod, &ball, Sign::Positive).unwrap(),
-            Some(SideCode::Out)
-        );
-        assert_eq!(
-            read(&ball, &rod, Sign::Negative).unwrap(),
-            Some(SideCode::In)
-        );
+        assert!(matches!(
+            read(&rod, &ball, Sign::Positive),
+            Rung::Answers(Ok(SideCode::Out))
+        ));
+        assert!(matches!(
+            read(&ball, &rod, Sign::Negative),
+            Rung::Answers(Ok(SideCode::In))
+        ));
         let (rod_out, ball_in) = (
             beside(&rod, &ball, &[(rim, Sign::Positive)]),
             beside(&ball, &rod, &[(rim, Sign::Negative)]),
@@ -8527,6 +8518,34 @@ mod edge_on_carrier_rows {
         ));
     }
 
+    /// **A spline edge leaves the rim as a ruling does**: off the rim across it,
+    /// and along its first direction off the rim's plane. Red where only a line
+    /// or a conic is read against the rim.
+    #[test]
+    fn a_spline_edge_leaves_a_rim_to_its_own_side() {
+        let [_, ball] = rod_and_ball();
+        let o = Point3::origin();
+        let back = -Vec3::unit_x();
+        let edge = nurbs(
+            [1.0; 3],
+            [
+                o,
+                o + back * 0.5,
+                o + back * 0.9 + Vec3::new(0.0, 0.3, -0.05),
+            ],
+        );
+        let wall = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, -1.0), Vec3::unit_x(), Vec3::unit_z()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let rod = on_the_rim(Operand::A, wall, &edge, 1.0);
+        let s = beside(&rod, &ball, &[(rim_at(0.0), Sign::Positive)]);
+        let log = geom_core::k_stats::Bracket::open();
+        let read = leaves_a_rim(&s, Which::Start, &ball, band()).unwrap();
+        assert_eq!(read, Some(SideCode::Out));
+        assert!(log.finish().escalations.is_empty());
+    }
+
     /// **Only an edge whose end at this vertex is on the rim leaves it here**:
     /// a ruling that runs to the rim at its far end, and one that is nowhere on
     /// it, are not read. Red where either end answers, or none is asked.
@@ -8541,7 +8560,7 @@ mod edge_on_carrier_rows {
                 (rim_at(x), Sign::Positive),
                 band(),
             );
-            assert_eq!(read.unwrap(), None, "a rim at {x}");
+            assert!(matches!(read, Rung::Passes), "a rim at {x}: {read:?}");
         }
     }
 
@@ -8640,6 +8659,52 @@ mod edge_on_carrier_rows {
         let alone = build_sectors(&lower, Operand::A, corner(&lower), &tips, &[], band()).unwrap();
         for edge in alone.iter().flat_map(bound_curves) {
             assert_eq!(edge.unwrap().recorded, NOTHING, "no partner");
+        }
+    }
+
+    /// **An edge holds the rims of both its faces**, whichever the glue names: a
+    /// brick's corner, one of its three faces at a time glued a junction with a
+    /// face of the partner's. The two edges that bound it hold the rim and the
+    /// third does not. Red where the first of an edge's faces alone hands its
+    /// rims on, and where the last does.
+    #[test]
+    fn an_edge_holds_the_rims_of_either_of_its_faces() {
+        use crate::test_support_fixtures::brick;
+        let tol = Tol::witness();
+        let lower = brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let upper = brick::<f64>((0.0, 1.0), (0.0, 1.0), (1.0, 2.0), tol);
+        let corner = |body: &Body<f64>| {
+            body.vertices()
+                .map(|(v, _)| v)
+                .find(|&v| {
+                    let p = body.resolve_vertex_point(v, Proven);
+                    (p - Point3::new(0.0, 0.0, 1.0)).norm() < 1e-12
+                })
+                .unwrap()
+        };
+        let tips = SlitTips::of_pairs([]);
+        let read = |glued: Option<(FaceKey, FaceKey)>| {
+            let sites = [
+                (&lower, corner(&lower), &tips),
+                (&upper, corner(&upper), &tips),
+            ];
+            let beside = |whose, own, partner| {
+                (whose == Operand::A && Some((own, partner)) == glued)
+                    .then(|| (rim_at(0.0), Sign::Positive))
+            };
+            pair_sectors(sites, |_, _| false, beside, band()).unwrap()
+        };
+        let [own, partners] = read(None);
+        let partner = partners[0].face;
+        assert_eq!(own.len(), 3, "a corner's three faces");
+        for face in own.iter().map(|s| s.face) {
+            let [sectors, _] = read(Some((face, partner)));
+            // Each edge is a bound of the two sectors it parts.
+            let held = sectors.iter().flat_map(|s| bound_curves(s).map(|c| (s, c)));
+            let held = held.filter(|(_, c)| !c.unwrap().rims.is_empty());
+            let at: Vec<_> = held.map(|(s, _)| s.face).collect();
+            assert_eq!(at.len(), 4, "two edges, each seen from its two faces");
+            assert_eq!(at.iter().filter(|&&f| f == face).count(), 2);
         }
     }
 

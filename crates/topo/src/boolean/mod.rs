@@ -2849,13 +2849,14 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// answers by KIND: a cylinder coaxial with a torus, of radius `R ± r`,
 /// is tangent to it along an equator and is a global side. A kind row
 /// cannot tell the coaxial cylinder from the tube chain, and admitting
-/// the chain would cover a crossing, so the row stays out and the
-/// coaxial case keeps its typed frontier. A cone's tangent plane leaves
-/// its second nappe on the other side. While (Sphere, Cylinder) is
-/// covered, a junction's end on that pair never reaches the end-root
-/// door's side check (`reduce::junction_end_window`); if it ever leaves
-/// the cover, a hemisphere cap's great circle leaving its rim becomes a
-/// real-geometry pin for that check. A spline (STEP adoption, blends) carries no global
+/// the chain would cover a crossing, so the row stays out. Where the two are
+/// glued a junction, the pose tells them apart, and the coaxial pair is
+/// covered by that ([`JunctionRim::alone`]), as a cone and a sphere are. A
+/// cone's tangent plane leaves its second nappe on the other side. An edge
+/// clear of the rim of such a junction is read by its ends
+/// (`reduce::off_the_rim`) and does not reach the end-root door
+/// (`reduce::junction_end_window`), unless the side its face is on is
+/// unread. A spline (STEP adoption, blends) carries no global
 /// convexity. Two planes, two spheres or a plane and a sphere are never
 /// tangent along a curve on distinct carriers.
 ///
@@ -3152,12 +3153,12 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
             // along a circle (each a global side of the other), whatever
             // the faces do there. Where the pose shows the two about one
             // axis they meet at the circle alone, each on one side of the
-            // other, whatever the kinds ([`JunctionCert::alone`]). It claims
+            // other, whatever the kinds ([`JunctionRim::alone`]). It claims
             // no touch.
             .chain(verified.junction.iter().flat_map(|(&(fa, fb), cert)| {
                 let (x, y) = (tagged(Operand::A, fa), tagged(Operand::B, fb));
                 let (ka, kb) = cert.kinds;
-                let alone = cert.alone.is_some();
+                let alone = cert.alone().is_some();
                 [
                     (alone || tangency_certifies_side(ka, kb))
                         .then_some(((x, y), CoverSide::Unread)),
@@ -3283,7 +3284,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
         o2: Operand,
         f2: FaceKey,
     ) -> Option<(crate::rim_wedge::Rim<T>, Sign)> {
-        let rim = self.junction(o1, f1, o2, f2)?.rim?;
+        let rim = self.junction(o1, f1, o2, f2)?.rim()?;
         match self.cover(o1, f1, o2, f2)? {
             CoverSide::Off(side) => Some((rim, side)),
             CoverSide::On | CoverSide::Unread => None,
@@ -3310,10 +3311,11 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
     ///
     /// The certificate has exactly these sources, and no value reading:
     /// a verified `Rest` or continuation (residual ≡ 0), a tangency
-    /// along a line (the witness lane's separation invariant), or a
-    /// tangency or junction along a rim, the last only on kinds where a
-    /// tangency along a curve is a global side
-    /// ([`tangency_certifies_side`]). WHICH side is read off the
+    /// along a line (the witness lane's separation invariant), a
+    /// tangency or junction along a rim on kinds where a tangency along a
+    /// curve is a global side ([`tangency_certifies_side`]), or a junction
+    /// whose carriers meet at its rim alone ([`JunctionRim::alone`]). WHICH
+    /// side is read off the
     /// parent's boundary once the certificate says one side holds it
     /// ([`CoverSide`]).
     pub(crate) fn cover(
@@ -9575,7 +9577,6 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     JunctionCert {
                         kinds: junction.kinds,
                         rim: Some(junction.rim),
-                        alone: junction.alone,
                         touch: junction.touch,
                     },
                 );
@@ -9589,7 +9590,6 @@ fn verify_glued_contacts<T: geom_brep::ScalarLanes>(
                     JunctionCert {
                         kinds: (kind(a, fa), kind(b, fb)),
                         rim: None,
-                        alone: None,
                         touch: crate::rim_wedge::Touch::default(),
                     },
                 );
@@ -9898,15 +9898,25 @@ pub(crate) struct Tangency<T: Real> {
 pub(in crate::boolean) struct JunctionCert<T: Real> {
     /// The two carriers' kinds, A's first.
     pub(in crate::boolean) kinds: (geom::SurfaceKind, geom::SurfaceKind),
-    /// The rim, or none for a given junction whose record carries no
-    /// circle.
-    pub(in crate::boolean) rim: Option<crate::rim_wedge::Rim<T>>,
-    /// The rim, where the two carriers meet along it and nowhere else
-    /// ([`GluedJunction::alone`]).
-    pub(in crate::boolean) alone: Option<crate::rim_wedge::Rim<T>>,
+    /// The rim, and whether the carriers meet there alone; none for a given
+    /// junction, whose record carries no circle.
+    pub(in crate::boolean) rim: Option<JunctionRim<T>>,
     /// Where along the rim the junction was glued
     /// ([`crate::rim_wedge::Touch`]); empty for a given junction.
     pub(in crate::boolean) touch: crate::rim_wedge::Touch<T>,
+}
+
+impl<T: Real> JunctionCert<T> {
+    /// The circle both faces end on.
+    pub(in crate::boolean) fn rim(&self) -> Option<crate::rim_wedge::Rim<T>> {
+        self.rim.map(|rim| rim.on)
+    }
+
+    /// That circle, where the two carriers meet along it and nowhere else
+    /// ([`JunctionRim::alone`]).
+    pub(in crate::boolean) fn alone(&self) -> Option<crate::rim_wedge::Rim<T>> {
+        self.rim.filter(|rim| rim.alone).map(|rim| rim.on)
+    }
 }
 
 /// What [`GluedPairs`] keeps of a glued tangency: its carriers' kinds
@@ -10710,21 +10720,29 @@ pub(in crate::boolean) enum DistinctGlue<T: Real> {
 pub(in crate::boolean) struct GluedJunction<T: Real> {
     /// The two carriers' kinds, A's first.
     pub(in crate::boolean) kinds: (geom::SurfaceKind, geom::SurfaceKind),
-    /// The circle both faces end on.
-    pub(in crate::boolean) rim: crate::rim_wedge::Rim<T>,
-    /// The rim, where the two carriers meet along it and nowhere else: their
-    /// pose shows them about one axis and tangent there
-    /// ([`geom_brep::coaxial_tangent`]). So an edge on either meets the
-    /// other's carrier where it meets the rim's circle, or nowhere, however far
-    /// round or past the rim the two faces run. `None` where the pose does not
-    /// show it, which claims nothing: a tube that leaves a bend smoothly has
-    /// another axis, and may cross the bend's carrier farther on.
-    pub(in crate::boolean) alone: Option<crate::rim_wedge::Rim<T>>,
+    /// The circle both faces end on, and whether the carriers meet there
+    /// alone.
+    pub(in crate::boolean) rim: JunctionRim<T>,
     /// Where along it they both end, leaving it on opposite sides.
     pub(in crate::boolean) touch: crate::rim_wedge::Touch<T>,
     /// The rim's identity margin ([`crate::rim_wedge::shared_rim`]), the
     /// decision the record carries.
     pub(in crate::boolean) margin: MarginDiag,
+}
+
+/// **A junction's rim, and what the two carriers do off it.**
+#[derive(Clone, Copy, Debug)]
+pub(in crate::boolean) struct JunctionRim<T: Real> {
+    /// The circle both faces end on.
+    pub(in crate::boolean) on: crate::rim_wedge::Rim<T>,
+    /// Whether the two carriers meet along it and nowhere else, which is
+    /// where they are shown about one axis and tangent there
+    /// ([`meet_at_the_rim_alone`]). So an edge on either meets the other's
+    /// carrier where it meets the circle, or nowhere, however far round or
+    /// past the rim the two faces run. `false` claims nothing: a tube that
+    /// leaves a bend smoothly has another axis, and may cross the bend's
+    /// carrier farther on.
+    pub(in crate::boolean) alone: bool,
 }
 
 /// **The glue door's distinct-carrier check** (C4's `Tangent` and
@@ -11126,7 +11144,7 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
                 b.proven_face(fb).expect_described().kind(),
             );
             let door = match verify_distinct(a, fa, b, fb, DeclarationRead::Moot, band) {
-                Ok(DistinctGlue::Junction(glued)) if glued.alone.is_some() => RimDoor::AloneAtRim,
+                Ok(DistinctGlue::Junction(glued)) if glued.rim.alone => RimDoor::AloneAtRim,
                 Ok(DistinctGlue::Junction(_)) => RimDoor::Junction,
                 Ok(DistinctGlue::Tangent(_)) => RimDoor::Tangent,
                 Err(TangencyFailure::NotTangent) => RimDoor::NotTangent,
@@ -11159,7 +11177,7 @@ pub fn rim_door<T: crate::props::AtRestPolicy>(
 /// the routing's after it ([`route_rim`]).
 ///
 /// Of a junction, whether the two carriers meet at the rim alone is asked
-/// here once, of their pose read across `meet` ([`GluedJunction::alone`]). A
+/// here once, of their pose read across `meet` ([`meet_at_the_rim_alone`]). A
 /// pose in band shows nothing, and stays open on the record.
 ///
 /// # Errors
@@ -11187,14 +11205,46 @@ fn junction_of<T: crate::props::AtRestPolicy>(
     {
         return Ok(None);
     }
-    let alone = matches!(coaxial_circle((sa, sb), meet, band)?, Ok(Some(_)));
+    let alone = meet_at_the_rim_alone((sa, sb), meet, band)?;
     Ok(Some(GluedJunction {
         kinds: (sa.kind(), sb.kind()),
-        rim,
-        alone: alone.then_some(rim),
+        rim: JunctionRim { on: rim, alone },
         touch,
         margin,
     }))
+}
+
+/// **Whether two carriers glued a junction round a rim meet along it and
+/// nowhere else** ([`JunctionRim::alone`]).
+///
+/// Two surfaces turned about one axis meet where their sections by a half
+/// plane through it do, and a line and a circle that touch, or two circles,
+/// touch once. So the pair's pose answers where it has a reading
+/// ([`geom_brep::coaxial_tangent`]).
+///
+/// A **cone and a sphere** need no pose of their own. The routing holds the
+/// two normals aligned all round the rim, the cone's along a parallel meet at
+/// one point of its axis and the sphere's at its centre, so the centre is on
+/// the axis. A plane through the axis cuts the whole double cone in two lines,
+/// each the other's mirror image, and the sphere in a circle that is its own.
+/// One line touches the circle at the rim, so the other touches it there too,
+/// and neither meets it again: the rim is the only place either nappe meets the
+/// sphere. A **cone and a torus** claim nothing, since the other line may cross
+/// the tube.
+///
+/// # Errors
+///
+/// The pose reading's broken invariant ([`coaxial_circle`]).
+fn meet_at_the_rim_alone<T: geom_brep::ScalarLanes>(
+    (a, b): (&geom::Surface<T>, &geom::Surface<T>),
+    meet: geom_brep::ExtentBall<T>,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    use geom::SurfaceKind::{Cone, Sphere};
+    if matches!((a.kind(), b.kind()), (Cone, Sphere) | (Sphere, Cone)) {
+        return Ok(true);
+    }
+    Ok(matches!(coaxial_circle((a, b), meet, band)?, Ok(Some(_))))
 }
 
 /// The ruling's table's routing of a shared rim, or the escalation that
@@ -13170,8 +13220,9 @@ mod tests {
     ///   end meridian, and the S-bend, two tori sharing a meridian and
     ///   bending opposite ways. Each carrier reaches both sides of the
     ///   other. (A cylinder coaxial with a torus, of radius `R ± r`, is
-    ///   tangent along an equator and IS a global side: the exclusion
-    ///   is conservative, see the table's doc.)
+    ///   tangent along an equator and IS a global side: the row by kinds
+    ///   leaves it out, and a junction's own pose covers it, see the
+    ///   table's doc.)
     #[test]
     fn the_table_matches_which_carriers_keep_to_one_side() {
         use geom::Surface;

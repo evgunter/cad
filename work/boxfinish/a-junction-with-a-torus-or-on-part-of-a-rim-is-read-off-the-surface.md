@@ -57,7 +57,9 @@ The question of this row is answered: two walls that touch along a circle about 
 at that circle and nowhere else, whichever way a torus runs round and however much of the rim
 either face holds. An edge of either is read against the circle, and nothing of the junction is
 left open for the bell, a quarter of it, or a quarter ball, at `f64` or in a box of no width.
-A cone's two halves and a spindle torus are left out, and read as before.
+A sphere on a cone's axis is read so too. A cone with a torus, a spindle torus and two tori are
+left out, and read as before (the last is
+`two-tori-about-one-axis-claim-nothing-of-their-shared-rim`).
 
 **The documents do not certify yet**, for other reasons, each with its row:
 

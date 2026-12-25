@@ -1,7 +1,7 @@
 ---
 id: an-edges-end-near-a-parting-rim-is-still-read-against-the-surface
 kind: issue
-title: At a rim that parts two faces, an edge's end near it is still read against the other surface
+title: At a junction whose two surfaces meet at its rim alone, an edge's end near the rim is still read against the other surface
 status: open
 opened: 2026-12-25
 priority: P1

@@ -14,12 +14,16 @@ document, the rod's length 2 free within a half-width `h`, at ε 1e-9.
 `[-h/2, h/2]`. At `f64`, and at `Interval` with no width, nothing is open. A quarter bell does
 not meet it.
 
-**Who asks**, by trace: `settle_in_face` (`crates/topo/src/boolean/reduce.rs`) puts a point
-in a face, and the readings of a conic against a plane that stay in band are made there and
-in the walk it calls (`containment::carrier_walk`, `arc_crossings`). Nine are made over the
-box, and one is left on the record. Not read: which of them it is, which point and which face,
-and whether the answer rests on it. A plane that only touches the arc at every length of the
-rod, and moves with the length, reads so.
+**Who asks**, by trace: `settle_in_face` (`crates/topo/src/boolean/reduce.rs`) asks whether
+the ball's flat side holds the middle of an edge of the rod in its plane, by a test ray
+(`containment::carrier_walk`, `arc_crossings`). The rod is 2 long, so the middle is 1 under the
+rim, and the ray's line grazes the circle that the side's quarter arc is part of. The arc is a
+radius away, so the answer does not rest on it. It is one reading. Rods of 1.9, 2.1 and 3 leave
+none open; at 1 one is open with `[-h, h]`, by the same walk from the edge's far end
+(`boolean_placed`).
+
+**To do**: ask first how far the arc itself stands from the plane, and record that alone where
+it is clear (`clear_first`, `crates/geom-brep/src/curve_face/pose.rs`, PR 11138).
 
 **Closes when** the document leaves none open and certifies a leaf of positive width, or the
 reading is shown to be one that the answer needs.
