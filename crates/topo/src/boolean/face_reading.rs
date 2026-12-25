@@ -1074,11 +1074,15 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     /// it: the meeting where its point is, and `to` where it is a place of the
     /// edge (`at_to`).
     ///
-    /// From an end that is on the edge the way is taken up at a point decided
-    /// clear of it, halfway from the other end and halfway again until none
-    /// is: up to there no meeting is told apart from that end's. The rest is
-    /// shown clear ball by ball ([`Self::clears`]), or read by the pair's own
-    /// pass.
+    /// A way that runs away from the edge from the meeting on
+    /// ([`Self::parts`]) holds no meeting but that end's, however little of it
+    /// is decided clear. Else, from an end that is on the edge, the way is
+    /// taken up at the nearest point
+    /// decided clear of it, of those halfway to that end from the other and
+    /// halfway again, and the stretch between is shown to run away from the
+    /// edge ([`Self::parts`]), so that it holds no meeting but that end's. The
+    /// rest is shown clear ball by ball ([`Self::clears`]), or read by the
+    /// pair's own pass.
     fn misses(
         &self,
         edge: &crate::face_boundary::BoundaryEdge<'_, T>,
@@ -1087,16 +1091,18 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
     ) -> Result<bool, BooleanError> {
         let carrier = self.span.carrier();
         let contact = |s: T| edge.contact(carrier.eval(s), self.band);
-        // The clear point nearest `end` of those halfway to it from `far`.
         let leaves = |end: T, far: T| {
-            std::iter::successors(Some(far), |&s| Some(geom::mid_param(end, s)))
-                .take(WAY_HALVINGS)
-                .take_while(|&s| contact(s) == Some(false))
-                .last()
+            let halves = std::iter::successors(Some(far), |&s| Some(geom::mid_param(end, s)));
+            let halves: Vec<T> = halves.take(WAY_HALVINGS).collect();
+            let clear = halves.into_iter().rfind(|&s| contact(s) == Some(false))?;
+            self.parts(edge, end, clear).then_some(clear)
         };
         let from = self.from.at();
         let mid = geom::mid_param(from, to);
         let (at_from, there) = (contact(from), contact(to));
+        if at_from == Some(true) && !at_to && self.parts(edge, from, to) {
+            return Ok(true);
+        }
         let start = match at_from {
             Some(false) => Some(from),
             Some(true) => leaves(from, if there == Some(false) { to } else { mid }),
@@ -1113,6 +1119,39 @@ impl<'a, T: geom_brep::ScalarLanes + StoresCrossing + Bounds> Beside<'a, T> {
         let way = geom_brep::curve_face::ascending((start, stop));
         Ok(self.clears(edge.key, way)?
             || edge.meets(&Span::new(carrier, way), self.band) == Some(false))
+    }
+
+    /// Whether the span is shown to run away from a straight `edge` all the way
+    /// from `end`, which is on it, to `far`: square to the edge, towards the
+    /// point at `far`, its rate is positive throughout. The rate at the middle
+    /// of each of at most [`WAY_BALLS`] pieces, less what the carrier's second
+    /// derivative can take off it there, is decided, as the length it makes
+    /// over the whole span. `false` for an edge that is not straight
+    /// within the band's zero ([`crate::face_boundary::BoundaryEdge::chord`]).
+    fn parts(&self, edge: &crate::face_boundary::BoundaryEdge<'_, T>, end: T, far: T) -> bool {
+        let carrier = self.span.carrier();
+        let (origin, along, sag) = edge.chord();
+        if super::carrier_touch::gap_reads(sag, T::zero(), self.band) != Ok(Sign::Zero) {
+            return false;
+        }
+        let off = carrier.eval(far) - origin;
+        let away = along.cross(off.cross(along)).normalize();
+        let (first, last) = self.span.params();
+        let whole = (last - first).abs();
+        let toward = (far - end) / (far - end).abs();
+        let mut pieces = vec![geom_brep::curve_face::ascending((end, far))];
+        for _ in 0..WAY_BALLS {
+            let Some(piece) = pieces.pop() else {
+                return true;
+            };
+            let mid = geom::mid_param(piece.0, piece.1);
+            let turn = geom::carrier_speed::accel_hi_over(carrier, piece) * (piece.1 - mid);
+            let run = (carrier.deriv(mid).dot(away) * toward - turn) * whole;
+            if !gap_clears(run, T::zero(), self.band) {
+                pieces.extend([(piece.0, mid), (mid, piece.1)]);
+            }
+        }
+        pieces.is_empty()
     }
 
     /// Whether `edge` is decided clear of the span over `way`, by the ball

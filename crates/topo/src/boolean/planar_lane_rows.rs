@@ -915,6 +915,10 @@ fn over_a_corner(pose: &OverACorner, cubic: bool) -> [crate::AtRestBody<f64>; 2]
 /// - The ridge, a cubic, passes the corner at `0.56ε`, so the wedge's top edge
 ///   ends on it. Red where an edge that a joined run's end is on is read over
 ///   the whole of the run.
+/// - The ridge crosses its plane as it passes the corner at `0.8ε`, so the
+///   wedge's side edge starts on it and leaves at an angle. Red at the least
+///   `ε`, for the wedge less the bar, where an edge that leaves the one its end
+///   is on is not shown clear of it before some point of it is decided so.
 /// - The ridge, a cubic, starts `29ε` beside a side it runs along. Red at the
 ///   least `ε` where only the pair's own pass can show that side clear: it
 ///   leaves the few hundred `ε` of the cubic open.
@@ -944,6 +948,14 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
         section: (-1.99, 2.26),
         wedge: (1.3, 1.42),
     };
+    let past_the_corner = OverACorner {
+        heading: -1.741_04,
+        corner: (167.532, -0.825_45),
+        root: 165.111,
+        under: true,
+        section: (-2.355_29, 0.493_326),
+        wedge: (-1.242_015, 0.377_638),
+    };
     let beside_a_side = OverACorner {
         heading: -0.502_66,
         corner: (160.306, -34.6757),
@@ -967,6 +979,12 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
             [0.004_784_867, 0.177_957_317, 0.000_154_126],
         ),
         (
+            "past the corner",
+            past_the_corner,
+            false,
+            [0.002_936_059, 0.066_370_668, 0.0],
+        ),
+        (
             "beside a side",
             beside_a_side,
             true,
@@ -975,7 +993,7 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
     ] {
         let [bar, wedge] = over_a_corner(&pose, cubic);
         let tol = Tol::witness();
-        for (op, got, owed) in [
+        let mut built = vec![
             (
                 "union",
                 crate::union(&bar, &wedge, tol),
@@ -987,7 +1005,13 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
                 ours - common,
             ),
             ("intersect", crate::intersect(&bar, &wedge, tol), common),
-        ] {
+        ];
+        // A cubic edge is not split at another body's vertex.
+        if !cubic {
+            let less = crate::subtract(&wedge, &bar, tol);
+            built.push(("the wedge less it", less, theirs - common));
+        }
+        for (op, got, owed) in built {
             let got = held(got);
             let in_band = what == "onto a side"
                 && band().zero() > 1e-7
@@ -997,5 +1021,174 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
                 "{what}, {op}: {got:?}, not {owed}"
             );
         }
+    }
+}
+
+/// **An edge that crosses a face's plane inside the face lies in no face**:
+/// a bar's ridge goes `0.2` m into a brick at a sine of `0.1`, both its ends
+/// decided off the plane, and a record says that the ridge lies in the
+/// brick's top. The gate refuses that record.
+///
+/// Red where a record is confirmed by the run of an edge within the band of
+/// the plane, whatever the edge does past that run: the two solids stand in
+/// each other, and the body is finished.
+#[test]
+fn a_record_that_an_edge_piercing_a_face_lies_in_it_is_refused() {
+    use crate::boolean::Cell;
+    let tol = Tol::witness();
+    let along = Vec3::new(1.0, 0.0, -0.1).normalize();
+    let start = Vec3::new(0.5, 0.5, 1.0) - along * 0.2;
+    let bar = bar(start, along, [(0.0, 0.0), (0.1, 0.15), (-0.1, 0.15)], 0.4);
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+    crate::graft_disjoint_all_keyed(&mut body, &bar).unwrap();
+    let at = |v, q: Vec3<f64>| {
+        let (_, p) = body.vertex_points().find(|(k, _)| *k == v).unwrap();
+        (p - (Point3::origin() + q)).norm() < 1e-9
+    };
+    let ridge = body.edges().map(|(k, _)| k).find(|&k| {
+        let (a, b) = crate::query::edge_ends(&body, k);
+        let stop = start + along * 0.4;
+        at(a, start) && at(b, stop) || at(b, start) && at(a, stop)
+    });
+    let pair = crate::Contact::new(&body, Cell::Edge(ridge.unwrap()), Cell::Face(top)).unwrap();
+    let record = crate::Cited::new(pair, crate::Cites::decided(0));
+    let records: crate::boolean::ContactRecords = [record].into_iter().collect();
+    let got = crate::finish(crate::Built::of(body).recording(records), tol);
+    assert!(got.is_err(), "finished, with one solid 2 cm into the other");
+}
+
+/// **A run that leaves the side its end is on, and meets it again farther
+/// on, is not read as meeting nothing**: a cubic starts in band of a brick's
+/// top, `0.4ε` beside the side `y = 0`, goes `29ε` from it, and comes back
+/// over it `10⁴ε` along at a sine of `10⁻²`, a thousand `ε` before it crosses
+/// the top's plane. It meets the side there, or refuses.
+///
+/// Red, `NoInterior`, where the side is shown clear of the run from the last
+/// point decided clear of it on the way back to the end
+/// (`face_reading::Beside::misses`): the run crosses the side between the two.
+#[test]
+fn a_run_that_comes_back_to_its_ends_side_is_not_read_as_missing_it() {
+    use super::{SpanVerdict, wall_crossing};
+    use crate::boolean::{BooleanError, Operand};
+    let tol = Tol::witness();
+    let zero = band().zero();
+    let brick =
+        crate::test_support_fixtures::brick::<f64>((-0.5, 0.5), (0.0, 1.0), (0.0, 1.0), tol);
+    let top = crate::test_support_fixtures::face_facing(&brick, 1.0);
+    let plane = brick.face(top).unwrap().surface().unwrap().clone();
+    // How far off the side it goes, where it is back, its root, its height
+    // over the plane and its start's distance from the side, in zero bands.
+    let mut missed = Vec::new();
+    for (off, back, root, high, beside) in [
+        (29.3, 10106.0, 11129.0, -0.91, -0.40),
+        (-15.0, 6926.0, 7581.0, 0.67, 0.31),
+        (23.2, 22020.0, 23751.0, -0.71, -0.15),
+    ] {
+        let long: f64 = 30.0 * root;
+        // `y = beside + 4·off·(s/back)(1 − s/back)`, as a cubic.
+        let (first, second) = (
+            4.0 * off * long / back,
+            -4.0 * off * f64::powi(long / back, 2),
+        );
+        let y = [
+            0.0,
+            first / 3.0,
+            (2.0 * first + second) / 3.0,
+            first + second,
+        ];
+        let net = [3_u8, 2, 1, 0].map(|k| {
+            let t = f64::from(k) / 3.0;
+            let (x, z) = (long * t, high * (1.0 - long * t / root));
+            Point3::new(
+                x * zero,
+                (beside + y[usize::from(k)]) * zero,
+                1.0 + z * zero,
+            )
+        });
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 3).unwrap();
+        let cubic = geom::NurbsCurve3::new(knots, net.to_vec(), vec![1.0; 4]).unwrap();
+        let got = wall_crossing(
+            &brick,
+            top,
+            Operand::B,
+            &plane,
+            &geom::Curve3::Nurbs(std::sync::Arc::new(cubic)),
+            0.0,
+            1.0,
+            super::EdgeEnds::unnamed(),
+            band(),
+            &super::door_escalates,
+        );
+        let met = 1.0 - back / long;
+        match got {
+            Ok(SpanVerdict::Pierce { t, .. }) if (t - met).abs() < 0.02 * back / long => {}
+            Ok(SpanVerdict::Unsettled) | Err(BooleanError::Escalated { .. }) => {}
+            got => missed.push(format!("back at {back}: {got:?}")),
+        }
+    }
+    assert!(missed.is_empty(), "{missed:#?}");
+}
+
+/// **A bar whose ridge runs in band over a slot in a plate builds with it**: the
+/// ridge starts in band of the plate's top, runs over the slot,
+/// `143ε` wide, and crosses the plate's plane past it; one piece of it that a
+/// face holds is in the band of a side at its middle. All four operations
+/// build, and the volumes add up.
+///
+/// At `ε = 1e-6` the bar's sectors read in the gap, and an operation may refuse
+/// so.
+///
+/// Red where the census places a piece of an edge lying in a face by its middle
+/// alone.
+#[test]
+fn a_ridge_over_a_slot_builds_every_operation() {
+    let (tol, zero) = (Tol::witness(), band().zero());
+    let heading = 0.477_701_f64;
+    let ahead = Vec3::new(heading.cos(), heading.sin(), 0.0);
+    let start = ahead * (-37.6103 * zero) + Vec3::new(0.0, 0.0, 0.5 - 0.425_174 * zero);
+    let along = (ahead + Vec3::new(0.0, 0.0, 0.425_174 / 133.994)).normalize();
+    let at = |turn: f64| (0.2 * turn.cos(), 0.2 * turn.sin());
+    let section = [(0.0, 0.0), at(-1.199_84), at(-0.630_845)];
+    let bar = bar(start, along, section, 0.31);
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let half = (-0.5, 0.5);
+    let slot = brick((-0.3, 0.3), (0.0, 143.329 * zero), (-0.7, 0.7), tol);
+    let [bar, plate, slot] = [bar, brick(half, half, half, tol), slot]
+        .map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
+    let plate = crate::subtract(&plate, &slot, tol).unwrap();
+    let plate = plate.body().unwrap().body.clone();
+    let read = |b: &crate::AtRestBody<f64>| {
+        let read = crate::mass_properties(b, tol, crate::test_support::resolution(1e-6));
+        read.unwrap().met().unwrap().volume
+    };
+    let (ours, theirs) = (read(&bar), read(&plate));
+    let common = held(crate::intersect(&bar, &plate, tol));
+    let lap = *common.as_ref().unwrap_or(&f64::NAN);
+    for (what, got, owed) in [
+        ("the common part", common, lap),
+        (
+            "the union",
+            held(crate::union(&bar, &plate, tol)),
+            ours + theirs - lap,
+        ),
+        (
+            "the bar less it",
+            held(crate::subtract(&bar, &plate, tol)),
+            ours - lap,
+        ),
+        (
+            "it less the bar",
+            held(crate::subtract(&plate, &bar, tol)),
+            theirs - lap,
+        ),
+    ] {
+        let in_band = matches!(got, Err(crate::BooleanError::Escalated { .. }));
+        assert!(
+            zero > 1e-7 && in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
+            "{what}: {got:?}, not {owed}"
+        );
     }
 }

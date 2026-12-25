@@ -13,7 +13,7 @@
 
 use geom_brep::curve_face::{self, BoundaryRefusal};
 use geom_brep::curve_pair::Span;
-use geom_core::{Band, Decide, Point3};
+use geom_core::{Band, Decide, Point3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
@@ -70,6 +70,20 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
             return None;
         }
         Some(!met.points.is_empty() || !met.beside.is_empty() || met.shared.is_some())
+    }
+
+    /// The edge's chord, as a point and a unit direction, and how far the edge
+    /// can stand from it, at most: an eighth of its second derivative over its
+    /// span squared, and nothing for a line.
+    pub(crate) fn chord(&self) -> (Point3<T>, Vec3<T>, T) {
+        let (carrier, (t0, t1)) = (&self.course.0, self.course.1);
+        if let geom::Curve3::Line(line) = carrier {
+            return (line.origin, line.dir.get(), T::zero());
+        }
+        let bend = geom::carrier_speed::accel_hi_over(carrier, curve_face::ascending((t0, t1)));
+        let sag = bend * (t1 - t0).powi(2) * T::lit(geom_core::lit!(0.125));
+        let from = carrier.eval(t0);
+        (from, (carrier.eval(t1) - from).normalize(), sag)
     }
 
     /// Whether `point` is on the edge; `None` where that is in band.

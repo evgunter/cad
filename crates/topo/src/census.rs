@@ -432,6 +432,8 @@ geom_core::decisions! {
         SpanGap,
         /// Some run of an edge a record places in a face is in it.
         HeldRun,
+        /// Such an edge is beneath the face's plane.
+        RunBeneath,
         /// A face holds a run of an edge a record places in it.
         CellHeld,
         /// Which side of a face's boundary such a run is on.
@@ -6886,12 +6888,12 @@ struct Overlap<T: Real> {
 const EF_CROSS_CONIC: crate::rows::ConicRows<CensusRead> = crate::rows::EF_CROSS_CONIC;
 
 /// The cells of edge `e` lying in face `f`'s interior: of the pieces the
-/// face's boundary cuts it into ([`ef_cuts`]), each whose midpoint the face
-/// holds `In` — the overlap [`ef_overlap_lane`] reports, and the points
+/// face's boundary cuts it into ([`ef_cuts`]), each that the face holds
+/// ([`cell_held`]) — the overlap [`ef_overlap_lane`] reports, and the points
 /// the touch analysis reads it at.
 ///
 /// No boundary crosses a cell's open span on a decided reading, so a
-/// cell lies inside or outside the face whole and its midpoint answers
+/// cell lies inside or outside the face whole and one point of it answers
 /// for all of it. A crossing that could not be decided refuses the
 /// pair's lane (pushed) rather than leave a cell straddling it.
 fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
@@ -6924,15 +6926,17 @@ fn ef_overlap_cells<T: geom_brep::ScalarLanes>(
             }
         }
         let mid = e.p0 + e.dir.get() * geom::mid_param(lo.s, hi.s);
-        let at = contain(body, f.plane(), mid, band, errors);
-        out.unread |= at.is_none();
-        if at != Some(FaceContainment::In) {
-            // Out: no overlap here. OnEdge: a collinear boundary rest —
-            // the edge-edge overlap pass's finding. OnVertex: degenerate
-            // cell, vertex passes cover it.
-            continue;
+        match cell_held(body, e, f, [lo, hi], (lo.s, hi.s), band) {
+            Ok(true) => out.cells.push(Cell { lo, hi, mid }),
+            // Out: no overlap here. On the boundary: a collinear boundary
+            // rest — the edge-edge overlap pass's finding, or a degenerate
+            // cell, which the vertex passes cover.
+            Ok(false) => {}
+            Err(unread) => {
+                errors.extend(unread);
+                out.unread = true;
+            }
         }
-        out.cells.push(Cell { lo, hi, mid });
     }
     out
 }
@@ -14857,7 +14861,9 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 ///   and leaves it at a slight angle, has a stretch of that run inside the
 ///   face ([`run_in_plane_face`]): the boundary parts such an edge in two
 ///   where it leaves the face, the piece in the face is what a record
-///   states, and the merge stage makes the two one edge again.
+///   states, and the merge stage makes the two one edge again. An edge that
+///   goes from the plane into the face's material over the face crosses it,
+///   and its record is stale.
 /// - **A straight edge on a cylinder or a cone** is confirmed along its
 ///   own line ([`confirm_line_in_curved_face`]).
 /// - **An edge whose wall a face–face record beside this one holds
@@ -15035,11 +15041,14 @@ impl Answer for HeldRun {
 ///
 /// One run shows that the two interiors meet, whatever a cell beside it leaves
 /// in band: where `on` ends is the band's, so it can stop anywhere past the
-/// boundary.
+/// boundary. But the edge has to rest there: one that goes on from the plane
+/// into the face's material over the face ([`dives_in`]) crosses the face, and
+/// has none.
 ///
 /// # Errors
 ///
-/// What the readings refused with, where they found no run.
+/// What the readings refused with, where they found no run, or left open
+/// whether the edge goes in.
 fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (e, on): (&EdgeGeo<T>, (T, T)),
@@ -15051,6 +15060,9 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
     let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
         return Err(refused);
     };
+    if dives_in(body, e, f, &cuts, band)? {
+        return Ok(None);
+    }
     let read = k_stats::read_in_turn_with(CensusRead::HeldRun, cuts.windows(2), |pair, _| {
         let run = (pair[0].s.max(on.0), pair[1].s.min(on.1));
         let held = || {
@@ -15088,6 +15100,50 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
         }
         Err(never) => match never {},
     }
+}
+
+/// **Whether line edge `e` goes through planar face `f` into its material**:
+/// whether a cell of it that the face holds, of those between `cuts`
+/// ([`ef_cuts`]), starts on the plane or over it and ends beneath it. An edge
+/// that is beneath the plane where it leaves over the face's boundary has gone
+/// in; one that is on the plane there has not, whatever it does outside.
+///
+/// # Errors
+///
+/// The readings in band: of a cell's end against the plane, on the material's
+/// side, where the face holds the cell, and of whether it does.
+fn dives_in<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    cuts: &[Cut<T>],
+    band: Band,
+) -> Result<bool, Vec<ValidationError>> {
+    let Some(out) = crate::face_normal::face_outward_normal(body, f.key) else {
+        return Ok(false);
+    };
+    // How far beneath the plane the edge is at `s`, and zero over it.
+    let beneath = |s: T| {
+        let at = e.p0 + e.dir.get() * s;
+        let off = geom::plane_offset(f.origin, out.vec(), at);
+        decide(CensusRead::RunBeneath, Margin::of(off.min(T::zero())), band)
+            .map(|side| side == Sign::Negative)
+            .map_err(|cause| vec![census_escalated(cause)])
+    };
+    for pair in cuts.windows(2) {
+        let (lo, hi) = (pair[0], pair[1]);
+        let sides = [beneath(lo.s), beneath(hi.s)];
+        if matches!(sides, [Ok(a), Ok(b)] if a == b) {
+            continue;
+        }
+        // question-mark: not-a-search — a cell the face may hold decides whatever another says.
+        if cell_held(body, e, f, [lo, hi], (lo.s, hi.s), band)? {
+            let [lo, hi] = sides;
+            // question-mark: not-a-search — the cell goes in or not by its two ends.
+            return Ok(lo? != hi?);
+        }
+    }
+    Ok(false)
 }
 
 /// **Whether planar face `f` holds `run`, a stretch of line edge `e` between

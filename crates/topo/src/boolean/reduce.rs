@@ -13848,31 +13848,41 @@ mod end_rule_rows {
 
     /// **A side that the boundary pass cannot read against a joined run is met
     /// where the run comes closest to it**: straight lines stated as cubics,
-    /// over a brick's side at several angles. The pass leaves some of them
-    /// open, a cubic's piece of a few hundred `ε` beside a line.
+    /// over a wedge's slanted sides. The pass leaves both open, a cubic's piece
+    /// of a few hundred `ε` beside a line.
     ///
-    /// Red at `ε = 1e-9` and under it where the search is left out.
+    /// Red where the search is left out, and where the side found is read for
+    /// a nearer meeting all the way to the place, whose band it is in.
     #[test]
     fn a_side_the_pass_leaves_open_is_met_by_a_joined_run() {
         let tol = Tol::witness();
         let zero = Band::linear(tol).unwrap().zero();
-        let unit = (0.0, 1.0);
-        let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        // The wedge's sides, as angles from its corner at the origin, and the
+        // cubic's start in zero bands.
+        let sides = [-1.1528_f64, -0.2306];
+        let from = (123.085, -80.802);
+        let far = sides.map(|a| (0.5 * a.cos(), 0.5 * a.sin()));
+        let wedge = [(0.0, 0.0), far[0], far[1]];
+        let body = crate::test_support_fixtures::prism_z::<f64>(&wedge, 0.0, 1.0, tol).body;
+        let start = Point3::new(from.0 * zero, from.1 * zero, 1.0 - 0.5 * zero);
         let mut wrong = Vec::new();
-        for turn in [0.0, 0.4, 0.8, 1.3_f64] {
-            for (side, root) in [(50.0, 80.0), (105.0, 165.0), (135.0, 165.0)] {
-                let (x, y) = (turn.cos(), turn.sin());
-                let start = Point3::new(-side * x * zero, 0.5 - side * y * zero, 1.0 + 0.5 * zero);
-                let edge = as_a_cubic(start, Vec3::new(x, y, -0.5 / root));
-                let got = against_the_top(&brick, 1.0, (&edge, 1.0));
-                let met = matches!(
-                    got,
-                    Ok(SpanVerdict::Pierce { p, at: super::StandsOn::OnEdge(..), .. })
-                        if p.x.abs() < 1.5 * zero
-                );
-                if !met {
-                    wrong.push(format!("{turn}, {side} of {root}: {got:?}"));
-                }
+        for (heading, root) in [(2.387, 195.8), (2.35, 195.8), (2.43, 170.0), (2.387, 150.0)] {
+            let (x, y) = (f64::cos(heading), f64::sin(heading));
+            // How far along it crosses each side.
+            let met = sides
+                .map(|a| (from.1 * a.cos() - from.0 * a.sin()) / (x * a.sin() - y * a.cos()))
+                .into_iter()
+                .filter(|&s| s > 0.0)
+                .fold(f64::INFINITY, f64::min);
+            let edge = as_a_cubic(start, Vec3::new(x, y, 0.5 / root));
+            let got = against_the_top(&body, 1.0, (&edge, 1.0));
+            let right = matches!(
+                got,
+                Ok(SpanVerdict::Pierce { p, at: super::StandsOn::OnEdge(..), .. })
+                    if ((p - start).norm() - met * zero).abs() < 1.5 * zero
+            );
+            if !right {
+                wrong.push(format!("{heading}, {root}, at {met}: {got:?}"));
             }
         }
         assert!(wrong.is_empty(), "{}", wrong.join("\n"));
