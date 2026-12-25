@@ -2039,9 +2039,10 @@ const NARROW_LINK: f64 = 1.0 / 200.0;
 const NARROW_PARTS: u32 = 256;
 
 /// **Limb 3's cover of a carrier** (C2): one box per span of its
-/// [`refined_net`], from the span's control hull (containment by the
-/// convex-hull property, positive weights making the rational basis a
-/// partition of unity), and at a rung, the parts those spans are halved
+/// [`refined_net`], the hull of the span's own Bézier points (containment
+/// by the convex-hull property, positive weights making the rational basis
+/// a partition of unity; the net's window over the span would hold the
+/// spans beside it too), and at a rung, the parts those spans are halved
 /// into ([`Self::at`]). The carrier is read and never changed: a part is
 /// a piece of the same curve over half the span.
 struct CoverBase<'a, T: CertifiedBounds> {
@@ -2115,8 +2116,12 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
                     .and_then(|window| window.restrict(ends).ok())
                     .unwrap_or_default()
             });
+            let rows = SpanRows { span, rows };
+            // The span's own piece: the window's hull takes in the control
+            // points of the spans beside it, a quintic's two on each side.
+            let raw = rows.part(span).unwrap_or(raw);
             out.links.push(out.link(raw, span, out.spans.len()));
-            out.spans.push(SpanRows { span, rows });
+            out.spans.push(rows);
         }
         out
     }

@@ -1091,14 +1091,12 @@ pub(crate) const HERMITE_IMAGE_ENDS: &str =
 /// `most` knots toward each end. Sorted, strictly inside the domain;
 /// empty with no node end.
 ///
-/// Each graded knot, and the knot nearest the node where that is one of
-/// `breaks`, is laid as often as leaves a spline of `degree` C² there. A
-/// span has a control point at the mean of the `degree` knots on either
-/// side of it, so with each laid once a quintic's hull reaches two spans
-/// past its own, and is as wide as four spans of the grading; and beside
-/// the node, four fifths of the way to it. An edge cut short at the node
-/// has a narrower cube than the branch, and is read over those hulls with
-/// no grade of its own to climb. It adds control points and no span.
+/// The knot nearest the node, one of `breaks` or a graded one, is laid as
+/// often as leaves a spline of `degree` C² there, and every other once
+/// (each of `breaks` is a simple knot already). The span beyond it has a
+/// control point at the mean of the `degree` knots after its own, which
+/// are the node's end but for these: with one, a quintic's hull there
+/// would reach four fifths of the way from that knot to the node.
 pub(crate) fn node_grades(
     (from, to): (BranchTip, BranchTip),
     level: u32,
@@ -1143,20 +1141,15 @@ pub(crate) fn node_grades(
         nearest.extend(
             own.into_iter()
                 .chain(add.last())
-                .min_by(|a, b| off(a).total_cmp(&off(b)))
-                .filter(|t| breaks.contains(t)),
+                .min_by(|a, b| off(a).total_cmp(&off(b))),
         );
     }
     add.sort_by(f64::total_cmp);
     add.dedup();
     add.retain(|t| !breaks.contains(t));
-    let more = degree.saturating_sub(3);
-    add = (add.into_iter())
-        .flat_map(|t| core::iter::repeat_n(t, more + 1))
-        .collect();
     nearest.dedup();
     for t in nearest {
-        add.extend(core::iter::repeat_n(t, more));
+        add.extend(core::iter::repeat_n(t, degree.saturating_sub(3)));
     }
     add.retain(|&t| t0 < t && t < t1);
     add.sort_by(f64::total_cmp);
@@ -1182,36 +1175,37 @@ mod tests {
     use crate::ssi::section::BandVerdict;
     use crate::ssi::{BranchBound, SsiError, SsiLimb, TraceDecision};
 
-    /// **Each graded knot is laid `degree − 2` times**, so a graded spline
-    /// stays C² there: a cubic's grading is simple, and a quintic's is the
-    /// cubic's with every knot three times, which leaves each of its spans'
-    /// control points within a span of it on either side. Where the spline
-    /// has a break of its own nearer, the grades reach down to it and it
-    /// is laid as often. An end that is no node is not graded.
-    ///
-    /// Red against: the knot nearest the node repeated alone (a quintic's
-    /// hull then holds points two spans past its own).
+    /// **The knot nearest a node is laid `degree − 2` times and every
+    /// other once**, so a graded spline stays C² there: a cubic's grading
+    /// is simple, and a quintic's is the cubic's with that one knot three
+    /// times. Where the spline has a break of its own nearer, the grades
+    /// reach down to it and it is the one repeated. An end that is no node
+    /// is not graded.
     #[test]
-    fn a_grading_lays_each_knot_as_often_as_leaves_the_spline_c2() {
+    fn a_grading_repeats_the_knot_nearest_the_node_alone() {
         use crate::ssi::BranchTip;
         let graded = |to, breaks: &[f64], degree| {
             let tips = (BranchTip::Node(0), to);
             node_grades(tips, 0, breaks, ([1e-3; 2], 1.0), (NODE_GRADES, degree))
         };
         let grades = |to, degree| graded(to, &[0.0, 0.5, 1.0], degree);
-        let thrice = |once: &[f64]| -> Vec<f64> { once.iter().flat_map(|&t| [t; 3]).collect() };
         let cubic = grades(BranchTip::Cut, 3);
         assert!(
             cubic.len() > 4 && cubic.windows(2).all(|w| w[0] < w[1]),
             "{cubic:?}"
         );
-        assert_eq!(grades(BranchTip::Cut, 5), thrice(&cubic));
+        let mut quintic = grades(BranchTip::Cut, 5);
+        assert_eq!(quintic[..3], [cubic[0]; 3]);
+        quintic.drain(..2);
+        assert_eq!(quintic, cubic);
         let own = graded(BranchTip::Cut, &[0.0, 1e-4, 0.5, 1.0], 5);
-        assert_eq!(own[..2], [1e-4; 2], "a break of its own is laid twice more");
-        let once: Vec<f64> = own[2..].iter().step_by(3).copied().collect();
-        assert_eq!(own[2..], thrice(&once));
-        assert!(once[0] > 1e-4 && once[0] < 2e-4, "{once:?}");
-        assert!(once.windows(2).all(|w| w[0] < w[1] && w[1] <= 1.6 * w[0]));
+        assert_eq!(own[..2], [1e-4; 2]);
+        assert!(own[2] > 1e-4 && own[2] < 2e-4, "{own:?}");
+        assert!(
+            own[2..]
+                .windows(2)
+                .all(|w| w[0] < w[1] && w[1] <= 1.6 * w[0])
+        );
         let both = grades(BranchTip::Node(1), 5);
         assert_eq!(both[both.len() - 3..], [both[both.len() - 1]; 3]);
     }
