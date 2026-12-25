@@ -1,0 +1,37 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+click "Add bend"
+settle
+click "Add bend"
+settle
+click "bends left" 1
+settle
+click "bends right"
+settle
+click "Add step"
+settle
+echo ==S
+dump
+click "Add"
+settle
+click "New profile"
+settle
+click "Add rectangle loop"
+settle
+click "Sweep…"
+settle
+click "Path 1"
+settle
+click "Commit sweep"
+settle
+click "Zoom to fit"
+settle
+echo ==SW
+dump
+picture s.png

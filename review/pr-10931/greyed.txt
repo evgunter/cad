@@ -1,0 +1,31 @@
+window 1500 1000
+settle
+click "Add"
+settle
+click "New path"
+settle
+click "Add step"
+settle
+click "Add step"
+settle
+click "line of length"
+settle
+click "continue smoothly"
+settle
+hover "Add bend"
+echo ==SMOOTH
+dump
+click "continue smoothly"
+settle
+click "turn by"
+settle
+hover "Add bend"
+echo ==TURN
+dump
+click "☰" 1
+settle
+click "Insert step after"
+settle
+hover "Add bend"
+echo ==BLANKMID
+dump
