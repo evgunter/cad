@@ -731,6 +731,30 @@ pub(crate) fn seam_intersection<T: AtRestPolicy>(
     }
 }
 
+/// **A seam between a spline wall and an analytic one, stated as the row it
+/// is of both** ([`geom_brep::IntersectionDraft::shared_row`]): for a seam
+/// whose witness does not certify ([`seam_intersection`]). Its curve is known
+/// in advance and needs no branch of the crossing to be shown the only one
+/// near it, so nothing reads it through a fitted image. `None` where both
+/// walls are of one kind, or the edge is no row of both.
+pub(crate) fn seam_row_of_two_kinds<T: AtRestPolicy>(
+    body: &Body<T>,
+    draft: &geom_brep::IntersectionDraft<T>,
+    [(ha, ka, wa), (hb, kb, wb)]: [(HalfEdgeKey, geom_brep::SurfaceKey, &Surface<T>); 2],
+    band: Band,
+) -> Option<geom_brep::DraftedIntersection<T>> {
+    if wa.spline_chart().is_some() == wb.spline_chart().is_some() {
+        return None;
+    }
+    let pair = geom_brep::SurfacePair::new(ka, kb);
+    let image = |half| picked_pcurve_of(body, half, band).ok();
+    let walls = [(ka, wa, image(ha)?), (kb, wb, image(hb)?)];
+    let selector = draft.shared_row(pair, walls, band)?;
+    Some(geom_brep::DraftedIntersection::Kept(
+        geom_brep::EdgeDescriptionSpec::Intersection { pair, selector },
+    ))
+}
+
 /// The chart image of a carrier on an ANALYTIC chart, on the chart's
 /// principal branch: the closed form ([`chart_pcurve_over`](geom_brep::chart_pcurve_over)) wherever
 /// one exists, and the projected image for a carrier with none (a spline

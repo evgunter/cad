@@ -5444,8 +5444,8 @@ impl<T: Real> IntersectionDraft<T> {
 impl<T: Decide> IntersectionDraft<T> {
     /// **D2's question of a seam between two walls: is its curve known in
     /// advance?** `Some` where it is a row of each wall's chart: `walls`
-    /// are the seam's two surfaces, each with the edge's image on it, both
-    /// spline or both analytic, and each image a row of its wall's chart
+    /// are the seam's two surfaces, each with the edge's image on it, and
+    /// each image a row of its wall's chart
     /// ([`pair_rows`]): on a spline wall an iso row along a domain side of
     /// its chart, on an analytic wall any row of its chart. `None`
     /// otherwise, and for an edge with no certified curve.
@@ -5505,17 +5505,13 @@ fn wall_row_of<T: Decide>(
     Some(row)
 }
 
-/// **A shared row's pick, both walls**: both are spline walls or both
-/// analytic ones, and each image is a row of its wall's chart
-/// ([`wall_row_of`]). The rows' kinds, where they are.
+/// **A shared row's pick, both walls**: each image is a row of its wall's
+/// chart ([`wall_row_of`]). The rows' kinds, where they are.
 pub(crate) fn pair_rows<T: Decide>(
     [(wa, ia), (wb, ib)]: [(&Surface<T>, &Pcurve<T>); 2],
     span: (T, T),
     band: Band,
 ) -> Option<[crate::description::WallRow; 2]> {
-    if wa.spline_chart().is_some() != wb.spline_chart().is_some() {
-        return None;
-    }
     Some([
         wall_row_of(wa, ia, span, band)?,
         wall_row_of(wb, ib, span, band)?,
@@ -5893,13 +5889,10 @@ fn resolve_spec<T: Decide>(
                 return Err(CertifyError::IntersectionSameSurface { key: k1 });
             }
             // Each wall states its row on its own chart, by the one
-            // admission rule (`description::wall_row`). The walls are both
-            // spline or both analytic, read first so either key order
-            // refuses alike.
+            // admission rule (`description::wall_row`). A spline wall beside
+            // an analytic one is read where the contact reader reaches the
+            // row, and refused below where it does not.
             let (s1, s2) = (resolve_iso(k1)?, resolve_iso(k2)?);
-            if s1.spline_chart().is_some() != s2.spline_chart().is_some() {
-                return Err(CertifyError::Unimplemented);
-            }
             let wall = |k: SurfaceKey, s: Surface<T>, image: &Pcurve<T>| {
                 match crate::description::wall_row(&s, image) {
                     Ok(_) => Ok((k, s, image.clone())),
@@ -7341,8 +7334,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         // An analytic row is read clear of its chart's singular points
         // first: past one, its image certificate reads a chart whose
         // normal the contact reading's premise does not hold on.
-        if walls[0].1.spline_chart().is_none() {
-            for (key, wall, image) in walls {
+        for (key, wall, image) in walls {
+            if wall.spline_chart().is_none() {
                 crate::row_contact::row_clear_of_singularities(*key, wall, image, (t0, t1), band)?;
             }
         }
@@ -7434,7 +7427,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                 row_crossing_verdict(crossing, extent, band)?;
             }
             // Both analytic: every analytic chart's row is a line or a
-            // conic, which the reader reaches.
+            // conic, which the reader reaches. One of each: a row the reader
+            // does not reach (`contact`), which has no other proof.
             (None, ..) => return Err(CertifyError::Unimplemented),
         }
     }

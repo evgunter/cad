@@ -4333,13 +4333,9 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     ],
                     band,
                 );
-                pass.describe_intersection(
-                    crate::policy_lane::KernelSite::SeamIntersection,
-                    edge,
-                    drafted,
-                    tol,
-                )
-                .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e))?;
+                describe_transverse(&mut pass, edge, drafted, band, tol).map_err(|e| {
+                    of_attachment(edge, EdgeDescribeFailure::Intersection, carrier, e)
+                })?;
             }
             geom_brep::DihedralClass::Smooth => {
                 // F1 (the declared-merge SKIP lane): a SURVIVING
@@ -4441,6 +4437,67 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok(())
+}
+
+/// **A transverse seam described as `drafted`, or as the row it is of a
+/// spline wall and an analytic one** ([`state_as_a_row`]). The draft is asked
+/// first, so that a seam it certifies is described as it always was.
+///
+/// # Errors
+///
+/// The draft's refusal, where the row does not certify either.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: what a refused draft decided is not the seam's once the row certifies, and stands alone where that does not"
+)]
+fn describe_transverse<T: Decide + crate::props::AtRestPolicy>(
+    pass: &mut crate::wedge_reach::Describing<'_, T>,
+    edge: EdgeKey,
+    drafted: geom_brep::DraftedIntersection<T>,
+    band: Band,
+    tol: Tol,
+) -> Result<(), crate::euler::EulerOpError> {
+    use geom_core::k_stats::{detached, splice};
+    let site = crate::policy_lane::KernelSite::SeamIntersection;
+    let (described, recording) = detached(|| {
+        pass.describe_intersection(site, edge, drafted, tol)
+            .map(drop)
+    });
+    if described.is_err() {
+        let (row, recording) = detached(|| state_as_a_row(pass, edge, band, tol));
+        if row {
+            splice(recording);
+            return Ok(());
+        }
+    }
+    splice(recording);
+    described
+}
+
+/// **States `edge` as the row it is of a spline wall and an analytic one**
+/// ([`crate::pcurves::seam_row_of_two_kinds`]), where it is one and the row
+/// certifies; whether it did.
+fn state_as_a_row<T: Decide + crate::props::AtRestPolicy>(
+    pass: &mut crate::wedge_reach::Describing<'_, T>,
+    edge: EdgeKey,
+    band: Band,
+    tol: Tol,
+) -> bool {
+    let body = &**pass;
+    let sides = crate::readback::edge_sides_of(body, edge, body.proven_edge(edge).record());
+    let (v0, v1) = crate::query::edge_ends(body, edge);
+    let [p0, p1] = [(v0, "start"), (v1, "end")].map(|(v, link)| {
+        body.linked_vertex_point(v, EntityId::HalfEdge(sides.plus.half_edge), link)
+    });
+    let draft = geom_brep::IntersectionDraft::of(body.proven_edge(edge).certified(), p0, p1);
+    let wall = |side: crate::readback::EdgeSide| {
+        let surface = body.proven_face(side.face).expect_described();
+        (side.half_edge, side.surface, surface)
+    };
+    let walls = [wall(sides.plus), wall(sides.minus)];
+    let site = crate::policy_lane::KernelSite::SeamIntersection;
+    crate::pcurves::seam_row_of_two_kinds(body, &draft, walls, band)
+        .is_some_and(|row| pass.describe_intersection(site, edge, row, tol).is_ok())
 }
 
 /// **A seam edge of the result, as its re-description reads it**: the
