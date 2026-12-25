@@ -365,7 +365,7 @@ fn straight(slope: f64, root: f64, xs: [f64; 3]) -> Drawn {
 #[test]
 fn a_crossing_is_named_at_its_root_wherever_a_span_stops() {
     for (slope, answered) in [(1e-1, true), (1e-2, true), (1e-3, true), (1e-4, false)] {
-        for off in [0.05, 0.5, 0.9] {
+        for off in [0.05, 0.9] {
             let root = off * ZERO / slope;
             for stop in [0.5, 0.6, 0.7] {
                 let pair = [

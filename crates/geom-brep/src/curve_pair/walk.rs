@@ -848,11 +848,10 @@ impl<'p, 'r, 's, T: Decide> Answers<'p, 'r, 's, T> {
     }
 
     /// Roughly how far the pieces' middles, `at`, lie from it, in metres at
-    /// the carriers' greatest speeds.
-    fn off(&self, at: [f64; 2]) -> f64 {
-        let speeds = [self.at.a.0, self.at.b.0].map(|r| r.hi().get().middle());
+    /// the carriers' greatest `speeds`.
+    fn off(&self, at: [f64; 2], speeds: [f64; 2]) -> f64 {
         (0..2)
-            .map(|k| (at[k] - self.middle[k]).abs() * speeds[k].unwrap_or(1.0))
+            .map(|k| (at[k] - self.middle[k]).abs() * speeds[k])
             .fold(0.0, f64::max)
     }
 
@@ -897,6 +896,8 @@ fn off_the_record(test: impl FnOnce() -> bool) -> bool {
 struct Listed<'p, 'r, 's, T: Decide> {
     found: Found<T>,
     answers: Vec<Answers<'p, 'r, 's, T>>,
+    /// The carriers' greatest speeds, roughly.
+    speeds: [f64; 2],
     a: (&'p Span<'s, T>, &'p Read<'r, 's, T>),
     b: (&'p Span<'s, T>, &'p Read<'r, 's, T>),
     band: Band,
@@ -920,9 +921,10 @@ impl<T: Decide> Listed<'_, '_, '_, T> {
         let (Some(s), Some(t)) = (pieces.0.mid().middle(), pieces.1.mid().middle()) else {
             return false;
         };
-        let band = self.band;
+        let (band, speeds) = (self.band, self.speeds);
+        let off = |m: &Answers<'_, '_, '_, T>| m.off([s, t], speeds);
         (self.answers.iter_mut())
-            .min_by(|m, n| m.off([s, t]).total_cmp(&n.off([s, t])))
+            .min_by(|m, n| off(m).total_cmp(&off(n)))
             .is_some_and(|meeting| meeting.answer(pieces, band))
     }
 }
@@ -1914,6 +1916,7 @@ fn walked<T: geom::StoresFoot>(
             ..Found::default()
         },
         answers: Vec::new(),
+        speeds: [&ra, &rb].map(|r| r.hi().get().middle().unwrap_or(1.0)),
         a: (a, &ra),
         b: (b, &rb),
         band,
