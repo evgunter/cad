@@ -1639,37 +1639,13 @@ fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork
 }
 
 /// **The profile's extent**, `[min, max]` in metres in its own
-/// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle or ellipse, so the bound is never narrower than the
-/// profile. `None` for a value that is no profile's, or a profile with no
-/// loops.
+/// coordinates, from its value ([`crate::sketch::extent`]). `None` for a
+/// value that is no profile's, or a profile with no loops.
 fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return None;
     };
-    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
-        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
-        vertices.chain(arcs).collect::<Vec<_>>()
-    }))
-}
-
-/// The box of a segment's whole circle or ellipse, `[min, max]` in
-/// metres; `None` for a line, whose carrier has none.
-fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2]> {
-    let (c, x, y) = match kind {
-        pncad::profile::SegmentKind::Line { .. } => return None,
-        pncad::profile::SegmentKind::Arc { arc, .. } => (arc.centre, arc.radius, arc.radius),
-        pncad::profile::SegmentKind::Ellipse { ellipse: e, .. } => {
-            let u = e.principal.get();
-            (
-                e.centre,
-                libm::hypot(e.semi_u * u.x, e.semi_v * u.y),
-                libm::hypot(e.semi_u * u.y, e.semi_v * u.x),
-            )
-        }
-    };
-    Some([[c.x - x, c.y - y], [c.x + x, c.y + y]])
+    crate::sketch::extent(&profile.validated)
 }
 
 /// **The depth an extrude is inserted at**: a quarter
@@ -4157,12 +4133,18 @@ impl ViewerBehavior<'_> {
         self.tool_commit_row(ui, ToolKind::Pattern, None, work);
         // Under the commit, which stands where it did whatever is picked.
         let doc = self.session.committed_doc();
-        let shared = tool.read().ok().and_then(|read| {
-            let keys = crate::session::keys_of(doc, &read).ok()?;
-            keys.said(doc)
-        });
-        if let Some(shared) = shared {
-            crate::widgets::message(ui, shared);
+        let Ok(read) = tool.read() else {
+            return;
+        };
+        let keys = crate::session::keys_of(doc, &read).ok();
+        let shared = keys.and_then(|keys| keys.said(doc));
+        let several = self.drafts.pattern_output == PatternOutputChoice::Instances;
+        let written = several
+            .then(|| self.session.copies_written_out(&read))
+            .flatten();
+        let said: Vec<String> = shared.into_iter().chain(written).collect();
+        if !said.is_empty() {
+            crate::widgets::message(ui, said.join(" "));
         }
     }
 
@@ -4737,6 +4719,7 @@ mod tests {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -5448,7 +5431,7 @@ mod extrude_default_depth {
                 turn: pncad::geom_core::ArcSweep::Ccw,
                 phases: [start, start],
             };
-            let [min, max] = super::carrier_extent(kind).expect("an ellipse has an extent");
+            let [min, max] = crate::sketch::carrier_extent(kind).expect("an ellipse has an extent");
             let drawn = (0..100_000).map(|k| {
                 let at = core::f64::consts::TAU * f64::from(k) / 100_000.0;
                 e.on_phase(UnitVec2::of_angle(at)).to_array()

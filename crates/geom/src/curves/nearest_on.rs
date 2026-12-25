@@ -39,11 +39,13 @@ use crate::curves::{Curve3, SpanDers};
 
 /// How many equal stretches a conic's or a spiric's turn starts as: enough
 /// that no chord of one spans its own centre, few enough to read all.
+// work-bound: unspendable — every stretch is read, and where a foot is searched from turns on how many
 const TURN_PIECES: u32 = 8;
 
 /// How many Newton steps a foot takes from its seed: a seed in a tube a
 /// reading has narrowed to doubles its digits a step, so six exhaust an
 /// `f64`; a worse one is read again from a nearer stretch.
+// work-bound: construction — the nearest iterate reached is the foot
 const FOOT_STEPS: usize = 6;
 
 /// The share of the distance itself a reading may leave between its two
@@ -52,6 +54,7 @@ const SHARE: f64 = 1.0 / 128.0;
 
 /// What a halving costs, in tubes read: the two enclosures of `C″` it
 /// takes, and its halves' own tubes.
+// work-bound: unspendable — no loop: what a halving is charged
 const HALVING: usize = 34;
 
 /// **A curve's first three derivatives over a parameter range**, enclosed.

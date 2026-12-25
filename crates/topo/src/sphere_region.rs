@@ -301,7 +301,7 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// # Panics
     ///
     /// Where `charted` is not a sphere: the caller reads the record first.
-    fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
+    pub(crate) fn on(charted: Charted<T>, sense: geom_brep::FaceSense, edges: Vec<Arc<T>>) -> Self {
         let &geom::Surface::Sphere { frame, radius, .. } = charted.surface() else {
             unreachable!("a sphere region is built on a sphere record")
         };
@@ -323,6 +323,24 @@ impl<T: Decide> SphereFaceRegion<T> {
     /// [`RegionRefusal`]: `p` in the band of an arc, or no ray decided
     /// ([`ray_walk::walk`]), or an arc that bounds nothing.
     pub(crate) fn contains(&self, p: Point3<T>, band: Band) -> Result<Option<bool>, RegionRefusal>
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        self.contains_beside(p, &[], band)
+    }
+
+    /// [`Self::contains`], beside points of the surface that this region
+    /// has `placed` ([`region::Path::Joined`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::contains`].
+    pub(crate) fn contains_beside(
+        &self,
+        p: Point3<T>,
+        placed: &[region::Placed<T>],
+        band: Band,
+    ) -> Result<Option<bool>, RegionRefusal>
     where
         T: geom_brep::ScalarLanes,
     {
@@ -357,7 +375,10 @@ impl<T: Decide> SphereFaceRegion<T> {
         });
         ray_walk::walk(
             <Self as region::Legs<T>>::READ,
-            rays.chain(paths),
+            region::joined(placed)
+                .map(Probe::Path)
+                .chain(rays)
+                .chain(paths),
             |probe| {
                 match probe {
                     Probe::Ray(toward) => {
@@ -669,6 +690,7 @@ mod tests {
                 turn: crate::region::fixture_turn(0.0, core::f64::consts::TAU),
                 forward,
                 slit: false,
+                covered: Default::default(),
             }],
         )
     }
@@ -792,6 +814,7 @@ mod tests {
             turn: crate::region::fixture_turn(0.0, core::f64::consts::PI),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         SphereFaceRegion::on(
             fixture_sphere(Point3::origin(), 1.0),
@@ -801,6 +824,30 @@ mod tests {
                 meridian(core::f64::consts::FRAC_PI_2, false, 2),
             ],
         )
+    }
+
+    /// **A point joined to one already placed reads its own side**
+    /// ([`region::Path::Joined`]): on the sphere less a small cap, in the
+    /// cap and out of it. Both of a path's circles are whole, so the cap has
+    /// to be small for one to clear it.
+    #[test]
+    fn a_point_joined_to_a_placed_one_reads_its_own_side() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let turn = (0.0, core::f64::consts::TAU);
+        let hole = circle_arc(x, 0.15, z, turn, false, 1);
+        let region = face(geom_brep::FaceSense::ALONG, vec![hole]);
+        let points: Vec<_> = [0.5, 1.1, 1.57, 2.2]
+            .iter()
+            .flat_map(|&polar| [-2.0, -0.1, 0.0, 0.2, 1.4].map(|az| at(polar, az)))
+            .collect();
+        let joined = region::joined_as_alone(
+            "less a cap",
+            (&region, &points),
+            |p, placed| region.contains_beside(p, placed, band),
+            band,
+        );
+        assert!(joined > points.len(), "{joined} joined");
     }
 
     /// An arc of the unit sphere's circle at polar angle `theta` about
@@ -830,6 +877,7 @@ mod tests {
             turn: crate::region::fixture_turn(t0, t1),
             forward,
             slit: false,
+            covered: Default::default(),
         }
     }
 
@@ -1007,6 +1055,7 @@ mod tests {
                 turn: None,
                 forward,
                 slit: false,
+                covered: Default::default(),
             }],
         )
     }
@@ -1496,13 +1545,11 @@ mod tests {
             .expect("the lower rim is a ring")
             .0;
         let band = Band::linear(tol).unwrap();
-        let every: Vec<usize> = (0..crate::surface_boundary::surface_cycles(&body, zone)
+        let mut door = crate::contain::CycleSides::of(&body, zone)
             .unwrap()
-            .len())
-            .collect();
+            .expect("the zone's region");
         for (pole, z) in [("north", 1.0), ("south", -1.0)] {
-            let got =
-                crate::contain::cycle_side(&body, zone, &every, Point3::new(0.0, 0.0, z), band);
+            let got = door.side(Point3::new(0.0, 0.0, z), band);
             assert!(
                 matches!(
                     &got,
@@ -1562,6 +1609,7 @@ mod tests {
             turn: turn(t0, t1),
             forward,
             slit: false,
+            covered: Default::default(),
         };
         let meridian = |az: f64| {
             geom::Curve3::circle(
@@ -1660,6 +1708,7 @@ mod tests {
                 turn: turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             // Polar angle `t` at azimuth `0`: `(sin t, 0, cos t)`.
             let meridian = || {
@@ -1776,6 +1825,7 @@ mod tests {
                 turn: turn(t0, t1),
                 forward,
                 slit: false,
+                covered: Default::default(),
             };
             let span = (0.1, core::f64::consts::TAU - 0.1);
             let mut edges = vec![
@@ -2095,6 +2145,7 @@ mod tests {
                         turn: turn(t0, t1),
                         forward: fwd,
                         slit: false,
+                        covered: Default::default(),
                     }
                 })
                 .collect();
@@ -2329,6 +2380,7 @@ mod tests {
             turn: None,
             forward: true,
             slit: false,
+            covered: Default::default(),
         };
         let arc = crate::region::fixture_spline_of_arc(&rim);
         let region = SphereFaceRegion::on(

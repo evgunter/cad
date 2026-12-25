@@ -221,6 +221,7 @@ geom_core::decisions! {
 
 /// The fixed certification sample count (module docs): 9 uniform
 /// parameters, endpoints included.
+// work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 pub const CERT_SAMPLES: u32 = 9;
 
 /// The `sample` a [`CertifyError`] carries when the failing check is
@@ -236,6 +237,7 @@ pub const CERT_SAMPLES: u32 = 9;
 /// The interval checks ([`CertCheck::ParamSpan`]) carry it for the
 /// same reason the mint does: the span decision runs ONCE, before the
 /// schedule exists.
+// work-bound: unspendable — no loop: the index that says a check has no sample
 pub const NOT_A_SAMPLE: u32 = u32::MAX;
 
 /// Which certification check a [`CertifyError`] names — the residual
@@ -4278,6 +4280,14 @@ where
     ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
     }
+
+    fn lifted(
+        at: Self,
+        _residual: impl Fn(Self) -> Self,
+        _slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        Ok(at)
+    }
 }
 
 /// **A [`NurbsLane`] as a pass that runs at every scalar holds it**: the
@@ -5203,14 +5213,32 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
+    station_between([held.0, held.1], i, samples, || {
+        chosen_station(domain, i, samples)
+    })
+}
+
+/// Station `i` of a uniform `samples`-point schedule: the span's own
+/// `ends` at the ends, and `between` at every other.
+pub(crate) fn station_between<S>(
+    [start, end]: [S; 2],
+    i: u32,
+    samples: u32,
+    between: impl FnOnce() -> S,
+) -> S {
     match schedule_fraction(i, samples).get() {
-        0.0 => held.0,
-        1.0 => held.1,
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
-        //   held_station: an interior station of a fixed sample schedule, a point the schedule
-        //   chose (the ends are the carrier's held ends)
-        _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
+        0.0 => start,
+        1.0 => end,
+        _ => between(),
     }
+}
+
+/// [`held_station`]'s interior station: the point the schedule chose.
+pub(crate) fn chosen_station<T: Real>(domain: (f64, f64), i: u32, samples: u32) -> T {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   chosen_station: an interior station of a fixed sample schedule, a point the schedule
+    //   chose (the ends are the caller's own)
+    T::from_f64(schedule_param(domain.0, domain.1, i, samples))
 }
 
 /// The share `i` of `samples − 1` of a uniform `samples`-point

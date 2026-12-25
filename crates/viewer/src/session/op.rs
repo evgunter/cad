@@ -884,9 +884,10 @@ pub enum SessionOp {
     /// `Node::Profile` in this document refuses
     /// [`Refusal::WrongNodeKind`] at the door.
     ///
-    /// The extrude goes up the profile's own `+z`. The distance is a
-    /// depth: the door inserts what it is given, and a negative one
-    /// refuses at evaluation.
+    /// The extrude goes straight along the profile's own `z`, both its
+    /// slides the constant `0`. The distance is a signed depth: the door
+    /// inserts what it is given, and one that is zero refuses at
+    /// evaluation.
     AddExtrude {
         /// The profile node extruded.
         profile: RecipeNodeId,
@@ -1192,8 +1193,8 @@ pub enum SessionOp {
     ///
     /// A pattern of a pattern is a grid, a family of its own keyed by the
     /// repeated one's keys and its own index; the repeated one keeps its
-    /// keys, and its count is stated once for both
-    /// ([`crate::combine::KeysOf`]).
+    /// keys, and both read one variable for its count
+    /// ([`crate::combine::KeyBinder`]).
     AddPattern {
         /// The body replicated.
         input: Operand,
