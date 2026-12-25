@@ -616,7 +616,10 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)
     );
-    assert_eq!(SlotId::ShellThickness.label(), "shell thickness");
+    assert_eq!(
+        SlotId::ShellThickness.label(profile::ReadAs::Loops),
+        "shell thickness"
+    );
     assert!(!SlotId::ShellThickness.is_structural());
 }
 
