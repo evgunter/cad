@@ -261,7 +261,10 @@ radius is too tight for the section, the bend's is 20 mm, and the button
 says so. Where a later leg is refused next, it says that too.
 
 **Extrude** inserts its node at a default depth and selects it, so its
-values are edited in its rows.
+values are edited in its rows. It starts straight, its `slide x` and
+`slide y` reading 0. Once either is not zero, the picture draws the line
+that the extrude runs along, an arrow through its body, while it is
+selected (`marks::slant_line`).
 
 **Revolve…** asks for the line that the profile turns about, since no
 default is one that a person would keep. The picture offers the

@@ -75,10 +75,7 @@ fn skewed_prism_ringed(
     }
     extrude(
         &validated(plane, loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")
