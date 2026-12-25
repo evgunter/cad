@@ -88,11 +88,14 @@ rest open. PR 11189 asks it at every site this row listed: `contact`'s
 crossing and its reading at an end, `dihedral::classify_seam`,
 `edge_wedge`'s `carry`, `vtxfac::faces_holding_pierce`, `bound_side::read`
 and `sectors::cut_ray`. A charge's Zero still ties a bound at a lever that
-is read, where it is a state of the face.
+is read.
 
-`link::metric::settle_held` stays as it is past its first decision: a sign is
-kept only where the distance less the slack keeps it, and two ends decided
-apart refuse as `Refusal::Slack`.
+`link::metric::settle_held` moves a length by its reading's slack. One with
+a bound in it that the slack takes back from past the band has shown
+nothing, and escalates as a charge in band does; it was a tie of the
+slack's, which put the bound on a spline face where a better bound of the
+same arm read it off. A length that was read keeps every answer: its sign
+where the slack leaves it, and `Refusal::Slack` or `Refusal::Moved` where not.
 
 **`vtxfac::faces_holding_pierce` did no wrong before**: the
 lever of its charge is always read (`PierceLever::of`, never a spline chart's
@@ -138,6 +141,10 @@ The lists above are left too, on plain margins.
 PR 11066 took the plain margins at the top of this row, and PR 11189 the
 `Held` sites. Left are `bound_or_identity`, `projected.rs`'s sectors and
 levers, and the sup stretch's table.
+
+`Margin::held` answers both sides of a bound unless its caller asks
+`lower_bound` or `upper_bound`: which way the bound goes is the caller's to
+say, and a default cannot know it.
 
 ## Done when
 

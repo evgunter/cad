@@ -207,6 +207,14 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// **Whether a bound went in**, for a caller whose reading of it turns on
+    /// that: what a bound does not show is no answer, where the same number
+    /// read is one.
+    #[must_use]
+    pub fn is_bound(self) -> bool {
+        self.bounded
+    }
+
     /// The operation `op` on two of them, a bound where either is.
     fn with(self, other: Self, op: impl FnOnce(T::Value, T::Value) -> T::Value) -> Self {
         Self {
