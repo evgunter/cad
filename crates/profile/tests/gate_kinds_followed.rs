@@ -634,11 +634,6 @@ const NOT_DRIVEN: &[(Gate, &str)] = &[
          expression: no f64 door reads it (audit row F43; its refusal is \
          `recorded_directions`' `the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses`)",
     ),
-    (
-        Gate::SegmentDirectionSign,
-        "read outside the log at the least band, a choice between two sound spellings: \
-         it never refuses (audit row F43)",
-    ),
     (Gate::SegmentGap, NO_FIXTURE),
 ];
 

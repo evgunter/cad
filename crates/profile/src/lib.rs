@@ -484,10 +484,10 @@ pub(crate) fn retraced_chain<T: Real, S: StoredSegment<T>>(
 /// segment leaving `start` with `bulge` and ending at `end` lowers to —
 /// a [`Segment::Line`] exactly when the bulge is exactly zero (either
 /// sign), and otherwise the arc [`bulge_leg`] stores, its turn read
-/// off the bulge as the `Bulge` leg reads it ([`seg::literal_sign`]).
+/// off the bulge as the `Bulge` leg reads it ([`seg::turn_of_bulge`]).
 ///
-/// A bulge whose sign does not read ([`seg::literal_sign`]'s tie: one
-/// boxed across zero, or poison) names no arc. The fixture door is
+/// A bulge whose sign does not read ([`seg::turn_of_bulge`]: one boxed
+/// across zero, or poison) names no arc. The fixture door is
 /// total, so it stores the chord's carrier with a poisoned radius,
 /// which validation refuses typed; the path door refuses the same
 /// bulge itself ([`path::PathError`]).
@@ -500,10 +500,10 @@ pub(crate) fn lower_to<T: geom_core::Decide>(
     if is_exact_zero(bulge) {
         return Segment::Line;
     }
-    match seg::literal_sign(bulge) {
-        Some(turn) => bulge_leg(start, end, bulge, turn)
+    match seg::turn_of_bulge(bulge) {
+        Ok(Some(turn)) => bulge_leg(start, end, bulge, turn)
             .map_or(Segment::Line, |built| Segment::Arc(built.arc)),
-        None => Segment::Arc(Arc2 {
+        Ok(None) | Err(_) => Segment::Arc(Arc2 {
             radius: geom_core::poison(),
             ..lower_arc(start, end, bulge, ArcSweep::Ccw)
         }),

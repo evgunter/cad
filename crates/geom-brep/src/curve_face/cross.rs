@@ -1225,7 +1225,7 @@ pub(super) type PastEnd<T> = (crate::half_angle::Located<T>, MeetFault);
 
 impl<T: Decide> Walked<T> {
     /// Closed-form roots, every one read.
-    pub(super) const fn found(roots: Vec<T>) -> Self {
+    pub(super) const fn closed(roots: Vec<T>) -> Self {
         Self {
             roots,
             held: Vec::new(),
@@ -1241,7 +1241,7 @@ impl<T: Decide> Walked<T> {
     /// No root yet of a search: its roots are pushed each with its
     /// bracket ([`Self::propose`]).
     pub(super) const fn searched() -> Self {
-        Self::found(Vec::new())
+        Self::closed(Vec::new())
     }
 
     /// The ring composite's root and the bracket it closed on.
@@ -1281,7 +1281,7 @@ impl<T: Decide> Walked<T> {
         found: Result<crate::roots::Roots<T, N, crate::roots::OnCarrier>, RootRefusal>,
     ) -> Result<Self, &'static str> {
         match found {
-            Ok(found) => Ok(Self::found(roots_of(found))),
+            Ok(found) => Ok(Self::closed(roots_of(found))),
             Err(RootRefusal::Fault(fault)) => Err(fault.readings()),
             Err(why) => Ok(Self::whole(params, why.into())),
         }
@@ -1523,7 +1523,7 @@ fn met<T: crate::ScalarLanes>(
             // A line through the apex meets the cone there alone: its
             // residual is `A·(t − t_apex)²`. The pose names that meeting,
             // to a reader and to [`owed_ends`].
-            Door::LineRoots => Walked::found(Vec::new()),
+            Door::LineRoots => Walked::closed(Vec::new()),
             Door::PlaneCrossing
             | Door::ConicTorus
             | Door::SpiricPlane
@@ -1988,8 +1988,8 @@ fn roots_of<T: Real, const N: usize>(
 /// form. `None` for a form of another arm.
 fn plane_method<T: Decide>(form: Formed<T>) -> Option<Walked<T>> {
     match form {
-        Formed::PlaneLine { root } => Some(Walked::found(vec![root])),
-        Formed::PlaneConic { roots } => Some(Walked::found(roots.to_vec())),
+        Formed::PlaneLine { root } => Some(Walked::closed(vec![root])),
+        Formed::PlaneConic { roots } => Some(Walked::closed(roots.to_vec())),
         _ => None,
     }
 }
@@ -2513,11 +2513,15 @@ fn located_place<T: Decide>(
     let mut windows = Vec::new();
     // The slack stands in the span's gap on a closed carrier: the start's
     // copy ahead of it, the stop's behind it. An open carrier's slack (no
-    // door locates one there) reaches the end as their hull.
+    // door locates one there) reaches the end as their hull. The start's
+    // copy is at or past the slack's top; over a box that does not tell the
+    // two apart its enclosure can end short of it, so the window holds both.
     if reached.contains(&SpanEnd::Start) {
         windows.push((
             SpanEnd::Start,
-            period.map_or((lo.min(t0), hi.max(t0)), |p| (lo, p.at_or_above(t0, hi))),
+            period.map_or((lo.min(t0), hi.max(t0)), |p| {
+                (lo, p.at_or_above(t0, hi).max(hi))
+            }),
         ));
     }
     if reached.contains(&SpanEnd::Stop) {
