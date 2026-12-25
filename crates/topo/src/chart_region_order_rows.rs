@@ -7,7 +7,9 @@ use geom::Surface;
 use geom_brep::FaceSense;
 use geom_core::{Band, InfSpeed, Point2, Point3, Tol, Vec3};
 
-use super::{ChartOverlap, ChartRegionError, ChartRegionRead, ScaledFace, overlap_of_regions};
+use super::{
+    ChartOverlap, ChartRegionError, ChartRegionRead, LoopSides, ScaledFace, overlap_of_regions,
+};
 use crate::test_support_fixtures::{FaceGeometry, prism_ops};
 use crate::{Body, CarrierPremise, FaceKey, Facing, glued_pair_overlap};
 
@@ -163,13 +165,61 @@ fn a_cap_a_few_eps_wide_is_ordered_by_its_sense() {
     }
 }
 
-/// **An outline too thin for its area to show its order gives only the
-/// answer that no order enters**: apart from its partner, no area; over it,
-/// the refusal of its own width, under either sense. Red where the walk
-/// takes the order it is given: under the wrong one the partner's whole area
-/// is clipped out and certified.
+/// A dumbbell of a cap from `x`, one long: its neck is half an ε wide, and its
+/// ends are 120 ε high and 400 ε long.
+fn dumbbell(x: f64) -> Vec<(f64, f64)> {
+    let eps = band().zero();
+    let (neck, high, wide) = (0.5 * eps, 60.0 * eps, 400.0 * eps);
+    let (a, b, c, d) = (x, x + wide, x + 1.0 - wide, x + 1.0);
+    vec![
+        (a, -high),
+        (b, -high),
+        (b, 0.0),
+        (c, 0.0),
+        (c, -high),
+        (d, -high),
+        (d, high),
+        (c, high),
+        (c, neck),
+        (b, neck),
+        (b, high),
+        (a, high),
+    ]
+}
+
+/// **A point well inside two faces proves that they share an area, whatever
+/// order either is given**: a cap whose neck is so thin that its area shows
+/// no order, and whose ends are wide, reads an area over its partner and none
+/// apart from it, and the same with its sense turned, which its area cannot
+/// show to be wrong. Red where an outline that shows no order is refused
+/// before the interior witness is asked.
 #[test]
-fn an_outline_whose_area_shows_no_order_certifies_no_area() {
+fn a_witness_reads_an_outline_whose_area_shows_no_order() {
+    let below = prism(&rect((-0.5, 1.5), (-0.5, 0.5)), (0.0, 1.0));
+    let top = cap(&below, true);
+    for (x, want) in [
+        (3.0, ChartOverlap::Empty),
+        (0.0, ChartOverlap::PositiveArea),
+    ] {
+        let thin = prism(&dumbbell(x), (1.0, 2.0));
+        let foot = cap(&thin, false);
+        let read = both((&below, top), (&thin, foot), Facing::Opposite);
+        assert_eq!(read, Ok(want), "x {x}");
+        let turned = thin
+            .flipped_face_sense_for_tests(foot, Tol::witness())
+            .unwrap();
+        let read = both((&below, top), (&turned, foot), Facing::Same);
+        assert_eq!(read, Ok(want), "turned, x {x}");
+    }
+}
+
+/// **No walk certifies anything by an order that an outline's area does not
+/// show**: with no interior witness to read, one too thin is refused on its
+/// own width over its partner, and apart from it shares no area, under either
+/// sense. Red where the walk takes the order it is given: under the wrong one
+/// the partner's whole area is clipped out and certified.
+#[test]
+fn no_walk_certifies_an_outline_whose_area_shows_no_order() {
     let zero = band().zero();
     let metre = || (InfSpeed::new(1.0), InfSpeed::new(1.0));
     let face = |corners: Vec<(f64, f64)>, sense| {
@@ -181,7 +231,7 @@ fn an_outline_whose_area_shows_no_order_certifies_no_area() {
             sense,
             ..super::tests::uv(outer, Vec::new())
         };
-        ScaledFace::build(FaceKey::default(), &uv, metre(), false, band()).unwrap()
+        ScaledFace::build(FaceKey::default(), &uv, metre(), LoopSides::Inside, band()).unwrap()
     };
     let block = face(rect((0.0, 1.0), (0.0, 1.0)), FaceSense::ALONG);
     assert!(block.ccw);
@@ -215,7 +265,7 @@ fn an_outline_whose_area_shows_no_order_certifies_no_area() {
 #[test]
 fn on_a_closed_surface_an_outline_that_shows_no_order_is_refused() {
     let face = FaceKey::default();
-    let build = |corners: Vec<(f64, f64)>, sense, closed| {
+    let build = |corners: Vec<(f64, f64)>, sense, sides| {
         let outer = corners
             .into_iter()
             .map(|(x, y)| Point2::new(x, y))
@@ -225,26 +275,29 @@ fn on_a_closed_surface_an_outline_that_shows_no_order_is_refused() {
             ..super::tests::uv(outer, Vec::new())
         };
         let metre = || InfSpeed::new(1.0);
-        ScaledFace::build(face, &uv, (metre(), metre()), closed, band()).map(|built| built.ccw)
+        ScaledFace::build(face, &uv, (metre(), metre()), sides, band()).map(|built| built.ccw)
     };
     for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
         for height in [1.0, 3.0] {
-            let strip = |closed| build(sliver(height * band().zero(), (0.0, 0.0)), sense, closed);
-            assert_eq!(strip(false), Ok(false), "{height} ε, {sense:?}");
+            let strip = |sides| build(sliver(height * band().zero(), (0.0, 0.0)), sense, sides);
+            assert_eq!(strip(LoopSides::Inside), Ok(false), "{height} ε, {sense:?}");
             assert_eq!(
-                strip(true),
+                strip(LoopSides::InsideAndRest),
                 Err(ChartRegionError::DegenerateLoop { face }),
                 "{height} ε, {sense:?}"
             );
         }
     }
-    let block = |sense, closed| build(rect((0.0, 1.0), (0.0, 1.0)), sense, closed);
-    for (closed, against) in [
-        (true, ChartRegionError::RestOfSurface { face }),
-        (false, ChartRegionError::SenseInverted { face }),
+    let block = |sense, sides| build(rect((0.0, 1.0), (0.0, 1.0)), sense, sides);
+    for (sides, against) in [
+        (
+            LoopSides::InsideAndRest,
+            ChartRegionError::RestOfSurface { face },
+        ),
+        (LoopSides::Inside, ChartRegionError::SenseInverted { face }),
     ] {
-        assert_eq!(block(FaceSense::ALONG, closed), Ok(true));
-        assert_eq!(block(FaceSense::AGAINST, closed), Err(against));
+        assert_eq!(block(FaceSense::ALONG, sides), Ok(true));
+        assert_eq!(block(FaceSense::AGAINST, sides), Err(against));
     }
 }
 
@@ -272,6 +325,14 @@ fn a_sense_is_stated_against_the_charts_own_normal_on_every_kind() {
         slope: geom::ConeSlope::fixture_half_angle(0.6),
     };
     let kinds = [
+        (Surface::Plane { frame: frame() }, 0.3),
+        (
+            Surface::Torus {
+                frame: frame(),
+                ring: geom::RingTorus::fixture(2.0, 0.5, tol),
+            },
+            0.3,
+        ),
         (
             Surface::Cylinder {
                 frame: frame(),

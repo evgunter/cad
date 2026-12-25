@@ -1091,7 +1091,7 @@ fn a_meridian_on_the_windows_cut_reads_the_same_either_side_of_it() {
                 f,
                 &bodies[b],
                 f,
-                crate::CarrierPremise::Decided(crate::Facing::Opposite),
+                crate::CarrierPremise::Decided(crate::Facing::Same),
                 band,
             )
         };
@@ -1148,18 +1148,17 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
         let (u0, u1) = (0.0_f64, 1.0_f64);
         let mut body = Body::<f64>::new();
         let seed = body.mvfs(p(u0, va), geom_brep::FaceSense::ALONG).unwrap();
-        let sphere = body
-            .set_face_surface(
-                seed.face,
-                FaceSurface::New {
-                    surface: Surface::Sphere {
-                        frame: geom::Frame::new(o, z, Vec3::unit_x()),
-                        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-                    },
-                    sense: geom_brep::FaceSense::ALONG,
+        body.set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Sphere {
+                    frame: geom::Frame::new(o, z, Vec3::unit_x()),
+                    radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
-            )
-            .unwrap();
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
         let bottom = EdgeCurveSpec::arc_of_circle(
             circle(Point3::new(0.0, 0.0, va.sin()), z, va.cos(), rhat(u0)),
             0.0,

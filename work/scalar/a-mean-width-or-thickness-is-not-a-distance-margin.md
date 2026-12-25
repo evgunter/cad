@@ -495,61 +495,13 @@ the face's sense, which for the second of two planes is told by how Door 1
 read the two to face each other (`CarrierPremise` holds it). The area checks
 the order against the loop reader's own bound (`turn_of_polygon`, 2ε times
 the outline's length) and never chooses it: past the bound the other way it
-refuses, `SenseInverted`, and within it the face goes on and no area is
-certified of it. A ring gives its `|2A|`, whatever its sign.
+refuses, `SenseInverted`, and within it the face goes on: no reading that
+walks the outline by its order certifies anything of it, and the interior
+witness, which reads no order, still can. A whole cylinder wall is read by its
+heights alone, and its sense is not checked. A ring gives its `|2A|`, whatever
+its sign.
 
 **What stands of this row** is unit 6: every side and hole that `props` reads
 is still a mean width (`geom_brep`'s `props::curved::mean_width_side`), check
 6's reading of a cylinder, cone, sphere or torus face among them. It waits on
 the at-rest gate's embedding question.
-
-### Unit 5, where it stands (2026-12-25, for whoever takes it on)
-
-Branch `scalar/chart-regions-are-ordered-by-the-faces-sense`, with PR 11121
-(`scalar/the-rest-of-a-torus-is-no-chart-region`) merged in. No PR yet. The
-brief is `briefs/chart-regions-are-ordered-by-the-faces-sense.md` on
-`scalar/briefs`. This section goes before the PR is sent.
-
-**Decided.**
-
-- The sense orders the outline, and the area only checks it. A sign check
-  never chooses the order.
-- An outline too thin to check goes on, no area is certified of it, and the
-  pair ends in the refusal that it has already. The PR's body names which.
-- `CarrierPremise` holds the facing in both arms (`Decided`, `InBand`): the
-  second plane is ordered by how Door 1 read the two to face each other, and
-  every other second face by its own sense.
-- A ring gives `|2A|` and its perimeter whatever its sign: a ring of the
-  other sign is no defect that is named here.
-- On a closed surface a loop against the sense is the rest and is sound
-  (`RestOfSurface`, PR 11121). `SenseInverted` is for the open surfaces.
-- `ChartRegionRead::Area` and `CylinderBandArea` do not change, and no refusal
-  becomes a claimed `Empty`.
-
-**Built.** `SenseInverted`; `DegenerateLoop` on a closed surface alone;
-`ChartRegionRead::Orientation` gone; `turn_of_polygon`
-(`loop_winding/turn.rs`); `Facing`; `FaceUv.sense`; six rows in
-`crates/topo/src/chart_region_order_rows.rs`; the fixtures whose senses were
-wrong; the docs.
-
-- On a closed surface a turn that does not decide may be a sliver's or all but
-  a sliver's. Read on, the second could be called `Empty` against a face that
-  lies in it, so it refuses: `DegenerateLoop`, kept from main for this one
-  case. On an open surface nothing asks it. (The orchestrator agreed. Its
-  recourse stays main's: a new one is Ev's to agree to.)
-
-**Not done.**
-
-- The six rows, the mutants and the suites on the merged branch.
-- The census's verdicts over the fast suites of `topo`, `sweep` and
-  `editor-core`, before and after, at ε 1e-9 and 1e-6, each mover named.
-- The table of doors (door, what has held the sense by then, what a wrong
-  sense would do), in the PR's body.
-- Rows on whole bodies: a trim strip a few ε wide whose contact refused and is
-  read now, and the same strip under a turned sense, which refuses by name.
-- `tools/k-lint/tests/predicate_roster.rs`, the demos' clippy, the gates, the
-  doc gate, `editor-core`'s parity rows and `revalue`'s slow rows, since
-  decisions are asked less often.
-- To say in the body: a thin outline that refuses `Escalated` on
-  `ChartRegionRead::Area` with a decided sign can start `area_deduced`
-  (`shared_interior`), which then asks `face_interiors_meet`.
