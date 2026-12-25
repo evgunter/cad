@@ -818,7 +818,7 @@ impl PlaneSeats {
             }
             _ => {
                 if let Some(node) = selection.seat_node() {
-                    self.seats.pick(doc, node);
+                    self.seats.pick_at(doc, node, selection.seat_body());
                 }
             }
         }
@@ -1807,14 +1807,18 @@ impl RepickTool {
 
     /// The half a seat holding a split reads ([`Seats::choose_half`]).
     pub fn choose_half(&mut self, half: SplitHalf) {
-        if let Repicking::Seat(seats) = &mut self.held {
+        if let Repicking::Seat(seats) | Repicking::Reference { body: seats, .. } = &mut self.held {
             seats.choose_half(0, half);
         }
     }
 
     /// Whether the seat holds a split whose half is still to choose.
     pub fn awaits_half(&self) -> bool {
-        matches!(&self.held, Repicking::Seat(seats) if seats.awaits_half(0))
+        matches!(
+            &self.held,
+            Repicking::Seat(seats) | Repicking::Reference { body: seats, .. }
+                if seats.awaits_half(0)
+        )
     }
 
     /// **The survival step**: the node re-picked gone from `doc`, which
@@ -2029,10 +2033,10 @@ impl RepickTool {
             Repicking::Plane(plane) => Repicked::Plane(plane.tool_plane()?),
             Repicking::Reference { role, face, body } => Repicked::Seat(match face {
                 Some(held) => AssertedSeat::Face(held.face().clone()),
-                None => AssertedSeat::Body(
-                    body.require_read(0)
-                        .map_err(|_| SeatError::NoFace { role: *role })?,
-                ),
+                None => AssertedSeat::Body(body.require_read(0).map_err(|error| match error {
+                    SeatError::HalfUnchosen { .. } => error,
+                    _ => SeatError::NoFace { role: *role },
+                })?),
             }),
             Repicking::Frame(held) => match held {
                 Some(HeldFrame::Face(face)) => {
@@ -4372,5 +4376,87 @@ mod look_away_tests {
     fn two_round_faces_are_not_pointed_at_a_distance() {
         let away = away(tube_section([0.0, 0.0]));
         assert_eq!(away.len(), 1, "{away:?}");
+    }
+}
+
+#[cfg(test)]
+mod split_half_tests {
+    #![allow(clippy::expect_used)]
+
+    use super::*;
+    use crate::nodes::DrawnBody;
+
+    /// A block split across its height, and the split.
+    fn split_block(label: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
+        let (doc, block, _) = crate::test_support::boss_on_block(label, tol);
+        let tool = editor_core::test_support::plane_on(
+            &doc,
+            block,
+            [0.0, 0.0, 0.001],
+            [0.0, 0.0, 1.0],
+            tol,
+        );
+        crate::test_support::inserted(
+            &doc,
+            Node::Split {
+                target: block.into(),
+                tool,
+            },
+            tol,
+        )
+    }
+
+    /// **A split tool fed one drawn half holds that half**, not the
+    /// split with its half still to choose.
+    #[test]
+    fn a_split_tool_fed_a_drawn_half_holds_it() {
+        let (doc, split) = split_block("split-fed-half", Tol::witness());
+        for half in [SplitHalf::Above, SplitHalf::Below] {
+            let mut tool = SplitTool::new();
+            let drawn = DrawnBody::new(split, crate::world::half_body(0, half.port()));
+            assert!(tool.feed(&doc, &Selection::Body(drawn)).is_none());
+            assert!(!tool.seats().awaits_half(0), "{half:?} was clicked");
+            assert_eq!(
+                tool.seats().require_read(0),
+                Ok(Operand::output(split, half.port()))
+            );
+        }
+    }
+
+    /// **A re-picked reference holding a split picked in the graph waits
+    /// for its half**, says so, and reads the half chosen.
+    #[test]
+    fn a_repicked_reference_waits_for_a_splits_half() {
+        let tol = Tol::witness();
+        let (doc, split) = split_block("reference-half", tol);
+        let slot = pncad::document::OperandSlot::Cleared(0);
+        let mut tool = RepickTool {
+            node: doc.spoken(split),
+            slot,
+            held: Repicking::of(slot).expect("a reference is re-picked"),
+            followed: None,
+            set_on: None,
+            tol,
+        };
+        let Repicking::Reference { body, .. } = &mut tool.held else {
+            unreachable!("a cleared slot is a reference")
+        };
+        body.pick(&doc, split);
+        assert!(tool.awaits_half());
+        assert_eq!(
+            tool.pick(),
+            Err(SeatError::HalfUnchosen {
+                seat: Seat::Referenced
+            })
+        );
+        tool.choose_half(SplitHalf::Below);
+        assert!(!tool.awaits_half());
+        assert_eq!(
+            tool.pick(),
+            Ok(Repicked::Seat(AssertedSeat::Body(Operand::output(
+                split,
+                SplitHalf::Below.port()
+            ))))
+        );
     }
 }

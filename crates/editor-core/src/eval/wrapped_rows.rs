@@ -89,13 +89,12 @@ fn a_family_carries_what_its_member_carries() {
 /// arm visit it and does not tell them what their arm holds.
 #[test]
 fn every_arm_that_wraps_a_refusal_says_so() {
-    let source = include_str!("mod.rs");
+    let source = test_utils::source::code_only(include_str!("mod.rs"));
     let (_, declared) = source.split_once("\npub enum NodeErrorKind {\n").unwrap();
     let (declared, _) = declared.split_once("\n}\n").unwrap();
     let mut arm = "";
     let mut wrapping = BTreeSet::new();
-    for line in declared.lines() {
-        let code = line.split("//").next().unwrap_or("");
+    for code in declared.lines() {
         if let Some(head) = code.strip_prefix("    ")
             && head.starts_with(|c: char| c.is_ascii_uppercase())
         {
