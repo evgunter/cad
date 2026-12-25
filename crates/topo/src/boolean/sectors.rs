@@ -1373,7 +1373,7 @@ pub(super) fn tangent_lump<T: Decide>(
 /// junction and tube-chain row), so a site the certificate covers is
 /// refused typed too, as above, until one does.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_lump<T: Decide>(
+pub(super) fn junction_lump<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (other, other_face): (&Body<T>, FaceKey),
@@ -1388,9 +1388,13 @@ pub(super) fn junction_lump<T: Decide>(
         face: sector_face,
         kind: sector_kind,
     };
-    let in_band = |why| BooleanError::with_read(why, Some(read));
     let rim = rim.ok_or_else(unplaced)?;
-    if !crate::rim_wedge::on_rim(rim, p, band).map_err(in_band)? {
+    let on = crate::rim_wedge::on_rim(rim, p, band).map_err(|refusal| {
+        super::reduce::circle_refusal(refusal, |diag| {
+            BooleanError::coincidence(Coincide::Rim, read, diag)
+        })
+    })?;
+    if !on {
         return Err(unplaced());
     }
     // The other operand's vertex at the site, if it has one: the faces
@@ -1444,7 +1448,7 @@ pub(super) fn junction_lump<T: Decide>(
 /// As [`junction_lump`]; the tangent bound that is not the rim's edge;
 /// either reading in band.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn junction_bound_side<T: Decide>(
+pub(super) fn junction_bound_side<T: geom::StoresFoot>(
     rim: Option<crate::rim_wedge::Rim<T>>,
     p: geom_core::Point3<T>,
     (d, support): (Vec3<T>, crate::bound_side::BoundSupport<T>),

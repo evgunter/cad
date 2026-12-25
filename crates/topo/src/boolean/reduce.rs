@@ -116,11 +116,8 @@ impl super::refusal_routes::CoincidenceQuestion for TouchSheetsRead {
 }
 
 geom_core::decisions! {
-    /// Where an edge's end at a declared junction stands against the
-    /// junction's rim.
+    /// Where an edge leaving a declared junction's rim stands against it.
     pub enum JunctionRead {
-        /// The junction is on the rim.
-        OnRim,
         /// Which side of the junction an edge leaves to.
         Side,
     }
@@ -139,7 +136,6 @@ impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
 impl super::refusal_routes::OneQuestion for JunctionRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::OnRim => BooleanDecision::JunctionEndOnRim,
             Self::Side => BooleanDecision::JunctionEndSide,
         }
     }
@@ -3019,6 +3015,13 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         SpanEnd::Start => p0,
         SpanEnd::Stop => p1,
     };
+    let in_band = |decision, diag| BooleanError::CurvedPierceEscalated {
+        operand: x_is,
+        face,
+        edge: edge_key,
+        decision,
+        diag,
+    };
     let refused = |why| match why {
         // One end of a closed edge leaves the rim the other way from the
         // other, so turning the parts opens no window.
@@ -3036,13 +3039,10 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
             edge: edge_key,
             gap,
         },
-        JunctionEndUnsettled::InBand(decision, diag) => BooleanError::CurvedPierceEscalated {
-            operand: x_is,
-            face,
-            edge: edge_key,
-            decision,
-            diag,
-        },
+        JunctionEndUnsettled::OnRim(refusal) => circle_refusal(refusal, |diag| {
+            in_band(BooleanDecision::JunctionEndOnRim, diag)
+        }),
+        JunctionEndUnsettled::InBand(decision, diag) => in_band(decision, diag),
     };
     let mut held = None;
     for parent in [
@@ -3168,9 +3168,10 @@ const NEAR_PIECE: f64 = 1.25;
 /// spread off `face` only where nothing but the rim bounds `face` on the
 /// edge's side within the spread.
 ///
-/// - An edge of `face` on the rim's own circle
-///   ([`geom_brep::curve_face::end_root::is_the_circle`]) is the rim's:
-///   the side margin already charges the rim's offset.
+/// - An edge of `face` whose circle is decided the rim
+///   ([`crate::rim_wedge::circle_is_rim`], the identity the glue found the
+///   rim by) is the rim's: the side margin already charges the rim's
+///   offset. One in band is not, and is read as any other edge.
 /// - An edge leaving the end (one of its ends decided at it,
 ///   `ReduceUnraisedRead::JunctionBoundaryAtEnd`) is read in two pieces, by its
 ///   carrier's top speed and bend. Out to arc `NEAR_PIECE·σ` it holds `face`'s own side of the rim, the
@@ -3208,7 +3209,6 @@ fn junction_end_boundary_clear<T: Decide>(
             band,
         ) == Ok(Sign::Positive)
     };
-    let rim_circle = (rim.center(), rim.axis().get(), rim.radius());
     // Every boundary member clear, an identity: any member not clear
     // answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]).
@@ -3222,8 +3222,9 @@ fn junction_end_boundary_clear<T: Decide>(
             crate::live::BoundaryMember::Isolated { point, .. } => Ok(past((point - p).norm())),
             crate::live::BoundaryMember::Edge { edge, .. } => certified(edge).map(|curve| {
                 let (carrier, span) = (curve.carrier(), curve.params());
-                geom_brep::curve_face::end_root::is_the_circle(carrier, rim_circle, band)
-                    || leaves_on_its_side(q, conormal, (carrier, span), spread, band)
+                carrier.as_circle().is_some_and(|&circle| {
+                    crate::rim_wedge::circle_is_rim(circle, rim, band) == Ok(true)
+                }) || leaves_on_its_side(q, conormal, (carrier, span), spread, band)
                     || super::carrier_touch::arc_clear_of_ball(carrier, span, p, spread, band)
             }),
         };
@@ -3381,7 +3382,7 @@ fn corner_within_pi<T: Decide>(
 }
 
 /// **Whether `p` lies on a junction's rim, inside the stretch it was
-/// glued over** (`JunctionRead::OnRim`, then the touch's own reading,
+/// glued over** ([`crate::rim_wedge::on_rim`], then the touch's own reading,
 /// [`crate::rim_wedge::Touch::holds`]): `Off` where `p` is decided off
 /// the rim or the touch, and `Opposed` where two stretches meeting at `p`
 /// are ridden opposite ways, which names no side and refuses the window.
@@ -3400,22 +3401,16 @@ fn corner_within_pi<T: Decide>(
 /// # Errors
 ///
 /// The first reading in band.
-fn junction_end_held<T: Decide>(
+fn junction_end_held<T: geom::StoresFoot>(
     rim: crate::rim_wedge::Rim<T>,
     touch: &crate::rim_wedge::Touch<T>,
     p: Point3<T>,
     band: Band,
 ) -> Result<crate::rim_wedge::OnTouch, JunctionEndUnsettled> {
-    let w = p - rim.center();
-    let axis = rim.axis().get();
-    let height = w.dot(axis);
-    let radial = (w - axis * height).norm() - rim.radius();
-    let off = (radial.powi(2) + height.powi(2)).sqrt();
-    match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
-        .map_err(JunctionEndUnsettled::asked)?
-    {
-        Sign::Zero => touch.holds(p, band).map_err(JunctionEndUnsettled::asked),
-        Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
+    if crate::rim_wedge::on_rim(rim, p, band).map_err(JunctionEndUnsettled::OnRim)? {
+        touch.holds(p, band).map_err(JunctionEndUnsettled::asked)
+    } else {
+        Ok(crate::rim_wedge::OnTouch::Off)
     }
 }
 
@@ -3439,6 +3434,8 @@ struct JunctionEnd<'a, T: geom_core::Real> {
 enum JunctionEndUnsettled {
     /// What the reading does not cover ([`super::JunctionEndGap`]).
     Gap(super::JunctionEndGap),
+    /// Whether the end is on the rim's circle, refused.
+    OnRim(geom::CarrierRefusal),
     /// A reading in band, and the decision it escalates as.
     InBand(BooleanDecision, geom_core::Indeterminate),
 }
@@ -5675,7 +5672,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
 /// A circle's on-carrier refusal ([`geom::Curve3::on_carrier`]): its
 /// escalation, by `escalated`. Only a spline walks, so on a circle an
 /// [`geom::PieceWalkRefusal`] is a misread carrier.
-fn circle_refusal(
+pub(super) fn circle_refusal(
     refusal: geom::CarrierRefusal,
     escalated: impl FnOnce(geom_core::Indeterminate) -> BooleanError,
 ) -> BooleanError {

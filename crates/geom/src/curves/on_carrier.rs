@@ -75,7 +75,11 @@
 //! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
-//! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
+//! (`CarrierRead::Gap`), and on a line and a circle on the exact distance
+//! too, where the foot is the nearest point ([`Foot::nearest`]): the two
+//! are one number at every member, and over a box either can be the one
+//! that is shown zero (a circle's foot goes through its angle and back,
+//! its distance through a root). **Off the carrier** is decided only on a lower
 //! bound on the point's distance from the whole carrier, past the band
 //! (`CarrierRead::Clear`), so a poor foot can cost an escalation but
 //! never a wrong `Off`. The lower bound, per kind:
@@ -309,8 +313,9 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// **Whether the point lies on the carrier** (module docs): on by the
-    /// gap at the foot, off by a lower bound on its distance from the
-    /// whole carrier. One question of the reader door
+    /// gap at the foot, or by the exact distance where the foot is the
+    /// nearest point, off by a lower bound on its distance from the whole
+    /// carrier. One question of the reader door
     /// ([`geom_core::k_stats::read_in_turn_with`], `CarrierRead::On`):
     /// the gap is read, then the bound where the gap is no answer, and
     /// the record holds the answer ([`At`]) and neither reading.
@@ -348,6 +353,7 @@ impl<'c, T: Decide> Foot<'c, T> {
             Gap(F),
             Bound,
         }
+        let mut nearest = None;
         let read = read_in_turn_with(
             CarrierRead::On,
             [Reading::Gap(found), Reading::Bound],
@@ -355,6 +361,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                 let read = match reading {
                     Reading::Gap(found) => {
                         let foot = found();
+                        nearest = foot.nearest();
                         foot.read_gap(band).map_err(|unread| {
                             let mut ended = unread.ended();
                             if ended.ending == AttemptEnd::Unread
@@ -366,7 +373,7 @@ impl<'c, T: Decide> Foot<'c, T> {
                             ended
                         })
                     }
-                    Reading::Bound => carrier.read_bound(q, band).map_err(Unread::ended),
+                    Reading::Bound => carrier.read_bound(q, nearest, band).map_err(Unread::ended),
                 };
                 Ok::<_, core::convert::Infallible>(read)
             },
@@ -637,14 +644,14 @@ impl<T> FootParam<T> {
 /// Where [`Foot::on_carrier`] places a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum OnCarrier<T> {
-    /// Within the band of the carrier at the foot `t`; `margin` is the
-    /// gap reading's.
+    /// Within the band of the carrier at the foot `t`.
     On {
-        /// The point's parameter: the foot's, certified by a gap in the
-        /// band's zero, and which foot's. A closed carrier's is not reduced
+        /// The point's parameter: the foot's, certified by a distance in
+        /// the band's zero, and which foot's. A closed carrier's is not reduced
         /// to any branch.
         t: FootParam<T>,
-        /// The gap reading's margin.
+        /// The margin of the reading that answered: the gap's, or the
+        /// exact distance's on a line and a circle.
         margin: MarginDiag,
         /// How far along the carrier, in metres, another candidate the
         /// foot's check admits could lie from `t`'s point: the
@@ -1297,8 +1304,10 @@ impl<T: Decide> Curve3<T> {
 
     /// The lower bound's attempt: off where it decides positive, by the
     /// closed form or by the walk; on where the walk keeps a piece and the
-    /// foot settled from it is on ([`Self::restart`]).
-    fn read_bound(&self, q: Point3<T>, band: Band) -> Attempt<T>
+    /// foot settled from it is on ([`Self::restart`]), and on where it
+    /// decides zero and `nearest` is the point's nearest parameter
+    /// ([`Foot::nearest`]), the bound being the distance to that point.
+    fn read_bound(&self, q: Point3<T>, nearest: Option<T>, band: Band) -> Attempt<T>
     where
         T: StoresFoot,
     {
@@ -1318,11 +1327,24 @@ impl<T: Decide> Curve3<T> {
                 }
             },
         };
-        match clear {
-            Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }) => Ok(Answered::bare(At::Off)),
+        match (clear, nearest) {
+            (
+                Ok(Decided {
+                    sign: Sign::Positive,
+                    ..
+                }),
+                _,
+            ) => Ok(Answered::bare(At::Off)),
+            (
+                Ok(Decided {
+                    sign: Sign::Zero,
+                    margin,
+                }),
+                Some(t),
+            ) => Ok(Answered::with(
+                At::On { restarted: false },
+                (t, margin, FootReach(None)),
+            )),
             _ => Err(Unread::Reading(clear.map_err(CarrierEscalation::InBand))),
         }
     }

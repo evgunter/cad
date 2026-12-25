@@ -78,8 +78,6 @@ geom_core::decisions! {
         RimTraversal,
         /// Two rims' axes point one way.
         RimAxisSense,
-        /// A point is on the seam.
-        CoverOnLocus,
     }
 }
 
@@ -434,7 +432,7 @@ pub(crate) enum RimUnread {
     InBand(Escalation<RimWedgeRead>),
     /// A margin of another reader that the band does not decide: a face's
     /// containment door at a piece's midpoint, or the meeting of a face's
-    /// edge with the rim.
+    /// edge with the rim, its ends included.
     ReaderInBand(ReaderMargin),
     /// A face's containment door gave a piece's midpoint no verdict and
     /// read no margin.
@@ -449,12 +447,13 @@ pub(crate) enum RimUnread {
 }
 
 /// **A margin that another reader could not decide for the rim's**: a face's
-/// containment door, placing a touch piece's midpoint, or the reader of two
-/// edges' meetings, on a face's edge and the rim. Those readers' readings are
+/// containment door, placing a touch piece's midpoint, the reader of two
+/// edges' meetings, on a face's edge and the rim, or the reader of a point on a
+/// carrier, on such an edge's end ([`on_rim`]). Those readers' readings are
 /// of families that ask other questions elsewhere, so what fixes this one's is
 /// where it was asked. Its field is this module's, and only
-/// [`RimUnread::of_door`] and [`crossings`] fill it, from the reader's own
-/// refusal.
+/// [`RimUnread::of_door`], [`crossings`] and the end's own refusal fill it, from
+/// the reader's own refusal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct ReaderMargin {
     diag: Indeterminate,
@@ -475,6 +474,17 @@ pub(crate) enum Unplaced {
     Trim,
     /// The door's own refusal, carried whole.
     Door(ContainError),
+}
+
+impl From<geom::CarrierRefusal> for RimUnread {
+    /// Whether an edge's end lies on the rim ([`on_rim`]), in band: the
+    /// question [`crossings`] asks of the rest of the edge.
+    fn from(refusal: geom::CarrierRefusal) -> Self {
+        match refusal.escalation() {
+            Ok(diag) => Self::ReaderInBand(ReaderMargin { diag }),
+            Err(_) => Self::Fault("a rim's circle was read by a spline's walk"),
+        }
+    }
 }
 
 impl From<Escalation<RimWedgeRead>> for RimUnread {
@@ -1376,28 +1386,22 @@ fn curve_sense<T: Decide>(
     }
 }
 
-/// Whether `p` lies on `rim`: the test the departures read
-/// placements by, and a junction's reader asks to know its site is on the
-/// rim the junction was certified over.
+/// Whether `p` lies on `rim`, as any point is read on a carrier
+/// ([`geom::Curve3::on_carrier`]): the test the departures read
+/// placements by, and a junction's readers ask to know a site or an
+/// edge's end is on the rim the junction was certified over.
 ///
 /// # Errors
 ///
-/// The distance's [`Escalation`] in band.
-pub(crate) fn on_rim<T: Decide>(
+/// The reading's own refusal, which each caller raises under the question
+/// it asked.
+pub(crate) fn on_rim<T: geom::StoresFoot>(
     rim: Rim<T>,
     p: Point3<T>,
     band: Band,
-) -> Result<bool, Escalation<RimWedgeRead>> {
-    let (h, rho) = geom::Line {
-        origin: rim.center(),
-        dir: rim.axis(),
-    }
-    .height_and_distance(p);
-    let off = (h.powi(2) + (rho - rim.radius()).powi(2)).sqrt();
-    Ok(
-        crate::validate::decide(RimWedgeRead::CoverOnLocus, Margin::of(off), band)?
-            == geom_core::Sign::Zero,
-    )
+) -> Result<bool, geom::CarrierRefusal> {
+    let on = rim.circle().on_carrier(p, T::zero(), band)?;
+    Ok(matches!(on, geom::OnCarrier::On { .. }))
 }
 
 /// Whether `circle` is `rim`, decided on the identity ladder the rim

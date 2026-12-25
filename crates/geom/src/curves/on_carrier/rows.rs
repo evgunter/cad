@@ -2357,3 +2357,144 @@ fn a_boxs_clearance_is_every_members() {
     }
     assert!(clear > 100, "{clear}");
 }
+
+/// The distance of `q` from the circle about `o`, spelled by hand off the
+/// centre: a height along the axis, and a radial defect off `q`'s
+/// projection (`projected`) or its cross product with the axis.
+fn hand_distance<S: geom_core::Real>(
+    (o, axis, r): (Point3<S>, Vec3<S>, S),
+    q: Point3<S>,
+    projected: bool,
+) -> S {
+    let w = q - o;
+    let h = w.dot(axis);
+    let rho = if projected {
+        (w - axis * h).norm()
+    } else {
+        w.cross(axis).norm()
+    };
+    ((rho - r).powi(2) + h.powi(2)).sqrt()
+}
+
+/// Where the hand-spelled distance puts `q`, in [`name`]'s words.
+fn hand_reads<S: geom_core::Decide>(
+    circle: (Point3<S>, Vec3<S>, S),
+    q: Point3<S>,
+    projected: bool,
+) -> &'static str {
+    use geom_core::{Margin, Sign, k_stats::decide};
+    let off = Margin::of(hand_distance(circle, q, projected));
+    match decide(CarrierRead::Clear, off, band()) {
+        Ok(Sign::Zero) => "on",
+        Ok(_) => "off",
+        Err(_) => "escalated",
+    }
+}
+
+/// **A circle's on-carrier reading answers as the distance spelled by hand
+/// does**, over slanted circles from a millimetre to a hundred metres, the
+/// point set off in the circle's plane, along its axis and between: on at
+/// half a zero, undecided at five, off past the band, at `f64` and over a
+/// box of a thousandth of the zero.
+#[test]
+fn a_circle_reads_a_point_as_its_distance_spelled_by_hand_does() {
+    use geom_core::{Interval, Real as _};
+    let thin = |x: f64| Interval::from_bounds(x - 1e-3 * ZERO, x + 1e-3 * ZERO);
+    let axis = Vec3::new(0.3, -0.5, 0.8).normalize();
+    let u = axis.cross(Vec3::unit_x()).normalize();
+    let v = axis.cross(u);
+    for r in [1e-3, 1.0, 1e2] {
+        let o = Point3::new(0.3 * r, -0.2 * r, 0.7 * r);
+        let c = Curve3::circle(o, axis, geom_core::Size::fixture(r), u);
+        for turn in [0.0_f64, 0.7, 2.0, 3.1, -1.3] {
+            let out = u * turn.cos() + v * turn.sin();
+            for lean in [0.0_f64, 0.8, core::f64::consts::FRAC_PI_2, 2.5] {
+                for (zeros, want) in [(0.0, "on"), (0.5, "on"), (5.0, "escalated"), (20.0, "off")] {
+                    let q = c.eval(turn) + (out * lean.cos() + axis * lean.sin()) * (zeros * ZERO);
+                    let at = format!("r {r}, turn {turn}, lean {lean}, {zeros} zeros off");
+                    let read = name(c.on_carrier(q, 0.0, band()));
+                    assert_eq!(read, want, "{at}");
+                    for projected in [false, true] {
+                        assert_eq!(hand_reads((o, axis, r), q, projected), read, "{at}");
+                    }
+                    let point = |p: Point3<f64>| Point3::new(thin(p.x), thin(p.y), thin(p.z));
+                    let vector = |d: Vec3<f64>| d.map(Interval::from_f64);
+                    let (bo, ba, br) = (point(o), vector(axis), Interval::from_f64(r));
+                    let boxed = Curve3::circle(bo, ba, geom_core::Size::fixture(br), vector(u));
+                    let read = name(boxed.on_carrier(point(q), Interval::from_f64(0.0), band()));
+                    assert_eq!(read, want, "boxed: {at}");
+                    for projected in [false, true] {
+                        assert_eq!(hand_reads((bo, ba, br), point(q), projected), read, "{at}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Over a box of real width, a circle's reading answers wherever its
+/// distance does, and past it**: a point that rolls along a fixed circle,
+/// by its angle or by `√(r² − x²)`, is on by the distance, which its foot
+/// leaves undecided (the angle and back), red where the exact distance's
+/// zero is no answer; one on a circle that grows with it is on by its foot,
+/// which the distance leaves undecided (`√(r²) − r`). Each held off by a
+/// millimetre is off by both.
+#[test]
+fn a_circle_reads_on_over_a_box_by_whichever_of_its_two_distances_is_shown_zero() {
+    use geom_core::sym::with_session;
+    use geom_core::{Interval, ParamSymbol, Real, Size, Sym, SymBudget};
+    type Boxed = Sym<Interval>;
+    let f = Boxed::from_f64;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 64,
+    };
+    let read = |case: &str, off: f64, w: f64| {
+        let middle = match case {
+            "rolls by its angle" => 0.7,
+            "rolls by its root" => 0.0,
+            _ => 0.5,
+        };
+        with_session(budget, || {
+            let x = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("circle_distance")),
+                Interval::from_bounds(middle - w, middle + w),
+                middle - w,
+                middle + w,
+            );
+            let half = f(0.5);
+            let (r, q) = match case {
+                "rolls by its angle" => (half, Point3::new(x.cos() * half, x.sin() * half, f(off))),
+                "rolls by its root" => (
+                    half,
+                    Point3::new(x, (half.powi(2) - x.powi(2)).sqrt(), f(off)),
+                ),
+                _ => (x, Point3::new(x, f(0.0), f(off))),
+            };
+            let origin = Point3::new(f(0.0), f(0.0), f(0.0));
+            let axis = Vec3::new(f(0.0), f(0.0), f(1.0));
+            let u = Vec3::new(f(1.0), f(0.0), f(0.0));
+            let c = Curve3::circle(origin, axis, Size::fixture(r), u);
+            (
+                hand_reads((origin, axis, r), q, false),
+                hand_reads((origin, axis, r), q, true),
+                name(c.on_carrier(q, f(0.0), band())),
+            )
+        })
+        .0
+    };
+    for w in [1e-4, 1e-2] {
+        for case in ["rolls by its angle", "rolls by its root"] {
+            assert_eq!(read(case, 0.0, w), ("on", "on", "on"), "{case}, ±{w:e}");
+            assert_eq!(read(case, 1e-3, w), ("off", "off", "off"), "{case}, ±{w:e}");
+        }
+        let grows = "grows with its circle";
+        let hand = "escalated";
+        assert_eq!(read(grows, 0.0, w), (hand, hand, "on"), "{grows}, ±{w:e}");
+        assert_eq!(
+            read(grows, 1e-3, w),
+            ("off", "off", "off"),
+            "{grows}, ±{w:e}"
+        );
+    }
+}
