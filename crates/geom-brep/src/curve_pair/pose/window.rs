@@ -218,6 +218,9 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
 /// its piece to be halved or the arc unread. So it is decided as a bound
 /// ([`Margin::hull_bound`]), and at `Sym` no proof of a zero is asked.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
+    if geom_core::review_mutant("window") {
+        return super::super::told(row, Margin::of(x)) == Some(Sign::Positive);
+    }
     super::super::told(row, Margin::of(x).hull_bound()) == Some(Sign::Positive)
 }
 

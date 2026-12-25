@@ -1296,6 +1296,11 @@ impl<T: Decide> Found<T> {
             geom_core::Margin::of(bound.floor).hull_bound(),
             band,
         );
+        let floor = if geom_core::review_mutant("closest") {
+            geom_core::k_stats::decide_reported(EdgePairPose::Closest, geom_core::Margin::of(bound.floor), band)
+        } else {
+            floor
+        };
         if matches!(
             floor,
             Ok(geom_core::Decided {
@@ -1986,6 +1991,9 @@ mod parallel_margin_rows;
 mod placed_rows;
 #[cfg(test)]
 mod plane_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::disallowed_methods, clippy::print_stdout)]
+mod review_probe;
 #[cfg(test)]
 mod ringed_question_rows;
 #[cfg(test)]

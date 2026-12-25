@@ -273,6 +273,12 @@ fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
 /// ([`geom_core::Margin::hull_bound`]), and at `Sym` no proof of a zero is
 /// asked.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
+    if geom_core::review_mutant("gap") {
+        return matches!(
+            crate::validate::decide(DepthGapRead::Gap, geom_core::Margin::of(gap), band),
+            Ok(geom_core::Sign::Positive)
+        );
+    }
     let gap = geom_core::Margin::of(gap).hull_bound();
     crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
 }

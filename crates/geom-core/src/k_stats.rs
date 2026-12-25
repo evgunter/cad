@@ -613,6 +613,11 @@ fn classify<T: Decide, A: MarginTerms>(
     classify_quoting(name, margin, band, |source| source)
 }
 
+/// REVIEW PROBE: the predicate being classified.
+pub(crate) fn review_current() -> Predicate {
+    CURRENT.with(core::cell::Cell::get)
+}
+
 /// Holds the name before it, and restores it, on an unwind too.
 struct Named(Predicate);
 

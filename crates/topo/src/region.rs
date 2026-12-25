@@ -757,7 +757,13 @@ fn one_side_along<N: geom_core::Names, T: Decide>(
     // length the reading allows past each end of the leg
     let past = T::from_f64(band.escalate());
     let far = end.unwrap_or(place[0].max(place[1])) + past;
-    let side = |offset| decide(row, Margin::of(offset).hull_bound(), band);
+    let side = |offset| {
+        if geom_core::review_mutant("side") {
+            decide(row, Margin::of(offset), band)
+        } else {
+            decide(row, Margin::of(offset).hull_bound(), band)
+        }
+    };
     let one_side = |[a, b]: [T; 2]| {
         let first = side(a)?;
         Ok::<_, N::Escalation>(first != Sign::Zero && side(b)? == first)

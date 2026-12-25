@@ -50,6 +50,10 @@ pub mod size;
 pub mod solved;
 pub mod spline;
 pub mod structure;
+/// Review mutants, named by `CAD_MUT`.
+pub fn review_mutant(name: &str) -> bool {
+    std::env::var("CAD_MUT").is_ok_and(|m| m == name)
+}
 pub mod sym;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

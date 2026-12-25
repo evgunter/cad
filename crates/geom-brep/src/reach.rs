@@ -239,6 +239,13 @@ impl<T: Decide> ReachBounds<'_, T> {
         // bounds from above stands: it decides nothing, so its escalation
         // is not logged as a cause; its verdicts are.
         let binds = geom_core::k_stats::sealed(|| {
+            if geom_core::review_mutant("fold") {
+                return geom_core::k_stats::decide_reported(
+                    ReachRead::FoldBinds,
+                    Margin::of(self.points.length() - cap.length()),
+                    band,
+                );
+            }
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
                 Margin::of(self.points.length() - cap.length()).hull_bound(),

@@ -568,7 +568,14 @@ fn across_edges<T: Decide>(
             for s in line_meetings(c, normal, line) {
                 let ahead = geom_core::Margin::of(s).hull_bound();
                 if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, ahead, band)
+                    && if geom_core::review_mutant("across") {
+                        matches!(
+                            crate::validate::decide(StandsRead::AcrossMeeting, geom_core::Margin::of(s), band),
+                            Ok(geom_core::Sign::Positive)
+                        )
+                    } else {
+                        crate::validate::definitely_positive(StandsRead::AcrossMeeting, ahead, band)
+                    }
                 {
                     out.push(m + w.get() * (s * half));
                 }
@@ -978,6 +985,78 @@ mod rung_three_rows {
         assert_eq!(of.iter().filter(ahead).count(), 4);
         assert!(of.len() > 4, "no side was read against its own carrier");
         assert!(of.iter().all(|d| d.asks == Asks::HullBound));
+    }
+
+    /// REVIEW PROBE: the meetings across a disc and a turned square over boxes
+    /// of width, with what the reading leaves on the node's record.
+    #[test]
+    #[allow(clippy::disallowed_methods, clippy::print_stdout)]
+    fn review_probe_across() {
+        use geom_core::sym::{ParamSymbol, SymBudget, SymRetry, SymRules, with_session_retry};
+        type S = geom_core::Sym<geom_core::Interval>;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        for half in [0.0, 1e-8, 1e-6, 1e-4, 1e-2] {
+            for kind in ["disc", "turned"] {
+                let _ = with_session_retry(
+                    budget,
+                    SymRules::shipped(),
+                    SymRetry::kept_atom(),
+                    || {
+                        let p = |id: u32, x: f64| {
+                            let (lo, hi) = (x - half, x + half);
+                            let over = geom_core::Interval::from_bounds(lo, hi);
+                            S::param_over(ParamSymbol::new(id.into()), over, lo, hi)
+                        };
+                        let c = |x: f64| <S as geom_core::Real>::from_f64(x);
+                        let r = p(1, 0.2);
+                        let center = Point3::new(p(2, 1.0), c(1.0), c(1.0));
+                        let circle = geom::Curve3::circle(
+                            center,
+                            Vec3::new(c(0.0), c(0.0), c(1.0)),
+                            geom_core::Size::fixture(r),
+                            Vec3::new(c(1.0), c(0.0), c(0.0)),
+                        );
+                        let normal = Vec3::new(c(0.0), c(0.0), c(1.0));
+                        // An edge's own carrier, met by the line inward from its middle.
+                        let (carrier, m, t) = if kind == "disc" {
+                            let at = c(core::f64::consts::PI);
+                            (circle.clone(), circle.eval(at), circle.deriv(at))
+                        } else {
+                            let a = Point3::new(r, p(3, 0.3), c(1.0));
+                            let b = Point3::new(p(4, 1.7), p(5, 0.9), c(1.0));
+                            let line = geom::Curve3::line(a, UnitVec3::squared(b - a));
+                            (line, a.mid(b), b - a)
+                        };
+                        let dir = UnitVec3::squared(inward(normal, t));
+                        let got = geom_core::k_stats::sealed(|| {
+                            line_meetings(&carrier, normal, geom::Line { origin: m, dir })
+                                .into_iter()
+                                .map(|s| {
+                                    let s = geom_core::Margin::of(s).hull_bound();
+                                    crate::validate::definitely_positive(
+                                        StandsRead::AcrossMeeting,
+                                        s,
+                                        band,
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        });
+                        let rec = got.recorded();
+                        println!(
+                            "ROW {kind} half={half:e}: {:?} verdicts {:?} escalations {}",
+                            got.look(),
+                            rec.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
+                            rec.escalations.len()
+                        );
+                    },
+                );
+            }
+        }
     }
 
     /// **A face whose vertex candidate certifies keeps it**: the top

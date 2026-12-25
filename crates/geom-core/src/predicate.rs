@@ -1645,7 +1645,22 @@ mod sealed {
             reading: T,
             against: Against,
         ) -> Result<Decided, Indeterminate> {
-            reading.hull_bound_within(against)
+            let bound = reading.hull_bound_within(against);
+            // REVIEW PROBE: the same margin asked as a value, and where the two part.
+            if let Ok(path) = std::env::var("CAD_PROBE_HULL") {
+                let value = reading.sign_within(against);
+                let sign = |r: &Result<Decided, Indeterminate>| r.as_ref().ok().map(|d| d.sign);
+                let (b, v) = (sign(&bound), sign(&value));
+                use std::io::Write as _;
+                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+                    let what = if b == v { "same" } else { "PART" };
+                    let _ = f.write_all(
+                        format!("{what} {} bound={b:?} value={v:?}\n", crate::k_stats::review_current())
+                            .as_bytes(),
+                    );
+                }
+            }
+            bound
         }
     }
 

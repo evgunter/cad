@@ -3308,6 +3308,10 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 ) -> bool {
     apart_bounds(a, b, ends).into_iter().any(|gap| {
         first_road(Sign::Positive, || {
+            if geom_core::review_mutant("spans") {
+                return decide(EdgePairPose::SpanClear, Margin::of(gap), band)
+                    .map_err(geom_core::Escalation::erased);
+            }
             decide(EdgePairPose::SpanClear, Margin::of(gap).hull_bound(), band)
                 .map_err(geom_core::Escalation::erased)
         })

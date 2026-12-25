@@ -2608,9 +2608,12 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let near = geom_core::running::distance_toward_zero(near, scale);
         let near = geom_core::Margin::of(near);
         let as_bound = geom_core::k_stats::sealed(|| {
+            if geom_core::review_mutant("held1") {
+                return geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near, band);
+            }
             geom_core::k_stats::decide_reported(CoverRead::HoldsPoint, near.hull_bound(), band)
         });
-        let taken = if as_bound.look().is_ok() {
+        let taken = if as_bound.look().is_ok() || geom_core::review_mutant("held2") {
             as_bound
         } else {
             let _ = as_bound.dropped_under("F84");
