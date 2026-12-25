@@ -824,7 +824,7 @@ fn of_two_rapid_submits_both_seams_answer_the_newest_once_and_last() {
         }
         let mut words = Vec::new();
         for _ in 0..10_000 {
-            while let Some(seen) = seam.poll() {
+            for seen in std::iter::from_fn(|| seam.poll()).flat_map(common::apart) {
                 assert!([first, newest].contains(&seen.generation), "nobody asked");
                 if seen.is_last() {
                     words.push(seen.generation);
