@@ -20,3 +20,43 @@ Not built by the workspace. Both go in `crates/topo/src/boolean/` as modules of
 
 - `rv10_side_gone`: a ridge that rests on a brick and leaves over its side, then a
   second brick flush with the first, which takes the side away.
+
+## `rv11_far`: a side beside an edge that leaves the plane
+
+A module of `census.rs`. It needs `rv7_cubics4` in `boolean` (`state_as_cubics_of`
+of `rv3_bars.rs` with 4), and asks `RecordConfirm::edge_face_meets` of an edge with
+its foot in a face of 1 m, on a side, at a corner or outside, at any slope. The
+faces have straight sides, the same stated as cubics, or round ones.
+
+At `34ab0096d`, ε 1e-9, 69 of 5,429 poses with an exact foot and a sine of 0.01 or
+more are unread that `e3f2b0808` calls stale, all with cubic sides, all with the
+foot **on** the side, the edge climbing along it. Some of them (`RV_SEED=1`, by
+number):
+
+| pose | foot | angle to the side, degrees | sine | length | starts beneath by |
+|---|---|---|---|---|---|
+| 10321 | (1.0000, 0.2444) | 0.0000 | 0.0106 | 0.05 | 0.00 |
+| 11356 | (0.3121, 0.0000) | 0.0000 | 0.0107 | 1.75 | 0.00 |
+| 2246 | (1.0000, 0.9743) | 0.0000 | -0.0119 | 0.24 | 0.07 |
+| 2986 | (1.0000, 0.1506) | 0.0000 | 0.0125 | 1.40 | 0.00 |
+| 1411 | (1.0000, 0.0000) | 0.0000 | -0.0128 | 0.62 | 0.00 |
+| 3886 | (1.0000, 0.3139) | 0.0000 | 0.0134 | 0.27 | 0.08 |
+| 761 | (1.0000, 0.2088) | 0.0000 | 0.0134 | 1.08 | 0.00 |
+| 5806 | (0.4939, 0.0000) | 0.0000 | 0.0176 | 1.53 | 0.00 |
+| 11956 | (1.0000, 0.8196) | 0.0000 | 0.0177 | 0.17 | 0.00 |
+| 6871 | (0.7493, 0.0000) | 0.0000 | 0.0187 | 0.20 | 0.06 |
+| 3176 | (1.0000, 0.7334) | 0.0000 | 0.0219 | 0.13 | 0.00 |
+| 9546 | (0.0000, 0.0000) | 0.0000 | -0.0243 | 0.33 | 0.10 |
+| 5416 | (1.0000, 0.2297) | 0.0000 | -0.0257 | 0.84 | 0.00 |
+| 5561 | (0.6829, 0.0000) | 0.0000 | 0.0257 | 0.62 | 0.00 |
+| 4531 | (1.0000, 0.2115) | 0.0000 | -0.0105 | 0.16 | 0.05 |
+| 3531 | (0.0000, 0.0000) | 0.0000 | 0.0110 | 0.11 | 0.00 |
+| 3096 | (1.0000, 0.9360) | 0.0229 | -0.0113 | 0.63 | 0.19 |
+| 10686 | (1.0000, 0.0000) | 0.3111 | 0.0114 | 0.09 | 0.00 |
+| 7086 | (1.0000, 0.6590) | 0.0000 | 0.0115 | 1.61 | 0.00 |
+| 726 | (0.0000, 0.0000) | 0.1473 | 0.0115 | 0.58 | 0.00 |
+| 8771 | (0.8435, 0.0000) | 0.0155 | -0.0115 | 0.56 | 0.17 |
+| 6891 | (1.0000, 0.0000) | 0.0002 | 0.0122 | 0.15 | 0.00 |
+| 11881 | (1.0000, 0.8114) | 1.2372 | 0.0213 | 0.07 | 0.00 |
+| 10781 | (0.4137, 0.0000) | 2.7735 | 0.0227 | 0.09 | 0.00 |
+| 4081 | (1.0000, 0.0861) | 1.0547 | 0.0446 | 0.77 | 0.23 |
