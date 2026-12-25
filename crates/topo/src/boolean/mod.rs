@@ -4329,8 +4329,8 @@ impl TrimUnread {
 }
 
 /// The way past an operation that joins two pieces resting on each other.
-const JOINED_REST_RECOURSE: &str = "Recourse: unite the resting pieces first, or keep what joins \
-     them off one of them";
+const JOINED_REST_RECOURSE: &str = "Recourse: do the operation with one of those pieces at a \
+     time, or keep what joins them off one of them";
 
 /// **Why whether two planar faces rest on each other over an area was not
 /// read** ([`BooleanError::JoinedRestUnread`]).

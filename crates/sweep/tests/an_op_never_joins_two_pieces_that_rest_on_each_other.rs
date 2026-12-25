@@ -184,9 +184,10 @@ fn a_union_that_joins_two_bars_at_rest_refuses_their_seat() {
     }
 }
 
-/// **The pieces are known through a cut-in**: a ball of the tool pokes out
-/// of the block with no edge crossing it, so the op re-enters on operands
-/// whose faces it cut, and still tells the two bars apart.
+/// **The pieces are known where the op cuts a face in**: a ball of the tool
+/// pokes out of the block with no edge crossing it, so the op re-enters on a
+/// tool whose ball it cut, and still tells the two bars apart. The seat's own
+/// faces are not cut in, since only a sphere's are.
 #[test]
 fn an_op_that_cuts_a_ball_in_still_refuses_the_seat() {
     let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
@@ -267,8 +268,7 @@ fn two_bricks_that_share_a_line_or_a_point_are_joined() {
 
 /// **A pair whose rest is not read is refused as unread, not built and not
 /// called a rest**: a round boss whose foot overlaps the plate's top by a
-/// sliver 5e-9 deep, too thin for a point certified
-/// inside both.
+/// sliver five tolerances deep, too thin for a point certified inside both.
 #[test]
 fn a_joined_pair_that_is_not_read_refuses_as_unread() {
     const PLATE: Outline = &[
@@ -277,7 +277,6 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
         (4.0, 4.0, 0.0),
         (0.0, 4.0, 0.0),
     ];
-    const ROUND: Outline = &[(4.5 - 5e-9, 1.5, 1.0), (4.5 - 5e-9, 2.5, 1.0)];
     /// From the plate's side round to the boss's.
     const HOOK: Outline = &[
         (0.3, -1.0, 0.0),
@@ -291,7 +290,9 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
         (0.7, 0.3, 0.0),
         (0.3, 0.3, 0.0),
     ];
-    let two = assembled([prism(PLATE, 0.0, 1.0), prism(ROUND, 1.0, 1.0)]);
+    let x = 4.5 - 5.0 * tol().eps();
+    let boss = prism(&[(x, 1.5, 1.0), (x, 2.5, 1.0)], 1.0, 1.0);
+    let two = assembled([prism(PLATE, 0.0, 1.0), boss]);
     let hook = finished(prism::<f64>(HOOK, 0.5, 1.0));
     let refused = op(BooleanOp::Union, &two, &hook).map(|_| ()).unwrap_err();
     assert!(
@@ -305,6 +306,41 @@ fn a_joined_pair_that_is_not_read_refuses_as_unread() {
         ),
         "{refused:?}"
     );
+}
+
+/// **What the refusal offers works**: `kind` of `other` and `pieces`, which
+/// refuses with both as one operand, is one valid solid with one at a time,
+/// in either order.
+fn builds_in_turn(what: &str, kind: BooleanOp, other: &AtRestBody<f64>, pieces: [Body<f64>; 2]) {
+    let refused = op(kind, other, &assembled(pieces.clone()))
+        .map(|_| ())
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused.kind(),
+            BooleanErrorKind::TouchesItself | BooleanErrorKind::JoinedRestUnread
+        ),
+        "{what}: {refused}"
+    );
+    let [a, b] = pieces.map(finished);
+    for (first, second) in [(&a, &b), (&b, &a)] {
+        let one = built(what, op(kind, other, first));
+        let out = built(what, op(kind, &one, second));
+        assert_eq!(out.solids().count(), 1, "{what}");
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+#[test]
+fn an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time() {
+    use BooleanOp::{Subtract, Union};
+    let u = finished(prism::<f64>(U, 0.5, 1.0));
+    let block = finished(prism::<f64>(BLOCK, 0.5, 1.0));
+    for (what, a, b) in SEATS {
+        let flat = || [prism::<f64>(a, 0.0, 1.0), prism::<f64>(b, 1.0, 1.0)];
+        builds_in_turn(what, Union, &u, flat());
+        builds_in_turn(what, Subtract, &block, flat());
+    }
 }
 
 /// **A curved pair is not asked about, nor refused as unread**: a pin
@@ -332,5 +368,90 @@ fn a_pin_clamped_to_its_bored_block_is_not_refused_for_its_curved_pair() {
             radius < 0.4,
             "{what}"
         );
+    }
+}
+
+/// **A seat's face that merges with the other operand's keeps its piece**:
+/// a bridge whose top lies in the seat's plane, flush with the lower bar's
+/// beside the seat, so the two tops become one face, on either key.
+#[test]
+fn a_seat_merged_with_a_flush_bridge_still_refuses() {
+    for (what, a, b) in SEATS {
+        let two = bars::<f64>(a, b).body;
+        for z0 in [0.5, 1.0] {
+            let what = format!("{what}, bridge from {z0}");
+            let bridge = finished(prism::<f64>(U, z0, 0.5));
+            let last = op(BooleanOp::Union, &bridge, &two);
+            refuses_the_seat(&what, topo::Operand::B, &two, last);
+            let first = op(BooleanOp::Union, &two, &bridge);
+            refuses_the_seat(&what, topo::Operand::A, &two, first);
+        }
+    }
+}
+
+/// **A seat's face the output stage parts keeps its piece**: the target's
+/// tunnel has its apex line in the seat's plane, under the upper bar and
+/// beside the seat, and the cut parts that bar's bottom along the line, the
+/// seat falling to the face the parting made.
+#[test]
+fn a_seat_parted_along_a_tunnels_edge_still_refuses() {
+    let turn = |axis: Vec3<f64>, angle: f64| {
+        let about = geom_core::Point3::new(0.0, 0.0, 0.0);
+        let turned = geom_core::Affine3::rotation_about_axis(about, axis, angle);
+        geom_core::test_support::rigid(&turned, tol())
+    };
+    let tau = core::f64::consts::TAU;
+    // Drawn across `y` and `z`, run along `x`, then turned half about.
+    let tunnel = prism::<f64>(
+        &[(-3.4, 0.3, 0.0), (-2.6, 0.3, 0.0), (-3.0, 1.0, 0.0)],
+        -14.0,
+        18.0,
+    );
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(1.0, 1.0, 1.0), tau / 3.0)).unwrap();
+    let tunnel =
+        topo::transform_rigid(&tunnel, &turn(Vec3::new(0.0, 0.0, 1.0), tau / 2.0)).unwrap();
+    let [_, (what, a, b), _] = SEATS;
+    let two = bars::<f64>(a, b).body;
+    let block = finished(prism::<f64>(BLOCK, -0.5, 3.0));
+    let target = built(
+        "the tunnel",
+        op(BooleanOp::Subtract, &block, &finished(tunnel)),
+    );
+    refuses_the_seat(
+        what,
+        topo::Operand::B,
+        &two,
+        op(BooleanOp::Subtract, &target, &two),
+    );
+}
+
+/// **Two pieces that stand apart are joined, whatever the gap between their
+/// planes**: two round pins side by side, 0.02 apart, one's foot three
+/// tolerances above the other's top. They share no area at any height.
+#[test]
+fn two_pins_apart_with_planes_in_band_are_joined() {
+    const PIN: Outline = &[(-1.0, 0.0, 1.0), (1.0, 0.0, 1.0)];
+    const BESIDE: Outline = &[(1.0, 0.3, 1.0), (3.0, 0.3, 1.0)];
+    let block = finished(prism::<f64>(
+        &[
+            (-5.0, -5.0, 0.0),
+            (5.0, -5.0, 0.0),
+            (5.0, 5.0, 0.0),
+            (-5.0, 5.0, 0.0),
+        ],
+        -0.5,
+        3.0,
+    ));
+    for gap in [0.0, 3.0, -3.0, 9.0] {
+        let two = assembled([
+            prism(PIN, 0.0, 1.0),
+            prism(BESIDE, 1.0 + gap * tol().eps(), 1.0),
+        ]);
+        let out = built(
+            &format!("{gap} tolerances"),
+            op(BooleanOp::Subtract, &block, &two),
+        );
+        topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
     }
 }

@@ -772,9 +772,9 @@ how a touch is kept.
   area.** The two may be solids of one operand whose contact no record
   names, since the census records only what it could read. So where a
   solid of a result holds faces of two solids of one operand, the result
-  gate asks each flat pair of them itself (`boolean/ops.rs`,
-  `Held::joined`). A pair found to rest refuses `TouchesItself`, and one
-  that was not read `JoinedRestUnread`. Pieces that share a point or a
+  gate asks each flat pair of them that face each other itself
+  (`boolean/ops.rs`, `Held::joined`). A pair found to rest refuses
+  `TouchesItself`, and one that was not read `JoinedRestUnread`. Pieces that share a point or a
   line are joined, and pieces that stay two solids are not asked about.
   *Not yet*: a curved pair
   (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`),
