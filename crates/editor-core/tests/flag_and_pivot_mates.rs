@@ -13,7 +13,9 @@
 
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
-use editor_core::pose::{PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead};
+use editor_core::pose::{
+    CutOf, PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead,
+};
 use editor_core::{
     BodyRead, Coord, DocEdit, EditError, EvalOptions, Formula, LoopProgram, Mate, MateFault,
     MateSense, Mating, NoChartWhy, Node, NodeErrorKind, Operand, OperandSlot, Orientation,
@@ -24,7 +26,7 @@ use geom_core::Tol;
 use geom_core::linalg::{Affine3, Point3, Vec3};
 use geom_core::test_support::RawEnds as _;
 
-type Slide = (Coord<Operand>, Formula);
+pub(crate) type Slide = (Coord<Operand>, Formula);
 
 pub(crate) fn v(at: [f64; 3]) -> Vec3<f64> {
     Vec3::new(at[0], at[1], at[2])
@@ -641,7 +643,9 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
                     ..
                 },
                 PoseDegenerate {
-                    construction: PoseConstruction::Cut
+                    construction: PoseConstruction::Cut {
+                        cut: CutOf::PlaneByPlane,
+                    }
                 },
             ]
         ),
@@ -1164,12 +1168,12 @@ pub(crate) fn named(
 /// along its line, by a flag sliding along a read direction, by a flag cut
 /// from two faces, and by a pivot. The base is stood by `stand` of the
 /// variable `q`, the slides are the variable `s` and the spin is `t`.
-pub(crate) struct Driven {
-    doc: ProfileDoc,
-    copies: [RecipeNodeId; 4],
+pub(crate) struct Driven<const N: usize> {
+    pub(crate) doc: ProfileDoc,
+    pub(crate) copies: [RecipeNodeId; N],
 }
 
-impl Driven {
+impl Driven<4> {
     fn new(dimension: editor_core::Dimension, stand: impl Fn(Formula) -> Vec<Slide>) -> Self {
         use editor_core::Dimension::{Angle, Length};
         let (doc, q) = named(empty("flag_lanes"), "q", dimension, 0.0);
@@ -1218,19 +1222,120 @@ impl Driven {
         });
         Self { doc, copies }
     }
+}
 
-    fn var(&self, name: &str) -> VarId {
+impl<const N: usize> Driven<N> {
+    pub(crate) fn var(&self, name: &str) -> VarId {
         self.doc.var_named(name).expect("declared")
     }
 
     /// The placements over a box, at the symbolic lane.
-    fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; 4] {
+    pub(crate) fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
         let dials = editor_core::drive::SymbolicDials::default();
         let run = || {
-            lane::<geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
+            lane::<N, geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)
                 .map(|at| at.map(|c| c.value()))
         };
         geom_core::sym::with_session_retry(dials.budget(), dials.rules, dials.retry, run).0
+    }
+
+    /// Each copy's motion carries the tangent of `q`, `s` and `t`: a dual
+    /// run beside the difference of two values, at two values of `q`.
+    pub(crate) fn carries_its_tangents(&self) {
+        for (q, moved) in [(0.0, ["q", "s"]), (0.37, ["q", "t"])] {
+            let nominal = [q, 0.8, 0.4];
+            let doc = self.at(nominal);
+            for name in moved {
+                let i = ["q", "s", "t"]
+                    .iter()
+                    .position(|n| *n == name)
+                    .expect("a name");
+                let [lo, hi] = [-1e-6, 1e-6].map(|by| {
+                    let mut at = nominal;
+                    at[i] += by;
+                    lane::<N, f64>(&self.at(at), self.copies, &EvalOptions::default())
+                });
+                let seeded = EvalOptions {
+                    seeding: editor_core::Seeding::one(self.var(name)),
+                    ..EvalOptions::default()
+                };
+                let dual = lane::<N, geom_core::Dual64>(&doc, self.copies, &seeded);
+                for (kind, ((lo, hi), dual)) in lo.iter().zip(&hi).zip(&dual).enumerate() {
+                    for (k, d) in dual.iter().enumerate() {
+                        let want = (hi[k] - lo[k]) / 2e-6;
+                        assert!(
+                            (d.deriv - want).abs() < 1e-6,
+                            "copy {kind} at {q}, entry {k} by {name}: {d:?} beside {want}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Each copy's motion over a box of `q`, `s` and `t` encloses that of
+    /// each of four members, and is no wider than a few times the box.
+    pub(crate) fn encloses_its_members(&self) {
+        let half = 0.01;
+        let nominal = [0.0, 0.8, 0.4];
+        let axes = ["q", "s", "t"].map(|name| {
+            let varying = editor_core::BoxAxis::Varying {
+                lo: -half,
+                hi: half,
+            };
+            (self.var(name), varying)
+        });
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from(axes),
+            ))),
+            ..EvalOptions::default()
+        };
+        let held = self.held(&boxed);
+        for by in [
+            [-1.0, -1.0, 1.0],
+            [-1.0, 1.0, -1.0],
+            [0.3, 0.7, 0.2],
+            [1.0, 1.0, 1.0],
+        ] {
+            let at = [0, 1, 2].map(|k| nominal[k] + half * by[k]);
+            let members = lane::<N, f64>(&self.at(at), self.copies, &EvalOptions::default());
+            for (kind, (held, member)) in held.iter().zip(members).enumerate() {
+                for (k, (b, m)) in held.iter().zip(member).enumerate() {
+                    assert!(
+                        b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
+                        "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// The width of the first copy's placement over a box of `q`, beside
+    /// what its two ends reach: the greatest ratio of an entry that moves.
+    pub(crate) fn boxed_over_members(&self) -> f64 {
+        let half = 0.01;
+        let varying = editor_core::BoxAxis::Varying {
+            lo: -half,
+            hi: half,
+        };
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from([(self.var("q"), varying)]),
+            ))),
+            ..EvalOptions::default()
+        };
+        let held = self.held(&boxed);
+        let [lo, hi] = [-half, half].map(|q| {
+            let doc = self.at([q, 0.8, 0.4]);
+            lane::<N, f64>(&doc, self.copies, &EvalOptions::default())
+        });
+        let over = held[0].iter().zip(lo[0].iter().zip(&hi[0]));
+        let ratios = over.filter_map(|(held, (lo, hi))| {
+            let reach = (hi - lo).abs();
+            (reach > 1e-6).then(|| (held.hi() - held.lo()) / reach)
+        });
+        ratios.reduce(f64::max).expect("an entry that moves")
     }
 
     /// The document with each variable set.
@@ -1260,35 +1365,7 @@ fn a_flag_and_a_pivot_mate_carry_a_turning_targets_tangent() {
             (Coord::spin(TargetAxis::Y), q),
         ]
     });
-    for (q, moved) in [(0.0, ["q", "s"]), (0.37, ["q", "t"])] {
-        let nominal = [q, 0.8, 0.4];
-        let doc = driven.at(nominal);
-        for name in moved {
-            let i = ["q", "s", "t"]
-                .iter()
-                .position(|n| *n == name)
-                .expect("a name");
-            let [lo, hi] = [-1e-6, 1e-6].map(|by| {
-                let mut at = nominal;
-                at[i] += by;
-                lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default())
-            });
-            let seeded = EvalOptions {
-                seeding: editor_core::Seeding::one(driven.var(name)),
-                ..EvalOptions::default()
-            };
-            let dual = lane::<geom_core::Dual64>(&doc, driven.copies, &seeded);
-            for (kind, ((lo, hi), dual)) in lo.iter().zip(&hi).zip(&dual).enumerate() {
-                for (k, d) in dual.iter().enumerate() {
-                    let want = (hi[k] - lo[k]) / 2e-6;
-                    assert!(
-                        (d.deriv - want).abs() < 1e-6,
-                        "copy {kind} at {q}, entry {k} by {name}: {d:?} beside {want}"
-                    );
-                }
-            }
-        }
-    }
+    driven.carries_its_tangents();
 }
 
 /// **Each kind's mate encloses its members over a box** in which the
@@ -1304,39 +1381,7 @@ fn a_flag_and_a_pivot_mate_enclose_each_member_of_a_box() {
             (Coord::spin(TargetAxis::Y), ang(-0.8)),
         ]
     });
-    let half = 0.01;
-    let nominal = [0.0, 0.8, 0.4];
-    let axes = ["q", "s", "t"].map(|name| {
-        let varying = editor_core::BoxAxis::Varying {
-            lo: -half,
-            hi: half,
-        };
-        (driven.var(name), varying)
-    });
-    let boxed = EvalOptions {
-        param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
-            std::collections::BTreeMap::from(axes),
-        ))),
-        ..EvalOptions::default()
-    };
-    let held = driven.held(&boxed);
-    for by in [
-        [-1.0, -1.0, 1.0],
-        [-1.0, 1.0, -1.0],
-        [0.3, 0.7, 0.2],
-        [1.0, 1.0, 1.0],
-    ] {
-        let at = [0, 1, 2].map(|k| nominal[k] + half * by[k]);
-        let members = lane::<f64>(&driven.at(at), driven.copies, &EvalOptions::default());
-        for (kind, (held, member)) in held.iter().zip(members).enumerate() {
-            for (k, (b, m)) in held.iter().zip(member).enumerate() {
-                assert!(
-                    b.lo() - 1e-13 <= m && m <= b.hi() + 1e-13 && b.hi() - b.lo() < 0.1,
-                    "copy {kind}, entry {k} at {by:?}: {m} in {b:?}"
-                );
-            }
-        }
-    }
+    driven.encloses_its_members();
 }
 
 /// **A copy slid along an axis of the space stands there at its slide
@@ -1366,11 +1411,11 @@ fn a_flags_slide_along_an_axis_reads_no_box_of_its_target() {
 
 /// Each placement's motion at scalar `T`: its three axes and its
 /// translation.
-pub(crate) fn lane<T: editor_core::test_support::AnyEvaluate>(
+fn lane<const N: usize, T: editor_core::test_support::AnyEvaluate>(
     doc: &ProfileDoc,
-    placements: [RecipeNodeId; 4],
+    placements: [RecipeNodeId; N],
     o: &EvalOptions,
-) -> [[T; 12]; 4] {
+) -> [[T; 12]; N] {
     let ev = editor_core::test_support::evaluate_any::<T>(
         doc,
         None,

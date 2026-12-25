@@ -703,7 +703,7 @@ fn a5_a_second_seat_through_another_operand_is_refused() {
         assert!(
             matches!(
                 &refused,
-                MateFault::Overconstrained { placement, constraints, free: 0 }
+                MateFault::Overconstrained { placement, constraints, free: 0, .. }
                     if *placement == top
                         && constraints.len() == 2
                         && constraints.contains(&held.id)

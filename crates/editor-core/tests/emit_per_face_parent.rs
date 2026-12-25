@@ -459,11 +459,22 @@ fn a_second_subtract_cites_only_member_faces_lying_under_each_face() {
             panic!("{what}: the second subtract names, got {refusal:?}");
         }
         let body = body_of(&ev, again);
-        let operand = |read: VarId| {
-            [cut, tool]
-                .into_iter()
-                .find(|&n| doc.output(n, 0) == Some(read))
-                .unwrap_or_else(|| panic!("{what}: read {read:?} is an operand's"))
+        // The operand that a name cites, and the name there: a tool's
+        // through its read, and the plate's as its own table has it, or as
+        // the longest part of it that the table has where this cut divided
+        // the face.
+        let cites = |c: &StableName| match c.path.first() {
+            Some(RoleSeg::From { read, of }) if c.node == again => {
+                assert_eq!(doc.output(tool, 0), Some(*read), "{what}: the tool's read");
+                (tool, StableName::clone(of))
+            }
+            _ => {
+                let mut of = c.clone();
+                while table(&ev, cut).lookup(&of).is_none() && of.path.len() > 1 {
+                    of.path.pop();
+                }
+                (cut, of)
+            }
         };
         let mut cited = 0;
         for (name, entry) in table(&ev, again).iter() {
@@ -475,11 +486,8 @@ fn a_second_subtract_cites_only_member_faces_lying_under_each_face() {
                 _ => vec![name],
             };
             for c in constituents {
-                let Some(RoleSeg::From { read, of }) = c.path.first() else {
-                    panic!("{what}: a face cites an operand face through its read: {name}");
-                };
-                let node = operand(*read);
-                let Some(Entry::Unique(m)) = table(&ev, node).lookup(of.name()) else {
+                let (node, of) = cites(c);
+                let Some(Entry::Unique(m)) = table(&ev, node).lookup(&of) else {
                     panic!("{what}: {of} names one face of its operand");
                 };
                 let EntityKey::Face(mf) = m.key else {
