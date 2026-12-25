@@ -16,11 +16,19 @@
 //! Every decision here is the pose's own, under its own K name. The
 //! parallelism of two directions ([`directions_parallel`]) is also what a
 //! measure of two planes' or two axes' distance reads.
+//!
+//! **A pose is read over one region, and at one point of it.** The caller
+//! hands [`carrier_pose()`] the ball that holds both faces ([`ExtentBall`]).
+//! A tilt is levered at the ball's radius, and the separation is read at
+//! its centre, so two faces decided parallel over the ball stand that far
+//! apart at every point of it, to the tilt the decision let through. A
+//! separation read at the carriers' stored origins would hold there and not
+//! at the faces, which may lie far off.
 
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::dihedral::decide;
-use crate::{MaterialPairing, OutwardNormal, PairSide};
+use crate::{ExtentBall, MaterialPairing, OutwardNormal, PairSide};
 
 geom_core::decisions! {
     /// How two faces' carriers stand to each other.
@@ -87,8 +95,9 @@ pub enum Nest {
 /// **Two planes decided parallel**, in the order given.
 #[derive(Clone, Copy, Debug)]
 pub struct PlanePair<T: Real> {
-    /// A point on each plane.
-    pub origin: [Point3<T>; 2],
+    /// The second plane's offset from the first along the first's outward
+    /// normal, at the region's centre ([`planes_apart`]).
+    pub apart: T,
     /// Each face's outward normal.
     pub outward: [OutwardNormal<T>; 2],
     /// The arm the parallelism was decided over.
@@ -118,7 +127,8 @@ impl<T: Decide> PlanePair<T> {
 /// axes are decided parallel, in the order given.
 #[derive(Clone, Copy, Debug)]
 pub struct RoundPair<T: Real> {
-    /// Their centres' or axes' separation.
+    /// Their centres' separation, or their axes' at the region's centre
+    /// ([`axes_apart`]).
     pub d: T,
     /// How they lie.
     pub nest: Nest,
@@ -149,8 +159,8 @@ impl<T: Real> RoundPair<T> {
 pub struct PlaneRound<T: Real> {
     /// Which of the two given is the plane.
     pub plane: PairSide,
-    /// The centre's or the axis's offset along the plane's outward
-    /// normal.
+    /// The centre's offset along the plane's outward normal, or the
+    /// axis's at the region's centre.
     pub h: T,
     /// `h` decided positive.
     pub beyond: bool,
@@ -259,13 +269,42 @@ pub fn directions_parallel<N: geom_core::Names, T: Decide>(
     Ok(decide(name, Margin::levered(a.cross(b).norm(), arm), band)? == Sign::Zero)
 }
 
+/// **How far the plane through `ob` with unit normal `nb` stands from the
+/// plane through `oa` with unit normal `na`, at `at`**: the signed offset
+/// along `na` of `at`'s foot on the second plane.
+///
+/// Spelled as the stored points' own offset and what the second plane's
+/// tilt adds from there to `at`, `(at − ob)·(nb × (na × nb))`. Between
+/// normals equal to the bit, or opposite, the cross product is exactly
+/// zero, so where `at` stands costs neither a digit nor any width.
+#[must_use]
+pub fn planes_apart<T: Real>(
+    (oa, na): (Point3<T>, Vec3<T>),
+    (ob, nb): (Point3<T>, Vec3<T>),
+    at: Point3<T>,
+) -> T {
+    (ob - oa).dot(na) + (at - ob).dot(nb.cross(na.cross(nb)))
+}
+
+/// **How far the axis `b` stands from the axis `a`, at `at`**: the distance
+/// from `a` of `at`'s foot on `b`. As [`planes_apart`], it is the stored
+/// point's own distance ([`geom::Line::distance`]) with what the tilt adds
+/// from there, which is exactly zero between directions equal to the bit.
+#[must_use]
+pub fn axes_apart<T: Real>(a: &geom::Line<T>, b: &geom::Line<T>, at: Point3<T>) -> T {
+    let (da, db) = (a.dir.get(), b.dir.get());
+    let from_a = (b.origin - a.origin).cross(da) + db.cross(da) * b.param(at);
+    from_a.norm() / da.norm()
+}
+
 /// **`carrier_pose`** — the pose `first` and `second` stand in: two
-/// planes whose normals are parallel over `arm`; two spheres, or two
-/// cylinders whose axes are parallel over `arm`, apart or nested
+/// planes whose normals are parallel over `region`, the ball holding both
+/// faces; two spheres, or two
+/// cylinders whose axes are parallel over it, apart or nested
 /// (`PoseRead::RoundSide`, at margin `d − r_large`, and of two nested,
 /// `PoseRead::RoundLarger`; of one radius, the convex face is the one
 /// inside, and of two of one sense the second); a plane and a sphere, or
-/// a cylinder whose axis is parallel to it over `arm`
+/// a cylinder whose axis is parallel to it over `region`
 /// (`PoseRead::AxisAlongPlane`), with the centre or axis on a side of it
 /// (`PoseRead::RoundSide`, at margin `h`).
 ///
@@ -277,10 +316,11 @@ pub fn directions_parallel<N: geom_core::Names, T: Decide>(
 pub fn carrier_pose<T: Decide>(
     first: &Posed<T>,
     second: &Posed<T>,
-    arm: Lever<T>,
+    region: ExtentBall<T>,
     band: Band,
 ) -> Result<CarrierPose<T>, CarrierPoseRefusal> {
     use Posed as P;
+    let (arm, at) = (region.lever(), region.center());
     match (*first, *second) {
         (
             P::Plane {
@@ -294,7 +334,7 @@ pub fn carrier_pose<T: Decide>(
         ) => {
             parallel(Directions::PlaneNormals, a.vec(), b.vec(), arm, band)?;
             Ok(CarrierPose::Planes(PlanePair {
-                origin: [o1, o2],
+                apart: planes_apart((o1, a.vec()), (o2, b.vec()), at),
                 outward: [a, b],
                 arm,
             }))
@@ -324,7 +364,7 @@ pub fn carrier_pose<T: Decide>(
             },
         ) => {
             parallel(Directions::Axes, l1.dir.get(), l2.dir.get(), arm, band)?;
-            rounds(l1.distance(l2.origin), [r1, r2], [x1, x2], band)
+            rounds(axes_apart(&l1, &l2, at), [r1, r2], [x1, x2], band)
         }
         (P::Sphere { .. }, P::Cylinder { .. }) | (P::Cylinder { .. }, P::Sphere { .. }) => {
             Err(CarrierPoseRefusal::Unpaired)
@@ -340,7 +380,7 @@ pub fn carrier_pose<T: Decide>(
             PairSide::First,
             (origin, outward.vec()),
             (center, radius, convex, None),
-            arm,
+            region,
             band,
         ),
         (
@@ -354,7 +394,7 @@ pub fn carrier_pose<T: Decide>(
             PairSide::Second,
             (origin, outward.vec()),
             (center, radius, convex, None),
-            arm,
+            region,
             band,
         ),
         (
@@ -367,8 +407,8 @@ pub fn carrier_pose<T: Decide>(
         ) => plane_round(
             PairSide::First,
             (origin, outward.vec()),
-            (axis.origin, radius, convex, Some(axis.dir.get())),
-            arm,
+            (axis.origin, radius, convex, Some(axis)),
+            region,
             band,
         ),
         (
@@ -381,8 +421,8 @@ pub fn carrier_pose<T: Decide>(
         ) => plane_round(
             PairSide::Second,
             (origin, outward.vec()),
-            (axis.origin, radius, convex, Some(axis.dir.get())),
-            arm,
+            (axis.origin, radius, convex, Some(axis)),
+            region,
             band,
         ),
     }
@@ -447,19 +487,23 @@ fn rounds<T: Decide>(
 }
 
 /// A plane and a round carrier, its centre or axis point, radius, side
-/// and (a cylinder's) axis direction: the axis parallel to the plane,
-/// and the centre or axis on a side of it.
+/// and (a cylinder's) axis: the axis parallel to the plane over `region`,
+/// and the centre, or the axis at the region's centre, on a side of it.
 fn plane_round<T: Decide>(
     plane: PairSide,
     (origin, outward): (Point3<T>, Vec3<T>),
-    (centre, radius, convex, axis): (Point3<T>, T, bool, Option<Vec3<T>>),
-    arm: Lever<T>,
+    (centre, radius, convex, axis): (Point3<T>, T, bool, Option<geom::Line<T>>),
+    region: ExtentBall<T>,
     band: Band,
 ) -> Result<CarrierPose<T>, CarrierPoseRefusal> {
-    if let Some(dir) = axis {
+    let mut h = outward.dot(centre - origin);
+    if let Some(axis) = axis {
+        let along = axis.dir.get().dot(outward);
+        // The axis's rise from its stored point to the region's centre.
+        h = h + along * axis.param(region.center());
         match decide(
             PoseRead::AxisAlongPlane,
-            Margin::levered(dir.dot(outward), arm),
+            Margin::levered(along, region.lever()),
             band,
         ) {
             Ok(Sign::Zero) => {}
@@ -471,7 +515,6 @@ fn plane_round<T: Decide>(
             Err(source) => return Err(CarrierPoseRefusal::Escalated(source.erased())),
         }
     }
-    let h = outward.dot(centre - origin);
     Ok(CarrierPose::PlaneRound(PlaneRound {
         plane,
         h,
@@ -484,7 +527,6 @@ fn plane_round<T: Decide>(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Point3, Tol, Vec3};
 
     use super::*;
@@ -524,7 +566,7 @@ mod tests {
     }
 
     fn pose(a: &Posed<f64>, b: &Posed<f64>) -> Result<CarrierPose<f64>, CarrierPoseRefusal> {
-        carrier_pose(a, b, fixture_lever(2.0), band())
+        carrier_pose(a, b, ExtentBall::fixture(p(0.0, 0.0, 0.0), 2.0), band())
     }
 
     /// A tilt that puts a direction past the band over the arm of 2: three
@@ -535,7 +577,7 @@ mod tests {
 
     /// **Two planes have a pose only parallel, and their facing is their
     /// outward normals' pairing.** Face to face, opposed; one over the
-    /// other facing up, aligned, the gap's origins and normals carried in
+    /// other facing up, aligned, the offset and normals carried in
     /// the order given; tilted past the band over the arm, no pose, the
     /// refusal naming the planes' parallelism. Red if a pair of planes not
     /// parallel reads a pose, or a facing reads the wrong side.
@@ -558,11 +600,7 @@ mod tests {
             let Ok(CarrierPose::Planes(planes)) = pose(&floor, &other) else {
                 panic!("{what}: two parallel planes");
             };
-            assert_eq!(
-                (planes.origin[1] - p(0.0, 0.0, 0.0)).z,
-                0.1,
-                "{what}: the origins in order"
-            );
+            assert_eq!(planes.apart, 0.1, "{what}: the second over the first");
             assert_eq!(planes.facing(band()), Ok(want), "{what}");
         }
         let tilted = plane(p(0.0, 0.0, 0.1), Vec3::new(tilt(), 0.0, 1.0).normalize());
@@ -573,6 +611,56 @@ mod tests {
             )),
             "tilted past the band"
         );
+    }
+
+    /// **A separation is read at the region's centre, wherever the carriers
+    /// are stored**: two planes and two axes that lean by a tilt the band
+    /// takes for none, and a rod leaning so over a plate, each stored 1 km
+    /// from the region, stand there what they stand at its centre. Between
+    /// directions equal to the bit the stored points' own separation is read
+    /// to the bit.
+    #[test]
+    fn a_separation_is_read_at_the_regions_centre() {
+        let z = Vec3::new(0.0, 0.0, 1.0);
+        let lean = 0.1 * band().zero();
+        let (far, at) = (1000.0, p(0.0, 0.0, 0.0));
+        let near = |got: f64, want: f64, what: &str| {
+            assert!((got - want).abs() < 1e-12, "{what}: {got}, not {want}");
+        };
+        // Passes 0.1 over the centre, and `far · lean` off that where stored.
+        let leant = Vec3::new(-lean, 0.0, 1.0).normalize();
+        let along = Vec3::new(1.0, 0.0, lean).normalize();
+        let stored = p(far, 0.0, 0.1 + far * lean);
+        let floor = plane(at, z);
+        let Ok(CarrierPose::Planes(planes)) = pose(&floor, &plane(stored, leant)) else {
+            panic!("two planes parallel over the region");
+        };
+        near(planes.apart, 0.1, "two planes");
+        let Ok(CarrierPose::PlaneRound(over)) = pose(&floor, &rod(stored, along, 0.05, true))
+        else {
+            panic!("a rod along the plate");
+        };
+        near(over.h, 0.1, "a rod over a plate");
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let Ok(CarrierPose::Rounds(rods)) =
+            pose(&rod(at, x, 0.02, true), &rod(stored, along, 0.05, true))
+        else {
+            panic!("two rods along each other");
+        };
+        near(rods.d, 0.1, "two rods");
+
+        let n = Vec3::new(0.6, 0.0, 0.8);
+        let (oa, ob, at) = (p(0.1, 0.2, 0.3), p(0.7, -0.4, 0.9), p(31.0, 7.0, -3.0));
+        for m in [n, -n] {
+            let apart = planes_apart((oa, n), (ob, m), at);
+            assert_eq!(apart.to_bits(), (ob - oa).dot(n).to_bits());
+        }
+        let line = |origin| geom::Line {
+            origin,
+            dir: geom_core::UnitVec3::squared(n),
+        };
+        let apart = axes_apart(&line(oa), &line(ob), at);
+        assert_eq!(apart.to_bits(), line(oa).distance(ob).to_bits());
     }
 
     /// **Two round carriers apart or nested, of one radius by their

@@ -1,7 +1,7 @@
 ---
 id: stored-reach-scalars-a-union-cannot-be-read-from
 kind: issue
-title: Leg::arm and editor-core's Carrier reach are stored scalars a union can be bounded from above but not read from below
+title: Leg::arm is a stored scalar where the leg's own geometry is what its lever should be read from
 status: open
 opened: 2026-11-22
 priority: P2
@@ -13,3 +13,10 @@ Found by `oneround/unsourced-unions` (PR 7294). Both sites are pinned `// Unsour
 - **profile `sugar::arc_fillet_trims`** (1 pin). It levers `Leg::arm`, a length `Leg::at_corner` stores beside the leg's `len` and carrier, folded from them. The leg's own geometry is what the lever should be read from; the 2D read has no door either (`profile-has-no-lever-door-a-2d-crate-can-call`).
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+
+- 2026-12-25 (`lever/measure-arm`): the `eval::measure` half is done.
+  `Carrier` holds its face's ball (`ExtentBall`) in place of the number,
+  and both pins are gone. No bound from below was needed: every verdict
+  there acts on Zero, or refuses. What is left on this row is
+  `sugar::arc_fillet_trims`. (`Carrier::Pose`'s axes act on a nonzero tilt
+  too: `work/tally/two-axes-that-would-meet-far-off-the-pins-read-zero-apart.md`.)

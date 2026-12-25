@@ -118,8 +118,9 @@ pub enum Forgets<T: Real> {
 /// a reading that consumes the datum takes it from, so a reading over a
 /// face or a verdict over an extent levers nothing past that extent
 /// (`[tolerance.epsilon]`). The one re-anchoring: the coincidence
-/// verdict passes the extent's centre. A face's measure re-anchors
-/// nothing: it reads its record as stored.
+/// verdict passes the extent's centre. A pose reads
+/// its separation at the extent's centre too, by the tilt's own term
+/// ([`crate::planes_apart`]), and re-anchors nothing.
 #[must_use]
 pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>) -> Point3<T> {
     match forgets {
