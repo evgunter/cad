@@ -738,7 +738,7 @@ impl Regular {
             .map(|(n, w)| (top(n) / along).sqrt() / top(w).powi(2))
             .fold(far, T::min);
         let least = along.select_le_zero(far, least);
-        let least = bends.iter().fold(least, |least, &b| least.min(far * b));
+        let least = if rv_mut(5) { least } else { bends.iter().fold(least, |least, &b| least.min(far * b)) };
         let read = read_in_turn(ContactRead::RowRegular, [least], |length| {
             Ok::<_, core::convert::Infallible>(
                 crate::dihedral::decide_positive(ContactRead::RowRegular, Margin::of(length), band)
@@ -3033,6 +3033,12 @@ struct Place<T> {
 #[derive(Clone, Copy, Debug)]
 struct Bend<T>([T; 2]);
 
+/// Review: the mutant this run reads by.
+fn rv_mut(k: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RV_MUT").ok().and_then(|m| m.parse().ok()).unwrap_or(0)) == k
+}
+
 impl<T: Real> Bend<T> {
     /// `form` over the wall's part of the span, along the edge.
     fn along(self, form: Bern<T>) -> Bern<T> {
@@ -3297,7 +3303,7 @@ impl<'a, T: Decide> EdgeSpans<'a, T> {
                 let on = EdgeSpan {
                     point: (piece.x, piece.q),
                     tangent: piece.d,
-                    over: 1,
+                    over: if rv_mut(16) { 2 } else { 1 },
                     edges: *sweep,
                 };
                 (on, map)
@@ -3392,7 +3398,7 @@ struct Cut<T> {
 /// Whether two places on the edge are one number, not only one within the
 /// band.
 fn one_place<T: Real>(a: T, b: T) -> bool {
-    geom_core::is_exact_zero(a - b)
+    !rv_mut(15) && geom_core::is_exact_zero(a - b)
 }
 
 /// The lesser of two places and the greater, each itself where they are one.
@@ -3691,11 +3697,16 @@ fn stretches<T: Decide>(
         let ends = (if cut.runs_on { cut.t } else { cut.upto }, next.t);
         let over = |(k, at): (usize, &Option<usize>)| {
             let j = (*at)?;
-            Some(if cut.runs_on {
+            Some(if cut.runs_on && !rv_mut(14) {
                 let from = (cut.of[k] != Some((j, j))).then_some(ends.0);
                 let to = (next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
                 part(k, j, [from, to])
             } else {
+                if rv_mut(13) {
+                    let from = (cut.open || cut.of[k] != Some((j, j))).then_some(ends.0);
+                    let to = (next.open || next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
+                    return Some(part(k, j, [from, to]));
+                }
                 true_part(k, j, [ends.0, ends.1])
             })
         };
@@ -3972,6 +3983,7 @@ fn net_pieces<T: Decide>(
             .iter()
             .filter_map(|part| part.bend)
             .flat_map(|bend| bend.0)
+            .filter(|_| !rv_mut(12))
             .collect();
         let regular = Regular::about(
             (
@@ -4124,6 +4136,12 @@ mod tests {
     mod arc_rim_rows;
     #[cfg(test)]
     mod two_copies_rows;
+    #[cfg(test)]
+    mod rv_arc_common;
+    #[cfg(test)]
+    mod rv_arc_head;
+    #[cfg(test)]
+    mod rv_cuts;
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
