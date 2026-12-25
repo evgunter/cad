@@ -314,6 +314,7 @@ pub(crate) mod policy_lane;
 pub mod props;
 pub mod provenance;
 pub mod query;
+pub(crate) mod ray_order;
 pub(crate) mod ray_walk;
 pub(crate) mod read_as;
 pub mod readback;
