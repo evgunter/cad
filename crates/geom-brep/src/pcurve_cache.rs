@@ -2673,7 +2673,7 @@ impl Pcurve<f64> {
 
 /// A chart-space axis-aligned box: the conservative enclosure of a
 /// row's image over a span ([`Pcurve::chart_box`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct ChartWindow<T: Real> {
     /// Lower azimuth/first-parameter bound.
     pub u_min: T,

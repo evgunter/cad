@@ -499,6 +499,7 @@ fn a_lofts_first_section_stands_in_its_frame_and_a_later_one_refuses() {
                 by: len(1.0),
             }],
         }],
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     };
@@ -902,6 +903,22 @@ fn a_pen_step_out_of_order_refuses_when_evaluated() {
             F::NotARun,
         ),
         (
+            "a trace target on an arc known by its end",
+            closing(vec![
+                at(),
+                toward(0.0, 1.0),
+                ProgramStep::ArcTo(editor_core::ProgramArcData::End {
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
+                }),
+            ]),
+            2,
+            None,
+            F::NotARun,
+        ),
+        (
             "a direction bound before any pen",
             closing(vec![
                 toward(0.0, 1.0),
@@ -1087,6 +1104,7 @@ fn the_carrier_and_the_band_refuse_typed() {
                     },
                 ],
             }],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
