@@ -43,7 +43,7 @@
 //! there is a located miss ([`PcurveCertifyError::MissLocated`]).
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::predicate::{Band, Decided, Sign};
+use geom_core::predicate::{Band, Sign};
 use geom_core::{Decide, Margin, Real, Vec3};
 
 use super::trig::{Trig, Trig3};
@@ -659,16 +659,14 @@ pub(super) fn verdict<T: Decide>(
     span: EdgeSpan<T>,
     band: Band,
     miss: impl Fn(T) -> T,
-) -> Result<T, PcurveCertifyError> {
-    let decided = geom_core::k_stats::decide_measured(
-        ClosedBoundRead::Bound,
-        Margin::of(bound).upper_bound(),
-        || largest_on_a_grid(frequency, span, miss),
-        band,
-    );
-    match decided {
-        Ok(decided) if decided.sign == Sign::Zero => Ok(bound),
-        Ok(Decided { margin, .. }) => Err(PcurveCertifyError::MissLocated { margin }),
+) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
+    // A sum of the residual's coefficients, each at `T`: no `f64` bound is
+    // in it.
+    let bound = geom_core::Held::read(bound);
+    let measured = || largest_on_a_grid(frequency, span, miss);
+    match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
+        Ok(Ok(passed)) => Ok(passed),
+        Ok(Err(margin)) => Err(PcurveCertifyError::MissLocated { margin }),
         Err(cause) => Err(PcurveCertifyError::Escalated {
             check: PcurveCheck::Envelope,
             sample: 0,
@@ -760,14 +758,14 @@ pub(super) fn certify<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
     band: Band,
-) -> Result<super::PcurveCertificate<T>, PcurveCertifyError> {
+) -> Result<super::PcurveVerdict<T>, PcurveCertifyError> {
     let residual = residual_of((image, form), span, carrier, surface, band)?;
     let miss = |t: T| {
         let p = image.eval(t);
         carrier.eval(t).distance(surface.eval(p.x, p.y))
     };
     let bound = verdict(residual.bound(), residual.frequency(), span, band, miss)?;
-    Ok(super::PcurveCertificate::closed(
+    Ok(super::PcurveVerdict::closed(
         0,
         T::zero(),
         bound,
