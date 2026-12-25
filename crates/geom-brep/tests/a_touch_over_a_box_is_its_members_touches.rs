@@ -47,7 +47,7 @@ fn touches<T: Decide>(turn: T, past: f64) -> Result<Vec<Point3<T>>, SectionError
     let normal = radial * k(ca) - up * k(sa);
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), up, Vec3::new(one, z, z)),
-        half_angle: geom::HalfAngle::fixture(k(ALPHA)),
+        slope: geom::ConeSlope::fixture_half_angle(k(ALPHA)),
     };
     let rod = Surface::Cylinder {
         frame: geom::Frame::new(

@@ -112,6 +112,7 @@ pub use gap::GapSweepRead;
 use geom::{Curve3, NurbsCurve3, Surface, SurfaceKind};
 use geom_core::k_stats::{Pick, steer, steer_at};
 use geom_core::scalar_map::MapScalar as _;
+use geom_core::solved::Reach;
 use geom_core::{
     Band, Decide, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, Vec3,
 };
@@ -4604,7 +4605,7 @@ enum Witness<T: Real> {
 }
 
 /// A witness, with how far along another candidate could lie.
-type Reaching<T> = (Witness<T>, Option<f64>);
+type Reaching<T> = (Witness<T>, Option<Reach>);
 
 /// A tube run's ends, places a foot is searched between. The runs cover the
 /// component wherever they are cut, and the foot is read by its gap from the
@@ -4917,7 +4918,7 @@ impl<T: Decide> CarriedComponent<T> {
     fn foot_read_at(
         &self,
         p: Point3<T>,
-        (t, reach): (T, Option<f64>),
+        (t, reach): (T, Option<Reach>),
         band: Band,
     ) -> Result<T, SiteRefusal>
     where
@@ -5081,16 +5082,17 @@ impl<T: Decide> CarriedComponent<T> {
         let window = self.pad + band.escalate();
         // Either place is read by `foot_along`, so which one is no reading.
         let pick = foot.read_by(|at, along| {
-            let moved = (self.carrier.eval(at) - self.carrier.eval(t)).norm();
+            let moved = Margin::of(-(self.carrier.eval(at) - self.carrier.eval(t)).norm());
             geom_core::k_stats::steer(
                 SectionSiteRead::SiteFootWindow,
-                Margin::of(-moved).less(if geom::one_foot::mutant("window-without-reach") {
-                    -window
-                } else {
-                    // Lengths a point may have moved, summed: a foot with no
-                    // other candidate adds none.
-                    along.unwrap_or(0.0) + reach.unwrap_or(0.0) - window
-                }),
+                moved.less_reach_in(
+                    window,
+                    if geom::one_foot::mutant("window-without-reach") {
+                        None
+                    } else {
+                        Reach::both(along, reach)
+                    },
+                ),
                 "F66",
             )
         });
@@ -5177,7 +5179,12 @@ impl<T: Decide> CarriedComponent<T> {
     /// `along` (`SectionSiteRead::SiteInSpan`), the site straddles the start:
     /// inside by its own gap, outside by its reach
     /// (`SectionSiteRead::SiteInSpanPastStraddle`).
-    fn within_span(&self, t: T, along: Option<f64>, band: Band) -> Result<Option<T>, SiteRefusal> {
+    fn within_span(
+        &self,
+        t: T,
+        along: Option<Reach>,
+        band: Band,
+    ) -> Result<Option<T>, SiteRefusal> {
         use crate::curve_pair::{Span, SpanEnd};
         // A ray on a line from a node, read against both ends: it
         // shares its line with the ray leaving the node the other way
@@ -5220,16 +5227,19 @@ impl<T: Decide> CarriedComponent<T> {
             along
         };
         if let Some(along) = along {
-            let within = |by: f64| span.end_gap(t, SpanEnd::Start, GapMeter::Clear).less(by);
+            let gap = span.end_gap(t, SpanEnd::Start, GapMeter::Clear);
             let past_start =
-                decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(along), band)
+                decide_nonzero_reported(SectionSiteRead::SiteInSpan, gap.less_reach(along), band)
                     .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if past_start.0 == NonzeroSign::Negative {
                 // `t` at or above the start: its own gap, less the reach
                 // read the other way, is no reading past it.
-                let own =
-                    decide_nonzero_reported(SectionSiteRead::SiteInSpan, within(-along), band)
-                        .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+                let own = decide_nonzero_reported(
+                    SectionSiteRead::SiteInSpan,
+                    gap.plus_reach(along),
+                    band,
+                )
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
                 return Err(SiteRefusal::undecided(
                     straddle(
                         SectionSiteRead::SiteInSpanPastStraddle,
@@ -5521,22 +5531,26 @@ fn clear_of<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     t: T,
     end: crate::curve_pair::SpanEnd,
-    along: Option<f64>,
+    along: Option<Reach>,
     band: Band,
 ) -> Result<bool, SiteRefusal> {
     use crate::curve_pair::GapMeter;
     use geom_core::NonzeroSign;
     use geom_core::k_stats::{decide_nonzero, decide_nonzero_reported, straddle};
-    // A foot with no other candidate adds no length to either reading.
-    let along = along.unwrap_or(0.0);
     let gap = span.end_gap(t, end, GapMeter::Clear);
-    match decide_nonzero(SectionSiteRead::SiteInSpan, gap.less(along), band) {
+    let inside = match along {
+        Some(along) => decide_nonzero(SectionSiteRead::SiteInSpan, gap.less_reach(along), band),
+        None => decide_nonzero(SectionSiteRead::SiteInSpan, gap, band),
+    };
+    match inside {
         Ok(NonzeroSign::Positive) => return Ok(true),
         Ok(NonzeroSign::Negative) => {}
         Err(diag) => return Err(SiteRefusal::undecided(diag.erased())),
     }
-    let reach = 2.0 * band.zero() + along;
-    let past = |meter| span.end_gap(t, end, meter).less(-reach);
+    // The foot the witness stands for lies within twice the zero of it, and
+    // the foot's own candidates within their reach of that.
+    let of_witness = 2.0 * band.zero();
+    let past = |meter| span.end_gap(t, end, meter).plus_reach_in(of_witness, along);
     let far = decide_nonzero_reported(SectionSiteRead::SiteInSpanPast, past(GapMeter::Clear), band)
         .map_err(|e| SiteRefusal::undecided(e.erased()))?;
     if far.0 == NonzeroSign::Negative {
@@ -5907,6 +5921,21 @@ mod wiring {
         );
     }
 
+    /// **A site past its arc's stop is excluded only past its foot's reach
+    /// of it** ([`super::clear_of`]): a foot 50 nm past the stop of a unit
+    /// circle's arc, another candidate for which may lie 100 nm off, inside.
+    /// With no other candidate it is off the arc. Red where the reading past
+    /// the end leaves the foot's reach out.
+    #[test]
+    fn a_site_past_its_arcs_stop_is_excluded_only_past_its_foots_reach() {
+        let (component, ..) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
+        let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
+        let read = |reach| component.within_span(1.0 + 5e-8, reach, band);
+        let reach = Some(geom_core::solved::Reach::metres(1e-7));
+        assert!(read(reach).is_err(), "{:?}", read(reach));
+        assert_eq!(read(None), Ok(None));
+    }
+
     /// **A site past an arc's end is excluded only past the witness's
     /// reach, at any band ratio**: a unit circle's arc over `(0, 1)`, a
     /// band of ratio `K = 1.5` (zero `10⁻⁹`, escalation `1.5·10⁻⁹`), and a
@@ -6255,6 +6284,7 @@ mod wiring {
         ) else {
             panic!("the in-box shallow foot is admitted")
         };
+        let along = geom_core::test_support::metres_of(along);
         assert!(
             along > 100.0 * band().escalate(),
             "the foot's reach matters against the band: {along:e}"
@@ -6297,10 +6327,20 @@ mod wiring {
         let (mut component, q, t, along) = a_shallow_foot_on_the_unit_circle(1.0, 0.5);
         component.pad = 2.0 * along - band().escalate();
         let seed = t + 0.2 * along;
-        let far = component.polished(q, (super::Witness::Searched(seed), Some(along)), band());
+        let far = component.polished(
+            q,
+            (
+                super::Witness::Searched(seed),
+                Some(geom_core::solved::Reach::metres(along)),
+            ),
+            band(),
+        );
         assert_eq!(
             far,
-            Ok(geom::Sought::at(seed, Some(along))),
+            Ok(geom::Sought::at(
+                seed,
+                Some(geom_core::solved::Reach::metres(along))
+            )),
             "the foot at {t}"
         );
         let taken = component
@@ -6325,7 +6365,14 @@ mod wiring {
     #[test]
     fn a_foot_reaching_past_the_zero_does_not_place_its_site() {
         let (component, q, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
-        let got = component.foot_along(q, (super::Witness::Searched(t), Some(along)), band());
+        let got = component.foot_along(
+            q,
+            (
+                super::Witness::Searched(t),
+                Some(geom_core::solved::Reach::metres(along)),
+            ),
+            band(),
+        );
         assert!(
             matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteFootAlong.erased())),
             "{got:?}: the foot at {t} (reach {along:e})"
@@ -6440,7 +6487,7 @@ mod wiring {
             max_terms: 256,
             max_degree: 64,
         };
-        let placed = |w: f64, reach: Option<f64>| {
+        let placed = |w: f64, reach: Option<geom_core::solved::Reach>| {
             with_session(budget, || {
                 let turn = Boxed::param_over(
                     ParamSymbol::new(test_utils::symbol_id("site_turn")),
@@ -6482,7 +6529,7 @@ mod wiring {
         }
         for w in [1e-3, 1e-1] {
             assert_eq!(
-                placed(w, Some(0.0)),
+                placed(w, Some(geom_core::solved::Reach::metres(0.0))),
                 Err(Some(super::SectionSiteRead::SiteFootAlong.erased())),
                 "±{w:e}, a reach of zero"
             );
@@ -6502,7 +6549,7 @@ mod wiring {
     fn a_site_is_inside_a_span_only_past_its_foots_reach() {
         let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
         component.span = (0.0, t + 0.5 * along);
-        let got = component.within_span(t, Some(along), band());
+        let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
             !matches!(got, Ok(Some(_))),
             "{got:?}: the foot at {t} (reach {along:e})"
@@ -6521,7 +6568,7 @@ mod wiring {
     fn a_site_is_inside_a_span_only_past_its_foots_reach_of_the_start() {
         let (mut component, _, t, along) = a_shallow_foot_on_the_unit_circle(0.0, 0.5);
         component.span = (t - 0.5 * along, 1.0);
-        let got = component.within_span(t, Some(along), band());
+        let got = component.within_span(t, Some(geom_core::solved::Reach::metres(along)), band());
         assert!(
             matches!(&got, Err(super::SiteRefusal::Escalated(d)) if d.predicate == Some(crate::pair_section::SectionSiteRead::SiteInSpanPastStraddle.erased())),
             "{got:?}: the foot at {t} (reach {along:e})"
