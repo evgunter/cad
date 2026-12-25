@@ -1518,14 +1518,14 @@ impl LastDrawn {
 
     /// The run that finished a body of `node`, where that is newer than the
     /// one drawn.
-    fn undrawn(&self, node: RecipeNodeId) -> Option<(Generation, &Evaluation<f64>)> {
+    fn older(&self, node: RecipeNodeId) -> Option<(Generation, &Evaluation<f64>)> {
         let (of, run) = self.finished.get(&node)?;
         (self.run_of(node).is_none_or(|drawn| drawn < *of)).then_some((*of, &**run))
     }
 
     /// The bodies of the picture `key` of `eval` that a run before finished
     /// and nobody has drawn: each node, the run and which of its bodies.
-    fn undrawn_in<'a>(
+    fn older_in<'a>(
         &'a self,
         doc: &Doc<ProfileProgram>,
         eval: &Evaluation<f64>,
@@ -1538,7 +1538,7 @@ impl LastDrawn {
         (picture.nodes().into_iter())
             .filter(|&node| crate::world::is_owed(eval, node))
             .filter_map(|node| {
-                let (of, run) = self.undrawn(node)?;
+                let (of, run) = self.older(node)?;
                 let wanted = picture.indices(doc, node);
                 let bodies = (NodePick::bodies(run, node).into_iter())
                     .map(|(body, _)| body)
@@ -1554,17 +1554,17 @@ impl LastDrawn {
         self.clone().with_finished(Finished::default())
     }
 
-    /// **This with the `undrawn` bodies in it**. One that does not tessellate
-    /// leaves the one before it.
+    /// **This with the `older` runs' bodies in it** ([`Self::older_in`]). One
+    /// that does not tessellate leaves the one before it.
     fn tessellated(
         &self,
-        undrawn: &[(RecipeNodeId, Generation, &Evaluation<f64>, Vec<u32>)],
+        older: &[(RecipeNodeId, Generation, &Evaluation<f64>, Vec<u32>)],
         delta: f64,
         tol: Tol,
         memo: &mut PickMemo,
     ) -> Self {
         let mut last = self.drawn_alone();
-        for (node, of, run, bodies) in undrawn {
+        for (node, of, run, bodies) in older {
             let built: Result<Vec<_>, _> = (bodies.iter())
                 .map(|&body| NodePick::build_with(run, *node, body, delta, tol, memo))
                 .collect();
@@ -1807,7 +1807,7 @@ impl PickIndex {
         steps: Option<&dyn crate::evalseam::IndexSteps>,
     ) -> Result<Self, PickIndexError> {
         let delta = key.delta().get();
-        let undrawn = last.undrawn_in(doc, eval, key.shown());
+        let older = last.older_in(doc, eval, key.shown());
         let drawn = &last.drawn_alone();
         let mut waiting = match steps {
             Some(_) => to_tessellate(doc, eval, &key, tol, memo, drawn),
@@ -1851,7 +1851,7 @@ impl PickIndex {
                 !refused.contains(&next.node) && waiting.iter().all(|body| body.node != next.node);
         }
         let work = |memo: &PickMemo| {
-            (undrawn.iter())
+            (older.iter())
                 .flat_map(|(node, _, run, _)| memo.unserved(run, *node, delta, tol))
                 .map(|(_, faces)| faces * TRIANGLES_PER_FACE)
                 .sum::<usize>()
@@ -1866,7 +1866,12 @@ impl PickIndex {
             let key = key.clone().on_the_way(handed_out);
             steps.hand_out(Self::build_beside(doc, eval, key, tol, memo, &beside)?);
         }
-        let last = &last.tessellated(&undrawn, delta, tol, memo);
+        // Nobody sees these once the run has got further, and its own bodies
+        // wait for this worker.
+        if !older.is_empty() && steps.is_some_and(|steps| steps.given_up()) {
+            return Err(PickIndexError::GivenUp);
+        }
+        let last = &last.tessellated(&older, delta, tol, memo);
         let beside = Beside {
             last,
             waiting: BTreeSet::new(),
@@ -4695,7 +4700,7 @@ pub(crate) fn bodies_to_draw(
                 .map(|(_, held)| held),
         );
     }
-    for (node, _, run, wanted) in last.undrawn_in(doc, eval, shown) {
+    for (node, _, run, wanted) in last.older_in(doc, eval, shown) {
         drawn.extend(
             (NodePick::bodies(run, node).into_iter())
                 .filter(|(body, _)| wanted.contains(body))

@@ -1419,6 +1419,7 @@ impl Paced {
             generation: request.generation,
             doc: std::sync::Arc::clone(&request.doc),
             word,
+            older: Vec::new(),
         };
         let (cancel, hold) = (pncad::document::CancelToken::new(), self.hold);
         let finishes = self.finishes;
@@ -1565,13 +1566,13 @@ impl crate::evalseam::EvalService for PacedEvaluator {
             paced.replaced.clear();
             return None;
         }
-        paced.state().or_else(|| paced.replaced.pop_front())
-    }
-
-    fn beside(&mut self) -> Option<crate::evalseam::EvalSeen> {
-        let mut paced = self.0.lock().expect("unpoisoned");
-        paced.asked.as_ref()?;
-        paced.replaced.pop_front()
+        let Some(mut seen) = paced.state() else {
+            return paced.replaced.pop_front();
+        };
+        if !seen.is_last() {
+            seen.older = std::mem::take(&mut paced.replaced).into();
+        }
+        Some(seen)
     }
 
     fn busy(&self) -> bool {

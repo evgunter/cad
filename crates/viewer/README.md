@@ -853,13 +853,15 @@ so where moves come faster than its first ones take, it never comes to the
 last, which is mostly the one drawn. So where a preview replaces a preview,
 the oldest run that has not ended goes on beside the newest, and only those
 between them are given up. It is given up when the newest ends. Any other
-request gives up every run before it, since nobody waits for those.
+request gives up every run before it: none is carried on for an edit, though
+what one has finished by then, or finishes in the step it is in, still
+stands in for what the edit's own run owes.
 The older run may not delay the newer one. *Not yet:* the two share the
 cores, so the last move's picture may come later for it
 (`work/ux/a-drags-older-run-takes-cores-from-the-newest.md`).
 
 A frame takes the newest run's state first and then what an earlier run
-finished, beside it (`EvalService::beside`). So the landed run is the
+finished, beside it (`EvalSeen::older`). So the landed run is the
 document's own wherever that has a state, and it says itself which nodes are
 still owed: a body that is right is not marked, though a replaced run brought
 it.

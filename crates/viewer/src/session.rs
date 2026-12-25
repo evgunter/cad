@@ -1499,6 +1499,12 @@ impl LandedRun {
         (landed, self.settled)
     }
 
+    /// What is drawn of a node with no result here.
+    #[cfg(test)]
+    pub(crate) fn last_drawn(&self) -> &crate::pickindex::LastDrawn {
+        &self.last
+    }
+
     /// Which landing of its generation this is ([`DocSession::land`]).
     pub fn part(&self) -> u32 {
         self.part
@@ -3696,7 +3702,9 @@ impl DocSession {
     pub fn pump(&mut self) -> Vec<Landing> {
         let before = (self.derived.landed.clone(), self.derived.whole.clone());
         let mut landings = Vec::new();
-        while let Some(seen) = self.eval.poll() {
+        let mut older = Vec::new();
+        while let Some(mut seen) = self.eval.poll() {
+            older.append(&mut seen.older);
             landings.push(self.land(seen));
             // A run on its way may have a newer state at once, and that is
             // the next frame's.
@@ -3709,13 +3717,7 @@ impl DocSession {
             }
         }
         self.land_part_way();
-        // Behind the document's own run, which has just landed: before that
-        // there is nothing for it to fill in.
-        while self.landed_generation() == Some(self.generation)
-            && let Some(seen) = self.eval.beside()
-        {
-            landings.push(self.land(seen));
-        }
+        landings.extend(older.into_iter().map(|seen| self.land(seen)));
         let stands = match (&before.0, &self.derived.landed) {
             (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
             (before, landed) => before.is_none() && landed.is_none(),
@@ -4055,12 +4057,7 @@ impl DocSession {
             Some(_) => landed.had.get(&id).cloned(),
             None => (landed.doc.node(id).is_some()).then(|| Arc::clone(&landed.evaluation)),
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, had(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, had)
     }
 
     /// **What runs before `run`, `generation`'s, finished of each node that it
@@ -4082,12 +4079,7 @@ impl DocSession {
                 .or_else(|| landed.last.finished().get(&id).cloned())
                 .filter(|(of, _)| *of >= self.forward_from)
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, finished(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, finished)
     }
 
     /// **What was said last of each node that `run` has no result for yet**:
@@ -4121,12 +4113,7 @@ impl DocSession {
             landed.answer(&mut row);
             Some(row)
         };
-        Arc::new(
-            (run.order().iter())
-                .filter(|&&id| run.owed(id).is_some())
-                .filter_map(|&id| Some((id, said(id)?)))
-                .collect(),
-        )
+        of_each_owed(run, said)
     }
 
     /// **What `evaluation` of `doc` lands as**, having got to `reach`, `last`
@@ -9493,6 +9480,15 @@ impl DocSession {
             ),
         });
     }
+}
+
+/// `of` each node that `run` has no result for yet.
+fn of_each_owed<T>(
+    run: &pncad::document::Underway<f64>,
+    of: impl Fn(RecipeNodeId) -> Option<T>,
+) -> Arc<std::collections::BTreeMap<RecipeNodeId, T>> {
+    let owed = (run.order().iter()).filter(|&&id| run.owed(id).is_some());
+    Arc::new(owed.filter_map(|&id| Some((id, of(id)?))).collect())
 }
 
 /// Whether `run` finished a body of `node`, for a picture to draw.

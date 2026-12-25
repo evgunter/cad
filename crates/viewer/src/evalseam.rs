@@ -37,7 +37,7 @@
 //! # An edit during a run: the next begins at once
 //!
 //! A submit gives up the run in flight and begins the new document's
-//! beside it. An operation cannot be stopped part-way and may take minutes,
+//! beside it, save that a drag's oldest goes on ([`ThreadEvaluator`]). An operation cannot be stopped part-way and may take minutes,
 //! so the run given up finishes those it is in, and the new one waits for
 //! none of them but what it needs itself. **What an operation makes belongs
 //! to what it read, and not to the run that began it**: both runs are over
@@ -174,6 +174,11 @@ pub struct EvalSeen {
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The run.
     pub word: Word,
+    /// **What earlier runs finished, beside a state of the newest**: the last
+    /// words of runs that a submit replaced, each of its own document. The
+    /// newest is read first, since it says which nodes it still owes, and
+    /// these fill those in.
+    pub older: Vec<EvalSeen>,
 }
 
 /// **A state of a run, or its last word.** The seam says which, since it
@@ -201,6 +206,7 @@ impl EvalSeen {
             generation,
             doc,
             word: Word::Last(ran),
+            older: Vec::new(),
         }
     }
 
@@ -220,10 +226,11 @@ impl EvalSeen {
 
 /// **Where a session's documents are evaluated.**
 pub trait EvalService {
-    /// Ask for `request`, in place of what was asked before it. A run in
-    /// flight begins nothing more: it finishes the operations it is in, and
-    /// places each body that they make, where `request` is of the same
-    /// document.
+    /// Ask for `request`, in place of what was asked before it. A run given
+    /// up for it begins nothing more: it finishes the operations it is in,
+    /// and places each body that they make, where `request` is of the same
+    /// document. Which are given up is the service's to say
+    /// ([`ThreadEvaluator`]).
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
@@ -239,18 +246,10 @@ pub trait EvalService {
     /// ([`EvalSeen::is_last`]) is always handed out, and nothing of the run
     /// or of an earlier one comes after it.
     ///
-    /// Before it, the last word of an earlier run may come where the newest
-    /// has no state to hand out: what a run that a submit replaced finished,
-    /// of its own document.
+    /// Before it, what an earlier run finished comes beside such a state
+    /// ([`EvalSeen::older`]), or by itself where the newest has none to hand
+    /// out.
     fn poll(&mut self) -> Option<EvalSeen>;
-
-    /// **The last word of an earlier run, beside a state of the newest one
-    /// that was just taken**: taken together, the newest says which nodes it
-    /// has and the earlier one fills in the others, in one landing's work.
-    /// What nobody takes here comes by [`Self::poll`].
-    fn beside(&mut self) -> Option<EvalSeen> {
-        None
-    }
 
     /// Whether the last word of the run submitted last is still to be
     /// taken.
@@ -1977,13 +1976,9 @@ mod threaded {
     /// makes. So one thread for all of them would not do, and few runs are
     /// there at once, since one that only waits ends at its cancel.
     ///
-    /// **Of a drag's runs, two go on**: the oldest that has not ended, and the
-    /// newest beside it. Where the moves come faster than a run's first
-    /// operations take, each run given up would be given up before its last
-    /// one, which is mostly what the picture shows, and a drag would draw
-    /// nothing. So a preview that another preview replaces is given up only
-    /// where an older one still goes on, and that one once the newest has
-    /// ended. Any other request gives up all before it: nobody waits for those.
+    /// **Of a drag's runs, two go on**: the oldest that nobody stopped, and
+    /// the newest beside it (`crates/viewer/README.md`, "A drag's runs come to
+    /// their end while it goes on").
     ///
     /// Each run is watched at a place of its own ([`RunWatch`]), and the
     /// handle looks at the newest one's, so a run is copied once for each poll
@@ -2011,7 +2006,7 @@ mod threaded {
     struct Going {
         generation: Generation,
         doc: std::sync::Arc<Doc<ProfileProgram>>,
-        /// Whether it is of a drag's move, and nobody has given it up.
+        /// Whether it is of a drag's move.
         previews: bool,
         cancel: CancelToken,
         /// Where it is watched, by its thread and the handle.
@@ -2046,11 +2041,6 @@ mod threaded {
             })
         }
 
-        fn give_up(&mut self) {
-            self.previews = false;
-            self.cancel.give_up();
-        }
-
         fn ended(&self) -> bool {
             self.thread.is_finished()
         }
@@ -2070,6 +2060,7 @@ mod threaded {
                 generation: self.generation,
                 doc: std::sync::Arc::clone(&self.doc),
                 word: Word::OnTheWay(self.watch.look()?),
+                older: Vec::new(),
             })
         }
     }
@@ -2111,13 +2102,14 @@ mod threaded {
             self.replaced.extend(self.newest.take());
             let previews = matches!(request.kept.1, super::RunOf::Preview);
             let mut one_goes_on = false;
-            for run in &mut self.replaced {
+            for run in &self.replaced {
+                let goes_on = !run.cancel.is_canceled() && !run.ended();
                 if run.doc.id() != request.doc.id() {
                     run.cancel.cancel();
-                } else if previews && run.previews && !run.ended() && !one_goes_on {
+                } else if previews && run.previews && goes_on && !one_goes_on {
                     one_goes_on = true;
                 } else {
-                    run.give_up();
+                    run.cancel.give_up();
                 }
             }
             self.unstarted = None;
@@ -2135,7 +2127,7 @@ mod threaded {
                 self.begin(request);
             }
             if let Some(newest) = self.newest.take_if(|run| run.ended()) {
-                self.replaced.iter_mut().for_each(Going::give_up);
+                self.replaced.iter().for_each(|run| run.cancel.give_up());
                 return Some(newest.last());
             }
             if self.newest.is_none() {
@@ -2144,14 +2136,11 @@ mod threaded {
                 }
                 return None;
             }
-            (self.newest.as_ref())
-                .and_then(Going::on_the_way)
-                .or_else(|| self.replaced())
-        }
-
-        fn beside(&mut self) -> Option<EvalSeen> {
-            self.newest.as_ref()?;
-            self.replaced()
+            let Some(mut seen) = self.newest.as_ref().and_then(Going::on_the_way) else {
+                return self.replaced();
+            };
+            seen.older.extend(std::iter::from_fn(|| self.replaced()));
+            Some(seen)
         }
 
         fn busy(&self) -> bool {

@@ -1490,6 +1490,7 @@ fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
         generation,
         doc: Arc::clone(&doc),
         word: Word::OnTheWay(state),
+        older: Vec::new(),
     };
     assert!(!on_the_way.is_last());
     assert_eq!(session.land(on_the_way), Landing::Underway);

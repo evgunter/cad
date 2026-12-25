@@ -206,3 +206,172 @@ fn a_right_body_loses_its_shade_in_a_drag_of_another() {
         "the premise: it never paused"
     );
 }
+
+/// Who takes the indexes on the way to one, and whether that one is wanted.
+struct Taker {
+    unwanted: bool,
+    taken: std::sync::Mutex<Vec<crate::pickindex::PickIndex>>,
+}
+
+impl crate::evalseam::IndexSteps for Taker {
+    fn hand_out(&self, index: crate::pickindex::PickIndex) {
+        self.taken.lock().expect("unpoisoned").push(index);
+    }
+
+    fn given_up(&self) -> bool {
+        self.unwanted
+    }
+}
+
+impl Bench {
+    /// The index of the landed run, built for a taker, and those on the way.
+    fn index(
+        &self,
+        unwanted: bool,
+    ) -> (
+        Result<crate::pickindex::PickIndex, crate::pickindex::PickIndexError>,
+        Vec<crate::pickindex::PickIndex>,
+    ) {
+        let run = self.driver.session().landed_run().expect("a run");
+        let taker = Taker {
+            unwanted,
+            taken: Default::default(),
+        };
+        let shown = crate::world::Shown::none();
+        let index = crate::pickindex::PickIndex::build_in_steps(
+            run.pair(),
+            crate::pickindex::PictureKey::of(run.generation(), self.driver.app.delta, shown),
+            Tol::witness(),
+            &mut Default::default(),
+            run.last_drawn(),
+            Some(&taker),
+        );
+        (index, taker.taken.into_inner().expect("unpoisoned"))
+    }
+}
+
+/// **An index that is wanted no more tessellates no older run's body**: the
+/// newest run has got further, and its own bodies wait for the worker. *Red
+/// if* the worker finishes the older body, which nobody will see.
+#[test]
+fn an_index_nobody_wants_tessellates_no_older_body() {
+    let mut bench = Bench::at_rest();
+    let doc = bench.driver.session().doc().clone();
+    let _open = bench.reopened(doc);
+    bench.driver.settle().expect("settles");
+    bench.begins();
+    bench.paced.hold(Some(bench.cut));
+    let first = bench.moves(11.0);
+    let _second = bench.moves(12.0);
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    let whole = bench.index(false).0.expect("an index");
+    let of = crate::pickindex::LastDrawn::by(&whole).run_of(bench.cut);
+    assert_eq!(of, Some(first.generation), "the premise");
+    let unwanted = bench.index(true).0;
+    assert!(matches!(
+        unwanted,
+        Err(crate::pickindex::PickIndexError::GivenUp)
+    ));
+}
+
+/// **An older run's body that takes long to tessellate is priced with the
+/// others, and the picture without it comes first.** *Red if* the budget does
+/// not know of it, or if what the newest run has waits for it.
+#[test]
+fn a_long_older_body_is_priced_and_the_others_do_not_wait_for_it() {
+    use pncad::document::LoopProgram;
+    let tol = Tol::witness();
+    let mut bench = Bench::at_rest();
+    let corner = |i| {
+        let (y, x) = (core::f64::consts::TAU * f64::from(i) / 300.0).sin_cos();
+        (0.03 * x, 0.03 * y)
+    };
+    let profile = Node::Profile(ProfileProgram {
+        loops: vec![LoopProgram::polygon((0..300).map(corner)).expect("finite")],
+        ids: Vec::new(),
+        on: None,
+    });
+    let (doc, profile) = inserted(&Doc::empty_derived("a-long-body", tol), profile, tol);
+    let extrude = Node::Extrude {
+        profile: profile.into(),
+        distance: len(0.01),
+        slide: pncad::document::straight(),
+    };
+    let (doc, plate) = inserted(&doc, extrude, tol);
+    let (doc, there) = crate::test_support::placed_read(&doc, plate.into(), tol);
+    let _open = bench.reopened(doc);
+    bench.driver.settle().expect("settles");
+    bench.plate = plate;
+    bench.begins();
+    bench.paced.hold(Some(plate));
+    let first = bench.moves(11.0);
+    let _second = bench.moves(12.0);
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    let of = |index: &_| crate::pickindex::LastDrawn::by(index).run_of(there);
+    let (index, on_the_way) = bench.index(false);
+    let index = index.expect("an index");
+    assert_eq!(of(&index), Some(first.generation));
+    let [before] = &on_the_way[..] else {
+        panic!("{} on the way", on_the_way.len());
+    };
+    assert!(of(before).is_some_and(|of| of < first.generation));
+    let run = bench.driver.session().landed_run().expect("a run");
+    let (doc, eval) = run.pair();
+    let shown = crate::world::Shown::none();
+    let priced = crate::pickindex::bodies_to_draw(doc, eval, &shown, run.last_drawn());
+    assert_eq!(priced.len(), 1);
+}
+
+/// **What a drag that was given up had finished is not drawn after it**, where
+/// it had landed and nothing had drawn it yet. *Red if* the run of the document
+/// that the person went back to takes it over.
+#[test]
+fn what_a_drag_given_up_had_finished_is_not_taken_over() {
+    let mut bench = Bench::at_rest();
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    let drawn = bench.body_of(bench.cut);
+    bench.begins();
+    let first = bench.moves(11.0);
+    let _second = bench.moves(12.0);
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    bench.ops(vec![SessionOp::CancelGesture]);
+    bench.until_held();
+    bench.frames(3);
+    assert_eq!(bench.body_of(bench.cut), drawn);
+}
+
+/// **A typed edit is shown what the drag before it still finishes**, held,
+/// while its own body is owed: that is newer than the one drawn. Once its own
+/// is in, nothing of the drag comes.
+#[test]
+fn a_typed_edit_is_shown_what_the_drag_before_it_finishes() {
+    let mut bench = Bench::at_rest();
+    bench.begins();
+    bench.paced.hold(Some(bench.cut));
+    let first = bench.moves(30.0);
+    bench.ops(vec![SessionOp::CommitGesture {
+        node: bench.plate,
+        slot: SlotId::Distance,
+    }]);
+    bench.frames(2);
+    let drawn = bench.body_of(bench.cut);
+    bench.ops(vec![SessionOp::SetSlot {
+        node: bench.plate,
+        slot: SlotId::Distance,
+        value: crate::props::SlotValue::Continuous(0.012),
+    }]);
+    bench.until_held();
+    assert_eq!(first.ends(&mut bench), Landing::Overtaken);
+    bench.frames(3);
+    assert_ne!(bench.body_of(bench.cut), drawn);
+    assert_eq!(bench.body_of(bench.cut), Some(first.generation));
+    assert!(bench.drawn()[1].contains(&bench.cut), "held");
+    bench.paced.hold(None);
+    bench.driver.settle().expect("settles");
+    let newest = Some(bench.driver.session().generation());
+    assert_eq!(first.ends(&mut bench), Landing::Stale);
+    bench.frames(3);
+    assert_eq!(bench.body_of(bench.cut), newest);
+}
