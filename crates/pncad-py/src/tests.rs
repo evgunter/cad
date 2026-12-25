@@ -2274,6 +2274,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2750,18 +2751,21 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             slot: SlotId::Distance,
             expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
             found: Dimension::Angle,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot", "expected", "found"],
     );
     carries(
         &E::StructuralSlotNeedsStructuralEdit {
             slot: SlotId::VDegree,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
     carries(
         &E::NotStructuralSlot {
             slot: SlotId::Radius,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
@@ -2780,6 +2784,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
+        read: pncad::profile::ReadAs::Loops,
     };
     let payload = edit_payload(&mismatch);
     assert_eq!(payload.slot, Some("axis_slide_y"));
@@ -4291,6 +4296,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                     word,
                     "program"
                         | "station_slide"
+                        | "strut_fraction"
                         | "station_spin"
                         | "value_slide"
                         | "value_spin"

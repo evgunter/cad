@@ -137,6 +137,14 @@ pub struct ProfilePieces {
     pub reversed: Vec<bool>,
 }
 
+/// Where `of` is in `loops`, by loop and place along it.
+fn place_of<R: PartialEq>(loops: &[Vec<R>], of: &R) -> Option<(usize, usize)> {
+    loops
+        .iter()
+        .enumerate()
+        .find_map(|(l, lp)| Some((l, lp.iter().position(|r| r == of)?)))
+}
+
 impl ProfilePieces {
     /// **An authored profile's pieces**: each canonical segment read
     /// back through its loop's anchor to the kernel segment it is,
@@ -325,6 +333,21 @@ impl ProfilePieces {
         )
     }
 
+    /// The canonical loop and vertex where `piece` starts; `None` where
+    /// the profile draws no such piece.
+    #[must_use]
+    pub fn vertex_at(&self, piece: &crate::DrawnPiece) -> Option<(usize, usize)> {
+        let at = ProfileEdgeRef::from(piece.clone()).start();
+        place_of(&self.vertices, &at)
+    }
+
+    /// The canonical loop and segment `piece` is; `None` where the
+    /// profile draws no such piece.
+    #[must_use]
+    pub fn edge_at(&self, piece: &crate::DrawnPiece) -> Option<(usize, usize)> {
+        place_of(&self.edges, &piece.clone().into())
+    }
+
     /// The locator of canonical vertex `v` of canonical loop `l`.
     #[must_use]
     pub fn vertex(&self, l: usize, v: usize) -> Option<ProfileVertexRef> {
@@ -368,10 +391,6 @@ pub struct ProfileValue<T: geom_core::Real> {
     /// The line along each straight piece: what a revolve about one
     /// turns about.
     pub(crate) lines: PieceLines<T>,
-    /// Per CANONICAL loop, how it is written and the number the
-    /// profile's pane gives it, `None` where the profile is one written
-    /// loop: what a refusal tells the author to change.
-    pub forms: Vec<(sweep::LoopForm, Option<usize>)>,
     /// **Which radius expression each profile edge is drawn at**, per
     /// CANONICAL loop and then per CANONICAL segment — the indexing a
     /// sweep's own wall record uses, so a consumer pairs the two by

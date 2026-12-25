@@ -619,7 +619,7 @@ fn a4_every_refusal_is_typed() {
     assert!(
         matches!(
             refused,
-            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s }) if s == slot
+            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s, read: profile::ReadAs::Loops }) if s == slot
         ),
         "{refused:?}"
     );

@@ -100,6 +100,7 @@ fn two_section_loft() -> (ProfileDoc, [RecipeNodeId; 3], RecipeNodeId) {
         Node::Loft {
             first: a.into(),
             then: vec![up(b, 1.0)],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -133,6 +134,7 @@ fn set(
                     ..section
                 })
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -232,6 +234,7 @@ fn set_loft_sections_refuses_a_non_loft() {
                 first: a.into(),
                 first_id: None,
                 then: vec![up(b, 1.0)],
+                matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -315,6 +318,7 @@ fn lofted(
     Node::Loft {
         first: a.into(),
         then,
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(degree),
         first_id: None,
     }

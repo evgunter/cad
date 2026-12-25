@@ -83,6 +83,8 @@ pub enum NodeErrorClass {
     MissingInput,
     /// [`NodeErrorKind::UnresolvedRead`].
     UnresolvedRead,
+    /// [`NodeErrorKind::LoftStrut`].
+    LoftStrut,
     /// [`NodeErrorKind::AxisPiece`].
     AxisPiece,
     /// [`NodeErrorKind::SelectResolve`].
@@ -266,6 +268,7 @@ impl NodeErrorKind {
             Self::PathSweep(_) => C::PathSweep,
             Self::MissingInput { .. } => C::MissingInput,
             Self::UnresolvedRead { .. } => C::UnresolvedRead,
+            Self::LoftStrut { .. } => C::LoftStrut,
             Self::AxisPiece { .. } => C::AxisPiece,
             Self::SelectResolve { .. } => C::SelectResolve,
             Self::ToleranceConflict { .. } => C::ToleranceConflict,

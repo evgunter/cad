@@ -49,8 +49,7 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// main before a finished body's move carried its verdict ran 505;
 /// with the move and no f64 leaf re-finish, 389; with the box-scalar
 /// switch's price, a sweep leaf moved at `f64` finished again on its
-/// image (`topo::LeafBody::moved`), 662, re-measured at 662 on the
-/// corpus as merged with main `2f03dde9`. ONEHOME fork 259 measured a leaf finished in its
+/// image, 662, re-measured at 662 on the corpus as merged with main `2f03dde9`. ONEHOME fork 259 measured a leaf finished in its
 /// own frame and then moved at 443 on that merged corpus, and reverted it
 /// at the box scalars: a box-scalar leaf's tier 3 alone is not decided
 /// over a box (its orientation, its seams), which is why the switch kept

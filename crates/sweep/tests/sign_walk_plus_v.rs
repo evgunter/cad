@@ -42,6 +42,7 @@ fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
         &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -129,6 +130,7 @@ fn strip_unit() -> Option<f64> {
                 strip_section(s, 0.1 * s, false),
             ],
             &stacked(&[0.0, 1.0], s),
+            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         ),
@@ -156,6 +158,7 @@ fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
             strip_section(s, delta, reversed),
         ],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -584,6 +587,7 @@ fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
         ],
         &[0.0, 1.0]
             .map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -685,6 +689,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     let body = loft_body::<f64>(
         &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
