@@ -323,6 +323,8 @@ fn one_plane(
     // That the second plane runs along the line, or across the axis, follows
     // from the first's doing so and from the two leans' being one, for normals
     // of length one. It is asked too, so that no proof stands on that length.
+    // Which way a plane across an axis faces along it is one at every value,
+    // so its lean only holds the row's sense to the pose's.
     Some(match poses {
         [PoseValue::Flag(f), PoseValue::Flag(g)] => {
             let (f, g) = (f.frame(), g.frame());

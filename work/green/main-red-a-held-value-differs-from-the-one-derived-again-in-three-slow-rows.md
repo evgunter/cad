@@ -127,3 +127,16 @@ own derivation made, so a release build reads the right one there.
 
 **Left to do**: compare a deferred zero as deferred, whatever its index, and
 run the seven rows. The two `editor-core` rows and the donut rows were not run.
+
+## Two `editor-core` rows that unite a bolt and a plate (2026-12-25, MSOLVE)
+
+`flag_and_pivot_structural::a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it`
+and `::a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding` (both of
+PR 11099) panic at `k_stats.rs:4374` with main merged in, through
+`SectionTable`. With the digits of `ZeroWord(n)` left out of the comparison in
+`crates/topo/src/kept_reading.rs`, in a local build only, both pass, and so do
+two rows of `kept_proofs`
+(`a_line_of_another_profile_is_cut_with_the_profile_that_draws_it`,
+`a_mate_elsewhere_onto_identity_copies_is_what_a_row_is_offered_an_edit_by`),
+which were bisected to PR 10503's merge, `a2fb41414`. So in these four a
+deferred zero's index is all that parts the texts.

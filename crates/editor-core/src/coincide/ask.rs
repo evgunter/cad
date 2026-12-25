@@ -51,9 +51,6 @@ pub(super) struct Door<'a> {
     parts: RefCell<BTreeMap<DocRef, Arc<Resolved>>>,
 }
 
-/// The rows no rung proves, and what is left of each.
-type Unsettled = Vec<(At, Left)>;
-
 /// A question: its row, the cut it is asked on, and what it is handed
 /// beside it.
 struct Question {
@@ -126,26 +123,13 @@ impl<'a> Door<'a> {
     /// **Each row's answer**: a kept one, else `asker`'s, `None` where
     /// there is neither.
     fn settle(&self, asker: Option<&Asker<'_>>) -> Result<Settled, Canceled> {
-        let (mut settled, left) = self.by_rungs(asker)?;
-        let said = left.into_iter().map(|(at, left)| self.said(at, left));
-        for (question, answer) in self.answers(said, asker)? {
-            if let Answer::Said(proof) = answer {
-                settled[question.at.0][question.at.1] = Some(*proof);
-            }
-        }
-        Ok(settled)
-    }
-
-    /// **What the rungs answer of each row**: the proven ones, and what is
-    /// left of every other, whose edit is not looked for yet.
-    fn by_rungs(&self, asker: Option<&Asker<'_>>) -> Result<(Settled, Unsettled), Canceled> {
         let mut settled: Settled = self
             .rows
             .iter()
             .map(|(_, rows)| vec![None; rows.len()])
             .collect();
-        let mut left = Unsettled::new();
-        let mut proven = |at: At, answer, left: &mut Unsettled| match answer {
+        let mut left: Vec<(At, Left)> = Vec::new();
+        let mut proven = |at: At, answer, left: &mut Vec<(At, Left)>| match answer {
             Answer::Proven(rung) => {
                 self.whole.settle(at, true);
                 settled[at.0][at.1] = Some(Proof::Structural(rung));
@@ -173,26 +157,13 @@ impl<'a> Door<'a> {
         for (question, answer) in self.answers(deciding, asker)? {
             proven(question.at, answer, &mut left);
         }
-        Ok((settled, left))
-    }
-
-    /// **The rung that proves each row**, `None` for one that none does and
-    /// whose edit is not looked for: a test's question of many rows, for a
-    /// document that stands on no part.
-    #[cfg(any(test, feature = "test-support"))]
-    pub(super) fn rungs(&self, stop: &crate::Stop) -> Result<Vec<Vec<Option<Rung>>>, Canceled> {
-        let tol = self.tol;
-        let (settled, _) =
-            replay::in_session(self.doc, core::iter::empty(), tol, stop, |session| {
-                self.by_rungs(Some(&Asker { session, stop, tol }))
-            })?;
-        let rung = |proof: Option<Proof>| match proof {
-            Some(Proof::Structural(rung)) => Some(rung),
-            Some(Proof::Unproven { .. }) | None => None,
-        };
-        Ok((settled.into_iter())
-            .map(|rows| rows.into_iter().map(rung).collect())
-            .collect())
+        let said = left.into_iter().map(|(at, left)| self.said(at, left));
+        for (question, answer) in self.answers(said, asker)? {
+            if let Answer::Said(proof) = answer {
+                settled[question.at.0][question.at.1] = Some(*proof);
+            }
+        }
+        Ok(settled)
     }
 
     /// **The answers to `questions`**, smallest cut first: the kept ones,

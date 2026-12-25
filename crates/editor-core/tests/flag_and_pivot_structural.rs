@@ -647,8 +647,12 @@ fn a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding() {
 
 /// **A bolt pivot-mated to its hole is seated and fitted by the mate**:
 /// its head's underside on the plate, and its shaft in the hole where the
-/// two read one radius. A radius typed twice leaves the fit a finding, and
-/// so does an underside flat by two typed heights the seat.
+/// two read one radius. A radius typed twice leaves the fit a finding.
+///
+/// An underside drawn between two typed heights leaves the seat one, by
+/// whichever of its two rims the bolt is mated. By the one its plane is read
+/// from, the plane is at the pivot at every value, and still it is a plane
+/// only while the two heights are equal, which nothing states.
 ///
 /// Read off a union, since the census at rest has no lane for a curved
 /// seat (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
@@ -657,27 +661,38 @@ fn a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it() {
     let length = editor_core::Dimension::Length;
     let (doc, r) = named(empty("structural_bolt"), "r", length, 0.5);
     let (doc, grip) = named(doc, "grip", length, 0.0);
-    let fitted = |bore: &Formula, under: [Formula; 2], spin: f64| {
+    let fitted = |bore: &Formula, under: [Formula; 2], by: usize| {
         let (doc, plate) = plate(doc.clone(), bore);
         let (doc, bolt) = bolt(doc, &r, under);
         let (doc, stood) = copy_of(doc, plate);
         let (doc, copy) = copy_of(doc, bolt);
-        let under = rim(&doc, bolt, [0.0; 3], [0.0, 1.0, 0.0]);
+        // The underside's two rims, about one centre: the shaft's and the
+        // head's.
+        let cells = Cells::of(&doc, bolt);
+        let mut rims = editor_core::all_edges(&cells.ev, bolt);
+        rims.retain(|name| {
+            let at = editor_core::edge_frame(&cells.ev, bolt, name).expect("a frame");
+            let level = at.origin.y.abs() < 1e-9 && at.origin.x.abs() < 1e-9;
+            let kind = editor_core::edge_carrier_kind(&cells.ev, bolt, name);
+            level && kind == Ok(geom::CurveKind::Circle)
+        });
+        assert_eq!(rims.len(), 2, "{rims:?}");
         let mouth = rim(&doc, plate, [2.0, 1.5, 1.0], UP);
         bolted_up(
             doc,
             [copy, stood],
-            [pivot(bolt, &under), pivot(stood, &mouth)],
-            spin,
+            [pivot(bolt, &rims[by]), pivot(stood, &mouth)],
+            0.2,
         )
     };
     let flat = || [grip.clone(), grip.clone()];
     let (seat, fit) = ("SameOpposite MarginIdentity", "SameOpposite CarrierVerdict");
     let left = "SameOpposite unproven";
-    assert_eq!(fitted(&r, flat(), 0.7), [fit, seat]);
-    assert_eq!(fitted(&len(0.5), flat(), 0.2), [seat, left], "two radii");
-    for typed in [[grip.clone(), len(0.0)], [len(0.0), grip.clone()]] {
-        assert_eq!(fitted(&r, typed, 0.2), [fit, left], "two heights");
+    assert_eq!(fitted(&r, flat(), 0), [fit, seat]);
+    assert_eq!(fitted(&len(0.5), flat(), 0), [seat, left], "two radii");
+    for by in [0, 1] {
+        let typed = [grip.clone(), len(0.0)];
+        assert_eq!(fitted(&r, typed, by), [fit, left], "two heights, rim {by}");
     }
 }
 
