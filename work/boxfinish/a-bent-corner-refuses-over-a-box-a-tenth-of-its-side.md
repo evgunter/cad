@@ -20,4 +20,4 @@ that leaves along `(0.5, 0, 1)`, at every bend.
 At bare `Interval`, which no drive runs at, a corner over `± 1e-6` refuses: the corner's gap reads as wide as the
 box there, so it is not proved to be at one place and answers for nothing.
 
-No document is known to meet this. **Done** when the seven answer, or the row says why they should not.
+No document is known to meet this. **Done** when the thirteen answer, or the row says why they should not.
