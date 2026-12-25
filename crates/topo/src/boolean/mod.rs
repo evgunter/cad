@@ -330,9 +330,9 @@ pub use edge_join::{
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
 pub use nary::{
-    Apart, FaceDescent, FaceSource, JudgedRow, MemberFace, NaryEnd, NaryJudgement, NaryMember,
-    NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken, nary_boolean,
-    nary_boolean_apart, nary_placed,
+    Apart, FaceDescent, FaceSource, JudgedRow, LostParts, MemberFace, NaryEnd, NaryJudgement,
+    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NaryStep, NaryTaken,
+    nary_boolean, nary_boolean_apart, nary_placed,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
@@ -347,8 +347,8 @@ pub use ops::{
     take_output_stage_points,
 };
 pub use overlap::{
-    CarrierRegion, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting, RegionMeets,
-    region_meeting,
+    CarrierRegion, HeldPart, HeldStretch, OverlapRefusal, OverlapUnread, RegionCell, RegionMeeting,
+    RegionMeets, region_meeting,
 };
 pub(crate) use records::incident;
 pub use records::{CarryRefusal, Contact, ContactKind, ContactPairError, ContactRecords};
@@ -443,6 +443,10 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         overlap::OverlapRead::CornerMeets.erased(),
         "whether a corner of one face meets an edge of the other",
+    ),
+    (
+        overlap::OverlapRead::PartsMeet.erased(),
+        "whether two lost parts of a face touch",
     ),
     (
         reduce::PieceHeldRead::Held.erased(),
@@ -851,7 +855,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::CutOrder => "where along an edge its meetings with a face's boundary lie",
             R::Senses => "whether two faces on one carrier face one way",
             // `QUESTIONS`, above.
-            R::CornerMeets => return None,
+            R::CornerMeets | R::PartsMeet => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1158,7 +1162,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::separating::SeparatingRead as R;
         return Some(match read {
             R::Axis | R::Normal => geom_core::DIRECTION_LENGTH_SUBJECT,
-            R::Gap => "how far apart two faces lie along a direction that turns with them",
+            R::Gap | R::Apart => {
+                "how far apart two faces lie along a direction that turns with them"
+            }
             // Off the log (ledger row F61): no refusal carries it.
             R::SameAxis => return None,
         });
@@ -4619,10 +4625,10 @@ pub enum BooleanError {
     /// pierced face's normal at, sits within the band of a crease or an
     /// irregular point of a spline face of `operand`: a line its
     /// chart's normal is not continuous across (an interior knot run of
-    /// multiplicity at least the degree, a closed chart's seam), where
-    /// the face has a normal on each side and the sector's side of the
-    /// line is not read, or a point where `S_u × S_v` vanishes (a pole),
-    /// where it has none. A vertex decided on the line or point and one
+    /// multiplicity at least the degree, a closed chart's seam its two
+    /// ends' normals are not decided one at), where the face has a normal on
+    /// each side and the sector's side of the line is not read, or a point
+    /// where `S_u × S_v` vanishes (a pole), where it has none. A vertex decided on the line or point and one
     /// whose distance from it the band cannot decide refuse alike: the
     /// arm has no escalating half, and the variant names no tolerance.
     ///
@@ -4639,10 +4645,11 @@ pub enum BooleanError {
         operand: Operand,
         /// The spline face.
         face: FaceKey,
-        /// The band the vertex's distance from the crease was classified
-        /// against.
+        /// The band the reading was classified against.
         band: Band,
-        /// That distance, as decided: zero, or in band.
+        /// The vertex's distance from the crease, as decided: zero, or in
+        /// band; or, in band, the turn of the normal across it, over the
+        /// reach.
         reading: geom_brep::CreaseReading,
     },
     /// A pierce of a spline face of `operand` read no bound on how
@@ -8445,7 +8452,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
 };
 
 /// [`boolean_reduce_declared_strategy`]'s node pairs ([`node::holds_nodes`]).
-const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
+const NODE_PAIRS: geom_core::k_stats::SearchSite = geom_core::k_stats::SearchSite::new(
     "bool_node_pairs",
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",
 );
@@ -8486,13 +8493,14 @@ pub(crate) fn boolean_reduce_declared_strategy<T: Decide + Bounds + crate::props
                 point_touch::on_lane,
                 band,
             )?;
-            for (fa, fb) in pairs {
+            for (place, (fa, fb)) in pairs {
                 if decls.pairs.iter().any(|d| d.a == fa && d.b == fb) {
                     continue;
                 }
-                if let Some(touch) =
-                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)?
-                {
+                let touch = geom_core::k_stats::try_candidate(point_touch::PAIRS, place, || {
+                    point_touch::touch_of((a_operand, fa), (b_operand, fb), above, band)
+                })?;
+                if let Some(touch) = touch {
                     verified.record_point_touch(touch);
                 }
             }
@@ -11294,8 +11302,7 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             | Self::CoverOrder
             | Self::CoverTurn
             | Self::RimTraversal
-            | Self::RimAxisSense
-            | Self::CoverOnLocus => Coincide::Rim,
+            | Self::RimAxisSense => Coincide::Rim,
         }
     }
 }

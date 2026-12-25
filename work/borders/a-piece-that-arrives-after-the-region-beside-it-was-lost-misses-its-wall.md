@@ -121,8 +121,10 @@ The three shapes are to be pinned with the two above.
 The kernel publishes three rows that it had read already: which operand edges a germ
 runs along on both sides (`BooleanNaming::shared_rims`), which section edges were
 minted along an operand's edge (`rim_chords`), and the zip's pairs (`zipped_edges`).
-A finished edge borders a lost region where both run along one line by those rows,
-overlap over a length, and lie on either side of it. No edge is compared by value.
+A finished edge borders a lost region where both run along one line by those rows and
+overlap over a length. No edge is compared by value. Of a region lost from tops that
+had merged, only the part that the piece's own members hold is asked
+(`NaryStep::parts`).
 
 Every shape above is right in every order that builds, the second fault in shape 6
 too, and all are pinned in `emit_union_borders`. On a curved edge the fault is still

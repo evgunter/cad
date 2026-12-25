@@ -1141,9 +1141,9 @@ where
     let params = env.lane.params;
     let mut mates = Vec::with_capacity(constraints.len());
     let mut values = Vec::new();
-    // Each mate's two poses and its orientation: what the chart of the
-    // one mate fixing a direction reads.
-    let mut charted = Vec::new();
+    // Each mate's orientation, which the chart of the one mate fixing a
+    // direction reads beside its poses.
+    let mut orients = Vec::new();
     // The datums' charts the target-side reads hold.
     let mut passed = Vec::new();
     for c in constraints {
@@ -1236,21 +1236,21 @@ where
             None => crate::mate::solve::tightened(to),
         };
         passed.extend(pose::datum_charts(doc, to_results, m.to));
-        charted.push((
+        orients.push(m.orient());
+        mates.push(crate::mate::solve::ReadMate {
             mate,
-            on.clone(),
-            to.clone(),
-            crate::mate::value::against(doc, m),
-            m.orient(),
-        ));
-        mates.push(crate::mate::solve::ReadMate { mate, on, to });
+            on,
+            to,
+            against: crate::mate::value::against(doc, m),
+        });
     }
     let equations = crate::mate::solve::equations_of(doc, constraints);
     // A bundle with no mate reading a direction decides its slides'
     // independence in the band, over the session box, as any placement's
     // are (`[placement.values]`), the identity bundle's included: its
-    // verdict is read off its directions, never off its values.
-    let reads = (mates.is_empty() && values.iter().any(|v| v.line.is_some())).then_some(b);
+    // verdict is read off its directions, never off its values. A flag
+    // mate's read slide is held to its line in the same band.
+    let reads = values.iter().any(|v| v.line.is_some()).then_some(b);
     if mates.is_empty() && crate::mate::solve::identity_bundle(doc, constraints) {
         // The identity bundle places by no map, once the rule and its
         // read slides' verdict have admitted it.
@@ -1297,7 +1297,14 @@ where
         ),
         _ => None,
     };
-    for (mate, on, to, against, orient) in charted.iter().filter(|_| !values.is_empty()) {
+    let charted = mates.iter().zip(&orients).filter(|_| !values.is_empty());
+    for (read, orient) in charted {
+        let crate::mate::solve::ReadMate {
+            mate,
+            on,
+            to,
+            against,
+        } = read;
         let found = match carried_arm {
             Some(arm) => {
                 crate::mate::value::Chart::of(*mate, on, to, *against, *orient, arm, b, tol)?
@@ -5969,15 +5976,8 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // What the end pass reads of every step: each step's discards, and
     // the member faces each face of the last holds.
     let mut fold = names::UnionFold::new();
-    // Two members are judged by their one step.
-    let judged_by: Vec<_> = if pairwise {
-        let of = |j: &topo::NaryJudgement<_>| (j.a, j.b);
-        judgements.iter().map(|j| (of(j), &j.body.naming)).collect()
-    } else {
-        steps.iter().map(|s| ((0, 1), &s.body.naming)).collect()
-    };
-    for (members, naming) in judged_by {
-        fold.share(members, &naming.shared_rims);
+    for j in judgements {
+        fold.share((j.a, j.b), &j.body.naming.shared_rims);
     }
     // The accumulation's own records in the node's terms: each cites a
     // fold row (`fold_rows`) or a member's record, by its place in the
@@ -6155,8 +6155,13 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
-            .map_err(NodeErrorKind::Naming)?;
+        fold.step(
+            naming,
+            &out.lost,
+            &out.body,
+            (&stepped.holdings, &stepped.parts),
+        )
+        .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
         acc_body = &out.body;

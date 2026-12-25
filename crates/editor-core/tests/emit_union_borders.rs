@@ -3247,6 +3247,164 @@ fn an_intersects_piece_cites_the_rim_that_the_other_operand_lost_across() {
     );
 }
 
+/// `c`, `d` and `b` abut or overlap, `a` covers `b` and `d` past `c`'s edge at
+/// `y = 5`, and `e` crosses `c`: the walls that `c`'s two pieces cite, the
+/// small one's first.
+fn covered_past_an_edge(label: &'static str, tops: [Mem; 3], a: Mem, e: Mem, walls: [&[&str]; 2]) {
+    let [c, d, b] = tops;
+    let members = vec![("c", c), ("d", d), ("b", b), ("a", a), ("e", e)];
+    let [small, large] = walls.map(|walls| vec![w(walls)]);
+    right_in_every_order(
+        label,
+        &labelled(label, members),
+        &[("c:z=2.00", small), ("c:z=2.00+d:z=2.00", large)],
+    );
+}
+
+/// What `a` covers after `b` and `d` merged is one lost region that holds area
+/// of each. Only `b`'s part lies along the small piece of `c`, which `b` is no
+/// part of, so that piece meets `e` alone.
+#[test]
+fn a_region_lost_from_two_merged_tops_borders_each_along_its_own_part() {
+    covered_past_an_edge(
+        "a merged top, covered",
+        [
+            b((2.0, 7.0), (0.0, 5.0), (0.0, 2.0)),
+            b((4.0, 7.0), (3.0, 8.0), (0.0, 2.0)),
+            b((0.0, 6.0), (5.0, 8.0), (0.0, 2.0)),
+        ],
+        b((2.0, 9.0), (5.0, 8.0), (1.0, 2.0)),
+        b((3.0, 4.0), (-1.0, 5.0), (1.0, 2.0)),
+        [&["e:x=3.00"], &["a:y=5.00", "e:x=4.00"]],
+    );
+}
+
+/// `d`'s part of what `a` covers stands clear of what `e` does, which `b`'s
+/// alone touches. So they are two obstacles, and `a`'s divides nothing.
+#[test]
+fn a_region_lost_from_two_merged_tops_touches_another_by_each_ones_own_part() {
+    covered_past_an_edge(
+        "a merged top, clear",
+        [
+            b((2.0, 9.0), (0.0, 5.0), (0.0, 2.0)),
+            b((6.0, 9.0), (3.0, 8.0), (0.0, 2.0)),
+            b((0.0, 8.0), (5.0, 8.0), (0.0, 2.0)),
+        ],
+        b((2.0, 10.0), (5.0, 8.0), (1.0, 2.0)),
+        b((3.0, 4.0), (-1.0, 5.0), (1.0, 2.0)),
+        [&["e:x=3.00"], &["e:x=4.00"]],
+    );
+}
+
+/// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
+/// alone, in `a`'s own keys: what is recorded after is of `a`'s edges there
+/// and not of `t`'s.
+#[test]
+fn a_rim_of_a_member_that_replaced_the_first_is_that_members() {
+    right_in_every_order(
+        "t inside a",
+        &labelled(
+            "t inside a",
+            vec![
+                ("a", b((0.0, 5.0), (0.0, 2.0), (0.0, 2.0))),
+                ("t", b((4.3, 4.6), (0.3, 0.6), (0.3, 0.3))),
+                ("b", b((-2.0, 3.0), (2.0, 7.0), (0.0, 2.0))),
+                ("c", b((2.0, 3.0), (0.0, 2.0), (1.0, 3.0))),
+            ],
+        ),
+        &[
+            ("a:z=2.00", vec![w(&["c:x=3.00"])]),
+            ("a:z=2.00+b:z=2.00", vec![w(&["c:x=2.00", "c:y=2.00"])]),
+        ],
+    );
+}
+
+/// A step can mint the edge along which the next member meets the
+/// accumulation: `c` and `d` end together at `y = 5`, on one line that no
+/// edge of one member is.
+#[test]
+fn a_wall_along_an_edge_that_a_step_minted_is_cited_in_every_order() {
+    let ell = vec![
+        (2.0, 0.0),
+        (5.0, 0.0),
+        (5.0, 5.0),
+        (3.0, 5.0),
+        (3.0, 7.0),
+        (2.0, 7.0),
+    ];
+    right_in_every_order(
+        "a minted rim",
+        &labelled(
+            "a minted rim",
+            vec![
+                ("c", b((0.0, 2.0), (2.0, 5.0), (0.0, 2.0))),
+                ("d", b((2.0, 3.0), (3.0, 5.0), (0.0, 2.0))),
+                ("e", b((2.0, 3.0), (3.0, 5.0), (-1.0, 4.0))),
+                ("b", Mem::Prism(vec![ell], 0.0, 2.0)),
+            ],
+        ),
+        &[
+            ("b:z=2.00", vec![w(&["e:y=5.00"])]),
+            (
+                "c:z=2.00+b:z=2.00",
+                vec![w(&["e:x=2.00", "e:x=3.00", "e:y=3.00"])],
+            ),
+        ],
+    );
+}
+
+/// Joining, `a` has the edge along which its top borders what `b` cut off it
+/// split in its carve, through one that the carve killed and the result has no key
+/// for.
+#[test]
+fn an_intersects_wall_is_cited_through_an_edge_that_the_carve_killed() {
+    let stepped = vec![
+        (0.0, 0.0),
+        (7.0, 0.0),
+        (7.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let (doc, ids, labels) = labelled(
+        "intersect_of_a_carved_union",
+        vec![
+            ("a", Mem::Prism(vec![stepped], 0.0, 2.0)),
+            ("b", b((0.0, 2.0), (2.0, 5.0), (0.0, 3.0))),
+            ("c", b((0.0, 5.0), (5.0, 7.0), (0.0, 2.0))),
+            ("d", b((3.0, 5.0), (0.0, 7.0), (0.0, 2.0))),
+        ],
+    );
+    let read: Vec<_> = permutations(&[1, 2, 3])
+        .into_iter()
+        .flat_map(|order| {
+            let union: Vec<_> = order.iter().map(|&i| ids[i]).collect();
+            let (doc, union) = crate::fixture::union_over(doc.clone(), &union);
+            let read = |members: [_; 2]| {
+                let (doc, node) = intersect_over(doc.clone(), &members);
+                read_splits(&doc, node, &labels)
+            };
+            let first = [&[0], &order[..]].concat();
+            let last = [&order[..], &[0]].concat();
+            [
+                (first, read([ids[0], union])),
+                (last, read([union, ids[0]])),
+            ]
+        })
+        .collect();
+    assert_right(
+        "an intersect of a carved union",
+        &read,
+        &[
+            ("a:z=2.00", vec![w(&["a:y=5.00", "b:x=2.00", "b:y=2.00"])]),
+            (
+                "a:z=2.00+c:z=2.00+d:z=2.00",
+                vec![w(&["a:y=5.00", "d:x=3.00"])],
+            ),
+        ],
+    );
+}
+
 /// **A tool resting on the top, by where its lost region lies.** `b` rests on
 /// `p`'s top and `c` crosses it, and `b` is cut from `p` with `c`, or joined
 /// to them.
@@ -3255,10 +3413,10 @@ fn an_intersects_piece_cites_the_rim_that_the_other_operand_lost_across() {
 ///   Cut, it is held in the top's sense, so it is region of the one face and
 ///   `p`'s walls round the notch are cited. Joined, it faces down on a top
 ///   that faces up, and is region of `b`'s bottom alone.
-/// - Past `p`'s edge at `y = 6`, on the *same side* as what is left of `b`'s
-///   own bottom, it borders neither piece of the top across that edge.
+/// - Past `p`'s edge at `y = 6`, `b`'s bottom is no part of the top that it
+///   rests on, and neither piece of the top cites a wall there.
 #[test]
-fn a_resting_tools_lost_bottom_is_cited_across_the_rim_and_not_beside_it() {
+fn a_resting_tools_lost_bottom_is_cited_across_the_rim() {
     let notched = vec![
         (0.0, 0.0),
         (5.0, 0.0),
@@ -3310,7 +3468,7 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim_and_not_beside_it() {
         ],
     );
     cut_away(
-        "cut, same side",
+        "cut, past the edge",
         past_the_edge(),
         &[
             ("p:z=2.00", vec![w(&["c:y=2.00"])]),
@@ -3333,8 +3491,8 @@ fn a_resting_tools_lost_bottom_is_cited_across_the_rim_and_not_beside_it() {
         )],
     );
     right_in_every_order(
-        "joined, same side",
-        &labelled("joined, same side", past_the_edge()),
+        "joined, past the edge",
+        &labelled("joined, past the edge", past_the_edge()),
         &[(
             "p:z=2.00",
             vec![

@@ -110,6 +110,9 @@
 
 use crate::boolean::ops::interior_cuts::InteriorCutRead;
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{
+    CandidateRead, SearchSite, mark_search, read_candidate, screen_candidate,
+};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -636,9 +639,10 @@ impl<T: Real> Settler<'_, T> {
     }
 
     /// The live cells `vertex`'s point lies in, one per cone of the
-    /// result's boundary there, each once and in key order. They are
-    /// `vertex`, what it fused into, and the copies that the splits per
-    /// cone made of any of them, each settled ([`Self::settle`]).
+    /// result's boundary there: `vertex`, each vertex it fused into and
+    /// each copy the splits per cone made of any of them, through the
+    /// fusions and splits of those (its [`crate::lineage::Descent`] over
+    /// both), each settled ([`Self::settle`]), each once and in key order.
     /// Fusions and splits interleave: a zip fuses one operand's vertex into
     /// the other's, which a later parting splits. A vertex that neither it
     /// nor its fusions had split settles on one cell. An edge that ended at
@@ -2293,7 +2297,9 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// so A's face and B's face can share a key. (The map keys the operand
 /// as "is B", `Operand` carrying no order.)
 #[derive(Default)]
-pub(crate) struct ChartCache(BTreeMap<(bool, FaceKey), Sheet>);
+pub(crate) struct ChartCache(
+    BTreeMap<(bool, FaceKey), crate::kept_reading::Kept<Result<Sheet, BooleanError>>>,
+);
 
 impl ChartCache {
     /// Does `operand`'s `face` of `body` lift to one sheet — does every
@@ -2349,13 +2355,8 @@ impl ChartCache {
         surface: &geom::Surface<T>,
         band: Band,
     ) -> Result<Sheet, BooleanError> {
-        let key = (operand == Operand::B, face);
-        if let Some(&sheet) = self.0.get(&key) {
-            return Ok(sheet);
-        }
-        let sheet = one_sheet(body, face, surface, band)?;
-        self.0.insert(key, sheet);
-        Ok(sheet)
+        let kept = self.0.entry((operand == Operand::B, face)).or_default();
+        kept.get(|| one_sheet(body, face, surface, band)).clone()
     }
 }
 
@@ -2959,32 +2960,45 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
     band: Band,
 ) -> bool {
     let view = body.proven_face(face);
-    for member in view.boundary() {
+    mark_search(CIRCLE_BOUNDARY);
+    for (at, member) in view.boundary().enumerate() {
         // loop-discard: unaudited — no arm that asks the same question of the same pair is named
         let BoundaryMember::Edge { edge, .. } = member else {
             continue;
         };
         let ek = edge.key();
         // cover-reader: refuses — a plane face's boundary edge boxes against the section circle's box: a bigger box sends the pair to FallbackExtentUnsupported unless the narrow phase parts it
-        if boxes::edge_box(body, ek, pad).overlaps(region)
-            && !crate::separating::apart(
-                (body, crate::separating::Item::Edge(ek)),
-                (body, circle),
-                axes,
-                pad,
-                band,
-            )
-        {
-            return true;
+        if boxes::edge_box(body, ek, pad).overlaps(region) {
+            let meets = screen_candidate(CIRCLE_BOUNDARY, [0, at], || {
+                let apart = crate::separating::parted(
+                    (body, crate::separating::Item::Edge(ek)),
+                    (body, circle),
+                    axes,
+                    pad,
+                    band,
+                );
+                (apart, apart != Some(true))
+            });
+            if meets {
+                return true;
+            }
         }
     }
     false
 }
 
-/// [`walk_pairs`]' box test.
-const WALK_PAIRS_BOXES: geom_core::k_stats::TestSite = geom_core::k_stats::TestSite::new(
-    "bool_walk_pairs_boxes",
-    "two faces' boxes meet, for the section certificate",
+/// [`sphere_extent_scan`]'s search of the faces with no arm of its own.
+const SPHERE_REACHES: SearchSite =
+    SearchSite::new("bool_sphere_reaches", "the faces a sphere's ball may reach");
+/// [`face_boundary_meets`]' search.
+const CIRCLE_BOUNDARY: SearchSite = SearchSite::new(
+    "bool_circle_boundary",
+    "a face's boundary edges whose boxes meet a section circle's",
+);
+/// [`walk_pairs`]' search.
+const WALK_PAIRS: SearchSite = SearchSite::new(
+    "bool_walk_pairs",
+    "the face pairs whose boxes meet, read for the section certificate",
 );
 
 /// The face pairs of `settled`, A's face first.
@@ -2995,7 +3009,8 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 /// **The section certificate over pairs of rows**: every `(A row, B
 /// row)` pair whose certified boxes overlap, which the narrow phase
 /// ([`crate::separating::apart`]) does not part and which `admit`
-/// takes, in the rows' order, each [`pair_verdict`]'s. `coincident` is the
+/// takes, in the rows' order, each [`pair_verdict`]'s. A row comes with its
+/// place among its body's rows. `coincident` is the
 /// face pairs the operation settled one carrier. `evented` says whether
 /// the reduction recorded an event on the pair `(A face, B face)`;
 /// `named` says whether A's face is the one a refusal names. With
@@ -3008,8 +3023,8 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
 fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
-    (a, a_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
-    (b, b_rows): (&Body<T>, impl IntoIterator<Item = &'r FaceRow<T>>),
+    (a, a_rows): (&Body<T>, impl IntoIterator<Item = (usize, &'r FaceRow<T>)>),
+    (b, b_rows): (&Body<T>, impl IntoIterator<Item = (usize, &'r FaceRow<T>)>),
     sections: &super::section_table::SectionTable<T>,
     coincident: &[(FaceKey, FaceKey)],
     band: Band,
@@ -3020,39 +3035,49 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
     stop: bool,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<PairVerdict>, BooleanError> {
-    let b_rows: Vec<&FaceRow<T>> = b_rows.into_iter().collect();
+    let b_rows: Vec<(usize, &FaceRow<T>)> = b_rows.into_iter().collect();
     let pad = boxes::sweep_pad(band);
     let mut out = Vec::new();
-    for fa in a_rows {
-        for &fb in &b_rows {
-            // The box test prunes which face pairs the section
-            // certificate reads, and decides nothing: its outcome is
-            // marked, so two runs whose pruning differs part there.
-            if !geom_core::k_stats::mark_outcome(WALK_PAIRS_BOXES, fa.bbox.overlaps(&fb.bbox))
-                || !admit(fa, fb)
-            {
+    mark_search(WALK_PAIRS);
+    for (i, fa) in a_rows {
+        for &(j, fb) in &b_rows {
+            if !fa.bbox.overlaps(&fb.bbox) || !admit(fa, fb) {
                 continue;
             }
-            // The overlap is a world-axis one; a pair apart along a
-            // direction that turns with the operands has no section.
-            if crate::separating::apart(
-                (a, crate::separating::Item::Face(fa.face)),
-                (b, crate::separating::Item::Face(fb.face)),
-                axes.of(a, b, band),
-                pad,
-                band,
-            ) {
-                continue;
-            }
-            let verdict = pair_verdict(
-                (a, fa),
-                (b, fb),
-                sections,
-                coincident,
-                band,
-                evented(fa.face, fb.face),
-                charts,
-            )?;
+            // Clear where the pair hides nothing the sweep did not see:
+            // the narrow phase parts it, or its certificate passes. Every
+            // reader of the walk goes by the pairs that refuse, so one
+            // that passes is to it as one the boxes pass by.
+            let verdict = read_candidate(WALK_PAIRS, [i, j], || {
+                // The overlap is a world-axis one; a pair apart along a
+                // direction that turns with the operands has no section.
+                if crate::separating::apart(
+                    (a, crate::separating::Item::Face(fa.face)),
+                    (b, crate::separating::Item::Face(fb.face)),
+                    axes.of(a, b, band),
+                    pad,
+                    band,
+                ) {
+                    return (CandidateRead::Clear, Ok(None));
+                }
+                let verdict = pair_verdict(
+                    (a, fa),
+                    (b, fb),
+                    sections,
+                    coincident,
+                    band,
+                    evented(fa.face, fb.face),
+                    charts,
+                );
+                let read = match &verdict {
+                    Ok(Ok(_)) => CandidateRead::Clear,
+                    Ok(Err(SectionRefusal::Loop)) => CandidateRead::Stands,
+                    // The certificate stopped short of an answer.
+                    Ok(Err(_)) | Err(_) => CandidateRead::Unread,
+                };
+                (read, verdict.map(Some))
+            })?;
+            let Some(verdict) = verdict else { continue };
             let refused = verdict.is_err();
             out.push(PairVerdict {
                 a_face: fa.face,
@@ -3098,8 +3123,8 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 ) -> Result<Vec<PairVerdict>, BooleanError> {
     let (a_rows, b_rows) = (face_rows(a, band)?, face_rows(b, band)?);
     walk_pairs(
-        (a, &a_rows),
-        (b, &b_rows),
+        (a, a_rows.iter().enumerate()),
+        (b, b_rows.iter().enumerate()),
         sections,
         coincident,
         band,
@@ -8094,6 +8119,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             if seen.contains(&view.record().surface) {
                 continue;
             }
+            let spheres = seen.len();
             seen.push(view.record().surface);
             // The certificate this scan spends is `center ± r`, which
             // over-claims for a trimmed group: the sound direction for
@@ -8105,7 +8131,8 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
             // ([`SphereCutIn`]).
             // cover-reader: refuses — the sphere ball's box and each section circle's box decide the extent fallback: a bigger box turns a separated pair into a typed refusal
             let ball_box = boxes::centred_box(center, radius.get(), pad);
-            for (y_row, (yf, _)) in y_rows.iter().zip(y.faces()) {
+            mark_search(SPHERE_REACHES);
+            for ((at, y_row), (yf, _)) in y_rows.iter().enumerate().zip(y.faces()) {
                 if y_row.face != yf {
                     return Err(BooleanError::ClassificationInvariant {
                         what: "extent scan: face rows out of arena order",
@@ -8121,7 +8148,7 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                     sphere_faces_apart(
                         (x_is, x, x_rows),
                         view.record().surface,
-                        (y, y_row),
+                        (y, (at, y_row)),
                         evidence,
                         band,
                         &mut section_charts,
@@ -8375,13 +8402,17 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // relevant here than it is at the operand
                         // gate. Only a face the ball may actually
                         // reach costs the operation its answer.
-                        if !ball_may_reach(
-                            (y, yf, &y_row.bbox),
-                            (center, radius.get(), &ball_box),
-                            axes.of(a, b, band),
-                            pad,
-                            band,
-                        ) {
+                        let reached = screen_candidate(SPHERE_REACHES, [spheres, at], || {
+                            let clear = ball_out_of_reach(
+                                (y, yf, &y_row.bbox),
+                                (center, radius.get(), &ball_box),
+                                axes.of(a, b, band),
+                                pad,
+                                band,
+                            );
+                            (clear, clear != Some(true))
+                        });
+                        if !reached {
                             continue;
                         }
                         return Err(BooleanError::CurvedBooleanUnsupported {
@@ -8509,30 +8540,33 @@ fn sphere_pair_cut<T: Decide>(
     }
 }
 
-/// **Whether the ball about `center` of radius `radius` may reach
-/// `y`'s face `yf`**: their boxes (`face_box`, the ball's `ball_box`)
-/// overlap, and the narrow phase does not part the face from the WHOLE
-/// ball ([`crate::separating::Item::Ball`]). The question is the ball's
+/// **Whether the ball about `center` of radius `radius` is out of reach of
+/// `y`'s face `yf`**: their boxes (`face_box`, the ball's `ball_box`) do not
+/// overlap, or the narrow phase parts the face from the WHOLE
+/// ball ([`crate::separating::Item::Ball`]), `None` where it could not be
+/// read. The question is the ball's
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: geom_brep::ScalarLanes>(
+fn ball_out_of_reach<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
-) -> bool {
+) -> Option<bool> {
     // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
-    face_box.overlaps(ball_box)
-        && !crate::separating::apart(
-            (y, crate::separating::Item::Face(yf)),
-            (y, crate::separating::Item::Ball { center, radius }),
-            axes,
-            pad,
-            band,
-        )
+    if !face_box.overlaps(ball_box) {
+        return Some(true);
+    }
+    crate::separating::parted(
+        (y, crate::separating::Item::Face(yf)),
+        (y, crate::separating::Item::Ball { center, radius }),
+        axes,
+        pad,
+        band,
+    )
 }
 
 /// **Whether every face on `x`'s sphere `surface` is certified apart
@@ -8551,13 +8585,13 @@ fn ball_may_reach<T: geom_brep::ScalarLanes>(
 fn sphere_faces_apart<T: Decide + Bounds + crate::props::AtRestPolicy>(
     (x_is, x, x_rows): (Operand, &Body<T>, &[FaceRow<T>]),
     surface: SurfaceKey,
-    (y, y_row): (&Body<T>, &FaceRow<T>),
+    (y, y_row): (&Body<T>, (usize, &FaceRow<T>)),
     evidence: &Evidence<'_>,
     band: Band,
     charts: &mut ChartCache,
     axes: &crate::separating::OperandAxes<T>,
 ) -> Result<Vec<(FaceKey, SectionRefusal)>, BooleanError> {
-    let on_sphere = x_rows.iter().filter(|r| r.key == surface);
+    let on_sphere = x_rows.iter().enumerate().filter(|(_, r)| r.key == surface);
     let (events, touches) = (evidence.events, evidence.touches);
     let admit = |fa: &FaceRow<T>, fb: &FaceRow<T>| !touches.contains(&(fa.face, fb.face));
     let pairs = match x_is {
@@ -12307,7 +12341,7 @@ mod tests {
     }
 
     /// **The `Approx` arm asks after the BALL, not the sphere face**
-    /// (`ball_may_reach`). The face here keeps a small cap of its
+    /// (`ball_out_of_reach`). The face here keeps a small cap of its
     /// sphere near the north pole; the brick inside the ball near the
     /// south pole is clear of any honest reach of that cap and still
     /// in the ball, which is where the escape it guards runs. So it is
@@ -12318,7 +12352,7 @@ mod tests {
     /// its ball.
     #[test]
     fn the_approx_arm_asks_whether_the_ball_reaches_the_face() {
-        use super::ball_may_reach;
+        use super::ball_out_of_reach;
         use crate::boxes;
         use crate::test_support::brick;
         let tol = geom_core::Tol::witness();
@@ -12384,14 +12418,14 @@ mod tests {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");
                 assert_eq!(
-                    ball_may_reach(
+                    ball_out_of_reach(
                         (&other, yf, &face_box),
                         (center, radius.get(), &ball_box),
                         axes.of(&capped, &other, band),
                         pad,
                         band,
                     ),
-                    reached,
+                    Some(!reached),
                     "{what}: face {yf:?}"
                 );
             }

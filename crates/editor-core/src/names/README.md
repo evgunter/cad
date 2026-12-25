@@ -359,6 +359,10 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
+- where a region was lost from several members' tops that had merged, and the
+  parts of it that this face's members held stand apart. They are taken for
+  one obstacle, and a wall of the one that divides nothing is cited
+  (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the
