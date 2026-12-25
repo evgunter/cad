@@ -68,11 +68,13 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most. It stands
-/// behind the band's own floor and a box's width ([`Size::spent`]): it is
-/// met first only where a chart is some `2⁴⁸` half bands across. Either stop, and [`CELL_VISITS`], leaves the reading
-/// unsettled with no word of which: its callers hold one `None` for a
-/// reading that stopped on no decision in band.
+/// How many times a kept cell is quartered at most. It stands behind the
+/// band's own floor and a box's width
+/// ([`crate::spline_trim::Size::spent`]): it is met first only where a
+/// chart is some `2⁴⁸` half bands across. Either stop, and
+/// [`CELL_VISITS`], leaves the reading unsettled with no word of which: its
+/// callers hold one `None` for a reading that stopped on no decision in
+/// band.
 // work-bound: unsettled — two faces on one carrier that are not shown apart are glued as if they met (`one_carrier::stand`); every other reader refuses (work/scalar/a-reached-cap-picks-whether-two-faces-are-glued-and-how-a-rest-is-recorded)
 const CELL_DEPTH: usize = 48;
 

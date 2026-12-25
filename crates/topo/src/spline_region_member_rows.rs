@@ -149,9 +149,10 @@ fn reach<O: PartialEq>(
     draw.pick(&[held, past])
 }
 
-/// **Boxes that answered, and none beside a member that parts from it**: a
-/// member may leave another record (a cell more or fewer, which a leaf
-/// parts on), and answers as the box does.
+/// **Every member answers as its box does**, one that answers nothing counted
+/// against it. A member may leave another record, of a cell more or fewer,
+/// and a leaf then parts on it
+/// (`work/attempts/a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64.md`).
 #[track_caller]
 fn agrees(tally: &Tally, least: usize, what: &str) {
     assert!(tally.answered >= least, "{what}: {tally:?}");
@@ -166,7 +167,6 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
     let tol = Tol::witness();
     let mut draw = Draw(0x10f7_0001);
     let mut tally = Tally::default();
-    let mut said = std::collections::BTreeMap::new();
     for moves in MOVES {
         for n in 0..test_utils::fuzz::scaled(12) {
             let (u, v) = spot(&mut draw, tol);
@@ -174,17 +174,12 @@ fn a_moving_wall_places_a_point_as_every_member_does() {
             let q = [s.x, s.y, s.z + draw.near(tol)];
             let member = |p: f64| placed(moves, p, q);
             let half = reach(n, &mut draw, tol, member);
-            let over = |p: Interval| {
-                let got = placed(moves, p, q);
-                *said.entry(got).or_insert(0) += 1;
-                got
-            };
+            let over = |p: Interval| placed(moves, p, q);
             trial(&mut tally, (half, tol), over, member, || {
                 format!("{moves:?} at {q:?} ±{half:e}")
             });
         }
     }
-    println!("ZZW {said:?} answered {} open {} parted {} beside {} wrong {} refused {}", tally.answered, tally.open, tally.parted, tally.beside, tally.wrong, tally.refused);
     agrees(&tally, 20, "a moving wall");
 }
 
@@ -223,11 +218,14 @@ fn a_ball_clear_of_a_moving_wall_is_clear_of_every_member() {
             }
             for p in [-half, 0.0, half] {
                 let near = nearest(&moved(moves, p), (u, v), q);
-                assert!(near > r + grows * p.abs(), "{} holds {near:e} at {p:e}", what());
+                assert!(
+                    near > r + grows * p.abs(),
+                    "{} holds {near:e} at {p:e}",
+                    what()
+                );
             }
         }
     }
-    println!("ZZB wide {wide} answered {} open {} parted {} beside {} wrong {} refused {}", tally.answered, tally.open, tally.parted, tally.beside, tally.wrong, tally.refused);
     agrees(&tally, 60, "a ball beside a moving wall");
     assert!(wide >= 20, "{wide} boxes wider than the tolerance");
 }
@@ -310,17 +308,4 @@ fn a_cells_size_at_a_point_scalar_is_its_values() {
             viewed = viewed.iter().map(|c| c.quartered().1.0).collect();
         }
     }
-}
-
-#[test]
-fn zz_cost() {
-    let eps = Tol::witness().eps();
-    for which in [1, 2] { let w = wall(which); for (name, u) in [("in", 0.43), ("edge", 0.8), ("out", 0.9)] { let s = w.eval(u, 0.51); for dz in [0.0, 5.0, 30.0] { for half in [-1.0, 0.0, 0.3, 3.0, 1e3] {
-        let q = [s.x, s.y, s.z + dz * eps];
-        let t = std::time::Instant::now();
-        let b = geom_core::k_stats::Bracket::open();
-        let r = if half < 0.0 { placed::<f64>((which, true), 0.0, q) } else { placed((which, true), Interval::from_bounds(-half * eps, half * eps), q) };
-        let l = b.finish();
-        println!("cost wall {which} {name} dz {dz} half {half}: {r:?} {:.1} ms verdicts {} esc {}", t.elapsed().as_secs_f64() * 1e3, l.verdicts.len(), l.escalations.len());
-    }}}}
 }

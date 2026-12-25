@@ -234,7 +234,12 @@ impl Size {
 }
 
 /// How many times its widest coordinate's enclosure a cell is quartered
-/// down to ([`Size::spent`]).
+/// down to ([`Size::spent`]). A quartering halves the cell and takes it no
+/// lower than that enclosure, so from twice it the next is the last that
+/// can gain. Measured: at 1 the slowest of 90 readings of a wall took 11 s
+/// and not 0.15 s, for the same answers, and 4 costs as 2 does and leaves a
+/// box more unread
+/// (`work/attempts/a-spline-walls-cells-have-no-size-over-a-box.md`).
 const SPENT: f64 = 2.0;
 
 /// **One Bézier cell of a chart**: its parameter rectangle and its
