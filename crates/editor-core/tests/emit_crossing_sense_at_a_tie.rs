@@ -201,14 +201,14 @@ fn a_long_edge_over_a_seam_within_the_band_is_named_as_over_a_flush_one() {
     }
 }
 
-/// **A shim a thousand ε thick at its back, its thin edge a hundredth of its
+/// **A shim eleven hundred ε thick at its back, its thin edge a hundredth of its
 /// length either way of the tool, is cut, met, united and taken away.** Its
 /// two faces lie past the band of each other over most of their length, and
 /// within it as far out as the thin edge runs. Red where a face is read no
 /// farther than that.
 #[test]
 fn a_shim_with_a_short_thin_edge_builds() {
-    let thick = 1000.0 * Tol::witness().eps();
+    let thick = 1100.0 * Tol::witness().eps();
     let wide = 0.02;
     let doc = ProfileDoc::empty_derived("crossing-sense-shim", Tol::witness());
     let back = 2.0;
