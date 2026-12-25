@@ -110,3 +110,5 @@ Run on 867 `topo` tests (names holding census, tier3, chart_region, rest) and 87
 I have written a row for it and it is compiling now: two line-bounded seats, 206 sides together, lapping by five eps, asserting `CensusUnsupported` on the pair with `WitnessSegmentCapExceeded`. If it passes, and goes red under the first two mutants, I will push it to `scalar/review-a-rest-whose-area` and send one line. Until then treat it as untested.
 
 The other four survivors are MINOR. The two about skipping cover only a doubled finding. `carrier_agreement` is a premise of the witness's proof, so a row where it alone refuses is worth having if one can be built. I did not look for one.
+
+Later, 16:25Z: the row is pushed, `5d2a46cde0` on `scalar/review-a-rest-whose-area`. It passes on the head at 1e-9, 1e-6 and 1.37e-12 and fails under both mutants (`opposed_area` refusing as `NoArea`; `report_unread_rests` doing nothing).
