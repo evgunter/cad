@@ -125,3 +125,50 @@ fn a_fit_idle_at_its_cap_can_answer_at_a_larger_factor() {
     }
     ask(2).unwrap();
 }
+
+/// **A real fit's need is the least factor that gives it**: over walls,
+/// distances and targets, whatever a factor of 6 fits, a run at the need
+/// fits to the same bits, and one below it refuses.
+#[test]
+fn a_real_fits_need_is_the_least_factor_that_gives_it() {
+    let saddle = |twist: f64| {
+        let control = [
+            (1.0, -1.0, 0.0),
+            (1.0 + twist, -1.0, 1.0),
+            (1.0, 1.0, 0.0),
+            (1.0 - twist, 1.0, 1.0),
+        ]
+        .map(|(x, y, z)| Point3::new(x, y, z));
+        NurbsSurface::new(kv1(), kv1(), control.to_vec(), vec![1.0; 4]).unwrap()
+    };
+    let walls = [
+        ("cylinder", quarter_cylinder(1.0, 1.0)),
+        ("long cylinder", quarter_cylinder(1.0, 7.0)),
+        ("bumpy", crate::shared::fixture::bumpy_patch()),
+        ("sphere", crate::shared::fixture::sphere_band(1.0, -0.4, 0.5)),
+        ("saddle", saddle(0.2)),
+        ("steep saddle", saddle(0.7)),
+    ];
+    let mut met = std::collections::BTreeMap::<u32, usize>::new();
+    let mut refused = 0;
+    for (name, base) in &walls {
+        for d in [0.05, -0.05, 0.2, 1e-4] {
+            for tolerance in [1e-6, 1e-8, 3e-9, 1e-9, 4e-10] {
+                let ask = |factor| fit_offset_at(base, d, tolerance, band(), times(factor));
+                let Ok((net, record)) = ask(6) else {
+                    refused += 1;
+                    continue;
+                };
+                let need = record.need.factor().get();
+                *met.entry(need).or_default() += 1;
+                let said = |of: &(NurbsSurface<f64>, _)| format!("{of:?}");
+                assert_eq!(said(&ask(need).unwrap()), said(&(net, record)), "{name} {d} {tolerance:e}");
+                if need > 1 {
+                    assert!(ask(need - 1).is_err(), "{name} {d} {tolerance:e} at {}", need - 1);
+                }
+            }
+        }
+    }
+    eprintln!("needs met {met:?}, refused at 6: {refused}");
+    assert!(met.keys().any(|&need| need > 2), "{met:?}");
+}
