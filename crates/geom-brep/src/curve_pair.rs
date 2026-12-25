@@ -1060,17 +1060,18 @@ fn pair_both<T: Decide>(
 /// **The meetings a reader has found, and the refusals it holds**, read
 /// candidate by candidate under C5's stretch rule.
 ///
-/// **Four readings say that a place belongs to a meeting found**, each of its
-/// own thing. [`Self::ring`] asks of a point whether the band can tell it from
-/// a meeting's, and the next three ask of a stretch longer than that. The
-/// walk's `Answers` asks before anything is found there, by a proof over whole
-/// pieces, so that nothing more is. [`joined_to_ends`] asks once all are found,
-/// of two that both were, whether one end's run holds both. [`Self::placed`]
-/// joins nothing: it asks of one meeting whether another reading of it could
-/// have named a place past the band from it.
+/// **Two readings here join a place to a meeting found.** [`Self::ring`] asks
+/// of a point whether the band can tell it from the meeting's, as it is read.
+/// [`joined_to_ends`] asks once all are found, of two that both were, whether
+/// one end's run holds both. [`Self::placed`] joins nothing: it asks of one
+/// meeting whether another reading of it could have named a place past the
+/// band from it.
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// A polished pair that is not shown to stand for what its pieces hold
+    /// (`walk`'s `strayed`): no ring answers it, so the pair of spans refuses.
+    strayed: Option<MeetFault>,
     /// Which of the meetings are held to their places.
     holds: Holds,
 }
@@ -1098,6 +1099,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            strayed: None,
             holds: Holds::Posed,
         }
     }
@@ -1245,11 +1247,15 @@ impl<T: Decide> Found<T> {
         let open = match self.ring(pair.on_a, band) {
             Ring::Out => None,
             Ring::Open(open) => Some(open),
-            Ring::In(at) => {
-                how.supersede();
-                self.stands_for(at, c.root);
-                return;
-            }
+            Ring::In(at) => match self.answers_for(at, pair.on_a, bound.strays, band) {
+                FarEdge::Short(_) => {
+                    how.supersede();
+                    self.stands_for(at, c.root);
+                    return;
+                }
+                FarEdge::Past(_) => None,
+                FarEdge::Open(open) => Some(open),
+            },
         };
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
@@ -1287,6 +1293,27 @@ impl<T: Decide> Found<T> {
     /// Where `point` stands to the ring of the meetings found.
     fn ring(&self, point: Point3<T>, band: Band) -> Ring {
         ring(points_of(&self.points), point, band)
+    }
+
+    /// **Whether the ring of the found meeting `at` holds the closest pair of
+    /// every member**, `point` a polished pair's in it and `strays` how far from
+    /// it a member's can lie ([`WindowBound::strays`]). A box's search ends at
+    /// one place, and its member's at another as far off as the gap over the
+    /// sine; where nothing bounds that, the ring is open. **A point scalar is its
+    /// own one member, whose pair this is**, however far off the curves' free
+    /// crossing lies: past an end that the pair is held at, it is no pair of the
+    /// spans.
+    fn answers_for(&self, at: usize, point: Point3<T>, strays: T, band: Band) -> FarEdge {
+        let own = (self.points[at].point - point).norm();
+        let distance = match own.point_value() {
+            Some(_) => own,
+            None => own.enclosure_hull(own + strays),
+        };
+        geom_core::k_stats::step(
+            "the ring's own reading is on the record, and one left open is held apart",
+            || far_edge(MeetRead::Same, geom_core::Margin::of(distance), band),
+            |_| true,
+        )
     }
 
     /// **The found meeting `at` stands for a candidate of `root` in its
@@ -1436,6 +1463,7 @@ impl<T: Decide> Found<T> {
         let Self {
             points: all,
             held,
+            strayed,
             holds,
         } = self;
         let of = if shared.is_none() {
@@ -1461,7 +1489,7 @@ impl<T: Decide> Found<T> {
                 .err(),
         };
         let (points, off) = Self::placed((a, b), holds, points, band);
-        match fault.or(off) {
+        match fault.or(off).or(strayed) {
             None => Ok(Meetings {
                 shared,
                 points,
@@ -1904,6 +1932,8 @@ mod arc_held_rows;
 mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
+#[cfg(test)]
+mod fold_rows;
 #[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
