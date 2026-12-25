@@ -2954,3 +2954,13 @@ The bounds' gate, settled at its first stop: its subject is the integer constant
 Briefs `briefs/review-*.md` at `d74b7e0c72b` on `scalar/briefs`. 10933 and 10934 go to main before 10923 and 10920. In 10934 the site `swept_along` is open until its proofs at `Sym` are measured. 10933's two stops are not met in `editor-core`'s fast set; its slow drives are still to run.
 
 **A red of PR 10894 is on main**: one rustdoc link in `within_band.rs` fails the doc gate. Docs only; its lane has the one-line fix and opens a PR for it.
+
+## 2026-12-25 02:08Z: PR 10905's review is in
+
+APPROVE-WITH-FIXES at `4ea3e538200`: no value moved at any scalar, and one stored tangent did, at `Dual<Interval>` on a shallow crossing, where it lost its bound. Fix brief `briefs/fix-a-search-hands-out-what-it-found.md` (`72e1650eddd`); reviewer archived.
+
+- **The mend takes tangents out and does not pin them.** The closest pair's search gave its pair tangents that every reader replaces or drops, but for the storing door, where they do the harm. So the search hands out values, and the storing door reads the member's foot from the member's own equation. The rule, for other lanes too: a number whose tangent no reader wants is handed out as a `T::Value`.
+- **`StoresFoot::found` gets a roster of its callers** in `from-computed-sites.sh`: a step that hands back what it was given is a zero tangent that no list holds.
+- The witness of a tube run needs a row through its public door, or it becomes a value as well.
+
+**PR 10936** (02:00Z, `073347959b8`) mended the doc link that PR 10894 broke. **PR 10923**'s parity rows show main's three tilted-cut reds and nothing else. **PR 10933**'s lane re-stated the three `sweep` rows on its fixes branch; the advice in that refusal, to loosen the tolerance, was as wrong before it, and its row says so (P2: only a defective body or file reaches it).
