@@ -395,7 +395,8 @@ the result. So:
   reads the glued faces, and never builds;
 - an overlap is on no record, so it is read here. Two solids with no face
   record between them are certified apart (`SolidSeparation`) or judged
-  by their own union, which is one solid where they overlap. Among solids
+  by their own union, which is one solid where they overlap, or rest on each
+  other with no record. Among solids
   that an overlap joins the lower records are spent: that union decides
   their meetings;
 - a record that says less than a planar face record refuses

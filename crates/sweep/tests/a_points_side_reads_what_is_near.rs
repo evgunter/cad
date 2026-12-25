@@ -439,8 +439,10 @@ fn a_question_reads_no_far_hole() {
 /// **A face the ray test cannot read refuses only near it**: a ball and a
 /// lemon, a face no ray crosses, in one body and in either order, so that
 /// the side at infinity aims at each first. Asked about the ball, the near
-/// read answers by rays that miss the lemon's box, where the read of every
-/// face refuses for the lemon; asked inside the lemon, both refuse.
+/// read answers by rays that miss the lemon's box. The read of every face
+/// answers inside the ball, which holds the point whatever the lemon says,
+/// and refuses for the lemon outside it. Asked inside the lemon, both
+/// refuse.
 #[test]
 fn a_face_no_ray_crosses_refuses_only_near_it() {
     let lemon = topo::transform_rigid(
@@ -469,10 +471,14 @@ fn a_face_no_ray_crosses_refuses_only_near_it() {
                 .pop()
                 .unwrap();
             // Past the hull of every face the full read answers too.
-            assert!(
-                p[0] < -1.0 || matches!(every, Err(PointInSolidError::KindUnsupported { .. })),
-                "the premise: {every:?} at {p:?}"
-            );
+            if want == C::In || p[0] < -1.0 {
+                assert_eq!(every, Ok(want), "every face, at {p:?}");
+            } else {
+                assert!(
+                    matches!(every, Err(PointInSolidError::KindUnsupported { .. })),
+                    "the premise: {every:?} at {p:?}"
+                );
+            }
             assert_eq!(near, Ok(want), "at {p:?}");
         }
         let inside = Point3::new(6.0, 0.0, 0.1);

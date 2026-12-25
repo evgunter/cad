@@ -831,8 +831,10 @@ fn a_block_inside_the_seats_material_is_cut_away() {
 /// **Two pieces touching with no record are no wall**: the seat carried
 /// in without its record, a vertex of the post piercing both faces
 /// refuses `VertexReadTwice`, its two reads the two faces, in every op
-/// and both operand orders. Red where a reader takes two faces as a wall
-/// that no record declares.
+/// and both operand orders but the cut by the seat, which reads the two
+/// as their material and cuts the post away whole, as with the record
+/// ([`a_block_inside_the_seats_material_is_cut_away`]). Red where
+/// a reader takes two faces as a wall that no record declares.
 #[test]
 fn a_vertex_through_two_faces_no_record_declares_reads_twice() {
     let seat = Seat::at(Pose::rest());
@@ -842,6 +844,15 @@ fn a_vertex_through_two_faces_no_record_declares_reads_twice() {
     for op in [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect] {
         for (operands, operand) in [([&post, &s], Operand::A), ([&s, &post], Operand::B)] {
             let what = seat.label(op, operands);
+            if op == BooleanOp::Subtract && operand == Operand::A {
+                let cut = seat.run(op, operands, false);
+                assert!(
+                    matches!(cut, Ok(BooleanResult::Empty)),
+                    "{what}: the empty result, got {:?}",
+                    cut.map(|_| ())
+                );
+                continue;
+            }
             match seat.run(op, operands, false) {
                 Err(BooleanError::VertexReadTwice {
                     operand: o,

@@ -22,8 +22,8 @@ use geom_core::{Point3, Tol, Vec3};
 use topo::{
     AtRestBody, Backing, Body, BooleanError, BooleanResult, Cell, CensusContact, Cited, Cites,
     Contact, ContactRecords, EdgeKey, LineWedgeFault, Operand, RevertError, SplitPart,
-    ValidationError, VoidContainment, VoidEvidence, VoidInsertError, insert_void, split, subtract,
-    validate_geometric, validate_pseudomanifold,
+    ValidationError, VoidContainment, VoidEvidence, VoidInsertError, insert_void, intersect, split,
+    subtract, validate_geometric, validate_pseudomanifold,
 };
 
 fn t() -> Tol {
@@ -355,38 +355,54 @@ fn a_tool_with_near_parallel_edges_standing_apart_builds() {
     }
 }
 
-/// **Two bricks of the tool a few ε apart on one line escalate, naming
-/// only the move that builds.** The tool holds the bricks
-/// `[0, 1] × [0, 1] × [0.5, 1.5]` and `[−1, −g] × [−1, 0] × [0.5, 1.5]`,
-/// whose edges at the gap lie within `g = 4 ε` of one line inside the
-/// box `[−0.5, 0.5]² × [0, 2]`. Whether the result's two edges there
-/// share it is in band: the result gate refuses `LineEdges`, whose
-/// lever is the edges clearly apart, not clearly on one line (whose
-/// reversed wedges overlap, and refuse). Moved
-/// clearly apart, `g = 0.25`, it builds: the box's 2 less the two
-/// bricks inside it, `0.25 + 0.5 · (0.5 − g)`. A box holding both
-/// bricks whole reads the gap on the cavity it reverts, as `LineEdges`.
-#[test]
-fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
-    let tol = t();
-    let tool = |g: f64| {
-        posed_boxes(
-            "the bricks",
-            &[
-                [(0.0, 1.0), (0.0, 1.0), (0.5, 1.5)],
-                [(-1.0, -g), (-1.0, 0.0), (0.5, 1.5)],
-            ],
-            &Pose::rest(),
-            tol,
-        )
-    };
-    let a = posed_box(
+/// The bricks `[0, 1] × [0, 1]` and `[−1, −g] × [−1, 0]` over `z`, whose
+/// edges at the gap lie within `g` of one line.
+fn two_bricks(g: f64, z: (f64, f64)) -> AtRestBody<f64> {
+    posed_boxes(
+        "the bricks",
+        &[[(0.0, 1.0), (0.0, 1.0), z], [(-1.0, -g), (-1.0, 0.0), z]],
+        &Pose::rest(),
+        t(),
+    )
+}
+
+/// The box `[−0.5, 0.5]² × [0, 2]` about the bricks' gap.
+fn box_about_the_gap() -> AtRestBody<f64> {
+    posed_box(
         "the box",
         [(-0.5, 0.5), (-0.5, 0.5), (0.0, 2.0)],
         &Pose::rest(),
-        tol,
+        t(),
+    )
+}
+
+/// `diag`'s margin is the bricks' gap `g`, up to rounding.
+fn is_the_gap(diag: &geom_core::Indeterminate, g: f64) {
+    let margin: f64 = format!("{:e}", diag.margin).parse().unwrap();
+    assert!(
+        (margin.abs() - g).abs() < 1e-3 * g,
+        "the margin {margin:e} is the bricks' gap {g:e}"
     );
-    let refusal = subtract(&a, &tool(4.0 * tol.eps()), tol).err();
+}
+
+/// **Two bricks of one operand a few ε apart on one line escalate, naming
+/// only the move that builds.** The [`two_bricks`] over `z ∈ [0.5, 1.5]`,
+/// their edges at the gap within `g = 4 ε` of one line inside the box
+/// ([`box_about_the_gap`]). Whether the two edges of `box ∩ bricks` there
+/// share it is in band: the result gate refuses `LineEdges`, whose
+/// lever is the edges clearly apart, not clearly on one line. Moved
+/// clearly apart, `g = 0.25`, it builds: the two bricks inside the box,
+/// `0.25 + 0.5 · (0.5 − g)`.
+///
+/// A cut by the bricks asks first whether the two share material
+/// (`crates/topo/README.md`, `[topo.cut-material]`), and the same gap
+/// leaves that in band. Moved apart, it builds the rest of the box.
+#[test]
+fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
+    let tol = t();
+    let (a, z) = (box_about_the_gap(), (0.5, 1.5));
+    let hair = 4.0 * tol.eps();
+    let refusal = intersect(&a, &two_bricks(hair, z), tol).err();
     let Some(refusal) = refusal else {
         panic!("built, not the line's escalation");
     };
@@ -404,38 +420,37 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
             diag.band.escalate()
         )
     );
-    let g = 0.25;
-    let BooleanResult::Body(r) = subtract(&a, &tool(g), tol).unwrap_or_else(|e| {
-        panic!(
-            "moved apart: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        )
-    }) else {
-        panic!("moved apart: empty");
+    let refusal = subtract(&a, &two_bricks(hair, z), tol).err();
+    let Some(BooleanError::ToolFuseRefused { why }) = &refusal else {
+        panic!("{refusal:?}, not the two bricks' own union's");
     };
-    let v = topo::test_support::pinned_volume("the measured body", &r.body, tol).volume;
-    let closed = 2.0 - 0.25 - 0.5 * (0.5 - g);
-    assert!(
-        (v - closed).abs() < 1e-9,
-        "moved apart: volume {v}, closed form {closed}"
-    );
-    // A box holding both bricks whole takes the containment fallback,
-    // which reads the cavity's own lines before reverting it: the same
-    // gap escalates there as `LineEdges`.
-    let around = posed_box(
-        "the box round them",
-        [(-2.0, 2.0), (-2.0, 2.0), (0.0, 2.0)],
-        &Pose::rest(),
-        tol,
-    );
-    let refusal = subtract(&around, &tool(4.0 * tol.eps()), tol).err();
-    assert!(
-        matches!(
-            refusal.as_ref().and_then(BooleanError::escalated),
-            Some((topo::BooleanDecision::LineEdges, _))
-        ),
-        "the box round them: {refusal:?}, not the cavity line's escalation"
-    );
+    let topo::ToolFuseRefusal::Step(step) = why.as_ref() else {
+        panic!("{why:?}, not the union's step");
+    };
+    let Some((_, diag)) = step.escalated() else {
+        panic!("{step:?}, not an escalation");
+    };
+    is_the_gap(&diag, hair);
+    let g = 0.25;
+    let bricks = 0.25 + 0.5 * (0.5 - g);
+    for (what, r, closed) in [
+        ("∩", intersect(&a, &two_bricks(g, z), tol), bricks),
+        ("−", subtract(&a, &two_bricks(g, z), tol), 2.0 - bricks),
+    ] {
+        let BooleanResult::Body(r) = r.unwrap_or_else(|e| {
+            panic!(
+                "{what}, moved apart: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        }) else {
+            panic!("{what}, moved apart: empty");
+        };
+        let v = topo::test_support::pinned_volume("the measured body", &r.body, tol).volume;
+        assert!(
+            (v - closed).abs() < 1e-9,
+            "{what}, moved apart: volume {v}, closed form {closed}"
+        );
+    }
 }
 
 /// **A minted edge's in-band gap is the operands' own.** The bricks of
@@ -449,34 +464,14 @@ fn bricks_a_hair_apart_on_one_line_escalate_with_the_move_that_builds() {
 /// arithmetic.
 #[test]
 fn a_minted_edges_in_band_gap_is_the_operands_own() {
-    let tol = t();
-    let g = 4.0 * tol.eps();
-    let tool = posed_boxes(
-        "the tall bricks",
-        &[
-            [(0.0, 1.0), (0.0, 1.0), (0.5, 2.5)],
-            [(-1.0, -g), (-1.0, 0.0), (0.5, 2.5)],
-        ],
-        &Pose::rest(),
-        tol,
-    );
-    let a = posed_box(
-        "the box",
-        [(-0.5, 0.5), (-0.5, 0.5), (0.0, 2.0)],
-        &Pose::rest(),
-        tol,
-    );
-    let refusal = subtract(&a, &tool, tol).err();
+    let g = 4.0 * t().eps();
+    let refusal = intersect(&box_about_the_gap(), &two_bricks(g, (0.5, 2.5)), t()).err();
     let Some((topo::BooleanDecision::Containment { .. }, diag)) =
         refusal.as_ref().and_then(BooleanError::escalated)
     else {
         panic!("{refusal:?}, not the containment's escalation");
     };
-    let margin: f64 = format!("{:e}", diag.margin).parse().unwrap();
-    assert!(
-        (margin.abs() - g).abs() < 1e-3 * g,
-        "the margin {margin:e} is the bricks' gap {g:e}"
-    );
+    is_the_gap(&diag, g);
 }
 
 /// Tier 3 passes `body`, and tier 3′ refuses it over `records` once,

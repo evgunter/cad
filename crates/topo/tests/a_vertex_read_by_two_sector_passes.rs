@@ -26,7 +26,8 @@
 //!   vertex at `MEET` crosses the top before the pair reads it;
 //! - **two blocks in face contact**, one body built through the Euler
 //!   doors, against a standing pyramid and against the prism, whose
-//!   vertex at `MEET` pierces both blocks' faces;
+//!   vertex at `MEET` pierces both blocks' faces: every op but the cut
+//!   by them refuses, and that one builds, by their material;
 //! - **several partners**: two pyramids united at their apexes, against
 //!   the arch, the arch above a void, and the arch alone; a pyramid
 //!   inside an island in the void, and one inside a void in the arch;
@@ -81,6 +82,9 @@ const THIRD: f64 = 1.0 / 3.0;
 /// The ops in which the flush pyramid's pierce crosses the top, which
 /// refuses before its pair is read.
 const FLUSH_CROSSES: [&str; 2] = ["x ∪ y", "y ∪ x"];
+
+/// Two blocks in face contact, [`MEET`] inside the contact.
+const BLOCKS: [[(f64, f64); 3]; 2] = [PLATE, [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)]];
 
 fn t() -> Tol {
     Tol::witness()
@@ -298,13 +302,17 @@ fn three_prime(
 }
 
 /// Every class the result's naming read for an edge at [`MEET`] is the
-/// other operand's containment of a point along the edge.
+/// other operand's containment of a point along the edge. A cut reads its
+/// tool as its material (`crates/topo/README.md`, `[topo.cut-material]`), in
+/// which the face that two solids of `b` are glued on, across the unit
+/// normal `through` gives, is inside.
 fn classes_hold(
     what: &str,
     r: &topo::BooleanBody<f64>,
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
     pose: &Pose,
+    through: Option<Vec3<f64>>,
 ) {
     let meet = at(pose.at(MEET));
     let band = Band::linear(t()).unwrap();
@@ -329,9 +337,18 @@ fn classes_hold(
         };
         let d = readback::vertex_point(own, far).unwrap() - p;
         let q = p + d * (0.02 / d.norm());
+        let inside_the_tool = || {
+            row.operand == Operand::A
+                && through.is_some_and(|n| {
+                    [-1e-3, 1e-3]
+                        .iter()
+                        .all(|&off| inside(other, q + n * off) == Some(true))
+                })
+        };
         let want = match point_in_solid(other, q, band, t()).unwrap() {
             SolidContainment::In => SideCode::In,
             SolidContainment::Out => SideCode::Out,
+            SolidContainment::OnBoundary if inside_the_tool() => SideCode::In,
             SolidContainment::OnBoundary => SideCode::On,
         };
         assert_eq!(row.class, want, "{what}: {row:?} against the other operand");
@@ -621,7 +638,12 @@ fn builds_where(
                 not_pinned(label, op);
                 assert_eq!(validate_geometric(&r.body, t()), Ok(()), "{what}: tier 3");
                 material_holds(&what, keep, Some(&r.body), &probes);
-                classes_hold(&what, &r, a, b, pose);
+                let through = glued.filter(|_| op == "x − y").map(|corners| {
+                    let [o, u, _, w] = corners.map(|c| pose.at(c));
+                    let n = (u - o).cross(w - o);
+                    n * (1.0 / n.norm())
+                });
+                classes_hold(&what, &r, a, b, pose, through);
                 held += usize::from(three_prime(&what, &r, pose, along, ray, glued));
                 oracle.assert(&what, kind, a, b, Some(&r.body));
                 Some(volume(&r.body))
@@ -788,6 +810,10 @@ fn refuses_beside_the_ray(
 /// `x`'s vertex at [`MEET`], with a pierce for its first read and
 /// `second` for its next. Where `minted`, the sweep mints that vertex,
 /// splitting an edge of `x` there, so `x` does not hold it.
+///
+/// A second pierce is through [`BLOCKS`], and `x − y` alone builds there:
+/// it reads the two as one material (`crates/topo/README.md`,
+/// `[topo.cut-material]`), which leaves what cutting by each in turn does.
 fn refuses(
     label: &str,
     x: &AtRestBody<f64>,
@@ -806,7 +832,18 @@ fn refuses(
         ("x ∩ y", Operand::A, intersect(x, y, t())),
         ("y ∩ x", Operand::B, intersect(y, x, t())),
     ] {
+        let by_blocks = second == "pierce" && what == "x − y";
         let what = format!("{label}, {}, {what}", pose.label);
+        if by_blocks {
+            let cut = |x: &AtRestBody<f64>, y: &AtRestBody<f64>| built(&what, subtract(x, y, t()));
+            let in_turn = BLOCKS.iter().fold(x.clone(), |x, &block| {
+                cut(&x, &posed_box("a block", block, pose, t()))
+            });
+            let (left, want) = (volume(&cut(x, y)), volume(&in_turn));
+            assert!((left - want).abs() < 1e-9, "{what}: {left}, want {want}");
+            assert!(want < volume(x) - 1e-3, "{what}: the blocks cut something");
+            continue;
+        }
         let site = r.as_ref().err().map(site_of).unwrap_or_default();
         match r {
             Err(BooleanError::VertexReadTwice {
@@ -1055,12 +1092,7 @@ impl Scene {
                 "a void in a bare quadrilateral arch",
                 subtract(&quad_arch, &quad_void, t()),
             ),
-            blocks: posed_boxes(
-                "two blocks in face contact",
-                &[PLATE, [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)]],
-                pose,
-                t(),
-            ),
+            blocks: posed_boxes("two blocks in face contact", &BLOCKS, pose, t()),
             prism: posed_prism(&wedge(200.0, 260.0, 0), pose, t()),
             leaned: posed_prism(&leaned(200.0, 260.0, 0, 300.0), pose, t()),
             arch: arch_body,
@@ -1482,7 +1514,7 @@ fn through_glued_faces(pose: &Pose, &(label, along, corners, by_corner): &GluedP
 /// **A vertex that crosses a face it is paired on, or pierces two
 /// faces, refuses typed in every op**: the prisms beside one standing
 /// pyramid, and a pyramid and the prism against two blocks in face
-/// contact.
+/// contact, but for the cut by those ([`refuses`]).
 #[test]
 fn a_vertex_crossing_a_face_it_pairs_on_or_piercing_two_refuses_typed_in_every_op() {
     for pose in poses() {
@@ -2024,101 +2056,53 @@ fn a_partner_tipped_off_the_face_still_ends_the_cut() {
     }
 }
 
-/// **A cut by a tool read as its material cites the tool's own faces**:
-/// the two blocks in face contact, with a third block under the plate
-/// recorded against it alone, so the cut fuses the plate with the third
-/// block and grafts that material beside the standing upper block
-/// (`crates/topo/README.md`, `[topo.cut-material]`). The standing
-/// pyramid, its apex at [`MEET`], less that tool refuses
-/// `VertexReadTwice` piercing the plate's top and the upper block's
-/// bottom, and its site names those two faces in the tool's keys, the
-/// plate's read back from the material's: red where the material's key
-/// leaks out.
+/// **A cut by a tool read as its material cites the tool's own cells**:
+/// the plate with the lying pyramid on it, and a block resting under the
+/// plate, so the cut fuses the plate and the block and grafts that
+/// material beside the pyramid (`crates/topo/README.md`,
+/// `[topo.cut-material]`). The pyramid flush on the top, less that tool,
+/// refuses `PartnerAlongFace`, and its site names the plate's top in the
+/// tool's keys: red where the material's key leaks out.
 #[test]
 fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
-    use std::collections::BTreeMap;
     let pose = Pose::rest();
-    let tool = posed_boxes(
-        "two blocks in face contact over a third recorded on the plate",
-        &[
-            PLATE,
-            [(0.5, 2.5), (0.5, 1.5), (1.0, 1.5)],
-            [(0.5, 2.5), (0.5, 1.5), (-0.5, 0.0)],
-        ],
+    let s = Scene::at(&pose);
+    let under = posed_box(
+        "the block under",
+        [(0.5, 2.5), (0.5, 1.5), (-0.5, 0.0)],
         &pose,
         t(),
     );
-    let solids: Vec<_> = tool.solids().map(|(k, _)| k).collect();
-    let [plate, _upper, under] = solids[..] else {
-        panic!("three solids: {solids:?}");
+    // Grafted first, so the plate's cells have other keys in the tool than
+    // in the scene.
+    let mut tool = topo::Assembled::<f64>::new();
+    for piece in [&under, &s.lying] {
+        tool.graft_finished(piece, None, t()).expect("it grafts");
+    }
+    let tool = topo::finish_assembled(tool, t())
+        .expect("the tool finishes")
+        .body;
+    // The lying pyramid touches the plate along one ray.
+    assert_eq!(tool.solids().count(), 3, "the premise: three solids");
+    let err = subtract(&s.flush, &tool, t())
+        .err()
+        .expect("the cut refuses");
+    let BooleanError::PartnerAlongFace { operand, .. } = err else {
+        panic!("the cut refuses PartnerAlongFace, got {err:?}");
     };
-    // The plate and the block under it are two groups; the upper block
-    // is in none, so only the seat under the plate is recorded.
-    let groups: BTreeMap<_, u32> = [(plate, 0), (under, 1)].into();
-    let records = topo::record_at_rest(
-        &tool,
-        &topo::ContactRecords::default(),
-        |records| {
-            validate_pseudomanifold(&tool, records, t())
-                .err()
-                .unwrap_or_default()
-        },
-        &|s| groups.get(&s).copied(),
-    )
-    .records;
-    assert!(
-        !records.carried().is_empty(),
-        "the seat under the plate is recorded"
-    );
-    // The tool's faces on `z = 1`, by outward normal: the plate's top
-    // (up) and the upper block's bottom (down).
-    let on_meet_plane = |up: bool| {
-        let found: Vec<_> = tool
-            .faces()
-            .filter(|&(f, _)| {
-                let p = readback::face_pose(&tool, f).expect("a planar face");
-                let normal_z = if p.sense.same_sense() {
-                    p.axis.z
-                } else {
-                    -p.axis.z
-                };
-                (p.origin.z - 1.0).abs() < 1e-12 && (normal_z > 0.5) == up && normal_z.abs() > 0.5
-            })
-            .map(|(f, _)| f)
-            .collect();
-        let [f] = found[..] else {
-            panic!("one face on z = 1 facing up={up}: {found:?}");
-        };
-        f
-    };
-    let (top, bottom) = (on_meet_plane(true), on_meet_plane(false));
-    let cone = standing(240.0, 0.7, 0.5, &pose);
-    let r = topo::boolean_op_with(
-        BooleanOp::Subtract,
-        &cone,
-        &tool,
-        topo::SweepStrategy::Realized,
-        t(),
-    );
-    let Err(err @ BooleanError::VertexReadTwice { .. }) = r else {
-        panic!("the cut refuses VertexReadTwice, got {:?}", r.map(|_| ()));
-    };
+    assert_eq!(operand, Operand::A, "the touching operand");
     let on_b: Vec<_> = site_of(&err)
         .into_iter()
         .filter(|&(side, _)| side == Operand::B)
+        .map(|(_, key)| key)
         .collect();
+    let [EntityId::Face(top), EntityId::Vertex(corner)] = on_b[..] else {
+        panic!("a face and a vertex of the tool: {on_b:?} ({err:?})");
+    };
+    let on_top = readback::face_pose(&tool, top).expect("the tool's face, planar");
+    assert!((on_top.origin.z - MEET[2]).abs() < 1e-12, "{on_top:?}");
     assert!(
-        on_b.contains(&(Operand::B, EntityId::Face(top)))
-            && on_b.contains(&(Operand::B, EntityId::Face(bottom))),
-        "the site names the plate's top {top:?} and the upper block's bottom {bottom:?} in the \
-         tool's keys: {on_b:?} ({err:?})"
+        corner == topo::VertexKey::default() || tool.get_vertex(corner).is_some(),
+        "the partner is a vertex of the tool, or one the cut minted, which names none: {corner:?}"
     );
-    for (_, key) in &on_b {
-        if let EntityId::Face(f) = key {
-            assert!(
-                tool.get_face(*f).is_some(),
-                "every face the site cites on B is the tool's: {f:?}"
-            );
-        }
-    }
 }

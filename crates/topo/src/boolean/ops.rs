@@ -10195,6 +10195,33 @@ mod tests {
         );
     }
 
+    /// **∖ refuses a part with two straight edges in band of one line**,
+    /// naming the line: two bricks whose edges along `z` stand `4 ε` apart.
+    /// Clearly apart, it reads no line. (Through the cut's door the bricks
+    /// are two solids of the tool, whose own union reads the gap first.)
+    #[test]
+    fn a_part_with_two_edges_in_band_of_one_line_is_not_subtracted() {
+        use crate::test_support_fixtures::brick;
+        let tol = geom_core::Tol::witness();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let read = |gap: f64| {
+            let unit = (0.0, 1.0);
+            let mut bricks = brick::<f64>(unit, unit, unit, tol);
+            let other = brick::<f64>((-1.0, -gap), (-1.0, 0.0), unit, tol);
+            crate::graft_disjoint_all_keyed(&mut bricks, &other).unwrap();
+            super::no_unjoined_coincidence(&bricks, band)
+        };
+        let near = read(4.0 * tol.eps());
+        assert!(
+            matches!(
+                near.as_ref().err().and_then(crate::BooleanError::escalated),
+                Some((crate::BooleanDecision::LineEdges, _))
+            ),
+            "{near:?}"
+        );
+        assert!(read(0.25).is_ok());
+    }
+
     /// **A pair whose section ran out of a cap refuses as its section at
     /// every door that reads the certificate**: the interior-loop guard,
     /// the no-crossings fallback, and a cut-in made, which a refusal of the

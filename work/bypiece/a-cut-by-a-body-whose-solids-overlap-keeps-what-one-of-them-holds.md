@@ -84,3 +84,9 @@ selection and now ask this one.
 built wrong bodies for `∩` in either order and for a cut whose *target* is
 the overlapping pair. All are in
 `crates/topo/tests/a_boolean_of_overlapping_solids.rs`, which fails on main.
+
+**A document reached it.** On main at `a20b551eab`, a block inside one bar
+of the crossed-bars `Assemble`, cut by the assembly, came back whole (0.15
+where the answer is empty). The row
+`a_cut_by_the_crossed_bars_cuts_by_their_material`
+(`crates/editor-core/tests/ops_over_an_overlapping_assemble.rs`) holds it.

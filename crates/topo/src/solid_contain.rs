@@ -1845,9 +1845,46 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         match (&self.solids[..], &self.reached) {
             ([], _) => Err(PointInSolidError::ZeroVolumeBody),
             ([(_, one)], _) => point_in_solid_faces(one, q, band, tol),
-            (_, None) => held_by(self.solids().map(|(_, faces)| faces), q, band, tol),
+            (_, None) => {
+                let faces = || self.solids().map(|(_, faces)| faces);
+                match held_by(faces(), q, band, tol) {
+                    Err(e) if e.is_uncrossed_face() => self.past_reach(q, e, band, tol),
+                    side => side,
+                }
+            }
             (_, Some(near)) => self.place_reached(near, q, band, tol),
         }
+    }
+
+    /// [`past_reach`] of all the solids together, where one refused for a
+    /// face no ray crosses (`refusal`): `q` can stand past the hull of them
+    /// all and not be shown past one of them, since the hull is read along
+    /// an axis that the faces read choose.
+    ///
+    /// # Errors
+    ///
+    /// [`past_reach`]'s.
+    fn past_reach(
+        &self,
+        q: Point3<T>,
+        refusal: PointInSolidError,
+        band: Band,
+        tol: Tol,
+    ) -> Result<SolidContainment, PointInSolidError> {
+        let mut faces = Vec::new();
+        for (_, solid) in self.solids() {
+            faces.extend_from_slice(solid.faces());
+        }
+        if !past_every_reach(self.solids[0].1.body(), &faces, q, band) {
+            return Err(refusal);
+        }
+        for (_, solid) in self.solids() {
+            let side = side_past_reach(solid, refusal.clone(), band, tol)?;
+            if side != SolidContainment::Out {
+                return Ok(side);
+            }
+        }
+        Ok(SolidContainment::Out)
     }
 
     /// [`Self::place`], asking only the solids a ray from `q` can reach:
@@ -2528,6 +2565,21 @@ fn past_reach<T: Decide + crate::props::AtRestPolicy>(
     if !past_every_reach(sel.body, sel.faces(), q, band) {
         return Err(refusal);
     }
+    side_past_reach(sel, refusal, band, tol)
+}
+
+/// The side of a point past the reach of every face of `sel`: the side at
+/// infinity.
+///
+/// # Errors
+///
+/// `refusal` where no ray reads it; its reading's own otherwise.
+fn side_past_reach<T: Decide + crate::props::AtRestPolicy>(
+    sel: &SolidFaces<'_, T>,
+    refusal: PointInSolidError,
+    band: Band,
+    tol: Tol,
+) -> Result<SolidContainment, PointInSolidError> {
     match missed_side(sel, band, tol, &QueryInfinity::new()) {
         Ok(side) => Ok(side.into()),
         Err(RayFault::InBand(e) | RayFault::Blocked(e) | RayFault::Fatal(e)) => Err(e),
