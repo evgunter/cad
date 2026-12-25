@@ -63,3 +63,27 @@ All of these hold, each pinned by a row:
   it or the finding says where it can be quieted (the part);
 - its recourse words name an act the host can take;
 - pncad-py projects `CopyRef::node` and `CopyRef::through`.
+
+## 2026-12-24: an overlap is now reported twice too
+
+An overlap between the part's pieces under a cut was reported once, by the
+cut. The host now reads the part's findings off every value
+(`checks::at_rest::carried_findings`), so the part's own finding is
+reported beside the cut's, as the coincidence above is. The same happens
+in one document for a cut over a `⊔`, whose own census is checked whether
+or not the product reads it.
+
+**A union does it too**, with a pair inside the sliver band: a union of an
+instance's copy with a far block reports the could-not-look finding under
+its own read, beside the part's. (An overlap does not get that far: the
+union refuses, `a-union-of-a-part-that-overlaps-itself-calls-it-a-kernel-defect`.)
+Both are pinned as they are by
+`a_parts_finding_is_reported_once_whichever_nodes_read_its_instance`
+(`crates/editor-core/tests/a_space_other_than_the_world_is_checked.rs`),
+so the fix here changes that row.
+
+**No one assertion quiets both lines** (measured in PR 10795's review, for
+an overlap under a cut). The part's own gap quiets the line that is the
+part's, and the cut's stays loud: it offers no quieting, in a host and in
+one document alike. So an author who has said that the overlap is meant
+still reads it once.

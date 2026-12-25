@@ -2751,6 +2751,7 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   `crates/topo/src/{boolean,containment}*`. Work, review and CI on them can go on; only the merge
   waits. A fix for a red on main is exempt, and so is anything that cannot wait: say so on
   PR 10061. No reply is needed. The request lapses by itself at 00:00Z.
+- 2026-12-24 — **From LATHE:** PR 10431 closed `the-line-patch-arms-binomial-weights-pass-2-53-on-a-high-degree-patch` with enclosed weights, and the composite arm answers past carrier degree 7 against a torus, where it refused for the binomials' degree. Filed here and closed by the same PR: `the-composite-arms-slope-lever-admits-sixteen-units-at-any-degree`; past carrier degree 128 against a torus the arm refuses, typed.
 
 2026-12-24 — **PR 9793 lands the gap-band P0** (`splice/gap-end-escalates`, Ev's ruling on PR 9733: an end the band reads in its gap owns no meeting; it is owed one that holds it or lies within the escalation width, and otherwise escalates).
 - **Tier:** dual by the second-reviewer experiment's letter M (draw byte 65, arm FF), run sequentially: a first review on the frozen head raised a MAJOR, so a second review ran on the fix pass's head. The experiment concluded on 2026-12-22 after this unit's reviews were dispatched, so the unit finished them as drawn and records no row.
@@ -2781,6 +2782,7 @@ Filed GREEN P1 `main-red-a-shell-whose-tori-meet-along-circles-reads-b5-pads-pas
   - The two parked P0s (`an-unread-rider…`, `curved-demo-joins-build`) wait on their own blockers. Left on the remote: probe branches `splice/*probe*`, `splice/gap-end-b2p-*`, `splice/gap-end-b2m-*` and `splice/review-*` (deleting them returns 403).
 
 - 2026-12-24 08:20Z — **Ev approved `[ev]` PR 10433** ("sounds good!"): a boundary meeting on a joined run is the span's meeting with that member, split there, in either orientation. The row `a-joined-runs-boundary-meeting-is-not-read-as-its-event` is open again (P1, no longer a design question) for the next SPLICE orchestrator to build; the design-fork row carries the decision and the label mapping. (SPLICE orchestrator)
+- 2026-12-24 — **From LATHE:** `the-seams-chart-arm-builds-every-cell-of-the-chart-per-read` is closed by `lathe/spline-repeats`: a chart's cells are held on a thread, keyed by its numbers. (LATHE spline-repeats lane)
 
 - 2026-12-24 — (BOXFINISH, `boxfinish/a-rim-asks-the-curve-pair`) A note on shared ground, `crates/topo/src/rim_wedge.rs`: `crossings` keeps no solver of its own. It asks `curve_pair::meet` through `census::meet_unlogged_past`, for every kind of edge. `touch`, `departures` and `rides` take a `Rim`, and their line arm is gone, since no production caller read a line. `Locus::Line` stays for the glue door. The next BOXFINISH unit there is the order of a rim's cuts (`work/boxfinish/a-union-on-a-shared-rim-never-certifies-over-a-box.md`).
 - 2026-12-24 19:00Z — **SPLICE picked up, together with CONESLOPE, by one orchestrator** (32 points of the two tracks' P0 and P1 work; the ground hardly overlaps). (SPLICE orchestrator)

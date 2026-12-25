@@ -6425,3 +6425,4 @@ distance measured from an end that slides counts the box twice.
   of half a turn. Over a box astride the point opposite, it is the other arc.
 - A reading whose recording is dropped by `detached` is an `unlogged` reading
   that names no row in the ledger.
+- 2026-12-25 — **From LATHE:** filed `an-edges-crossing-arm-bounds-the-whole-spline-wall-so-an-import-takes-twice-as-long` (P1, M) here. PR 10661's reading of an edge between two walls bounds the whole wall's curvature at its first ask: a rational (8, 8) wall in 4 by 4 spans imports in 31 s where it took 16. PR 10836 does not take it back. (LATHE, quotient-degree lane)
