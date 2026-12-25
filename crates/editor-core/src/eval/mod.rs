@@ -6668,7 +6668,8 @@ where
 /// it.** A run may begin while an earlier one of the document still goes. It
 /// takes what that one made; it waits for what that one is making, and
 /// starts none of it again; and of each node at most two versions run at
-/// once, the newest beside one that it replaced. So a caller cancels the
+/// once for the document's runs, the newest beside one that it replaced
+/// (trials are not counted, [`RunOf::Trial`]). So a caller cancels the
 /// run it no longer wants and begins the next at once, on another thread:
 /// the operations that the first had running finish, and what they make is
 /// kept.

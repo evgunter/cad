@@ -132,11 +132,11 @@ impl Answered {
         opts: &EvalOptions,
         tol: Tol,
     ) -> Result<Self, crate::Underway<f64>> {
-        // What an action tries is no state to go back to until it is
-        // recorded, and then a run of the state itself says so.
+        // What an action tries is no state until it is recorded, and then a
+        // run of the state itself says so.
         let ran = match kept {
             Some(kept) => {
-                let over = (kept, crate::RunOf::Preview);
+                let over = (kept, crate::RunOf::Trial);
                 crate::evaluate_kept(&doc, over, cancel, opts, &crate::RunWatch::new(), tol)
             }
             None => crate::evaluate(&doc, None, cancel, opts, tol),
