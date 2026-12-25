@@ -538,15 +538,6 @@ impl<T: Real<Value = T>> Cell<T> {
 }
 
 impl<T: Real> Cell<T> {
-    /// **The single angle `phi` of a chosen meeting, at a scalar that may
-    /// carry a tangent** ([`Chosen::on`], its one caller).
-    fn chosen(phi: f64) -> Self {
-        // from_computed: owed(a-sections-witness-is-placed-on-a-face-at-t-so-it-is-read-again-at-its-angle) — a
-        // place entered at `T`, as if its angle stood still
-        let end = T::from_computed(phi);
-        Self::between([phi, phi], [end, end])
-    }
-
     /// The cell `[lo, hi]` whose ends entered as `ends`: the cosine and
     /// sine read at its ends, widened to `±1` where the cell holds a turning point of either, a turning
     /// point on a cut held by both cells. A cell's ends and each turning
@@ -1574,29 +1565,6 @@ impl<T: Real> Ruled<T> for DividedCone<'_, T> {
     }
 }
 
-/// **A meeting the sweep chose**: a point of the section at a ruling it
-/// picked, read at the sweep's scalar, and which ruling and sheet that
-/// was. The choice is off values, so the point carries no tangent.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct Chosen<T: Real> {
-    pub(crate) at: Point3<T>,
-    phi: f64,
-    sheet: Sheet,
-}
-
-impl<V: Real> Chosen<V> {
-    /// **The meeting read again on `ruled` at `T`**, which the sweep read
-    /// at `T::Value`: the point its angle's ruling has there, bit for bit
-    /// the sweep's where `T` carries no tangent.
-    ///
-    /// It stands for the point in a reader that holds its geometry at `T`,
-    /// and claims a tangent it does not have: the ruling is held where the
-    /// sweep chose it. A reader that decides on it reads only its value.
-    pub(crate) fn on<T: Real<Value = V>>(&self, ruled: &impl Ruled<T>) -> Point3<T> {
-        ruled.meeting(&Cell::chosen(self.phi), self.sheet).mid()
-    }
-}
-
 /// **A component the sweep lists**: open between two ends, or a loop
 /// the ball holds whole.
 #[derive(Clone, Copy, Debug)]
@@ -1606,7 +1574,7 @@ pub(crate) struct Swept<T: Real> {
     /// isolates that root ([`Sweeper::settle`]), or a node it ends at.
     pub(crate) ends: Option<[End<T>; 2]>,
     /// A point of it decided inside the ball (module docs: where).
-    pub(crate) witness: Chosen<T>,
+    pub(crate) witness: Point3<T>,
     /// A loop of one sheet over the whole turn, which winds about the
     /// ruled side.
     pub(crate) encircles: bool,
@@ -1647,7 +1615,9 @@ pub(crate) struct Pass {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Touch<T: Real> {
     /// The ruling's double meeting at the core's middle.
-    pub(crate) at: Chosen<T>,
+    pub(crate) at: Point3<T>,
+    /// The ruling, the core's middle angle.
+    phi: f64,
     /// A minimum: the section's arcs cross there.
     pub(crate) crossing: bool,
     /// The ceiling's `Zero` margin.
@@ -1840,13 +1810,13 @@ impl<T: Real> Leaf<T> {
 enum Event<T: Real> {
     /// The stretch here lies on this side, `true` inside; with a point
     /// of it decided inside, where the side is inside and one was read.
-    Side(bool, Option<Chosen<T>>),
+    Side(bool, Option<Point3<T>>),
     /// A cut end, `entering` along the loop's order, with a point decided
     /// inside beside it.
     Cut {
         entering: bool,
         at: Point3<T>,
-        inside: Chosen<T>,
+        inside: Point3<T>,
     },
     /// A pass through a node of the section: a crossing tangency
     /// ([`Touch`]), or the apex of a cone whose apex root is divided out
@@ -1986,7 +1956,7 @@ fn cut_noded<T: Real>(
     let mut arcs = Vec::new();
     // The open arc: where it starts, the point beside an entering cut
     // end, and the points read inside along it.
-    type Open<T> = (End<T>, Option<Chosen<T>>, Vec<Chosen<T>>);
+    type Open<T> = (End<T>, Option<Point3<T>>, Vec<Point3<T>>);
     let opened = |e: Event<T>| -> Option<Open<T>> {
         match e {
             Event::Node { pass } => Some((End::Node(pass), None, Vec::new())),
@@ -2100,9 +2070,9 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         // or may not reach, and escalates.
         let mut crossings = Vec::new();
         for t in self.touches.iter().filter(|t| t.crossing) {
-            let past = self.past(V3::at(t.at.at));
+            let past = self.past(V3::at(t.at));
             match self.reads(RulingRead::Cut, past) {
-                Some(Reads::Below) => crossings.push(t.at.phi),
+                Some(Reads::Below) => crossings.push(t.phi),
                 Some(Reads::Above) => {}
                 None => return Err(self.escalate(RulingRead::Cut, past)),
             }
@@ -2488,6 +2458,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
                 margin,
             }) => Ok(Some(Touch {
                 at: self.chosen(geom::mid_param(a, b), Sheet::Plus),
+                phi: geom::mid_param(a, b),
                 crossing,
                 margin,
             })),
@@ -2881,14 +2852,9 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
         Ok(at(geom::mid_param(lo, hi)).mid())
     }
 
-    /// The meeting `sheet` has at the ruling `phi`, with the two that chose
-    /// it.
-    fn chosen(&self, phi: f64, sheet: Sheet) -> Chosen<T> {
-        Chosen {
-            at: self.ruled.meeting(&Cell::at(phi), sheet).mid(),
-            phi,
-            sheet,
-        }
+    /// The meeting `sheet` has at the ruling `phi`.
+    fn chosen(&self, phi: f64, sheet: Sheet) -> Point3<T> {
+        self.ruled.meeting(&Cell::at(phi), sheet).mid()
     }
 
     /// **A leaf as one reading along its loop**, `backward` where the
@@ -3142,7 +3108,7 @@ fn arcs<T: Real>(cells: Vec<(Cell<T>, Disc)>) -> Result<Vec<Arc<T>>, SweepRefusa
 }
 
 /// An open stretch inside the ball, as [`cut_loop`] walks it.
-type Stretch<T> = (Point3<T>, Chosen<T>, Vec<Chosen<T>>);
+type Stretch<T> = (Point3<T>, Point3<T>, Vec<Point3<T>>);
 
 /// **One loop's readings cut into its components**: each stretch inside
 /// the ball between an entering cut end and the next leaving one is an
@@ -4019,7 +3985,7 @@ mod tests {
                     .unwrap_or_else(|e| panic!("{label}: the sweep: {e:?}"));
                 assert_eq!(swept.components.len(), loops, "{label}: its loops");
                 for c in &swept.components {
-                    let w = c.witness.at - ruled.foot;
+                    let w = c.witness - ruled.foot;
                     let phi = w.dot(ruled.v).atan2(w.dot(ruled.n));
                     assert!(
                         phi.abs() <= first_cell,

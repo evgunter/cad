@@ -66,6 +66,7 @@
 //! let _ = Period::new(7.0_f64).turn(TurnRows::exact(geom_core::LeastTurn::Conditioning), extent, Exact::new(1.0), band);
 //! ```
 
+use crate::MapScalar;
 use crate::NonzeroSign;
 use crate::decision::Names;
 use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
@@ -846,7 +847,7 @@ impl<T: Decide> Period<T> {
 /// **An extent along a periodic channel**, in its parameter units, never
 /// negative by construction (module docs, *The extent cannot be
 /// reversed*).
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, MapScalar)]
 pub struct Extent<T>(T);
 
 /// Why [`Extent::forward`] gave no extent.
@@ -1038,6 +1039,8 @@ pub enum Within {
     /// A whole turn.
     Whole,
 }
+
+impl crate::scalar_map::HoldsNoScalar for Within {}
 
 impl Turn {
     fn of(decided: Decided) -> Self {

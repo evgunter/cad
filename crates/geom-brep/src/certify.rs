@@ -2821,7 +2821,7 @@ impl<T: Real> Certificate<T> {
 /// decides it at the mint at every deciding scalar, a dual on its value
 /// channel. Minted by check 2 alone, so a reader of a conic span reads
 /// the interval and its extent from one source.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct SpanTurn<T> {
     params: (T, T),
     extent: Extent<T>,

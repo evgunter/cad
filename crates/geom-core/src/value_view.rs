@@ -38,6 +38,17 @@ pub enum ValueView<'a, X> {
     Stripped(X),
 }
 
+impl<X: Clone> ValueView<'_, X> {
+    /// The value to keep: a clone of the one borrowed, or the copy itself.
+    #[must_use]
+    pub fn into_owned(self) -> X {
+        match self {
+            Self::Same(x) => x.clone(),
+            Self::Stripped(x) => x,
+        }
+    }
+}
+
 impl<X> Deref for ValueView<'_, X> {
     type Target = X;
 

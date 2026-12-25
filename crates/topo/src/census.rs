@@ -6987,6 +6987,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
     errors: &mut Vec<ValidationError>,
 ) -> Option<Vec<Cut<T>>> {
     use crate::containment::carrier_loop;
+    use crate::read_as::AsStored;
     let refused =
         |r: CrossRefusal, errors: &mut Vec<ValidationError>| refuse_crossing(f.key, r, errors);
     let Some(face) = body.face(f.key) else {
@@ -7012,7 +7013,7 @@ fn boundary_crossings<T: geom::StoresFoot>(
     let mut cuts = Vec::new();
     for (cycle, _) in area.cycles() {
         let lk = cycle.key();
-        let lp = match carrier_loop(cycle, EF_CROSS_CONIC, band) {
+        let lp = match carrier_loop::<AsStored, _, _>(cycle, EF_CROSS_CONIC, band) {
             Ok(lp) => lp,
             Err(err) => {
                 let r = match ContainError::from(err) {

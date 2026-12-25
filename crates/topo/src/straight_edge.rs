@@ -21,14 +21,23 @@
 //! (`work/boxfinish/a-straight-edge-is-read-on-its-bare-chord-outside-its-door.md`).
 
 use geom_brep::{EdgeDescription, StraightEdge};
-use geom_core::{Point3, Real, UnitVec3};
+use geom_core::{Decide, Point3, Real, UnitVec3};
 
 use crate::body::Body;
 use crate::entity::EdgeKey;
+use crate::read_as::ReadAs;
 
 /// The direction the two planes that `edge` is the crossing of give it, up
 /// to sign; `None` for an edge described any other way.
 pub(crate) fn planes_direction<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<UnitVec3<T>> {
+    let [a, b] = planes_normals(body, edge)?;
+    // The two cross, as the edge's certificate decided.
+    Some(UnitVec3::squared(a.cross(b)))
+}
+
+/// The normals of the two planes `edge` is the crossing of, `None` as
+/// [`planes_direction`].
+fn planes_normals<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<[geom_core::Vec3<T>; 2]> {
     let curve = body.edge(edge)?.certified()?;
     let EdgeDescription::Intersection { pair, .. } = curve.description() else {
         return None;
@@ -38,8 +47,7 @@ pub(crate) fn planes_direction<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option
         _ => None,
     };
     let [a, b] = pair.keys();
-    // The two cross, as the edge's certificate decided.
-    Some(UnitVec3::squared(normal(a)?.cross(normal(b)?)))
+    Some([normal(a)?, normal(b)?])
 }
 
 /// `edge`'s two vertices, in the order of its curve's parameters.
@@ -56,6 +64,21 @@ pub(crate) fn course<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<StraightE
     body.edge(edge)?.certified()?.carrier().as_line()?;
     let ends = ends(body, edge)?;
     Some(geom_brep::line_through(planes_direction(body, edge), ends))
+}
+
+/// [`course`], read as `A` takes the body.
+pub(crate) fn course_as<A: ReadAs<T>, T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Option<StraightEdge<A::At>> {
+    body.edge(edge)?.certified()?.carrier().as_line()?;
+    let (start, end) = ends(body, edge)?;
+    let along =
+        planes_normals(body, edge).map(|[a, b]| UnitVec3::squared(A::vec(a).cross(A::vec(b))));
+    Some(geom_brep::line_through(
+        along,
+        (A::point(start), A::point(end)),
+    ))
 }
 
 /// **`edge`'s carrier and interval as a reader of its course takes them**: a

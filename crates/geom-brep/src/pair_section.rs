@@ -1269,8 +1269,10 @@ pub struct SectionComponent<T: Real> {
     pub winds: [bool; 2],
     /// One point of it, where the arm names one: in closed form, or a
     /// spline section's wall point with a point of the component
-    /// bracketed near it ([`spline_implicit`]).
-    pub witness: Option<Point3<T>>,
+    /// bracketed near it ([`spline_implicit`]). A place on the component,
+    /// so at the value scalar: its readers ask which side of a face, or
+    /// which branch, it lies on.
+    pub witness: Option<Point3<T::Value>>,
     /// **How far the witness may stand from the component**, in metres:
     /// zero for a closed form, the bracket's bound for a spline
     /// section's.
@@ -1296,6 +1298,17 @@ impl<T: Real> SectionComponent<T> {
         shape: ComponentShape,
         winds: [bool; 2],
         witness: Option<Point3<T>>,
+        carrier: ClassCarrier<T>,
+    ) -> Self {
+        Self::witnessed(shape, winds, witness.map(|w| w.projected()), carrier)
+    }
+
+    /// [`Self::closed_form`] with its witness read on the value channel,
+    /// as the ruling sweep hands it out.
+    pub(crate) fn witnessed(
+        shape: ComponentShape,
+        winds: [bool; 2],
+        witness: Option<Point3<T::Value>>,
         carrier: ClassCarrier<T>,
     ) -> Self {
         Self {
@@ -2235,10 +2248,10 @@ fn cylinder_sphere<T: Decide>(
                                     which the sphere's own ball holds whole"
                                 .to_owned(),
                         }),
-                        None => Ok(SectionComponent::closed_form(
+                        None => Ok(SectionComponent::witnessed(
                             ComponentShape::Loop,
                             order(c.encircles, false),
-                            Some(c.witness.on(&ruled)),
+                            Some(c.witness),
                             ClassCarrier::General,
                         )),
                     })
@@ -2562,7 +2575,7 @@ impl<T: Decide> PairSection<T> {
 
     /// **The march's seeds a counted section states**: its general
     /// components' witnesses, each a point of its component.
-    pub fn seeds(&self) -> Vec<Point3<T>> {
+    pub fn seeds(&self) -> Vec<Point3<T::Value>> {
         self.counted()
             .into_iter()
             .flatten()
@@ -2740,16 +2753,13 @@ impl<T: Decide> PairSection<T> {
         };
         // `owner[j]`: the listed component branch `j` is matched to.
         let mut owner: Vec<Option<usize>> = vec![None; branches.len()];
+        // Which branch a listed point lies on is a selection off found
+        // places, read on the value channel.
+        let on_values = T::view::<Branches>(&branches);
         for &i in &general {
             if let Some(ends) = listed[i].cut_ends {
-                // Which branch is a selection off found places, read on the
-                // value channel.
-                let j = PairSection::<T::Value>::ended_by(
-                    &T::view::<Branches>(&branches),
-                    ends,
-                    listed[i].witness.map(|w| w.projected()),
-                    band,
-                )?;
+                let j =
+                    PairSection::<T::Value>::ended_by(&on_values, ends, listed[i].witness, band)?;
                 if owner[j].is_some() {
                     return Err(CarryError::Desync(
                         "two listed components' cut ends end one branch",
@@ -2762,7 +2772,7 @@ impl<T: Decide> PairSection<T> {
                 continue;
             };
             let mut on = None;
-            for (j, b) in branches.iter().enumerate() {
+            for (j, b) in on_values.iter().enumerate() {
                 if b.holds(w, band)? {
                     if on.is_some() {
                         return Err(CarryError::Desync(

@@ -50,6 +50,7 @@ use crate::containment::{ConicArc, ConicArcError, ConicHit, ConicRows};
 use crate::entity::{EdgeKey, FaceKey, LoopKey};
 use crate::pieced_arc::{ArcHit, ArcRefusal, ArcRows, PiecedArc};
 use crate::ray_walk::{self, Crossings, RayFault};
+use crate::read_as::{AsStored, ReadAs};
 use crate::solid_contain::PointInSolidError;
 use crate::spline_arc::SplineArc;
 use crate::stands::Strict;
@@ -1019,6 +1020,23 @@ pub(crate) fn boundary<T: Decide>(
     face: FaceKey,
     admits: &[geom::CurveKind],
 ) -> Result<Option<Vec<RegionEdge<T>>>, PointInSolidError> {
+    boundary_as::<AsStored, T>(body, face, admits)
+}
+
+/// [`boundary`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`boundary`].
+///
+/// # Panics
+///
+/// As [`boundary`].
+pub(crate) fn boundary_as<A: ReadAs<T>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    admits: &[geom::CurveKind],
+) -> Result<Option<Vec<RegionEdge<A::At>>>, PointInSolidError> {
     let corrupt = || PointInSolidError::CorruptFace { face };
     let f = body.face(face).ok_or_else(corrupt)?;
     let area = f.area_loops().map_err(crate::solid_contain::no_outline)?;
@@ -1050,15 +1068,15 @@ pub(crate) fn boundary<T: Decide>(
             let Some(curve) = edge.certified() else {
                 unreachable!("every edge of the face's loops was read certified above")
             };
-            let (t0, t1) = curve.params();
+            let (t0, t1) = A::span(curve.params());
             edges.push(RegionEdge {
                 edge: h.edge,
                 r#loop: h.parent_loop,
                 cycle,
-                carrier: curve.carrier().clone(),
+                carrier: A::curve(curve.carrier()).into_owned(),
                 t0,
                 t1,
-                turn: curve.turn().copied(),
+                turn: curve.turn().copied().map(A::turn),
                 forward: he == edge.record().he_plus,
                 slit: false,
                 covered: OnceLock::new(),

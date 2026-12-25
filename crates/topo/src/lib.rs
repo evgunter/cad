@@ -312,6 +312,7 @@ pub mod props;
 pub mod provenance;
 pub mod query;
 pub(crate) mod ray_walk;
+pub(crate) mod read_as;
 pub mod readback;
 pub mod replace_face;
 #[cfg(test)]
