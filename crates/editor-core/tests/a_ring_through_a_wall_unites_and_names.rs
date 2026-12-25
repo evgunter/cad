@@ -895,3 +895,25 @@ fn a_rings_cap_and_a_block_name_alike_in_both_orders() {
         close(cap_first.1, block_first.1, "the two orders");
     }
 }
+
+/// **A wall whose seam is cut in two loses the half that divides it and keeps
+/// the half that closes it**: a hole across the seam and a slot from it to the
+/// top leave a strip of the wall that touches the rest along the upper half
+/// alone. The strip glues, and the lower half stays the wall's own seam. So
+/// the solid has the faces that it has with its seam clear of the cuts.
+/// *Breaks if* the glue takes a face's own seam for one that it made.
+#[test]
+fn a_wall_keeps_its_own_seam_where_a_strip_of_it_is_glued_back() {
+    let cut = |seam: f64| {
+        let doc = ProfileDoc::empty_derived("half_a_seam", Tol::witness());
+        let (doc, [collar, _]) = placed_collars(doc, [seam, 0.0], [1.0; 3]);
+        let (doc, holed) = less(doc, collar, [0.3, -0.2, 0.75], [2.0, 0.5, 1.25]);
+        let (doc, cut) = less(doc, Operand::Node(holed), [0.3, 0.3, 1.0], [2.0, 0.5, 3.0]);
+        let ev = run(&doc, cut);
+        (faces_and_ties(&ev, cut), volume(&ev, cut))
+    };
+    let (across, clear) = (cut(0.0), cut(90.0));
+    assert_eq!(across.0, (9, 0), "the seam under the cuts");
+    assert_eq!(across.0, clear.0, "wherever the seam stood");
+    close(across.1, clear.1, "wherever the seam stood");
+}
