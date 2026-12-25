@@ -501,11 +501,11 @@ pub fn site_said(
 ) -> Option<String> {
     let hover = hover?;
     // A failed profile's outline is its own stand-in, lit where it failed.
-    if let Hovered::Profile(profile) = hover
+    if let Hovered::Outline(profile) = hover
         && mark.stand_ins.contains(profile)
     {
         return Some(format!(
-            "where {} failed: drawn as the loops it wrote",
+            "where {} failed: drawn as far as it was written",
             crate::nodes::name_of(doc, *profile)
         ));
     }

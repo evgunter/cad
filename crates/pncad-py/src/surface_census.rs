@@ -478,6 +478,7 @@ fn mode_class(mode: ArcMode) -> &'static str {
         ArcMode::Center => "Center",
         ArcMode::Sweep => "Sweep",
         ArcMode::ArcLen => "ArcLen",
+        ArcMode::End => "End",
     }
 }
 

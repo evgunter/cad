@@ -145,7 +145,7 @@ fn a_chamfer_junction_refusal_speaks_as_the_chamfer() {
         verb: BlendKind::Chamfer,
         error: BlendError::UnsupportedChain {
             edge,
-            detail: "two consecutive links of a chain lie on the same two faces, and no carve \
+            detail: "two consecutive chain links lie on the same two faces, and no carve \
                      fuses them",
         },
     };
