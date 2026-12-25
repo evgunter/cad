@@ -266,6 +266,32 @@ failure-output = "immediate-final"
 #    0.80 s  editor-core::all a_documents_loft_holds_its_match::sections_drawn_in_opposite_senses_join_where_they_say
 #    0.75 s  editor-core::all a_documents_loft_holds_its_match::a_match_written_again_is_read_afresh_over_a_prior
 #    0.60 s  editor-core::all a_documents_loft_holds_its_match::a_fraction_written_through_the_slot_door_moves_its_strut
+# Corner walls against oracles of their own (a cloud box, dev, beside a build):
+#     31 s  mesh trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes
+#     31 s  mesh trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings
+#     13 s  mesh nurbs_cert_fuzz::a_cones_certificate_dominates_its_triangles
+#     27 s  sweep::all a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance
+#     15 s  sweep::all a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume
+#      9 s  sweep::all a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner
+#      6 s  sweep::all a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere
+#      6 s  sweep::all a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse
+#      4 s  sweep::all a_corner_walls_slices_stay_simple::two_orders_between_two_points_each_are_settled_at_a_point_of_one
+#      3 s  sweep::all a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing
+#      7 s  editor-core::all a_documents_loft_holds_its_match::corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file
+#    1.0 s  sweep strut::tests::the_order_found_is_the_one_that_fits_of_all_of_them
+# Loft walls that come to a corner (this box, dev, beside a build):
+#   29.0 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_rectangle_to_a_circle_is_their_convex_hull
+#   17.6 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::several_walls_meet_at_one_vertex
+#   17.3 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::the_match_an_undecided_order_asks_for_builds
+#   11.9 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_point_within_a_side
+#    7.6 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_corners_wall_is_the_cone_over_its_arc
+#    3.3 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_corner_at_every_scalar
+#    2.6 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::an_interior_section_gives_a_corner_to_both_slabs
+#    2.3 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_wide_arc_runs_to_one_corner_in_its_sub_arcs
+#    0.5 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_holes_wall_runs_to_a_corner
+#   0.45 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::what_no_wall_can_be_built_on_refuses
+#   18.6 s  editor-core::all a_documents_loft_holds_its_match::struts_that_share_a_point_build_the_convex_hull
+#   0.86 s  editor-core names::emit_sweep::tests::a_loft_whose_walls_come_to_corners_is_named_whole
 # The coincidence door proved over a tangent boss, and the index worker raced
 # until a request overtakes its build (this box, opt 1, alone):
 #   1.19 s  viewer::all checks_at_rest::review_checks_settle_after_the_edit_that_overtook_them_is_cancelled
@@ -3615,6 +3641,13 @@ failure-output = "immediate-final"
 #    6.8 s   editor-core::all a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so
 #    7.6 s   geom-brep::all a_cap_reached::a_fit_idle_at_its_cap_can_answer_at_a_larger_factor
 #    1.28 s  editor-core::all a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read
+# What an answer needed of the factor: a shell whose fit needs twice its cap,
+# built once to twice per test (this box, opt 0, ε 1e-9, beside each other):
+#  130 s     editor-core::all an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses
+#   55.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_needs_what_its_parts_product_needed
+#   97.2 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger
+#   95 s     editor-core::all an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried
+#   44.9 s   editor-core::all an_evaluation_reports_the_factor_it_needed::a_store_serves_a_familys_need
 # Rows of a cut that states no coincidence with itself (local, fastest of
 # three or more, alone, not scaled); a topo row reads the slot's crossings
 # under the bar:
@@ -3934,7 +3967,7 @@ not (
   (binary_id(geom-brep::all) & (test(=offset_fit::a_larger_factor_moves_no_fit) | test(=offset_fit::a_fit_with_no_answer_is_capped_and_then_stalls) | test(=offset_fit::a_retry_on_the_reached_cap_alone_gets_the_fit) | test(=a_cap_reached::a_real_seed_over_the_cap_starts_at_twice_it) | test(=a_cap_reached::a_fit_idle_at_its_cap_can_answer_at_a_larger_factor) | test(=a_cap_reached::a_retry_on_the_reached_cap_alone_gets_the_never_finite_fit) | test(=budget_faces::quarter_cylinder_at_delta_1e_9_keeps_every_faces_payload_invariants))) |
   (binary_id(geom-brep) & (test(=offset_fit::traced_rounds::the_never_finite_fits_last_admitted_round_is_the_first_to_bound_a_cell) | test(=offset_fit::traced_rounds::a_bound_lower_by_one_rounding_counts_as_narrowing))) |
   (binary_id(topo) & test(=validate::offset_fit_door_rows::a_face_fitted_at_a_larger_factor_is_certified_with_none)) |
-  (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone) | test(=a_capped_node_is_asked_again::a_parts_refused_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read))) |
+  (binary_id(editor-core::all) & (test(=a_capped_node_is_asked_again::a_capped_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_record_that_refused_serves_its_own_allowance_alone) | test(=a_capped_node_is_asked_again::a_parts_refused_node_is_asked_again_at_a_larger_factor) | test(=a_capped_node_is_asked_again::a_family_whose_member_reached_a_cap_says_so) | test(=a_drive_serves_a_node_result_once::a_store_of_another_work_allowance_is_not_read) | test(=an_evaluation_reports_the_factor_it_needed::a_run_at_the_need_answers_and_a_run_below_it_refuses) | test(=an_evaluation_reports_the_factor_it_needed::a_store_serves_a_familys_need) | test(=an_evaluation_reports_the_factor_it_needed::an_instance_needs_what_its_parts_product_needed) | test(=an_evaluation_reports_the_factor_it_needed::an_instance_at_its_need_carries_the_findings_that_it_carried) | test(=an_evaluation_reports_the_factor_it_needed::a_shell_of_two_solids_needs_the_larger))) |
   (binary_id(topo) & test(=chord_join::wall_ring_rows::a_fitted_components_chord_is_its_curve_and_reads_its_certificate)) |
   (binary_id(geom-brep::all) & test(=analytic_rung3_certificate::a_split_child_reads_its_parents_proof_and_records_alike_at_both_scalars)) |
   (binary_id(geom-brep::all) & test(=implicit_chart_section::a_very_large_sphere_cuts_the_strip_in_two_arcs)) |
@@ -4590,6 +4623,13 @@ not (
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::a_rounded_cubes_blends_lean_with_their_cap)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::cones_and_tori_answer_alike_at_the_interval_scalar)) |
   (binary_id(editor-core::all) & test(=a_face_leans_against_a_pull::the_bounds_hold_the_marched_run)) |
+  (binary_id(sweep::all) & (test(=a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance) | test(=a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume) | test(=a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner) | test(=a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere) | test(=a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse) | test(=a_corner_walls_slices_stay_simple::two_orders_between_two_points_each_are_settled_at_a_point_of_one) | test(=a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing))) |
+  (binary_id(mesh) & (test(=trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes) | test(=trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings) | test(=nurbs_cert_fuzz::a_cones_certificate_dominates_its_triangles))) |
+  (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file)) |
+  (binary_id(sweep) & test(=strut::tests::the_order_found_is_the_one_that_fits_of_all_of_them)) |
+  (binary_id(sweep::all) & (test(=a_loft_wall_runs_from_a_side_to_a_corner::a_rectangle_to_a_circle_is_their_convex_hull) | test(=a_loft_wall_runs_from_a_side_to_a_corner::several_walls_meet_at_one_vertex) | test(=a_loft_wall_runs_from_a_side_to_a_corner::the_match_an_undecided_order_asks_for_builds) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_point_within_a_side) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_corners_wall_is_the_cone_over_its_arc) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wall_comes_to_a_corner_at_every_scalar) | test(=a_loft_wall_runs_from_a_side_to_a_corner::an_interior_section_gives_a_corner_to_both_slabs) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_wide_arc_runs_to_one_corner_in_its_sub_arcs) | test(=a_loft_wall_runs_from_a_side_to_a_corner::a_holes_wall_runs_to_a_corner) | test(=a_loft_wall_runs_from_a_side_to_a_corner::what_no_wall_can_be_built_on_refuses))) |
+  (binary_id(editor-core::all) & test(=a_documents_loft_holds_its_match::struts_that_share_a_point_build_the_convex_hull)) |
+  (binary_id(editor-core) & test(=names::emit_sweep::tests::a_loft_whose_walls_come_to_corners_is_named_whole)) |
   (binary_id(geom-brep) & (test(=patch_bound::tests::the_rational_cells_tile_each_span_at_the_second_orders_count) | test(=props::quad::trimmed::tests::q2_an_arc_trim_pads_its_lunes_and_the_pad_is_second_order) | test(=ssi::enclose::tests::the_derivative_box_dominates_the_dense_sampled_true_derivative))) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::a_straight_branch_is_one_hermite_span_at_any_length) | test(=m5_pr7_ssi::shape_iii_bit_replay) | test(=m5_pr7_ssi::the_floor_clamped_chart_run_refuses_typed_with_a_banked_tube_set) | test(=offb_r1_probes::r1_a_slid_fit_s_tau_limb_never_under_reports) | test(=offb_r1_probes::r1_certify_offset_on_a_rational_fit_never_under_reports) | test(=pcurve_general::a_curved_carriers_image_bowed_between_samples_refuses_at_the_hull_at_every_scalar))) |
   (binary_id(geom-brep::all) & (test(=pcurve_conic::cylinder_chart_pcurve_reads_the_carriers_chart_coordinates))) |
