@@ -3602,6 +3602,11 @@ failure-output = "immediate-final"
 #   20.3 s  sweep::all a_cut_body_answers_its_own_tool_again::a_cone_cut_by_a_rod
 #   33.1 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod
 #   15.6 s  sweep::all a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_plane_answers_the_brick_again
+# A spline edge laid on the wall that its face is glued on, and a touch
+# read over an enclosure against each of its members (hosted, the per-PR
+# job):
+#    0.65 s  topo boolean::reduce::spline_face_rows::a_spline_edge_of_a_glued_face_lies_on_a_wall_by_the_record
+#    0.65 s  topo rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record
 # Two closed rims on one face, blended in one call and in two in either
 # order, both verbs, at f64 and Interval (a local run, dev, alone):
 #   16.2 s  sweep::all band_rims_sharing_a_face::a_bosss_top_and_base_blend_in_one_call
@@ -4653,6 +4658,7 @@ not (
   (binary_id(topo) & test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band)) |
   (binary_id(sweep::all) & (test(=a_cut_body_answers_its_own_tool_again::a_ball_cut_by_a_rod) | test(=a_cut_body_answers_its_own_tool_again::a_cylinder_cut_by_a_rod) | test(=a_cut_body_answers_its_own_tool_again::a_cone_cut_by_a_rod) | test(=a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_rod) | test(=a_cut_body_answers_its_own_tool_again::a_torus_cut_by_a_plane_answers_the_brick_again))) |
   (binary_id(sweep::all) & (test(=shell_rounded_box::vertical_and_bottom_edges_rounded_shell_open) | test(=shell_rounded_box::bottom_edges_rounded_shell_open) | test(=shell_rounded_box::two_bottom_edges_that_meet_rounded_shell_open) | test(=shell_rounded_box::one_bottom_edge_rounded_shells_open) | test(=shell_rounded_box::one_vertical_edge_rounded_shells_open) | test(=shell_rounded_box::one_round_beside_a_creased_wall_shells_closed))) |
+  (binary_id(topo) & (test(=boolean::reduce::spline_face_rows::a_spline_edge_of_a_glued_face_lies_on_a_wall_by_the_record) | test(=rim_wedge::cut_fuzz::a_touch_over_an_enclosure_has_its_members_record))) |
   (binary_id(topo) & test(=boolean::reduce::crossed_end_rows::a_dip_within_the_band_of_a_spline_face_is_never_two_crossings)) |
   (binary_id(topo) & test(=boolean::reduce::inside_touch_rows::an_ellipse_near_a_circle_it_does_not_meet_refuses)) |
   (binary_id(editor-core::all) & (test(=crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb) | test(=review_10277_b_scenes::generic_cuts_of_extruded_rounds_are_quiet) | test(=review_10277_b_scenes::a_real_coincidence_is_said_and_a_slide_takes_it_away) | test(=review_10277_b_scenes::a_side_near_a_joint_and_near_a_tangent_plane) | test(=review_10277_b_scenes::generic_cuts_of_a_block_by_rounds_are_quiet) | test(=review_10277_b_scenes::generic_cuts_of_revolved_bodies_are_quiet) | test(=review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents) | test(=review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so))) |
