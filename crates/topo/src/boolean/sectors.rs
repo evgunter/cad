@@ -4014,8 +4014,9 @@ pub(super) fn touch_or_departure<T: geom_brep::ScalarLanes>(
 ///
 /// **Why one face's answer stands for the edge, though not for the other face's
 /// rim.** The answer is a side and no place. A face's carrier is nowhere on the
-/// far side of the partner's, and the edge is within `ε` of it all along, so no
-/// point of the edge is more than `ε` onto that far side, whatever its other
+/// far side of the partner's (a cone's by the nappe that the rim is on, which is
+/// the face's: its other one may cross a torus), and the edge is within `ε` of it
+/// all along, so no point of the edge is more than `ε` onto that far side, whatever its other
 /// face is. Where the other face's rim runs is another matter: that carrier
 /// parts from the partner's by `s²/2R` at `s` from its rim, `1/R` the two's
 /// relative curvature across it, so a vertex within `ε` of all three can be on
