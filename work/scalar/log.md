@@ -3725,3 +3725,18 @@ build and takes ten seconds.
   the clamped net, so the edge has lost its loop.
 - **SHELL's row goes to P1**, from P2: an ordinary edit that no size of move
   passes.
+
+### 2026-12-25 11:19Z: PR 11080's review is in (SCALAR orchestrator)
+
+- **PR 11080** (a loop's view is cut at the ends it is asked for): approve with
+  fixes. The motion of the vertices is met within 4.3e-14, where main is off by 9
+  to 26. **One MAJOR**: a view that starts a rounding below the base knot comes
+  back with weights of `1 - k ulp`, so it counts as rational, and a door with no
+  quadrature refuses its area. The weight takes the kernel's one step.
+- **A second MAJOR's worth of code goes the other way.** The rule for how many
+  copies of a knot a cut keeps changes no bit over 120,000 views, and it was the
+  longest argument in the module. It is taken out, and the kernel's split
+  becomes the same cut.
+- **For a brief:** a formula that is exact inside `[0, 1]` is asked what it gives a
+  rounding outside. `a·y + (1 − a)·x` of two equal numbers is not that number
+  there, and `x + (y − x)·a` is.
