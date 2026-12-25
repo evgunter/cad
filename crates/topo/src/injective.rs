@@ -29172,9 +29172,6 @@ mod iso_circle_rows {
     }
 }
 
-/// **Presentations, read directly**: a face built by hand, its local
-/// edges named, and what [`present_chart`] / [`present_plane`] make of a
-/// cell. Each row names the failure it catches.
 /// **A test row's segment from `a` to `b`**, stated points: its chord, a
 /// unit direction over its length, and its span in metres, as a line's
 /// carrier is stated since its direction is a [`UnitVec3`].
@@ -29191,6 +29188,9 @@ fn chord_segment(
     (Curve3::line(a, dir), (Interval::from_bounds(0.0, 0.0), len))
 }
 
+/// **Presentations, read directly**: a face built by hand, its local
+/// edges named, and what [`present_chart`] / [`present_plane`] make of a
+/// cell. Each row names the failure it catches.
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod presentation_rows {

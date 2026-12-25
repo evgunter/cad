@@ -5044,3 +5044,16 @@ for it** (PR 10917, two full reviews, the fixes read by the orchestrator).
 - **A private gate chased main for four hours.** Ten merges an hour outrun it.
   From now on a lane pushes what compiles, and the full check runs once, on the
   head that lands.
+
+## 2026-12-25 09:14Z: what three landings left red in the source censuses
+
+The nightly at `977a256b55` read red in three censuses of `test-utils`, which
+are slow rows and so in no PR's gate. Three of the six places were this
+program's (PR 10701 and PR 10755: a hand-written `Debug` that reads its
+struct field by field), and nobody held any of them, so all six are mended
+here. The nightly's other reds in editor-core each have a row already.
+
+- **A landing on local evidence runs `test-utils` whole.** It takes half a
+  minute, and it reads the source of every crate.
+- **It runs `scripts/doc-gate.sh --workspace-pass` too.** PR 10917 landed with a
+  doc link that rustdoc cannot resolve; PR 11055 mended it within the hour.

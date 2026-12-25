@@ -1542,10 +1542,10 @@ fn plane_partner<T: Real>(plane: &Surface<T>) -> Result<(), PlaneNurbsRefusal> {
 impl geom_core::solved::net_certificate_roster::Listed for PlaneNurbsIncidence {}
 
 /// A row image's limbs 1 and 2 ([`crate::PcurveCertificate::limbs`]) at
-/// their brackets' upper ends, NaN where one does not certify.
+/// their upper ends, limb 1's NaN where it does not certify.
 fn limb_ends<T: geom_core::CertifiedEnclosure>(c: &crate::PcurveCertificate<T>) -> (f64, f64) {
     let (on_locus, hull) = c.limbs();
-    (certified_ends(on_locus).1, certified_ends(hull).1)
+    (certified_ends(on_locus).1, hull)
 }
 
 /// What [`plane_nurbs_incidence`] certified: limbs 1 and 2 over both
@@ -4339,6 +4339,11 @@ mod tests {
                 end: 0,
                 half: 5.06e-5,
                 node: crate::ssi::CubeNode::Crossing,
+            },
+            OneArcRefusal::NodeUnclaimed {
+                end: 0,
+                half: 5.06e-5,
+                node: crate::ssi::CubeNode::CrossingUnread,
             },
         ] {
             let refusal = PlaneNurbsRefusal::TubeNotOneArc { rungs: 20, cause };

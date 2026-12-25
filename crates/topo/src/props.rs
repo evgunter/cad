@@ -6500,12 +6500,40 @@ fn closed_form_about<U: Decide>(
     {
         return read;
     }
-    let (moved, carried) = quad_lane::moved_by(surface, loops, about).ok_or_else(unmoved)?;
+    carried_closed_form(surface, loops, held, sense, band, about).ok_or_else(unmoved)?
+}
+
+/// **A closed-form face carried by `−about` and read there**, for a kind
+/// that is not read about a point as stored (a plane's own way, or
+/// [`geom_brep::props::curved_face_about`]), at the walk's scalar ([`closed_form_about`]) and at
+/// the interval scalar ([`quad_lane::closed_form`]) alike. A sphere's
+/// anchor offset is read from its record as stored, before the carry, as
+/// a plane's is: the offset does not move with the point, and the carried
+/// centre rounds at its own distance from it, a radius off. `None` for a
+/// kind with no analytic datum to move ([`quad_lane::moved_by`]).
+fn carried_closed_form<U: Decide>(
+    surface: &Surface<U>,
+    loops: &[Vec<LoopEdge<U>>],
+    held: &[Point3<U>],
+    sense: geom_brep::FaceSense,
+    band: Band,
+    about: Point3<U>,
+) -> Option<Result<FaceContribution<U>, PropsError>> {
+    let (moved, moved_loops) = quad_lane::moved_by(surface, loops, about)?;
     let held: Vec<Point3<U>> = held
         .iter()
         .map(|&p| quad_lane::moved_point(p, about))
         .collect();
-    closed_form_of(&moved, &carried, &held, sense, band)
+    if let Surface::Sphere { frame, radius } = surface
+        && let Some(anchor) = geom_brep::props::loops_anchor(loops)
+    {
+        let offset = geom_brep::props::sphere_offset(&anchor, frame.origin(), radius.get());
+        let loops: Vec<&[LoopEdge<U>]> = moved_loops.iter().map(Vec::as_slice).collect();
+        return Some(geom_brep::props::sphere_face_at_offset(
+            &moved, &loops, &held, offset, sense, band,
+        ));
+    }
+    Some(closed_form_of(&moved, &moved_loops, &held, sense, band))
 }
 
 /// **The vertex a shell or region is read about**, on the face `face`:

@@ -1415,37 +1415,8 @@ pub(super) fn join_stage<T: Decide + crate::props::AtRestPolicy>(
             desc.substitute((Cell::Vertex(v), Cell::Edge(j.kept)))?;
         }
     }
-    record_killed_lineage(lineage, split_from, joined.iter().map(|j| j.gone));
+    crate::lineage::record_killed_lineage(lineage, split_from, joined.iter().map(|j| j.gone));
     Ok((joined, zeros))
-}
-
-/// Each edge of `body` with a `SplitEdge` record → the edge it was
-/// split from: the records as they stand, taken before a kill (a merge's
-/// or a join's) drops the killed edges' ([`record_killed_lineage`]).
-pub(crate) fn split_records<T: Real>(body: &Body<T>) -> BTreeMap<EdgeKey, EdgeKey> {
-    body.edges()
-        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
-        .collect()
-}
-
-/// Writes into `lineage` each of the `killed` edges that held a record
-/// in `split_from` ([`split_records`], taken before the kills), with the
-/// edge it was split from. An edge recorded twice names one parent: a
-/// body holds one record per edge.
-pub(crate) fn record_killed_lineage(
-    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
-    split_from: &BTreeMap<EdgeKey, EdgeKey>,
-    killed: impl IntoIterator<Item = EdgeKey>,
-) {
-    for gone in killed {
-        if let Some(&from) = split_from.get(&gone) {
-            let earlier = lineage.insert(gone, from);
-            debug_assert!(
-                earlier.is_none_or(|e| e == from),
-                "{gone:?} recorded with two parents ({earlier:?}, {from:?})"
-            );
-        }
-    }
 }
 
 /// **Why the join refused**, as a door that is not the boolean carries

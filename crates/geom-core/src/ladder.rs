@@ -922,6 +922,13 @@ pub struct Disagree<A> {
 /// answer does not rest on it, not that it agreed. Where none answers,
 /// the kept readings ranked ([`Evidence`]) or [`Climb::Passed`].
 ///
+/// **Over a box, a rung left undecided may be one that a member reads
+/// otherwise.** Where the answers are readings of one fact no member can
+/// disagree but by a fault. Where a disagreement is a refusal of its own
+/// (`topo::group_nappe`, a chart across its apex), a leaf would certify past
+/// a member that refuses, so there the reader keeps only a rung shown in
+/// band ([`Indeterminate::in_band`]) and aborts on any other.
+///
 /// # Errors
 ///
 /// [`Disagree`] where two decided answers differ, with every run read
