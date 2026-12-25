@@ -23,11 +23,11 @@ use crate::{ProfileDoc, SlotId, VarId};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Ask {
     /// Whether the mates make two poses one, and in which sense
-    /// ([`Stated::sense`]).
+    /// ([`Mates::sense`]).
     Sense(Key, Key),
-    /// Every pose the mates make one with this one ([`Stated::class`]).
+    /// Every pose the mates make one with this one ([`Mates::class`]).
     Class(Key),
-    /// The pose variable this one's mates reach ([`Stated::reached`]).
+    /// The pose variable this one's mates reach ([`Mates::reached`]).
     Reached(Key),
     /// Every statement a mate makes of this one's class
     /// ([`Stated::stating`]).

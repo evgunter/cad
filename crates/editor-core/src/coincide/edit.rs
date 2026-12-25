@@ -14,7 +14,7 @@
 //! the gesture answers: the statement its mates make ([`establishes`]),
 //! and the mated copy's pose before and after ([`Edits::gesture`]). The
 //! third holds because a mate is tried only on a copy that no proven row
-//! reads ([`Edits::resting`]): a row changes only with what its cells are
+//! reads ([`Asking::resting`]): a row changes only with what its cells are
 //! read in. Where one does, and the edit door takes a mate that would
 //! establish the first, the finding says that it was not tried, and why
 //! ([`Untried`]). That withholds sound mates and offers no

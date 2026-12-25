@@ -4186,6 +4186,7 @@ fn map_constraints<S: Slot, S2: Slot, E>(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod bits {
     use crate::test_support::len;
     use crate::{

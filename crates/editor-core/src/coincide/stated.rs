@@ -21,7 +21,7 @@ use crate::names::RoleSeg;
 use crate::node::{Node, RecipeNodeId};
 
 /// **A pose's construction, of one kind**: two keys of one kind in one
-/// class ([`Stated::sense`]) are one pose read twice.
+/// class ([`Mates::sense`]) are one pose read twice.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Key {
     /// The pose kind.

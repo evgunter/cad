@@ -1431,7 +1431,7 @@ fn unproven(
 /// **What of one axis, one radius and one sense a row between two
 /// cells with an axis is left**, `left` the first component not
 /// established: each cell's axis as the pose its mates reach
-/// ([`stated::Stated::reached`]), and the copy each cell is read in.
+/// ([`stated::Mates::reached`]), and the copy each cell is read in.
 fn axes<P: crate::program::ProfilePayload>(
     doc: &crate::doc::Doc<P>,
     stated: &dyn stated::Mates,

@@ -13,7 +13,7 @@
 //! A cut that leaves out something a proof needs answers otherwise than
 //! the whole document would, the same way every time, so the rows that
 //! hold the two alike compare it with a door that cuts nothing
-//! ([`Cut::whole`]), over the shapes of document that they hold.
+//! (`Cut::whole`), over the shapes of document that they hold.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
