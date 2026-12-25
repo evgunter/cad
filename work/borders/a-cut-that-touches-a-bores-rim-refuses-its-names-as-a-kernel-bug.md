@@ -77,7 +77,14 @@ The half that holds the rim did not tessellate either, and does now
 
 What a user meets next, each a row of its own:
 
-- that half united with a block on its top refuses its names
+- that half united with anything, even a block apart, refuses its names
   (`work/refs/a-pinch-carried-through-a-later-fold-step-refuses-naming.md`);
 - the two halves do not unite again
-  (`work/cleavetail/uniting-the-two-halves-of-a-split-that-touches-a-bores-rim-refuses-a-corner.md`).
+  (`work/cleavetail/uniting-the-two-halves-of-a-split-that-touches-a-bores-rim-refuses-a-corner.md`);
+- its STEP file does not import again
+  (`work/exch/a-pinched-bodys-step-file-does-not-import.md`).
+
+Where the plane touches at the rim's own vertex, each copy is that vertex on the
+plane (`OnToolVertex`), and in the pinched half the two tie. A boolean ties them at
+any touch
+(`work/borders/a-boolean-ties-the-two-vertices-of-a-pinch-that-a-split-names-apart.md`).

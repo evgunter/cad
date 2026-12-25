@@ -114,13 +114,21 @@ diamond moat round the pin `[1.5, 2.5]²`, from `y = 1` and
 at the second subtract, as on main. So the candidate keying fixes the
 fold cases only, and this row stays open for the pair subtract.
 
-## A user meets it after a split (2026-12-25)
+## After a split, the pinched half unites with nothing (2026-12-25)
 
-A block bored through, split by a plane that touches the bore's bottom rim and
-leans into the bore, gives one half that is pinched at the touch
-(`work/borders/a-cut-that-touches-a-bores-rim-refuses-its-names-as-a-kernel-bug.md`
-has the pose). That half united with a plate on its top, x and y from -3 to 3,
-z from 1 to 1.5, refuses with this message, for an extruded bore and a revolved
-one, at ε 1e-9 and 1e-6. The union has two members, and the pinch is one
-member's own. Where the plane touches at the rim's own vertex, the same union
-builds and is named. Not traced further.
+A block x and y from -2 to 2, z from 0 to 1, bored through by a radius of 0.5 about
+the z axis, and split by the plane that holds the bottom rim's tangent at azimuth
+0.4 and leans 0.3 into the bore. The half that holds the rim is pinched at the
+touch. A `Union` of it with any of these refuses with this message, in both member
+orders:
+
+- a block sunk in the far side;
+- a peg in a far corner of the bottom;
+- a block that stands apart;
+- a plate on the top.
+
+With the plane 0.1 further in, all four build. So where the other member is does
+not matter: the pinch is the half's own, no step of the union made it, and any
+later union meets it. A user is told to report a kernel bug at the next step they
+take. Found in PR 11226's lane and by its review. Where the plane touches at the
+rim's own vertex, a union with the plate builds and is named.

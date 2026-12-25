@@ -896,6 +896,16 @@ enum Joined {
     },
 }
 
+/// What a joined edge that does not close ends at, where it lies along whole
+/// operand edges ([`Joined::runs_along`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum WholeEnds {
+    /// The operand's own vertices: it holds no crossing.
+    OperandVertices,
+    /// Two copies of one crossing, the cusps of a half pinched at a touch.
+    OneCrossing,
+}
+
 impl Joined {
     /// The operand edges whose crossings joined edge `e` of `body` holds at
     /// its ends, each with whether `e` runs its way.
@@ -907,7 +917,7 @@ impl Joined {
     /// One that lies along whole operand edges and does not close ends at the
     /// operand's own vertices, and holds no crossing, except where the half
     /// is pinched at a touch: a bore's rim runs whole from one cusp to the
-    /// other (`from_cusp_to_cusp`).
+    /// other ([`WholeEnds::OneCrossing`]).
     ///
     /// # Errors
     ///
@@ -919,7 +929,7 @@ impl Joined {
         e: EdgeKey,
         body: &Body<T>,
         target_body: &Body<T>,
-        from_cusp_to_cusp: bool,
+        whole_ends: WholeEnds,
         bnd: geom_core::Band,
     ) -> Result<Vec<(EdgeKey, bool)>, NamingError> {
         let (roots, piece) = match self {
@@ -932,7 +942,7 @@ impl Joined {
         if start == end {
             return Ok(roots.iter().map(|&r| (r, true)).collect());
         }
-        if !piece && !from_cusp_to_cusp {
+        if !piece && whole_ends == WholeEnds::OperandVertices {
             return Ok(Vec::new());
         }
         let joined = EdgeCarrier::of_edge(body, e)?;
@@ -1262,12 +1272,17 @@ fn name_split_edges_vertices<T: Decide>(
                 // operand's own corner is no crossing.
                 let (start, end) = edge_ends(body, e);
                 let src = stands_for(start)?;
-                let cusps = start != end
+                let one_crossing = start != end
                     && src == stands_for(end)?
                     && target_table
                         .name_of(&ent(0, EntityKey::Vertex(src)))
                         .is_none();
-                for (root, same) in joined.runs_along(e, body, target_body, cusps, bnd)? {
+                let ends = if one_crossing {
+                    WholeEnds::OneCrossing
+                } else {
+                    WholeEnds::OperandVertices
+                };
+                for (root, same) in joined.runs_along(e, body, target_body, ends, bnd)? {
                     pieces_of.entry(root).or_default().push((e, same));
                 }
             }

@@ -488,8 +488,14 @@ fn a_half_pinched_at_a_touched_bore_rim_meshes_right() {
                 let what = format!("{side}, lean {lean} at {azimuth}");
                 let mesh = right(&what, &half, delta);
                 let touch = Point3::new(0.5 * ca, 0.5 * sa, 0.0);
-                let near = |p: &&Point3<f64>| (**p - touch).norm() < 1e-9;
-                let held = mesh.positions.iter().filter(near).count();
+                let stored = half
+                    .vertex_points()
+                    .map(|(_, p)| p)
+                    .min_by(|p, q| (*p - touch).norm().total_cmp(&(*q - touch).norm()))
+                    .expect("the half has vertices");
+                let bits = |p: Point3<f64>| p.to_array().map(f64::to_bits);
+                let there = |p: &&Point3<f64>| bits(**p) == bits(stored);
+                let held = mesh.positions.iter().filter(there).count();
                 assert_eq!(held, at_the_touch, "{what}: a mesh vertex per cone");
             }
         }
