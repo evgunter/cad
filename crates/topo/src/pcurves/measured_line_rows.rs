@@ -15,7 +15,7 @@ use geom::{Curve3, NurbsSurface, Surface};
 use geom_brep::{ChartImage, ChartLine, Pcurve};
 use geom_core::k_stats::{Recorded, detached, splice};
 use geom_core::spline::{KnotVector, Knots};
-use geom_core::{Band, Decide, Interval, Point3, Real, Tol, UnitVec3};
+use geom_core::{Band, Interval, Point3, Real, Tol, UnitVec3};
 
 use super::PcurveMintRead;
 use crate::body::Body;
@@ -117,6 +117,26 @@ fn an_admitted_line_is_off_its_carrier_between_the_probed_points<T: AtRestPolicy
         assert!(off(probed) <= band.zero(), "at {probed}: {}", off(probed));
     }
     assert!((off(0.5) - 0.0625).abs() < 1e-6, "{}", off(0.5));
+    // The seam's dihedral reads its witness on that image, at the middle,
+    // with no allowance and before any certificate.
+    let edge = body.get_half_edge(half).unwrap().edge;
+    let curve = body.proven_edge(edge).certified().cloned().unwrap();
+    let side = super::seam_face(&body, half, &surface, Some(&curve), band);
+    let Some(geom_brep::SeamFace::Spline {
+        chart,
+        uv: (u, v),
+        allowance: None,
+        ..
+    }) = side.as_ref().map(|side| side.face())
+    else {
+        panic!("the seam's face is placed with no allowance: {side:?}");
+    };
+    let read = chart
+        .eval(*u, *v)
+        .distance(carrier.eval(geom::mid_param(t0, t1)))
+        .middle()
+        .unwrap();
+    assert!((read - 0.0625).abs() < 1e-6, "{read}");
     let certified = geom_brep::PcurveCache::certify(pcurve, t0, t1, &carrier, &surface, band);
     assert!(certified.is_err(), "{certified:?}");
     let general = super::admit_general_image(&carrier, (t0, t1), &surface, band);
