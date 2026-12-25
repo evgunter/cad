@@ -336,7 +336,7 @@ fn overlapping(seed: u64, steps: usize) {
             if rng.below(3) > 0 {
                 let wait = rng.below(20_000) as u64;
                 std::thread::sleep(std::time::Duration::from_micros(wait));
-                cancel.cancel();
+                rng.pick(&[CancelToken::cancel, CancelToken::give_up])(&cancel);
             }
             runs.push((step, doc, run));
         }

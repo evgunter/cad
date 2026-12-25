@@ -74,7 +74,7 @@ pub use wire::DirectionRefusal;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use geom_core::{Decide, Indeterminate};
 use profile::ProfileError;
@@ -4363,12 +4363,26 @@ impl Epoch {
 /// The cooperative cancel token (spec D5): checked before each node
 /// starts and before each member of a family; tokens are never threaded
 /// into kernel ops, so a node that has started finishes.
+///
+/// **A run is stopped in one of two ways.** Canceled, it begins nothing
+/// more ([`Self::cancel`]). Given up for a newer run, it goes on to the one
+/// thing that costs next to nothing and that a window draws: the copy of a
+/// body that it was working out ([`Self::give_up`]). To every reader but
+/// that schedule the two are one.
 #[derive(Clone, Default)]
 pub struct CancelToken(Arc<Canceling>);
 
+/// How a token was stopped, the later the stronger.
+#[derive(Clone, Copy)]
+enum StopOf {
+    GivenUp = 1,
+    Canceled = 2,
+}
+
 #[derive(Default)]
 struct Canceling {
-    canceled: AtomicBool,
+    /// 0 until it is stopped, then a [`StopOf`].
+    stop: AtomicU8,
     /// Who waits, to be told ([`CancelToken::wakes`]).
     waiting: std::sync::Mutex<Vec<std::sync::Weak<dyn kept::Wake>>>,
 }
@@ -4387,19 +4401,36 @@ impl CancelToken {
         Self::default()
     }
 
-    /// Requests cancelation (any thread, any time).
+    /// Requests cancelation (any thread, any time), of a run given up
+    /// too.
     pub fn cancel(&self) {
+        self.stop(StopOf::Canceled);
+    }
+
+    /// Gives the run up for a newer one of the same document: over kept
+    /// results ([`evaluate_kept`]) it still places each body that it was
+    /// working out. Of a run without them it is [`Self::cancel`].
+    pub fn give_up(&self) {
+        self.stop(StopOf::GivenUp);
+    }
+
+    fn stop(&self, how: StopOf) {
         // Set before anyone is told, so that whoever wakes sees it.
-        self.0.canceled.store(true, Ordering::SeqCst);
+        self.0.stop.fetch_max(how as u8, Ordering::SeqCst);
         let waiting = std::mem::take(&mut *self.waiting());
         for wake in waiting.iter().filter_map(std::sync::Weak::upgrade) {
             wake.wake();
         }
     }
 
-    /// Whether cancelation has been requested.
+    /// Whether the run is stopped, either way.
     pub fn is_canceled(&self) -> bool {
-        self.0.canceled.load(Ordering::SeqCst)
+        self.0.stop.load(Ordering::SeqCst) != 0
+    }
+
+    /// Whether it is given up, and not canceled since.
+    fn is_given_up(&self) -> bool {
+        self.0.stop.load(Ordering::SeqCst) == StopOf::GivenUp as u8
     }
 
     fn waiting(&self) -> std::sync::MutexGuard<'_, Vec<std::sync::Weak<dyn kept::Wake>>> {
@@ -6164,7 +6195,7 @@ pub(crate) enum Memo<'a, T: topo::AtRestPolicy + Decide, R> {
     Store(&'a store::NodeStore<T>, &'a crate::analysis::ParamBox),
     /// The document's kept results, and what wakes the step that asks
     /// ([`resident`]).
-    Kept(&'a resident::Over<T>, &'a Arc<dyn kept::Wake>),
+    Kept(&'a resident::KeptRun<T>, &'a Arc<dyn kept::Wake>),
 }
 
 impl<T: topo::AtRestPolicy + Decide, R> Clone for Memo<'_, T, R> {
@@ -6376,7 +6407,13 @@ where
         evaluate_at_descent(doc, request, cancel, opts, tol),
         tol,
     );
-    if let (Ok(_), Some(over)) = (&ran, over) {
+    // One that its budget halted stands as it is until the next edit; one
+    // that was canceled made way for another.
+    let ended = match &ran {
+        Ok(_) => true,
+        Err(run) => matches!(run.halted(), Some(Halted::Exhausted { .. })),
+    };
+    if let (true, Some(over)) = (ended, over) {
         over.finish();
     }
     ran
@@ -6689,9 +6726,10 @@ struct Walk<'a, T: topo::AtRestPolicy + Decide> {
     slots: &'a results::Slots<T>,
     reached: &'a parts::Reached<T>,
     asides: BTreeMap<usize, (geom_core::k_stats::Detached, counters::EvalCounters)>,
-    /// The nodes that only place what they read, in a run whose results are
-    /// kept.
+    /// The nodes that only place one body, or one part, that they read, in a
+    /// run whose results are kept.
     places: BTreeSet<RecipeNodeId>,
+    cancel: &'a CancelToken,
     tol: Tol,
 }
 
@@ -6760,11 +6798,12 @@ impl<T: topo::AtRestPolicy + Decide> crew::Account for Walk<'_, T> {
         self.run.steps(|run| run.halts(Halted::Canceled));
     }
 
-    /// The copy of a body that was being worked out: it costs next to
-    /// nothing beside that body, and is what a window draws of it.
+    /// The copy of a body that was being worked out, in a run given up: it
+    /// costs next to nothing beside that body, and is what a window draws of
+    /// it. A family of copies may cost any amount, and does not.
     fn follows(&self, step: usize) -> bool {
         match self.steps[step] {
-            Step::Node(id) => self.places.contains(&id),
+            Step::Node(id) => self.cancel.is_given_up() && self.places.contains(&id),
             Step::Part(_) => false,
         }
     }
@@ -7198,6 +7237,10 @@ where
             Some(crate::Node::Place { .. } | crate::Node::InstantiatePart { .. })
         )
     };
+    let of_members = |id: &RecipeNodeId| {
+        let chain = chains.get(id).and_then(Chained::chain);
+        chain.is_some_and(|chain| !chain.is_empty())
+    };
     let run_step = |step: usize, prior: Prior<'_, T>, cancel: &CancelToken| match steps[step] {
         Step::Part(part) => {
             let Some(store) = &store else {
@@ -7208,9 +7251,9 @@ where
                 return Settles::Part(enter(prior.parts()));
             };
             match over.part(part, wake) {
-                resident::Answer::Held(row) => Settles::Part(parts::EnteredPart::held(row)),
-                resident::Answer::Wait(on) => Settles::PartWaits(on),
-                resident::Answer::Start(claim) => {
+                kept::Asked::Held(row) => Settles::Part(parts::EnteredPart::held(row)),
+                kept::Asked::Wait(on) => Settles::PartWaits(on),
+                kept::Asked::Start(claim) => {
                     let entered = enter(None);
                     if let Ok(Ok(row)) = &entered.row {
                         claim.built(row.clone());
@@ -7264,9 +7307,12 @@ where
             reached: &reached,
             asides: BTreeMap::new(),
             places: match prior {
-                Prior::Kept(..) => doc.ids().iter().copied().filter(places).collect(),
+                Prior::Kept(..) => (doc.ids().iter().copied())
+                    .filter(|id| places(id) && !of_members(id))
+                    .collect(),
                 _ => BTreeSet::new(),
             },
+            cancel,
             tol,
         },
         |at| {
@@ -7946,9 +7992,9 @@ pub(in crate::eval) enum Unsettled {
 }
 
 /// What a step that computes a result keeps it in.
-enum Pending<'a, T: topo::AtRestPolicy + Decide> {
+enum KeepsIn<'a, T: topo::AtRestPolicy + Decide> {
     Store(store::Pending<'a, T>),
-    Kept(resident::Claim<T>),
+    Kept(resident::Start<T>),
 }
 
 struct NodeStep<T: topo::AtRestPolicy + Decide> {
@@ -8078,8 +8124,8 @@ where
     let step = recorded(id, step, record);
     // A result this step computed for a store goes there with its record.
     match claim {
-        Some(Pending::Store(pending)) => pending.settle(&step.result),
-        Some(Pending::Kept(claim)) => claim.settle(&step.result),
+        Some(KeepsIn::Store(pending)) => pending.settle(&step.result),
+        Some(KeepsIn::Kept(claim)) => claim.settle(&step.result),
         None => {}
     }
     Ok(step)
@@ -8226,7 +8272,7 @@ fn eval_node_in<'a, T>(
     prior: NodePrior<'a, T>,
     (op_env, beside): (&wire::OpEnv<'_, T>, Option<&results::Results<'_, f64>>),
     at: &[(crate::VarId, i64)],
-    claim: &mut Option<Pending<'a, T>>,
+    claim: &mut Option<KeepsIn<'a, T>>,
     tol: Tol,
 ) -> Result<NodeStep<T>, Unsettled>
 where
@@ -8694,7 +8740,7 @@ where
         NodePrior::Store(store, box_) => match store.take(id, content_key, naming_key, box_) {
             store::Taken::Held(result) => Some(result),
             store::Taken::Pending(pending) => {
-                *claim = Some(Pending::Store(pending));
+                *claim = Some(KeepsIn::Store(pending));
                 None
             }
         },
@@ -8708,12 +8754,12 @@ where
                 Err(_) => None,
                 Ok(part) => {
                     match over.ask((id, at), (content_key, naming_key), part, stood, wake) {
-                        resident::Answer::Held(result) => Some(result),
-                        resident::Answer::Start(starts) => {
-                            *claim = Some(Pending::Kept(starts));
+                        kept::Asked::Held(result) => Some(result),
+                        kept::Asked::Start(starts) => {
+                            *claim = Some(KeepsIn::Kept(starts));
                             None
                         }
-                        resident::Answer::Wait(on) => return Err(Unsettled::Waits(on)),
+                        kept::Asked::Wait(on) => return Err(Unsettled::Waits(on)),
                     }
                 }
             }

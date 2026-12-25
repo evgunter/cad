@@ -1,10 +1,10 @@
 //! **A document's results, kept for its next runs** ([`KeptResults`]): the
-//! evaluator's half of [`kept`]. What a result is, what its keys leave out,
-//! and what it weighs.
+//! evaluator's half of [`kept`], which says what stays. Here is what a
+//! result is, and what its keys leave out.
 //!
 //! **An equal key is an equal result, its record with it.** A node's keys
 //! hold everything its operation read but for these, which each kept result
-//! is held to beside them ([`Over::ask`]):
+//! is held to beside them ([`KeptRun::ask`]):
 //!
 //! - **The options an operation reads and no key hashes**, and the document:
 //!   a store is of one of each ([`PriorSeat`]), and a run of another is
@@ -23,11 +23,10 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use geom_core::{Decide, WorkAllowance};
 
-use super::kept::{self, Asked, Kept, RunOf, Wake};
+use super::kept::{self, Asked, RunOf, Versions, Wake};
 use super::parts::{Carried, PartValue};
 use super::{
     ContentKey, EvalOptions, FamilyResult, NamingKey, NodeResult, PriorRefusal, PriorSeat,
-    ValuePayload,
 };
 use crate::doc::Doc;
 use crate::{DocRef, ProfileProgram, RecipeNodeId, VarId};
@@ -44,36 +43,21 @@ enum Place {
 /// A node's two keys; a part, whose reference is its content, has none.
 type Keys = Option<(ContentKey, NamingKey)>;
 
-/// A result, with what its keys leave out.
+/// What a node's keys leave out of what its result was made from.
+struct Terms {
+    /// The build of the part it copies.
+    copies: Option<Arc<super::parts::Refusals>>,
+    allowance: WorkAllowance,
+    remedies: bool,
+}
+
+/// A result.
 enum Made<T: topo::AtRestPolicy + Decide> {
-    Node {
-        result: NodeResult<T>,
-        /// The build of the part it copies.
-        over: Option<Arc<super::parts::Refusals>>,
-        allowance: WorkAllowance,
-        remedies: bool,
-    },
+    Node(NodeResult<T>, Terms),
     Part(PartValue<T>),
 }
 
-type Results<T> = Kept<Place, Keys, Made<T>>;
-
-/// How many bytes a store holds, unless what never goes is more: about as
-/// [`Made::holds`] weighs them.
-///
-/// Less in a browser's page, whose whole memory is 4 GB of addresses at the
-/// most and which ends where the browser gives it no more: the last state
-/// shown and the last committed one have to fit beside the picture there,
-/// and the states before them are a comfort.
-const MOST: usize = if cfg!(target_family = "wasm") {
-    1 << 27
-} else {
-    1 << 30
-};
-
-/// About how many bytes one face, edge or vertex of a held body comes to,
-/// with its name.
-const CELL: usize = 2048;
+type Results<T> = Versions<Place, Keys, Made<T>>;
 
 struct Store<T: topo::AtRestPolicy + Decide> {
     /// What its first run was of.
@@ -102,7 +86,7 @@ impl<T: topo::AtRestPolicy + Decide> Default for KeptResults<T> {
     fn default() -> Self {
         Self(Arc::new(Store {
             seat: OnceLock::new(),
-            results: Kept::holding(MOST, Made::holds),
+            results: Versions::default(),
             charges: Mutex::new(Carried::none()),
         }))
     }
@@ -128,7 +112,7 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
         doc: &Doc<ProfileProgram>,
         opts: &EvalOptions,
         state: RunOf,
-    ) -> Result<Over<T>, PriorRefusal> {
+    ) -> Result<KeptRun<T>, PriorRefusal> {
         let seat = PriorSeat::of(doc, opts, None);
         // A refusal is held to its allowance where it is served.
         let seat = PriorSeat {
@@ -144,7 +128,7 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
             .charges
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        Ok(Over {
+        Ok(KeptRun {
             store: self.clone(),
             charges: charges.clone(),
             run: self.0.results.run(state),
@@ -157,7 +141,7 @@ impl<T: topo::AtRestPolicy + Decide> KeptResults<T> {
 }
 
 /// **One run over a document's kept results.**
-pub(crate) struct Over<T: topo::AtRestPolicy + Decide> {
+pub(crate) struct KeptRun<T: topo::AtRestPolicy + Decide> {
     store: KeptResults<T>,
     charges: Carried<T>,
     run: kept::Run<Place, Keys, Made<T>>,
@@ -167,23 +151,14 @@ pub(crate) struct Over<T: topo::AtRestPolicy + Decide> {
     before: Option<Arc<dyn Fn(RecipeNodeId) + Send + Sync>>,
 }
 
-/// **A node this run works out**, or a part it builds: dropped with nothing
-/// published, another run may start it.
-pub(crate) struct Claim<T: topo::AtRestPolicy + Decide> {
+/// **A step whose result is kept once it is made.** Dropped without one,
+/// another run may start it.
+pub(crate) struct Start<T: topo::AtRestPolicy + Decide> {
     claim: kept::Claim<Place, Keys, Made<T>>,
-    over: Option<Arc<super::parts::Refusals>>,
-    allowance: WorkAllowance,
-    remedies: bool,
+    terms: Terms,
 }
 
-/// What a step is told of a result ([`Asked`]).
-pub(crate) enum Answer<R, T: topo::AtRestPolicy + Decide> {
-    Held(R),
-    Start(Claim<T>),
-    Wait(kept::Working),
-}
-
-impl<T: topo::AtRestPolicy + Decide> Over<T> {
+impl<T: topo::AtRestPolicy + Decide> KeptRun<T> {
     /// What is known of the parts' charges.
     pub(super) fn charges(&self) -> &Carried<T> {
         &self.charges
@@ -195,50 +170,38 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
         held.charged(charges);
     }
 
-    fn claims(
-        &self,
-        claim: kept::Claim<Place, Keys, Made<T>>,
-        over: Option<Arc<super::parts::Refusals>>,
-    ) -> Claim<T> {
-        Claim {
-            claim,
-            over,
+    /// What this run's node is made on, which copies the part build `copies`
+    /// where it copies one.
+    fn terms(&self, copies: Option<Arc<super::parts::Refusals>>) -> Terms {
+        Terms {
+            copies,
             allowance: self.allowance,
             remedies: self.remedies,
         }
     }
 
     /// **The result of `id` at `at` under its keys**, over the part build
-    /// `over` where it copies one, `serves` holding a value to what else its
+    /// `copies` where it copies one, `serves` holding a value to what else its
     /// keys leave out.
     pub(super) fn ask(
         &self,
         (id, at): (RecipeNodeId, &[(VarId, i64)]),
         keys: (ContentKey, NamingKey),
-        over: Option<Arc<super::parts::Refusals>>,
+        copies: Option<Arc<super::parts::Refusals>>,
         serves: impl Fn(&super::NodeValue<T>) -> bool,
         wake: &Arc<dyn Wake>,
-    ) -> Answer<NodeResult<T>, T> {
+    ) -> Asked<NodeResult<T>, Start<T>> {
+        let terms = self.terms(copies);
         let asked = self.run.ask(
             &Place::Node(id, at.to_vec()),
             Some(keys),
             |made| match made {
-                Made::Node {
-                    result,
-                    over: theirs,
-                    allowance,
-                    remedies,
-                } => {
-                    let same_part = match (&over, theirs) {
-                        (None, None) => true,
-                        (Some(ours), Some(theirs)) => Arc::ptr_eq(ours, theirs),
-                        _ => false,
-                    };
-                    same_part
-                        && match result {
-                            NodeResult::Ok(value) => serves(value),
-                            _ => (*allowance, *remedies) == (self.allowance, self.remedies),
-                        }
+                Made::Node(NodeResult::Ok(value), theirs) => {
+                    terms.copies_as(theirs) && serves(value)
+                }
+                Made::Node(_, theirs) => {
+                    terms.copies_as(theirs)
+                        && (terms.allowance, terms.remedies) == (theirs.allowance, theirs.remedies)
                 }
                 Made::Part(_) => false,
             },
@@ -246,7 +209,7 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
         );
         match asked {
             Asked::Held(made) => match &*made {
-                Made::Node { result, .. } => Answer::Held(result.clone()),
+                Made::Node(result, _) => Asked::Held(result.clone()),
                 Made::Part(_) => unreachable!("a node's place holds no part"),
             },
             Asked::Start(claim) => {
@@ -254,9 +217,9 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
                 if let Some(before) = &self.before {
                     before(id);
                 }
-                Answer::Start(self.claims(claim, over))
+                Asked::Start(Start { claim, terms })
             }
-            Asked::Wait(on) => Answer::Wait(on),
+            Asked::Wait(on) => Asked::Wait(on),
         }
     }
 
@@ -269,19 +232,15 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
         made: Arc<FamilyResult<T>>,
     ) -> Arc<FamilyResult<T>> {
         let keys = Some((made.content_key, made.naming_key));
-        let held = self
-            .run
-            .or_hold(&Place::Node(id, Vec::new()), keys, || Made::Node {
-                result: NodeResult::Members(Arc::clone(&made)),
-                over: None,
-                allowance: self.allowance,
-                remedies: self.remedies,
-            });
+        let held = (self.run).or_hold(&Place::Node(id, Vec::new()), keys, || {
+            Made::Node(NodeResult::Members(Arc::clone(&made)), self.terms(None))
+        });
         match &*held {
-            Made::Node {
-                result: NodeResult::Members(family),
-                ..
-            } if family.members.over == made.members.over => Arc::clone(family),
+            Made::Node(NodeResult::Members(family), _)
+                if family.members.over == made.members.over =>
+            {
+                Arc::clone(family)
+            }
             _ => made,
         }
     }
@@ -289,43 +248,53 @@ impl<T: topo::AtRestPolicy + Decide> Over<T> {
     /// **The build of `part`.** One that holds refusals beside its product
     /// serves a run at the same allowance alone, as a prior's does
     /// ([`super::parts::PartStore::enter`]).
-    pub(super) fn part(&self, part: DocRef, wake: &Arc<dyn Wake>) -> Answer<PartValue<T>, T> {
+    pub(super) fn part(&self, part: DocRef, wake: &Arc<dyn Wake>) -> Asked<PartValue<T>, Start<T>> {
         let asked = self.run.ask(
             &Place::Part(part),
             None,
             |made| match made {
                 Made::Part(row) => row.serves(self.allowance),
-                Made::Node { .. } => false,
+                Made::Node(..) => false,
             },
             wake,
         );
         match asked {
             Asked::Held(made) => match &*made {
-                Made::Part(row) => Answer::Held(row.clone()),
-                Made::Node { .. } => unreachable!("a part's place holds no node"),
+                Made::Part(row) => Asked::Held(row.clone()),
+                Made::Node(..) => unreachable!("a part's place holds no node"),
             },
-            Asked::Start(claim) => Answer::Start(self.claims(claim, None)),
-            Asked::Wait(on) => Answer::Wait(on),
+            Asked::Start(claim) => Asked::Start(Start {
+                claim,
+                terms: self.terms(None),
+            }),
+            Asked::Wait(on) => Asked::Wait(on),
         }
     }
 
-    /// The run finished, with nothing left out.
+    /// The run came to its own end, and was not stopped.
     pub(super) fn finish(self) {
         self.run.finish();
     }
 }
 
-impl<T: topo::AtRestPolicy + Decide> Claim<T> {
+impl Terms {
+    /// Whether both copy one build of a part, or none.
+    fn copies_as(&self, theirs: &Self) -> bool {
+        match (&self.copies, &theirs.copies) {
+            (None, None) => true,
+            (Some(ours), Some(theirs)) => Arc::ptr_eq(ours, theirs),
+            _ => false,
+        }
+    }
+}
+
+impl<T: topo::AtRestPolicy + Decide> Start<T> {
     /// Keeps what the step made of the node.
     pub(super) fn settle(self, result: &NodeResult<T>) {
         match result {
             NodeResult::Ok(_) | NodeResult::Failed(_) => {
-                self.claim.publish(Arc::new(Made::Node {
-                    result: result.clone(),
-                    over: self.over,
-                    allowance: self.allowance,
-                    remedies: self.remedies,
-                }));
+                let made = Made::Node(result.clone(), self.terms);
+                self.claim.publish(Arc::new(made));
             }
             NodeResult::Members(_) | NodeResult::Poisoned { .. } => {
                 unreachable!("a step that ran a node's operation makes a value or a refusal")
@@ -336,60 +305,5 @@ impl<T: topo::AtRestPolicy + Decide> Claim<T> {
     /// Keeps the part it built.
     pub(super) fn built(self, row: PartValue<T>) {
         self.claim.publish(Arc::new(Made::Part(row)));
-    }
-}
-
-impl<T: topo::AtRestPolicy + Decide> Made<T> {
-    /// What it holds, and about how many bytes each is ([`MOST`]): the logs
-    /// of its decisions, which for a boolean outgrow the body, as they go
-    /// by the pairs it compared; and its bodies, by their cells.
-    fn holds(&self) -> Vec<(usize, usize)> {
-        fn log<V>(log: &Arc<Vec<V>>) -> (usize, usize) {
-            (Arc::as_ptr(log).addr(), size_of_val(log.as_slice()))
-        }
-        let mut holds = vec![(std::ptr::from_ref(self).addr(), size_of::<Self>())];
-        let mut body = |body: &super::Framed<T>| {
-            let body = body.body();
-            let cells = body.faces().count() + body.edges().count() + body.vertices().count();
-            holds.push((std::ptr::from_ref(body).addr(), cells * CELL));
-        };
-        match self {
-            Self::Part(row) => body(&row.body),
-            Self::Node {
-                result: NodeResult::Ok(value),
-                ..
-            } => {
-                match &value.payload {
-                    ValuePayload::Split { .. } => {
-                        for half in 0..2 {
-                            if let Ok(half) = value.payload.output_body(half) {
-                                body(half);
-                            }
-                        }
-                    }
-                    payload => {
-                        if let Some(Some(one)) = payload.one_body() {
-                            body(one);
-                        }
-                    }
-                }
-                holds.extend([
-                    log(&value.verdicts),
-                    log(&value.escalations),
-                    log(&value.marks),
-                ]);
-            }
-            Self::Node {
-                result: NodeResult::Failed(error),
-                ..
-            } => holds.extend([
-                log(&error.verdicts),
-                log(&error.escalations),
-                log(&error.marks),
-            ]),
-            // A family's members are each a result of their own.
-            Self::Node { .. } => {}
-        }
-        holds
     }
 }

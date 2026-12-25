@@ -242,6 +242,22 @@ fn a_tried_act_is_pressed_for_nothing() {
     assert_eq!(session.evaluation().expect("landed").recomputed, 0);
 }
 
+/// **A new document lets go of the old one's run**, though an act was tried
+/// on it. Red if what the trials run on outlives its document: that is the
+/// run, and all the results that the document's runs kept.
+#[test]
+fn a_new_document_lets_go_of_what_was_tried_on() {
+    let (mut session, [near, _], _) = blocks();
+    session.tried_out(|session| session.product_act(near, None));
+    let run = Arc::downgrade(session.evaluation_arc().expect("landed"));
+    let new = session.perform(SessionOp::NewDocument {
+        name: "another".to_owned(),
+    });
+    assert!(new.refusal.is_none(), "{:?}", new.refusal);
+    session.pump();
+    assert_eq!(run.strong_count(), 0);
+}
+
 /// **A worker's answers are the inline seam's.**
 #[test]
 fn a_worker_answers_as_the_inline_seam_does() {

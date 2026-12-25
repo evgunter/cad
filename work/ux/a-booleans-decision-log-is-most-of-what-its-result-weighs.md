@@ -9,7 +9,7 @@ cost: M
 ---
 
 Found while bounding a document's kept results
-(`crates/editor-core/src/eval/resident.rs`, `MOST`, 2026-12-24). A node's
+(`crates/editor-core/src/eval/resident.rs`, 2026-12-24). A node's
 value holds the decisions its operation took (`NodeValue::verdicts`,
 `crates/editor-core/src/eval/mod.rs`; one `Verdict` a decision,
 `crates/geom-core/src/k_stats.rs`). In a boolean they go by the pairs that it
@@ -33,9 +33,10 @@ run did not evaluate again holds the same allocation. Each state of a node
 that did run, as every step of a drag makes one, has a log of its own. How
 much of it repeats the state before's was not measured.
 
-**What it costs.** The store's 1 GB is about ten states of the 49-hole cut,
-and in a browser's page (128 MB) one. Every evaluation pays it, a drive's
-leaves and a script's among them.
+**What it costs.** The store keeps a few states of a document, a fixed number
+of them (`eval/kept.rs`), so an edit that moves the 49-hole cut holds about 96
+MB for each. Every evaluation pays it, a drive's leaves and a script's among
+them.
 
 **What reads the log.** `resolve::vdiff`, entry by entry in order, so it can
 be packed or shared, and not dropped unless every reader is looked at first. An

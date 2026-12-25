@@ -2780,9 +2780,9 @@ impl DocSession {
     /// this function**: [`DocSession::request_eval`] bumps the
     /// generation on EVERY submit, so `!busy()` means the newest
     /// generation submitted is the one that landed; and both seams
-    /// keep at most one request outstanding
-    /// (`crates/viewer/src/evalseam.rs`, the module header), so a
-    /// landed newest generation leaves the seam nothing to be doing.
+    /// answer [`EvalService::busy`] for the run submitted last alone, so
+    /// that one's landing leaves neither busy, though a run that it
+    /// replaced may still be finishing an operation.
     /// The second is a property of the two implementations rather than
     /// of [`EvalService`], which is why the arm is executed by a row
     /// holding a seam that reports work anyway
@@ -5433,6 +5433,7 @@ impl DocSession {
         self.inserts.clear();
         self.presses.clear();
         self.stepped = None;
+        self.trial_bench = None;
         self.forget_priced_delete();
         // A bundle's scratch solve names a placement of the outgoing
         // document, which the incoming one may hold by the same id.

@@ -119,7 +119,8 @@ pub(super) trait Account {
     /// follow one that runs ([`Self::follows`]).
     fn stopped(&mut self);
     /// Whether `step` runs in a stopped run all the same, where it became
-    /// ready as one that was running at the stop settled.
+    /// ready as one that was running at the stop settled. Asked again as it
+    /// starts.
     fn follows(&self, _step: usize) -> bool {
         false
     }
@@ -228,7 +229,8 @@ impl Wake for Desk {
     }
 }
 
-/// The wake of one step.
+/// The wake of one step. Where the run may have a seat more, one is there to
+/// take the step ([`Crew::steps`]).
 struct Call {
     desk: Arc<Desk>,
     step: usize,
@@ -471,9 +473,16 @@ where
             let Some(step) = board.take() else {
                 unreachable!("a step is ready")
             };
+            if follows && !self.account(&mut board).follows(step) {
+                continue;
+            }
             board.running += 1;
             self.account(&mut board).started(step);
-            let hire = (!follows && board.wants() && board.free == 0 && board.seated < self.seats)
+            // A step that stands aside may be woken while every seat here is
+            // in a long one, and a wake can start no thread of the run's: so
+            // one seat waits for it.
+            let more = board.wants() || !board.aside.is_empty();
+            let hire = (!follows && more && board.free == 0 && board.seated < self.seats)
                 .then_some(board.seated);
             board.seated += usize::from(hire.is_some());
             drop(board);
@@ -1118,5 +1127,67 @@ mod tests {
                 assert!(run.join().unwrap().stopped, "{seats} seats");
             });
         }
+    }
+
+    /// **A step that is woken starts, where the run may have a seat more**:
+    /// step 0 stands aside; 1 makes 2 and 3 ready, which hold both seats
+    /// hired so far; 0 is woken, with a third seat allowed. Red if it waits
+    /// for 2 or 3.
+    #[test]
+    fn a_woken_step_does_not_wait_for_a_long_one() {
+        struct Waits(Log);
+        impl Account for Waits {
+            type Done = After;
+            fn started(&mut self, step: usize) {
+                self.0.started(step);
+            }
+            fn ran(&mut self, _: usize, done: After) -> After {
+                done
+            }
+            fn stopped(&mut self) {}
+        }
+        let plan = Plan::new([vec![], vec![], vec![1], vec![1]]);
+        let wake: Mutex<Option<Arc<dyn Wake>>> = Mutex::new(None);
+        let (long, again) = (AtomicUsize::new(0), AtomicBool::new(false));
+        let late = AtomicBool::new(false);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build();
+        pool.unwrap().install(|| {
+            run(
+                plan,
+                Seats {
+                    most: 3,
+                    lent: true,
+                },
+                Choice::Earliest,
+                Waits(Log::default()),
+                |at: Seated<'_>| {
+                    match at.step {
+                        0 if wake.lock().unwrap().is_none() => {
+                            *wake.lock().unwrap() = Some(at.wake());
+                            return After::Aside;
+                        }
+                        0 => again.store(true, Ordering::SeqCst),
+                        1 => std::thread::sleep(std::time::Duration::from_millis(30)),
+                        _ => {
+                            if long.fetch_add(1, Ordering::SeqCst) == 1 {
+                                let wake = wake.lock().unwrap().clone();
+                                wake.unwrap().wake();
+                            }
+                            let from = std::time::Instant::now();
+                            while !again.load(Ordering::SeqCst) {
+                                if from.elapsed().as_secs() >= 3 {
+                                    late.store(true, Ordering::SeqCst);
+                                    break;
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(1));
+                            }
+                        }
+                    }
+                    After::Settled
+                },
+                (drop, || false),
+            )
+        });
+        assert!(!late.load(Ordering::SeqCst), "it waited for a long step");
     }
 }
