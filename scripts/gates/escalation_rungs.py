@@ -129,7 +129,7 @@ class Tree:
         self.starts = {p: [m.start() for m in ms] for p, ms in self.fns.items()}
         self.paths = {id(t): p for p, t in files.items()}
         self.memo = {}
-        self.call = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(entries, key=len, reverse=True)) + r")\s*\(")
+        self.call = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(sorted(entries, key=len, reverse=True)) + r")(?:::<[^;{]*?>)?\s*\(")
 
     def enclosing(self, text, pos):
         p = self.paths[id(text)]

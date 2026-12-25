@@ -2156,7 +2156,7 @@ fn the_path_and_upstream_scopes_state_which_one_answered() {
         cause,
     };
     let tail =
-        ", upstream of node 00000000000b, the name's minting node, but not on its derivation path";
+        ", upstream of node 00000000000b, which decided the name, but not on its derivation path";
     let up = [
         (
             upstream(UpstreamCause::PredicateFlip {
