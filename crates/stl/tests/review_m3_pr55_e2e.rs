@@ -36,10 +36,7 @@ fn slab(frame: RigidMotion<f64>, w: (f64, f64), h: (f64, f64), depth: f64) -> At
     ]);
     let body = extrude(
         &validated(SketchPlane::from_frame(frame), lp),
-        Extrusion::Distance {
-            depth,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(depth, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

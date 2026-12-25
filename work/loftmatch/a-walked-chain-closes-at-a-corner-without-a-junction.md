@@ -39,3 +39,9 @@ the cube.
 
 
 Moved from `work/carverest/` on 2026-12-24, when CARVEREST merged into LOFTMATCH; id and body unchanged.
+
+**2026-12-24.** Curved open links now build at both ends of their chain
+(`open-rim-end-corner-of-a-partial-revolve-does-not-classify`), but only
+where the end vertex carries the one requested edge. A chain closed at a
+corner has two or more requested edges there, which a curved link still
+refuses at the open-chain door, so this row's reach is unchanged.

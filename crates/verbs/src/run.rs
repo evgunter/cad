@@ -44,6 +44,14 @@ pub struct VerbOut<T: topo::AtRestPolicy, R> {
     /// The coincidences the operation decided from values, in decision
     /// order and its operands' keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// The least work factor at which the operation would have answered
+    /// ([`geom_core::WorkNeed`]).
+    ///
+    /// **The shell is the one verb that asks a question the factor
+    /// reaches**, the fit of a wall that has no exact offset. Every other
+    /// verb states [`geom_core::WorkNeed::ONE`] where it answers, and one
+    /// that comes to ask such a question joins its need there instead.
+    pub need: geom_core::WorkNeed,
 }
 
 /// **The boolean's record**: the fields of the kernel's `BooleanBody`
@@ -61,6 +69,8 @@ pub struct BooleanRecord<T: Real> {
     /// Per result face, and per discarded face, the operand faces whose
     /// area it holds.
     pub holdings: topo::Holdings,
+    /// The region each discard row of [`Self::naming`] lost.
+    pub lost: topo::LostRegions<T>,
 }
 
 /// **What the split produced**: its two sides, each a body or the
@@ -244,6 +254,7 @@ impl<T: DoorScalar> Blend<T> {
             body,
             record: naming,
             coincidences,
+            need: geom_core::WorkNeed::ONE,
         })
     }
 }
@@ -331,6 +342,7 @@ impl Boolean {
                     coincidences,
                     verdicts,
                     holdings,
+                    lost,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
@@ -339,8 +351,10 @@ impl Boolean {
                         naming,
                         verdicts,
                         holdings,
+                        lost,
                     },
                     coincidences,
+                    need: geom_core::WorkNeed::ONE,
                 })
             }
         };
@@ -410,10 +424,11 @@ impl<T: DoorScalar> Extrude<T> {
         operand: &ValidatedProfile<T>,
         tol: Tol,
     ) -> Result<Extruded<T>, VerbError<T>> {
-        let Self { distance, side } = self;
+        let Self { distance, slide } = self;
         let extrusion = sweep::Extrusion::Distance {
             depth: *distance,
-            side: *side,
+            side: sweep::ExtrudeSide::Along,
+            slide: *slide,
         };
         sweep::extrude(operand, extrusion, tol).map_err(VerbError::Extrude)
     }
@@ -520,7 +535,7 @@ impl<T: DoorScalar> Shell<T> {
         // Exhaustive destructure, deliberately: a field grown onto
         // `Shelled` breaks this door at compile time instead of
         // silently vanishing in the move.
-        let Shelled { body, naming } = door
+        let Shelled { body, naming, need } = door
             .open(operand, *thickness, open, tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
@@ -528,6 +543,7 @@ impl<T: DoorScalar> Shell<T> {
             record: naming,
             // The shell's offsets glue nothing a margin decided.
             coincidences: Vec::new(),
+            need,
         })
     }
 }
@@ -562,6 +578,7 @@ impl<T: DoorScalar> Draft<T> {
             record,
             // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
+            need: geom_core::WorkNeed::ONE,
         })
     }
 }

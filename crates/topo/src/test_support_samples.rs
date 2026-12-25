@@ -476,7 +476,7 @@ fn carrier_domain_collapsed() -> geom_brep::CarrierDomainRefusal {
 }
 
 /// A wall image's three stops ([`geom_brep::WallImageStop`]).
-fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
+fn wall_image_stops() -> [geom_brep::WallImageStop; 3] {
     [
         geom_brep::WallImageStop::OffWall {
             t: 0.25,
@@ -488,6 +488,16 @@ fn wall_image_stops() -> [geom_brep::WallImageStop; 2] {
             t: 0.25,
             apart: 1e-8,
         },
+        geom_brep::WallImageStop::Spent(
+            geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_rounds",
+                    unit: "rounds",
+                },
+                24,
+            ))
+            .ran_out(24),
+        ),
     ]
 }
 
@@ -512,6 +522,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         },
         PlaneNurbsRefusal::WallImage(wall_image_stops()[0]),
         PlaneNurbsRefusal::WallImage(wall_image_stops()[1]),
+        PlaneNurbsRefusal::WallImage(wall_image_stops()[2]),
         PlaneNurbsRefusal::TubeStraddles {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
@@ -639,7 +650,6 @@ fn certify_errors() -> Vec<CertifyError> {
             sample: geom_brep::certify::NOT_A_SAMPLE,
             margin: None,
         },
-        CertifyError::StatedImageUnsettled,
         CertifyError::NoGeneralLane {
             chart: geom::SurfaceKind::Sphere,
             carrier: geom::CurveKind::Ellipse,
@@ -657,6 +667,18 @@ fn certify_errors() -> Vec<CertifyError> {
                 piece: 1,
                 channel: geom_brep::SectorChannel::Azimuth,
             },
+        },
+        CertifyError::ImageSpent {
+            chart: geom::SurfaceKind::Nurbs,
+            carrier: geom::CurveKind::Circle,
+            out: geom_core::work::Allowed::fixed(geom_core::work::Cap::new(
+                &geom_core::work::Counted {
+                    name: "image_knots",
+                    unit: "knots added to the wall's image",
+                },
+                4096,
+            ))
+            .ran_out(4090),
         },
         CertifyError::Incidence(geom_brep::IncidenceRefusal::off_chart(
             geom::SurfaceKind::Plane,
@@ -883,7 +905,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Plane,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Stall,
+            stop: geom_brep::BoundStop::Stall,
             width: 1e-6,
             extent: 2.0,
         },
@@ -891,15 +913,23 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             operand: geom::SurfaceKind::Torus,
             bound: 7.5e-5,
             margin: MarginDiag::value(7.5e-5),
-            stop: geom_brep::HullStop::Work,
+            stop: geom_brep::BoundStop::Work,
             width: 1e-15,
+            extent: 2.0,
+        },
+        A::KernelLimit {
+            operand: geom::SurfaceKind::Plane,
+            bound: 7.5e-5,
+            margin: MarginDiag::value(7.5e-5),
+            stop: geom_brep::BoundStop::End,
+            width: 7.5e-5,
             extent: 2.0,
         },
         A::KernelLimit {
             operand: geom::SurfaceKind::Sphere,
             bound: 1e-6,
             margin: MarginDiag::value(1e-6),
-            stop: geom_brep::HullStop::Cleared,
+            stop: geom_brep::BoundStop::Cleared,
             width: 1e-6,
             extent: 2.0,
         },
@@ -1059,6 +1089,7 @@ fn pcurve_certify_errors() -> Vec<PcurveCertifyError> {
         },
         PcurveCertifyError::WallImage(wall_image_stops()[0]),
         PcurveCertifyError::WallImage(wall_image_stops()[1]),
+        PcurveCertifyError::WallImage(wall_image_stops()[2]),
         PcurveCertifyError::CarrierDomain(carrier_domain_collapsed()),
         PcurveCertifyError::CarrierEnclosure(carrier_enclosure()),
         PcurveCertifyError::FittedEscalated {
@@ -1188,6 +1219,10 @@ fn props_errors() -> Vec<PropsError> {
         PropsError::QuadratureUnsupported {
             what: "a NURBS face",
         },
+        PropsError::WallCostly(geom_brep::patch_bound::TooCostly {
+            degrees: (29, 29),
+            spans: (2, 1),
+        }),
     ]
 }
 
@@ -1833,6 +1868,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             r#loop: loop_,
         },
+        ValidationError::LoopTurnUncertified {
+            face,
+            r#loop: loop_,
+        },
+        ValidationError::LoopEnclosesNothing {
+            face,
+            r#loop: loop_,
+        },
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
@@ -2001,6 +2044,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
     for error in band_errors() {
         s.push((label("Band", &error), ValidationError::Band { error }));
     }
+    for (name, why) in [
+        ("NoOneRegion", crate::SplineSideWhy::NoOneRegion),
+        (
+            "RanOut",
+            crate::SplineSideWhy::RanOut(cap_met(crate::spline_trim::side::PIECES).ran_out()),
+        ),
+        ("Unlifted", crate::SplineSideWhy::Unlifted),
+        (
+            "Chain",
+            crate::SplineSideWhy::Chain(crate::pcurves::SplineTrimGap::NoClosedLift),
+        ),
+    ] {
+        s.push((
+            format!("SplineSideUnread/{name}"),
+            ValidationError::SplineSideUnread {
+                face: crate::entity::FaceKey::default(),
+                why,
+            },
+        ));
+    }
     s.push((
         "OutsideSessionBox".into(),
         ValidationError::OutsideSessionBox {
@@ -2098,6 +2161,46 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     r#loop: loop_,
                     parts: [crate::Cell::Edge(edge); 2],
                     why: crate::SelfMeetingUnread::Escalated(cause),
+                },
+            ),
+            (
+                "LoopTurnUndecided/Together",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Together([crate::LoopTurnEdge::Edge(edge); 2]),
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Thin",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Thin,
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Crosses",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Crosses,
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "SplineSideUnread/NotFound",
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: crate::SplineSideWhy::NotFound(cause),
                 },
             ),
             (
@@ -2218,10 +2321,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "ShellRoleUndecided".to_owned(),
         ValidationError::ShellRoleUndecided {
             solid,
-            error: crate::ShellClassifyError::Straddles {
+            error: crate::ShellClassifyError::Escalated {
                 shell: ShellKey::default(),
-                low: geom_core::MarginDiag::value(-1e-12),
-                high: geom_core::MarginDiag::value(1e-12),
+                source: Indeterminate {
+                    margin: geom_core::MarginDiag::enclosure(-1e-12, 1e-12),
+                    ..diag()
+                },
             },
         },
     ));
@@ -2379,6 +2484,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
+            faces: [face, face],
+            why: geom_brep::one_net::NetsUndecided::NoBasis,
+        },
         crate::merge_faces::MergeCoplanarError::Band {
             error: band_errors()[0],
         },
@@ -3046,7 +3155,9 @@ pub(crate) mod doors {
             euler.push(E::RestJoinUndecided { edge, diag });
             euler.push(E::SplitSmoothEscalated { edge, diag });
             euler.push(E::SplitSmoothBendEscalated { edge, diag });
-            euler.push(E::SplitSmoothUnspanned { edge, diag });
+            for spent in [None, Some(geom_brep::SpanCap::Halvings.ran_out())] {
+                euler.push(E::SplitSmoothUnspanned { edge, diag, spent });
+            }
             euler.push(E::SplitParamEscalated { edge, diag });
         }
         euler.extend(
@@ -3232,10 +3343,12 @@ mod tests {
     fn a_shell_classify_defect_names_the_file_at_the_import_door() {
         use geom_core::{DAMAGED_FILE_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MarginDiag};
 
-        let refusal = crate::ShellClassifyError::Straddles {
+        let refusal = crate::ShellClassifyError::ZeroVolume {
             shell: crate::ShellKey::default(),
-            low: MarginDiag::value(-1.0),
-            high: MarginDiag::value(1.0),
+            verdict: super::Classified {
+                margin: MarginDiag::value(0.0),
+                band: geom_core::Band::enclosure_sign(),
+            },
         };
         assert_eq!(
             refusal.recourse(Reading::AtRest).as_deref(),
@@ -3746,14 +3859,18 @@ mod tests {
                     AK::KernelLimit => match &refusal {
                         A::KernelLimit { stop, .. } => {
                             let stopped = match stop {
-                                geom_brep::HullStop::Stall => {
+                                geom_brep::BoundStop::Stall => {
                                     "Halving the curve's spans stopped lowering the bound."
                                 }
-                                geom_brep::HullStop::Work => {
+                                geom_brep::BoundStop::Work => {
                                     "The rounds that halve the curve's spans ran out of work \
                                      before they stalled."
                                 }
-                                geom_brep::HullStop::Cleared => {
+                                geom_brep::BoundStop::End => {
+                                    "The line is read at its two ends, and rounding leaves one \
+                                     of them this wide."
+                                }
+                                geom_brep::BoundStop::Cleared => {
                                     "The bound cleared on the curve's spans but not as read \
                                      over the edge."
                                 }

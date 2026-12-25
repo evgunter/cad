@@ -226,15 +226,24 @@ pub fn same_drawing(
     let (Some(node), Some(other)) = (a.node(profile), b.node(profile)) else {
         return false;
     };
-    let value = |doc: &Doc<ProfileProgram>, slot| {
-        let var = doc.slot(profile, slot)?;
-        doc.nominal_env().bindings.get(&var).copied()
-    };
-    node == other
-        && (a.slots(profile).into_iter()).all(|slot| {
-            let (was, is) = (value(a, slot), value(b, slot));
-            was.is_some() && was == is
+    #[cfg(test)]
+    COMPARED.with(|compared| compared.set(compared.get() + 1));
+    if node != other {
+        return false;
+    }
+    let reads = a.slot_reads(profile);
+    let (was, is) = (a.nominal_env(), b.nominal_env());
+    reads == b.slot_reads(profile)
+        && (reads.iter()).all(|(_, var)| {
+            let value = was.binding(*var);
+            value.is_ok() && value == is.binding(*var)
         })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many profiles [`same_drawing`] compared on this thread.
+    pub(crate) static COMPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// **The lines of a profile whose value is `value`**: each piece in the

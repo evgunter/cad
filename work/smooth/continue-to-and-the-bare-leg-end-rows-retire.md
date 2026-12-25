@@ -2,14 +2,23 @@
 id: continue-to-and-the-bare-leg-end-rows-retire
 kind: unit
 title: continue_to and the bare leg-end rows of line, fillet, fillet_arc and the fused Radius retire: every caller writes .tangent(), the corpus re-blesses
-status: parked
+status: dispatched
 opened: 2026-11-22
 priority: P1
 cost: H
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
-blocked_on: [a-tangent-tip-is-its-own-state-and-line-to-is-checked-from-it, the-fused-verbs-take-end-and-radius-at-every-directed-tip, tangent-arc-to-retires-into-arc-to-end]
+blocked_on: []
+branch: smooth/retire-continue-to
 ---
 
+
+**Read against `docs/PATHS-DESIGN.md` as PR 8631 leaves it** (2026-12-09).
+Where this row cites PR 7251's section text and the page differs, the page
+wins. Two things below change with it: `line_to` is checked after ANY bound
+direction, so a point target after an authored director is legal; and the
+recourse sentence follows §4 item 1's *Zero* bullet and "What the remedies
+say". The four fillet verbs still exist when this unit lands: REPEAT folds
+them afterwards, over call sites that already write `.tangent()`.
 
 Ruled on PR 7251 (Ev, 2026-11-21):
 

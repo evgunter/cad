@@ -667,7 +667,10 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
@@ -2896,9 +2899,26 @@ fn rim_section_refused<T: Decide>(
             "a rim whose moved cap the kernel reads both off the torus wall's axis and \
              through it",
         ),
-        _ => refuse(
+        geom_brep::SectionError::Escalated(_)
+        | geom_brep::SectionError::ApexStandOff(_)
+        | geom_brep::SectionError::WrongLane { .. }
+        | geom_brep::SectionError::DegenerateOperand { .. }
+        | geom_brep::SectionError::ConeAtTheBand { .. }
+        | geom_brep::SectionError::NoRegion { .. }
+        | geom_brep::SectionError::CoincidentSurfaces
+        | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
+        | geom_brep::SectionError::Spiric(_)
+        | geom_brep::SectionError::Pinched { .. }
+        | geom_brep::SectionError::Unordered { .. }
+        | geom_brep::SectionError::NoMarch { .. }
+        | geom_brep::SectionError::Unaccounted { .. } => refuse(
             "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
              against",
+        ),
+        geom_brep::SectionError::Spent(cap) => unreachable!(
+            "{edge:?}: a cap's section with a sphere or a torus is a closed form, which spends \
+             no counted work, and {cap}"
         ),
     }
 }
@@ -3439,7 +3459,24 @@ fn cone_cap_section<T: Decide>(
             geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
                 source: margin.reading(),
             },
-            _ => ReplaceFaceError::TogetherAxialEdge {
+            geom_brep::SectionError::Spent(cap) => unreachable!(
+                "{edge:?}: a plane's section with a cone is a closed form, which spends no \
+                 counted work, and {cap}"
+            ),
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::WrongLane { .. }
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::NoRegion { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
                            cone the section refuses as an operand",

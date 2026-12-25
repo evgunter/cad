@@ -10,15 +10,15 @@ use geom_core::{Band, Interval, Point3};
 use slotmap::KeyData;
 use test_utils::fuzz::{self, Rng};
 
-const EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
+pub(super) const EPS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 
-type P = [f64; 2];
+pub(super) type P = [f64; 2];
 
-fn band(eps: f64) -> Band {
+pub(super) fn band(eps: f64) -> Band {
     Band::new(eps, 10.0 * eps).unwrap()
 }
 
-fn sub(a: P, b: P) -> P {
+pub(super) fn sub(a: P, b: P) -> P {
     [a[0] - b[0], a[1] - b[1]]
 }
 
@@ -26,7 +26,7 @@ fn cross(a: P, b: P) -> f64 {
     a[0] * b[1] - a[1] * b[0]
 }
 
-fn norm(a: P) -> f64 {
+pub(super) fn norm(a: P) -> f64 {
     a[0].hypot(a[1])
 }
 
@@ -36,11 +36,11 @@ fn at3([x, y]: P) -> Point3<f64> {
 
 /// An edge as built: its curve, the stretch, and whether the loop runs it
 /// forward; `None` for a chord.
-type Arc = Option<(Curve3<f64>, (f64, f64), bool)>;
+pub(super) type Arc = Option<(Curve3<f64>, (f64, f64), bool)>;
 
 /// A loop in `z = 0`: each corner and the edge that leaves it.
 #[derive(Clone, Debug)]
-struct Loop(Vec<(P, Arc)>);
+pub(super) struct Loop(pub(super) Vec<(P, Arc)>);
 
 /// The arc from `a` to `b` that stands `rise` to the right of its chord
 /// at its middle, run forward.
@@ -108,7 +108,9 @@ impl Loop {
                 name: named(i),
                 from: point(i),
                 to: point(i + 1),
-                curve: curves[i].as_ref().map(|(c, s, fwd)| ((c, *s), *fwd)),
+                curve: curves[i]
+                    .as_ref()
+                    .map(|(c, s, fwd)| Carried::run(((c, *s), *fwd))),
             })
             .collect();
         Body::winding_of(Ok((sides, 0)), (Vec3::unit_z() * normal).map(lift), band)
@@ -132,12 +134,12 @@ impl Loop {
 }
 
 /// The name of edge `i`, whose corner it leaves.
-fn named(i: usize) -> LoopTurnEdge {
+pub(super) fn named(i: usize) -> LoopTurnEdge {
     LoopTurnEdge::Edge(KeyData::from_ffi(i as u64 + 1).into())
 }
 
 /// Twice the signed area of a polygon.
-fn area(poly: &[P]) -> f64 {
+pub(super) fn area(poly: &[P]) -> f64 {
     let p0 = poly[0];
     poly.windows(2)
         .map(|w| cross(sub(w[0], p0), sub(w[1], p0)))
@@ -481,7 +483,7 @@ fn test_interval(lo: f64, hi: f64) -> Interval {
 /// crosses itself, by some region that it winds round. The region it winds
 /// round most lies on the left of a stretch of some edge, between two
 /// crossings, so a point beside the middle of each stretch finds it.
-fn still_turns(poly: &[P]) -> bool {
+pub(super) fn still_turns(poly: &[P]) -> bool {
     if area(poly) > 0.0 {
         return true;
     }
@@ -520,6 +522,46 @@ fn still_turns(poly: &[P]) -> bool {
     })
 }
 
+/// The chords that a curved edge is cut into where a movement is drawn.
+pub(super) const SAMPLED: u32 = 24;
+
+/// And where that movement is held to the loop itself ([`turns_over`]).
+pub(super) const FINER: u32 = 32 * SAMPLED;
+
+/// **Whether the movement that carries `stood` to `to` turns the loop over**,
+/// `stood` being the loop at [`SAMPLED`] chords an edge and `finer` the same
+/// at [`FINER`]. The movement is the loop's, and `stood` is only how it is
+/// seen: where an edge bends within a few ε, its chords cut inside it by more
+/// than a movement is short of ε, and can be turned over where the loop is
+/// not. So one that turns them over is carried on to `finer`, each point
+/// between two of `stood` moved by the share of their two steps, which is no
+/// longer than the longer one, and has to turn that over too.
+pub(super) fn turns_over((stood, to): (&[P], &[P]), finer: &[P]) -> bool {
+    if still_turns(to) {
+        return false;
+    }
+    let n = stood.len();
+    let step = |i: usize| sub(to[i % n], stood[i % n]);
+    let mut moved = Vec::with_capacity(finer.len());
+    let mut left = finer;
+    for i in 0..n {
+        // The points of `finer` from this one of `stood` to the next.
+        let next = left[1..]
+            .iter()
+            .position(|p| i + 1 < n && *p == stood[i + 1]);
+        let (run, rest) = left.split_at(next.map_or(left.len(), |k| k + 1));
+        assert_eq!(run[0], stood[i], "a finer sample holds the coarser one");
+        let (from, onto) = (step(i), step(i + 1));
+        moved.extend(run.iter().enumerate().map(|(k, p)| {
+            let share = k as f64 / run.len() as f64;
+            let part = |d: usize| p[d] + from[d] + (onto[d] - from[d]) * share;
+            [part(0), part(1)]
+        }));
+        left = rest;
+    }
+    !still_turns(&moved)
+}
+
 /// `poly` moved by just under `e` at each corner: at random, or down its
 /// area's own slope, step after step, which is the worst way found.
 fn moved(rng: &mut Rng, poly: &[P], e: f64, worst: bool) -> Vec<P> {
@@ -555,7 +597,7 @@ fn moved(rng: &mut Rng, poly: &[P], e: f64, worst: bool) -> Vec<P> {
 
 /// A simple counter-clockwise loop with parts between a tenth of ε and
 /// thirty ε across.
-fn thin_loop(rng: &mut Rng, e: f64) -> Loop {
+pub(super) fn thin_loop(rng: &mut Rng, e: f64) -> Loop {
     let w = |rng: &mut Rng| e * rng.log_uniform(0.1, 30.0);
     let long = [1.0, 100.0 * e, 10.0 * e][rng.below(3)];
     match rng.below(5) {
@@ -622,11 +664,11 @@ fn no_movement_within_eps_turns_over_a_loop_that_is_read() {
             }
             other => panic!("{shape:?}: {other:?}"),
         }
-        let stood = shape.sampled(24);
+        let (stood, finer) = (shape.sampled(SAMPLED), shape.sampled(FINER));
         for k in 0..6 {
             let to = moved(&mut rng, &stood, e, k == 0);
             assert!(
-                still_turns(&to),
+                !turns_over((&stood, &to), &finer),
                 "ε {e:e}: {shape:?} turned over by {to:?}: {}",
                 fuzz::replay()
             );

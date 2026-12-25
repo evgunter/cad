@@ -23,8 +23,7 @@ use crate::pcurve_cache::FidelityLegs;
 
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
-/// Every site this crate's hooks name. topo's `chord_join` declares its
-/// own one (`topo-v-var`) under the same variable.
+/// Every site this crate's hooks name.
 pub(super) const SITES: [&str; 62] = [
     "class-circle",
     "beside-placed-as-stated",
@@ -209,11 +208,11 @@ pub(super) fn envelope_fit() -> bool {
     on("envelope-fit")
 }
 
-/// The variable names a site this crate or topo's `chord_join` hooks.
+/// The variable names a site this crate or topo hooks.
 #[test]
 fn the_named_mutant_is_a_site() {
     assert!(
-        NAME.is_none_or(|n| SITES.contains(&n) || matches!(n, "topo-gate" | "topo-v-var")),
+        NAME.is_none_or(|n| SITES.contains(&n) || n == "topo-gate"),
         "PCERT_RADIAL_PAIR_MUTANT names no site: {NAME:?}"
     );
 }
@@ -482,7 +481,7 @@ pub(crate) fn net_entry_unchecked() -> bool {
 }
 
 /// The NURBS pair lane enters chart A's fitted image for both charts
-/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// (`edge_nurbs::pair_limbs`; its rows are `edge_nurbs`'s
 /// `net_entry_rows`).
 pub(crate) fn pair_enters_one_image() -> bool {
     on("pair-enters-one-image")

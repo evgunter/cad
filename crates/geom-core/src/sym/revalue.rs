@@ -28,7 +28,7 @@
 
 use std::cell::RefCell;
 
-use super::{Asks, ParamSymbol, SESSION, SymId};
+use super::{Asks, ParamSymbol, SESSION, Sym, SymId};
 use crate::Real;
 use crate::predicate::{Decided, Indeterminate, Sign};
 
@@ -43,10 +43,21 @@ pub struct Decision {
     /// from its `Debug` rendering, which at `f64` is round-trip exact
     /// (the scalar's bits are reached through no other door here).
     pub value: Option<f64>,
+    /// Whether the value bounds another real than the node's
+    /// ([`crate::Decide::free_identity`]), and so is not what the node
+    /// re-values to.
+    pub bounds_another_real: bool,
     /// The sign the decision answered; `None` where it answered none
     /// (indeterminate, or refused). Two builds that decided one
     /// predicate with different signs may have branched after it.
     pub sign: Option<Sign>,
+    /// **Whether the decision this margin was compared in was answered.**
+    /// One that compares several margins (`k_stats::decide_measured`, a
+    /// quantity's two ends) keeps an entry for each, with its own `sign`,
+    /// and all of them hold whether that decision was answered: a bound
+    /// with no sign beside a measurement that shows the miss is no
+    /// escalation.
+    pub answered: bool,
     /// Whether the symbolic tier proved the decision's `Zero`
     /// ([`crate::MarginDiag::proven`]): `false` for a sign read off the
     /// value channel, or no sign at all.
@@ -56,9 +67,25 @@ pub struct Decision {
     /// refuse, so a reader of this record may align the checks apart
     /// from the choices that steered the build.
     pub role: crate::k_stats::Role,
+    /// `Some` where no node's record holds it: it was taken in an unlogged
+    /// scope ([`crate::k_stats::unlogged`] and its kin), or as a step of a
+    /// question's attempt ([`crate::k_stats::read_in_turn_with`]), whose
+    /// answer alone is recorded. Two builds of one document may take
+    /// different ones. It says which question's step it is.
+    pub off_record: Option<Question>,
     /// What the margin is: the contradiction instrument counts a definite
     /// sign of a [`Asks::HullBound`] and does not walk it.
     pub asks: Asks,
+}
+
+/// A question whose steps no node's record holds: the outermost unlogged
+/// scope or attempt they were taken in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Question {
+    /// One more for each that this thread has opened.
+    pub number: u64,
+    /// The scope's ledger row, or the key of what the attempt answers.
+    pub name: &'static str,
 }
 
 thread_local! {
@@ -83,8 +110,8 @@ pub fn record<R>(f: impl FnOnce() -> R) -> (R, Vec<Decision>) {
 }
 
 /// How many decisions the installed recorder holds, `None` without one
-/// ([`super::aside`]'s mark).
-pub(super) fn mark() -> Option<usize> {
+/// ([`super::aside`]'s mark, and [`settle_as_one`]'s).
+pub(crate) fn mark() -> Option<usize> {
     RECORDER.with(|r| r.borrow().as_ref().map(Vec::len))
 }
 
@@ -103,7 +130,7 @@ pub(super) fn truncate(mark: Option<usize>) {
 /// The hook `Sym`'s decisions call before they decide: one
 /// thread-local read when no recorder is installed. Returns the
 /// decision's index for [`settle`].
-pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> {
+pub(super) fn note<T: Real>(margin: Sym<T>, asks: Asks) -> Option<usize> {
     debug_assert!(
         !SESSION.with(|s| s.borrow().as_ref().is_some_and(|s| s.instrumented)),
         "a decision after `contradiction::check` in its session: the instrument is asked last, \
@@ -113,11 +140,14 @@ pub(super) fn note<T: Real>(node: SymId, value: T, asks: Asks) -> Option<usize> 
         r.borrow_mut().as_mut().map(|v| {
             v.push(Decision {
                 predicate: crate::k_stats::current_predicate(),
-                node,
-                value: format!("{value:?}").parse::<f64>().ok(),
+                node: margin.node(),
+                value: format!("{:?}", margin.own_number()).parse::<f64>().ok(),
+                bounds_another_real: margin.bounds_another_real(),
                 sign: None,
+                answered: false,
                 proven: false,
                 role: crate::k_stats::current_role(),
+                off_record: crate::k_stats::off_the_record::here(),
                 asks,
             });
             v.len() - 1
@@ -134,7 +164,21 @@ pub(super) fn settle(noted: Option<usize>, decided: &Result<Decided, Indetermina
     RECORDER.with(|r| {
         if let Some(x) = r.borrow_mut().as_mut().and_then(|v| v.get_mut(i)) {
             x.sign = Some(d.sign);
+            x.answered = true;
             x.proven = d.margin.proven();
+        }
+    });
+}
+
+/// The hook of a decision that compared every margin noted since `mark`:
+/// whether it was `answered`.
+pub(crate) fn settle_as_one(mark: Option<usize>, answered: bool) {
+    let Some(mark) = mark else { return };
+    RECORDER.with(|r| {
+        if let Some(v) = r.borrow_mut().as_mut() {
+            for d in v.iter_mut().skip(mark) {
+                d.answered = answered;
+            }
         }
     });
 }
@@ -209,7 +253,7 @@ mod tests {
     #[test]
     fn a_posed_reading_re_values_to_its_own_bits() {
         type Row = (&'static str, fn(S, S) -> S, Option<fn(f64, f64) -> f64>);
-        let rows: [Row; 6] = [
+        let rows: [Row; 8] = [
             ("tau", r::tau, None),
             (
                 "sin_of_a_twelfth",
@@ -220,6 +264,12 @@ mod tests {
             ("harmonic_belly", r::harmonic_belly, Some(r::plain_belly)),
             ("quartic_disc", r::quartic_disc, Some(r::plain_disc)),
             ("quartic_depth", r::quartic_depth, Some(r::plain_depth)),
+            (
+                "nearest_rotation",
+                r::read_rotation,
+                Some(r::plain_rotation),
+            ),
+            ("nearest_unit", r::read_unit, Some(r::plain_unit)),
         ];
         let samples = [
             (0.3, 0.7),

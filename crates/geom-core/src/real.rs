@@ -217,8 +217,9 @@ impl SymRegistration {
 ///
 /// A frame reads it too, a third reader and another question: what its
 /// stored entries claim (`f64`: one rotation rounded; an enclosure: that
-/// rotation enclosed, so `RigidMotion`'s walk and `measured_frame`
-/// treat them apart), and so which spelling of a seam the squaring mints
+/// rotation enclosed, so `RigidMotion`'s walk treats
+/// them apart, and a product is taken to its nearest rotation at the
+/// first alone), and so which spelling of a seam the squaring mints
 /// take: at a point scalar the one well conditioned at every width, at an
 /// enclosure the one whose centred frame is the narrower
 /// (`rigid_motion`'s `square_part`, pinned by its own rows).
@@ -731,9 +732,8 @@ pub trait Real:
     /// here would read as a constant of the box.
     fn from_place(x: f64) -> Self;
 
-    /// Embeds **a margin's bound** for the decision that reads it, which
-    /// forms the margin in `T` and drops it
-    /// ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
+    /// Embeds **a margin's bound** in what only its decision reads, which
+    /// drops it ([`HeldBound`](crate::predicate::HeldBound), DL5.2). It is one
     /// number for the whole box. Its value is [`Real::from_f64`]'s; at a
     /// dual it is a constant, and at [`crate::Sym`] a node of its own
     /// carrying the number: a read over the box takes it at that number,
@@ -741,8 +741,9 @@ pub trait Real:
     /// over it. It is no place ([`Real::from_place`]): the code did not
     /// choose where to evaluate, and no other choice was open.
     ///
-    /// Only a margin's decision holds a [`HeldBound`](crate::predicate::HeldBound),
-    /// so nothing else can call it. Declared, never defaulted, like
+    /// Only a margin's decision and [`Held`](crate::Held), which leaves as a
+    /// margin, make a [`HeldBound`](crate::predicate::HeldBound), so nothing
+    /// else can call it. Declared, never defaulted, like
     /// [`Real::from_computed`].
     fn from_bound(b: crate::predicate::HeldBound) -> Self;
 
@@ -841,6 +842,10 @@ pub trait Real:
     /// box `(w, u)` squares to over the reals, each inside the plain
     /// evaluation of the squaring at this scalar, and the plain entry
     /// itself wherever that is not certified. Decides nothing.
+    ///
+    /// Where `w` and `u` are certified points ([`Real::stated_point`]) the
+    /// frame is a choice: the one minted at `f64`, its columns enclosed by
+    /// [`Real::enclose_rotation`] as a stored frame's are.
     ///
     /// A plain enclosure answers (`Interval`, by the squaring's centered
     /// form), and a dual over one answers its base's enclosure on the
@@ -954,6 +959,31 @@ pub trait Real:
     /// fallback a scalar names), as for [`Real::difference_dot`].
     #[must_use]
     fn quartic_sign_algebra(p: Self, q_hat: Self, s: Self) -> [Self; 2];
+
+    /// **The rotation nearest the columns `m`, which are a rotation over
+    /// the reals**: the same real matrix, posed so its rounding is one
+    /// step's and not that of the products that made `m`. Columns that are
+    /// no rotation over the reals (a raw axis, a seam's part) have no
+    /// reading here: they are divided by their lengths. At a value scalar, one
+    /// step of the polar iteration, `m − ½·m·(mᵀm − I)`: what `m` stands
+    /// off its nearest rotation by, `η`, the step leaves at `O(η²)`, and
+    /// negating a column of `m` negates that column of the result exactly
+    /// and moves no other. At an enclosure `m` already encloses the
+    /// rotation, and is the answer. A scalar that carries `T`'s value
+    /// channel computes it through `T`'s own, and its derivative or form
+    /// is `m`'s: over the reals the step is the identity. There is no
+    /// default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3];
+
+    /// **The unit vector nearest `v`, which is a unit vector over the
+    /// reals**: [`Real::nearest_rotation`]'s one-column case. A vector of
+    /// another length over the reals has no reading here. At a value scalar
+    /// `v` over its length; at an enclosure `v` itself; at a scalar that
+    /// carries `T`'s value channel, `T`'s own over `v`'s derivative or
+    /// form. There is no default, as for [`Real::difference_dot`].
+    #[must_use]
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3];
 
     /// **The offset of the point `at + by` from the axis through `o`
     /// along `k`, and its standing off the cylinder of radius `r` about
@@ -2148,6 +2178,17 @@ pub trait Bounds: crate::spline::SpanLocate {
     /// wrappers. At a dual it says its value was defined; it does not
     /// make a dual certify ([`CertifiedEnclosure`]).
     fn ends(self) -> Option<crate::Ends>;
+
+    /// **Runs a reading on the value channel**, whose bracket is this
+    /// scalar's own: the same numbers, so whoever may read `Self`'s may
+    /// read [`Real::Value`]'s, and nobody else reaches it by this door.
+    /// It is a method and not a bound on `Value` because `Bounds` cannot
+    /// name its own `Value`'s `Bounds` as a supertrait (a cycle).
+    ///
+    /// Whoever calls this holds `T: Bounds`. A half that decides beside its
+    /// `where T::Value: Bounds` is on the scope rule's terms like any other
+    /// code that does both.
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out;
 }
 
 /// `f64` brackets itself exactly: both ends are the value, and NaN has
@@ -2155,6 +2196,10 @@ pub trait Bounds: crate::spline::SpanLocate {
 impl Bounds for f64 {
     fn ends(self) -> Option<crate::Ends> {
         crate::Ends::of(self, self)
+    }
+
+    fn on_value<H: crate::BracketHalf<Self>>(half: H) -> H::Out {
+        half.run()
     }
 }
 
@@ -2363,8 +2408,9 @@ pub mod bounds_allowlist {
     //! a move with no design implication needs no ask): the two open bands'
     //! carves left `surgery.rs` for `blend/open/planar.rs` and
     //! `blend/open/ruled.rs` unchanged, and the cut-off both open bands
-    //! end in later left `ruled.rs` for `blend/open/end_face.rs`, so this
-    //! one seam is now spelled over six files — the file list is the
+    //! end in later left `ruled.rs` for `blend/open/end_face.rs`; the reach
+    //! meter is in `blend/reach.rs`. So this
+    //! one seam is now spelled over seven files — the file list is the
     //! entry's spelling, the seam is the ratified thing, and nothing about
     //! its scope was extended.
     //!
@@ -2510,13 +2556,17 @@ pub mod bounds_allowlist {
     //! **2026-11-12 (under the M7-8 / C2 precedent; retroactive Ev review)
     //! — `geom_brep::edge_nurbs`'s `curved_nurbs_limbs`**, the lane's
     //! certificate for a sphere, cylinder or torus beside a spline chart,
-    //! and `residual_nurbs_limbs`, the body it shares with
-    //! `plane_nurbs_limbs`, ride at
+    //! and the parts every spline lane is made of ride at
     //! `Decide + `[`Bounds`](super::Bounds)` + `[`CertifiedEnclosure`](super::CertifiedEnclosure),
-    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity: the shared
-    //! body is the plane lane's own, which calls `chart_image` and the
-    //! rung-3 door at that bound, and the twin is a second door onto it;
-    //! drop either term and neither call compiles.
+    //! `plane_nurbs_limbs`'s bound and nothing wider. Necessity, part by
+    //! part: `spline_door` derives the images, which calls `chart_image`
+    //! at that bound, and runs the limbs on them; `spline_limbs` runs the
+    //! limbs on images in hand; `limbs_on`, the body those two share, and
+    //! `pair_limbs`, its arm for two charts, call the rung-3 door, which
+    //! asks it; and `spline_crossing` reads an edge's angle at the images'
+    //! feet, whose `schedule_feet` asks it. `residual_nurbs_limbs` and
+    //! `spline_edge_limbs` compose them for the lane's test-facing doors.
+    //! Drop either term and none of those calls compiles.
     //!
     //! **M9-2 PR-1 (under the PR 11 precedent; retroactive Ev review) —
     //! `topo::chart_region`**, the chart-region overlap predicate: it decides
@@ -2780,13 +2830,14 @@ pub trait CertifiedEnclosure: Real<Value = Self> + enclosure_seal::Sealed {
     fn bracket_read(self) -> crate::Interval;
 
     /// **This value's bracket through the read door**, where the scalar
-    /// has a door and the value moves over the box it speaks for: the
-    /// value's certified bracket met with its expression's enclosure
-    /// (`sym::read`). `None` everywhere else, where
-    /// [`Self::certified_bracket`] is the read: a point scalar, an
-    /// interval, and a value whose expression holds no parameter of real
-    /// width. Required, as [`crate::sym::LaneBox`] is: a new certifying
-    /// scalar says whether it has a door.
+    /// has a door and the value moves over the box it speaks for: its
+    /// expression's enclosure (`sym::read`), met with the value's
+    /// certified bracket where it has one. `None` where the door does not
+    /// read it, and [`Self::certified_bracket`] is the read: a point
+    /// scalar, an interval, a value whose expression holds no parameter
+    /// of real width, and one whose expression gives no enclosure.
+    /// Required, as [`crate::sym::LaneBox`] is: a new certifying scalar
+    /// says whether it has a door.
     fn door_bracket(self) -> Option<(f64, f64)>;
 
     /// Whether this scalar has a read door at all: `false` where
@@ -3261,6 +3312,7 @@ pub const LESS_SIN_SERIES_BELOW: f64 = 2.0;
 
 /// The last `k` of the series' kept terms `x^(2k+3)/(2k+3)!`, so the
 /// last power kept is `x²³`.
+// work-bound: unspendable — every term is summed, and the result's bits are this many terms'
 const LESS_SIN_LAST_TERM: u16 = 10;
 
 /// The series of `x − sin x` through `x²³`, for `|x| ≤`
@@ -3354,6 +3406,28 @@ impl Real for f64 {
         } else {
             plain_difference_dot(q, o, n)
         }
+    }
+
+    /// The polar step.
+    fn nearest_rotation(m: [[Self; 3]; 3]) -> [[Self; 3]; 3] {
+        let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        let [a, b, c] = m;
+        let (aa, bb, cc) = (dot(a, a) - 1.0, dot(b, b) - 1.0, dot(c, c) - 1.0);
+        let (ab, bc, ac) = (dot(a, b), dot(b, c), dot(a, c));
+        let column = |x: [f64; 3], [p, q, r]: [f64; 3]| {
+            core::array::from_fn(|i| x[i] - (a[i] * p + b[i] * q + c[i] * r) * 0.5)
+        };
+        [
+            column(a, [aa, ab, ac]),
+            column(b, [ab, bb, bc]),
+            column(c, [ac, bc, cc]),
+        ]
+    }
+
+    /// `v` over its length.
+    fn nearest_unit(v: [Self; 3]) -> [Self; 3] {
+        let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        v.map(|x| x / n)
     }
 
     /// The double-double reading where it already holds the belly

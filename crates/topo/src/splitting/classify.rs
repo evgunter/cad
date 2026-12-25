@@ -53,7 +53,8 @@ geom_core::decisions! {
 /// them and not about how the body is turned.
 ///
 /// Every edge carrier passes: the crossing reading answers for each. A
-/// face whose surface key, or an edge whose curve key, does not resolve is a torn body and panics (the operand is a
+/// face whose surface key, or an edge whose curve key, does not resolve is
+/// a torn body and panics (the operand is a
 /// public body, at rest), and so does a null edge: every door that
 /// reaches here holds its body tier-2 clean first (a finished operand,
 /// or a test-support door's own read), and tier 2 refuses one.
@@ -421,9 +422,19 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
             ),
         };
         let params = curve.params();
-        let refused = |fault| SplitReduceError::CrossingEscalated {
-            edge: edge_key,
-            fault,
+        // An end of the edge in the band's gap is its vertex's question.
+        let refused = |fault| match fault {
+            CrossWhy::End { end, diag, .. } => SplitReduceError::SliverVertex {
+                vertex: match end {
+                    geom_brep::curve_pair::SpanEnd::Start => u,
+                    geom_brep::curve_pair::SpanEnd::Stop => v,
+                },
+                diag,
+            },
+            fault => SplitReduceError::CrossingEscalated {
+                edge: edge_key,
+                fault,
+            },
         };
         // Whether each end's vertex is recorded on the plane, the start's
         // first, and whether either is.
@@ -595,11 +606,7 @@ fn edge_roots<T: geom_brep::ScalarLanes>(
         &answer,
         ([!ends_recorded.0, !ends_recorded.1], one_vertex),
         band,
-    )
-    .map_err(|fault| CrossWhy::Method {
-        door: geom_brep::curve_face::route(carrier.kind(), surface.kind()).door,
-        fault,
-    })?;
+    )?;
     let found = answer.map_err(|refusal| refusal.leading().why)?;
     if let Pose::Lies(margin) = found.pose {
         return Ok(Err(margin));

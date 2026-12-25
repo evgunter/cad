@@ -128,7 +128,11 @@ pub fn census_finding_solids<T: Real>(
         | E::LaminaWedge { .. }
         | E::NoDihedralArm { .. }
         | E::LoopRoleInverted { .. }
+        | E::LoopTurnUndecided { .. }
+        | E::LoopTurnUncertified { .. }
+        | E::LoopEnclosesNothing { .. }
         | E::CurvedSenseInverted { .. }
+        | E::SplineSideUnread { .. }
         | E::SeamRegionOvercovered { .. }
         | E::SeamRegionCoverUnresolved { .. }
         | E::ChartSingularityNotAVertex { .. }

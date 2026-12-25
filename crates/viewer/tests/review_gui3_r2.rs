@@ -72,6 +72,7 @@ fn slab(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.006),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -620,6 +621,7 @@ fn failed_and_poisoned_badges_carry_the_payloads_own_text_and_nothing_else() {
             // A zero extrude distance: well-dimensioned at the edit
             // door, refused by the operation at evaluation.
             distance: len(0.0),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -732,17 +734,19 @@ fn a_backlog_of_results_drains_in_one_pump_and_only_the_current_one_lands() {
     // Three answers arrive at once; two of them are for documents the
     // session has moved past.
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: Generation::FIRST,
-            ran: Ok(Arc::clone(&stale)),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            Generation::FIRST,
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale
     );
     assert_eq!(
-        session.land(viewer::evalseam::EvalDone {
-            generation: current.next().next(),
-            ran: Ok(Arc::clone(&stale)),
-        }),
+        session.land(viewer::evalseam::EvalSeen::last(
+            current.next().next(),
+            Arc::new(session.committed_doc().clone()),
+            Ok(Arc::clone(&stale))
+        )),
         Landing::Stale,
         "a result from the FUTURE is not the current document either"
     );
@@ -809,22 +813,30 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
     let count_results = |seam: &mut dyn EvalService| {
         seam.submit(EvalRequest {
             generation: Generation::FIRST,
-            doc: doc.clone(),
+            doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
-            seed: None,
+            kept: (
+                pncad::document::KeptResults::default(),
+                pncad::document::RunOf::Committed,
+            ),
         });
         seam.submit(EvalRequest {
             generation: Generation::FIRST.next(),
-            doc: doc.clone(),
+            doc: Arc::new(doc.clone()),
             tol,
             resolver: None,
-            seed: None,
+            kept: (
+                pncad::document::KeptResults::default(),
+                pncad::document::RunOf::Committed,
+            ),
         });
         let mut results = Vec::new();
         for _ in 0..10_000 {
             while let Some(done) = seam.poll() {
-                results.push(done.generation);
+                if done.is_last() {
+                    results.push(done.generation);
+                }
             }
             if !seam.busy() {
                 break;
@@ -835,7 +847,7 @@ fn both_seam_implementations_coalesce_two_submits_into_one_result() {
     };
 
     let inline = count_results(&mut InlineEvaluator::new());
-    let threaded = count_results(&mut ThreadEvaluator::spawn().expect("the worker starts"));
+    let threaded = count_results(&mut ThreadEvaluator::new());
     assert_eq!(
         inline,
         vec![Generation::FIRST.next()],

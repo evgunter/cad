@@ -448,7 +448,7 @@ margin sources, exactly the pressure source Finding 4 anticipated:
   `bool_contact_*` names through `contfp`.
 - **10 `split_*`** (split reduction/classification/join):
   `split_bisector_side`, `split_edge_param_interior`,
-  `split_join_frame_arm`, `split_section_area`,
+  `split_join_frame_arm`, `split_section_area` (**since RETIRED**),
   `split_sector_{arm,coplanar,extent,reflex,straight}`,
   `split_vertex_side`.
 - **4 `point_in_loop_*`** (trilean containment, `laringmv`/F8 ray
@@ -4120,3 +4120,25 @@ the first. The same holds of the sides given to the cone and to `partner_side`
 (`bool_chord_side`, `enters_material`, `tangent_sector_order2`,
 `bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
 site's held face stands at the cone's point, so its slack is zero.
+
+## Census note (2026-12-25): the least on a link asks for a tangent only at a dual
+
+**Roster: no name joins or leaves.** `Link::lowest_on` picked the pieces
+nearest its least at every scalar, and used the pick for the least's
+tangent alone. It now picks at a scalar that carries a tangent and at no
+other. The readings that go are the last ones of a call: `link_offset_tie`
+(whether a piece stands at the least's distance, whether the least is an
+end, each piece's run), and with them the `link_plane`, `link_wedge` and
+`link_ahead` readings that place a foot on its piece.
+
+- At `f64`, `Interval` and `Sym` they are gone: 0 to 47 a call, 11 in the
+  mean, over 2,240 segments beside 112 cones at `f64`. What is left of a
+  call's record is its old one cut short, except at `Sym<Interval>` over a
+  box, where the least's candidates at the segment's ends are now literals
+  and decide otherwise.
+- At a dual there are more of them, since every candidate that ties for
+  the least is read and not the first alone.
+
+The names' other samples are unmoved. A pool of `link_offset_tie` across
+this date is not one population: the old one holds the runs of pieces that
+nobody differentiates.
