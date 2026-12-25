@@ -375,10 +375,10 @@ fn square_box(doc: ProfileDoc, [x, y, z]: [f64; 3]) -> (ProfileDoc, RecipeNodeId
 /// **Two blocks flagged on one edge are level with each other wherever one
 /// construction makes them so**, though each mate writes the flag for
 /// itself, and each is flush with the base. Two copies of one rectangle's
-/// block are level at the front, the back and the top. A block drawn
-/// through typed corners has a back that runs along the edge at today's
-/// values alone, so two copies of it are not level there by the mate; and
-/// two blocks each typed a half high are not level at the top. The two
+/// block are level at the front, the back and the top. A block whose front
+/// is drawn between typed corners has a back that runs along that edge at
+/// today's values alone, so two copies of it are not level there by the
+/// mate, though each back is drawn level; and two blocks each typed a half high are not level at the top. The two
 /// blocks' ends meet by the slides' numbers in each.
 #[test]
 fn two_blocks_on_one_flag_are_one_wall() {
@@ -410,8 +410,18 @@ fn two_blocks_on_one_flag_are_one_wall() {
     let (doc, other) = square_box(doc, size);
     let rows = said(&row(doc, [body, other]));
     assert_eq!(rows, [3, 2], "two blocks alike in size alone");
-    let (doc, body, _) = block(empty("structural_typed_row"));
-    assert_eq!(said(&row(doc, [body; 2])), [4, 1], "a back typed level");
+    let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+    let steps = vec![
+        ProgramStep::At([len(2.0), len(1.5)]),
+        ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
+        ProgramStep::Line(len(2.0)),
+        to(0.0, 0.0),
+        to(2.0, 0.0),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ];
+    let doc = empty("structural_typed_row");
+    let (doc, body) = extruded(doc, vec![LoopProgram::Chain(steps)], len(0.5));
+    assert_eq!(said(&row(doc, [body; 2])), [4, 1], "a front typed level");
 }
 
 /// A headed bolt about its own `y`, turned from one profile: a shaft of
