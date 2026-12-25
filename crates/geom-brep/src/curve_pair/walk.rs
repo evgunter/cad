@@ -1051,6 +1051,7 @@ fn strayed<T: geom::StoresFoot>(
         let part = part(ra, pa, s) + part(rb, pb, t);
         let gap = (ra.curve().eval(s) - rb.curve().eval(t)).norm();
         shown(far - zero - gap - part)
+            || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
     });
     (!own).then(|| wanting.then(route))
 }
