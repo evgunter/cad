@@ -301,8 +301,7 @@ pub enum OneWall {
     /// column, or the row of a section that gives the wall a corner.
     CollapsedSide,
     /// An interior section's arc rim, which the loft does not state as a
-    /// row of both walls, though the contact reader reads one whose two
-    /// copies are one row number for number
+    /// row of both walls, though the contact reader reads one
     /// (`work/embedsmooth/a-shared-row-on-iso-arc-images-is-not-read-by-the-net-identity.md`).
     ArcRim,
     /// The walls cross along one stretch of the row and touch, or cross

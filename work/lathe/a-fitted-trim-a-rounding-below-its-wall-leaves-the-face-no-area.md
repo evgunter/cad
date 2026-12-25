@@ -2,7 +2,9 @@
 id: a-fitted-trim-a-rounding-below-its-wall-leaves-the-face-no-area
 kind: issue
 title: A cut wall whose fitted trim ends a rounding below its chart has no area, so the result has no volume
-status: open
+status: closed
+closed: 2026-12-25
+branch: lathe/area-at-the-charts-edge
 opened: 2026-12-25
 priority: P1
 cost: E
@@ -56,3 +58,19 @@ With one wall an arc (that row's branch) the pose above measures. Another
 does not, which main measures: tilt 0.3, the axis at 1.001, `subtract`, at
 1e-6, with y −0.6 to 0.3 or −0.05 to 0.3. The words are the same; its cell
 was not traced.
+
+## Closed
+
+Neither at the image nor in the area's columns, but where the trim polygon
+is made, so that the flux and the area read one polygon
+(`TrimCell::held_to`, `crates/geom-brep/src/props/quad/trimmed.rs`): a corner
+that stands off any side of the chart by no more than its own bracket and a
+few roundings is moved to the side, and the distance joins the corner's
+slack, which both readings pay for. A corner further off stays, and is read
+as before.
+
+The pose above measures, 0.0030822760 ± 3.6e-8, and with the part out of the
+box makes the whole. It needs its last bits: the second vertex at
+`cos(45° + π)` and the first section placed by the identity. The pose at
+tilt 0.3 measures on main with this and without it, to the digit. On
+`lathe/loft-exact-wall`, where it refuses, it has not been read with this.
