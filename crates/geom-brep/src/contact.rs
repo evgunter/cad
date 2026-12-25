@@ -3691,12 +3691,13 @@ fn stretches<T: Decide>(
         let ends = (if cut.runs_on { cut.t } else { cut.upto }, next.t);
         let over = |(k, at): (usize, &Option<usize>)| {
             let j = (*at)?;
-            if !cut.runs_on {
-                return Some(true_part(k, j, [ends.0, ends.1]));
-            }
-            let from = (cut.of[k] != Some((j, j))).then_some(ends.0);
-            let to = (next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
-            Some(part(k, j, [from, to]))
+            Some(if cut.runs_on {
+                let from = (cut.of[k] != Some((j, j))).then_some(ends.0);
+                let to = (next.of[k] != Some((j + 1, j + 1))).then_some(ends.1);
+                part(k, j, [from, to])
+            } else {
+                true_part(k, j, [ends.0, ends.1])
+            })
         };
         // Every curve holds the edge whole, so it has a span on the edge.
         let parts: Option<Vec<_>> = at.iter().enumerate().map(over).collect();
