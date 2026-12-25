@@ -15,7 +15,7 @@ use geom_brep::{
     SurfacePair, chart_pcurve_over, plane_elliptic_section,
 };
 use geom_core::test_support::fixture_lever;
-use geom_core::{Decide, NOT_YET_ENDING, Point3, Real, Tol, Vec3};
+use geom_core::{Decide, NOT_YET_ENDING, Point3, Real, Sign, Tol, Vec3};
 
 /// `(a, b)`: each axis the longer, one far from round, and one past the
 /// band of round by as little as the door stores.
@@ -619,6 +619,246 @@ fn a_walls_touch_is_a_ruling_all_round_at_every_scalar() {
     touches_are_rulings::<f64>(&sections, &turns);
     touches_are_rulings::<geom_core::Interval>(&sections, &turns);
     touches_are_rulings::<geom_core::Dual<f64>>(&sections, &turns);
+}
+
+/// **Two walls that touch along one ruling and cross along others are read
+/// as neither**: the lane states a line only where each wall is on one side
+/// of the other. The section `x²/4 + y² = 1` touches the unit circle about
+/// `(1, 0)` at `(2, 0)` and crosses it at `x = 2/3`; the circle of radius
+/// `1/4` there touches it alone.
+///
+/// Mutant: the crossings dropped beside a touch.
+#[test]
+fn walls_that_touch_and_cross_are_not_a_tangency() {
+    use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
+    let o = frame::<f64>().origin();
+    let reach = || geom_brep::ExtentBall::fixture(o, 4.0);
+    let oval = wall::<f64>(2.0, 1.0);
+    for (r, crosses) in [(1.0, true), (0.25, false)] {
+        let round = round_beside(o + frame().u_ref() * (2.0 - r), r);
+        for (x, y) in [(&oval, &round), (&round, &oval)] {
+            let got = tangent_locus::<f64>(x, y, reach(), band());
+            if crosses {
+                assert!(
+                    matches!(got, Err(TangentLocusError::Unread { .. })),
+                    "{got:?}"
+                );
+            } else {
+                assert!(matches!(got, Ok(TangentLocus::Line { .. })), "{got:?}");
+            }
+        }
+    }
+}
+
+/// **A point's foot on the wall is the wall point that it stands off, and
+/// its distance is how far**, outside and inside to within half of the
+/// sharpest radius, all round.
+///
+/// Mutants: one move of the wall point, and none.
+#[test]
+fn a_points_foot_is_the_wall_point_it_stands_off() {
+    use geom_brep::curve_face::carrier_distance::{distance, foot};
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        let sharpest = a.min(b).powi(2) / a.max(b);
+        for i in 0..48 {
+            let u = f64::from(i) * TAU / 48.0;
+            let (p, n) = (w.eval(u, 0.7), w.normal(u, 0.7));
+            for k in [0.0, 1e-3, 0.5, -1e-3, -0.25, -0.5] {
+                let d = k * sharpest;
+                let q = p + n * d;
+                let what = format!("({a}, {b}) at {u}, {d} off");
+                assert!(
+                    distance(&w, q).is_none(),
+                    "{what}: a distance in closed form"
+                );
+                let (dist, at, normal) = foot(&w, q).expect("a foot");
+                assert!((dist - d).abs() < 1e-10, "{what}: {dist}");
+                assert!(at.distance(p) < 1e-9, "{what}: {}", at.distance(p));
+                assert!((normal - n).norm() < 1e-8, "{what}: {normal:?}");
+            }
+        }
+    }
+}
+
+/// **At `Interval` a point's distance from the wall is enclosed wherever it
+/// is**, past the wall's reach and on its axis too, by an enclosure that a
+/// decision can be made on. The oracle is the least of a dense sampling of
+/// the section.
+///
+/// Mutant: the wall point's own ray taken where the enclosure holds the
+/// axis.
+#[test]
+fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
+    use geom_brep::curve_face::carrier_distance::foot;
+    use geom_core::{Bounds as _, Interval};
+    let f = frame::<f64>();
+    for (a, b) in [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25)] {
+        let (w, wide) = (wall::<f64>(a, b), wall::<Interval>(a, b));
+        let steps = 20_000;
+        // Half a step along the section, whose square the sampling misses by.
+        let half = a.max(b) * PI / f64::from(steps);
+        for (x, y) in [
+            (0.0, 0.0),
+            (1e-3, 0.0),
+            (0.0, -1e-3),
+            (0.3, 0.05),
+            (-0.6, 0.2),
+            (0.5, 1.9),
+            (5.0, -4.0),
+        ] {
+            let q = f.origin() + f.u_ref() * x + f.v_ref() * y;
+            let least = (0..steps)
+                .map(|i| {
+                    w.eval(f64::from(i) * TAU / f64::from(steps), 0.0)
+                        .distance(q)
+                })
+                .fold(f64::INFINITY, f64::min);
+            let out = (x / a).powi(2) + (y / b).powi(2) > 1.0;
+            let slack = half.powi(2) / (2.0 * least) + 1e-9;
+            let truth = if out { least } else { -least };
+            // The sampled wall's axis components of `q` hold rounding, so the
+            // boxed point is the exact one's.
+            let g = frame::<Interval>();
+            let at = |c: f64| Interval::from_f64(c);
+            let boxed = g.origin() + g.u_ref() * at(x) + g.v_ref() * at(y);
+            let got = foot(&wide, boxed).expect("a foot").0;
+            let held = got.ends().expect("a bracket");
+            let what = format!(
+                "({a}, {b}) at ({x}, {y}): {truth} in [{}, {}]",
+                held.lo(),
+                held.hi()
+            );
+            assert!(
+                held.lo() - slack <= truth && truth <= held.hi() + slack,
+                "{what}"
+            );
+            let sign = got.sign_within(band()).expect("a decided side").sign;
+            assert_eq!(
+                sign,
+                if out { Sign::Positive } else { Sign::Negative },
+                "{what}"
+            );
+        }
+    }
+}
+
+/// **The lever about a wall point is under every bend it speaks for, and is
+/// longer than the sharpest where the wall is flat**: a wall point within
+/// half of it across the tangent plane bends no tighter.
+///
+/// Mutant: the radius at the point alone.
+#[test]
+fn no_wall_point_within_half_the_lever_bends_tighter() {
+    let f = frame::<f64>();
+    for (a, b) in [(2.0, 1.25), (0.75, 2.0), (3.0, 0.25), (20.0, 1.0)] {
+        let (w, section) = (
+            wall::<f64>(a, b),
+            SectionAxes::fixture(a, b, Tol::witness()),
+        );
+        let radius = |u: f64| {
+            let (s, c) = u.sin_cos();
+            ((a * s).powi(2) + (b * c).powi(2)).powf(1.5) / (a * b)
+        };
+        let (sharpest, flattest) = (
+            radius(0.0).min(radius(PI / 2.0)),
+            radius(0.0).max(radius(PI / 2.0)),
+        );
+        for i in 0..24 {
+            let u = f64::from(i) * TAU / 24.0;
+            let (p, n) = (w.eval(u, 0.0), w.normal(u, 0.0));
+            let lever = geom_brep::bend_radius_about(&f, section, p);
+            assert!(
+                lever >= sharpest * (1.0 - 1e-12),
+                "({a}, {b}) at {u}: {lever}"
+            );
+            assert!(
+                lever <= radius(u) * (1.0 + 1e-12),
+                "({a}, {b}) at {u}: {lever}"
+            );
+            // The sheet through `p` alone: walked both ways until it is out.
+            for way in [1.0, -1.0] {
+                for k in 1..4000 {
+                    let v = u + way * f64::from(k) * 1e-3 * PI / 4.0;
+                    let r = w.eval(v, 0.0) - p;
+                    if (r - n * r.dot(n)).norm() > 0.5 * lever {
+                        break;
+                    }
+                    assert!(
+                        radius(v) >= lever * (1.0 - 1e-9),
+                        "({a}, {b}) at {u}, {v}: {lever}"
+                    );
+                }
+            }
+        }
+        let flat = if a > b { PI / 2.0 } else { 0.0 };
+        let there = geom_brep::bend_radius_about(&f, section, w.eval(flat, 0.0));
+        let k = a.max(b) / a.min(b) - a.min(b) / a.max(b);
+        assert!(
+            (there * (1.0 + k * PI / 4.0) - flattest).abs() < 1e-9 * flattest,
+            "({a}, {b}): {there}"
+        );
+    }
+}
+
+/// **The point a length round the section is on the wall, that way round and
+/// about that far**, for a length up to half the sharpest radius.
+///
+/// Mutant: the tangent's sense dropped.
+#[test]
+fn the_point_a_length_round_the_section_is_on_the_wall() {
+    let f = frame::<f64>();
+    for (a, b) in sections() {
+        let (w, section) = (
+            wall::<f64>(a, b),
+            SectionAxes::fixture(a, b, Tol::witness()),
+        );
+        let sharpest = a.min(b).powi(2) / a.max(b);
+        for i in 0..24 {
+            let u = f64::from(i) * TAU / 24.0;
+            let (p, along) = (w.eval(u, 0.4), w.deriv_u(u, 0.4).normalize());
+            for toward in [along, -along] {
+                for length in [1e-6 * sharpest, 0.1 * sharpest, 0.5 * sharpest] {
+                    let q = geom_brep::round_section(&f, section, p, (toward, length));
+                    let what = format!("({a}, {b}) at {u}, {length} on");
+                    let off = geom_brep::implicit_residual(&w, q).abs();
+                    assert!(off < 1e-12, "{what}: {off} off the wall");
+                    let gone = (q - p).dot(toward);
+                    assert!(gone > 0.7 * length, "{what}: {gone} the way it runs");
+                    assert!((q - p).norm() <= 1.125 * length, "{what}: too far");
+                }
+            }
+        }
+    }
+}
+
+/// **No distance grows on the wall's shrunk image, and incidence is kept**:
+/// a wall point's image is on the image cylinder, whose radius is the
+/// shorter semi-axis.
+///
+/// Mutant: the image at the longer semi-axis.
+#[test]
+fn no_distance_grows_on_the_shrunk_image() {
+    for (a, b) in sections() {
+        let w = wall::<f64>(a, b);
+        let image = geom_brep::RoundWall::shrunk(&w).expect("an image");
+        let round = image.cylinder();
+        assert!(matches!(round, Surface::Cylinder { radius, .. } if radius.get() == a.min(b)));
+        let points: Vec<_> = (0..12)
+            .map(|i| w.eval(f64::from(i) * TAU / 12.0, 0.3 * f64::from(i)))
+            .collect();
+        for p in &points {
+            let off = geom_brep::implicit_residual(&round, image.point(*p)).abs();
+            assert!(off < 1e-12, "({a}, {b}): {off} off the image");
+            for q in &points {
+                let (own, there) = (p.distance(*q), image.point(*p).distance(image.point(*q)));
+                assert!(
+                    there <= own * (1.0 + 1e-12) + 1e-12,
+                    "({a}, {b}): {own}, {there}"
+                );
+            }
+        }
+    }
 }
 
 /// **An edge within ε of the wall is on it, however far from round the

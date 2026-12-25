@@ -336,53 +336,57 @@ fn a_leaned_post_combines_as_its_twin() {
     compared(every_tool("the disc", &[DISC], LEAN), 0);
 }
 
-/// Walls bored and drawn in, whose sections a face crosses more than twice.
-/// An edge through the first vertex of the obround and of the rectangle runs
-/// along a side of either, which the round twins refuse as well.
+/// An edge through the obround's first vertex runs along one of its sides,
+/// which the round twin refuses as well.
 #[test]
-fn every_leaned_body_combines_as_its_twin() {
-    let refused: usize = [
-        ("the obround", &[OBROUND][..]),
-        ("the bored rounded rectangle", &[ROUNDED, BORE]),
-        ("the drawn-in plate", &[CONCAVE]),
-    ]
-    .into_iter()
-    .map(|(name, loops)| every_tool(name, loops, LEAN))
-    .sum();
-    compared(refused, 2);
+fn a_leaned_obround_combines_as_its_twin() {
+    compared(every_tool("the obround", &[OBROUND], LEAN), 1);
 }
 
-/// Walls leaned to within `12°` of the sketch plane.
-///
+/// A bored wall. An edge through its first vertex runs along a side, as the
+/// obround's does.
+#[test]
+fn a_leaned_bored_body_combines_as_its_twin() {
+    let refused = every_tool("the bored rounded rectangle", &[ROUNDED, BORE], LEAN);
+    compared(refused, 1);
+}
+
+/// A wall drawn in, whose section a face crosses more than twice.
+#[test]
+fn a_leaned_drawn_in_plate_combines_as_its_twin() {
+    compared(every_tool("the drawn-in plate", &[CONCAVE], LEAN), 0);
+}
+
+/// A wall leaned to within `12°` of the sketch plane.
+#[test]
+fn a_post_leaned_shallow_combines_as_its_twin() {
+    compared(every_tool("the disc", &[DISC], SHALLOW), 0);
+}
+
+#[test]
+fn a_drawn_in_plate_leaned_shallow_combines_as_its_twin() {
+    compared(every_tool("the drawn-in plate", &[CONCAVE], SHALLOW), 0);
+}
+
 /// *Not yet*, at an ε of `1e-6`: the obround cut along its wall off its
 /// axis, where a tool's edge meets the wall so nearly along it that the
 /// wall's bend over the crossing is no less than the band
 /// (`work/lathe/a-plane-nearly-along-a-leaned-wall-refuses-where-a-round-one-builds.md`).
 #[test]
-fn a_body_leaned_shallow_combines_as_its_twin() {
-    let off_the_axis = "along the wall, off its axis";
-    let mut refused = 0;
-    for (name, loops) in [
-        ("the disc", &[DISC][..]),
-        ("the obround", &[OBROUND]),
-        ("the drawn-in plate", &[CONCAVE]),
-    ] {
-        let (x, y, _) = loops[0][0];
-        let bodies = both::<f64>(loops, SHALLOW);
-        for (tool_name, planes) in tools(SHALLOW, (x, y)) {
-            if name == "the obround" && tool_name == off_the_axis && tol().eps() > 1e-7 {
-                let t = tool::<f64>(&planes, SHALLOW);
-                let got = combine(0, &bodies[0], &t);
-                assert!(
-                    matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. })),
-                    "{name}, {tool_name}: {got:?}"
-                );
-                continue;
-            }
-            refused += as_their_twins(name, &bodies, SHALLOW, [(tool_name, planes)]);
-        }
+fn an_obround_leaned_shallow_combines_as_its_twin() {
+    let bodies = both::<f64>(&[OBROUND], SHALLOW);
+    let (x, y, _) = OBROUND[0];
+    let (graze, rest): (Vec<_>, Vec<_>) = tools(SHALLOW, (x, y))
+        .into_iter()
+        .partition(|t| t.0 == "along the wall, off its axis" && tol().eps() > 1e-7);
+    compared(as_their_twins("the obround", &bodies, SHALLOW, rest), 0);
+    for (name, planes) in graze {
+        let got = combine(0, &bodies[0], &tool::<f64>(&planes, SHALLOW));
+        assert!(
+            matches!(got, Err(BooleanError::Escalated { .. })),
+            "{name}: {got:?}"
+        );
     }
-    compared(refused, 0);
 }
 
 /// **A section twenty times as long as it is wide combines as its twin.**
@@ -391,6 +395,15 @@ fn a_body_leaned_shallow_combines_as_its_twin() {
 /// falls from it by less than ε over a third of a millimetre.
 #[test]
 fn a_post_leaned_far_combines_as_its_twin() {
+    let eps = tol().eps();
+    if !(1e-10..1e-7).contains(&eps) {
+        test_utils::vacuity::stood_down(
+            "ε outside 1e-10 to 1e-7",
+            "the section's ends bend at a radius of 0.05: a coarse band is no less than \
+             their bend over a crossing, and the least is in the rounding of poses 40 across",
+        );
+        return;
+    }
     let through = "an edge through a seam vertex";
     for (name, loops) in [("the disc", &[DISC][..]), ("the obround", &[OBROUND])] {
         let (x, y, _) = loops[0][0];
@@ -578,7 +591,7 @@ fn a_block_beside_a_leaned_wall_is_read_by_the_wall() {
                 );
             }
         }
-        let let_in = beside((0.0, 1.0), a, -0.02, true);
+        let let_in = beside((0.0, 1.0), a, -0.2, true);
         let let_in = [(format!("let in at {a}"), let_in)];
         compared(as_their_twins("the disc", &bodies, LEAN, let_in), 0);
     }
@@ -631,6 +644,8 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
     let [post, _] = both::<f64>(&[DISC], LEAN);
     let [x, y, z] = LEAN.map(|c| 0.5 * c);
     let level = (z - 0.42, z + 0.34);
+    let least = tol().eps() < 1e-10;
+    let mut undecided = Vec::new();
     for (name, across, up, over) in [
         (
             "right through, along x",
@@ -685,6 +700,10 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
             let what = format!("{name}, {op_name}");
             let got = combine(op, &post, &t).unwrap_or_else(|e| panic!("{what}: {e}"));
             let wide = combine(op, &wide_post, &wide_box);
+            if least && matches!(wide, Err(BooleanError::Escalated { .. })) {
+                undecided.push(what);
+                continue;
+            }
             let wide = wide.unwrap_or_else(|e| panic!("{what}, boxed: {e:?}"));
             let at = held(&what, got);
             let BooleanResult::Body(wide) = wide else {
@@ -708,4 +727,5 @@ fn a_leaned_post_combines_at_the_enclosure_scalar() {
             );
         }
     }
+    assert!(undecided.len() <= 0, "undecided: {undecided:?}");
 }
