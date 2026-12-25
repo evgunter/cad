@@ -277,6 +277,43 @@ fn line(i: u64, boxed: bool) -> String {
                 if sure { " CERT" } else { "" },
                 if sure && dmin <= 1.0 - 1e-6 { " BADBOX" } else { "" },
                 if sure && !(e.is_empty() && log.escalations.is_empty()) { " LANES" } else { "" });
+            if sure {
+                // A certified box: no member's own census says anything.
+                for k in 0..=8 {
+                    let h = lo + (hi - lo) * k as f64 / 8.0;
+                    let lane = region().then(crate::RegionLane::certified);
+                    let (me, ml) = census(&body(&p, h), lane);
+                    if !(me.is_empty() && ml.escalations.is_empty()) {
+                        s += &format!(" MEMBER[{h}]={:?}", names(&me));
+                        break;
+                    }
+                }
+            }
+            if first.is_some_and(|f| !f.1) {
+                // Called open: do the members sampled all refuse for good?
+                let last = (0..=20).all(|k| {
+                    let h = lo + (hi - lo) * k as f64 / 20.0;
+                    over(&p, h, h).1.escalations.first().is_some_and(|e| e.source.terminal_sliver)
+                });
+                if last {
+                    // Bisected as a drive does, to depth 6.
+                    let (mut boxes, mut read, mut floor) = (vec![(lo, hi, 0)], 0, 0);
+                    while let Some((a, b, depth)) = boxes.pop() {
+                        read += 1;
+                        let (_, l) = over(&p, a, b);
+                        if l.escalations.first().is_some_and(|e| e.source.terminal_sliver) {
+                            continue;
+                        }
+                        if depth == 6 {
+                            floor += 1;
+                            continue;
+                        }
+                        let m = 0.5 * (a + b);
+                        boxes.extend([(a, m, depth + 1), (m, b, depth + 1)]);
+                    }
+                    s += &format!(" FALSEOPEN read={read} floor={floor} {p:?} box=({lo},{hi})");
+                }
+            }
             if first.is_some_and(|f| f.1) {
                 // Refused for good: no smaller box may certify.
                 for k in 0..4 {
@@ -398,4 +435,89 @@ fn a_recorded_corner_in_the_gap_is_still_undecided() {
     assert!(errors.is_empty(), "the premise, on record: {errors:?}");
     assert_eq!(read, CandidateRead::Unread);
     assert_eq!(log.recorded().escalations.len(), 1);
+}
+
+/// One edge from `a` to `b` in plan against the unit cube's top, its ends'
+/// heights in ε: the answer, and whether its first escalation is final.
+fn at_top<'a>(
+    prism: &'a Body<Interval>,
+    geo: &'a Geo<Interval>,
+    top: FaceKey,
+) -> impl Fn([(f64, f64); 2], [(f64, f64); 2]) -> (CandidateRead, Option<bool>) + 'a {
+    let declared = Declared::index(geo, &Default::default());
+    let f = Interval::from_f64;
+    move |ends, h| {
+        let face = geo.faces.iter().find(|x| x.key == top).unwrap();
+        let at = |i: usize| {
+            let up = Interval::from_bounds(h[i].0 * EPS, h[i].1 * EPS);
+            Point3::new(f(ends[i].0), f(ends[i].1), f(1.0) + up)
+        };
+        let e = segment((at(0), at(1)));
+        let (read, log) = k_stats::detached(|| {
+            pair_edge_face(prism, geo, &declared, band(), &e, face, &mut Vec::new())
+        });
+        (read, log.recorded().escalations.first().map(|e| e.source.terminal_sliver))
+    }
+}
+
+/// **The rule of a pair's refusal, against its members**: final only where
+/// no member is decided, and open where some is. Each member is a point of
+/// the two heights' ranges, the band's edges among them. Counts the pairs
+/// that are final with a decided member, and those open with none.
+#[test]
+fn a_pair_is_final_just_where_no_member_is_decided() {
+    let n = std::env::var("RN").ok().and_then(|v| v.parse().ok()).unwrap_or(4000u64);
+    let prism = prism_z::<Interval>(&outlines(0), 0.0, 1.0, Tol::witness());
+    let geo = snapshot(&prism.body);
+    let read = at_top(&prism.body, &geo, prism.top_face);
+    let (mut undecided, mut fin, mut wrong_final) = (0, 0, 0);
+    let mut open = [0; 3];
+    let mut shown = [0; 4];
+    for i in 0..n {
+        let mut r = Rng(i.wrapping_mul(0xA076_1D64_78BD_642F));
+        let ends = [0, 1].map(|_| (r.of(-0.5, 1.5), r.of(-0.5, 1.5)));
+        let h = [0, 1].map(|_| {
+            let a = r.height();
+            let b = match r.pick(4) { 0 => a, 1 => a + r.of(-3.0, 3.0), _ => r.height() * r.of(1.0, 3.0) };
+            (a.min(b), a.max(b))
+        });
+        let (came, last) = read(ends, h);
+        if came != CandidateRead::Unread { continue; }
+        undecided += 1;
+        let places = h.map(|(lo, hi)| {
+            let mut at = vec![lo, hi];
+            at.extend([-10.001, -0.999, 0.0, 0.999, 10.001].into_iter().filter(|x| (lo..=hi).contains(x)));
+            at.extend((0..6).map(|_| r.of(lo, hi)));
+            at
+        });
+        let decided = places[0].iter().find_map(|&a| {
+            places[1].iter().find(|&&b| read(ends, [(a, a), (b, b)]).0 != CandidateRead::Unread).map(|&b| (a, b))
+        });
+        let held = |(lo, hi): (f64, f64)| (lo > 1.0 && hi < 10.0) || (lo > -10.0 && hi < -1.0);
+        let kind = match (last, decided) {
+            (Some(true), Some(_)) => { fin += 1; wrong_final += 1; 0 }
+            (Some(true), None) => { fin += 1; continue; }
+            (_, Some(_)) => { open[0] += 1; continue; }
+            (_, None) if h.iter().any(|&h| held(h)) => { open[1] += 1; 1 }
+            (_, None) => { open[2] += 1; 2 }
+        };
+        shown[kind] += 1;
+        if shown[kind] <= 4 {
+            println!("{} {i}: ends {ends:?} heights {h:?} decided at {decided:?}",
+                ["FINAL, YET DECIDED", "OPEN, one end held, no member decided", "OPEN, no end held, no member decided"][kind]);
+        }
+    }
+    println!("{undecided} undecided: {fin} final, {wrong_final} of them with a decided member; open with one {}, open with none {} (an end held) and {} (none held)", open[0], open[1], open[2]);
+    assert_eq!(wrong_final, 0);
+}
+
+/// What one draw's box pushes, in order (`RS` its seed).
+#[test]
+fn pushed() {
+    let i: u64 = std::env::var("RS").ok().and_then(|v| v.parse().ok()).unwrap_or(35);
+    let mut r = Rng(i.wrapping_mul(0x1234_5678_9ABC_DEF1));
+    let p = draw(&mut r);
+    let half = [0.2, 1.0, 4.0, 15.0][r.pick(4)];
+    let (lo, hi) = (p.h[0] - half * r.unit(), p.h[0] + half * r.unit());
+    for e in over(&p, lo, hi).0 { println!("{e:?}"); }
 }

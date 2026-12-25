@@ -3,18 +3,18 @@ name = "runed"
 version = "0.0.0"
 edition = "2024"
 [dependencies]
-editor-core = { path = "/home/user/rev-head/crates/editor-core", features = ["test-support"] }
-topo = { path = "/home/user/rev-head/crates/topo", features = ["sweep-testing", "test-support"] }
-sweep = { path = "/home/user/rev-head/crates/sweep", features = ["test-support"] }
-profile = { path = "/home/user/rev-head/crates/profile", features = ["test-support"] }
-geom-core = { path = "/home/user/rev-head/crates/geom-core", features = ["test-support"] }
-geom-brep = { path = "/home/user/rev-head/crates/geom-brep" }
-geom = { path = "/home/user/rev-head/crates/geom" }
-bvh = { path = "/home/user/rev-head/crates/bvh", features = ["test-support"] }
-mesh = { path = "/home/user/rev-head/crates/mesh" }
-quantity = { path = "/home/user/rev-head/crates/quantity" }
-verbs = { path = "/home/user/rev-head/crates/verbs" }
-test-utils = { path = "/home/user/rev-head/crates/test-utils" }
+editor-core = { path = "/home/user/rev-new/crates/editor-core", features = ["test-support"] }
+topo = { path = "/home/user/rev-new/crates/topo", features = ["sweep-testing", "test-support"] }
+sweep = { path = "/home/user/rev-new/crates/sweep", features = ["test-support"] }
+profile = { path = "/home/user/rev-new/crates/profile", features = ["test-support"] }
+geom-core = { path = "/home/user/rev-new/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "/home/user/rev-new/crates/geom-brep" }
+geom = { path = "/home/user/rev-new/crates/geom" }
+bvh = { path = "/home/user/rev-new/crates/bvh", features = ["test-support"] }
+mesh = { path = "/home/user/rev-new/crates/mesh" }
+quantity = { path = "/home/user/rev-new/crates/quantity" }
+verbs = { path = "/home/user/rev-new/crates/verbs" }
+test-utils = { path = "/home/user/rev-new/crates/test-utils" }
 serde_json = "*"
 rayon = "*"
 [profile.dev]

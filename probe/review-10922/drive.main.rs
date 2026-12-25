@@ -1,7 +1,7 @@
 #![allow(dead_code, unused, clippy::all)]
-#[path = "/home/user/rev-head/crates/editor-core/tests/corpus/mod.rs"]
+#[path = "/home/user/rev-new/crates/editor-core/tests/corpus/mod.rs"]
 mod corpus;
-#[path = "/home/user/rev-head/crates/editor-core/tests/fixture/mod.rs"]
+#[path = "/home/user/rev-new/crates/editor-core/tests/fixture/mod.rs"]
 mod fixture;
 use crate::fixture::{Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
@@ -22,7 +22,7 @@ fn run(near: f64, (lo, hi): (f64, f64), depth: u32) {
         distribution: Some(Distribution::Uniform { lo: -0.5 * (hi - lo) * up, hi: 0.5 * (hi - lo) * up }) }) });
     let mut solid = |r: &mut Recorder, outline, by: f64, at: [f64; 3], turned: bool| {
         let profile = r.insert(Node::Profile(ProfileProgram { loops: vec![outline], ids: Vec::new(), on: None }));
-        let s = r.insert(Node::Extrude { profile: profile.into(), distance: len(by) });
+        let s = r.insert(Node::Extrude { profile: profile.into(), distance: len(by), slide: editor_core::straight() });
         let turns = [(TargetAxis::X, Formula::turn_over(8).unwrap())];
         r.in_world_by(s, fixture::turned_to(at, &turns[..usize::from(turned)]))
     };
@@ -43,7 +43,7 @@ fn run(near: f64, (lo, hi): (f64, f64), depth: u32) {
         for l in v.refused().iter().take(3) { println!("    {}", format!("{:?}", l.reason).chars().take(420).collect::<String>()); } } }
 }
 fn main() {
-    for (near, far) in [(5.5, (-4.0, 0.5)), (5.5, (-0.9, 0.5)), (5.5, (-4.0, -0.5)), (5.5, (-0.9, -0.5)), (50.0, (31.0, 60.0)), (5.0, (31.0, 60.0))] {
+    for (near, far) in [(5.5, (-4.0, 0.5)), (5.5, (-0.9, 0.5)), (5.5, (-4.0, -0.5)), (5.5, (-0.9, -0.5)), (5.5, (-2.4, 1.9)), (5.5, (-3.4, 2.0)), (50.0, (31.0, 60.0)), (5.0, (31.0, 60.0))] {
         run(near, far, 6);
     }
 }

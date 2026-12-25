@@ -38,6 +38,6 @@ debug = false
 [workspace]
 TOML
 { echo 'use topo::census::review_heights as r;'
-echo 'fn main(){ let w=std::env::args().nth(1).unwrap(); match w.as_str(){ "draws"=>r::draws(),"final"=>r::a_final_refusal_has_no_clear_part(),"short"=>r::a_short_boundary_edge(),"pierce"=>r::a_pierce_under_a_gap_end_is_undecided_at_every_member(),'
+echo 'fn main(){ let w=std::env::args().nth(1).unwrap(); match w.as_str(){ "draws"=>r::draws(),"final"=>r::a_final_refusal_has_no_clear_part(),"short"=>r::a_short_boundary_edge(),"corner"=>r::a_recorded_corner_in_the_gap_is_still_undecided(),"pierce"=>r::a_pierce_under_a_gap_end_is_undecided_at_every_member(),'
 if [ -f $C/rows_pub.rs ]; then grep '^pub fn' $C/rows_pub.rs | sed -E 's/pub fn ([a-z_0-9]+).*/"\1"=>topo::census::rows_pub::\1(),/'; fi
 echo '_=>panic!("no such") } }'; } > $R/src/main.rs
