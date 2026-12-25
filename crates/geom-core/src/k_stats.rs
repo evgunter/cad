@@ -3985,12 +3985,12 @@ impl OneSided {
 /// attempts ([`read_in_turn_with`]): the first that was read speaks, and it
 /// is final, or in the band, only where every one of them is, since a
 /// narrower box that settles any of them may answer.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[must_use = "a refusal that drops what the search went without claims it met nothing undecided"]
 pub struct Wanting(Option<Want>);
 
 /// [`Wanting`]'s readings, where there are any.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 struct Want {
     first: Indeterminate,
     terminal: bool,
@@ -4090,17 +4090,33 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// since the answer is read off it, and an undecided one is not: "not
 /// proved" either way is the caller's to say, and `why` says what is asked
 /// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign are on the record too. A question that is
+/// answered the second way has shown its first way negative, and that sign
+/// is all that says so: without it both answers leave one record, a positive
+/// sign, and a leaf where the answer has turned reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why) == Some(Sign::Positive)
+}
+
+/// **The sign `margin` is shown to have**, on the record where it is, and
+/// `None`, leaving nothing, where it is undecided: for a search whose answer
+/// is read off the signs shown, and which goes on past one that is not.
+/// `why` is [`one_sided`]'s, and what the caller owes is that door's.
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> Option<Sign> {
+    let read = one_sided(name, margin, band, why);
+    let sign = read.shows()?;
+    let _ = read.rests();
+    Some(sign)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for
@@ -4865,7 +4881,7 @@ impl Real for Probe {
         Self(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         Self(x)
     }
 
