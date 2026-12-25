@@ -399,3 +399,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10891** (ladders, group 1): fix pass accepted at e48014ea02, no second review. It conflicts with PERF's PR 10657, which builds a query's faces lazily and only near the point, so which faces are built is a route; its lane settles what that means for the record.
 - **The strayed polished pair is cured ahead of PR 10980**, as a PR of its own off main, H and dual as SHELL had set it. SHELL holds the row and is asked on PR 10418; BOXFINISH's PR 11002, at the same place, is told.
+
+2026-12-25, 05:42Z
+
+- **PR 10980's review: NOT-MERGEABLE-AS-IS** (single, full; rows on `attempts/review-meet-answer`). A box can answer `meet` with nothing left open while some of its members REFUSE: over the box the posed pair's polish lands in a found end's ring and is dropped, and at those members it finds a crossing beside the end. Of 35,718 closed boxes drawn near such a pose 114 had a refusing member; 90 of the 112 that would certify do so on main today. Sent back, with a drive of it through a document first: P0 if a leaf certifies.
+- **A check of a box against its members must fail on a member that refuses.** The lane's own check, some 2 million readings with "none differ", skipped them, and so did its reviewer at first. A box that answers closed owes that every member answers, and the same. To be asked of every box row of the program.
