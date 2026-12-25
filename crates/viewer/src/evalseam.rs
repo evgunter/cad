@@ -1452,6 +1452,13 @@ pub use threaded::{
     ThreadProver, ThreadRanger, ThreadTrier, Wake, Worker,
 };
 
+/// The thread that frees what is retired, and the way to it.
+#[cfg(not(target_family = "wasm"))]
+type Frees = (
+    std::sync::mpsc::Sender<Box<dyn Send>>,
+    Option<std::thread::JoinHandle<()>>,
+);
+
 /// **Lets go of what the window is done with on a thread of its own**: an
 /// index or a run of a document of many bodies takes milliseconds to free,
 /// and a drag replaces one of each at every landing.
@@ -1463,10 +1470,7 @@ pub struct Retired {
     /// The thread that frees, from the first that there is something for,
     /// and what it is told by.
     #[cfg(not(target_family = "wasm"))]
-    frees: Option<(
-        std::sync::mpsc::Sender<Box<dyn Send>>,
-        Option<std::thread::JoinHandle<()>>,
-    )>,
+    frees: Option<Frees>,
 }
 
 #[cfg(not(target_family = "wasm"))]

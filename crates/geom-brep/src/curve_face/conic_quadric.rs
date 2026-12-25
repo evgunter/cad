@@ -405,15 +405,11 @@ pub(super) fn conic_quadric_method<T: Decide>(
             Err(refused) => {
                 let slack = refused.slack;
                 let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
-                Walked {
-                    roots: Vec::new(),
-                    held: Vec::new(),
-                    windows: refused
-                        .roots
-                        .iter()
-                        .map(|&t| ((t - slack, t + slack), WindowOf::Stretch(fault)))
-                        .collect(),
+                let mut walked = Walked::closed(Vec::new());
+                for &t in refused.roots.iter() {
+                    walked.push_window(((t - slack, t + slack), WindowOf::Stretch(fault)));
                 }
+                walked
             }
         },
         Formed::Ladder => match *surface {
@@ -450,7 +446,13 @@ pub(super) fn conic_quadric_method<T: Decide>(
         geom::Surface::Cone { frame, .. } => {
             let roots = CircleRoots::of(&walked.roots)
                 .ok_or("a conic read more roots against a cone than its degree allows")?;
-            match off_the_apex(&conic, frame.origin(), roots, band) {
+            let clear = geom_core::k_stats::step(
+                "each root is read clear of the apex, the turn's off the span among them, \
+                 and a root handed on says so",
+                || off_the_apex(&conic, frame.origin(), roots, band),
+                Result::is_ok,
+            );
+            match clear {
                 Ok(_) => walked,
                 Err(why) => Walked::whole((t0, t1), MeetFault::Unsettled(why)),
             }

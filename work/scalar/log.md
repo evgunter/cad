@@ -3411,3 +3411,167 @@ build and takes ten seconds.
 - **PR 11000** has no answer yet, and nothing waits on it.
 - **The nightly** `51731502766`: each red job has a row, or is mended since. Its
   full suites still run.
+
+### 2026-12-25 08:54Z: PR 10977 is merged; PR 10923's last parts are read (SCALAR orchestrator)
+
+- **PR 10977** (`5a4d708e275`, 08:46Z): every integer constant of `topo` says
+  what happens when it is spent. Clippy, the format and all gates pass on the
+  merged tree. The doc check failed on main's own dead link in
+  `editor-core`, which PR 11055 mended while I was at it. Not run after the
+  merge: `topo`'s slow set.
+- **PR 10923**: I read the two parts that no review had seen, the
+  reconciliation with PR 10933's three verdicts and the two calls in
+  `edge_gap.rs`. Both are right. LATHE's note holds: the wall's stretch, which
+  meters the iso envelopes' slacks, is a bound formed at `T`, so the two sites
+  enter by `Held::bound_read` and say so. No verdict reads that mark. It merges
+  on its full run.
+- **The nightly** `51731502766`: five of ten full shards are in. No red in them
+  is new and ours. Six that no row names are on GREEN's slate
+  (`main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`); in one, a pose
+  that refused now builds a body that nobody has read.
+
+### 2026-12-25 09:06Z: the ball through the apex is right, and three rows of ours are red off the default ε (SCALAR orchestrator)
+
+- **No fourth wrong answer.** The ball of radius 1.3 about (0, 0.8, 0)
+  through a conical hole's apex, which refused and now builds, agrees with
+  its closed-form volume and four points for every op, order and pose at
+  1e-9, 1e-6 and 1.37e-12. The row that pins the refusal is out of date.
+- **GREEN put three P1 rows on our slate**, each a test of PRs 10934 and
+  10940 that passes at the default ε alone: the box on a slide, the pole
+  over a box, the least on a link at a dual. They red other programs' CI.
+  One lane mends them with the ball's row (`scalar/four-rows-red-on-main`),
+  and first settles for two of them whether the fixture or the door is at
+  fault at the least ε. **For briefs: a row whose fixture has a length
+  beside ε runs at 1e-6 and at the least ε before it merges.**
+- **The nightly's nine shards of ten are read.** Two more reds are on no
+  row (GREEN's list has them), and three are in files that our PRs wrote;
+  those go to the same lane.
+
+### 2026-12-25 09:26Z: check 6's survey is in, and the reading is ruled (SCALAR orchestrator)
+
+- **Of 9,678 analytic curved face states in the fast sets, 73 that encode a
+  side go unread on sound bodies**: 56 torus faces (a spiric edge), 12
+  cylinder slivers (the lane's mean width in band), 5 cones (a hyperbola
+  edge). Two spheres are not settled; the rest encode none (whole spheres,
+  spindle sheets, seam regions).
+- **Ruled:** PR 10817's point reader takes the three kinds, after the closed
+  form and the lane, and an unread side refuses at every scalar. The lane
+  alone would leave 17 sound faces that could only refuse or go on unread.
+- **To be shown first:** a donut less a half space past its ring has the
+  rest of the torus as its face, round one contractible oval. That oval winds
+  round its hole −1 times, so the sign of the winding would call a sound face
+  inside-out. Brief `briefs/check-6-ruling-on-the-survey.md`.
+
+### 2026-12-25 09:41Z: check-in (SCALAR orchestrator)
+
+- **PR 10923**: the correction is read (`93896aedd3c`). The iso, focal and
+  spiric envelopes all enter as bounds, and each comment says which bound. It
+  merges on geom-brep's fast set, clippy and the gates.
+- **PR 11066**, the first half of
+  `a-margin-less-a-bound-answers-the-side-the-bound-does-not-show`: read, and
+  right as far as I can see. 87 readings in `sweep` and `topo` go from past to
+  undecided, and none turns. It adds the door that PR 10923 adds, so it takes
+  that one in first; then a single review.
+- **PR 11058** (P0): my message of 08:57Z had not reached its lane, which was
+  in one turn from before it. Sent again with an interrupt. **For the
+  orchestrator: a lane that waits on a long run in the foreground hears nothing.
+  A message without an answer after half an hour is looked into.**
+- **The nightly** `51731502766` is read whole: ten reds on no row, all in
+  GREEN's
+  `main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55`.
+
+### 2026-12-25 09:50Z: no loop says a side on a torus (SCALAR orchestrator)
+
+- **Check 6 and the torus**, the lane's second survey. A loop that winds
+  neither channel bounds a disc and the rest of the torus, and both are sound
+  faces: the small piece of a donut, turned round, is the big piece to ten
+  digits. So a reader of the winding's sign would refuse sound bodies, and no
+  torus face is refused for an unread side. What is wrong in the P1's body is an
+  **overlap**: its two faces each claim the rest of the torus. The sphere has
+  that check (its cover census, C12 item 7, "A region has to be claimed exactly
+  once"), and the torus gets the same one, in a PR of its own that goes first.
+  The point reader follows for the cylinder and the cone. The ruling is
+  `briefs/the-torus-is-claimed-once.md` on `scalar/briefs`.
+- **The same fact asks about the chart-region door**, by reading: it takes a
+  face's outer polygon as its region whichever way it runs, so of a face that is
+  the rest of a torus it takes the hole. That would be a third cause of a wrong
+  `Empty`. PR 11058's reviewer runs the table. Unit 5 has the sense in hand and
+  takes the mend; as it stood it would have called such a face inside-out.
+
+### 2026-12-25 09:52Z: PR 11066 is in review (SCALAR orchestrator)
+
+- **PR 11066** frozen at `4e136560f48`, PR 10923 merged in. My question found
+  something: a gap of 2.5e-9 within a reach of 3e-8 was refused as
+  "[-2.75e-8, 3.25e-8]", a distance below zero. The new door
+  `Margin::within` says it from zero up. One full review, by an agent here
+  (`briefs/review-a-margin-less-a-bound.md`); the claim that matters is that no
+  reader took a definite "off" that is now undecided as leave to go on.
+- **Its second PR** (the seven sites that make a margin from `Held` numbers) is
+  started on top. `Margin::lower_bound` is the door for five of them. Two wait
+  for counts: `bound_side::read`, whose `Zero` on a bound is a tie that
+  `descend` reads, and `sectors::cut_ray`, which names a ray by the side that
+  the bound does not show.
+- **PR 11058**'s lane has confirmed that it is on the fix pass.
+
+### 2026-12-25 09:54Z: the cone pair's crossing is in review (SCALAR orchestrator)
+
+- **PR 11072** (`53fed01e8d7`), the first of the ruling sweep's two: a cone's
+  crossing with its partner is formed from the two surfaces, and the angle that
+  the sweep found only picks between two rulings. Over 48 booleans the bodies are
+  the same and each asks one more decision, the pick; a ball asks none. A single
+  full review (`briefs/review-a-cone-pairs-crossing.md`), pointed at what the
+  PR's walk leaves out: it is of one ruled cone, at 45° and unit size, and the
+  pick's margin has that cone's sine in it.
+- The ruling sweep itself, the P1, is being built on top and waits for nothing.
+
+### 2026-12-25 10:05Z: check 4's envelope is a bound, and the last owed entries have lanes (SCALAR orchestrator)
+
+- **PR 10923 is merged** (`3011a10c1cd`) and its row closed. For LATHE: the
+  envelope's doors that `a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero`
+  builds on are on main now.
+- **The lever row is closed** (`lever-arms-read-as-f64-bounds-still-enter-lever-t`):
+  PR 10934 did its sites, and no marker names it any more.
+- **What is left of the false zero tangent (P1).** The gate counts nine owed
+  entries. A dual reaches three of them: the ruling sweep's two, being built,
+  and the ends that a closed loop's view is restated at (`restated`), which
+  nobody had. That one is INLANE's row; SCALAR takes the one site and leaves the
+  row open for the rest. The brief first asks what a view's end is, by its
+  readers, since the row's own reading took only the largest of three answers.
+  The same lane then takes `from_computed` off the dual by type, which closes
+  the P1 (`briefs/a-views-ends-and-from-computed-off-the-dual.md`).
+
+### 2026-12-25 10:07Z: the rest whose area is not read, ruled after its counts (SCALAR orchestrator)
+
+- **Nobody's body refuses that should not, so far.** The lane counted over the
+  fast sets of topo, sweep and editor-core: 32 pairs that the region door does
+  not read, 29 of them for an arc and none for the cap. 26 have a finding already
+  and one a record. Of the five that do not, one body has no finding at all today:
+  a round boss at rest on a plate, declared by the three vertices of its rim. No
+  body that finishes at the top tier has such a pair. A run with each pair made
+  a finding is still going, to confirm it.
+- **"The interiors meet" is not enough for a record.** The reading is of corners
+  and crossings on an outline, and a lens within the band reads as a meeting. So
+  the pair is recorded where a point is certified inside both faces by the band,
+  which is what the region door's own last rung claims. The step goes into that
+  door if it fits there, so that the reading that records a pair and the one that
+  confirms it cannot differ. What is not certified is a finding with the door's
+  refusal.
+- **The round boss gets the square one's rule.** Three vertices do not state an
+  area, and how many there are follows from how the circle was split. The test
+  changes: declared by the face pair alone it passes, and by the vertices alone
+  it refuses.
+
+### 2026-12-25 10:09Z: the round boss's test and PR 3422 (SCALAR orchestrator)
+
+- **The lane found a ruling of Ev's that names this test** (PR 3422, decision 2,
+  2026-09-29), and stopped. I read it as not in the way, and logged why so that
+  it can be overruled. Ev chose how a curved face's *side* is read, C1, which
+  keeps the declared boss; the change leaves C1 alone. The acceptance row says
+  "declared at the census's granularity", and that was three vertices only
+  because the census could not read the area of an arc pair. DESIGN
+  `[topology.records]` is later (2026-10-17): a record is a pair of cells whose
+  interiors meet, and a meeting with no record is never blessed. Only operations
+  mint records now, so no document changes from accepted to refused.
+- **The alternative** was an `[ev]` PR asking whether vertices may stand for the
+  area. The condition for not asking: a square boss declared by its vertices
+  alone is refused today. The lane runs that first.
