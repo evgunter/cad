@@ -485,3 +485,8 @@ that another check refuses too. The other 4 are one-point outlines, of which
 one is on a body that passes tier 3, as it did, and that tier 2 refuses. So
 no body is refused for this alone. Six rows that list a refused body's
 findings gained this one, three of them slow.
+
+**What stands of this row** is units 5 and 6: `chart_region` still orients by
+a mean width, and so does every side and hole that `props` reads
+(`geom_brep`'s `props::curved::mean_width_side`), check 6's reading of a
+cylinder, cone, sphere or torus face among them.
