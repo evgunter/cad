@@ -129,8 +129,8 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
     /// ask and kept.
     fn read(&self, lane: Option<T::SsiLane>) -> &Option<Result<PairSection<T>, SectionError>> {
         let (sa, sb) = &self.surfaces;
-        self.read.get(
-            || match match &self.domain {
+        self.read.get(|| {
+            match match &self.domain {
                 Some(cover) => {
                     geom_brep::pair_section_over(sa, sb, Some(cover.clone()), lane, self.band)
                 }
@@ -150,8 +150,8 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
                     read
                 }
                 Err(e) => Some(Err(e)),
-            },
-        )
+            }
+        })
     }
 }
 

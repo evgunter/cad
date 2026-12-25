@@ -1122,6 +1122,9 @@ const R: f64 = 0.5;
 /// The plate's thickness, past the rim radius.
 const H: f64 = 1.0;
 
+/// An oracle's depth at a point: positive inside the solid it reads.
+type Truth<'a> = dyn Fn(Point3<f64>) -> f64 + 'a;
+
 fn countersunk_plate(pose: &Affine3<f64>, spin: f64) -> (AtRestBody<f64>, [Solid; 2]) {
     let tol = Tol::witness();
     let sink_foot = H - (R - RH);
@@ -1322,7 +1325,7 @@ fn a_section_plane_through_a_countersunk_holes_virtual_apex_builds_every_op() {
                 .into_iter()
                 .map(|q| pose.transform_point(q))
                 .collect();
-            let ops: [(&str, _, f64, &dyn Fn(Point3<f64>) -> f64); 6] = [
+            let ops: [(&str, _, f64, &Truth<'_>); 6] = [
                 (
                     "plate ∪ box",
                     topo::union(&plate, &boxed, tol),

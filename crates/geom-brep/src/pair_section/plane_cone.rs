@@ -477,6 +477,7 @@ mod apex_ray_rows {
     use super::super::Components;
     use super::{PlaneConePose, plane_cone};
     use crate::ExtentBall;
+    use crate::extent::Reach;
 
     /// How many spans the section of a plane along a cone's axis has over a
     /// ball of `radius` centred three up the axis from the apex.
@@ -492,7 +493,7 @@ mod apex_ray_rows {
             slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.4)),
         };
         let region = ExtentBall::fixture(at(3.0), radius);
-        let pose = PlaneConePose::decide(&plane, &cone, region, band)
+        let pose = PlaneConePose::decide(&plane, &cone, Reach::Ball(region), band)
             .unwrap()
             .unwrap();
         match plane_cone(pose, band).unwrap().components() {
