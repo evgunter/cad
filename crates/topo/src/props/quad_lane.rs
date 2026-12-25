@@ -675,6 +675,13 @@ fn rotational_face<T: Decide + geom_core::CertifiedBounds>(
                     )?);
                     va = va + geom_brep::props::closure_vector_area(&e, corner);
                 }
+                Curve3::Nurbs(c)
+                    if let Some(own) =
+                        rational_rim::spline_vector_area(c, (e.t0, e.t1), corner) =>
+                {
+                    let own = if e.forward { own } else { -own };
+                    va = va + own + geom_brep::props::closure_vector_area(&e, corner);
+                }
                 _ => va = va + loop_vector_area(core::slice::from_ref(&e), corner)?,
             }
         }

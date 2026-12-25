@@ -272,6 +272,31 @@ pub fn rational_edge_q_split(
     reference: Point3<Interval>,
     extra: &[f64],
 ) -> Result<RationalEdgeQ, PropsError> {
+    let mut spans = Vec::new();
+    bernstein_rows(curve, (t0, t1), reference, extra, |(a, b), rows| {
+        spans.push(RationalSpanQ {
+            a,
+            b,
+            forms: SpanForms::of(rows),
+        });
+    })?;
+    Ok(RationalEdgeQ {
+        spans,
+        degree: curve.degree(),
+        forward,
+    })
+}
+
+/// Each Bézier span of `curve` over `[t0, t1]`, cut further at `extra`, and
+/// its four channels' Bernstein rows there: `B = A − ref·w`'s three, then
+/// `w`.
+fn bernstein_rows(
+    curve: &NurbsCurve3<Interval>,
+    (t0, t1): (Interval, Interval),
+    reference: Point3<Interval>,
+    extra: &[f64],
+    mut span: impl FnMut((f64, f64), [&[Interval]; 4]),
+) -> Result<(), PropsError> {
     let exact = super::bracket::exact_point;
     // The 3-D carrier's own parameters, not a chart image's ends.
     let (Some(t0), Some(t1)) = (exact(t0), exact(t1)) else {
@@ -322,7 +347,6 @@ pub fn rational_edge_q_split(
         );
     }
     let breaks = decomposed[0].breaks().to_vec();
-    let mut spans = Vec::new();
     for j in 0..breaks.len() - 1 {
         let (a, b) = (breaks[j], breaks[j + 1]);
         if a < t0 || b > t1 || a >= b {
@@ -332,17 +356,63 @@ pub fn rational_edge_q_split(
         if rows.iter().copied().flatten().any(|x| !x.is_certified()) {
             return Err(refused);
         }
-        spans.push(RationalSpanQ {
-            a,
-            b,
-            forms: SpanForms::of(rows),
-        });
+        span((a, b), rows);
     }
-    Ok(RationalEdgeQ {
-        spans,
-        degree,
-        forward,
+    Ok(())
+}
+
+/// **A non-rational spline's vector area about `about` over `[t0, t1]`,
+/// `½∫(x − about) × dx`, enclosed to the rounding of its control points**:
+/// on each Bézier span the exact bilinear form of its Bernstein row `b`,
+/// read from `about`,
+///
+/// ```text
+/// ∫ b × db = b₀ × (b_p − b₀) + Σ_{i<j} m_ij·(eᵢ × eⱼ),   eᵢ = bᵢ − b₀,
+/// m_ij = ∫(Nᵢ·Nⱼ′ − Nⱼ·Nᵢ′)
+/// ```
+///
+/// Every product but the first is of the span's own size. A Gauss rule in
+/// interval arithmetic reads the basis at each node over the span's knot
+/// gap, so its width grows as the spans shorten
+/// ([`super::loop_vector_area`]), and a marched chord has hundreds.
+///
+/// `None` where the interval's ends or the knots are not exact, the
+/// decomposition refuses, or the carrier is rational.
+#[must_use]
+pub fn spline_vector_area(
+    curve: &NurbsCurve3<Interval>,
+    (t0, t1): (Interval, Interval),
+    about: Point3<Interval>,
+) -> Option<geom_core::Vec3<Interval>> {
+    let weight = pt(curve.constant_weight()?);
+    if super::bracket::exact_point(t0)? > super::bracket::exact_point(t1)? {
+        return None;
+    }
+    let p = curve.degree();
+    let over = |n: usize, k: usize| binomial_at::<Interval>(n, k);
+    // `∫ Nᵢ·Nⱼ′` at degree `p`, over ½.
+    let moment = |i: usize, j: usize| {
+        let term = |k: usize| over(p - 1, k) / over(2 * p - 1, i + k);
+        let below = if j > 0 { term(j - 1) } else { Interval::zero() };
+        let above = if j < p { term(j) } else { Interval::zero() };
+        over(p, i) * (below - above)
+    };
+    let moments: Vec<(usize, usize, Interval)> = (1..p)
+        .flat_map(|i| (i + 1..=p).map(move |j| (i, j)))
+        .map(|(i, j)| (i, j, (moment(i, j) - moment(j, i)) * pt(0.5)))
+        .collect();
+    let mut twice = geom_core::Vec3::<Interval>::zero();
+    bernstein_rows(curve, (t0, t1), about, &[], |_, rows| {
+        let b = |i: usize| geom_core::Vec3::new(rows[0][i], rows[1][i], rows[2][i]);
+        let first = b(0);
+        let e: Vec<_> = (0..=p).map(|i| b(i) - first).collect();
+        let sum = moments.iter().fold(first.cross(e[p]), |acc, &(i, j, m)| {
+            acc + e[i].cross(e[j]) * m
+        });
+        twice = twice + sum;
     })
+    .ok()?;
+    Some(twice * (pt(0.5) / weight.sqr()))
 }
 
 /// What one piece `[p, q]` of a span reads.
@@ -752,6 +822,49 @@ mod tests {
                 "{name}: at 256 pieces the enclosure is {last:e} wide"
             );
             assert_eq!((back.lo(), back.hi()), (-got.hi(), -got.lo()), "{name}");
+        }
+    }
+
+    /// **A spline's vector area is enclosed to its control points'
+    /// rounding, however short its spans**: a cubic of 400 spans round a
+    /// skew closed-form curve, a metre from the point it is read about,
+    /// against composite Simpson of the definition.
+    #[test]
+    fn a_splines_vector_area_keeps_its_digits_over_short_spans() {
+        let n = 403_u32;
+        let point = |i: u32| {
+            let t = 0.7 * f64::from(i) / f64::from(n);
+            Point3::new(iv(1.0 + t.cos()), iv(t.sin()), iv(0.3 * t * t))
+        };
+        let mut knots = vec![0.0; 4];
+        knots.extend((1..n - 3).map(f64::from));
+        knots.extend(vec![f64::from(n - 3); 4]);
+        let curve = NurbsCurve3::new(
+            geom_core::spline::Knots::from(KnotVector::clamped(knots, 3).unwrap())
+                .fixture_at(geom_core::Real::from_f64),
+            (0..n).map(point).collect(),
+            vec![iv(1.0); n as usize],
+        )
+        .unwrap();
+        let ends = (3.25, 390.5);
+        let got = spline_vector_area(&curve, (iv(ends.0), iv(ends.1)), Point3::origin()).unwrap();
+        let f = curve.fixture_at(|x: Interval| x.lo());
+        let panels = 1 << 12;
+        let h = (ends.1 - ends.0) / f64::from(panels);
+        let g = |i: i32| {
+            let (p, d) = f.ders1(ends.0 + f64::from(i) * h);
+            (p - Point3::origin()).cross(d) * 0.5
+        };
+        let inner = (1..panels).fold(g(0) + g(panels), |acc, i| {
+            acc + g(i) * if i % 2 == 1 { 4.0 } else { 2.0 }
+        });
+        let want = inner * (h / 3.0);
+        for (got, want) in [(got.x, want.x), (got.y, want.y), (got.z, want.z)] {
+            assert!(
+                got.lo() - 1e-13 <= want && want <= got.hi() + 1e-13 && got.width() < 1e-12,
+                "{got:?}, {:e} wide, against {want:e}",
+                got.width()
+            );
         }
     }
 
