@@ -324,7 +324,8 @@ class TestLoftMatch(unittest.TestCase):
         self.assertEqual(repr(LoftMatch.wrap()), "LoftMatch.wrap()")
 
         # A name of a wrapped strut is one a pattern can ask for.
-        past = Selector.of(NamePat.of_kind(EntityKind.Face).seg(SegPat.any()).seg(SegPat.tag(SegTag.PastFacing)))
+        walls = [SegPat.tag(SegTag.LoftWall), SegPat.tag(SegTag.PastFacing)]
+        past = Selector.of(NamePat.of_kind(EntityKind.Face).path(walls))
         found = evaluate(self.doc).select(loft, past)
         self.assertEqual(len(found), 4, "two walls from each side that meets an arc within it")
 
