@@ -197,7 +197,7 @@ fn what_the_offer_makes_of_a_drawn_arc() {
     case("two arcs at corners", &steps);
     // Three arcs, each at a corner.
     let mut steps = start();
-    let (mut from, mut h) = (leg, 0.0);
+    let (mut from, mut h) = (leg, 0.0_f64);
     for _ in 0..3 {
         let (a, end) = arc(from, h + 20.0, 0.03, 30.0);
         h += 50.0;
@@ -211,7 +211,7 @@ fn what_the_offer_makes_of_a_drawn_arc() {
     // A section to the right of the path: a left corner is clear of it, and
     // a right one is not. The arc leaves by a right corner; the line after
     // it turns left as drawn.
-    for (length, off) in [(0.04, 10.0), (0.04, 20.0), (0.1, 5.0)] {
+    for (length, off) in [(0.04_f64, 10.0_f64), (0.04, 20.0), (0.1, 5.0)] {
         let (a, end) = arc(leg, -20.0, 0.03, -30.0);
         let on = (-50.0 + off).to_radians();
         let to = [
