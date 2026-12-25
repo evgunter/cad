@@ -500,6 +500,13 @@ enum Asked {
     /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
     /// only an enclosure across the band's edge is open.
     Past,
+    /// Which side of the band it lies on, if either, for a pick off the
+    /// record ([`crate::k_stats::Pick`]): read as its sign is, and a zero
+    /// needs no proof, since a pick takes a zero as it takes an undecided
+    /// margin, a tie by the caller's rule. The two readings differ at
+    /// [`crate::Sym`] alone, which asks a pick no identity test
+    /// ([`crate::sym::Asks::Pick`]).
+    Pick,
 }
 
 impl From<Band> for Against {
@@ -530,6 +537,21 @@ impl Against {
         }
     }
 
+    /// Which side of `band` the margin lies on, for a pick off the record
+    /// ([`respell`](crate::k_stats::respell)'s and
+    /// [`steer`](crate::k_stats::steer)'s).
+    pub(crate) const fn a_pick(band: Band) -> Self {
+        Self {
+            band,
+            asked: Asked::Pick,
+        }
+    }
+
+    /// Whether this asks for a pick's side.
+    pub(crate) fn asks_a_pick(self) -> bool {
+        self.asked == Asked::Pick
+    }
+
     /// The band.
     pub(crate) const fn band(self) -> Band {
         self.band
@@ -545,7 +567,7 @@ impl Against {
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
-            Asked::Sign => false,
+            Asked::Sign | Asked::Pick => false,
             Asked::Claim => lo >= -self.band.zero,
             Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }
@@ -4311,6 +4333,20 @@ impl Indeterminate {
         self.terminal_sliver || self.margin.open()
     }
 
+    /// **Whether the reading is an enclosure some of whose values are zero
+    /// in the band**: another reading of the same quantity may then be the
+    /// one that shows it zero. A point margin is undecided only between the
+    /// zero and the escalation, and a poisoned one encloses nothing, so
+    /// neither is.
+    #[must_use]
+    pub fn encloses_a_zero(&self) -> bool {
+        self.margin.kind() == MarginKind::Enclosure
+            && self
+                .margin
+                .ends()
+                .is_some_and(|(lo, hi)| lo <= self.band.zero && hi >= -self.band.zero)
+    }
+
     /// **An escalation over the two `ends` of one bounded quantity**. A
     /// split narrows the ends, so it may decide them, but for ends in one
     /// sliver: the quantity is in it at every member, and that is final.
@@ -6236,6 +6272,31 @@ mod tests {
             !f64::NAN.sign_within(band).unwrap_err().terminal_sliver,
             "poison"
         );
+    }
+
+    /// An undecided enclosure holds a zero where either end of the zero
+    /// band is reached; a point and a poisoned margin never do.
+    #[test]
+    fn an_undecided_enclosure_says_whether_it_holds_a_zero() {
+        use crate::Interval;
+        let band = band_1e9();
+        let rows = [
+            (0.0, 5e-9, true),
+            (1e-9, 5e-9, true),
+            (-2e-9, 5e-9, true),
+            (-5e-9, -1e-9, true),
+            (2e-9, 5e-9, false),
+            (2e-9, 5e-8, false),
+            (-5e-8, -2e-9, false),
+        ];
+        for (lo, hi, want) in rows {
+            let read = Interval::from_bounds(lo, hi).sign_within(band).unwrap_err();
+            assert_eq!(read.encloses_a_zero(), want, "[{lo:e}, {hi:e}]");
+        }
+        for (what, x) in [("a point", 5e-9), ("poison", f64::NAN)] {
+            let read = x.sign_within(band).unwrap_err();
+            assert!(!read.encloses_a_zero(), "{what}");
+        }
     }
 
     #[test]

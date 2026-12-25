@@ -438,8 +438,6 @@ geom_core::decisions! {
         VolumeExact,
         /// A lone ring's vertex stands off the outer loop's.
         RingVertexGap,
-        /// A lone ring stands off the outer loop's edges.
-        RingLocusGap,
         /// Which side of a segment a ring's point is on.
         RingSegmentSide,
         /// Two circles stand apart.
@@ -11980,6 +11978,16 @@ pub(crate) enum RingOuterVerdict {
 }
 
 impl RingOuterVerdict {
+    /// Whether a point is on an edge's carrier, refused: the band's
+    /// escalation, or a reading that did not run.
+    fn of_carrier(refusal: geom::CarrierRefusal) -> Self {
+        let on = format_args!("a point against the carrier of an edge");
+        match crate::census::meeting_unread(refusal.into(), on) {
+            Ok(why) => Self::Unread(why),
+            Err(source) => Self::Escalated(source),
+        }
+    }
+
     /// Check 9's refusal of `ring` against `face`'s outer loop; `None` on
     /// disjoint loops alone.
     fn against_outer(self, face: FaceKey, ring: LoopKey) -> Option<ValidationError> {
@@ -12240,7 +12248,7 @@ fn strokes_contact<T: geom::StoresFoot>(
                             }
                         }));
                     }
-                    Err(source) => return Some(RingOuterVerdict::Escalated(source)),
+                    Err(unsure) => return Some(unsure),
                 }
             }
         }
@@ -12293,17 +12301,16 @@ fn strokes_contact<T: geom::StoresFoot>(
             let mut locus_unsure = None;
             let mut off_locus = false;
             for &p in &samples {
-                let Some(gap) = locus_gap(ogeom.carrier(), p) else {
-                    off_locus = true;
-                    break;
-                };
-                match decide(AtRestRead::RingLocusGap, Margin::of(gap), band) {
-                    Ok(Sign::Zero) => {}
-                    Ok(Sign::Positive | Sign::Negative) => {
+                match ogeom.carrier().on_carrier(p, ogeom.sample_param(4), band) {
+                    Ok(geom::OnCarrier::On { .. }) => {}
+                    Ok(geom::OnCarrier::Off) => {
                         off_locus = true;
                         break;
                     }
-                    Err(source) => locus_unsure = locus_unsure.or(Some(source.erased())),
+                    Err(refusal) => {
+                        locus_unsure =
+                            locus_unsure.or_else(|| Some(RingOuterVerdict::of_carrier(refusal)));
+                    }
                 }
             }
             if off_locus {
@@ -12321,8 +12328,11 @@ fn strokes_contact<T: geom::StoresFoot>(
             if !inside && trim_unsure.is_none() {
                 continue;
             }
-            if let Some(source) = locus_unsure.or(if inside { None } else { trim_unsure }) {
-                return Some(RingOuterVerdict::Escalated(source));
+            let trim_unsure = trim_unsure.filter(|_| !inside);
+            if let Some(unsure) =
+                locus_unsure.or_else(|| trim_unsure.map(RingOuterVerdict::Escalated))
+            {
+                return Some(unsure);
             }
             return Some(RingOuterVerdict::Contact(RingContact::Edge {
                 ring_edge: redge,
@@ -12337,7 +12347,8 @@ fn strokes_contact<T: geom::StoresFoot>(
 /// point `p` of the OTHER loop stands on that edge's interior, `None`
 /// if it does not — or if the edge is on a carrier with no closed form
 /// here, arm 6's or the residue. Two gates, decided together:
-/// `p`'s gap to the edge's locus, and the trim ([`edge_trim`]:
+/// whether `p` is on the edge's carrier ([`geom::Curve3::on_carrier`]),
+/// and the trim ([`edge_trim`]:
 /// strictly between a line's ends, or inside an arc's [`window`]). An
 /// end of the edge counts as inside
 /// an arc's trim because arm 1 has already reported a vertex standing
@@ -12347,11 +12358,11 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     he: HalfEdgeKey,
     p: geom_core::Point3<T>,
     band: Band,
-) -> Result<Option<EdgeKey>, Indeterminate> {
+) -> Result<Option<EdgeKey>, RingOuterVerdict> {
     let Some((edge, segment)) = meet_segment(body, he) else {
         return Ok(None);
     };
-    let Some(gap) = certified_carrier(body, edge).and_then(|g| locus_gap(g.carrier(), p)) else {
+    let Some(geom) = certified_carrier(body, edge) else {
         return Ok(None);
     };
     // Two gates, and a definite miss on EITHER clears the pair: a
@@ -12359,12 +12370,12 @@ fn vertex_on_edge_interior<T: geom::StoresFoot>(
     // definitely past the trim is nowhere on it either, however close
     // it stands to the circle or the line the edge is cut from. Only a
     // pair neither gate clears can escalate.
-    match decide(AtRestRead::RingLocusGap, Margin::of(gap), band) {
-        Ok(Sign::Positive | Sign::Negative) => Ok(None),
+    match geom.carrier().on_carrier(p, geom.sample_param(4), band) {
+        Ok(geom::OnCarrier::Off) => Ok(None),
         on_locus => match (on_locus, edge_trim(segment, p, band)) {
             (_, Window::Out) => Ok(None),
-            (Err(source), _) => Err(source.erased()),
-            (_, Window::Unsure(source)) => Err(source),
+            (Err(refusal), _) => Err(RingOuterVerdict::of_carrier(refusal)),
+            (_, Window::Unsure(source)) => Err(RingOuterVerdict::Escalated(source)),
             (Ok(_), Window::In) => Ok(Some(edge)),
         },
     }
@@ -13315,33 +13326,6 @@ fn certified_carrier<T: Real>(body: &Body<T>, edge: EdgeKey) -> Option<&geom_bre
     body.get_edge(edge)
         .and_then(|e| body.get_curve_geom(e.curve))
         .and_then(CurveGeom::certified)
-}
-
-/// The distance from `p` to a carrier's INFINITE locus, in closed
-/// form and without a single comparison. `None` for a kind this
-/// inversion does not implement: arm 6's ([`spans_meet`]) or the residue.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
-fn locus_gap<T: Real>(carrier: &geom::Curve3<T>, p: geom_core::Point3<T>) -> Option<T> {
-    match carrier {
-        geom::Curve3::Line(line) => Some(line.distance(p)),
-        // The distance from a point to a full circle: the in-plane
-        // radial defect and the out-of-plane offset, in quadrature.
-        geom::Curve3::Circle(circle) => {
-            let (center, axis) = (circle.frame().origin(), circle.axis_unit());
-            let radius = circle.radius();
-            let (along, rho) = geom::Line {
-                origin: center,
-                dir: axis,
-            }
-            .height_and_distance(p);
-            let radial = rho - radius;
-            Some((radial.powi(2) + along.powi(2)).sqrt())
-        }
-        _ => None,
-    }
 }
 
 /// A loop's half-edge cycle, or `None` for an empty loop (which bounds
@@ -20159,6 +20143,67 @@ mod tests {
         let moved: Vec<EdgeKey> = moved.iter().map(|&i| side(&body, i)).collect();
         let band = Band::linear(tol).unwrap();
         loop_own_contact(&body, r#loop, &|e| moved.contains(&e), band)
+    }
+
+    /// **An edge in band of running along another is no contact and no
+    /// clearance**: a notch whose floor runs beside the opposite side, well
+    /// inside its trim, `gap` zeros off. The two are one locus within the
+    /// zero, apart past the band, and between them refuse on whether a
+    /// point is on the edge's carrier. Arm 3 is asked alone, of the two
+    /// edges and none of their vertices, which arm 2 would refuse first.
+    #[test]
+    fn an_edge_in_band_of_running_along_another_refuses_on_its_carrier() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let read = |gap: f64| {
+            let d = gap * band.zero();
+            let corners = [
+                (0.0, 0.0),
+                (3.0, 0.0),
+                (3.0, 1.0),
+                (2.0, 1.0),
+                (2.0, d),
+                (1.0, d),
+                (1.0, 1.0),
+                (0.0, 1.0),
+            ]
+            .map(|(x, y)| Point3::new(x, y, 0.0));
+            let (mut body, he) = lamina(&corners, tol);
+            plane_every_face(&mut body, tol);
+            let r#loop = body.get_half_edge(he).unwrap().parent_loop;
+            let side = |i: usize| {
+                let cycle = loop_cycle_of(&body, r#loop).unwrap();
+                let ends = [corners[i], corners[i + 1]];
+                let at = |&he: &HalfEdgeKey| {
+                    let (a, b) = edge_endpoints(&body, he).unwrap();
+                    [[a, b], [b, a]]
+                        .iter()
+                        .any(|run| run.iter().zip(&ends).all(|(p, q)| p.equals_exactly(*q)))
+                };
+                cycle.into_iter().find(at).expect("the side is in the loop")
+            };
+            strokes_contact(&body, (&[], &[side(4)]), (&[], &[side(0)]), band)
+        };
+        for gap in [0.0, 0.5] {
+            let got = read(gap);
+            assert!(
+                matches!(
+                    got,
+                    Some(RingOuterVerdict::Contact(RingContact::Edge { .. }))
+                ),
+                "{gap} zeros off: {got:?}"
+            );
+        }
+        for gap in [2.0, 5.0] {
+            let got = read(gap);
+            assert!(
+                matches!(&got, Some(RingOuterVerdict::Escalated(why))
+                    if why.predicate == Some(geom::CarrierRead::Gap.erased())),
+                "{gap} zeros off: {got:?}"
+            );
+        }
+        let clear = read(20.0);
+        assert!(clear.is_none(), "past the band: {clear:?}");
     }
 
     /// **A loop that crosses itself is read where either side of the
