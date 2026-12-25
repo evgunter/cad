@@ -117,8 +117,8 @@ use crate::curve_pair::span::SpanRead;
 use geom::{Curve3, CurveKind, OnCarrier, ParamSide, PieceStep};
 use geom_core::bisect::{Step, bisect};
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, Wanting, decide, decide_reported, prove, proved,
-    steer, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, Wanting, decide, decide_reported, prove_one_sided,
+    proved, steer, straddle,
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SupSpeed, Vec3};
 
@@ -939,9 +939,14 @@ fn strayed<T: geom::StoresFoot>(
     band: Band,
 ) -> Option<Wanting> {
     let [zero, far] = [band.zero_width(), band.escalate_width()].map(|w| w.at::<T>());
-    let shown =
-        |margin: T| prove(PairWalkRead::OneStretch, Margin::of(margin)) == Ok(Sign::Positive);
-    let (own, wanting) = Wanting::reading("the pieces are cut finer", || {
+    let why = "another proof is tried, and past the last the pieces are cut finer";
+    let mut wanting = Wanting::default();
+    let mut shown = |margin: T| {
+        let read = prove_one_sided(PairWalkRead::OneStretch, Margin::of(margin), why);
+        wanting.note(&read);
+        read.shows_positive()
+    };
+    let (own, route) = Wanting::reading(why, || {
         let span = window_span((ra, pa, s), (rb, pb, t));
         let arcs = |r: &Read<'_, '_, T>, u: T| held(r.span, u).map_or(Arcs::Around, Arcs::Toward);
         let bend =
@@ -951,7 +956,7 @@ fn strayed<T: geom::StoresFoot>(
         shown(far - zero - gap - part)
             || any_apart_by((ra, pa), (rb, pb), |bound| shown(bound - zero))
     });
-    (!own).then_some(wanting)
+    (!own).then(|| wanting.then(route))
 }
 
 /// **The stops' polished pairs, logged for the guard row**
