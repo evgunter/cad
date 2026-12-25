@@ -6493,3 +6493,5 @@ distance measured from an end that slides counts the box twice.
 
 - 2026-12-25 04:15Z — **PR 10984 (draft) in review**: whether two arcs of one conic share a run is read by the overlap's length, between two bounds, and no longer by a point halfway between ends. 212 pairs in the suites that main refused are answered. One is newly refused, on an ellipse as small as its band, and stays so.
 - 2026-12-25 04:15Z — **PR 10971 (draft)**: the edges beside the rim of a rod and a half ball are read against the rim, so the junction leaves nothing open at `f64` (107 before). Its first hosted run had three rows that expected the old reading's name; the review waits for the new head. PR 10880 is cleared of the slow leaf too.
+
+- 2026-12-25 04:22Z — **PR 10968 reviewed: approve with fixes.** 1,600 walls and 5,970 members gave no answer other than main's. What was missing were rows: halving the cells that the coarse arm is read over turned nothing red. Class: **a bound's rows on a wall that bends alike everywhere cannot see which cells were read**; the fixture has to bend in one cell at a time.
