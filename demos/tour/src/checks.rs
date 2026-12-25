@@ -66,6 +66,7 @@ fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeI
         Node::Extrude {
             profile: profile.into(),
             distance: Formula::literal(dz, Dimension::Length).unwrap(),
+            slide: pncad::document::straight(),
         },
         tol,
     )

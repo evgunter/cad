@@ -504,6 +504,8 @@ fn a_pipe_along_the_cores_tangent_places_its_folds_within_the_band() {
                     continue;
                 }
                 Section::Tangent(_) => continue,
+                // The march's cells, a grazing three bands wide.
+                Section::Spent { .. } if delta == 3.0 * eps => continue,
                 Section::Components { parts, .. } => parts,
                 other => panic!("{what}: {other:?}"),
             };

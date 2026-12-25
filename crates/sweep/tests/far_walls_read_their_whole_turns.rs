@@ -67,14 +67,7 @@ fn an_arc_topped_block_on_a_tilted_sketch_measures() {
     let vp = Profile::new(plane, vec![lp])
         .validate(tol)
         .expect("the profile");
-    let e = sweep::extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: 0.7,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    );
+    let e = sweep::extrude(&vp, Extrusion::straight(0.7, ExtrudeSide::Along), tol);
     let e = e.unwrap_or_else(|e| panic!("the block refused: {e:?}"));
     let got = topo::test_support::pinned_volume("the block", &e.body, tol).volume;
     let want = 0.7 * (1.0 + 0.5 * R * R * (theta - theta.sin()));

@@ -43,3 +43,10 @@ crease up to the pole would remove the refusal itself, which is the row above.
 - The crossing's own case of that one (one sign in band at every member, the
   other decided against) was cured in PR 10275
   (`contact::tests::a_crossing_in_band_is_terminal_at_either_sign`).
+
+**Fewer poles refuse now** (2026-12-24): one on a wall ruled along its
+collapsed side bounds its curvature (`PatchCell::divided`). That reading
+asks for control points that are exact points, so over a box that moves
+them the pole refuses as before, and there a narrower box does help once it
+is a point. An apex refuses at a point as well. The flag is unchanged, and
+this row stands.

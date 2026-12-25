@@ -82,9 +82,12 @@ fn extruded(
         on: None,
     };
     let (doc, profile) = insert(doc, Node::Profile(profile));
-    let distance = len(height);
-    let profile = profile.into();
-    insert(doc, Node::Extrude { profile, distance })
+    let extrude = Node::Extrude {
+        profile: profile.into(),
+        distance: len(height),
+        slide: editor_core::straight(),
+    };
+    insert(doc, extrude)
 }
 
 /// The union of the extruded `profile` and the block over `xs` and `ys`

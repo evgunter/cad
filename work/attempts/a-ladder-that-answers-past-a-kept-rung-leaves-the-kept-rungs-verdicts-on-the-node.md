@@ -6,7 +6,7 @@ status: dispatched
 opened: 2026-12-05
 priority: P1
 cost: H
-branch: attempts/ladders
+branch: attempts/ladder-sites
 ---
 
 

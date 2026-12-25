@@ -1135,7 +1135,7 @@ use crate::half_angle::{
 use crate::roots::{Roots, Unsettled};
 use geom::cover::{Around, ParamWindow};
 use geom::{Conic, ConicPoly};
-use geom_core::ladder::read_identity;
+use geom_core::ladder::{Answering, Rung, climb, read_identity};
 
 geom_core::decisions! {
     /// How two edges' carriers stand to each other: apart, on one curve,
@@ -2306,20 +2306,13 @@ enum Beside {
 }
 
 /// **Two lines read where they lie beside each other** (module docs, "Two
-/// lines"): `on` what the screens read along the first, `off` the second
-/// line's offset from a point of the first, and `end_to_end` the screens'
-/// reading of the gaps ([`Screen::Open`]).
+/// lines"), `end_to_end` the screens' reading of the gaps
+/// ([`Screen::Open`]).
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: how two lines stand over their overlap; an offset in the gap is held until the tilt settles it, and elsewhere the answer, the tilt's among them, rests on no escalation of these"
 )]
-fn beside<T: Decide>(
-    rate: T,
-    on: LineRead<T>,
-    off: impl Fn(T) -> Vec3<T>,
-    end_to_end: bool,
-    band: Band,
-) -> Beside {
+fn beside<T: Decide>(rate: T, laid: &Laid<T>, end_to_end: bool, band: Band) -> Beside {
     let past = |length: T| {
         let read = || decide(EdgePairPose::Overlap, Margin::of(length), band);
         let (read, record) = geom_core::k_stats::detached(read);
@@ -2328,9 +2321,9 @@ fn beside<T: Decide>(
     let (read, record) = geom_core::k_stats::detached(|| {
         // An overlap is claimed past its ends' rounding, and none by the
         // bare length, for the reason that [`past_less`] gives.
-        let (mut positive, mut record) = past(on.at.extent());
+        let (mut positive, mut record) = past(laid.at.extent());
         if positive {
-            (positive, record) = past(on.at.extent() - on.noise);
+            (positive, record) = past(laid.at.extent() - laid.noise);
         }
         geom_core::k_stats::splice(record);
         if !positive {
@@ -2340,7 +2333,7 @@ fn beside<T: Decide>(
                 Beside::Open(None)
             });
         }
-        let ends = [on.at.lo(), on.at.hi()].map(&off);
+        let ends = [laid.at.lo(), laid.at.hi()].map(|t| laid.offset(t));
         let [lo, hi] = ends.map(|w| {
             geom_core::k_stats::decide_reported(EdgePairPose::Offset, Margin::norm3(w), band)
                 .map_err(geom_core::decision::Escalation::erased)
@@ -2349,7 +2342,7 @@ fn beside<T: Decide>(
         Ok(match (lo.sign, hi.sign) {
             (Sign::Zero, Sign::Zero) => Beside::Run(lo.margin.worst(hi.margin)),
             (Sign::Zero, _) | (_, Sign::Zero) => Beside::Crossing,
-            _ if held_off(rate, ends, on.noise, band) => Beside::Apart,
+            _ if held_off(rate, ends, laid.noise, band) => Beside::Apart,
             _ => Beside::Open(None),
         })
     });
@@ -2385,13 +2378,150 @@ fn held_off<T: Decide>(rate: T, [lo, hi]: [Vec3<T>; 2], noise: T, band: Band) ->
     })
 }
 
+/// Two lines as their arm reads them, and where the second's span lies along
+/// the first.
+struct Laid<T: geom_core::Real> {
+    /// The two lines.
+    lines: [geom::Line<T>; 2],
+    /// Their unit directions.
+    units: [UnitVec3<T>; 2],
+    /// Each span's end points, start first.
+    ends: [Ends<T>; 2],
+    /// The second's ends on the first's line.
+    at: OnOneLine<T>,
+    /// The metres that the four ends were evaluated at.
+    made: T,
+    /// The rounding that the overlap's ends carry.
+    noise: T,
+}
+
+impl<T: Decide> Laid<T> {
+    fn of(a: &Span<'_, T>, b: &Span<'_, T>) -> Result<Self, MeetFault> {
+        let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
+        let units = [la, lb].map(|l| UnitVec3::squared(l.dir.get()));
+        let ends = [line_ends(a)?, line_ends(b)?];
+        // How each end was evaluated: `origin + dir·t` rounds at
+        // `|origin| + |dir|·|t|`, which a far origin makes far larger than the
+        // end's own distance.
+        let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
+            let (t0, t1) = s.params();
+            (o - Point3::origin()).norm() * T::from_f64(2.0)
+                + d.get().norm() * (t0.abs() + t1.abs())
+        };
+        let made = produced(la, a) + produced(lb, b);
+        Ok(Self::on_the_first([la, lb], units, ends, made))
+    }
+
+    /// The overlap read on the first line, from its span's start and never from
+    /// either carrier's origin, and charged for the ends' evaluation, `made`,
+    /// and for the projections, at the ends' distances from that start.
+    fn on_the_first(
+        lines: [geom::Line<T>; 2],
+        units: [UnitVec3<T>; 2],
+        ends: [Ends<T>; 2],
+        made: T,
+    ) -> Self {
+        let [(a0, a1), (b0, b1)] = ends;
+        let terms = made + (a1 - a0).norm() + (b0 - a0).norm() + (b1 - a0).norm();
+        Self {
+            lines,
+            units,
+            ends,
+            at: on_one_line(units[0].get(), ends[0], ends[1]),
+            made,
+            // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
+            noise: geom_core::rounding_charge(terms),
+        }
+    }
+
+    /// The same two lines, the second first.
+    fn turned(&self) -> Self {
+        let ([la, lb], [ua, ub], [a, b]) = (self.lines, self.units, self.ends);
+        Self::on_the_first([lb, la], [ub, ua], [b, a], self.made)
+    }
+
+    /// The two lines, by their unit directions.
+    fn unit_lines(&self) -> [geom::Line<T>; 2] {
+        [0, 1].map(|k| geom::Line {
+            origin: self.lines[k].origin,
+            dir: self.units[k],
+        })
+    }
+
+    /// The first line's point at the overlap's middle.
+    fn middle(&self) -> Point3<T> {
+        self.ends[0].0 + self.units[0].get() * self.at.mid()
+    }
+
+    /// What the router's screens read along the first line.
+    fn read(&self) -> LineRead<T> {
+        let [_, second] = self.unit_lines();
+        LineRead {
+            at: self.at,
+            offset: second.distance(self.middle()),
+            noise: self.noise,
+        }
+    }
+
+    /// The second line's offset from the first's point at `t` metres from
+    /// its span's start.
+    fn offset(&self, t: T) -> Vec3<T> {
+        let [u1, u2] = self.units.map(UnitVec3::get);
+        let w = (self.ends[0].0 - self.ends[1].0) + u1 * t;
+        w - u2 * w.dot(u2)
+    }
+}
+
+/// **What leaves open whether two lines share a run** ([`Pose::Run`]): the
+/// reading that some member of a box may stand on each side of, where
+/// neither every member shares one nor none does. A box whose pose is a
+/// crossing can hold a member that is a run: the tilt answers there past an
+/// offset it left open, and the pose does not say so. A caller that acts on
+/// "no run" over a box asks this beside the pose.
+///
+/// Two lines run where their overlap is past the band (`EdgePairPose::Overlap`)
+/// and the second lies within the zero of the first at both its ends
+/// (`EdgePairPose::Offset`), each read at the one edge of the band that parts
+/// the pairs. So one of the three that no member meets leaves nothing open,
+/// whatever the others read, and nothing is open at a point scalar.
+///
+/// # Panics
+///
+/// Where a span is of no line.
+pub fn run_left_open<T: Decide>(
+    a: &Span<'_, T>,
+    b: &Span<'_, T>,
+    band: Band,
+) -> Option<Indeterminate> {
+    let laid = Laid::of(a, b).unwrap_or_else(|why| unreachable!("two lines, got {why:?}"));
+    let ends = [laid.at.lo(), laid.at.hi()].map(|t| Margin::norm3(laid.offset(t)));
+    // any-climb: pin — an_offset_no_member_meets_leaves_no_run_open
+    let refuted = climb(
+        Answering::Any,
+        [None, Some(ends[0]), Some(ends[1])],
+        |end| {
+            // Whether no member runs, by the overlap or by the offset at an end.
+            let none = match end {
+                None => {
+                    let (length, noise) = (laid.at.extent(), laid.noise);
+                    past_less(EdgePairPose::Overlap, length, noise, band).map(|past| !past)
+                }
+                Some(offset) => stands(EdgePairPose::Offset, offset, BandEdge::Zero, band),
+            };
+            Rung::of_reading(none.map(|none| none.then_some(())))
+        },
+    );
+    refuted.into_reading().err()
+}
+
 /// Two lines (module docs).
 fn line_line<T: Decide>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
-    let (la, lb) = (line_of(a.carrier())?, line_of(b.carrier())?);
+    let laid = Laid::of(a, b)?;
+    let [la, lb] = laid.lines;
     let (
         geom::Line {
             origin: o1,
@@ -2402,47 +2532,13 @@ fn line_line<T: Decide>(
             dir: d2,
         },
     ) = (la, lb);
-    let (u1, u2) = (UnitVec3::squared(d1.get()), UnitVec3::squared(d2.get()));
+    let [u1, u2] = laid.units;
+    let [ends_a, ends_b] = laid.ends;
+    let [unit1, unit2] = laid.unit_lines();
     let n = u1.get().cross(u2.get());
     let s = n.norm();
-    // Each read from a span's own start along its carrier, never from either
-    // carrier's origin, and charged for how each end was evaluated:
-    // `origin + dir·t` rounds at `|origin| + |dir|·|t|`, which a far
-    // origin makes far larger than the end's own distance, and for the
-    // projections, at the ends' distances from that start.
-    let (ends_a, ends_b) = (line_ends(a)?, line_ends(b)?);
-    let produced = |geom::Line { origin: o, dir: d }: geom::Line<T>, s: &Span<'_, T>| {
-        let (t0, t1) = s.params();
-        (o - Point3::origin()).norm() * T::from_f64(2.0) + d.get().norm() * (t0.abs() + t1.abs())
-    };
-    let made = produced(la, a) + produced(lb, b);
-    let noise = |(p0, p1): Ends<T>, (q0, q1): Ends<T>| {
-        let terms = made + (p1 - p0).norm() + (q0 - p0).norm() + (q1 - p0).norm();
-        // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
-        geom_core::rounding_charge(terms)
-    };
-    let (unit1, unit2) = (
-        geom::Line {
-            origin: o1,
-            dir: u1,
-        },
-        geom::Line {
-            origin: o2,
-            dir: u2,
-        },
-    );
-    let middle = |u: UnitVec3<T>, p: Ends<T>, at: &OnOneLine<T>| p.0 + u.get() * at.mid();
-    let along = |u: UnitVec3<T>, p: Ends<T>, q: Ends<T>, other: geom::Line<T>| {
-        let at = on_one_line(u.get(), p, q);
-        LineRead {
-            at,
-            offset: other.distance(middle(u, p, &at)),
-            noise: noise(p, q),
-        }
-    };
-    let on_a = along(u1, ends_a, ends_b, unit2);
-    let on_b = || along(u2, ends_b, ends_a, unit1);
-    let mid = middle(u1, ends_a, &on_a.at);
+    let mid = laid.middle();
+    let on_a = laid.read();
     let (arm, over) = span_reaches(a, b, mid);
     // Placed from `a`'s span start along its carrier: the offset to `b`'s
     // span start is the two stored origins' difference first, then the
@@ -2474,20 +2570,16 @@ fn line_line<T: Decide>(
             whole().map(|one| if one { Sign::Zero } else { Sign::Positive })
         })
     };
-    let end_to_end = match screened(s, &[&|| on_a, &on_b], band) {
+    let end_to_end = match screened(s, &[&|| on_a, &|| laid.turned().read()], band) {
         Screen::Apart => return Ok(Pose::Apart),
         Screen::Open { end_to_end } => end_to_end,
     };
-    let offset = |t: T| {
-        let w = (ends_a.0 - ends_b.0) + u1.get() * t;
-        w - u2.get() * w.dot(u2.get())
-    };
-    let held = match beside(s, on_a, offset, end_to_end, band) {
+    let held = match beside(s, &laid, end_to_end, band) {
         Beside::Run(margin) => {
             return Ok(Pose::Run {
                 // How far the second span runs along the first's direction:
                 // no shorter than the overlap, which is past the band.
-                sense: signed(Margin::of(on_a.at.b.1 - on_a.at.b.0), band)?,
+                sense: signed(Margin::of(laid.at.b.1 - laid.at.b.0), band)?,
                 at: Candidate {
                     point: mid,
                     ta: la.param(mid),
