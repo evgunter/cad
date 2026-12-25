@@ -7389,8 +7389,7 @@ impl DocSession {
     ///
     /// # Errors
     ///
-    /// [`Refusal::WrongNodeKind`] for a read that is no body,
-    /// [`Refusal::SeveralBodies`] for a family that no binder yields, and
+    /// [`Refusal::WrongNodeKind`] for a read that is no body, and
     /// [`Refusal::StepClear`] where the run landed is not the committed
     /// document's ([`Self::whole_run`]) or the body has no width to
     /// measure.
@@ -11075,18 +11074,13 @@ fn several_bodies(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<Refusal> 
 }
 
 /// **The gate of what reads a family member by member**, as a pattern of it
-/// and the product's door do: one body, or any family that a binder yields
-/// ([`family_binder`]), whatever made its members, since its keys are what
-/// each is read by. A family that none yields has no keys to read, and is
-/// refused as several bodies.
+/// and the product's door do: one body, or any family, whatever made its
+/// members, since each is read by its keys ([`family_binder`]).
 fn repeatable(doc: &Doc<ProfileProgram>, read: &Operand) -> Result<(), Refusal> {
     if family_binder(doc, read).is_some() {
         return Ok(());
     }
-    match several_bodies(doc, read) {
-        Some(refusal) => Err(refusal),
-        None => required_read(doc, read, NodeKindWanted::Body),
-    }
+    required_read(doc, read, NodeKindWanted::Body)
 }
 
 /// **Whether `node`'s value is a placement's copy**: a placement or
