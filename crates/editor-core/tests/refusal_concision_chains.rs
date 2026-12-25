@@ -6227,13 +6227,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "ClosedCarrierUnread",
-            NamingError::ClosedCarrierUnread {
-                edge: topo::EdgeKey::default(),
-                carrier: geom::CurveKind::Nurbs,
-            },
-        ),
-        (
             "CarrierUnplaced",
             NamingError::CarrierUnplaced {
                 edge: topo::EdgeKey::default(),

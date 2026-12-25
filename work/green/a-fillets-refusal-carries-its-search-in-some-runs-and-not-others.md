@@ -29,3 +29,8 @@ budget, or a memo that another thread fills) was not looked into.
 `die_chamfer` at step 3 (`doors/author-a-sweep` at `395df3c78`), again
 with `search` present in one answer and `None` in the other. So it is the
 blend's search, and not the fillet's.
+
+**A seed that fails every time** (2026-12-25, main at `3ce352c8986`, before
+the viewer kept results between runs): `CAD_FUZZ_SEED=0x4827cf5551faae6a`
+fails at `die_chamfer`, step 5, in each run. So what decides it is in the
+drawn edits, and not in the threads alone.

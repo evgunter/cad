@@ -401,6 +401,13 @@ fn an_unanswered_side_reading_leaves_one_escalation_on_one_thread_and_many() {
     }
 }
 
+/// Which aim answered the side: its question's, and not one asked inside
+/// an aim (a line edge's distance).
+fn side_aim(answered: &[geom_core::k_stats::door_watch::Answered]) -> Option<usize> {
+    let side = crate::side_reader::SideAtInfinityRead::Side.erased();
+    answered.iter().find(|a| a.name == side).map(|a| a.at)
+}
+
 /// The side the reader reads off `body`'s first solid, its volume
 /// refusing, and which attempt answered ([`geom_core::k_stats::door_watch`]).
 fn side_and_route<T: geom_brep::ScalarLanes>(
@@ -411,7 +418,7 @@ fn side_and_route<T: geom_brep::ScalarLanes>(
     let sel = SolidFaces::of(body, body.solids().next().expect("a solid").0)
         .expect("the solid's faces select");
     let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
-    let at = watch.finish().first().map(|a| a.at);
+    let at = side_aim(&watch.finish());
     (read.ok().and_then(Result::ok), at)
 }
 
@@ -478,7 +485,7 @@ fn side_route_and_record<T: geom_brep::ScalarLanes>(
     let scope = geom_core::k_stats::Bracket::open();
     let read = side_at_infinity(&sel, band, || Err::<Strict, _>(VolumeUnasked));
     let log = scope.finish();
-    let at = watch.finish().first().map(|a| a.at);
+    let at = side_aim(&watch.finish());
     (read.ok().and_then(Result::ok), at, log)
 }
 
