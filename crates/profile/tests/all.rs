@@ -85,6 +85,8 @@ mod arc_onto;
 mod arc_read_back_sweep;
 #[path = "arc_spec_census.rs"]
 mod arc_spec_census;
+#[path = "arc_to_end.rs"]
+mod arc_to_end;
 #[path = "blend7_review_probes.rs"]
 mod blend7_review_probes;
 #[path = "bool11_probes.rs"]

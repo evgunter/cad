@@ -234,7 +234,7 @@
 //! let p = Open.at(Point2::new(0.0_f64, 0.0)).toward(1.0, 0.0).unwrap().toward(0.0, 1.0);
 //! ```
 //!
-//! The endpoint-FULL modes are legs from a Point, so they are
+//! The self-aiming modes are legs from a Point, so they are
 //! ill-typed on a Directed tip (the departure is already bound, and
 //! the mode would have to value-match it):
 //!
@@ -252,8 +252,8 @@
 //!     .arc_to(Center { c: Point2::new(1.0, 0.0), winding: ArcSweep::Ccw, p: Point2::new(2.0, 0.0) });
 //! ```
 //!
-//! and the endpoint-FREE pair is symmetrically ill-typed on a bare
-//! point, which has no departure tangent to sweep about:
+//! and the modes that leave along the bound heading are symmetrically
+//! ill-typed on a bare point, which has none:
 //!
 //! ```compile_fail,E0277
 //! use geom_core::Point2;
@@ -262,8 +262,15 @@
 //!     .arc_to(Sweep { r: 1.0, side: ArcSide::Left, angle: 1.0 });
 //! ```
 //!
+//! ```compile_fail,E0277
+//! use geom_core::{Point2, Tol};
+//! use profile::{End, Open};
+//! let p = Open.at(Point2::new(0.0_f64, 0.0))
+//!     .arc_to(End { p: Point2::new(1.0, 1.0) }, Tol::witness());
+//! ```
+//!
 //! The matrix is CLOSED, not extensible: [`PointLeg`] is sealed, so a
-//! foreign spec type cannot mint a seventh row.
+//! foreign spec type cannot mint a row.
 //!
 //! ```compile_fail,E0277
 //! use geom_core::Point2;
@@ -418,8 +425,8 @@ pub use ellipse::EllipseLeg;
 #[doc(hidden)]
 pub use family::FusedIncoming;
 pub use family::{
-    ArrivalSpec, LegEndIncoming, PointIncoming, PointLeg, RadiusArrival, RadiusArrivalAt,
-    RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
+    ArrivalSpec, DirectedLeg, LegEndIncoming, PointIncoming, PointLeg, RadiusArrival,
+    RadiusArrivalAt, RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
 /// The complete-loop program forms are declared as table rows (they
 /// are `Entry → Closed` transitions), so they are defined in
@@ -434,7 +441,7 @@ pub use shape::{
     ArcForm, ChainShape, FormLowered, FormTarget, ShapeFault, ShapeFaultKind, StepForm,
     chain_shape, chain_so_far, chain_states, path_shape,
 };
-pub use verbs::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
+pub use verbs::{ArcLen, ArcSide, Bulge, Center, End, Radius, Stretched, Sweep, Via};
 #[doc(hidden)]
 pub use verbs::{DirectedPoint, TangentArcLeg};
 
@@ -567,8 +574,8 @@ impl Start {
     /// 2026-09-02; D1), so there is nothing else to construct and no
     /// sibling token. Every closing verb takes it — `line_to`,
     /// `continue_to`, `tangent_arc_to`, `arc_onto`, `arc_to` in every
-    /// endpoint-full mode, and the closing `Center` and `Via` arrivals —
-    /// because what it classifies is the JOINT, not the shape of the
+    /// mode that names its endpoint, and the closing `Center` and `Via`
+    /// arrivals — because what it classifies is the JOINT, not the shape of the
     /// leg reaching it. The lowered loop constructs joint 0, which
     /// validation verifies.
     ///
@@ -1923,7 +1930,7 @@ pub enum PathError<T: Real> {
     /// chord is degenerate, so neither the via, the centre nor the bulge
     /// form determines an arc (a full turn is a closed carrier, which is
     /// [`circle`]'s business, not a chain leg's — PQ4). A tangent arc
-    /// (`tangent_arc_to`, `arc_onto`) with one end on the line tangent at
+    /// (`arc_to(End { .. })`, `tangent_arc_to`, `arc_onto`) with one end on the line tangent at
     /// the other, on the side only a full turn reaches, refuses here too:
     /// the only arc tangent there is that full turn, and its chord is
     /// whatever the ends span.
@@ -7541,7 +7548,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     }
 
     /// The SHARP arc seam. `seam` is what the spec's target said
-    /// ([`seam_joint`]): every endpoint-full mode fixes the arc's end
+    /// ([`seam_joint`]): every self-aiming mode fixes the arc's end
     /// tangent, so a declared arrival is the CHECK form — one end is
     /// authored, the other is checked.
     fn arc_to_start(
@@ -7798,12 +7805,17 @@ impl<T: Decide> ContinueTarget<T> for ArrivesTangent {
     }
 }
 
-/// A [`PartialPath::tangent_arc_to`] target: an authored absolute
-/// point, or [`Start`] (the tangent-seam close). Sealed.
+/// Where the arc that leaves along the bound heading ends
+/// ([`End`], [`PartialPath::tangent_arc_to`]): an authored absolute
+/// point, [`Start`] to close, or `Start.arrives_tangent()` to close with
+/// the seam's tangency declared. Sealed.
 pub trait TangentArcTarget<T: Decide, F: Flavor>: sealed::Sealed {
     /// A directed point for an interior target; the closed loop for
     /// [`Start`].
     type Out;
+    #[doc(hidden)]
+    fn to_wire(&self) -> Target<T>;
+    /// Draws the arc. Its caller has recorded the step.
     #[doc(hidden)]
     fn tangent_arc_from(
         path: PartialPath<T, HasPos<F>, HasAng>,
@@ -7814,36 +7826,42 @@ pub trait TangentArcTarget<T: Decide, F: Flavor>: sealed::Sealed {
 
 impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for Point2<T> {
     type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
+    fn to_wire(&self) -> Target<T> {
+        Target::Point(*self)
+    }
     fn tangent_arc_from(
-        mut path: PartialPath<T, HasPos<F>, HasAng>,
+        path: PartialPath<T, HasPos<F>, HasAng>,
         target: Self,
         tol: Tol,
     ) -> Self::Out {
-        path.core.record(Step::TangentArcTo(Target::Point(target)));
         path.tangent_arc_to_point(target, tol)
     }
 }
 
 impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for Start {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn to_wire(&self) -> Target<T> {
+        Target::Start
+    }
     fn tangent_arc_from(
-        mut path: PartialPath<T, HasPos<F>, HasAng>,
+        path: PartialPath<T, HasPos<F>, HasAng>,
         _target: Self,
         tol: Tol,
     ) -> Self::Out {
-        path.core.record(Step::TangentArcTo(Target::Start));
         path.tangent_arc_to_start(SeamArrival::Undeclared, tol)
     }
 }
 
 impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for ArrivesTangent {
     type Out = Result<ClosedLoop<T>, PathError<T>>;
+    fn to_wire(&self) -> Target<T> {
+        Target::StartArriving
+    }
     fn tangent_arc_from(
-        mut path: PartialPath<T, HasPos<F>, HasAng>,
+        path: PartialPath<T, HasPos<F>, HasAng>,
         _target: Self,
         tol: Tol,
     ) -> Self::Out {
-        path.core.record(Step::TangentArcTo(Target::StartArriving));
         path.tangent_arc_to_start(SeamArrival::Checked, tol)
     }
 }

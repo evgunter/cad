@@ -1681,7 +1681,7 @@ fn departs_along_its_heading(step: &crate::ProgramStep) -> bool {
             T::Point(_) | T::Start | T::StartArriving => false,
         },
         S::ArcTo(spec) => match spec {
-            A::Sweep { .. } | A::ArcLen { .. } => true,
+            A::Sweep { .. } | A::ArcLen { .. } | A::End { .. } => true,
             A::Bulge { .. } | A::Via { .. } | A::Center { .. } => false,
             // A fillet's side, and no leg.
             A::Radius { .. } => false,

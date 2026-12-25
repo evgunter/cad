@@ -24,9 +24,9 @@ use editor_core::coincide::{self, Proof, Recourse, Rung};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     Dimension, DocEdit, DrawnOn, Formula, FreeVar, LoopProgram, Node, Operand, ProfileDoc,
-    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, TraceCrossing,
-    TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces, all_vertices,
-    edge_carrier_kind, face_carrier_kind, vertex_position,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, StableName,
+    TraceCrossing, TracePassage, TraceSense, UnitSym, VarDecl, VarName, all_edges, all_faces,
+    all_vertices, edge_carrier_kind, face_carrier_kind, vertex_position,
 };
 use geom::{CurveKind, SurfaceKind};
 use geom_core::Tol;
@@ -324,23 +324,28 @@ fn a_heading_typed_along_the_tangent_is_unproven() {
 /// construction too.
 #[test]
 fn a_tangent_arc_leaving_the_trace_proves() {
-    let steps = boss_steps()
-        .into_iter()
-        .map(|s| match s {
-            ProgramStep::LineTo(ProgramTarget::AtX(_)) => {
-                ProgramStep::TangentArcTo(ProgramTarget::Point(len2([1.0, 1.0])))
-            }
-            s => s,
-        })
-        .collect();
-    let proof = on_the_cylinder(off_the_wall, steps);
-    assert!(proven(&proof), "{proof:?}");
+    let far = || ProgramTarget::Point(len2([1.0, 1.0]));
+    for arc in [
+        ProgramStep::TangentArcTo(far()),
+        ProgramStep::ArcTo(ProgramArcData::End { target: far() }),
+    ] {
+        let steps = boss_steps()
+            .into_iter()
+            .map(|s| match s {
+                ProgramStep::LineTo(ProgramTarget::AtX(_)) => arc.clone(),
+                s => s,
+            })
+            .collect();
+        let proof = on_the_cylinder(off_the_wall, steps);
+        assert!(proven(&proof), "{arc:?}: {proof:?}");
+    }
 }
 
 /// **The leg's own step**: a leg after the trace's tangent aimed at a
 /// written point, or at the chain's start, or an ellipse about a written
-/// centre, lies along it at today's radius alone, so its wall is not proven tangent; the same wall drawn
-/// to a coordinate along the heading is.
+/// centre, lies along it at today's radius alone, so its wall is not
+/// proven tangent; the same wall drawn to a coordinate along the heading
+/// is.
 #[test]
 fn a_leg_aimed_at_written_data_is_unproven() {
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));

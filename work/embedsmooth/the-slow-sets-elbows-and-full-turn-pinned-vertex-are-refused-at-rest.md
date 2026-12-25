@@ -34,8 +34,9 @@ through three sections at v-degree 2, the apex of
 
 **Why, so far** (prints of each undecided edge's arm, local, at the
 default ε). The full turn's pinned vertex reads no crossing arm on any of
-its four arc rims, as `a-ruled-walls-collapsed-corner-reads-no-crossing-arm`
-says of a collapsed arc wall. The elbow rows are not that: all but a few
+its four arc rims. Two of them read one since a vanishing ruling's factor
+is divided out; the other two are
+`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`. The elbow rows are not that: all but a few
 of their undecided arc rims read an arm, so there it is the sine that is
 undecided. An elbow just clear of its tangent has rims whose reading is
 in band or unsettled near the touch, as the rows' own doc says, which

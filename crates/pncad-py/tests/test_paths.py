@@ -32,6 +32,7 @@ from pncad import (
     Center,
     Doc,
     DocEdit,
+    End,
     Formula,
     Frame,
     FreeVar,
@@ -498,6 +499,19 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
         with self.assertRaises(TypeError):
             Open.at(ORIGIN).line_to((1 * m, 0 * m)).turn(1.0)
 
+    def test_an_arc_known_by_its_end_needs_a_bound_direction(self):
+        # A bare point and a leg end bind none, and an arrival is never
+        # known by its end: each a boundary refusal, no kernel call made.
+        corner = End((1 * m, 1 * m))
+        tip = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        for write in (
+            lambda: Open.at(ORIGIN).arc_to(corner),
+            lambda: tip.arc_to(corner),
+            lambda: tip.tangent().fillet_arc(0.1 * m, corner),
+        ):
+            with self.assertRaises(TypeError):
+                write()
+
 
 class TestTheSeamArrival(unittest.TestCase):
     """`Start.arrives_tangent()`: the seam's joint DECLARED tangent.
@@ -542,6 +556,20 @@ class TestTheSeamArrival(unittest.TestCase):
             .tangent()
         )
         loop = self.closes_only_declared(stadium.tangent_arc_to)
+        self.assertEqual(loop.vertex_count, 4)
+
+    def test_an_arc_known_by_its_end_declares_the_seam(self):
+        stadium = (
+            Open.at(ORIGIN)
+            .angle(0 * deg)
+            .line(2 * m)
+            .tangent()
+            .arc_to(End((2 * m, 2 * m)))
+            .tangent()
+            .line(2 * m)
+            .tangent()
+        )
+        loop = self.closes_only_declared(lambda target: stadium.arc_to(End(target)))
         self.assertEqual(loop.vertex_count, 4)
 
     def test_a_bulge_closer_declares_the_seam(self):

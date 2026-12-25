@@ -113,6 +113,7 @@ fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcMode::End => ArcData::End { target: t },
     }
 }
 fn either_way(r: &mut Rng) -> ArcSweep {
@@ -254,6 +255,7 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
             side,
             len: r.range(0.3, 3.0),
         },
+        ArcForm::End(k) => ArcData::End { target: tgt(r, k) },
     }
 }
 
@@ -1485,6 +1487,23 @@ fn each_continuation_the_shape_reads_is_the_replays_construction() {
                 }),
                 Step::Tangent,
                 Step::TangentArcTo(Target::StartArriving),
+            ],
+            vec![true; 2],
+        ),
+        (
+            "an arc closed tangent to itself by its end",
+            vec![
+                Step::At(p(0.0, 0.0)),
+                east,
+                Step::ArcTo(ArcData::Sweep {
+                    r: 1.0,
+                    side: ArcSide::Left,
+                    angle: core::f64::consts::FRAC_PI_2,
+                }),
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::StartArriving,
+                }),
             ],
             vec![true; 2],
         ),

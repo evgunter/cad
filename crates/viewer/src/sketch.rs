@@ -197,6 +197,7 @@ pub fn fresh_arc(mode: ArcMode) -> ArcData<f64> {
             side: ArcSide::Left,
             len: 0.01,
         },
+        ArcMode::End => ArcData::End { target },
     }
 }
 
@@ -759,7 +760,8 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         match spec {
             ProgramArcData::Bulge { target, .. }
             | ProgramArcData::Via { target, .. }
-            | ProgramArcData::Center { target, .. } => Some(target),
+            | ProgramArcData::Center { target, .. }
+            | ProgramArcData::End { target } => Some(target),
             ProgramArcData::Radius { .. }
             | ProgramArcData::Sweep { .. }
             | ProgramArcData::ArcLen { .. } => None,
@@ -3382,7 +3384,7 @@ impl Leg {
     /// The way it turns, where its form writes that.
     fn turns(self) -> Option<ArcSide> {
         let left = match self {
-            Self::To(_) | Self::Arc(ArcData::Via { .. }) => return None,
+            Self::To(_) | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
             Self::Arc(
                 ArcData::Radius { side, .. }
                 | ArcData::Sweep { side, .. }
@@ -3406,7 +3408,8 @@ fn winding_to(side: ArcSide) -> ArcSweep {
 }
 
 /// `spec` turned to `side`, in the way its form writes it; an arc through
-/// a point turns as the point says.
+/// a point turns as the point says, and one known by its end as its end
+/// does.
 fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
     let left = side == ArcSide::Left;
     match spec {
@@ -3415,7 +3418,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
         | ArcData::ArcLen { side: at, .. } => *at = side,
         ArcData::Bulge { b, .. } => *b = if left { b.abs() } else { -b.abs() },
         ArcData::Center { winding, .. } => *winding = winding_to(side),
-        ArcData::Via { .. } => {}
+        ArcData::Via { .. } | ArcData::End { .. } => {}
     }
 }
 
@@ -4117,6 +4120,9 @@ impl Site {
             } => {
                 *c = self.landing(grid, middle(point(nth, at)));
                 *winding = around;
+            }
+            ArcData::End { target: at } => {
+                point(nth, at);
             }
         };
         let corner = grid.size(placing.share * self.corner());
@@ -5411,6 +5417,80 @@ mod tests {
         let moded = super::replaced(&was, &now, (&chain, &[]), None, Notation::DEFAULT, tol)
             .expect("the form moved");
         assert_eq!(format!("{:?}", ends(&moded)), format!("{:?}", ends(&was)));
+    }
+
+    /// **A fresh arc's end is placed off what is drawn**, in every mode
+    /// that writes one: it does not stand at the numbers the form starts
+    /// from.
+    #[test]
+    fn a_fresh_arcs_end_is_placed_whatever_its_mode() {
+        let tol = Tol::witness();
+        let corner = [Step::At(Point2::new(0.0, 0.0)), line_to(0.013, 0.0)];
+        let headed = [corner[0], corner[1], Step::Toward { dx: 1.0, dy: 1.0 }];
+        for &mode in pncad::profile::ArcMode::ALL {
+            let fresh = super::fresh_arc(mode);
+            let Some(start) = fresh.target() else {
+                continue;
+            };
+            let before: &[Step<f64>] = if mode == pncad::profile::ArcMode::End {
+                &headed
+            } else {
+                &corner
+            };
+            let placed = super::placed(
+                Step::ArcTo(fresh),
+                None,
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            let Step::ArcTo(arc) = placed else {
+                panic!("an arc stays an arc");
+            };
+            let end = arc.target().expect("the mode writes an end");
+            assert_ne!(format!("{end:?}"), format!("{start:?}"), "{mode:?}");
+        }
+    }
+
+    /// **A held arc onto a trace says which crossing it runs to**, in
+    /// every mode that writes an end.
+    #[test]
+    fn a_held_arc_says_the_trace_its_end_reads() {
+        use pncad::document::{
+            Doc, LoopProgram, ProgramArcData, ProgramStep, ProgramTarget, TraceCrossing,
+            TracePassage,
+        };
+        let doc = Doc::empty_derived("a held arc's words", Tol::witness());
+        for &mode in pncad::profile::ArcMode::ALL {
+            let fresh = super::fresh_arc(mode);
+            let LoopProgram::Chain(mut steps) =
+                LoopProgram::from_recorded(&[Step::ArcTo(fresh)]).expect("finite numbers")
+            else {
+                panic!("an arc is a chain's step");
+            };
+            let [ProgramStep::ArcTo(spec)] = steps.as_mut_slice() else {
+                panic!("one arc");
+            };
+            let written = match spec {
+                ProgramArcData::Bulge { target, .. }
+                | ProgramArcData::Via { target, .. }
+                | ProgramArcData::Center { target, .. }
+                | ProgramArcData::End { target } => {
+                    *target = ProgramTarget::OnTrace {
+                        face: 3,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    };
+                    true
+                }
+                ProgramArcData::Radius { .. }
+                | ProgramArcData::Sweep { .. }
+                | ProgramArcData::ArcLen { .. } => false,
+            };
+            let said =
+                super::HeldStep(LoopProgram::Chain(steps)).words(&doc, &[], Notation::CANONICAL);
+            assert_eq!(said.contains("traced face 3"), written, "{mode:?}: {said}");
+        }
     }
 
     /// **Every verb the lattice admits at a row is placed so the loop
