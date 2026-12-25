@@ -79,6 +79,8 @@ mod a_capped_node_is_asked_again;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
+mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_driven_leaf_holds_its_members_wall_normals.rs"]
@@ -105,10 +107,14 @@ mod a_gather_records_its_gate_once_at_every_taker;
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
 mod a_node_failure_carries_its_site;
+#[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
+mod a_node_starts_once_what_it_reads_has_settled;
 #[path = "a_path_node.rs"]
 mod a_path_node;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_readers_log_follows_from_what_it_reads.rs"]
+mod a_readers_log_follows_from_what_it_reads;
 #[path = "a_rerun_asks_again_only_what_changed.rs"]
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
@@ -413,6 +419,8 @@ mod two_caps_flush_on_one_plane;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 
+#[path = "a_body_cut_twice_certifies_over_its_box.rs"]
+mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
@@ -956,6 +964,8 @@ mod a_faces_loop_reads_each_joint_off_the_body;
 mod a_fillets_spine_token_reads_alike_at_every_scalar;
 #[path = "a_finding_names_an_edit_it_checked.rs"]
 mod a_finding_names_an_edit_it_checked;
+#[path = "a_host_reports_as_many_findings_as_its_part.rs"]
+mod a_host_reports_as_many_findings_as_its_part;
 #[path = "a_keel_ring_names_its_two_edges.rs"]
 mod a_keel_ring_names_its_two_edges;
 #[path = "a_mate_on_a_full_turn_bore_names.rs"]
@@ -968,6 +978,8 @@ mod a_range_stated_is_a_range_that_builds;
 mod a_refusals_record_is_its_own_sizes;
 #[path = "a_revolve_turns_about_a_line_of_its_profile.rs"]
 mod a_revolve_turns_about_a_line_of_its_profile;
+#[path = "a_space_other_than_the_world_is_checked.rs"]
+mod a_space_other_than_the_world_is_checked;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1153,6 +1165,8 @@ mod review_10479;
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
 mod review_delta_dump;
+#[path = "review_door_readers.rs"]
+mod review_door_readers;
 #[path = "review_gather_records.rs"]
 mod review_gather_records;
 
@@ -1161,3 +1175,7 @@ mod crossing_review_a;
 
 #[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
 mod a_block_clear_of_a_cube_certifies_whole;
+#[path = "review_10701_b.rs"]
+mod review_10701_b;
+#[path = "review_10701_b_time.rs"]
+mod review_10701_b_time;

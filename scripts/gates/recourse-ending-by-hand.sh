@@ -125,11 +125,13 @@ for record in sys.stdin:
     path, line, text = record.rstrip("\n").split(":", 2)
     files.setdefault(path, []).append((int(line), text))
 for path, lines in files.items():
-    blob, starts, at = "", [], 0
+    blob = "".join(text + "\n" for _, text in lines)
+    if "Recourse" not in blob:  # each of `shapes` opens with it
+        continue
+    starts, at = [], 0
     for line, text in lines:
         starts.append((at, line))
-        blob += text + "\n"
-        at = len(blob)
+        at += len(text) + 1
     for m in shapes.finditer(blob):
         line = max(l for o, l in starts if o <= m.start())
         hit = " ".join(m.group(0).split())
@@ -162,11 +164,13 @@ for record in sys.stdin:
     path, line, text = record.rstrip("\n").split(":", 2)
     files.setdefault(path, []).append((int(line), text))
 for path, lines in files.items():
-    blob, starts, at = "", [], 0
+    blob = "".join(text + "\n" for _, text in lines)
+    if "geometry" not in blob:  # the last word of `arm`
+        continue
+    starts, at = [], 0
     for line, text in lines:
         starts.append((at, line))
-        blob += text + "\n"
-        at = len(blob)
+        at += len(text) + 1
     def at_line(m):
         return max(l for o, l in starts if o <= m.start())
     for m in labelled.finditer(blob):
