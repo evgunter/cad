@@ -24,11 +24,11 @@
 use std::sync::{Arc, OnceLock};
 
 use bvh::{Aabb, Beam, Bvh};
-use geom::cover::{BoxAxes, Cover, Extent};
+use geom::cover::{BoxAxes, Cover, Extent, padded_box};
 use geom_core::{Band, Bounds, Point3, Real};
 
 use crate::body::Body;
-use crate::boxes::{cover_box, sweep_pad};
+use crate::boxes::sweep_pad;
 use crate::cover::FaceCovered;
 use crate::entity::FaceKey;
 use crate::solid_contain::{PointInSolidError, SolidFaces};
@@ -100,15 +100,16 @@ impl FaceBoxes {
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment
     #[must_use]
     pub fn of<T: geom_brep::ScalarLanes + Bounds>(body: &Body<T>, band: Band) -> Self {
-        Self::reading(body, band, |_, _| ())
+        Self::reading(body, band, |_, _, _| ())
     }
 
-    /// [`Self::of`], each face's cover handed to `each` as it is boxed.
+    /// [`Self::of`], each face's cover and its world box, neither bracketed
+    /// nor padded, handed to `each` as it is boxed.
     // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment
     fn reading<T: geom_brep::ScalarLanes + Bounds>(
         body: &Body<T>,
         band: Band,
-        mut each: impl FnMut(FaceKey, FaceCovered<T>),
+        mut each: impl FnMut(FaceKey, FaceCovered<T>, Option<(Point3<T>, Point3<T>)>),
     ) -> Self {
         let pad = sweep_pad(band);
         let mut faces = Vec::new();
@@ -117,9 +118,10 @@ impl FaceBoxes {
             faces.push(face);
             // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
             let cover = crate::cover::uncounted(|| crate::cover::face_cover(body, face, band));
-            // cover-reader: prunes — the box of the cover above, in the same tree
-            boxes.push(cover_box(&cover, pad));
-            each(face, cover);
+            // As `cover_box` reads it: a face with no cover has the poison box.
+            let world = cover.as_ref().ok().map(|c| c.box_in(&BoxAxes::World));
+            boxes.push(world.map_or_else(Aabb::poison, |world| padded_box(world, pad)));
+            each(face, cover, world);
         }
         let tree = Bvh::build(&boxes);
         Self {
@@ -263,15 +265,14 @@ impl<T: geom_brep::ScalarLanes + Bounds> BodyBoxes<T> {
         let mut hull: Option<(Point3<T>, Point3<T>)> = None;
         let mut covers = Vec::new();
         let mut extent: Option<Extent<T>> = None;
-        let faces = FaceBoxes::reading(body, band, |face, covered| {
+        let faces = FaceBoxes::reading(body, band, |face, covered, world| {
             covers.push(covered);
-            let Some(Ok(cover)) = covers.last() else {
+            let (Some(Ok(cover)), Some((lo, hi))) = (covers.last(), world) else {
                 coverless = coverless.or(Some(face));
                 return;
             };
             let own = cover.extent();
             extent = Some(extent.map_or(own, |hull| hull.hull(own)));
-            let (lo, hi) = cover.box_in(&BoxAxes::World);
             hull = Some(hull.map_or((lo, hi), |(a, b)| {
                 (
                     Point3::new(a.x.min(lo.x), a.y.min(lo.y), a.z.min(lo.z)),

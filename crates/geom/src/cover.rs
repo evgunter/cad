@@ -1588,19 +1588,25 @@ impl<T: Bounds> Cover<T> {
     /// out** ([`Aabb::padded`] steps): a reader that needs the cover's own
     /// bounds reads [`Cover::box_in`].
     pub fn aabb(&self, pad: f64) -> Aabb {
-        let (lo, hi) = self.box_in(&BoxAxes::World);
-        let low = |x: T| x.ends().map_or(f64::NAN, Ends::lo);
-        let high = |x: T| x.ends().map_or(f64::NAN, Ends::hi);
-        Aabb {
-            min_x: low(lo.x),
-            min_y: low(lo.y),
-            min_z: low(lo.z),
-            max_x: high(hi.x),
-            max_y: high(hi.y),
-            max_z: high(hi.z),
-        }
-        .padded(pad)
+        padded_box(self.box_in(&BoxAxes::World), pad)
     }
+}
+
+/// The world box `(lo, hi)` as [`Cover::aabb`] brackets and pads it, for a
+/// caller that reads [`Cover::box_in`] too.
+// sole-bounds: payload — `Cover::aabb`'s reading of a box already taken
+pub fn padded_box<T: Bounds>((lo, hi): (Point3<T>, Point3<T>), pad: f64) -> Aabb {
+    let low = |x: T| x.ends().map_or(f64::NAN, Ends::lo);
+    let high = |x: T| x.ends().map_or(f64::NAN, Ends::hi);
+    Aabb {
+        min_x: low(lo.x),
+        min_y: low(lo.y),
+        min_z: low(lo.z),
+        max_x: high(hi.x),
+        max_y: high(hi.y),
+        max_z: high(hi.z),
+    }
+    .padded(pad)
 }
 
 /// **A chain's reading, folded left to right**: `read` of each operand,
