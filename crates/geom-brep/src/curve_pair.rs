@@ -719,9 +719,11 @@ fn by_either_way<T: geom::StoresFoot>(
         (Ok(_), None) => unreachable!("an answer is of the meetings it was read from"),
         (Err(ended), _) => ended,
     };
+    // reader_door: refusal — neither way answered, on no margin: the record says that the question was refused
     if matches!(ended, Unanswered::Unrecorded { .. }) {
         geom_core::k_stats::unanswered();
     }
+    // reader_door: refusal — the first way's refusal is the pair's, handed on as it stands
     let Some((_, refusal)) = ended.into_attempts().into_iter().next() else {
         unreachable!("the first way was read")
     };
