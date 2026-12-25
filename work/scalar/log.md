@@ -3702,3 +3702,15 @@ build and takes ten seconds.
 - **Found beside it, on main too**: a rod and a cone tangent only within the band
   build their section, and its carry answers `Desync`, which names a kernel
   defect on a legal input. The lane files it, with what a Boolean says.
+
+### 2026-12-25 11:17Z: the rows red off the default ε are mended (SCALAR orchestrator)
+
+- **PR 11082 is merged** (`2453a5c3d31`), on my own read, since it changes
+  tests alone. Three main-red rows are closed. Four siblings, red at 1e-6 and on
+  no row, are mended with them. In each the row was wrong and the kernel was right.
+- **The two pole rows were no pole.** At the least ε the pole certifies, and the
+  turn refuses for its conditioning: the lever `2·arm/chord` has to stay within
+  a reach that goes with ε, and the rows' arms did not.
+  `MateFault::Backwards` names both refusals, which hid it.
+- **For a brief:** a fixture's length that goes with ε has two ends. At 1e-6 a
+  unit of 5e8 ε is 500 m, and the third unit is past the session box.
