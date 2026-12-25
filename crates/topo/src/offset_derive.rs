@@ -1081,7 +1081,7 @@ fn nearest<T: geom::StoresFoot>(
             },
         )
         .map(|read| read.answer)
-        .map_err(|refused| match refused.refusal {
+        .map_err(|refused| match refused {
             Unranked::Read(diag) => Undecided::of(diag).map(Unranked::Read),
             // A third branch nearer than both settles it.
             Unranked::Unshown => Undecided::InBand(Unranked::Unshown),
@@ -2001,6 +2001,9 @@ fn net_reach_from(
 
 /// Newton's fixed step count on an analytic root: quadratic from a seed
 /// one offset away, so far more than the digits need.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// all of them run, and the last iterate is what is built.
 const NEWTON_STEPS: usize = 24;
 
 /// **The plane × spline-wall section** through `old`'s middle: the
@@ -2375,8 +2378,18 @@ fn exact_iso_u(net: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
     }
 }
 
-/// The plane distance's root inside `bracket`, to the last bit; an end
-/// of `bracket` the plane holds exactly is that end.
+/// The halvings that place a plane's crossing of a wall's boundary
+/// ([`bisect`]), and so the resolution it is placed to: `2⁻⁶⁴` of the
+/// bracket, or adjacent floats where those come first, as they do but for
+/// a root near a parameter of zero.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the end it stops at is the row that is built.
+const ROOT_HALVINGS: usize = 64;
+
+/// The plane distance's root inside `bracket`, placed by
+/// [`ROOT_HALVINGS`]; an end of `bracket` the plane holds exactly is that
+/// end.
 fn bisect(
     c: &NurbsCurve3<f64>,
     origin: Point3<f64>,
@@ -2394,7 +2407,7 @@ fn bisect(
     if phi(b) == 0.0 {
         return b;
     }
-    for _ in 0..64 {
+    for _ in 0..ROOT_HALVINGS {
         let m = geom::mid_param(a, b);
         if m <= a || m >= b {
             break;

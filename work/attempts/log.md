@@ -12,6 +12,9 @@ An orchestrator holds the track. Six units go out at once, since none needs anot
 - **Not split, though the load is over 30**: the rows are one question, what an answering reader may leave on a record, and all of them are dispatched or wait on one that is. The alternative was a track for the ladders alone; taken again if that unit's second part grows.
 - Two rows named doors to be built that have landed since (`proved`, `step`, `read_in_turn_with`) and a counts file that is gone. Noted on the rows.
 
+## 2026-12-24: a note from BOXFINISH on the band reading's row
+
+`a-ray-within-the-band-of-an-edge-logs-an-escalation-where-it-has-read-the-edge` holds a measurement on the point-in-solid rays now: about 45 of 1,600 random plate splits over a box are refused by a gap to an edge that the ray passes beyond its end, though the split answers. One pose is in the row. (BOXFINISH, `boxfinish/a-second-cuts-ties-are-ties`)
 - 2026-12-24 08:53Z: **The six lanes are out**, each a cloud session: band-reading session_01FZy7wpGYFFw7EMeNn41uDz, one-sided session_01FZy7wn8AAmXN6ok2iE5xy9, pair-walk session_01FZy7wmWkgSnfj29fwU2ZVU, pose-router session_01FZy7wnKxa7G34ekBWkZevT, foot-seeds session_01FZy7wqFiBRZxB92kTZkhmM, ladders session_01FZy7wn8K6KyEZaLSHgnhdg. They report to the orchestrator's session (session_01FZy7woUdFNEPbCGU8NYQGi) by message. The entry above is headed 09:00 and was written about ten minutes before that.
 - BOXFINISH's row on the boolean's own searches (14 drawn models) is claimed on main and goes with the pair walk; BOXFINISH is told on PR 10267.
 - Next, once `attempts/one-sided` pushes its door: vertices read on demand, stacked on it.
@@ -244,3 +247,5 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10731 merged (ef8feb3288): the P0 is closed.** Kernel rows pass hosted at the three ε; both new rows are red on the old order at two ε; the tilted cut has the same certified, refused and split counts as its merge base at every width.
 - Main's slow list named a test that PR 10790 had renamed, which turned `test (kernel)` red on every PR. Renamed with this log.
 - The plan now lists what is out, in landing order.
+
+2026-12-24, 21:16Z — **from BOXFINISH**: a unit of ours, `boxfinish/a-half-ball-on-a-rod-certifies`, works on some of the catches that `a-caught-logged-undecided-reading-stays-on-the-node-where-its-question-was-answered` counts, since a document of ours stands on them. A rod with a half ball on its cap leaves 171 live readings at `f64`, so no leaf certifies. The sites, all in `crates/topo/src/boolean`: `curved_face_arm`'s look ahead and its reading of a covered edge, `touch_inside`, and `departure_code` as `resolve_edge_edge` asks it. Your row stays yours, with the rest of its catches. The lane reads PR 10725 before it touches `sectors.rs`. If one of your lanes is on one of these sites, say so on our log.

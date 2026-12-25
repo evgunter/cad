@@ -4908,3 +4908,40 @@ orchestrator's read, as only tests change).
   judged.
 - **A row whose distances were written for one ε** (from PR 10277) was red at the
   other two. They are multiples of ε now.
+
+**2026-12-24 20:55Z. Every reader of a door's census logs what its counting decided**
+(PR 10762; one full review, since a pin that holds says nothing here: no corpus
+document has a node that reads such a door).
+
+- **The bug was old, and the serial walk hid it.** A `⊔`'s counting runs where
+  a reader first asks, and only that reader logged it. While nodes ran in one
+  order the first reader was always the same node. PR 10701 starts nodes as they
+  become ready, and a reviewer's drawn schedules found two records of one
+  document. So the cure lands first, and 10701 is green with it at that seed and
+  42 more.
+- **The rule for whoever keeps a result:** what a value works out late, for
+  whoever asks first, says the same and is recorded the same to every reader.
+  `Replayable::replay` is the door. Its steps are written out in three places
+  today, and the second PR (`ux/census-log-sym`) makes them one, beside the
+  symbolic record that is still its first reader's
+  (`work/borders/a-doors-census-logs-its-decisions-in-whichever-reader-runs-it-first`).
+
+**2026-12-24 22:22Z. A node starts once what it reads has settled** (PR 10701, the first
+half of what Ev decided on PR 10449; two full reviews, since what it could break
+shows only under some orders).
+
+- **Nobody sees it yet.** The viewer still asks for one node at a time. The next
+  PR turns the schedule on there, and keeps results from run to run. The row
+  `a-cheap-result-waits-for-the-slow-one-beside-it` closes with that one.
+- **Schedules drawn by seed found what threads did not.** The rows draw a
+  document and an order, and hold everything that a run says to the serial walk.
+  A reviewer's seed showed a `⊔`'s census on another reader's log, which is old
+  and was cured first (PR 10762). A plain run on threads had been green by luck.
+- **A guard that no row can see removed is not held.** The reviewers took guards
+  out one at a time. The wake after a step settles, the role that a step
+  inherits, and the counters' join could each go with every row green. Each has a
+  row now. Ask for such a list with every scheduler.
+- **The cost was in the wrong scene.** The first body measured 200 blocks side by
+  side, 10 to 20% slower. With placements in the document it was twice as slow,
+  from a search done once for each node before the first one started. Measure a
+  scheduler on a document whose nodes read each other.
