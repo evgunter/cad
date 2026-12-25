@@ -28,3 +28,8 @@ the counts of the three thin arms (Out, In, both), and `NOTHIN`, `NOIN` and
 `FLIP`, which switch off the width reading, its In arm, and turn every path's
 answer round. In `cmpw.py` each scene counts its drilled wall as a result too;
 in `th` the expected volume of the 170 degree wedges is wrong.
+
+For `dc9b8e189`: `hb`, sides 5e-10 to 5e-8 rad off the seam on five walls.
+`instrument-dc9b8e189.patch`: with `ZZ=1` it prints each time the width is asked,
+what the paths said before it, and its answer. `zz_wall.rs` without the line that
+prints `zz_counts` goes with it.

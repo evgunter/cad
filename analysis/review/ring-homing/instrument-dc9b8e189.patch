@@ -1,0 +1,20 @@
+diff --git a/crates/topo/src/chord_join.rs b/crates/topo/src/chord_join.rs
+index 1495c05b08b..1867b4c1137 100644
+--- a/crates/topo/src/chord_join.rs
++++ b/crates/topo/src/chord_join.rs
+@@ -5212,6 +5212,7 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
+ ) -> Result<RingSide, JoinError> {
+     let points = loop_points(body, ring)?;
+     let [new, old] = [LoopLegs::of(body, newf)?, LoopLegs::of(body, oldf)?];
++    let mut said: Option<String> = None;
+     // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
+     let side = climb(
+         Answering::Any,
+@@ -5226,6 +5227,7 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
+                     Err(fault) => return Rung::Aborts(Err(fault)),
+                 },
+             };
++            if std::env::var_os("ZZ").is_some() { match reading { SideReading::Paths => said = Some(match &read { Ok(Some(_)) => "decides".into(), Ok(None) => "silent".into(), Err(_) => "refuses".into() }), SideReading::Width => eprintln!("ZZ width after paths {}: {}", said.clone().unwrap_or_default(), match &read { Ok(Some(_)) => "OUT", Ok(None) => "nothing", Err(_) => "REFUSES" }) } }
+             Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
+         },
+     )
