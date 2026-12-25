@@ -42,3 +42,10 @@ Over the fast sets of `topo`, `sweep`, `editor-core` and `step-import`: every pa
 **Before the merge**: the four fast sets at the final head, and a table of every body whose verdict changed. A sound body that newly refuses is a finding to bring to me, and not a cost to accept.
 
 Tell me at once if an *operator* builds an overlapping body by this path (a union, a cut, an assembly finish): so far that is excluded by reading only.
+
+## Ruled 2026-12-25 17:15Z, after the count
+
+Fast sets of four crates at `b4147d3872d`: five tests reach the shortcut, 18 passes, and the three that validate all stand wholly above the plane. Two PRs.
+
+1. **The P0.** The shortcut goes, for an edge-on-face record's vertices as well. A wall is clear where every boundary edge and crest is decided on the plane's outward side, except at what is on record; a spline by the coefficients of its split pieces, not of its raw net. Everything else is `MayOverlap`. A round seat's recorded pair needs no joints. Rows: a foot that flares tangent to the plate stays clean; the row's bodies with torus and spline walls; a post with a corner on record and a tangency that is not.
+2. **The section, stacked.** For every wall and plane pair that no gap parts: a run of the section inside both faces and not on record is a finding, a pass-through or a touch. It turns `MayOverlap` into a decided answer (the post at a riser). Its cost per pair first.
