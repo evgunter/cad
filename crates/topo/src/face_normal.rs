@@ -43,8 +43,11 @@
 //! and a caller that needs `p` on the carrier certifies it itself.
 //! [`face_outward_normal_at_foot`]
 //! is that fold by key, for a point no reading places on the carrier.
-//! The two readings can differ in the last ulps on the same input, so
-//! neither substitutes for the other: a caller that wants the gate
+//! The two readings can differ on the same input, in the last ulps on
+//! most kinds, and on a cone by up to `2α`: within the band of the apex
+//! plane the gate folds the nappe its certificate read, and the by-value
+//! fold the one on `p`'s side of that plane. So neither substitutes for
+//! the other: a caller that wants the gate
 //! takes [`face_outward_normal_at`]; a caller that reads a side at a
 //! point near the face takes the foot.
 //!
@@ -424,7 +427,8 @@ pub enum NormalDecision {
 /// planar result.
 ///
 /// The curved arm is the implicit gradient
-/// ([`geom_brep::implicit_gradient`]), which is unit-magnitude on the
+/// ([`geom_brep::implicit_gradient`]; a cone's, of the nappe it is
+/// certified on, [`geom_brep::cone_gradient`]), which is unit-magnitude on the
 /// surface and is therefore the chart normal there — computed from the
 /// implicit form rather than from the chart, because the chart normal
 /// of a cylinder/sphere is a `(u, v)` derivative cross product this
@@ -464,11 +468,10 @@ pub enum NormalDecision {
 /// is `0/0`, by the distance off the axis ([`cone_axis_clearance`]). A
 /// point definitely off the surface is [`NormalAtError::OffSurface`]
 /// before the apex is asked, and the apex refusal before an in-band
-/// elevation escalates. The gradient it folds is that nappe's
-/// ([`geom_brep::cone_gradient`]), not the one the sign of the point's own
-/// height names, and is unit-magnitude off the axis by construction. A
-/// face with no one nappe is read on the double cone, and there the
-/// height's sign is all that names one.
+/// elevation escalates. The gradient it folds is the certified nappe's,
+/// unit-magnitude off the axis by construction; a face with no one nappe
+/// ([`face_nappe_or_double`]) takes the one on `p`'s side of the apex
+/// plane.
 ///
 /// # Errors
 ///
@@ -522,12 +525,8 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
         geom::Surface::Cone {
             frame, half_angle, ..
         } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
+            let axis = frame.axis_line();
             let nappe = face_nappe_or_double(body, face, band);
-            let axis = geom::Line {
-                origin: apex,
-                dir: axis,
-            };
             let elevation = geom_brep::cone_elevation(axis, half_angle.get(), nappe, p);
             let on = decide(FaceNormalRead::OnCone, Margin::of(elevation), band);
             if let Ok(Sign::Positive | Sign::Negative) = on {
@@ -535,9 +534,6 @@ pub(crate) fn face_outward_normal_or_why<T: Decide>(
             }
             cone_axis_clearance(axis, p, band)?;
             match on {
-                // The normal of the nappe the elevation certified `p` on:
-                // near a flat cone's apex the band holds a point across
-                // the apex plane on it too.
                 Ok(_) => Ok(Ok(OutwardNormal::from_chart(
                     geom_brep::cone_gradient(axis, half_angle.get(), nappe, p),
                     f.sense(),
@@ -791,14 +787,13 @@ fn placed_normal<S: Decide>(
 }
 
 /// The nappe a cone face's points are certified on: the face's own
-/// ([`crate::offset_nappe::face_nappe`]) where its corners decide it,
-/// and the double cone where they reach the apex's height, as a full
-/// cone's do. A corner whose station lands in the band stands at that
-/// height too, so it takes the double cone rather than escalating: the
-/// face may reach its apex, and which nappe a point is on is then the
-/// trim's question, as the crossing layer's far-nappe reading leaves
-/// it. On the double cone a point on the mirror nappe reads on the
-/// carrier.
+/// ([`crate::offset_nappe::face_nappe`]) where its corners decide it, as
+/// they do where some stand at the apex and the rest on one side of it.
+/// It is the double cone where they stand on both sides of the apex, or
+/// all at it. Where the corners' station is in band it is the double cone
+/// too, rather than an escalation: which nappe a point is on is then the
+/// trim's question, as the crossing layer's far-nappe reading leaves it.
+/// On the double cone a point on the mirror nappe reads on the carrier.
 fn face_nappe_or_double<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
@@ -1299,6 +1294,14 @@ mod tests {
             let (sin, cos) = alpha.sin_cos();
             let want = Vec3::new(cos, 0.0, -sin);
             let rho = 1.4 * b.escalate();
+            // The point past the apex plane is certified on the face's
+            // nappe while the two nappes stand within the band out at `rho`.
+            assert!(
+                rho * cos + 0.3 * b.zero() * sin < b.zero(),
+                "K = {} closes this row's window at 88 degrees, open where cos α < 1/K: \
+                 take a flatter cone",
+                b.escalate() / b.zero()
+            );
             for h in [0.3 * b.zero(), -0.3 * b.zero()] {
                 let p = Point3::new(rho, 0.0, h);
                 let got = face_outward_normal_at(&body, face, p, b)

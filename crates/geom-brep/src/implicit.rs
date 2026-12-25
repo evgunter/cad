@@ -126,8 +126,7 @@ pub fn cone_elevation<T: Real>(
     let (h, w) = axial_radial(p, apex, axis.get());
     let s = match nappe {
         None => h.abs(),
-        Some(crate::Nappe::Opening) => h,
-        Some(crate::Nappe::Mirror) => T::zero() - h,
+        Some(nappe) => nappe.turn(h),
     };
     cone_offset(w.norm(), s, s_a, c_a)
 }
@@ -160,8 +159,7 @@ pub fn cone_gradient<T: Real>(
     let rise = match nappe {
         // copysign-mint: asked — the nearer nappe's gradient, the sign of the axial offset h
         None => s_a.copysign(h),
-        Some(crate::Nappe::Opening) => s_a,
-        Some(crate::Nappe::Mirror) => T::zero() - s_a,
+        Some(nappe) => nappe.turn(s_a),
     };
     w.normalize() * c_a - axis.get() * rise
 }
@@ -267,13 +265,7 @@ pub fn implicit_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
         }
         Surface::Cone {
             frame, half_angle, ..
-        } => {
-            let axis = geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            };
-            cone_gradient(axis, half_angle.get(), None, p)
-        }
+        } => cone_gradient(frame.axis_line(), half_angle.get(), None, p),
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, minor_radius) = s.revolved_radii();
             let (center, axis) = (frame.origin(), frame.axis());
