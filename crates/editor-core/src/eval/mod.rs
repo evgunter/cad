@@ -5382,6 +5382,14 @@ impl crate::mate::SolveScalar for geom_core::Interval {
         self.exactly_zero()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     fn solve_atan2(y: Self, x: Self) -> Self {
         crate::mate::solve::box_atan2(y, x)
     }
@@ -5409,24 +5417,36 @@ where
         T::spins_by_frames()
     }
 
-    /// As the value channel's: a coordinate exactly zero over the lane's
-    /// whole box is constant there, so its tangent is zero too.
+    /// As the value channel's. A point box is one value of the parameter,
+    /// so a coordinate exactly zero over it may still move with it: what
+    /// tightens a reading keeps the tangent ([`Self::read_exactly`]).
+    ///
+    /// [`Self::read_exactly`]: crate::mate::SolveScalar::read_exactly
     fn exactly_zero(self) -> bool {
         self.value.exactly_zero()
     }
 
-    /// The value and every slot's derivative zero everywhere: a value
-    /// zero only at the seed's point is no zero of the function.
-    ///
-    /// Its readers (`mate::turn::aligned`, `across`, `Chart::charted`'s
-    /// identity shortcut) SELECT a construction with it, so a dual build
-    /// selects by its tangent, against DL5.3, and a K-slot build's slot
-    /// `i` is not the one-slot build seeded on parameter `i` through them:
-    /// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        let value = T::read_exactly(exact.map(|x| x.value), || read.map(|x| x.value));
+        core::array::from_fn(|i| Self {
+            value: value[i],
+            deriv: read[i].deriv,
+        })
+    }
+
+    fn holds_a_tangent() -> bool {
+        true
+    }
+
+    /// As the value channel's: its readers select a construction with it,
+    /// which a dual does on its value alone (DL5.3), and each construction
+    /// carries the tangent.
     fn zero_everywhere(self) -> bool {
-        let mut zero = self.value.zero_everywhere();
-        self.deriv.each(|d| zero &= d.zero_everywhere());
-        zero
+        self.value.zero_everywhere()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -5496,6 +5516,20 @@ where
     /// variable the face's normal does.
     fn spins_by_frames() -> bool {
         true
+    }
+
+    /// Over a scalar with a tangent, the reading as it is: its node
+    /// writes what its value is, and `exact`'s would write a constant for
+    /// one that moves.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        if T::holds_a_tangent() { read() } else { exact }
+    }
+
+    fn holds_a_tangent() -> bool {
+        T::holds_a_tangent()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -6500,9 +6534,22 @@ pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
     /// Its nodes those asked for and what they read; its order the
     /// document's.
     Evaluation<T>,
+    /// What the runs before it left that it was not asked for
+    /// ([`Self::remembering`]).
+    Option<Arc<underway::Unreached<T>>>,
 );
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// **This run, which as a memo holds what `before` does beside its
+    /// own**: the next run may ask for nodes this one was not asked for
+    /// and an earlier one was. No reader sees them.
+    pub(crate) fn remembering(mut self, before: &dyn PriorRun<T>) -> Self {
+        self.1 = (before.left())
+            .unreached_by(&self.0.nodes, &self.0.parts)
+            .map(Arc::new);
+        self
+    }
+
     /// [`Evaluation::stand`].
     ///
     /// # Errors
@@ -6650,7 +6697,7 @@ where
         prior: Prior::run(left.as_ref()),
         ..Request::default()
     };
-    evaluate_at_descent(doc, request, cancel, opts, tol).map(ReadEvaluation)
+    evaluate_at_descent(doc, request, cancel, opts, tol).map(|ev| ReadEvaluation(ev, None))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -10896,7 +10943,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -11026,9 +11073,22 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
-            for (s, e) in es {
+            for (s, rim) in es {
                 h.write_id(s.0);
-                pe(h, e);
+                match rim {
+                    LoftRim::Side(e) => {
+                        h.write_tag(0);
+                        pe(h, e);
+                    }
+                    LoftRim::Corner(v) => {
+                        h.write_tag(1);
+                        pv(h, v);
+                    }
+                    LoftRim::Within(e) => {
+                        h.write_tag(2);
+                        pe(h, e);
+                    }
+                }
             }
         }
         RoleSeg::LoftSeam(vs) => {
