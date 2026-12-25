@@ -12,7 +12,9 @@ use geom_core::k_stats::{HeldReading, Replayable, leave_once, replay_or_derive, 
 /// and the next pair to ask leaves it.
 ///
 /// One thread asks. A reading that a pool's workers share leaves its record
-/// with every asker instead (`solid_contain`'s side at infinity).
+/// with every asker instead (`solid_contain`'s side at infinity). Directions
+/// only proposed to every pair, on which no pair's answer rests, are held with
+/// no record ([`crate::separating::OperandAxes`]).
 #[derive(Debug)]
 pub(crate) struct Kept<V>(OnceCell<(V, Replayable, HeldReading)>);
 
@@ -162,10 +164,36 @@ mod tests {
                 (CandidateRead::Clear, *kept.get(derive))
             });
         }
-        screen_candidate(SEARCH, [0, 2], || (false, *kept.get(derive)));
+        screen_candidate(SEARCH, [0, 2], || (Some(false), *kept.get(derive)));
         let record = bracket.finish();
         assert_eq!(record.escalations.len(), 1, "one copy");
         assert_eq!(names(&record), [CandidateRead::Undecided; 3]);
+    }
+
+    /// **A screen that does not say clear stands only where nothing under it
+    /// was left open**: over an inner search that left a candidate unread, as
+    /// over an escalation, and at a reading that refused with no margin
+    /// (`None`), it is unread. Red where a screen asks only whether a margin
+    /// escalated, or folds a refusal into "not clear".
+    #[test]
+    fn a_screen_over_something_unread_is_unread() {
+        let inner = |read| read_candidate(SEARCH, [1, 0], || (read, ()));
+        let screened = |clear, under: &dyn Fn()| {
+            let bracket = Bracket::open();
+            screen_candidate(SEARCH, [0, 0], || {
+                under();
+                (clear, ())
+            });
+            names(&bracket.finish()).first().copied()
+        };
+        let unread = || inner(CandidateRead::Unread);
+        let stands = || inner(CandidateRead::Stands);
+        assert_eq!(screened(Some(false), &unread), Some(CandidateRead::Unread));
+        assert_eq!(screened(Some(true), &unread), Some(CandidateRead::Unread));
+        assert_eq!(screened(None, &|| ()), Some(CandidateRead::Unread));
+        assert_eq!(screened(Some(false), &stands), Some(CandidateRead::Stands));
+        assert_eq!(screened(Some(false), &|| ()), Some(CandidateRead::Stands));
+        assert_eq!(screened(Some(true), &|| ()), None, "clear leaves nothing");
     }
 
     /// **An escalation superseded with its first asker is left again for the

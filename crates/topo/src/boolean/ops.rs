@@ -2885,14 +2885,14 @@ fn face_boundary_meets<T: geom_brep::ScalarLanes + Bounds>(
         // cover-reader: refuses — a plane face's boundary edge boxes against the section circle's box: a bigger box sends the pair to FallbackExtentUnsupported unless the narrow phase parts it
         if boxes::edge_box(body, ek, pad).overlaps(region) {
             let meets = screen_candidate(CIRCLE_BOUNDARY, [0, at], || {
-                let meets = !crate::separating::apart(
+                let apart = crate::separating::parted(
                     (body, crate::separating::Item::Edge(ek)),
                     (body, circle),
                     axes,
                     pad,
                     band,
                 );
-                (!meets, meets)
+                (apart, apart != Some(true))
             });
             if meets {
                 return true;
@@ -8317,14 +8317,14 @@ fn sphere_extent_scan<T: Decide + Bounds + crate::props::AtRestPolicy>(
                         // gate. Only a face the ball may actually
                         // reach costs the operation its answer.
                         let reached = screen_candidate(SPHERE_REACHES, [spheres, at], || {
-                            let reached = ball_may_reach(
+                            let clear = ball_out_of_reach(
                                 (y, yf, &y_row.bbox),
                                 (center, radius.get(), &ball_box),
                                 axes.of(a, b, band),
                                 pad,
                                 band,
                             );
-                            (!reached, reached)
+                            (clear, clear != Some(true))
                         });
                         if !reached {
                             continue;
@@ -8454,30 +8454,33 @@ fn sphere_pair_cut<T: Decide>(
     }
 }
 
-/// **Whether the ball about `center` of radius `radius` may reach
-/// `y`'s face `yf`**: their boxes (`face_box`, the ball's `ball_box`)
-/// overlap, and the narrow phase does not part the face from the WHOLE
-/// ball ([`crate::separating::Item::Ball`]). The question is the ball's
+/// **Whether the ball about `center` of radius `radius` is out of reach of
+/// `y`'s face `yf`**: their boxes (`face_box`, the ball's `ball_box`) do not
+/// overlap, or the narrow phase parts the face from the WHOLE
+/// ball ([`crate::separating::Item::Ball`]), `None` where it could not be
+/// read. The question is the ball's
 /// escape, so it is asked of the ball whatever part of the sphere the
 /// faces on it keep: a reach of those faces is a subset of the ball, and
 /// a face clear of that subset may still lie inside the ball.
-fn ball_may_reach<T: geom_brep::ScalarLanes>(
+fn ball_out_of_reach<T: geom_brep::ScalarLanes>(
     // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
     (y, yf, face_box): (&Body<T>, FaceKey, &bvh::Aabb),
     (center, radius, ball_box): (Point3<T>, T, &bvh::Aabb),
     axes: &[geom_core::UnitVec3<T>],
     pad: f64,
     band: Band,
-) -> bool {
+) -> Option<bool> {
     // cover-reader: refuses — the approximated or spindle face's fallback refuses unless the ball's extent clears the face box: a bigger box refuses a separated pair as CurvedBooleanUnsupported
-    face_box.overlaps(ball_box)
-        && !crate::separating::apart(
-            (y, crate::separating::Item::Face(yf)),
-            (y, crate::separating::Item::Ball { center, radius }),
-            axes,
-            pad,
-            band,
-        )
+    if !face_box.overlaps(ball_box) {
+        return Some(true);
+    }
+    crate::separating::parted(
+        (y, crate::separating::Item::Face(yf)),
+        (y, crate::separating::Item::Ball { center, radius }),
+        axes,
+        pad,
+        band,
+    )
 }
 
 /// **Whether every face on `x`'s sphere `surface` is certified apart
@@ -12237,7 +12240,7 @@ mod tests {
     }
 
     /// **The `Approx` arm asks after the BALL, not the sphere face**
-    /// (`ball_may_reach`). The face here keeps a small cap of its
+    /// (`ball_out_of_reach`). The face here keeps a small cap of its
     /// sphere near the north pole; the brick inside the ball near the
     /// south pole is clear of any honest reach of that cap and still
     /// in the ball, which is where the escape it guards runs. So it is
@@ -12248,7 +12251,7 @@ mod tests {
     /// its ball.
     #[test]
     fn the_approx_arm_asks_whether_the_ball_reaches_the_face() {
-        use super::ball_may_reach;
+        use super::ball_out_of_reach;
         use crate::boxes;
         use crate::test_support::brick;
         let tol = geom_core::Tol::witness();
@@ -12314,14 +12317,14 @@ mod tests {
                 let face_box = boxes::face_box(&other, yf, pad, band);
                 assert!(face_box.overlaps(&ball_box), "{what}: the boxes overlap");
                 assert_eq!(
-                    ball_may_reach(
+                    ball_out_of_reach(
                         (&other, yf, &face_box),
                         (center, radius.get(), &ball_box),
                         axes.of(&capped, &other, band),
                         pad,
                         band,
                     ),
-                    reached,
+                    Some(!reached),
                     "{what}: face {yf:?}"
                 );
             }

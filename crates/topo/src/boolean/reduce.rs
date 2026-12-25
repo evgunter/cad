@@ -846,14 +846,14 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                     continue;
                 }
                 let may_meet = screen_candidate(UNSUPPORTED_PAIRS, [offender, at], || {
-                    let may_meet = !crate::census::faces_apart(
+                    let apart = crate::census::faces_parted(
                         (body, face),
                         (other, other_face),
                         axes.of(a, b, band),
                         pad,
                         band,
                     );
-                    (!may_meet, may_meet)
+                    (apart, apart != Some(true))
                 });
                 if may_meet {
                     return Ok(Some(UnsupportedPair {
@@ -2345,8 +2345,7 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
         mark_search(SETTLE_IN_FACE);
         for lie in lies.iter().filter(|lie| lie.x_is == x_is) {
             try_candidate(SETTLE_IN_FACE, lie.place, || {
-                let held = settle_pieces([a, b], lie, contacts, band)?;
-                Ok::<_, BooleanError>((CandidateRead::of(held), ()))
+                settle_pieces([a, b], lie, contacts, band).map(|read| (read, ()))
             })?;
         }
     }
@@ -2354,7 +2353,8 @@ fn settle_in_face<T: crate::props::AtRestPolicy>(
 }
 
 /// [`settle_in_face`] of the pieces of one fragment: whether the face
-/// holds any.
+/// holds any, unread where it is not seen to and a piece's carrier was not
+/// read against the face's.
 ///
 /// # Errors
 ///
@@ -2364,12 +2364,12 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
     lie: &InFace,
     contacts: &mut ContactAcc,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<CandidateRead, BooleanError> {
     let (x, y) = match lie.x_is {
         Operand::A => (a, b),
         Operand::B => (b, a),
     };
-    let mut any = false;
+    let (mut any, mut unread) = (false, false);
     // The contact record names the face, so its walk proves it first
     // and panics on a stale one; the plane's `None` is then a face
     // that is not planar.
@@ -2395,8 +2395,13 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
                 lie.face,
                 band,
             )?;
-            if !matches!(on, super::slit::Placed::On(_)) {
-                continue;
+            match on {
+                super::slit::Placed::On(_) => {}
+                super::slit::Placed::Off => continue,
+                super::slit::Placed::Unread(_) => {
+                    unread = true;
+                    continue;
+                }
             }
         }
         let ((w0, p0), (w1, p1)) = edge_ends(x, piece)?;
@@ -2471,7 +2476,11 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
             cites,
         );
     }
-    Ok(any)
+    Ok(match (any, unread) {
+        (true, _) => CandidateRead::Stands,
+        (false, true) => CandidateRead::Unread,
+        (false, false) => CandidateRead::Clear,
+    })
 }
 
 /// **Whether a piece's midpoint is shown in the band of its end**, which is
@@ -3328,7 +3337,8 @@ fn leaves_on_its_side<T: Decide>(
     } else {
         (t_far, split)
     };
-    held && (!rest_left || super::carrier_touch::arc_clear_of_ball(carrier, rest, p, spread, band))
+    held && (!rest_left
+        || super::carrier_touch::arc_clear_of_ball(carrier, rest, p, spread, band) == Some(true))
 }
 
 /// How far along an edge leaving the end, in spreads, its own side is
@@ -3401,6 +3411,7 @@ fn junction_end_boundary_clear<T: Decide>(
                 geom_brep::curve_face::end_root::is_the_circle(carrier, rim_circle, band)
                     || leaves_on_its_side(q, conormal, (carrier, span), spread, band)
                     || super::carrier_touch::arc_clear_of_ball(carrier, span, p, spread, band)
+                        == Some(true)
             }),
         };
         Rung::holds(clear.map(|c| !c), (), BooleanError::refusal)

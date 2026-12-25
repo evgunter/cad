@@ -3102,7 +3102,14 @@ Flagged, NOT fixed here (dispositions):
     There a candidate is clear only where the build does with it what it
     does with one the boxes pass by, which is nothing
     (`topo/src/boolean/`, `topo/src/separation.rs`, `topo/src/stands.rs`,
-    `sweep/src/blend/reach.rs`).
+    `sweep/src/blend/reach.rs`). **One clear candidate leaves a fact**: a pair
+    on one carrier whose faces are shown apart is held as one
+    (`GluedPair::parted`), and glues nothing. Its two readers, the operand
+    gate and the carrier-identity rung (`topo/src/boolean/reduce.rs`), ask
+    for it only of a face, or of an edge of one, whose box meets the other
+    face's. So a run whose boxes pass the pair by lacks the fact and has no
+    ask for it. Were an edge's box to meet the face where its own face's does
+    not, that run would read the edge by value, and its record would say so.
   - **A pair that stands at the witness and over a leaf is asked at every
     member, or it does not matter that it is not.** The records agree on
     its name, and a member whose boxes pass it by is certified unread. So
@@ -3117,7 +3124,9 @@ Flagged, NOT fixed here (dispositions):
     by the next that rests on it. What it left undecided is each asker's: none
     of them is clear.
   - A pair no reading decided says so in its name. Unread over a leaf and
-    not at the witness, it splits the leaf, as an escalation does.
+    not at the witness, it splits the leaf, as an escalation does. A reading
+    that refused, or was never built, reaches the name as `None`
+    (`k_stats::screen_candidate`), and is never folded into "not clear".
 
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was

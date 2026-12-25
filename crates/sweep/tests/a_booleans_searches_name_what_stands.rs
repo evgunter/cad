@@ -230,6 +230,41 @@ fn a_unions_searches_name_the_candidates_that_stand() {
     }
 }
 
+/// **A face resting along a wall that it is tangent to stands in the
+/// glue's search**: a rod and a block whose side touches it down a line, and
+/// one a tenth clear of it, which leaves nothing. Red where a pair found
+/// tangent, which the glue holds, is answered clear.
+#[test]
+fn a_tangency_that_the_glue_finds_stands_in_its_search() {
+    let glued = |gap: f64| {
+        let wall = (0.5 + gap, 1.5);
+        let block = block(wall, (-1.0, 1.0), (-0.5, 0.5));
+        let [mut names, _] = named(|| {
+            let _ = topo::union(&rod(false), &block, tol());
+        });
+        names.remove("bool_glue_pairs")
+    };
+    assert_eq!(glued(0.1), None, "clear of it");
+    assert_eq!(glued(0.0), Some(vec![[3, 5]]), "tangent to it");
+}
+
+/// **A touch that the band does not decide is unread in the search for
+/// point touches**: a ball over a face at a gap between the band's zero and
+/// its escalation. What was asked is superseded there, so no escalation
+/// says it: the candidate's name is all that does. Red where the pair is
+/// answered clear.
+#[test]
+fn a_point_touch_in_the_band_is_unread() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let gap = 0.5 * (band.zero() + band.escalate());
+    let unit = block(UNIT, UNIT, UNIT);
+    let over = ball(0.5, (0.5, 0.5, 1.5 + gap));
+    let [_, unread] = named(|| {
+        let _ = topo::union(&unit, &over, tol());
+    });
+    assert_eq!(unread.get("bool_point_touch_pairs"), Some(&vec![[0, 0]]));
+}
+
 /// **A fold names the members it judged to meet**: the first two of three
 /// blocks share a wall, and the third's hull meets both and the block
 /// neither. Red where a judgement that glues is answered clear, or where

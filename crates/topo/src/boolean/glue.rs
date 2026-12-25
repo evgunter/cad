@@ -392,8 +392,10 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
                 // One carrier says nothing of whether the two faces meet, and
                 // two boxes that meet do not either, so that is asked.
                 Ok(Ok(PairVerdict::One(verdict))) => match stand((a, fa), (b, fb), band) {
-                    // Held for its fact alone, which the crossing layer asks
-                    // for only of a pair whose boxes meet.
+                    // Clear, though it leaves the fact that the two are on
+                    // one carrier: the gate and the crossing layer ask for
+                    // that only of a pair whose boxes meet, so a run whose
+                    // boxes pass this one by never misses it (F71).
                     Stand::Parted => {
                         found.push(Some(GluedPair::parted(fa, fb, verdict)));
                         Ok(CandidateRead::Clear)

@@ -4059,7 +4059,7 @@ where
                 }
                 let out = unclear.told(open);
                 unclear.bound(bound, uncertified(bound, sign, out, (at, chain), band));
-                Ok(CandidateRead::Stands)
+                Ok(CandidateRead::Unread)
             };
             try_candidate(STRIP_BANDS, [at_reach, at_other], || {
                 examine().map(|read| (read, ()))
@@ -4070,8 +4070,10 @@ where
 }
 
 /// **One face against one chain's reach** ([`read_cells`]): clear where its
-/// bound reads definitely positive. One that is not leaves what it read in
-/// `unclear`. The face comes with its box, and with that box clipped to the
+/// bound reads definitely positive, and standing where the face is read
+/// wholly inside the reach. One that is neither is unread, since a bound that
+/// does not clear a face says nothing of where it lies, and leaves that bound
+/// in `unclear`. The face comes with its box, and with that box clipped to the
 /// reach's.
 ///
 /// # Errors
@@ -4329,7 +4331,7 @@ where
         bound,
         uncertified(bound, sign, out, (EntityId::Face(face), chain), band),
     );
-    Ok(CandidateRead::Stands)
+    Ok(CandidateRead::Unread)
 }
 
 /// **A clearance's sign**, its refusal in band told by how the walk

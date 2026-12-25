@@ -33,9 +33,10 @@
 //! ([`SectionTable::read_elsewhere`]), so a reader can tell it from a
 //! pair no door read.
 //!
-//! **The record holds the decisions a section stands on once** ([`Kept`]),
-//! with the first ask that it keeps, whichever ask took the reading: the door reads a pair and asks only for
-//! its coincidences, and a pair with none leaves nothing there
+//! **The record holds the decisions a section stands on once** ([`Kept`]).
+//! The first ask that the record keeps holds them, and that need not be the
+//! ask that took the reading. The glue door reads each pair, asks it for its
+//! coincidences alone, and leaves nothing for a pair that has none
 //! ([`super::glue::section_door`]). A germ's foot
 //! ([`SectionTable::germ_foot`]) is held with no record of its own: the join
 //! asks for it, inside no search.

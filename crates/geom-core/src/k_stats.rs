@@ -1359,7 +1359,12 @@ fn push_mark(site: Site, item: MarkItem) {
 ///
 /// A search inside `work` counts too: where it left a candidate of its own
 /// unread, the answer rests on that one, and a clear answer over it is
-/// unread.
+/// unread. **One that stands does not**: `work` says that it reached a yes,
+/// and what else it left undecided takes no yes back (a shell that one ray
+/// places and another could not). What was left is on the record inside the
+/// candidate, by its own name or its escalation, and splits the leaf from
+/// there. "Not certainly clear" is no yes, and a search that can say no
+/// more answers through [`screen_candidate`].
 ///
 /// An unread candidate is a question left undecided with no escalation to
 /// say so. Handed on by a wide leaf's boxes alone, its name is what says the
@@ -1449,32 +1454,35 @@ pub fn try_candidate<R, E>(
 }
 
 /// **[`read_candidate`] by a screen that answers clear or not**: `work`
-/// says whether the candidate is clear, beside its value. One that is not was
-/// found so where every margin the screen read decided, and is unread where
-/// one of them left an escalation on the record: "not certainly apart"
-/// holds of both, and only the first is an answer.
+/// says whether the candidate is clear, beside its value. `Some(true)` is
+/// clear, `Some(false)` is not with every reading taken, and `None` is not
+/// where a reading was refused, or was never built, with no margin to say so.
 ///
-/// A screen that also stops short on something no margin says (a reading
-/// not built, a refusal without one) answers through [`read_candidate`].
+/// "Not certainly apart" holds of the last two alike, and only the first of
+/// them is an answer. So a candidate not clear stands where every margin the
+/// screen read decided, and is unread at a `None`, and wherever something
+/// under it is left undecided: an escalation, or a candidate that a search
+/// inside `work` left unread. A caller that has only a `bool` in hand has
+/// lost the refusal already, and owes the reading that kept it.
 pub fn screen_candidate<R>(
     site: SearchSite,
     pair: [usize; 2],
-    work: impl FnOnce() -> (bool, R),
+    work: impl FnOnce() -> (Option<bool>, R),
 ) -> R {
     read_candidate(site, pair, || {
         let before = FRAMES.with(|f| f.borrow().last().map(Frame::here));
         let (clear, out) = work();
-        let escalated = FRAMES.with(|f| {
+        let undecided = FRAMES.with(|f| {
             let frames = f.borrow();
-            (frames.last().zip(before.as_ref()))
-                .is_some_and(|(top, since)| top.rests_since(since).escalated)
+            (frames.last().zip(before.as_ref())).is_some_and(|(top, since)| {
+                let Rests { escalated, unread } = top.rests_since(since);
+                escalated || unread
+            })
         });
-        let read = if clear {
-            CandidateRead::Clear
-        } else if escalated {
-            CandidateRead::Unread
-        } else {
-            CandidateRead::Stands
+        let read = match clear {
+            Some(true) => CandidateRead::Clear,
+            Some(false) if !undecided => CandidateRead::Stands,
+            Some(false) | None => CandidateRead::Unread,
         };
         (read, out)
     })
