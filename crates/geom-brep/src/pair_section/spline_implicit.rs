@@ -736,7 +736,7 @@ fn witness_window(b: &SsiBranch) -> Option<((f64, f64), UvRect)> {
 /// The most doublings [`bracket`] takes. It is not what ends a search:
 /// each doubling's ends are checked inside the window and the wall's
 /// rectangle first, and a segment that leaves either is no bracket, so
-/// the doublings stop once the segment outgrows the window. The cap
+/// the doublings stop once the segment outgrows the window. This
 /// only bounds the loop should a step stay finite and inside forever.
 // work-bound: unspendable — the segment leaves the window first
 const BRACKET_DOUBLINGS: u32 = 64;
@@ -944,7 +944,8 @@ fn section_read(
             return Err(SectionError::undecided_on(why));
         }
         sweep::Sweep::Declined(declined) => {
-            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))?;
+            let out = Whole::read(reading, |r| r.all().map_err(super::whole_reading_refused))
+                .inspect_err(|_| declined.rests())?;
             never_empty_in_band(&out, declined, (pose.net(), &form), read_band)?;
             let partner = Bracketed {
                 surface: &pivot.plane,
@@ -1070,7 +1071,8 @@ fn never_empty_in_band(
     if !(whole.out.branches.is_empty() && whole.regions.is_empty()) {
         return Ok(());
     }
-    if let sweep::Declined::Floor(_, Some(why)) = declined {
+    if let sweep::Declined::Floor(_, Some((why, _))) = declined {
+        declined.rests();
         return Err(SectionError::undecided_on(why));
     }
     sides::past_the_band(&NurbsBoxes::new(net), form, band)
@@ -1356,11 +1358,11 @@ fn listed(
             point: f.point,
             normal: f.normal,
             lines: f.lines,
-            above: if f.wall_above {
+            above: Some(if f.wall_above {
                 pose.wall_side()
             } else {
                 pose.wall_side().other()
-            },
+            }),
         })
         .collect();
     // Each node's arc ends: the component, whether it is the start, and

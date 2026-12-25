@@ -83,19 +83,22 @@ geom_core::decisions! {
     }
 }
 
-/// A work bound, not a fact about the face, on two different counts:
+/// No fact about the face, and read on two different counts:
 /// the shifts one closed channel may try in [`place_ring`], where a
 /// channel past it answers [`RingMiss::Copies`]; and the product of a
 /// query's copies over both channels that the spline trim reads
 /// (`crate::spline_trim`'s `Trim::copies`, which reads it as `COPIES`),
 /// where a product past it stops as [`ChainSideStop::Work`]. Raising it
 /// moves both.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `RingMiss::Copies`
 pub(crate) const SHIFTS: usize = 9;
-/// The piece visits one reading may make: a work bound, read as `Near`.
+/// The piece visits one reading may make. Past them it reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses, with the token of the visits
 pub(crate) const PIECE_VISITS: usize = 1 << 14;
-/// How many windows round a point are tried, each half the next wider: a
-/// work bound, read as `Near` where none has arms that gate positive and a
-/// way out past the band.
+/// How many windows round a point are tried, each half the next wider.
+/// Where none has arms that gate positive and a way out past the band, the
+/// point reads `Near`.
+// work-bound: construction — a spline face reads its point at the foot of another cell; a ring refuses as `ChainSideStop::NoWindow`
 pub(crate) const HALVINGS: u32 = 6;
 /// The widest window round a point is this share of the reach in each
 /// channel.
@@ -544,6 +547,7 @@ pub(crate) fn face_lift_as<T: Decide>(
 /// Eight puts a sample within `π/8` of a whole-circle ring's far side
 /// from a pole, so the pick reaches at least `cos(π/8)` of the ring's
 /// width past its centre (`reference_point`'s rows pin it).
+// work-bound: unspendable — every sample is ranked, and which point is the reference turns on how many
 const REFERENCE_SAMPLES: usize = 8;
 
 /// **The point a ring is placed by**: of its rows' images at the middles
@@ -1247,7 +1251,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         };
         let wedge = chain(
             &cone,

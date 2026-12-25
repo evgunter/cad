@@ -71,14 +71,20 @@ mod a_plane_direction_crosses_a_records_map_as_lifted_does;
 mod a_point_reads_its_foot_on_a_cone_to_its_own_digits;
 #[path = "a_point_reads_its_foot_on_an_axis_to_its_own_digits.rs"]
 mod a_point_reads_its_foot_on_an_axis_to_its_own_digits;
+#[path = "a_point_reads_its_standing_off_a_sphere_to_its_own_digits.rs"]
+mod a_point_reads_its_standing_off_a_sphere_to_its_own_digits;
 #[path = "a_remainder_is_known_only_to_its_bound.rs"]
 mod a_remainder_is_known_only_to_its_bound;
+#[path = "a_slopes_sine_and_cosine_are_read_to_an_ulp.rs"]
+mod a_slopes_sine_and_cosine_are_read_to_an_ulp;
 #[path = "a_two_sided_reading_is_the_bands_alone.rs"]
 mod a_two_sided_reading_is_the_bands_alone;
 #[path = "a_value_with_no_expression_is_named_where_it_was_minted.rs"]
 mod a_value_with_no_expression_is_named_where_it_was_minted;
 #[path = "admission_families.rs"]
 mod admission_families;
+#[path = "agreeing_ladder_members_fuzz.rs"]
+mod agreeing_ladder_members_fuzz;
 #[path = "ambiguity_k_env.rs"]
 mod ambiguity_k_env;
 #[path = "band_tolerance.rs"]

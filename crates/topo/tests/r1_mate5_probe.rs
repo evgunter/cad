@@ -95,7 +95,7 @@ fn probe1_tilt_lever_omits_the_radius_and_certifies_a_separated_pair() {
         fa_key,
         &body_b,
         fb_key,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     );
     println!("ANSWER: {got:?}");
@@ -177,7 +177,7 @@ fn probe3_large_seam_offset_with_trims_hugging_the_seam_both_ways() {
             fa,
             &b,
             fbk,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         ));
         let ba = verdict_class(glued_pair_overlap(
@@ -185,7 +185,7 @@ fn probe3_large_seam_offset_with_trims_hugging_the_seam_both_ways() {
             fbk,
             &a,
             fa,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band(),
         ));
         println!("{name}: A→B = {ab}, B→A = {ba}");
@@ -217,7 +217,7 @@ fn probe4_declines_on_decidable_geometry_are_reachable_and_typed() {
             fa,
             &b,
             fbk,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band()
         ))
     );
@@ -237,7 +237,7 @@ fn probe4_declines_on_decidable_geometry_are_reachable_and_typed() {
             fa2,
             &b2,
             fb2,
-            topo::CarrierPremise::Decided,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
             band()
         ))
     );
@@ -263,7 +263,14 @@ fn probe6_what_the_units_own_tilt_row_actually_answers() {
     ] {
         let (a, fa) = wall_sheet(CylFrame::canonical(1.0), 0.2, 1.6, 0.0, ha);
         let (b, fb) = wall_sheet(CylFrame::tilted(1.0, tilt), 0.2, 1.6, 0.0, ha);
-        let r = glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band());
+        let r = glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band(),
+        );
         println!("{label}: {r:?}");
     }
     for (label, ha, vb0, vb1, theta) in [
@@ -275,7 +282,14 @@ fn probe6_what_the_units_own_tilt_row_actually_answers() {
     ] {
         let (a, fa) = wall_sheet(CylFrame::canonical(1.0), 0.2, 1.4, 0.0, ha);
         let (b, fb) = wall_sheet(CylFrame::tilted(1.0, theta), 0.2, 1.4, vb0, vb1);
-        let r = glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band());
+        let r = glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fb,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band(),
+        );
         println!("{label}: {r:?}");
     }
 }
@@ -314,7 +328,14 @@ fn probe7_a_definitely_separated_pair_is_falsely_certified() {
             }
         }
         let gap = 0.0 - b_zmax;
-        let got = glued_pair_overlap(&a, fa, &b, fbk, topo::CarrierPremise::Decided, band());
+        let got = glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fbk,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band(),
+        );
         let tag = format!(
             "r={r} theta={theta:e} h={h:e}: true separation = {:.0}*eps, \
              carrier radial residual = {:.2e}*eps, ANSWER = {got:?}",
@@ -363,7 +384,14 @@ fn probe7b_a_definitely_separated_pair_is_falsely_certified() {
             }
         }
         let gap = 0.0 - b_zmax;
-        let got = glued_pair_overlap(&a, fa, &b, fbk, topo::CarrierPremise::Decided, band());
+        let got = glued_pair_overlap(
+            &a,
+            fa,
+            &b,
+            fbk,
+            topo::CarrierPremise::Decided(topo::Facing::Opposite),
+            band(),
+        );
         let tag = format!(
             "r={r} theta={theta:e} h={h:e} frac={frac}: true separation = \
              {:.0}*eps ({:.1}*k*eps), carrier radial residual = {:.2e}*eps, \
@@ -423,7 +451,7 @@ fn probe1b_transfer_axial_error_is_levered_by_the_radius_not_the_reach() {
         fa_key,
         &b_body,
         fb_key,
-        topo::CarrierPremise::Decided,
+        topo::CarrierPremise::Decided(topo::Facing::Opposite),
         band(),
     );
     assert!(

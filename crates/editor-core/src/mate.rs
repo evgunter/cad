@@ -6,10 +6,13 @@
 //! `to`, a pose read off a body in the target space. A mate reads only
 //! geometry: no space has roles it can read. The kind is the primitive: `Frame`–`Frame`
 //! coincides, `Axis`–`Axis` is coaxial, `Plane`–`Plane` rests,
-//! `Point`–`Point` is a ball and `Direction`–`Direction` is parallel.
-//! A plane, axis or direction mate holds its sense, same or opposed,
-//! beside its orientation ([`Sensed`]); a point or a frame mate holds
-//! neither, and a frame turned over is a `Flip` on its side. A mate holds
+//! `Point`–`Point` is a ball, `Direction`–`Direction` is parallel,
+//! `Pivot`–`Pivot` seats a rim on a rim and `Flag`–`Flag` lays two
+//! faces in one plane with an edge of each on one line.
+//! A plane, axis, pivot or direction mate holds its sense, same or
+//! opposed, beside its orientation ([`Sensed`]); a point, a flag or a
+//! frame mate holds neither, and a flag or a frame turned over is a
+//! `Flip` on its side. A mate holds
 //! no number: a standoff is a `Slide` on the target, and a freedom the
 //! bundle leaves is a value's (spec §1). It places and never checks.
 //!
@@ -94,7 +97,7 @@ impl MateSide {
 }
 
 /// **A mate's sense** (D10 `[placement.mates]`): whether the copy's
-/// plane, axis or direction lies the target's way (`Same`) or against it
+/// plane, axis, pivot or direction lies the target's way (`Same`) or against it
 /// (`Opposed`): two faces resting on each other are a plane mate
 /// `Opposed`, two laid flush `Same`.
 #[derive(
@@ -139,7 +142,7 @@ impl MateSense {
     }
 
     /// **The target's pose as the mate equates the copy's with it**:
-    /// `to` itself where `Same`, its plane, axis or direction reversed
+    /// `to` itself where `Same`, its plane, axis, pivot or direction reversed
     /// where `Opposed`.
     pub fn mated<T: geom_core::Real>(
         self,
@@ -148,9 +151,7 @@ impl MateSense {
         match self {
             Self::Same => to,
             Self::Opposed => to.sense_reversed().unwrap_or_else(|_| {
-                unreachable!(
-                    "the doors admit a sense on a plane, an axis or a direction mate alone"
-                )
+                unreachable!("the doors admit a sense on a mate fixing one direction alone")
             }),
         }
     }
@@ -162,7 +163,7 @@ impl core::fmt::Display for MateSense {
     }
 }
 
-/// **What a plane, axis or direction mate holds beside its two poses**
+/// **What a plane, axis, pivot or direction mate holds beside its two poses**
 /// (D10 `[placement.mates]`, `[placement.values]`): its sense, and its
 /// orientation. A frame has a sense a flip reverses
 /// ([`crate::pose::PoseAdmits::Sensed`]), but no frame mate holds one:
@@ -190,8 +191,8 @@ impl Sensed {
 }
 
 /// **Whether a mate of `kind` holds a sense and an orientation**: a
-/// plane, an axis and a direction, each fixing one direction; a point
-/// and a frame hold neither.
+/// plane, an axis, a pivot and a direction, each fixing one direction; a
+/// point, a flag and a frame hold neither.
 #[must_use]
 pub fn holds_sense(kind: crate::VarKind) -> bool {
     kind.symmetry()
@@ -200,8 +201,8 @@ pub fn holds_sense(kind: crate::VarKind) -> bool {
 
 /// **A mate** (D10, FORK-S3M, `[placement.mates]`): two poses of one
 /// kind, `on` read off the copied shapes' geometry and `to` off a body
-/// in the target space, and for a plane, an axis or a direction its
-/// sense and orientation. A mate reads only geometry, holds no number,
+/// in the target space, and for a plane, an axis, a pivot or a direction
+/// its sense and orientation. A mate reads only geometry, holds no number,
 /// declares no contact, and is a constraint of the placement that holds
 /// it, never a node.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -212,8 +213,8 @@ pub struct Mate<S: crate::Slot = crate::VarId> {
     /// The pose the copy's is equated with, defined by something placed
     /// or built in the target space, plainly or through a role.
     pub to: crate::pose::RoleRead<S::Read>,
-    /// **Its sense and orientation**, held by a plane, an axis or a
-    /// direction mate and by no other ([`holds_sense`];
+    /// **Its sense and orientation**, held by a plane, an axis, a pivot
+    /// or a direction mate and by no other ([`holds_sense`];
     /// [`MateFault::Unoriented`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sensed: Option<Sensed>,
@@ -259,8 +260,8 @@ impl<S: crate::Slot> Mate<S> {
 }
 
 /// **A mate as a gesture takes it** (D10 `[placement.values]`): its two
-/// poses, and its sense where it is a plane, an axis or a direction
-/// mate, with the orientation its author wrote beside it. An orientation
+/// poses, and its sense where it is a plane, an axis, a pivot or a
+/// direction mate, with the orientation its author wrote beside it. An orientation
 /// is written only beside a sense, so a gesture holding one without the
 /// other cannot be spelled. An unwritten orientation is the one the
 /// gesture writes, nearest where the copy stands ([`seat::seated`]); a
@@ -383,29 +384,34 @@ pub(crate) fn poses_equated<P>(
     crate::pose::RoleRead<crate::VarId>,
     bool,
 ) {
-    // A flip is unwound under any read with a sense, the role carried
-    // down onto the pose flipped where that pose is read plainly; it
-    // turns the read over where it reverses what is read
-    // ([`crate::pose::RoleRead::flip_reverses`]).
-    let unwound = |mut read: crate::pose::RoleRead<crate::VarId>| {
-        let mut flipped = false;
-        while let Some(reverses) = read.flip_reverses()
-            && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
-                doc.var(read.read).map(crate::Var::def)
-            && (read.role.is_none() || pose.role.is_none())
-        {
-            flipped ^= reverses;
-            read = read.through_kept(pose);
-        }
-        (read, flipped)
-    };
-    let (on, on_flipped) = unwound(mate.on);
-    let (to, to_flipped) = unwound(mate.to);
+    let (on, on_flipped) = unwound(doc, mate.on);
+    let (to, to_flipped) = unwound(doc, mate.to);
     let opposed = mate.sense() == Some(MateSense::Opposed);
     (on, to, opposed != (on_flipped != to_flipped))
 }
 
-/// **The sides of a sensed mate that read their plane, axis or
+/// **`read` unwound through the flips of a pose read plainly**, and
+/// whether they turn over what it reads. A flip is unwound under any read
+/// with a sense, the role carried down onto the pose flipped where that
+/// pose is read plainly; it turns the read over where it reverses what is
+/// read ([`crate::pose::RoleRead::flip_reverses`]).
+pub(crate) fn unwound<P>(
+    doc: &crate::doc::Doc<P>,
+    mut read: crate::pose::RoleRead<crate::VarId>,
+) -> (crate::pose::RoleRead<crate::VarId>, bool) {
+    let mut flipped = false;
+    while let Some(reverses) = read.flip_reverses()
+        && let Some(crate::var::VarDef::Pose(crate::pose::PoseDef::Flip { pose })) =
+            doc.var(read.read).map(crate::Var::def)
+        && (read.role.is_none() || pose.role.is_none())
+    {
+        flipped ^= reverses;
+        read = read.through_kept(pose);
+    }
+    (read, flipped)
+}
+
+/// **The sides of a sensed mate that read their plane, axis, pivot or
 /// direction reversed** (D10 `[placement.mates]`), and the sense to
 /// write once each is read unflipped: an odd count of the flips that
 /// reverse what a side reads, along its definition in this document, up
@@ -785,10 +791,13 @@ pub struct Value<S: crate::Slot = crate::VarId> {
 /// The freedoms each bundle's mates leave: a plane mate two slides and
 /// the spin; an axis mate one slide and the spin; a direction mate the
 /// three slides and the spin; a point mate its rotation, a chain of
-/// spins; a frame mate nothing. A slide runs along the mated direction
-/// ([`Self::Slide`] with no axis), along a target axis as the least
-/// turn carries it, or along a `Direction` or `Axis` read off a body in
-/// the target space ([`Self::SlideAlong`]); where no mate fixes a
+/// spins; a pivot mate the spin about its axis; a flag mate one slide,
+/// along its line; a frame mate nothing. A slide runs along the mated
+/// direction ([`Self::Slide`] with no axis), along a target axis as the
+/// least turn carries it, or along a `Direction` or `Axis` read off a
+/// body in the target space ([`Self::SlideAlong`]). A flag mate fixes
+/// every turn, so it carries no target axis; its slide runs along the
+/// target's own line, with the face on its left. Where no mate fixes a
 /// direction a spin is one link of the chain, about a target axis or
 /// about an `Axis` read in the target space ([`Self::SpinAbout`]).
 /// `R` is the read's form: the stored [`crate::VarId`] or the authored
@@ -799,9 +808,9 @@ pub struct Value<S: crate::Slot = crate::VarId> {
 #[serde(rename_all = "snake_case")]
 pub enum Coord<R = crate::VarId> {
     /// A slide: with no axis, along the mated direction itself, beside a
-    /// mate fixing one that leaves a translation along it; along a
-    /// target space's axis otherwise, carried by the least turn beside a
-    /// mate.
+    /// mate fixing one that leaves a translation along it, or along a
+    /// flag mate's line; along a target space's axis otherwise, carried
+    /// by the least turn beside a mate.
     Slide(Option<TargetAxis>),
     /// A spin: with no axis, the turn about the target's own direction
     /// left after the least turn, beside a mate fixing a direction; about
@@ -1066,6 +1075,11 @@ pub enum NoChartWhy {
     /// direction runs along another slide. Decided at evaluation, since
     /// a read direction moves with its body.
     ReadSlidesDoNotSpan,
+    /// A slide along a target axis beside a flag mate, with no other
+    /// slide: the mate fixes every turn, so no least turn carries the
+    /// target's axes, and the one slide it leaves runs along its line.
+    /// Decided off the bundle's kinds alone.
+    NoCarriedAxis,
 }
 
 /// **The recourse a [`MateFault::Overconstrained`] ends on**: what an
@@ -1078,7 +1092,9 @@ pub const OVERCONSTRAINED_RECOURSE: &str = "delete one of the named constraints,
 /// writes for a bundle that leaves a freedom unwritten.
 pub const UNPINNED_RECOURSE: &str = "write each freedom the mates leave as a value, the constant 0 \
      where the two spaces agree — with no mate, a slide along each of the target's x, y and z and \
-     a chain of three spins about its axes, no two in a row about one axis — or mate the copy";
+     a chain of three spins about its axes, no two in a row about one axis; beside a flag mate, \
+     the slide with no axis, along its line; beside a pivot mate, the spin with no axis — or mate \
+     the copy";
 
 /// Why a lever could not be formed for a mate: one of its parts' reach
 /// is not in hand, the member stands on no
@@ -1335,17 +1351,17 @@ pub enum MateFault {
         write: Orientation,
     },
     /// **A mate holding a sense and an orientation against its kind**
-    /// (D10 `[placement.mates]`): a plane, an axis or a direction mate
-    /// holding none, or a point or a frame mate holding them, beside
-    /// which there is no sense and no orientation ([`holds_sense`]).
+    /// (D10 `[placement.mates]`): a plane, an axis, a pivot or a
+    /// direction mate holding none, or a point, a flag or a frame mate
+    /// holding them, beside which there is no sense and no orientation ([`holds_sense`]).
     Unoriented {
         /// The mate.
         mate: MateRef,
         /// The kind its poses read.
         kind: crate::VarKind,
     },
-    /// **A side of a sensed mate reading its plane, axis or direction
-    /// reversed** (D10 `[placement.mates]`): an odd count of flips along
+    /// **A side of a sensed mate reading its plane, axis, pivot or
+    /// direction reversed** (D10 `[placement.mates]`): an odd count of flips along
     /// its definition in this document, up to a copy's carried pose
     /// ([`reversed_side`]). The mate holds the sense; refused at the
     /// edit door that writes the mate, and at evaluation where a
@@ -1698,8 +1714,18 @@ impl crate::spoken::Say for MateFault {
                  a direction read off a body would stand the copy off the plane or the line the \
                  mates leave by more than the tolerance (its value times the direction's tilt \
                  out of it), or runs along another slide. Recourse: write a shorter slide, read \
-                 a direction that lies in what the mates leave, or slide along a target axis or \
-                 the mated direction"
+                 a direction that lies in what the mates leave, or slide along the line of an \
+                 axis or a flag mate, or beside any other along a target axis"
+            ),
+            Self::NoChart {
+                value,
+                why: NoChartWhy::NoCarriedAxis,
+            } => say!(
+                f,
+                mate_(*value),
+                "'s slide runs along a target axis, and a flag mate fixes every turn and leaves \
+                 one slide, along its line. Recourse: write that one slide with no axis \
+                 (`Coord.slide()`), or along a direction read there that runs along the line"
             ),
             Self::Backwards {
                 mate,
@@ -1729,8 +1755,8 @@ impl crate::spoken::Say for MateFault {
                 mate_(*mate),
                 format_args!(
                     " holds a sense, and {} {kind} mate fixes no one direction, so it holds no \
-                 sense and no orientation. Recourse: write neither, its rotation as spin values, \
-                 and a frame turned over as a flip on its side",
+                 sense and no orientation. Recourse: write neither, a rotation it leaves as \
+                 spin values, and a flag or a frame turned over as a flip on its side",
                     article(*kind)
                 )
             ),

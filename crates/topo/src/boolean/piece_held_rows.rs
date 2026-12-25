@@ -5,9 +5,9 @@
 //! midpoint as `settle_in_face` does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::boolean::overlap::ladder_question_rows::{Draw, Tally, trial};
 use crate::test_support_fixtures::prism_z;
 use crate::{Body, FaceKey, VertexKey};
+use geom_core::test_support::members::{Draw, Tally, trial};
 use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
 const L: [(f64, f64); 6] = [
@@ -30,18 +30,22 @@ fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     let to = at + Vec3::new(lit(dx) + lit(kx) * p, lit(dy) + lit(ky) * p, T::zero());
     let mid = at.mid(to);
     let normal = Vec3::new(T::zero(), T::zero(), T::one());
+    let corners =
+        || super::held_at_corners(body, top, [(Some(corner), at, to), (None, to, at)], band);
     super::piece_held(
         || {
-            if !super::beside_its_end(mid, at, band) {
-                return Ok(None);
+            if super::beside_its_end(mid, at, band) {
+                corners()
+            } else {
+                Ok(None)
             }
-            super::held_at_corners(body, top, [(Some(corner), at, to), (None, to, at)], band)
         },
         || {
             crate::contain::contfp_decided(body, top, normal, mid, band)
                 .map(|at| matches!(at.0, crate::contain::FaceContainment::In))
                 .map_err(|e| super::esc(e, crate::boolean::Operand::B, top))
         },
+        corners,
     )
     .ok()
 }
@@ -84,18 +88,12 @@ fn piece_held_records_what_every_member_records() {
         let pose = (at, dx, dy);
         trial(
             &mut tally,
-            half,
+            (half, Tol::witness()),
             |p| read(p, (&i, top, corner), pose),
             |p| read(p, (&f, top, corner), pose),
             || format!("{pose:?} ±{half:e}"),
         );
     }
     eprintln!("piece_held: {tally:?}");
-    assert!(tally.answered > 300, "{tally:?}");
-    assert_eq!(
-        (tally.wrong, tally.refused, tally.parted),
-        (0, 0, 0),
-        "{:?}",
-        tally.shown
-    );
+    tally.holds("piece_held", 300);
 }

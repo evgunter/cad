@@ -15,10 +15,12 @@
 //! The substrate is clamped ([`geom_core::spline`]), so a reader that
 //! wants a net asks for **the clamped view over a span**
 //! ([`PeriodicNurbs3::clamped_view`]): the curve's restriction to
-//! `[a, b]` as a clamped cubic, by knot insertion at the two ends. Its
-//! interior knots are the curve's own inside the span, each simple. The
-//! knots, control points and weights of the periodic form itself have no
-//! accessor: a clamped reader handed them would misread them.
+//! `[a, b]` as a clamped cubic, by knot insertion at the two ends. The
+//! ends are the caller's, held in the scalar, and the cut is made at them
+//! there. Its interior knots are the curve's own inside the span, each
+//! simple. The knots, control points and weights of the periodic form
+//! itself have no accessor: a clamped reader handed them would misread
+//! them.
 //!
 //! Two views are held. **The base opening** is the view over
 //! `[u₀, u₀ + T]`: its knots are the stored ones with no arithmetic on
@@ -28,14 +30,14 @@
 //! opening** is the view over `[u₀, u₀ + 2T]`, whose second turn's knots
 //! are `u_i + T` as the scalar rounds them; every span of at most one
 //! turn that starts in the base turn lies in it, and
-//! [`PeriodicNurbs3::clamped_view`] cuts each such view out of it
-//! ([`NurbsCurve3::split_at`]). Evaluation reads it too, at the
-//! parameter less whole periods.
+//! [`PeriodicNurbs3::clamped_view`] cuts each such view out of it.
+//! Evaluation reads it too, at the parameter less whole periods.
 //!
 //! **A view is the loop to rounding, not its exact restriction, wherever
 //! it leaves the base turn.** The second turn's knots are `u_i + T` as
-//! the scalar rounds them, most of them inexact, and a view cut whole
-//! turns away is restated on knots rounded once more. So a view over
+//! the scalar rounds them, most of them inexact, and a view whole turns
+//! away is cut from the opening moved on by those turns, its knots
+//! rounded once more. So a view over
 //! `[1 + x, …]` and the base opening over `[x, …]` are two nets whose
 //! points differ by the rounding of those knots (about `1e-15` of the
 //! loop's size; their `Interval` enclosures can be disjoint), and
@@ -52,12 +54,14 @@
 //!
 //! # A view that ends beside a knot
 //!
-//! A view whose end is exactly a knot ends there with nothing inserted.
-//! One whose end lies a few ulps from a knot that falls *inside* the
+//! A knot at an end's place stays outside the view (`nurbs/cut.rs`, "An
+//! end at a knot"). At `Interval` a knot moved whole turns is a box a
+//! rounding wide, and an end inside it is at its place.
+//! A view whose end lies a few ulps from a knot that falls *inside* the
 //! view holds that knot as its first or last interior one, a span that
-//! narrow. The insertion is exact, but that span's control points differ by less than
-//! their own rounding, so a derivative hull over it reads nothing. A
-//! first span of one to three ulps has been measured to refuse the
+//! narrow. The insertion is exact, but that span's control points differ
+//! by less than their own rounding, so a derivative hull over it reads
+//! nothing. A first span of one to three ulps has been measured to refuse the
 //! certificate's tube limb on some loops, and one of four or more never
 //! (`work/sectarms/a-clamped-view-ending-within-three-ulps-of-a-knot-holds-a-span-no-hull-reads.md`).
 //! Nothing here moves the end onto the knot: that would charge
@@ -71,6 +75,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
+use super::nurbs::cut::{End, one_quantity, touches};
 
 /// The periodic form's degree.
 // work-bound: unspendable — no loop: a degree
@@ -149,7 +154,7 @@ pub enum PeriodicViewError {
         /// The span asked for, in the carrier's parameter.
         asked: (f64, f64),
         /// The end whose insertion refused, in the stored data's
-        /// parameter.
+        /// parameter; the first where the view as a whole did.
         at: f64,
     },
 }
@@ -788,29 +793,38 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// interior knots the curve's own, each simple. The span is forward
     /// and at most a period long ([`Self::admits_view`]).
     ///
-    /// A span inside [`Self::view_window`] is cut from the two-turn
-    /// opening as it is. Any other is cut whole turns back
-    /// ([`Period::at_or_above`] brings its start into the base turn) and
-    /// restated: its ends are `a` and `b` themselves and each interior
-    /// knot is the cut's plus those turns, as the scalar rounds it. A
-    /// knot whose restated value is the view's own end, by exact
-    /// equality, is that end: the view is cut at that knot.
+    /// **The view's ends are `a` and `b` themselves**, held in the
+    /// scalar, and the loop is cut at them
+    /// ([`NurbsCurve3::between`]): an end that moves moves the view's
+    /// poles with it. A span inside [`Self::view_window`] is cut from the
+    /// two-turn opening as it is. For any other the opening is moved
+    /// whole turns first, each knot its own plus those turns of the
+    /// period held in the scalar, so nothing is subtracted from an end.
+    /// The count of turns is structure: the one that brings the start
+    /// into the base turn ([`Period::at_or_above`]).
+    ///
+    /// A knot at an end's place is no interior knot of the view
+    /// (`nurbs/cut.rs`, "An end at a knot").
     ///
     /// # Errors
     ///
     /// [`PeriodicViewError::Span`] for a span that is not forward or is
-    /// longer than a period; [`PeriodicViewError::Insertion`] where the
-    /// knot insertion at an end refuses ([`NurbsCurve3::split_at`]), or
-    /// two restated knots round onto one value.
-    pub fn clamped_view(&self, (a, b): (f64, f64)) -> Result<NurbsCurve3<T>, PeriodicViewError> {
+    /// longer than a period, and for an end that is no single point;
+    /// [`PeriodicViewError::Insertion`] where the loop holds a knot as a
+    /// box that an end lies in, where the knot insertion at an end
+    /// refuses, where two moved knots inside the view round onto one
+    /// value, and at an enclosure where a moved one is a box, which the
+    /// carrier's door does not admit.
+    pub fn clamped_view(&self, (a, b): (T, T)) -> Result<NurbsCurve3<T>, PeriodicViewError> {
+        let asked = (a.value_channel(), b.value_channel());
         let (lo, hi) = self.two_turns.domain();
-        let (s0, s1) = self.oriented_span((a, b));
+        let (s0, s1) = self.oriented_span(asked);
         let span = PeriodicViewError::Span {
-            asked: (a, b),
+            asked,
             window: self.view_window(),
         };
         let period = self.period.point_value().ok_or(span)?;
-        if !self.admits_view((a, b)) {
+        if !self.admits_view(asked) {
             return Err(span);
         }
         let shift = if lo <= s0 && s1 <= hi {
@@ -827,87 +841,49 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         if !inside {
             return Err(span);
         }
-        let (base_lo, base_hi) = self.base.domain();
-        if r0 == base_lo && r1 == base_hi && shift == 0.0 {
-            return Ok(self.base_opening());
-        }
-        let turns = whole_turns(shift, period).ok_or(span)?;
-        // A knot inside the cut whose restated value is the view's own
-        // end is that end, so the cut is taken at the knot.
-        let (c0, c1) = if shift == 0.0 {
-            (r0, r1)
+        let ends = if self.flipped {
+            (self.data_param(b), self.data_param(a))
         } else {
-            let breaks = self.two_turns.knot_values().breakpoint_values();
-            let inner = |k: &&f64| r0 < **k && **k < r1;
-            let moved = Period::new(period).times(turns);
-            let onto = |end: f64| move |k: &&f64| **k + moved == end;
-            let ks = breaks.as_deref().unwrap_or(&[]);
-            (
-                ks.iter()
-                    .filter(inner)
-                    .rfind(onto(s0))
-                    .copied()
-                    .unwrap_or(r0),
-                ks.iter()
-                    .filter(inner)
-                    .find(onto(s1))
-                    .copied()
-                    .unwrap_or(r1),
-            )
+            (a, b)
         };
-        let refused = |at: f64| PeriodicViewError::Insertion { asked: (a, b), at };
-        let mut piece = self.two_turns.clone();
-        if c0 > lo {
-            piece = piece.split_at(c0).map_err(|_| refused(c0))?.1;
+        // The base turn is read off the base opening, whose knots and
+        // poles no arithmetic with the period has rounded.
+        let base_turn = shift == 0.0 && (r0, r1) == self.base.domain();
+        let opening = if base_turn {
+            &self.base
+        } else {
+            &self.two_turns
+        };
+        if base_turn {
+            let (open, close) = self.base.knot_values().domain();
+            if one_quantity(ends.0, open) && one_quantity(ends.1, close) {
+                return Ok(self.base_opening());
+            }
         }
-        if c1 < hi {
-            piece = piece.split_at(c1).map_err(|_| refused(c1))?.0;
+        let by = if shift == 0.0 {
+            None
+        } else {
+            let turns = whole_turns(shift, period).ok_or(span)?;
+            Some(Period::new(self.period).times(turns))
+        };
+        // A knot the loop holds as a box stands on both sides of an end
+        // inside it. (A knot held as a point and moved is a box a
+        // rounding wide, and the end is read beside it.)
+        for k in opening.knot_values().breakpoints() {
+            let moved = by.map_or(k, |by| k + by);
+            for (end, at) in [(ends.0, s0), (ends.1, s1)] {
+                if k.point_value().is_none() && touches(moved, end) {
+                    return Err(PeriodicViewError::Insertion { asked, at });
+                }
+            }
         }
-        if shift != 0.0 {
-            piece = self.restated(&piece, turns, (s0, s1)).ok_or(refused(s0))?;
-        }
+        let piece = opening
+            .between(by, ends)
+            .map_err(|(end, _)| PeriodicViewError::Insertion {
+                asked,
+                at: if end == End::Low { s0 } else { s1 },
+            })?;
         Ok(self.oriented(piece).sharing_speeds(|| self.run_opening()))
-    }
-
-    /// `piece`, a cut of the two-turn opening, `turns` whole turns on:
-    /// each knot its own plus those turns of the period held at `T`, so it
-    /// moves as the period does. An end is stated at the number asked for
-    /// (`ends`), which that sum only rounds to, with the sum's motion: a
-    /// dual's end moves as the loop does. The number itself can have been
-    /// read off a value that moves, so at `Sym` it is an unknown, never a
-    /// constant. `None` where the restated knots do not ascend.
-    fn restated(
-        &self,
-        piece: &NurbsCurve3<T>,
-        turns: i32,
-        (s0, s1): (f64, f64),
-    ) -> Option<NurbsCurve3<T>> {
-        let shift = Period::new(self.period).times(turns);
-        // from_computed: owed(an-edges-parameter-ends-enter-a-carrier-piece-as-constants) — restated:
-        //   an end asked for as an f64, which can be read off a value that moves
-        let number = |v: f64| T::from_computed(v);
-        // What a held value adds to its own number: zero, and at a dual
-        // the value's tangent.
-        let motion = |x: T| x.point_value().map_or(T::zero(), |v| x - number(v));
-        let end = |k: T, asked: f64| number(asked) + motion(k) + motion(shift);
-        let runs: Vec<(T, usize)> = piece.knot_values().runs().collect();
-        let last = runs.len().checked_sub(1)?;
-        let restated: Vec<(T, core::num::NonZeroUsize)> = runs
-            .iter()
-            .enumerate()
-            .map(|(i, &(k, m))| {
-                let value = if i == 0 {
-                    end(k, s0)
-                } else if i == last {
-                    end(k, s1)
-                } else {
-                    k + shift
-                };
-                core::num::NonZeroUsize::new(m).map(|m| (value, m))
-            })
-            .collect::<Option<_>>()?;
-        let knots = geom_core::spline::Knots::new(restated, PERIODIC_DEGREE).ok()?;
-        NurbsCurve3::new(knots, piece.control().to_vec(), piece.weights().to_vec()).ok()
     }
 
     /// The data's parameter for the carrier's `t`, less the whole
@@ -988,10 +964,8 @@ impl<T: geom_core::CertifiedBounds> PeriodicNurbs3<T> {
             return run;
         };
         let (lo, hi) = self.base_span();
-        let middle = crate::mid_param(lo, hi);
         let past = self
-            .clamped_view((middle, middle + (hi - lo)))
-            .ok()
+            .turn_from(crate::mid_param(lo, hi))
             .map(|turn| turn.project(p));
         match past {
             Some(mut past) => match past.best.as_mut() {
@@ -1128,7 +1102,7 @@ mod tests {
             (0.0, 0.4),
             (1.5, 2.0),
             // Past the two turns from the base knot, and before it: cut
-            // whole turns away and restated.
+            // from the opening moved on whole turns.
             (1.7, 2.2),
             (2.3, 3.1),
             (-0.4, 0.3),
@@ -1209,6 +1183,30 @@ mod tests {
         }
     }
 
+    /// A foot beside the loop's start is found where the base turn's length
+    /// rounds longer than the period, so that the turn from its middle has
+    /// to be stated by the period.
+    #[test]
+    fn a_foot_beside_the_start_is_found_where_the_turn_rounds_long() {
+        let fit = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
+        let (start, period) = (0.15_f64, 0.14_f64);
+        let knots: Vec<f64> = fit.knots.iter().map(|k| start + k * period).collect();
+        let c = PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap();
+        let (lo, hi) = c.base_span();
+        let middle = crate::mid_param(lo, hi);
+        assert!(
+            !c.admits_view((middle, middle + (hi - lo))),
+            "the base turn's own length is over a period here"
+        );
+        for c in [c.reversed(), c] {
+            let (lo, _) = c.base_span();
+            for off in [-1e-6, 1e-6] {
+                let foot = c.project(c.eval(lo + off)).best.unwrap();
+                assert!(foot.distance < 1e-9, "{} at {off}", foot.distance);
+            }
+        }
+    }
+
     /// A whole turn on the run-back loop reads wherever it starts: its end
     /// is the start plus the period as the caller's parameter rounds it,
     /// whose negation may stand an ulp past the negated start's turn.
@@ -1243,8 +1241,34 @@ mod tests {
         }
     }
 
-    /// A whole turn from a knot's second-turn copy reads: the knot's
-    /// restated value is the view's own end, so the view is cut there.
+    /// **A view of a loop is polynomial**, its weights one, where its start
+    /// lies a rounding below the loop's base knot too: at `f64` and at a dual
+    /// whose end moves, on the loop and on it run back. Red where a weight is
+    /// blended at a ratio a rounding under zero, whose two parts do not sum
+    /// to one.
+    #[test]
+    fn a_view_that_starts_a_rounding_below_the_base_knot_keeps_unit_weights() {
+        use geom_core::Dual64;
+        for points in 7..40 {
+            let c = loop_at(points, (0.0, 1.0));
+            for start in [0.3 - 0.1 * 3.0, -(2.0_f64.powi(-55)), -1e-17] {
+                assert!(start < 0.0, "{start:e}");
+                for c in [c.reversed(), c.clone()] {
+                    let (a, b) = c.oriented_span((start, 0.61));
+                    let view = c.clamped_view((a, b)).unwrap();
+                    assert_eq!(view.constant_weight(), Some(1.0), "{points}: [{a:e}, {b}]");
+                    let dual = c.fixture_at(Dual64::constant);
+                    let view = dual
+                        .clamped_view((Dual64::new(a, 0.7), Dual64::new(b, -0.4)))
+                        .unwrap();
+                    assert_eq!(view.constant_weight(), Some(1.0), "{points}: [{a:e}, {b}]");
+                }
+            }
+        }
+    }
+
+    /// A whole turn from a knot's second-turn copy reads, with the knot at
+    /// the view's own end left out of it.
     #[test]
     fn a_whole_turn_from_a_knots_second_turn_copy_reads() {
         let c = PeriodicNurbs3::interpolate(&loop_points(265)).unwrap();
@@ -1397,22 +1421,452 @@ mod tests {
         ));
     }
 
+    /// **A loop whose knots and period stretch together** (`u ↦ λu`, the
+    /// control points still) from the base knot 0.3 at the period 0.7: the
+    /// `f64` loop at each `λ`, and the dual loop at `λ = 1` with `λ`'s
+    /// motion.
+    fn stretching() -> (
+        impl Fn(f64) -> PeriodicNurbs3<f64>,
+        PeriodicNurbs3<geom_core::Dual64>,
+    ) {
+        use geom_core::Dual64;
+        let fit = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        let (lo, period) = (0.3, 0.7);
+        let knots: Vec<f64> = fit.knots.iter().map(|k| lo + k * period).collect();
+        let at = move |stretch: f64| {
+            let knots = knots.iter().map(|k| k * stretch).collect();
+            PeriodicNurbs3::new(knots, fit.control.clone(), period * stretch).unwrap()
+        };
+        let plain = at(1.0);
+        let still = Dual64::constant;
+        // Each opening's knots are sums of the loop's knots and its period,
+        // so they stretch as those do; its control points are ratios of gaps.
+        let stretched = |k: f64| Dual64::new(k, k);
+        let opening = |net: &NurbsCurve3<f64>| {
+            NurbsCurve3::new(
+                net.knot_values().fixture_at(stretched),
+                net.control().iter().map(|p| p.map(still)).collect(),
+                net.weights().iter().map(|&w| still(w)).collect(),
+            )
+            .unwrap()
+        };
+        let dual = PeriodicNurbs3 {
+            knots: plain.knots.iter().map(|&k| stretched(k)).collect(),
+            control: plain.control.iter().map(|p| p.map(still)).collect(),
+            period: stretched(period),
+            base: opening(&plain.base),
+            two_turns: opening(&plain.two_turns),
+            flipped: false,
+            turned: Arc::default(),
+            memo: Arc::default(),
+        };
+        (at, dual)
+    }
+
+    /// The loop on `points`, its base knot at `lo` and its period `period`.
+    fn loop_at(points: usize, (lo, period): (f64, f64)) -> PeriodicNurbs3<f64> {
+        let fit = PeriodicNurbs3::interpolate(&loop_points(points)).unwrap();
+        let knots = fit.knots.iter().map(|k| lo + k * period).collect();
+        PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap()
+    }
+
+    /// A net's two halves at `u` by the knot plans: `u` inserted to full
+    /// multiplicity ([`NurbsCurve3::insert_knot`]), and the knots, poles
+    /// and weights parted there.
+    fn parted<T: SpanLocate>(net: &NurbsCurve3<T>, u: f64) -> [NurbsCurve3<T>; 2] {
+        let mut held = net.knot_values().runs();
+        let have = held.find(|(k, _)| k.point_value() == Some(u));
+        let missing = PERIODIC_DEGREE - have.map_or(0, |(_, m)| m);
+        let full = if missing > 0 {
+            net.insert_knot(u, missing).unwrap()
+        } else {
+            net.clone()
+        };
+        let runs: Vec<_> = full
+            .knot_values()
+            .runs()
+            .map(|(k, m)| (k, core::num::NonZeroUsize::new(m).unwrap()))
+            .collect();
+        let at = runs
+            .iter()
+            .position(|(k, _)| k.point_value() == Some(u))
+            .unwrap();
+        let before: usize = runs[..at].iter().map(|(_, m)| m.get()).sum();
+        let clamp = (
+            runs[at].0,
+            core::num::NonZeroUsize::new(PERIODIC_DEGREE + 1).unwrap(),
+        );
+        let half = |runs: Vec<_>, on: core::ops::Range<usize>| {
+            let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
+            let (control, weights) = (
+                full.control()[on.clone()].to_vec(),
+                full.weights()[on].to_vec(),
+            );
+            NurbsCurve3::new(knots, control, weights).unwrap()
+        };
+        let first = runs[..at].iter().copied().chain([clamp]).collect();
+        let second = [clamp]
+            .into_iter()
+            .chain(runs[at + 1..].iter().copied())
+            .collect();
+        [
+            half(first, 0..before),
+            half(second, before - 1..full.control().len()),
+        ]
+    }
+
+    /// **A view inside the two turns is the opening parted at its ends by
+    /// the knot plans, to the bit**: its knots, poles and weights,
+    /// with an end inside a span, at a knot and at the opening's own end,
+    /// the loop run back too, at `f64` and at `Interval`. Red where the cut
+    /// in the scalar takes another arithmetic from the insertion plan's.
+    #[test]
+    fn a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit() {
+        use geom_core::Interval;
+        use geom_core::scalar_map::Included as _;
+        use geom_core::test_support::RawEnds as _;
+        fn at<T: SpanLocate>(c: &PeriodicNurbs3<T>, bits: impl Fn(T) -> (u64, u64)) -> usize {
+            let (lo, hi) = c.two_turns.domain();
+            let period = c.period().value_channel();
+            let breaks = c.two_turns.knot_values().breakpoint_values().unwrap();
+            let mut starts: Vec<f64> = (0..23).map(|i| lo + period * f64::from(i) / 23.7).collect();
+            starts.extend(breaks.iter().filter(|k| **k < lo + period));
+            let mut read = 0;
+            for &s0 in &starts {
+                let far = breaks.iter().copied().filter(|k| *k > s0);
+                let near = [0.013, 0.31, 0.77].map(|x| s0 + x * period);
+                for s1 in far.chain(near).filter(|s1| *s1 <= (s0 + period).min(hi)) {
+                    if (s0, s1) == c.base.domain() {
+                        continue;
+                    }
+                    let mut split = c.two_turns.clone();
+                    if s0 > lo {
+                        split = parted(&split, s0)[1].clone();
+                    }
+                    if s1 < hi {
+                        split = parted(&split, s1)[0].clone();
+                    }
+                    let split = c.oriented(split);
+                    let (a, b) = c.oriented_span((s0, s1));
+                    let view = c.clamped_view((T::from_f64(a), T::from_f64(b))).unwrap();
+                    let all = |net: &NurbsCurve3<T>| -> Vec<(u64, u64)> {
+                        let poles = net.control().iter().flat_map(|p| [p.x, p.y, p.z]);
+                        let values = net.knot_values().values().iter().copied();
+                        let weights = net.weights().iter().copied();
+                        values.chain(poles).chain(weights).map(&bits).collect()
+                    };
+                    assert_eq!(all(&view), all(&split), "[{a}, {b}]");
+                    read += 1;
+                }
+            }
+            read
+        }
+        for data in [(0.0, 1.0), (0.3, 0.7)] {
+            let c = loop_at(11, data);
+            for c in [c.reversed(), c] {
+                assert!(at(&c, |x: f64| (x.to_bits(), 0)) > 200);
+                let boxed = c.included::<Interval>();
+                assert!(at(&boxed, |x: Interval| (x.lo().to_bits(), x.hi().to_bits())) > 200);
+            }
+        }
+    }
+
+    /// **A view whole turns off is the loop there, to a few ulps of its
+    /// parameter**: its ends the numbers asked for, and its points at them
+    /// and between them against the loop's own at `Interval`, at two
+    /// periods and up to a hundred turns either way. Red where the poles are
+    /// cut at another parameter than the end the view states.
+    #[test]
+    fn a_view_whole_turns_off_is_the_loop_to_its_parameters_rounding() {
+        use geom_core::Interval;
+        use geom_core::scalar_map::Included as _;
+        use geom_core::test_support::RawEnds as _;
+        for (lo, period) in [(0.0, 1.0), (0.3, 0.7)] {
+            let c = loop_at(11, (lo, period));
+            let boxed = c.included::<Interval>();
+            let speed = c.speed_upper_bound().get();
+            for turns in [-100, -5, -1, 2, 5, 100] {
+                for i in 0..29 {
+                    let a = lo + period * (f64::from(turns) + f64::from(i) / 29.3);
+                    let b = a + period * [0.21, 0.6, 0.97][i as usize % 3];
+                    let view = c.clamped_view((a, b)).unwrap();
+                    assert_eq!(view.domain(), (a, b));
+                    let ulp = a.abs().max(b.abs()).max(period) * f64::EPSILON;
+                    for k in 0..=8 {
+                        let t = if k == 8 {
+                            b
+                        } else {
+                            a + (b - a) * f64::from(k) / 8.0
+                        };
+                        let (p, q) = (view.eval(t), boxed.eval(Interval::from_f64(t)));
+                        for (x, y) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
+                            let off = (y.lo() - x).max(x - y.hi()).max(0.0);
+                            assert!(
+                                off <= 4.0 * ulp * speed,
+                                "[{a}, {b}] at {t}: {} ulps of the parameter",
+                                off / (ulp * speed)
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **An end at a knot that moves otherwise is the loop's view still**:
+    /// at a dual, with an end at a knot's value and at another speed, faster
+    /// and slower, at either end and at both, inside the two turns and whole
+    /// turns off, on the loop and on it run back, the view at a fixed
+    /// parameter carries the loop's central difference, and at its own end
+    /// the difference of the loop read along that end. The knot is no
+    /// interior knot of the view. Red where the knot is taken for the end
+    /// (its motion then stands for the end's) and where the span of no width
+    /// between the two is kept.
+    #[test]
+    fn at_a_dual_an_end_beside_a_knot_that_moves_otherwise_reads_the_loop() {
+        use geom_core::Dual64;
+        let (at, dual) = stretching();
+        let plain = at(1.0);
+        let h = 1e-6;
+        let mut read = 0;
+        for back in [false, true] {
+            let turn = |c: PeriodicNurbs3<f64>| if back { c.reversed() } else { c };
+            let (ahead, behind) = (turn(at(1.0 + h)), turn(at(1.0 - h)));
+            let dual = if back { dual.reversed() } else { dual.clone() };
+            for (turns, off) in [(0, 0.0), (3, 0.0), (3, 0.11), (-4, 0.0)] {
+                let shift = Period::new(dual.period).times(turns);
+                let (first, last) = (dual.knots[3] + shift, dual.knots[8] + shift);
+                for (r0, r1) in [(0.0, 0.0), (5.0, -3.0), (-2.0, 4.0), (1.5, 0.0)] {
+                    let lo = Dual64::new(first.value, first.deriv + r0);
+                    let hi = Dual64::new(last.value + off, last.deriv + r1);
+                    let (a, b) = if back { (-hi, -lo) } else { (lo, hi) };
+                    let view = dual.clamped_view((a, b)).unwrap();
+                    let knots: Vec<_> = view.knot_values().runs().collect();
+                    let inside = (0..2 * dual.knots.len())
+                        .map(|i| {
+                            let on = if i < dual.knots.len() { 0 } else { 1 };
+                            dual.knots[i % dual.knots.len()]
+                                + Period::new(dual.period).times(turns + on)
+                        })
+                        .filter(|k| lo.value < k.value && k.value < hi.value)
+                        .count();
+                    assert!(inside >= 4);
+                    assert_eq!(knots.len(), inside + 2, "{knots:?}");
+                    assert_eq!((knots[0].0.value, knots[0].0.deriv), (a.value, a.deriv));
+                    let end = knots[knots.len() - 1].0;
+                    assert_eq!((end.value, end.deriv), (b.value, b.deriv));
+                    let mut check = |t: Dual64| {
+                        let got = view.eval(t);
+                        let (p, q) = (
+                            ahead.eval(t.value + h * t.deriv),
+                            behind.eval(t.value - h * t.deriv),
+                        );
+                        for (got, p, q) in [(got.x, p.x, q.x), (got.y, p.y, q.y), (got.z, p.z, q.z)]
+                        {
+                            let want = (p - q) / (2.0 * h);
+                            assert!(
+                                (got.deriv - want).abs() < 1e-6 * (1.0 + want.abs()),
+                                "[{a:?}, {b:?}] at {t:?}: {}, the difference {want}",
+                                got.deriv
+                            );
+                            read += 1;
+                        }
+                    };
+                    check(a);
+                    check(b);
+                    for k in 1..32 {
+                        let t = a.value + (b.value - a.value) * f64::from(k) / 32.0;
+                        check(Dual64::constant(t));
+                    }
+                }
+            }
+        }
+        assert_eq!(read, 2 * 4 * 4 * 33 * 3);
+        assert!(
+            plain.knots.windows(2).all(|k| k[0] < k[1]),
+            "each knot is simple"
+        );
+    }
+
+    /// **A dual's view over the base turn carries its ends' motion**, on
+    /// the opening the loop holds: its value channel is the `f64` view's to
+    /// the bit, and its poles move as the loop read along its ends.
+    #[test]
+    fn at_a_dual_the_base_turn_moves_with_its_ends() {
+        use geom_core::Dual64;
+        let c = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
+        let dual = c.fixture_at(Dual64::constant);
+        let view = dual
+            .clamped_view((Dual64::new(0.0, 1.0), Dual64::new(1.0, 0.5)))
+            .unwrap();
+        let base = c.base_opening();
+        for (p, q) in view.control().iter().zip(base.control()) {
+            assert_eq!((p.x.value, p.y.value, p.z.value), (q.x, q.y, q.z));
+        }
+        let (start, end) = (view.control()[0], view.control()[base.control().len() - 1]);
+        let rate = c.deriv(0.0);
+        for (p, by) in [(start, 1.0), (end, 0.5)] {
+            for (p, r) in [(p.x, rate.x), (p.y, rate.y), (p.z, rate.z)] {
+                assert!(
+                    (p.deriv - by * r).abs() < 1e-10 * (1.0 + r.abs()),
+                    "{p:?}, {r}"
+                );
+            }
+        }
+        let still = view.eval(Dual64::constant(0.02));
+        assert!(still.x.deriv.abs() + still.y.deriv.abs() + still.z.deriv.abs() < 1e-11);
+    }
+
+    /// **At `Interval` a view cut at a knot stands at every turn**, whether
+    /// it starts or ends there, and it holds no span of a rounding's width:
+    /// each interior
+    /// knot is another of the loop's, and the view's points hold the `f64`
+    /// loop's to the parameter's rounding. The other knots are multiples of
+    /// 1/64, whose sums with the turns are exact, so the carrier's door
+    /// admits them; the knot cut at moves to a box about the end, or to
+    /// one side of its number. Red where that box is held as an interior
+    /// knot (the door refuses it) and where the end is taken only at the
+    /// box's own middle.
+    #[test]
+    fn at_an_enclosure_a_view_cut_at_a_moved_knot_holds_no_sliver() {
+        use geom_core::Interval;
+        use geom_core::scalar_map::Included as _;
+        use geom_core::test_support::RawEnds as _;
+        let mut read = 0;
+        for knot in [0.3, 0.29, 0.31, 1.0 / 3.0, 0.3125 + f64::EPSILON] {
+            let mut knots: Vec<f64> = (0..8).map(|i| f64::from(i) / 8.0).collect();
+            knots.insert(3, knot);
+            let control = loop_points(9);
+            let c = PeriodicNurbs3::new(knots, control, 1.0).unwrap();
+            for c in [c.reversed(), c] {
+                let boxed = c.included::<Interval>();
+                for turns in -40_i32..=40 {
+                    let by = f64::from(turns);
+                    // From the knot, and up to its copy a turn on.
+                    let starts = (knot + by, 1.125 + by);
+                    let ends = (0.5 + by, (knot + 1.0) + by);
+                    for (span, inside) in [(starts, 6), (ends, 6)] {
+                        let (a, b) = c.oriented_span(span);
+                        let view = boxed
+                            .clamped_view((Interval::from_f64(a), Interval::from_f64(b)))
+                            .unwrap();
+                        let knots: Vec<Interval> = view.knot_values().breakpoints().collect();
+                        assert_eq!(knots.len(), inside + 2, "[{a}, {b}]: {knots:?}");
+                        for w in knots.windows(2) {
+                            assert!(w[1].lo() - w[0].hi() > 0.02, "[{a}, {b}]: {w:?}");
+                        }
+                        for i in 0..=8 {
+                            let t = if i == 8 {
+                                b
+                            } else {
+                                a + (b - a) * f64::from(i) / 8.0
+                            };
+                            let (p, q) = (view.eval(Interval::from_f64(t)), c.eval(t));
+                            for (p, q) in [(p.x, q.x), (p.y, q.y), (p.z, q.z)] {
+                                assert!(
+                                    p.lo() - 1e-12 <= q && q <= p.hi() + 1e-12,
+                                    "[{a}, {b}] at {t}: {p:?} and the loop's {q}"
+                                );
+                            }
+                        }
+                        read += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(read, 5 * 2 * 81 * 2);
+    }
+
+    /// **An end inside a knot the loop holds as a box has no view**, inside
+    /// the two turns and whole turns off: the span it lies on is not one for
+    /// every member. One beside the box has.
+    #[test]
+    fn an_end_inside_a_knot_held_as_a_box_has_no_view() {
+        use geom_core::Interval;
+        let knots: Vec<f64> = (0..8).map(|i| f64::from(i) / 8.0).collect();
+        let c = PeriodicNurbs3::new(knots, loop_points(8), 1.0).unwrap();
+        let boxed = c.fixture_at(|v: f64| {
+            if v == 0.25 {
+                Interval::from_bounds(0.24, 0.26)
+            } else {
+                Interval::from_f64(v)
+            }
+        });
+        let view =
+            |a: f64, b: f64| boxed.clamped_view((Interval::from_f64(a), Interval::from_f64(b)));
+        for turns in [0.0, 3.0] {
+            for (a, b) in [(0.25, 0.6), (0.255, 0.6), (0.1, 0.245)] {
+                assert!(
+                    matches!(
+                        view(a + turns, b + turns),
+                        Err(PeriodicViewError::Insertion { .. })
+                    ),
+                    "[{a}, {b}], {turns} turns off"
+                );
+            }
+            assert!(view(0.375 + turns, 0.6 + turns).is_ok(), "{turns}");
+        }
+    }
+
+    /// **An end that is a box has no view**: which span it lies on, and
+    /// whether the span is a turn or more, is not one for every member.
+    #[test]
+    fn an_end_that_is_a_box_has_no_view() {
+        use geom_core::Interval;
+        use geom_core::scalar_map::Included as _;
+        let c = loop_at(9, (0.0, 1.0)).included::<Interval>();
+        let (point, wide) = (Interval::from_f64(0.2), Interval::from_bounds(0.6, 0.61));
+        for span in [(point, wide), (-wide, point)] {
+            assert!(matches!(
+                c.clamped_view(span),
+                Err(PeriodicViewError::Span { .. })
+            ));
+        }
+    }
+
+    /// **At `Sym` a view's ends are the expressions asked for**, inside the
+    /// two turns and whole turns off, and a knot that is the end by
+    /// expression is the end: the view holds it at no other place.
+    #[test]
+    fn at_sym_a_views_ends_are_the_expressions_asked_for() {
+        use geom_core::{Sym, SymBudget};
+        let plain = loop_at(9, (0.0, 1.0));
+        let c = plain.fixture_at(Sym::<f64>::from_f64);
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            for turns in [0, 1, 6] {
+                let shift = Period::new(c.period).times(turns);
+                let (knot, other) = (c.knots[2] + shift, c.knots[5] + shift);
+                let own = Sym::<f64>::from_computed(other.value_channel());
+                for (hi, name) in [(other, "the knot"), (own, "an unknown at its value")] {
+                    let view = c.clamped_view((knot, hi)).unwrap();
+                    let (s, e) = view.knot_values().domain();
+                    assert_eq!(s.expression(), knot.expression(), "{turns} turns, {name}");
+                    assert_eq!(e.expression(), hi.expression(), "{turns} turns, {name}");
+                    assert_eq!(view.knot_values().breakpoints().count(), 4, "{name}");
+                }
+            }
+        });
+    }
+
     /// **A clamped view's cuts are not arguments of the curve it
-    /// states.** Knot insertion restates the loop over the span and
-    /// changes no point of it, so a view cut at the `f64` values of a
-    /// span's ends carries the loop's own derivative at every parameter
-    /// in the span, its two ends included: the view at a dual parameter
-    /// reads the loop's dual point there, and the central difference of
-    /// the `f64` loops either side. At an end that is an edge whose end
-    /// parameter carries a tangent, a trim that moves: read at the cut
-    /// with that tangent, the view gives the loop's point and its motion
-    /// along the trim, though the view's own end knot stays the cut's
-    /// value and does not move with it (asserted). That holds inside the
-    /// two-turn opening and whole turns on, where the knots and the
-    /// period carry no tangent, as a loop's do (it is built at `f64`).
-    /// Red where a cut's rounding or its restated knots reach the view's
-    /// points or their tangents, and where the view read at its own end
-    /// with a moving parameter loses the motion.
+    /// states.** Knot insertion changes no point of the loop, so a view
+    /// cut at ends that stand still carries the loop's own derivative
+    /// at every parameter in the span, its two ends included: the view
+    /// at a dual parameter reads the loop's dual point there, and the
+    /// central difference of the `f64` loops either side. At an end
+    /// that is an edge whose end parameter carries a tangent, a trim
+    /// that moves: read there with that tangent, the view gives the
+    /// loop's point and its motion along the trim, though it was asked
+    /// for at a constant, so its own end knot stands still (asserted).
+    /// That holds inside the two-turn opening and whole turns on, where
+    /// the knots and the period carry no tangent, as a loop's do (it is
+    /// built at `f64`). Red where a cut's rounding or its moved knots
+    /// reach the view's points or their tangents, and where the view
+    /// read at its own end with a moving parameter loses the motion.
     #[test]
     fn at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut() {
         use geom_core::Dual64;
@@ -1430,7 +1884,8 @@ mod tests {
         let (h, rate) = (1e-6, 0.7);
         let mut read = 0;
         for (t0, t1) in [(0.13, 0.71), (0.4, 1.3), (7.13, 7.92), (-3.6, -2.9)] {
-            let view = dual.clamped_view((t0, t1)).unwrap();
+            let still = Dual64::constant;
+            let view = dual.clamped_view((still(t0), still(t1))).unwrap();
             let runs: Vec<(Dual64, usize)> = view.knot_values().runs().collect();
             let (lo, hi) = (runs[0].0, runs[runs.len() - 1].0);
             assert_eq!(
@@ -1473,15 +1928,16 @@ mod tests {
     /// at a dual.** The view of a still loop has no motion at a fixed
     /// parameter. With its first knot given the motion of the edge's end,
     /// and the poles left where the constant cut put them, it has one; cut
-    /// at an end that moves, it would not. So the end and the cut go to
-    /// `T` together.
+    /// at an end that moves, it has none. So the end and the cut are held
+    /// in `T` together.
     #[test]
     fn an_end_that_moves_over_poles_cut_at_a_constant_is_not_the_loop() {
         use geom_core::Dual64;
         let still = PeriodicNurbs3::interpolate(&loop_points(11))
             .unwrap()
             .fixture_at(Dual64::constant);
-        let view = still.clamped_view((7.13, 7.92)).unwrap();
+        let end = Dual64::constant;
+        let view = still.clamped_view((end(7.13), end(7.92))).unwrap();
         let moving = |rate: f64| {
             let runs: Vec<_> = view
                 .knot_values()
@@ -1505,12 +1961,16 @@ mod tests {
         };
         assert!(speed(&moving(0.0)) < 1e-12, "{}", speed(&moving(0.0)));
         assert!(speed(&moving(1.0)) > 0.1, "{}", speed(&moving(1.0)));
+        let cut = still
+            .clamped_view((Dual64::new(7.13, 1.0), Dual64::new(7.92, -2.0)))
+            .unwrap();
+        assert!(speed(&cut) < 1e-12, "cut at moving ends: {}", speed(&cut));
     }
 
     /// **A turn's shift moves with the period.** A loop whose knots and
     /// period stretch together (`u ↦ λu`, the control points still) read at
     /// a fixed parameter whole turns off its base turn: at a dual the
-    /// point, the first derivative, and the clamped view restated there all
+    /// point, the first derivative, and the clamped view over a span there all
     /// carry the central difference of the `f64` loops either side, over the
     /// view's first and last spans too, whether an end is cut inside a span
     /// or at a knot. Red where the shift enters as a number: the tangent
@@ -1519,36 +1979,10 @@ mod tests {
     #[test]
     fn at_a_dual_a_whole_turns_shift_moves_with_the_period() {
         use geom_core::Dual64;
-        let fit = PeriodicNurbs3::interpolate(&loop_points(11)).unwrap();
-        let (lo, period) = (0.3, 0.7);
-        let knots: Vec<f64> = fit.knots.iter().map(|k| lo + k * period).collect();
-        let at = |stretch: f64| {
-            let knots = knots.iter().map(|k| k * stretch).collect();
-            PeriodicNurbs3::new(knots, fit.control.clone(), period * stretch).unwrap()
-        };
-        let plain = at(1.0);
         let still = Dual64::constant;
-        // Each opening's knots are sums of the loop's knots and its period,
-        // so they stretch as those do; its control points are ratios of gaps.
-        let stretched = |k: f64| Dual64::new(k, k);
-        let opening = |net: &NurbsCurve3<f64>| {
-            NurbsCurve3::new(
-                net.knot_values().fixture_at(stretched),
-                net.control().iter().map(|p| p.map(still)).collect(),
-                net.weights().iter().map(|&w| still(w)).collect(),
-            )
-            .unwrap()
-        };
-        let dual = PeriodicNurbs3 {
-            knots: plain.knots.iter().map(|&k| stretched(k)).collect(),
-            control: plain.control.iter().map(|p| p.map(still)).collect(),
-            period: stretched(period),
-            base: opening(&plain.base),
-            two_turns: opening(&plain.two_turns),
-            flipped: false,
-            turned: Arc::default(),
-            memo: Arc::default(),
-        };
+        let period = 0.7;
+        let (at, dual) = stretching();
+        let plain = at(1.0);
         let h = 1e-6;
         let (ahead, behind) = (at(1.0 + h), at(1.0 - h));
         let fd = |a: f64, b: f64| (a - b) / (2.0 * h);
@@ -1565,7 +1999,7 @@ mod tests {
                 (knot + 3.0 * period, knot + 3.4 * period),
             ] {
                 let (a, b) = if back { (-b, -a) } else { (a, b) };
-                let view = dual.clamped_view((a, b)).unwrap();
+                let view = dual.clamped_view((still(a), still(b))).unwrap();
                 assert_eq!(
                     {
                         let (s, e) = view.knot_values().domain();
@@ -1616,8 +2050,8 @@ mod tests {
     /// its two knot insertions moved, as does another view over most of the
     /// same knot spans. What a view answers is what its net answers built
     /// anew. On the loop, on the loop run back, at `f64` and at `Interval`.
-    /// Past the two turns a view's knots are restated and its speeds are
-    /// its own. A view of a whole turn is the opening the loop holds, so the
+    /// Past the two turns a view's knots are moved and its speeds are its
+    /// own. A view of a whole turn is the opening the loop holds, so the
     /// second ask cuts nothing. Red where a view shares no cell, where a
     /// loop run back turns its opening anew for each ask, and where one is
     /// shared with a span that reads another window.
@@ -1632,7 +2066,8 @@ mod tests {
             let (lo, _) = c.base_span();
             let period = c.period().value_channel();
             let ask = |a: f64, b: f64| {
-                let view = c.clamped_view((lo + a * period, lo + b * period)).unwrap();
+                let ends = (T::from_f64(lo + a * period), T::from_f64(lo + b * period));
+                let view = c.clamped_view(ends).unwrap();
                 let (cut, spans) = speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap());
                 let anew = NurbsCurve3::new(
                     view.knot_values().clone(),
@@ -1660,15 +2095,16 @@ mod tests {
             let (beside, _) = ask(0.161, 0.853);
             assert!(beside <= 2 * MOVED, "a view inside it: {beside}");
             let turn = || {
-                let view = c.clamped_view(c.base_span()).unwrap();
+                let view = c.clamped_view(c.base_span_in()).unwrap();
                 speed_cuts::taken_by(|| view.span_speed_upper_bounds().unwrap().len())
             };
             assert_eq!(turn(), (61, 61), "a whole turn, first");
             assert_eq!(turn(), (0, 61), "a whole turn again");
-            // An enclosure's restated knots can refuse the view.
+            // At an enclosure a moved knot can be a box, which the
+            // carrier's door does not admit.
             if T::WITNESS == geom_core::Witness::Inexact {
                 let (past, spans) = ask(3.137, 3.912);
-                assert_eq!(past, spans, "a view whose knots are restated");
+                assert_eq!(past, spans, "a view whose knots are moved");
             }
         }
         let c = PeriodicNurbs3::interpolate(&loop_points(61)).unwrap();

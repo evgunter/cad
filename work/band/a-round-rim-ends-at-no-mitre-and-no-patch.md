@@ -2,8 +2,9 @@
 id: a-round-rim-ends-at-no-mitre-and-no-patch
 kind: issue
 title: blend: a fillet or chamfer along a round edge ends only at a flat face through its axis: it meets no second requested edge at a corner, and no curved or oblique end face
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: H
 branch: band/round-rim-corner
@@ -41,3 +42,13 @@ ball) refuse at their junction, `JUNCTION_HOST_CURVED` in
 `crates/sweep/src/blend/junction.rs`, in an open run as in a closed one.
 It was read from the code while this row was written, and no body was
 built for it.
+
+**Closed by the corner of two requested edges**: a round rim and a straight
+one, or two round ones, that round alike and share a flat face, for both
+verbs (`crates/sweep/README.md`, "Where a band ends, and where it turns").
+The rest is in rows of its own:
+`a-corner-of-three-requested-edges-with-a-round-rim-builds-no-patch`,
+`a-round-rim-ends-at-no-oblique-or-curved-face`,
+`a-round-corner-over-walls-that-lean-refuses`,
+`a-round-rim-and-the-upright-edge-at-its-end-meet-in-no-mitre` and
+`a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle`.

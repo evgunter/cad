@@ -33,23 +33,22 @@
 //!   to its vertex's stored point by a straight segment — with exact
 //!   per-carrier closed forms ([line and circular-arc][mod@self#boundary-closed-forms]),
 //!   summed about a point near the face: a plane's about the least corner
-//!   of its vertices' box, a cylinder's, a cone's and a torus's about
-//!   their anchor's lever, a sphere's about its centre. It is
+//!   of its vertices' box, a curved face's about its anchor's lever. It is
 //!   automatically signed by the stored loop orientation (outward CCW,
 //!   D1), so no orientation data is needed for this term.
 //! - `∮_f (p − a)·n dA` is the **shape term**. A plane's is minus the
 //!   anchor's offset from its record times the projected area
-//!   ([`planar_face`]). A cylinder's and a cone's are read at their
-//!   anchor: the curvature term and the anchor's offset term
-//!   (`curved::cylinder_shape`, `cone_shape`). A torus's is read loop by
-//!   loop, each about a point of the torus beside one of its own: the
-//!   curvature term there and that point's offset from the anchor
-//!   (`curved::torus_loop`). A sphere's is read against its centre `c_f`,
+//!   ([`planar_face`]). A cylinder's, a cone's and a sphere's are read
+//!   at their anchor: the curvature term and the anchor's offset term
+//!   (`curved::cylinder_shape`, `cone_shape`, `curved::sphere_face`). A
+//!   torus's is read loop by loop, each about a point of the torus beside
+//!   one of its own: the curvature term there and that point's offset from
+//!   the anchor (`curved::torus_loop`). A sphere face as wide as its
+//!   radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f`.
-//!   `s_f = ±1` records whether the face's outward normal is the chart
-//!   normal or its negation, recovered from stored boundary data
-//!   (below).
+//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   outward normal is the chart normal or its negation, recovered from
+//!   stored boundary data (below).
 //!
 //! **Where the orientation lives after M5 S10.** `topo::Face` now
 //! carries an explicit `sense` bit, but this module remains almost
@@ -58,9 +57,10 @@
 //! interior-left rule already ties to the *outward* normal; `revert`
 //! reverses loops and flips `sense` in the same step, so feeding the
 //! bit into a winding-derived term would negate the volume twice. The
-//! bit enters only on the sphere, whose Gauss–Bonnet area reads its
-//! arcs' curvature against the outward normal and whose radial term
-//! `s_f` IS the bit (`curved::sphere_face`). There the boundary's own
+//! bit enters only on the sphere, whose area is signed by it, whose
+//! Gauss–Bonnet reading takes its arcs' curvature against the outward
+//! normal and whose radial term `s_f` IS the bit
+//! (`curved::sphere_face`). There the boundary's own
 //! reading of the side (`curved::sphere_loop_side`) is held against
 //! the bit before it is used, and a contradiction refuses; elsewhere
 //! the *agreement* of the two encodings is a tier-3 obligation (check
@@ -69,9 +69,11 @@
 //! Areas of curved faces: a cylinder's, a cone's and a torus's from the
 //! chart Jacobian over the region their loops bound (`−∮ v du` on the
 //! cylinder, `−∮ ½v²·sin α du` on the cone, every loop included); a
-//! sphere's Gauss–Bonnet's over its circle arcs, holes included; a
-//! planar face's `‖A⃗_f‖` (rings subtract automatically via their
-//! stored opposite orientation).
+//! sphere's its outer region's less its holes', each from the curvature
+//! term and `A⃗` at its own loop's anchor, or by Gauss–Bonnet over its
+//! circle arcs where the loop is as wide as the radius; a planar face's
+//! `‖A⃗_f‖` (rings subtract automatically via their stored opposite
+//! orientation).
 //!
 //! # Boundary closed forms
 //!
@@ -137,6 +139,7 @@
 //! (`SphereFaceRead::LoopClosed`). The vector area reads the loop-local vertex
 //! **tags** ([`LoopEdge`]) only to find each vertex's stored point.
 
+mod bernstein;
 mod bracket;
 mod closure;
 mod cone_shape;
@@ -169,7 +172,8 @@ pub use curved::{
     boundary_material_sign_holding, boundary_material_sign_loops, closed_surface,
     cone_face_contribution, curved_face, curved_face_about, curved_face_holding, curved_face_loops,
     iso_rectangle_sides, require_cone_cap, require_iso_rectangle, require_one_chart_branch,
-    seam_loops, sphere_region_cover, sphere_region_material_sign, strip_area, whole_surface,
+    seam_loops, sphere_face_at_offset, sphere_offset, sphere_region_cover,
+    sphere_region_material_sign, strip_area, whole_surface,
 };
 pub(crate) use curved::{PoleLeft, sphere_pole_left};
 pub use loop_area::{
@@ -690,9 +694,10 @@ pub enum PropsError {
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     SenseInverted,
-    /// **A sphere seam region's faces overlap**: under their sense bits,
-    /// its members claim the region `times` times over (`times ≥ 2`,
-    /// [`sphere_region_cover`]). Tier 3's check 6 refuses the same region
+    /// **A sphere's or a torus's seam region's faces overlap**: under their
+    /// sense bits, its members claim the region `times` times over
+    /// (`times ≥ 2`, [`sphere_region_cover`], [`quad::torus_region_cover`]).
+    /// Tier 3's check 6 refuses the same region
     /// (`ValidationError::SeamRegionOvercovered`).
     ///
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
@@ -700,15 +705,16 @@ pub enum PropsError {
         /// How many times over the members claim the region.
         times: usize,
     },
-    /// **A sphere seam region's cover census is undecided**: in the band
-    /// of a half-sphere threshold, or below its floor of no cover
-    /// ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
+    /// **A sphere's or a torus's seam region's cover census is undecided**:
+    /// on a sphere in the band of a half-sphere threshold, or below its
+    /// floor of no cover; on a torus where faces or a gap too thin to have
+    /// a side would tell it ([`SeamCover::Unresolved`]). Tier 3's check 6 refuses the same
     /// (`ValidationError::SeamRegionCoverUnresolved`).
     ///
     /// Standing ([`Self::refusal`]): a payload that mixes classes: aborts until it is split.
     SeamRegionCoverUnresolved,
-    /// **Two faces of one sphere meet with their material on one side of
-    /// their seam**: their sense bits disagree across a shared edge, a
+    /// **Two faces of one sphere or torus meet with their material on one
+    /// side of their seam**: their sense bits disagree across a shared edge, a
     /// lamina there. It is the finding tier 3's check 4 names
     /// (`ValidationError::LaminaWedge`), read here off the seam region
     /// ([`SeamCover::MixedSense`]), since the measurement door runs no
@@ -1045,17 +1051,18 @@ impl PropsError {
             ),
             Self::SeamRegionOvercovered { times } => write!(
                 f,
-                "the faces of one sphere overlap: together they cover their region {times} \
-                 times{defect}"
+                "the faces of one sphere or torus overlap: together they cover their region \
+                 {times} times{defect}"
             ),
             Self::SeamRegionCoverUnresolved => f.write_str(
-                "whether the faces of one sphere overlap cannot be decided at this tolerance. \
+                "whether the faces of one sphere or torus overlap cannot be decided at this \
+                 tolerance. \
                  Recourse: measure at a finer tolerance",
             ),
             Self::SeamRegionSensesDisagree => write!(
                 f,
-                "two faces of one sphere meet with their material on the same side of the edge \
-                 between them, so the body is a sheet there{defect}"
+                "two faces of one sphere or torus meet with their material on the same side \
+                 of the edge between them, so the body is a sheet there{defect}"
             ),
             Self::SenseContradicted => write!(
                 f,

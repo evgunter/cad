@@ -645,17 +645,6 @@ pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
     bend_straddle: SplitRuleRead::ConeCornerBendStraddle,
 };
 
-/// The census's overlap-corner reading (`census::corners_meet`).
-pub(crate) const OVERLAP_CORNER: WedgeNames<CensusRead> = WedgeNames {
-    after_leaving: CensusRead::OverlapCornerAfterLeaving,
-    before_arriving: CensusRead::OverlapCornerBeforeArriving,
-    turn: CensusRead::OverlapCornerTurn,
-    straight: CensusRead::OverlapCornerStraight,
-    straddle: CensusRead::OverlapCornerStraddle,
-    bend: CensusRead::OverlapCornerBend,
-    bend_straddle: CensusRead::OverlapCornerBendStraddle,
-};
-
 /// The census's line-wedge reading (`census::strictly_inside`): tier 3's
 /// pinch-corner reading, asked of a line's wedges under names of its
 /// own, so the K stream keeps the two questions apart. Its `straddle`
@@ -742,6 +731,8 @@ pub(crate) const AIMED_RAY: RayRows<SideAtInfinityRead> = RayRows {
 geom_core::decisions! {
     /// What the test-only readers of a boundary decide under.
     pub(crate) enum TestRead {
+        /// A test reading.
+        RayWalkOn,
         /// A test reading.
         RayWalkRead,
         /// A test reading.

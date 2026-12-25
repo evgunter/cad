@@ -74,7 +74,9 @@ geom_core::decisions! {
         /// a run's end inside [`EndRunRead::Off`]'s question, and a run
         /// piece's middle.
         At,
-        /// The run's points span a plane.
+        /// A conic goes some way along the line that its run is read
+        /// against, so its axis is not the line's and the two name a plane
+        /// through the line.
         Plane,
         /// The run keeps off the carrier's axis.
         OffAxis,
@@ -352,8 +354,8 @@ pub fn run_reading<T: Decide>(
 }
 
 /// Whether a reader holds a run's root on the surface, or reads it.
-#[derive(Clone, Copy, PartialEq)]
-enum Root {
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Root {
     Held,
     Read,
 }
@@ -458,14 +460,12 @@ impl<T: Decide> ConvexLine<T> {
                 center: frame.origin(),
                 radius: radius.get(),
             }),
-            geom::Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            geom::Surface::Cone { frame, slope, .. } => {
                 let axis = geom::Line {
                     origin: frame.origin(),
                     dir: frame.axis_unit(),
                 };
-                Some(Self::Cone(ConeLine::new(line, axis, half_angle.get())))
+                Some(Self::Cone(ConeLine::new(line, axis, slope)))
             }
             _ => None,
         }
@@ -627,7 +627,7 @@ struct ConeLine<T: Real> {
     line: geom::Line<T>,
     /// The cone's axis from its apex.
     axis: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     sin: T,
     cos: T,
     /// `s`, the line's rate across the axis.
@@ -647,13 +647,13 @@ struct FromAxis<T> {
 }
 
 impl<T: Decide> ConeLine<T> {
-    fn new(line: geom::Line<T>, axis: geom::Line<T>, half_angle: T) -> Self {
-        let (sin, cos) = half_angle.sin_cos();
+    fn new(line: geom::Line<T>, axis: geom::Line<T>, slope: geom::ConeSlope<T>) -> Self {
+        let (sin, cos) = slope.sin_cos();
         let (d, n) = (line.dir.get(), axis.dir.get());
         Self {
             line,
             axis,
-            half_angle,
+            slope,
             sin,
             cos,
             across: d.cross(n).norm(),
@@ -678,7 +678,7 @@ impl<T: Decide> ConeLine<T> {
     /// The point's elevation from the nearer nappe, the double cone's
     /// distance, as a run's ends are read ([`foot`]).
     fn dist(&self, t: T) -> T {
-        crate::cone_elevation(self.axis, self.half_angle, None, point(self.line, t))
+        crate::cone_elevation(self.axis, self.slope, None, point(self.line, t))
     }
 
     /// **The run on the cone.** From one nappe the elevation is convex
@@ -1016,15 +1016,24 @@ pub fn departure_from_curve<N: geom_core::Names, T: crate::ScalarLanes>(
 /// `other`** (a line or a circle):
 /// the end rule's run for two curves (`curve_pair::meet`).
 ///
-/// A point's distance from a curve has no bounded second derivative at
-/// the curve, so it is read as two distances that have one: from a plane
-/// `P` holding `other` and the run, and, within `P`, from `other`'s
-/// extrusion square to `P` (a plane through a line, the cylinder over a
-/// circle, whose reach is its radius). A point within `ζ/√2` of each lies
-/// within `ζ` of the curve, so each is certified ([`run_on_plane`],
+/// **Of two lines the run is read at its two ends** (`EndRunRead::Run`), the
+/// greater of the two distances. A line's distance from a line is convex, so
+/// both ends within the zero put the whole run there, whatever the angle.
+/// The root's offset is the end's and the run's length by the directions'
+/// turn. So a root placed over a small angle, off by a vertex's rounding over
+/// the angle's sine, is off the other line by that rounding alone. Neither
+/// end speaks for the other: the root can be a refined place, and the end
+/// can be one named by the other curve's end beside it.
+///
+/// Off any other pair, a point's distance from a curve has no bounded second
+/// derivative at the curve, so it is read as two distances that have one:
+/// from a plane `P` holding `other` and the run, and, within `P`, from
+/// `other`'s extrusion square to `P` (a plane through a line, the cylinder
+/// over a circle, whose reach is its radius). A point within `ζ/√2` of each
+/// lies within `ζ` of the curve, so each is certified ([`run_on_plane`],
 /// [`run_on`]'s reading in [`JOIN_BUDGET`] pieces) on the
 /// band narrowed by `√2`. `P` is a circle's own plane; for a line, the
-/// plane through it and a line run's direction, or a conic run's plane.
+/// plane through it square to a conic run's (`EndRunRead::Plane`).
 /// `false` on any other curve, and where the band cannot be narrowed.
 pub fn run_on_curve<T: Decide>(
     carrier: &geom::Curve3<T>,
@@ -1049,19 +1058,29 @@ pub fn run_on_curve<T: Decide>(
         return false;
     };
     let d = line.dir.get();
-    // `P`'s normal, square to the line: across the two lines, or a conic
-    // run's own plane normal with its part along the line taken off.
-    let n = match (carrier.as_line(), carrier.conic()) {
-        (Some(own), _) => d.cross(own.dir.get()),
-        (None, Some(conic)) => {
-            let axis = conic.axis_unit().get();
-            axis - d * axis.dot(d)
-        }
-        (None, None) => return false,
+    if let Some(own) = carrier.as_line() {
+        let square = |w: Vec3<T>| d.cross(w.cross(d));
+        let turn = square(own.dir.get());
+        let end = square(carrier.eval(run.end) - line.origin);
+        let root = end + turn * (run.root - run.end);
+        let most = end.norm().max(root.norm());
+        return recorded_run(|| run_piece_within(most, band), |within| *within);
+    }
+    // `P`'s normal, square to the line: a conic run's own plane normal with
+    // its part along the line taken off.
+    let Some(conic) = carrier.conic() else {
+        return false;
     };
-    // A line run parallel to the line names no plane: not certified.
+    let axis = conic.axis_unit().get();
+    let n = axis - d * axis.dot(d);
+    // A conic square to the line names no plane: not certified. It is read by
+    // how far the whole conic goes along the line, so what is refused holds no
+    // run of the line longer than `Kε`.
+    let (u, v) = conic.semi_diameters();
+    let (u, v) = (u.dot(d), v.dot(d));
+    let along = (u.powi(2) + v.powi(2)).sqrt() * T::from_f64(2.0);
     if !matches!(
-        decide(EndRunRead::Plane, Margin::of(n.norm()), band),
+        decide(EndRunRead::Plane, Margin::of(along), band),
         Ok(Sign::Positive)
     ) {
         return false;
@@ -1271,13 +1290,7 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
-    if rests(&read) {
-        k_stats::splice(record);
-    } else {
-        k_stats::splice_superseded(record);
-    }
-    read
+    k_stats::sealed(walk).splice_where(rests)
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked
@@ -1348,8 +1361,8 @@ pub enum Between {
 }
 
 /// **[`Between`] for the run of `carrier` between two parameters**, the
-/// first where the reader holds the carrier on the surface ([`Run`]'s
-/// root). The run's two ends are read first (`EndRunRead::At`), and
+/// first where the reader has the carrier on the surface ([`Run`]'s
+/// root), held there or read there within the band (`on`). The run's two ends are read first (`EndRunRead::At`), and
 /// an end decided off answers `Leaves`, whichever way the run is given.
 /// Else what lies between them answers ([`between_ends`]), and of a conic or
 /// a spline on a cone by the reach over the run ([`reach_over`]). So `Stays` is a certificate, and
@@ -1370,6 +1383,7 @@ pub(super) fn between<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
     (root, end): (T, T),
+    on: Root,
     band: Band,
 ) -> Between {
     let run = Run { root, end };
@@ -1390,7 +1404,7 @@ pub(super) fn between<T: Decide>(
             let most = Allowed::fixed(RUN_BUDGET).limit();
             walk_within(dist, rho, carrier, run, most, band)
         };
-        between_ends(line, (run, Root::Held), pieces, open, band)
+        between_ends(line, (run, on), pieces, open, band)
     };
     recorded_run(walk, |read| matches!(read, Between::Undecided(_)))
 }
@@ -1515,22 +1529,45 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
-    use super::OnSpan;
-    use crate::curve_pair::SpanEnd;
+    use super::cross::Past;
     if reach(surface).is_none() {
         return Err(DepartureRefusal::Unread);
     }
-    // A refusal's meetings are exact outside its windows: the stretch is
-    // read up to the nearest window, and refused only where the end's own
-    // meeting is not among them.
-    let (meetings, windows, refused) = match super::cross(span, surface, band) {
-        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
-        Ok(crossings) => (crossings.meetings, Vec::new(), None),
-        Err(refused) => {
-            let why = refused.leading().why;
-            (refused.found, refused.windows, Some(why))
+    match super::cross::unrested(span, surface, band) {
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => Ok(Leaves::On),
+        Ok(crossings) => {
+            let none: &[core::convert::Infallible] = &[];
+            match departed(name, span, from, surface, crossings.meetings, none, band)? {
+                Past::Short(leaves) => Ok(leaves),
+                Past::Over { window, .. } => match window {},
+            }
         }
-    };
+        Err(refusal) => refusal
+            .past(|meetings, windows| departed(name, span, from, surface, meetings, windows, band)),
+    }
+}
+
+/// **[`departure`]'s side**, off the meetings the crossing reading found and the
+/// `windows` it could not read, none where it answered. The meetings are exact
+/// outside the windows: the stretch is read up to the nearest window, and
+/// refused only where the end's own meeting is not among them.
+fn departed<N, T, W>(
+    name: N,
+    span: &crate::curve_pair::Span<'_, T>,
+    from: crate::curve_pair::SpanEnd,
+    surface: &geom::Surface<T>,
+    meetings: Vec<super::Meeting<T>>,
+    windows: &[W],
+    band: Band,
+) -> Result<super::cross::Past<Leaves, W>, DepartureRefusal<N::Escalation>>
+where
+    N: geom_core::Names,
+    T: crate::ScalarLanes,
+    W: super::cross::Unread<T>,
+{
+    use super::OnSpan;
+    use super::cross::Past;
+    use crate::curve_pair::SpanEnd;
     let (t0, t1) = span.params();
     let (t0, t1) = (t0.without_tangent(), t1.without_tangent());
     let forward = from == SpanEnd::Start;
@@ -1559,6 +1596,18 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
         held.reverse();
     }
     let (end, other) = if forward { (t0, t1) } else { (t1, t0) };
+    // A closed edge's ends are one point, and its meeting there is held at one
+    // of them: it is the other's too. The stretch starts at the end itself, and
+    // the meeting still bounds it, a turn on.
+    let at_the_seam = !held.iter().any(|&(_, _, own)| own)
+        && meetings.iter().any(|m| m.on_span.end().is_some())
+        && {
+            let point = |t| span.carrier().value_view().eval(t);
+            // An open ring is told to nobody here: its distance stands on the
+            // record, and the corners that ask this side
+            // (`topo::boolean::sectors`) keep that record whole.
+            crate::curve_pair::ringed_by([point(other)], point(end), band).ringed
+        };
     // The stretch: past the end's own meeting, to the next one.
     let start = held
         .iter()
@@ -1570,54 +1619,75 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     // end's point holds the end's meetings, and the stretch starts past
     // it: a touch or a pair of roots the method could not tell apart
     // there, or the ring composite's run from an end it could not place.
-    // The side past them is the same whichever the window holds.
-    let mut windows = windows;
+    // The side past them is the same whichever the window holds, but a member
+    // that tells its roots apart reads its first stretch inside it: the answer
+    // rests on the window stepped over ([`super::cross::Unrested::past`]).
+    let mut over = None;
     let mut start = start;
-    if let Some(why) = refused
-        && !held.iter().any(|&(_, _, own)| own)
-    {
+    let own = at_the_seam || held.iter().any(|&(_, _, own)| own);
+    if !own && let Some(first) = windows.first() {
+        // A fault is read past by no reader.
+        if let Some(fault) = windows
+            .iter()
+            .map(W::window)
+            .find(|w| w.why.fault().is_some())
+        {
+            return Err(DepartureRefusal::Cross(fault.why));
+        }
+        // Read along the span and not by the points: a curve that comes back past
+        // its own vertex has points beside this end that are not at it. A closed
+        // edge's window at its other end alone is not at this one either: `cross`
+        // holds each window to the span with its near side the band's escalation
+        // or more from the far end (`held_to`).
+        let fastest = geom_core::SupSpeed::new(span.speed_sup().get().without_tangent());
+        let at_end = windows.iter().position(|w| {
+            let (lo, hi) = w.window().window;
+            let near = if forward { lo } else { hi }.without_tangent();
+            let along = if forward { near - end } else { end - near };
+            matches!(
+                decide(
+                    WallRead::WindowAtEnd,
+                    Margin::metered_sup(along, fastest),
+                    band
+                ),
+                Ok(Sign::Zero | Sign::Negative)
+            )
+        });
+        let Some(k) = at_end else {
+            return Err(DepartureRefusal::Cross(first.window().why));
+        };
+        // Only the window at the end says what may hold the end's meeting.
         let touch = matches!(
-            why,
+            windows[k].window().why,
             super::CrossWhy::Method {
                 fault: MeetFault::Touch(_)
                     | MeetFault::Unsettled(crate::roots::Unsettled::Tangency),
                 ..
             }
         );
-        let (carrier, end_point) = (
-            span.carrier().value_view(),
-            span.carrier().value_view().eval(end),
-        );
-        let at_end = windows.iter().position(|w| {
-            let near = if forward { w.window.0 } else { w.window.1 }.without_tangent();
-            matches!(
-                decide(
-                    WallRead::WindowAtEnd,
-                    Margin::of((carrier.eval(near) - end_point).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
-        });
-        match at_end {
-            Some(k) if touch => {
-                let w = windows.remove(k).window;
-                start = if forward { w.1 } else { w.0 }.without_tangent();
-            }
-            _ => return Err(DepartureRefusal::Cross(why)),
+        if !touch {
+            return Err(DepartureRefusal::Cross(windows[k].window().why));
         }
+        let (lo, hi) = windows[k].window().window;
+        over = Some(k);
+        start = if forward { hi } else { lo }.without_tangent();
     }
     // Whether a meeting, or a window past it, holds the stretch's start.
-    let met = held.iter().any(|&(_, _, own)| own) || refused.is_some();
+    let met = own || !windows.is_empty();
     let next = held
         .iter()
         .filter(|(_, _, own)| !*own)
         .map(|&(near, _, _)| near)
         .next();
-    let ends_free = next.is_none() && windows.is_empty();
+    let ahead = || {
+        let ahead = windows.iter().enumerate();
+        ahead
+            .filter(|&(k, _)| over != Some(k))
+            .map(|(_, w)| w.window())
+    };
+    let ends_free = next.is_none() && ahead().next().is_none();
     let nearer = |a: T::Value, b: T::Value| if forward { a.min(b) } else { a.max(b) };
-    let stop = windows
-        .iter()
+    let stop = ahead()
         .map(|w| {
             let (lo, hi) = (w.window.0.without_tangent(), w.window.1.without_tangent());
             if forward { lo } else { hi }
@@ -1634,14 +1704,24 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
         samples.push(stop);
     }
     samples.push(mid);
+    let past = |answer, side| {
+        Ok(match over {
+            None => Past::Short(answer),
+            Some(k) => Past::Over {
+                answer,
+                window: windows[k],
+                to: side,
+            },
+        })
+    };
     let mut in_band = None;
     for t in samples {
         let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(dist), band) {
-            Ok(Sign::Positive) => return Ok(Leaves::Above),
-            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
+            Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
             Ok(Sign::Zero) => {}
             Err(why) => in_band = in_band.or(Some(why)),
         }
@@ -1666,7 +1746,261 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
             band,
         )
     {
-        return Ok(Leaves::On);
+        return past(Leaves::On, None);
     }
     Err(DepartureRefusal::InBand(in_band))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod run_on_curve_rows {
+    use super::{Run, run_on_curve};
+    use geom::Curve3;
+    use geom_core::{Band, Interval, Point3, Size, Tol, UnitVec3, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Whether the `x` axis from `end` to `root` metres along is read on a
+    /// line that it crosses at `at`, at the angle `phi`.
+    fn line_on_line<T: crate::ScalarLanes>(phi: f64, at: f64, root: f64, end: f64) -> bool {
+        let f = T::from_f64;
+        let point = |x: f64| Point3::new(f(x), f(0.0), f(0.0));
+        let own = Curve3::line(point(0.0), UnitVec3::squared(Vec3::unit_x()));
+        let along = Vec3::new(f(phi.cos()), f(phi.sin()), f(0.0));
+        let other = Curve3::line(point(at), UnitVec3::squared(along));
+        let run = Run {
+            root: f(root),
+            end: f(end),
+        };
+        run_on_curve(&own, run, &other, band())
+    }
+
+    /// **A line's run is on a line where both its ends are, however small the
+    /// angle and however long the run.** A run past the crossing on both sides
+    /// is on it to `ε/2` at each end; with its root alone off by `20ε`, or its
+    /// end alone, it is not. Red where one end speaks for both, and where the
+    /// sine of the two lines' angle is asked for a length.
+    #[test]
+    fn a_lines_run_on_a_line_is_read_at_both_ends() {
+        let eps = band().zero();
+        for long in [1.0, 30.0, 300.0] {
+            // The angle that puts `long / 2` off by half a zero.
+            let phi = eps / long;
+            let far = 20.0 * long;
+            let read = |root: f64, end: f64| {
+                let read = line_on_line::<f64>(phi, 0.0, root, end);
+                assert_eq!(read, line_on_line::<Interval>(phi, 0.0, root, end));
+                read
+            };
+            let half = 0.5 * long;
+            assert!(read(half, -half), "both ends on, {long} m");
+            assert!(!read(far, half), "the root off, {long} m");
+            assert!(!read(half, far), "the end off, {long} m");
+        }
+    }
+
+    /// **A conic that goes nowhere along a line names no plane with it, and one
+    /// that leans on it does**: a circle whose run touches the line, its plane
+    /// square to the line, and turned to hold it. Red where a run is certified
+    /// on a plane that nothing names.
+    #[test]
+    fn a_conics_run_is_read_on_a_line_that_its_plane_leans_on() {
+        let line = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
+        for r in [1e-2, 1.0, 100.0] {
+            let half = 0.4 * (band().zero() / r).sqrt();
+            let run = Run {
+                root: half,
+                end: -half,
+            };
+            let read = |axis: Vec3<f64>| {
+                let centre = Point3::new(0.0, r, 0.0);
+                let circle = Curve3::circle(centre, axis, Size::fixture(r), -Vec3::unit_y());
+                run_on_curve(&circle, run, &line, band())
+            };
+            assert!(read(Vec3::unit_z()), "along the line, radius {r}");
+            assert!(!read(Vec3::unit_x()), "square to it, radius {r}");
+        }
+    }
+}
+
+/// **The window at the end says whether it may be stepped over, and no other**
+/// ([`departed`]): an end in the band's gap, on a span that also holds a touch.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod end_window_rows {
+    use super::{DepartureRefusal, departed};
+    use crate::curve_face::{CrossRead, CrossWhy, Door, Undecided};
+    use crate::curve_pair::{MeetFault, Span, SpanEnd};
+    use crate::roots::Unsettled;
+    use geom::{Curve3, Surface};
+    use geom_core::{Band, Margin, Point3, Tol, Vec3};
+
+    /// Red where the first window's reason is read for the end's: the touch would
+    /// have the end's window stepped over, and a side read past it.
+    #[test]
+    fn a_touch_elsewhere_steps_over_no_end_in_the_gap() {
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let line = Curve3::line(
+            Point3::new(0.0, 2.0, 0.0),
+            geom::stated_direction(Vec3::unit_x()),
+        );
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let row = geom_core::test_support::StandIn::Reading;
+        let diag = geom_core::k_stats::decide(row, Margin::of(5e-9), band)
+            .map_err(geom_core::Escalation::erased)
+            .unwrap_err();
+        let door = Door::ConicQuadric;
+        let windows = [
+            Undecided {
+                window: (0.4, 0.5),
+                why: CrossWhy::Method {
+                    door,
+                    fault: MeetFault::Unsettled(Unsettled::Tangency),
+                },
+            },
+            Undecided {
+                window: (1.0 - 1e-6, 1.0),
+                why: CrossWhy::End {
+                    door,
+                    end: SpanEnd::Stop,
+                    diag,
+                },
+            },
+        ];
+        let span = Span::new(&line, (0.0, 1.0));
+        let read = |windows: &[_]| {
+            departed(
+                CrossRead::Apart,
+                &span,
+                SpanEnd::Stop,
+                &wall,
+                Vec::new(),
+                windows,
+                band,
+            )
+        };
+        assert!(matches!(
+            read(&windows),
+            Err(DepartureRefusal::Cross(CrossWhy::End { .. }))
+        ));
+        // The touch at the end itself is stepped over.
+        let mut at_the_end = windows[0];
+        at_the_end.window = windows[1].window;
+        assert!(read(&[at_the_end]).is_ok());
+    }
+
+    /// **A closed edge's meeting is its vertex's from the end that does not hold
+    /// it, a window elsewhere on it or not.** The whole turn of a circle from one
+    /// of its two crossings of a wall, and a stretch of it unread. Red where the
+    /// far end is taken to have no meeting, and is refused on that stretch.
+    #[test]
+    fn a_closed_edges_far_end_is_met_beside_a_window() {
+        use super::Leaves;
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let circle = Curve3::circle(
+            Point3::new(1.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        // It crosses at `±2π/3`, and is inside the wall between them about `π`.
+        let from = 2.0 * core::f64::consts::FRAC_PI_3;
+        let span = Span::new(&circle, (from, from + core::f64::consts::TAU));
+        let found = crate::curve_face::cross(&span, &wall, band).unwrap();
+        assert_eq!(found.meetings.len(), 2);
+        let window = Undecided {
+            window: (from + 4.0, from + 4.1),
+            why: CrossWhy::Method {
+                door: Door::ConicQuadric,
+                fault: MeetFault::Unsettled(Unsettled::Tangency),
+            },
+        };
+        for (end, side) in [
+            (SpanEnd::Start, Leaves::Below),
+            (SpanEnd::Stop, Leaves::Above),
+        ] {
+            let read = departed(
+                CrossRead::Apart,
+                &span,
+                end,
+                &wall,
+                found.meetings.clone(),
+                &[window],
+                band,
+            );
+            let Ok(super::super::cross::Past::Short(got)) = read else {
+                unreachable!("{end:?} is met, and stops short of the window");
+            };
+            assert_eq!(got, side, "from {end:?}");
+        }
+    }
+
+    /// **A window beside an end's point is not at the end unless it is there along
+    /// the span.** Two spans that come back to their start: a circle's whole turn,
+    /// with a touch at the far end alone, and a loop of a spline that passes
+    /// through its own start, with a touch where it does. Red where a window is
+    /// placed by its point: the stretch would start past it, on another side of
+    /// the vertex.
+    #[test]
+    fn a_window_beside_the_ends_point_is_not_the_ends() {
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let wall = Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, Tol::witness()),
+        };
+        let circle = Curve3::circle(
+            Point3::new(3.0, 0.0, 0.0),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        // Straight pieces from `(3, 0)` round a triangle and through it again.
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1).unwrap();
+        let points = [[3.0, 0.0], [4.0, 0.0], [4.0, 1.0], [3.0, 0.0], [2.0, 0.0]];
+        let net = geom::NurbsCurve3::new(
+            Knots::from(knots),
+            points.map(|[x, y]| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 5],
+        );
+        let spline = Curve3::Nurbs(std::sync::Arc::new(net.unwrap()));
+        let turn = core::f64::consts::TAU;
+        for (curve, stop, again) in [
+            (&circle, turn, (turn - 1e-10, turn)),
+            (&spline, 4.0, (3.0, 3.1)),
+        ] {
+            let span = Span::new(curve, (0.0, stop));
+            let gap = curve.eval(again.0) - curve.eval(0.0);
+            assert!(gap.norm() < band.zero(), "it comes back to its start");
+            let read = |window| {
+                let window = Undecided {
+                    window,
+                    why: CrossWhy::Method {
+                        door: Door::ConicQuadric,
+                        fault: MeetFault::Unsettled(Unsettled::Tangency),
+                    },
+                };
+                departed(
+                    CrossRead::Apart,
+                    &span,
+                    SpanEnd::Start,
+                    &wall,
+                    Vec::new(),
+                    &[window],
+                    band,
+                )
+            };
+            assert!(matches!(read(again), Err(DepartureRefusal::Cross(_))));
+            assert!(read((0.0, 0.1)).is_ok(), "one at the start is stepped over");
+        }
+    }
 }

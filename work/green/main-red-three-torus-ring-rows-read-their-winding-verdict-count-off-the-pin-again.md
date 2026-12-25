@@ -54,3 +54,41 @@ pin moves in the fast sets; these rows are in the slow set.
 
 Left open here for GREEN: what moved the counts up to 11,441,280 and back
 before `30322aaef42` was not looked at.
+
+## A fifth move, not traced (2026-12-25, filed by CONESLOPE, PR 10890)
+
+Main `d62e6b56e91` reads three counts far under the pins, and the PR's head reads the same three. The nightly at `977a256b551` passes these rows, so the move came after it.
+
+| row | reads | pin |
+|---|---|---|
+| `a_run_on_the_tubes_top_or_bottom_circle_winds_its_island_as_the_oracle_does` | 14,668,800 | 22,225,920 |
+| `a_run_on_a_spiric_oval_winds_its_island_as_the_oracle_does` | 19,130,880 | 28,773,120 |
+| `a_torus_ring_run_winds_its_island_as_the_oracle_does` | 19,146,240 | 27,959,040 |
+
+These are in fortieths of a verdict, as the pins are now.
+
+**Traced (2026-12-25, ATTEMPTS, with PR 11053): PR 11011's merge.** Each commit
+built alone, the slow set at the default ε:
+
+| commit | |
+|---|---|
+| `043cbbfaedf`, PR 10891's merge, with PR 10504 in it | passes |
+| `751930564ab`, the first parent of PR 11011's merge | passes |
+| `dc204bac288`, PR 11011's merge | red |
+| `3db1595eee8`, the first parent of PR 10503's merge | red already |
+
+By predicate, the three rows' records together. Nothing else moved:
+
+| predicate | before | after |
+|---|---|---|
+| `SpanRead::EndChord` | 347,904 | 131,136 |
+| `SpanRead::EndSide` | 301,824 | 85,056 |
+| `EndRunRead::Off` | 284,208 | 85,056 |
+| `EndRunRead::At` | 196,992 | 179,376 |
+| all | 1,973,952 | 1,323,648 |
+
+These are the end rule's readings, of where a root stands to a span's end. Every
+winding still reads the oracle's side. PR 11011 says that an answer leaves
+nothing of the walk on the record, decided readings included, which would
+explain the fall. **Not checked in its code**: whether these readings are left
+off the record or are asked less. That and the pins are its lane's.

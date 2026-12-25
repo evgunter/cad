@@ -324,6 +324,13 @@ impl Lineage {
         self.glues
     }
 
+    /// The faces the op's merges took others into: each grew past the face
+    /// it was. An edge a join grew needs no such list, since an edge that
+    /// took in part of what the op made bounds a face the op made.
+    pub(crate) fn grown(&self) -> impl Iterator<Item = Cell> + '_ {
+        self.merged.values().map(|&by| self.joined(by))
+    }
+
     /// `cell`'s fate: its row, else held by itself.
     #[must_use]
     pub fn fate(&self, cell: Cell) -> Fate {
@@ -506,6 +513,33 @@ impl SourceGeometry {
         self.cells
             .get(&cell)
             .is_some_and(|s| Shape::of(result, image).as_ref() == Some(s))
+    }
+
+    /// Whether `piece`, a cell of `result`, is the same kind of cell as
+    /// input cell `cell` on the same carrier, however bounded.
+    pub(crate) fn on_carrier_of<T: geom_core::Real>(
+        &self,
+        cell: Cell,
+        piece: Cell,
+        result: &crate::Body<T>,
+    ) -> bool {
+        match (self.cells.get(&cell), Shape::of(result, piece)) {
+            (Some(Shape::Vertex(a)), Some(Shape::Vertex(b))) => *a == b,
+            (Some(Shape::Edge(a, _)), Some(Shape::Edge(b, _))) => *a == b,
+            (
+                Some(Shape::Face {
+                    surface: a,
+                    sense: of_a,
+                    ..
+                }),
+                Some(Shape::Face {
+                    surface: b,
+                    sense: of_b,
+                    ..
+                }),
+            ) => *a == b && *of_a == of_b,
+            _ => false,
+        }
     }
 }
 
@@ -1175,6 +1209,37 @@ impl Minted<FaceKey> {
         let mut list = Self::new(LineageRows::FaceDivisions);
         rows.into_iter().try_for_each(|row| list.push(row))?;
         Ok(list)
+    }
+}
+
+/// Each edge of `body` with a `SplitEdge` record → the edge it was
+/// split from: the records as they stand, taken before a kill (a merge's
+/// or a join's) drops the killed edges' ([`record_killed_lineage`]).
+pub(crate) fn split_records<T: geom_core::Real>(
+    body: &crate::body::Body<T>,
+) -> BTreeMap<EdgeKey, EdgeKey> {
+    body.edges()
+        .filter_map(|(e, _)| Some((e, body.split_parent(e)?)))
+        .collect()
+}
+
+/// Writes into `lineage` each of the `killed` edges that held a record
+/// in `split_from` ([`split_records`], taken before the kills), with the
+/// edge it was split from. An edge recorded twice names one parent: a
+/// body holds one record per edge.
+pub(crate) fn record_killed_lineage(
+    lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
+    split_from: &BTreeMap<EdgeKey, EdgeKey>,
+    killed: impl IntoIterator<Item = EdgeKey>,
+) {
+    for gone in killed {
+        if let Some(&from) = split_from.get(&gone) {
+            let earlier = lineage.insert(gone, from);
+            debug_assert!(
+                earlier.is_none_or(|e| e == from),
+                "{gone:?} recorded with two parents ({earlier:?}, {from:?})"
+            );
+        }
     }
 }
 

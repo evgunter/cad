@@ -231,9 +231,9 @@ fn census(
 /// judges nothing (D10, Booleans), so every order builds, and the
 /// census passes it: the two edges leaving the corner's point key part
 /// by 8.4e-8 to 2.5e-7 at their far ends, a definite number however
-/// thin. Read through the closed form from the edges' starts, their
-/// crossing landed 1.4e-9 to 2.8e-9 off the shared point, and the
-/// census escalated `topo::CensusRead::EdgesSpan` on three of these runs.
+/// thin. The place of their crossing, read off the edges' starts, lies
+/// 1.4e-9 to 2.8e-9 off the shared point on three of these runs, so a
+/// census that read it would escalate.
 /// At d = −1e-8 the cube misses the piece and the ∩ is empty.
 #[test]
 fn a_needle_reads_every_pair_of_its_cells_definite() {
@@ -474,8 +474,8 @@ fn a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it() {
                     .err()
                     .unwrap_or_default();
                 let on_k_eps = |e: &ValidationError| {
-                    matches!(e, ValidationError::CensusEscalated { cause }
-                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle))
+                    matches!(e, ValidationError::CensusEscalated { cause, .. }
+                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesSpan))
                             && cause.margin.diagnostic_f64_for_error_text().value()
                                 .is_some_and(|m| (m.abs() - k_eps).abs() < 1e-9 * k_eps))
                 };

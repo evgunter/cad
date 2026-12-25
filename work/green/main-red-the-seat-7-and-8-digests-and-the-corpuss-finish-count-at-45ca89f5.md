@@ -37,3 +37,16 @@ every value below is the same, so it moved none of them.
 
 Find the merges that moved them, judge the three documents' bodies, and
 re-pin with the reasons. Not bisected.
+
+## 2026-12-25: the digests re-cut; the finish count is still owed (GREEN, lane C, PR 11173)
+
+**The seat digests moved at BOXFINISH PR 10682** (merge `a6d8a9c36aa`, a split pairs its
+crossings face by face). A first-parent bisect over the merges after UX PR 10749 (which re-cut
+the digests for a new spelling): green at `dd770831337`, red at `a6d8a9c36aa` with the values
+above. Each document's evaluation was dumped on both trees: no vertex, face or count moved; the
+section edges' curves are stated from the plane's other side (on `cut_cylinder` the ellipse runs
+the other way round, its ends' bits the same), and the plane record they cite moves with them.
+Re-cut in seat 7 and seat 8 with that line.
+
+**The finish count is not PR 10682's**: 355 on both sides of it, as at `45ca89f55d`; main
+`9553aac6b8c` reads 360. It passed in nightly 51517239357 (main `b5f71c32d3`). Not bisected yet.

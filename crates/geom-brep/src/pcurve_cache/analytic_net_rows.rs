@@ -65,7 +65,7 @@ impl Ruled {
             },
             Self::Cone => Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
         };
         s.fixture_at(geom_core::lift::Embed)
@@ -242,7 +242,7 @@ fn spec_of<T: Real>(
     };
     EdgeCurveSpec {
         description,
-        carrier,
+        carrier: crate::StatedCurve::new(carrier),
         param_start: c(0.0),
         param_end: c(1.0),
     }
@@ -327,7 +327,7 @@ macro_rules! door_at {
                             || EdgeDescriptionSpec::chart(key),
                             |image| EdgeDescriptionSpec::chart_image(key, image),
                         ),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
