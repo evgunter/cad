@@ -4165,3 +4165,9 @@ build and takes ten seconds.
 - **PR 11204's review is in**: not mergeable at the frozen head for the horn's cusp, which the lane had mended on its own since. No silent wrong answer, and no face read as agreeing with both bits. Four small points went back.
 - **PR 11219's third look is in**: approve with fixes, no way past the rule in some 61,900 cells at three ε. Its four points are in `d7f265602dd`.
 - **For briefs**: several mutants go behind one environment switch, in a tree that is never committed, so that one build serves them all.
+
+### 2026-12-25 23:36Z: Four lint gates were red on main from PR 11129; the gates run before each merge now (SCALAR orchestrator)
+
+- **What was red.** `certification-interiors`, `from-f64-allowlist`, `line-distance-reads-distance` and the payload sweep, all on code of PR 11129. PR 11106 had mended the first for three of its functions, and PR 11129's merge took that back, as PR 11161's took back three rows. GREEN had filed them. PR 11269 mends them and closes the row.
+- **Nobody had run `scripts/run-gates.sh`** on those heads, which the implementers' brief asks for. Run on the merged tree of each open branch, it was red on PRs 11219, 11204 and the last bounds unit too, and each lane has its list.
+- **From now on** my merge script runs it on the head and stops at a red one. It takes about a minute and needs no build. One gate run by hand counts nothing without `GATE_BASE`, which the runner sets.
