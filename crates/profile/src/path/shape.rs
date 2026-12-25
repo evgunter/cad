@@ -595,11 +595,13 @@ impl Walk {
 
     /// **A closing arc that lies on the first piece's circle**, where
     /// that piece is an arc and the only one drawn before it: an arc
-    /// back to the entry tangent to that arc at the tip (`rounds`: one
-    /// that `.tangent()` constructs or checks there) is the one circle
-    /// through those two points with that tangent, so both of the loop's
-    /// joints continue it. (`arc_onto(StartArriving)` would be too, and departs
-    /// tangent to that arc, which its junction check refuses.)
+    /// back to the entry that `.tangent()` has leave along that arc
+    /// (`rounds`). The one circle through those two points with that
+    /// tangent is the first piece's, and both of the loop's joints
+    /// continue it. An arc whose own data fix its departure lies on that
+    /// circle to within the check of it, and its joints are declared
+    /// smooth as a constructed one's are. (`arc_onto(StartArriving)`
+    /// departs so too, which its junction check refuses.)
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
             self.schedule.continue_the_one_joint();

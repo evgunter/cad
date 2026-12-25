@@ -1399,31 +1399,20 @@ transition_table! {
             }
         }
         row {
-            /// **The arc leg along the bound heading** (PATHS-DESIGN §2
-            /// "Legs"), whose joint the director already read. `Sweep` and
-            /// `ArcLen`, the arc analogs of `line(len)`, author the shape
-            /// and derive the endpoint. `End { p }` authors the endpoint
-            /// and derives the shape. `p` is a point, [`Start`] to close,
-            /// or `Start.arrives_tangent()` to close with the seam's
-            /// tangency declared and checked, here and in the modes below.
+            /// **The arc leg from a bound heading** (PATHS-DESIGN §2
+            /// "Legs"). `Sweep`, `ArcLen` and `End` leave along it.
+            /// `Bulge`, `Via` and `Center` fix their own departure, which
+            /// must be the heading, as an angle over the arc's own arm (its
+            /// radius or its chord, the lesser), and after `.tangent()` or
+            /// `.cusp()` over no more than the arm of the leg before.
             ///
-            /// `End`'s target on the heading's line is no arc: ahead of
-            /// the tip the leg is the straight segment, and behind it or
-            /// at the tip it refuses [`PathError::DegenerateArcChord`].
-            ///
-            /// **`Bulge`, `Via` and `Center` fix their own departure, and
-            /// are checked**: the arc's start tangent must be the bound
-            /// direction, as an angle levered by the arc's own arm (the
-            /// lesser of radius and chord), and after `.tangent()` or
-            /// `.cusp()` by no more than the arm of the leg before. So
-            /// `.tangent().arc_to(Center { … })` is the smooth joint into
-            /// a known circle. A `Bulge` that is a line is read along its
-            /// chord, over the chord's length.
-            ///
-            /// Their refusals, beside the point row's: a departure off the
-            /// direction ([`PathError::DepartureOffDirection`]), one in its
-            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
-            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
+            /// Refusals, beside the point row's: a departure off the
+            /// heading ([`PathError::DepartureOffDirection`]) or in its
+            /// reverse ([`PathError::JunctionCusp`]), a tip on a fillet's
+            /// bound arrival ([`PathError::ArcLegOnBoundArrival`]), and an
+            /// `End` whose target is on the heading's line behind the tip
+            /// or at it ([`PathError::DegenerateArcChord`]; ahead, the leg
+            /// is the straight segment).
             on [T: ArcCarrierScalar, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
             fn arc_to [<S: super::family::ArcLeg<T, F, HasAng>>(self, spec: S, tol: Tol) -> S::Out] {
                 <S as super::family::ArcLeg<T, F, HasAng>>::leg_from(self, spec, tol)
@@ -3252,7 +3241,78 @@ macro_rules! spec_dispatch {
 // `Via` leaves it to the director, which the token SUPPLIES, so that
 // close completes at the verb.
 
-spec_dispatch! {
+/// **An `arc_to` dispatcher**: a [`spec_dispatch!`] whose arms are its
+/// tip's `own`, then the self-aiming modes at every target form, which each
+/// tip admits. `$p` and `$tol` are the names its signature gives the path
+/// and the tolerance.
+macro_rules! arc_leg_dispatch {
+    (
+        $(#[doc = $doc:literal])*
+        forms $forms:ident;
+        fn $name:ident [ $($sig:tt)* ]
+        ($p:ident, $spec:ident, $state:ident, $tol:ident)
+        own { $($own:tt)* }
+        refuse { $($refuse:tt)* }
+    ) => {
+        spec_dispatch! {
+            $(#[doc = $doc])*
+            forms $forms;
+            fn $name [ $($sig)* ]
+            match $spec refuse ReplayErrorKind::Transition {
+                state: $state,
+                verb: Some(Verb::ArcTo),
+            };
+            admit {
+                $($own)*
+                Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Bulge { p: q, b }, $tol)?,
+                ))),
+                Bulge { b } @ Start => Ok(Applied::Closed($p.arc_to(Bulge { p: Start, b }, $tol)?)),
+                // The sharp arc seam with its tangent joint declared.
+                Bulge { b } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Bulge {
+                        p: Start.arrives_tangent(),
+                        b,
+                    },
+                    $tol,
+                )?)),
+                Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Via { q, p: t }, $tol)?,
+                ))),
+                Via { q } @ Start => Ok(Applied::Closed($p.arc_to(Via { q, p: Start }, $tol)?)),
+                Via { q } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Via {
+                        q,
+                        p: Start.arrives_tangent(),
+                    },
+                    $tol,
+                )?)),
+                Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
+                    $p.arc_to(Center { c, winding, p: t }, $tol)?,
+                ))),
+                Center { c, winding } @ Start => Ok(Applied::Closed($p.arc_to(
+                    Center {
+                        c,
+                        winding,
+                        p: Start,
+                    },
+                    $tol,
+                )?)),
+                Center { c, winding } @ StartArriving => Ok(Applied::Closed($p.arc_to(
+                    Center {
+                        c,
+                        winding,
+                        p: Start.arrives_tangent(),
+                    },
+                    $tol,
+                )?)),
+            }
+            refuse { $($refuse)* }
+        }
+    };
+}
+
+arc_leg_dispatch! {
     /// The sharp arc leg from a Point tip: the self-aiming modes.
     forms ARC_TO_POINT;
     fn do_arc_to_point [<T: ArcCarrierScalar, F: Flavor>(
@@ -3261,55 +3321,12 @@ spec_dispatch! {
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
-    match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::ArcTo) };
-    admit {
-        Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Bulge { p: q, b }, tol)?,
-        ))),
-        Bulge { b } @ Start => Ok(Applied::Closed(p.arc_to(Bulge { p: Start, b }, tol)?)),
-        // The sharp arc seam with its tangent joint declared.
-        Bulge { b } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Bulge {
-                p: Start.arrives_tangent(),
-                b,
-            },
-            tol,
-        )?)),
-        Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Via { q, p: t }, tol)?,
-        ))),
-        Via { q } @ Start => Ok(Applied::Closed(p.arc_to(Via { q, p: Start }, tol)?)),
-        Via { q } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Via {
-                q,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Center { c, winding, p: t }, tol)?,
-        ))),
-        Center { c, winding } @ Start => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start,
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
-    }
+    (p, spec, state, tol)
+    own {}
     refuse { Radius, Sweep, ArcLen, End }
 }
 
-spec_dispatch! {
+arc_leg_dispatch! {
     /// The arc leg from a Directed tip: the modes that leave along the
     /// bound heading, and the self-aiming modes, whose departure is
     /// checked against it.
@@ -3320,8 +3337,8 @@ spec_dispatch! {
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
-    match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::ArcTo) };
-    admit {
+    (p, spec, state, tol)
+    own {
         Sweep { r, side, angle } => Ok(Applied::Tip(DynTip::DirectedPoint(
             p.arc_to(super::Sweep { r, side, angle }, tol)?,
         ))),
@@ -3335,47 +3352,6 @@ spec_dispatch! {
         End {} @ StartArriving => Ok(Applied::Closed(
             p.arc_to(super::End { p: Start.arrives_tangent() }, tol)?,
         )),
-        Bulge { b } @ Point(q) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Bulge { p: q, b }, tol)?,
-        ))),
-        Bulge { b } @ Start => Ok(Applied::Closed(p.arc_to(Bulge { p: Start, b }, tol)?)),
-        Bulge { b } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Bulge {
-                p: Start.arrives_tangent(),
-                b,
-            },
-            tol,
-        )?)),
-        Via { q } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Via { q, p: t }, tol)?,
-        ))),
-        Via { q } @ Start => Ok(Applied::Closed(p.arc_to(Via { q, p: Start }, tol)?)),
-        Via { q } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Via {
-                q,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ Point(t) => Ok(Applied::Tip(DynTip::DirectedPoint(
-            p.arc_to(Center { c, winding, p: t }, tol)?,
-        ))),
-        Center { c, winding } @ Start => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start,
-            },
-            tol,
-        )?)),
-        Center { c, winding } @ StartArriving => Ok(Applied::Closed(p.arc_to(
-            Center {
-                c,
-                winding,
-                p: Start.arrives_tangent(),
-            },
-            tol,
-        )?)),
     }
     refuse { Radius }
 }

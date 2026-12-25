@@ -15,9 +15,9 @@ use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
 use profile::{
-    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, End, FilletLeg,
-    FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop, Segment,
-    SketchPlane, Start, test_support::bulge_loop,
+    ArcData, ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, End,
+    FilletLeg, FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop,
+    Segment, SketchPlane, Start, Target, test_support::bulge_loop,
 };
 
 /// The quarter tangent `tan(Δθ/4)` a stored segment's sweep reads as —
@@ -1431,6 +1431,41 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
 // grid A and the line×arc grid, homed once so a suite that walks them
 // reads the same authorings by the same ordinals.
 // ------------------------------------------------------------------
+
+/// **The arc about `centre` from `from`, turning by `sweep`, in each of
+/// the three modes that fix their own departure**, ending at `target`,
+/// which stands where the arc does.
+pub fn self_aiming_arcs(
+    centre: Point2<f64>,
+    from: Point2<f64>,
+    sweep: f64,
+    target: Target<f64>,
+) -> [ArcData<f64>; 3] {
+    let d = from - centre;
+    let (sin, cos) = (sweep / 2.0).sin_cos();
+    [
+        ArcData::Bulge {
+            target,
+            b: (sweep / 4.0).tan(),
+        },
+        ArcData::Via {
+            q: Point2::new(
+                centre.x + cos * d.x - sin * d.y,
+                centre.y + sin * d.x + cos * d.y,
+            ),
+            target,
+        },
+        ArcData::Center {
+            c: centre,
+            winding: if sweep > 0.0 {
+                ArcSweep::Ccw
+            } else {
+                ArcSweep::Cw
+            },
+            target,
+        },
+    ]
+}
 
 /// The point `angle` radians round the circle of radius `r` about
 /// `centre`.

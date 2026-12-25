@@ -3,6 +3,8 @@ id: an-arc-freshly-placed-to-the-start-is-shaped-to-another-point
 kind: issue
 title: An arc freshly placed to the start is shaped to another point
 status: open
+priority: P3
+cost: E
 opened: 2026-12-24
 ---
 
@@ -12,8 +14,10 @@ coordinates its closure `point` answers. Where the leg's end is
 `Target::Start` and no step's end is kept, that is the point a placed leg
 would have run to, not the chain's start. A fresh `Center { p: Start }` is
 therefore given a centre midway to that other point, so its two radii
-differ and it refuses. An `arc_to` off a bound direction is right, because
-it is shaped by `Site::aimed`.
+differ and it refuses. This is an arc with no direction bound
+before it: off a bound one, the direction and the end give every number
+(`Site::determines`), and neither the fault here nor the one below
+arises.
 
 Answering the start there makes a fresh centre build, and then
 `pane::profile::tests::review_no_form_change_is_refused_where_a_fresh_placing_builds`

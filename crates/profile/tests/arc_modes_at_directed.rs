@@ -13,7 +13,7 @@ use crate::common;
 use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
-    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, DirectionBoundBy, PathError,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectionBoundBy, PathError,
     PathErrorKind, ReplayError, ReplayErrorKind, Segment, ShapeFaultKind, SketchPlane, Step,
     Target, chain_shape,
 };
@@ -30,29 +30,9 @@ fn toward(dx: f64, dy: f64) -> Step<f64> {
     Step::Toward { dx, dy }
 }
 
-/// **The arc about `c` from `a`, turning by `sweep`, in each of the three
-/// modes that fix their own departure**, ending at `target`, which stands
-/// where the arc does.
+/// [`common::self_aiming_arcs`], each as a leg.
 fn arc(c: Point2<f64>, a: Point2<f64>, sweep: f64, target: Target<f64>) -> [Step<f64>; 3] {
-    let half = {
-        let (sin, cos) = (sweep / 2.0).sin_cos();
-        let d = a - c;
-        pt(c.x + cos * d.x - sin * d.y, c.y + sin * d.x + cos * d.y)
-    };
-    let winding = if sweep > 0.0 {
-        ArcSweep::Ccw
-    } else {
-        ArcSweep::Cw
-    };
-    [
-        ArcData::Bulge {
-            target,
-            b: (sweep / 4.0).tan(),
-        },
-        ArcData::Via { q: half, target },
-        ArcData::Center { c, winding, target },
-    ]
-    .map(Step::ArcTo)
+    common::self_aiming_arcs(c, a, sweep, target).map(Step::ArcTo)
 }
 
 /// The wall `x = 2` of height `h`, up to `(2, 5)`.
@@ -333,6 +313,37 @@ fn a_flat_bulge_is_read_along_its_chord() {
         PathErrorKind::JunctionCusp,
         "straight back",
     );
+}
+
+/// **A leg not definitely longer than the tolerance spans no arc**, in any
+/// mode, from a bound direction, a leg end or a plain point: a joint
+/// levered by it reads any turn as smooth, so the leg after it would leave
+/// at the arc's far tangent with the turn unsaid. An open path has no
+/// check behind this one.
+#[test]
+fn a_leg_within_tolerance_spans_no_arc() {
+    let floor = [Step::At(pt(0.0, 0.0)), toward(1.0, 0.0), Step::Line(4.0)];
+    let declared = chain(&[&floor, &[Step::Tangent]]);
+    let k = tol().k();
+    for (chord, kind) in [
+        (0.5, PathErrorKind::DegenerateArcChord),
+        (0.5 * (1.0 + k), PathErrorKind::Escalated),
+    ] {
+        let end = to(4.0, chord * tol().eps());
+        for b in [0.0, 1e-12, (FRAC_PI_2 / 4.0).tan(), 1.0] {
+            let leg = Step::ArcTo(ArcData::Bulge { target: end, b });
+            for lead in [&declared[..], &floor, &[Step::At(pt(4.0, 0.0))]] {
+                let steps = chain(&[lead, &[leg]]);
+                refuses(&steps, kind, &format!("{steps:?}"));
+                let open = profile::replay_open(
+                    &chain(&[&steps, &[Step::Tangent, Step::Line(3.0)]]),
+                    tol(),
+                );
+                let at = open.expect_err("the path refuses it too").raised_at();
+                assert_eq!(at, steps.len() - 1, "{steps:?}");
+            }
+        }
+    }
 }
 
 /// **A closing leg is checked at both ends**: its departure against the

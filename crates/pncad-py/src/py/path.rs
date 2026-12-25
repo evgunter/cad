@@ -1766,13 +1766,11 @@ impl PathDirected {
         }
     }
 
-    /// The SHARP arc leg from a bound direction, tangent-departing: the
-    /// endpoint-free modes, the arc analogs of `line(len)`, whose
-    /// endpoint is DERIVED from radius, side and extent; `End(p)`, whose
-    /// shape is derived from where it ends; and `Bulge`, `Via` and
-    /// `Center`, which fix their own departure and raise
-    /// `departure_off_direction` where it is off the bound one. `p=Start`
-    /// closes.
+    /// The SHARP arc leg from a bound direction. `Sweep` and `ArcLen`,
+    /// the arc analogs of `line(len)`, and `End(p)` leave along it, the
+    /// endpoint or the shape DERIVED. `Bulge`, `Via` and `Center` fix
+    /// their own departure, and raise `departure_off_direction` where it
+    /// is off the bound one. `p=Start` closes.
     fn arc_to(&self, py: Python<'_>, spec: DirectedSpec) -> PyResult<Py<PyAny>> {
         match &self.0 {
             Directed::Plain(p) => directed_leg!(py, p.clone(), spec),

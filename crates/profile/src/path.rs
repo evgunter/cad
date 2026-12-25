@@ -7501,9 +7501,9 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
-    /// ([`seg::literal_sign`]). What is decided here is that sign and
-    /// nothing else: whether a bulge is too flat to be an arc is the
-    /// gates' downstream of the stored leg.
+    /// ([`seg::literal_sign`]). What is decided here is the chord and
+    /// that sign: whether a bulge is too flat to be an arc is the gates'
+    /// downstream of the stored leg.
     ///
     /// # Errors
     ///
@@ -7517,21 +7517,18 @@ impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
     /// ratio, and its sign is what is asked, not its size against a
     /// length). An enclosure that band itself reads as zero is no wider
     /// than the least positive `f64` about zero and is refused
-    /// degenerate ([`PathError::DegenerateArcSpec`]). A chord exactly
-    /// zero (the tip already at the end) spans no arc and no line, and
-    /// is refused [`PathError::DegenerateArcChord`] before a tangent is
-    /// read off it; its length is otherwise the gates' downstream too.
+    /// degenerate ([`PathError::DegenerateArcSpec`]). A chord that is not
+    /// definitely long spans no arc and no line, and is refused first
+    /// ([`Self::arc_chord`]): a joint levered by it would read any turn as
+    /// smooth.
     pub(super) fn arc_bulge(
         &self,
         end: Point2<T>,
         bulge: T,
+        tol: Tol,
     ) -> Result<Option<BuiltArc<T>>, PathError<T>> {
         let at = self.tip_pos()?.at;
-        if chord_is_exactly_zero(end - at) {
-            return Err(PathError::DegenerateArcChord {
-                chord: length(T::zero()),
-            });
-        }
+        self.arc_chord(end, tol)?;
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }

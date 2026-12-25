@@ -3,6 +3,8 @@ id: the-path-gallerys-compile-fail-blocks-fail-for-a-missing-tol
 kind: issue
 title: Most of the path gallery's compile_fail blocks fail for a missing tol, not for the state they show
 status: open
+priority: P3
+cost: E
 opened: 2026-12-24
 ---
 

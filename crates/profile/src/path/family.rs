@@ -1781,8 +1781,8 @@ impl<T: ArcCarrierScalar> PartialPath<T, HasPos<WithIncoming>, NoAng> {
 ///   from a directed tip alone, since a point has no heading to leave
 ///   along.
 ///
-/// `Out` is the mode's own completion: a directed point for an interior
-/// target, the closed loop for [`Start`].
+/// `Out` is the mode's own completion: a leg end for a point target,
+/// the closed loop for [`Start`].
 ///
 /// SEALED, on the same rule as the lattice markers: the admissible
 /// (state, mode) pairs are the impls below, and a foreign one would mint
@@ -1808,7 +1808,7 @@ impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for verbs::Bulge<T, Poi
             target: Target::Point(spec.p),
             b: spec.b,
         }));
-        path.arc_to_point(spec.p, |path, end| path.arc_bulge(end, spec.b), tol)
+        path.arc_to_point(spec.p, |path, end| path.arc_bulge(end, spec.b, tol), tol)
     }
 }
 
@@ -1821,7 +1821,7 @@ impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A> for verbs::Bulge<T, Sta
         }));
         path.arc_to_start(
             SeamArrival::Undeclared,
-            |path, end| path.arc_bulge(end, spec.b),
+            |path, end| path.arc_bulge(end, spec.b, tol),
             tol,
         )
     }
@@ -1840,7 +1840,7 @@ impl<T: geom_core::Decide, F: Flavor, A> ArcLeg<T, F, A>
         }));
         path.arc_to_start(
             SeamArrival::Checked,
-            |path, end| path.arc_bulge(end, spec.b),
+            |path, end| path.arc_bulge(end, spec.b, tol),
             tol,
         )
     }
