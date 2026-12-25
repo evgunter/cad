@@ -159,7 +159,7 @@ fn read(body: &Body<f64>) -> Vec<Result<Sign, ChartSideUnread>> {
 }
 
 /// **The two faces of a lens are read on opposite sides, and check 6 names
-/// the one whose bit is wrong**, a tenth of a metre across and at 2.5ε,
+/// the one whose bit is wrong**, two hundredths of a metre across and at 2.5ε,
 /// where a mean width is in the band and only the point decides. With the
 /// other face turned as well, both are named; with the first turned,
 /// neither is.
@@ -170,7 +170,7 @@ fn read(body: &Body<f64>) -> Vec<Result<Sign, ChartSideUnread>> {
 fn a_lens_is_read_on_each_analytic_chart() {
     for on in [On::Cylinder, On::Cone, On::Sphere] {
         for width in [
-            0.1,
+            0.02,
             100.0 * Tol::witness().get().eps,
             2.5 * Tol::witness().get().eps,
         ] {
@@ -225,7 +225,7 @@ fn check_6_refuses_an_analytic_side_that_it_does_not_read() {
         assert!(
             both_faces_refuse(&body, |why| matches!(why, CurvedSideWhy::NotFound(_))),
             "{on:?}: {:?}",
-            check_6(&body)
+            crate::validate_geometric(&body, Tol::witness())
         );
     }
     let found = check_6(&On::Sphere.lens(thin));
@@ -332,10 +332,10 @@ fn parallel(
 }
 
 /// `on` in three faces: the lune over the azimuths 0 to 2 with a hole in it,
-/// first, the rest of the sheet, and what fills the hole. The hole is 0.4 of
-/// azimuth by `high` of latitude, and its loop runs against the lune's, or
-/// with it where it is `alike`.
-fn holed_lune(on: &Surface<f64>, high: f64, alike: bool) -> Body<f64> {
+/// first, the rest of the sheet, and what fills the hole. The hole's sides
+/// are `size` metres along the parallel and along the meridian, and its loop
+/// runs against the lune's, or with it where it is `alike`.
+fn holed_lune(on: &Surface<f64>, size: [f64; 2], alike: bool) -> Body<f64> {
     let tol = Tol::witness();
     let pole = pole_of(on);
     let mut body = Body::<f64>::new();
@@ -359,7 +359,8 @@ fn holed_lune(on: &Surface<f64>, high: f64, alike: bool) -> Body<f64> {
     let up = meridian(on, key, 2.0, (-pole, pole));
     body.mef(ends, up, shared(), tol).unwrap();
     // The hole's corners as its loop passes them, the face on its left.
-    let (u, v) = ((1.0, 1.4), (0.1, 0.1 + high));
+    let round = size[0] / on.eval(0.0, 0.1).x;
+    let (u, v) = ((1.0, 1.0 + round), (0.1, 0.1 + size[1]));
     let mut corners = [(u.0, v.1), (u.1, v.1), (u.1, v.0), (u.0, v.0)];
     if alike {
         corners.swap(1, 3);
@@ -445,12 +446,17 @@ fn first_both_ways(body: &Body<f64>) -> [Result<Sign, ChartSideUnread>; 2] {
     [read(body)[0], read(&turned.unwrap())[0]]
 }
 
+/// The holes tried: one wide, and one 12ε square.
+fn holes() -> [[f64; 2]; 2] {
+    [[0.3; 2], [12.0 * Tol::witness().get().eps; 2]]
+}
+
 const TWO_REGIONS: Result<Sign, ChartSideUnread> =
     Err(ChartSideUnread::Refused(CurvedSideWhy::NoOneRegion));
 
 /// **Loops that pass both poles are read under the right bit alone**: a lune
-/// with a hole, on a sphere, a lemon and an apple, the hole wide and 4ε
-/// high; and a band between two circles, each through one pole. Under the
+/// with a hole, on a sphere, a lemon and an apple, the hole wide and 12ε
+/// square, where its mean width is in the band; and a band between two circles, each through one pole. Under the
 /// wrong bit each is two regions, and with the hole's loop turned it is none
 /// under either.
 ///
@@ -458,13 +464,12 @@ const TWO_REGIONS: Result<Sign, ChartSideUnread> =
 /// side where the turn at each pole follows the face's own bit.
 #[test]
 fn loops_through_both_poles_are_read_under_one_bit() {
-    let thin = 4.0 * Tol::witness().get().eps;
     for on in &with_two_poles() {
-        for high in [0.3, thin] {
-            let said = first_both_ways(&holed_lune(on, high, false));
-            assert_eq!(said, [Ok(Sign::Positive), TWO_REGIONS], "{on:?}, {high:e}");
-            let said = first_both_ways(&holed_lune(on, high, true));
-            assert_eq!(said, [TWO_REGIONS; 2], "{on:?}, {high:e}, alike");
+        for size in holes() {
+            let said = first_both_ways(&holed_lune(on, size, false));
+            assert_eq!(said, [Ok(Sign::Positive), TWO_REGIONS], "{on:?}, {size:?}");
+            let said = first_both_ways(&holed_lune(on, size, true));
+            assert_eq!(said, [TWO_REGIONS; 2], "{on:?}, {size:?}, alike");
         }
     }
     let said = first_both_ways(&band_between_two_caps());
@@ -472,17 +477,16 @@ fn loops_through_both_poles_are_read_under_one_bit() {
 }
 
 /// **Check 6 holds the bit of a lune with a hole**, on each sheet, however
-/// low the hole: as built it says nothing of the lune, and turned it names
+/// small the hole: as built it says nothing of the lune, and turned it names
 /// it.
 ///
 /// *Breaks if* the lune passes as a loop that encodes no side, or its turned
 /// bit passes.
 #[test]
 fn check_6_holds_a_lune_with_a_hole() {
-    let thin = 4.0 * Tol::witness().get().eps;
     for on in &with_two_poles() {
-        for high in [0.3, thin] {
-            let body = holed_lune(on, high, false);
+        for size in holes() {
+            let body = holed_lune(on, size, false);
             let lune = faces(&body)[0];
             let named = |body: &Body<f64>| {
                 check_6(body).into_iter().any(|e| match e {
@@ -491,9 +495,9 @@ fn check_6_holds_a_lune_with_a_hole() {
                     _ => false,
                 })
             };
-            assert!(!named(&body), "{on:?}, {high:e}: {:?}", check_6(&body));
+            assert!(!named(&body), "{on:?}, {size:?}: {:?}", check_6(&body));
             let turned = body.flipped_face_sense_for_tests(lune, Tol::witness());
-            assert!(named(&turned.unwrap()), "{on:?}, {high:e}: turned");
+            assert!(named(&turned.unwrap()), "{on:?}, {size:?}: turned");
         }
     }
 }
