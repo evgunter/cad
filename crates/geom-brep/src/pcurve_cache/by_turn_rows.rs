@@ -825,13 +825,13 @@ fn check_4s_trail_holds_the_deciding_readings_verdicts_alone() {
 }
 
 /// Check 4 on `carrier`'s projected row at `Sym<f64>`, under the
-/// re-valuation recorder: whether it certified, and the predicates of
-/// every decision it recorded.
+/// re-valuation recorder: whether it certified, and the sign of every
+/// margin compared under `EnvelopeRead::Envelope`, in order.
 fn sym_decisions(
     carrier: &Curve3<f64>,
     surface: &Surface<f64>,
     band: Band,
-) -> (bool, Vec<geom_core::Predicate>) {
+) -> (bool, Vec<Option<geom_core::Sign>>) {
     use geom_core::sym::revalue::record;
     use geom_core::sym::with_session;
     use geom_core::{Sym, SymBudget};
@@ -859,16 +859,23 @@ fn sym_decisions(
             .is_ok()
         })
     });
-    (read, decisions.iter().map(|d| d.predicate).collect())
+    let envelopes = decisions
+        .iter()
+        .filter(|d| d.predicate == EnvelopeRead::Envelope.erased());
+    (read, envelopes.map(|d| d.sign).collect())
 }
 
 /// **At `Sym<f64>` a dropped first reading leaves no decision on the
 /// re-valuation recorder.** The bulging span against a band whose zero
 /// lies over its sampled distance (so check 3 passes) and under its
 /// envelope at eight parts a span (so neither of check 4's readings
-/// passes): the record holds one `EnvelopeRead::Envelope` decision, the eight
-/// parts'. Red where the first reading's `Sym` decisions are kept
-/// (`sym::aside` not discarded).
+/// passes): the record holds the eight parts' `EnvelopeRead::Envelope`
+/// decision alone, as the two margins it compared
+/// ([`geom_core::k_stats::decide_measured`]): the envelope, which is a bound
+/// past the zero and has no sign, and then the sampled distance, which
+/// reads zero and so shows no miss. Red where the first reading's `Sym`
+/// decisions are kept (`sym::aside` not discarded): its own two stand
+/// before these.
 #[test]
 fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (c, s) = (bulge(1e-4), cylinder());
@@ -884,19 +891,16 @@ fn a_dropped_first_reading_leaves_no_decision_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(zero, 10.0 * zero).unwrap());
     assert!(!certified, "check 4 does not pass under its envelope");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.erased())
-            .count(),
-        1,
-        "one envelope decision, the eight parts': {decisions:?}"
+        decisions,
+        [None, Some(geom_core::Sign::Zero)],
+        "the eight parts' envelope and then their sampled distance, and nothing before them"
     );
 }
 
 /// **At `Sym<f64>` a first reading that passes keeps its decisions on
 /// the re-valuation recorder.** The bulging span against a band whose
 /// zero lies over both readings' envelopes: check 4 passes at its first
-/// reading, and the record holds its one `EnvelopeRead::Envelope` decision. Red
+/// reading, on its envelope alone, and the record holds that one margin. Red
 /// where a passing first reading's `Sym` decisions are discarded (mutant
 /// `first-reading-sym-discarded-on-pass`).
 #[test]
@@ -905,12 +909,9 @@ fn a_passing_first_reading_keeps_its_decisions_at_sym() {
     let (certified, decisions) = sym_decisions(&c, &s, Band::new(1e-3, 1e-2).unwrap());
     assert!(certified, "passes at the first reading");
     assert_eq!(
-        decisions
-            .iter()
-            .filter(|p| **p == EnvelopeRead::Envelope.erased())
-            .count(),
-        1,
-        "the passing first reading's envelope decision: {decisions:?}"
+        decisions,
+        [Some(geom_core::Sign::Zero)],
+        "the passing first reading's envelope, and no distance measured beside it"
     );
 }
 
