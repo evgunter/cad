@@ -1301,7 +1301,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 p,
                 (pierced_body, contact.face),
                 piercing,
@@ -1638,7 +1638,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier() {
+                let in_plane = match section.components()[k].carrier().curve() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()
@@ -3548,7 +3548,12 @@ fn node_run_sectors<T: geom_core::Real>(
     node: &geom_brep::SectionNode<T>,
     a_along: bool,
 ) -> [usize; 2] {
-    let inside = |i: usize| (node.above_in(i) == geom_brep::PairSide::First) == a_along;
+    // An apex is the pierce's and never the node pass's (`NodePair::mints`).
+    let above = |i: usize| {
+        node.above_in(i)
+            .unwrap_or_else(|| unreachable!("a node with runs is no cone's apex"))
+    };
+    let inside = |i: usize| (above(i) == geom_brep::PairSide::First) == a_along;
     let first = if inside(0) { 0 } else { 1 };
     [first, first + 2]
 }
