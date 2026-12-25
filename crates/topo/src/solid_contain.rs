@@ -1026,8 +1026,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
         /// The axis line from the apex, where the surface has no tangent
         /// plane; the opening nappe opens along its unit direction.
         axis: geom::Line<T>,
-        /// The half-angle α ∈ (0, π/2) between axis and generators.
-        half_angle: T,
+        /// The slope of the generators off the axis.
+        slope: geom::ConeSlope<T>,
         /// The face's region on the cone.
         region: RuledFaceRegion<T>,
         /// The face's orientation sense (S10), applied to the sign
@@ -1120,8 +1120,8 @@ pub(crate) enum FaceGeo<T: geom_core::Real> {
     PartialCone {
         /// The axis line from the apex, its direction unit.
         axis: geom::Line<T>,
-        /// The half-angle.
-        half_angle: T,
+        /// The slope.
+        slope: geom::ConeSlope<T>,
         /// A ball about the apex the face lies within, whose run of the
         /// ray's line the cone door reads ([`cone_door`]).
         ball: geom_brep::ExtentBall<T>,
@@ -1227,9 +1227,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                 ),
             }
         }
-        &Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        &Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             match ruled_face_region(body, face)? {
                 Some(region) => Ok(FaceGeo::Cone {
@@ -1237,7 +1235,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle: half_angle.get(),
+                    slope,
                     region,
                     sense: f.sense(),
                 }),
@@ -1249,7 +1247,7 @@ fn face_geo_arms<T: geom_brep::ScalarLanes>(
                             origin: apex,
                             dir: axis,
                         },
-                        half_angle.get(),
+                        slope,
                     ),
                     band,
                 ),
@@ -1484,7 +1482,7 @@ fn partial_wall<T: geom_brep::ScalarLanes>(
 }
 
 /// **A cone face whose region the ruled reader cannot read**, on the
-/// cone `(axis, half_angle)` (the axis's origin its apex): held as the
+/// cone `(axis, slope)` (the axis's origin its apex): held as the
 /// ball about the apex that holds it ([`FaceGeo::PartialCone`]).
 ///
 /// # Errors
@@ -1493,12 +1491,12 @@ fn partial_wall<T: geom_brep::ScalarLanes>(
 fn partial_cone<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
-    (axis, half_angle): (geom::Line<T>, T),
+    (axis, slope): (geom::Line<T>, geom::ConeSlope<T>),
     band: Band,
 ) -> Result<FaceGeo<T>, PointInSolidError> {
     Ok(FaceGeo::PartialCone {
         axis,
-        half_angle,
+        slope,
         ball: partial_ball(body, face, axis.origin, band)?,
     })
 }
@@ -2469,11 +2467,11 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // is on the carrier, and the region puts it off the face.
         FaceGeo::Cone {
             axis: cone,
-            half_angle,
+            slope,
             ref region,
             ..
         } => {
-            let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
+            let elev = geom_brep::cone_elevation(cone, slope, None, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -2513,10 +2511,10 @@ fn face_holds<T: Decide + crate::props::AtRestPolicy>(
         // is the region this face has none of.
         FaceGeo::PartialCone {
             axis: cone,
-            half_angle,
+            slope,
             ball,
         } => {
-            let elev = geom_brep::cone_elevation(cone, half_angle, None, q);
+            let elev = geom_brep::cone_elevation(cone, slope, None, q);
             if decide(SolidPointRead::OnPlane, Margin::of(elev), band)
                 .map_err(|e| escalate(e.erased()))?
                 == Sign::Zero
@@ -3996,7 +3994,7 @@ impl RayFault<PointInSolidError> {
 /// band, escalated at `face`.
 fn cone_door<T: geom_brep::ScalarLanes>(
     ray: &geom::Ray<T>,
-    (cone, face): ((geom::Line<T>, T), FaceKey),
+    (cone, face): ((geom::Line<T>, geom::ConeSlope<T>), FaceKey),
     run: (T, T),
     band: Band,
 ) -> Result<Option<[(T, T); 2]>, RayFault<PointInSolidError>> {
@@ -4096,7 +4094,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                 },
                 FaceGeo::Cone {
                     axis: cone,
-                    half_angle,
+                    slope,
                     ref region,
                     ..
                 } => {
@@ -4107,7 +4105,7 @@ fn carrier_roots<N: geom_core::decision::Names, T: geom_brep::ScalarLanes>(
                     };
                     let line = ray.line();
                     let run = ball.range_along(line.origin, line.dir.get());
-                    match cone_door(ray, ((cone, half_angle), face), run, band)? {
+                    match cone_door(ray, ((cone, slope), face), run, band)? {
                         // Unordered: `A` may be negative, and the count
                         // orders by advance anyway.
                         Some(ts) => {
@@ -5074,7 +5072,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
             // quadratic and its margins are the cone arm's above.
             FaceGeo::PartialCone {
                 axis: cone,
-                half_angle,
+                slope,
                 ball,
             } => {
                 // Only a root definitely ahead and definitely within the
@@ -5084,7 +5082,7 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
                 // decide it either way.
                 let Some(ts) = cone_door(
                     ray,
-                    ((cone, half_angle), face),
+                    ((cone, slope), face),
                     ball.range_along(ray.line().origin, ray.line().dir.get()),
                     band,
                 )?
@@ -7121,7 +7119,7 @@ mod kind_arm_tests {
                     },
                     SurfaceKind::Cone => Surface::Cone {
                         frame: geom::Frame::new(o, z, x),
-                        half_angle: geom::HalfAngle::fixture(0.5),
+                        slope: geom::ConeSlope::fixture_half_angle(0.5),
                     },
                     SurfaceKind::Sphere => Surface::Sphere {
                         frame: geom::Frame::new(o, z, x),

@@ -1007,23 +1007,37 @@ impl<T: KinkJacobian, D: Tangent<T>> Real for Dual<T, D> {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> crate::ConeFoot<Self> {
-        let plain = crate::real::plain_cone_foot(at, by, apex, k, half_angle);
+        let plain = crate::real::plain_cone_foot(at, by, apex, k, slope);
         let value = |p: [Self; 3]| p.map(|x| x.value);
-        let posed = T::cone_foot(
-            value(at),
-            value(by),
-            value(apex),
-            value(k),
-            half_angle.value,
-        );
+        let posed = T::cone_foot(value(at), value(by), value(apex), value(k), slope.value);
         let read = |value: T, plain: Self| Self { value, ..plain };
         crate::ConeFoot {
             radial: core::array::from_fn(|i| read(posed.radial[i], plain.radial[i])),
             height: read(posed.height, plain.height),
             offset: read(posed.offset, plain.offset),
         }
+    }
+
+    /// `(s, c)` of the value, `T`'s ([`Real::slope_sin_cos`]), with the
+    /// angle's derivatives `c³·k'` and `−s·c²·k'`: products, where the
+    /// plain formulas' chain rule differences two numbers near one on a
+    /// flat cone and keeps no digit of `c³`.
+    fn slope_sin_cos(self) -> (Self, Self) {
+        let (sin, cos) = self.value.slope_sin_cos();
+        let square = cos.powi(2);
+        let (up, down) = (square * cos, T::zero() - sin * square);
+        (
+            Self {
+                value: sin,
+                deriv: self.deriv.map(|k| up * k),
+            },
+            Self {
+                value: cos,
+                deriv: self.deriv.map(|k| down * k),
+            },
+        )
     }
 
     /// The value `T`'s ([`Real::sphere_offset`]); the derivative the

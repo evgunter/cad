@@ -851,8 +851,8 @@ pub enum EdgeDescribeFailure {
     Pair,
     /// A spline face it bounds has no one normal where its dihedral is
     /// read: the point lies on a crease of the face's chart, on the line
-    /// where a closed chart's two ends meet, or on a point where the
-    /// chart's normal vanishes ([`geom_brep::SeamEscalation::Crease`]).
+    /// where a closed chart's two ends meet at a corner, or on a point
+    /// where the chart's normal vanishes ([`geom_brep::SeamEscalation::Crease`]).
     Crease,
     /// A spline face it bounds has no image of it in its chart to read
     /// the face's normal at: [`crate::pcurves::pcurve_of`] derives none, or
@@ -5744,7 +5744,7 @@ mod tests {
         };
         body.surfaces[key] = crate::SurfaceSlot::plain(Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture(0.5),
         })
         .unwrap();
         body
