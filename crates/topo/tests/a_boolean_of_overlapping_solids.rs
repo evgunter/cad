@@ -152,6 +152,42 @@ fn assert_by_the_rule(
     );
 }
 
+/// **A cut's naming is in its tool's own cells** (`boolean::material`):
+/// every operand-B row of `cut` that names an operand's cell names one of
+/// `tool`, a discard's face read through the divisions.
+fn names_the_tools_cells(what: &str, cut: &BooleanResult<f64>, tool: &AtRestBody<f64>) {
+    let BooleanResult::Body(out) = cut else {
+        return;
+    };
+    let naming = &out.naming;
+    for row in naming
+        .edge_classes
+        .iter()
+        .filter(|r| r.operand == Operand::B)
+    {
+        assert!(
+            tool.get_edge(row.edge).is_some(),
+            "{what}: a classed piece lies on no edge of the tool: {row:?}"
+        );
+    }
+    let divided: BTreeMap<_, _> = naming.face_fragments_b.rows().iter().copied().collect();
+    for row in naming.discards.iter().filter(|r| r.operand == Operand::B) {
+        let mut face = row.face;
+        while let Some(&from) = divided.get(&face) {
+            face = from;
+        }
+        assert!(
+            tool.get_face(face).is_some(),
+            "{what}: a lost region is of no face of the tool: {row:?}"
+        );
+    }
+    assert_eq!(
+        naming.discards.len(),
+        out.holdings.lost_rows().len(),
+        "{what}: what each lost region held"
+    );
+}
+
 /// `⊔ a` and `⊔ b` under `verb`, built and by the rule.
 fn builds_by_the_rule(what: &str, verb: BooleanOp, a: &[Brick], b: &[Brick]) {
     let result =
@@ -408,7 +444,10 @@ fn a_boolean_of_drawn_overlapping_bricks_is_the_per_piece_one() {
                 for verb in [BooleanOp::Subtract, BooleanOp::Intersect] {
                     let what = format!("{draw:?} {verb:?} of {a:?} and {b:?}, {}", fuzz::replay());
                     match op(verb, &body_a, &body_b) {
-                        Ok(result) => assert_by_the_rule(&what, verb, (&a, &b), &result),
+                        Ok(result) => {
+                            assert_by_the_rule(&what, verb, (&a, &b), &result);
+                            names_the_tools_cells(&what, &result, &body_b);
+                        }
                         Err(e) => assert!(
                             m > 1 || verb != BooleanOp::Subtract || matches!(draw, Draw::Lattice),
                             "{what}: refused {e:?}"

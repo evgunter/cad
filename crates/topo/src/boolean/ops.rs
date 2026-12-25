@@ -367,8 +367,11 @@ pub struct BooleanNaming {
     /// Every face an operand lost to the result, with the kept faces it
     /// bordered (`boolean::discard`, which says how each path records
     /// its rows), except the dropped coincident faces in [`Self::uncut`];
-    /// and every face the material divided along an edge lying in it,
-    /// which lost the line between its pieces (`boolean::slit`).
+    /// every face the material divided along an edge lying in it, which
+    /// lost the line between its pieces (`boolean::slit`); and, where a cut
+    /// read its tool as material, each region of a tool face that lay over
+    /// a seat or inside another of the tool's solids (`boolean::material`),
+    /// its `face` the tool's own.
     pub discards: Vec<super::DiscardRow>,
     /// Every fragment of a coincident face the result holds through the
     /// other operand's copy ([`super::SubstitutedFace`]), sorted and
