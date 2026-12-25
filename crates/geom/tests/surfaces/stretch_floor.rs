@@ -361,14 +361,13 @@ fn the_floors_hold_on_curved_rational_nets() {
     }
 }
 
-/// **The per-axis floors reach past the area floor's ceiling.** A
-/// rational Bézier sheet of degree `p` along `u`, ruled along `v`: the
-/// area quotient `M̃/W³` sits at degree `3p`, past
-/// `QUOTIENT_MAX_DEGREE` (56) from `p = 19`, so the area floor refuses
-/// there; `N_u/W²` and `N_v/W²` sit at `2p` and read to `p = 28`, below
-/// the sampled truth. At `p = 18` the area floor still reads.
+/// **Every floor reads at every degree.** A rational Bézier sheet of
+/// degree `p` along `u`, ruled along `v`: the area quotient `M̃/W³` sits
+/// at degree `3p`, whose binomials an `f64` holds through `p = 18`, and
+/// `N_u/W²` and `N_v/W²` at `2p`, through `p = 28`. Past each the
+/// floor is above zero and below the sampled truth.
 #[test]
-fn the_per_axis_floors_reach_past_the_area_ceiling() {
+fn every_floor_reads_at_every_degree() {
     let sheet = |p: usize| {
         let xs: Vec<f64> = (0..=p).map(|i| i as f64 / p as f64).collect();
         let ws: Vec<f64> = (0..=p).map(|i| 1.0 + 0.3 * (i % 2) as f64).collect();
@@ -383,11 +382,15 @@ fn the_per_axis_floors_reach_past_the_area_ceiling() {
         }
         surface((k, p), (vec![0.0, 0.0, 1.0, 1.0], 1), pts, w)
     };
-    let s = sheet(18);
-    floor_holds("p 18 area", s.area_floor(), sampled_area(&s), None);
-    assert!(s.area_floor() > 0.0, "p 18: area floor {}", s.area_floor());
-    for p in [19, 28] {
+    for p in [19, 29] {
         let s = sheet(p);
+        assert!(s.area_floor() > 0.0, "p {p}: area floor {}", s.area_floor());
+        floor_holds(
+            &format!("p {p} area"),
+            s.area_floor(),
+            sampled_area(&s),
+            None,
+        );
         for (which, along_u) in [("S_u", true), ("S_v", false)] {
             let f = s.stretch_floor(along_u);
             assert!(f > 0.0, "p {p} {which}: floor {f}");
@@ -398,10 +401,5 @@ fn the_per_axis_floors_reach_past_the_area_ceiling() {
                 None,
             );
         }
-        assert!(
-            s.area_floor().is_nan(),
-            "p {p}: area floor {} past its ceiling",
-            s.area_floor()
-        );
     }
 }
