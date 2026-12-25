@@ -126,6 +126,8 @@ mod a_corner_between_ellipse_arcs_is_held;
 mod a_corner_cut_on_a_far_wall_reads_its_sections_width;
 #[path = "a_corner_walls_slices_stay_simple.rs"]
 mod a_corner_walls_slices_stay_simple;
+#[path = "a_corner_where_an_arc_ends_past_the_turn_is_on_no_record.rs"]
+mod a_corner_where_an_arc_ends_past_the_turn_is_on_no_record;
 #[path = "a_covered_curve_touching_twice.rs"]
 mod a_covered_curve_touching_twice;
 #[path = "a_crossings_path_cut_in_is_made_only_where_its_closing_is_total.rs"]
@@ -320,6 +322,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_ruled_edge_in_another_solids_face.rs"]
+mod a_ruled_edge_in_another_solids_face;
 #[path = "a_ruling_lying_on_a_wall.rs"]
 mod a_ruling_lying_on_a_wall;
 #[path = "a_ruling_through_a_box_corner_edge.rs"]

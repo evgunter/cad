@@ -1002,7 +1002,11 @@ fn the_bisector_nodes_list_their_frame_off_the_relative_form() {
                     } else {
                         PairSide::Second
                     };
-                    assert_eq!(node.above_in(i), want, "{label}: sector {i}, Q = {q:e}");
+                    assert_eq!(
+                        node.above_in(i),
+                        Some(want),
+                        "{label}: sector {i}, Q = {q:e}"
+                    );
                 }
             }
             let mut ends = [[0usize; 4]; 2];

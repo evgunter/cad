@@ -112,16 +112,18 @@ fn rod_and_block(turn: f64) -> Body<f64> {
     two(&block, &rod)
 }
 
-fn records_of(body: &Body<f64>, found: &[ValidationError]) -> ContactRecords {
+fn records_of(body: &Body<f64>, found: &[ValidationError], ends: bool) -> ContactRecords {
     let pairs = found.iter().filter_map(|e| match e {
         ValidationError::UnrecordedContact { contact, .. } => match *contact {
             CensusContact::EdgeFaceOverlap { edge, face } => {
                 Some((Cell::Edge(edge), Cell::Face(face)))
             }
-            CensusContact::VertexOnFace { vertex, face } => {
+            CensusContact::VertexOnFace { vertex, face } if ends => {
                 Some((Cell::Vertex(vertex), Cell::Face(face)))
             }
-            CensusContact::EdgeEdgeCross { a, b, .. } => Some((Cell::Edge(a), Cell::Edge(b))),
+            CensusContact::EdgeEdgeCross { a, b, .. } if ends => {
+                Some((Cell::Edge(a), Cell::Edge(b)))
+            }
             _ => None,
         },
         _ => None,
@@ -130,13 +132,14 @@ fn records_of(body: &Body<f64>, found: &[ValidationError]) -> ContactRecords {
 }
 
 /// What the census and the gate say of `body` once each edge that lies in a
-/// face of the other solid, and each end of it, is recorded.
-fn read(what: &str, body: Body<f64>) -> [(&'static str, Vec<ValidationError>); 2] {
+/// face of the other solid is recorded, with its two ends or alone.
+fn read(what: &str, body: Body<f64>, ends: bool) -> [(&'static str, Vec<ValidationError>); 2] {
     let bare = topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol())
         .err()
         .unwrap_or_default();
-    let records = records_of(&body, &bare);
-    assert_eq!(records.rows().len(), 3, "{what}: an overlap and its ends");
+    let records = records_of(&body, &bare, ends);
+    let count = if ends { 3 } else { 1 };
+    assert_eq!(records.rows().len(), count, "{what}: an overlap, its ends");
     let census = topo::validate_pseudomanifold(&body, &records, tol());
     let gate = topo::finish(topo::Built::of(body).recording(records), tol());
     [
@@ -177,11 +180,13 @@ fn a_wall_dipping_beside_its_recorded_edge_does_not_pass() {
         for (z, h) in [(-0.5, 2.0), (0.25, 0.5)] {
             let what = format!("dip {i}, block from {z}");
             let body = two(&prism(b, z, h), &prism(a, 0.0, 1.0));
-            for (door, found) in read(&what, body) {
-                assert!(
-                    overlaps(&found) || undecided(&found),
-                    "{what}, at the {door}: {found:?}"
-                );
+            for ends in [true, false] {
+                for (door, found) in read(&what, body.clone(), ends) {
+                    assert!(
+                        overlaps(&found) || undecided(&found),
+                        "{what}, ends {ends}, at the {door}: {found:?}"
+                    );
+                }
             }
         }
     }
@@ -192,15 +197,20 @@ fn a_wall_dipping_beside_its_recorded_edge_does_not_pass() {
 /// recorded edge.
 #[test]
 fn a_rod_sunk_by_its_recorded_seam_is_named() {
-    let [(_, census), (_, gate)] = read("at rest", rod_and_block(0.0));
+    let [(_, census), (_, gate)] = read("at rest", rod_and_block(0.0), true);
     assert!(gate.is_empty(), "at rest, at the gate: {gate:?}");
     assert!(
         !overlaps(&census) && !undecided(&census),
         "at rest, at the census: {census:?}"
     );
     for turn in [0.3, core::f64::consts::FRAC_PI_2, core::f64::consts::PI] {
-        for (door, found) in read("sunk", rod_and_block(turn)) {
-            assert!(overlaps(&found), "turned {turn}, at the {door}: {found:?}");
+        for ends in [true, false] {
+            for (door, found) in read("sunk", rod_and_block(turn), ends) {
+                assert!(
+                    overlaps(&found),
+                    "turned {turn}, ends {ends}, at the {door}: {found:?}"
+                );
+            }
         }
     }
 }
