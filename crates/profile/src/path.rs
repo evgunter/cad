@@ -264,6 +264,46 @@
 //!     .arc_to(End { p: Point2::new(1.0, 1.0) }, Tol::witness());
 //! ```
 //!
+//! A leg's end holds a direction only once a step writes one, and
+//! `.tangent()` writes its own: a verb that takes a bearing follows that
+//! step, and is ill-typed straight off the leg's end:
+//!
+//! ```
+//! use geom_core::{Point2, Tol};
+//! use profile::Open;
+//! let tol = Tol::witness();
+//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let p = end.tangent().line(1.0, tol)?;
+//! # Ok::<(), profile::PathError<f64>>(())
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom_core::{Point2, Tol};
+//! use profile::Open;
+//! let tol = Tol::witness();
+//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let p = end.line(1.0, tol)?;
+//! # Ok::<(), profile::PathError<f64>>(())
+//! ```
+//!
+//! ```compile_fail,E0599
+//! use geom_core::{Point2, Tol};
+//! use profile::Open;
+//! let tol = Tol::witness();
+//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let p = end.fillet(0.5, tol)?;
+//! # Ok::<(), profile::PathError<f64>>(())
+//! ```
+//!
+//! ```compile_fail,E0277
+//! use geom_core::{Point2, Tol};
+//! use profile::{ArcSide, Open, Radius};
+//! let tol = Tol::witness();
+//! let end = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(1.0, 0.0), tol)?;
+//! let p = end.arc_fillet(Radius { r: 1.0, side: ArcSide::Left }, 0.5, tol)?;
+//! # Ok::<(), profile::PathError<f64>>(())
+//! ```
+//!
 //! The matrix is CLOSED, not extensible: [`PointLeg`] is sealed, so a
 //! foreign spec type cannot mint a row.
 //!

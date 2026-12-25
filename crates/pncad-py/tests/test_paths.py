@@ -431,6 +431,18 @@ class TestTheOffLatticeStatesAreAbsent(unittest.TestCase):
         self.assertTrue(hasattr(Open.at(ORIGIN), "line_to"))
         self.assertFalse(hasattr(Open.angle(0 * deg), "line_to"))
 
+    def test_a_leg_end_takes_no_bearing_before_tangent(self):
+        # A verb that takes a bearing follows the step that writes one.
+        end = Open.at(ORIGIN).line_to((1 * m, 0 * m))
+        for verb in ["line", "fillet", "fillet_arc"]:
+            with self.subTest(verb=verb):
+                self.assertFalse(hasattr(end, verb))
+                self.assertTrue(hasattr(end.tangent(), verb))
+        spec = Radius(2 * m, ArcSide.Left)
+        with self.assertRaises(TypeError):
+            end.arc_fillet(spec, 0.1 * m)
+        end.tangent().arc_fillet(spec, 0.1 * m)
+
     def test_there_is_no_close(self):
         states = [
             Open,
