@@ -66,7 +66,7 @@ pub use carried::{
     AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows, CarriedFindings,
     CarriedInterference, PinnedDoc, Route, RouteHop,
 };
-pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, once_per_part_row};
+pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_findings};
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -138,63 +138,63 @@ pub(crate) struct Reading {
     pub(crate) could_not_look: Vec<AtRestEvidence>,
 }
 
-/// **What a document's at-rest check reads, whole**: each gather's
-/// [`Reading`] together (the product's and each door's the product does
-/// not read, [`Product::assembles`]), a door whose operands did not
-/// gather one could-not-look finding, and the rows its parts carried
-/// up, each part row once. What a part's instance carries across the
-/// seam as the part's own report.
-pub(crate) struct WholeReading {
-    pub(crate) reading: Reading,
-    pub(crate) carried_interference: Vec<CarriedInterference>,
-    pub(crate) carried_at_rest: Vec<CarriedAtRestFinding>,
+/// **One finding of a census that could not look, and the census it is
+/// of**: the read of the body the census was taken over, as the check
+/// reports it ([`super::FindingSubject::Census`]). What a part's
+/// could-not-look finding crosses its instance's seam as, where the
+/// evidence alone names no `⊔`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CouldNotLook {
+    pub(crate) read: VarId,
+    pub(crate) evidence: AtRestEvidence,
 }
 
-/// [`WholeReading`] over `product`, a gather of `doc`, and the gathers
-/// beside it.
-pub(crate) fn whole_reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
-    doc: &Doc<P>,
-    product: &Product<T>,
-    tol: Tol,
-) -> WholeReading {
-    let mut whole = WholeReading {
-        reading: Reading {
-            interference: Vec::new(),
-            could_not_look: Vec::new(),
-        },
-        carried_interference: Vec::new(),
-        carried_at_rest: Vec::new(),
-    };
-    let gathers = std::iter::once(Ok(product))
-        .chain(product.assembles.iter().map(|door| door.gather.as_deref()));
-    for gather in gathers {
-        let product = match gather {
-            Ok(product) => product,
-            Err(refusal) if refusal.kind().means_no_body() => continue,
-            Err(refusal) => {
-                whole
-                    .reading
-                    .could_not_look
-                    .push(AtRestEvidence::NotGathered(refusal.clone()));
-                continue;
-            }
-        };
-        let Reading {
-            interference,
-            could_not_look,
-        } = reading(doc, product, tol);
-        whole.reading.interference.extend(interference);
-        whole.reading.could_not_look.extend(could_not_look);
-        once_per_part_row(
-            &mut whole.carried_interference,
-            product.carried_interference.iter().cloned(),
-        );
-        once_per_part_row(
-            &mut whole.carried_at_rest,
-            product.carried_at_rest.iter().cloned(),
-        );
+impl crate::spoken::Say for CouldNotLook {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
+        say!(
+            f,
+            by.read(self.read),
+            ": ",
+            crate::spoken::Said(&self.evidence, by)
+        )
     }
-    whole
+}
+
+/// **What the at-rest check reads of `doc`'s own censuses**, one entry
+/// each: the product's, where the document has one, then each door's the
+/// product does not read ([`Product::assembles`]), in whatever space it
+/// is, by the read each is over. A door whose operands did not gather is
+/// one could-not-look finding, and one that holds no body is no entry.
+///
+/// The check reports these, and a part's instance carries them across
+/// the seam as the part's own report. What a document's parts carried
+/// up is no census of its own ([`carried_findings`]).
+pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
+    doc: &'p Doc<P>,
+    product: Option<&'p Product<T>>,
+    assembles: &'p [crate::product::AssembleGather<T>],
+    tol: Tol,
+) -> impl Iterator<Item = (VarId, Reading)> + 'p {
+    doc.product()
+        .zip(product)
+        .map(|(read, product)| (read, Ok(product)))
+        .into_iter()
+        .chain(
+            assembles
+                .iter()
+                .map(|door| (door.var, door.gather.as_deref())),
+        )
+        .filter_map(move |(read, gather)| {
+            let reading = match gather {
+                Ok(product) => reading(doc, product, tol),
+                Err(refusal) if refusal.kind().means_no_body() => return None,
+                Err(refusal) => Reading {
+                    interference: Vec::new(),
+                    could_not_look: vec![AtRestEvidence::NotGathered(refusal.clone())],
+                },
+            };
+            Some((read, reading))
+        })
 }
 
 /// **The at-rest check's reading of one gather**: the census's verdicts
@@ -2081,6 +2081,20 @@ struct Component {
     solid: SolidKey,
     /// The aggregate faces it descends from, each with its copy's index.
     sources: BTreeSet<(usize, FaceKey)>,
+    /// The aggregate faces each of its own faces descends from.
+    descent: BTreeMap<FaceKey, Vec<FaceKey>>,
+}
+
+/// **What an assertion over an overlap says of one verdict the pair's
+/// findings carry** ([`localize`]).
+enum SpokenFor {
+    /// The verdict is the overlap decided, or a touch that is part of it.
+    Always,
+    /// Two faces the census left undecided: spoken for where both bound
+    /// the overlap, whose containment check covered them.
+    Over([FaceKey; 2]),
+    /// Anything else.
+    Never,
 }
 
 /// **The findings of one interfering pair**: one per connected solid of
@@ -2116,54 +2130,59 @@ fn localize(
     let Some(components) = components(product, a, b, &result) else {
         return unlocalized(Unlocalized::Unnamed);
     };
-    // **A touch between the two copies is part of their overlap where it
-    // lies in the overlap's closure** (D10 `[assertions]`), whatever cells
-    // name it: which cells meet there turns on where a chart is cut, and
-    // whether the fit can be quieted does not. It is part of the component
-    // it lies on, whose own finding is quiet or loud for it. Any other
-    // touch, and one the kernel cannot place, no assertion over an overlap
-    // speaks for.
+    // **A touch between the two copies is part of their overlap where its
+    // cells bound the overlap and it lies in the overlap's closure** (D10
+    // `[assertions]`): at each of its places, a face of each cell bounds
+    // one component there. Which cells meet at a point turns on where a
+    // chart is cut, and whether the fit can be quieted does not. The touch
+    // is then part of the component it lies on, whose own finding is quiet
+    // or loud for it. Any other touch, and one the kernel cannot place, no
+    // assertion over an overlap speaks for.
+    let band = Band::linear(tol).ok();
+    let places = band.map(|band| topo::ContactPlaces::new(&product.body, band));
     let on_overlap = |touch: &ValidationError| {
-        let Ok(band) = Band::linear(tol) else {
+        let (Some(band), Some(places)) = (band, &places) else {
             return false;
         };
-        topo::census_contact_points(&product.body, touch, band).is_some_and(|points| {
-            points.into_iter().all(|q| {
+        places.of(touch).is_some_and(|places| {
+            places.iter().all(|place| {
                 components.iter().any(|c| {
-                    matches!(
-                        topo::point_in_solid_of(&result.body, c.solid, q, band, tol),
-                        Ok(topo::SolidContainment::OnBoundary | topo::SolidContainment::In)
+                    topo::faces_bounded_at(&result.body, c.solid, place.point, band).is_some_and(
+                        |bounding| {
+                            let bounds = |face: &FaceKey| {
+                                bounding.iter().any(|f| c.descent[f].contains(face))
+                            };
+                            place.faces.iter().all(|cell| cell.iter().any(bounds))
+                        },
                     )
                 })
             })
         })
     };
-    // A touch is of the pair and not of one component, so each is placed once.
-    let touches_on_overlap = evidence.iter().all(|error| match error {
-        // An edge through a face is the overlap, decided at that point.
-        ValidationError::UnrecordedContact {
-            contact: topo::CensusContact::EdgeFacePierce { .. },
-            ..
-        } => true,
-        ValidationError::UnrecordedContact { .. } => on_overlap(error),
-        _ => true,
-    });
-    // A quiet finding must not carry a verdict nothing checked: every
-    // undecided verdict on the pair names faces of the component it
-    // rides, which its containment check covered.
+    let spoken: Vec<SpokenFor> = evidence
+        .iter()
+        .map(|error| match error {
+            decided if topo::census_interference_solids(&product.body, decided).is_some() => {
+                SpokenFor::Always
+            }
+            ValidationError::CensusUndecidable {
+                a: topo::EntityId::Face(x),
+                b: topo::EntityId::Face(y),
+                ..
+            } => SpokenFor::Over([*x, *y]),
+            ValidationError::UnrecordedContact { .. } if on_overlap(error) => SpokenFor::Always,
+            _ => SpokenFor::Never,
+        })
+        .collect();
+    // A quiet finding must not carry a verdict nothing checked.
     let covered = |component: &Component| {
-        touches_on_overlap
-            && evidence.iter().all(|error| match error {
-                ValidationError::CensusUndecidable {
-                    a: topo::EntityId::Face(x),
-                    b: topo::EntityId::Face(y),
-                    ..
-                } => [x, y]
-                    .into_iter()
-                    .all(|f| component.sources.iter().any(|(_, s)| s == f)),
-                ValidationError::CensusUndecidable { .. } => false,
-                _ => true,
-            })
+        spoken.iter().all(|verdict| match verdict {
+            SpokenFor::Always => true,
+            SpokenFor::Over(faces) => faces
+                .iter()
+                .all(|f| component.sources.iter().any(|(_, s)| s == f)),
+            SpokenFor::Never => false,
+        })
     };
     // The faces' crossings, each built once however many candidate pairs
     // a face is in (`could_quiet`).
@@ -2328,7 +2347,9 @@ fn components<T: topo::AtRestPolicy + Decide>(
     for (solid, _) in result.body.solids() {
         let faces = result.body.faces_of_solid(solid)?;
         let mut sources = BTreeSet::new();
+        let mut faces_of = BTreeMap::new();
         for &face in &faces {
+            let mut from = Vec::new();
             let alone = [face];
             let held = merged.get(&face).map_or(&alone[..], Vec::as_slice);
             for &piece in held {
@@ -2337,10 +2358,17 @@ fn components<T: topo::AtRestPolicy + Decide>(
                     topo::Operand::A => a,
                     topo::Operand::B => b,
                 };
-                sources.insert((copy, product.copies[copy].keys.face(source.root)?));
+                let root = product.copies[copy].keys.face(source.root)?;
+                sources.insert((copy, root));
+                from.push(root);
             }
+            faces_of.insert(face, from);
         }
-        out.push(Component { solid, sources });
+        out.push(Component {
+            solid,
+            sources,
+            descent: faces_of,
+        });
     }
     Some(out)
 }
