@@ -28,7 +28,7 @@ pub fn at_an_angle<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, at: (T, T), band
 
 /// **How the carriers of two spans meet about the in-band pair `(s, t)`**,
 /// past the spans' ends: [`meet`] of each carrier from the place before the
-/// pair where it stands clear of the other to the place after ([`window`]).
+/// pair where it stands clear of the other to the place after (`window`).
 /// Neither window has an end that meets, so a touch is on the list as one.
 ///
 /// **What the carriers do elsewhere is not asked.** Two that pass in the
