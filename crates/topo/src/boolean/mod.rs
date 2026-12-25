@@ -1023,6 +1023,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::OpposedSink | R::OpposedSinkCorner => {
                 "how deep a flat face of the body sinks into a part it faces on near one plane"
             }
+            R::FaceClear => {
+                "how far a corner of a flat face of the body lies off the plane of another"
+            }
             R::UnreadSlab => {
                 "whether two flat faces of the body on near one plane share area thicker than the \
              tolerance"
@@ -1044,7 +1047,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            R::FaceClear | R::BackstopGap | R::BackstopContainment => return None,
+            R::BackstopGap | R::BackstopContainment => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

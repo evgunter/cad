@@ -5,9 +5,10 @@
 
 use super::*;
 use crate::test_support_fixtures::{
-    FaceGeometry, PrismOps, describe_as_intersections, plant_disc_face, prism_ops,
+    FaceGeometry, PrismOps, arc_cap, describe_as_intersections, identity_map, plant_disc_face,
+    prism_ops,
 };
-use geom_core::Interval;
+use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
 
 const EPS: f64 = 1e-9;
 const SQUARE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
@@ -82,9 +83,16 @@ fn both_orders<T: crate::props::AtRestPolicy>(
     [(top, foot), (foot, top)].map(|pair| read(&body, pair))
 }
 
-/// `lo` to `hi`, in ε.
-fn over_box(lo: f64, hi: f64) -> Interval {
-    Interval::from_bounds(lo * EPS, hi * EPS)
+/// `read` of a height from `lo` to `hi`, in ε, that is one length at every
+/// place it is used.
+fn over_box<R>((lo, hi): (f64, f64), read: impl FnOnce(Sym<Interval>) -> R) -> R {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let (lo, hi) = (lo * EPS, hi * EPS);
+    let slid = || Sym::param_over(ParamSymbol::new(1), Interval::from_bounds(lo, hi), lo, hi);
+    geom_core::sym::with_session(budget, || read(slid())).0
 }
 
 /// **Two faces that stand clear are neither carrier's, and leave nothing**:
@@ -97,13 +105,15 @@ fn two_faces_that_stand_clear_leave_nothing() {
     let point = |h: f64| h * EPS;
     let clear = [("neither", 0); 2];
     assert_eq!(both_orders(&SQUARE, leaning, [5.0, 22.0].map(point)), clear);
-    let heights = [over_box(5.0, 5.0), over_box(21.0, 24.0)];
-    assert_eq!(both_orders(&SQUARE, leaning, heights), clear);
+    let read = over_box((21.0, 24.0), |far| {
+        both_orders(&SQUARE, leaning, [Sym::from_f64(point(5.0)), far])
+    });
+    assert_eq!(read, clear);
 
     assert_eq!(both_orders(&HALF, BESIDE, [point(5.0); 2]), clear);
     for (lo, hi) in [(-60.0, 60.0), (-3.0, 3.0), (4.0, 6.0)] {
-        let heights = [over_box(lo, hi); 2];
-        assert_eq!(both_orders(&HALF, BESIDE, heights), clear, "{lo}..{hi}");
+        let read = over_box((lo, hi), |h| both_orders(&HALF, BESIDE, [h; 2]));
+        assert_eq!(read, clear, "{lo}..{hi}");
     }
 }
 
@@ -120,7 +130,9 @@ fn a_face_along_the_rim_in_the_gap_is_left_undecided() {
         );
     };
     left(both_orders(&SQUARE, beside, [5.0 * EPS; 2]));
-    left(both_orders(&SQUARE, beside, [over_box(4.0, 6.0); 2]));
+    left(over_box((4.0, 6.0), |h| {
+        both_orders(&SQUARE, beside, [h; 2])
+    }));
 }
 
 /// **A face with a curved edge is read clear by the separation reading**,
@@ -132,17 +144,39 @@ fn a_disc_beside_a_face_is_clear_over_the_box() {
     fn disc<T: crate::props::AtRestPolicy>(height: T) -> (&'static str, usize) {
         let at = T::from_f64;
         let (mut body, [low, high]) = block_over(&HALF, BESIDE, [height; 2]);
-        let foot = body
-            .proven_face(high.bottom.face)
-            .outer()
-            .half_edges()
-            .next()
-            .unwrap()
-            .key();
+        let foot = high.bottom.he_minus;
         let centre = Point3::new(at(0.825), at(0.85), at(1.0) + height);
         let disc = plant_disc_face(&mut body, foot, centre, at(0.05), Tol::witness());
         read(&body, (low.seed.face, disc.face))
     }
     assert_eq!(disc(0.0), ("one", 0));
-    assert_eq!(disc(over_box(-60.0, 60.0)), ("neither", 0));
+    assert_eq!(over_box((-60.0, 60.0), disc), ("neither", 0));
+}
+
+/// **The corners of a face with a curved edge do not bound it**: a leaning
+/// cap over the other face, its two corners past the band and the arc between
+/// them down in the gap. Red where the corners alone say that it is clear.
+#[test]
+fn a_cap_whose_arc_dips_into_the_gap_is_left_undecided() {
+    let (radius, tol) = (0.4, Tol::witness());
+    // In ε: the corners, half the radius up the lean, stand 11 over the
+    // plane, and the far side of the arc 7.7. The lean is slight enough
+    // that whether the planes are parallel is undecided.
+    let (middle, lean) = (9.9, 2.2);
+    let slope = lean * EPS / radius;
+    let along = Vec3::new(1.0, 0.0, slope).normalize();
+    let circle = geom::Curve3::circle(
+        Point3::new(0.5, 0.5, 1.0 + middle * EPS),
+        along.cross(Vec3::unit_y()),
+        geom_core::Size::fixture(radius),
+        along,
+    );
+    let sixth = core::f64::consts::FRAC_PI_3;
+    let (mut body, cap) = arc_cap(circle, (sixth, 5.0 * sixth), Vec3::unit_y() * 0.0, tol);
+    let faces = FaceGeometry::Certified;
+    let low = prism_ops(&mut body, &SQUARE, (0.0, 1.0), identity_map, faces, tol);
+    for pair in [(low.seed.face, cap), (cap, low.seed.face)] {
+        let (one, left) = read(&body, pair);
+        assert!(one == "undecided" && left > 0, "{one}, {left}");
+    }
 }

@@ -56,3 +56,11 @@ planes. How far the planes part over the faces is already read
 
 **Done** when the union certifies over `h` from 21 to 24 eps over the cube, and
 over -60 to 60 eps beside it.
+
+**Done so:** `door_one` asks whether two faces stand clear of each other
+(`stand_clear`) where their carriers are undecided or unread, and a pair that
+does leaves nothing. The angle between the planes is not read. Two disc poses
+beside the cut cube still stop at other readers, filed as
+`a-curved-face-pair-proved-apart-leaves-its-world-gap-undecided-on-the-record`
+and
+`whether-the-backstop-names-two-solids-turns-on-whether-one-box-holds-a-corner-in-band`.
