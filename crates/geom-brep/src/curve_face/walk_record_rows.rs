@@ -80,11 +80,12 @@ fn walks(log: &Recorded) -> Vec<String> {
 ///
 /// - the span stops short of the touch, and the window about it is off the
 ///   span: no meeting;
-/// - the span ends at the touch, and its departure from that end is read past
-///   the window: the side the arc leaves the wall to.
+/// - the span ends at the touch, and its departure from that end steps over the
+///   window: the arc keeps to one side of the wall in it, the side it leaves to.
 ///
 /// Red where a decided reading of the walk stays, where a window off the span
-/// is put to rest, and where a departure that answers puts its windows to rest.
+/// is put to rest, and where a window stepped over rests though the arc keeps to
+/// one side in it.
 #[test]
 fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
     fn hold<T: crate::ScalarLanes>(lane: &str) {

@@ -1520,12 +1520,8 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     }
     let read = |answer| departed(name, span, from, surface, answer, band);
     match super::cross::unrested(span, surface, band) {
-        Ok(crossings) => read(Ok(crossings)),
-        Err(refusal) => refusal.past(
-            "the side is read on a stretch outside every window, which no member's \
-             meeting parts",
-            |refusal| read(Err(refusal)),
-        ),
+        Ok(crossings) => read(Ok(crossings)).map(|past| past.answer),
+        Err(refusal) => refusal.past(|refusal| read(Err(refusal))),
     }
 }
 
@@ -1537,14 +1533,20 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     answer: Result<super::Crossings<T>, super::CrossRefusal<T>>,
     band: Band,
-) -> Result<Leaves, DepartureRefusal<N::Escalation>> {
+) -> Result<super::cross::Past<Leaves>, DepartureRefusal<N::Escalation>> {
     use super::OnSpan;
+    use super::cross::Past;
     use crate::curve_pair::SpanEnd;
     // A refusal's meetings are exact outside its windows: the stretch is
     // read up to the nearest window, and refused only where the end's own
     // meeting is not among them.
     let (meetings, windows, refused) = match answer {
-        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => return Ok(Leaves::On),
+        Ok(crossings) if matches!(crossings.pose, super::Pose::Lies(_)) => {
+            return Ok(Past {
+                answer: Leaves::On,
+                over: None,
+            });
+        }
         Ok(crossings) => (crossings.meetings, Vec::new(), None),
         Err(refused) => {
             let why = refused.leading().why;
@@ -1590,8 +1592,11 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
     // end's point holds the end's meetings, and the stretch starts past
     // it: a touch or a pair of roots the method could not tell apart
     // there, or the ring composite's run from an end it could not place.
-    // The side past them is the same whichever the window holds.
+    // The side past them is the same whichever the window holds, but a member
+    // that tells its roots apart reads its first stretch inside it: the answer
+    // rests on the window stepped over ([`super::cross::Unrested::past`]).
     let mut windows = windows;
+    let mut over = None;
     let mut start = start;
     if let Some(why) = refused
         && !held.iter().any(|&(_, _, own)| own)
@@ -1622,6 +1627,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         match at_end {
             Some(k) if touch => {
                 let w = windows.remove(k).window;
+                over = Some(k);
                 start = if forward { w.1 } else { w.0 }.without_tangent();
             }
             _ => return Err(DepartureRefusal::Cross(why)),
@@ -1654,14 +1660,20 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
         samples.push(stop);
     }
     samples.push(mid);
+    let past = |answer, side| {
+        Ok(Past {
+            answer,
+            over: over.map(|k| (k, side)),
+        })
+    };
     let mut in_band = None;
     for t in samples {
         let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(dist), band) {
-            Ok(Sign::Positive) => return Ok(Leaves::Above),
-            Ok(Sign::Negative) => return Ok(Leaves::Below),
+            Ok(Sign::Positive) => return past(Leaves::Above, Some(Sign::Positive)),
+            Ok(Sign::Negative) => return past(Leaves::Below, Some(Sign::Negative)),
             Ok(Sign::Zero) => {}
             Err(why) => in_band = in_band.or(Some(why)),
         }
@@ -1686,7 +1698,7 @@ fn departed<N: geom_core::Names, T: crate::ScalarLanes>(
             band,
         )
     {
-        return Ok(Leaves::On);
+        return past(Leaves::On, None);
     }
     Err(DepartureRefusal::InBand(in_band))
 }

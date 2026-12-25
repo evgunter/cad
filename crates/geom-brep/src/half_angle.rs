@@ -747,9 +747,61 @@ pub struct ReadPast<T> {
     pub refused: Vec<Refused<T>>,
 }
 
+/// **What a refused window says beside why it was refused**, off the record.
+#[derive(Clone, Copy, Debug, Default)]
+#[must_use = "a refused window holds what its piece left undecided"]
+pub(crate) struct Left {
+    /// What the walk left undecided on the way to it.
+    open: Wanting,
+    /// **The one side the curve keeps to in it**, to within the band's zero, at
+    /// every member: the residual's sign there. A member may tell two roots
+    /// apart in the window only by a cut decided on the other side, and there is
+    /// none. `None` where that is not shown.
+    side: Option<Sign>,
+}
+
+impl Left {
+    /// One window over what two held: a side only where both keep to it.
+    pub(crate) fn then(self, later: Self) -> Self {
+        Self {
+            open: self.open.then(later.open),
+            side: self.side.filter(|_| self.side == later.side),
+        }
+    }
+
+    /// The window with a meeting taken in: it keeps to no side.
+    pub(crate) const fn crossed(self) -> Self {
+        Self {
+            open: self.open,
+            side: None,
+        }
+    }
+
+    /// The first reading that a refusal rests on, still off the record.
+    #[cfg(test)]
+    pub(crate) fn undecided(&self) -> Option<Indeterminate> {
+        self.open.undecided()
+    }
+
+    /// A refusal on the window: what it left undecided goes on the record.
+    pub(crate) fn rests(self) {
+        let _ = self.open.rests();
+    }
+
+    /// **A reader steps over the window and answers that the curve leaves
+    /// `to` past it**: its answer rests on the window, but where the window
+    /// keeps to that side.
+    pub(crate) fn stepped_over(self, to: Option<Sign>) {
+        if to.is_none() || self.side != to {
+            self.rests();
+        }
+    }
+}
+
 /// **A window of [`ReadPast`]**: where its meetings lie, why the walk
 /// refused it, the root it holds where it is that root's slack, and what
-/// the walk left undecided on the way to it, still off the record. The
+/// else it says, what the walk left undecided on the way to it among it
+/// ([`Left`]). The
 /// four come out together ([`Self::parts`]), so a reader that takes the
 /// window has what rests on it in hand.
 #[derive(Clone, Debug)]
@@ -758,14 +810,14 @@ pub struct Refused<T> {
     window: (T, T),
     why: RootRefusal,
     located: Option<Located<T>>,
-    open: Wanting,
+    left: Left,
 }
 
 impl<T: Copy> Refused<T> {
     /// The window, why the walk refused it, the root it is the slack of,
     /// and what a refusal on it rests on.
-    pub(crate) const fn parts(self) -> ((T, T), RootRefusal, Option<Located<T>>, Wanting) {
-        (self.window, self.why, self.located, self.open)
+    pub(crate) const fn parts(self) -> ((T, T), RootRefusal, Option<Located<T>>, Left) {
+        (self.window, self.why, self.located, self.left)
     }
 
     /// The window, for a row that reads nothing else of it.
@@ -1107,6 +1159,44 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
     let mut roots: Vec<T> = Vec::new();
     let mut brackets: Vec<Bisected<T>> = Vec::new();
     let mut touches: Vec<Touch<T>> = Vec::new();
+    // **The side a refused piece keeps to** ([`Left::side`]). `G = ±F` is
+    // positive at the piece's ends. With `c` the least `G″` over the piece,
+    // positive, `G ≥ G(m) − G′(m)²/2c` on it, and that over the floor on
+    // `|F|` per metre bounds the residual where it is negative. A walk with a
+    // ceiling per piece states no floor (the torus's quartic), and shows none.
+    let one_side = |((l, sl), (r, sr)): ((T, Sign), (T, Sign))| -> Option<Sign> {
+        let half = (r - l) / two;
+        let m = l + half;
+        let fourth = match top {
+            Fourth::Everywhere {
+                bound,
+                per_metre: None,
+            } => bound,
+            Fourth::Everywhere {
+                per_metre: Some(_), ..
+            } => return None,
+            Fourth::PerPiece(cell) => (cell.over)(m, half)?,
+        };
+        if sl != sr {
+            return None;
+        }
+        let oriented = |x: Rounded<T>| if sl == Sign::Positive { x } else { -x };
+        let jet = match read {
+            Some(read) => read(m).map(Rounded::exact),
+            None => taylor(m),
+        };
+        let curve = oriented(jet[2]).toward_zero() - Taylor::over(jet, fourth, half).bend_drift;
+        if !geom_core::k_stats::prove_one_sided(rows.side(), Margin::of(curve), ROUTE)
+            .shows_positive()
+        {
+            return None;
+        }
+        let least = oriented(jet[0]).lower_end() - jet[1].magnitude().powi(2) / (two * curve);
+        match decide(rows.side(), Margin::of(least / f_per_metre), band) {
+            Ok(Sign::Zero | Sign::Positive) => Some(sl),
+            Ok(Sign::Negative) | Err(_) => None,
+        }
+    };
     // A piece neither settled nor refused: cut at a share whose sign is
     // definite, until its arc length is inside the band.
     let cut_piece = |l: T, sl: Sign, r: T, sr: Sign| {
@@ -1365,11 +1455,19 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             (Step::Stop((located, why)), true) => {
                 let middle = l + (r - l) / two;
                 let moved = middle - reported(middle);
+                // A root's slack is about a crossing, and keeps to no side.
+                let (side, level) = match located {
+                    Some(_) => (None, Wanting::default()),
+                    None => Wanting::reading(ROUTE, || one_side(ends)),
+                };
                 refused.push(Refused {
                     window: located.map_or((l - moved, r - moved), |w| w.ends()),
                     why,
                     located,
-                    open,
+                    left: Left {
+                        open: open.then(level),
+                        side,
+                    },
                 });
                 Step::Settled
             }
