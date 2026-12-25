@@ -661,7 +661,7 @@ fn a_horns_band_is_read_with_its_cusp_off_it() {
     };
     assert_eq!(read(&body)[1], Ok(Sign::Positive));
     let named = |body: &Body<f64>, at: FaceKey| {
-        let found = check_6(body);
+        let found = crate::validate_geometric(body, Tol::witness()).unwrap_err();
         let inverted = found.contains(&ValidationError::CurvedSenseInverted { face: at });
         let held = found.iter().any(|e| {
             matches!(e, ValidationError::ChartSingularityNotAVertex { face, .. } if *face == at)

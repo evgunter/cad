@@ -142,7 +142,8 @@ fn a_loop_through_both_poles_with_more_to_bound_is_named_when_turned() {
 /// **A horn's bit is held wherever its cusp is**: inside the face, as the tip
 /// of the edge that closes it round; on its boundary, reached from one end of
 /// the chart or from both; and off it. From both the loop encodes no side and
-/// the measure reads the bit; else check 6 does.
+/// the measure reads the bit. Else the turned face is named once: by check 6,
+/// or by the pcurve pass where the turn at the cusp leaves the loop open.
 ///
 /// *Breaks if* the chart's two ends are told apart by where they are, which
 /// on a horn is one place: a face that reaches the cusp once would pass
@@ -179,10 +180,22 @@ fn a_horns_bit_is_held_wherever_its_cusp_is() {
         let body = built.unwrap().body.into_body();
         let (face, found) = turned(what, &body);
         let found = found.expect_err(what);
-        let named = ValidationError::CurvedSenseInverted { face };
-        assert_eq!(found.contains(&named), sided, "{what}: {found:?}");
-        let unread = |e: &ValidationError| matches!(e, ValidationError::CurvedSideUnread { face: at, .. } if *at == face);
-        assert!(!found.iter().any(unread), "{what}: {found:?}");
+        let named = found.iter().filter(|e| match e {
+            ValidationError::CurvedSenseInverted { face: at }
+            | ValidationError::CurvedSideUnread { face: at, .. }
+            | ValidationError::Pcurve {
+                finding: topo::PcurveMintError::LoopNotClosed { face: at },
+            } => *at == face,
+            _ => false,
+        });
+        let named: Vec<_> = named.collect();
+        let once = match named[..] {
+            [] => false,
+            [ValidationError::CurvedSideUnread { .. }] => panic!("{what}: {found:?}"),
+            [_] => true,
+            _ => panic!("{what}: named twice: {found:?}"),
+        };
+        assert_eq!(once, sided, "{what}: {found:?}");
     }
 }
 
