@@ -4631,7 +4631,7 @@ not (
   (binary_id(sweep::all) & test(=blend_band_reach_rows::two_boss_feet_meter_each_other_and_say_which_stop_they_met)) |
   (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
   (binary_id(editor-core::all) & test(=a_leaning_extrude::a_wall_that_leans_back_along_its_traced_face_proves_by_its_heading)) |
-  (binary_id(sweep::all) & test(=review_reach_on_values::every_way_the_reach_ends_at_a_dual_is_its_bases)) |
+  (binary_id(sweep::all) & (test(=review_reach_on_values::every_way_the_reach_ends_at_a_dual_is_its_bases) | test(=review_reach_on_values::a_fillet_that_consumes_a_slot_keeps_its_tangent))) |
   (binary_id(topo) & test(=loop_winding::turn_rows::the_shapes_no_movement_reverses_are_read)) |
   (binary_id(topo) & test(=loop_winding::turn_rows::no_movement_within_eps_turns_over_a_loop_that_is_read)) |
   (binary_id(topo) & test(=loop_winding::turn_rows::a_loop_a_movement_turns_over_refuses_naming_its_two_edges)) |
