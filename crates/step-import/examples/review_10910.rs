@@ -233,6 +233,22 @@ fn main() {
                 note(format!("{tag}: {k}"), w);
             }
         }
+        "level" => {
+            let mut shapes = shapes(); shapes.push(("square of lines", vec![vec![(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (1.0, 1.0, 0.0), (0.0, 1.0, 0.0)]])); shapes.push(("L of lines", vec![vec![(0.0, 0.0, 0.0), (2.0, 0.0, 0.0), (2.0, 1.0, 0.0), (1.0, 1.0, 0.0), (1.0, 2.0, 0.0), (0.0, 2.0, 0.0)]])); let shapes = || shapes.clone();
+            // Level cuts at Interval, each shape along modest leans, and its twin.
+            for (name, loops) in &shapes() {
+                for v in [[0.7, -0.4, 2.0], [-3.0, 2.0, -0.65], [0.01, 0.0, 2.0], [1.0, 1.0, 1.0], [10.0, 0.0, 1.0]] {
+                    for t in [0.5, 0.4] {
+                        let Ok([l, u]) = std::panic::catch_unwind(|| twins::<Interval>(&profile_of(loops, tol), v, tol)) else { println!("{name} {v:?} BUILD"); continue };
+                        let h = HalfSpace::new(v.map(|c| t * c), [0.0, 0.0, 1.0]);
+                        let g = Shear::uprighting(v).plane(&h);
+                        let (a, b) = (split(&*l, &h.split_plane::<Interval>(tol), tol), split(&*u, &g.split_plane::<Interval>(tol), tol));
+                        let w = |r: Result<_, topo::splitting::SplitError>| match r { Ok(_) => "ok".to_string(), Err(e) => format!("{} :: {}", short(&format!("{e:?}")), short(&e.to_string())) };
+                        println!("{name} {v:?} t={t}: {} / upright {}", w(a.map(|_| ())), w(b.map(|_| ())).chars().take(40).collect::<String>());
+                    }
+                }
+            }
+        }
         "cond" => {
             // A leaned disc and a round post standing on the same axis, each cut at the same small angle to it.
             use geom_core::UnitVec3; let _ = UnitVec3::<f64>::exact_x();
@@ -248,14 +264,14 @@ fn main() {
                 let pr = Profile::new(SketchPlane::from_frame(motion), vec![bulge_loop(lp)]).validate(tol).unwrap();
                 let post = sweep::extrude(&pr, sweep::Extrusion::Distance { depth: len, side: sweep::ExtrudeSide::Along }, tol).unwrap();
                 let post = topo::take::<f64>(&std::sync::Arc::new(post.body), tol).unwrap();
-                let c = 10f64.powf(rng.r(-3.5, -1.0));
+                let c = 10f64.powf(rng.r(-3.5, -1.0)) * if rng.n(2) == 0 { 1.0 } else { -1.0 };
                 let e = Vec3::new(rng.r(-1.0, 1.0), rng.r(-1.0, 1.0), rng.r(-1.0, 1.0));
                 let e = e - ax * e.dot(ax); let e = e * (1.0 / e.norm());
                 let n = e * (1.0 - c * c).sqrt() + ax * c;
                 let o = Point3::new(0.5 * v[0], 0.5 * v[1], 0.5);
                 let h = HalfSpace { origin: o, normal: n };
-                let f = |b: &AtRestBody<f64>| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| split(b, &h.split_plane(tol), tol).map(|_| ()))) { Ok(Ok(_)) => "ok".to_string(), Ok(Err(e)) => key(&format!("{e:?}")).chars().take(40).collect(), Err(_) => "PANIC".into() };
-                note(format!("lean {r} c~1e{} leaned: {} | round on its axis: {}", c.log10().floor(), f(&l), f(&post)), format!("v={v:?} n={n:?}"));
+                let f = |b: &AtRestBody<f64>| match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| split(b, &h.split_plane(tol), tol).map(|_| ()))) { Ok(Ok(_)) => "ok".to_string(), Ok(Err(e)) => { let t = format!("{e:?}"); if t.contains("ResidualExceeded") || t.contains("Unresolved") { let m = t.split("Value(").nth(1).and_then(|m| m.split(',').next()).and_then(|m| m.parse::<f64>().ok()).unwrap_or(f64::NAN); format!("{} miss~1e{}", t.chars().take(12).collect::<String>(), m.abs().log10().round()) } else { key(&t).chars().take(40).collect() } }, Err(_) => "PANIC".into() };
+                note(format!("lean {r} c~1e{} leaned: {} | round on its axis: {}", c.abs().log10().floor(), f(&l), f(&post)), format!("v={v:?} n={n:?}"));
             }
         }
         _ => panic!("mode"),
