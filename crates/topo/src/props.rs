@@ -11840,7 +11840,10 @@ pub(crate) mod role_unread_rows {
         assert_eq!(cause.margin.to_string(), straddle.to_string());
         let (boxed, _) = geom_core::k_stats::detached(|| {
             read_sign(
-                SignReading::Beside(Interval::from_f64(1.5), Interval::from_bounds(-2.0, -1.0)),
+                SignReading::Beside(
+                    Interval::from_bounds(1.5, 1.5),
+                    Interval::from_bounds(-2.0, -1.0),
+                ),
                 name,
             )
         });
