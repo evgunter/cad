@@ -1,25 +1,47 @@
 ---
 id: a-release-build-of-the-app-overflows-rustcs-stack-in-editor-core
 kind: issue
-title: 'A release build of the app dies in rustc: LLVM overflows its stack compiling editor-core'
+title: 'A release build of the viewer drive example dies in rustc: LLVM recurses without end on solve_bundled'
 status: open
-priority: P0
+priority: P2
 cost: M
 opened: 2026-12-25
 ---
 
-The native app cannot be built optimised on main, and no CI job builds it
-so, which is how it landed unseen.
+**The app itself builds.** `cargo build --release -j 2 -p viewer --features
+app --bin viewer` finished on main at `bd882a9654` (clean checkout, default
+stack, 52 min). What dies is the `drive` example, which turns on test
+features that the app does not have (`geom-core`'s `read-pins-testing`,
+`identity-pass-testing`, `sym-profile-testing` and `sym-revalue-testing`
+among them). The row was filed as P0 on the app, wrongly, and its id
+keeps that name. It is P2 because everyone who drives the viewer builds
+`drive`, and because the app compiles the same function, so that an
+unrelated change could bring it there. No CI job builds either in release.
 
 ```
 cargo build --release -j 2 -p viewer --features app --example drive
 ```
 
 At `8bc90969e`, clean checkout and fresh target directory, rustc dies on
-`editor-core` with SIGSEGV: "rustc unexpectedly overflowed its stack", in
-LLVM's instruction selection, which calls itself without end (codegen
-thread `lto cgu.03`, LLVM offset `+0x9b19696`). rustc 1.97.0, LLVM 22.1.6,
-x86_64 Linux.
+`editor-core` with SIGSEGV: "rustc unexpectedly overflowed its stack"
+(codegen thread `lto cgu.03`, LLVM offset `+0x9b19696`). rustc 1.97.0,
+LLVM 22.1.6, x86_64 Linux.
+
+**Where it is**: LLVM's pass "Peephole Optimizations", on the function
+`editor_core::mate::solve::solve_bundled`. Shown on the module of PR
+10516's head `236e3010f`; that main's crash is the same one is inferred
+from the same thread and the same address.
+
+**To reproduce it in 14 s**: build with a `RUSTC_WRAPPER` that adds
+`-C save-temps` for `editor_core`, and run rustc's own `llc` (component
+`llvm-tools`) on the one module:
+
+```
+llc -O3 <...cgu.03.rcgu.bc> -filetype=obj
+```
+
+It segfaults. With `-disable-peephole` it compiles. With an unlimited
+stack it runs until memory is gone, so no stack size helps.
 
 **What is known**
 
@@ -39,11 +61,11 @@ x86_64 Linux.
   count a crate as compiled only when its library is written, since cargo
   starts the next one from metadata before code generation.
 
-**Not known**: whether later main still has it, which function LLVM was in,
-and whether the browser build (`pages.yml`, another target) meets it. Its
-last run seen, 2026-12-24 06:51 UTC on `d2f6c0e86`, passed.
+**Not known**: whether main later than `8bc90969e` still has it, and which
+merge brought it. In the range above `mate/solve.rs` did not change, and
+`geom-core/src/linalg/rigid_motion.rs` changed a lot (PR 9031): a first
+guess, untested.
 
-**Done when** the command above finishes on main, the function and the
-merge that brought it are named here, and something red says so the next
-time: a scheduled job that builds the native app in release would do, since
-a build takes about half an hour.
+**Done when** the command above finishes on main, and something red says so
+the next time for `drive` and for the app: a scheduled job that builds both
+in release would do, since a build takes half an hour to an hour.

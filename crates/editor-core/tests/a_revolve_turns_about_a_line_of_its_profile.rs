@@ -861,6 +861,7 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
         Node::Extrude {
             profile: face.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     for (bound, holds) in [(0.45, true), (0.55, false)] {
