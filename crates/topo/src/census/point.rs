@@ -52,6 +52,19 @@ geom_core::decisions! {
     }
 }
 
+/// Probe only: the arms as on main.
+pub static PROBE_OLD_ARM: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+/// Probe only.
+pub(crate) fn probe_old() -> bool {
+    PROBE_OLD_ARM.load(core::sync::atomic::Ordering::Relaxed)
+        || std::env::var_os("PROBE_OLD").is_some()
+}
+/// Probe only: the carry without its reading.
+pub(crate) fn probe_no_carry() -> bool {
+    probe_old() || std::env::var_os("PROBE_NO_CARRY").is_some()
+}
+
 /// A face carrier these lanes read.
 #[derive(Clone, Copy)]
 pub(crate) enum Surface<T: Real> {
@@ -463,6 +476,15 @@ pub(super) fn edge_face<T: geom_brep::ScalarLanes>(
                 // An end's, by its chord or by a run on the surface (C5's
                 // end rule): the vertex's, or, where the run passes over
                 // the face's boundary, that boundary's.
+                Some((OnSpan::Joined { .. }, _)) if probe_old() => {
+                    let Pose::Tangent(touch) = found.pose else {
+                        unreachable!()
+                    };
+                    match span.span().place_param(touch.at, band) {
+                        Ok(geom_brep::curve_pair::Place::Inside) => Touch::At(touch.point),
+                        _ => Touch::Apart,
+                    }
+                }
                 Some((OnSpan::End(_) | OnSpan::Joined { .. }, _)) | None => Touch::Apart,
             },
             Pose::Apart | Pose::Isolated(_) => Touch::Apart,

@@ -896,7 +896,7 @@ pub(super) fn took_in(image: Cell, cell: Cell) -> bool {
         Cell::Edge(_) => 1,
         Cell::Face(_) => 2,
     };
-    dimension(image) > dimension(cell)
+    !crate::census::point::probe_no_carry() && dimension(image) > dimension(cell)
 }
 
 /// Each side's census confirm, and the removed members' body's, each
@@ -1196,7 +1196,7 @@ pub(in crate::boolean) fn landings<'b, T: crate::props::AtRestPolicy>(
                     let mut meeting = None;
                     let restated =
                         !both_minted && (took_in(a_image, cells[0]) || took_in(b_image, cells[1]));
-                    if restated {
+                    if restated && std::env::var_os("PROBE_NO_LANDINGS").is_none() {
                         let confirm = confirm.get_or_insert_with(|| {
                             crate::census::RecordConfirm::of(body, band, region)
                         });

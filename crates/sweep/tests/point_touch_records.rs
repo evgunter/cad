@@ -261,7 +261,7 @@ impl End {
 
 /// How far round the disc's rim from an end that stands `height` off its
 /// touch is.
-fn angle_past_the_end(height: f64) -> f64 {
+pub(crate) fn angle_past_the_end(height: f64) -> f64 {
     (2.0 * height / (0.8 * 0.5)).sqrt()
 }
 
@@ -270,7 +270,7 @@ fn angle_past_the_end(height: f64) -> f64 {
 /// top `along` past its end, a seam of the disc, which stands `height` off.
 /// On the top's edge y = 0 the disc leans out over the slab's side. Answers
 /// the arc and its end.
-fn disc_on_its_rim(
+pub(crate) fn disc_on_its_rim(
     foot: impl Fn(f64) -> (f64, f64),
     height: f64,
 ) -> (Body<f64>, EdgeKey, VertexKey) {

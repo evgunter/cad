@@ -7057,11 +7057,16 @@ fn carry_rows<'b, T: Decide + AtRestPolicy>(
             };
             let at = [x.1, y.1].map(|c| super::records::conventional_edge(body, c));
             let owned = match Contact::new(body, at[0], at[1]) {
-                Ok(pair) if took_in(x.1, xs) || took_in(y.1, ys) => confirms
-                    .of(0, body, (band, T::region_lane()))
-                    .held_at_an_end(pair, &crate::census::TouchingFaces::new())
-                    .unwrap_or(None)
-                    .unwrap_or_default(),
+                Ok(pair)
+                    if std::env::var_os("PROBE_NO_ROWS").is_none()
+                        && (took_in(x.1, xs) || took_in(y.1, ys)) =>
+                {
+                    confirms
+                        .of(0, body, (band, T::region_lane()))
+                        .held_at_an_end(pair, &crate::census::TouchingFaces::new())
+                        .unwrap_or(None)
+                        .unwrap_or_default()
+                }
                 _ => Vec::new(),
             };
             if owned.is_empty() {
