@@ -129,6 +129,12 @@ failure-output = "immediate-final"
 # The font readers' tests that compile a reader or run it many times (the hosted
 # gate, alone, scaled to the median runner):
 #   0.53 s  text-outlines tests::a_damaged_font_never_panics
+# An op that joins two pieces seated along a curved face, over its scenes (a
+# 4-core cloud box, opt 0, four tests at a time):
+#   174   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread
+#    17   s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds
+#    4.5 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses
+#    3.4 s  sweep::all an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time
 #   0.34 s  text-outlines tests::rules::the_newest_reader_says_what_harfbuzz_says
 #   0.31 s  text-outlines tests::the_real_caps_stop_a_reader
 #   0.28 s  text-outlines tests::rules::what_gives_no_glyph_is_in_a_range
@@ -5831,6 +5837,10 @@ filter = '''(binary_id(sweep::all) & (
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_union_o) |
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::o_less_b) |
   test(=spline_spiric_operands::a_slab_through_the_loft_prisms_walls_at_1e_12::b_less_o) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_spline_peg_joined_to_its_bored_block_refuses_as_unread) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_with_no_curved_area_between_them_builds) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::a_union_that_joins_two_pieces_on_a_curved_seat_refuses) |
+  test(=an_op_never_joins_two_pieces_that_rest_on_each_other::an_op_that_refuses_two_resting_pieces_builds_with_one_at_a_time) |
   test(=verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly) |
   test(=verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume) |
   test(=verbs_germarms2::the_fenced_poses_keep_their_own_outcomes)

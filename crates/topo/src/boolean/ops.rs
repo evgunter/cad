@@ -7887,15 +7887,11 @@ impl<'a> Held<'a> {
     /// **No two pieces of one operand rest on each other inside one solid
     /// of the result.** Two solids of an operand may lie on each other with
     /// no record to say so, where the reading of their contact refused, so
-    /// an op that makes one solid of them asks it of their planar faces
+    /// an op that makes one solid of them asks it of their faces
     /// ([`crate::census::joined_rest`]). By solid and not by shell: two
     /// pieces cut from the inside of a target leave two cavities of one
     /// solid, with a sheet of no thickness between them. Two pieces that
     /// stay two solids are not asked about.
-    ///
-    /// *Not yet*: a curved pair, whose rest nothing here tells from a
-    /// tangency along a line
-    /// (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`).
     ///
     /// # Errors
     ///
