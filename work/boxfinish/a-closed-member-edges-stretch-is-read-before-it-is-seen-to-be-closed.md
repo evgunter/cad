@@ -7,6 +7,7 @@ opened: 2026-12-25
 closed: 2026-12-25
 priority: P1
 cost: E
+pr: 11108
 ---
 
 **Measured** with a rod of radius 1 and a quarter turn of a bell, or of a ball, on its cap,
