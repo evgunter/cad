@@ -486,13 +486,20 @@ pub(super) struct Cull(Option<geom_core::k_stats::OneSided>);
 impl Cull {
     /// **Whether anything rests on the cull, once the span is answered.**
     /// Shown, it says that the whole conic stands past `Kε` of the surface.
-    /// Where the answer has a point of the conic on the surface (`meets`: the
-    /// span lies on it, touches it or holds a meeting with it), no member of
+    /// Where a point of the conic is on the surface (`meets`: the span lies on
+    /// it, touches it or holds a meeting with it, or the walk round the turn
+    /// read a residual zero somewhere, on the span or off it), no member of
     /// the box can have been culled, so nothing rests on the reading and it
-    /// leaves nothing. Anywhere else a member may have been, and the reading
-    /// goes on the record: undecided there, it is the box's cue to split.
+    /// leaves nothing. A residual within the band's zero is a distance within
+    /// twice that, short of `Kε`. Anywhere else a member may have been culled,
+    /// and an undecided reading goes on the record, the box's cue to split.
+    /// Decided not clear, it holds of every member and leaves nothing: the
+    /// answer is the rungs'.
     pub(super) fn settle(self, meets: bool) {
-        if !meets && let Some(clear) = self.0 {
+        if !meets
+            && let Some(clear) = self.0
+            && clear.undecided().is_some()
+        {
             let _ = clear.rests();
         }
     }

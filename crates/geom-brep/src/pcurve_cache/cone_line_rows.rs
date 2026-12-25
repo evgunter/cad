@@ -289,7 +289,7 @@ fn the_cone_lines_incidence_over_reads_by_at_most_the_lever_spread() {
             crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
         )
         .unwrap_or_else(|e| panic!("[{t0}, {t1}]: check 4's terms: {e:?}"));
-        let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
+        let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
         // Each part's form carries its rounding charge, at most the
         // whole segment's over the lever's least value, at its start.
         let charge = geom_core::rounding_charge(

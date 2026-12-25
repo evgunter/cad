@@ -5293,6 +5293,7 @@ fn capture_rank<T: Decide>(
         .get_half_edge(h1)
         .ok_or(desync("role arc start no longer resolves"))?
         .next;
+    let bound = body.half_edges().count();
     let mut steps = 0usize;
     while he != h2 {
         if loose.contains_key(he) {
@@ -5303,7 +5304,7 @@ fn capture_rank<T: Decide>(
             .ok_or(desync("role arc left the loop"))?
             .next;
         steps += 1;
-        if steps > body.half_edges().count() {
+        if steps > bound {
             return Err(desync("role arc did not close"));
         }
     }

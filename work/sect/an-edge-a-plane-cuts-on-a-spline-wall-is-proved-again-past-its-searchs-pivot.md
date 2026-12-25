@@ -77,3 +77,23 @@ The proof has to name the plane as it is stated, and the run's band.
   has to be shown to hold no sign of the normal.
 
 A row counts the proofs of a lofted wall cut by a box, as the ball's does.
+
+## Decided (SECT, 2026-12-25)
+
+**Yes, and LATHE's lane builds it.** The proof names the plane as it is
+stated and the run's band, as above. For the builder:
+
+- **Two steps, each of its own commit.** The exact foot and the flip first:
+  they need no new argument past the one about the sign. The shifted foot
+  second, with its argument written at the type. If that argument does not
+  close, the first step lands alone, and this row stays open for the rest.
+- **The shift is charged once, by the search**, which knows it. An edge
+  never compares two planes by how near they are: that would be a second
+  reading of whether two planes are one.
+- **What the review has to try to break** is a proof read for a plane that it
+  does not hold for. A wrong yes there is silent, which is why PR 10303, the
+  rule that this widens, was reviewed twice.
+- `sect/fitted-spans` is open on `ssi/certify.rs`, `ssi/refine.rs` and
+  `ssi/ends.rs`, and touches neither `locus_certificate.rs` nor
+  `spline_implicit.rs`. It changes how many spans these curves hold, so
+  figures taken before it lands are retaken after.

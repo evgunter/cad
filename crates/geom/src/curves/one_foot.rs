@@ -988,9 +988,12 @@ pub trait StoresFoot: Decide + sealed::Sealed {
     ///
     /// **What the caller owes** is that `step` is that of the equations
     /// `found` solves or, for a number that is a function of such a root,
-    /// that number read at the root's own tangent. A step that hands back
-    /// what it was given claims that the root stands still, and nothing
-    /// here can tell, so `scripts/gates/from-computed-sites.sh` lists the
+    /// that number read at the root's own tangent. Where that number is
+    /// the least over the root, it may be read with the root held fixed: its
+    /// slope along the root is zero there, or the root is an end of its
+    /// range, so the root's motion adds nothing (the envelope theorem). A
+    /// step that hands back what it was given claims that the root stands
+    /// still, and nothing here can tell, so `scripts/gates/from-computed-sites.sh` lists the
     /// functions that call this.
     ///
     /// Nothing refuses: a step with no bound, over a divisor that is zero or

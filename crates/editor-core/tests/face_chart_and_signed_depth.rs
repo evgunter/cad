@@ -771,7 +771,7 @@ fn a_boss_and_the_equal_placed_cube_agree_on_both_edges_of_the_band() {
     );
     built("wide edge", 2.0 * edge(cube), height, side);
 
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let side = meet / 20.0;
     let (loops, cube) = arms(side, side);
     assert!(
@@ -801,7 +801,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
     let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
     let pole = |arm| tol.k() * tol.eps() / arm;
     let band = |arm: f64| edge(arm).max(pole(arm));
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let (radius, height, depth) = (meet / 8.0, meet, 3.0 * meet);
     let lifted = (radius * radius + depth * depth).sqrt() + height;
     let flipped = (radius * radius + 4.0 * depth * depth).sqrt() + height;
@@ -969,7 +969,7 @@ fn a_lens_is_carried_over_its_arcs_reach_on_both_edges() {
         agrees_with_twin(row, tilt, height, program, chord / 100.0)
     };
 
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let (chord, height) = (meet, 4.0 * meet);
     let wide = lens(chord, 1e-3);
     let (tight, bound) = (chord + height, wide.1 + height);
@@ -1023,7 +1023,7 @@ fn an_arc_is_measured_over_its_own_window_in_canonical_order() {
     let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
     let pole = |arm| tol.k() * tol.eps() / arm;
     let band = |arm: f64| edge(arm).max(pole(arm));
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     // The tilt between the true arm's band and the misread one's, with
     // the margin to each.
     let between = |row: &str, true_arm: f64, misread: f64| {
@@ -1514,7 +1514,7 @@ fn a_negative_depth_is_a_pockets_tool_under_the_face() {
 fn a_leaning_pockets_tool_is_carried_over_its_whole_lift() {
     let tol = Tol::witness();
     let edge = |arm| geom_core::test_support::least_turn_band_edge(tol, arm);
-    let meet = (tol.k() * tol.eps() * tol.rounding_reach() / 2.0).sqrt();
+    let meet = (tol.k() * tol.eps() * tol.rounding_reach().get() / 2.0).sqrt();
     let (side, height, down) = (meet / 8.0, meet, 3.0 * meet);
     let corner = |over: f64, below: f64| {
         ((over + side).powi(2) + side.powi(2) + below.powi(2)).sqrt() + height

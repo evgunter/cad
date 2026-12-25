@@ -105,3 +105,14 @@ gone (`germ/the-square-wall-arm-reads-a-tangent-past-the-reach-its-row-allows-at
 The six seeds recorded above pass at ε 1e-12, and the last three at 1e-9.
 They are no evidence for the claim above: `square_pose` still reads the
 trace as if the axis stood exactly square, and that is unchanged.
+
+## 2026-12-25 (SCALAR, PR 10970's slow set)
+
+A third seed reds the row, at 1e-9: `CAD_FUZZ_SEED=0x02adfcfe0b33678e`, four
+mismatches on two pipes along the core's tangent at tilt 0. Each spends its
+16,384 `gap_cells` ("cells of the torus's turn"). In two of them the swapped
+order prints the same refusal as the straight one and is still counted as a
+disagreement. The PR touches no torus reading; the seed was not run on main.
+
+A fourth seed, at 1e-9: `CAD_FUZZ_SEED=0x63bfdb9fe3e97886`, six mismatches,
+the same six on main (`4ba46f61e5c`) and at PR 10940's head. Not looked into.

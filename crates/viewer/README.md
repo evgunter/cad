@@ -256,9 +256,13 @@ outside every corner: where one is refused, the reason names the steps
 that would clear it, as the editor's menu does, and the path is edited
 where it stands, as a profile is. Where an arc written straight after a
 leg makes the corner, the refusal offers **bend smoothly there**: the arc
-goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
-radius is too tight for the section, the bend's is 20 mm, and the button
-says so. Where a later leg is refused next, it says that too.
+goes on smoothly instead, with its own radius, side and turn, written to
+six figures. One press bends every later corner that an arc makes too,
+each as it was drawn. A bend that turns out too tight for the section is
+made 20 mm, and where that is no help, it and the arcs after it keep the
+steps they are written in. Such an arc still ends at its point, so its
+shape changes with its start. The button says how many corners it bends, how many at 20 mm,
+and what is still refused after it.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and
@@ -760,7 +764,9 @@ cannot do without, gathers for itself.
 **A worker takes the newest request the moment it is free**
 (`evalseam`'s `Coalescing`). The window puts requests and never starts
 one, so a move that comes while a run is busy costs that run and none
-after it.
+after it. The evaluator is the exception: it starts the newest request
+at once, beside a run that it gave up, and the two share what they work
+out (`crates/editor-core/README.md`, "Results that outlive a run").
 
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
@@ -871,7 +877,9 @@ wanted.
 
 - *Evaluation*: the worker's. The session's own record says something
   else, whether the picture is older. After a cancel, or a run that went
-  over its budget, the picture is old and nothing is running.
+  over its budget, the picture is old and nothing is wanted of the
+  worker, though a step that a cancelled run had begun may still be
+  ending.
 - *The pick index*: the cache's record, since the worker may still be
   finishing a build that nobody wants. The display fit's is read with
   it, because the index waits for the fit (`PickCache::index_seam`).
@@ -1148,6 +1156,23 @@ press stages the act again before it is recorded.
 - **No frame waits for a trial**, since it has a worker of its own. A
   browser has no threads, so there it runs in the frame. A control that
   has no answer yet is greyed, and says that it is being checked.
+- **The press takes what its trial made, for as long as the act is offered.**
+  Both run over the document's kept results (`crates/editor-core/README.md`,
+  "Results that outlive a run"), so an act that was run is worked out once. The
+  session holds on to what the trials used beside their answers: that of the
+  acts offered on the landed state, however many, until another state lands
+  (`DocSession::trying`), and that of a placement draft until the next draft
+  is judged (`Stood`, `DocSession::relating`).
+- **What is run is less than what is offered.** A trial runs what a finding or
+  a fault offers to bring into the product or the world, a variable's value, a
+  copy's own space and a path's bend. "Add" in Properties is only checked, so its
+  press is served where a finding offered the same act on that landing. An act
+  that no control tries, such as a combine or taking a body out of the
+  product, is worked out at the press.
+- **A press that is judged on the window's thread waits for no other act's
+  trial.** A placement and a takeover are run on a scratch copy there, before
+  they are recorded. Where a trial is making the very result that the press
+  needs, the press waits for it, for no longer than making it would take.
 - **The faults compared** are a node's own failure, the product's, and a
   body that nothing uses. An at-rest finding between bodies that the
   product did not hold together before is not among them.
@@ -1689,6 +1714,15 @@ when it goes, nothing is said, unless a person has moved the part since.
     alone, the tool's entry included. A mirror's images are bodies beside
     the family's, and take no place. *Not yet* for a split, whose halves
     are not drawn (`work/doors/a-split-of-each-member-is-not-drawn.md`).
+  - **A pattern of a family** brings into a list the copies of what that
+    list held, and no others: of the whole family, all of them; of a member
+    alone, that member's. A member that the list leaves out stays out with
+    its copies, but where another body stands for it, a fillet of it say:
+    then only the copy that would stand on that body does. *Not yet*, for a
+    count typed later at the pattern: where a list has single members, a
+    larger one adds none of their copies, and where it leaves some out, a
+    larger one brings copies of those in. The tool says which before the
+    press (`work/doors/a-list-entry-cannot-say-the-copies-of-one-member.md`).
 - **A feature on a copy is about that copy.** It takes over what read
   the copy, and leaves the other copies alone. The pane says so, with a
   button to the original body.
