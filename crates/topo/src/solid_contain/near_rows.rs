@@ -87,7 +87,7 @@ fn a_point_far_from_a_face_does_not_resolve_it() {
 
 /// **A point and a box of points about it leave one record**, though the
 /// box reaches a face's box and the point does not: a drive compares the
-/// two (ledger row F75). The point stands above a brick's top past the
+/// two (ledger row F78). The point stands above a brick's top past the
 /// pad, and the box's low end inside the pad and past the band.
 #[test]
 fn a_box_that_reaches_a_faces_box_records_as_its_point() {
@@ -124,7 +124,7 @@ fn a_box_that_reaches_a_faces_box_records_as_its_point() {
 }
 
 /// **What a near query records of a face that holds its point, and of one
-/// it cannot decide** (ledger row F75): the answer once, under the
+/// it cannot decide** (ledger row F78): the answer once, under the
 /// question's name, and nothing else; or the escalation, and no answer.
 #[test]
 fn a_boundary_answer_is_recorded_and_a_refused_pass_keeps_its_escalations() {

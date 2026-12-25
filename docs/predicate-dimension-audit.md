@@ -3156,7 +3156,7 @@ Flagged, NOT fixed here (dispositions):
   halves read. **Carried as `k_stats::choose(.., "F74")`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F75** (added by PERF's near-faces unit) the boundary pass of
+- **F78** (added by PERF's near-faces unit) the boundary pass of
   `topo/src/solid_contain.rs` `side_from_near`, over a selection that
   holds its body's face boxes: whether the point is on a face near it.
   Every row keeps its own dimension.
@@ -3172,7 +3172,7 @@ Flagged, NOT fixed here (dispositions):
     every face it read off the point: an elevation in band whose foot is
     decided outside the face is such a decision.
 
-  **Carried as `k_stats::unlogged_but_escalations("F75", ..)`**. Not a
+  **Carried as `k_stats::unlogged_but_escalations("F78", ..)`**. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows, in
   `topo` `solid_contain::near_rows`:
   `a_box_that_reaches_a_faces_box_records_as_its_point` and

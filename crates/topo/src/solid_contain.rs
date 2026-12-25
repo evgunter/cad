@@ -2223,7 +2223,7 @@ fn side_from_every<T: Decide + crate::props::AtRestPolicy>(
 /// Which faces the boxes hand the boundary pass turns on how wide `q` is,
 /// so the pass keeps its readings off the record and the answer is
 /// recorded under the question's name, as a ray's side is (ledger row
-/// F75). A pass that passed decided every face it read off the point, so
+/// F78). A pass that passed decided every face it read off the point, so
 /// it leaves nothing.
 ///
 /// # Errors
@@ -2231,7 +2231,7 @@ fn side_from_every<T: Decide + crate::props::AtRestPolicy>(
 /// [`point_in_solid_faces`]'s.
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped (ledger row F75): which faces the boundary pass reads turns on the point's width, so its verdicts and marks would part the lanes' vectors; where it refuses its escalations are the node's cue, where it answers the answer is recorded, and where it passes every face it read was decided off"
+    reason = "reader door, dropped (ledger row F78): which faces the boundary pass reads turns on the point's width, so its verdicts and marks would part the lanes' vectors; where it refuses its escalations are the node's cue, where it answers the answer is recorded, and where it passes every face it read was decided off"
 )]
 fn side_from_near<T: Decide + crate::props::AtRestPolicy>(
     sel: &SolidFaces<'_, T>,
@@ -2241,7 +2241,7 @@ fn side_from_near<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<SolidContainment, PointInSolidError> {
     let mut query = QueryFaces::of(sel, band);
     let pass = || holds_on_boundary(&mut query, q, tol);
-    let climbed = geom_core::k_stats::unlogged_but_escalations("F75", pass, |climbed| {
+    let climbed = geom_core::k_stats::unlogged_but_escalations("F78", pass, |climbed| {
         !matches!(
             climbed,
             Climb::Passed | Climb::Answered { answer: Ok(_), .. }
