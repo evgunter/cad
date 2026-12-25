@@ -213,6 +213,96 @@ fn at_interval_a_seamless_spline_tubes_wall_reads_its_side_and_a_flip_is_refused
     row::<Interval>("Interval", Round::V);
 }
 
+/// **At a dual the wall reads the side that it reads at the dual's base**,
+/// so check 6 does not refuse a sound body for the scalar it is carried at.
+///
+/// *Breaks if* a tangent keeps a row from lifting or a bracket from closing.
+#[test]
+fn at_a_dual_a_seamless_spline_tubes_wall_reads_its_side() {
+    for round in [Round::U, Round::V] {
+        let (body, wall) = tube::<geom_core::Dual64>(2.0, round);
+        assert_eq!(
+            topo::test_support::spline_chart_side(&body, wall, tol()),
+            Ok(Sign::Positive),
+            "{round:?}"
+        );
+    }
+}
+
+/// **A cup whose one loop winds its wall is refused at check 6**: the tube
+/// with its roof drawn to a point. Its one loop bounds nothing on the chart
+/// until the side that is a point closes it, and that is not read, so no
+/// side is. No sound body is lost by it: the point is a chart singularity,
+/// and off every vertex, so that is refused as well.
+///
+/// *Breaks if* a face whose windings do not sum to zero passes check 6, or
+/// the cup's point stops refusing: then a sound cup may exist, and its side
+/// has to be read
+/// (`work/restfront/a-wrong-sense-spline-wall-whose-windings-the-strip-form-does-not-read-passes-check-6.md`).
+#[test]
+fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
+    let h = 2.0;
+    let tube = wall(h, Round::U);
+    let control = (tube.control().iter())
+        .map(|p| {
+            if p.z > 0.0 {
+                Point3::new(0.0, 0.0, h)
+            } else {
+                *p
+            }
+        })
+        .collect();
+    let net = NurbsSurface::new(
+        tube.knot_values_u().clone(),
+        tube.knot_values_v().clone(),
+        control,
+        tube.weights().to_vec(),
+    )
+    .unwrap();
+    let mut body = Body::<f64>::new();
+    let seed = body
+        .mvfs(Point3::new(1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG)
+        .unwrap();
+    let cup = FaceSurface::New {
+        surface: Surface::Nurbs(Arc::new(net.clone())),
+        sense: geom_brep::FaceSense::ALONG,
+    };
+    let key = body.set_face_surface(seed.face, cup).unwrap();
+    let site = MefSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let floor = body
+        .mef(
+            site,
+            rim(key, &net, Round::U, false),
+            FaceSurface::Inherit,
+            tol(),
+        )
+        .unwrap();
+    let down = Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::new(0.0, 0.0, -1.0), Vec3::unit_x()),
+    };
+    let floor = Rechart::new(down, floor.face, geom_brep::FaceSense::ALONG);
+    body.set_face_surfaces_describing(vec![floor], &[], tol())
+        .unwrap();
+    topo::mint_pcurves(&mut body, tol()).unwrap();
+    assert_eq!(validate_closed(&body), Ok(()), "tiers 1 and 2");
+    let findings = validate_geometric(&body, tol()).err().unwrap_or_default();
+    assert!(
+        matches!(
+            findings[..],
+            [
+                ValidationError::SplineSideUnread {
+                    face,
+                    why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+                },
+                ValidationError::ChartSingularityUndecided { face: at, .. },
+            ] if face == seed.face && at == seed.face
+        ),
+        "{findings:?}"
+    );
+}
+
 /// The rows' assertions at the scalar `T`, the wall round in `round`.
 fn row<T: Decide + topo::CertifiedPolicy<Finished = topo::AtRestBody<T>> + CertifiedBounds>(
     scalar: &str,
