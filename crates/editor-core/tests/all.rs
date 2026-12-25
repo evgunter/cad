@@ -105,6 +105,8 @@ mod a_flush_union_certifies_over_a_corner_moving_along_its_edge_interval;
 mod a_gather_carries_its_finished_members;
 #[path = "a_gather_records_its_gate_once_at_every_taker.rs"]
 mod a_gather_records_its_gate_once_at_every_taker;
+#[path = "a_half_ball_on_a_rod_certifies_interval.rs"]
+mod a_half_ball_on_a_rod_certifies_interval;
 #[path = "a_keel_on_the_floor_names_its_two_edges.rs"]
 mod a_keel_on_the_floor_names_its_two_edges;
 #[path = "a_node_failure_carries_its_site.rs"]
@@ -353,6 +355,8 @@ mod fix_loop_polygon_expr;
 mod fix_pattern_mate_crossing;
 #[path = "flag_and_pivot_mates.rs"]
 mod flag_and_pivot_mates;
+#[path = "flag_and_pivot_structural.rs"]
+mod flag_and_pivot_structural;
 #[path = "fork7_shared_is_named.rs"]
 mod fork7_shared_is_named;
 #[path = "g_family_of_booleans.rs"]
@@ -445,6 +449,8 @@ mod rv_matehead_probes;
 mod a_body_cut_twice_certifies_over_its_box;
 #[path = "a_boxed_rectangle_certifies_over_its_box.rs"]
 mod a_boxed_rectangle_certifies_over_its_box;
+#[path = "a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut.rs"]
+mod a_hole_that_moves_or_grows_certifies_once_the_plate_is_cut;
 #[path = "a_pipe_unions_with_its_elbow.rs"]
 mod a_pipe_unions_with_its_elbow;
 #[path = "a_placements_pole_is_read_at_its_shortest_arm_interval.rs"]

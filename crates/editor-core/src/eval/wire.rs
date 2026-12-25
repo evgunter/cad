@@ -6041,6 +6041,9 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     // What the end pass reads of every step: each step's discards, and
     // the member faces each face of the last holds.
     let mut fold = names::UnionFold::new();
+    for j in judgements {
+        fold.share((j.a, j.b), &j.body.naming.shared_rims);
+    }
     // The accumulation's own records in the node's terms: each cites a
     // fold row (`fold_rows`) or a member's record, by its place in the
     // member list. Row for row, they are the records the kernel carried
@@ -6217,8 +6220,13 @@ fn fold_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
             tol,
         )
         .map_err(NodeErrorKind::Naming)?;
-        fold.step(naming, &out.lost, &out.body, &stepped.holdings)
-            .map_err(NodeErrorKind::Naming)?;
+        fold.step(
+            naming,
+            &out.lost,
+            &out.body,
+            (&stepped.holdings, &stepped.parts),
+        )
+        .map_err(NodeErrorKind::Naming)?;
         acc_table = emitted.table;
         step_groups.push(emitted.groups);
         acc_body = &out.body;
