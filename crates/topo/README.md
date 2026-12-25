@@ -48,6 +48,7 @@ Each module's header has its own rules and what it does not do yet.
 | Euler operators | `euler.rs`, `euler_kill.rs`, `euler_ring.rs`, `strut.rs`, `split.rs`, `movefac.rs`, `revert.rs`, `attach.rs` |
 | Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
+| Which cells of a result its door made | `made.rs` |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
 | Whether two faces on one surface meet at all | `census/one_carrier.rs` |
 | Whether two faces on one surface overlap | `chart_region.rs`, `chart.rs`, `chart_iso.rs`, `pcurves/{decision,lift}.rs` |
@@ -116,7 +117,16 @@ mode or setting changes what glues.
 `StaleContactDeclaration`. A touch between two solids that one operation
 made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
-decides, and writes the record that its next run confirms.
+decides, and writes the record that its next run confirms. A split and a
+shell decide between the solids of their result the same way, but only
+of the cells they **made** (`made.rs`). A cell is *carried* only where the
+door left both the cell and the material round it as they were, and two
+carried cells do to each other what the operand's did ([topology.tiers],
+"An op answers only for what it made"). So an edge of the operand that
+lies on a split's plane is made, though it keeps its place. These two
+doors only take material away, so an overlap that they meet is the
+operand's, and they say nothing of it. A pair that they cannot read is
+handed back beside the body (`MadeRead::unread`) and refuses nothing.
 
 Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
@@ -592,6 +602,11 @@ a cylinder's normal point inward.
   refuses, before anything changes.
 - **Whoever asks which way is out reads the signed normal**, or says in
   place why it does not matter. STEP's `same_sense` is this bit.
+- **Where two faces are compared in one chart, the bit says which way each
+  outer loop runs** (`chart_region.rs`, `ScaledFace::build`), and the loop's
+  area only checks it: one that shows the other way refuses. A whole wall of
+  a cylinder is compared by its heights alone there, which no order enters,
+  so a wrong bit on it is not seen.
 
 **The operator set.** `[topology.operators]` There are five pairs, each
 a maker and its undoer: `mvfs`/`kvfs`, `mev`/`kev`, `mef`/`kef`,
@@ -750,8 +765,10 @@ yet*, against that:
 - a record of a kind that the census has no reading for is held on its
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
-- a gate asks for the record of only the touches that tier 3 hands it,
-  so any other touch that no record names is finished at tier 3
+- a gate asks for the record of only the touches that tier 3 hands it
+  (a split's and a shell's reads those of the cells they made between two
+  solids as well), so any other touch that no record names is finished at
+  tier 3
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the
   operations build
@@ -823,6 +840,20 @@ how a touch is kept.
 - **A solid is one piece of material.** An island inside a cavity is a
   solid of its own. Pieces that only touch are separate solids, and a
   piece that touches itself is one.
+- **No op makes one solid of two pieces that rest on each other over an
+  area.** The two may be solids of one operand whose contact no record
+  names, since the census records only what it could read. So where a
+  solid of a result holds faces of two solids of one operand, the result
+  gate asks each pair of them itself, flat or curved (`boolean/ops.rs`,
+  `Held::joined`). A pair found to rest refuses `TouchesItself`, and one
+  that no reading parts refuses `JoinedRestUnread`. That two faces lie on
+  two surfaces is no answer by itself, since the two may stay within the
+  band of each other over all of one face: it parts them only where a known
+  point of each face is past the band from the other's surface
+  (`census/off_surface.rs`). Pieces that share a point or a line are
+  joined, and pieces that stay two solids are not
+  asked about. *Not yet*: two pieces that overlap
+  (`work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`).
 - **A verdict of zero that only places topology is derived. One that
   makes two pieces of the result touch is a coincidence**, and is
   recorded. It is reported unless it is structural.
@@ -849,7 +880,12 @@ how a touch is kept.
 - **Merging never fuses two vertices**, and the carry rests on that. It
   deletes a vertex only with a loose seam edge, or where it joins two
   edges. The records of the three cells that a join replaces go to the
-  edge that it makes.
+  edge that it makes, or, where that edge's end owns the touch
+  (`crates/geom-brep/README.md` C5), to the cells that hold it there. The
+  carry decides which, for every operation that joins or merges
+  (`boolean/records.rs`, `landings`). *Not yet*: a touch on another edge
+  that the joined one meets twice
+  (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
 
 ### The embedding question

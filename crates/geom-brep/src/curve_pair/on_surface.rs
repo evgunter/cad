@@ -1556,6 +1556,9 @@ pub enum MeetRefusal<T: Real> {
         found: Vec<CoMeeting<T>>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
+        /// Whether an end of what was read, outside every window, was left
+        /// open ([`crate::curve_face::CrossRefusal::open_end`]).
+        open_end: bool,
     },
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
@@ -2216,6 +2219,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 },
                 across: square.map(Box::new),
                 windows: refusal.windows,
+                open_end: refusal.open_end,
             }),
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })

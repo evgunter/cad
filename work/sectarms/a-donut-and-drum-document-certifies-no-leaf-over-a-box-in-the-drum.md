@@ -61,3 +61,11 @@ it is the walk's own cuts beside a tangency, tried and passed over, and no answe
 (`work/boxfinish/a-tangent-pairs-walk-leaves-every-cut-it-tried-open-on-the-record.md`). The boxed
 radius above is another case: its enclosure is as wide as the box. Which of the walk's readings it stops on
 (a cut, or the root found) was not traced here.
+
+## On a ball and a rod off its centre it is a cut that is tried (BOXFINISH, 2026-12-25)
+
+A ball of radius 1 and a rod of radius 0.25 along x, p = 0.3 off centre in the plane of the ball's seam, p
+boxed, main `dd5bc9d18e`, a drive of one leaf. The first stopper of −, ∩ and ∪ is
+`ConicQuadricRead::SubSide`, `[-1.99e-3, 2.01e-3]` over ±1e-3 and ±2e-6 over ±1e-6. It is asked by
+`half_angle::walk_the_turn` at a cut that its bisection tries, and not at the root. The residual there is
+no identity: it does change sign over the box. So here what refuses is where the walk cuts.

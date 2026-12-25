@@ -1,8 +1,10 @@
 //! **A reading several readers share** ([`Kept`]).
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 
-use geom_core::k_stats::{HeldReading, Replayable, leave_once, replay_or_derive, run_replayable};
+use geom_core::k_stats::{
+    Got, HeldReading, Replayable, leave_once, relog, replay_or_derive, run_replayable,
+};
 
 /// **A reading held from its first ask, with the decisions it stands
 /// on**: the decision frame an asker reads in holds them once, wherever
@@ -20,7 +22,20 @@ use geom_core::k_stats::{HeldReading, Replayable, leave_once, replay_or_derive, 
 /// only proposed to every pair, on which no pair's answer rests, are held with
 /// no record ([`crate::separating::OperandAxes`]).
 #[derive(Debug)]
-pub(crate) struct Kept<V>(OnceCell<(V, Replayable, HeldReading)>);
+pub(crate) struct Kept<V>(OnceCell<Held<V>>);
+
+/// The reading, once taken.
+#[derive(Debug)]
+struct Held<V> {
+    value: V,
+    /// What taking it decided.
+    record: Replayable,
+    /// Which reading it is, to a frame that asks whether it holds it.
+    reading: HeldReading,
+    /// Whether a replay has stood for a derivation of it, which a test build
+    /// checks: every later one replays the same record of the same value.
+    checked: Cell<bool>,
+}
 
 /// A value held, or derived again to be checked against it.
 #[derive(Debug)]
@@ -52,30 +67,56 @@ impl<V> Kept<V> {
 
 impl<V: core::fmt::Debug> Kept<V> {
     /// The reading, `derive`'s on the first ask. Every ask hands in the
-    /// one derivation: what it reads is held beside the reading, and a test
-    /// build derives it again and compares ([`replay_or_derive`]), by text,
-    /// since a margin that is no number is not equal to itself.
+    /// one derivation: what it reads is held beside the reading. A test build
+    /// derives it again at the first ask that the record stands for, and
+    /// compares ([`replay_or_derive`]), by text, since a margin that is no
+    /// number is not equal to itself.
+    ///
+    /// **Once for each reading held, and not at each ask**: a Boolean asks for
+    /// one section in hundreds of frames, and a march at each costs a slow row
+    /// an hour. What once passes over is a derivation that gives the held value
+    /// at that ask and another later. Each reading has one site that derives
+    /// it, from what is held or borrowed beside it, so nothing it reads can
+    /// change between.
     pub(crate) fn get(&self, derive: impl FnOnce() -> V) -> &V {
-        if let Some((value, record, reading)) = self.0.get() {
-            leave_once(*reading, || {
-                let held = Some((Either::Held(value), record));
-                let same = |a: &Either<'_, V>, b: &Either<'_, V>| {
-                    format!("{:?}", a.value()) == format!("{:?}", b.value())
-                };
-                // Where the record does not stand for a derivation in this
-                // scope, the reading is taken again for what it records.
-                let _ = replay_or_derive(held, || Either::Again(derive()), same);
-            });
-            return value;
+        if let Some(held) = self.0.get() {
+            leave_once(held.reading, || held.leave(derive));
+            return &held.value;
         }
         let reading = HeldReading::mint();
         leave_once(reading, || {
             let (value, record) = run_replayable(derive);
-            let _ = self.0.set((value, record, reading));
+            let _ = self.0.set(Held {
+                value,
+                record,
+                reading,
+                checked: Cell::new(false),
+            });
         });
-        let held = self.0.get().map(|(value, ..)| value);
+        let held = self.0.get().map(|held| &held.value);
         // unreachable-ok: the closure above ran, since no frame holds a reading just minted.
         held.unwrap_or_else(|| unreachable!("a reading just derived is held"))
+    }
+}
+
+impl<V: core::fmt::Debug> Held<V> {
+    /// Leaves what deriving the reading here would.
+    fn leave(&self, derive: impl FnOnce() -> V) {
+        if self.checked.get()
+            && let Some(here) = self.record.here()
+        {
+            relog(&here);
+            return;
+        }
+        let held = Some((Either::Held(&self.value), &self.record));
+        let same = |a: &Either<'_, V>, b: &Either<'_, V>| {
+            format!("{:?}", a.value()) == format!("{:?}", b.value())
+        };
+        // Where the record does not stand for a derivation in this scope, the
+        // reading is taken again for what it records, and nothing is checked.
+        if let Got::Held(_) = replay_or_derive(held, || Either::Again(derive()), same) {
+            self.checked.set(true);
+        }
     }
 }
 
@@ -84,8 +125,8 @@ impl<V: core::fmt::Debug> Kept<V> {
 mod tests {
     use geom_core::k_stats::decide_reported;
     use geom_core::k_stats::{
-        Bracket, CandidateRead, Mark, Recorded, SearchSite, detached, read_candidate,
-        screen_candidate, splice, splice_superseded,
+        Bracket, CandidateRead, Ended, Mark, Recorded, SearchSite, detached, read_candidate,
+        read_in_turn, screen_candidate, splice, splice_superseded,
     };
     use geom_core::ladder::{Refusal, climb_every};
     use geom_core::sym::deferred::with_deferred_session;
@@ -148,6 +189,61 @@ mod tests {
         let named: Vec<_> = record.marks.iter().map(|m| (m.before, m.item)).collect();
         assert_eq!(named[0].0, 0, "before the first that stands: {named:?}");
         assert_eq!(named[1].0, 1, "and inside it: {named:?}");
+    }
+
+    /// **A held reading is checked once, however many ask**, each in a frame of
+    /// its own, and every one of them leaves what the first left. Another
+    /// reading, of the same derivation, is checked anew. Red where each ask
+    /// derives it again, or none does.
+    #[test]
+    fn a_held_reading_is_checked_once_however_many_ask() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let derived = std::cell::Cell::new(0);
+        let derive = || {
+            derived.set(derived.get() + 1);
+            decide(SeparatingRead::Gap, Margin::of(1.0), band).unwrap()
+        };
+        for held in [1, 2] {
+            let kept = Kept::new();
+            let ask = || {
+                let bracket = Bracket::open();
+                kept.get(derive);
+                bracket.finish()
+            };
+            let first = ask();
+            assert_eq!(first.verdicts.len(), 1, "the premise");
+            for later in 0..5 {
+                assert_eq!(ask(), first, "ask {later}");
+                assert_eq!(derived.get(), 2 * held, "ask {later}");
+            }
+        }
+    }
+
+    /// **A reading that its first later ask derives otherwise is refused.**
+    /// Red where that ask is not checked.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn a_held_reading_derived_otherwise_is_refused() {
+        let kept = Kept::new();
+        for value in [1, 2] {
+            kept.get(|| value);
+        }
+    }
+
+    /// **An ask that the record does not stand for is no check**: one inside
+    /// an attempt takes the reading again for its record, and compares nothing,
+    /// so the next that is served by a replay is the one checked. Red where any
+    /// later ask counts.
+    #[test]
+    #[should_panic(expected = "a held value differs from the one derived again")]
+    fn an_ask_that_derives_for_its_record_checks_nothing() {
+        let kept = Kept::new();
+        kept.get(|| 1);
+        let _ = read_in_turn(SeparatingRead::Gap, [()], |()| {
+            kept.get(|| 1);
+            Ok::<_, ()>(Ok::<_, Ended<()>>(geom_core::Sign::Positive))
+        });
+        kept.get(|| 2);
     }
 
     /// The margin of a Zero that a deferring session keeps, `x - y`'s, and of

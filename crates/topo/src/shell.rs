@@ -1256,6 +1256,10 @@ pub struct Shelled<T: crate::props::AtRestPolicy> {
     /// The least work factor at which the shell would have been built
     /// ([`WorkNeed`]).
     pub need: WorkNeed,
+    /// What the shell's gate decided of the cells the shell made, against
+    /// the other solids ([`crate::MadeRead`]). A record of the body cites
+    /// its rows by their place here, the shell's only ones.
+    pub made: crate::MadeRead,
 }
 
 impl<T: crate::props::AtRestPolicy> Shelled<T> {
@@ -2569,9 +2573,18 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             T::region_lane(),
         )
         .map_err(|refusal| ShellError::Carry { refusal })?;
-    let body = T::finish(crate::Built::of(out_body).recording(carried), tol)
-        .map_err(|findings| ShellError::NotValid { findings })?;
-    Ok(Shelled { body, naming, need })
+    // A shell decides no coincidence of its own, so its gate's rows are
+    // its first.
+    let made = crate::Made::of(body, &lineage(&out_body, &naming), &out_body, 0);
+    let crate::FinishedMade { body, read } =
+        T::finish_made(crate::Built::of(out_body).recording(carried), &made, tol)
+            .map_err(|findings| ShellError::NotValid { findings })?;
+    Ok(Shelled {
+        body,
+        naming,
+        need,
+        made: read,
+    })
 }
 
 /// **Every key the record names is rooted, and every retired key is

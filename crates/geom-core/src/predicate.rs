@@ -1110,6 +1110,21 @@ impl<T: crate::real::Real> Lever<T> {
         Self(T::from_f64(crate::tolerance::SESSION_BOX_EXTENT))
     }
 
+    /// **The session box's far distance from `at`**: the box's corners
+    /// stand `√3` of its half side from the world's origin, and `at` its own
+    /// distance from there, so no point of the box is farther from it than
+    /// the two together. The arm of a tilt whose datum is read at `at` and
+    /// whose verdict is used over the whole box; [`Self::session_box`] is
+    /// the half side, short of the corners.
+    ///
+    /// [`crate::tolerance::session_box_reach_from`] is the same length as a
+    /// stated `f64` bound, rounded up, from a distance.
+    #[must_use]
+    pub fn session_box_from(at: crate::Point3<T>) -> Self {
+        let corner = Self::session_box().0 * T::integer(3).sqrt();
+        Self(corner + (at - crate::Point3::origin()).norm())
+    }
+
     /// **The consumed extent's door**: a length the extent's home read
     /// off consumed geometry. Not a door for anything else, which
     /// `scripts/gates/lever-sources.sh` holds: its references stand in
@@ -2189,8 +2204,7 @@ impl Margin<f64> {
 /// Stable rustdoc checks only that a `compile_fail` block fails to
 /// build; the `,E0308` beside it is not verified there, which is what
 /// each twin is for — a typo shared by both would redden the twin.
-/// The code was read off `rustc` on these snippets at the pinned
-/// toolchain (1.97.0).
+/// The code was read off `rustc` 1.97.0 on these snippets.
 ///
 /// Neither type carries `PartialEq` or `PartialOrd`, so a rate cannot
 /// be compared without saying `get()` — the [`Real`](crate::real::Real)
@@ -4502,9 +4516,10 @@ impl Indeterminate {
     /// margin, nor an escalation of several readings of which one is not
     /// ([`crate::k_stats::read_in_turn_with`]).
     ///
-    /// It is not whether a split helps, which is
-    /// [`Indeterminate::terminal_sliver`]: a margin under a bound may lie in
-    /// the band here and past it on a smaller box, whose bound is smaller.
+    /// **It says nothing of the box's members**, nor whether a split helps:
+    /// a margin under a bound may lie in the band here and past it at a member
+    /// or on a smaller box, whose bound is smaller. That every member lies in
+    /// the band is [`Indeterminate::terminal_sliver`].
     #[must_use]
     pub fn in_band(&self) -> bool {
         self.margin.kind() == MarginKind::Value || self.encloses_in_band()

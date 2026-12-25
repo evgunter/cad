@@ -56,7 +56,7 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
                 },
                 fa,
                 fb,
-                crate::chart_region::CarrierPremise::Decided,
+                crate::chart_region::CarrierPremise::Decided(crate::Facing::Same),
                 band,
             )
             .map_err(|unread| match unread {
@@ -243,7 +243,7 @@ fn an_aligned_pair_whose_area_reads_is_recorded_as_it_read() {
                 "d = {d}: {a:?}, {b:?} reads {overlap}: {read:?}"
             );
         }
-        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands.whole());
         assert_eq!(
             found.same_side.len(),
             if overlap { 4 } else { 0 },
@@ -303,7 +303,7 @@ fn an_aligned_pair_whose_strip_is_a_box_inside_the_zero_band_is_thin_at_sym() {
         let geo = snapshot(&body);
         let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
         let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
-        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands.whole());
         let findings = census!(&body, tol, band);
         for (a, b) in pairs {
             let pair = found
@@ -433,7 +433,7 @@ fn walls_over_a_box(w: f64, symbol: &str) -> (Vec<ValidationError>, Vec<UnreadPa
         let geo = snapshot(&body);
         let cands = Candidates::build(&body, &geo, band, CensusStrategy::Realized, None);
         let lane = <Sym<Interval> as crate::props::AtRestPolicy>::region_lane();
-        let found = planar_face_pairs(&body, &geo, band, lane, &cands);
+        let found = planar_face_pairs(&body, &geo, band, lane, &cands.whole());
         (census!(&body, tol, band), found.unread)
     });
     read
@@ -625,7 +625,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
             },
             face(one),
             face(two),
-            crate::chart_region::CarrierPremise::InBand,
+            crate::chart_region::CarrierPremise::InBand(crate::Facing::Same),
             band,
         )
         .map_err(|unread| match unread {

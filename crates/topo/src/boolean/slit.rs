@@ -2972,7 +2972,12 @@ fn spline_floor<T: Decide>(
     if chart.spline_chart().is_none() {
         return Ok(None);
     }
-    let uv = match crate::spline_region::spline_face_placement(body, f, p, band) {
+    let uv = match crate::spline_region::spline_face_placement(
+        body,
+        f,
+        p.map(T::without_tangent),
+        band,
+    ) {
         Ok((_, Some(foot))) => foot.uv,
         Ok((_, None)) => return Ok(None),
         Err(ContainError::Escalated {

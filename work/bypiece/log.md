@@ -64,3 +64,43 @@
 - PR 11074's lane found the reviewers' wrong body by itself. Its first
   guard reads the kept shells after the run; the decision for a refusal
   before the run stands.
+
+## 2026-12-25, 15:12Z: PR 11067 merged
+
+- **PR 11067 is on main** (426e05aab): a touch beside an overlap is a
+  contact of its own. Its gate had two red slow rows, both main's
+  held-value check (`work/green/`), and both pass without that check.
+- What it leaves open, each with a row: a split that keeps a corner of a
+  rest refuses (heldrecords, P1); a cut refuses as a kernel defect where a
+  third piece ties two overlapping ones (here, P1, with the Boolean lane);
+  round feet and heads (here, P2); a rest at a vertex where the same solid
+  sinks (here, P2).
+- **PR 10999**: its confirming read approves with small fixes; then its
+  record and the merge.
+- **PR 11130** (`boolean_by_solid`, the target's side) is built, stacked on
+  11074. It gets its two reviews once it stands on 11074's fixes.
+
+## 2026-12-25, 15:55Z: tiers of the two PRs to come
+
+- **PR 11151** (the blend answers only for what it made): letter **H**,
+  tier **dual**. It turns refusals into bodies, and an overlap that it
+  fails to say is silent.
+- **PR 11130** (`boolean_by_solid`): letter **H**, tier **dual**. Every
+  Boolean of an assembly goes through what it decides, and a wrong pairing
+  of solids is a wrong body.
+
+## 2026-12-25, 18:20Z: PR 10999 merged; PR 11151's reviews
+
+- **PR 10999 is on main** (4e7b99a48): a split and a shell read what they
+  made once against the other pieces. Main gained a case of a touch's
+  reading while it waited (PR 11035), so the merged tree stopped compiling;
+  the case is said undecided, like its neighbours.
+- **PR 11151** (the blend): both reviews NOT-MERGEABLE-AS-IS, and they agree.
+  A neighbour is keyed by the other solid and not by the pair, so a second
+  overlap goes unsaid; a corner that the same request takes off is still
+  said to overlap; nine slow rows pin the old refusal. The fix list is with
+  the lane.
+- **To be filed by that lane, P1 each**: a piece that rests on the host
+  within the fill still refuses, which is the lane's next unit; and a draft
+  into another piece refuses `Interfere`.
+- **PR 11074**: its fix list is in the lane, two pushes so far.

@@ -634,9 +634,9 @@ The fourth has one question and one answer, for every reader:
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- two readers that still place such roots by a rule of their own
-  (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
-  `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
+- a reader that still places a root that a run joins to an end by a rule
+  of its own
+  (`work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
 
 ### Fitted-cache structure
 
@@ -1052,6 +1052,27 @@ without one. From this:
 
 The reading of a pole within the band, and the arithmetic of the count,
 are with the code (`topo/src/props/curved.rs`, `chart_singularity.rs`).
+
+**No loop of a torus's face says its side.** A ring torus is closed both
+ways and has no singular point, so whatever its loops, the rest of the
+torus is as good a face as the one that they bound, and the sense bit alone
+says which it is. From this:
+
+- **The face's area and flux are read by its bit**, up to whole tori.
+  *Not yet* for a loop of arcs, which is read as the side of its disc
+  (`work/scalar/a-loop-of-arcs-on-a-torus-is-read-for-a-side.md`).
+- **A torus face is not refused for a side that its loops do not say.**
+  *Not yet* reported: a face too thin for its area to say how much of the
+  torus it claims, which the count below leaves out
+  (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+- **A region has to be claimed exactly once**, by the sphere's rule: the
+  members' areas, less the area that the region's boundary claims, are a
+  whole number of tori, and tier 3 and the measurement refuse any number
+  but zero. *Not yet* across two regions of one surface that share no edge
+  (`work/scalar/two-regions-of-one-surface-that-share-no-edge-are-not-counted-together.md`).
+
+The arithmetic of the count is with the code
+(`src/props/quad/rotational/torus_cover.rs`).
 
 ### A face's measure, read at the face `[geom-brep.face-anchored]`
 
