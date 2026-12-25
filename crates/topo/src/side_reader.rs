@@ -440,13 +440,7 @@ fn aim_at<T: geom_brep::ScalarLanes>(
         if let Some(aim) = loop_aim(body, face, normal) {
             return Ok(Some((aim, normal)));
         }
-        let read = crate::stands::PointRead::Itself;
-        return Ok(
-            match crate::stands::planar_interior_point(body, face, read, band)? {
-                crate::stands::Offered::At(aim) => Some((aim, normal)),
-                crate::stands::Offered::Nothing | crate::stands::Offered::Open => None,
-            },
-        );
+        return Ok(crate::stands::planar_interior_point(body, face, band)?.map(|aim| (aim, normal)));
     }
     let f = body
         .face(face)

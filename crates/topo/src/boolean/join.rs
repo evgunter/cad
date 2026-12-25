@@ -176,7 +176,7 @@ use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
 use super::fan::FanRead;
-use super::shell_witness::{Reading, complex_side};
+use super::shell_witness::{Against, complex_side};
 use super::{
     BooleanDecision, BooleanError, BooleanReduction, Coincide, DeclarationRead, HalfGerm, Operand,
     SectionUnbuilt, SelfCheck, SideCode,
@@ -191,6 +191,7 @@ use crate::face_normal::{NoNormalAt, NormalAtError, face_outward_normal};
 use crate::geometry::PointKey;
 use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd, Unwound};
 use crate::null::NullFacePair;
+use crate::stands::Strict;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
@@ -5454,7 +5455,9 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
         Operand::A => &red.a,
         Operand::B => &red.b,
     };
-    let read = |l: LoopKey| -> Result<Reading, BooleanError> {
+    // No crossing runs through a region: they are read once every polygon is
+    // cut (above).
+    let read = |l: LoopKey| -> Result<Against, BooleanError> {
         complex_side(
             body,
             &region_faces(body, face, l)?,
@@ -5466,21 +5469,26 @@ fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     let (mut o, mut r) = (read(outer)?, read(ring)?);
     // Only where [`loop_roles`] would refuse `SectionLoopUndecided`:
     // a limit or a cap either loop's witnesses met still refuses as its own.
-    let undecided = |x: &Reading| match x {
-        Reading::Side(side) => *side == SideCode::On,
-        Reading::Undecided(t) => !t.kept.met_a_limit_or_cap(),
+    let undecided = |x: &Against| match x {
+        Against::Off(_) => false,
+        Against::NoSide => true,
+        Against::Undecided(t) => !t.kept.met_a_limit_or_cap(),
     };
     if undecided(&o) && undecided(&r) {
         if sliver_along_a_slit(red, side, face, ring)? {
-            r = Reading::Side(SideCode::Out);
+            r = Against::Off(Strict::Out);
         } else if sliver_along_a_slit(red, side, face, outer)? {
-            o = Reading::Side(SideCode::Out);
+            o = Against::Off(Strict::Out);
         }
     }
     if undecided(&o) && undecided(&r) {
         for (l, reading) in [(outer, &mut o), (ring, &mut r)] {
             if let Some(s) = seam_germ_side(body, face, l, (other_pristine, side.other()), band)? {
-                *reading = Reading::Side(s);
+                *reading = match s {
+                    SideCode::In => Against::Off(Strict::In),
+                    SideCode::Out => Against::Off(Strict::Out),
+                    SideCode::On => continue,
+                };
             }
         }
     }
@@ -5931,8 +5939,8 @@ impl HoldingUnread {
 
 /// The (IN, OUT) loop order from each loop's ladder reading. Either
 /// loop's verdict fixes both roles; a loop whose regions lie ON the
-/// other boundary (a declared flush face) reads undecided, and the
-/// other loop decides.
+/// other boundary (a declared flush face) reads no side, and the other
+/// loop decides.
 ///
 /// **Agreeing verdicts are a kernel defect**, refused
 /// [`JoinError::SectionLoopMixed`]. A section polygon is minted
@@ -5961,38 +5969,40 @@ impl HoldingUnread {
 /// shell ([`super::shell_witness`]).
 fn loop_roles(
     face: FaceKey,
-    (outer, o): (LoopKey, Reading),
-    (ring, r): (LoopKey, Reading),
+    (outer, o): (LoopKey, Against),
+    (ring, r): (LoopKey, Against),
 ) -> Result<(LoopKey, LoopKey), BooleanError> {
-    let in_first = |s: SideCode, l: LoopKey, m: LoopKey| {
-        if s == SideCode::In { (l, m) } else { (m, l) }
+    let in_first = |s: Strict, l: LoopKey, m: LoopKey| match s {
+        Strict::In => (l, m),
+        Strict::Out => (m, l),
     };
-    // Regions that lie on the other boundary name no side, and refused no
-    // witness.
-    let sided = |x: Reading| match x {
-        Reading::Side(SideCode::On) => Err(Box::<crate::stands::Tally>::default()),
-        Reading::Side(s) => Ok(s),
-        Reading::Undecided(t) => Err(t),
+    let kept = match (o, r) {
+        (Against::Off(o), Against::Off(r)) if o == r => {
+            return Err(BooleanError::from(JoinError::SectionLoopMixed { face }));
+        }
+        (Against::Off(o), _) => return Ok(in_first(o, outer, ring)),
+        (_, Against::Off(r)) => return Ok(in_first(r, ring, outer)),
+        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]).
+        (Against::Undecided(o), Against::Undecided(r)) => o.kept.then(r.kept),
+        (Against::Undecided(t), Against::NoSide) | (Against::NoSide, Against::Undecided(t)) => {
+            t.kept
+        }
+        (Against::NoSide, Against::NoSide) => {
+            return Err(BooleanError::from(JoinError::SectionLoopUndecided { face }));
+        }
     };
-    match (sided(o), sided(r)) {
-        (Ok(o), Ok(r)) if o == r => Err(BooleanError::from(JoinError::SectionLoopMixed { face })),
-        (Ok(o), _) => Ok(in_first(o, outer, ring)),
-        (Err(_), Ok(r)) => Ok(in_first(r, ring, outer)),
-        // One ranking over both loops' witnesses ([`geom_core::ladder::Evidence`]):
-        // a cap reached and a limit are named, an in-band reading is not
-        // (it is about one point), so both of those and an empty one read
-        // undecided.
-        (Err(o), Err(r)) => Err(match o.kept.then(r.kept).ranked() {
-            geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
-                BooleanError::Containment(e)
-            }
-            geom_core::ladder::Ranked::InBand(_)
-            | geom_core::ladder::Ranked::Unsettled(_)
-            | geom_core::ladder::Ranked::Neither => {
-                BooleanError::from(JoinError::SectionLoopUndecided { face })
-            }
-        }),
-    }
+    // A cap reached and a limit are named, an in-band reading is not: it is
+    // about one point.
+    Err(match kept.ranked() {
+        geom_core::ladder::Ranked::Capped(e) | geom_core::ladder::Ranked::Blocked(e) => {
+            BooleanError::Containment(e)
+        }
+        geom_core::ladder::Ranked::InBand(_)
+        | geom_core::ladder::Ranked::Unsettled(_)
+        | geom_core::ladder::Ranked::Neither => {
+            BooleanError::from(JoinError::SectionLoopUndecided { face })
+        }
+    })
 }
 
 #[cfg(test)]
@@ -6480,11 +6490,12 @@ mod germ_side_rows {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod loop_roles_rows {
-    use super::super::shell_witness::Reading;
-    use super::super::{BooleanError, SideCode};
+    use super::super::BooleanError;
+    use super::super::shell_witness::Against;
     use super::loop_roles;
     use crate::chord_join::JoinError;
     use crate::entity::{FaceKey, LoopKey};
+    use crate::stands::Strict;
     use slotmap::SlotMap;
 
     fn keys() -> (FaceKey, LoopKey, LoopKey) {
@@ -6492,12 +6503,12 @@ mod loop_roles_rows {
         (FaceKey::default(), loops.insert(()), loops.insert(()))
     }
 
-    fn side(s: SideCode) -> Reading {
-        Reading::Side(s)
+    fn side(s: Strict) -> Against {
+        Against::Off(s)
     }
 
-    fn undecided() -> Reading {
-        Reading::Undecided(Box::default())
+    fn undecided() -> Against {
+        Against::NoSide
     }
 
     /// Each loop's reading, alone or with its opposite, fixes the same
@@ -6505,7 +6516,7 @@ mod loop_roles_rows {
     /// undecided loops refuse without naming a witness's cause.
     #[test]
     fn the_two_loops_readings_fix_the_roles_or_refuse() {
-        use SideCode::{In, Out};
+        use Strict::{In, Out};
         let (face, o, r) = keys();
         for (label, a, b, want) in [
             ("outer In", side(In), undecided(), (o, r)),
