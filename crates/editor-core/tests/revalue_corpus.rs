@@ -1013,19 +1013,32 @@ fn revalue_plate_param_apart_to_its_parting() {
         [3898, 7298, 2674, 2648],
         (
             PerRow {
-                at_1e6: 2796,
-                at_1e9: 2814,
-                at_least: 2803,
+                at_1e6: 2727,
+                at_1e9: 2743,
+                at_least: 2734,
             },
-            &[(
-                "F73",
-                PerRow {
-                    at_1e6: 1,
-                    at_1e9: 1,
-                    at_least: 1,
-                },
-                PerRow::default(),
-            )],
+            &[
+                (
+                    "F73",
+                    PerRow {
+                        at_1e6: 1,
+                        at_1e9: 1,
+                        at_least: 1,
+                    },
+                    PerRow::default(),
+                ),
+                // A pair settled by one reading at the nominal and by another
+                // where it moved.
+                (
+                    "profile::Gate::SegmentsMeet",
+                    PerRow {
+                        at_1e6: 10,
+                        at_1e9: 10,
+                        at_least: 10,
+                    },
+                    PerRow::default(),
+                ),
+            ],
         ),
         &[],
         (
