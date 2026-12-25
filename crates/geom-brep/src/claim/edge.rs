@@ -307,6 +307,14 @@ pub enum EdgeSide<T: Real> {
     /// neither side: the point known on one of them is past the band off the
     /// other, straight over its foot within the band's zero. Two edges that
     /// bound no common face can, where their faces touch and part.
+    ///
+    /// On a face that turns this says nothing past that point: where the plane
+    /// the two lie in leans off the normal by less than about a tenth of a
+    /// radian there, the band's zero over its escalation width, a gap just
+    /// past the band shows along the face by no more than the zero, and the
+    /// two may come to lie beside each other farther out. For rims of 0.1 m
+    /// and 0.3 m radius, whose wall turns on the way there, that is a lean at
+    /// the common point under about 0.04.
     Over(SomeNonzero<T, EdgeRun<T>>),
     /// The two leave 60° or more apart and stand clear of each other over
     /// a run from the point. It says nothing past that run, and it holds no
