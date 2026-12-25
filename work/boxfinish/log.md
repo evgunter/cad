@@ -6747,3 +6747,16 @@ differ in whose finality speaks. That is the lane's next PR.
 - **`a-straight-edge-is-read-on-its-bare-chord-outside-its-door` goes to P2.** Measured before it was built: the
   readers on the course gain 1 leaf of 1,600 draws and lose none. The small part is built. Then the lane takes
   `a-flush-union-turned-off-the-axes-certifies-over-no-box` (P1).
+
+### 2026-12-25 09:25Z — an edge's carrier is one statement; what the last two readings showed
+
+- **PR 11065 opened, read, and in its one full review** (single, Opus, M): an edge holds one statement of its
+  curve and how it is read, and a join asks two edges whether they hold the same one. No value enters, so a box
+  joins where its witness does. Equal numbers still join behind it, marked *Not yet*: some doors state one curve
+  twice (`a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`, P1). The lane goes on,
+  stacked, with `a-split-reads-one-walls-section-once-for-each-face-of-the-wall` (P1).
+- **PR 11017 read again by its reviewer: approved with fixes.** Class: where a reader cannot decide which way it
+  goes, it must say that it is undecided, and not that the body is broken. A second one: at a tie past a singular
+  point, either copy gives the same SIDE and the winding differs by a turn, so a row pins the side.
+- **Two requests of ATTEMPTS on PR 11002 stood unread for three hours**, since a comment on a PR wakes nobody here.
+  From now each check-in reads the new comments on our open PRs by hand.
