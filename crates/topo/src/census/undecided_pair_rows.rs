@@ -108,12 +108,7 @@ fn a_level_edge_through_the_plane_beside_the_top_is_clear() {
 #[test]
 fn a_pair_refuses_for_good_only_where_no_end_may_clear_it() {
     let gap = (5.0, 5.0);
-    for (other, last) in [
-        ((3.0, 8.0), true),
-        ((0.5, 9.0), true),
-        ((2.0, 60.0), false),
-        ((-60.0, 5.0), false),
-    ] {
+    for (other, last) in [((3.0, 8.0), true), ((0.5, 9.0), true), ((2.0, 60.0), false)] {
         for heights in [[gap, other], [other, gap]] {
             let (read, errors, log) = over_the_top((0.2, 0.8), heights, false);
             assert_eq!(read, CandidateRead::Unread, "{heights:?}: {errors:?}");
@@ -135,26 +130,64 @@ fn height(lo: f64, hi: f64) -> Indeterminate {
         .unwrap_err()
 }
 
+/// **A crossing whose lever is open keeps the refusal open**: an end in the
+/// gap over the inside of the top at every member, and the other from far
+/// under it. No sign of the other end clears the pair, and what is open is
+/// the lever that places the crossing. No member of this pose is decided, so
+/// the drive divides it to its budget and certifies nothing.
+#[test]
+fn a_crossing_whose_lever_is_open_keeps_the_refusal_open() {
+    let (gap, under) = ((5.0, 5.0), (-60.0, 5.0));
+    for heights in [[gap, under], [under, gap]] {
+        let (read, errors, log) = over_the_top((0.2, 0.8), heights, false);
+        assert_eq!(read, CandidateRead::Unread, "{heights:?}: {errors:?}");
+        assert_eq!(finals(&log), [false], "{heights:?}: {log:?}");
+    }
+}
+
+/// What [`speaks`] of two heights, where every reading under the first of
+/// `clear` at the second height is clear, and no other is.
+fn of_two(heights: [Indeterminate; 2], clear: Option<Sign>, left: &[Indeterminate]) -> bool {
+    let signs = [Sign::Negative, Sign::Zero, Sign::Positive];
+    let reads: Vec<_> = signs
+        .iter()
+        .flat_map(|&s0| signs.map(|s1| ([s0, s1], Some(s1) == clear)))
+        .collect();
+    let speaks = speaks(&heights.map(Some), &reads, left);
+    let turned: Vec<_> = reads.iter().map(|&([s0, s1], c)| ([s1, s0], c)).collect();
+    let [h0, h1] = heights;
+    assert_eq!(speaks, super::speaks(&[Some(h1), Some(h0)], &turned, left));
+    speaks.terminal_sliver
+}
+
 /// **What a sign leaves undecided keeps the refusal open** where both
 /// heights are in the gap for good: whether the edge's crossing of the
 /// top's side lies on the edge is asked at a place that a box moves.
 #[test]
 fn a_sign_left_undecided_keeps_the_refusal_open() {
     let (gap, open) = (height(5.0, 5.0), height(2.0, 60.0));
-    assert_eq!(speaks(&[gap, gap], &[gap, open]), open);
-    assert_eq!(speaks(&[gap, gap], &[gap]), gap);
+    assert!(!of_two([gap, gap], None, &[gap, open]));
+    assert!(of_two([gap, gap], None, &[gap]));
 }
 
-/// **A height that may be past the band speaks on either side of the
-/// plane**, with nothing left by the signs to speak for it. Red where one
-/// side of the band is not asked.
+/// **Beside a height in the gap for good, the other keeps the refusal open
+/// only at a sign that clears the pair and that a smaller box may decide it
+/// at**: past the band on either side, or within ε of the plane. Red where
+/// one of the three is not asked, or where a sign that no smaller box decides
+/// is taken for one.
 #[test]
-fn a_height_past_the_band_on_either_side_keeps_the_refusal_open() {
+fn a_height_keeps_the_refusal_open_only_at_a_sign_it_may_be_decided_at() {
     let gap = height(5.0, 5.0);
-    for (lo, hi) in [(2.0, 60.0), (-60.0, -2.0)] {
-        let open = height(lo, hi);
-        assert_eq!(speaks(&[gap, open], &[gap]), open);
-        assert_eq!(speaks(&[open, gap], &[gap]), open);
+    for (sign, at, never) in [
+        (Sign::Positive, (2.0, 60.0), (0.5, 9.0)),
+        (Sign::Negative, (-60.0, -2.0), (-9.0, -0.5)),
+        (Sign::Zero, (0.5, 9.0), (2.0, 60.0)),
+    ] {
+        let last = |(lo, hi)| of_two([gap, height(lo, hi)], Some(sign), &[gap]);
+        assert!(!last(at), "{sign:?}: a smaller box clears it");
+        assert!(last(never), "{sign:?}: no smaller box decides it so");
+        let none = of_two([gap, height(at.0, at.1)], None, &[gap]);
+        assert!(none, "{sign:?}: decided so, the pair is not clear");
     }
 }
 
@@ -163,17 +196,18 @@ fn a_height_past_the_band_on_either_side_keeps_the_refusal_open() {
 /// where the sign's answer hides what it left.
 #[test]
 fn a_clear_sign_that_leaves_a_reading_undecided_is_not_clear() {
-    let heights = [height(5.0, 5.0)];
+    let heights = [Some(height(5.0, 5.0))];
     let mut errors = Vec::new();
     for (leaves, answer) in [(false, CandidateRead::Clear), (true, CandidateRead::Unread)] {
         let (read, log) = k_stats::detached(|| {
-            let under = |(), _: &mut Vec<ValidationError>| {
+            let under = |_: [Sign; 1], _: &mut Vec<ValidationError>| {
                 if leaves {
                     let _ = height(2.0, 60.0);
                 }
-                Came::Clear
+                CandidateRead::Clear
             };
-            pair_under_signs(CensusRead::EdgeFace, &heights, [()], under, &mut errors)
+            let signs = [vec![Sign::Zero]];
+            pair_under_signs(CensusRead::EdgeFace, heights, signs, under, &mut errors)
         });
         assert_eq!(read, answer);
         assert_eq!(log.recorded().escalations.len(), usize::from(leaves));
@@ -208,6 +242,55 @@ fn a_recorded_contact_in_the_gap_is_still_undecided() {
     assert!(errors.is_empty(), "the premise, on record: {errors:?}");
     assert_eq!(read, CandidateRead::Unread);
     assert_eq!(finals(&log), [true], "{log:?}");
+}
+
+/// **A corner on record is not a clear pair either**: a vertex in the gap
+/// over the inside of the top, its contact with the top recorded. Red where a
+/// recorded corner reads clear.
+#[test]
+fn a_recorded_corner_in_the_gap_is_still_undecided() {
+    let prism = prism_z::<f64>(&SQUARE, 0.0, 1.0, Tol::witness());
+    let geo = snapshot(&prism.body);
+    let top = geo.faces.iter().find(|f| f.key == prism.top_face).unwrap();
+    let mut declared = Declared::index(&geo, &Default::default());
+    let v = VertexKey::default();
+    declared.vf.insert((v, top.key));
+    let at = Point3::new(0.5, 0.5, 1.0 + 5.0 * EPS);
+    let mut errors = Vec::new();
+    let (read, log) = k_stats::detached(|| {
+        pair_vertex_face(
+            &prism.body,
+            &geo,
+            &declared,
+            band(),
+            (v, at),
+            top,
+            &mut errors,
+        )
+    });
+    assert!(errors.is_empty(), "the premise, on record: {errors:?}");
+    assert_eq!(read, CandidateRead::Unread);
+    assert_eq!(log.recorded().escalations.len(), 1);
+}
+
+/// **A final refusal has no clear part**: an edge beside the top, one end in
+/// the gap over its plane at every member, and the other from under it to on
+/// it. Where that end is within ε of the plane the pair is clear, so a
+/// smaller box settles it. Red where only a height past the band is asked.
+#[test]
+fn a_final_refusal_has_no_clear_part() {
+    let gap = (5.5, 5.5);
+    for (whole, part) in [((-4.0, -0.5), (-0.9, -0.5)), ((-4.0, 0.5), (-0.9, 0.5))] {
+        for turned in [false, true] {
+            let ends = |h| if turned { [h, gap] } else { [gap, h] };
+            let (read, _, log) = over_the_top((2.0, 3.0), ends(whole), false);
+            assert_eq!(read, CandidateRead::Unread, "{whole:?}");
+            assert_eq!(finals(&log), [false], "{whole:?}: {log:?}");
+            let (read, _, log) = over_the_top((2.0, 3.0), ends(part), false);
+            assert_eq!(read, CandidateRead::Clear, "{part:?}");
+            assert!(log.escalations.is_empty(), "{part:?}: {log:?}");
+        }
+    }
 }
 
 /// A body's census with no contact on record, and what it leaves.

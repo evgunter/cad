@@ -218,10 +218,7 @@ fn r1_cradle(bulge: f64) -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -369,10 +366,7 @@ fn r1_delta_probe_ball_cap_embedded_in_plate() {
         &Profile::new(plane, vec![lp])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -428,10 +422,7 @@ fn r1_final_delta_probe_reflex_arc_cap_stays_loud() {
         &Profile::new(SketchPlane::xy(), vec![lp])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()

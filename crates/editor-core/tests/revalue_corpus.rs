@@ -1001,12 +1001,14 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`).
+/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
+/// whether the plate, whose holes are arcs, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3985, 7298, 2522, 2648],
+        [3986, 7298, 2522, 2648],
         (
             PerRow {
                 at_1e6: 2796,
@@ -1043,12 +1045,14 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
-/// asks for a chart incidence and the other does not.
+/// asks for a chart incidence and the other does not. One of the decisions
+/// in step is whether the boss, whose profile is a circle, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2523, 3926, 2970, 4696],
+        [2524, 3926, 2970, 4696],
         (
             PerRow {
                 at_1e6: 1699,
@@ -1927,6 +1931,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, disc) = fixture::insert(
@@ -1945,6 +1950,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = fixture::space(&doc, block);
@@ -2004,6 +2010,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.3),
+            slide: editor_core::straight(),
         },
     );
     let found = compare("a chart on a cap tilted at zero", &doc);

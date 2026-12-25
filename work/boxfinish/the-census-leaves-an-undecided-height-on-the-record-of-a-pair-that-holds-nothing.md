@@ -9,6 +9,7 @@ cost: M
 refs: [10719, a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record, a-leaf-is-refused-as-final-where-a-split-could-decide-it]
 branch: boxfinish/the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
 closed: 2026-12-24
+pr: 10922
 ---
 
 Found by asking whether the census's edge against a face
