@@ -302,8 +302,8 @@ impl<T: Decide + Bounds> Sides<T> {
 
     /// **How far short of crossing the trims of sides `i` and `j` are**, at
     /// the share `k`, less than nothing where they cross; the corner that
-    /// they share is no crossing. Of two straight trims, how far one stands
-    /// to one side of the other's line. With an arc, for each point that their
+    /// they share is no crossing. Of two straight trims, how far they lie
+    /// apart along or across one of them. With an arc, for each point that their
     /// carriers cross at, the further of how far it stands past an end of
     /// either trim, and, for two that share no corner, how far the carriers
     /// themselves are from reaching one another; so two that all but touch are
@@ -350,17 +350,21 @@ impl<T: Decide + Bounds> Sides<T> {
             }
             (Some(c), Some(_)) => Some(past_an_end(c.both()[1])),
             (None, Some(_)) => None,
-            // Two straight trims cross where each has an end on either side
-            // of the other's line, however nearly they run alike.
+            // Two straight trims cross unless they lie apart along or across
+            // one of them, however nearly they run alike.
             (None, None) => {
-                let beside = |line: usize, feet: [Point3<T>; 2]| {
-                    let [a, b] = feet.map(|p| match rims[line] {
-                        SeamRim::Line { origin, out, .. } => (p - origin).dot(out) - w[line],
-                        SeamRim::Circle { .. } => unreachable!("two lines have no crossing"),
-                    });
-                    a.min(b).max(-a.max(b))
+                let apart = |u: Vec3<T>| {
+                    let [[a, b], [c, d]] = feet.map(|f| f.map(|p| (p - vertex).dot(u)));
+                    (a.min(b) - c.max(d)).max(c.min(d) - a.max(b))
                 };
-                Some(beside(0, feet[1]).max(beside(1, feet[0])))
+                let [
+                    SeamRim::Line { dir: d, out: n, .. },
+                    SeamRim::Line { dir: e, out: m, .. },
+                ] = rims
+                else {
+                    unreachable!("only two lines have no crossing over a circle's centre");
+                };
+                Some(apart(d).max(apart(n)).max(apart(e)).max(apart(m)))
             }
         }
     }
