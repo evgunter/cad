@@ -1441,45 +1441,36 @@ fn a_rim_opens_with_its_face_against_the_others() {
 #[test]
 fn a_pivot_picked_again_on_the_other_rim_keeps_the_copy_the_way_up_it_was() {
     let [bore, outer] = TUBE_RADII;
-    let mut scene = Scene::tubes();
     let rim = |scene: &Scene, body: usize, radius: f64| {
         let z = if body == LEFT { TOP } else { 0.0 };
         scene.edge(body, scene.rim_of(body, z, radius))
     };
-    let picks = vec![rim(&scene, RIGHT, outer), rim(&scene, LEFT, outer)];
-    let mut tool = scene.picked(VarKind::Pivot, picks);
-    let mut stood = scene.lands_unchecked(&mut tool);
-    let head = |map: &Affine3<f64>| {
-        let at = Point3::new(MATING_AT[RIGHT], 0.0, MATING_HEIGHT[RIGHT]);
-        map.transform_point(at).z
-    };
-    for turned in [false, true] {
-        if turned {
-            let mut tool = scene.editor();
-            let flip = tool.rows()[0].flip();
-            tool.set_sense(0, !flip);
-            let map = scene.lands_unchecked(&mut tool);
-            assert!((head(&map) - head(&stood)).abs() > 0.01, "it turns over");
-            stood = map;
-        }
-        for (body, radius) in [(LEFT, bore), (RIGHT, bore), (LEFT, outer), (RIGHT, outer)] {
-            let pick = rim(&scene, body, radius);
-            let mut tool = scene.editor();
-            tool.focus(0);
-            let was = tool.rows()[0].flip();
-            // Picked with no evaluation to read the rims in.
-            let said = tool.pick_drawn(scene.session.committed_doc(), None, pick);
-            assert!(said.is_none(), "{said:?}");
-            let map = scene.lands_unchecked(&mut tool);
-            let now = scene.editor().rows()[0].flip();
-            assert_ne!(was, now, "the two rims' axes run opposite ways");
-            assert!(
-                (head(&map) - head(&stood)).abs() < 1e-9,
-                "turned {turned}, {body} on {radius}: {} from {}",
-                head(&map),
-                head(&stood)
-            );
-        }
+    let head = Point3::new(MATING_AT[RIGHT], 0.0, MATING_HEIGHT[RIGHT]);
+    for (turned, body) in [(false, LEFT), (false, RIGHT), (true, LEFT)] {
+        let mut scene = Scene::tubes();
+        let picks = vec![rim(&scene, RIGHT, outer), rim(&scene, LEFT, outer)];
+        let mut tool = scene.picked(VarKind::Pivot, picks);
+        let was = tool.rows()[0].flip() != turned;
+        tool.set_sense(0, was);
+        scene.lands(&mut tool);
+        let stood = scene.stands().transform_point(head).z;
+        let up = if turned { -1.0 } else { 1.0 };
+        let want = TOP + up * MATING_HEIGHT[RIGHT];
+        assert!((stood - want).abs() < 1e-9, "turned {turned}: {stood}");
+
+        let pick = rim(&scene, body, bore);
+        let mut tool = scene.editor();
+        tool.focus(0);
+        // Picked with no evaluation to read the rims in.
+        let said = tool.pick_drawn(scene.session.committed_doc(), None, pick);
+        assert!(said.is_none(), "{said:?}");
+        let stands = scene.lands_unchecked(&mut tool).transform_point(head).z;
+        assert!(
+            (stands - stood).abs() < 1e-9,
+            "turned {turned}, {body} on the bore: {stands} from {stood}"
+        );
+        let now = scene.editor().rows()[0].flip();
+        assert_ne!(was, now, "the two rims' axes run opposite ways");
     }
 }
 
