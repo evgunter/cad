@@ -481,7 +481,7 @@ fn a_ring_on_a_cone_face_is_re_homed_by_a_path() {
                     let remainder = body.get_half_edge(after).unwrap().parent_loop;
                     let mut joiner = ChordJoiner::new(band());
                     joiner
-                        .rehome_rings(&mut body, face, made.face, remainder, tol())
+                        .rehome_rings(&mut body, (face, remainder), made.face, &[], tol())
                         .unwrap_or_else(|e| panic!("{label}: {e:?}"));
                     let face_of = |ring| body.get_loop(ring).unwrap().face;
                     assert_eq!(
@@ -667,7 +667,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         }
         escalated[usize::from(inside)] += 1;
         ChordJoiner::new(band())
-            .rehome_rings(&mut body, face, newf, remainder, tol())
+            .rehome_rings(&mut body, (face, remainder), newf, &[], tol())
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));
         assert_eq!(
             body.get_loop(ring).unwrap().face,

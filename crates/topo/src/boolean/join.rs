@@ -739,7 +739,7 @@ impl SolidJoin {
         roles: (HalfEdgeKey, HalfEdgeKey),
         plan: &JoinPlan,
         curve: &SegmentCurve<T>,
-        segment: Option<EdgeKey>,
+        (segment, later): (Option<EdgeKey>, &[[HalfEdgeKey; 2]]),
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, BooleanError> {
         let reordered;
@@ -749,7 +749,10 @@ impl SolidJoin {
             reordered = self.plan(body, roles, segment)?;
             &reordered
         };
-        let minted = self.joiner.join(body, plan, curve, tol).map_err(of_join)?;
+        let minted = self
+            .joiner
+            .join(body, plan, curve, later, tol)
+            .map_err(of_join)?;
         if let [first, second] = minted[..] {
             self.twins.insert(first, second);
             self.twins.insert(second, first);
@@ -1941,7 +1944,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
             in_one_face(&red.a, later(Operand::A))?,
             in_one_face(&red.b, later(Operand::B))?,
         );
-        let minted = sa.join(&mut red.a, a_roles, &plan_a, &curve_a, seg_a, tol)?;
+        let minted = sa.join(
+            &mut red.a,
+            a_roles,
+            &plan_a,
+            &curve_a,
+            (seg_a, &later_a),
+            tol,
+        )?;
         // B's chords are copies of A's first on the same section: the
         // edge door reads its certificate's locus where it covers a
         // chord of B's (`Body::certify_edge_spec`).
@@ -1952,7 +1962,14 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         {
             curve_b.keep(geom_brep::Kept::of_edge(curve));
         }
-        sb.join(&mut red.b, b_roles, &plan_b, &curve_b, seg_b, tol)?;
+        sb.join(
+            &mut red.b,
+            b_roles,
+            &plan_b,
+            &curve_b,
+            (seg_b, &later_b),
+            tol,
+        )?;
         sa.keeps_together(&red.a, &later_a)?;
         sb.keeps_together(&red.b, &later_b)?;
         for (r, slot) in seg.ends {
@@ -8637,7 +8654,7 @@ mod folded_run_rows {
             .unwrap();
         let spec = curve.spec().unwrap();
         let minted = spec.carrier.mid_point(spec.param_start, spec.param_end).z;
-        (turn, minted, joiner.join(body, &plan, &curve, tol))
+        (turn, minted, joiner.join(body, &plan, &curve, &[], tol))
     }
 
     /// **A wall's folded run builds along its ruling or refuses at its
@@ -8720,7 +8737,7 @@ mod folded_run_rows {
                 let mid = s.carrier.mid_point(s.param_start, s.param_end);
                 (mid.x - on.0).hypot(mid.y - on.1)
             });
-            let joined = joiner.join(body, &plan, &curve, Tol::witness());
+            let joined = joiner.join(body, &plan, &curve, &[], Tol::witness());
             if builds {
                 assert!(joined.is_ok(), "{label}: {joined:?}");
                 assert!(astray <= eps, "{label}: the chord is {astray} off");

@@ -259,7 +259,7 @@ pub(super) fn split_connect<T: Decide + crate::props::AtRestPolicy>(
             }
         };
         if let Some(curve) = curve {
-            joiner.join(&mut red.body, &plan, &curve, tol)?;
+            joiner.join(&mut red.body, &plan, &curve, &[], tol)?;
         }
         st.open.remove(end);
         st.open.remove(half);
