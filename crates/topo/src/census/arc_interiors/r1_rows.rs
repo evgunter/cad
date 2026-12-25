@@ -408,7 +408,7 @@ fn r1_overlap_door() {
             let (fy, _) = b.add(&mut y, q);
             [false, true].map(|old| {
                 touch_arc::R1_OLD.store(old, core::sync::atomic::Ordering::Relaxed);
-                [((&x, fx), (&y, fy)), ((&y, fy), (&x, fx))].map(|(p, q)| crate::boolean::overlap::overlap(p, q, band()).map_err(|e| format!("{e:?}").chars().take(60).collect::<String>()))
+                [((&x, fx), (&y, fy)), ((&y, fy), (&x, fx))].map(|(p, q)| crate::overlap(p, q, band()).map_err(|e| format!("{e:?}").chars().take(60).collect::<String>()))
             })
         });
         touch_arc::R1_OLD.store(false, core::sync::atomic::Ordering::Relaxed);
