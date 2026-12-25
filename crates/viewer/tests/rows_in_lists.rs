@@ -7,10 +7,12 @@
 #![allow(clippy::expect_used)]
 #![allow(clippy::panic)]
 
+use std::collections::BTreeSet;
+
 use crate::common::{self, drawn, len, session_insert};
 use pncad::document::{
-    Bodies, BodyRead, Doc, DocEdit, Formula, Node, Operand, ProfileProgram, RecipeNodeId, Spell,
-    TargetAxis,
+    Bodies, BodyRead, Dimension, Doc, DocEdit, Formula, Node, Operand, ProfileProgram,
+    RecipeNodeId, Spell, TargetAxis, VarDecl, VarId,
 };
 use pncad::geom_core::Tol;
 use viewer::props::SlotValue;
@@ -336,4 +338,149 @@ fn what_is_made_of_each_member_keeps_the_rows() {
     );
     copies(&mut session, grid, 3);
     holds(&session, 5.0 * 0.6, "each cut, three of each");
+}
+
+/// `edit` on the document of `session`, run anew.
+fn edited(session: &DocSession, edit: &DocEdit<ProfileProgram>) -> DocSession {
+    let applied = pncad::document::apply(session.committed_doc(), edit, Tol::witness());
+    landed(applied.expect("the edit").doc)
+}
+
+/// The indices of the family `of`, outermost first.
+fn keys(session: &DocSession, of: RecipeNodeId) -> Vec<VarId> {
+    let reach = session.committed_doc().node_reach(of);
+    reach.chain().expect("a family").to_vec()
+}
+
+/// `grid`'s copy `k` slid `at(k)` steps of 40 mm along y.
+fn slid(session: &DocSession, grid: RecipeNodeId, at: fn(Formula) -> Formula) -> DocSession {
+    let k = *keys(session, grid).last().expect("its own index");
+    let steps = Formula::count_to_scalar(at(Formula::var(k, Dimension::Count)));
+    let by = Formula::mul(steps.expect("a scalar"), len(0.04)).expect("a length");
+    let bundle = session
+        .committed_doc()
+        .node(grid)
+        .expect("the grid")
+        .bundle();
+    let y = pncad::document::Coord::slide(TargetAxis::Y);
+    let of_y = |c: &&pncad::document::Constraint| c.value().is_some_and(|value| value.coord == y);
+    let along_y = bundle.expect("a placement").iter().find(of_y);
+    let along_y = along_y.expect("slid along y").id;
+    let edit = DocEdit::SetParam {
+        node: grid,
+        slot: pncad::document::SlotId::ValueSlide {
+            constraint: along_y,
+        },
+        value: pncad::document::SlotValue::Formula(by),
+        fresh: Vec::new(),
+    };
+    edited(session, &edit)
+}
+
+/// A row of three boxes, in the world or in its own space, and a pattern of
+/// it, which nothing lists yet.
+fn a_row_and_its_grid(world: bool) -> (DocSession, RecipeNodeId, RecipeNodeId) {
+    let tol = Tol::witness();
+    let mut session = landed(Doc::empty_derived("rows-under-a-grid", tol));
+    let mut of = common::xy_box_in(&mut session, SIZE);
+    if world {
+        let (doc, body) = common::world_copy(session.committed_doc(), of, tol);
+        (session, of) = (landed(doc), body);
+    }
+    let family = session_insert(&mut session, row(of, TargetAxis::X, 3, 0.05));
+    session.pump();
+    let grid = session_insert(&mut session, row(family, TargetAxis::Y, 2, 0.04));
+    session.pump();
+    (session, family, grid)
+}
+
+/// **What a pattern in the product has where the row stands is not added
+/// again, and what it has nowhere there can be**: a grid, and a pattern of a
+/// grid; the row in the world and in its own space; a grid that comes back to
+/// the row, one that stands off it, and one that has no copy of the first
+/// member. Red if a box is drawn twice in one place, or if a member is called
+/// in the product that is not drawn there.
+#[test]
+fn a_row_under_a_pattern_is_added_where_no_copy_stands() {
+    let whole = |of| SessionOp::AddToProduct {
+        node: of,
+        body: None,
+    };
+    /// What the product lists, and how the grid stands.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum Stands {
+        Plain,
+        Reversed,
+        Off,
+        /// Member `i` has `i` copies.
+        Varied,
+    }
+    // How the grid stands, whether a pattern of it is what is listed, the
+    // row in the world or not, the boxes there, and once the whole row, its
+    // first member and its second are added.
+    let cases = [
+        (Stands::Plain, false, true, 6.0, [6.0, 6.0, 6.0]),
+        (Stands::Plain, false, false, 6.0, [6.0, 6.0, 6.0]),
+        (Stands::Plain, true, true, 12.0, [12.0, 12.0, 12.0]),
+        (Stands::Plain, true, false, 12.0, [12.0, 12.0, 12.0]),
+        (Stands::Reversed, false, true, 6.0, [6.0, 6.0, 6.0]),
+        (Stands::Off, false, true, 6.0, [9.0, 7.0, 7.0]),
+        (Stands::Off, true, true, 12.0, [15.0, 13.0, 13.0]),
+        (Stands::Varied, false, true, 3.0, [4.0, 4.0, 3.0]),
+        (Stands::Varied, true, true, 6.0, [7.0, 7.0, 6.0]),
+    ];
+    for (stands, deep, world, before, after) in cases {
+        let what = format!("{stands:?}, three deep {deep}, the row in the world {world}");
+        let (mut session, family, grid) = a_row_and_its_grid(world);
+        let mut listed = grid;
+        if deep {
+            listed = session_insert(&mut session, row(grid, TargetAxis::Z, 2, 0.05));
+            session.pump();
+        }
+        match stands {
+            Stands::Plain => {}
+            Stands::Reversed => {
+                session = slid(&session, grid, |k| {
+                    let back = Formula::count(-1);
+                    let k = Formula::mul(back, k).expect("a count");
+                    Formula::add(Formula::count(1), k).expect("a count")
+                });
+            }
+            Stands::Off => {
+                session = slid(&session, grid, |k| {
+                    Formula::add(k, Formula::count(1)).expect("a count")
+                });
+            }
+            Stands::Varied => {
+                for of in BTreeSet::from([grid, listed]) {
+                    let keys = keys(&session, of);
+                    let i = || Formula::var(keys[0], Dimension::Count);
+                    let edit = DocEdit::DefineVar {
+                        var: keys[1].into(),
+                        def: VarDecl::Index {
+                            count: i(),
+                            after: Some(i()),
+                        },
+                        fresh: Vec::new(),
+                    };
+                    session = edited(&session, &edit);
+                }
+            }
+        }
+        if session.committed_doc().product().is_none() {
+            does(&mut session, whole(listed));
+        }
+        holds(&session, before, &what);
+        for (body, want) in [None, Some(0), Some(1)].into_iter().zip(after) {
+            let what = format!("{what}, body {body:?} of the row");
+            let mut session = landed(session.committed_doc().clone());
+            let op = SessionOp::AddToProduct { node: family, body };
+            let refused = session.perform(op).refusal;
+            session.pump();
+            let there = matches!(refused, Some(Refusal::InTheProduct { .. }));
+            assert_eq!(there, want == before, "{what}: {refused:?}");
+            assert!(there || refused.is_none(), "{what}: {refused:?}");
+            holds(&session, want, &what);
+        }
+    }
 }
