@@ -82,14 +82,14 @@ dual has no fitted lane.
 ## What is left, by mark
 
 `scripts/gates/from-computed-sites.sh` counts the sites and names the marks.
-Of those still owed a dual reaches one, and that one holds this row open. The
-others keep their own rows:
+A dual reaches none of those still owed, by the compiler: the workspace builds
+with `from_computed` answering at `Real::Value`. PR 11127 took away the one it
+reached, `Cell::chosen`. The six left keep their own rows:
 
 | Marker (work item) | Sites | Does a dual reach it |
 |---|---|---|
-| `a-sections-witness-is-placed-on-a-face-at-t-so-it-is-read-again-at-its-angle` | `Cell::chosen` (`pair_section/ruling.rs`) | yes |
-| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | `spline_trim`'s `Patch::surface` and `bezier_cells` | no: the scalar is its own `Real::Value` |
-| `a-measured-chart-window-is-widened-at-t-by-an-f64-bound` | `RowAllowance::measured` | no: bounded `Certifies` |
+| `f64-data-left-lifted-when-the-built-at-t-unit-closed` | `spline_trim`'s `Patch::surface` (two) and `bezier_cells` (three) | no: the scalar is its own `Real::Value` |
+| `a-measured-chart-window-is-widened-at-t-by-an-f64-bound` | `RowAllowance::measured` (one) | no: bounded `Certifies` |
 
 ## `from_computed` off the dual by type, drafted (2026-12-24)
 
