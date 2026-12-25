@@ -974,7 +974,7 @@ fn a_rod_whose_seam_alone_meets_the_top_is_quietable() {
         let (doc, rod) = spun(doc, &[(0.0, -1.5), (0.2, -1.5), (0.2, 1.5), (0.0, 1.5)]);
         let (doc, _) = place(doc, block);
         let turn = std::f64::consts::FRAC_PI_6 + turn;
-        in_world(doc, rod, &about_y(turn, [0.0, 0.0, 1.1])).0
+        stood(doc, rod, &about_y(turn, [0.0, 0.0, 1.1]))
     };
     let pair = carried("seam in the top", &at(0.0));
     assert!(pair.is_some(), "quietable, its seam in the top");

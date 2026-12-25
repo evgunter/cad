@@ -270,26 +270,26 @@ fn a_rod_resting_along_its_seam_overlaps_nothing() {
 /// top holds the bore's seam, the wall tangent to it, so the post's sides
 /// stand in the wall by `r²/2ρ`, `r` half its width. A tenth of the band's
 /// zero is no overlap, though the bore's wall at its own lever is far
-/// behind the top's plane; a thousand of the escalation is one. A rod
-/// *under* a top as narrow is wholly inside the post. Red if a crossing is
-/// read past the end of the post's top.
+/// behind the top's plane; a thousand of the escalation is one. So is a rod
+/// *under* a top as wide as that one, inside the post at its seam. Red if a
+/// crossing is read past the end of the post's top.
 #[test]
 fn a_narrow_post_is_read_over_its_own_top() {
     fn at<T: Decide + CertifiedPolicy + CertifiedBounds>() {
         let band = Band::linear(tol()).unwrap();
         let half = |rho: f64, dip: f64| (2.0 * rho * dip).sqrt();
-        let narrow = 0.1 * band.zero();
+        let (narrow, wide) = (0.1 * band.zero(), 1e3 * band.escalate());
         for (what, wall) in [("a cylinder", [1.0, 1.0]), ("a cone", [1.0, 0.9])] {
             let sleeve = sleeve::<T>(wall);
             let post = |dip| block(wall, 0.0, PI, half(1.0, dip), WITHIN_THE_ROD);
             let clear = found(&post(narrow), &sleeve);
             assert!(seam_in_top(&clear), "{what}: the seam lies in the top");
             assert!(!overlap(&clear), "{what}, in the band: {clear:?}");
-            let sunk = found(&post(1e3 * band.escalate()), &sleeve);
+            let sunk = found(&post(wide), &sleeve);
             assert!(overlap(&sunk), "{what}, past it: {sunk:?}");
         }
         for (what, wall) in WALLS {
-            let post = block(wall, 0.0, PI, half(wall[0], narrow), WITHIN_THE_ROD);
+            let post = block(wall, 0.0, PI, half(wall[0], wide), WITHIN_THE_ROD);
             let under = found(&post, &rod::<T>(wall));
             assert!(seam_crosses(&under), "{what} under a post: {under:?}");
         }

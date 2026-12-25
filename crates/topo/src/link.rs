@@ -3822,9 +3822,8 @@ impl<T: Decide> FaceSector<T> {
     /// through `p`, or a cone's apex decidedly inside the edge, is
     /// [`crate::CurvedUnread::Unreadable`]; a reading in band, or an arc decided
     /// to cross the plane short of `q`, [`TouchUnread::InBand`]; the arc
-    /// lying in the plane to `q`, [`TouchUnread::Degenerate`] at
-    /// [`ChordReach::Own`] (a crossing takes it for a sheet on the plane); a
-    /// lever that is not a positive number, [`TouchUnread::ChordScale`].
+    /// lying in the plane to `q`, [`TouchUnread::Degenerate`]; a lever that
+    /// is not a positive number, [`TouchUnread::ChordScale`].
     pub(crate) fn chord(
         face: &Ruled<T>,
         p: Point3<T>,
@@ -3908,11 +3907,7 @@ impl<T: Decide> FaceSector<T> {
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
             (Some(Zero), Some(Positive | Negative)) => {}
-            (Some(Zero), Some(Zero)) => {
-                if matches!(reach, ChordReach::Own) {
-                    return Err(TouchUnread::Degenerate);
-                }
-            }
+            (Some(Zero), Some(Zero)) => return Err(TouchUnread::Degenerate),
             _ => return Err(TouchUnread::InBand),
         }
         let u = unit(off(q - p, along));
