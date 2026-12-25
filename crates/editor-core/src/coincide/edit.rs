@@ -778,6 +778,11 @@ fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<Pro
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "completed_rows.rs"]
+mod completed_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::test_support::{body_of, in_world, len};
@@ -868,119 +873,6 @@ mod tests {
                 members: crate::Bodies::spelled(vec![housing.into(), shaft.into()]),
             },
         )
-    }
-
-    /// **A mate outside a cut says of its poses what the whole document
-    /// says once the edit is made**: one onto a disc's top states the top
-    /// of its two identity copies one, until an edit moves a copy; and what
-    /// an edit mates onto one copy is one with the other's.
-    #[test]
-    fn a_mate_outside_a_cut_says_what_it_says_of_the_edited_document() {
-        let tol = Tol::witness();
-        let doc = ProfileDoc::empty_derived("completed", tol);
-        let circle = crate::LoopProgram::Circle {
-            centre: crate::test_support::len2([0.0, 0.0]),
-            radius: len(0.5),
-        };
-        let profile = Node::Profile(crate::ProfileProgram {
-            loops: vec![circle],
-            ids: Vec::new(),
-            on: None,
-        });
-        let (doc, profile) = inserted(doc, profile);
-        let raised = || Node::Extrude {
-            profile: profile.into(),
-            distance: len(1.0),
-        };
-        let ((doc, base), other) = (inserted(doc, raised()), raised());
-        let (doc, other) = inserted(doc, other);
-        let cap = |node, end| {
-            let path = vec![crate::RoleSeg::Cap(end)];
-            crate::StableName {
-                kind: crate::names::EntityKind::Face,
-                node,
-                path,
-            }
-        };
-        let (foot, top) = (crate::CapEnd::Start, crate::CapEnd::End);
-        let space = crate::Operand::Var(doc.node_space(base).unwrap());
-        let source = |doc: &ProfileDoc, of| crate::BodyRead::plain(body_of(doc, of));
-        let stood = |doc: ProfileDoc| {
-            let bundle = crate::stand().bundle();
-            let copy = Node::place(source(&doc, base), space.clone(), bundle);
-            inserted(doc, copy)
-        };
-        let (doc, one) = stood(doc);
-        let (doc, two) = stood(doc);
-        let lone = |doc: ProfileDoc| {
-            let bundle = crate::stand().bundle();
-            let copy = Node::place(source(&doc, other), space.clone(), bundle);
-            inserted(doc, copy)
-        };
-        let (doc, elsewhere) = lone(doc);
-        let (doc, lone) = lone(doc);
-        let out = |node| doc.output(node, 0).unwrap();
-        let onto = |placement, mated, end, (body, to)| MateEdit {
-            placement,
-            copy: out(placement),
-            kind: VarKind::Plane,
-            on: MatePose::Face {
-                body: out(mated),
-                face: Box::new(cap(mated, end)),
-            },
-            to: MatePose::Face {
-                body: out(body),
-                face: Box::new(cap(base, to)),
-            },
-            sense: MateSense::Same,
-            reader: None,
-            drops: Vec::new(),
-        };
-        let doc = tried(&doc, &onto(elsewhere, other, foot, (base, top)), tol).expect("mated");
-        let cut = only(&doc, &[profile, base, other, one, two, lone].into());
-        let mated = onto(lone, other, foot, (one, top));
-        let moved = onto(two, base, foot, (base, foot));
-        let edits = [(None, true), (Some(mated), true), (Some(moved), false)];
-        for (moved, one_yet) in edits {
-            let edited = |doc: &ProfileDoc| match &moved {
-                Some(mate) => tried(doc, mate, tol).expect("mated"),
-                None => doc.clone(),
-            };
-            let (here, there) = (edited(&cut), edited(&doc));
-            let key = |copy, (of, end)| {
-                let name = cap(of, end);
-                let at = crate::coincide::construction(&here, out(copy), &name, tol);
-                stated::Key::plane(&at.expect("walked"))
-            };
-            let (a, b) = (key(one, (base, top)), key(two, (base, top)));
-            let mated = key(lone, (other, foot));
-            let rows = Vec::new();
-            let whole = crate::coincide::whole::Whole::of(&doc, &rows, tol);
-            use stated::Mates;
-            let says = |mates: &dyn Mates| {
-                let class = |key| {
-                    let class = mates.class(key).into_iter();
-                    let mut class: Vec<String> = class.map(|at| format!("{at:?}")).collect();
-                    class.sort();
-                    class
-                };
-                (mates.sense(&a, &b), class(&a), class(&mated))
-            };
-            let (completed, asked) = whole.recorded(|whole| {
-                let stated = Stated::of(&here, tol);
-                assert_eq!(stated.sense(&a, &b), None, "the premise: not by the cut");
-                let mates = Completed {
-                    doc: &here,
-                    stated: &stated,
-                    whole,
-                };
-                says(&mates)
-            });
-            let said = says(&Stated::of(&there, tol));
-            assert_eq!(said.0, one_yet.then_some(false), "the premise");
-            assert_eq!(completed, said);
-            assert!(!asked.is_empty(), "what it was told is written down");
-        }
     }
 
     /// **An edit on a cut mints no id again**: the mint it is handed holds
