@@ -162,12 +162,17 @@ fn driven(off: f64, half: (f64, f64)) -> ParamBoxVerdict {
 
 /// `doc` driven over its box.
 fn drive_of(doc: &ProfileDoc) -> ParamBoxVerdict {
+    drive_to(doc, 32)
+}
+
+/// [`drive_of`] in at most `max_leaves` leaves.
+fn drive_to(doc: &ProfileDoc, max_leaves: usize) -> ParamBoxVerdict {
     let analyzed = analyzed_box(doc, &AnalysisPolicy::default());
     drive(
         doc,
         &analyzed,
         &DriveConfig {
-            max_leaves: 32,
+            max_leaves,
             ..DriveConfig::default()
         },
         &editor_core::Stop::default(),
@@ -317,4 +322,54 @@ fn a_cut_whose_side_is_read_past_a_cylinders_edge_in_band_certifies_whole() {
         );
         members_agree(&v, |by| cut_prism(k * eps, spread(by, 0.0)));
     }
+}
+
+/// **The box moves a cylinder's edge across the ray, inside the band**: a
+/// leaf certifies only over members that build the witness's decisions.
+/// (PR 11018's review.)
+#[test]
+fn a_box_that_moves_a_cylinders_edge_in_band_certifies_its_members() {
+    let eps = Tol::witness().eps();
+    let mut red = Vec::new();
+    for bulge in [0.2, -0.2] {
+        for (lo, hi) in [(4.8, 8.2), (6.6, 7.9), (-8.2, -4.8), (-7.9, -6.6)] {
+            let (at, half) = (0.5 * (lo + hi) * eps, 0.5 * (hi - lo) * eps);
+            let spread = |by, half| Spread {
+                bulge,
+                at: (3.0, by),
+                half: (0.0, half),
+            };
+            let clock = std::time::Instant::now();
+            let v = drive_to(&cut_prism(at, spread(0.0, half)), 4);
+            println!(
+                "bulge {bulge} {lo} to {hi}: {} certified, {} refused in {:?}, {:?}",
+                v.certified().len(),
+                v.refused().len(),
+                clock.elapsed(),
+                refusals(&v).first()
+            );
+            for leaf in v.certified() {
+                let (a, b) = span(&leaf.box_);
+                for f in [0.0, 1.0, 0.5, 0.123, 0.61, 0.9] {
+                    let by = a + f * (b - a);
+                    let member = cut_prism(at, spread(by, 0.0));
+                    let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        certifying_vector(&member, &crate::blocks::run(&member))
+                            .map(|v| v.key())
+                            .ok()
+                    }))
+                    .ok()
+                    .flatten();
+                    if got != Some(v.witness_vector().key()) {
+                        red.push(format!(
+                            "bulge {bulge} [{lo}, {hi}] ε: leaf {:.3} to {:.3} ε, member at {:.3} ε {}",
+                            (at + a) / eps, (at + b) / eps, (at + by) / eps,
+                            if got.is_some() { "decides otherwise" } else { "refuses" }
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(red.is_empty(), "{red:#?}");
 }
