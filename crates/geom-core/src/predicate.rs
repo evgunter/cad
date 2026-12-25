@@ -2413,11 +2413,16 @@ struct ZeroWord(u32);
 /// **Its text names no deferred entry's number**: no two entries of a
 /// process share one, so one reading taken twice has two, and the number
 /// says nothing of the margin. A held reading is compared with one derived
-/// again by their text (`topo::kept_reading`).
+/// again by their text (`topo::kept_reading`), and there the text says what the
+/// entry defers ([`crate::sym::deferred::spelling_entries`]).
 impl core::fmt::Debug for ZeroWord {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self(word) = *self;
         match self.zero() {
+            #[cfg(any(test, feature = "read-pins-testing"))]
+            Some(Zero::Deferred(index)) if crate::sym::deferred::spelling() => {
+                write!(f, "ZeroWord({})", crate::sym::deferred::spelled(index))
+            }
             Some(Zero::Deferred(_)) => f.write_str("ZeroWord(deferred)"),
             None | Some(Zero::Proven | Zero::Unasked) => write!(f, "ZeroWord({word})"),
         }
