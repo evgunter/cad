@@ -620,6 +620,23 @@ impl<T: Bounds + CertifiedEnclosure> MissMeter<T> {
 ///
 /// Sealed by the lane traits' seal ([`crate::NurbsLaneOf`]'s): the
 /// kernel's scalars are its only implementors.
+///
+/// **It hands out no bracket.** Code over it alone reads neither its
+/// scalar's bracket nor the value channel's, which
+/// [`Bounds::on_value`](geom_core::Bounds::on_value) gives to code that
+/// holds `Bounds` already:
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes>(x: T::Value) -> bool {
+///     geom_core::Bounds::ends(x).is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0277
+/// fn reads<T: geom_brep::ScalarLanes, H: geom_core::BracketHalf<T::Value>>(half: H) -> H::Out {
+///     <T as geom_core::Bounds>::on_value(half)
+/// }
+/// ```
 pub trait ScalarLanes:
     Decide<Value: geom::StoresFoot> + geom::StoresFoot + crate::lane_seal::Sealed
 {

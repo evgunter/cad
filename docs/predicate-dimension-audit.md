@@ -1830,15 +1830,22 @@ Flagged, NOT fixed here (dispositions):
 
 - **F35** (added by ONECOPY's choose-door unit)
   `curve_pair_walk_polish_step` — `geom-brep/src/curve_pair/walk.rs`
-  `step_taken`: whether a Gauss–Newton step that moves the polished point
-  `moved` metres is kept, against `16·slack`, sixteen times the most the
-  polished point can lie from where it started. A step kept or dropped
-  picks between two sound points, and what keeps it off the logged
-  doors is that **no reader can rest on the pick**:
-  - A polish step is F32's class. A polished parameter is read, never
-    trusted, so the bound can lose a meeting's foot but never invent
-    one: the point the polish ends at is read on both spans
-    (`Span::contact`), logged on its own rows.
+  `step_taken`: whether a step that moves the polished point `moved`
+  metres is kept (the Gauss–Newton step, and where that is dropped the
+  least-norm one along the tangents), against `16·slack`, sixteen times the most the
+  polished point can lie from where it started. What keeps the pick off
+  the logged doors is that **the place it leads to is read again, but for
+  one reader**:
+  - A polish step is F32's class. The point the polish ends at is read on
+    both spans (`Span::contact`), logged on its own rows, so a bad place
+    can lose a meeting's foot but never invent one.
+  - **The one reader is a found meeting's ring**, which takes a place in it
+    for that meeting and reads neither its gap nor its window
+    (`Found::read_with`). There the pick is rested on: a step kept too far
+    could carry a pair from one meeting into another's ring and lose the
+    first. The bound keeps the place near the pieces it came from; nothing
+    reads that it did
+    (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
   - **A dropped step loses no meeting.** The pair it ends at is read with
     the window its pieces make, the polish's run included, and an Off
     there prunes only where the window's bound says the pieces hold no
@@ -1858,8 +1865,10 @@ Flagged, NOT fixed here (dispositions):
     kept), over the `geom-brep` and `topo` suites: `step_taken` is read
     31,304 times at `f64`, which keeps 25,997 steps and drops 5,305 (one
     of them a tie), and twice at `Interval`, which keeps one and drops
-    one, a tie. A dropped step ends the polish (`polish::pair`): the
-    iterate has not moved, so the next step would be the same one.
+    one, a tie. Those counts are of the Gauss–Newton step alone, taken
+    before the least-norm one was tried after it. Where both are dropped
+    the polish ends (`polish::pair_held`): the iterate has not moved, so the next
+    steps would be the same.
     `editor-core`'s suite reaches no polish step. The move changes no
     outcome those suites reach; it is argued on the tie's soundness,
     which

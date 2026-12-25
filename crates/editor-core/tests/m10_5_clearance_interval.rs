@@ -1610,6 +1610,7 @@ fn a_lofts_walls_have_windows_and_its_boundary_is_injective() {
                 }],
             })
             .collect(),
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,
     });
