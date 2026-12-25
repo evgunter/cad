@@ -697,14 +697,22 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// and with another elliptic one
 /// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
 /// is not built, so the pair refuses here and no later door is asked of
-/// it. The other side of such a pair is on the roster: the scan reads
-/// both operands' faces, and refuses from the elliptic one.
-pub(super) fn boolean_arm_exists(kind: geom::SurfaceKind, other: geom::SurfaceKind) -> bool {
+/// it.
+///
+/// The answer is the pair's, whichever kind is named first. Which of the two
+/// wants the arm, and is named by the refusal, is [`wants_an_arm`]'s.
+pub(super) fn boolean_arm_exists(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
+    !wants_an_arm(a, b) && !wants_an_arm(b, a)
+}
+
+/// **Whether `kind` is what leaves its pair with `other` without an arm**: the
+/// operand gate's scan reads both operands' faces and refuses from this one.
+pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) -> bool {
     use geom::SurfaceKind as K;
     match kind {
-        K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => true,
-        K::EllipticCylinder => other == K::Plane,
-        K::Spheroid | K::Spindle | K::Approx => false,
+        K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => false,
+        K::EllipticCylinder => other != K::Plane,
+        K::Spheroid | K::Spindle | K::Approx => true,
     }
 }
 
@@ -810,7 +818,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
     band: Band,
-    supported: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+    wants: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
     covered: impl Fn(Operand, FaceKey, FaceKey) -> bool,
 ) -> Result<Option<UnsupportedPair>, BooleanError> {
     let pad = crate::boxes::sweep_pad(band);
@@ -830,7 +838,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
         for f in body.face_views() {
             let key = f.key();
             let kind = f.expect_described().kind();
-            if kinds.iter().any(|&other| !supported(kind, other)) {
+            if kinds.iter().any(|&other| wants(kind, other)) {
                 offenders.push((key, kind));
             }
         }
@@ -852,7 +860,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
             // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
             let boxed = crate::boxes::face_box(body, face, pad, band);
             for &(other_face, other_kind, ref other_box) in &others {
-                if !supported(kind, other_kind)
+                if wants(kind, other_kind)
                     && boxed.overlaps(other_box)
                     && !covered(operand, face, other_face)
                     && !crate::census::faces_apart(
@@ -879,7 +887,7 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
 
 /// **The operand gate, pair-scoped** (M5 PR 9, C12.1 — the F5
 /// planar-only gate retires PER C5 TABLE ARM, never wholesale): a face
-/// kind off the face-kind `roster` ([`boolean_arm_exists`]) disqualifies
+/// kind that `wants` an arm against another ([`wants_an_arm`]) disqualifies
 /// the operation only through a PAIR it could enter
 /// ([`first_unsupported_pair`]) and that the caller's declarations do
 /// not cover. A torus wall whose box clears the other operand does not
@@ -904,14 +912,14 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     b: &Body<T>,
     declared: &super::GluedPairs<T>,
     band: Band,
-    roster: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
+    wants: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
 ) -> Result<(), BooleanError> {
     // A pair is covered by the certificate its consumer reads: the
     // declared descent through the carrier ladder, which runs on a pair
     // the door verified ONE carrier. A `Tangent` claim covers nothing
     // here: its arms are the witness lane's, whose kinds are all on the
     // roster.
-    if let Some(p) = first_unsupported_pair(a, b, band, roster, |operand, f, other| {
+    if let Some(p) = first_unsupported_pair(a, b, band, wants, |operand, f, other| {
         declared.verified_one_carrier(operand, f, operand.other(), other)
     })? {
         return Err(BooleanError::CurvedPairUnsupported {

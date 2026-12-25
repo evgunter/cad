@@ -8,9 +8,11 @@
 //! a sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`, and
 //! no bound on a plane. A cone's shrinks to nothing at its apex, so its
 //! distance is read by a reader that knows its run ([`foot`],
-//! [`reach_over`]). An elliptic cylinder's distance has no closed form, and
-//! is read by a reader that stays within its reach, the radius it bends at
-//! at its sharpest ([`foot`]). Within ρ of the carrier the distance is smooth,
+//! [`reach_over`]). An elliptic cylinder's distance has no closed form.
+//! [`foot`] finds it near the wall, and ρ is there the depth that it is
+//! found to ([`crate::elliptic_wall::found_within`]), under the distance to
+//! the medial axis. Farther off it is over the distance, and what is under it
+//! is [`distance_floor`]. Within ρ of the carrier the distance is smooth,
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
@@ -91,8 +93,8 @@ geom_core::decisions! {
     }
 }
 
-/// A carrier's reach ρ, the distance from it to its medial axis (module
-/// docs).
+/// A carrier's reach ρ, no greater than the distance from it to its medial
+/// axis (module docs).
 #[derive(Clone, Copy, Debug)]
 pub enum MedialDistance<T> {
     /// The distance to the medial axis.
@@ -113,10 +115,9 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
                 .min(ring.major_radius() - ring.minor_radius()),
         )),
         geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
-        // Its medial axis ends at the centre of its sharpest bend.
-        geom::Surface::EllipticCylinder { section, .. } => {
-            Some(MedialDistance::Bounded(section.sharpest()))
-        }
+        geom::Surface::EllipticCylinder { section, .. } => Some(MedialDistance::Bounded(
+            crate::elliptic_wall::found_within(section),
+        )),
         // A sheet's medial axis reaches its apexes, and no distance to
         // it is written yet.
         // A point's distance from a spheroid is a quartic's root, and
@@ -206,24 +207,39 @@ pub fn slope_along<T: Real>(normal: Vec3<T>, tangent: Vec3<T>) -> T {
     (normal.dot(tangent) / tangent.norm()).abs()
 }
 
-/// **The range of `|dist|` over a piece of a curve**, the least it can be
+/// **A length no greater than `q`'s distance from the surface**, `dist` being
+/// what [`foot`] reads there: its size on every kind but the elliptic
+/// cylinder, where that is over the distance far from the wall
+/// ([`crate::elliptic_wall::nearest`]) and the wall's own floor is not.
+pub fn distance_floor<T: Real>(surface: &geom::Surface<T>, q: Point3<T>, dist: T) -> T {
+    match *surface {
+        geom::Surface::EllipticCylinder { frame, section } => {
+            crate::implicit::elliptic_distance_floor(frame, section, q)
+        }
+        _ => dist.abs(),
+    }
+}
+
+/// **The range of the distance over a piece of a curve**, the least it can be
 /// and the greatest: the one home of the bound, read below by a reader
 /// that clears a piece past a width and above by one that certifies a
 /// piece within one. The piece reaches at most `ell` metres along the
-/// curve from its middle, where the distance is `dist` and its
-/// derivative along the curve `slope` ([`slope_along`]). Two bounds, the
-/// tighter taken at each end:
+/// curve from its middle, where the surface is no nearer than `floor`
+/// ([`distance_floor`]), `dist` is read for the distance ([`foot`]) and
+/// `slope` for its derivative along the curve ([`slope_along`]). Two bounds,
+/// the tighter taken at each end:
 ///
-/// - `|dist| ∓ ell`, since the distance is 1-Lipschitz;
+/// - `floor − ell` and `|dist| + ell`, since the distance is 1-Lipschitz and
+///   lies between the two;
 /// - with `curl` a bound on the distance's second derivative along the
-///   curve over the piece ([`piece_curl`]), `|dist| ∓ (ell·slope +
-///   ell²·curl/2)`.
+///   curve over the piece ([`piece_curl`], which has one only within ρ,
+///   where `dist` is the distance), `|dist| ∓ (ell·slope + ell²·curl/2)`.
 ///
 /// At `Interval`, a `curl` unbounded above leaves the second bound
 /// unbounded, which the tighter-of drops.
-pub fn piece_range<T: Real>(dist: T, slope: T, ell: T, curl: Option<T>) -> (T, T) {
+pub fn piece_range<T: Real>((floor, dist): (T, T), slope: T, ell: T, curl: Option<T>) -> (T, T) {
     let at = dist.abs();
-    let (lo, hi) = (at - ell, at + ell);
+    let (lo, hi) = (floor - ell, at + ell);
     match curl {
         Some(curl) => {
             let swing = ell * slope + ell.powi(2) * curl * T::from_f64(0.5);
@@ -1287,7 +1303,8 @@ fn run_piece_bound<T: Decide>(
             Ok(Sign::Positive)
         )
     });
-    piece_range(dist, slope_along(normal, velocity), ell, curl).1
+    // The upper end reads no floor.
+    piece_range((dist.abs(), dist), slope_along(normal, velocity), ell, curl).1
 }
 
 /// Whether a piece whose distance from the surface is at most `bound` is
@@ -1395,9 +1412,10 @@ fn height<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec
 /// ([`reach_over`]): [`distance`]'s, and a cone's, whose implicit residual
 /// is its elevation, the distance itself ([`crate::cone_elevation`]). A
 /// cone's foot is on the nappe the point is nearer, whichever a face holds.
-/// An elliptic cylinder's are found and not solved for
-/// ([`crate::elliptic_wall::nearest`]), which is why [`distance`], whose
-/// readers go past the reach, has none. `None` on a spheroid, a spindle's
+/// An elliptic cylinder's are found and not solved for, and are over the
+/// distance far from the wall ([`crate::elliptic_wall::nearest`]), which is why
+/// [`distance`] has none. A reader that may stand past the reach and takes the
+/// distance for a length nothing is nearer than reads [`distance_floor`]. `None` on a spheroid, a spindle's
 /// sheet and a spline.
 pub fn foot<T: Decide>(
     surface: &geom::Surface<T>,

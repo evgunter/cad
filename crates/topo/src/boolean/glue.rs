@@ -508,9 +508,8 @@ fn distinct<T: Decide + crate::props::AtRestPolicy>(
 /// has no arm for ([`super::reduce::boolean_arm_exists`]) is glued nothing
 /// here and refused at its operand gate.
 pub(super) fn ruled((a, b): (geom::SurfaceKind, geom::SurfaceKind)) -> bool {
-    use super::reduce::boolean_arm_exists as armed;
     match geom_brep::tangent_locus_kinds(a, b) {
-        geom_brep::LocusKinds::ClosedForm => armed(a, b) && armed(b, a),
+        geom_brep::LocusKinds::ClosedForm => super::reduce::boolean_arm_exists(a, b),
         geom_brep::LocusKinds::NoLine | geom_brep::LocusKinds::Unread(_) => false,
     }
 }

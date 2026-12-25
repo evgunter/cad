@@ -742,6 +742,46 @@ fn an_enclosure_holds_the_distance_from_the_wall_anywhere() {
     }
 }
 
+/// **A piece of a line that crosses the wall is not read as clear of it**, from
+/// its middle deep inside, where the distance that `foot` finds is up to the
+/// ratio of the semi-axes over the distance; and what is under the distance is
+/// under it everywhere.
+///
+/// Mutant: the found distance for the floor.
+#[test]
+fn a_piece_across_the_wall_has_no_floor_over_it() {
+    use geom_brep::curve_face::carrier_distance::{
+        distance_floor, foot, piece_curl, piece_range, reach, slope_along,
+    };
+    let f = frame::<f64>();
+    let mut over = 0;
+    for (a, b) in [(1.5, 1.0), (5.76, 1.0), (20.0, 1.0)] {
+        let w = wall::<f64>(a, b);
+        let rho = reach(&w).expect("a reach");
+        for x in [0.0135 * a, 0.02 * a, 0.2 * a, 0.5 * a] {
+            let mid = f.origin() + f.u_ref() * x + f.v_ref() * 1e-4;
+            let (dist, _, n) = foot(&w, mid).expect("a foot");
+            let floor = distance_floor(&w, mid, dist);
+            let near = (0..100_000)
+                .map(|i| w.eval(f64::from(i) * TAU / 1e5, 0.0).distance(mid))
+                .fold(f64::INFINITY, f64::min);
+            let what = format!("{a} : {b} at {x}: {floor}, {near} and {dist}");
+            assert!(0.0 < floor && floor <= near, "{what}");
+            assert!(dist.abs() >= near - 1e-6, "{what}");
+            // The line along the shorter axis leaves the wall both ways.
+            let ell = 1.5 * b;
+            let curl = piece_curl(rho, 0.0, dist, ell, |gap| gap > band().escalate());
+            let (lo, hi) = piece_range((floor, dist), slope_along(n, f.v_ref()), ell, curl);
+            assert!(lo <= 0.0 && hi >= near, "{what}: {lo} to {hi}");
+            over += usize::from(dist.abs() > ell);
+        }
+    }
+    assert!(
+        over > 2,
+        "{over} poses whose found distance is past the piece"
+    );
+}
+
 /// **The lever about a wall point is under every bend it speaks for, and is
 /// longer than the sharpest where the wall is flat**: a wall point within
 /// half of it across the tangent plane bends no tighter.

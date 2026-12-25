@@ -16,7 +16,7 @@ use std::sync::Arc;
 use crate::a_plane_splits_a_leaned_wall::{
     DISC, LEAN, SHALLOW, axial, both, elliptic_walls, tol, volume,
 };
-use crate::an_arc_extrudes_along_any_lean::{BORE, Bulges, CONCAVE, OBROUND, ROUNDED};
+use crate::an_arc_extrudes_along_any_lean::{BORE, Bulges, CONCAVE, OBROUND, ROUNDED, profile};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Bounds, Decide, Interval, Point2};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
@@ -25,6 +25,11 @@ use sweep::test_support::shear::{HalfSpace, Shear, body_of_planes, twins};
 use topo::{
     AtRestBody, AtRestPolicy, BooleanDecision, BooleanError, BooleanResult, ValidationError,
 };
+
+/// Two arcs that bow apart, of two circles.
+const LENS: Bulges = &[(0.8, 0.0, 0.4), (-0.8, 0.0, 0.6)];
+/// Two arcs that bow one way, of two circles.
+const LUNE: Bulges = &[(1.0, 0.0, 1.0), (-1.0, 0.0, -0.4)];
 
 /// A post leaned so far that its section is twenty times as long as wide.
 const FAR: [f64; 3] = [40.0, 0.0, 2.0];
@@ -69,8 +74,8 @@ pub(crate) struct Held {
 /// What `got` holds, its body passing the census with its own records.
 ///
 /// *Not yet*: the census leaves some pairs of a wall and a face near it
-/// undecided, in either twin and seldom in both, so an undecided pair is
-/// let by
+/// undecided, in either twin and seldom in both, and in both a touch at a
+/// corner of two walls, so what is undecided is let by
 /// (`work/lathe/a-split-cuts-no-elliptic-cylinder-wall.md`).
 pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
     match got {
@@ -89,6 +94,7 @@ pub(crate) fn held(what: &str, got: BooleanResult<f64>) -> Held {
                         found,
                         ValidationError::CensusUndecidable { .. }
                             | ValidationError::CensusEscalated { .. }
+                            | ValidationError::BoundaryCrossesItselfUndecided { .. }
                     ),
                     "{what}: the census: {found:?}"
                 );
@@ -409,6 +415,90 @@ fn a_leaned_bored_body_combines_as_its_twin() {
 #[test]
 fn a_leaned_drawn_in_plate_combines_as_its_twin() {
     compared(every_tool("the drawn-in plate", &[CONCAVE], LEAN), 0);
+}
+
+/// **Two arcs of two circles that meet at a corner**: each cap's arc of one
+/// wall ends on the other, and both its faces go into that wall's material, so
+/// whether the arc lies in the wall's face is asked. It leaves the wall at the
+/// corner, whether the walls bow apart, as the lens's do, or one way, as the
+/// lune's.
+///
+/// Mutant: the arc left unread in `slit::conic_or_line_on`, which refuses most
+/// of what is built here.
+#[test]
+fn a_leaned_lens_combines_as_its_twin() {
+    compared(every_tool("the lens", &[LENS], LEAN), 0);
+    compared(every_tool("the lune", &[LUNE], LEAN), 0);
+}
+
+/// **A body of round and elliptic walls combines with boxes as its upright
+/// twin does.** Under a lean of a part of ε a small arc's wall is round, its
+/// rims level to the band, and a large one's elliptic: the two are neighbours,
+/// smoothly on the oval and at a corner on the thin lens.
+///
+/// The leans are under the band over the bodies' height. Past it a box's
+/// upright face and a leaned edge are apart by a length in the band, and a
+/// body of flat walls refuses there too.
+///
+/// Mutant: a conic beside an elliptic wall left unread, which refuses the lens.
+#[test]
+fn a_body_of_round_and_elliptic_walls_combines_as_its_twin() {
+    let quarter = core::f64::consts::SQRT_2 - 1.0;
+    let half = 0.5_f64.sqrt();
+    let (x, y) = (2.0 * half, 0.5 * half);
+    // Quarter turns of radii 2 and 0.5, each tangent to the next.
+    let oval = [(x, -y), (x, y), (-x, y), (-x, -y)].map(|(x, y)| (x, y, quarter));
+    // Arcs of radii 0.05 and 1.
+    let thin = [(0.05, 0.0, 1.0), (-0.05, 0.0, 0.025_02)];
+    let (all, high) = ((-3.0, 3.0), (0.3, 0.6));
+    let boxes = [
+        ("level", all, all, high),
+        ("half", (0.1, 3.0), all, high),
+        ("over a joint", (1.2, 3.0), (0.1, 3.0), high),
+        ("a strip out of the top", all, (0.2, 0.5), (0.3, 2.0)),
+        ("right through", (1.3, 1.6), (0.2, 0.6), (-1.0, 2.0)),
+        ("through the oval's joints", (x, 3.0), all, high),
+        ("flush with a cap", (0.5, 3.0), (-3.0, 0.3), (0.0, 0.5)),
+        ("half the lens", (0.01, 3.0), all, high),
+        (
+            "a corner of the lens",
+            (0.03, 3.0),
+            (-0.01, 3.0),
+            (0.3, 1.6),
+        ),
+    ];
+    for (name, section, lean, elliptic) in [
+        ("the oval", &oval[..], 0.3, 2),
+        ("the thin lens", &thin[..], 2.0, 1),
+    ] {
+        let lean = lean * tol().eps();
+        let bodies = twins(
+            &profile::<f64>(SketchPlane::xy(), &[&*section.to_vec().leak()]),
+            [0.0, lean, 1.0],
+            tol(),
+        );
+        let walls = |body: &AtRestBody<f64>, kind| {
+            let of = |f| body.face_surface(f).unwrap().kind() == kind;
+            body.faces().filter(|&(f, _)| of(f)).count()
+        };
+        let mixed = walls(&bodies[0], geom::SurfaceKind::EllipticCylinder);
+        assert_eq!(mixed, elliptic, "{name}: elliptic walls");
+        assert!(walls(&bodies[0], geom::SurfaceKind::Cylinder) > 0, "{name}");
+        for (what, x, y, z) in boxes {
+            let what = format!("{name}, {what}");
+            let t = topo::test_support::finished(&what, brick::<f64>(x, y, z, tol()), tol());
+            let [a, b] = [0, 1].map(|k| four(&what, &bodies[k], &t));
+            adds_up(&what, &a, volume(&what, &bodies[0]), volume(&what, &t));
+            for (a, b) in a.iter().zip(&b) {
+                assert_eq!(a.cells, b.cells, "{what}: faces, edges and vertices");
+                // A leaned slice stands off the upright one by less than the
+                // lean, over an outline less than ten round.
+                let off = (a.volume.0 - b.volume.0).abs();
+                let slack = a.volume.1 + b.volume.1 + 1e-11 + 10.0 * lean;
+                assert!(off <= slack, "{what}: {a:?} against {b:?}");
+            }
+        }
+    }
 }
 
 /// A wall leaned to within `12°` of the sketch plane.
