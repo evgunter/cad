@@ -3360,7 +3360,7 @@ impl<T: crate::props::AtRestPolicy> GluedPairs<T> {
 
     /// The junction the (operand-tagged) pair was glued as, if it was: its rim,
     /// where the two faces touch along it, and whether their carriers meet
-    /// there alone ([`JunctionCert::alone`]).
+    /// there alone ([`JunctionRim::alone`]).
     pub(in crate::boolean) fn junction(
         &self,
         o1: Operand,
@@ -11231,6 +11231,14 @@ fn junction_of<T: crate::props::AtRestPolicy>(
 /// and neither meets it again: the rim is the only place either nappe meets the
 /// sphere. A **cone and a torus** claim nothing, since the other line may cross
 /// the tube.
+///
+/// All this is of a pair that touches exactly, and the readings hold it within
+/// the band. The pose's are metered over `meet`, and the routing's angle over
+/// the farther of the two faces' reaches ([`crate::rim_wedge::classify_shared_rim`]),
+/// so a centre off the axis, or a sphere a little too large, parts the two
+/// faces from a pair that does touch by about the band's zero at most,
+/// anywhere on them. A second crossing that small stands within the band of the
+/// first surface the whole way from the rim.
 ///
 /// # Errors
 ///

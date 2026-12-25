@@ -12554,24 +12554,62 @@ mod junction_end_rows {
     /// the edge, and where the first face alone is asked.
     #[test]
     fn a_face_whose_side_is_unread_leaves_the_edge_to_the_other() {
-        let tol = geom_core::Tol::witness();
         let unit = (0.0, 1.0);
+        let tol = geom_core::Tol::witness();
         let brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        either_face_answers(&brick);
+    }
+
+    /// **A spline edge is read against the rim as a line is**: the same
+    /// upright, its carrier a spline of degree 1.
+    #[test]
+    fn a_spline_edge_is_read_off_the_rim() {
+        let unit = (0.0, 1.0);
+        let tol = geom_core::Tol::witness();
+        let mut brick = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+        let (key, _) = upright(&brick);
+        let ((_, p), (_, q)) = edge_ends(&brick, key).unwrap();
+        let sides = crate::readback::edge_sides(&brick, key).unwrap();
+        let (s1, s2) = sides.surfaces();
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let net = geom::NurbsCurve3::new(knots, vec![p, q], vec![1.0; 2]).unwrap();
+        let spec = geom_brep::EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::Intersection {
+                pair: geom_brep::SurfacePair::new(s1, s2),
+                selector: geom_brep::CurveSelector::Witness(p.lerp(q, 0.5)),
+            },
+            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(net)),
+            param_start: 0.0,
+            param_end: 1.0,
+        };
+        brick
+            .set_edge_curve(key, spec, tol)
+            .expect("the spline attaches");
+        either_face_answers(&brick);
+    }
+
+    /// The brick's upright edge at `(1, 0)`, whose foot is on the unit circle.
+    fn upright(brick: &Body<f64>) -> (EdgeKey, crate::entity::Edge) {
+        let foot = Point3::new(1.0, 0.0, 0.0);
+        let at_the_foot = |&(k, _): &(EdgeKey, &crate::entity::Edge)| {
+            let (one, other) = edge_ends(brick, k).unwrap();
+            let ends = [one.1, other.1];
+            ends.iter().any(|p| (*p - foot).norm() < 1e-12)
+                && ends.iter().any(|p| p.x > 0.5 && p.y < 0.5 && p.z > 0.5)
+        };
+        let found = brick.edges().find(at_the_foot);
+        found.map(|(k, e)| (k, e.clone())).expect("the upright")
+    }
+
+    /// [`a_face_whose_side_is_unread_leaves_the_edge_to_the_other`], of
+    /// `brick`'s upright.
+    fn either_face_answers(brick: &Body<f64>) {
+        let tol = geom_core::Tol::witness();
         let (cap, sphere) = crate::test_support_fixtures::sphere_cap(0.0, tol);
         let surface = cap.proven_face(sphere).expect_described().clone();
-        let foot = Point3::new(1.0, 0.0, 0.0);
-        let (key, edge) = brick
-            .edges()
-            .find(|&(k, _)| {
-                let (one, other) = edge_ends(&brick, k).unwrap();
-                let ends = [one.1, other.1];
-                ends.iter().any(|p| (*p - foot).norm() < 1e-12)
-                    && ends.iter().any(|p| p.x > 0.5 && p.y < 0.5 && p.z > 0.5)
-            })
-            .map(|(k, e)| (k, e.clone()))
-            .expect("the upright at (1, 0)");
+        let (key, edge) = upright(brick);
         let faces = [edge.he_plus, edge.he_minus].map(|he| brick.face_of_half_edge(he).unwrap());
-        let (u, v) = edge_ends(&brick, key).unwrap();
+        let (u, v) = edge_ends(brick, key).unwrap();
         let read = |covers: [CoverSide; 2]| {
             let rim = rim(Point3::origin(), 1.0);
             let mut declared = super::super::GluedPairs::<f64>::default();
@@ -12593,7 +12631,7 @@ mod junction_end_rows {
             }
             let (mut cap, mut contacts) = (cap.clone(), ContactAcc::default());
             let event = off_the_rim(
-                (&brick, Operand::A, key, &edge),
+                (brick, Operand::A, key, &edge),
                 (&mut cap, sphere, &surface),
                 [u, v],
                 &declared,

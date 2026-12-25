@@ -718,8 +718,8 @@ fn a_wall_whose_side_is_unread_far_off_leaves_the_bell_to_its_edges() {
 /// touch the ball there and nowhere else, so the junction is read as a rod's
 /// is. A cone narrowing up and one widening, with a zone of the ball whose
 /// sphere leaves the rim along the cone, whole and a third of a turn: each
-/// unites at the parts' volumes in either order. Red where a cone claims
-/// nothing.
+/// unites at the parts' volumes in either order, and leaves nothing open. Red
+/// where a cone claims nothing.
 #[test]
 fn a_ball_on_a_cone_meets_it_at_the_rim_alone() {
     let tol = Tol::witness();
@@ -758,6 +758,12 @@ fn a_ball_on_a_cone_meets_it_at_the_rim_alone() {
             let zone = zone(turn);
             let what = format!("a {what} zone on a cone leaning {lean}");
             door(&what, &cone, &zone, (Cone, Sphere), RimDoor::AloneAtRim);
+            for (x, y) in [(&cone, &zone), (&zone, &cone)] {
+                let record = geom_core::k_stats::Bracket::open();
+                assert!(topo::union(x, y, tol).is_ok(), "{what}: unites");
+                let open = record.finish().escalations;
+                assert!(open.is_empty(), "{what}: left open: {open:?}");
+            }
             let (va, vb) = (volume(&cone), volume(&zone));
             for r in outcome(&cone, &zone) {
                 let v = r.unwrap_or_else(|e| panic!("{what}: the union builds: {e}"));
