@@ -975,7 +975,7 @@ impl ChartArmCells {
         net: &geom::surfaces::NurbsSurface<Interval>,
         cut: EdgeArmCut,
     ) -> Result<Self, ChartArmRefusal> {
-        if cut == EdgeArmCut::Finest || !EdgeArmCut::part(net) {
+        if cut == EdgeArmCut::Finest || net.constant_weight().is_some() {
             return Self::spans(net);
         }
         let chart = chart_key(net);
@@ -1224,13 +1224,6 @@ pub enum EdgeArmCut {
     SpanCells,
     /// [`ChartArmCells::spans`]' cells.
     Finest,
-}
-
-impl EdgeArmCut {
-    /// Whether the two cuts of `chart` are two: whether it is rational.
-    pub(crate) fn part<T: geom_core::SpanLocate>(chart: &geom::surfaces::NurbsSurface<T>) -> bool {
-        chart.constant_weight().is_none()
-    }
 }
 
 /// **Why [`chart_arm`] read no arm.**

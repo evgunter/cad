@@ -1044,9 +1044,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
         let stands = |(read, armed): &(Option<Result<Contact<T>, _>>, bool)| {
             !armed || matches!(read, Some(Ok(Contact::Crossing(_))))
         };
-        let cuts_part = faces
-            .iter()
-            .any(|(face, _)| face.spline_chart().is_some_and(EdgeArmCut::part));
+        // An integral chart has one cut.
+        let cuts_part = faces.iter().any(|(face, _)| {
+            face.spline_chart()
+                .is_some_and(|c| c.constant_weight().is_none())
+        });
         if cuts_part {
             let first = geom_core::k_stats::step(
                 "a reading at the short arm that is no crossing is read again at the longest",
