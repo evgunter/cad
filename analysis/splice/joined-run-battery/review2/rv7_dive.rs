@@ -91,7 +91,9 @@ fn one(i: usize, p: &[f64; 16], z: f64, band: Band, tol: Tol) {
         if d != 0.0 { let w = (n.0 * (g.0 - a.0) + n.1 * (g.1 - a.1)) / d; if w > r0 && w < r1 { cut.push(w); } }
     }
     cut.sort_by(f64::total_cmp);
-    let longest = cut.windows(2).filter(|c| deep(0.5 * (c[0] + c[1])) > 0.0).map(|c| c[1] - c[0]).fold(0.0, f64::max);
+    // The cuts are by the outline's whole lines, so neighbours both in the face are one stretch.
+    let (mut longest, mut now) = (0.0_f64, 0.0);
+    for c in cut.windows(2) { if deep(0.5 * (c[0] + c[1])) > 0.0 { now += c[1] - c[0]; longest = longest.max(now); } else if c[1] - c[0] > 0.0 { now = 0.0; } }
     // Over the face where it is 9.9, 10 and 11 beneath (it reaches there by construction, or never goes beneath).
     let goes = h0.min(h1) < -11.1;
     let over: Vec<f64> = if goes { [-1.0, -10.0, -11.0].iter().map(|&h| deep(where_at(h))).collect() } else { vec![] };
