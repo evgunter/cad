@@ -1745,7 +1745,10 @@ pub enum ValidationError {
     /// the winding round a point whose clearance is a distance in space
     /// (`SplineSideRead::Clearance`). Posture inherited
     /// from check 7: only a DEFINITE disagreement refuses; an
-    /// escalated/degenerate/out-of-inventory derivation is exempt.
+    /// escalated/degenerate/out-of-inventory derivation is exempt. A spline
+    /// face's side refuses where it is not read, and the other kinds' passes:
+    /// whether it should refuse too is open
+    /// (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
     ///
     /// **What is exempt, in full**:
     ///
@@ -9909,8 +9912,10 @@ pub(crate) fn tier3_local_checks_marked<
     // planar arm above, their arc-bounded caps).
     //
     // Posture inherited (check 7), on the analytic kinds: only a DEFINITE
-    // disagreement refuses. A spline face whose side is not read refuses as
-    // that (`SplineSideUnread`). A failed derivation (escalated classification,
+    // disagreement refuses, and whether an unread side should is open
+    // (`work/scalar/check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read.md`).
+    // A spline face whose side is not read refuses as that
+    // (`SplineSideUnread`). A failed derivation (escalated classification,
     // degenerate/out-of-inventory boundary, an uncertifiable loop) is
     // EXEMPT here — corrupt structure is tier 1/2's job, an
     // uncomputable volume is check 7's. A cylinder or sphere face whose
@@ -11035,7 +11040,9 @@ fn one_way_from_a_corner<T: Real>(body: &Body<T>, a: HalfEdgeKey, b: HalfEdgeKey
 /// (`LoopRoleInverted`, `CurvedSenseInverted`), in report order: a face
 /// whose loops or sense say its region is the other side, which a reading
 /// of its region would refuse again under another name. Pinch corners and
-/// the region arm read past them.
+/// the region arm read past them. A face whose side is not read
+/// (`SplineSideUnread`) is not one of these: the region arm often names the
+/// loop at fault, which that finding does not, so both are kept.
 fn orientation_refused(errors: &[ValidationError]) -> impl Iterator<Item = FaceKey> + '_ {
     errors.iter().filter_map(|e| match e {
         ValidationError::LoopRoleInverted { face, .. }

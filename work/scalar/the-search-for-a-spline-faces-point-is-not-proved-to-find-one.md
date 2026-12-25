@@ -74,3 +74,13 @@ form. A cover of the loops' chart box, each cell dropped once it is shown
 within ε of an edge or not wound round, would be a proof either way, at a
 cost that grows with the length of the edges over ε, which a thin face of a
 metre's length cannot pay.
+
+## A face that is too thin is not told so
+
+Found by PR 10970's review. A face 1.5ε high, which holds no clear point, is
+refused in the same words as one whose point the search misses: "no point
+inside it is found clear of its edges … There is no way through yet". The
+planar twin (`LoopTurnWhy::Thin`) says "make the loop wider where it is thin,
+or tighten the tolerance", and for this face that is the way through. The
+kinder sentence is true only once the search can tell "too thin" from
+"missed", which is what this row asks of it. Its words are then Ev's to agree.

@@ -1134,45 +1134,24 @@ pub(crate) fn ring_decks<T: Decide>(
 }
 
 /// Why [`chart_side`] reads no side off a face's loops. Check 6 refuses the
-/// face on each but those that are another's to say
-/// ([`Self::refused`]).
+/// face on [`Self::Refused`], and leaves the others to who says them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum ChartSideUnread {
     /// The face is not on a spline chart.
     NotSpline,
-    /// The face has no outline ([`crate::NoOutline`]).
+    /// The face has no outline ([`crate::NoOutline`]): it is one point, or a
+    /// self-loop with no curve yet, which is tier 2's to refuse.
     NoOutline,
-    /// A loop's stored rows do not lift ([`Lift::read`]): a row unstored,
-    /// or a joint element missing.
-    Unlifted,
-    /// The chart or a loop's chain is not read ([`TrimChart::of`],
-    /// [`TrimChart::chain_wound`]): the face is pending (`Pending`);
-    /// the chart is decided closed in a channel it states no period for,
-    /// or another (`Periods`); the outer loop lifts to no row, the loops'
-    /// windings do not sum to zero, or they wind both channels, through
-    /// the twin sheet (`NoClosedLift`); a row is moved by a period the chart does not
-    /// decide closed, or onto the twin sheet (`Moved`); an image is of a
-    /// kind the trim reads no pieces of (`NoPieces`); a node's weight is
-    /// not shown positive, or a coordinate has no finite bracket
-    /// (`NoBox`); a joint is closed by a segment, and the chart cuts into no
-    /// Bézier cells to measure it on (`NoCells`).
-    Chain(SplineTrimGap),
+    /// The face has no surface yet, or an edge of it no curve: check 1's.
+    Pending,
     /// The loops wind one channel of a chart that is closed across it as
     /// well. They bound two bands of it, and the traversal describes the
     /// one under one sense and the other under the other, so it encodes no
-    /// side.
+    /// side, and holds nothing against the bit: its flip describes the other
+    /// band, another valid face.
     Unencoded,
-    /// No point that the loops wind round was found to stand clear of them,
-    /// which leaves the side undecided ([`side::SideUnread::NotFound`], with
-    /// how far the deepest one found stands off): the loops are too thin at
-    /// the tolerance, or the search missed the point.
-    NotFound(Indeterminate),
-    /// The loops bound no one region: one crosses itself or another, two run
-    /// alike, or a ring lies outside the outline
-    /// ([`side::SideUnread::NoOneRegion`]).
-    NoOneRegion,
-    /// The certificate's cap was reached ([`side::SideUnread::RanOut`]).
-    RanOut(geom_core::work::RanOut),
+    /// The side is not read, for a cause that no other check says.
+    Refused(SplineSideWhy),
 }
 
 /// **Why a spline face's side is not read**, as check 6 refuses it
@@ -1201,12 +1180,24 @@ pub enum SplineSideWhy {
     /// The loops bound no one region: one crosses itself or another, two run
     /// alike, or a ring lies outside the outline.
     NoOneRegion,
-    /// The edges were cut into as many pieces as one reading may take.
+    /// Showing a point clear cut the edges as often as one reading may.
+    /// Which side the loops bound is left open, though one point may have
+    /// been shown.
     RanOut(geom_core::work::RanOut),
-    /// An edge has no image stored on the face, or a joint of a loop no
-    /// element.
+    /// A loop's stored rows do not lift ([`Lift::read`]): an edge has no
+    /// image stored on the face, or a joint of a loop no element.
     Unlifted,
-    /// The chart, or a loop's chain in it, is not read.
+    /// The chart or a loop's chain is not read ([`TrimChart::of`],
+    /// [`TrimChart::chain_wound`]): the chart is decided closed in a channel
+    /// it states no period for, or another (`Periods`); the outer loop lifts
+    /// to no row, the loops' windings do not sum to zero, or they wind both
+    /// channels, through the twin sheet (`NoClosedLift`); a row is moved by a
+    /// period the chart does not decide closed, or onto the twin sheet
+    /// (`Moved`); an image is of a kind the trim reads no pieces of
+    /// (`NoPieces`); a node's weight is not shown positive, or a coordinate
+    /// has no finite bracket (`NoBox`); a joint is closed by a segment, and
+    /// the chart cuts into no Bézier cells to measure it on (`NoCells`).
+    /// Never `Pending`, which is another check's.
     Chain(SplineTrimGap),
 }
 
@@ -1238,9 +1229,9 @@ impl SplineSideWhy {
             const SIDE: &str = "which side of a spline face its boundary encloses";
             match self {
                 Self::NotFound(gap) => {
-                    let subject = "which side of a spline face its boundary encloses, where no \
-                                   point inside it is found clear of its edges";
-                    write!(f, "{}", undecided_at(gap, subject, ending.clone()))
+                    let subject =
+                        format!("{SIDE}, where no point inside it is found clear of its edges");
+                    write!(f, "{}", undecided_at(gap, &subject, ending.clone()))
                 }
                 Self::NoOneRegion => write!(
                     f,
@@ -1255,39 +1246,53 @@ impl SplineSideWhy {
                      the face{}",
                     ended()
                 ),
-                Self::Chain(_) => write!(
-                    f,
-                    "{SIDE} cannot be read: the face's chart, or its boundary there, is of a \
-                     form that is not read{}",
-                    ended()
-                ),
+                Self::Chain(gap) => {
+                    write!(f, "{SIDE} cannot be read: {}{}", chain_said(*gap), ended())
+                }
             }
         })
     }
 }
 
+/// What keeps a chain from being read, in the sentence of
+/// [`SplineSideWhy::Chain`].
+const fn chain_said(gap: SplineTrimGap) -> &'static str {
+    match gap {
+        SplineTrimGap::Pending => "it has no surface yet, or an edge of it no curve",
+        SplineTrimGap::NoCells => {
+            "the knots or weights of its surface are of a form that is not read"
+        }
+        SplineTrimGap::Periods => "its surface closes on itself by another period than it states",
+        SplineTrimGap::NoClosedLift => {
+            "its boundary winds round its surface, and no other loop of it winds back"
+        }
+        SplineTrimGap::Moved => {
+            "an edge's image lies a period away, where its surface is not shown to close"
+        }
+        SplineTrimGap::NoPieces => "an edge's image on it is of a kind that is not read",
+        SplineTrimGap::NoBox => "an edge's image on it has a weight or a place that is not known",
+    }
+}
+
 impl ChartSideUnread {
-    /// **What check 6 refuses the face with**; `None` where the question is
-    /// another's: an outline that is one point, or a self-loop with no curve
-    /// yet, is tier 2's; a pending face is check 1's; and loops that encode
-    /// no side ([`Self::Unencoded`]) hold nothing against the bit, whose flip
-    /// describes the other band, another valid face.
+    /// `gap` of the chart or a chain: a pending face is another check's.
+    const fn of_chain(gap: SplineTrimGap) -> Self {
+        match gap {
+            SplineTrimGap::Pending => Self::Pending,
+            gap => Self::Refused(SplineSideWhy::Chain(gap)),
+        }
+    }
+
+    /// What check 6 refuses the face with; `None` where another says it.
     pub(crate) const fn refused(self) -> Option<SplineSideWhy> {
         match self {
-            Self::NotFound(gap) => Some(SplineSideWhy::NotFound(gap)),
-            Self::NoOneRegion => Some(SplineSideWhy::NoOneRegion),
-            Self::RanOut(out) => Some(SplineSideWhy::RanOut(out)),
-            Self::Unlifted => Some(SplineSideWhy::Unlifted),
-            Self::NotSpline
-            | Self::NoOutline
-            | Self::Unencoded
-            | Self::Chain(SplineTrimGap::Pending) => None,
-            Self::Chain(gap) => Some(SplineSideWhy::Chain(gap)),
+            Self::Refused(why) => Some(why),
+            Self::NotSpline | Self::NoOutline | Self::Pending | Self::Unencoded => None,
         }
     }
 }
 
-impl From<side::SideUnread> for ChartSideUnread {
+impl From<side::SideUnread> for SplineSideWhy {
     fn from(unread: side::SideUnread) -> Self {
         match unread {
             side::SideUnread::NotFound(gap) => Self::NotFound(gap),
@@ -1325,19 +1330,18 @@ pub(crate) fn chart_side<T: Decide>(
     band: Band,
 ) -> Result<Sign, ChartSideUnread> {
     let view = body.proven_face(face);
-    let surface = view
-        .surface()
-        .map_err(|_| ChartSideUnread::Chain(SplineTrimGap::Pending))?;
+    let surface = view.surface().map_err(|_| ChartSideUnread::Pending)?;
     let chart = surface.spline_chart().ok_or(ChartSideUnread::NotSpline)?;
-    let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::Chain)?;
+    let sheet = TrimChart::of(surface, chart, band).map_err(ChartSideUnread::of_chain)?;
     let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
     let mut read = Vec::new();
     for (lp, _) in area.cycles() {
-        let lift = Lift::read(body, lp.key()).map_err(|_| ChartSideUnread::Unlifted)?;
+        let lift = Lift::read(body, lp.key())
+            .map_err(|_| ChartSideUnread::Refused(SplineSideWhy::Unlifted))?;
         let wound = sheet
             .chain_wound(body, &lift)
-            .map_err(ChartSideUnread::Chain)?;
-        let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::Chain)?;
+            .map_err(ChartSideUnread::of_chain)?;
+        let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
         read.push((wound, rows));
     }
     let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
@@ -1350,7 +1354,7 @@ pub(crate) fn chart_side<T: Decide>(
             rows,
         })
         .collect();
-    loops_side(&sheet, &chart, &loops, strip, band)
+    loops_side(&sheet, &chart, &loops, strip, band).map_err(ChartSideUnread::Refused)
 }
 
 /// [`chart_side`]'s reading of `loops` on `sheet`, whose chart is `on`,
@@ -1365,7 +1369,7 @@ fn loops_side<T: Decide>(
     loops: &[side::Loop<'_, T::Value>],
     strip: Option<Channel>,
     band: Band,
-) -> Result<Sign, ChartSideUnread> {
+) -> Result<Sign, SplineSideWhy> {
     let sheet = side::Sheet::of(
         on,
         (sheet.domain, sheet.start.map(T::without_tangent)),
@@ -1395,7 +1399,7 @@ enum Channel {
 /// channels. [`ChartSideUnread::Unencoded`]: the chart is closed across
 /// the one channel they wind.
 fn strip_channel(decks: &[Deck], closed: [bool; 2]) -> Result<Option<Channel>, ChartSideUnread> {
-    let unread = Err(ChartSideUnread::Chain(SplineTrimGap::NoClosedLift));
+    let unread = Err(ChartSideUnread::of_chain(SplineTrimGap::NoClosedLift));
     let (u, v) = decks.iter().fold((0_i64, 0_i64), |(u, v), d| {
         (u + i64::from(d.u), v + i64::from(d.v))
     });

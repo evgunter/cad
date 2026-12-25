@@ -75,9 +75,18 @@ so no wrong-sense wall of that kind passes it. Loops that encode no side
 still pass, there being nothing to hold the bit against.
 
 **What is left is the sound cup**: a tube drawn to a point, whose one rim
-winds the wall. `a_seamless_spline_tube_reads_its_sense`'
-`a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses` builds one. Its
-side is not read, and it is refused for its point as well, which is a chart
-singularity that no vertex stands at (`ChartSingularityUndecided`). So the
-refusal loses no body today. Once the point is admitted, the side has to be
-read, with the collapsed side as a run that closes the chain.
+winds the wall. Its side is not read under either bit. Two are built in
+`a_seamless_spline_tube_reads_its_sense`:
+
+- with nothing at the point, it is refused for that as well, a chart
+  singularity that no vertex stands at (`ChartSingularityUndecided`);
+- **with a wrap edge up to the point, so that a vertex stands there, it is
+  refused for its side alone** (built by PR 10970's review). `topo::geometric`
+  passed it, and refuses it since. `validate_geometric` refused it before, at
+  check 7 (`VolumeUncomputable`), so no finished body is lost. What asks
+  `geometric` is construction state: `draft.rs`, `shell.rs`'s cavity and
+  `clearance.rs`.
+
+Reading the collapsed side as the run that closes the chain is what ends it.
+P3 still fits: no operation is known to build such a cup, and check 7 has to
+learn its volume before one could finish.

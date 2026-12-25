@@ -320,15 +320,15 @@ fn a_gap_in_the_band_refuses_as_undecided() {
     let band = Band::linear(tol()).unwrap();
     let gap = f64::midpoint(band.zero(), band.escalate());
     for (x, inside) in [(HALF - 0.5 - gap, true), (HALF + 0.5 + gap, false)] {
-        let mut got = planted(&[square((x, 0.0), 0.5)]);
-        if !inside {
-            assert_eq!(got.found.remove(0), no_one_region(got.face));
-        }
+        let got = planted(&[square((x, 0.0), 0.5)]);
+        let unread = no_one_region(got.face);
+        assert_eq!(got.found.contains(&unread), !inside, "{x}");
+        let of_the_region: Vec<_> = got.found.iter().filter(|&e| *e != unread).collect();
         assert!(
             matches!(
-                got.found[..],
+                of_the_region[..],
                 [ValidationError::RingContactEscalated { face, ring, .. }]
-                    if face == got.face && ring == got.rings[0]
+                    if *face == got.face && *ring == got.rings[0]
             ),
             "{x}: {:?}",
             got.found

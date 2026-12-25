@@ -31,8 +31,15 @@ Check 6 refuses such a face now: `ValidationError::SplineSideUnread` with
 `SplineSideWhy::Unlifted`. No accepted body is lost by it. Over the fast
 suites of `topo`, `sweep`, `verbs`, `editor-core`, `step-import` and
 `step-export`, every body that holds such a face is refused by another check
-too. At a dual, a face whose rows are not owed (`topo::pcurves`' `not_owed`)
-does not lift either. The product a dual finishes is validated at its base,
-where the rows are, and the one door that a dual can ask directly
-(`validate_geometric_structural`) refuses every spline face at check 7
-already, having no flux for it.
+too.
+
+At a dual, a face whose rows are not owed (`topo::pcurves`' `not_owed`) does
+not lift either. The product that a dual finishes is validated at its base,
+where the rows are. Four doors run check 6 at a dual when they are asked:
+`geometric`, `validate_geometric_structural`, `contact_marks_structural` and
+`validate_pseudomanifold_structural`. The second refuses every spline face at
+check 7 already, having no flux for it, and `geometric` makes no check 7. What
+was run: a lofted body at a dual, whose rows lift, passes `geometric`; and a
+rod whose top is trimmed on a flat spline sheet was refused by the first three
+before this change (`SliverDihedral`). No sound body that a dual refuses for
+this alone was found, and none was proved not to exist.

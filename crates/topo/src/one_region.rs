@@ -1245,7 +1245,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
-        let no_side = crate::spline_trim::ChartSideUnread::NoOneRegion;
+        let no_side = crate::spline_trim::SplineSideWhy::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,
