@@ -247,10 +247,7 @@ fn p4_the_l_bracket_inner_edge_with_a_rim_edge_refuses_the_fillet_as_mixed() {
         .expect("the L is a valid profile");
     let body = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the bracket extrudes")

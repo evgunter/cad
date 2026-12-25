@@ -95,6 +95,7 @@ fn block(doc: ProfileDoc, cx: f64, depth: Formula) -> (ProfileDoc, [RecipeNodeId
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
+            slide: editor_core::straight(),
         },
     );
     (doc, [profile, extrude])
@@ -365,6 +366,7 @@ fn a_respelled_definition_reruns_the_profile_whose_radius_reads_it() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };
@@ -1103,6 +1105,7 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(

@@ -342,8 +342,8 @@ impl BooleanTool {
     }
 
     /// **The member pick `i` reads**, by its index values
-    /// ([`crate::world::members_of`]), where it reads a family nothing
-    /// copies, whole or one member: member `i` of a union or an
+    /// ([`crate::world::members_of`]), where it reads a family, whole or
+    /// one member: member `i` of a union or an
     /// intersect, pick `i` of a subtraction. A no-op on any other pick.
     pub fn choose_member(&mut self, i: usize, at: Vec<i64>) {
         self.choose_members(i, Some(at));
@@ -3352,7 +3352,7 @@ pub fn fresh_index(doc: &Doc<ProfileProgram>) -> VarName {
 /// what a pattern of a pattern repeats in, `{i in 0..N, k in 0..M: …}`, so
 /// that the family keeps its keys, and what reads it keeps what it read.
 #[derive(Debug, Clone)]
-pub struct KeysOf {
+pub struct KeyBinder {
     /// The edits that declare the indices, and name each count that was
     /// written out.
     pub edits: Vec<DocEdit<ProfileProgram>>,
@@ -3361,12 +3361,11 @@ pub struct KeysOf {
     /// The name of the pattern's own index, which comes after them.
     pub next: VarName,
     /// The family's indices whose counts were written out, each with the
-    /// variable that it and the new binder both read from now on: a count
-    /// is stated once.
+    /// variable that it and the new binder both read from now on.
     pub shared: Vec<(VarId, VarName)>,
 }
 
-impl KeysOf {
+impl KeyBinder {
     /// The binder over the keys of the family whose own binder's indices
     /// are `of`, outermost first; no index and no edit for none.
     ///
@@ -3384,17 +3383,18 @@ impl KeysOf {
         let (mut edits, mut shared) = (Vec::new(), Vec::new());
         let mut own: Vec<(VarId, VarName)> = Vec::new();
         for &index in of {
-            let Some(held) = doc.var(index).and_then(|var| var.def().index()) else {
-                continue;
-            };
+            let held = doc.var(index).and_then(|var| var.def().index());
+            let held = held.unwrap_or_else(|| unreachable!("a binder's {index:?} is an index"));
             let mut count = doc.written(&held.count);
             let mut reads = Vec::new();
             count.var_reads(&mut reads);
             if reads.is_empty() {
                 let name = counts.next().unwrap_or_else(never);
-                let def = match pncad::document::eval_count(&count, doc.nominal_env()) {
-                    Ok(value) => VarDecl::Free(FreeVar::Count { value }),
-                    Err(_) => VarDecl::defined(count),
+                // A number is the variable's value; anything else that was
+                // typed is its definition, as it was typed.
+                let def = match count.as_integer() {
+                    Some(value) => VarDecl::Free(FreeVar::Count { value }),
+                    None => VarDecl::defined(count),
                 };
                 count = read(&name);
                 edits.push(DocEdit::DeclareVar {
@@ -4324,6 +4324,7 @@ mod look_away_tests {
         let extrude = Node::Extrude {
             profile: profile.into(),
             distance: len_mm(0.01),
+            slide: pncad::document::straight(),
         };
         let (doc, eval, body) = inserted_and_evaluated(&doc, extrude, tol);
         let read = doc.read_of_body(body, 0).expect("one body");

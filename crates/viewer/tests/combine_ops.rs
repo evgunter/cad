@@ -424,6 +424,7 @@ fn a_pattern_of_a_body_picked_as_itself_re_points_no_placement() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(A[2]),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3835,6 +3836,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3851,6 +3853,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
         Node::Extrude {
             profile: profile_b.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -3910,6 +3913,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.004),
+                slide: pncad::document::straight(),
             },
         ),
         (
@@ -4001,6 +4005,7 @@ fn body_seat_candidates(tol: Tol) -> (Doc<ProfileProgram>, Vec<(&'static str, Re
                         by: common::len(0.01),
                     }],
                 }],
+                matching: pncad::document::LoftMatch::InOrder,
                 v_degree: Formula::count(1),
                 first_id: None,
             },
@@ -5765,9 +5770,9 @@ fn a_pick_on_a_members_half_reads_that_half_of_that_member() {
 /// (`work/placing/a-pattern-of-a-copy-is-read-as-a-copy-of-its-source.md`,
 /// built by PR 6581): the pattern tool picked on the copy seats the copy
 /// (Ev, PR 6353), and a viewport pick on the pattern's member 1 seats
-/// the pattern, never the copy it replicates. The product took the copy
-/// over through a `⊔` of the family, so the family is read whole there
-/// (`world::is_seen`).
+/// the pattern, never the copy it replicates: every member at a union's
+/// seat, until the member row chooses one, though the product shows the
+/// family.
 #[test]
 fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     let tol = Tol::witness();
@@ -5800,7 +5805,7 @@ fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     session.pump();
     let doc = session.committed_doc().clone();
     assert_eq!(doc.node_space(pattern), Some(pncad::document::VarId::WORLD));
-    let tool = boolean_fed(
+    let mut tool = boolean_fed(
         &doc,
         BooleanOp::Union,
         vec![
@@ -5811,7 +5816,16 @@ fn a_pick_on_a_pattern_of_a_world_copy_seats_the_pattern() {
     assert_eq!(
         tool.spec().expect("both held"),
         BooleanSpec::Union(vec![pattern.into(), other.into()]),
-        "the member's pick seats the pattern, read whole since the product reads it"
+        "the member's pick seats the pattern"
+    );
+    tool.choose_member(0, vec![1]);
+    assert_eq!(
+        tool.spec().expect("both held"),
+        BooleanSpec::Union(vec![
+            viewer::combine::member_read(pattern, &[1]),
+            other.into(),
+        ]),
+        "the row chooses one member of it"
     );
 }
 
