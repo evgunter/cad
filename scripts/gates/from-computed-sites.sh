@@ -294,6 +294,7 @@ FROM_COMPUTED_FOUND_STEPS=(
   crates/geom-brep/src/carrier_image.rs:point
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
+  crates/topo/src/spline_trim/side.rs:at_place
   crates/topo/src/ring_path/spline_wall.rs:at_place
 )
 
@@ -366,6 +367,8 @@ net_entry_sites() {
 # against the sites.
 net_entry_verdicts() {
   local sites=$1 kind list entry k
+  local -a found
+  mapfile -t found <<< "$sites"
   while IFS=$'\t' read -r k entry; do
     [ "$k" = NAME ] && printf 'ENTRY NAME %s: a mention of the net entry or its roster that is neither a listed call nor a listed impl\n' "$entry"
   done <<< "$sites"
@@ -378,7 +381,7 @@ net_entry_verdicts() {
       [ "$listed" = true ] || printf 'ENTRY %s %s is on no list\n' "$kind" "$entry"
     done <<< "$sites"
     for entry in "${list[@]}"; do
-      printf '%s\n' "$sites" | grep -qxF "$kind"$'\t'"$entry" ||
+      gate_contains "$kind"$'\t'"$entry" "${found[@]}" ||
         printf 'ENTRY %s %s is listed and matches nothing\n' "$kind" "$entry"
     done
   done
