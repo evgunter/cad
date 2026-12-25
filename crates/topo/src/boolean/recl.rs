@@ -400,10 +400,11 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 }
             }
             if !runs {
-                // The kept copy holds the dropped sector wholly, so the
-                // dropped sector's direction names the piece of the kept
-                // face over it, wherever the join divides that face after;
-                // the kept sector's own may lie in another piece.
+                // No edge of the kept sector runs into the dropped one, so the
+                // kept corner holds it wholly, and a direction over the
+                // dropped sector names the piece of the kept face over it,
+                // wherever the join divides that face after; the kept
+                // sector's own may lie in another piece.
                 let inside = super::fate::inside(other, Some(own), band)?;
                 fates.corners.push(super::fate::FateCorner {
                     holder: keeper,

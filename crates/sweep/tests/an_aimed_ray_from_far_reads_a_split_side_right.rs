@@ -62,7 +62,8 @@ enum Read {
 
 /// The volume half-width (m³) an [`Read::Unsettled`] pose's sliver side
 /// stops at, by the pose's tilt `ψ`: 2600 volumes at `5·10⁻⁷`. A pin of
-/// what is read at ε 1e-9, held to 1% either way. The wanted measure meets the pinned resolution
+/// what is read at ε 1e-9, held to 1% either way. The wanted measure meets
+/// the pinned resolution
 /// (work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md).
 const FLOOR_STOPS: [(f64, f64); 2] = [(5e-7, 7.039_484e-7), (1e-6, 2.491_118e-7)];
 
@@ -80,9 +81,25 @@ impl Read {
     }
 }
 
+/// The volume a split tilted a small `psi` off the wall's tangent plane at
+/// the rim leaves outside it, and the area of its cut. At height `z` the
+/// plane is `ψz` inside the wall, where a segment of the unit disk so deep
+/// has area `(4√2/3)(ψz)^{3/2}` on a chord `2√(2ψz)`, each but for a
+/// relative `ψ`; integrated over the unit height, `(8√2/15)ψ^{3/2}` and
+/// `(4√2/3)√ψ`. A split decides its cut at ε, so the volume it leaves is
+/// this one within ε over the cut.
+fn sliver_of(psi: f64) -> (f64, f64) {
+    let root = 2.0_f64.sqrt();
+    (
+        8.0 * root / 15.0 * psi.powf(1.5),
+        4.0 * root / 3.0 * psi.sqrt(),
+    )
+}
+
 /// What the split through the seam vertex at `phi`, tilted `psi` off the
 /// wall's tangent plane, its origin `l` along the rim's tangent, reads
 /// ([`Read`]). A side returned that tier 3 refuses, sides that miss `π`,
+/// a lesser side that misses [`sliver_of`] its tilt,
 /// a measure that stops short of the pinned resolution anywhere but its
 /// floor or at any width but its [`FLOOR_STOPS`], a side refused at rest
 /// on anything but the ellipse's rounding or inside out, or a refusal
@@ -97,6 +114,7 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
     match split(&cyl, &plane, tol) {
         Ok(r) => {
             let mut volume = 0.0;
+            let mut sliver = f64::INFINITY;
             let mut pad = 0.0;
             let mut unsettled = false;
             for (word, part) in [("above", &r.above), ("below", &r.below)] {
@@ -114,6 +132,7 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                         )
                     });
                 volume += measured.enclosure.volume;
+                sliver = sliver.min(measured.enclosure.volume);
                 if measured.stop != Stop::Met {
                     assert_eq!(
                         measured.stop,
@@ -123,6 +142,14 @@ fn read(phi: f64, psi: f64, l: f64, sign: f64, tol: Tol) -> Read {
                     pad += measured.enclosure.volume_pad;
                     unsettled = true;
                 }
+            }
+            let two = [&r.above, &r.below].map(|part| part.body().is_some()) == [true; 2];
+            if two && psi <= 1e-5 {
+                let (want, cut) = sliver_of(psi);
+                assert!(
+                    (sliver - want).abs() <= tol.eps() * cut,
+                    "{pose}: the lesser side measures {sliver:e}, not {want:e}"
+                );
             }
             if unsettled {
                 let pinned = FLOOR_STOPS.iter().find(|(tilt, _)| *tilt == psi);
@@ -288,8 +315,8 @@ fn the_seam_split_census_reads_no_side_inside_out() {
     }
     assert!(inside_out.is_empty(), "no side reads inside out");
     // Measured: at ε 1e-9 the second azimuth `5·10⁻⁷` and `10⁻⁶` off
-    // tangency, at both offsets and either normal, builds both sides and a side's
-    // measure stops at its floor short of the pinned resolution. The
+    // tangency, at both offsets and either normal, builds both sides and a
+    // side's measure stops at its floor short of the pinned resolution. The
     // wanted reading is `Built`, the resolution met:
     // work/spiricarm/a-seam-split-slivers-measure-stops-at-its-floor-2600-volumes-wide-since-the-rotational-cylinder-lane.md
     let floor_stops: Vec<(u32, f64, f64, f64)> = if tol.eps() == 1e-9 {

@@ -16,7 +16,7 @@ use sweep::test_support::brick;
 use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use topo::AtRestBody;
 
-use crate::common::differential::every_op_both_orders;
+use crate::common::differential::{area, clip_convex, every_op_both_orders};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -329,4 +329,190 @@ fn cone(sweep: f64) -> topo::Body<f64> {
     };
     let body = revolve(&profile, axis, Revolution::Partial(sweep), tol()).unwrap();
     body.body.into_body()
+}
+
+/// Whether ε is so small that doubles round a unit-sized pose by a share
+/// of it.
+fn at_the_least_eps() -> bool {
+    tol().eps() < 1e-11
+}
+
+/// The polygon's prism over `z`.
+fn prism(polygon: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
+    let points = polygon.iter().map(|&(x, y)| Point2::new(x, y));
+    let profile = Profile::new(
+        SketchPlane::<f64>::xy_at(Point3::new(0.0, 0.0, z.0)),
+        vec![RawLoop::polygon(points)],
+    )
+    .validate(tol())
+    .unwrap();
+    let depth = Extrusion::Distance {
+        depth: z.1 - z.0,
+        side: ExtrudeSide::Along,
+    };
+    finished(extrude(&profile, depth, tol()).unwrap().body.into_body())
+}
+
+/// The rectangle `[0, w] × [0, h]` turned `deg`° and `k` ε about its corner,
+/// which stands at `at`.
+fn turned(at: (f64, f64), (w, h): (f64, f64), deg: f64, k: i32) -> Vec<(f64, f64)> {
+    let (sin, cos) = (deg.to_radians() + f64::from(k) * tol().eps()).sin_cos();
+    [(0.0, 0.0), (w, 0.0), (w, h), (0.0, h)]
+        .map(|(x, y)| (at.0 + cos * x - sin * y, at.1 + sin * x + cos * y))
+        .to_vec()
+}
+
+/// Every operation on the prisms of `a` over `[0, 1]` and of the convex `b`
+/// over `z`, in both orders, builds its volume. `refused` is the one that
+/// does not, if any.
+///
+/// At the least ε a turned wall's own points are rounded by a share of the
+/// band, and a pierce of one may refuse as a curved face's
+/// (`work/green/a-vertex-read-again-row-refuses-curved-pierce-unsupported-at-1e-12.md`).
+fn assert_all_build(
+    what: &str,
+    a: &[(f64, f64)],
+    (b, z): (&[(f64, f64)], (f64, f64)),
+    refused: Option<&str>,
+) {
+    let common = area(&clip_convex(a, b)) * (z.1.min(1.0) - z.0.max(0.0));
+    let volumes = (area(a), area(b) * (z.1 - z.0), common);
+    for (op, got, want) in every_op_both_orders(&prism(a, (0.0, 1.0)), &prism(b, z), volumes, tol())
+    {
+        let what = format!("{what}, {op}");
+        if refused == Some(op) {
+            assert!(
+                matches!(got, Err(topo::BooleanError::LineWedges { .. })),
+                "{what}: {got:?}"
+            );
+            continue;
+        }
+        let got = match got {
+            Err(topo::BooleanError::CurvedPierceUnsupported { .. }) if at_the_least_eps() => {
+                continue;
+            }
+            got => got.unwrap_or_else(|e| panic!("{what} refused: {e:?}")),
+        };
+        let slack = 0.1 * tol().eps();
+        match got.body() {
+            None if want < slack => {}
+            body => assert_near(&what, body.map(|b| &b.body), want, slack),
+        }
+    }
+}
+
+const ELL: [(f64, f64); 6] = [
+    (0.0, 0.0),
+    (2.0, 0.0),
+    (2.0, 1.0),
+    (1.0, 1.0),
+    (1.0, 2.0),
+    (0.0, 2.0),
+];
+
+/// **An L with a brick at its reflex corner, square to it but for `k` ε.**
+/// The two share their floors and tops, where both have straight corners `k`
+/// ε off each other, and the join leaves an edge about `k` ε long beside the
+/// dropped piece's middle.
+///
+/// `A ∖ B` refuses where the brick stands in the L but for a sliver, whose
+/// two walls meet the brick's along one line (`BooleanError::LineWedges`).
+#[test]
+fn an_l_and_a_brick_at_its_reflex_corner_build_a_few_eps_off_square() {
+    const NOT: Option<&str> = Some("A ∖ B");
+    for (deg, ks, refused) in [
+        (0.0, -80..=-22, None),
+        (0.0, 25..=80, None),
+        (90.0, -80..=-22, None),
+        (90.0, 18..=80, NOT),
+        (180.0, -80..=-18, NOT),
+        (180.0, 18..=80, NOT),
+        (270.0, -80..=-18, NOT),
+        (270.0, 25..=80, None),
+    ] {
+        for k in ks {
+            let brick = turned((1.0, 1.0), (0.7, 0.6), deg, k);
+            let what = format!("turned {deg}° and {k} ε");
+            assert_all_build(&what, &ELL, (&brick, (0.0, 1.0)), refused);
+        }
+    }
+}
+
+/// **Two beams, one turned `k` ε**: about their middle, and about an edge
+/// that they share, the turned one standing past the other above and
+/// below. Its end face there crosses the other's within `4k` ε of the
+/// vertex that the two walls leave.
+///
+/// Mutant: calling a divider in doubt for being a tie at one reach and clear
+/// at another refuses every one about the edge, on two end faces that
+/// overlap.
+#[test]
+fn two_beams_a_few_eps_apart_in_turn_build() {
+    let middle: Vec<_> = [(-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (-2.0, 0.5)].into();
+    let edge: Vec<_> = middle.iter().map(|(x, y)| (x + 2.0, y + 0.5)).collect();
+    for k in (-80..=-22).chain(22..=80) {
+        let (sin, cos) = (f64::from(k) * tol().eps()).sin_cos();
+        let turn = |p: &Vec<(f64, f64)>| -> Vec<_> {
+            let turn = |&(x, y): &(f64, f64)| (cos * x - sin * y, sin * x + cos * y);
+            p.iter().map(turn).collect()
+        };
+        let what = format!("turned {k} ε about");
+        let (flush, tall) = ((0.0, 1.0), (-0.5, 1.5));
+        assert_all_build(
+            &format!("{what} the middle"),
+            &middle,
+            (&turn(&middle), flush),
+            None,
+        );
+        assert_all_build(
+            &format!("{what} an edge"),
+            &edge,
+            (&turn(&edge), tall),
+            None,
+        );
+    }
+}
+
+/// **A brick flush in a beam, its corner on the beam's edge**, dense about
+/// where the dropped piece's middle would read in band. At 20 ε the brick's
+/// wall stands ten off the beam's corner, which is the band's own end.
+#[test]
+fn a_brick_flush_in_a_beam_builds_at_every_eps_off_square() {
+    let beam = [(-2.0, -0.5), (2.0, -0.5), (2.0, 0.5), (-2.0, 0.5)];
+    for k in (-80..=-22).chain(14..=19).chain(21..=80) {
+        let brick = turned((0.1, 0.5), (1.5, 1.1), 270.0, k);
+        let what = format!("turned 270° and {k} ε");
+        assert_all_build(&what, &beam, (&brick, (0.0, 1.0)), None);
+    }
+}
+
+/// Whether `e` is the join's refusal of a section loop it could not tell
+/// the inside of.
+fn undecided_loop(e: &topo::BooleanError) -> bool {
+    format!("{e:?}").contains("SectionLoopUndecided")
+}
+
+/// **The L's union with the brick, cut by the L again**, is the L: the
+/// union's top has an edge `k` ε long beside the L's straight corner.
+///
+/// Mutant: as [`two_beams_a_few_eps_apart_in_turn_build`]'s, which refuses
+/// from 34 ε, and cutting a doubted corner without the others in its plane,
+/// which refuses about 30 ε.
+#[test]
+fn the_union_of_an_l_and_a_brick_meets_the_l_in_the_l() {
+    let ell = prism(&ELL, (0.0, 1.0));
+    for (deg, ks) in [(270.0, 25..=45), (90.0, -45..=-22)] {
+        for k in ks {
+            let what = format!("turned {deg}° and {k} ε");
+            let brick = prism(&turned((1.0, 1.0), (0.7, 0.6), deg, k), (0.0, 1.0));
+            let union = topo::union(&ell, &brick, tol())
+                .unwrap_or_else(|e| panic!("{what}: the union refused: {e:?}"));
+            let union = &union.body().unwrap().body;
+            let got = match topo::intersect(union, &ell, tol()) {
+                Err(e) if at_the_least_eps() && undecided_loop(&e) => continue,
+                got => got.unwrap_or_else(|e| panic!("{what}: the L's part refused: {e:?}")),
+            };
+            assert_near(&what, got.body().map(|b| &b.body), 3.0, 0.1 * tol().eps());
+        }
+    }
 }

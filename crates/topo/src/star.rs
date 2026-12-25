@@ -42,7 +42,8 @@
 //! is read beside leave ([`Around`]: the splitting plane, the pierced
 //! face, every star of both operands at the point), so a clean crossing is
 //! not read in band of a direction chosen here; a corner whose reach is
-//! too short for that keeps the walk's. The set belongs to the point, and
+//! too short for that keeps the walk's. Which bodies are built does not
+//! hang on the place, and which poses refuse in band does. The set belongs to the point, and
 //! one star is placed for all of a vertex's readings, so its cuts fall in
 //! the same pieces in each.
 //!

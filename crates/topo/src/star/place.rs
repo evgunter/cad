@@ -24,9 +24,16 @@
 //! is cut anew only where every new divider reads clear, and is left as
 //! the walk cut it elsewhere.
 //!
-//! It is a choice and decides nothing: every place it can pick is a valid
-//! one, so it is made on the value channel, and two gaps as wide as each
-//! other to rounding may be picked either way.
+//! The corners in one plane at a point are cut together or not at all: one
+//! cut beside another's old divider leaves pieces of neither corner's. They
+//! are cut in no order: each against the one set, which holds none of the
+//! others' new cuts, and equal sets put them at one place or well apart.
+//!
+//! It is a choice, and no body hangs on it: every place it can pick is a
+//! valid one, so it is made on the value channel, and two gaps as wide as
+//! each other to rounding may be picked either way. What does hang on it is
+//! whether a reading falls in band, so a pose that builds with a corner cut
+//! at one place may refuse with it cut at another.
 
 use core::f64::consts::{FRAC_PI_2, PI, TAU};
 
@@ -53,7 +60,7 @@ pub(crate) struct Around {
 
 /// One edge or plane at the point.
 #[derive(Clone, Copy, Debug)]
-struct Beside {
+pub(super) struct Beside {
     dir: Vec3<f64>,
     /// How far out a side is read against it.
     reach: f64,
@@ -73,49 +80,70 @@ impl Beside {
         dir.x.powi(2) * xx + dir.y.powi(2) * yy + dir.z.powi(2) * zz + cross
     }
 
+    /// Whether this plane and `other` tilt apart by less than reads clear,
+    /// at the shorter reach of the two.
+    pub(super) fn lies_along(&self, other: &Self, band: Band) -> bool {
+        self.dir.cross(other.dir).norm() * self.reach.min(other.reach) < band.escalate()
+    }
+
+    /// How much this one's component along a turning ray swings, `(a, b)`
+    /// its [`wave`]'s, or `None` where that is within the band's zero read
+    /// no further out than `reach`: then no direction the ray sweeps through
+    /// is beside it.
+    fn swing(&self, (a, b): (f64, f64), (reach, band): (f64, Band)) -> Option<f64> {
+        let swing = (a.powi(2) + b.powi(2)).sqrt();
+        (swing * self.reach.min(reach) > band.zero()).then_some(swing)
+    }
+
     /// How far the tip of a divider along the unit `dir`, out at the
     /// shorter reach of the two, stands off this plane.
     fn off_plane(&self, dir: Vec3<f64>, reach: f64) -> f64 {
         self.dir.dot(dir).abs() * self.reach.min(reach)
     }
 
-    /// How far this edge's tip stands off the line of a divider along the
-    /// unit `dir`, per length out: one where they leave apart by a quarter
-    /// turn or more.
-    fn apart(&self, dir: Vec3<f64>) -> f64 {
-        if self.dir.dot(dir) > 0.0 {
-            self.dir.cross(dir).norm()
-        } else {
-            1.0
-        }
-    }
-
-    /// How far apart this edge's tip and that divider's line stand, at the
-    /// shorter reach of the two.
+    /// How far apart this edge and a divider along the unit `dir` stand as
+    /// lines, at the shorter reach of the two. A reader asks which side of
+    /// one the other leaves to, which is in band as much where they leave
+    /// opposite ways.
     fn off_line(&self, dir: Vec3<f64>, reach: f64) -> f64 {
-        self.apart(dir) * self.reach.min(reach)
+        self.dir.cross(dir).norm() * self.reach.min(reach)
     }
 }
 
 /// **The corners of `stars`, the solids' at one point, divided clear of
 /// what they are read against**: `around`, and all the stars' edges,
 /// faces and dividers. Which dividers are in doubt is read first, over
-/// every star ([`Around::doubts`]). Those that are not stay, and the
-/// corners of the others are cut again against one set, with the dividers
-/// that stay in it. So two corners in one plane, one of each solid, are
+/// every star ([`Around::doubts`]). Their corners, and every divided corner
+/// in the plane of one of them, are cut again against one set, with the
+/// dividers that stay in it. So two corners in one plane, one of each solid, are
 /// cut at one place or well apart, whichever solid is read first. A reader
 /// calls it before it refines a star, whose own dividers are the datums'.
 pub(crate) fn place<T: Decide>(stars: &mut [&mut super::Star<T>], around: Around, band: Band) {
     let mut around = stars.iter().fold(around, |around, star| around.with(star));
     let doubted: Vec<Vec<usize>> = stars.iter().map(|s| s.doubted(&around, band)).collect();
-    for (star, doubted) in stars.iter().zip(&doubted) {
+    let planes: Vec<Beside> = (stars.iter().zip(&doubted))
+        .flat_map(|(star, doubted)| doubted.iter().filter_map(|&k| plane(&star.sectors[k])))
+        .collect();
+    let again: Vec<Vec<usize>> = (stars.iter().zip(&doubted))
+        .map(|(star, doubted)| star.cut_again(doubted, &planes, band))
+        .collect();
+    for (star, again) in stars.iter().zip(&again) {
         let kept = star
             .dividers()
-            .filter(|(corner, _)| !doubted.contains(corner));
+            .filter(|(corner, _)| !again.contains(corner));
         around.edges.extend(kept.filter_map(|(_, kept)| line(kept)));
     }
-    for (star, doubted) in stars.iter_mut().zip(&doubted) {
-        star.recut(&around, doubted, band);
+    for (star, again) in stars.iter_mut().zip(&again) {
+        star.recut(&around, again, band);
+    }
+}
+
+/// The tangent plane of `sector`'s face, as far out as its corner is read;
+/// `None` at a cone's apex.
+pub(super) fn plane<T: Decide>(sector: &super::walk::Sector<T>) -> Option<Beside> {
+    match sector.at {
+        super::StarFace::Tangent(normal) => beside(normal.vec(), sector.seam, [0.0; 6]),
+        super::StarFace::Apex(_) => None,
     }
 }
 
@@ -186,15 +214,15 @@ impl Around {
     }
 
     /// **Whether a divider along the unit `dir`, its corner read out to
-    /// `reach`, is in doubt**: some reader may not decide its side of an
-    /// edge, a divider or a face around. Each reads it at a reach of its
-    /// own, no shorter than the shortest around and no longer than the
-    /// longest, so
-    /// a divider ties with a thing for all of them where it is within the
-    /// band's zero of it at the longest, and is clear of it for all of
-    /// them where it is past the band at the shortest. `section` is how
-    /// the divider's own face bends along it, which with the other face's
-    /// bend sets the two apart where their directions tie.
+    /// `reach`, is in doubt**: a side read of it falls in band. Each is read
+    /// here as its reader reads it: an edge or another divider as a line, at
+    /// the shorter reach of the two, and a face at the divider's own reach,
+    /// a face having none. So one divider and one thing beside it have one
+    /// reading, a tie, clear or in band, and no two readers part over it.
+    /// `section` is how the divider's own face bends along it, which with
+    /// the other face's bend sets the two apart where their directions tie;
+    /// a bend is read over an extent of the reader's own, anywhere between
+    /// the shortest reach here and the longest.
     pub(super) fn doubts<T: Decide>(
         &self,
         dir: Vec3<T>,
@@ -207,50 +235,47 @@ impl Around {
         };
         let section = section.and_then(value).unwrap_or(Vec3::zero());
         let lines = || self.edges.iter().chain(&self.dividers);
-        let reaches = lines().map(|e| e.reach);
-        let (near, far) = reaches.fold((reach, reach), |(lo, hi), r| (lo.min(r), hi.max(r)));
-        let decided = |off: &dyn Fn(f64) -> f64| {
-            off(far).abs() <= band.zero() || off(near).abs() >= band.escalate()
-        };
-        let edge = |e: &Beside| {
-            let apart = e.apart(dir);
-            decided(&|r| apart * r)
-        };
-        let plane = |n: &Beside| {
+        let near = lines().map(|e| e.reach).fold(reach, f64::min);
+        let far = lines().map(|e| e.reach).fold(reach, f64::max);
+        let tie = |off: f64| off.abs() <= band.zero();
+        let clear = |off: f64| off.abs() >= band.escalate();
+        let decided = |off: f64| tie(off) || clear(off);
+        let face = |n: &Beside| {
             let (slope, bend) = (n.dir.dot(dir), n.dir.dot(section) - n.section(dir));
-            decided(&|r| slope * r) && decided(&|r| slope * r + 0.5 * bend * r.powi(2))
+            let off = |r: f64| slope * r + 0.5 * bend * r.powi(2);
+            decided(slope * reach) && (bend == 0.0 || tie(off(far)) || clear(off(near)))
         };
-        !(lines().all(edge) && self.planes.iter().all(plane))
+        !(lines().all(|e| decided(e.off_line(dir, reach))) && self.planes.iter().all(face))
     }
 
     /// The directions that `ray` sweeps through beside what is around,
     /// as angles from its start in `[0, 2π)`. `ray(ψ)` turns about an
     /// axis, in a plane or on a cone, so its component along any `x` is
-    /// `c + a·cos ψ + b·sin ψ`: it passes an edge where that peaks, and a
-    /// plane where the component along its normal is zero. An `x` whose
-    /// component turns by no more than the band's zero, read no further out
-    /// than `reach`, is passed nowhere: the ray's own plane, one that lies
-    /// along it, an edge square to it.
+    /// `c + a·cos ψ + b·sin ψ`: it passes an edge's line where that peaks
+    /// and where it is least, and a
+    /// plane where the component along its normal is zero. An `x` with no
+    /// [`Beside::swing`] is passed nowhere: the ray's own plane, one that
+    /// lies along it, an edge square to it.
     fn beside<T: Decide>(
         &self,
         ray: impl Fn(f64) -> Vec3<T>,
-        (reach, band): (f64, Band),
+        read: (f64, Band),
     ) -> Option<Vec<f64>> {
         let wave = wave(ray)?;
         let mut angles = Vec::new();
         for x in &self.edges {
             let (a, b, _) = wave(&x.dir);
-            if (a.powi(2) + b.powi(2)).sqrt() * x.reach.min(reach) > band.zero() {
+            if x.swing((a, b), read).is_some() {
                 // atan2: turn — the phase of a wave in the turning ray's angle
-                angles.push(Real::atan2(b, a));
+                let peak = Real::atan2(b, a);
+                angles.extend([peak, peak + PI]);
             }
         }
         for n in &self.planes {
             let (a, b, c) = wave(&n.dir);
-            // atan2: turn — the phase of a wave in the turning ray's angle
-            let (r, peak) = ((a.powi(2) + b.powi(2)).sqrt(), Real::atan2(b, a));
-            if r * n.reach.min(reach) > band.zero() && c.abs() < r {
-                let off = Real::acos(-c / r);
+            if let Some(r) = n.swing((a, b), read).filter(|r| c.abs() < *r) {
+                // atan2: turn — the phase of a wave in the turning ray's angle
+                let (peak, off) = (Real::atan2(b, a), Real::acos(-c / r));
                 angles.extend([peak - off, peak + off]);
             }
         }
@@ -308,7 +333,7 @@ pub(super) fn dividers<T: Decide>(
     };
     let along = |n: &Beside| {
         let (a, b, _) = wave(&n.dir);
-        (a.powi(2) + b.powi(2)).sqrt() * n.reach.min(reach) <= band.zero()
+        n.swing((a, b), (reach, band)).is_none()
     };
     for angle in &placed {
         if around.least(value(ray(*angle))?, reach, along) < band.escalate() {
@@ -454,10 +479,10 @@ mod tests {
                         edges.reverse();
                     }
                     let around = around(&edges, &[]);
-                    let a = dividers(&around, ray, ray(PI), unit()).unwrap_or_default();
+                    let a = dividers(&around, ray, ray(PI), unit()).unwrap();
                     // The other's ray starts at `turn` and turns back.
                     let from = |t: f64| back(t - turn);
-                    let b = dividers(&around, from, from(PI), unit()).unwrap_or_default();
+                    let b = dividers(&around, from, from(PI), unit()).unwrap();
                     for (x, y) in a
                         .iter()
                         .flat_map(|&x| b.iter().map(move |&y| (x, turn - y)))
@@ -468,6 +493,33 @@ mod tests {
                             "turned {turn}, {beside:?}: {apart} apart"
                         );
                     }
+                }
+            }
+        }
+    }
+
+    /// **Where a corner is cut does not hang on the order its surroundings
+    /// are read in**, so not on which of the corners in one plane is cut
+    /// first: every rotation of the set, and its reverse, cuts at one place.
+    #[test]
+    fn a_corner_is_cut_at_one_place_in_every_order_around() {
+        for i in 0..90 {
+            let turn = f64::from(i) * TAU / 90.0 + 0.013;
+            let mut edges = vec![0.0, PI, turn, turn + 1.9, turn + 0.4];
+            let mut planes = vec![Vec3::unit_z(), ray(0.7 * turn), ray(turn + 2.6)];
+            let cut = |edges: &[f64], planes: &[Vec3<f64>]| {
+                dividers(&around(edges, planes), ray, ray(1.4 * PI), unit()).unwrap()
+            };
+            let first = cut(&edges, &planes);
+            for flip in [false, true] {
+                if flip {
+                    edges.reverse();
+                    planes.reverse();
+                }
+                for _ in 0..edges.len() * planes.len() {
+                    edges.rotate_left(1);
+                    planes.rotate_left(1);
+                    assert_eq!(cut(&edges, &planes), first, "turned {turn}");
                 }
             }
         }
@@ -529,34 +581,66 @@ mod tests {
         );
     }
 
-    /// **A divider is in doubt where some reader at the point may not decide
-    /// it**, each at a reach of its own: beside an edge a unit out and one
-    /// a tenth of that, one ties where it is within ε at a unit, is clear
-    /// where it is past `Kε` at a tenth, and is in doubt between.
+    /// An edge square to the corner's plane, but for less than the band,
+    /// turns no divider: which way it leans is no direction in the plane.
     #[test]
-    fn a_divider_is_in_doubt_between_a_tie_and_clear_at_every_reach() {
+    fn an_edge_square_to_the_corner_turns_no_divider() {
+        let edge = Vec3::new(0.0, 0.5 * band().zero(), 1.0);
+        let around = Around {
+            edges: vec![at(edge, 1.0)],
+            ..Around::default()
+        };
+        let got = dividers(&around, ray, ray(PI), unit()).unwrap();
+        assert!(
+            got.len() == 1 && (got[0] - FRAC_PI_2).abs() < 1e-12,
+            "{got:?}"
+        );
+    }
+
+    /// **A divider is in doubt where a side of it reads in band, at the
+    /// reach its reader reads it at**: an edge's or another divider's at the
+    /// shorter of the two, whichever way along its line it leaves, and a
+    /// face's at the divider's own, however short the face's corner is.
+    #[test]
+    fn a_divider_is_in_doubt_where_a_side_of_it_reads_in_band() {
         let (zero, clear) = (band().zero(), band().escalate());
-        let doubts = |off: f64, planes: Vec<Beside>, section: Option<Vec3<f64>>| {
-            let around = Around {
-                edges: vec![at(ray(-off), 1.0), at(ray(PI), 0.1)],
-                planes,
-                dividers: Vec::new(),
-            };
-            let reach = geom_core::test_support::fixture_lever(1.0);
+        let reach = geom_core::test_support::fixture_lever(1.0);
+        let doubts = |around: Around, section: Option<Vec3<f64>>| {
             around.doubts(ray(0.0), section, reach, band())
         };
         for (off, want) in [
             (0.0, false),
             (0.9 * zero, false),
             (1.1 * zero, true),
-            (clear, true),
-            (9.0 * clear, true),
-            (11.0 * clear, false),
+            (0.9 * clear, true),
+            (1.1 * clear, false),
         ] {
-            assert_eq!(doubts(off, Vec::new(), None), want, "{off:e} off");
+            let tilted = Vec3::new(off, 0.0, 1.0);
+            // A line a tenth as long is read at a tenth.
+            let short = ray(10.0 * off);
+            for (at, what) in [
+                ((vec![at(ray(-off), 9.0)], vec![], vec![]), "an edge"),
+                (
+                    (vec![at(ray(PI + off), 9.0)], vec![], vec![]),
+                    "one opposite",
+                ),
+                ((vec![at(short, 0.1)], vec![], vec![]), "a short edge"),
+                ((vec![], vec![at(ray(-off), 9.0)], vec![]), "a divider"),
+                ((vec![], vec![], vec![at(tilted, 9.0)]), "a face"),
+                ((vec![], vec![], vec![at(tilted, 0.1)]), "a short face"),
+            ] {
+                let (edges, dividers, planes) = at;
+                let around = Around {
+                    edges,
+                    planes,
+                    dividers,
+                };
+                assert_eq!(doubts(around, None), want, "{what}, {off:e} off");
+            }
         }
-        // A face its direction ties with, bent away from it: `r²/2` off at
-        // the tenth, with the divider's own face flat. Two faces bent alike tie.
+        // A face its direction ties with, bent away from it, read at the
+        // shortest reach there as at the longest: `r²/2` off at a tenth, with
+        // the divider's own face flat. Two faces bent alike tie.
         let bent = |k: f64| Beside {
             bend: [k, k, 0.0, k, k, 2.0 * k],
             ..at(Vec3::unit_z(), 1.0)
@@ -569,11 +653,12 @@ mod tests {
             (100.0 * clear, 100.0 * clear, false),
         ] {
             let section = Some(Vec3::unit_z() * own);
-            assert_eq!(
-                doubts(0.0, vec![bent(k)], section),
-                want,
-                "bent {k:e}, {own:e}"
-            );
+            let around = Around {
+                edges: vec![at(ray(0.0), 0.1)],
+                planes: vec![bent(k)],
+                dividers: Vec::new(),
+            };
+            assert_eq!(doubts(around, section), want, "bent {k:e}, {own:e}");
         }
     }
 }

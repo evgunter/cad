@@ -9,6 +9,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_4, TAU};
+use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Affine3, Arc2, Point2, Point3, Tol, Vec3};
 use profile::{Profile, ProfileLoop, RawLoop, Segment, SketchPlane};
@@ -113,23 +114,19 @@ fn run(
 ) -> Vec<String> {
     let mut bad = Vec::new();
     let ops = every_op_both_orders(a, b, (v.0, v.1, v.2.unwrap_or(f64::NAN)), tol());
-    let mut vols = std::collections::BTreeMap::new();
+    let mut vols = BTreeMap::new();
     for (op, r, want) in ops {
         let inv = matches!(&r, Err(e) if format!("{e:?}").contains("Invariant"));
-        // The predicate a result's tier 3′ census refuses on, for a known
-        // failure to be pinned by it and not by its line alone.
+        // What a result's tier 3′ census says, for a known failure to be
+        // pinned by it and not by its line alone.
         let census = r
             .as_ref()
             .ok()
             .and_then(|built| built.body())
             .and_then(|bb| topo::validate_pseudomanifold(&bb.body, bb.contacts(), tol()).err())
-            .map(|e| {
-                let e = format!("{e:?}");
-                let name = e.split("predicate: Some(\"").nth(1);
-                format!(
-                    " census={}",
-                    name.and_then(|n| n.split('"').next()).unwrap_or("none")
-                )
+            .map(|found| {
+                let said: BTreeSet<String> = found.iter().map(finding).collect();
+                format!(" census={}", Vec::from_iter(said).join("+"))
             })
             .unwrap_or_default();
         let j = judged(r, v.2.map(|_| want), tol());
@@ -166,6 +163,21 @@ fn run(
         }
     }
     bad
+}
+
+/// What a tier 3′ finding says, each of a body's once: the predicate it refuses on where it holds
+/// one, else its kind and its `why` or `reason`.
+fn finding(e: &topo::ValidationError) -> String {
+    let e = format!("{e:?}");
+    let after = |mark: &str, end: char| {
+        let said = e.split(mark).nth(1)?;
+        said.split(end).next().map(str::to_owned)
+    };
+    after("predicate: Some(\"", '"').unwrap_or_else(|| {
+        let kind = e.split(' ').next().unwrap_or(&e);
+        let why = after("why: ", ' ').or_else(|| after("reason: ", ' '));
+        format!("{kind}({})", why.unwrap_or_default())
+    })
 }
 
 /// Fails on what `known` does not name; prints both.
@@ -266,7 +278,7 @@ fn review_curved() {
         let main = b.contains(" c=-")
             && b.contains("∪")
             && b.contains("t3p=false")
-            && b.ends_with(" census=none")
+            && b.ends_with(" census=CensusUndecidable(MayOverlap)")
             && at_volume(b);
         let srec = b.contains("surviving record with an On code after srecledges");
         main || srec
@@ -373,27 +385,24 @@ fn review_tilted() {
             }
         }
     }
-    // On main too (at θ = ±1e-3; main refuses the larger θ): turned by
-    // −0.05 about `y`, the boss's top holds the slab's short edge, and
-    // the union and `B ∖ A` are no legal operand (`geom_brep::PlaneEqRead::Parallel`
-    // in band, margin 1.7e-9, against a far brick though each operand
-    // alone unites with it), and `A ∖ B` at θ = −1e-3 fails tier 3′.
-    //
-    // Turned by 0.05 about `x`, each op's volume is the exact clip's to
-    // 3e-17, and tier 3′ cannot decide `A ∖ B` (`BoundaryCrossesItselfUndecided`,
-    // a piece in band) at any θ, nor whether `B ∖ A`'s two solids overlap
-    // where they touch (`CensusUndecidable`) at θ > 0.
+    // Every volume is the exact clip's to 3e-17. Tier 3′ cannot decide a few
+    // of the bodies, and decides none of them wrong: a piece in band of
+    // `A ∖ B`'s own boundary at any θ, turned by 0.05 about `x`, and at θ < 0
+    // turned by −0.05 about `y`; and whether `B ∖ A`'s two solids overlap
+    // where they touch, at θ > 0 turned by 0.05 about `x`.
     // (work/restfront/a-finished-body-is-gated-at-tier-3-alone-so-a-body-the-census-refuses-finishes.md)
     report(bad, |b| {
-        let about_y = b.contains("y: 1.0")
-            && b.contains("φ=-0.05")
-            && (b.contains("operand=false") || b.contains("t3p=false"));
-        let about_x = b.contains("x: 1.0")
-            && b.contains("φ=0.05")
-            && b.contains("operand=true")
-            && (b.contains("A ∖ B: OK BAD t2=true t3p=false")
-                || (!b.contains("θ=-") && b.contains("B ∖ A: OK BAD t2=true t3p=false")));
-        about_y || about_x
+        let about = |axis: &str, phi: &str| b.contains(axis) && b.contains(phi);
+        let (x, y) = (about("x: 1.0", "φ=0.05"), about("y: 1.0", "φ=-0.05"));
+        let negative = b.contains("θ=-");
+        let undecided = |op: &str, said: &str| {
+            b.contains(&format!("{op}: OK BAD t2=true t3p=false"))
+                && b.contains("operand=true")
+                && b.ends_with(&format!(" census={said}"))
+        };
+        let crosses = undecided("A ∖ B", "BoundaryCrossesItselfUndecided(PieceInBand)");
+        let overlap = undecided("B ∖ A", "CensusUndecidable(MayOverlap)");
+        (x || y && negative) && crosses || x && !negative && overlap
     });
 }
 

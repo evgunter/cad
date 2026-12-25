@@ -14,7 +14,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::Proven;
 
 use super::departure::Departure;
-use super::place::{Around, dividers};
+use super::place::{Around, Beside, dividers};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
@@ -59,21 +59,28 @@ pub(crate) struct Divider<T: Real> {
     /// `None` on a spline face, whose bend is not certified.
     section: Option<Vec3<T>>,
     /// The extent the divider is read over, from below and from above:
-    /// a corner's divider at the lesser of the corner's two edges'
-    /// reaches: a reflex corner's bisector, a whole turn's quarters, and
-    /// the divider of a corner the walk reads straight, whose turn is
-    /// within the band of half a turn at its arm on either side, just
-    /// under half a turn included (decided straight, it is read as a
-    /// half-turn's); a cut strictly inside a piece of a tangent plane at
-    /// the piece's far side along it, the segment joining its two bounds'
-    /// far points ([`geom_brep::Spread::far_side`]). Without one at a cone's
-    /// apex, whose rulings no cone of directions holds, and for a cut
-    /// whose far side the walk cannot bound
+    /// a corner's divider, wherever it stands in the corner, at the lesser
+    /// of the corner's two edges' reaches; a cut strictly inside a piece of
+    /// a tangent plane at the piece's far side along it, the segment joining
+    /// its two bounds' far points ([`geom_brep::Spread::far_side`]). Without
+    /// one at a cone's apex, whose rulings no cone of directions holds, and
+    /// for a cut whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
-    /// Whether [`super::place()`] put it where it stands clear of every edge
-    /// and plane read beside it.
-    clear: bool,
+    /// What cut the corner here.
+    by: CutBy,
+}
+
+/// What cut a corner at a divider.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CutBy {
+    /// The walk, with nothing read beside it.
+    Walk,
+    /// [`super::place()`], clear of every edge and plane read beside it.
+    Placed,
+    /// [`Star::refine`], at a datum's extremum: a direction of the datum's,
+    /// which no reader may move.
+    Datum,
 }
 
 impl<T: Decide> Divider<T> {
@@ -81,7 +88,13 @@ impl<T: Decide> Divider<T> {
     /// over `reach`: on a tangent plane with outward unit normal `n` it
     /// bends as the face's normal section along it; at a cone's apex (`n`
     /// `None`) along a ruling, straight.
-    fn of(sector: &Sector<T>, dir: Vec3<T>, n: Option<Vec3<T>>, reach: DividerReach<T>) -> Self {
+    fn of(
+        by: CutBy,
+        sector: &Sector<T>,
+        dir: Vec3<T>,
+        n: Option<Vec3<T>>,
+        reach: DividerReach<T>,
+    ) -> Self {
         Self {
             seam: sector.seam,
             section: match n {
@@ -89,15 +102,7 @@ impl<T: Decide> Divider<T> {
                 None => Some(Vec3::zero()),
             },
             reach,
-            clear: false,
-        }
-    }
-
-    /// The divider, placed clear of all that is read beside it.
-    fn placed(self) -> Self {
-        Self {
-            clear: true,
-            ..self
+            by,
         }
     }
 }
@@ -106,7 +111,12 @@ impl<T: Real> Bound<T> {
     /// Whether the bound is a divider that [`super::place()`] put clear of
     /// every edge and plane read beside it.
     pub(crate) fn clear(&self) -> bool {
-        matches!(self.leaves, Leaves::Divider(d) if d.clear)
+        matches!(self.leaves, Leaves::Divider(d) if d.by == CutBy::Placed)
+    }
+
+    /// Whether the bound is where the walk cut a corner.
+    fn walked(&self) -> bool {
+        matches!(self.leaves, Leaves::Divider(d) if d.by == CutBy::Walk)
     }
 
     /// Whether the bound is an edge, not a divider.
@@ -392,7 +402,7 @@ impl<T: Decide> Orbit<T> {
             bounds.push(Bound {
                 he,
                 dir,
-                leaves: Leaves::Divider(Divider::of(&sector(at), dir.get(), n, reach)),
+                leaves: Leaves::Divider(Divider::of(CutBy::Walk, &sector(at), dir.get(), n, reach)),
             });
         };
         let at = match resolved.at_vertex {
@@ -502,9 +512,23 @@ impl<T: Decide> Star<T> {
         corners
     }
 
-    /// The corners `doubted` cut again, clear of `around`
-    /// ([`super::place`]).
-    pub(super) fn recut(&mut self, around: &Around, doubted: &[usize], band: Band) {
+    /// The corners to cut again: `doubted`, and every divided one whose face
+    /// lies along one of `planes`. Only one the walk alone has cut is among
+    /// them, so that a datum's cut stays where it is.
+    pub(super) fn cut_again(&self, doubted: &[usize], planes: &[Beside], band: Band) -> Vec<usize> {
+        let mut corners: Vec<usize> = self.dividers().map(|(corner, _)| corner).collect();
+        corners.dedup();
+        corners.retain(|&k| self.dividers().all(|(at, cut)| at != k || cut.walked()));
+        corners.retain(|&k| {
+            let own = super::place::plane(&self.sectors[k]);
+            let along = own.is_some_and(|own| planes.iter().any(|p| own.lies_along(p, band)));
+            doubted.contains(&k) || along
+        });
+        corners
+    }
+
+    /// The corners `again` cut again, clear of `around` ([`super::place`]).
+    pub(super) fn recut(&mut self, around: &Around, again: &[usize], band: Band) {
         let n = self.bounds.len();
         let (mut bounds, mut sectors) = (Vec::with_capacity(n), Vec::with_capacity(n));
         let mut k = 0;
@@ -516,7 +540,7 @@ impl<T: Decide> Star<T> {
                 .count();
             let next = self.start(k + cuts).dir;
             let placed = match self.bounds.get(k + 1).map(|b| b.leaves) {
-                Some(Leaves::Divider(was)) if doubted.contains(&k) => sector
+                Some(Leaves::Divider(was)) if again.contains(&k) => sector
                     .divided(own.dir.get(), next.get(), around, band)
                     .map(|dirs| {
                         let n = match sector.at {
@@ -526,9 +550,13 @@ impl<T: Decide> Star<T> {
                         let bound = |dir: Vec3<T>| Bound {
                             he: own.he,
                             dir: UnitVec3::squared(dir),
-                            leaves: Leaves::Divider(
-                                Divider::of(&sector, dir, n, was.reach).placed(),
-                            ),
+                            leaves: Leaves::Divider(Divider::of(
+                                CutBy::Placed,
+                                &sector,
+                                dir,
+                                n,
+                                was.reach,
+                            )),
                         };
                         dirs.into_iter().map(bound).collect::<Vec<_>>()
                     }),
@@ -599,7 +627,7 @@ impl<T: Decide> Star<T> {
                 Bound {
                     he,
                     dir: UnitVec3::squared(dir),
-                    leaves: Leaves::Divider(Divider::of(&s, dir, n, reach)),
+                    leaves: Leaves::Divider(Divider::of(CutBy::Datum, &s, dir, n, reach)),
                 },
             );
             self.sectors.insert(k + 1, s);
@@ -779,6 +807,38 @@ mod tests {
                 "piece {k} spans a quarter-turn, not {w}"
             );
         }
+    }
+
+    /// **Placing can cut a corner in more pieces than the walk did**, so a
+    /// reader that counts them counts after it: a corner a slit 15ε wide
+    /// leaves open the walk cuts once, where the cut's line lies in band of
+    /// both edges' own; nowhere near there reads clear, so it is cut in four.
+    #[test]
+    fn a_corner_a_slit_leaves_open_is_cut_again_in_four() {
+        let eps = Tol::witness().eps();
+        let outline = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (1.0, -1.0),
+            (1.0, -15.0 * eps),
+        ];
+        let body = crate::test_support::prism_z::<f64>(&outline, 0.0, 1.0, Tol::witness()).body;
+        let slit = body
+            .vertices()
+            .map(|(v, _)| v)
+            .find(|&v| {
+                body.resolve_vertex_point(v, Proven)
+                    .equals_exactly(Point3::origin())
+            })
+            .unwrap();
+        let mut star = Star::walk(&body, slit, &SlitTips::of(&body), band()).unwrap();
+        let pieces = star.sectors.len();
+        super::super::place(&mut [&mut star], Around::default(), band());
+        assert_eq!(star.sectors.len(), pieces + 2, "{star:?}");
+        assert!(star.dividers().all(|(_, cut)| cut.clear()), "{star:?}");
     }
 
     /// **Every sector is convex, and every datum's side is monotone across

@@ -2414,11 +2414,7 @@ fn held_at_corners<T: Decide>(
 /// **Whether `germ` leaves a corner of shape `shape` into its interior**
 /// ([`held_at_corners`]), about the face's outward normal `n`: strictly
 /// inside a convex corner, or inside either convex half of one
-/// [`sector_shape`] subdivided, or along its subdividing direction. A
-/// corner so subdivided holds every direction on the inner side of either
-/// of its bounds, so that is asked first, and the direction it was
-/// subdivided at, which is no edge of the face, only of a germ too short
-/// to be read against the bounds. Each
+/// [`sector_shape`] subdivided, or along its subdividing direction. Each
 /// sign is the germ's offset from a unit bound toward the bound's left
 /// (`ReduceUnraisedRead::InPlaneCornerSide`), over the germ's own length. `None`
 /// where a sign the answer rests on falls in band.
@@ -2451,12 +2447,6 @@ fn germ_in_corner<T: Decide>(
     let Some(d) = shape.bisector.map(geom_core::UnitVec3::get) else {
         return within(next, own);
     };
-    match (left_of(next), left_of(own)) {
-        (Some(Sign::Positive), _) | (_, Some(Sign::Negative)) => return Some(true),
-        (Some(Sign::Negative), Some(_)) | (Some(_), Some(Sign::Positive)) => return Some(false),
-        // Along both bounds' lines, or in band of one.
-        _ => {}
-    }
     let halves = [within(next, d), within(d, own)];
     if halves.contains(&Some(true)) {
         return Some(true);

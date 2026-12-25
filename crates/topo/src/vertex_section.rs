@@ -482,15 +482,16 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .corner(body, i, tips, band)
                     .map_err(VertexRefusal::Star)?;
-                let pieces = sectors.len();
                 bounds.push(orbit.edges[(i + 1) % n]);
-                sectors.push(sectors[pieces - 1]);
+                sectors.push(sectors[sectors.len() - 1]);
                 let mut corner = Star {
                     vertex,
                     bounds,
                     sectors,
                 };
                 crate::star::place(&mut [&mut corner], Around::plane(plane.normal.get()), band);
+                // Placing may cut the corner in more pieces than the walk did.
+                let pieces = corner.sectors.len() - 1;
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
