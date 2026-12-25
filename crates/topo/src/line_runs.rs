@@ -361,6 +361,7 @@ pub(crate) struct EndCell<T> {
 /// read), with the cells of each face's boundary that meet the locus there.
 /// A bound where only a face's own seam crosses is no end, nor is where a
 /// closed locus starts (`closed`), so a touch round a whole circle has none.
+/// Two runs that meet at a bound have one end there.
 ///
 /// A meeting is at a bound where the length of the locus between the two is
 /// within the zero band ([`cuts_apart`]).
@@ -397,6 +398,8 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
         )),
     };
     let mut ends = Vec::new();
+    // Where the last run read ends: the next may start there.
+    let mut last: Option<T> = None;
     for run in runs.iter().filter(|run| run.interior) {
         for (i, met) in met.iter().enumerate() {
             if let Some(u) = met.located.undecided_over(&swept, run.span, band) {
@@ -404,6 +407,10 @@ pub(crate) fn touch_ends<T: geom_brep::ScalarLanes, E>(
             }
         }
         for t in [run.span.0, run.span.1] {
+            if last.is_some_and(|last| matches!(is_at(t, last), Ok(true))) {
+                continue;
+            }
+            last = Some(t);
             let mut cells = [Vec::new(), Vec::new()];
             let mut seams = [Vec::new(), Vec::new()];
             for (i, met) in met.iter().enumerate() {

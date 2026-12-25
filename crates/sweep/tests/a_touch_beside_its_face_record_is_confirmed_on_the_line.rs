@@ -181,7 +181,7 @@ fn the_record_of_an_edge_that_meets_the_line_in_the_face_is_confirmed() {
     let p = pose(&disc(1.0), &boss(vec![rim(0.0)], 1.0), 1.0);
     for (at, other) in [(UP, DOWN), (DOWN, UP)] {
         for faces in [(p.wall, p.cap), (p.cap, p.wall)] {
-            let read = |ends| gate_beside("the rim", &p, Some(faces), (at, p.wall), ends);
+            let read = |ends: &[_]| gate_beside("the rim", &p, Some(faces), (at, p.wall), ends);
             assert_eq!(
                 read(&[other]),
                 Gate::Finishes,

@@ -15211,7 +15211,9 @@ enum Reading {
 ///   contradicts the record; inside one solid, a ruling the body's
 ///   sides make a defect ([`sides_defect`]: a material crescent, or
 ///   material on both sides of a face) is that defect, which no record
-///   answers for. The carriers are read over the two faces' meet, what
+///   answers for. A touch confirmed beside its body's records is asked for
+///   a record at each of its ends ([`touch_ends::confirm_touch_ends`]).
+///   The carriers are read over the two faces' meet, what
 ///   their covers share, where the record stands. A plane
 ///   across a cylinder's axis is tangent to it nowhere, which
 ///   contradicts the record; two cylinders on skew axes are read as a

@@ -191,9 +191,16 @@ of touch it is follows from the two cells.
   (CURVED-DESIGN C7). The curve is the edge's own where an edge lies in
   a face, and otherwise comes from the two surfaces, by the closed form
   that the operation used. A record of the touch at each end bounds it,
-  unless it closes. An end with none is `UnrecordedContact`. *Not yet*:
-  the gate does not ask it of two faces that touch along a line
-  (`work/censusread/a-two-carrier-curve-touch-has-no-bounded-locus.md`).
+  unless it closes. An end with none is `UnrecordedContact`.
+
+  Two faces that touch along a line or a circle may share several pieces
+  of it, and each piece has its own ends. An end is where the curve meets
+  the boundary of one of the faces, so a hole's corner on the curve is one.
+  A face's own seam across it is not. The records state an end where they name a
+  cell of each face there, or where an edge there stays in the band of the
+  other face as far as its own end and that end is recorded: an end's
+  record stands for all of its stretch (C4). An end whose place reads in
+  the band refuses undecided.
 
   A straight edge in a plane, a cylinder or a cone is read in closed
   form: the whole edge is on the surface, and a piece of it is inside
