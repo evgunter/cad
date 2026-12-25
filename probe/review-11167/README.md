@@ -16,3 +16,25 @@
   (`cargo test -p sweep --example fate_rows`).
 - `inset 0 1`: a body that refuses `RingHomingAmbiguous`, which
   `a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading` asks for.
+
+## Running `inset` again
+
+Build with `CARGO_INCREMENTAL=0 RUST_MIN_STACK=8388608
+CARGO_PROFILE_DEV_OPT_LEVEL=1`, a target directory for each tree:
+`cargo build -p sweep --example fate_hunt`. On a tree without the switches
+(`fate.rs` as it stands there), copy `fate_hunt.rs` alone. Then, `<b>` the
+base's binary and `<h>` the head's:
+
+    <b> inset 0 60 > 56.inset.0;  <h> inset 0 60 > 67.inset.0
+    python3 diffc.py inset.0      # reads 56.<name> and 67.<name>
+    python3 nam.py 67.inset.0;  python3 ana.py 67.inset.0
+
+A mutant, on this tree (`md.py` reads `i.none` and `i.<switch>`):
+
+    <h> inset 0 60 | LC_ALL=C sort > i.none
+    REVIEW_M=noown <h> inset 0 60 | LC_ALL=C sort > i.noown
+    python3 md.py noown
+
+At 3877f5d207 against 3540e9595c, `inset 0 60` is 1,136 lines: 1,043 the same,
+83 uncut there and divided here, 10 refused there and built here. `noown`
+changes 44 of them.
