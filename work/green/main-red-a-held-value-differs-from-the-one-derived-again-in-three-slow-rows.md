@@ -66,3 +66,10 @@ Run locally at main's `7a17dacb64a` with `--features app`, in the worker thread
 - `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
 
 The whole viewer suite, run on `smooth/recourses`, found no other.
+
+## More sightings (2026-12-25)
+
+Two `editor-core` slow rows take the same panic in PR 11067's gate:
+`intent_s5_c_quietable::a_headed_press_fit_is_not_quietable` and
+`intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`. Both
+pass with the check switched off.
