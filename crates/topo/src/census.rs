@@ -10605,18 +10605,16 @@ fn rest_witness<T: crate::props::AtRestPolicy>(
     facing: Facing,
     band: Band,
 ) -> bool {
-    let Some(lane) = region else {
-        return false;
-    };
     if planar_face(geo, fa).is_none() || planar_face(geo, fb).is_none() {
         return false;
     }
-    rest_place(body, geo, lane, (fa, fb), facing, band) == Ok(true)
+    rest_place(body, geo, region, (fa, fb), facing, band) == Ok(true)
 }
 
 /// [`rest_witness`]'s question of two planar faces, [`CensusRead::PlaceRests`].
 /// A region reading that certifies no point at a place, undecided or not, is a
-/// place that does not serve, so `false` is no certificate.
+/// place that does not serve, so `false` is no certificate; nor is it where
+/// the pass holds no region door, and nothing is asked.
 ///
 /// # Errors
 ///
@@ -10624,11 +10622,14 @@ fn rest_witness<T: crate::props::AtRestPolicy>(
 fn rest_place<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
-    lane: T::RegionLane,
+    region: Option<T::RegionLane>,
     (fa, fb): (FaceKey, FaceKey),
     facing: Facing,
     band: Band,
 ) -> Result<bool, InteriorsUnread> {
+    let Some(lane) = region else {
+        return Ok(false);
+    };
     let serves = |met: &MeetingAt<T>| {
         let along = shared_middles(body, geo, met, facing, band);
         !along.is_empty() && lane.shares_along(body, fa, body, fb, met.q, &along, band)
@@ -18354,9 +18355,11 @@ fn face_interiors_meet<T: geom_brep::ScalarLanes>(
                 });
             let Ok(read) = read;
             read.map(|answered| answered.answer).map_err(|ended| {
+                // reader_door: refusal — neither attempt left a margin, and the record says that the question was refused
                 if matches!(ended, k_stats::Unanswered::Unrecorded { .. }) {
                     k_stats::unanswered();
                 }
+                // reader_door: refusal — the pieces' refusal is the pair's
                 let refused = ended.into_attempts().pop();
                 refused.map_or(InteriorsUnread::Unbuilt, |(_, why)| why)
             })
