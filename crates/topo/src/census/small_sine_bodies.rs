@@ -245,3 +245,129 @@ fn rva_body_long_t() {
     }
     assert!(std::env::var("CI").is_err(), "probe done");
 }
+
+fn clip(poly: &[P], a: P, b: P) -> Vec<P> {
+    let mut out = Vec::new();
+    for i in 0..poly.len() {
+        let (p, q) = (poly[i], poly[(i + 1) % poly.len()]);
+        let (dp, dq) = (orient(a, b, p), orient(a, b, q));
+        if dp >= 0.0 {
+            out.push(p);
+        }
+        if (dp > 0.0 && dq < 0.0) || (dp < 0.0 && dq > 0.0) {
+            let t = dp / (dp - dq);
+            out.push((p.0 + t * (q.0 - p.0), p.1 + t * (q.1 - p.1)));
+        }
+    }
+    out
+}
+
+/// Two coplanar tops on one surface key about a shallow crossing: whether
+/// they share interior, against the clipped overlap's thickness.
+#[test]
+fn rva_tops_one_record() {
+    let tol = Tol::witness();
+    let eps = tol.get().eps;
+    let band = Band::linear(tol).unwrap();
+    let mut r = test_utils::fuzz::start("rva_tops");
+    for one_key in [true, false] {
+        let mut t = [[0usize; 3]; 3];
+        let mut wrong = [0usize; 2];
+        let mut shown = 0;
+        for _ in 0..n() {
+            let low = [(-1.0, -1.0), (1.0, -1.0), (1.0, 0.0), (-1.0, 0.0)];
+            let len = r.log_uniform(1e-3, 1.5);
+            let phi = r.log_uniform(3.0 * eps / len, (300.0 * eps / len).min(0.5));
+            let phi = if r.unit() < 0.5 { phi } else { -phi };
+            let (s, c) = phi.sin_cos();
+            let (x, y) = (r.range(-1.2, 0.9), r.range(-3.0, 3.0) * eps);
+            let depth = if r.unit() < 0.5 { 0.3 } else { -0.3 };
+            let mut high: Vec<P> = [(0.0, 0.0), (len, 0.0), (len, depth), (0.0, depth)]
+                .iter()
+                .map(|&(u, v)| (x + u * c - v * s, y + u * s + v * c))
+                .collect();
+            if depth < 0.0 {
+                high.reverse();
+            }
+            let mut body = Body::<f64>::new();
+            let a = prism_ops(
+                &mut body,
+                &low,
+                (-1.0, 0.0),
+                identity_map,
+                FaceGeometry::Certified,
+                tol,
+            );
+            let b = prism_ops(
+                &mut body,
+                &high,
+                (-1.0, 0.0),
+                identity_map,
+                FaceGeometry::Certified,
+                tol,
+            );
+            describe_as_intersections(&mut body, tol);
+            if one_key {
+                body.faces[b.seed.face].surface = body.faces[a.seed.face].surface;
+            }
+            let geo = snapshot(&body);
+            let (Some(fa), Some(fb)) = (
+                planar_face(&geo, a.seed.face),
+                planar_face(&geo, b.seed.face),
+            ) else {
+                continue;
+            };
+            let read = |old: bool| {
+                OLD.with(|o| o.set(old));
+                let v = planar_interiors_meet(&body, &geo, fa, fb, Facing::Same, band);
+                OLD.with(|o| o.set(false));
+                match v {
+                    Ok(true) => 0,
+                    Ok(false) => 1,
+                    Err(_) => 2,
+                }
+            };
+            let (old, new) = (read(true), read(false));
+            t[old][new] += 1;
+            let mut lens = high.clone();
+            for i in 0..4 {
+                lens = clip(&lens, low[i], low[(i + 1) % 4]);
+            }
+            // The overlap's greatest depth under y = 0 bounds its thickness from above;
+            // twice its area over its perimeter bounds its inradius from below.
+            let k = lens.len();
+            let area: f64 = (0..k)
+                .map(|i| {
+                    let (p, q) = (lens[i], lens[(i + 1) % k]);
+                    p.0 * q.1 - q.0 * p.1
+                })
+                .sum::<f64>()
+                / 2.0;
+            let round: f64 = (0..k)
+                .map(|i| {
+                    let (p, q) = (lens[i], lens[(i + 1) % k]);
+                    (p.0 - q.0).hypot(p.1 - q.1)
+                })
+                .sum();
+            let inr = if k > 2 { area / round } else { 0.0 };
+            for (i, v) in [old, new].into_iter().enumerate() {
+                if v == 1 && inr > 5.0 * eps {
+                    wrong[i] += 1;
+                    if i == 1 && shown < 5 {
+                        shown += 1;
+                        println!(
+                            "  key {one_key}: read apart (main {old}) with inradius over {:.1} eps: phi*len {:.2} eps y {:.2} eps x {x} len {len} depth {depth}",
+                            inr / eps,
+                            phi * len / eps,
+                            y / eps
+                        );
+                    }
+                }
+            }
+        }
+        println!(
+            "tops, one key {one_key}: main x head [meet, apart, unread] {t:?}; read apart though thick, main and head {wrong:?}"
+        );
+    }
+    assert!(std::env::var("CI").is_err(), "probe done");
+}
