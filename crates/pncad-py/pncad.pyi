@@ -21,7 +21,7 @@ the arrival builders, `Start`, `circle`,
 `Node.polygon`;
 one loop or a list of them, drawn on the profile's own xy. Arcs — sharp legs
 and the fillet family alike — are authored by SPEC MODE (`Bulge`,
-`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`); an ellipse's arc is
+`Via`, `Center`, `Radius`, `Sweep`, `ArcLen`, `End`); an ellipse's arc is
 `ellipse_to(Stretched(...))`.
 
 Selection is materialize-then-store: the `Evaluation.all_*` doors
@@ -1607,12 +1607,18 @@ class ArcLen:
 
     def __init__(self, r: Length, side: ArcSide, len: Length) -> None: ...
 
+class End(Generic[_T]):
+    """`End(p)` — the arc leaving along the bound direction and ending
+    at `p`: radius, side and extent are DERIVED."""
+
+    def __init__(self, p: _T) -> None: ...
+
 _Pt: TypeAlias = tuple[Length, Length]
-# The endpoint-full modes at an interior target, at `Start`, and the
+# The self-aiming modes at an interior target, at `Start`, and the
 # incoming-side set (a fused verb's incoming ends at its own anchor, so
 # `Start` is not one of them).
 _PointLeg: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt]
-# A DIRECTED-POINT tip's fused-incoming set: the endpoint-full trio
+# A DIRECTED-POINT tip's fused-incoming set: the self-aiming trio
 # plus `Radius` — arc extension (carrier derived from the tip's own
 # position and tangent; the incoming side's anchor is the tip).
 _LegEndIncoming: TypeAlias = Bulge[_Pt] | Via[_Pt] | Center[_Pt] | Radius
@@ -1910,7 +1916,12 @@ class PathDirected:
     def fillet_arc(
         self, radius: Length, spec: Via[StartToken]
     ) -> PathViaArrivalStart: ...
-    def arc_to(self, spec: _Tangent) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(self, spec: _Tangent | End[_Pt]) -> PathDirectedPoint: ...
+    @overload
+    def arc_to(
+        self, spec: End[StartToken] | End[ArrivesTangentToken]
+    ) -> ClosedLoop: ...
     def arc_fillet(self, spec: _Tangent, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -2518,9 +2529,11 @@ class Node:
         set FREEZES at authoring time. `distance` is the SETBACK along
         each support, not a radius. An empty selection refuses at the
         insert (`EditError` `selection_shape`, `name_count`); an
-        unresolvable name, or an edge whose supports are neither both
-        planes nor a whole rim of a cylinder on a plane square to its
-        axis, refuses typed at `evaluate`. `distance` mints a literal in the node's
+        unresolvable name refuses typed at `evaluate`, and so does an
+        edge that is neither between two planes nor where a cylinder
+        meets a plane square to its axis: a whole rim, an arc of one
+        between flat faces through its axis, or the arcs of a rounded
+        outline. `distance` mints a literal in the node's
         `chamfer_distance` slot, moved by `DocEdit.set_param`; the
         selection is repaired by `DocEdit.rebind`.
         """
@@ -7858,6 +7871,11 @@ class CarriedInterference:
     this document does not hold, so their `Var` handles carry no kind."""
 
     @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
+    @property
     def finding(self) -> InterferenceFinding: ...
     @property
     def through(self) -> NodeId: ...
@@ -7975,6 +7993,11 @@ class CarriedAtRestFinding:
     the route it arrived by: `AtRestEvidence.carried`, loud and never
     refusing. Each part row is reported once."""
 
+    @property
+    def census(self) -> Var:
+        """The body of `of` whose census found it, by its read there: a
+        `⊔`'s output, in whatever space it is, or what the product slot
+        reads. A variable of `of`, not of this document."""
     @property
     def finding(self) -> AtRestEvidence:
         """The part's own evidence, said as the part holds its nodes."""
@@ -8551,10 +8574,11 @@ class CheckFinding:
     builds, attributed as `(body, member)` — the earliest operation
     that leaves a body in more pieces than the document states — a node
     of the document (`node` alone) — the node that decided an unproven
-    coincidence — two copies the at-rest census found touching with no
-    mate between them (`copies`), or the body a census at rest was
-    taken over (`census`: a `⊔`'s output, or the body the product slot
-    reads), which every `AtRest` finding is about, or a named variable
+    coincidence, or the instance a part's finding came through — two
+    copies the at-rest census found touching with no mate between them
+    (`copies`), or the body a census at rest was taken over (`census`: a
+    `⊔`'s output, or the body the product slot reads), which each
+    `AtRest` finding of this document's own is about, or a named variable
     nothing uses (`var`). Whichever it is not answers `None`.
 
     A REPORT about geometry, not a verdict on the program: holding one
@@ -8580,8 +8604,8 @@ class CheckFinding:
     @property
     def node(self) -> NodeId | None:
         """The node the finding is about: the operation whose body is in
-        pieces, or the one that decided a coincidence. `None` for any
-        other subject."""
+        pieces, the one that decided a coincidence, or the instance a
+        part's finding came through. `None` for any other subject."""
     @property
     def census(self) -> Var | None:
         """The body a census at rest was taken over, by the read it is

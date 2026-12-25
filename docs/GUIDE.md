@@ -1281,7 +1281,8 @@ fillet does. **`distance` is a setback**, measured along each face from
 the edge. So at the same number a chamfer removes more than a fillet.
 
 It takes an edge between two planes, a full circle where a cylinder
-meets a plane square to its axis, or a rounded outline of lines and arcs
+meets a plane square to its axis, part of such a circle between flat
+faces through its axis, or a rounded outline of lines and arcs
 chamfered together. Any other edge of a curved face refuses at
 `evaluate`.
 

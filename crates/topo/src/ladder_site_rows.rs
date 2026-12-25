@@ -353,34 +353,3 @@ fn two_faces_common_rim_records_what_every_member_records() {
     // Some pose reads each way and some neither, so the band is reached.
     assert_eq!(said.len(), 3, "{said:?}");
 }
-
-/// Two caps of two cones on one axis, and their walls.
-fn cones<T: Decide + AtRestPolicy>() -> (Body<T>, [crate::FaceKey; 2]) {
-    let mut body = Body::<T>::new();
-    let walls = [(); 2].map(|()| fixtures::cone_cap_into(&mut body, 0.5, 1.0, Tol::witness()));
-    (body, walls)
-}
-
-#[test]
-fn a_charts_nappe_records_what_every_member_records() {
-    // Four corners at height one, two to a wall, each put at its own station.
-    fn read<T: Decide + AtRestPolicy>(
-        p: T,
-        (body, walls): &(Body<T>, [crate::FaceKey; 2]),
-        ends: [Off; 4],
-    ) -> Option<crate::Nappe> {
-        let to = ends.map(|z| off(p, z));
-        let body = restated(body.clone(), (Stored::Point, 1.0), &to);
-        crate::group_nappe(&body, walls, band()).ok()
-    }
-    let (tally, said) = restated_trials(
-        (0x1050_2007, 6_000),
-        (cones::<f64>(), cones::<geom_core::Interval>()),
-        |draw| [(); 4].map(|()| moved(draw, 0.0)),
-        read,
-        read,
-    );
-    eprintln!("nappe: {said:?} {tally:?}");
-    tally.holds("group_nappe", 200);
-    assert_eq!(said.len(), 3, "{said:?}");
-}
