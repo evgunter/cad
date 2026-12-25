@@ -51,3 +51,54 @@ derived one agree, and the three rows are green.
   10503: `sweep`
   `band_open_mixed_chain_shapes::a_curved_mate_with_a_ring_below_the_strip_blends`.
   That PR touches no held value. Not run on main itself.
+
+## Seven viewer rows, and not one, and main has them (2026-12-25, SMOOTH)
+
+Run locally at main's `7a17dacb64a` with `--features app`, in the worker thread
+`viewer-door`, at the same line:
+
+- `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`
+- `keyboard_menu::driven::an_offer_taken_by_a_key_leads_to_the_commit`
+- `open_on_selection::driven::a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`
+- `open_on_selection::driven::the_strip_waits_for_the_pointer_to_leave_before_it_pans`
+- `open_on_selection_review::driven::review_a_pan_by_hand_outlives_the_pan_that_waited`
+- `open_on_selection_review::driven::review_an_open_tool_joins_a_boss_by_the_keyboard`
+- `open_on_selection_review::driven::review_the_strip_around_the_selection_waits_for_the_pointer_too`
+
+The whole viewer suite, run on `smooth/recourses`, found no other.
+
+## More sightings (2026-12-25)
+
+Two `editor-core` slow rows take the same panic in PR 11067's gate:
+`intent_s5_c_quietable::a_headed_press_fit_is_not_quietable` and
+`intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud`. Both
+pass with the check switched off.
+
+## PR 11105 mends the four `sweep` rows named above (2026-12-25, SECT)
+
+Run with the check on, at the default ε, at `4901f0a1b`: main `91dc5c2ad`,
+which holds PR 11105 (`aa82d3fc643`), with PR 11095 merged. All four pass:
+
+- `a_hollowed_ends_sphere_face_measures_as_the_body_alone`, 3.9 s
+- `a_curved_mate_with_a_ring_below_the_strip_blends`, 35 s
+- `the_reorder_leg_builds_where_the_boolean_serves_the_band`, 38 s
+- `every_reachable_crossing_pose_refuses_typed_or_answers_correctly`, about
+  14 minutes, which is the cost that
+  `the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`
+  holds
+
+**Why.** `Kept::get` compares a held section with the one derived again by
+their `Debug` text. That text held a test build's own mark on a locus
+certificate, `proved_again`, which is set on the held one once the pin has
+proved it and unset on the fresh one. So the texts differed where no value
+did. PR 11105 makes the mark's text the same either way
+(`main-red-a-held-section-is-compared-with-its-proved-again-mark`). A release
+build has neither the mark nor the comparison, so for this cause no reader got
+another answer.
+
+That the mark is these four rows' cause is by reading and by their turning
+green: none was run with PR 11105 alone taken out, and the two texts were
+compared on another body.
+
+**Left to run** with PR 11105 in: the viewer rows, the two `editor-core` rows,
+and the rows that cut a donut with a Boolean.

@@ -374,6 +374,32 @@ failure-output = "immediate-final"
 #      3 s  sweep::all a_corner_walls_slices_stay_simple::a_loft_whose_walls_cross_builds_and_says_nothing
 #      7 s  editor-core::all a_documents_loft_holds_its_match::corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file
 #    1.0 s  sweep strut::tests::the_order_found_is_the_one_that_fits_of_all_of_them
+# The app driven to a loft and back, each match tried as it is stated (a cloud box, kernel at opt 3, alone;
+# the gate's build is slower):
+#   1.50 s  viewer app::drive::loft_match::a_rectangle_is_lofted_to_a_circle_by_picking_struts
+#   ~1.0 s  viewer app::drive::loft_match::a_rectangle_is_lofted_to_a_circle_by_wrap
+#   ~0.8 s  viewer app::drive::loft_match::an_outline_that_turns_back_is_withheld_from_wrap
+#   0.85 s  viewer app::drive::loft_match::a_lofts_match_is_edited_from_its_row
+#   0.82 s  viewer app::drive::loft_match::a_stranded_strut_is_shown_and_answered_in_the_row
+#   0.40 s  viewer app::drive::loft_match::a_strut_is_moved_and_removed
+#   0.23 s  viewer app::drive::loft_match::a_match_in_order_that_builds_is_filled_in
+#   0.72 s  viewer app::drive::loft_match::a_redo_under_a_filled_in_match_is_not_committed_unseen
+#   0.66 s  viewer app::drive::loft_match::a_section_deleted_takes_its_points_with_it
+#   0.30 s  viewer app::drive::loft_match::a_section_the_loft_refuses_outright_is_not_said_to_match
+#   1.3 s  viewer app::drive::loft_match::struts_that_share_a_slab_withhold_the_commit
+#   1.7 s  viewer app::drive::loft_match::an_open_match_follows_its_loft
+#   1.7 s  viewer app::drive::loft_match::a_strut_moved_on_a_loft_there_is_keeps_its_id
+#   1.2 s  viewer app::drive::loft_match::pressing_a_struts_row_is_no_change_of_the_match
+#   1.5 s  viewer app::drive::loft_match::a_fraction_kept_keeps_its_formula
+#   1.3 s  viewer::all loft_match_places::a_clicked_point_is_where_the_built_strut_ends
+#   0.25 s  viewer::all loft_match_places::a_corner_in_view_is_picked_with_the_rest_of_its_side_behind_the_eye
+#   0.37 s  viewer app::drive::loft_match::a_loft_that_is_not_reached_is_withheld_by_what_stands_in_its_way
+#   0.90 s  viewer app::drive::loft_match::a_refusal_the_lofts_values_answer_withholds_no_match
+#   1.0 s  viewer app::drive::loft_match::a_loft_after_one_that_failed_is_not_said_to_match
+#   0.38 s  viewer::all drive::driven::a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names
+#   0.76 s  viewer::all drive::driven::a_loft_whose_section_became_a_circle_names_its_profiles_where_it_is_read
+#   0.27 s  viewer::all loft_match_places::the_struts_drawn_in_order_are_the_lofts_own_seams
+#   ~0.4 s  viewer::all loft_match_places::the_struts_drawn_for_wrap_are_the_lofts_own_seams
 # Loft walls that come to a corner (this box, dev, beside a build):
 #   29.0 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::a_rectangle_to_a_circle_is_their_convex_hull
 #   17.6 s  sweep::all a_loft_wall_runs_from_a_side_to_a_corner::several_walls_meet_at_one_vertex
@@ -2822,6 +2848,8 @@ failure-output = "immediate-final"
 # to the median runner):
 #   1.06 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through
 #   0.87 s  editor-core::all review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record
+#   0.71 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole
+#   0.31 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness
 #      18 s  editor-core::all a_drive_serves_a_node_result_once::a_drive_over_a_door_is_the_same_with_its_store_on_or_off
 #   0.36 s  editor-core::all a_readers_log_follows_from_what_it_reads::a_counting_that_refuses_is_every_readers
 #    8.8 s  editor-core::all review_door_readers::review_unions_of_unions_copies_and_a_door_read_twice
@@ -3050,6 +3078,10 @@ failure-output = "immediate-final"
 # A plane resting on a torus whose minor radius is boxed, its touch read
 # on the top circle at the symbolic scalar (this box, opt 1, ε 1e-9, alone):
 #    1.9 s  geom-brep::all a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius
+# A cone and a rod touching over a boxed parameter, each member's touch
+# held by the box's, at the symbolic scalar (hosted, alone, the fastest
+# of three):
+#    1.56 s  geom-brep::all a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch
 # A loft's arc junctions read as one row of both walls, at v-degree 2
 # through three sections (hosted, alone, the fastest of three):
 #    0.56 s  sweep::all a_lofts_arc_junction_is_one_row_of_both_walls::a_lens_lofts_with_its_tips_creased
@@ -3268,11 +3300,11 @@ failure-output = "immediate-final"
 #    1.4 s   editor-core::all intent_s5_c_quietable::a_seam_crossing_a_real_edge_leaves_the_fit_quietable
 #    3.3 s   editor-core::all intent_s5_c_quietable::a_seam_lying_in_a_face_leaves_the_fit_quietable
 #   50.1 s   editor-core::all intent_s5_c_quietable::a_crossing_is_spoken_for_only_on_an_overlap
-#   32.6 s   editor-core::all intent_s5_c_quietable::a_wedge_resting_beside_a_sunk_foot_keeps_it_loud
-#    0.43 s  editor-core::all intent_s5_c_quietable::a_face_resting_inside_the_overlaps_rim_keeps_it_loud
-#   18.1 s   editor-core::all intent_s5_c_quietable::a_corner_resting_beside_a_sunk_block_keeps_it_loud (alone)
+#   32.6 s   editor-core::all intent_s5_c_quietable::a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own
+#    0.43 s  editor-core::all intent_s5_c_quietable::a_face_resting_inside_the_overlaps_rim_is_a_contact_of_its_own
+#   18.1 s   editor-core::all intent_s5_c_quietable::a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own (alone)
 #    0.96 s  editor-core::all intent_s5_c_quietable::a_disc_sunk_in_a_chamfered_top_is_loud_today (alone)
-#    0.31 s  editor-core::all intent_s5_b_interference::a_touch_beside_a_quieted_overlap_keeps_it_loud
+#    0.31 s  editor-core::all intent_s5_b_interference::a_touch_beside_a_quieted_overlap_is_its_own_loud_finding
 # A rod whose seam lies in a block's top (the probe workflow's runner,
 # beside other rows):
 #    0.45 s  editor-core::all intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable
@@ -3614,6 +3646,12 @@ failure-output = "immediate-final"
 # Parts read to their thousandth piece by their feet (local, opt 1, alone, the fastest of three runs):
 #    1.28 s  topo clearance::part_distance::feet_rows::a_part_of_a_thousand_pieces_is_read_to_its_end
 #    1.31 s  topo clearance::part_distance::feet_rows::a_part_over_the_face_is_read_to_its_end_at_one_price
+# A solid ray's count on demand against the count that reads every place
+# first, over whole bodies and boxes of them (local, opt 0):
+#    8 s     topo solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first
+#    30 s    topo solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members
+# A lens over a box of its depth, read on demand (local, opt 0, beside another run):
+#    14 s    sweep::all a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record
 # Census and lens rows over 0.25 s (PR 10731's hosted kernel job, alone):
 #    0.996 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded
 #    0.561 s topo lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs
@@ -4225,6 +4263,8 @@ not (
   (binary_id(sweep::all) & (test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_3_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_4_5_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_2_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_lune_turned_6_0_through_six_sections_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_0_is_embedded) | test(=a_wall_against_itself_at_its_collapsed_side::a_pinned_square_turned_6_2_is_embedded))) |
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
+  (binary_id(sweep::all) & test(=a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record)) |
+  (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members))) |
   (binary_id(topo) & (test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided) | test(=census::segment_fuzz::overlaps_within_the_zero_never_read_apart) | test(=census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs))) |
   (binary_id(topo) & (test(=solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side) | test(=solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box) | test(=boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean) | test(=solid_contain::review_rows::a_point_beside_a_long_bars_edge_reads_its_side_inside_and_out) | test(=solid_contain::review_rows::a_ray_in_the_band_of_an_edge_it_runs_nearly_along_reads_outside))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
@@ -4305,7 +4345,7 @@ not (
   (binary_id(topo) & (test(=rest_rows::at_f64::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=rest_rows::at_interval::rows::the_necks_pinch_is_read_within_the_band_and_the_clear_neck_clears) | test(=clearance::part_distance::rows::every_carrier_floor_is_a_distance_from_below_across_its_singular_sets) | test(=splitting::lens_rest_rows::every_rest_of_a_sliver_beside_an_ellipse_or_a_spline_holds_against_the_closed_form) | test(=rest_rows::corner_sliver::the_rests_beside_a_splines_corner_hold_on_both_its_branches) | test(=clearance::part_distance::rows::a_head_beside_a_spline_edge_reaches_its_leave_on_every_branch_and_turn))) |
   (binary_id(sweep::all) & test(=a_contact_is_placed_by_every_point_it_holds::a_touch_at_a_pinched_line_is_not_placed)) |
   (binary_id(sweep::all) & (test(=a_ruled_edge_in_another_solids_face::a_sunk_rod_overlaps_its_block_whatever_its_turn_about_its_seam_on_interval) | test(=a_ruled_edge_in_another_solids_face::a_sunk_rod_overlaps_its_block_whatever_its_turn_about_its_seam) | test(=a_ruled_edge_in_another_solids_face::a_sunk_rod_overlaps_its_block_with_its_seam_in_the_top_or_off_it) | test(=a_ruled_edge_in_another_solids_face::a_narrow_post_is_read_over_its_own_top))) |
-  (binary_id(editor-core::all) & (test(=intent_s5_b_interference::a_touch_beside_a_quieted_overlap_keeps_it_loud) | test(=intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable) | test(=intent_s5_c_quietable::a_corner_resting_beside_a_sunk_block_keeps_it_loud) | test(=intent_s5_c_quietable::a_disc_sunk_in_a_chamfered_top_is_loud_today) | test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::a_fit_is_quieted_alike_wherever_its_seams_lie) | test(=intent_s5_c_quietable::a_seam_crossed_on_any_wall_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_seam_crossing_a_real_edge_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_crossing_is_spoken_for_only_on_an_overlap) | test(=intent_s5_c_quietable::a_seam_lying_in_a_face_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_wedge_resting_beside_a_sunk_foot_keeps_it_loud) | test(=intent_s5_c_quietable::a_face_resting_inside_the_overlaps_rim_keeps_it_loud))) |
+  (binary_id(editor-core::all) & (test(=intent_s5_b_interference::a_touch_beside_a_quieted_overlap_is_its_own_loud_finding) | test(=intent_s5_c_quietable::a_rod_whose_seam_alone_meets_the_top_is_quietable) | test(=intent_s5_c_quietable::a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own) | test(=intent_s5_c_quietable::a_disc_sunk_in_a_chamfered_top_is_loud_today) | test(=intent_s5_c_quietable::a_ball_in_a_socket_is_quietable) | test(=intent_s5_c_quietable::a_ball_in_a_shallow_dimple_is_quietable) | test(=intent_s5_c_quietable::a_ball_pressed_into_a_plates_top_is_quietable) | test(=intent_s5_c_quietable::an_overlap_past_a_spheres_carrier_is_loud) | test(=intent_s5_c_quietable::a_press_fit_ending_in_a_chamfer_is_quietable) | test(=intent_s5_c_quietable::a_fit_is_quieted_alike_wherever_its_seams_lie) | test(=intent_s5_c_quietable::a_seam_crossed_on_any_wall_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_seam_crossing_a_real_edge_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_crossing_is_spoken_for_only_on_an_overlap) | test(=intent_s5_c_quietable::a_seam_lying_in_a_face_leaves_the_fit_quietable) | test(=intent_s5_c_quietable::a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own) | test(=intent_s5_c_quietable::a_face_resting_inside_the_overlaps_rim_is_a_contact_of_its_own))) |
   (binary_id(geom-brep::all) & (test(=spline_pair_arc_rim::an_in_band_pick_reads_the_fitted_image_at_interval) | test(=spline_pair_arc_rim::an_in_band_certificate_reads_the_fitted_image_at_interval))) |
   (binary_id(geom-brep) & test(=pcurve_cache::carrier_image_rows::a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read)) |
   (binary_id(geom-brep::all) & test(=review_r1_turn_probes::r1_certify_turn_is_sound_against_the_true_defect_length)) |
@@ -4415,6 +4455,8 @@ not (
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_over_forced_duplicates)) |
   (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through)) |
   (binary_id(editor-core::all) & test(=review_10503_poses_interval::a_union_whose_first_two_members_stand_apart_holds_its_record)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::two_blocks_carried_together_certify_whole)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_resting_on_another_block_does_not_read_as_its_witness)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_cylinders)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_blocks)) |
   (binary_id(editor-core::all) & test(=review_10874::a_drives_leaves_count_a_gate_once_per_taker)) |
@@ -5209,6 +5251,9 @@ not (
   (binary_id(editor-core::all) & test(=review_10701_b::review_the_threads_counts_are_the_serial_walks)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first)) |
   (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
+  (binary_id(viewer) & (test(=app::drive::loft_match::a_rectangle_is_lofted_to_a_circle_by_picking_struts) | test(=app::drive::loft_match::a_rectangle_is_lofted_to_a_circle_by_wrap) | test(=app::drive::loft_match::an_outline_that_turns_back_is_withheld_from_wrap) | test(=app::drive::loft_match::a_loft_that_is_not_reached_is_withheld_by_what_stands_in_its_way) | test(=app::drive::loft_match::a_refusal_the_lofts_values_answer_withholds_no_match) | test(=app::drive::loft_match::a_loft_after_one_that_failed_is_not_said_to_match) | test(=app::drive::loft_match::a_lofts_match_is_edited_from_its_row) | test(=app::drive::loft_match::a_stranded_strut_is_shown_and_answered_in_the_row) | test(=app::drive::loft_match::a_strut_is_moved_and_removed) | test(=app::drive::loft_match::a_match_in_order_that_builds_is_filled_in) | test(=app::drive::loft_match::a_redo_under_a_filled_in_match_is_not_committed_unseen) | test(=app::drive::loft_match::a_section_deleted_takes_its_points_with_it) | test(=app::drive::loft_match::a_section_the_loft_refuses_outright_is_not_said_to_match) | test(=app::drive::loft_match::struts_that_share_a_slab_withhold_the_commit) | test(=app::drive::loft_match::an_open_match_follows_its_loft) | test(=app::drive::loft_match::a_strut_moved_on_a_loft_there_is_keeps_its_id) | test(=app::drive::loft_match::pressing_a_struts_row_is_no_change_of_the_match) | test(=app::drive::loft_match::a_fraction_kept_keeps_its_formula))) |
+  (binary_id(viewer::all) & (test(=drive::driven::a_rectangle_lofted_to_a_circle_refuses_by_the_profiles_names) | test(=drive::driven::a_loft_whose_section_became_a_circle_names_its_profiles_where_it_is_read) | test(=loft_match_places::the_struts_drawn_in_order_are_the_lofts_own_seams) | test(=loft_match_places::the_struts_drawn_for_wrap_are_the_lofts_own_seams))) |
+  (binary_id(viewer::all) & (test(=loft_match_places::a_clicked_point_is_where_the_built_strut_ends) | test(=loft_match_places::a_corner_in_view_is_picked_with_the_rest_of_its_side_behind_the_eye))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |
   (binary_id(viewer::all) & test(=review_10401::a_kept_name_is_a_walked_one_after_every_edit)) |
@@ -5248,6 +5293,7 @@ not (
   (binary_id(sweep::all) & test(=a_boxed_lofts_finish_reads_every_crease::a_boxed_lofts_finish_reads_every_crease)) |
   (binary_id(sweep::all) & (test(=a_boxed_loft_records_alike_at_every_scalar::over_a_box_the_loft_records_what_f64_does) | test(=a_boxed_loft_records_alike_at_every_scalar::at_no_width_the_lanes_record_what_f64_does))) |
   (binary_id(geom-brep::all) & test(=a_touch_identity_is_zero_only_where_every_member_is_on_both_operands::a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius)) |
+  (binary_id(geom-brep::all) & test(=a_touch_over_a_box_is_its_members_touches::a_touch_over_a_box_holds_every_members_touch)) |
   (binary_id(sweep::all) & (test(=offc_r1_probes::the_twisted_reattach_threshold_is_where_it_was_measured) | test(=offc_r1_probes::a_split_clears_or_refuses_a_finished_approx_walled_body))) |
   (binary_id(sweep::all) & (test(=a_wall_beside_a_pinched_cap::the_cap_between_two_tangent_rims_and_its_wall_are_embedded) | test(=a_wall_beside_a_pinched_cap::two_rods_tangent_at_a_slanted_cut_are_embedded))) |
   (binary_id(sweep::all) & (test(=two_curved_rims_tangent_at_a_vertex_alone::a_boss_beside_a_hole_with_ellipse_rims_tangent_at_a_vertex_is_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_along_the_rims_tangent_are_embedded) | test(=two_curved_rims_tangent_at_a_vertex_alone::two_rods_leaning_straight_apart_from_a_common_vertex_are_embedded))) |
@@ -5286,7 +5332,7 @@ not (
   (binary_id(topo) & test(=boolean::reduce::planar_lane_rows::a_cubic_prism_whose_run_is_not_read_says_why_and_blames_no_operand)) |
   (binary_id(sweep::all) & test(=a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings)) |
   (binary_id(sweep::all) & (test(=band_co_requested_boundary::a_ladder_hosts_co_requested_box_edge_is_metered_exactly_by_the_ring_arm) | test(=band_co_requested_boundary::a_plane_link_on_an_annulus_hosts_outer_cycle_closes_at_the_squares_corners) | test(=band_subdivided_side_walls::a_split_rim_is_joined_before_it_blends) | test(=blend2_r2_probes::r2_p2_lantern_triple_equality_off_the_fixture_radius) | test(=blend2_r2_probes::r2_p3_two_rims_sharing_a_plane_cap_compose_in_one_call) | test(=blend4_r1_probes::p1_an_oblique_all_concave_cavity_carves_to_its_own_steiner_form) | test(=blend_band_reach::an_island_clear_of_the_band_builds) | test(=blend_bore_two_rims::each_wall_seam_is_split_once_per_band_and_named_after_its_source) | test(=blend_seam_split_rim::a_seam_split_rim_removes_what_its_one_edge_twin_removes) | test(=blend_seam_split_rim::the_three_rims_fillet_in_sequence_to_one_valid_solid) | test(=fillet_h5_hostless_rim::a_hostless_rim_composes_with_a_shared_wall_neighbour) | test(=fillet_h5_hostless_rim::the_plane_hosted_rim_carves_on_either_material_side) | test(=fillet_h5_hostless_rim_interval::the_hostless_rim_carves_at_the_certified_scalar_on_both_material_sides) | test(=fillet_h5_r2_probes::two_hostless_rims_sharing_no_wall_compose_in_one_call) | test(=reach_aligned_half_rods::a_half_rod_stack_intersects_and_subtracts_at_every_seam_turn) | test(=reach_cone_split::cuts_through_a_cap_and_the_apex_region) | test(=reach_cone_split::steep_frusta_in_a_generic_pose_split_at_a_shallow_tilt) | test(=reach_cone_split::tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes) | test(=rehome_rings_lune::an_oblique_cut_carries_a_lune_bore_with_its_half) | test(=review_fillet_h5_r1_probes::r1_two_hostless_rims_of_one_body_compose_in_one_call) | test(=review_m6_surgery_probes::p7_dev1_radius_sweep_margin_is_structurally_zero) | test(=split_section_rings::a_split_through_a_bore_makes_one_annular_section_face_per_half))) |
-  (binary_id(sweep::all) & (test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_loft_bent_at_a_section_joins_back))) |
+  (binary_id(sweep::all) & (test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_bossed_at_its_rim_and_shaved_is_the_barrel_again) | test(=a_vertex_beside_a_lofted_wall_joins::a_barrel_notched_at_its_rim_and_cut_at_the_floor_is_the_barrel_cut_there) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_barrel_joins_back) | test(=a_vertex_beside_a_lofted_wall_joins::every_split_strut_of_a_loft_bent_at_a_section_joins_back))) |
   (binary_id(step-import::all) & test(=a_split_edge_on_a_spline_wall_is_one_edge::a_diagonal_cut_in_two_imports_as_one_edge)) |
   (binary_id(step-import::all) & (test(=a_bent_pipe_round_trips::a_bent_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_hollow_pipe_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_rounded_hose_comes_back_as_it_was_swept) | test(=a_bent_pipe_round_trips::a_bend_out_of_the_first_ones_plane_imports) | test(=a_bent_pipe_round_trips::a_taper_at_either_end_of_a_bend_imports_on_its_circles) | test(=a_bent_pipe_round_trips::a_ball_on_a_bends_end_comes_back_on_its_circle))) |
   (binary_id(topo) & (test(=boolean::edge_join::spline_face::a_vertex_where_the_wall_turns_tangent_is_joined_only_past_the_band) | test(=boolean::edge_join::spline_face::a_vertex_on_a_smooth_seam_of_the_wall_joins))) |

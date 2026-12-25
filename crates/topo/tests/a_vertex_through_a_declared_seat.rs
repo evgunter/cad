@@ -140,6 +140,7 @@ impl Seat {
                     .unwrap_or_default()
             },
             &|s| groups.get(&s).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         );
         assert!(recorded.findings.is_empty(), "{:?}", recorded.findings);
         recorded.records
