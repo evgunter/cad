@@ -2,7 +2,7 @@
 id: a-split-of-each-member-is-not-drawn
 kind: issue
 title: A split of each member of a family is drawn nowhere in the viewport, though its halves are bodies
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
