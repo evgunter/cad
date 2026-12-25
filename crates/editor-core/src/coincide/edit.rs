@@ -778,6 +778,11 @@ fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<Pro
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "review_10773_c.rs"]
+mod review_10773_c;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
     use crate::test_support::{body_of, in_world, len};

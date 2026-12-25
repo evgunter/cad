@@ -1165,6 +1165,8 @@ mod review_10323;
 mod review_10479;
 #[path = "review_10773_a.rs"]
 mod review_10773_a;
+#[path = "review_10773_delta.rs"]
+mod review_10773_delta;
 #[path = "review_binders_delta.rs"]
 mod review_binders_delta;
 #[path = "review_delta_dump.rs"]
