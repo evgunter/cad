@@ -24,10 +24,10 @@
 //! that the count does not do, there is no answer, and the caller keeps its
 //! own rule.
 //!
-//! **What is left is the rounding of the rows.** An order's coefficient is a
-//! difference of its row, whose rounding grows as `2ᵏ` and is read by
-//! `(length/2)ᵏ`: over a panel `r` to each side, some `(1 + 2r)^d` roundings
-//! at degree `d`. So a high degree starts on more panels ([`PANEL_DEGREE`]).
+//! **What is left is the rounding of the rows**, which are sums of positive
+//! weights at every step but the differences. An order's difference is read
+//! by a power of the panel's length, which falls faster than its rounding
+//! grows.
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_lo, max_bound};
@@ -48,10 +48,6 @@ const PANELS: usize = 128;
 /// any degree, in the unit where ten are 9.1 µs.
 // work-bound: unspendable — no loop: what a panel is charged
 pub(super) const W_PANEL: usize = 66;
-
-/// The degree that one panel is read for at the start.
-// work-bound: unspendable — no loop: divides a degree into panels
-const PANEL_DEGREE: usize = 7;
 
 /// The panels are settled where their remainders' widths come to at most this
 /// share of the integrand's magnitude ([`size`]).
@@ -102,15 +98,8 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
         return mean.is_certified().then_some(mean);
     }
     let (g, w) = (TaylorRows::of(g), TaylorRows::of(w));
-    let start = g.degree().div_ceil(PANEL_DEGREE).max(1).next_power_of_two();
     // Dyadic, a few bits long: every step on `c` and `r` is exact.
-    #[allow(clippy::cast_precision_loss)]
-    let r = 0.5 / start as f64;
-    #[allow(clippy::cast_precision_loss)]
-    let mut open: Vec<(f64, f64)> = (0..start)
-        .rev()
-        .map(|k| ((2 * k + 1) as f64 * r, r))
-        .collect();
+    let mut open = vec![(0.5f64, 0.5f64)];
     let settled = SETTLED * size(&g, &w);
     let mut total = Interval::zero();
     let mut left = PANELS;
