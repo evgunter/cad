@@ -53,10 +53,7 @@ fn disc<T: Decide + topo::AtRestPolicy>(r: T, h: T, tol: Tol) -> Body<T> {
         profile::ConstructedProfile::new(profile::SketchPlane::<T>::xy(), vec![circle.into()])
             .validate(tol)
             .expect("a profile");
-    let extrusion = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     let built = sweep::extrude(&profile, extrusion, tol).expect("a disc");
     topo::LeafBody::into_body(built.body)
 }
