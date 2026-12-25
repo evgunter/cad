@@ -2,10 +2,11 @@
 id: main-red-torus-near-misses-run-out-of-search-cells-at-the-default-eps
 kind: issue
 title: Main red (slow set): torus_touch_off_faces' near_misses_answer_by_the_closed_form_distance runs out of the section search's cells at the default eps
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-25
 ---
 
 
@@ -31,3 +32,7 @@ union built across a crossing at δ = −1e-4
 
 **Done when** the pose answers as the row asks, or the row holds this refusal
 with the reason that it is right.
+
+## Closed (2026-12-25): bisected, and held on its owner's row
+
+PR 10833 (`bd226976fc2`) moved this refusal (bisected locally from `b5f71c32d3`: green at `bb9e448c2a8`, red at `bd226976fc2`). The fix is SCALAR's, on `scalar/the-torus-near-misses-whole-ball-runs-out-of-section-cells-since-pr-10833` (P2), and the row is pinned red at the default and least ε at main's reading (GREEN, lane A).
