@@ -86,3 +86,11 @@ lane)
   for a boundary member's gap in band, read as not clear. And an edge's image in
   a chart does, under `shell.rs`'s `sides_turn`, for a carrier whose class is
   read past one in band (`geom_brep::ChartClass::RadialMoving`).
+
+**`PieceClear` ends on a margin of ε itself** (PR 10503). A ball as wide as
+the block it stands on touches the planes of the block's walls, over the
+walls. The walk halves the pieces about such a touch until what each can bulge
+is ε, so the last one's margin is −ε and rounding says whether it is in band:
+−2.00000000007e-12 at ε 2e-12. At the ten ε tried from 1e-6 to 1.4e-12 it was
+in band, and at 1.37e-12 it was not. The pair is clear at each of them. So of
+two runs that answer alike, one can hold this escalation and the other not.
