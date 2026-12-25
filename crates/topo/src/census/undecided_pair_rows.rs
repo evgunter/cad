@@ -108,12 +108,7 @@ fn a_level_edge_through_the_plane_beside_the_top_is_clear() {
 #[test]
 fn a_pair_refuses_for_good_only_where_no_end_may_clear_it() {
     let gap = (5.0, 5.0);
-    for (other, last) in [
-        ((3.0, 8.0), true),
-        ((0.5, 9.0), true),
-        ((2.0, 60.0), false),
-        ((-60.0, 5.0), false),
-    ] {
+    for (other, last) in [((3.0, 8.0), true), ((0.5, 9.0), true), ((2.0, 60.0), false)] {
         for heights in [[gap, other], [other, gap]] {
             let (read, errors, log) = over_the_top((0.2, 0.8), heights, false);
             assert_eq!(read, CandidateRead::Unread, "{heights:?}: {errors:?}");
@@ -133,6 +128,21 @@ fn height(lo: f64, hi: f64) -> Indeterminate {
     k_stats::decide(CensusRead::EdgeFace, Margin::of(read), band())
         .map_err(Escalation::erased)
         .unwrap_err()
+}
+
+/// **A crossing whose lever is open keeps the refusal open**: an end in the
+/// gap over the inside of the top at every member, and the other from far
+/// under it. No sign of the other end clears the pair, and what is open is
+/// the lever that places the crossing. No member of this pose is decided, so
+/// the drive divides it to its budget and certifies nothing.
+#[test]
+fn a_crossing_whose_lever_is_open_keeps_the_refusal_open() {
+    let (gap, under) = ((5.0, 5.0), (-60.0, 5.0));
+    for heights in [[gap, under], [under, gap]] {
+        let (read, errors, log) = over_the_top((0.2, 0.8), heights, false);
+        assert_eq!(read, CandidateRead::Unread, "{heights:?}: {errors:?}");
+        assert_eq!(finals(&log), [false], "{heights:?}: {log:?}");
+    }
 }
 
 /// What [`speaks`] of two heights, where every reading under the first of

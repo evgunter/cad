@@ -4933,15 +4933,16 @@ fn pair_under_signs<const N: usize>(
 
 /// **Which undecided reading speaks for a pair**, of its `heights`, whether
 /// it `reads` clear under each of their signs, and what was `left` undecided
-/// under them: one that a smaller box may settle the pair by, wherever there
-/// is one, so that the refusal is final only where none is.
+/// under them. **The refusal is open where some smaller box could decide the
+/// pair, clear or found, and final where none could**:
 ///
-/// - **No height is in the gap at every member**: a smaller box may decide
-///   them all, whatever the pair then holds, so the first speaks.
-/// - **One is, and stays undecided on every smaller box.** The other settles
-///   the pair only by clearing it: at a sign that a smaller box may decide it
-///   at, under which every reading is clear. Such a height speaks.
-/// - Otherwise a reading left undecided under some sign may still clear it.
+/// - where no height is in the gap at every member, a smaller box may decide
+///   them all, and the pair clear or found with them: the first speaks;
+/// - where one is, every smaller box leaves it undecided, and so can only
+///   decide the pair clear: where the other height comes to a sign under
+///   which every reading is clear, and that height speaks;
+/// - or where a reading left undecided under some sign comes out clear, and
+///   that reading speaks. It is not asked whether it can.
 ///
 /// The record holds what speaks under the pair's own name, so the margin may
 /// be another reading's.
