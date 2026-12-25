@@ -605,11 +605,11 @@ fn two_circles_of_arcs_meet_where_their_closed_form_says() {
 /// **Two whole circles about one centre are told by their radii**, whatever
 /// their seams: on each other where the radii are within the zero, refused
 /// where they are in band, and one inside the other past it; and so over a box
-/// of the one's radius. No carrier pair says it, since two circles read
-/// as one have no point to meet at: an end of an arc of the one along the other
-/// does, in the arms before it.
+/// of the one's radius. Arm 4 cannot say it, since two circles read as one have
+/// no point to meet at, and calls them apart: a vertex of the one on the other
+/// or an edge along the other says so first (arms 2 and 3).
 ///
-/// Red with the vertex arms silent on an arc.
+/// Red with both of those silent on an arc.
 #[test]
 fn two_circles_about_one_centre_are_told_by_their_radii() {
     let eps = band().zero();

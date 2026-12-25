@@ -286,6 +286,29 @@ fn an_end_in_band_of_a_segments_line_leaves_the_pair_undecided() {
     }
 }
 
+/// **One segment's two ends to one side of the other answer past an end that
+/// is undecided** ([`lines_meet`]), and leave nothing open: a segment that
+/// climbs away from 5ε over the other's line, half a metre short of it. Their
+/// spans overlap on either one's axis, so the gap does not answer.
+///
+/// Red with the undecided side left on the record.
+#[test]
+fn a_side_left_undecided_is_dropped_where_the_other_segments_ends_part_the_two() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let at = |x: f64, y: f64| Point3::new(x, y, 0.0);
+    let side = |a: Point3<f64>, b| (a, b, geom_core::UnitVec3::squared(b - a));
+    let floor = side(at(0.0, 0.0), at(1.0, 0.0));
+    let ramp = side(at(-0.5, 5.0 * band.zero()), at(0.5, 1.0));
+    let normal = Vec3::new(0.0, 0.0, 1.0);
+    for (first, second) in [(floor, ramp), (ramp, floor)] {
+        let bracket = Bracket::open();
+        let pair = lines_meet(first, second, normal, band);
+        let record = bracket.finish();
+        assert!(matches!(pair, EdgePair::Apart), "the two are not apart");
+        assert!(record.escalations.is_empty(), "{record:?}");
+    }
+}
+
 /// **A point 5ε past a straight edge's end leaves its place undecided**
 /// ([`window`]), at either end.
 ///
@@ -351,28 +374,40 @@ fn a_hole_that_reaches_the_outline_at_one_end_is_undecided() {
 }
 
 /// **A refusal is final only where nothing else was left open**: a disc whose
-/// top stands 5ε under the L's upper side at every member, and whose left side
-/// is on the L's at the box's middle. The upper side alone is final, since no
-/// box narrows it. With the left one the refusal is on the upper side still,
-/// and not final: a member that crosses the left side reads a meeting.
+/// top stands 5ε under the outline's upper side at every member, over a step
+/// in the lower side whose top moves through the disc's lowest point. With a
+/// step that stays clear the refusal is final, since no box narrows the upper
+/// side's reading. With the one that moves it is on the upper side still, and
+/// not final: a member whose step cuts the disc reads a meeting.
 ///
 /// Red with the first pair's own finality told to the caller.
 #[test]
 fn a_refusal_beside_another_open_pair_is_not_final() {
     let eps = Band::linear(Tol::witness()).unwrap().zero();
     let (r, half) = (0.4, 1e-3);
-    let under = k(3.0 - r - 5.0 * eps);
-    for (x, last) in [(k(1.5), true), (m(r), false)] {
-        let hole = Hole::Disc((x, under), k(r));
-        let (said, record) = over(&an_l(), &hole, half);
+    let top = 3.0 - 5.0 * eps;
+    let hole = Hole::Disc((k(1.5), k(top - r)), k(r));
+    for (step, last) in [(k(1.0), true), (m(top - 2.0 * r), false)] {
+        let outline = [
+            (k(5.0), k(3.0)),
+            (k(0.0), k(3.0)),
+            (k(0.0), k(0.0)),
+            (k(1.0), k(0.0)),
+            (k(1.0), step),
+            (k(2.0), step),
+            (k(2.0), k(0.0)),
+            (k(5.0), k(0.0)),
+        ];
+        let (said, record) = over(&outline, &hole, half);
         let RingOuterVerdict::Escalated(source) = said else {
             panic!("{said:?}");
         };
         assert_eq!(source.predicate, Some(AtRestRead::RingMeetReach.erased()));
+        assert!(source.in_band(), "the upper side's: {source:?}");
         assert_eq!(source.terminal_sliver, last, "{source:?}");
         assert_eq!(record.escalations.len(), 1, "{record:?}");
         assert_eq!(record.escalations[0].source.terminal_sliver, last);
-        let (end, _) = read(&holed(&an_l(), &hole, -half), true);
+        let (end, _) = read(&holed(&outline, &hole, half), true);
         assert_eq!(
             matches!(end, RingOuterVerdict::Contact(_)),
             !last,
