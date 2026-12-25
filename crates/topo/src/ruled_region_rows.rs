@@ -3000,3 +3000,22 @@ fn hunt_ruled() {
         hunt(rng, kind, &s, (&f, &i), |p| f.contains(p, band()), |p| i.contains(p, band()), 12, met);
     });
 }
+
+/// A review probe ([`crate::region::hunt`]).
+#[test]
+#[ignore = "a review probe"]
+fn hunt_moving_ruled() {
+    use crate::region::hunt::{Kind, band, hunt_moving, spread};
+    spread("moving ruled", 1_000_000, |rng, met| {
+        let (kind, plain) = if rng.below(2) == 0 {
+            (Kind::Cylinder, cylinder(Vec::new()))
+        } else {
+            (Kind::Cone(ALPHA), cone(Vec::new(), 3.0))
+        };
+        let boxed = lifted(&plain, 3.0);
+        hunt_moving(rng, kind,
+            |edges| RuledFaceRegion { edges, ..plain.clone() },
+            |edges| RuledFaceRegion { edges, ..boxed.clone() },
+            |r, p| r.contains(p, band()), |r, p| r.contains(p, band()), 6, met);
+    });
+}

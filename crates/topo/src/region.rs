@@ -397,6 +397,9 @@ fn settled<R>(path: impl FnOnce(&mut Windowed) -> Result<R, Fault>) -> Result<R,
         #[cfg(test)]
         if read.is_ok() {
             hunt::DROPPED.set(hunt::DROPPED.get() + log.recorded().escalations.len());
+            let ring = |e: &geom_core::Predicate| e.to_string().contains("MeetRead::");
+            let rings = log.recorded().escalations.iter().filter(|e| ring(&e.predicate())).count();
+            hunt::RINGS.set(hunt::RINGS.get() + rings);
         }
         if read.is_ok() {
             geom_core::k_stats::supersede(
