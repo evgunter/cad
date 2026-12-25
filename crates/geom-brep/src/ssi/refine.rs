@@ -85,9 +85,6 @@ pub(crate) struct Marched<const N: usize> {
     pub(crate) states: Vec<[f64; N]>,
     /// How it ends.
     pub(crate) end: BranchEnd,
-    /// Whether a spline wall is one of the pair it lies on
-    /// ([`fit::Followed::place`]).
-    pub(crate) walled: bool,
 }
 
 /// A round's carrier, as its certificate takes it.
@@ -225,14 +222,9 @@ pub(crate) fn refine_by_certificate<const M: usize, const N: usize, S, C>(
 where
     S: LocalSystem<M, N> + TransversalityData<N>,
 {
-    let Marched {
-        states,
-        end,
-        walled,
-    } = marched;
+    let Marched { states, end } = marched;
     let mut states = fit_minimum(sys, states, ctx, band)?;
     let mut breaks = fit::first_breaks(end);
-    let aim = fit::FIT_MISS * band.zero();
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
     let mut tube_asked = false;
@@ -240,7 +232,7 @@ where
         // question-mark: not-a-search — a branch its samples do not order, or whose spline does
         //   not form, has no carrier at any refinement.
         let followed = fit::Followed::of(sys, &states, end)?;
-        let (fitted, placed) = followed.place(walled, breaks, aim)?;
+        let (fitted, placed) = followed.place(breaks, band.zero())?;
         let points = followed.points();
         let mut certify = |limbs| {
             let candidate = Candidate {
@@ -742,7 +734,6 @@ mod tests {
                 from: rim(0.0),
                 to: rim(1.0),
             },
-            walled: false,
         }
     }
 

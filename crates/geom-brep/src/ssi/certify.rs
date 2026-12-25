@@ -9026,7 +9026,6 @@ mod tests {
                 crate::ssi::refine::Marched {
                     states,
                     end: crate::ssi::BranchEnd::Cut,
-                    walled: false,
                 },
                 &ctx,
                 band,

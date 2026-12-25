@@ -125,7 +125,7 @@ fn deviation2a_the_inflected_walls_fit_deviation_is_measured_without_the_ring() 
     // Each case pins its own reading within ±7%, so a deviation that
     // grows goes red at every ε.
     let (want, case) = if band().zero() > 1e-7 {
-        (1.16e-8, "at the wide band")
+        (4.15e-8, "at the wide band")
     } else {
         (5.79e-10, "at 1e-9")
     };

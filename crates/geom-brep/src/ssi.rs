@@ -2844,6 +2844,15 @@ impl Fitted {
         }
     }
 
+    /// The carrier read about the place `by`, put back: a loop's net its
+    /// opening's, as [`Self::on_grid`] keeps it.
+    fn about(self, by: geom_core::Vec3<f64>) -> Self {
+        match self.periodic {
+            Some(turn) => Self::closed(turn.map_points(|p| p + by)),
+            None => Self::open(self.net.map_points(|p| p + by)),
+        }
+    }
+
     /// The carrier on the world's grid about `grid` (`pose`, the write-back
     /// rule), taken before anything is certified on it: a loop's every
     /// stored point, its net then the opening of the loop on the grid.
@@ -4569,7 +4578,6 @@ fn finish_r3(
     let followed = refine::Marched {
         states: trace.states.clone(),
         end: trace.end,
-        walled: false,
     };
     let locus = refine::refine_by_certificate(
         sys,
@@ -4848,11 +4856,7 @@ fn trace_plane_nurbs_within(
         BranchEnd::Closed => BranchEnd::Cut,
         end => end,
     };
-    let followed = refine::Marched {
-        states,
-        end,
-        walled: true,
-    };
+    let followed = refine::Marched { states, end };
     // The last triple the certificate refused; the verdict is the
     // certifying door's to report, not this one's.
     let mut refused = None;

@@ -1458,11 +1458,9 @@ fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64
 /// holds the loop's whole end span fits inside the wall, and the pair is
 /// read all the same. The loop certifies at rest.
 ///
-/// Red against a rung read past the first window that straddles, which
-/// reads up to half as many windows again: the bound is on the windows
-/// whose margin is read, 279 where ε is 1e-8 of the ball's radius: the
-/// loop holds a span a sample there, and a run takes in fewer of them the
-/// farther a span's hull reaches past it, which grows with the degree. Red
+/// Red against a rung read past the first window that straddles: the
+/// bound is on the windows whose margin is read, at most 325 over these
+/// shares, and such a rung reads at least 408 at each. Red
 /// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
 /// the loop's start is then not placed.
 ///
@@ -1512,7 +1510,7 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
                 "at {share:e} an arc ends on the side: {tip:?}"
             );
         }
-        assert!(windows <= 290, "at {share:e} {windows} windows were read");
+        assert!(windows <= 360, "at {share:e} {windows} windows were read");
     }
 }
 

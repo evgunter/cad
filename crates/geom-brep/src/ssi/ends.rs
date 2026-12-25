@@ -194,14 +194,6 @@ impl<'a> Operands<'a> {
         }
     }
 
-    /// Whether an operand is a spline wall.
-    fn walled(&self) -> bool {
-        match self {
-            Self::Implicit { wall, .. } => matches!(wall, SsiOperand::Nurbs(_)),
-            Self::Pair { .. } => true,
-        }
-    }
-
     /// **The chart points a state names**, one per wall image
     /// ([`Self::images`]'s order): the wall's own on the 1×2 lane, each
     /// chart's on the pair lane.
@@ -829,7 +821,6 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             Marched {
                 states: states.to_vec(),
                 end,
-                walled: self.operands.walled(),
             },
             &self.ctx,
             self.band,

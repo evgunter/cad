@@ -9,6 +9,9 @@
 //!   them for (`SSI_STEP_DEVIATION`). The carrier's parameter is the arc
 //!   length along them over the whole. No tangent is read off the surfaces,
 //!   whose normals name none where they nearly touch.
+//!   They are read about the branch's own place ([`place_of`]), so the
+//!   splines through them round as the branch's size does and not as its
+//!   distance from the origin.
 //! - **The fit** ([`Followed::through`]) is the spline on given breaks
 //!   that meets the branch at its Greville abscissae, as a wall's image of
 //!   it does (`crate::carrier_image`): clamped for a branch with ends,
@@ -21,9 +24,7 @@
 //!   at a small angle `θ` a curve within `d` of both can stand `d/θ` off
 //!   the branch, away from the vertices that lie on it. A span that misses
 //!   past [`FIT_MISS`] of ε is halved and the rest are left, until none
-//!   misses. Beside a spline wall a span over which the surfaces turn by
-//!   more than [`WALL_TURN`] of their angle is halved too, and so is a
-//!   long one at a cut end ([`CUT_SPAN`]).
+//!   misses or halving no longer helps ([`MISS_FALL`]). A long one at a cut end is halved too ([`CUT_SPAN`]).
 //!
 //! All of it is `f64` structure (C6) and trusted for nothing: the
 //! certificate decides the curve that comes out, and names the spans to
@@ -43,18 +44,19 @@ use super::{Fitted, SSI_FIT_DEGREE, SsiError};
 /// settled to ([`super::march::SSI_NEWTON_TOL`]).
 pub(super) const FIT_MISS: f64 = 1.0 / 16.0;
 
+/// The share of a span's miss that its halves' must fall within for them
+/// to be halved again, once they miss by less than ε (D9). A quintic's
+/// miss falls 64-fold a halving, so one that does not halve is not the
+/// branch's shape but its samples' rounding, which far from the origin is
+/// more than [`FIT_MISS`] of ε and which no span is short enough to
+/// follow. A miss past ε is halved on whatever it did: a bend in part of
+/// a span is no smaller in the half that holds it.
+const MISS_FALL: f64 = 0.5;
+
 /// The spans a loop's placement starts from (D9): enough for a periodic
 /// quintic to stand on, and halved wherever they miss. A branch with ends
 /// starts from one.
 const LOOP_SPANS: u32 = 8;
-
-/// The most the surfaces' normals turn from a sample to another over one
-/// span of a branch on a spline wall, as a share of the least sine of
-/// their angle in it (D9). Limb 3 reads one box a span there, and decides
-/// it only where the crossing angle varies over the box by less than its
-/// least; so a span long against that is halved before it is asked, with
-/// room for the edges cut from the branch, whose tubes are laid afresh.
-const WALL_TURN: f64 = 1.0 / 16.0;
 
 /// How long a span at a cut end stays, as a share of the branch (D9). The
 /// arc runs on past a cut, and how far it is known to there is the tube's
@@ -80,11 +82,13 @@ struct Sample {
     at: Point3<f64>,
     /// The branch's derivative in `t`.
     along: Vec3<f64>,
-    normals: [Vec3<f64>; 2],
 }
 
 /// A branch as its samples follow it (module docs).
 pub(super) struct Followed {
+    /// The place the samples and [`Self::dense`] are read about
+    /// ([`place_of`]).
+    place: Vec3<f64>,
     samples: Vec<Sample>,
     /// The cubic spline through them, on their parameters.
     dense: NurbsCurve3<f64>,
@@ -117,22 +121,14 @@ impl Followed {
     where
         S: LocalSystem<M, N> + TransversalityData<N>,
     {
-        let points = states.iter().map(|x| sys.point(x)).collect();
-        let normals = states.iter().map(|x| {
-            let (a, b) = sys.normals(x);
-            [a, b]
-        });
-        Self::through_samples(points, normals.collect(), end)
+        Self::through_samples(states.iter().map(|x| sys.point(x)).collect(), end)
     }
 
-    /// [`Followed::of`], from the samples' points and the surfaces' unit
-    /// normals at them.
-    fn through_samples(
-        points: Vec<Point3<f64>>,
-        normals: Vec<[Vec3<f64>; 2]>,
-        end: BranchEnd,
-    ) -> Result<Self, SsiError> {
+    /// [`Followed::of`], from the samples' points.
+    fn through_samples(points: Vec<Point3<f64>>, end: BranchEnd) -> Result<Self, SsiError> {
         let closed = end == BranchEnd::Closed;
+        let place = place_of(&points);
+        let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
         let first = dense(&points, &chords, closed)?;
         let tangents: Vec<Vec3<f64>> = chords
@@ -162,12 +158,10 @@ impl Followed {
         let samples = params
             .into_iter()
             .zip(points)
-            .zip(normals)
-            .map(|((t, at), normals)| Sample {
+            .map(|(t, at)| Sample {
                 t,
                 at,
                 along: dense.deriv(t),
-                normals,
             })
             .collect::<Vec<_>>();
         let second = samples.len().min(3) - 1;
@@ -193,6 +187,7 @@ impl Followed {
             BranchEnd::Closed | BranchEnd::Rim { .. } => [false; 2],
         };
         Ok(Self {
+            place,
             samples,
             dense,
             closed,
@@ -203,7 +198,7 @@ impl Followed {
 
     /// The samples' points.
     pub(super) fn points(&self) -> Vec<Point3<f64>> {
-        self.samples.iter().map(|s| s.at).collect()
+        self.samples.iter().map(|s| s.at + self.place).collect()
     }
 
     /// The gaps between samples that are the span `[lo, hi]`'s, by the
@@ -245,7 +240,7 @@ impl Followed {
     }
 
     /// The spline of `degree` on `breaks` that meets the branch at its
-    /// Greville abscissae.
+    /// Greville abscissae, about [`Followed::place`].
     fn through(&self, degree: usize, breaks: &[f64]) -> Result<Fitted, SsiError> {
         if self.closed {
             let knots = breaks[..breaks.len() - 1].to_vec();
@@ -277,64 +272,83 @@ impl Followed {
         })
     }
 
-    /// Whether the surfaces' normals turn over `samples` by more than
-    /// [`WALL_TURN`] of the least sine between them there: the turn is read
-    /// from the first sample, so it is at least half the most between two.
-    fn turns(samples: &[Sample]) -> bool {
-        let Some(first) = samples.first() else {
-            return false;
-        };
-        let (mut turn, mut sine) = (0.0_f64, f64::INFINITY);
-        for s in samples {
-            let [a, b] = [0, 1].map(|k| (s.normals[k] - first.normals[k]).norm());
-            turn = turn.max(a + b);
-            sine = sine.min(s.normals[0].cross(s.normals[1]).norm());
-        }
-        turn > WALL_TURN * sine
-    }
-
-    /// **The fit within `aim` of the samples, on as few spans as halving
-    /// finds from `breaks`** (module docs), `walled` where a spline wall is
-    /// one of the pair ([`WALL_TURN`]): the carrier and the breaks it
-    /// stands on. A span holding fewer than two samples is left as it is,
-    /// since nothing measured there says what halving it would gain: so
-    /// the placement ends, with at most a span a sample or thereabouts,
-    /// and the certificate decides.
+    /// **The fit within [`FIT_MISS`] of `eps` of the samples, on as few
+    /// spans as halving finds from `breaks`** (module docs): the carrier
+    /// and the breaks it stands on. A span holding fewer than two samples
+    /// is left as it is, since nothing measured there says what halving it
+    /// would gain: so the placement ends, with at most a span a sample or
+    /// thereabouts, and the certificate decides.
     ///
     /// # Errors
     ///
     /// [`SsiError::Fit`] where the spline does not form.
     pub(super) fn place(
         &self,
-        walled: bool,
         mut breaks: Vec<f64>,
-        aim: f64,
+        eps: f64,
     ) -> Result<(Fitted, Vec<f64>), SsiError> {
+        // The miss each span was last halved for, where one was.
+        let mut halved_for = vec![f64::INFINITY; breaks.len() - 1];
         loop {
             let fitted = self.through(SSI_FIT_DEGREE, &breaks)?;
             let misses: Vec<f64> = self.misses(&fitted.net).collect();
-            let missed: Vec<bool> = breaks
+            let of_spans: Vec<(f64, bool)> = breaks
                 .windows(2)
-                .map(|span| {
+                .zip(&halved_for)
+                .map(|(span, &before)| {
                     let from = self.samples.partition_point(|s| s.t < span[0]);
                     let to = self.samples.partition_point(|s| s.t < span[1]);
-                    // The sample past the span's last is at its end or the
-                    // next to it, so the turn is read over the whole span.
-                    let through = &self.samples[from..(to + 1).min(self.samples.len())];
+                    let miss = misses[from..to].iter().copied().fold(0.0, f64::max);
+                    let falls = miss > eps || miss <= MISS_FALL * before;
                     let end = self.cut[0] && span[0] <= 0.0 || self.cut[1] && span[1] >= 1.0;
-                    to - from > 1
-                        && (end && span[1] - span[0] > CUT_SPAN
-                            || misses[from..to].iter().any(|m| *m > aim)
-                            || walled && Self::turns(through))
+                    let halve = to - from > 1
+                        && (end && span[1] - span[0] > CUT_SPAN || miss > FIT_MISS * eps && falls);
+                    (miss, halve)
                 })
                 .collect();
-            let finer = self.halved(&breaks, |i| missed[i]);
+            let finer = self.halved(&breaks, |i| of_spans[i].1);
             if finer.len() == breaks.len() {
-                return Ok((fitted, breaks));
+                return Ok((fitted.about(self.place), breaks));
             }
+            // A span of `finer` is a whole one of `breaks`, or half of one.
+            halved_for = finer
+                .windows(2)
+                .map(|half| {
+                    let of = breaks.partition_point(|b| *b <= half[0]) - 1;
+                    let whole = breaks[of] >= half[0] && breaks[of + 1] <= half[1];
+                    let (miss, _) = of_spans[of];
+                    if whole {
+                        halved_for[of]
+                    } else if miss > FIT_MISS * eps {
+                        miss
+                    } else {
+                        f64::INFINITY
+                    }
+                })
+                .collect();
             breaks = finer;
         }
     }
+}
+
+/// **The place a branch's samples are read about**: on each axis the
+/// coordinate nearest zero where no other is more than twice it, and zero
+/// otherwise. There each sample's difference from it is exact, so a sample
+/// put back is the one it was.
+fn place_of(points: &[Point3<f64>]) -> Vec3<f64> {
+    let on = |axis: fn(&Point3<f64>) -> f64| {
+        let all = points.iter().map(axis);
+        let lo = all.clone().fold(f64::INFINITY, f64::min);
+        let hi = all.fold(f64::NEG_INFINITY, f64::max);
+        if 0.0 < lo && hi <= 2.0 * lo {
+            lo
+        } else if hi < 0.0 && lo >= 2.0 * hi {
+            hi
+        } else {
+            0.0
+        }
+    };
+    Vec3::new(on(|p| p.x), on(|p| p.y), on(|p| p.z))
 }
 
 /// The cubic spline through `points` at `params`, periodic for a loop,
@@ -358,20 +372,11 @@ mod tests {
     use super::*;
 
     /// A branch along `at` over `[0, 1]`, `n` samples evenly spaced in its
-    /// parameter, between surfaces whose normals are `normals` at it.
-    fn followed(
-        n: u32,
-        end: BranchEnd,
-        at: impl Fn(f64) -> Point3<f64>,
-        normals: impl Fn(f64) -> [Vec3<f64>; 2],
-    ) -> Followed {
+    /// parameter.
+    fn followed(n: u32, end: BranchEnd, at: impl Fn(f64) -> Point3<f64>) -> Followed {
         let ts: Vec<f64> = (0..n).map(|i| f64::from(i) / f64::from(n - 1)).collect();
         let points: Vec<_> = ts.iter().map(|&t| at(t)).collect();
-        Followed::through_samples(points, ts.iter().map(|&t| normals(t)).collect(), end).unwrap()
-    }
-
-    fn square(_: f64) -> [Vec3<f64>; 2] {
-        [Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)]
+        Followed::through_samples(points, end).unwrap()
     }
 
     /// The unit circle, half a turn or a whole one.
@@ -395,9 +400,9 @@ mod tests {
             (BranchEnd::Cut, core::f64::consts::PI),
             (BranchEnd::Closed, core::f64::consts::TAU),
         ] {
-            let branch = followed(1001, end, arc(turn), square);
+            let branch = followed(1001, end, arc(turn));
             let aim = FIT_MISS * EPS;
-            let (fitted, breaks) = branch.place(false, first_breaks(end), aim).unwrap();
+            let (fitted, breaks) = branch.place(first_breaks(end), EPS).unwrap();
             assert!(breaks.len() < 70, "{end:?}: {} breaks", breaks.len());
             for i in 0..5003 {
                 let p = fitted.net.eval(f64::from(i) / 5002.0);
@@ -407,15 +412,37 @@ mod tests {
         }
     }
 
+    /// **A fit does not follow its samples' rounding** ([`MISS_FALL`]): the
+    /// circle as it is stored 2.2e6 m along `x`, on a grid of 2⁻³¹ m there,
+    /// which is seven times [`FIT_MISS`] of ε. Red where a span is halved
+    /// while it misses by more than that share, whatever halving gained:
+    /// the fit then stands on nearly a span a sample.
+    #[test]
+    fn a_fit_does_not_follow_its_samples_rounding() {
+        let circle = arc(core::f64::consts::TAU);
+        let grid = f64::from(1_u32 << 31);
+        let stored = |t: f64| {
+            let p = circle(t);
+            Point3::new((p.x * grid).round() / grid, p.y, p.z)
+        };
+        let branch = followed(1001, BranchEnd::Closed, stored);
+        let first = first_breaks(BranchEnd::Closed);
+        let (fitted, breaks) = branch.place(first, EPS).unwrap();
+        assert!(breaks.len() < 140, "{} breaks", breaks.len());
+        for i in 0..5003 {
+            let p = fitted.net.eval(f64::from(i) / 5002.0);
+            let off = (libm::hypot(p.x, p.y) - 1.0).abs();
+            assert!(off < EPS, "at {i}: {off:e}");
+        }
+    }
+
     /// **Only the spans that miss are halved**: a line that bends in its
     /// last tenth keeps long spans before the bend.
     #[test]
     fn a_fit_is_dense_only_where_the_branch_bends() {
         let bent = |t: f64| Point3::new(t, 0.2 * (t - 0.9).max(0.0).powi(6) * 1.0e4, 0.0);
-        let branch = followed(1001, BranchEnd::Cut, bent, square);
-        let (_, breaks) = branch
-            .place(false, first_breaks(BranchEnd::Cut), FIT_MISS * EPS)
-            .unwrap();
+        let branch = followed(1001, BranchEnd::Cut, bent);
+        let (_, breaks) = branch.place(first_breaks(BranchEnd::Cut), EPS).unwrap();
         let widths: Vec<f64> = breaks.windows(2).map(|w| w[1] - w[0]).collect();
         let least = widths.iter().copied().fold(f64::INFINITY, f64::min);
         let before = widths.iter().copied().fold(0.0, f64::max);
@@ -427,9 +454,9 @@ mod tests {
     #[test]
     fn no_break_stands_beside_a_node() {
         let least = |end| {
-            let branch = followed(9, end, arc(2.0), square);
+            let branch = followed(9, end, arc(2.0));
             // Nothing meets this aim, so every span is halved while it may be.
-            let (_, breaks) = branch.place(false, vec![0.0, 1.0], 0.0).unwrap();
+            let (_, breaks) = branch.place(vec![0.0, 1.0], 0.0).unwrap();
             let all = vec![0.0, 0.0625, 0.125, 1.0];
             (breaks, branch.halved(&all, |_| true))
         };
@@ -443,26 +470,6 @@ mod tests {
         assert!((least(BranchEnd::Cut).1[1] - 0.03125).abs() < 1e-12);
     }
 
-    /// **Beside a spline wall a span is halved on the surfaces' turn**
-    /// ([`WALL_TURN`]), and between analytic surfaces it is not: a straight
-    /// branch, which one span fits, whose one surface turns about it.
-    #[test]
-    fn a_turning_wall_shortens_the_spans_of_a_straight_branch() {
-        let line = |t: f64| Point3::new(t, 0.0, 0.0);
-        let turning = |t: f64| {
-            let (s, c) = libm::sincos(0.5 * t);
-            [Vec3::new(0.0, c, s), Vec3::new(0.0, -s, c)]
-        };
-        let branch = followed(257, BranchEnd::Cut, line, turning);
-        let widest = |walled| {
-            let first = first_breaks(BranchEnd::Cut);
-            let (_, breaks) = branch.place(walled, first, FIT_MISS * EPS).unwrap();
-            breaks.windows(2).map(|w| w[1] - w[0]).fold(0.0, f64::max)
-        };
-        assert!(widest(false) >= 0.25);
-        assert!(widest(true) <= 0.0625);
-    }
-
     /// **A span at a cut end is short, and only there** ([`CUT_SPAN`]): a
     /// straight branch, which one span fits.
     #[test]
@@ -474,10 +481,8 @@ mod tests {
             (tips(BranchTip::Node(0), BranchTip::Cut), [false, true]),
             (tips(BranchTip::Node(0), BranchTip::Node(1)), [false; 2]),
         ] {
-            let branch = followed(2049, end, line, square);
-            let (_, breaks) = branch
-                .place(false, first_breaks(end), FIT_MISS * EPS)
-                .unwrap();
+            let branch = followed(2049, end, line);
+            let (_, breaks) = branch.place(first_breaks(end), EPS).unwrap();
             let ends = [breaks[1], 1.0 - breaks[breaks.len() - 2]];
             assert_eq!(ends.map(|e| e <= CUT_SPAN), short, "{end:?}: {breaks:?}");
             assert!(breaks.len() < 20, "{end:?}: {breaks:?}");

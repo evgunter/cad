@@ -342,6 +342,46 @@ pub fn off_at_resolution(
     }
 }
 
+/// **The widest half-width that tells `want` from every volume in
+/// `wrong`**, those a misbuilt body would have: half the gap to the
+/// nearest, so an enclosure within it that holds `want` holds none of
+/// them.
+///
+/// # Panics
+///
+/// Where `wrong` is empty or holds `want` itself: nothing is told apart.
+pub fn telling_apart(want: f64, wrong: &[f64]) -> f64 {
+    let gap = wrong
+        .iter()
+        .map(|w| (w - want).abs())
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        gap.is_finite() && gap > 0.0,
+        "a wrong volume apart from {want}: {wrong:?}"
+    );
+    0.5 * gap
+}
+
+/// [`off_at_resolution`] for a row about the volume being right: `None`
+/// where the run is `SOUND` at the pinned resolution's ceiling and its
+/// half-width tells `want` from every volume in `wrong`
+/// ([`telling_apart`]).
+pub fn off_from_wrong(
+    r: Result<BooleanResult<f64>, BooleanError>,
+    want: f64,
+    tol: Tol,
+    area: f64,
+    wrong: &[f64],
+) -> Option<String> {
+    let j = judged_at_resolution(r, Some(want), tol, area, resolution_pad(tol, area));
+    let widest = telling_apart(want, wrong);
+    match j.verdict {
+        Verdict::Sound if j.pad.is_some_and(|pad| pad < widest) => None,
+        Verdict::Sound => Some(format!("{} tells apart at {widest:.1e}", j.line)),
+        _ => Some(j.line),
+    }
+}
+
 /// **The widest enclosure a volume verdict accepts**, and the one verdict
 /// over it ([`Budget::verdict`]).
 #[derive(Clone, Copy, Debug)]
