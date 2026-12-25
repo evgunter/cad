@@ -65,7 +65,7 @@ fn a_short_torus_face_under_two_eps_off_is_refused_past_the_band() {
     for face in faces {
         match topo::test_support::class_reading((&candidate, on), (&moving, face), band) {
             Err(unheld) => match unheld.reading {
-                ClassReading::InBand(diag) => {
+                ClassReading::Bounded(diag) => {
                     let m = geom_core::test_support::upper(diag.margin);
                     assert!(
                         m > 10.0 * tol.eps(),

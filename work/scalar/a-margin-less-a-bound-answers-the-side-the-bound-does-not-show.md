@@ -92,18 +92,20 @@ chart's singular set", which is more than such a floor shows, and at a mint
 as `LaneGap::Pose`. Leaving it undecided moves what a mint answers, so it
 needs its own look and is not taken here.
 
-The lists above are left too, on plain margins. None of the three sites
-that take a definite sign from the wrong side is a one-line move:
+The lists above are left too, on plain margins.
 
-- `CellOnRecord`: the gap it adds the bound to is itself "at most"
-  (`spline_gap`), so two ends of the limb alone would still show a miss
-  that is not there. The whole sum is an upper bound, and its refusal names
-  a cell and a reading (`ClassReading::Definite`) that has to become an
-  open one.
-- `bound_within_eps`: its negative sign picks
-  `ReplaceFaceError::ReanchorPastCarrierEnd` over an escalation.
-- `decide_lengthened`: its `Positive` is `CarrierRead::Gap`'s "off the
-  carrier", and one door for the exact candidate and the reached one.
+## What an open answer costs
+
+- **A bound that is the distance itself loses its answer.**
+  `Margin::upper_bound` drops its far side whatever went into it, where
+  `lower_bound` keeps every answer that no bound went into. Two coaxial
+  cylinders part by exactly `carrier_eq::displacement_over`, and at 20ε the
+  class says "not shown to stand on it" where it could say "off". The means
+  exists: a distance measured at one place beside the bound
+  (`k_stats::decide_measured`).
+- **`ClassReading::Bounded`'s lever can be the wrong one.** It offers to
+  tighten ε below the gap between the faces. Two equal nets with one vertex
+  slid along them have no gap.
 
 ## Done when
 

@@ -3717,8 +3717,8 @@ fn two_arc_held(slow: bool) {
 /// `EdgePairPose::Basin` at 1e-12 (the review's m1), and do again
 /// at the least ε; main reads all three wrongly. At 1e-9 the swing is in the band's gap and escalates.
 /// At 1e-6 the carrier past the session box reads the foot
-/// conservatively ([`FOOT_REACH`]) and the meeting refuses on the
-/// straddle.
+/// conservatively ([`FOOT_REACH`]) and the meeting refuses, its gap
+/// undecided over the reach.
 #[test]
 fn two_arc_held_ellipses_in_one_plane_meet_where_they_are_turned_at_f64() {
     use geom_core::Affine3;

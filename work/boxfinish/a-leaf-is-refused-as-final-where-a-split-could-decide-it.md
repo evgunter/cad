@@ -38,8 +38,8 @@ and not a larger one. For example, 5 nm less the lower end of
 4.2 nm, the margin 0.8 nm, and it reads zero. Two callers pass one:
 `topo::boolean::ops::interior_cuts` `height_against_tube` (a tube piece's
 ends along the axis) and `topo::boolean::face_reading` (a box's face,
-`bool_touch_run_box_apart`). `topo::replace_face` `bound_within_eps` passes a
-certificate's gap, whose way on a smaller box is unread.
+`bool_touch_run_box_apart`). `topo::replace_face`'s `bound_within_eps`
+is gone: the gap that it took is measured (`gap_within_eps_along`).
 
 What shows the fix: the door is told which way its bound goes, or a bound
 that can grow is never final.

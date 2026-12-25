@@ -5053,6 +5053,8 @@ fn within_eps_along<T: Decide>(
         )
         .map_err(|cause| source(Kept::of(cause.erased())))
     };
+    // `ε − gap` at the farthest candidate, then at the nearest: its lower
+    // bound and its upper one.
     let far = read(along)?;
     if !past_eps(&far) {
         return Ok(true);
@@ -5061,7 +5063,7 @@ fn within_eps_along<T: Decide>(
     if past_eps(&near) {
         return Ok(false);
     }
-    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, near, far, band).erased())
+    Err(geom_core::k_stats::straddle(ReplaceFaceRead::VertexAgreement, far, near, band).erased())
 }
 
 /// **Whether the distance `gap`, in metres, is within ε**
@@ -9465,6 +9467,29 @@ mod corner_rows {
             matches!(pair(20.0 * eps, reach(4.0 * eps)), Ok(Some(_))),
             "past ε at every candidate"
         );
+        // The nearest candidate decided within ε and the farthest decided
+        // past the band: no one answer, over the two readings' whole hull.
+        // Red where the two bounds are handed to the straddle door the
+        // wrong way round: it panics.
+        for (gap, along) in [(0.0, 11.5), (6.0, 5.5)] {
+            let got = pair(gap * eps, along * eps);
+            let Err(diag) = &got else {
+                panic!("{gap}ε apart with a reach of {along}ε: {got:?}");
+            };
+            assert!(
+                !diag.in_band() && !diag.terminal_sliver,
+                "{gap}ε apart with a reach of {along}ε: {diag:?}"
+            );
+            let (lo, hi) = (
+                geom_core::test_support::lower(diag.margin),
+                geom_core::test_support::upper(diag.margin),
+            );
+            assert!(
+                (lo / eps - (1.0 - gap - along)).abs() < 1e-6
+                    && (hi / eps - (1.0 - gap + along)).abs() < 1e-6,
+                "{gap}ε apart with a reach of {along}ε: [{lo:e}, {hi:e}]"
+            );
+        }
     }
 }
 
