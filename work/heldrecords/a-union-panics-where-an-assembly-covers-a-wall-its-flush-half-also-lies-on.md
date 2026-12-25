@@ -87,7 +87,7 @@ would often draw.
 
 ## In the kernel alone (2026-12-25, a BYPIECE lane)
 
-Three bricks reach it through `topo::boolean_op_with`'s union at f64, drawn by
+Three bricks reach it in one run of the pair Boolean (`ops::pair_run`), drawn by
 `crates/topo/tests/a_boolean_of_overlapping_solids.rs` on
 `bypiece/boolean-per-solid-2`, about one round of flush draws in 170:
 
