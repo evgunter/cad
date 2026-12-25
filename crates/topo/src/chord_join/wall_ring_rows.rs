@@ -25,12 +25,44 @@ fn at(u: f64, v: f64) -> Point3<f64> {
 }
 
 /// [`path_ring_side`] of `ring` against `newf`'s outer.
+///
+/// # Panics
+///
+/// Where the answer would turn on which edge, ring vertex or path is asked
+/// first: each one that decides, asked alone, has to give it.
 pub(super) fn wall_side(
     body: &Body<f64>,
     newf: FaceKey,
     ring: LoopKey,
 ) -> Result<RingSide, JoinError> {
-    path_ring_side(body, newf, ring, band())
+    let side = path_ring_side(body, newf, ring, band());
+    for island in IslandReading::of_each_edge(body, newf, band())?
+        .iter()
+        .flatten()
+    {
+        for p in loop_points(body, ring)? {
+            let guides = IslandReading::of_each_edge(body, newf, band())?;
+            let guides = guides.iter().flatten().map(|guide| guide.q);
+            let detours = guides.flat_map(|q| island.carrier.detours((p, island.q), q, band()));
+            let paths = core::iter::once(island.carrier.paths((p, island.q), band()));
+            for path in paths.chain(detours).flatten().flatten() {
+                let Ok(Some(sign)) = island.read(path, band()) else {
+                    continue;
+                };
+                let alone = if sign == Sign::Negative {
+                    RingSide::In
+                } else {
+                    RingSide::Out
+                };
+                assert!(
+                    matches!(&side, Ok(side) if *side == alone),
+                    "{side:?}, and {alone:?} from {p:?} by a path to {:?}",
+                    island.q
+                );
+            }
+        }
+    }
+    side
 }
 
 /// The unit wall `[u0, u1] × [0, 1]` holding the island

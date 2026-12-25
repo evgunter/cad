@@ -651,7 +651,7 @@ fn a_path_escalating_by_a_corner_hands_re_homing_to_the_next() {
         let first = quadric.paths((p, w), band()).unwrap().remove(0);
         // The ring's side is read at every offset, not only where the
         // first path errs (PR 6675's review).
-        match path_ring_side(&body, newf, ring, band()) {
+        match super::wall_ring_rows::wall_side(&body, newf, ring) {
             Ok(RingSide::In) => sides[0] += 1,
             Ok(RingSide::Out) => sides[1] += 1,
             got => panic!("{label}: the ring's side reads {got:?}"),
@@ -785,7 +785,7 @@ fn a_cone_ring_vertex_aligned_with_run_vertices_reads_its_side() {
             ] {
                 let ring = empty_ring(&mut body, face, on_nappe(f, h, t));
                 assert_eq!(
-                    path_ring_side(&body, newf, ring, band()).unwrap(),
+                    super::wall_ring_rows::wall_side(&body, newf, ring).unwrap(),
                     want,
                     "mirror {mirror}: the ring vertex at azimuth {t}, height {h}"
                 );
