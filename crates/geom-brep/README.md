@@ -409,9 +409,16 @@ arcs meet.
   escalates.
 - **What the boolean's *interior-loop guard* asks is about the two
   faces**: whether a closed loop of the section can lie inside both. So
-  it asks that first, and where the answer is no, a graze or a tangency
-  of the two surfaces elsewhere is nothing to it. Otherwise it reads the
-  whole section, with its refusals.
+  a graze or a tangency of the two surfaces that is not on both faces is
+  no reason to refuse. Today's means are a reading of the two faces and
+  one of the whole section, with its refusals, and either one clears the
+  pair. Their order is for cost alone: with a spline face the two faces
+  are asked first, and of two implicit faces the section is read first,
+  and the faces are asked before it is marched and where it refuses.
+  *Not yet*: such a graze still refuses where the reading of the faces
+  does not see an end of a face, or cannot settle the pair
+  ([the ends](../../work/sectarms/the-two-faces-reading-leaves-some-ends-of-a-face-unread.md),
+  [two donuts](../../work/secttorus/two-donuts-in-general-pose-stop-at-the-interior-loop-guard.md)).
   - A component that reaches the edge of a spline's rectangle is not
     inside the face, where each side that it reaches is an edge of the
     face.
@@ -429,6 +436,12 @@ arcs meet.
     for it.
   - Surfaces that coincide are clear only where all of the wall is set
     aside.
+  - A cylinder, cone, sphere or torus face is read as a wall too, over
+    the rectangle of its surface's chart that holds it, against the other
+    face's ends. Two such faces are read with nothing set aside at an
+    end, only past one, so no loop is left to an edge's reading. A side
+    of the rectangle that is a seam, a pole or an apex is no edge of the
+    face, and a loop may cross it.
 
 *Nodes.* A **node** is a point where the section crosses itself. There
 one surface's residual, read along the other surface, has a critical
@@ -975,6 +988,9 @@ numbers are cited from code.
    exactly, or whose seam's two rows differ in weight, which refuses
    `QuadratureUnsupported`
    (`work/quad/a-rational-wall-whose-knots-round-a-lap-on-has-no-volume-across-its-seam.md`).
+   *Not yet*: a rational wall whose degrees and spans ask more than about
+   ten seconds of work, which refuses `WallCostly`
+   (`work/quad/a-rational-wall-past-ten-seconds-of-work-refuses-for-its-cost.md`).
    A boundary over more than sixteen laps refuses too, as no face's.
 8. **Linear algebra** is the kernel's own, with a fixed order of
    elimination (`geom-core/src/linalg`), since the result has to repeat
@@ -1294,12 +1310,10 @@ document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
 
-- *Not yet*: a section edge does not read the proof its curve was found
-  with where one of the surfaces is a cone
-  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`) or a
-  spline wall
-  (`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`).
-  It is proved again.
+- *Not yet*: an edge between a cone and another analytic surface does not
+  read the proof its curve was found with
+  (`work/sect/a-marched-sections-edge-on-a-cone-is-proved-again.md`). It
+  is proved again.
 
 **O6 — The area of a spline or fitted wall is as tight as a fixed grid
 makes it.** The enclosure is sound, and no tolerance drives its width.
