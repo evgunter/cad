@@ -15,3 +15,4 @@
   - Confirmation by the second reviewer on `d351fb5534d`, 09:10Z to 10:26Z (`confirmation-1.md`): NOT CONFIRMED. The MAJOR is repaired; two new MAJORs in the repairs (`Beside::misses`, `run_in_plane_face`). Output 65,329; cache write 316,800; cache read 12,084,741; input 78.
   - Third fix pass briefed 10:28Z.
   - Third fix pass's code frozen at `741e7e6c069` (pushed 13:44Z); the second reviewer's narrow confirmation of its two MAJORs dispatched 13:50Z, before the lane's own report.
+  - Third fix pass 10:28Z to 14:11Z, at `97b93e1ee77`.
