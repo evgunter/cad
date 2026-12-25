@@ -1945,3 +1945,5 @@ mod thin_far_rows;
 mod touch_spread_rows;
 #[cfg(test)]
 mod two_arc_rows;
+#[cfg(test)]
+mod two_projections_rows;
