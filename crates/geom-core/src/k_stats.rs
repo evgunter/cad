@@ -7,8 +7,7 @@
 //! it notes the predicate's static name in a thread-local, classifies
 //! the margin through [`Decide`] (`sign_within`, or `hull_bound_within`
 //! for a margin marked [`HullBound`](crate::HullBound), or
-//! `sign_within` asked for a side alone, for a pick off the record and for
-//! [`shown`]),
+//! `sign_within` asked for a side alone, for a pick off the record),
 //! and attaches the name to any indeterminate outcome. Each deciding
 //! crate re-exports or wraps this funnel as its single greppable
 //! `sign_within` call site (the `geom-brep` funnel pattern), so a
@@ -2709,7 +2708,7 @@ pub enum Pick {
 /// samples still reach the sink under `name`.
 ///
 /// At [`crate::Sym`] the margin is asked for no proof
-/// ([`Asks::Side`](crate::sym::Asks::Side)): a zero is a [`Pick::Tie`] whether or not it
+/// ([`Asks::Pick`](crate::sym::Asks::Pick)): a zero is a [`Pick::Tie`] whether or not it
 /// is proven, and so is a margin left undecided.
 pub fn respell<T: Decide, A: MarginTerms>(
     name: impl Names,
@@ -2768,7 +2767,7 @@ fn pick_off_the_record<T: Decide, A: MarginTerms>(
 ) -> Pick {
     let key = name.predicate();
     match unlogged(row, || {
-        classify_quoting(key, margin, Against::a_side(band), |e| e)
+        classify_quoting(key, margin, Against::a_pick(band), |e| e)
     })
     .map(|d| d.sign)
     {
@@ -3963,40 +3962,6 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
     one_sided(name, margin, Band::least(), why)
 }
 
-/// **Whether `margin` is shown positive on `band`**, for an answer that
-/// rests on it where it is shown and goes on to another reading where it is
-/// not: an edge shown clear of a ray is passed over, and any other is
-/// crossed. The sign is on the record where it is shown, and nothing else
-/// ever is. A margin read zero, one read negative and one left undecided are
-/// one answer here, "not shown", and `why` says what is asked then.
-///
-/// So at [`crate::Sym`] the margin is asked for no proof
-/// ([`Asks::Side`](crate::sym::Asks::Side)): the identity test shows a zero,
-/// and never a positive sign.
-///
-/// **What it leaves off, the caller owes elsewhere**: where the answer is
-/// "not shown", what is asked then is on the record under its own name, and
-/// tells the two answers apart. A question asked one way and then the other
-/// under one name is [`proved`]'s. A test that only prunes a search, on whose
-/// outcome no answer rests, is [`one_sided`]. A site to which a zero or a
-/// negative sign says more than "not shown" is one for [`decide`].
-pub fn shown<T: Decide, A: MarginTerms, N: Names>(
-    name: N,
-    margin: Margin<T, A>,
-    band: Band,
-    why: &'static str,
-) -> bool {
-    let _ = why;
-    let frame = Bracket::open();
-    let read = classify_quoting(name.predicate(), margin, Against::a_side(band), |e| e);
-    let recorded = frame.finish();
-    let shown = matches!(read, Ok(decided) if decided.sign == Sign::Positive);
-    if shown {
-        relog(&recorded);
-    }
-    shown
-}
-
 /// **Whether `margin` is proved positive** ([`prove`]), for a question of
 /// two ways that is asked one way and then the other: which way two curves
 /// run, which side of an arc a point is on. The sign shown is on the record,
@@ -4004,11 +3969,10 @@ pub fn shown<T: Decide, A: MarginTerms, N: Names>(
 /// proved" either way is the caller's to say, and `why` says what is asked
 /// then. A test that only prunes a search is [`prove_one_sided`].
 ///
-/// A zero and a negative sign stay on the record, which [`shown`] leaves off.
-/// A question that is answered the second way has shown its first way
-/// negative, and that sign is all that says so: without it both answers
-/// leave one record, a positive sign, and a leaf where the answer has turned
-/// reads as the witness did.
+/// A zero and a negative sign are on the record too. A question that is
+/// answered the second way has shown its first way negative, and that sign
+/// is all that says so: without it both answers leave one record, a positive
+/// sign, and a leaf where the answer has turned reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
