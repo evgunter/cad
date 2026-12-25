@@ -445,9 +445,9 @@ pub fn chart_point_normal<N: geom_core::decision::Names, T: Decide>(
 /// at `Interval`, its own unknown at `Sym` (`Real::from_computed`): every
 /// caller hands a foot found for a moving point (a projection's, or the
 /// in-trim foot a cell walk kept), which stands in for each member's own
-/// foot, so the expression does not read it at its number (DL5.2). No dual meets the bound. The bound
-/// is `Real<Value = T>`, "no tangent transport" and nothing more: the
-/// step decides nothing.
+/// foot, so the expression does not read it at its number (DL5.2). The
+/// bound, which no dual meets, is `Real<Value = T>`, "no tangent
+/// transport" and nothing more: the step decides nothing.
 fn at_place<T: Real<Value = T>>(x: f64) -> T {
     // from_computed: found — dihedral_side::at_place: a point's foot, a projection's or the
     //   in-trim one a cell walk kept, read at and never held

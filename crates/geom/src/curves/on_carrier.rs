@@ -1828,6 +1828,13 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// parameter, so what is decided on the gap is decided the same. The point
 /// reads on the carrier there only where the circle's radius is within
 /// the band, and any parameter then names the same point.
+///
+/// **At a dual the gap's rate is the distance's only where the point moves
+/// along the axis.** Across it the distance has no derivative there, and the
+/// rate read is that of the chosen parameter, another at another choice
+/// (`rows::at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`).
+/// So a reader takes the gap's value and never its rate, as each reader of a
+/// foot's gap does: it decides on it.
 fn at_a_point<T: Decide>(t: T) -> T {
     match t.middle() {
         Some(middle) if t.point_value().is_none() => T::from_place(middle),

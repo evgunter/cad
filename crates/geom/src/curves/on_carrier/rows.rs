@@ -1204,13 +1204,14 @@ fn a_point_on_a_circles_axis_is_read_at_a_chosen_parameter_alike_at_every_scalar
     }
 }
 
-/// **At a dual the gap at a chosen parameter carries the whole
-/// derivative**, the choice's zero tangent costing it nothing: a point
-/// on the circle's axis moving along it, read over intervals, against
-/// `z/gap`, which no choice of the parameter enters. The parameter is
-/// claimed for nobody's (`Foot::nearest` is `None`).
+/// **At a dual the gap at a chosen parameter carries the distance's
+/// derivative where the point moves along the axis**, the one motion that
+/// has one there: read over intervals against `z/gap`, which no choice of
+/// the parameter enters. Across the axis it does not
+/// ([`at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`]).
+/// The parameter is claimed for nobody's (`Foot::nearest` is `None`).
 #[test]
-fn at_a_dual_a_chosen_parameters_gap_carries_its_derivative() {
+fn at_a_dual_a_chosen_parameters_gap_carries_the_rate_along_the_axis() {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{DualInterval, Interval, Real};
     let l = DualInterval::from_f64;

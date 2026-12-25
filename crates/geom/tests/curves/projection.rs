@@ -316,3 +316,78 @@ fn the_seed_sweep_mints_no_unknown() {
         "a sweep sample is a place, not an unknown"
     );
 }
+
+/// Each Newton pass mints one unknown for its jet, and the best iterate one
+/// more where it is read at the end: its jet on the translated net and its
+/// point on the curve are read at one place. Red if the two are read at an
+/// unknown each, which would part the foot from the residual it is read by.
+#[test]
+fn the_newton_jets_mint_one_unknown_each() {
+    use geom_core::sym::profile::{start_profile, take_profile};
+    use geom_core::sym::with_session;
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let c = center();
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    start_profile();
+    let (steps, _) = with_session(budget, || {
+        let arc = quarter_arc().fixture_at(S::from_f64);
+        let q = Point3::new(
+            S::from_f64(c.x + 3.0),
+            S::from_f64(c.y + 1.0),
+            S::from_f64(c.z),
+        );
+        arc.project_from_seed(q, 0.6).iterations
+    });
+    assert!(steps > 0, "the fixture takes a Newton step");
+    assert_eq!(
+        opaques(&take_profile()),
+        steps as u64 + 1,
+        "one unknown a pass and one for the best iterate"
+    );
+}
+
+/// **A restated view's ends are the asked numbers, not constants.** A
+/// view of a periodic loop over a span that moves with a parameter reads
+/// the span through its value, and whole turns off the base turn its ends
+/// are those numbers again. At another value of the parameter a build
+/// would ask another span, so an end there re-values to no number.
+#[test]
+fn a_restated_views_ends_are_no_constants_of_a_span_that_moves() {
+    use geom_core::sym::revalue::revalue;
+    use geom_core::sym::with_session;
+    use geom_core::{ParamSymbol, Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let points: Vec<Point3<f64>> = (0..9)
+        .map(|i| {
+            let a = core::f64::consts::TAU * f64::from(i) / 9.0;
+            Point3::new(
+                3.0 * Real::cos(a),
+                2.0 * Real::sin(a),
+                0.2 * Real::sin(2.0 * a),
+            )
+        })
+        .collect();
+    let shift = ParamSymbol::new(1);
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    let ((asked, ends), _) = with_session(budget, || {
+        let fit = geom::PeriodicNurbs3::interpolate(&points).unwrap();
+        let lap = geom::Curve3::Periodic(std::sync::Arc::new(fit.fixture_at(S::from_f64)));
+        let at = |x: f64| S::from_f64(x) + S::param(shift, 0.0);
+        let view = lap.clamped_net((at(5.4), at(5.7))).unwrap().unwrap();
+        let (a, b) = view.knot_values().domain();
+        let other = |_: ParamSymbol| Some(0.25);
+        (
+            revalue(at(5.4).node(), &other),
+            [revalue(a.node(), &other), revalue(b.node(), &other)],
+        )
+    });
+    assert_eq!(asked, Some(5.65), "the asked end moves with the parameter");
+    assert_eq!(ends, [None, None], "a view's end claims to be a constant");
+}

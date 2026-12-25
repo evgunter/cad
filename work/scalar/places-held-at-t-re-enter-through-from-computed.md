@@ -60,11 +60,13 @@ left; the rest are gone:
 - **`Round::lowest_on`** is no re-entry: the least's parameter is a
   closed form and stays in `T` with its tangent.
 
-What is left is no place, because its reader takes what was evaluated
-there with its tangent or stores it:
+What is left is no place, because what was evaluated there is handed on
+at `T`, stored, or read for its tangent:
 
-- `curve_pair/polish.rs` `pair_held`: the walk hands the iterate on as a
-  meeting's parameter, and a body stores it as a split parameter.
+- `curve_pair/polish.rs` `pair_held`: the pair is handed on at `T`. No body
+  stores its zero tangent, as the text above has it: since PR 10129
+  `curve_pair::tangent` and `curve_face::stored_beside` each take the
+  tangent back. The search belongs on the value channel.
 - `pair_section.rs` `witness`: a tube run's ends are the window its foot
   is held to, so the foot can be an end, and `reads` returns it as a
   site's stored parameter. No dual marches a component (`SsiLane::marched`),

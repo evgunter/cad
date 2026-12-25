@@ -8,11 +8,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::oracles::volume_slack;
 use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{finished, revolved_about_y};
-use topo::{AtRestBody, BooleanError, Operand, Surface};
+use topo::AtRestBody;
 
 /// The bottle's axis is `y` here. The blend is a sixth of a half turn of
 /// the tube 0.325 about the ring 0.55, closed off as a solid ring inside
@@ -57,30 +58,46 @@ fn tube(tol: Tol) -> AtRestBody<f64> {
     finished("the tube", placed, tol)
 }
 
-/// The union of the two disjoint solids refuses on the blend's torus: the
-/// march that lists the two tori's section refused, so the boolean cannot
-/// say that no loop of it lies in both faces
-/// (`work/sectarms/the-interior-loop-guard-reads-two-whole-tori-where-the-faces-are-far-apart.md`).
-/// Where it builds, the result is the two solids side by side.
+/// **The union of the two disjoint solids is the two side by side**, valid
+/// at tier 3 and as large as their sum. The no-crossings path's extent scan
+/// asks the two faces whether a loop can lie inside both, by the same
+/// reading as the interior-loop guard, and does not march the two tori,
+/// whose section runs out of cells.
 #[test]
-fn two_disjoint_solids_with_nearly_touching_tori_refuse_their_union() {
+fn two_disjoint_solids_with_nearly_touching_tori_unite() {
     let tol = Tol::witness();
     let (blend, tube) = (blend(tol), tube(tol));
-    let refused = topo::union(&blend, &tube, tol).expect_err("the union stops");
-    let BooleanError::FallbackExtentUnsupported {
-        operand: Operand::A,
-        face,
-        what,
-    } = &refused
-    else {
-        panic!("the union's stop: {refused:?}");
-    };
-    assert!(
-        what.contains("the march that lists them refused"),
-        "the march is what refused: {what}"
-    );
-    assert!(
-        matches!(blend.face_surface(*face), Ok(Surface::Torus { .. })),
-        "the refused face is the blend: {refused:?}"
-    );
+    for (what, a, b) in [
+        ("blend ∪ tube", &blend, &tube),
+        ("tube ∪ blend", &tube, &blend),
+    ] {
+        let r = topo::union(a, b, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let body = &r.body().unwrap_or_else(|| panic!("{what}: empty")).body;
+        assert_eq!(body.solids().count(), 2, "{what}");
+        assert_eq!(topo::validate_geometric(body, tol), Ok(()), "{what}");
+        let of = |x: &AtRestBody<f64>| {
+            topo::mass_properties(x, tol, topo::test_support::pinned_resolution(tol))
+                .expect("the volume integrates")
+                .enclosure
+        };
+        let (whole, a, b) = (of(body), of(a), of(b));
+        // The tube by Pappus; the blend's own volume is the sum's other part.
+        let pappus = PI * 0.275 * 0.275 * 1.2 * 1.5 * PI;
+        let (blend, tube) = if what.starts_with("blend") {
+            (a, b)
+        } else {
+            (b, a)
+        };
+        assert!(
+            (tube.volume - pappus).abs() <= volume_slack(&tube, pappus),
+            "{what}: the tube's {} against {pappus}",
+            tube.volume
+        );
+        let sum = blend.volume + pappus;
+        assert!(
+            (whole.volume - sum).abs() <= volume_slack(&whole, sum) + blend.volume_pad,
+            "{what}: {} against {sum}",
+            whole.volume
+        );
+    }
 }
