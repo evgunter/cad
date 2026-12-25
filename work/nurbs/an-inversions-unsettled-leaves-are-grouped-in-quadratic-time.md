@@ -1,7 +1,7 @@
 ---
 id: an-inversions-unsettled-leaves-are-grouped-in-quadratic-time
 kind: issue
-title: NurbsSurface::invert_within groups its surviving leaves by testing every pair: some 32,000 leaves at the cell budget, so about a billion touch tests where one leaf is unsettled
+title: NurbsSurface::invert_within groups its surviving leaves by testing every pair: some 32,000 leaves at the cell budget, so about a billion list visits where one leaf is unsettled
 status: open
 opened: 2026-12-25
 priority: P4
@@ -25,8 +25,10 @@ whatever the patches are. Each popped leaf also tests every foot
 The list is bounded only by `INVERT_MAX_CELLS` (`1 << 16`), which counts
 the cells kept on the way down as well. A binary subdivision has about
 half its nodes as leaves, so an inversion just inside the budget can end
-with some 32,000 leaves, and the grouping then makes about 10^9 rectangle
-tests after the subdivision's own work is done.
+with some 32,000 leaves, and the grouping then visits about 10^9 list
+entries after the subdivision's own work is done. A leaf already in a patch
+is passed over by one compare, so at most about half of the visits test two
+rectangles.
 
 It returns at once where every leaf is settled, so the cost falls only on
 an inversion with at least one leaf that Newton did not settle from: a

@@ -45,11 +45,33 @@ in another crate is
   accepts any `Err` too. The merge now decides by one key or by the
   carriers' margins (`crates/topo/src/merge_faces.rs:19`), so the
   mechanism that the doc names is not the one that answers.
+- `review_m3_pr6::r7_closure_reversed_rows_loud`
+  (`crates/topo/tests/review_m3_pr6.rs`): the doc says every outcome is "a
+  certified result with the exact volume oracle or LOUD". For the
+  intersection with the second toucher the true answer has measure zero,
+  and a returned body's volume is computed, printed and compared with
+  nothing. Any body there is a wrong answer. A refusal passes in both
+  halves.
+
+Four more accept a refusal beside an exact build arm:
+
+- `review_m3_pr4::notch_fill_dense_ties`
+  (`crates/topo/tests/review_m3_pr4.rs`): `ClassificationInvariant` or
+  `Escalated` is printed and passes, for each op.
+- `review_m3_pr55::a_reflex_315_corner_tilted_cap`
+  (`crates/topo/tests/review_m3_pr55.rs:437`): its last block, the
+  convex-vertex control. The reflex case that it is a control for panics
+  on a refusal, so the control is the weaker of the two.
+- `review_m3_pr55::e_collinear_mixed_with_transversal`: its second
+  cutter, the full-cross variant. The harder first cutter is unwrapped.
+- `review_m3_pr55::f_residual_probe_all_corners_on_boundary`: its whole
+  claim, "exact or a typed refusal".
 
 ## What a unit here owes
 
 Per row, run it at each ε row to see which arm answers, then assert that
 arm: `Empty` as a failure and the volume in the first three, the merge's
-success and its one group in the fourth, the typed outcome in the fifth.
+success and its one group in the fourth, the typed outcome in the fifth,
+no body in the sixth, and the build in the last four.
 Where a refusal is a legitimate answer at some ε, name its kind, and
 floor the builds.

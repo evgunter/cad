@@ -1,7 +1,7 @@
 ---
 id: topo-batteries-count-what-they-read-and-floor-none
 kind: issue
-title: Topo batteries count what they read, or skip what they cannot, and set no floor, so a kernel that refuses everything passes
+title: Topo batteries count what they read, or skip what they cannot, and set no floor, so a battery that exercised nothing passes
 status: open
 opened: 2026-12-25
 priority: P3

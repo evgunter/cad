@@ -4,7 +4,7 @@ kind: issue
 title: The Boolean's parting re-reads every edge lying in a face after each one, changed or not, so K touching edges cost K+1 whole-body reads
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P4
 cost: E
 ---
 

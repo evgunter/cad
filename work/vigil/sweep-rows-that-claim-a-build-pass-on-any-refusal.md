@@ -10,8 +10,9 @@ cost: M
 
 ## Finding
 
-These rows assert only inside the `Ok` arm, and let every `Err` through
-with a print, a `continue` or nothing. A door that began to refuse all of
+These rows let a refusal through with a print, a `continue` or nothing, and
+most assert only inside the `Ok` arm (`r2_partial_revolve_axis_touching_cap`
+checks that a refusal is one of four named ones). A door that began to refuse all of
 their inputs would leave them green. All are in `crates/sweep/tests/`.
 Found by reading, 2026-12-25. Nothing was run, so which arm each takes at
 each ε is not recorded here.
@@ -50,11 +51,25 @@ each ε is not recorded here.
 - `verbs_shell_r2_probes.rs:149` `r2_partial_revolve_axis_touching_cap`:
   "never a validated wrong body", yet the volume is printed beside a
   "naive wedge closed form" and not compared. That form leaves out the
-  walls on the two meridian caps, so it is not the expected value; the
-  true one has to be derived.
+  walls on the two meridian caps, so it is not the expected value.
+  The next section gives the true one.
 - `review_m5_pr9_boss_probe.rs:373`
   `a_boss_overhanging_the_plate_edge_hits_the_curved_pierce_frontier`:
   "the volume must be right", and the `Ok` arm prints it with "inspect".
+
+**Closed forms for four of these**, so that the `Ok` arm can assert one.
+With both meridian caps moved in by `t`, a wedge of turn `θ < π` keeps the
+azimuth `θ − 2·asin(t/ρ)` at radius `ρ`. That is `common::torus_walls`'
+`strip_cut_volume` with `caps = 2`, from the larger of `t/sin(θ/2)` and
+`rᵢ + t` out to `r − t`, over the height `h − t`. The integrals were checked
+against a midpoint sum outside the kernel, and no body was measured.
+
+| row | cup volume |
+|---|---|
+| `r2_partial_revolve_axis_touching_cap`, θ = π/2 | 0.0377172538 (the naive form prints 0.0228747215) |
+| the same, θ = 2.4 | 0.0503273502 (the naive form prints 0.03495) |
+| `r2_partial_revolve_annular_cap`, θ = 2 | 0.0395093275 |
+| `r2_one_holed_extrusion_opens`: `(1 − 0.04π)·0.6 − (0.81 − 0.0625π)·0.55` | 0.1870940238 |
 
 **"Never wrong" sweeps with no count of what was answered.** A refusal is
 allowed here on purpose. What is missing is a floor, or a pinned refusal,

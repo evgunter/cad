@@ -4,7 +4,7 @@ kind: issue
 title: step-import: a cylinder or cone wall whose only two circle arcs are the sides of a slot open to its edge is refused as inside out, though it is not
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P3
 cost: E
 ---
 

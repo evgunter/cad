@@ -1,7 +1,7 @@
 ---
 id: two-geom-brep-rows-pass-whatever-their-subject-answers
 kind: issue
-title: Two geom-brep rows pass whatever their subject answers: the C3 envelope row never counts a certificate, and the three-ulp patch row only prints
+title: Two geom-brep rows stay green when their subject refuses everything: the C3 envelope row never counts a certificate, and the three-ulp patch row only prints
 status: open
 opened: 2026-12-25
 priority: P3

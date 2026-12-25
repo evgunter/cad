@@ -4,7 +4,7 @@ kind: issue
 title: Rounded::sqrt answers a NaN bound at an exact zero, which conic_cone_residual reaches where the conic's point is the apex
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -36,7 +36,8 @@ unit circle about `(1, 0, 0)` with `u_ref = (−1, 0, 0)`, read at
 `θ = 0` against a cone with its apex at the origin. The point is
 `(0, 0, 0)` exactly, with an error of a few units of roundoff. The
 readers are `curve_face::conic_quadric`'s `cone_ladder` and its
-through-the-apex arm, which meter a root's slack on this residual.
+through-the-apex arm: the first meters a root's slack on this residual,
+the second reads the residual's side at each end of a root's bracket.
 
 **Effect.** At `f64` a NaN bound should refuse and not decide wrongly,
 since `sign_within` refuses a NaN margin. Not verified: that a shipped

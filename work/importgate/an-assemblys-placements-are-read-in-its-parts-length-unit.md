@@ -59,5 +59,8 @@ assemblies; every representation there names one context, `#23`.
 Either way a row with the holder in another unit. A holder whose context
 states no length unit at all needs a decision too: today it imports.
 
-Not checked: whether a file of the wild corpus or of the exchange sweep
-mixes units this way.
+No committed file mixes units this way: of the repository's 145 STEP
+files, 7 carry placements, and in each both ends of every relationship
+name the same length unit (read off the records by a script, not by the
+importer). So no fixture covers it, and how often a translator writes it
+is not known.
