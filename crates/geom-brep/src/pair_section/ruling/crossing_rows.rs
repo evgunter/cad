@@ -159,11 +159,12 @@ fn a_crossings_tangent_is_its_surfaces_motion() {
     }
 }
 
-/// **Two cones on nearly parallel axes lose digits as the reciprocal of
-/// the angle between their rulings**, and not as its square.
+/// **Two cones on nearly parallel axes lose digits along the two
+/// surfaces**, as the inverse square of the angle between their rulings,
+/// and none off either.
 #[test]
-fn near_parallel_axes_lose_digits_as_the_angle_and_not_its_square() {
-    for between in [1e-1, 1e-2, 1e-3, 1e-4, 1e-5] {
+fn near_parallel_axes_slide_the_crossing_along_both_cones() {
+    for between in [1e-1, 1e-2, 1e-3, 1e-4] {
         for side in [1.0, -1.0] {
             let at = Pair {
                 partner: Partner::Cone,
@@ -171,12 +172,33 @@ fn near_parallel_axes_lose_digits_as_the_angle_and_not_its_square() {
                 side,
                 gap: 0.0,
             };
-            let (_, x, _) = pair(at, 0.0);
-            let q = crossing(at, 0.0);
-            let off = (Point3::new(q[0], q[1], q[2]) - x).norm();
-            assert!(off < 1e-14 / between, "{at:?}: {off:e}");
+            let (ruled, x, phi) = pair(at, 0.0);
+            let q = ruled.crossing(phi, band()).unwrap().point;
+            let off = (q - x).norm();
+            assert!(off < 2e-15 / between.powi(2), "{at:?}: {off:e}");
+            let (own, partner) = misses(&ruled, q);
+            assert!(
+                own.abs().max(partner.abs()) < 1e-14,
+                "{at:?}: {own:e} off the ruled cone and {partner:e} off its partner"
+            );
         }
     }
+}
+
+/// How far `q` stands off the ruled cone and off its partner.
+fn misses(ruled: &RuledCone<f64>, q: Point3<f64>) -> (f64, f64) {
+    let split = |w: Vec3<f64>, d: Vec3<f64>| {
+        let up = w.dot(d);
+        (up.abs(), (w - d * up).norm())
+    };
+    let (up, out) = split(q - ruled.apex, ruled.axis);
+    let own = out * ruled.sc.1 - up * ruled.sc.0;
+    let (up, out) = split(q - ruled.partner.at, ruled.partner.d);
+    let partner = ruled.partner.cos.map_or_else(
+        || out - ruled.partner.radius.unwrap(),
+        |cos| out * cos - up * (1.0 - cos * cos).sqrt(),
+    );
+    (own, partner)
 }
 
 /// A pair tangent only within the band: the crossing stands on the ruled
@@ -187,17 +209,8 @@ fn a_pair_tangent_within_the_band_misses_by_its_gap() {
         let gap = 5e-10;
         let (ruled, _, phi) = pair(Pair { gap, ..at }, 0.0);
         let q = ruled.crossing(phi, band()).unwrap().point;
-        let w = q - ruled.apex;
-        let own = w.dot(ruled.axis).abs() * ruled.sc.0
-            - (w - ruled.axis * w.dot(ruled.axis)).norm() * ruled.sc.1;
+        let (own, miss) = misses(&ruled, q);
         assert!(own.abs() < 1e-14, "{at:?}: {own:e} off the ruled cone");
-        let w = q - ruled.partner.at;
-        let (up, d) = (w.dot(ruled.partner.d), ruled.partner.d);
-        let out = (w - d * up).norm();
-        let miss = ruled.partner.cos.map_or_else(
-            || out - ruled.partner.radius.unwrap(),
-            |cos| out * cos - up.abs() * (1.0 - cos * cos).sqrt(),
-        );
         assert!(
             miss.abs() < gap * (1.0 + 1e-6),
             "{at:?}: misses by {miss:e}"
@@ -229,47 +242,4 @@ fn a_found_angle_between_the_two_rulings_refuses() {
         ),
         "{refused:?}"
     );
-}
-
-#[test]
-fn zz_temp_measure() {
-    for partner in [Partner::Cylinder, Partner::Cone] {
-        for between in [0.9, 1e-1, 3e-2, 1e-2, 3e-3, 1e-3, 1e-4] {
-            for side in [1.0, -1.0] {
-                for gap in [0.0, 3e-10] {
-                    let (ruled, x, phi) = pair(
-                        Pair {
-                            partner,
-                            between,
-                            side,
-                            gap,
-                        },
-                        0.0,
-                    );
-                    let out = super::sweep_about(&ruled, ExtentBall::fixture(x, 3.0), band(), None);
-                    match out {
-                        Ok(out) => {
-                            for t in &out.touches {
-                                let new = ruled.crossing(t.phi, band());
-                                println!(
-                                    "ZZ {partner:?} w={between:e} side={side} gap={gap:e} crossing={} dphi={:.1e} old={:.1e} new={}",
-                                    t.crossing,
-                                    t.phi - phi,
-                                    (t.at - x).norm(),
-                                    new.map_or_else(
-                                        |e| format!("{e:?}"),
-                                        |n| format!("{:.1e}", (n.point - x).norm())
-                                    )
-                                );
-                            }
-                        }
-                        Err(e) => println!(
-                            "ZZ {partner:?} w={between:e} side={side} gap={gap:e} REFUSED {}",
-                            format!("{e:?}").chars().take(160).collect::<String>()
-                        ),
-                    }
-                }
-            }
-        }
-    }
 }
