@@ -130,6 +130,9 @@ pub(crate) enum BoundSupport<T: geom_core::Real> {
         /// The extent a cone of directions reads it over, from below and
         /// from above, or why it has none (`star::walk::Divider`'s).
         reach: DividerReach<T>,
+        /// How far the face runs along the bisector, from below and from
+        /// above; `None` where that is not known (`star::walk::Divider`'s).
+        run: Option<geom_brep::LeverBounds<T>>,
     },
 }
 
@@ -244,6 +247,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: face.section(dir, n).map(|a| n * a),
         }
     }
@@ -255,6 +259,7 @@ impl<T: Decide> BoundSupport<T> {
         Self::Bisector {
             arm,
             reach: DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
+            run: Some(geom_brep::LeverBounds::Exact(arm)),
             bend: Some(Vec3::zero()),
         }
     }

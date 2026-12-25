@@ -806,6 +806,7 @@ pub(crate) mod metric {
 
 use metric::{ConeReading, Distance, Reading};
 use picture::Picture;
+use shared_run::ArcEnd;
 
 geom_core::decisions! {
     /// What the cones of two faces' directions about a point read of each
@@ -2455,6 +2456,9 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// reading of it in band (two bounds of one orbit a hair apart) would
     /// refuse a cone the parity reads. A debug build checks it: a cone
     /// [`Cone::closes`] decides open panics there.
+    ///
+    /// A reference's side of another sector is read as far out as both
+    /// faces run ([`Cone::end_on_sheets`]).
     pub(crate) fn reads_tied(
         &self,
         q: Dir<T>,
@@ -2480,7 +2484,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
             Some(false),
             "a gathered cone closes by construction"
         );
-        self.reads_given_departed(q, given, (departed, unreferenced), rd)
+        self.reads_with(q, given, (departed, unreferenced), rd, Self::end_on_sheets)
     }
 }
 
@@ -2714,20 +2718,22 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_given_departed(q, given, (&[], &[]), rd)
+        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
     /// by their bounds' departures. A sector of `unreferenced` is crossed
     /// by every parity arc as any is, its face being the cone's, but is no
     /// arc's reference sector: the caller holds that nothing given decides
-    /// `q`'s side of it.
-    pub(crate) fn reads_given_departed(
+    /// `q`'s side of it. `end` is a reference on its sector as the end of
+    /// an arc that may cross another ([`ArcEnd`]).
+    fn reads_with(
         &self,
         q: R,
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2870,8 +2876,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                let near = w.as_far_as(&self.sectors[t], s);
-                match self.crossing_to(s, sides[k], q, (w, near), reach[k], rd) {
+                let end = end(w, &self.sectors[t], s);
+                match self.crossing(s, sides[k], q, end, reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -2906,35 +2912,27 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// if any, lies on the stretch of the arc where the plane can then be
     /// met: not crossed only where that whole stretch misses the sector
     /// ([`Sector::misses`]). Unsettled where that does not decide.
+    ///
+    /// `w`'s side is read where its end says ([`ArcEnd::read_at`]). A decided
+    /// side is `w`'s at every greater extent, so the arc is drawn to `w` as
+    /// it stands. One read zero is within the band there alone, and the
+    /// stretch ends there.
     fn crossing(
         &self,
         s: &Sector<T, R>,
         sq: Option<Sign>,
         q: R,
-        w: R,
-        reach: Option<T>,
-        rd: R::On,
-    ) -> Result<i32, Unsettled<T>> {
-        self.crossing_to(s, sq, q, (w, w), reach, rd)
-    }
-
-    /// [`Cone::crossing`], `w`'s side of the plane read at `near`, `w` no
-    /// farther out than the two sheets run ([`Picture::as_far_as`]). A
-    /// decided side is `w`'s at every extent, so the arc is drawn to `w` as
-    /// it stands; one read zero is within the band there alone, and the
-    /// stretch ends at `near`.
-    fn crossing_to(
-        &self,
-        s: &Sector<T, R>,
-        sq: Option<Sign>,
-        q: R,
-        (w, near): (R, R),
+        w: ArcEnd<R>,
         reach: Option<T>,
         rd: R::On,
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
-        let at_w = self.settle_side(s, near, rd)?;
-        let w = if at_w == Sign::Zero { near } else { w };
+        let at_w = self.settle_side(s, w.read_at, rd)?;
+        let w = if at_w == Sign::Zero {
+            w.read_at
+        } else {
+            w.drawn_to
+        };
         let (oq, ow) = (q.offset(p, s.outward), w.offset(p, s.outward));
         let oq = match sq {
             Some(Sign::Positive) => oq.abs(),
@@ -3018,7 +3016,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 Against::Off(reach) => (None, reach),
                 Against::Inside | Against::Bound => return None,
             };
-            n += self.crossing(s, sq, q, w, reach, rd).ok()?;
+            n += self.crossing(s, sq, q, ArcEnd::at(w), reach, rd).ok()?;
         }
         Some(n)
     }
@@ -6229,6 +6227,7 @@ mod picture;
 mod second_order;
 #[cfg(test)]
 mod second_order_rows;
+mod shared_run;
 #[cfg(test)]
 mod tangent_rows;
 
@@ -7140,7 +7139,7 @@ mod tests {
                 &cone.sectors[0],
                 Some(Sign::Negative),
                 q,
-                w,
+                ArcEnd::at(w),
                 None,
                 Reading::plain(band)
             )
@@ -7214,11 +7213,12 @@ mod tests {
         // crossing read on the given side, behind the floor in, on it on
         // the floor.
         let departed = |given: Sign| {
-            cone.reads_given_departed(
+            cone.reads_with(
                 point_ray(O, p(-1.0, 0.3, 0.5)),
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
+                |w, _, _| ArcEnd::at(w),
             )
             .ok()
         };

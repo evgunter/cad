@@ -6187,6 +6187,7 @@ mod tests {
                 BoundSupport::Bisector {
                     arm,
                     bend: None,
+                    run: None,
                     reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
                         arm,
                     )),
@@ -6253,6 +6254,7 @@ mod tests {
                 geom_core::test_support::fixture_lever(1.0),
             )),
             bend: Some(n.vec() * (section + rel)),
+            run: None,
         };
         assert_eq!(
             datum_code(d, bisector(-s), face, b).unwrap(),
