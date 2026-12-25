@@ -1284,13 +1284,13 @@ pub(crate) fn name_family<T: geom_core::Real>(
             narrow(at_body, Numbered::OutputBody)?,
         )?;
     }
+    let mut finishing = Vec::with_capacity(bodies.len());
     for (i, body) in bodies.iter().enumerate() {
         if let Some(body) = body {
-            let ix = narrow(i, Numbered::OutputBody)?;
-            t = finish(t, body, ix)?;
+            finishing.push((*body, narrow(i, Numbered::OutputBody)?));
         }
     }
-    Ok(Arc::new(t))
+    finish_each(t, &finishing).map(Arc::new)
 }
 
 /// **One member of a family, named alone** (D10 `[repetition]`): its
@@ -1828,13 +1828,33 @@ pub(crate) fn finish<T: geom_core::Real>(
     body: &Body<T>,
     ix: u32,
 ) -> Result<NameTable, NamingError> {
-    let renamed = conventional_renames(&table, body, ix)?;
+    finish_each(table, &[(body, ix)])
+}
+
+/// [`finish`] over every output body of `bodies`, each with its index:
+/// one table renamed once, however many bodies it names. No two bodies
+/// share a name (a family's are each wrapped in their member's index), so
+/// the renames of one leave the names that another's are read off.
+///
+/// # Errors
+///
+/// [`finish`]'s.
+fn finish_each<T: geom_core::Real>(
+    table: NameTable,
+    bodies: &[(&Body<T>, u32)],
+) -> Result<NameTable, NamingError> {
+    let mut renamed = BTreeMap::new();
+    for &(body, ix) in bodies {
+        renamed.extend(conventional_renames(&table, body, ix)?);
+    }
     let table = if renamed.is_empty() {
         table
     } else {
         renamed_table(&table, &renamed)?
     };
-    check_total(&table, body, ix)?;
+    for &(body, ix) in bodies {
+        check_total(&table, body, ix)?;
+    }
     Ok(table)
 }
 
@@ -1933,20 +1953,18 @@ fn check_total<T: geom_core::Real>(
 ) -> Result<(), NamingError> {
     let miss = |kind| NamingError::Unnamed { kind, body: ix };
     #[cfg(debug_assertions)]
-    for (name, row) in table.rows() {
-        for (_, e) in row.pairs().filter(|(_, e)| e.body == ix) {
-            let live = match e.key {
-                EntityKey::Body => name.kind == EntityKind::Body,
-                EntityKey::Face(f) => body.get_face(f).is_some(),
-                EntityKey::Edge(k) => body.get_edge(k).is_some(),
-                EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
-            };
-            assert!(
-                live,
-                "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
-                name.kind, e.key
-            );
-        }
+    for (e, name) in table.of_body(ix) {
+        let live = match e.key {
+            EntityKey::Body => name.kind == EntityKind::Body,
+            EntityKey::Face(f) => body.get_face(f).is_some(),
+            EntityKey::Edge(k) => body.get_edge(k).is_some(),
+            EntityKey::Vertex(v) => body.get_vertex(v).is_some(),
+        };
+        assert!(
+            live,
+            "a {:?} name's row at body {ix} names {:?}, which is not a live entity of it",
+            name.kind, e.key
+        );
     }
     if table.name_of(&ent(ix, EntityKey::Body)).is_none() {
         return Err(miss(EntityKind::Body));

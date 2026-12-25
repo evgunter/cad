@@ -1925,7 +1925,7 @@ fn lies_on<P: crate::program::ProfilePayload>(
             };
             // Its blocks' members are the document's to list.
             program
-                .pieces_listed(&doc.var_env::<f64>(), tol, doc)
+                .pieces_listed(doc.nominal_env(), tol, doc)
                 .is_some_and(|pieces| pieces.bounds(run, v))
         };
     on_face(cell_name, face_name, &bounds)
@@ -2243,7 +2243,7 @@ fn piece<P: crate::program::ProfilePayload>(
             }
             match node {
                 crate::Node::Assemble { members }
-                    if members.rows().iter().any(|(_, member)| member.read == step) =>
+                    if members.reads().any(|member| member.read == step) =>
                 {
                     break;
                 }

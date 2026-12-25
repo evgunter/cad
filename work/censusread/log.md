@@ -29,6 +29,7 @@
   `a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing`,
   a wrong verdict on main: a cone less a rod tangent to its side touches
   itself, and tier 3′ calls it a crossing.
+- 2026-12-24 (from ATREST, `atrest/seams-crossing-on-an-overlap`): `touch-sites-read-no-side-for-an-edge-on-a-ruled-face` goes P3 to P1, with the body it asked for: a rod whose seam lies in a block's top is not decided to overlap it, and is once it is turned.
 - 2026-12-24 (from EMBEDGATE, `embedgate/a-mouth-on-each-sheet`): filed the P1
   `a-thorn-inside-a-voids-gap-is-called-a-crossing`, a wrong verdict on main,
   which a body put together by hand reaches.

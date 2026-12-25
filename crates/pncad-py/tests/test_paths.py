@@ -187,6 +187,47 @@ class TestTheLatticeWalks(unittest.TestCase):
             with self.subTest(mode=name):
                 self.assertEqual(loop.vertex_count, 2)
 
+    def test_an_arc_that_fixes_its_departure_runs_from_a_bound_direction(self):
+        # The unit circle about (0, 1), a quarter at a time: from its foot
+        # along +x to (1, 1), and home from (-1, 1) along -y.
+        centre, b = (0 * m, 1 * m), math.tan(math.pi / 8)
+        half = math.sqrt(0.5)
+        foot = Open.at(ORIGIN).angle(0 * deg)
+        # `Start` takes a corner at the seam, and a smooth one declared.
+        corner = (
+            Open.at(ORIGIN)
+            .line_to((0 * m, 1 * m))
+            .line_to((-1 * m, 1 * m))
+            .angle(-90 * deg)
+        )
+        smooth = (
+            foot.arc_to(End((1 * m, 1 * m)))
+            .tangent()
+            .arc_to(End((-1 * m, 1 * m)))
+            .tangent()
+        )
+
+        def modes(mid, p):
+            return {
+                "Bulge": Bulge(p, b),
+                "Via": Via(mid, p),
+                "Center": Center(centre, ArcSweep.Ccw, p),
+            }
+
+        for name, spec in modes(
+            (half * m, (1 - half) * m), (1 * m, 1 * m)
+        ).items():
+            with self.subTest(mode=name, target="point"):
+                loop = foot.arc_to(spec).line_to((0 * m, 1 * m)).line_to(Start)
+                self.assertEqual(loop.vertex_count, 3)
+                with self.assertRaises(pncad.PathError) as caught:
+                    Open.at(ORIGIN).angle(20 * deg).arc_to(spec)
+                self.assertEqual(caught.exception.variant, "departure_off_direction")
+        for tip, target in ((corner, Start), (smooth, Start.arrives_tangent())):
+            for name, spec in modes((-half * m, (1 - half) * m), target).items():
+                with self.subTest(mode=name, target=target):
+                    self.assertEqual(tip.arc_to(spec).vertex_count, 3)
+
     def test_an_ellipse_arc_is_a_leg_of_its_own(self):
         # The 2:1 head from its pole down to the wall, whose departure is
         # the arc's own end tangent.

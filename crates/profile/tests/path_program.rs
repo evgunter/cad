@@ -243,7 +243,7 @@ fn the_fused_family_records_and_replays_bit_identically() {
 }
 
 /// **The MID-CHAIN Radius arc-extension row** (see
-/// `family::LegEndIncoming`). An entry fused verb with an interior
+/// `path::DirectedIncoming`). An entry fused verb with an interior
 /// `Center` arrival, continued off the resulting directed point by
 /// `.tangent().arc_fillet(Radius { .. })` and its binders, comes out as
 /// [`ArcFilletArc` (entry `Center`), `Tangent`, `ArcFillet` (`Radius`),

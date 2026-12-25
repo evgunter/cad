@@ -624,7 +624,9 @@ pub use topo::{
 // the vocabulary its variants carry, `Budget` what it may spend, a
 // `Question` the two stated together (`Settle::within`), and `Stop` why
 // it stopped.
-// `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
+// `Mass` is a volume and an area: `MassProperties` holds one of its
+// closed-form faces and one of its quadrature's. `VolumeEnclosure` is a
+// certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
@@ -636,7 +638,7 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    Budget, HoldsAt, Mass, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
     SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
