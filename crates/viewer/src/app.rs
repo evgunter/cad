@@ -1074,9 +1074,7 @@ impl core::error::Error for StartupError {}
 fn evaluator() -> Result<Box<dyn crate::evalseam::EvalService>, StartupError> {
     #[cfg(not(target_family = "wasm"))]
     {
-        Ok(Box::new(
-            ThreadEvaluator::spawn().map_err(StartupError::Worker)?,
-        ))
+        Ok(Box::new(ThreadEvaluator::new()))
     }
     #[cfg(target_family = "wasm")]
     {
@@ -5298,7 +5296,7 @@ mod tests {
                 let (document, _) = crate::scene::plate_with_hole(tol).expect("the plate fixture");
                 let mut session = crate::session::DocSession::inline(document, tol);
                 session.pump();
-                session.perform(SessionOp::Reevaluate);
+                session.perform(super::properties_pane_tests::hole_moved(0.025));
                 session.perform(SessionOp::CancelEvaluation);
                 session.pump();
                 assert_eq!(
@@ -5364,7 +5362,7 @@ mod tests {
                     session.perform(SessionOp::Reevaluate);
                 }
                 Outstanding::Canceled => {
-                    session.perform(SessionOp::Reevaluate);
+                    session.perform(super::properties_pane_tests::hole_moved(0.025));
                     session.perform(SessionOp::CancelEvaluation);
                     session.pump();
                 }
@@ -8477,6 +8475,21 @@ mod properties_pane_tests {
         }
     }
 
+    /// The startup plate's hole moved to `at` along x, which leaves every node
+    /// after its profile to work out: a run that finds all it needs held is
+    /// whole, canceled or not.
+    pub(super) fn hole_moved(at: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node: startup_node(0),
+            slot: SlotId::Profile {
+                loop_: 1,
+                step: 0,
+                arg: pncad::document::StepArg::CenterX,
+            },
+            value: crate::props::SlotValue::Continuous(at),
+        }
+    }
+
     /// The plate fixture's node at `at` in document order, read off the
     /// plate fixture itself (`scene::plate_with_hole`): its profile,
     /// its extrude, its placement.
@@ -9740,6 +9753,7 @@ mod properties_pane_tests {
         let body = face.feature(session.doc()).expect("a feature");
         session.perform(SessionOp::Select(Selection::Face(face)));
         if stale {
+            session.perform(hole_moved(0.025));
             let deleted = session.perform(SessionOp::DeleteNode { node: body });
             assert!(deleted.refusal.is_none(), "{:?}", deleted.refusal);
             session.perform(SessionOp::CancelEvaluation);
