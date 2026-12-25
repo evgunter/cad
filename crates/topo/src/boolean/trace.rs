@@ -31,6 +31,7 @@ use geom_brep::Nappe;
 use geom_brep::curve_face::{CrossRefusal, CrossWhy, OnSpan, Pose, PoseRefusal, cross};
 use geom_brep::curve_pair::{MeetKind, Span, SpanEnd};
 use geom_brep::roots::Unsettled;
+use geom_core::k_stats::{Pick, steer_at};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::validate::decide;
@@ -40,8 +41,6 @@ geom_core::decisions! {
     pub enum TraceRead {
         /// Which way a piece crosses.
         CrossingSense,
-        /// A plane turns off a cylinder's axis.
-        PlaneLead,
         /// A circle's frame has a length.
         CircleFrame,
         /// A plane misses the carrier.
@@ -713,53 +712,87 @@ fn crossing<T: Decide>(
     })
 }
 
+/// **The least a plane's or a cylinder's carrier stands off the plane
+/// through `point` with unit `normal`, over the session box**, from
+/// below: a length, positive only where no point of the carrier in the
+/// box is on the plane. `None` for any other carrier.
+///
+/// With `D` no less than the distance from `point` to any point of the
+/// box ([`Lever::session_box_from`](geom_core::Lever::session_box_from)),
+/// and `h(x) = (x − point)·normal` the height of `x` over the plane:
+///
+/// - **A plane** through `o` with normal `n`. A point `x` of it is
+///   `point + ((o − point)·n) n + w` with `w` square to `n`, and `w` is a
+///   part of `x − point`, so `|w| ≤ D`. The part of `normal` square to `n`
+///   is `|n × normal|` long, so
+///   `|h(x)| ≥ |(o − point)·n|·|n·normal| − |n × normal|·D`.
+/// - **A cylinder** of radius `r` about the line through `o` along `a`. A
+///   point `x` of it is `point + q + t a + r u`, where `q` runs from
+///   `point` to the axis square to it and `u` is a unit vector square to
+///   `a`. Both are square to `a`, so `t = (x − point)·a` and `|t| ≤ D`, and
+///   `|u·normal| ≤ 1`, so `|h(x)| ≥ |q·normal| − r − |a·normal|·D`.
+///
+/// Neither moves with where the carrier stores its origin along itself:
+/// `(o − point)·n` and `q` do not.
+pub(crate) fn clearance_over_the_box<T: Decide>(
+    surface: &Surface<T>,
+    point: Point3<T>,
+    normal: Vec3<T>,
+) -> Option<T> {
+    let (stand, lean) = match surface {
+        Surface::Plane { frame } => {
+            let n = frame.axis();
+            let off = geom::plane_offset(frame.origin(), n, point);
+            ((off * n.dot(normal)).abs(), n.cross(normal).norm())
+        }
+        Surface::Cylinder { frame, radius } => {
+            let (origin, axis) = (frame.origin(), frame.axis());
+            let lean = axis.dot(normal);
+            let foot =
+                geom::plane_offset(point, normal, origin) - (origin - point).dot(axis) * lean;
+            (foot.abs() - radius.get(), lean.abs())
+        }
+        _ => return None,
+    };
+    let swing = Margin::levered(lean, geom_core::Lever::session_box_from(point)).value();
+    Some(stand - swing)
+}
+
 /// **Whether the plane through `point` with unit `normal` is shown to
-/// miss `surface`**: `true` grants that its trace is empty, and `false`
-/// grants nothing (the crossings a caller computes next decide for
-/// themselves). The plane is shown to miss a parallel plane off it, a
-/// sphere or a torus it passes beyond (past the support of the carrier's
-/// cover along the normal on the plane's side, [`Surface::cover`]), and a
-/// cylinder whose axis it is parallel to and passes beyond. It is never
-/// shown to miss a cone, whose carrier is double whichever nappe the face
-/// holds, or a cylinder it tilts across: a plane that misses a face's
-/// nappe reads no crossing on it.
+/// miss `surface`**: `true` grants that its trace is empty in the session
+/// box, and `false` grants nothing (the crossings a caller computes next
+/// decide for themselves).
+///
+/// It is shown to miss a plane or a cylinder that stands off it past the
+/// band over the whole session box ([`clearance_over_the_box`]). One it
+/// leans toward is met somewhere, so what is asked is whether that is in
+/// the box, and a miss that is not shown is no refusal: the claim is read
+/// off the log ([`geom_core::k_stats::steer_at`], ledger row F79). It is
+/// shown to miss a sphere or a torus it passes beyond (past the support
+/// of the carrier's cover along the normal on the plane's side,
+/// [`Surface::cover`]), and never a cone, whose carrier is double
+/// whichever nappe the face holds: a plane that misses a face's nappe
+/// reads no crossing on it.
 ///
 /// # Errors
 ///
-/// [`TraceFault::Unsupported`] for a carrier with no closed form;
-/// [`TraceFault::Unbounded`] for a sphere or a torus whose data bounds no
-/// region; [`TraceFault::Escalated`] where the band cannot call the miss.
+/// [`TraceFault::Unsupported`] for a carrier with no closed form; for a
+/// sphere or a torus, [`TraceFault::Unbounded`] where its data bounds no
+/// region and [`TraceFault::Escalated`] where the band cannot call the
+/// miss.
 pub fn plane_misses<T: Decide>(
     surface: &Surface<T>,
     point: Point3<T>,
     normal: Vec3<T>,
     band: Band,
 ) -> Result<bool, TraceFault> {
-    let unsupported = || TraceFault::Unsupported {
-        carrier: surface.kind(),
-    };
-    let beyond = |gap: T| {
-        sign_as(TraceRead::PlaneMisses, Margin::of(gap), band).map(|s| s == Sign::Positive)
-    };
-    // How far the plane stands off a parallel carrier reaching `reach`
-    // from `anchor` across it.
-    let off = |anchor: Point3<T>, reach: T| beyond((anchor - point).dot(normal).abs() - reach);
-    match *surface {
-        Surface::Plane { frame, .. } => {
-            let (origin, n) = (frame.origin(), frame.axis());
-            // A tilted plane meets it; a parallel one misses it off it.
-            let tilt = n.cross(normal).norm();
-            match sign_as(
-                TraceRead::PlaneLead,
-                // Unsourced lever: the plane carrier's stored origin's
-                // distance from `point`, a carrier term and no extent.
-                Margin::levered(tilt, geom_core::Lever::unsourced((origin - point).norm())),
-                band,
-            )? {
-                Sign::Zero => off(origin, T::zero()),
-                Sign::Positive | Sign::Negative => Ok(false),
-            }
-        }
+    match surface {
+        Surface::Plane { .. } | Surface::Cylinder { .. } => Ok(clearance_over_the_box(
+            surface, point, normal,
+        )
+        .is_some_and(|clear| {
+            steer_at(TraceRead::PlaneMisses, Margin::of(clear), "F79", band) == Pick::Positive
+        })),
         Surface::Sphere { .. } | Surface::Torus { .. } => {
             let cover = surface.cover().map_err(|refusal| {
                 let (_, what) = refusal.unknowns()[0];
@@ -769,23 +802,15 @@ pub fn plane_misses<T: Decide>(
                 }
             })?;
             let (lo, hi) = cover.range_along(point, normal);
-            beyond((T::zero() - hi).max(lo))
-        }
-        // A tilted cylinder runs across the plane; one parallel to it
-        // misses it beyond its radius.
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, axis) = (frame.origin(), frame.axis());
-            match sign_as(
-                TraceRead::PlaneLead,
-                Margin::levered(axis.dot(normal), geom_brep::uniform_curvature_arm(surface)),
-                band,
-            )? {
-                Sign::Zero => off(origin, radius.get()),
-                Sign::Positive | Sign::Negative => Ok(false),
-            }
+            let gap = Margin::of((T::zero() - hi).max(lo));
+            sign_as(TraceRead::PlaneMisses, gap, band).map(|s| s == Sign::Positive)
         }
         Surface::Cone { .. } => Ok(false),
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(unsupported()),
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+            Err(TraceFault::Unsupported {
+                carrier: surface.kind(),
+            })
+        }
     }
 }
 

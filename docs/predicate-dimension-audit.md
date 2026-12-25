@@ -3428,3 +3428,31 @@ Notes (verified honest, kept for the design conversation):
 
   **Carried as `k_stats::steer(.., "F76")`**, at `Band::least()`. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
+- **F79** (added by LEVER's plane-misses unit)
+  `topo/src/boolean/trace.rs` `plane_misses`, a plane or a cylinder
+  carrier, under `TraceRead::PlaneMisses`: how far the carrier stands off
+  the sketch's plane over the whole session box, from below
+  (`clearance_over_the_box`): its distance at the sketch's own point, less
+  the sine of the lean between them levered at the box's far distance from
+  that point. A length, so `Margin::of` fits it. Past the band the trace is
+  empty, and the step refuses `NoTrace`.
+  - What keeps it off the logged doors is that **a miss not shown is no
+    reading that failed**. The bound is from below, and a plane that leans
+    toward the carrier reads it in band or under it while meeting the
+    carrier at a decided crossing. Logged, it left an escalation beside
+    that crossing.
+  - A sphere's or a torus's clearance is exact, and stays on the log under
+    the same name.
+
+  **Kind: search.** It words a refusal that is made either way: a carrier
+  past the plane over the whole box has no crossing in it for a piece to
+  take, and where the miss is not shown the crossings are read and decided
+  on their own.
+
+  **Carried as `k_stats::steer_at(.., "F79", band)`**, the linear band.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `a_trace_reads_a_piece_against_its_carrier`,
+  `a_plane_that_meets_a_carrier_in_the_box_is_never_shown_to_miss_it`,
+  `a_parallel_plane_is_shown_to_miss_only_past_the_band` and
+  `a_grid_of_leant_planes_is_shown_to_miss_only_past_the_box`.

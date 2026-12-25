@@ -1144,6 +1144,144 @@ fn the_carrier_and_the_band_refuse_typed() {
     );
 }
 
+/// A line from `pen` along the sketch's `x` onto the first crossing of
+/// the traced face, closed back through a point off it.
+fn line_onto(pen: [f64; 2], passage: TracePassage) -> Vec<ProgramStep<Formula>> {
+    vec![
+        ProgramStep::At(len2(pen)),
+        ProgramStep::Toward {
+            dx: scl(1.0),
+            dy: scl(0.0),
+        },
+        ProgramStep::LineTo(ProgramTarget::OnTrace {
+            face: 0,
+            crossing: TraceCrossing::first(passage),
+        }),
+        ProgramStep::LineTo(ProgramTarget::Point(len2([pen[0], pen[1] + 1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]
+}
+
+/// `body`'s planar face at the least height along the world's `z`.
+fn base_of(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
+    let ev = eval(doc);
+    all_faces(&ev, body)
+        .into_iter()
+        .filter(|n| face_carrier_kind(&ev, body, n) == Ok(SurfaceKind::Plane))
+        .find(|cap| {
+            let (doc, profile) = drawn_on(
+                doc.clone(),
+                body,
+                &editor_core::Frame::IDENTITY,
+                cap.clone(),
+                boss_steps(),
+            );
+            trace_refusal(&eval(&doc), profile).fault
+                == TraceStepFault::Carrier(TraceFault::OnCarrier)
+        })
+        .expect("the base, on the plane it is drawn on")
+}
+
+/// **A plane barely leant is traced from any origin.** A frame leant
+/// `√(2.5ε)` stands `0.2` of that lean above the cylinder's base and cuts
+/// it in a line `0.2` along; the same plane, stated from an origin slid
+/// along that line, cuts it in the same line, and a sketch on either runs
+/// onto it.
+///
+/// *Breaks if* the lean is levered at the distance to the base's stored
+/// origin, where it is half of ε and the plane is read as parallel.
+#[test]
+fn a_plane_barely_leant_is_traced_from_any_origin() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let base = base_of(&doc, cylinder);
+    let lean = (2.5 * Tol::witness().eps()).sqrt();
+    let (sin, cos) = lean.sin_cos();
+    for slid in [0.0, 1.0, -300.0] {
+        let at = editor_core::test_support::axes_at(
+            [0.0, slid, 0.2 * lean],
+            [cos, 0.0, -sin],
+            [0.0, 1.0, 0.0],
+        );
+        let (doc, profile) = drawn_on(
+            doc.clone(),
+            cylinder,
+            &at,
+            base.clone(),
+            line_onto([-0.25, -slid], TracePassage::Leave),
+        );
+        let ev = eval(&doc);
+        assert!(
+            ev.node_error(profile).is_none(),
+            "slid {slid}: {:?}",
+            ev.node_error(profile).map(|e| e.kind.to_string())
+        );
+        // The sweep runs along the leant normal, so its far end stands
+        // `BOSS_H · sin` past the profile's own.
+        let x = swept_max(doc, profile, 0);
+        assert!((x - 0.2).abs() < lean, "slid {slid}: x = {x}");
+    }
+}
+
+/// **A sketch above a wall traces it**: the trace is the carrier's, past
+/// the face's edges, so a frame a metre over the cylinder's top runs onto
+/// its wall as one in its base does.
+#[test]
+fn a_sketch_above_a_wall_traces_it() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let above = editor_core::test_support::axes_at(
+        [0.0, 0.0, HEIGHT + 1.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+    );
+    let (doc, profile) = drawn_on(doc, cylinder, &above, wall, boss_steps());
+    let ev = eval(&doc);
+    assert!(
+        ev.node_error(profile).is_none(),
+        "{:?}",
+        ev.node_error(profile).map(|e| e.kind.to_string())
+    );
+    near(swept_max(doc, profile, 1), RADIUS, "the wall it runs onto");
+}
+
+/// **What a sketch beside a parallel face reads, by how far it stands
+/// off**: a line and an arc on a plane `k·ε` over the cylinder's base.
+/// Within ε both lie on it, in the band the piece's own reading escalates,
+/// and past it the face has no trace.
+#[test]
+fn a_piece_beside_a_parallel_face_reads_its_distance_and_not_a_trace() {
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let base = base_of(&doc, cylinder);
+    let eps = Tol::witness().eps();
+    for k in [0.0, 0.5, 5.0, 20.0, 1e4] {
+        let at = editor_core::test_support::axes_at(
+            [0.0, 0.0, -k * eps],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+        );
+        for (piece, steps) in [
+            ("line", line_onto([-0.25, 0.0], TracePassage::Enter)),
+            ("arc", arc_from([2.0, 0.0], [1.0, 0.0])),
+        ] {
+            let (doc, profile) = drawn_on(doc.clone(), cylinder, &at, base.clone(), steps);
+            let refusal = trace_refusal(&eval(&doc), profile);
+            println!("{k}ε off, {piece}: {refusal}");
+            let read = match &refusal.fault {
+                TraceStepFault::Carrier(TraceFault::OnCarrier) => "on",
+                TraceStepFault::Carrier(TraceFault::Escalated(_)) => "in band",
+                TraceStepFault::NoTrace => "no trace",
+                _ => "another",
+            };
+            let want = match k {
+                k if k <= 1.0 => "on",
+                k if k <= 10.0 => "in band",
+                _ => "no trace",
+            };
+            assert_eq!(read, want, "{k}ε off, {piece}: {refusal}");
+        }
+    }
+}
+
 /// **A frame whose plane misses the face has no trace**, and a profile
 /// with a trace step drawn on no frame has none to read: the door
 /// refuses it.
