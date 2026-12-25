@@ -103,6 +103,7 @@ fn simply_connected<T: geom_core::Decide>(surface: &Surface<T>, band: Band) -> b
 /// (`work/borders/a-union-of-two-cone-collars-and-a-post-depends-on-member-order.md`
 /// is the cone's).
 fn regular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
+    if zz("cone_gate") && matches!(surface, Surface::Cone { .. }) { return true; }
     match surface {
         Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Torus { .. } => true,
         Surface::Cone { .. }
@@ -112,6 +113,8 @@ fn regular<T: geom_core::Real>(surface: &Surface<T>) -> bool {
         | Surface::Approx { .. } => false,
     }
 }
+
+fn zz(m: &str) -> bool { std::env::var("ZZ").is_ok_and(|v| v == m) }
 
 /// **What an edge with both halves on the survivor means** once its run is
 /// absorbed ([`Body::merge_group`]): the one answer the surgery and the
@@ -145,7 +148,7 @@ impl Doubled {
         match self {
             Self::Plane | Self::PeriodCut => false,
             Self::Windless => crate::validate::wraps(body, edge),
-            Self::RoundAHole(own) => own.contains(&edge),
+            Self::RoundAHole(own) => own.contains(&edge) && !zz("own_seam"),
         }
     }
 
@@ -3660,7 +3663,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         rest: &[FaceKey],
         edge_order: &SecondaryMap<EdgeKey, usize>,
     ) -> Option<EdgeKey> {
-        if !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
+        if zz("no_hold") || !matches!(self.proven_face(rep).surface(), Ok(Surface::Torus { .. })) {
             return None;
         }
         let Absorption { kills, left } =

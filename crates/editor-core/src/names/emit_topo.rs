@@ -916,7 +916,7 @@ impl Joined {
             Self::Seam { .. } => (&[][..], false),
         };
         let (start, end) = edge_ends(body, e);
-        if start == end {
+        if start == end && !zz("no_closed") {
             return Ok(roots.iter().map(|&r| (r, true)).collect());
         }
         if !piece {
@@ -1535,6 +1535,8 @@ fn least_named(
     Ok(least.map_or(first, |(_, k)| k))
 }
 
+fn zz(m: &str) -> bool { std::env::var("ZZ").is_ok_and(|v| v == m) }
+
 /// An operand edge that a Split's plane meets inside its extent, as one
 /// half holds it.
 struct Crossed {
@@ -1605,8 +1607,9 @@ fn crossing_sense(here: &CrossedAt, across: &[CrossedAt]) -> Result<Sense, Namin
     let mut copies = across.iter().filter(|other| other.src == here.src);
     match here.runs.as_slice() {
         [one] => Ok(one.clone()),
-        _ if here.holds_both() => Ok(Sense::Inside),
-        [] if copies.any(CrossedAt::holds_both) => Ok(Sense::Outside),
+        _ if here.holds_both() && !zz("no_inside") => Ok(Sense::Inside),
+        [] if copies.any(CrossedAt::holds_both) => { eprintln!("ZZ OUTSIDE"); Ok(Sense::Outside) }
+        [] if zz("outside_unseen") => Ok(Sense::Outside),
         _ => Err(NamingError::Emission {
             what: "a split's crossing vertex holds neither one piece of the edge it crosses nor \
                    both, and the other half does not hold both",
@@ -2329,7 +2332,12 @@ fn name_boolean_edges<T: Decide>(
                 .get(&k)
                 .is_some_and(|kb| naming.fused_seams.contains(kb))
         };
-        Ok(on(body.split_root(e, on)?))
+        let ans = on(body.split_root(e, on)?);
+        let live: BTreeMap<EdgeKey, EdgeKey> = naming.graft_edges.iter().map(|&(s, d)| (d, s)).collect();
+        let lon = |k: EdgeKey| live.get(&k).is_some_and(|kb| naming.fused_seams.contains(kb));
+        let lans = lon(body.split_root(e, lon)?);
+        if !naming.fused_seams.is_empty() { eprintln!("ZZ fused_seam {e:?} all={ans} live={lans}"); }
+        Ok(if zz("fused_live") { lans } else { ans })
     };
     let chord_kind = |e: EdgeKey| -> Result<ChordKind, NamingError> {
         let Some(faces) = inc.edge_faces.get(&e) else {
@@ -2519,7 +2527,9 @@ fn name_boolean_edges<T: Decide>(
         {
             at = from;
         }
-        let (side, space) = operand_key(naming, inv_edges, at);
+        if naming.graft_dead_edges.iter().any(|&(_, d)| d == at) { eprintln!("ZZ root_of reads a dead key"); }
+        let zz_live: BTreeMap<EdgeKey, EdgeKey> = naming.graft_edges.iter().map(|&(s, d)| (d, s)).collect();
+        let (side, space) = operand_key(naming, if zz("root_live") { &zz_live } else { inv_edges }, at);
         let (op, k) = side.of(a, b);
         let root = side.with(match space {
             KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),
