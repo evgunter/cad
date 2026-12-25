@@ -7,6 +7,7 @@ opened: 2026-12-24
 priority: P0
 cost: M
 branch: perf/searches-start-at-the-boxes
+pr: 11100
 ---
 
 A finished operand holds its face boxes (`HeldBoxes`,
