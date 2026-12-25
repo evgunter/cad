@@ -68,8 +68,11 @@ it.
   that confirms each name's claim on the finished body.
 - **NS3, locality.** A name reads only the closures of the entity and
   its parents, and a qualifier only the entity's own relation to its
-  siblings: never how many there are, nor which came first. *Check:* a
-  feature added elsewhere renames nothing that survives.
+  siblings: never how many there are, nor which came first. Whether it has
+  what its name cites to itself is such a relation (N2). *Check:* a
+  feature added elsewhere renames nothing that survives, except a piece
+  that comes to share a wall, an edge or a line with another, or ceases
+  to.
 - **NS4, totality and identity.** Every live entity has exactly one name
   and distinct entities have distinct names. Two that nothing covariant
   tells apart are a tie. A naming refusal on a legal body is a defect.
@@ -107,6 +110,12 @@ tells apart only what that variable holds.
     says so. The current means, for an edge: a piece states its ends (N2),
     and a selection of the edge resolves while exactly one piece lies on
     its line.
+
+    *Not yet:* a divided face or edge can leave its name on one piece, in
+    silence. N2's rule on what a name cites bare is the cure, and is not
+    built. It does not hear a tool that is moved so that the parts share
+    nothing that the name cites
+    (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -286,12 +295,34 @@ When one source yields several pieces, `Fragment(Qualifier)` follows the
 name of the source. What tells pieces apart depends on what was cut, and
 equal qualifiers tie (N4). Nothing breaks a tie by an order.
 
+**What a name cites bare, its entity has alone: no other entity of its
+kind in the body holds or lies along any part of it. Where another does,
+each name says which stretch is its own.** So when an edit divides a thing
+and its parts still share something that its name cites, none of them has
+that name, and a selection of it says so (N1). Whether a thing is shared is
+read off the finished body, and never off the other names, since one name
+can cite a part of what another cites whole. Today a stretch is said by the
+names of its two end vertices.
+
+- It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
+  of flush edges. Two walls are the same wall where they hold a member face
+  in common: `Merged` of two tools' walls, and the wall of one of the two.
+- Two edges lie along one line where each face beside the one is the same
+  wall as a face beside the other, however either edge is named.
+- A thing that is only trimmed keeps its name while it has what the name
+  cites to itself. Where it shares that, moving an end of its stretch
+  renames it, as it does a piece of an edge.
+
+*Not yet:* today a wall, an edge or a set is cited alike whether it is shared
+or not, and a seam states its ends only beside another of the same name
+(`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`).
+
 **Faces.**
 
 | Pieces of | Qualifier |
 |---|---|
-| a face, at a boolean | `Borders`: the walls that divide it here, each cited by its parent |
-| a face, within one half of a split | `Keeps`: which of the parent's boundary edges each holds a stretch of |
+| a face, at a boolean | `Borders`: the walls that divide it here, each cited by its parent, and with the piece's stretches where another piece shares it |
+| a face, within one half of a split | `Keeps`: which of the parent's boundary edges each holds a stretch of, and which stretches where another piece holds one too |
 | the tool plane, or a merged face that holds it, in one half (a split's section faces) | none if there is one; otherwise `Borders`, since a plane has no edges to keep |
 
 A wall is cited only where it divides. An *obstacle* is a connected part
@@ -349,7 +380,8 @@ order:
   its two faces, as a seam is.
 
 A member edge that such a set lists keeps its own name, qualified by its
-ends, for any stretch outside the set: they are different cells.
+ends, for any stretch outside the set: they are different cells. The set
+then states its ends too, since the two share that edge.
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's
@@ -434,7 +466,9 @@ one.
 - **A seam's side is the parent as this operation's own table names
   it**, a merged face's whole set, and never a retired constituent. So a
   seam along a merged face is named the same wherever the cut crosses
-  it. Which operand a side came from is in the side's own name.
+  it. Which operand a side came from is in the side's own name. Where the
+  merged face is divided, the seam's pieces can lie along different
+  constituents. They share a line all the same, and state their ends (N2).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was
   intended, and the lint reports one the document does not establish
