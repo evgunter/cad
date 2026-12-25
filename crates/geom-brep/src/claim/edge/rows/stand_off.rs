@@ -7,7 +7,7 @@ use geom_core::{Band, NonzeroSign, Point3, Size, Vec3};
 use test_utils::fuzz;
 
 use super::super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, edge_side};
-use super::{Edge, arc, line, net, plane, read, read_lifted, unit_cylinder};
+use super::{Edge, ZERO, arc, edge, line, net, plane, read, read_lifted, read_on, unit_cylinder};
 use crate::curve_pair::SpanEnd;
 
 /// A point, the direction an edge leaves it in, and the direction it
@@ -581,4 +581,41 @@ fn a_rim_and_a_cut_read_their_side_however_they_are_stored() {
         }
     }
     assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
+}
+
+/// **Two edges off the face's plane alike are not that far apart**: one
+/// line stated from each of its ends, off the plane by a share of the
+/// band's zero at the point, is one edge. Moved off itself by twice that
+/// share it is not.
+#[test]
+fn one_line_stated_from_each_end_runs_together_off_the_faces_plane() {
+    let up = Vec3::unit_z();
+    let face = plane(Point3::origin(), up);
+    for high in [0.0, 0.6, 0.9, -0.9] {
+        let near = Point3::origin() + up * (high * ZERO);
+        let far = Point3::new(1.1, 0.4, 0.0);
+        let along = geom_core::UnitVec3::squared(far - near);
+        let length = (far - near).norm();
+        let there = edge(Curve3::line(near, along), length);
+        let back = |origin| Edge {
+            carrier: Curve3::line(origin, geom_core::UnitVec3::squared(near - far)),
+            params: (0.0, length),
+            from: SpanEnd::Stop,
+        };
+        for (a, b) in [(&there, &back(far)), (&back(far), &there)] {
+            let got = read_on(&face, up, a, b);
+            assert!(
+                matches!(got, Ok(EdgeSide::Together(_))),
+                "{high} of the zero off: {got:?}"
+            );
+        }
+        let across = back(far - up * (2.0 * high * ZERO));
+        let got = read_on(&face, up, &there, &across);
+        let together = matches!(got, Ok(EdgeSide::Together(_)));
+        assert_eq!(
+            together,
+            high == 0.0,
+            "{high} of the zero each way: {got:?}"
+        );
+    }
 }

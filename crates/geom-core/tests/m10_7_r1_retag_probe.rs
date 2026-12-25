@@ -13,12 +13,20 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session;
 use geom_core::{Interval, ParamSymbol, Probe, Real, Sym, SymBudget, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        IdentityAtInterval,
+        UnrelatedPositive,
+    }
+}
+
 #[test]
 fn r1_a_symbolic_zero_at_sym_interval_retags_an_unrelated_probe_sample() {
     let band = Band::linear(Tol::witness()).unwrap();
     start_recording();
     // An unrelated, DEFINITE POSITIVE sample from the recording scalar.
-    let pos = decide("unrelated_positive", Margin::of(Probe(1.0)), band);
+    let pos = decide(Asked::UnrelatedPositive, Margin::of(Probe(1.0)), band);
     assert_eq!(pos, Ok(Sign::Positive));
     // Then a symbolic Zero at `Sym<Interval>`, which records nothing.
     let (out, counts) = with_session(
@@ -31,7 +39,7 @@ fn r1_a_symbolic_zero_at_sym_interval_retags_an_unrelated_probe_sample() {
                 ParamSymbol::new(test_utils::symbol_id("x")),
                 Interval::from_f64(0.5),
             );
-            decide("identity_at_interval", Margin::of(x - x), band)
+            decide(Asked::IdentityAtInterval, Margin::of(x - x), band)
         },
     );
     assert_eq!(out, Ok(Sign::Zero));
@@ -42,7 +50,7 @@ fn r1_a_symbolic_zero_at_sym_interval_retags_an_unrelated_probe_sample() {
     assert_eq!(
         (samples[0].predicate, samples[0].outcome),
         (
-            "unrelated_positive",
+            Asked::UnrelatedPositive.erased(),
             SampleOutcome::Definite(Sign::Positive)
         ),
         "a symbolic Zero at Sym<Interval> must not re-tag another scalar's sample"

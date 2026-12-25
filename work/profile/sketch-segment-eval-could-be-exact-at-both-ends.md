@@ -63,3 +63,7 @@ row owes is unchanged.
 Moved from `work/paths/` to PROFILEREST (`work/profilerest/`) when PATHS closed. PATHS's live rows went to four programs opened at this close and cut along the priority seam (PROFILE, PROFILEREST, PROFILETAIL, PROFILEPROSE; `docs/doc-ledger/paths-leaves-the-tracker.md`). The item's id, content and history are unchanged.
 
 Moved from PROFILEREST to PROFILE on 2026-11-20, by `git mv`, when PROFILEREST merged into PROFILE: PROFILEREST held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one PROFILE carries.
+
+## A second reader of the far end (2026-12-24, tracker clean-up)
+
+`sweep::skin::segment_curve`'s arc column starts on the stored vertex `a`, but its last control point is `eval`'s end, which is `b` only as far as `eval` is exact there. That was LATHE's `loft-arc-columns-end-on-the-carrier-not-the-vertex`, closed on this row. An exact end here makes the column end on its vertex, so re-baseline the `swept_elbow` export and mesh goldens and the loft digests with it.

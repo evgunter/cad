@@ -2,8 +2,9 @@
 id: kernel-bug-refusals-end-without-the-shared-ending
 kind: issue
 title: topo: the split's kernel-bug refusals end in a '(kernel bug)' tag, not the shared kernel-defect ending
-status: open
+status: closed
 opened: 2026-09-28
+closed: 2026-12-24
 cost: E
 priority: P4
 ---
@@ -136,3 +137,7 @@ carries the same files' arms that already append the constant.
 PR 5842, under `[ev]` PR 5780 (the boolean's volume relations are a test oracle, `topo::test_support::volume_relations`), deleted the backstop: `BooleanError::{ResultVolumeImplausible, VolumeUnmeasured, VolumeCorrupt, VolumeUndecided}`, `BooleanDecision::VolumeBackstop`, `AtRestPolicy::gate_volume_backstop` and the `volume_backstop*` predicates are gone. The `BooleanError::VolumeCorrupt` precedent it cites is gone; `census`'s `Undecided::CorruptInstance` remains.
 
 Moved from HONEWORD to CLEAVETAIL on 2026-11-20, by `git mv`, when HONEWORD merged into CLEAVETAIL: HONEWORD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CLEAVETAIL carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `split-and-join-kernel-defect-endings-are-bug-only-typed-refusals`
+
+The repair this row asked for, ending these arms in the shared constant, is the shape the other row retires. The sites it alone listed are carried there.

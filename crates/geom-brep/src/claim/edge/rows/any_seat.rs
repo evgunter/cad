@@ -630,12 +630,20 @@ fn a_side_read_is_the_side_from_any_seat() {
                         known.floor()
                     ));
                 }
-                let sign = if clear.side() == NonzeroSign::Positive {
+                // The known point is the read edge's: the tip of a crease in
+                // it stands farther off the other than any point of that one
+                // stands off it.
+                let reads_first = known.against().params == b.params;
+                let sign = if (clear.side() == NonzeroSign::Positive) == reads_first {
                     1.0
                 } else {
                     -1.0
                 };
-                let read = followed(&a, &b, seat.n());
+                let read = if reads_first {
+                    followed(&a, &b, seat.n())
+                } else {
+                    followed(&b, &a, seat.n())
+                };
                 let upto = read.iter().position(|r| r.1.abs() > 10.0 * zero);
                 let worst = read[..upto.unwrap_or(read.len())]
                     .iter()
@@ -680,7 +688,7 @@ fn a_side_read_is_the_side_from_any_seat() {
 /// before it stands off the other way past the zero.
 #[test]
 fn a_departure_answers_the_side_first_stood_clear_on() {
-    use crate::curve_face::carrier_distance::{Departed, departed, distance};
+    use crate::curve_face::carrier_distance::{ANY_READING, Departed, departed, distance};
     use crate::curve_pair::Span;
     use geom::Surface;
     let mut fuzz = fuzz::start("a_departure_answers_the_side_first_stood_clear_on");
@@ -768,7 +776,7 @@ fn a_departure_answers_the_side_first_stood_clear_on() {
         let edge = random_edge(&mut fuzz, &seat, tilt, k, fuzz_length(radius, case), 0.0);
         let band = Band::new(zero, 10.0 * zero).unwrap();
         let span = Span::new(&edge.carrier, edge.params);
-        let answer = departed(&span, edge.from, &surface, band);
+        let answer = departed(ANY_READING, &span, edge.from, &surface, band);
         let off = |s: f64| {
             let (a, b) = edge.params;
             let t = match edge.from {
@@ -927,11 +935,11 @@ fn an_interval_side_is_the_f64_side() {
     assert!(answered * 2 > cases, "{answered} of {cases} answered");
 }
 
-/// **A tight bend is no wide corner**: half a turn of radius `11ε` leaves
-/// a line squarely and lands on it `22ε` out.
+/// **A tight bend is no wide corner**: half a turn of radius `9.9ε` leaves
+/// a line squarely and lands on it `20ε` out, never past the band off it.
 #[test]
 fn a_bend_within_the_band_of_the_point_is_not_apart() {
-    let r = 11.0 * ZERO;
+    let r = 9.9 * ZERO;
     let hook = arc(
         std::f64::consts::FRAC_PI_2,
         1.0 / r,

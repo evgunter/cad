@@ -2,10 +2,13 @@
 id: a-file-dropped-on-the-browser-page-is-swallowed
 kind: issue
 title: A file dropped on the browser build does nothing and says nothing
-status: open
+status: closed
 opened: 2026-12-22
 priority: P3
 cost: E
+branch: ux/narrow-window
+pr: 10166
+closed: 2026-12-23
 ---
 
 
@@ -23,3 +26,7 @@ A drop is **Open…** by another door. `ViewerApp::file_chosen`
 chooser, so a dropped file handed to it is read once, asked about where
 it would lose work, and refused in the same words when damaged. The
 desktop is given a path by the same event, which is `SessionOp::Open`'s.
+
+## Closed (2026-12-23)
+
+PR 10166. A file dropped on the page or on the window opens as Open… opens one, asked about where work would be lost.

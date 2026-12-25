@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-03
 priority: P0
 cost: H
-blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results, a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only, a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair]
+blocked_on: [census-cross-solid-curved-pairs-undecidable-on-shell-results, a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair]
 refs: [3987, 3870]
 ---
 
@@ -221,7 +221,8 @@ at 1e-6 and 3 more `BoundaryCrossesItselfUndecided` at 1e-12.
   (`a-line-edge-in-a-curved-faces-interior-is-recorded-at-its-ends-only`) and
   1 along a circle
   (`work/heldrecords/a-union-touching-along-a-coincident-rim-records-only-its-vertex-pair.md`).
-  Both now block this row.
+  The 11 are recorded since `reachhold/line-in-a-curved-wall`; the circle
+  still blocks this row.
 - **5 `UnrecordedContact`** inside one solid, all in `face_face_touch`,
   where the test hands the op no records on purpose. topo's slow set
   holds 1126 more, planar: the ones opened were an operand's own

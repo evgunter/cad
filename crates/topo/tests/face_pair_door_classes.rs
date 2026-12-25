@@ -18,11 +18,12 @@ use topo::test_support::{CylFrame, cyl_wall_sheet, face_facing, mapped_cube, set
 
 /// The door's answer, as a word.
 fn word(
-    r: &Result<Result<CarrierRelation, CarrierEqError>, topo::boolean::PairUnread>,
+    r: &Result<Result<Option<CarrierRelation>, CarrierEqError>, topo::boolean::PairUnread>,
 ) -> &'static str {
     match r {
-        Ok(Ok(CarrierRelation::Distinct)) => "two",
-        Ok(Ok(_)) => "one",
+        Ok(Ok(Some(CarrierRelation::Distinct))) => "two",
+        Ok(Ok(Some(_))) => "one",
+        Ok(Ok(None)) => "no one relation",
         Ok(Err(CarrierEqError::Undecided { .. })) => "in band",
         Ok(Err(CarrierEqError::Escalated { .. })) => "escalated",
         Err(_) => "unread",

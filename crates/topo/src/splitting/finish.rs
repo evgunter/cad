@@ -122,6 +122,14 @@ use crate::unresolved::Unresolved;
 use geom::Surface;
 use geom_core::Tol;
 
+geom_core::decisions! {
+    /// Which side of the split plane a curved edge is on.
+    pub enum SplitFinishRead {
+        /// Which side the edge's middle is on.
+        EdgeSide,
+    }
+}
+
 /// One side of a split result: a real body, or the typed empty side
 /// (the plane missed the material on that side entirely — never an
 /// empty `Body` value).
@@ -350,7 +358,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// Each is recorded on its side, a vertex–face record citing its
     /// `SplitOn` row, added to `rows`.
     ///
-    /// Only a vertex placed inside a section face is read here. One placed
+    /// Only a vertex placed inside a section face, and on its plane
+    /// ([`crate::contain::placement_region_first`]), is read here. One placed
     /// on a vertex of a section face it does not bound lands on that
     /// vertex's point key, a structural sharing that needs no record. Every
     /// other placement records nothing, and whether a one-run ON verdict
@@ -361,7 +370,8 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
     /// # Errors
     ///
     /// [`SplitFinishError::OnVertexUnplaced`] where a section face's
-    /// containment door refuses the vertex.
+    /// containment door refuses the vertex, or its offset from that
+    /// face's plane reads in band.
     fn one_run_vertices(
         &self,
         one_run: &[(VertexKey, geom_core::MarginDiag)],
@@ -380,19 +390,23 @@ impl<T: crate::props::AtRestPolicy> Sides<'_, T> {
                     if !self.naming.holds_section(face) || bounded.contains(&face) {
                         continue;
                     }
-                    let held = crate::held::Held::decided(at, margin);
-                    let placed = crate::contain::placement_on_carrier(body, face, held, band)
+                    // `margin` was decided on the cut plane. The face may wear
+                    // another: a merge picks the key it keeps and the plane it
+                    // keeps apart.
+                    let placed = crate::contain::placement_region_first(body, face, at, band)
                         .map_err(|error| SplitFinishError::OnVertexUnplaced {
                             vertex: v,
                             face,
                             error,
-                        })?
-                        .0;
+                        })?;
                     if placed
                         != crate::contain::CurvedPlacement::Trim(Some(crate::FaceContainment::In))
                     {
                         continue;
                     }
+                    // The row is of `v` on the cut plane, so it takes the margin
+                    // read there; the face's own plane only says that `v`
+                    // stands on this face.
                     let row = super::split_on_row(rows, v, margin);
                     let record = crate::coincidence::decided_vertex_on_face(body, v, face, row)
                         .unwrap_or_else(|| {
@@ -957,12 +971,16 @@ impl SplitNaming {
     /// group that holds one: the faces whose boundary the cut drew.
     #[must_use]
     pub fn holds_section(&self, face: FaceKey) -> bool {
-        let section = |f: FaceKey| self.sections.iter().any(|&(s, _)| s == f);
-        section(face)
-            || self
-                .merge_groups
-                .iter()
-                .any(|(_, g)| g.kept == face && g.absorbed.iter().copied().any(section))
+        self.minted_by_the_cut(face)
+            || self.merge_groups.iter().any(|(_, g)| {
+                g.kept == face && g.absorbed.iter().any(|&f| self.minted_by_the_cut(f))
+            })
+    }
+
+    /// Whether the cut minted `face`'s key. A merge may have left the key
+    /// an operand face's plane, so it does not say which plane `face` wears.
+    fn minted_by_the_cut(&self, face: FaceKey) -> bool {
+        self.sections.iter().any(|&(s, _)| s == face)
     }
 
     /// `side`'s faces in `body` that hold part of the tool plane, and the
@@ -973,7 +991,7 @@ impl SplitNaming {
     /// operand face lying in the plane beside them.
     #[must_use]
     pub fn plane_pieces<T: Real>(&self, side: PlaneSide, body: &Body<T>) -> PlanePieces {
-        let section = |f: FaceKey| self.sections.iter().any(|&(s, _)| s == f);
+        let section = |f: FaceKey| self.minted_by_the_cut(f);
         let groups: Vec<(bool, FaceKey, std::collections::BTreeSet<FaceKey>)> = self
             .merge_groups
             .iter()
@@ -1358,7 +1376,7 @@ pub enum SplitFinishError {
     /// ([`super::section_cones`]), escalated. No input is known to reach
     /// it: two sides of different cones within the band of one line at
     /// the pinch refuse earlier, in the boolean that made the pinch
-    /// (`bool_vertex_face_side`, `enters_material`) or in the reduction
+    /// (`VertexFaceRead::Plane`, `geom_brep::EntersRead::Enters`) or in the reduction
     /// ([`super::SplitReduceError::SectionGermsEscalated`]), or read
     /// decided. Guarded by
     /// `split_through_a_union_pinch::no_tilt_in_the_band_reaches_the_cone_corner_escalation`,
@@ -1385,7 +1403,7 @@ pub enum SplitFinishError {
     WholeBodySideEscalated {
         /// The curved edge whose reading the refusal rests on.
         edge: EdgeKey,
-        /// Its diagnostic (`"split_edge_side"`).
+        /// Its diagnostic (`SplitFinishRead::EdgeSide`).
         diag: geom_core::Indeterminate,
     },
     /// A section-boundary edge's line chord, between vertices the split
@@ -1412,18 +1430,17 @@ pub enum SplitFinishError {
         /// station reads a corner.
         mixed: Option<geom_brep::MixedStations>,
     },
-    /// A section loop's winding about its chart normal has no sign, so
-    /// the section face's material side cannot be read: in the band, or
-    /// decided zero (`diag`, the margin it was decided on), or (`None`)
-    /// unread because the loop carries an edge the winding does not
-    /// read. The split's carrier gate admits only line,
+    /// Which way a section loop turns about its chart normal is not
+    /// read, so neither is the section face's material side (`unread`),
+    /// or (`None`) the loop encloses nothing or carries an edge the
+    /// winding does not read. The split's carrier gate admits only line,
     /// circle and ellipse edges, so every section edge is one the
     /// winding reads.
     SectionWindingUndecided {
         /// The null face the section loop bounds.
         face: FaceKey,
-        /// The winding's diagnostic, when the band decided it.
-        diag: Option<geom_core::Indeterminate>,
+        /// Why its turn is not read, and how near.
+        unread: Option<crate::LoopTurnUnread>,
     },
     /// The plane is tangent to a curved face along the section's
     /// boundary with the two faces' materials OPPOSED: a wedge end the
@@ -1431,9 +1448,9 @@ pub enum SplitFinishError {
     /// the plane, so the end it can reach is the cusp, wedge 0.) A π
     /// seam (materials aligned) cuts. The reduction refuses the same
     /// contact first wherever it reads the wall tangent at an ON vertex
-    /// ([`super::SplitReduceError::KnifeEdge`]); this read, of the
-    /// dihedral along the edge over the edge's own arm, is the one left
-    /// where the two arms decide differently in the band.
+    /// ([`super::SplitReduceError::KnifeEdge`]); this read, of the edge
+    /// itself over its stations, is the one left where the two decide
+    /// differently.
     KnifeEdge(KnifeEdge),
     /// Two section loops each read as enclosing the other around a hole
     /// or an island: they were decided disjoint, and disjoint loops
@@ -1512,8 +1529,7 @@ pub enum SplitFinishError {
     },
     /// The containment door refused to place an operand vertex decided
     /// ON the plane, with one run on its side, against a section face of
-    /// that side ([`Sides::minted_contacts`]). No input that reaches it
-    /// has been found.
+    /// that side ([`Sides::minted_contacts`]).
     OnVertexUnplaced {
         /// The vertex.
         vertex: VertexKey,
@@ -1791,9 +1807,9 @@ impl SplitFinishError {
             Self::Undescribed { failure, .. } => write!(
                 f,
                 "an edge of the cut cannot be described against the two faces it lies \
-                 between: {}. {}",
+                 between: {}{}",
                 failure.clause(),
-                crate::merge_faces::undescribed_ending(None, false)
+                crate::merge_faces::undescribed_ending(None, false, at)
             ),
             Self::ConeCornerEscalated { source, .. } => source
                 .undecided(
@@ -1836,19 +1852,17 @@ impl SplitFinishError {
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::SectionWindingUndecided {
-                diag: Some(diag), ..
-            } => diag
-                .undecided(
-                    "which side of a cut face is material",
-                    diag.lever_ending(super::SPLIT_COINCIDENCE_RECOURSE),
-                )
+                unread: Some(unread),
+                ..
+            } => unread
+                .written(Some(super::SPLIT_COINCIDENCE_RECOURSE), at)
                 .fmt(f),
-            Self::SectionWindingUndecided { diag: None, .. } => write!(
+            Self::SectionWindingUndecided { unread: None, .. } => write!(
                 f,
                 "which side of a cut face is material cannot be read: its outline has \
                  an edge whose winding the kernel does not read (spiric edges pinched \
                  near a torus's inner equator, or a spline edge whose area it cannot \
-                 enclose), or is a lone vertex. Recourse: {}",
+                 enclose), or is a single point or not drawn yet. Recourse: {}",
                 super::SPLIT_COINCIDENCE_RECOURSE
             ),
             Self::NestingContradiction { hole } => {
@@ -2647,7 +2661,8 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// adjacent (and not even present) on this side. A curved wall smooth
 /// against the section is judged by its material pairing at every
 /// station, as tier 3 judges it: opposed, a wedge end or the lamina, is
-/// one nothing declared and refuses ([`SplitFinishError::KnifeEdge`]).
+/// one the split does not build, and refuses
+/// ([`SplitFinishError::KnifeEdge`]).
 /// The fold's refusals are this op's: a station in band at any rung
 /// ([`SplitFinishError::WedgeEscalated`], as the witness's dihedral
 /// escalates), and a station that reads the edge a corner
@@ -2717,7 +2732,7 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             // either a π seam or a wedge end, and only the material
             // pairing tells them apart — tier 3's own reading (D1), its
             // fold over the edge's stations. The wedge end is a knife
-            // edge no input declared: this op's refusal.
+            // edge the split does not build: this op's refusal.
             Ok(geom_brep::DihedralClass::Smooth) => {
                 let curve = existing.as_ref().unwrap_or_else(|| {
                     unreachable!(
@@ -2906,7 +2921,7 @@ impl ShellSides {
 /// it reads the same side, so the ladder ([`geom_core::ladder::climb`],
 /// [`Answering::Any`]) reads its cached vertex verdicts (face and cycle
 /// order), then, for a shell whose every vertex is ON, the first curved
-/// edge whose mid-parameter point is off the plane (`split_edge_side`):
+/// edge whose mid-parameter point is off the plane (`SplitFinishRead::EdgeSide`):
 /// a one-segment cylinder touching the plane along its seam strut has
 /// its two vertices there. A curved edge read in band refuses only
 /// where no later reading decides a side. `None` where every reading
@@ -2966,7 +2981,7 @@ fn shell_side<T: Decide>(
                 Some(PlaneSide::On) | None => Rung::Passes,
             },
             Reading::Edge(edge, carrier, span) => Rung::decide(
-                SPLIT_EDGE_SIDE,
+                SplitFinishRead::EdgeSide,
                 geom_core::Margin::of(edge_mid_offset(&carrier, span, plane)),
                 band,
                 |d| (d.sign != geom_core::Sign::Zero).then(|| PlaneSide::of_sign(d.sign)),
@@ -3018,15 +3033,11 @@ fn section_sense<T: crate::props::AtRestPolicy>(
     band: geom_core::Band,
 ) -> Result<bool, SplitFinishError> {
     section_loops::loop_sense(body, l, normal, band).map_err(|fault| match fault {
-        section_loops::SenseFault::Undecided(diag) => {
-            SplitFinishError::SectionWindingUndecided { face, diag }
+        section_loops::SenseFault::Undecided(unread) => {
+            SplitFinishError::SectionWindingUndecided { face, unread }
         }
     })
 }
-
-/// K name: a curved edge's mid-parameter point, its signed distance
-/// from the split plane (metres) ([`edge_mid_offset`]).
-const SPLIT_EDGE_SIDE: &str = "split_edge_side";
 
 /// The signed offset from `plane` of `carrier`'s point at the middle of
 /// `span`: the one reading of a curved edge's side, by [`shell_side`]
@@ -3145,8 +3156,8 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         if super::classify::armed(kind) {
             continue;
         }
-        let reach = crate::census::face_reach_toward(body, key, band, plane.normal);
-        if !super::classify::reach_clears_on(reach, plane, side, band) {
+        let reach = crate::census::face_reach_toward(body, key, plane.origin, plane.normal, band);
+        if !super::classify::reach_clears_on(reach, side, band) {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }
@@ -3177,7 +3188,7 @@ fn edge_held<T: Decide>(
     // A point read in band is no evidence of material across: only a
     // decided sign refuses.
     match crate::validate::decide_reported(
-        SPLIT_EDGE_SIDE,
+        SplitFinishRead::EdgeSide,
         geom_core::Margin::of(edge_mid_offset(carrier, span, plane)),
         band,
     ) {
@@ -3426,7 +3437,8 @@ mod smooth_arm_rows {
     /// **An opposed curved wall is a knife edge, refused at every
     /// station.** A unit cylinder along the edge whose material faces the
     /// section's: the stations read the tangency with its outward normal
-    /// opposed and its bend determinate, a wedge end nothing declared.
+    /// opposed and its bend determinate, a wedge end the split does not
+    /// build.
     #[test]
     fn an_opposed_curved_wall_refuses_as_a_knife_edge() {
         let (mut fx, wall) = opposed_wall(1.0);
@@ -3506,7 +3518,10 @@ mod smooth_arm_rows {
                 assert_eq!(refused, edge, "the refusal names the edge");
                 assert_eq!(
                     (escalation.rung(), escalation.diag().predicate),
-                    (geom_brep::WedgeRung::Sign, Some("dihedral_sign")),
+                    (
+                        geom_brep::WedgeRung::Sign,
+                        Some(geom_brep::WedgeRead::Sign.erased())
+                    ),
                     "the corner's sign, read along an edge square to its crease"
                 );
             }
@@ -3683,7 +3698,7 @@ mod escalation_endings {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let read = 3e-9_f64.sign_within(band).unwrap_err();
         let straddle = geom_core::k_stats::straddle(
-            "finish_straddle",
+            geom_core::test_support::StandIn::Reading,
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
@@ -3693,7 +3708,8 @@ mod escalation_endings {
                 margin: MarginDiag::value(3e-8),
             },
             band,
-        );
+        )
+        .erased();
         let poisoned = Indeterminate {
             margin: MarginDiag::INVALID,
             ..read
@@ -3715,7 +3731,7 @@ mod escalation_endings {
                 },
                 SplitFinishError::SectionWindingUndecided {
                     face: FaceKey::default(),
-                    diag: Some(diag),
+                    unread: Some(crate::LoopTurnUnread::fixture(diag)),
                 },
             ] {
                 let text = refusal.render(geom_brep::recourse::Reading::Build);
@@ -3780,9 +3796,12 @@ mod edge_on_faces_rows {
         for (check, predicate) in [
             (
                 CertCheck::SurfaceResidual { surface },
-                "carrier_on_surface_1",
+                geom_brep::CertifyRead::OnSurface1.erased(),
             ),
-            (CertCheck::ChartResidual, "pcurve_map_residual"),
+            (
+                CertCheck::ChartResidual,
+                geom_brep::EnvelopeRead::MapResidual.erased(),
+            ),
         ] {
             for refusal in keyed_or_minted(escalated(check, predicate)) {
                 let got = of_attachment(edge, CurveKind::Line, refusal.clone());
@@ -3827,10 +3846,16 @@ mod edge_on_faces_rows {
             },
             escalated(
                 CertCheck::WitnessSurfaceResidual { surface },
-                "witness_on_surface_1",
+                geom_brep::CertifyRead::WitnessOnSurface1.erased(),
             ),
-            escalated(CertCheck::EndpointEnd, "carrier_endpoint_end"),
-            escalated(CertCheck::Transversality, "dihedral_wedge"),
+            escalated(
+                CertCheck::EndpointEnd,
+                geom_brep::CertifyRead::EndpointEnd.erased(),
+            ),
+            escalated(
+                CertCheck::Transversality,
+                geom_brep::WedgeRead::Wedge.erased(),
+            ),
         ];
         for error in kernels {
             for refusal in keyed_or_minted(error) {
@@ -3941,7 +3966,11 @@ mod whole_body_side_rows {
         let Err(SplitFinishError::WholeBodySideEscalated { diag, .. }) = got else {
             panic!("every arc in band escalates the side: {got:?}")
         };
-        assert_eq!(diag.predicate, Some("split_edge_side"), "{diag:?}");
+        assert_eq!(
+            diag.predicate,
+            Some(crate::splitting::finish::SplitFinishRead::EdgeSide.erased()),
+            "{diag:?}"
+        );
         let tilted = plane(Vec3::new(0.0, 1.0, 0.1), in_band, tol);
         match whole_body_side(wall(tol), &on, &tilted, tol) {
             Ok((above, below)) => assert!(
@@ -4150,7 +4179,12 @@ mod desync_rows {
             ),
             "a stale shell: {stale:?}"
         );
-        let normal = UnitVec3::new(Vec3::unit_z(), "desync_rows_normal", band).unwrap();
+        let normal = UnitVec3::new(
+            Vec3::unit_z(),
+            geom_core::test_support::StandIn::Reading,
+            band,
+        )
+        .unwrap();
         let section = |below_loop| CompletedSection {
             face: seed.face,
             above_loop: seed.r#loop,

@@ -2,8 +2,9 @@
 id: plane-nurbs-limb-2-floor-has-an-absolute-part-that-does-not-shrink-with-the-model
 kind: issue
 title: plane × NURBS limb 2's delta = 0 floor reads 5.0e-14 m on a 1 mm model, about 1500x what scaling the 1 m reading gives, so the bound carries an absolute part that does not shrink with the part
-status: open
+status: closed
 opened: 2026-10-03
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [project-eps-point-is-absolute-so-a-km-model-refuses-off-geometry, plane-nurbs-certificate-bound-does-not-refine-with-eps, 3964]
@@ -43,3 +44,7 @@ coordinates.
 `plane-nurbs-certificate-bound-does-not-refine-with-eps` is about the
 fixed sample schedule (the floor does not fall with ε). This item is
 about the floor not falling with the model's size.
+
+## Closed (2026-12-24, tracker clean-up): merged into `limb-2-frame-drift-is-a-third-of-its-floor-and-hides-sub-floor-frame-reading-at-eps-1e-12`
+
+Three readings of one thing, the rounding floor of limb 2, on one fixture (`crates/topo/tests/rigid_map_near_eps_plane_nurbs.rs`). One lane would measure and state all three.

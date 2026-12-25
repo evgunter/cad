@@ -105,7 +105,7 @@ second home for "which cone's copy lies on which side of the ray",
 beside `vtxfac::tie_breaks_after` (the ring's two pierces' germs along
 one ray, by their chords' nesting). Since PR 6170 the join reads the
 ring's tie too: `PierceRingRecord::ties` keeps each tie's two strut
-halves in the ring's order, and `join::tie_winding` winds a ring run of
+halves in the ring's order, and `join::ccw_by_tie` winds a ring run of
 no area by it, so one door would also serve that reader.
 
 ## Three rules for which side of the line a tied cut lies on (2026-11-01, CLEAVE `cleave/orbit-readings-read-the-beside-tie`, PR 6184)

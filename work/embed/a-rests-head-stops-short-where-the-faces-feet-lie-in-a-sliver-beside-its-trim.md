@@ -2,10 +2,23 @@
 id: a-rests-head-stops-short-where-the-faces-feet-lie-in-a-sliver-beside-its-trim
 kind: issue
 title: A rest's head stops short where the other face's feet lie in a thin sliver beside its trim, so a valid edge's rest starts inside the band
-status: open
+status: closed
 opened: 2026-12-20
+closed: 2026-12-23
 priority: P1
 ---
+
+**Closed 2026-12-23.** With the rest ask wired (`embed/rest-ask-wired` at
+`d0b18b5c6f`, `f64`) nothing of this is left.
+- The taper's rows (`near_run_bodies`) are green.
+- The three EMBEDCORNER witnesses do not ask the embedding question
+  themselves, so it was asked here of every body that their runs build, by a
+  scratch edit of `holds` that is not kept. All 276 read alike with the ask
+  on and off: the junction at rest 84 `Embedded`, turned 84, the inflection
+  ruling 98 and 10 refused `Uncertified` at `Departure`, the same 10 both
+  ways, which are EMBEDCORNER's. Under the trial wiring they had gained 52,
+  52 and 136 `Sliver`s. The question took 180 s with the ask and 161 s
+  without.
 
 Found by `embed/rest-of-an-edge`'s trial wiring of the rest ask. This
 row blocks the wiring: see
@@ -137,7 +150,8 @@ The design:
    reads the same placement from below: Outside gives the boundary
    distance (exact within the carrier's reach). Not a second predicate.
    Open here (PR 9713's review): on a plane face with a straight part,
-   `by_placement` still runs after `by_projection` leaves it undecided,
+   a second reading (`by_placement`, since replaced with `by_projection` by
+   `by_feet`) still ran after the projection left it undecided,
    and what it decides there that the projection does not is this
    row's question. A piece off the carrier is placed only at a reach of
    at least its height: `cell_region::Near`'s premise, checked from
@@ -244,9 +258,9 @@ strata, cheap first, then the middle:
 - **the surface** (`within_by_surface`): the distance to the carrier
   within the level (`farthest_from_carrier`: a straight piece over a
   plane by its ends, any other by the mean value of each signed form),
-  and the feet placed `Inside` by `cell_region::near_region_lifted`. A
+  and the feet placed `Inside` by `cell_region::near_is_free` and `witness`. A
   straight piece over a plane is placed by its projection (`plane_feet`,
-  which `by_projection` shares); any other piece by itself. Either is
+  which `by_feet` shares); any other piece by itself. Either is
   read at its own distance to the carrier, the bound `Near`'s premise is
   checked with (`piece_farthest_from_carrier`);
 - **last, about the middle**: the middle's distance to a vertex, to a

@@ -26,9 +26,22 @@
 //!   of which is placed refuses as undecided where a reading was in band
 //!   ([`ValidationError::CycleSideUndecided`], D4 ¶1), and is exempt
 //!   otherwise.
-//! - **What is exempt** (validate's not-yet-checked list): a face no door
-//!   reads (a spline chart, or an edge of a kind its door does not admit,
-//!   the doors' `admits`), a torus face one of whose cycles has no stored
+//! - **A spline face** is read whole, and by no door: by the proof its
+//!   volume rests on ([`crate::spline_trim::loops::loops_bound_a_region`]), so the
+//!   two never differ. It shows the loops wound apart, every two of them
+//!   apart along their whole length, and every ring in the outer loop and
+//!   in no other ring, and names the first that is not shown. Loops not
+//!   shown apart need not cross
+//!   ([`ValidationError::LoopsNotShownApart`]). It says nothing of a loop
+//!   that crosses itself, nor of a face with no ring.
+//! - **What is exempt on a spline chart**, the one list of it: a face with
+//!   a ring, one of whose loops winds the chart, has no lift, is open or
+//!   has no edge; one whose chart, or whose loops' images, the trim does
+//!   not read; and a face check 6 refused for its orientation, which is
+//!   reported there.
+//! - **What is exempt off one** (validate's not-yet-checked list): a face
+//!   no door reads (an edge of a kind its door does not admit, the doors'
+//!   `admits`), a torus face one of whose cycles has no stored
 //!   joint element to read its winding from, a reading that does not
 //!   place the vertex (no path settled, an arc its door reads as wound
 //!   past a turn, or an edge its carrier's reading cannot cross), and a
@@ -50,7 +63,7 @@ use geom_core::{Band, Decide};
 
 use crate::body::Body;
 use crate::contain::{ContainError, CurvedPlacement, FaceContainment};
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::loop_side::{EveryVertex, VertexPlaced, inside_at_every_vertex};
 use crate::solid_contain::PointInSolidError;
 use crate::surface_boundary::WoundCycle;
@@ -58,11 +71,12 @@ use crate::validate::ValidationError;
 
 /// **Every region finding on `body`'s curved faces**, in face-arena
 /// order (module docs), past `inverted`, the faces check 6 refused for
-/// their orientation.
+/// their orientation, and `found`, what the battery holds already.
 pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     band: Band,
     inverted: &[FaceKey],
+    found: &[ValidationError],
 ) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     for (face, f) in body.faces.iter() {
@@ -79,9 +93,11 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
             | geom::Surface::Cone { .. }
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
-            geom::Surface::Plane { .. } | geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+            geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
+                errors.extend(spline_region_error(body, face, band, found));
                 continue;
             }
+            geom::Surface::Plane { .. } => continue,
         };
         let Ok(cycles) = crate::surface_boundary::surface_cycle_windings(body, face) else {
             continue; // a rotation that does not close: tier 1 refuses it
@@ -118,6 +134,170 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         }
     }
     errors
+}
+
+/// **A spline face's loops, where they do not bound one region of it**:
+/// the finding of [`crate::spline_trim::loops::loops_bound_a_region`], the
+/// proof the face's volume rests on too, so the two never differ. `None`
+/// where they do, where the face has no reading to ask (the module docs),
+/// and where `found` holds the pair's contact already.
+fn spline_region_error<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    band: Band,
+    found: &[ValidationError],
+) -> Option<ValidationError> {
+    let keys: Vec<LoopKey> = body.faces.get(face)?.loop_keys().collect();
+    if keys.len() < 2 {
+        return None;
+    }
+    let why = crate::spline_trim::loops::loops_bound_a_region(body, face, band).err()?;
+    loops_finding(body, face, &keys, why, found)
+}
+
+/// What `why` says of `face`, whose loops are `keys`, the outer one first
+/// ([`spline_region_error`]).
+fn loops_finding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    keys: &[LoopKey],
+    why: crate::spline_trim::loops::LoopsUnread,
+    found: &[ValidationError],
+) -> Option<ValidationError> {
+    use crate::pcurves::RingPlacementError as P;
+    use crate::spline_trim::loops::LoopsUnread as L;
+    let outer = keys[0];
+    // Check 9's contact arms read a spline face's loops in space, where
+    // their edges are of kinds those arms read. Where one lies is not
+    // asked of a pair they refused, as on a plane, so one closeness is
+    // reported once.
+    let told = |a, b| contact_found(found, face, [a, b], outer);
+    // A loop that does not resolve still refuses, by its key.
+    let unread = |boundary| ValidationError::LoopPlaceUnread { face, boundary };
+    let first = |of| {
+        body.loop_vertices(of)
+            .and_then(|vertices| vertices.first().copied())
+    };
+    let sides = |ring, against, cause: geom_core::Indeterminate| {
+        let edge = body
+            .loop_halves(against)
+            .and_then(|halves| first_edge(body, &halves));
+        match (first(ring), edge) {
+            (Some(at), Some(other)) => ValidationError::CycleSideUndecided {
+                face,
+                at,
+                other,
+                source: cause,
+            },
+            _ => unread(ring),
+        }
+    };
+    let (pair, finding) = match why {
+        L::Unplaced(P::NoShift { ring }) => (
+            Some([outer, ring]),
+            first(ring).map_or(unread(ring), |ring_vertex| {
+                ValidationError::RingOutsideOuter {
+                    face,
+                    ring,
+                    ring_vertex,
+                }
+            }),
+        ),
+        L::Unplaced(P::Undecided { ring, cause }) => (
+            Some([outer, ring]),
+            cause
+                .in_band()
+                .map_or(unread(ring), |source| sides(ring, outer, source)),
+        ),
+        L::Unplaced(P::Shifts { ring } | P::Copies { ring }) => (Some([outer, ring]), unread(ring)),
+        L::Unplaced(
+            P::Gap(_)
+            | P::OuterOpen { .. }
+            | P::RingOpen { .. }
+            | P::OuterEmpty
+            | P::RingEmpty { .. }
+            | P::SplineTrimUnread { .. },
+        )
+        | L::Chain(_) => return None,
+        L::Way(i) => (None, unread(keys[i])),
+        L::WoundAlike(i) => (
+            None,
+            ValidationError::RingWoundWithFace {
+                face,
+                ring: keys[i],
+            },
+        ),
+        L::Near([i, j]) => (
+            Some([keys[i], keys[j]]),
+            ValidationError::LoopsNotShownApart {
+                face,
+                loops: [keys[i], keys[j]],
+            },
+        ),
+        L::InBand([0, j], source) => (
+            Some([outer, keys[j]]),
+            ValidationError::RingContactEscalated {
+                face,
+                ring: keys[j],
+                source,
+            },
+        ),
+        L::InBand([i, j], source) => (
+            Some([keys[i], keys[j]]),
+            ValidationError::RingPairContactEscalated {
+                face,
+                ring: keys[j],
+                other: keys[i],
+                source,
+            },
+        ),
+        L::Nested(i, j) => (
+            Some([keys[i], keys[j]]),
+            first(keys[i]).map_or(unread(keys[i]), |ring_vertex| {
+                ValidationError::RingInsideRing {
+                    face,
+                    ring: keys[i],
+                    other: keys[j],
+                    ring_vertex,
+                }
+            }),
+        ),
+        L::Nesting([i, j], why) => (
+            Some([keys[i], keys[j]]),
+            why.in_band()
+                .map_or(unread(keys[j]), |source| sides(keys[i], keys[j], source)),
+        ),
+    };
+    (!pair.is_some_and(|[a, b]| told(a, b))).then_some(finding)
+}
+
+/// Whether `found` names a contact of the loops `pair` of `face`, whose
+/// outer loop is `outer`.
+fn contact_found(
+    found: &[ValidationError],
+    face: FaceKey,
+    pair: [LoopKey; 2],
+    outer: LoopKey,
+) -> bool {
+    use ValidationError as V;
+    found.iter().any(|e| {
+        let (at, of) = match *e {
+            V::RingMeetsOuter { face, ring, .. }
+            | V::RingContactEscalated { face, ring, .. }
+            | V::RingContactUnread { face, ring, .. } => (face, [outer, ring]),
+            V::RingMeetsRing {
+                face, ring, other, ..
+            }
+            | V::RingPairContactEscalated {
+                face, ring, other, ..
+            }
+            | V::RingPairContactUnread {
+                face, ring, other, ..
+            } => (face, [other, ring]),
+            _ => return false,
+        };
+        at == face && (of == pair || of == [pair[1], pair[0]])
+    })
 }
 
 /// A cycle read, by its index, and the cut it is read against.
@@ -306,7 +486,11 @@ fn first_edge<T: Decide>(body: &Body<T>, cycle: &[HalfEdgeKey]) -> Option<EdgeKe
 #[allow(clippy::panic, clippy::expect_used)]
 mod tests {
     use super::*;
+    use crate::chain_parity::{ChainSideStop, ChainSideUnread};
     use crate::joint::{Deck, Winding};
+    use crate::pcurves::RingPlacementError as P;
+    use crate::spline_trim::loops::LoopsUnread as L;
+    use crate::validate::ValidationError as V;
 
     /// Re-carries every edge with an end at `vertex` on the line between
     /// its end points, as certified chords: after a row moves a vertex,
@@ -1002,5 +1186,163 @@ mod tests {
         assert_eq!(torus_readings(&lone), Some(Err(1)), "one essential cycle");
         let missing = [wound(1), (Vec::new(), None)];
         assert_eq!(torus_readings(&missing), None, "a winding with no element");
+    }
+
+    /// **Each answer of the spline proof is told under its own name, once.**
+    /// A plate with two holes stands for the face, since the finding reads
+    /// its keys alone. The cause of an undecided place goes on where it is a
+    /// margin in the band, and where there is none the loop is named all
+    /// the same.
+    #[test]
+    fn each_answer_of_the_loops_proof_has_its_finding() {
+        let tol = geom_core::Tol::witness();
+        let body = crate::test_support::holed_block::<f64>(4.0, &[1.0, 3.0], tol);
+        let faces = || body.faces.iter().filter(|(_, f)| f.rings.len() == 2);
+        let (face, record) = faces().next().expect("a cap with two holes");
+        let (elsewhere, _) = faces().nth(1).expect("the other cap");
+        let keys: Vec<LoopKey> = record.loop_keys().collect();
+        let [outer, one, two] = keys[..] else {
+            panic!("an outline and two holes")
+        };
+        let vertex = |of| body.loop_vertices(of).expect("a walked loop")[0];
+        let edge = |of| first_edge(&body, &body.loop_halves(of).expect("a walked loop"));
+        let band = Band::linear(tol).expect("the witness band");
+        let half_way = f64::midpoint(band.zero(), band.escalate());
+        let margin = geom_core::k_stats::decide(
+            crate::census::CensusRead::VertexVertex,
+            geom_core::Margin::of(half_way),
+            band,
+        )
+        .expect_err("a margin in the band")
+        .erased();
+        let in_band = ChainSideUnread::InBand(margin);
+        let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
+
+        let undecided = |ring, against| V::CycleSideUndecided {
+            face,
+            at: vertex(ring),
+            other: edge(against).expect("an edge"),
+            source: margin,
+        };
+        let unread = |boundary| V::LoopPlaceUnread { face, boundary };
+        // Each answer, its finding, and the pair whose contact settles it.
+        let rows = [
+            (
+                L::Unplaced(P::NoShift { ring: one }),
+                V::RingOutsideOuter {
+                    face,
+                    ring: one,
+                    ring_vertex: vertex(one),
+                },
+                Some([outer, one]),
+            ),
+            (
+                L::Unplaced(P::Undecided {
+                    ring: two,
+                    cause: in_band,
+                }),
+                undecided(two, outer),
+                Some([outer, two]),
+            ),
+            (
+                L::Unplaced(P::Undecided {
+                    ring: two,
+                    cause: blank,
+                }),
+                unread(two),
+                Some([outer, two]),
+            ),
+            (
+                L::Unplaced(P::Shifts { ring: one }),
+                unread(one),
+                Some([outer, one]),
+            ),
+            (
+                L::Unplaced(P::Copies { ring: two }),
+                unread(two),
+                Some([outer, two]),
+            ),
+            (L::Way(0), unread(outer), None),
+            (L::Way(2), unread(two), None),
+            (
+                L::WoundAlike(1),
+                V::RingWoundWithFace { face, ring: one },
+                None,
+            ),
+            (
+                L::Near([0, 2]),
+                V::LoopsNotShownApart {
+                    face,
+                    loops: [outer, two],
+                },
+                Some([outer, two]),
+            ),
+            (
+                L::InBand([0, 2], margin),
+                V::RingContactEscalated {
+                    face,
+                    ring: two,
+                    source: margin,
+                },
+                Some([outer, two]),
+            ),
+            (
+                L::InBand([1, 2], margin),
+                V::RingPairContactEscalated {
+                    face,
+                    ring: two,
+                    other: one,
+                    source: margin,
+                },
+                Some([one, two]),
+            ),
+            (
+                L::Nested(2, 1),
+                V::RingInsideRing {
+                    face,
+                    ring: two,
+                    other: one,
+                    ring_vertex: vertex(two),
+                },
+                Some([one, two]),
+            ),
+            (
+                L::Nesting([1, 2], in_band),
+                undecided(one, two),
+                Some([one, two]),
+            ),
+            (L::Nesting([1, 2], blank), unread(two), Some([one, two])),
+        ];
+        // A contact of `pair` on the face `on`, as check 9 names it.
+        let contact = |on, [a, b]: [LoopKey; 2]| {
+            if a == outer {
+                V::RingContactEscalated {
+                    face: on,
+                    ring: b,
+                    source: margin,
+                }
+            } else {
+                V::RingPairContactEscalated {
+                    face: on,
+                    ring: b,
+                    other: a,
+                    source: margin,
+                }
+            }
+        };
+        for (why, want, pair) in rows {
+            let ask = |found: &[V]| loops_finding(&body, face, &keys, why, found);
+            assert_eq!(ask(&[]), Some(want.clone()), "{why:?}");
+            for told in [[outer, one], [outer, two], [one, two]] {
+                let here = contact(face, told);
+                let settled = pair == Some(told);
+                assert_eq!(ask(&[here]).is_none(), settled, "{why:?} beside {told:?}");
+                let there = contact(elsewhere, told);
+                assert_eq!(ask(&[there]), Some(want.clone()), "{why:?} elsewhere");
+            }
+        }
+        // No reading to ask: exempt.
+        let why = L::Unplaced(P::OuterEmpty);
+        assert_eq!(loops_finding(&body, face, &keys, why, &[]), None);
     }
 }

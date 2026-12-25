@@ -46,11 +46,11 @@ fn body_of(r: Result<topo::BooleanResult<f64>, BooleanError>, what: &str) -> AtR
 /// The result certifies at rest and has `expect` for its volume: the
 /// analytic volume lies in the enclosure the property layer certifies at
 /// the pinned resolution, and the measurement, asked whether the volume
-/// lies within `2·K·ε` over the body's surface area of it, settles that it
-/// does: the nearest claim the funnel decides, since a margin within
-/// `K·ε` of the threshold is in the band. The comparison is the question
-/// (`[tolerance.measure]`), so the measurement refines until it decides
-/// it.
+/// lies within `2·ε` over the body's surface area of it, settles that it
+/// does: twice what a move of the faces by less than ε changes, which is
+/// the nearest that the model tells one volume from another. The
+/// comparison is the question (`[tolerance.measure]`), so the measurement
+/// refines until it decides it.
 fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, what: &str) {
     let body = body_of(r, what);
     topo::validate_geometric_certificate(&body, tol())
@@ -64,11 +64,11 @@ fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, 
         p.enclosure.volume,
         p.enclosure.volume_pad
     );
-    let within = 2.0 * tol().k() * tol().eps() * p.enclosure.surface_area;
+    let within = 2.0 * tol().eps() * p.enclosure.surface_area;
     let near = topo::Settle::Contains {
         lo: expect - within,
         hi: expect + within,
-        name: "curved_trims_volume_near",
+        name: geom_core::test_support::StandIn::Reading.erased(),
     };
     let asked = topo::mass_properties(
         &body,
@@ -79,7 +79,7 @@ fn assert_sound(r: Result<topo::BooleanResult<f64>, BooleanError>, expect: f64, 
     assert_eq!(
         asked.stop,
         topo::Stop::Settled(topo::SettleVerdict::Holds(true)),
-        "{what}: the volume is not certified within 2·K·ε over the area {} of the analytic \
+        "{what}: the volume is not certified within 2·ε over the area {} of the analytic \
          {expect}: {asked:?}",
         p.enclosure.surface_area
     );

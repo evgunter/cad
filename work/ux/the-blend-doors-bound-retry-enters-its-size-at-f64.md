@@ -2,11 +2,14 @@
 id: the-blend-doors-bound-retry-enters-its-size-at-f64
 kind: issue
 title: The blend door's bound retry enters the size it tries through a bare from_f64
-status: open
+status: closed
 opened: 2026-12-13
 priority: P3
 cost: E
 refs: [a-failure-reads-in-kernel-vocabulary]
+branch: ux/blend-size
+closed: 2026-12-24
+pr: 10309
 ---
 
 ## Finding
@@ -28,3 +31,7 @@ screens hold at `T` before they read it off), times `JUST_UNDER`
 entered through a door that takes no `f64`, so neither site calls
 `from_f64`.
 
+
+## Closed (2026-12-24)
+
+PR 10309. The retry is a question of its own (`sweep::blend::build::what_builds`), which forms each size it tries at the scalar of the request, from integers. No `from_f64` is left there.

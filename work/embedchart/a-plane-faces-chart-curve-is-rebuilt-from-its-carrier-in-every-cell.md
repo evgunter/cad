@@ -2,8 +2,9 @@
 id: a-plane-faces-chart-curve-is-rebuilt-from-its-carrier-in-every-cell
 kind: issue
 title: A plane face's chart curve is derived again from its carrier in every cell the walk asks (plane_curve → chart_pcurve_over), with no cache
-status: open
+status: closed
 opened: 2026-12-03
+closed: 2026-12-24
 priority: P2
 cost: C
 ---
@@ -38,3 +39,7 @@ question. Measure the census door's times before and after.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: a cost finding (no cache), with no failing case.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`plane_curve` (`crates/topo/src/injective.rs`) reads the image off `Rim::plane_image`, derived once for each edge of a face and kept, so it is no longer rebuilt in every cell. The row for the same cost, `a-plane-faces-image-of-a-curved-edge-is-derived-again-at-every-presentation`, closed on 2026-12-23.

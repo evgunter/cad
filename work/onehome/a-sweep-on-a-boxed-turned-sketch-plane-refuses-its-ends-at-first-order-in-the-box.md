@@ -2,8 +2,9 @@
 id: a-sweep-on-a-boxed-turned-sketch-plane-refuses-its-ends-at-first-order-in-the-box
 kind: issue
 title: A sweep on a sketch plane turned by a boxed angle refuses its carriers' ends at first order in the box, before check 1
-status: open
+status: closed
 opened: 2026-11-21
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -43,3 +44,7 @@ P2: `delete-the-box-scalar-sweep-leaf-switch` is not blocked on it
 (the check-1 row's 2026-11-14 measurement: the switch plays no part).
 BOXFINISH's `boxfinish/sweep-frames` is the earlier reading of the same
 door (`newell_plane_residual` at `Interval`).
+
+## Closed (2026-12-24, tracker clean-up): merged into `an-arc-on-a-turned-plane-misses-its-own-vertex-at-check-3-over-the-box`
+
+The same 5 mm disc on the same turned plane, refusing on the same `carrier_endpoint_start` margin.

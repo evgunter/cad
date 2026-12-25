@@ -170,7 +170,7 @@ enum Contact {
 
 /// A concave graze has material on both sides of the plane, and the
 /// hole's piece would meet the cut face tangentially along the contact:
-/// a knife edge the split, having no declaration channel, cannot make.
+/// a knife edge, which the split does not build yet.
 /// The reduction reads it where it finds the wall tangent and refuses
 /// it there ([`SplitError::knife_edge`]), naming the wall and the
 /// contact. An answer here is wrong whatever its volumes, and it need
@@ -259,8 +259,8 @@ fn a_concave_graze_of_a_round_hole_refuses() {
 /// knife edge ([`refuses_the_knife_edge`]), the rim's contact read at
 /// its extremum rather than at one of the residue's two roots (4.5e-5
 /// apart along the rim at δ = −ε/2, ε = 1e-9). In the band the seam
-/// vertex's side (`split_vertex_side`) or the rim's reach
-/// (`curve_face_pose_belly_graze`) escalates. Beyond it the split answers,
+/// vertex's side (`topo::SplitClassifyRead::VertexSide`) or the rim's reach
+/// (`geom_brep::EdgeFacePose::BellyGraze`) escalates. Beyond it the split answers,
 /// each side at its closed form ([`plate_side`]).
 #[test]
 fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
@@ -314,9 +314,9 @@ fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
                         other => panic!("{label}: in band, refused {other:?}"),
                     };
                 let want = if seam {
-                    "split_vertex_side"
+                    topo::SplitClassifyRead::VertexSide.erased()
                 } else {
-                    "curve_face_pose_belly_graze"
+                    geom_brep::EdgeFacePose::BellyGraze.erased()
                 };
                 assert_eq!(predicate, Some(want), "{label}");
             }
@@ -426,7 +426,8 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole() {
 #[test]
 fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
     use crate::common::interval::{iv, p2, p3, v3};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let lp = bulge_loop(vec![(p2(-0.5, 0.0), iv(1.0)), (p2(0.5, 0.0), iv(1.0))]);
     let vp = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
         .validate(Tol::witness())
@@ -955,21 +956,23 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 }
 
 /// **A plane tangent to a rounded end and tilted off the long flat
-/// beside it refuses: the two faces' readings disagree.** A bar `20K`
-/// long and 1 wide, its near end a half-round, the flat and the wall
-/// meeting along a smooth edge, cut by a plane through that edge tilted
-/// by `sin θ ∈ {0.1, 0.3, 0.6}·ε` off the flat, at either smooth edge,
-/// under either normal. Over the wall's own extent (√2) the tilt reads
-/// tangent and the wall grazed; the flat's far end stands past `2Kε` off
-/// the plane, so the flat reads clear at a point known on it. Rule (b)
-/// meets the edge between them with both neighbours on the wall's
-/// material side, and the two decided readings disagree
-/// ([`topo::SectorReading::SmoothEdgeDisagrees`]), carrying the wall's
-/// sine margin and no tilt for the flat (a plane face is read clear by
-/// its known point alone), and ending in the split's lever. At every ε
-/// row.
+/// beside it is read by where the flat stands.** A bar `20K` long and 1
+/// wide, its near end a half-round, the flat and the wall meeting along a
+/// smooth edge, cut by a plane through that edge tilted by
+/// `sin θ ∈ {0.1, 0.3, 0.6}·ε` off the flat either way, at either smooth
+/// edge, under either normal. The flat's far end stands past `2Kε` off the
+/// plane:
+///
+/// - tilted into the open, the flat runs away from the plane on the
+///   material's side, both faces beside the edge are on that side over
+///   their regions, and the bar lands whole there;
+/// - tilted into the bar, the flat stands across and the plane cuts the
+///   bar along it: a sliver under the flat, past `2Kε` thick at its far
+///   end, and the rest.
+///
+/// At every ε row.
 #[test]
-fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement() {
+fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_goes_by_the_flat() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let l = 20.0 * k;
@@ -980,43 +983,217 @@ fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement
         ((0.0, 1.0), 1.0),
     ]]);
     let bar = sweep::test_support::finished("the bar", bar, tol);
+    let want = l + std::f64::consts::PI / 8.0;
     for (y, outward) in [(0.0, -1.0), (1.0, 1.0)] {
         for f in [0.1, 0.3, 0.6] {
-            for s in [1.0, -1.0] {
-                let st = f * eps;
-                let label = format!("y = {y}, sin θ = {f}·ε, s = {s} at ε = {eps:e}");
+            for (into, s) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                let st = f * eps * into;
+                let label = format!("y = {y}, sin θ = {f}·ε, {into}, s = {s} at ε = {eps:e}");
                 let p = plane((0.0, y), (-s * st, s * outward * (1.0 - st * st).sqrt()));
-                match split(&bar, &p, tol) {
-                    Err(
-                        e @ SplitError::Reduce(SplitReduceError::SliverSector {
-                            reading: topo::SectorReading::SmoothEdgeDisagrees(readings),
-                            ..
-                        }),
-                    ) => {
-                        let value =
-                            |m: geom_core::MarginDiag| match m.diagnostic_f64_for_error_text() {
-                                geom_core::ErrorTextReading::Value(v) => v,
-                                other => panic!("{label}: a point margin: {other:?}"),
-                            };
-                        let tangent = value(readings.tangent);
-                        assert!(
-                            tangent.abs() <= eps && readings.clear.is_none(),
-                            "{label}: tangent {tangent:e} over the wall, the flat clear at a \
-                             known point: {:?}",
-                            readings.clear
-                        );
-                        let text = e.render(geom_brep::recourse::Reading::Build);
-                        assert!(
-                            text.ends_with(&format!(
-                                ". Recourse: {}",
-                                geom_core::SPLIT_PLANE_RECOURSE
-                            )) && !text.contains("invalid"),
-                            "{label}: the split's lever: {text}"
-                        );
-                    }
-                    other => panic!("{label}: {other:?}"),
+                let got = split(&bar, &p, tol);
+                // The normal points out of the bar where `s` is +1.
+                let whole = got.as_ref().ok().and_then(|r| {
+                    let (own, other) = if s > 0.0 {
+                        (&r.below, &r.above)
+                    } else {
+                        (&r.above, &r.below)
+                    };
+                    matches!(other, SplitPart::Empty).then(|| volume(&label, own))
+                });
+                if into > 0.0 {
+                    assert!(
+                        close(whole.flatten(), Some(want)),
+                        "{label}: whole on its material's side: {whole:?}, {:.300}",
+                        format!("{got:?}")
+                    );
+                } else {
+                    let cut = got.unwrap_or_else(|e| panic!("{label}: the plane cuts it: {e:?}"));
+                    let (sliver, rest) = if s > 0.0 {
+                        (&cut.above, &cut.below)
+                    } else {
+                        (&cut.below, &cut.above)
+                    };
+                    let [sliver, rest] =
+                        [sliver, rest].map(|part| volume(&label, part).expect("two parts"));
+                    // A triangle on the flat, `l·sin θ` high.
+                    let thin = 0.5 * l * l * f * eps;
+                    assert!(
+                        (sliver / thin - 1.0).abs() < 1e-3,
+                        "{label}: the sliver {sliver:e} against {thin:e}"
+                    );
+                    assert!(
+                        close(Some(sliver + rest), Some(want)),
+                        "{label}: {sliver:e} and {rest} against {want}"
+                    );
                 }
             }
         }
+    }
+}
+
+/// **A plane that leans off a bore's wall into the material cuts it.** A
+/// washer of bore radius 1 mm, 3 mm outside and 0.1 long, cut through a
+/// point of its bore's rim by the plane tangent to the bore there, leant
+/// along the axis by `5ε`, `100ε` and `1e3·ε` over the radius into the
+/// material: it touches the wall at that point and leaves no edge on it.
+/// The thin wedge between them holds no edge that tier 3 would read, so
+/// it is no knife edge, and both parts stand. Leant the other way, by
+/// `100ε` and `1e3·ε`, the plane goes into the open bore and cuts too.
+///
+/// Red at `5ε`, in the band at the bore's radius, where a wedge is read
+/// in a sector whose bounds are both read off the plane on one side. The
+/// reduction is what asks, at every ε; at 1e-12 the section, an ellipse up
+/// to 1e8 times as long as the bore is wide, does not close at the join to
+/// rounding, and the parts are not measured there.
+#[test]
+fn a_plane_leaning_off_a_bores_wall_leaves_no_edge_on_it() {
+    let tol = Tol::witness();
+    let (r, l) = (1e-3, 0.1);
+    let ring = [(r, 0.0), (3.0 * r, 0.0), (3.0 * r, l), (r, l)];
+    let washer = sweep::test_support::revolved_about_y(
+        ring.iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let washer = sweep::test_support::finished("the washer", washer, tol);
+    let whole = std::f64::consts::PI * 8.0 * r * r * l;
+    for k in [-5.0, -100.0, -1e3, 100.0, 1e3] {
+        let lean = k * tol.eps() / r;
+        let label = format!("leant {k}·ε over the radius");
+        let by = plane((r, 0.0), (1.0, lean));
+        topo::split_reduce(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        if tol.eps() < 1e-9 {
+            test_utils::vacuity::clause_not_asked(
+                "a plane leaning off a bore's wall",
+                "both parts stand",
+                "the section, up to 1e8 times as long as wide, does not close at the join",
+            );
+            continue;
+        }
+        let got = split(&washer, &by, tol).unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume(&label, p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= 1e-6 * whole,
+            "{label}: {parts:?} against {whole}"
+        );
+    }
+}
+
+/// **A bore under a slanted end is cut through its rim's vertex.** A
+/// washer of bore radius 1, 3 outside and 1 thick, its lower end slanted
+/// by `1e-3` and 0.3 rad so that the bore's seam meets the rim at its
+/// lowest point, cut there by a plane leaning 0.01 and 1 rad off the
+/// bore's tangent plane, one each. The rim is tangent to the cut at that vertex, and
+/// all of the wall stands above it, the wedge's part of the wall too: what
+/// is between the rim and the cut. Both parts stand and their volumes add
+/// up.
+///
+/// Red where the wall's run is read past the tangent line of the cut and
+/// not on the wedge's side of the plane: no point of it is known there.
+#[test]
+fn a_bore_under_a_slanted_end_is_cut_through_its_rim() {
+    let tol = Tol::witness();
+    let ring = [(1.0, 0.0), (3.0, 0.0), (3.0, 2.0), (1.0, 2.0)];
+    let washer = sweep::test_support::revolved_about_y(
+        ring.iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let washer = sweep::test_support::finished("the washer", washer, tol);
+    let mid = Point3::new(0.0, 1.0, 0.0);
+    for (slant, lean) in [(1e-3_f64, 0.01_f64), (0.3, 1.0)] {
+        let end = Vec3::new(slant.sin(), slant.cos(), 0.0);
+        let cut = split(
+            &washer,
+            &topo::test_support::split_plane(mid, end, tol),
+            tol,
+        )
+        .unwrap_or_else(|e| panic!("the end slanted by {slant}: {e:?}"));
+        let slanted = cut.above.body().expect("a slanted washer");
+        let whole = volume("the slanted washer", &cut.above).expect("a slanted washer");
+        let rim = Point3::new(1.0, 1.0 - slant.tan(), 0.0);
+        let label = format!("slanted by {slant}, leant {lean}");
+        let by = Vec3::new(lean.cos(), lean.sin(), 0.0);
+        let got = split(slanted, &topo::test_support::split_plane(rim, by, tol), tol)
+            .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume(&label, p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= tol.eps().max(1e-7) * 10.0 * whole,
+            "{label}: {parts:?} against {whole}"
+        );
+    }
+}
+
+/// **A point of the wall in band of the plane does not stop a cut another
+/// point answers.** A 45° countersink drilled at 0.3 rad into a plate 1
+/// thick, cut through the vertex its seam has on the plate's face by the
+/// plane tangent to the cone there, leant `20ε` over the rim's radius
+/// along the seam. The far end of the seam is farther from the edge the
+/// cut leaves there than any other point known on the wall, and is a few ε
+/// off the plane; the wall across the hole is far off it, and shows the
+/// wedge a corner. Both parts stand and their volumes add up.
+///
+/// Red where the farthest point known on the wall refuses in band.
+#[test]
+fn a_countersink_drilled_at_a_slant_is_cut_just_off_its_wall() {
+    use geom_core::Affine3;
+    let tol = Tol::witness();
+    let at_rest = |body| sweep::test_support::finished("an operand", body, tol);
+    let plate = sweep::test_support::prism_at(
+        [(-2.0, 0.0), (2.0, 0.0), (2.0, 1.0), (-2.0, 1.0)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        -2.0,
+        4.0,
+        tol,
+    );
+    let drill = sweep::test_support::revolved_about_y(
+        [(0.0, -2.0), (0.3, -2.0), (0.3, 0.1), (1.3, 1.1), (0.0, 1.1)]
+            .iter()
+            .map(|&(x, y)| (Point2::new(x, y), 0.0))
+            .collect(),
+        sweep::Revolution::Full,
+        tol,
+    );
+    let to = Affine3::translation(Vec3::new(0.0, 0.5, 0.0))
+        * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 0.3);
+    let drill =
+        topo::transform_rigid(&at_rest(drill), &geom_core::test_support::rigid(&to, tol)).unwrap();
+    let topo::BooleanResult::Body(sunk) =
+        topo::subtract(&at_rest(plate), &at_rest(drill), tol).unwrap()
+    else {
+        panic!("a drilled plate")
+    };
+    let sunk = sunk.body;
+    let whole = topo::test_support::pinned_volume("the drilled plate", &sunk, tol).volume;
+    // The cone's ruling in the xy plane on +x, and its normal: 45° off the
+    // axis, both turned with the drill.
+    let (ruling, out) = ((0.3_f64).sin_cos(), std::f64::consts::FRAC_1_SQRT_2);
+    let turned = |x: f64, y: f64| {
+        Vec3::new(
+            x * ruling.1 - y * ruling.0,
+            x * ruling.0 + y * ruling.1,
+            0.0,
+        )
+    };
+    let (along, normal) = (turned(out, out), turned(out, -out));
+    let apex = to.transform_point(Point3::new(0.0, -0.2, 0.0));
+    let rim = apex + along * ((1.0 - apex.y) / along.y);
+    let radius = (rim - apex).norm() * out;
+    let lean = 20.0 * tol.eps() / radius;
+    for s in [1.0, -1.0] {
+        let by = (normal * lean.cos() + along * lean.sin()) * s;
+        let got = split(&sunk, &topo::test_support::split_plane(rim, by, tol), tol)
+            .unwrap_or_else(|e| panic!("normal {s}: {e:?}"));
+        let parts = [&got.above, &got.below].map(|p| volume("a part", p).expect("two parts"));
+        assert!(
+            (parts[0] + parts[1] - whole).abs() <= tol.eps().max(1e-7) * 10.0 * whole,
+            "normal {s}: {parts:?} against {whole}"
+        );
     }
 }

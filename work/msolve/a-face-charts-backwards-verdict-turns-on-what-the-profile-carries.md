@@ -6,6 +6,7 @@ status: open
 opened: 2026-12-13
 priority: P3
 refs: [8981]
+cost: E
 ---
 
 Found by the FULL review of PR 8981 (ux/viewport), which lands an empty

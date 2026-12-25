@@ -34,13 +34,13 @@
 
 use crate::fixture;
 
-use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload};
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
 use geom_core::predicate::{Band, Decide, Indeterminate, MarginDiag};
-use geom_core::{Bounds, Interval, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Real};
 use topo::{validate, validate_closed};
 
 #[test]
@@ -227,8 +227,7 @@ fn a_degenerate_document_refuses_typed_end_to_end() {
     assert!(
         !matches!(
             ev.usable(degenerate),
-            Err(editor_core::NodeStanding::NotEvaluated { .. }
-                | editor_core::NodeStanding::NotInDocument { .. })
+            Err(editor_core::NodeStanding::NotInDocument { .. })
         ),
         "the refusal must be recorded against the node, not silently absent"
     );

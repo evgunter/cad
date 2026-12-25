@@ -44,6 +44,10 @@
 //! ([`TurnOrder::quarter_fractions`]). Which refusals read as the turn
 //! is one rule, [`reads_slit_tip_turn`].
 //!
+//! **The outside of two edges on one tangent** is all of the turn but a
+//! sliver. Its halves would be half turns, so it is cut twice
+//! ([`CornerShape::AllButSliver`]).
+//!
 //! **Where the rungs do not apply.** They assume the face has a tangent
 //! plane at the vertex. At a cone's apex it has none: the interior is
 //! the fan of rulings between the bounds at every width, not the
@@ -109,8 +113,8 @@
 //!
 //! # One K name per rung
 //!
-//! The three rungs emit `sector_arm`, `sector_reflex` and
-//! `sector_straight`, **one name each, spelled here and nowhere else**:
+//! The three rungs emit `SectorRead::Arm`, `SectorRead::Reflex` and
+//! `SectorRead::Straight`, **one name each, spelled here and nowhere else**:
 //! a reader that wants one of these margins calls [`sector_shape`] (or
 //! [`sector_arm`]). The names are private to this module, so no other
 //! file can import one; a crate's own guard row reads its sources for
@@ -118,6 +122,7 @@
 //! below). The ruling that pooled the per-reader names into these three,
 //! and its evidence, is `docs/K-REPORT.md`'s census note (2026-08-19).
 
+use crate::claim::at_least;
 use crate::claim::edge::{
     EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, Unread, edge_side, leave_apart,
 };
@@ -128,36 +133,35 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-/// Rung 1's K name: the corner's arm is positive. Private, as its two
-/// siblings are (module docs, "One K name per rung").
-const SECTOR_ARM: &str = "sector_arm";
-
-/// Rung 2's K name: the corner is convex (`sin θ` levered at the arm).
-const SECTOR_REFLEX: &str = "sector_reflex";
-
-/// Rung 3's K name: the straight/spike disambiguation (`cos θ` levered
-/// at the arm, so a straight corner reads NEGATIVE), reached only when
-/// rung 2 is not definitely signed. A recourse may read that sign: a
-/// tighter tolerance can decide a straight corner, never a spike.
-const SECTOR_STRAIGHT: &str = "sector_straight";
-
-/// Each rung's straddle: its two readings, at the arm's bound from below
-/// and from above, decided different signs ([`decide_at_lever`](crate::decide_at_lever)).
-const SECTOR_ARM_STRADDLE: &str = "sector_arm_straddle";
-const SECTOR_REFLEX_STRADDLE: &str = "sector_reflex_straddle";
-const SECTOR_STRAIGHT_STRADDLE: &str = "sector_straight_straddle";
+geom_core::decisions! {
+    /// The shape of a face's corner, rung by rung.
+    pub enum SectorRead {
+        /// The corner's arm is positive.
+        Arm,
+        /// The corner is convex.
+        Reflex,
+        /// A corner that reads neither convex nor reflex is straight,
+        /// or a spike.
+        Straight,
+        /// The arm's two readings disagree.
+        ArmStraddle,
+        /// The convexity's two readings disagree.
+        ReflexStraddle,
+        /// The straightness's two readings disagree.
+        StraightStraddle,
+    }
+}
 
 /// What the rung named `predicate` decides, in the words a flip report
 /// states; `None` for a name that is not one of the three or their
 /// straddles.
-pub fn rung_words(predicate: &str) -> Option<&'static str> {
-    Some(match predicate {
-        SECTOR_ARM | SECTOR_ARM_STRADDLE => SectorRung::Arm.subject(),
-        SECTOR_REFLEX | SECTOR_REFLEX_STRADDLE => "whether a corner is convex or reflex",
-        SECTOR_STRAIGHT | SECTOR_STRAIGHT_STRADDLE => {
+pub fn rung_words(predicate: geom_core::Predicate) -> Option<&'static str> {
+    Some(match geom_core::decision::Decision::of(predicate)? {
+        SectorRead::Arm | SectorRead::ArmStraddle => SectorRung::Arm.subject(),
+        SectorRead::Reflex | SectorRead::ReflexStraddle => "whether a corner is convex or reflex",
+        SectorRead::Straight | SectorRead::StraightStraddle => {
             SectorRung::Straight { full_circle: false }.subject()
         }
-        _ => return None,
     })
 }
 
@@ -168,15 +172,14 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// exact where both are.
 ///
 /// It is built from the corner's two bounds' reaches read from one point
-/// ([`Self::of`]), or from one reach both bounds run ([`Self::of_one`]). A reading at the
-/// arm is the turn between two directions out of the vertex times a
-/// length: between two line bounds it is how far one bound's far point
-/// stands off the other's line, and a Zero says nothing parts over the
-/// part where both run. Between curved bounds it is neither, since the
-/// edges leave their tangents: two that leave close together are ordered
-/// by the edges ([`corner_shape`]).
-/// A verdict used over more (a whole face, a whole edge) reads the
-/// extent it is used over, not this.
+/// ([`Self::of`]), or from one reach both bounds run ([`Self::of_one`]). A
+/// reading at the arm is the turn between two directions out of the vertex
+/// times a length: between two line bounds it is how far one bound's far
+/// point stands off the other's line, and a Zero says nothing parts over the
+/// part where both run. Between curved bounds it is neither, since the edges
+/// leave their tangents: two that leave close together are ordered by the
+/// edges ([`corner_shape`]). A verdict used over more (a whole face, a whole
+/// edge) reads the extent it is used over, not this.
 ///
 /// The arm is read only through its named readings
 /// ([`Self::decide_levered`], [`Self::decide_parting`]), never as one
@@ -190,9 +193,10 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// nor through a closure handed one of its bounds:
 ///
 /// ```compile_fail,E0624
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-/// let _ = arm.decide(("a", "b"), |l| geom_core::Margin::levered(1.0, l), band);
+/// let _ = arm.decide((SectorRead::Arm, SectorRead::ArmStraddle), |l| geom_core::Margin::levered(1.0, l), band);
 /// ```
 ///
 /// and a reach's bounds leave it only through its listed seam
@@ -209,14 +213,16 @@ pub fn rung_words(predicate: &str) -> Option<&'static str> {
 /// that line alone:
 ///
 /// ```no_run
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
-/// let _ = arm.decide_levered(("a", "b"), 1.0, geom_core::Band::new(1e-9, 1e-8).unwrap());
+/// let _ = arm.decide_levered((SectorRead::Arm, SectorRead::ArmStraddle), 1.0, geom_core::Band::new(1e-9, 1e-8).unwrap());
 /// ```
 ///
 /// ```no_run
+/// use geom_brep::SectorRead;
 /// let arm: geom_brep::sector_shape::CornerArm<f64> = todo!();
 /// let band = geom_core::Band::new(1e-9, 1e-8).unwrap();
-/// let _ = arm.decide_levered(("a", "b"), 1.0, band);
+/// let _ = arm.decide_levered((SectorRead::Arm, SectorRead::ArmStraddle), 1.0, band);
 /// ```
 ///
 /// ```no_run
@@ -288,12 +294,12 @@ impl<T: Decide> CornerArm<T> {
     /// names the reading it takes ([`Self::decide_levered`],
     /// [`Self::decide_parting`]), so no closure outside it is handed a
     /// bound of the arm.
-    fn decide(
+    fn decide<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         margin: impl Fn(Lever<T>) -> Margin<T>,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         crate::decide_at_lever(names, self.bounds, margin, band)
     }
 
@@ -303,12 +309,12 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered_reading(
+    pub fn decide_levered_reading<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Decided, Indeterminate> {
+    ) -> Result<Decided, N::Escalation> {
         self.decide(names, |arm| Margin::levered(x, arm), band)
     }
 
@@ -318,12 +324,12 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_levered(
+    pub fn decide_levered<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         x: T,
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide_levered_reading(names, x, band).map(|d| d.sign)
     }
 
@@ -334,12 +340,12 @@ impl<T: Decide> CornerArm<T> {
     /// # Errors
     ///
     /// As [`decide_at_lever`](crate::decide_at_lever).
-    pub fn decide_parting(
+    pub fn decide_parting<N: geom_core::Names>(
         self,
-        names: (&'static str, &'static str),
+        names: (N, N),
         (bend, u): (Vec3<T>, Vec3<T>),
         band: Band,
-    ) -> Result<Sign, Indeterminate> {
+    ) -> Result<Sign, N::Escalation> {
         self.decide(names, |l| crate::parting(bend, u, l), band)
             .map(|d| d.sign)
     }
@@ -473,7 +479,7 @@ pub fn sector_shape<T: Decide>(
     // margin is definite whenever the first is not).
     let n = normal.vec();
     let reflex = arm.decide_levered(
-        (SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE),
+        (SectorRead::Reflex, SectorRead::ReflexStraddle),
         b.cross(a).dot(n),
         band,
     );
@@ -487,7 +493,7 @@ pub fn sector_shape<T: Decide>(
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
                 .decide(
-                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    (SectorRead::Straight, SectorRead::StraightStraddle),
                     |l| Margin::levered(a.dot(b), l),
                     band,
                 )
@@ -498,7 +504,7 @@ pub fn sector_shape<T: Decide>(
             // corner; a spike has no interior direction to guess.
             if !full_circle && straight.sign != Sign::Negative {
                 return Err(refused(rung)(gate_rejection(
-                    SECTOR_STRAIGHT,
+                    SectorRead::Straight,
                     straight,
                     band,
                     SizedPass::Negative,
@@ -530,7 +536,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
     }
     let decided = arm
         .decide(
-            (SECTOR_ARM, SECTOR_ARM_STRADDLE),
+            (SectorRead::Arm, SectorRead::ArmStraddle),
             |l| Margin::levered(T::one(), l),
             band,
         )
@@ -539,7 +545,7 @@ pub fn sector_arm<T: Decide>(arm: CornerArm<T>, band: Band) -> Result<(), Sector
         Ok(())
     } else {
         Err(refused(SectorRung::Arm)(gate_rejection(
-            SECTOR_ARM,
+            SectorRead::Arm,
             decided,
             band,
             SizedPass::Positive,
@@ -574,8 +580,13 @@ pub fn edge_wedge_shape<T: Decide>(
 /// A rung's escalation, as the fault naming that rung. The escalation
 /// is the funnel's (an in-band margin, a straddle, or a definite verdict
 /// the rung's gate does not admit), so it is on the frame's log already.
-fn refused(rung: SectorRung) -> impl FnOnce(Indeterminate) -> SectorFault {
-    move |diag| SectorFault::Rung { rung, diag }
+fn refused<D: geom_core::Decision>(
+    rung: SectorRung,
+) -> impl FnOnce(geom_core::Escalation<D>) -> SectorFault {
+    move |raised| SectorFault::Rung {
+        rung,
+        diag: raised.erased(),
+    }
 }
 
 /// What the caller's structure says about a corner's two bounds, which
@@ -601,11 +612,14 @@ pub enum CornerShape<T: Real> {
     Sector(SectorShape<T>),
     /// The face's full turn round bounds read [`CornerBounds::SlitTip`].
     FullTurn(FullTurn<T>),
+    /// All of the turn but the sliver between two edges that leave along one
+    /// tangent, cut at [`FullTurn::wide_cuts`].
+    AllButSliver(FullTurn<T>),
 }
 
-/// A face's full turn round [`CornerBounds::SlitTip`] bounds, from the
-/// next bound counter-clockwise (about the face's outward normal) round
-/// to the corner's own, the two along one ray.
+/// A face's full turn round its bounds, or all of it but a sliver
+/// ([`CornerShape::AllButSliver`]), from the next bound counter-clockwise
+/// (about the face's outward normal) round to the corner's own.
 #[derive(Clone, Copy, Debug)]
 pub struct FullTurn<T: Real> {
     /// Unit direction of the next bound, the turn's start.
@@ -652,20 +666,36 @@ impl<T: Real> FullTurn<T> {
             TurnOrder::FromOwn => [-q, back, q],
         }
     }
+
+    /// Two directions that cut the turn into convex pieces, listed in
+    /// `order`: some 143° from `unit_next` either way about, where the cosine
+    /// is −4/5 and the sine ±3/5. A cut is one more bound to be read against
+    /// the other faces there, and drawings put those at a quarter or a sixth
+    /// of a turn from an edge.
+    pub fn wide_cuts(&self, order: TurnOrder) -> [Vec3<T>; 2] {
+        let fifths = |k| T::integer(k) / T::integer(5);
+        let (back, up) = (self.unit_next.get() * -fifths(4), self.quarter * fifths(3));
+        match order {
+            TurnOrder::FromNext => [back + up, back - up],
+            TurnOrder::FromOwn => [back - up, back + up],
+        }
+    }
 }
 
 /// **The shape of a corner of the face on `surface`, between two edges**,
 /// `edges` the corner's own and the next as they leave the vertex.
 ///
-/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each
-/// other, one of them curved, are ordered by the edges themselves
-/// ([`edge_side`]) and by no turn between their tangents: the corner is
-/// convex where its own edge stands left of the next, reflex where right,
-/// and a spike where the two run together. Any other corner is read by the
+/// Two [`CornerBounds::Distinct`] edges that leave within 60° of each other,
+/// one of them curved, are ordered by the edges themselves ([`edge_side`])
+/// and by no turn between their tangents: the corner is convex where its own
+/// edge stands left of the next, reflex where right, and a spike where the
+/// two run together. A reflex one is all of the turn but a sliver. Where
+/// halves of it would not show short of a half turn at the arm it is cut
+/// twice ([`CornerShape::AllButSliver`]). Any other corner is read by the
 /// rungs ([`sector_shape`]): between two lines the turn at the arm is one's
-/// far point off the other, and at 60° or more the directions are far from
-/// a tie but for a straight corner, which is cut whichever side of a half
-/// turn it falls.
+/// far point off the other, and at 60° or more the directions are far from a
+/// tie but for a straight corner, which is cut whichever side of a half turn
+/// it falls.
 ///
 /// A reading that the bounds leave along one ray is read by `bounds`: for
 /// [`CornerBounds::SlitTip`] the face's full turn, otherwise a spike as
@@ -690,8 +720,9 @@ pub fn corner_shape<T: crate::ScalarLanes>(
         && !leave_apart(own.get(), next.get())
     {
         sector_arm(arm, band)?;
-        return close_shape((own, next), edges, arm, (normal, surface), band)
-            .map(CornerShape::Sector);
+        if let Some(shape) = close_shape((own, next), edges, arm, (normal, surface), band)? {
+            return Ok(shape);
+        }
     }
     match sector_shape(
         (own, next),
@@ -712,53 +743,66 @@ pub fn corner_shape<T: crate::ScalarLanes>(
     }
 }
 
-/// [`corner_shape`] of two edges ordered by themselves.
+/// [`corner_shape`] of two edges ordered by themselves; `None` where their
+/// carriers leave 60° or more apart, which the directions told may stand a
+/// rounding short of.
 fn close_shape<T: crate::ScalarLanes>(
     (own, next): (UnitVec3<T>, UnitVec3<T>),
     [own_edge, next_edge]: [&EdgeRun<T>; 2],
     arm: CornerArm<T>,
     (normal, surface): (OutwardNormal<T>, &geom::Surface<T>),
     band: Band,
-) -> Result<SectorShape<T>, SectorFault> {
+) -> Result<Option<CornerShape<T>>, SectorFault> {
     let face = FaceAt {
         surface,
         normal: normal.vec(),
     };
     let rung = SectorRung::Straight { full_circle: false };
     let side = edge_side(own_edge, next_edge, face, band).map_err(|why| match why {
-        EdgeSideRefusal::InBand(diag) => refused(rung)(diag),
+        EdgeSideRefusal::InBand(diag) => SectorFault::Rung { rung, diag },
         EdgeSideRefusal::Unread(why) => SectorFault::Unread(why),
     })?;
     let bisector = match side {
         EdgeSide::Clear(clear) if clear.side() == NonzeroSign::Positive => None,
-        EdgeSide::Clear(_) => Some(UnitVec3::squared(-(own.get() + next.get()))),
+        EdgeSide::Clear(_) => {
+            // All the turn but the sliver from own to next: halved, each
+            // half is short of a half turn by half the sliver, which has to
+            // show at the arm.
+            let sliver = own.get().cross(next.get()).dot(normal.vec());
+            let halves = arm.bounds.below().length() * sliver / T::integer(2);
+            if !at_least(halves, band.escalate_width().at()) {
+                return Ok(Some(CornerShape::AllButSliver(FullTurn {
+                    unit_next: next,
+                    unit_own: own,
+                    quarter: normal.vec().cross(next.get()),
+                })));
+            }
+            Some(UnitVec3::squared(-(own.get() + next.get())))
+        }
         EdgeSide::Together(_) => {
             let cos = own.get().dot(next.get());
             let along = arm
                 .decide(
-                    (SECTOR_STRAIGHT, SECTOR_STRAIGHT_STRADDLE),
+                    (SectorRead::Straight, SectorRead::StraightStraddle),
                     |l| Margin::levered(cos, l),
                     band,
                 )
                 .map_err(refused(rung))?;
             return Err(refused(rung)(gate_rejection(
-                SECTOR_STRAIGHT,
+                SectorRead::Straight,
                 along,
                 band,
                 SizedPass::Negative,
             )));
         }
-        // Two edges of one face neither stand over each other nor, within
-        // 60°, apart.
-        EdgeSide::Over(_) | EdgeSide::Apart => {
-            return Err(SectorFault::Unread(Unread::Direction));
-        }
+        EdgeSide::Over(_) => return Err(SectorFault::Unread(Unread::OffFace)),
+        EdgeSide::Apart => return Ok(None),
     };
-    Ok(SectorShape {
+    Ok(Some(CornerShape::Sector(SectorShape {
         unit_own: own,
         unit_next: next,
         bisector,
-    })
+    })))
 }
 
 /// **Whether a refused corner is a whole turn**: `bounds` is
@@ -785,6 +829,7 @@ pub fn reads_slit_tip_turn(bounds: CornerBounds, fault: &SectorFault, along: Sig
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
+    use geom_core::test_support::StandIn;
     use geom_core::{ErrorTextReading, Tol};
 
     fn band() -> Band {
@@ -822,7 +867,7 @@ mod tests {
         fault: Option<SectorFault>,
     ) -> Option<(
         SectorRung,
-        Option<&'static str>,
+        Option<geom_core::Predicate>,
         ErrorTextReading,
         Option<Sign>,
     )> {
@@ -959,7 +1004,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a spike is a rung refusal, not a chord-length one: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_straight"));
+        assert_eq!(e.predicate, Some(SectorRead::Straight.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -992,7 +1037,7 @@ mod tests {
                 ),
                 Some((
                     SectorRung::Arm,
-                    Some(SECTOR_ARM),
+                    Some(SectorRead::Arm.erased()),
                     ErrorTextReading::Value(tiny),
                     Some(Sign::Zero)
                 )),
@@ -1081,10 +1126,10 @@ mod tests {
             "a straddle is no convex verdict: {shape:?}"
         );
         assert_eq!(
-            arm.decide_levered((SECTOR_REFLEX, SECTOR_REFLEX_STRADDLE), t, band)
+            arm.decide_levered((SectorRead::Reflex, SectorRead::ReflexStraddle), t, band)
                 .expect_err("Zero at 1, Positive at 10")
-                .predicate,
-            Some(SECTOR_REFLEX_STRADDLE)
+                .decision(),
+            SectorRead::ReflexStraddle
         );
     }
 
@@ -1109,7 +1154,7 @@ mod tests {
     #[test]
     fn a_corner_straddling_its_bounds_refuses_on_either_side() {
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let names = ("bounds_row", "bounds_row_straddle");
+        let names = (StandIn::Reading, StandIn::Another);
         let o = geom_core::Point3::origin();
         let side = EdgeReach::fixture_at(
             crate::LeverBounds::Between {
@@ -1120,11 +1165,7 @@ mod tests {
         );
         for sine in [5e-10, -5e-10] {
             let got = CornerArm::of(side, side).decide_levered(names, sine, band);
-            assert_eq!(
-                got.unwrap_err().predicate,
-                Some("bounds_row_straddle"),
-                "{sine:e}"
-            );
+            assert_eq!(got.unwrap_err().decision(), StandIn::Another, "{sine:e}");
         }
     }
 
@@ -1206,12 +1247,18 @@ mod tests {
     }
 
     /// **A close corner turns as its edges stand, against their tangents**:
-    /// a circle of radius 1 whose tangent leaves `1e-6` above a circle of
-    /// radius 2, both bending down, stands below it from arc length `4e-6`
-    /// on. So the corner from the tighter to the wider is convex, and the
-    /// one the other way round is reflex and cut opposite the two.
+    /// a circle of radius 1 whose tangent leaves a tilt `t` above a circle of
+    /// radius 2, both bending down, stands over it by `t²`, a thousandth of
+    /// the band's zero, and below it from arc length `4t` on. So the corner
+    /// from the tighter to the wider is convex, and the one the other way
+    /// round is reflex and cut opposite the two.
     #[test]
     fn a_close_corner_turns_as_its_edges_stand() {
+        enum Cut {
+            Not,
+            At(Vec3<f64>),
+            Twice,
+        }
         let o = geom_core::Point3::origin();
         let arc = |r: f64, tilt: f64| {
             let out = Vec3::new(-tilt.sin(), tilt.cos(), 0.0);
@@ -1227,7 +1274,7 @@ mod tests {
                 from: crate::curve_pair::SpanEnd::Start,
             }
         };
-        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, 1e-6));
+        let (wide, tight) = (arc(2.0, 0.0), arc(1.0, (1e-3 * band().zero()).sqrt()));
         let n = OutwardNormal::from_chart(Vec3::unit_z(), crate::FaceSense::ALONG);
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x()),
@@ -1242,13 +1289,37 @@ mod tests {
             });
             let (arm, bounds) = (CornerArm::of(ra, rb), CornerBounds::Distinct);
             match corner_shape((a, b), edges, arm, (n, &plane), bounds, band()) {
-                Ok(CornerShape::Sector(shape)) => shape.bisector.map(UnitVec3::get),
-                other => panic!("a sector: {other:?}"),
+                Ok(CornerShape::Sector(shape)) => match shape.bisector {
+                    Some(cut) => Cut::At(cut.get()),
+                    None => Cut::Not,
+                },
+                Ok(CornerShape::AllButSliver(turn)) => {
+                    let mut last = b.get();
+                    for cut in turn.wide_cuts(TurnOrder::FromNext) {
+                        assert!(last.cross(cut).z > 0.5, "short of a half turn");
+                        last = cut;
+                    }
+                    assert!(last.cross(a.get()).z > 0.5, "short of a half turn");
+                    Cut::Twice
+                }
+                other => panic!("a corner: {other:?}"),
             }
         };
-        assert!(read([&wide, &tight]).is_none(), "convex");
-        let cut = read([&tight, &wide]).expect("reflex");
-        assert!((cut + Vec3::unit_x()).norm() < 1e-5, "{cut:?}");
+        assert!(matches!(read([&wide, &tight]), Cut::Not), "convex");
+        assert!(matches!(read([&tight, &wide]), Cut::Twice), "past the turn");
+        // Short of the whole turn by a sliver whose half shows at the arm.
+        let short = 1e3 * band().zero();
+        let Cut::At(cut) = read([&arc(1.0, -short), &wide]) else {
+            panic!("reflex, {short:e} short of the whole turn")
+        };
+        assert!((cut + Vec3::unit_x()).norm() < 10.0 * short, "{cut:?}");
+        // On one tangent, or a hair off it either way, halves would be half
+        // turns.
+        for tilt in [0.0, 0.1, -0.1].map(|share| share * band().zero()) {
+            let level = arc(1.0, tilt);
+            assert!(matches!(read([&wide, &level]), Cut::Not), "{tilt:e}");
+            assert!(matches!(read([&level, &wide]), Cut::Twice), "{tilt:e}");
+        }
     }
 
     /// The SAME reading on a one-edge orbit is the legitimate strut
@@ -1272,7 +1343,7 @@ mod tests {
         let SectorFault::Rung { diag: e, .. } = e else {
             panic!("a collapsed chord has a finite length: {e:?}");
         };
-        assert_eq!(e.predicate, Some("sector_arm"));
+        assert_eq!(e.predicate, Some(SectorRead::Arm.erased()));
         assert_eq!(
             (
                 e.margin.diagnostic_f64_for_error_text(),
@@ -1289,12 +1360,12 @@ mod tests {
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 0.0),
-                SECTOR_ARM,
+                SectorRead::Arm.erased(),
             ),
             (
                 Vec3::new(1.0, 0.0, 0.0),
                 Vec3::new(1.0, 0.0, 0.0),
-                SECTOR_STRAIGHT,
+                SectorRead::Straight.erased(),
             ),
         ] {
             let bracket = geom_core::k_stats::Bracket::open();
@@ -1363,25 +1434,12 @@ mod tests {
         assert_eq!(fractions, TurnOrder::FromNext.quarter_fractions());
     }
 
-    /// **The anti-re-fork row, for this crate's sources.** The three
-    /// rung names are spelled, in quotes, in this module and in no other
-    /// file under `geom-brep/src`, and the six per-reader names they
-    /// pooled (`bool_sector_*`, `split_sector_*`, `docs/K-REPORT.md`'s
-    /// census note) are spelled nowhere. A crate that reads these rungs
-    /// guards its own sources the same way (`topo::sector_shape`'s row).
-    ///
-    /// Both rosters are built from the rung words rather than written
-    /// out, so this file is read like any other. The retired set is
-    /// therefore tied to the current rung words: a rung renamed would
-    /// stop guarding its old retired spellings, and whoever renames one
-    /// carries them forward by hand.
-    ///
-    /// The check reads each file's code and string literals
-    /// (`test_utils::source::code_and_literals`), where a predicate name
-    /// is spelled; a name quoted in prose is not a spelling.
+    /// **The anti-re-fork row, for this crate's sources.** The code of
+    /// this module names the three rungs' variants, and no other file's
+    /// under `geom-brep/src` does. A crate that reads these rungs guards
+    /// its own sources the same way (`topo::sector_shape`'s row).
     #[test]
     fn the_rungs_are_decided_in_one_place() {
-        let (pooled, retired) = rung_rosters();
         let src = test_utils::source::crate_dir(env!("CARGO_MANIFEST_DIR")).join("src");
         let home = src.join("sector_shape.rs");
         let files = test_utils::source::rust_sources(&src);
@@ -1390,57 +1448,27 @@ mod tests {
             "the walk found {} file(s) but not the home module",
             files.len()
         );
+        let rungs = ["Arm", "Reflex", "Straight"].map(|rung| format!("SectorRead::{rung}"));
         for path in &files {
             let raw = std::fs::read_to_string(path).expect("a readable source file");
-            // A file whose text holds no rung name cannot spell one in a
-            // literal, so only the files that do are lexed.
-            if !pooled
-                .iter()
-                .chain(&retired)
-                .any(|name| raw.contains(name.as_str()))
+            // Only a file whose text holds a rung's name is lexed.
+            if path != &home
+                && !rungs
+                    .iter()
+                    .any(|name| test_utils::source::holds(&raw, name))
             {
                 continue;
             }
-            let text = test_utils::source::code_and_literals(&raw);
-            for name in &retired {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the retired per-reader sector predicate {name}",
-                    path.display()
-                );
-            }
-            if path == &home {
-                continue;
-            }
-            for name in &pooled {
-                assert!(
-                    !text.contains(name.as_str()),
-                    "{} spells the sector-shape predicate {name}: the rungs are decided \
-                     only in `sector_shape`",
+            let code = test_utils::source::code_only(&raw);
+            for name in &rungs {
+                assert_eq!(
+                    test_utils::source::holds(&code, name),
+                    path == &home,
+                    "{}: `{name}` is named by the code of `sector_shape`, where the rungs \
+                     are decided, and by no other file's",
                     path.display()
                 );
             }
         }
-        let here = test_utils::source::code_and_literals(
-            &std::fs::read_to_string(&home).expect("the home module is readable"),
-        );
-        for name in &pooled {
-            assert!(
-                here.contains(name.as_str()),
-                "{name} is spelled in the home"
-            );
-        }
-    }
-
-    /// The three pooled names and the six retired ones, each with its
-    /// quotes, assembled from the rung words.
-    fn rung_rosters() -> (Vec<String>, Vec<String>) {
-        let rungs = ["arm", "reflex", "straight"];
-        let pooled = rungs.iter().map(|r| format!("\"sector_{r}\"")).collect();
-        let retired = ["bool", "split"]
-            .iter()
-            .flat_map(|lane| rungs.iter().map(move |r| format!("\"{lane}_sector_{r}\"")))
-            .collect();
-        (pooled, retired)
     }
 }

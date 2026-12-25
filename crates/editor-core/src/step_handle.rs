@@ -96,8 +96,8 @@ pub type ArcShape = profile::ArcForm<TargetShape>;
 /// tags it carries (targets, arc modes, sides, senses, a split's
 /// count). It is the kernel's one value-free form
 /// ([`profile::StepForm`]) over the editor's targets and its traced
-/// heading, so the address a step is bound by and the walk the door
-/// asks ([`step_kernel`]) read the same thing.
+/// heading, so the address a step is bound by and the walk of a
+/// program's shape ([`step_kernel`]) read the same thing.
 pub type StepShape = profile::StepForm<TargetShape, PenStep>;
 
 /// A recorded step, values erased.
@@ -120,6 +120,9 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
         ProgramStep::LineTo(t) => F::LineTo(target_of_program(t)),
         ProgramStep::ContinueTo(t) => F::ContinueTo(target_of_program(t)),
         ProgramStep::ArcTo(spec) => F::ArcTo(arc_of_program(spec)),
+        ProgramStep::EllipseTo {
+            winding, target, ..
+        } => F::EllipseTo(*winding, target_of_program(target)),
         ProgramStep::TangentArcTo(t) => F::TangentArcTo(target_of_program(t)),
         ProgramStep::ArcOnto(t) => F::ArcOnto(target_of_program(t)),
         ProgramStep::Fillet(_) => F::Fillet,
@@ -136,8 +139,8 @@ pub(crate) fn shape_of_program<S>(step: &ProgramStep<S>) -> StepShape {
 
 /// **How a step found from the pen lowers** ([`pen_run`]): the one map
 /// from a pen step's shape to what `crate::trace` lowers it to, read by
-/// that lowering, by the door's lattice ([`ProfileProgram::lattice`])
-/// and by an editor holding steps back ([`crate::trace::pen_order`]).
+/// that lowering and by the walk of a program's shape
+/// ([`ProfileProgram::structure`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PenRun {
     /// `along_trace`: a `toward` along the trace the step before ran
@@ -194,7 +197,7 @@ pub fn pen_run(shape: StepShape) -> Option<PenRun> {
             onto_trace: t == TargetShape::OnTrace,
         },
         F::ArcTo(profile::ArcForm::Center(_, TargetShape::OnTrace)) => PenRun::Arc,
-        F::TangentArcTo(t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
+        F::EllipseTo(_, t) | F::TangentArcTo(t) | F::ArcOnto(t) if pen(t) => PenRun::NotARun,
         F::ArcTo(a) | F::FilletArc(a) | F::ArcFillet(a) if arc_pen(a) => PenRun::NotARun,
         F::ArcFilletArc(a, b) if arc_pen(a) || arc_pen(b) => PenRun::NotARun,
         _ => return None,
@@ -251,6 +254,7 @@ impl<S> LoopProgram<S> {
             LoopProgram::Chain(steps) => steps.iter().map(shape_of_program).collect(),
             LoopProgram::Circle { .. } => vec![StepShape::Circle],
             LoopProgram::CircleSplit { n, .. } => vec![StepShape::CircleSplit { n: *n as usize }],
+            LoopProgram::Ellipse { .. } => vec![StepShape::Ellipse],
             LoopProgram::Rectangle { .. } => vec![StepShape::Rectangle],
             LoopProgram::Each { body, .. } => body.shape(),
         }

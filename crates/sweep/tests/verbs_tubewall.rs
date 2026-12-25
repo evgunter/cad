@@ -118,11 +118,7 @@ fn hollow_elbow_is_valid_with_pappus_mass_properties() {
     let a_expect = theta * R * 2.0 * PI * (OUTER + INNER) + 2.0 * area;
 
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -147,11 +143,7 @@ fn hollow_elbow_is_valid_with_pappus_mass_properties() {
     )
     .expect("the solid elbow builds");
     let solid_props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&solid.body),
-            Tol::witness(),
-        ),
+        &solid.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -193,11 +185,7 @@ fn hollow_torus_carries_its_cavity() {
 
     // Torus closed forms: V = 2π²R(ro² − ri²), A = 4π²R(ro + ri).
     let props = topo::mass_properties(
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&t.body),
-            Tol::witness(),
-        ),
+        &t.body,
         Tol::witness(),
         topo::test_support::pinned_resolution(Tol::witness()),
     )
@@ -340,7 +328,7 @@ fn hollow_wall_and_shared_refusal_doors() {
     // radius a thickness far above ε still falls under that radius's
     // own ulp, so `wall` and the bore both decide Positive and the
     // subtraction rounds the inner radius onto the outer. Only the
-    // realized-gap decide sees it. Delete the `tube_wall_gap` decide
+    // realized-gap decide sees it. Delete the `sweep::TubeDecision::WallGap` decide
     // and this goes red — the body builds (or refuses downstream by
     // luck, from the pcurve mint or the cap-plane fit) with a
     // `Carried { Positive }` cavity certificate over two coincident
@@ -416,28 +404,12 @@ fn hollow_wall_and_shared_refusal_doors() {
         "the normalized axis builds the same hollow torus"
     );
     assert_eq!(
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&scaled.body),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
-        topo::test_support::pinned_volume(
-            "mass properties",
-            &topo::test_support::finished(
-                "the measured body",
-                topo::Body::clone(&unit.body),
-                Tol::witness()
-            ),
-            Tol::witness()
-        )
-        .volume
-        .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &scaled.body, Tol::witness())
+            .volume
+            .to_bits(),
+        topo::test_support::pinned_volume("mass properties", &unit.body, Tol::witness())
+            .volume
+            .to_bits(),
         "the normalized axis builds it bit for bit"
     );
     assert!(matches!(
@@ -488,8 +460,8 @@ mod certified {
     use crate::common::interval::{iv, p3, v3};
 
     fn encloses(value: Interval, pad: f64, exact: f64, what: &str) {
-        let lo = geom_core::Bounds::lo(value) - pad;
-        let hi = geom_core::Bounds::hi(value) + pad;
+        let lo = geom_core::test_support::RawEnds::lo(value) - pad;
+        let hi = geom_core::test_support::RawEnds::hi(value) + pad;
         assert!(lo <= exact && exact <= hi, "{what}: {exact} ∈ [{lo}, {hi}]");
     }
 

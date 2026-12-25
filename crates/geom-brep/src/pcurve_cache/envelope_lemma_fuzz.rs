@@ -24,6 +24,7 @@ test_utils::gated_to![
     "crates/geom/src/azimuth.rs",
 ];
 
+use crate::pcurve_cache::EnvelopeRead;
 use std::collections::{BTreeMap, BTreeSet};
 
 mod projected;
@@ -39,8 +40,9 @@ use geom::{Curve3, Surface};
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
 use geom_core::running::SHORT_CHAIN_ULPS;
+use geom_core::test_support::RawEnds as _;
 use geom_core::tolerance::Tol;
-use geom_core::{Bounds, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Interval, Margin, Point3, Real, Sign, Vec3};
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use test_utils::fuzz;
 
@@ -1047,11 +1049,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         reach_of(&stored).min(reach_of(&derived))
     });
     let turn_in_band = matches!(
-        decide(
-            "pcurve_envelope_term",
-            Margin::of(arm_u.to_meters(PI)),
-            band()
-        ),
+        decide(EnvelopeRead::Term, Margin::of(arm_u.to_meters(PI)), band()),
         Ok(Sign::Zero)
     );
     if k != 0 && turn_in_band {
@@ -1061,7 +1059,7 @@ fn row(s: &mut fuzz::Rng, class: Class, trial: usize, tally: &mut Tally) -> Opti
         assert!(
             !matches!(
                 decide(
-                    "pcurve_envelope_term",
+                    EnvelopeRead::Term,
                     Margin::of(terms.0[EnvelopeTerm::FidelityU.slot()]),
                     band()
                 ),
@@ -1662,7 +1660,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
     let fidelity = terms.0[EnvelopeTerm::FidelityU.slot()];
     assert!(
         matches!(
-            decide("pcurve_envelope_term", Margin::of(fidelity), band()),
+            decide(EnvelopeRead::Term, Margin::of(fidelity), band()),
             Ok(Sign::Zero)
         ),
         "the lift of a rim of radius {small:e} reads {fidelity:e}, within the zero band"
@@ -2926,12 +2924,12 @@ fn judge_near_parabola(
 }
 
 /// The `f64` envelope's own rounding, in `u` of the arc's scale, that a
-/// row forgives it under a truth floor: the admission rule's short chain
-/// ([`SHORT_CHAIN_ULPS`]), the one statement about rounding (geom-core's
-/// README, "Float rounding"). The lemma is computed as if exact, and the
-/// draws read it `0 u` under the floor, so this guards a regression of
-/// the cancelling kind (that form reads about `1,100 u` under) and
-/// forgives no more than the run's admission already does.
+/// row forgives it under a truth floor: a short chain's count
+/// ([`SHORT_CHAIN_ULPS`]), half the posed reading's rounding budget
+/// (geom-core's README, "Float rounding"). The lemma is computed as if
+/// exact, and the draws read it `0 u` under the floor, so this guards a
+/// regression of the cancelling kind (that form reads about `1,100 u`
+/// under) and forgives no more than the run's admission already does.
 const ROUNDING_ULPS: f64 = SHORT_CHAIN_ULPS;
 
 /// A near-parabolic case's stored doubles, as bits, for a named row.

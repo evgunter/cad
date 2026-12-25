@@ -1,10 +1,10 @@
 ---
 id: a-crease-whose-face-leaves-its-tied-side-off-square-to-the-ray-is-read-by-no-bound
 kind: issue
-title: "A crease whose face's lines run along the ray past the band over its reach is refused by a narrowing the bridge does not need: drop it once the bridge has witnesses past it"
+title: Two faces tied at a vertex are refused where a face's lines lean along the ray past the band, though the reading is sound there
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P2
 cost: M
 ---
 
@@ -34,8 +34,39 @@ What it refuses is sound to read under the bridge:
 - `crease_rows::a_face_leaning_along_the_ray_over_a_long_reach_is_not_read`.
 
 **Reach (likely)**: creases on cone generators, on oblique cylinders, and
-on charts skewed along the ray. Nothing measured reaches it. The census
-door and the 16 bore-rim pairs asked alone have `off·reach ≤ 4e-15`.
+on charts skewed along the ray. The census door and the 16 bore-rim pairs
+asked alone have `off·reach ≤ 4e-15`.
+
+**Measured (PR 9990): valid bodies reach it.** Two equal bosses on a plate,
+their rims tangent at one vertex, leaning apart by 0.05 across the rims'
+common tangent and both by 0.2 along it, are refused; so are two holes, and
+two pockets. They come from plain unions and subtractions. The same bodies
+without the lean along the tangent are `Embedded`.
+`sweep`'s `two_curved_rims_tangent_at_a_vertex_alone` holds the refusal
+(`two_rods_leaning_along_the_rims_tangent_are_refused_at_once`): re-pin it
+`Embedded` with the fix.
+
+The refusal is at the root. The pair is asked of the arm only where the arm
+reads it at the vertex (`injective::tied_at_a_limit`), and there the lean along
+the ray is levered at the tie's arm. Asked at every cell instead, the pair
+took 9,769 splits and 158 s to refuse. So the fix changes that guard with
+`opening`'s: both read the lean through `opening`, and the guard goes with the
+narrowing.
+
+**Measured (PR 10274): at a very small lean the guard alone refuses.** The same
+two bosses and two holes, leaning by `ly` along the tangent, asked on main with
+the guard and with every tied pair admitted, at an ε of 1e-9:
+
+| `ly` | with the guard | with every tied pair admitted |
+|---|---|---|
+| 0 | `Embedded` | not asked |
+| 1e-6 | refused | `Embedded`, in 257 and 337 splits |
+| 1e-4 | refused | refused, in 1,391 and 1,849 splits |
+| 0.002 to 0.05 | refused | refused, in 7,300 to 12,400 splits and 25 to 47 s |
+
+No split past the walk's depth floor is needed for the 1e-6 rows, and allowing
+them changes no verdict in the others. So a guard that read a lean this small
+as the cells do would free those bodies before the narrowing goes.
 
 ## What a fix needs
 
@@ -63,3 +94,20 @@ Dropping it carries three things a cold lane must take with it:
   "is narrowed, not premised, to faces whose lines run along the ray by
   no more than the band over their reach". That sentence goes with the
   guard.
+
+Re-banded P3 to P2 (2026-12-24): PR 9990 measured valid bodies from plain unions and subtractions that are refused here.
+
+## 2026-12-14: the narrowing is dropped (`embed/contact-depth`, PR 8634)
+
+The second-order unit's fix pass removes `opening`'s guard
+(`is_zero(off · reach, band)`, a rate multiplied by a length and
+decided at the band), as both its reviewers asked: the contract reads
+no rate multiplied by a length. The one-sided opening is now its
+excess's sign over the bridge alone. The two rows listed above as what
+it refused are restated to read:
+`crease_rows::a_crossing_on_a_chart_skewed_along_the_ray_is_not_read_apart`'s
+skewed control, and the long-reach row, renamed
+`crease_rows::a_face_leaning_along_the_ray_over_a_long_reach_is_read_by_its_bridge`.
+`crease_rows::a_crossing_bridged_by_the_steeper_side_is_not_read_apart`
+is the bridge's witness past where the guard stood. The fix this row
+asks for is that change.

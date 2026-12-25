@@ -29,7 +29,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
+use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_4, PI};
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
@@ -313,7 +313,7 @@ fn a_lune_cusp_loses_its_horn_and_a_lune_slit_gains_it() {
 /// **A knife's end is the blend's own building decision**: the end the
 /// fold reads picks the side the ball rests on (a cusp's in the material,
 /// as a convex link's; a slit's in the void, as a concave link's), so the
-/// blend records its `material_cusp_side` as a choice, which the flip lane
+/// blend records its `geom_brep::WedgeRead::CuspSide` as a choice, which the flip lane
 /// reads, and none of it as a check. The link carries that reading as its
 /// convexity margin.
 #[test]
@@ -339,14 +339,16 @@ fn a_knifes_end_is_recorded_as_the_blends_choice() {
         assert_eq!(link.convexity, want, "{what} (horn sign {sign})");
         assert_eq!(
             link.convexity_margin.predicate,
-            geom_brep::MATERIAL_CUSP_SIDE,
+            geom_brep::WedgeRead::CuspSide.erased(),
             "{what}"
         );
         let named = |role| {
             recorded
                 .verdicts
                 .iter()
-                .filter(|v| v.predicate == geom_brep::MATERIAL_CUSP_SIDE && v.role == role)
+                .filter(|v| {
+                    v.predicate == geom_brep::WedgeRead::CuspSide.erased() && v.role == role
+                })
                 .count()
         };
         assert!(
@@ -398,7 +400,7 @@ fn the_lune_fillets_place_every_lattice_point() {
 
 /// **Past the room the crescent opens to, the knife refuses**: the
 /// lune's offsets cross only while `r < R_big − R_small = 1`, so at
-/// `r = 1.2` there is no ball, and `fillet3_knife_room` refuses it
+/// `r = 1.2` there is no ball, and `sweep::blend::BlendDecision::KnifeRoom` refuses it
 /// with that margin (the offsets' internal clearance,
 /// `1 − |1 − 2r| = −0.4`), on the cusp and the slit alike.
 #[test]
@@ -422,7 +424,11 @@ fn a_lune_refuses_a_ball_wider_than_its_crescent() {
         };
         assert_eq!(at, edge, "{what}: the refusal names the knife");
         assert_eq!(radius, 1.2, "{what}");
-        assert_eq!(margin.predicate, "fillet3_knife_room", "{what}");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::KnifeRoom.erased(),
+            "{what}"
+        );
         let room = margin
             .reading
             .diagnostic_f64_for_error_text()
@@ -647,7 +653,8 @@ fn the_valley_through_the_boolean_fills_in_either_order() {
 #[test]
 fn the_valley_fills_at_interval() {
     use crate::common::interval::{iv, p2};
-    use geom_core::{Bounds, Interval};
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
     let r = 0.1;
     let loop_iv: ProfileLoop<Interval> = bulge_loop(
         valley_vertices()
@@ -855,8 +862,10 @@ fn a_crescent_hole_is_a_slit_that_gains_its_horn() {
 /// `r = 1/4`. So the crescent builds at `0.17`, and from `0.172` the
 /// face-clearance screen refuses on the ARC's face (a cylinder), at
 /// `0.2` too. At `0.3` both feet are past their faces, and the screen
-/// reports the line's, the worse: one unit less the foot's `2√r`. The
-/// ball exists throughout, so none of these is the knife's refusal.
+/// reports the arc's still, the worse: the chord of the arc's eighth of
+/// a turn less the chord to the ball's foot, near `−0.195`, where the
+/// line's one unit less `2√r` is near `−0.095`. The ball exists
+/// throughout, so none of these is the knife's refusal.
 #[test]
 fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
     let body = prism(vec![crescent(0.0, false)]);
@@ -864,7 +873,7 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
     let operand = finished("the crescent prism", body.clone(), tol());
     let dv = filleted_dv("the crescent prism", &operand, edge, 0.17);
     assert_close("the crescent prism at r = 0.17", dv, -crescent_horn(0.17));
-    for (r, arc) in [(0.172, true), (0.2, true), (0.3, false)] {
+    for r in [0.172_f64, 0.2, 0.3] {
         let refusal =
             fillet_edges(&operand, &[edge], r, tol()).expect_err("the arc's foot leaves the arc");
         let BlendError::FaceClearanceUncertified { face, margin, .. } = refusal.error else {
@@ -873,26 +882,24 @@ fn a_crescent_whose_arc_is_shorter_than_its_foot_refuses() {
                 refusal.error
             );
         };
-        assert_eq!(margin.predicate, "fillet3_face_clearance");
+        assert_eq!(
+            margin.predicate,
+            sweep::blend::BlendDecision::FaceClearance.erased()
+        );
         assert_eq!(margin.sign, geom_core::Sign::Negative, "r = {r}");
         let surface = body.face_surface(face).unwrap();
-        if arc {
-            assert!(
-                matches!(surface, geom::Surface::Cylinder { .. }),
-                "r = {r}: the arc's face refuses first, got {surface:?}"
-            );
-        } else {
-            assert!(
-                matches!(surface, geom::Surface::Plane { .. }),
-                "r = {r}: the line's face is the worse, got {surface:?}"
-            );
-            let got = margin
-                .reading
-                .diagnostic_f64_for_error_text()
-                .value()
-                .expect("a value reading");
-            assert!((got - (1.0 - 2.0 * r.sqrt())).abs() < 1e-9, "margin {got}");
-        }
+        assert!(
+            matches!(surface, geom::Surface::Cylinder { .. }),
+            "r = {r}: the arc's face binds, got {surface:?}"
+        );
+        let got = margin
+            .reading
+            .diagnostic_f64_for_error_text()
+            .value()
+            .expect("a value reading");
+        let chord = |turn: f64| 2.0 * (turn / 2.0).sin();
+        let want = chord(FRAC_PI_4) - chord((2.0 * r.sqrt() / (1.0 - r)).atan());
+        assert!((got - want).abs() < 1e-9, "r = {r}: margin {got}, {want}");
     }
 }
 

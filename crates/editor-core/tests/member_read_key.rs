@@ -25,6 +25,7 @@ use editor_core::{
     Formula, FreeValue, FreeVar, MeasurePrimitive, Node, Operand, OwnRecord, ProfileDoc,
     RecipeNodeId, RoleSeg, StableName, UnitSym, ValuePayload, VarDecl, VarId, VarName,
 };
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Bounds, Interval, Tol};
 
 /// A free variable `name` at `def`.
@@ -104,7 +105,7 @@ fn next(k: VarId) -> Formula {
 }
 
 fn evaluate<T: OwnRecord>(doc: &ProfileDoc, prior: Option<&Evaluation<T>>) -> Evaluation<T> {
-    editor_core::evaluate(
+    editor_core::test_support::evaluate(
         doc,
         prior,
         &CancelToken::new(),

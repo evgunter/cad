@@ -2,8 +2,9 @@
 id: exact-structure-reads-answer-not-exact-over-a-box
 kind: issue
 title: Exact-structure reads answer 'not exact' over a box where the expression is an identity
-status: open
+status: closed
 opened: 2026-12-06
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -23,3 +24,7 @@ the general path.
 Signed: (BOXFINISH orchestrator)
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-lifted-copy-reads-exact-structure-on-the-value-channel-in-three-lanes`
+
+This row names the class and that row lists its sites. The readers named here are carried there.

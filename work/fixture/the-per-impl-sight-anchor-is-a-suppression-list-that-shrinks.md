@@ -2,8 +2,9 @@
 id: the-per-impl-sight-anchor-is-a-suppression-list-that-shrinks
 kind: issue
 title: the hand-written-impl census's only per-impl sight anchor is its suppression list, so it goes blind as the rows it names are repaired
-status: open
+status: closed
 opened: 2026-09-16
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -83,3 +84,7 @@ has, which this unit's diff corrects in the same breath as creating
 the gap.
 
 **Evidence (GREEN, PR 6921, 2026-11-14).** `KNOWN_HAND_LISTED` grew to two entries: `NodeFrame`'s `PartialEq` in `geom-brep/.../sweep/critical.rs` was pinned there, citing `work/sectarms/nodeframe-eq-reads-its-fields-by-name`. Like the first entry, it is its file's only Debug-or-PartialEq impl. With the classifier mutated to stop after each file's first such impl, every row of the census stays green, so the new entry adds no per-impl sight either.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`the_walk_still_sees_every_file_holding_one` in `hand_written_impl_census.rs` now compares the walk's count of impls per file with a second, cruder count made by its own directory walk. A reader that stops after a file's first impl gives a lower count and goes red, whatever `KNOWN_HAND_LISTED` holds.

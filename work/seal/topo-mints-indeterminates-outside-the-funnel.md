@@ -2,11 +2,11 @@
 id: topo-mints-indeterminates-outside-the-funnel
 kind: issue
 title: topo mints Indeterminates outside the funnel after a definite sign, in two spellings, at eleven shipped sites
-status: parked
+status: closed
 opened: 2026-09-20
+closed: 2026-12-24
 priority: P1
 cost: M
-blocked_on: [the-indeterminate-seal]
 ---
 
 
@@ -474,8 +474,8 @@ sites are the PRED, CLEAVE and D10 rows in this table.
 |---|---|---|---|
 | C1 | `splitting/rules.rs:197` `apply_rule_a` | `split_sector_extent`: a face extent (a magnitude) decided Zero | a |
 | C2 | `rules.rs:319` `apply_rule_a` | `enters_material` reads `Tangent` after the parallelism gate | c, one fact decided twice |
-| C3 | `rules.rs:488` `wall_graze` | `wall_bend_order2`: `Exits`/`Tangent` after rule (a) read "enters" | c, decided twice |
-| C4 | `rules.rs:500` `wall_graze` | `wall_bend_order2`: the sectors disagree | c, disagreement or straddle (ledger F11) |
+| C3 | `rules.rs:488` (retired, PR 10639) | `wall_bend_order2`: `Exits`/`Tangent` after rule (a) read "enters" | c, decided twice |
+| C4 | `rules.rs:500` (retired, PR 10639) | `wall_bend_order2`: the sectors disagree | c, disagreement or straddle (ledger F11) |
 | C5 | `geom-brep/src/curve_face/plane_crossing.rs` (`conic_plane_candidates`) | `plane_crossing_graze_side` decided Zero (reachable at K ≤ 2) | a |
 | C6 | `splitting/containment.rs:311` `ReadEscalation::straddle` | two bounds straddle the band | a (item 6) |
 | C7 | `containment.rs:1993` | `point_in_arc_loop_boundary_disagreement` | c, disagreement |
@@ -690,3 +690,7 @@ bullet of the re-scope and step 1's two new step-4 `chart_region` sites:
 - `cyl_axis_sense` decided Zero: goes through `k_stats::decide_nonzero`.
 
 `merge_faces`' LoopWinding, from the same list, is not touched.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-indeterminate-seal`
+
+Of the re-scope's units, 1–5 have closed, unit 7 is `work/cleavetail/hand-minted-indeterminate-ratchet-gate.md`, and unit 6 is the seal, with which this umbrella would close. The seal now carries what is still owed here, the re-run of the census passes and the rule on endings. Its last unowned site, C23 (`merge_faces`' zero loop winding), now goes through `k_stats::gate_rejection`.

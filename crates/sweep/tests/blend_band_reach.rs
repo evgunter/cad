@@ -76,11 +76,7 @@ fn a_concave_fillet_refuses_to_grow_into_an_island_on_one_shell() {
                 "built: tier 3 {:?}, V {:?}",
                 validate_geometric(&f.body, tol()),
                 topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&f.body),
-                        tol()
-                    ),
+                    &f.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )
@@ -137,11 +133,7 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
             format!(
                 "built: V {:?}",
                 topo::mass_properties(
-                    &topo::test_support::finished(
-                        "the measured body",
-                        topo::Body::clone(&f.body),
-                        tol()
-                    ),
+                    &f.body,
                     tol(),
                     topo::test_support::pinned_resolution(tol()),
                 )

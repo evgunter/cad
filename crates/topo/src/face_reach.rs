@@ -6,12 +6,15 @@
 //! A face as its region, with the points known on it, is
 //! [`face_region`]; that region with the points of its carrier decided
 //! to lie in the face known on it, read where a pair's boundaries leave
-//! it in band, is [`face_region_inside`].
+//! it in band, is [`face_region_inside`]. A point of a cone's face on a
+//! ruling out of its apex, decided to lie in the face, is
+//! [`inside_on_ruling`].
 
 use std::sync::Arc;
 
+use geom::Curve3;
 use geom_brep::Reach;
-use geom_core::{Band, Decide, Lever, Point3};
+use geom_core::{Band, Decide, Lever, Point3, UnitVec3, Vec3};
 
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, VertexKey};
@@ -50,7 +53,7 @@ pub(crate) fn face_extent<T: geom_brep::ScalarLanes>(
 /// region as [`face_region`] reads it, and each of the face's candidates
 /// ([`inside_candidates`]) the placement door decides in the face
 /// ([`crate::contain::face_placement_passed`] under
-/// [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]), with how it was
+/// [`crate::CarrierPairRead::InsidePoint`]), with how it was
 /// placed. Read only where a pair's boundary points leave the pair in
 /// band. The token such a point is held as ([`geom_brep::InsidePoint`])
 /// is minted here and read only here: it does not leave this function.
@@ -118,7 +121,7 @@ fn inside_points<T: geom_brep::ScalarLanes>(
 
 /// **`q`, minted as a point inside `face`**, where the placement door
 /// decides it in the face ([`crate::contain::face_placement_passed`],
-/// under [`crate::contain::CARRIER_PAIR_INSIDE_POINT`]): a plane's point
+/// under [`crate::CarrierPairRead::InsidePoint`]): a plane's point
 /// with the margin that decided it on the plane, a curved face's with
 /// none. `None` for every other placement and for a refusal: nothing is
 /// known there. The boundary pass answers only a point on the boundary,
@@ -135,7 +138,7 @@ fn inside_point<T: geom_brep::ScalarLanes>(
         face,
         q,
         band,
-        crate::contain::CARRIER_PAIR_INSIDE_POINT,
+        crate::CarrierPairRead::InsidePoint,
     )
     .ok()?;
     let (placed, margin) = match (read.at, read.pass) {
@@ -153,6 +156,124 @@ fn inside_point<T: geom_brep::ScalarLanes>(
     )]
     let point = geom_brep::InsidePoint::placed(q, placed, margin);
     Some(point)
+}
+
+/// **The stretch of a ruling out of `vertex` that lies in `face`**, a
+/// cylinder's or a cone's, by a point on it decided to lie in the face by
+/// the placement door ([`inside_point`]): `ruling` is the unit direction
+/// of it out of the vertex, which may be the cone's apex, and `normal` the
+/// face's along it.
+///
+/// **The candidate is read, not guessed.** The ruling leaves the face
+/// where the face's boundary meets it, so half of the way to the nearest
+/// such place is on the ruling inside the face, whatever the shape of the
+/// rim and whatever holes the ruling crosses. That distance is read from
+/// below over the boundary's pieces: a piece counts unless it stands clear
+/// of the ruling by more than the band, to one side of it, off the wall's
+/// tangent plane there, or behind the vertex, so one more only brings the
+/// candidate nearer the vertex.
+///
+/// An edge out of the vertex itself is passed over where it meets the
+/// ruling there alone or runs along it: a straight one, which is another
+/// ruling or this one, and a circle or an ellipse, the wall's section by a
+/// plane, which meets a ruling it does not hold once. A hyperbola or a
+/// parabola out of the vertex is not passed over: it leaves the length
+/// unknown (`None`), and a cut that needs it refuses.
+///
+/// No boundary meets the ruling before that place, so where the candidate
+/// is in the face, all of the ruling up to there is.
+///
+/// `None` where the boundary meets the plane nowhere, or where the door
+/// does not decide the candidate in the face.
+pub(crate) fn inside_on_ruling<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    vertex: VertexKey,
+    (ruling, normal): (UnitVec3<T>, Vec3<T>),
+    band: Band,
+) -> Option<OnRuling<T>> {
+    let dir = ruling;
+    let ruling = dir.get();
+    let across = ruling.cross(normal);
+    let at = body.resolve_vertex_point(vertex, Proven);
+    // The nearest place found so far.
+    let mut nearest: Option<T> = None;
+    for member in body.proven_face(face).boundary() {
+        // loop-discard: audited — a lone vertex bounds no stretch of the ruling, since the face
+        // goes on past it; a candidate on it is on the boundary, and the placement door below,
+        // whose boundary pass reads the lone vertices too, does not decide it in
+        let BoundaryMember::Edge { he, half, edge } = member else {
+            continue;
+        };
+        let Some(curve) = edge.certified() else {
+            continue;
+        };
+        let ends = [half.start, body.proven_half_edge_end(he)];
+        let meets_once = !curve.carrier().is_curved()
+            || matches!(curve.carrier(), Curve3::Circle(_) | Curve3::Ellipse(_));
+        if ends.contains(&vertex) && meets_once {
+            continue;
+        }
+        let (_, pieces) = geom_brep::span_pieced(curve.carrier(), curve.params());
+        let near = pieces.nearest_from(&geom::cover::Site::Point(at));
+        let ranges = pieces
+            .range_along(at, across)
+            .into_iter()
+            .zip(pieces.range_along(at, normal))
+            .zip(pieces.range_along(at, ruling));
+        for (near, ranges) in near.into_iter().zip(ranges) {
+            let meets = match (near, ranges) {
+                (Some(near), ((Some(across), Some(off)), Some((_, ahead)))) => {
+                    let clear = |(lo, hi): (T, T)| lo.max(-hi);
+                    let gap = clear(across).max(clear(off)).max(-ahead);
+                    if (gap - band.escalate_width().at::<T>()).structure_positive() {
+                        continue;
+                    }
+                    near
+                }
+                // A piece nothing covers may be anywhere.
+                _ => T::zero(),
+            };
+            nearest = Some(nearest.map_or(meets, |n| n.min(meets)));
+        }
+    }
+    let nearest = nearest?;
+    if !nearest.structure_positive() {
+        return None;
+    }
+    let candidate = at + ruling * (nearest * T::from_f64(0.5));
+    inside_point(body, face, candidate, band).map(|p| OnRuling {
+        point: p.point(),
+        run: geom_brep::edge_extent_inf(
+            &Curve3::Line(geom::Line { origin: at, dir }),
+            T::zero(),
+            nearest,
+        ),
+    })
+}
+
+/// **A stretch of a ruling out of a vertex, known to lie in its face.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct OnRuling<T: geom_core::Real> {
+    /// A point of the face on it.
+    pub point: Point3<T>,
+    /// How far it runs from the vertex, read off its carrier: the straight
+    /// edge along it, or the ruling's own line.
+    pub run: Lever<T>,
+}
+
+impl<T: geom_core::Real> OnRuling<T> {
+    /// The stretch along a straight edge of the face out of the vertex,
+    /// whose far end is `end`.
+    pub(crate) fn of_edge(end: Point3<T>, carrier: &Curve3<T>, (t0, t1): (T, T)) -> Self
+    where
+        T: geom_brep::ScalarLanes,
+    {
+        Self {
+            point: end,
+            run: geom_brep::edge_extent_inf(carrier, t0, t1),
+        }
+    }
 }
 
 /// **The points decided inside `face`, as points** ([`face_region_inside`]'s
@@ -269,11 +390,21 @@ fn inside_candidates<T: geom_brep::ScalarLanes>(
         ),
     };
     let middle = uv.map(|(a0, a1, b0, b1)| {
-        let mid = |w: Option<&geom::cover::ParamWindow<T>>, lo: T, hi: T| {
+        let mid = |w: Option<geom::cover::ParamWindow<T>>, lo: T, hi: T| {
             w.map_or((lo + hi) * half, |w| (w.lo + w.hi) * half)
         };
-        let u = mid(window.as_ref().and_then(|w| w.u.as_ref()), a0, a1);
-        let v = mid(window.as_ref().and_then(|w| w.v.as_ref()), b0, b1);
+        let u = mid(
+            window.as_ref().and_then(|w| w.u.map(|u| u.turn.window())),
+            a0,
+            a1,
+        );
+        let v = mid(
+            window
+                .as_ref()
+                .and_then(|w| w.v.map(crate::cover::TurnWindow::window)),
+            b0,
+            b1,
+        );
         surface.eval(u, v)
     });
     out.extend(middle);
@@ -517,7 +648,7 @@ mod tests {
     /// residual decide `Zero`, i.e. coplanar.
     ///
     /// The zero answer was loud at ONE caller by accident (`apply_rule_a`
-    /// gates on `split_sector_extent` being definitely positive) and
+    /// gates on `SplitRuleRead::Extent` being definitely positive) and
     /// silent at the other two, in `chord_join`, which pass the extent
     /// straight into `section_case`. The refusal is at the source.
     #[test]

@@ -2,8 +2,9 @@
 id: a-moved-lofts-top-rim-refuses-its-at-rest-certificate
 kind: issue
 title: A shelled loft's top rim fails its at-rest plane x fit certificate at 1e-6: the degree-1 33-foot chart image's chord error is limb 2
-status: open
+status: closed
 opened: 2026-10-10
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-wall-seam-between-two-fits-has-no-section]
@@ -59,3 +60,12 @@ band, read by the trace, the mint and rest alike. This row's
 measurements were taken on the deleted image and have not been taken
 again; it stays open until they are, or until its "done when" is read
 against the new image.
+
+## Closed (2026-12-24)
+
+Taken again on this row's own pose, with PR 10212 merged with main at
+c69696057b: `topo::shell` of `twisted_loft(0.3)` by 0.05 builds at 1e-6, 1e-8
+and 1e-9, every rim certified at rest, and the shell meshes closed. The
+image's error no longer reaches the limb: the degree-1 image this row
+measured is deleted (PR 7537). What refused after the rims, the volume of a
+fitted face over part of a trim image, is measured by PR 10212 too.

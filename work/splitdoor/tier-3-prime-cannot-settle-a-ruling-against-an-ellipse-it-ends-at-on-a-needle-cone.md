@@ -103,3 +103,14 @@ curved counts on
 `the-census-cannot-settle-a-curved-edge-edge-count-on-a-splits-sliver-sides`).
 The refusal is the polish's basin (`s − 2K·span > 0`), not a root's
 enclosure.
+
+## 2026-12-24 — a 45° countersink reads it too (LEVER `lever/split-face`)
+
+A disc of radius 2 and height 1, bored 0.3 and countersunk at 45°, cut
+through the countersink's lower rim by a plane `20ε` over the radius off
+the cone's tangent plane: one half refuses the same `CensusUnsupported`
+(`Meeting`, `Unsettled::Meter`, `curve_pair_pose_basin`) on two edges, at
+ε 1e-9, 1e-6 and 1e-12, and passes tier 3. At `100ε` it passes both. The
+edge pairs were not read. The pose and the count are in
+`work/heldrecords/the-splits-at-rest-gate-reads-tier-3-where-a-finished-body-owes-tier-3-prime.md`,
+"Evidence: ordinary bodies cut through a rim vertex".

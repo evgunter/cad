@@ -145,6 +145,8 @@
 //! classifies a line before any carrier is checked.
 
 #![cfg_attr(not(test), deny(clippy::disallowed_methods))]
+#[cfg(test)]
+mod admission_family_rows;
 // Double-double residuals for the test oracles.
 #[cfg(test)]
 mod dd;
@@ -168,7 +170,9 @@ mod turn_rows;
 pub mod validate;
 
 use geom_core::spline::SpanLocate;
-use geom_core::{Affine3, Arc2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3};
+use geom_core::{
+    Affine3, Arc2, Ellipse2, Point2, Point3, Real, RigidMotion, Tol, UnitVec2, UnitVec3,
+};
 
 /// The fillet gates' levers, under `test-support` only: prose a caller
 /// reads, so a suite that pins what a caller reads names them rather
@@ -188,13 +192,14 @@ pub use path::program::{
     replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
-    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, EscalatedAt, FormLowered,
-    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
-    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, PointLeg, Radius, Recourse, Schedule, Scheduled, Settles,
-    ShapeFault, ShapeFaultKind, Start, StepForm, Sweep, TangentArcTarget, TurnLever, Via,
-    chain_shape, chain_states, circle, circle_split, path_shape, rectangle,
+    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape, Closer,
+    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
+    EllipseLeg, EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg,
+    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath,
+    PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius,
+    Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle,
+    circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
 /// The path door's read-back rounding bounds and its magnitude
@@ -213,9 +218,10 @@ pub use sugar::{ArcSweep, FilletLegShape, bulge_from_center, bulge_from_via};
 #[cfg(any(test, feature = "test-support"))]
 pub use validate::scene::ARC_SCENE_RESOLUTION_RECOURSE;
 pub use validate::{
-    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
-    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    ArcCheck, BlendArc, ConstructedProfile, ContactKind, DecidedJoint, EllipseCheck,
+    EscalationSite, FilletLeg, FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason,
+    OverrunLegs, ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile,
+    ValidatedSegment, ValueNotAPoint,
 };
 
 /// One segment of a loop in its canonical form: a carrier plus a signed
@@ -240,6 +246,25 @@ pub enum Segment<T: Real> {
     /// sweep Δθ from the segment's start vertex to its end vertex about
     /// the centre, positive counterclockwise.
     Arc(Arc2<T>),
+    /// An ellipse arc: its carrier (sketch coordinates) and the signed
+    /// sweep in the eccentric anomaly from the segment's start vertex to
+    /// its end vertex, positive counterclockwise. `ellipse_to`
+    /// writes one ([`path::Stretched`]).
+    Ellipse(Ellipse2<T>),
+}
+
+impl<T: SpanLocate> Segment<T> {
+    /// The same segment's value channel at `f64`: each number's point
+    /// value and an ellipse's principal direction's, NaN where one has
+    /// none.
+    #[must_use]
+    pub fn value_channel(self) -> Segment<f64> {
+        match self {
+            Self::Line => Segment::Line,
+            Self::Arc(arc) => Segment::Arc(geom_core::scalar_map::Reads::point_values(&arc)),
+            Self::Ellipse(ellipse) => Segment::Ellipse(ellipse.value_channel()),
+        }
+    }
 }
 
 /// **A segment as its construction built it**: its kind, with the
@@ -306,6 +331,14 @@ pub enum ConstructedSegment<T: Real> {
         /// The radials.
         radials: Option<[UnitVec2<T>; 2]>,
     },
+    /// An ellipse arc ([`Segment::Ellipse`]). Its construction holds its
+    /// end only to a decision, so it records no phase, and validation
+    /// mints both from the vertices, as it mints a `Center` arc's
+    /// radials.
+    Ellipse {
+        /// The carrier and signed sweep.
+        ellipse: Ellipse2<T>,
+    },
 }
 
 impl<T: Real> ConstructedSegment<T> {
@@ -315,12 +348,13 @@ impl<T: Real> ConstructedSegment<T> {
         match self {
             Self::Line { .. } => Segment::Line,
             Self::Arc { arc, .. } => Segment::Arc(arc),
+            Self::Ellipse { ellipse } => Segment::Ellipse(ellipse),
         }
     }
 
     /// The same segment traversed the other way: a line's director
     /// negated and its length kept; an arc reversed ([`Arc2::reversed`]) with its two
-    /// radials swapped. Nothing turns, so reversal is an involution bit
+    /// radials swapped; an ellipse arc reversed ([`Ellipse2::reversed`]). Nothing turns, so reversal is an involution bit
     /// for bit.
     #[must_use]
     pub fn reversed(self) -> Self {
@@ -331,6 +365,9 @@ impl<T: Real> ConstructedSegment<T> {
             Self::Arc { arc, radials } => Self::Arc {
                 arc: arc.reversed(),
                 radials: radials.map(|[start, end]| [end, start]),
+            },
+            Self::Ellipse { ellipse } => Self::Ellipse {
+                ellipse: ellipse.reversed(),
             },
         }
     }
@@ -351,6 +388,9 @@ impl<T: Real> ConstructedSegment<T> {
             Self::Arc { arc, radials } => ConstructedSegment::Arc {
                 arc: geom_core::scalar_map::Reads::point_values(&arc),
                 radials: radials.map(|r| r.map(UnitVec2::value_channel)),
+            },
+            Self::Ellipse { ellipse } => ConstructedSegment::Ellipse {
+                ellipse: ellipse.value_channel(),
             },
         }
     }
@@ -386,6 +426,7 @@ impl<T: Real> StoredSegment<T> for Segment<T> {
         match self {
             Self::Line => Self::Line,
             Self::Arc(arc) => Self::Arc(arc.reversed()),
+            Self::Ellipse(ellipse) => Self::Ellipse(ellipse.reversed()),
         }
     }
 
@@ -410,13 +451,13 @@ impl<T: Real> StoredSegment<T> for ConstructedSegment<T> {
     fn stride(self) -> Option<Stride<T>> {
         match self {
             Self::Line { stride } => Some(stride),
-            Self::Arc { .. } => None,
+            Self::Arc { .. } | Self::Ellipse { .. } => None,
         }
     }
 
     fn radials(self) -> Option<[UnitVec2<T>; 2]> {
         match self {
-            Self::Line { .. } => None,
+            Self::Line { .. } | Self::Ellipse { .. } => None,
             Self::Arc { radials, .. } => radials,
         }
     }
@@ -531,7 +572,7 @@ pub(crate) fn lower_arc<T: Real>(
 /// How a construction holds a point it put on a carrier: by its own
 /// algebra at every value of its inputs, or only to an ε-decision the
 /// path door made inline (a `Center` arc's
-/// `path_arc_center_equidistant`, a fillet's decided offset tangency or
+/// `Gate::PathArcCenterEquidistant`, a fillet's decided offset tangency or
 /// exact fit). What an arc's ends are held by decides its [`Facts`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Held {
@@ -746,11 +787,33 @@ impl<T: Real> BuiltArc<T> {
     }
 }
 
+/// An ellipse arc as `ellipse_to` or `ellipse` built it: the stored arc and the
+/// winding it was authored to, which the door reads the stored sweep's
+/// branch against. Its end is on the carrier only to a decision
+/// (`Gate::PathStretchEnd`), so nothing is registered, as for a `Center`
+/// arc. An `ellipse`'s full turn starts and ends on its carrier exactly.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BuiltEllipse<T: Real> {
+    /// The stored arc.
+    pub(crate) ellipse: Ellipse2<T>,
+    /// The authored winding.
+    pub(crate) turn: ArcSweep,
+}
+
+impl<T: Real> BuiltEllipse<T> {
+    /// The arc as a constructed loop stores it.
+    pub(crate) fn constructed(&self) -> ConstructedSegment<T> {
+        ConstructedSegment::Ellipse {
+            ellipse: self.ellipse,
+        }
+    }
+}
+
 /// Whether a bulge is exactly zero, of either sign — the line of the
 /// bulge input form ([`geom_core::is_exact_zero`]). A poisoned bulge is
 /// not a line; it lowers to an arc whose carrier is poison, which
 /// validation refuses typed. Whether a nonzero bulge is too shallow to
-/// be an arc is validation's `segment_straightness` question, asked of
+/// be an arc is validation's `Gate::SegmentStraightness` question, asked of
 /// the bulge itself.
 fn is_exact_zero<T: Real>(b: T) -> bool {
     geom_core::is_exact_zero(b)
@@ -855,13 +918,12 @@ pub struct ProfileLoop<T: Real> {
     segments: Vec<Segment<T>>,
 }
 
-/// **A profile read by name** ([`geom_core::scalar_map::Reads`]): its
-/// vertices and segments are points and arcs, no direction among them,
-/// so its `f64` shadows are read too (sweep's section channel).
+/// **A profile read by name** ([`geom_core::scalar_map::Reads`]). An
+/// ellipse arc holds a direction, so its `f64` shadow is
+/// [`ProfileLoop::value_channel`]'s, which reads the direction by its
+/// own door.
 impl<T: Real> geom_core::scalar_map::Reads<T> for ProfileLoop<T> {}
-impl<T: Real> geom_core::scalar_map::HoldsNoDirection for ProfileLoop<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for Segment<T> {}
-impl<T: Real> geom_core::scalar_map::HoldsNoDirection for Segment<T> {}
 
 /// Spells the raw door at a given VISIBILITY, so that the trait ITEM's
 /// visibility follows the gate rather than a re-export's.
@@ -985,6 +1047,21 @@ impl<T: Real> ProfileLoop<T> {
     }
 }
 
+impl<T: SpanLocate> ProfileLoop<T> {
+    /// **The loop's value channel at `f64`**: each vertex's point value
+    /// and each segment's ([`Segment::value_channel`]), NaN where one has
+    /// none.
+    #[must_use]
+    pub fn value_channel(&self) -> ProfileLoop<f64> {
+        ProfileLoop {
+            vertices: (self.vertices.iter())
+                .map(geom_core::scalar_map::Reads::point_values)
+                .collect(),
+            segments: self.segments.iter().map(|s| s.value_channel()).collect(),
+        }
+    }
+}
+
 impl<T: Real> ProfileLoop<T> {
     /// The vertices, verbatim, in traversal order (either winding —
     /// winding is invisible, see the crate docs).
@@ -993,8 +1070,8 @@ impl<T: Real> ProfileLoop<T> {
     }
 
     /// The canonical segments, segment `k` running from vertex `k` to
-    /// vertex `k + 1 (mod n)`: a line, or an arc's carrier and signed
-    /// sweep.
+    /// vertex `k + 1 (mod n)`: a line, or a circular or elliptic arc's
+    /// carrier and signed sweep.
     ///
     /// A stored `Arc` may be sub-tolerance, and validation may classify
     /// it a line (see [`Segment`]).
@@ -1214,8 +1291,8 @@ impl<T: Real> Profile<T> {
 #[allow(clippy::panic)]
 mod lowering_tests {
     use super::*;
-    use geom_core::Bounds;
     use geom_core::interval::certification::Certification;
+    use geom_core::test_support::RawEnds as _;
     use geom_core::{Dual, Dual64, DualInterval, Interval};
 
     /// The kind `b` lowers to on a unit chord.
@@ -1227,6 +1304,7 @@ mod lowering_tests {
         ) {
             Segment::Line => "line",
             Segment::Arc(..) => "arc",
+            Segment::Ellipse(..) => "ellipse",
         }
     }
 
@@ -1357,7 +1435,7 @@ mod lowering_tests {
                         Point2::new(f64::from_bits(arc.centre.x.to_bits() + 1), arc.centre.y);
                     (pos, Segment::Arc(Arc2 { centre, ..arc }))
                 }
-                Segment::Line => (pos, segment),
+                Segment::Line | Segment::Ellipse(_) => (pos, segment),
             })
             .collect();
         let lp = ProfileLoop::from_chain(nudged);

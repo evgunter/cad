@@ -207,8 +207,9 @@
 //! individually turn by π − δ or more is refused rather than analysed.
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification;
+use geom_core::interval::{certified_hi, certified_lo, max_bound};
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
-use geom_core::{Bounds, Interval, Point3, Vec2, Vec3};
+use geom_core::{Interval, Point3, Vec2, Vec3};
 
 use crate::interpret::{FileBand, Read};
 use crate::interpret::{Frame, Reading};
@@ -365,12 +366,12 @@ fn circle_distance_of(plane_sup: f64, sphere_sup: f64, radius: f64) -> Interval 
     let delta_s = Interval::point(sphere_sup.abs()) / r;
     let gap = r - delta_s;
     let inner = gap.sqr() - delta_p.sqr();
-    let lower = if gap.lo() > 0.0 && inner.lo() > 0.0 {
-        inner.sqrt().lo()
+    let lower = if certified_lo(gap) > 0.0 && certified_lo(inner) > 0.0 {
+        certified_lo(inner.sqrt())
     } else {
         0.0
     };
-    let m = delta_s.mag().max((r - Interval::point(lower)).mag());
+    let m = max_bound(delta_s.mag(), (r - Interval::point(lower)).mag());
     (Interval::point(m).sqr() + delta_p.sqr()).sqrt()
 }
 
@@ -482,9 +483,10 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
             acc + (Interval::point(p.to_array()[k]) - Interval::point(first.to_array()[k]))
                 * Interval::point(dir.to_array()[k])
         });
-        let past = (Interval::zero() - along)
-            .hi()
-            .max((along - Interval::point(length)).hi());
+        let past = max_bound(
+            certified_hi(Interval::zero() - along),
+            certified_hi(along - Interval::point(length)),
+        );
         if !past.is_finite() {
             return None;
         }

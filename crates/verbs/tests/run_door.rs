@@ -605,13 +605,19 @@ fn the_shell_dispatch_is_the_shell_door() {
 
     for open in [Vec::new(), designated] {
         let door = if open.is_empty() {
-            topo::shell(&finished("the operand", cube.clone(), tol()), 0.1, tol())
+            topo::shell(
+                &finished("the operand", cube.clone(), tol()),
+                0.1,
+                tol(),
+                geom_core::WorkAllowance::ONE,
+            )
         } else {
             topo::shell_open(
                 &finished("the operand", cube.clone(), tol()),
                 0.1,
                 &open,
                 tol(),
+                geom_core::WorkAllowance::ONE,
             )
         }
         .unwrap_or_else(|e| {
@@ -627,6 +633,7 @@ fn the_shell_dispatch_is_the_shell_door() {
         .run_shell(
             &finished("the operand", cube.clone(), tol()),
             tol(),
+            geom_core::WorkAllowance::ONE,
             shell_door(),
         )
         .unwrap_or_else(|e| {
@@ -671,6 +678,7 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
         &finished("the operand", cube.clone(), tol()),
         0.0_f64,
         tol(),
+        geom_core::WorkAllowance::ONE,
     )
     .unwrap_err();
     let via = Shell {
@@ -680,6 +688,7 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
     .run_shell(
         &finished("the operand", cube.clone(), tol()),
         tol(),
+        geom_core::WorkAllowance::ONE,
         shell_door(),
     )
     .unwrap_err();
@@ -692,6 +701,32 @@ fn a_shell_refusal_crosses_the_dispatch_unaltered() {
         door.render(geom_brep::recourse::Reading::Build),
         carried.render(geom_brep::recourse::Reading::Build)
     );
+}
+
+/// **The draft dispatch is the draft door**: one body and one lineage,
+/// and a refusal unaltered, its angle at the operand's scalar.
+#[test]
+fn the_draft_dispatch_is_the_draft_door() {
+    let cube = finished(
+        "the operand",
+        sweep::test_support::cube::<f64>(1.0, tol()),
+        tol(),
+    );
+    let door = || <f64 as topo::AtRestPolicy>::draft_door().expect("f64 certifies");
+    let verb = crate::fixture::side_draft(&cube, 0.1);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).expect("it drafts");
+    let via = verb.run_draft(&cube, tol(), door()).expect("it drafts");
+    assert_eq!(dump(&direct.body), dump(&via.body));
+    assert_eq!(direct.lineage(), via.record);
+    assert_ne!(dump(&cube), dump(&via.body), "the walls turned");
+
+    let verb = crate::fixture::side_draft(&cube, 2.0);
+    let direct = topo::draft_faces(&cube, &verb.walls, verb.draft, tol()).unwrap_err();
+    let via = verb.run_draft(&cube, tol(), door()).unwrap_err();
+    let VerbError::Draft(carried) = via else {
+        panic!("a draft refusal crossed as another family's: {via:?}");
+    };
+    assert_eq!(format!("{direct:?}"), format!("{carried:?}"));
 }
 
 /// **A placed operand past the session box refuses at the dispatch,

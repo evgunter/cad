@@ -539,15 +539,19 @@ fn a_dip_that_ends_at_a_crease_is_read() {
 
 /// **A departure is asked one question from either end**: an arc of all
 /// but `gap` of a turn leaves a plane by each of its ends, and both ends
-/// are meetings of it. Each has a side, whatever the gap: in the band, the
-/// ends are not asked to be one point.
+/// are meetings of it. Each has a side while the end stands within the
+/// band's zero of the plane: in the band, the ends are not asked to be one
+/// point. An end that stands in the band's gap off the plane is a meeting
+/// the crossing reading does not decide, and the departure from it refuses
+/// under that reading.
 #[test]
 fn a_nearly_closed_arc_departs_by_both_ends() {
-    use crate::curve_face::carrier_distance::departed;
+    use crate::curve_face::carrier_distance::{ANY_READING, DepartureRefusal, departed};
     let up = Vec3::unit_z();
     let floor = plane(Point3::origin(), up);
     let mut refused = Vec::new();
-    for gap in [0.0, 0.5, 5.0, 50.0] {
+    // At a gap of 50ε the arc's far end stands 2.5ε off the plane.
+    for (gap, in_gap) in [(0.0, false), (0.5, false), (5.0, false), (50.0, true)] {
         // A unit circle leaving the plane at 0.05.
         let (s, c) = 0.05f64.sin_cos();
         let ahead = Vec3::unit_x() * c + up * s;
@@ -561,8 +565,14 @@ fn a_nearly_closed_arc_departs_by_both_ends() {
         let params = (0.0, std::f64::consts::TAU - gap * ZERO);
         for from in [SpanEnd::Start, SpanEnd::Stop] {
             let span = crate::curve_pair::Span::new(&circle, params);
-            let read = departed(&span, from, &floor, band());
-            if read.is_err() {
+            let read = departed(ANY_READING, &span, from, &floor, band());
+            let wants_refusal = in_gap && from == SpanEnd::Stop;
+            let got = match &read {
+                Ok(_) => !wants_refusal,
+                Err(DepartureRefusal::Cross(_)) => wants_refusal,
+                Err(_) => false,
+            };
+            if !got {
                 refused.push(format!("gap {gap}ε, {from:?}: {read:?}"));
             }
         }
@@ -887,4 +897,115 @@ fn cuts_read_their_side(pairs: &[(f64, f64, f64)]) {
             }
         }
     }
+}
+
+/// How far the point known stands from its foot, the nearest point of the
+/// other of two rims, to the side answered: across that rim there, along
+/// the wall whose normal `normal` gives.
+fn beside_its_foot(
+    clear: &Clear<f64>,
+    [x, y]: [&EdgeRun<f64>; 2],
+    normal: impl Fn(Point3<f64>) -> Vec3<f64>,
+) -> f64 {
+    let q = clear.known().point().point();
+    let against = clear.known().against();
+    let reads_first = (against.carrier.eval(0.0) - y.carrier.eval(0.0)).norm() < 1e-12;
+    let other = if reads_first { y } else { x };
+    let mut t = other.outward().0;
+    for _ in 0..60 {
+        let heading = other.carrier.deriv(t);
+        t += (q - other.carrier.eval(t)).dot(heading) / heading.dot(heading);
+    }
+    let foot = other.carrier.eval(t);
+    let beside = (q - foot).dot(normal(foot).cross(other.heading(t)));
+    if (clear.side() == NonzeroSign::Positive) == reads_first {
+        beside
+    } else {
+        -beside
+    }
+}
+
+/// The rims of two shafts that touch along a line, of each two `radii` and
+/// cut at each two of `slopes`: the cuts cross on the line, and the rims
+/// leave it on either shaft's wall with the steeper on its own side,
+/// whichever of the two is the steeper. The walls part from each other
+/// farther out, where a rim's point stands over the other wall's more than
+/// beside it.
+fn rims_part_as_they_slope(radii: &[(f64, f64)], slopes: &[f64]) {
+    let touch = Point3::new(2.0, 0.0, 0.0);
+    // A cut `z = y·tan t` of the shaft of radius `r` reaching the touch.
+    let rim = |r: f64, t: f64, way: f64| {
+        let (axis, along) = (
+            Vec3::new(0.0, -t.sin(), t.cos()),
+            Vec3::new(0.0, t.cos(), t.sin()),
+        );
+        let frame = geom::Frame::new(touch - Vec3::unit_x() * r, axis * way, along * way);
+        // The frame's seam is a quarter turn on from the touch.
+        let conic = geom::Ellipse::new(frame, Size::fixture(r / t.cos()), Size::fixture(r));
+        EdgeRun {
+            carrier: Curve3::Ellipse(conic),
+            params: (-core::f64::consts::FRAC_PI_2, 0.0),
+            from: SpanEnd::Start,
+        }
+    };
+    for &(small, big) in radii {
+        for &a in slopes {
+            for &b in slopes.iter().filter(|&&b| (a - b).abs() > 1e-3) {
+                for way in [1.0, -1.0] {
+                    let (first, second) = (rim(small, a, way), rim(big, b, way));
+                    for r in [small, big] {
+                        let wall = Surface::Cylinder {
+                            frame: geom::Frame::new(
+                                touch - Vec3::unit_x() * r,
+                                Vec3::unit_z(),
+                                Vec3::unit_x(),
+                            ),
+                            radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+                        };
+                        let what = format!(
+                            "radii {small} and {big} cut at {a} and {b}, toward {way}, on the \
+                             wall of {r}"
+                        );
+                        let want = if a > b {
+                            NonzeroSign::Positive
+                        } else {
+                            NonzeroSign::Negative
+                        };
+                        for (x, y, want) in
+                            [(&first, &second, want), (&second, &first, want.flip())]
+                        {
+                            match read_on(&wall, Vec3::unit_x(), x, y) {
+                                Ok(EdgeSide::Clear(clear)) => {
+                                    assert_eq!(clear.side(), want, "{what}");
+                                    let stood = beside_its_foot(&clear, [x, y], |p| {
+                                        Vec3::new(p.x - (touch.x - r), p.y, 0.0) * r.recip()
+                                    });
+                                    assert!(stood > 0.0, "{what}: known {stood} beside");
+                                }
+                                // 60° or more apart, the directions order
+                                // them.
+                                Ok(EdgeSide::Apart) if (a - b).abs() > 1.04 => {}
+                                got => panic!("{what}: {got:?}"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Two rims cut a little apart in slope part as they slope**
+/// ([`rims_part_as_they_slope`]), at one pair of slopes.
+#[test]
+fn two_rims_cut_a_little_apart_on_touching_shafts_part_as_they_slope() {
+    rims_part_as_they_slope(&[(1.0, 2.0)], &[0.45, 0.5]);
+}
+
+/// **Two rims part as they slope at any two slopes**
+/// ([`rims_part_as_they_slope`]).
+#[test]
+fn two_rims_cut_at_two_slopes_on_touching_shafts_part_as_they_slope() {
+    let slopes = [-0.4, -0.3, 0.0, 0.2, 0.3, 0.45, 0.5, 0.6, 1.0];
+    rims_part_as_they_slope(&[(1.0, 2.0), (0.3, 2.0), (1.0, 1.2)], &slopes);
 }

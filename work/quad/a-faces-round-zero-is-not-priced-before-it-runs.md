@@ -2,8 +2,9 @@
 id: a-faces-round-zero-is-not-priced-before-it-runs
 kind: issue
 title: a face's round 0 and its entry passes are spent before any budget is asked whether they fit
-status: open
+status: closed
 opened: 2026-12-15
+closed: 2026-12-23
 ---
 
 
@@ -38,3 +39,10 @@ same `finish` takes 199 s, so no body measured so far needs the check.
 A ruling on whether a fixed-work question prices a face's round 0 (its
 round cost and its lane's stated entry work) before reading it and
 refuses typed past the constant, or keeps spending the reading first.
+
+## Closed (2026-12-23, `sectarms/first-reading-unbudgeted`)
+
+Ruled on PR 9813: no budget refuses a question's first reading of a
+surface, and the kernel's constant does not pay for it
+(`[tolerance.measure]`). So round 0 is not priced before it runs, and
+what it spends is not taken from what the question may refine by.

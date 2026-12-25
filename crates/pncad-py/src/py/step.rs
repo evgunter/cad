@@ -107,7 +107,7 @@ impl Role {
     }
 
     /// Piece `k` of a complete-loop form (`circle`, `circle_split`,
-    /// `rectangle`).
+    /// `ellipse`, `rectangle`).
     #[staticmethod]
     fn piece(k: u32) -> Self {
         Self(pf::PieceRole::Piece(k))
@@ -151,6 +151,33 @@ impl Piece {
             role: self.role,
             member: Vec::new(),
         }
+    }
+
+    /// The piece as a line runs along it.
+    pub(crate) fn drawn(&self) -> d::DrawnPiece {
+        d::DrawnPiece {
+            step: self.step,
+            role: self.role,
+            member: Vec::new(),
+        }
+    }
+
+    /// The piece a line runs along.
+    pub(crate) fn of_drawn(piece: &d::DrawnPiece) -> PyResult<Self> {
+        Self::of_edge(&pncad::select::ProfileEdgeRef::Piece {
+            step: piece.step,
+            role: piece.role,
+            member: piece.member.clone(),
+        })
+    }
+
+    /// The piece as `repr` says it.
+    pub(crate) fn repr(&self) -> String {
+        format!(
+            "Piece({}, {})",
+            StepId(self.step).__repr__(),
+            Role(self.role).__repr__()
+        )
     }
 
     /// The piece a kernel locator names.
@@ -205,11 +232,7 @@ impl Piece {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "Piece({}, {})",
-            StepId(self.step).__repr__(),
-            Role(self.role).__repr__()
-        )
+        self.repr()
     }
 
     fn __eq__(&self, other: &Self) -> bool {

@@ -52,6 +52,7 @@ use crate::band_open_mixed_chain::{
     assert_chamfer_unbuilt_at_the_tightest, assert_shared_row_unadmitted,
 };
 use geom_core::Point2;
+use geom_core::test_support::RawEnds as _;
 use geom_core::{Affine3, Bounds, CertifiedBounds, Decide, Interval, Point3, Tol, Vec3};
 use sweep::blend::{BlendError, Blended, chamfer_edges, fillet_edges};
 use sweep::test_support::{
@@ -132,7 +133,7 @@ impl Verb {
         .map_err(|e| e.error)
     }
 
-    /// The refusal pinned at `Interval` at ε = 1e-12, as these
+    /// The refusal pinned at `Interval` at the least ε, as these
     /// witnesses read it where one refuses and [`SEAM_UNREAD`] does not
     /// list it: a section's shared row does not admit
     /// ([`assert_shared_row_unadmitted`]); the chamfer's mixed chain
@@ -421,17 +422,13 @@ fn witnesses<T: Scalar>() -> Vec<Witness<T>> {
     .into()
 }
 
-/// The fillets that stop at `Interval` at ε = 1e-12 on a seam of the
+/// The fillets that stop at `Interval` at the least ε on a seam of the
 /// join that reads smooth at its stations and that no bound carries
 /// along it (`SeamUnspanned`)
 /// (`work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`).
 const SEAM_UNREAD: &[&str] = &[
     "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
-     as built",
-    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.1, \
      moved off the grid",
-    "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
-     as built",
     "Interval: the stadium's rim across two cuts, one 10° from a section Filleted at 0.25, \
      moved off the grid",
     "Interval: the slot's run with a cut on a section's tangent point Filleted at 0.25, \

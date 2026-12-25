@@ -2,10 +2,13 @@
 id: a-spanning-faces-run-is-raised-by-the-question-and-not-kept-by-tier-3
 kind: issue
 title: A spanning face's run is raised by the question and not kept by tier 3
-status: open
+status: closed
 opened: 2026-11-30
 priority: P2
 cost: M
+pr: 8634
+branch: embed/contact-depth
+closed: 2026-12-15
 ---
 
 
@@ -47,3 +50,13 @@ withdraws `self_intersection_spans` as a decided name.
 
 The run's recipe itself is under question (PR 7673, what
 `[topology.tiers]` means by a face's run); this row waits on that.
+
+## 2026-12-15: closed as moot (`embed/contact-depth`, PR 8634)
+
+The embedding question reads no run. PR 8634 removed its last readers
+of one (`extent_of`, the test-only `parts`, the question's kept
+`edge_runs`/`vertex_runs`) and, with nothing left to raise,
+`wedge_reach::spanned`, `self_intersection_spans` and its fuzz row. No
+reading of the question raises a spanning face's run, so there is no
+raise to keep in tier 3 or anywhere else. What tier 3 still computes of
+the runs is filed on its own (`work/embed/tier-3-computes-face-runs-no-production-code-reads.md`).

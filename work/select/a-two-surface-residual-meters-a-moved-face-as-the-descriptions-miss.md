@@ -4,6 +4,8 @@ kind: issue
 title: An edge's two-surface residual meters a face moved off it as the description's miss: in band it ends in the kernel-limit recourse, not the incidence lever
 status: open
 opened: 2026-10-28
+priority: P3
+cost: M
 ---
 
 
@@ -73,3 +75,5 @@ reads an analytic chart; a spline surface of the pair reads nothing
 there and keeps its residual). The residual is then left metering the
 description's own fidelity. Whether a pair whose two surfaces are both
 read on keeps `SurfaceResidual` at all is the design question.
+
+**2026-12-24, tracker clean-up:** banded P3, M: the refusal is right and its recourse is not.

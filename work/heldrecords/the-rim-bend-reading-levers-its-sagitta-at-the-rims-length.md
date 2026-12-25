@@ -30,5 +30,6 @@ length can decide a sign change that the shared run would hold in band.
 Not measured: no witness has been built where the two disagree.
 
 The surface-level `tangent_locus_relation`, which knows no faces, has the
-same arm. It is tracked in
-`work/honeone/contact-verify-levers-a-tangency-at-the-locus-not-the-faces.md`.
+same arm. Only tests call it now
+(`work/honeone/contact-verify-levers-a-tangency-at-the-locus-not-the-faces.md`,
+closed).

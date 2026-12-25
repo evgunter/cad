@@ -103,9 +103,21 @@ use std::sync::Arc;
 use geom::Surface;
 use geom::cover::Cover;
 use geom_core::k_stats::{decide_across_ends, decide_reported};
-use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Sign};
+use geom_core::{
+    Band, Decide, Indeterminate, Margin, MarginDiag, Names, NonzeroSign, Point3, Real, Sign,
+};
 
 use crate::extent::{KnownPoint, Reach, same_point};
+
+geom_core::decisions! {
+    /// What the claims over an extent decide of their own; a claim's own
+    /// rows are its caller's.
+    pub enum ClaimRead {
+        /// How far the cover's own range of a stand-off and a tilt's bound
+        /// on it miss: zero where they meet ([`all_points_between`]).
+        BoundsMeet,
+    }
+}
 
 /// `x` stands at `y` or above, read exactly: [`Band::least`] reads `x − y`
 /// Zero only to the last subnormal at `f64`, and at an enclosure answers
@@ -401,6 +413,10 @@ pub enum AllRefused {
     /// point holds at this band. The band's own refusal of the far row or
     /// the floor.
     InBand(Indeterminate),
+    /// The cover's own range and the tilt's bound miss by a gap the band
+    /// does not decide: neither range is read, so this says nothing of how
+    /// far any point stands off. Holds the gap's refusal.
+    MissInBand(Indeterminate),
     /// The reach holds no cover: a ball, or a length a caller measured.
     NoRegion,
     /// The carrier's stand-off has no range from a cover
@@ -409,9 +425,9 @@ pub enum AllRefused {
     NoBound,
     /// The cover's own range and the tilt's bound do not meet: each is a
     /// bound on every point's stand-off, so one of them is wrong, and
-    /// neither is decided. Holds the gap between them, decided at the
-    /// band: past it, or in it.
-    Disjoint(Result<MarginDiag, Indeterminate>),
+    /// neither is decided. Holds the gap between them, decided past the
+    /// band.
+    Disjoint(MarginDiag),
 }
 
 /// **Why the one-sided door made no claim**.
@@ -456,10 +472,10 @@ pub enum SomeRefused {
 ///
 /// [`AllRefused`]: a reach with no cover, a carrier with no range, or a
 /// range in the band.
-pub fn all_points_as<T: Decide>(
+pub fn all_points_as<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     against: &Surface<T>,
-    names: [&'static str; 2],
+    names: [N; 2],
     band: Band,
 ) -> Result<All<T>, AllRefused> {
     let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
@@ -476,11 +492,11 @@ pub fn all_points_as<T: Decide>(
 ///
 /// [`OnSideRefused`]: a reach with no cover, a carrier with no range, or
 /// a range that reaches off the side by more than the band's zero.
-pub fn all_points_on_side_as<T: Decide>(
+pub fn all_points_on_side_as<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     against: &Surface<T>,
     side: NonzeroSign,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<AllOnSideOrZero<T>, OnSideRefused> {
     let cover = reach.region().ok_or(OnSideRefused::NoRegion)?.held();
@@ -491,8 +507,8 @@ pub fn all_points_on_side_as<T: Decide>(
         NonzeroSign::Positive => lo,
         NonzeroSign::Negative => -hi,
     };
-    let decided =
-        decide_reported(name, Margin::of(readable(least)), band).map_err(OnSideRefused::InBand)?;
+    let decided = decide_reported(name, Margin::of(readable(least)), band)
+        .map_err(|e| OnSideRefused::InBand(N::erase(e)))?;
     match decided.sign {
         Sign::Zero | Sign::Positive => Ok(AllOnSideOrZero {
             reach: Arc::clone(reach),
@@ -504,26 +520,23 @@ pub fn all_points_on_side_as<T: Decide>(
     }
 }
 
-/// The row the cover's own range and a tilt's bound are read meeting on
-/// ([`all_points_between`]).
-const BOUNDS_MEET: &str = "claim_bounds_meet";
-
 /// **The All door over two carriers**: [`all_points_as`] for a reach on
 /// `on`, held against `against`, its range the cover's own met with the
 /// tilt's ([`Tilt::between`]); either alone where the other reads none.
-/// Two that meet are decided over their common part. Two that miss by a
-/// gap the band decides Zero are decided over their hull; two that miss
-/// by more are refused ([`AllRefused::Disjoint`]).
+/// Two that meet are decided over their common part, and two that miss by
+/// a gap the band decides Zero over that gap. Two that miss past the
+/// band are refused ([`AllRefused::Disjoint`]), and by a gap in it
+/// undecided ([`AllRefused::MissInBand`]).
 ///
 /// # Errors
 ///
 /// [`AllRefused`]: a reach with no cover, neither bound, two bounds that
-/// do not meet, or a range in the band.
-pub fn all_points_between<T: Decide>(
+/// miss past the band or in it, or a range in the band.
+pub fn all_points_between<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     on: &Surface<T>,
     against: &Surface<T>,
-    names: [&'static str; 2],
+    names: [N; 2],
     band: Band,
 ) -> Result<All<T>, AllRefused> {
     let cover = reach.region().ok_or(AllRefused::NoRegion)?.held();
@@ -537,35 +550,39 @@ pub fn all_points_between<T: Decide>(
     decided_over(reach, against, range, names, band)
 }
 
-/// Two bounds on one range, met: their common part where they meet; where
-/// they miss by a gap the band decides Zero, their hull.
+/// **Two bounds on one range, met**: what lies between their two inner
+/// ends, the greater of the lower ends and the lesser of the upper. Where
+/// the bounds meet that is their common part. Where they miss by a Zero,
+/// each being a bound, the miss is rounding and the truth lies between the
+/// two ends. How far they miss, zero where they meet, is decided every
+/// time ([`ClaimRead::BoundsMeet`]), and no order of two ends is asked, so
+/// every scalar takes one route.
 fn met<T: Decide>(
     (lo1, hi1): (T, T),
     (lo2, hi2): (T, T),
     band: Band,
 ) -> Result<(T, T), AllRefused> {
     let (lo, hi) = (lo1.max(lo2), hi1.min(hi2));
-    if at_least(hi, lo) {
-        return Ok((lo, hi));
-    }
-    let gap = decide_reported(BOUNDS_MEET, Margin::of(lo - hi), band);
-    match gap {
-        Ok(d) if d.sign == Sign::Zero => Ok((lo1.min(lo2), hi1.max(hi2))),
-        gap => Err(AllRefused::Disjoint(gap.map(|d| d.margin))),
+    let miss = Margin::of((lo - hi).max(T::zero()));
+    let decided = decide_reported(ClaimRead::BoundsMeet, miss, band)
+        .map_err(|e| AllRefused::MissInBand(e.erased()))?;
+    match decided.sign {
+        Sign::Zero => Ok((lo.min(hi), lo.max(hi))),
+        Sign::Positive | Sign::Negative => Err(AllRefused::Disjoint(decided.margin)),
     }
 }
 
 /// The All door's decision over `range`, a bound on every point's
 /// stand-off from `against` over `reach`.
-fn decided_over<T: Decide>(
+fn decided_over<N: Names, T: Decide>(
     reach: &Arc<Reach<T>>,
     against: &Surface<T>,
     range: (T, T),
-    names: [&'static str; 2],
+    names: [N; 2],
     band: Band,
 ) -> Result<All<T>, AllRefused> {
     let decided = decide_across_ends(names, (readable(range.0), readable(range.1)), band)
-        .map_err(AllRefused::InBand)?;
+        .map_err(|e| AllRefused::InBand(N::erase(e)))?;
     let (reach, against) = (Arc::clone(reach), against.clone());
     let (side, (near, margin)) = match (decided.sign, decided.floor) {
         (Sign::Positive, Some(floor)) => (NonzeroSign::Positive, floor),
@@ -782,11 +799,11 @@ fn listed<T: Real>(reach: &Reach<T>, point: KnownPoint<T>) -> bool {
 ///
 /// [`SomeRefused`]: a point `reach` does not list, a carrier with no
 /// distance at the point, or a read decided Zero or in the band.
-pub fn some_point_as<T: Decide>(
+pub fn some_point_as<N: Names, T: Decide>(
     reach: &Reach<T>,
     point: KnownPoint<T>,
     against: &Surface<T>,
-    name: &'static str,
+    name: N,
     band: Band,
 ) -> Result<SomeNonzero<T>, SomeRefused> {
     if !listed(reach, point) {
@@ -801,8 +818,8 @@ pub fn some_point_as<T: Decide>(
             false,
         ),
     };
-    let decided =
-        decide_reported(name, Margin::of(readable(value)), band).map_err(SomeRefused::InBand)?;
+    let decided = decide_reported(name, Margin::of(readable(value)), band)
+        .map_err(|e| SomeRefused::InBand(N::erase(e)))?;
     let side = match (decided.sign, signed) {
         (Sign::Zero, true) => return Err(SomeRefused::Zero(decided.margin)),
         (Sign::Zero, false) => return Err(SomeRefused::NothingShown(decided.margin)),

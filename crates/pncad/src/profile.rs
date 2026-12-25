@@ -59,7 +59,8 @@
 //! cost (`work/ciw/raw-door-compile-proof-needs-a-gate.md`, closed).
 //!
 //! Authoring goes through the lattice: [`Open`], [`Start`], the
-//! binders, [`circle`], [`circle_split`], [`rectangle`].
+//! binders, [`circle`], [`circle_split`], [`ellipse`],
+//! [`rectangle`].
 
 // The submodules a caller reaches for by path. `path`'s own root
 // re-exports are already listed
@@ -70,13 +71,14 @@ pub use ::profile::{lift, path};
 // The lattice: authoring states, targets, the closed-carrier verbs.
 pub use ::profile::{
     ArcCarrierScalar, ArcData, ArcForm, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge, Center,
-    ChainShape, ClosedLoop, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral,
-    FormLowered, FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget, OntoTarget, Open,
-    OrderFault, PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt,
-    PointLeg, Radius, Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled,
-    Settles, ShapeFault, ShapeFaultKind, SpecForms, Start, Step, StepForm, Sweep, Takes,
-    TangentArcTarget, Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at,
-    chain_shape, chain_states, circle, circle_split, path_shape, rectangle, replay,
+    ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow,
+    Deferral, DirectionBoundBy, EllipseLeg, FormLowered, FormTarget, HalfTurnRadius, LegFit,
+    LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind,
+    PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse, Refused, ReplayError,
+    ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start,
+    Step, StepForm, Stretched, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState,
+    TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape, chain_so_far, chain_states,
+    circle, circle_split, ellipse, path_shape, rectangle, replay,
 };
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
@@ -113,9 +115,9 @@ pub use ::profile::{
 // them back — read-back doors on a type this list carries, whose return
 // types a caller must be able to name.
 pub use ::profile::{
-    ArcCheck, BlendArc, ContactKind, DecidedJoint, EscalationSite, FilletLeg, FilletLegCarrier,
-    JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError, SegmentKind, SegmentRef,
-    ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
+    ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
+    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

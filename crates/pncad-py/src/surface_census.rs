@@ -426,6 +426,11 @@ fn verb_spelling(verb: Verb) -> Spelling {
             "PathDirectedPoint.arc_to",
             "PathDirected.arc_to",
         ]),
+        Verb::EllipseTo => Bound(&[
+            "PathPoint.ellipse_to",
+            "PathDirectedPoint.ellipse_to",
+            "PathDirected.ellipse_to",
+        ]),
         Verb::TangentArcTo => Bound(&["PathDirected.tangent_arc_to"]),
         Verb::ArcOnto => Bound(&["PathPoint.arc_onto", "PathDirectedPoint.arc_onto"]),
         Verb::Fillet => Bound(&["PathDirected.fillet", "PathDirectedPoint.fillet"]),
@@ -452,6 +457,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         // methods, on both surfaces.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
+        Verb::Ellipse => Bound(&["ellipse"]),
         Verb::Rectangle => Bound(&["rectangle"]),
     }
 }
@@ -648,6 +654,8 @@ fn options_doors() -> Vec<Roster> {
         #[cfg(feature = "test-support")]
             computing_twist: _,
         member_budget: _,
+        allowance: _,
+        remedies: _,
     } = &eval;
 
     vec![
@@ -768,6 +776,19 @@ fn options_doors() -> Vec<Roster> {
                     },
                 ),
                 ("member_budget", Bound(&["member_budget"])),
+                // The Rust field is the opaque allowance; what a caller
+                // states is its factor, the word the refusal's recourse
+                // says.
+                ("allowance", Bound(&["work_factor"])),
+                (
+                    "remedies",
+                    Spelling::NotBound {
+                        would_be: &["remedies"],
+                        reason: "a refused blend's search for the size that builds, which this \
+                                 door always asks for: its refusals are read, and the search \
+                                 is bounded",
+                    },
+                ),
             ],
         ),
     ]
@@ -1127,8 +1148,8 @@ fn constructed_options_types(code: &str) -> BTreeSet<String> {
 /// for that reason. Two configuration structs in this crate are
 /// deliberately outside it: `ChecksConfig` and `McConfig` cross as
 /// value classes with their own constructors and are named `*Config`.
-/// Their anchor is LIB's row
-/// `checks-config-door-respells-four-kernel-defaults`. A third such
+/// Each constructor reads a knob not given off the kernel's own
+/// `default()`. A third such
 /// struct arriving under a third name is this rule's stated blind
 /// spot rather than a silent one.
 #[test]

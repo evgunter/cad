@@ -30,10 +30,10 @@ use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
     LaneEnd, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
 };
-use geom_core::Bounds;
 use geom_core::Interval;
 use geom_core::Tol;
 use geom_core::spline::KnotVector;
+use geom_core::test_support::RawEnds as _;
 
 use crate::shared::patch::{dbasis_over, dense_over};
 use crate::shared::ring::p3 as p;
@@ -86,7 +86,7 @@ const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
 const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
 /// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
 /// ε 1e-12 with the torus's composites posed per span
-/// (`geom_core::spline::compose::TorusPose`).
+/// (`geom_core::canonical_form::TorusPose`).
 const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see

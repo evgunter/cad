@@ -154,6 +154,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ContinueTo(K),
     /// `arc_to`.
     ArcTo(ArcForm<K>),
+    /// `ellipse_to`, its winding and its target.
+    EllipseTo(ArcSweep, K),
     /// `tangent_arc_to`.
     TangentArcTo(K),
     /// `arc_onto`.
@@ -177,6 +179,8 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
         /// The count.
         n: usize,
     },
+    /// `ellipse`.
+    Ellipse,
     /// `rectangle`.
     Rectangle,
     /// A caller's step with no kernel verb, walked as the verb it
@@ -199,6 +203,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineTo(_) => Verb::LineTo,
             Self::ContinueTo(_) => Verb::ContinueTo,
             Self::ArcTo(_) => Verb::ArcTo,
+            Self::EllipseTo(..) => Verb::EllipseTo,
             Self::TangentArcTo(_) => Verb::TangentArcTo,
             Self::ArcOnto(_) => Verb::ArcOnto,
             Self::Fillet => Verb::Fillet,
@@ -209,6 +214,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::CloseTo => Verb::CloseTo,
             Self::Circle => Verb::Circle,
             Self::CircleSplit { .. } => Verb::CircleSplit,
+            Self::Ellipse => Verb::Ellipse,
             Self::Rectangle => Verb::Rectangle,
             Self::Lowered(x) => x.verb(),
         }
@@ -266,6 +272,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineTo(t) => StepForm::LineTo(target(t)),
             Self::ContinueTo(t) => StepForm::ContinueTo(target(t)),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
+            Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
             Self::TangentArcTo(t) => StepForm::TangentArcTo(target(t)),
             Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
             Self::Fillet => StepForm::Fillet,
@@ -276,6 +283,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle => StepForm::Circle,
             Self::CircleSplit { n } => StepForm::CircleSplit { n },
+            Self::Ellipse => StepForm::Ellipse,
             Self::Rectangle => StepForm::Rectangle,
             Self::Lowered(x) => lowered(x),
         }
@@ -297,6 +305,9 @@ impl<T: Real> Step<T> {
             Self::LineTo(t) => StepForm::LineTo(t.kind()),
             Self::ContinueTo(t) => StepForm::ContinueTo(t.kind()),
             Self::ArcTo(spec) => StepForm::ArcTo(spec.into()),
+            Self::EllipseTo {
+                winding, target, ..
+            } => StepForm::EllipseTo(*winding, target.kind()),
             Self::TangentArcTo(t) => StepForm::TangentArcTo(t.kind()),
             Self::ArcOnto(t) => StepForm::ArcOnto(t.kind()),
             Self::Fillet { .. } => StepForm::Fillet,
@@ -309,6 +320,7 @@ impl<T: Real> Step<T> {
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle { .. } => StepForm::Circle,
             Self::CircleSplit { n, .. } => StepForm::CircleSplit { n: *n },
+            Self::Ellipse { .. } => StepForm::Ellipse,
             Self::Rectangle { .. } => StepForm::Rectangle,
         }
     }
@@ -383,6 +395,9 @@ pub struct ChainShape {
     pub schedule: Schedule,
     /// The tip's state before each step, in step order.
     pub entered: Vec<TipState>,
+    /// Per piece, whether it is straight: a line or a side a fillet
+    /// trims a line to, where every other is an arc.
+    pub straight: Vec<bool>,
 }
 
 impl ChainShape {
@@ -406,6 +421,9 @@ impl ChainShape {
 enum Seg {
     Straight,
     Arc,
+    /// An ellipse arc: curved as an arc is, and on no circle, so no
+    /// closing arc continues it.
+    Ellipse,
 }
 
 /// **An open corner**: a fillet opened and awaiting the step that fixes
@@ -438,6 +456,8 @@ enum Pending {
 #[derive(Clone, Debug)]
 struct Walk {
     schedule: Schedule,
+    /// Per piece scheduled, whether it is straight.
+    straight: Vec<bool>,
     /// The step being walked.
     at: usize,
     /// The first step whose values bind the pen since the last fill.
@@ -468,6 +488,7 @@ impl Walk {
     fn new() -> Self {
         Self {
             schedule: Schedule::default(),
+            straight: Vec::new(),
             at: 0,
             since: 0,
             head: None,
@@ -507,10 +528,11 @@ impl Walk {
         );
     }
 
-    /// Fills `piece` at the current step, and settles the joint where
+    /// Fills `piece`, of kind `seg`, at the current step, and settles the joint where
     /// it starts; a chain's first piece's is the seam, settled at the
     /// close.
-    fn fill(&mut self, piece: Piece, continues: bool) {
+    fn fill(&mut self, piece: Piece, seg: Seg, continues: bool) {
+        self.straight.push(seg == Seg::Straight);
         let window = self.window();
         self.schedule.push(
             self.at,
@@ -541,7 +563,7 @@ impl Walk {
         self.first.get_or_insert(seg);
         let continues = along && seg == Seg::Straight && self.last == Some(Seg::Straight);
         self.last = Some(seg);
-        self.fill(piece, continues);
+        self.fill(piece, seg, continues);
     }
 
     fn leg(&mut self, step: usize, seg: Seg, along: bool) {
@@ -727,7 +749,12 @@ impl Walk {
     fn classified_close(&self, target: TargetKind, seg: Seg) -> Result<(), OrderFault> {
         match (target, seg) {
             (TargetKind::Point, _) => Ok(()),
-            (_, Seg::Arc) => order::a_closing_arc_leaves_its_entry(self.drawn()),
+            (_, Seg::Arc) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, self.drawn())
+            }
+            (_, Seg::Ellipse) => {
+                order::a_closing_curve_leaves_its_entry(order::Closer::Ellipse, self.drawn())
+            }
             (_, Seg::Straight) => order::seam_reads_a_first_leg(self.drawn()),
         }
     }
@@ -805,10 +832,37 @@ pub fn path_shape(steps: &[StepForm]) -> Result<ChainShape, ShapeFault> {
     shape_ending(steps, End::Open)
 }
 
+/// **The chain `steps`, walked with values erased as far as its steps
+/// follow one another**: the shape of the steps before the one
+/// [`chain_shape`] refuses, or of all of them, and that refusal, `None`
+/// where the chain closes. The shape of a chain that has not closed
+/// holds the pieces its steps have filled, and settles no seam.
+#[must_use]
+pub fn chain_so_far(steps: &[StepForm]) -> (ChainShape, Option<ShapeFault>) {
+    let mut walker = Walker::new();
+    for &step in steps {
+        if let Err(fault) = walker.step(step) {
+            // A step refused for its order may have filled a piece on
+            // the way, which the replay that refuses it never draws.
+            return (chain_so_far(&steps[..fault.step]).0, Some(fault));
+        }
+    }
+    let shape = ChainShape {
+        schedule: walker.schedule().clone(),
+        entered: walker.entered.clone(),
+        straight: walker.walk.straight.clone(),
+    };
+    (shape, walker.end(End::Closed).err())
+}
+
 fn shape_ending(steps: &[StepForm], end: End) -> Result<ChainShape, ShapeFault> {
     let mut entered = Vec::with_capacity(steps.len());
-    let schedule = walk_chain(steps, end, &mut entered)?;
-    Ok(ChainShape { schedule, entered })
+    let (schedule, straight) = walk_chain(steps, end, &mut entered)?;
+    Ok(ChainShape {
+        schedule,
+        entered,
+        straight,
+    })
 }
 
 /// **The tip's state before each step of `steps`, as far as
@@ -831,7 +885,7 @@ fn walk_chain(
     steps: &[StepForm],
     end: End,
     entered: &mut Vec<TipState>,
-) -> Result<Schedule, ShapeFault> {
+) -> Result<(Schedule, Vec<bool>), ShapeFault> {
     let mut walker = Walker::new();
     let walked = steps.iter().try_for_each(|&step| walker.step(step));
     entered.clone_from(&walker.entered);
@@ -888,8 +942,9 @@ impl Walker {
         Ok(())
     }
 
-    /// The schedule, where the walk ends `end`.
-    fn end(self, end: End) -> Result<Schedule, ShapeFault> {
+    /// The schedule, and whether each of its pieces is straight, where
+    /// the walk ends `end`.
+    fn end(self, end: End) -> Result<(Schedule, Vec<bool>), ShapeFault> {
         let ends = match end {
             End::Closed => self.state == TipState::Closed,
             End::Open => self.state == TipState::DirectedPoint,
@@ -901,7 +956,7 @@ impl Walker {
                 kind: ShapeFaultKind::Lattice { verb: None },
             });
         }
-        Ok(self.walk.schedule)
+        Ok((self.walk.schedule, self.walk.straight))
     }
 }
 
@@ -944,7 +999,8 @@ fn walk_step(
             S::RadiusArrival => S::RadiusArrivalDir,
             S::ViaArrivalStart => S::Closed,
             S::ArcOntoStart => {
-                order::a_closing_arc_leaves_its_entry(walk.onto_start_drawn).map_err(order)?;
+                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, walk.onto_start_drawn)
+                    .map_err(order)?;
                 S::Closed
             }
             _ => S::DirectedPoint,
@@ -983,6 +1039,14 @@ fn walk_step(
             walk.leg(i, Seg::Arc, false);
             reaches(target, S::DirectedPoint)
         }
+        (_, StepForm::EllipseTo(_, target)) => {
+            order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ELLIPSE_TO)
+                .map_err(order)?;
+            order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
+            walk.classified_close(target, Seg::Ellipse).map_err(order)?;
+            walk.leg(i, Seg::Ellipse, false);
+            reaches(target, S::DirectedPoint)
+        }
         (_, StepForm::TangentArcTo(target)) => {
             order::arc_leg_leaves_no_bound_arrival(walk.bound_arrival).map_err(order)?;
             walk.classified_close(target, Seg::Arc).map_err(order)?;
@@ -1001,7 +1065,8 @@ fn walk_step(
                 TargetKind::Point => S::ArcOnto,
                 TargetKind::Start => S::ArcOntoStart,
                 TargetKind::StartArriving => {
-                    order::a_closing_arc_leaves_its_entry(drawn).map_err(order)?;
+                    order::a_closing_curve_leaves_its_entry(order::Closer::Arc, drawn)
+                        .map_err(order)?;
                     S::Closed
                 }
             }
@@ -1040,10 +1105,13 @@ fn walk_step(
         }
         (_, StepForm::CircleSplit { n }) => {
             order::circle_split_count(n).map_err(order)?;
-            carrier(walk, i, carrier_pieces(Verb::CircleSplit, n), true)
+            carrier(walk, i, carrier_pieces(Verb::CircleSplit, n), Seg::Arc)
         }
-        (_, StepForm::Circle) => carrier(walk, i, carrier_pieces(Verb::Circle, 0), true),
-        (_, StepForm::Rectangle) => carrier(walk, i, carrier_pieces(Verb::Rectangle, 0), false),
+        (_, StepForm::Circle) => carrier(walk, i, carrier_pieces(Verb::Circle, 0), Seg::Arc),
+        (_, StepForm::Ellipse) => carrier(walk, i, carrier_pieces(Verb::Ellipse, 0), Seg::Ellipse),
+        (_, StepForm::Rectangle) => {
+            carrier(walk, i, carrier_pieces(Verb::Rectangle, 0), Seg::Straight)
+        }
     };
     walk.land(state);
     if state == S::Closed {
@@ -1062,18 +1130,19 @@ fn fused_leaves_no_open_fillet(walk: &Walk, state: TipState) -> Result<(), Order
     order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_FILLET)
 }
 
-/// A complete-loop form's `pieces`, drawn whole: the chain is closed.
-/// Where `one_carrier`, the form is one circle cut at stations (a
-/// `circle`'s, a `circle_split`'s), so each joint of two pieces or more
-/// continues it.
-fn carrier(walk: &mut Walk, step: usize, pieces: u32, one_carrier: bool) -> TipState {
-    let continues = one_carrier && pieces >= 2;
+/// A complete-loop form's `pieces`, each a `seg`, drawn whole: the chain
+/// is closed. Where they are curved the form is one carrier cut at
+/// stations (a `circle`'s, a `circle_split`'s), so each joint of two
+/// pieces or more continues it; an `ellipse` is one piece, and has none.
+fn carrier(walk: &mut Walk, step: usize, pieces: u32, seg: Seg) -> TipState {
+    let continues = seg != Seg::Straight && pieces >= 2;
     for k in 0..pieces {
         walk.fill(
             Piece {
                 step,
                 role: PieceRole::Piece(k),
             },
+            seg,
             continues,
         );
     }

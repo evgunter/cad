@@ -18,7 +18,8 @@ test_utils::gated_to![
     "crates/geom-core/src/tolerance.rs",
 ];
 
-use geom_core::{Bounds, Dual, Interval};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual, Interval};
 
 use super::*;
 

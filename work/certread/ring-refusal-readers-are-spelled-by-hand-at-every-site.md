@@ -2,10 +2,11 @@
 id: ring-refusal-readers-are-spelled-by-hand-at-every-site
 kind: issue
 title: The mignitude and the refuse-then-read reader are spelled by hand at every site: twelve copies of two three-liners
-status: open
+status: closed
 opened: 2026-09-21
 priority: P3
 cost: M
+closed: 2026-12-22
 ---
 
 ## What
@@ -101,3 +102,7 @@ fold stand; the tables' sites were re-read on this main.
 ## Re-homed from FLUX to SCALAR (2026-10-10)
 
 (FLUX orchestrator) FLUX measured 125.5 budget points against 30 and was cut on its priority seam: FLUX kept the curved closed-form arms. SCALAR collects the scalar doors and the readers over them: the certified-door family, the margin and recourse readers, the unit-direction doors, and the box driver's readings. The id and the body above are unchanged; the move may have set `priority`, `cost` or `status` in the header.
+
+## Closed 2026-12-22
+
+`Ends` holds the mignitude, magnitude and width, and `geom_core::interval` holds `certified_lo`/`certified_hi` (`NaN` at a refusal). `mig`, `zero_free_lower_bound`, `excludes_zero`, `norm_lo` and the refuse-then-read sites each read one of those; a named wrapper stays where its zero means something of its own.

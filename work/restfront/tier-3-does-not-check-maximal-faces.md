@@ -2,11 +2,11 @@
 id: tier-3-does-not-check-maximal-faces
 kind: issue
 title: Tier 3 does not check maximal faces; the boolean door does, so a split's coplanar artifact is valid at rest and refused as an operand
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: M
-design: true
 ---
 
 
@@ -70,3 +70,7 @@ some naming leans on that
 (`work/topo/the-closed-run-skip-is-described-as-unfinished-and-as-the-design.md`).
 So the check either exempts those runs by name, or C12(5) changes. That
 is Ev's call.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+Tier 3's check 12 refuses a mergeable face pair at rest (`MergeableFacesAtRest`, Ev's ruling on PR 7891), read by the merge's own test. The design question is answered the same way: the check asks exactly what the merge leaves, so a closed run's kept cuts pass.

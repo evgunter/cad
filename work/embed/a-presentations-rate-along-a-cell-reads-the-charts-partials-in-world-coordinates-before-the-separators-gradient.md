@@ -5,6 +5,7 @@ title: The injectivity certificate's speed bounds over a cell (|Φ_w|, the norm 
 status: open
 opened: 2026-12-06
 priority: P2
+cost: M
 ---
 
 ## Finding
@@ -119,3 +120,14 @@ anything:
   world-component partials. `jet_along` takes one direction, and a
   curved separator's gradient varies over the cell, so this is not the
   same fix.
+
+## Merged from `a-linear-separators-rate-or-sine-is-still-read-over-the-box-at-four-sites` (2026-12-24)
+
+On a spline chart two sites still read a linear separator over the world box:
+`sign_on`'s corner numerator `n·Φ_xy`, and `curving`'s `n·Φ_ww`. No centred
+form of a second derivative is read without the third, which the spline jet
+does not give. None of this is unsound; it costs splits or a refusal.
+
+Still not taken: whether any refusal of the apex census
+(`work/embedcone/the-apex-census-rows-that-still-refuse-read-cells-short-of-or-off-the-apex.md`)
+has a last pair that straddles at one of these sites.

@@ -19,6 +19,14 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::sym::with_session;
 use geom_core::{ParamSymbol, Real, Sym, SymBudget, Tol};
 
+geom_core::decisions! {
+    /// What this file's rows decide.
+    enum Asked {
+        R2Probe,
+        R2ProbeInterval,
+    }
+}
+
 /// **The shipped budget, one home for the M10-10 rows of this crate**:
 /// `editor_core::drive::DEFAULT_SYM_MAX_TERMS` = 4096 and
 /// `DEFAULT_SYM_MAX_DEGREE` = 128 are the constants of record, which
@@ -54,14 +62,14 @@ fn how_f64(build: impl FnOnce() -> Sym<f64>) -> (String, f64) {
     let ((out, value), counts) = with_session(budget(), || {
         let m = build();
         (
-            geom_core::k_stats::decide("r2_probe", Margin::of(m), band()),
+            geom_core::k_stats::decide(Asked::R2Probe, Margin::of(m), band()),
             m.value(),
         )
     });
     let label = match out {
         Ok(Sign::Zero) if counts.symbolic == 1 => "proven".to_owned(),
         Ok(s) => format!("numeric {s:?}"),
-        Err(e) => format!("refused {:?}", e.margin),
+        Err(e) => format!("refused {:?}", e.source().margin),
     };
     (label, value)
 }
@@ -486,7 +494,7 @@ mod over_boxes {
     //! The same folds over BOXES at `Sym<Interval>`: straddling and
     //! negative `X`, and the degenerate boxes A1's argument hands to
     //! clause 1.
-    use super::{band, budget};
+    use super::{Asked, band, budget};
     use geom_core::predicate::{Margin, Sign};
     use geom_core::sym::with_session;
     use geom_core::{Interval, ParamSymbol, Real, Sym};
@@ -502,12 +510,12 @@ mod over_boxes {
 
     fn how(build: impl FnOnce() -> Sym<Interval>) -> String {
         let (out, counts) = with_session(budget(), || {
-            geom_core::k_stats::decide("r2_probe_interval", Margin::of(build()), band())
+            geom_core::k_stats::decide(Asked::R2ProbeInterval, Margin::of(build()), band())
         });
         match out {
             Ok(Sign::Zero) if counts.symbolic == 1 => "proven".to_owned(),
             Ok(s) => format!("numeric {s:?}"),
-            Err(e) => format!("refused {:?}", e.margin),
+            Err(e) => format!("refused {:?}", e.source().margin),
         }
     }
 

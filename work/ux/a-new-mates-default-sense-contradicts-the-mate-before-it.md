@@ -2,12 +2,14 @@
 id: a-new-mates-default-sense-contradicts-the-mate-before-it
 kind: issue
 title: a face mate added beside an axis mate opens "opposed", which contradicts the axis when both faces look the same way, and the refusal says the two repeat each other
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
 refs: [an-overconstrained-mate-refusal-names-no-way-out, an-overconstrained-refusal-says-what-each-mate-fixes-and-names-the-one-mate]
 branch: ux/mate-sense
+closed: 2026-12-23
+pr: 10093
 ---
 
 ## Finding
@@ -100,3 +102,7 @@ offers the other sense as a button.
 
 P1: a pin in a hole is an ordinary first assembly, and the words send the
 person away from the one click that works.
+
+## Closed (2026-12-23)
+
+PR 10093. A new row opens in the sense that agrees with a mate before it, read from what the solve says that mate fixes. Two mates that ask for opposite ways are said to, with the sense that would agree, and one press lands the way out.

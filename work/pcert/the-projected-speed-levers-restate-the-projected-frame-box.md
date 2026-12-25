@@ -4,6 +4,8 @@ kind: issue
 title: speed.rs's projected lever arms restate projected.rs's frame box, rho range and tube box, and its chart table restates the channel table
 status: open
 opened: 2026-11-14
+priority: P3
+cost: M
 ---
 
 Filed by TESSLANE's `one-chord-rule-over-each-boundary-images-speed-bound`,

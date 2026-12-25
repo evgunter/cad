@@ -2,8 +2,10 @@
 id: spline-trims-chain-spells-one-rows-direction-twice
 kind: issue
 title: spline_trim's chain reads one row's direction twice: LiftedRow::plus for its ends and walks_forward for its pieces
-status: open
+status: closed
 opened: 2026-11-23
+closed: 2026-12-23
+pr: 9973
 priority: P3
 cost: E
 ---
@@ -32,3 +34,12 @@ row schedules a re-spelling, so it waits for the door and is re-judged
 with it: whether the defect is still there with the door on, and
 whether what remains is the door's or the site's
 (`sites-re-spelled-for-a-boxs-sake-are-not-re-judged-once-a-read-encloses-the-expression`).
+
+## Closed (2026-12-23): one fact, read once from the row
+
+`LiftedRow::plus` is `pcurves::is_plus(body, half_edge)`, set where a
+chain's row is made (`pcurves/lift.rs`), and `is_plus` is the claim's
+own `he_plus == he`, the comparison `walks_forward` made: they agree on
+every half-edge an edge claims, a closed edge's two included. The chain
+reads `row.plus` for both and `walks_forward` is gone. No box is
+involved: the read door has no part in it.

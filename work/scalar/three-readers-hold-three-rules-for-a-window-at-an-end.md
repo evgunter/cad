@@ -36,3 +36,9 @@ Neither calls `ends_agree`, so no dropped-call row applies. With that reading th
 ## Closed by PR 9771 (2026-12-23)
 
 As the section above proposes: one of the three readers is gone, and the two left ask another question than whose the window is.
+
+## 2026-12-23: `region::meetings` holds no rule of its own
+
+`inside/ruled-face-spline-bounds` removes its gate: it reads any window
+over all of it, and asks nothing about an end. `departure` is the one
+home left.

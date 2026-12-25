@@ -41,3 +41,11 @@ The same three rows fail on PR 9209's hosted `test (kernel)` at ε = 1e-12 (runs
 - `a_section_ends_own_rounding_is_a_kernel_limitation` (`section_end_poses.rs:587`): pose `(0.95, 2, 0.0001, 0.5)`, pinned to escalate `pcurve_map_residual` in `(1.7e-12, 1.9e-12)`, ends `Join(SectionUnresolved { EndpointStart, carrier_endpoint_start, 1.82e-12 })`.
 
 The nightly at `f44fabb512` (2026-12-13 05:26Z) does not list them.
+
+## The section-end row at `a2b5a88c6e` (2026-12-23)
+
+Still red at 1e-12, with other text (a cloud container, opt level 1):
+`section_end_poses.rs:568` names the poses `(0.7, 3, 0.0003, 0.3)` and
+`(0.95, 3, 0.0003, 0.5)`, each pinned to escalate
+`props_chart_junction_closed` and now answering with no escalation. The two
+sliver rows were not run there.

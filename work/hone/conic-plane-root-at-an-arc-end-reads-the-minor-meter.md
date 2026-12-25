@@ -2,8 +2,9 @@
 id: conic-plane-root-at-an-arc-end-reads-the-minor-meter
 kind: issue
 title: A conic root near an arc end is read against the span at the minor semi-axis, so a steep ellipse's crossing is dropped as an endpoint
-status: open
+status: closed
 opened: 2026-10-08
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -41,3 +42,7 @@ no splitting row was written.
 - Banded P2: the root's gap metered by the minor axis, not arc length: interval and error propagation, P2 by `work/README.md` Priority.
 - Priced `M`, the effort the body describes.
 - Moved to HONE (`work/hone/`) by `git mv`, id and body unchanged: whose charter is the split and boolean lane's P2 margins. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`span_roots` and `plane_crossing_root_in_span` are gone. A root is placed against a span end by the chord to that end, pinned by `a_crossing_near_a_fast_end_is_placed_by_its_chord` (`crates/geom-brep/src/curve_face/plane_crossing.rs`).

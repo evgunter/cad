@@ -70,7 +70,12 @@ impl Pose {
             Self::AsBuilt | Self::Mirrored => None,
             Self::Turned => {
                 let band = Band::linear(tol).unwrap();
-                let axis = UnitVec3::new(vec::<T>(along), "the turn's axis", band).unwrap();
+                let axis = UnitVec3::new(
+                    vec::<T>(along),
+                    geom_core::test_support::StandIn::Reading,
+                    band,
+                )
+                .unwrap();
                 Some(RigidMotion::rotation(axis, fixture::<T>(signed(0.7))).unwrap())
             }
             Self::FarOut => {
@@ -173,7 +178,7 @@ pub fn sliver<T: AtRestPolicy>(
                 interval
                     && p.pose.turns_the_axis()
                     && read.starts_with("Join(Escalated")
-                    && read.contains("split_ring_path_turn"),
+                    && read.contains(crate::RingPathRead::Turn.key()),
                 "{}: splits: {read}",
                 p.what
             );

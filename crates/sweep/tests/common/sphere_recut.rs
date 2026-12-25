@@ -45,7 +45,7 @@ pub fn recut_ball() -> Body<Interval> {
 
 /// The smallest ε the subtract of [`recut_ball`] from [`plate`] is
 /// measured to certify at. It certifies at 1e-13, 1.5e-13 and 2e-13 and
-/// escalates on `carrier_matches_mapped_source` at 7e-14 and 5e-14, so
+/// escalates on `geom_brep::CertifyRead::MappedSource` at 7e-14 and 5e-14, so
 /// the two rows' escalation arm owns `ε < RECUT_DECIDES_FROM` and their
 /// definite arm the rest. No run reaches the escalation: every ε it
 /// owns lies below `geom_core::tolerance::EPS_MIN`, which a run refuses
@@ -59,7 +59,7 @@ pub const RECUT_DECIDES_FROM: f64 = 1e-13;
 /// The ε [`RECUT_MAPPED_ENCLOSURE_HI`] is measured at.
 pub const RECUT_PIN_EPS: f64 = 5e-14;
 
-/// The `carrier_matches_mapped_source` enclosure the subtract of
+/// The `geom_brep::CertifyRead::MappedSource` enclosure the subtract of
 /// [`recut_ball`] from [`plate`] escalates on (metres) at ε =
 /// [`RECUT_PIN_EPS`], measured at the FIRST escalating sample of the
 /// crossing insertion's second child — certification aborts there, so

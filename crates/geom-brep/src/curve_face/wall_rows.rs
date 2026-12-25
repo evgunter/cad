@@ -11,7 +11,7 @@ use core::f64::consts::PI;
 use geom::Curve3;
 use geom_core::{Band, Point3, Size, Vec3};
 
-use super::carrier_distance::{Leaves, departure, departure_from_curve, wall};
+use super::carrier_distance::{ANY_READING, Leaves, departure, departure_from_curve, wall};
 use crate::curve_pair::{Span, SpanEnd};
 
 const ZERO: f64 = 1e-9;
@@ -46,7 +46,16 @@ fn side(
     bound: &Curve3<f64>,
     n: Vec3<f64>,
 ) -> Leaves {
-    departure_from_curve(&Span::new(curve, params), from, bound, n, band()).unwrap()
+    departure_from_curve(
+        // Any reading: the rows read the side, not what decided it.
+        ANY_READING,
+        &Span::new(curve, params),
+        from,
+        bound,
+        n,
+        band(),
+    )
+    .unwrap()
 }
 
 /// The kind of `bound`'s wall at `at` in the face with normal `n`.
@@ -306,7 +315,14 @@ fn a_stretch_in_band_on_the_other_side_is_not_stepped_over() {
         // being a half.
         let read = |peak: f64| {
             let (curve, params) = leaving(toward * peak.sqrt());
-            departure_from_curve(&Span::new(&curve, params), SpanEnd::Start, bound, n, band())
+            departure_from_curve(
+                ANY_READING,
+                &Span::new(&curve, params),
+                SpanEnd::Start,
+                bound,
+                n,
+                band(),
+            )
         };
         let up = |leaves| match leaves {
             Leaves::Above => Some(true),
@@ -365,7 +381,13 @@ fn a_closed_span_leaves_its_vertex_to_one_side_from_either_end() {
             ),
         ] {
             let carrier = Curve3::circle(at - out * 0.5, axis, Size::fixture(0.5), out);
-            let left = departure(&Span::new(&carrier, params), from, &plane, band());
+            let left = departure(
+                ANY_READING,
+                &Span::new(&carrier, params),
+                from,
+                &plane,
+                band(),
+            );
             if !matches!(left, Ok(Leaves::Above)) {
                 wrong.push((tilt, from, params.0, left));
             }
@@ -402,18 +424,17 @@ fn across_a_ruling_and_near_the_other(gap: f64) -> (geom::Surface<f64>, Curve3<f
 fn a_closed_span_that_touches_elsewhere_has_a_side_at_both_ends() {
     let (cylinder, circle) = across_a_ruling_and_near_the_other(0.0);
     let span = Span::new(&circle, (0.0, std::f64::consts::TAU));
-    let left = |from| departure(&span, from, &cylinder, band());
+    let left = |from| departure(ANY_READING, &span, from, &cylinder, band());
     let (start, stop) = (left(SpanEnd::Start), left(SpanEnd::Stop));
     assert!(matches!(start, Ok(Leaves::Below)), "{start:?}");
     assert!(matches!(stop, Ok(Leaves::Above)), "{stop:?}");
 }
 
-/// **A closed edge leaves each end to its side where the crossing reading
-/// places nothing past it**: a near miss in the band far out leaves the
-/// whole span one window, and the side is that of a point known short of
-/// it.
+/// **A near miss in the band elsewhere on a closed span leaves both its
+/// ends a side**: the crossing reading refuses the miss in a window of its
+/// own, and the stretch from either end to that window has a side.
 #[test]
-fn a_span_with_no_crossing_read_past_its_end_leaves_to_its_side() {
+fn a_closed_span_in_band_elsewhere_has_a_side_at_both_ends() {
     let whole = (0.0, std::f64::consts::TAU);
     for gap in [5.0 * ZERO, -5.0 * ZERO] {
         let (cylinder, circle) = across_a_ruling_and_near_the_other(gap);
@@ -421,7 +442,13 @@ fn a_span_with_no_crossing_read_past_its_end_leaves_to_its_side() {
             (SpanEnd::Start, Leaves::Below),
             (SpanEnd::Stop, Leaves::Above),
         ] {
-            let left = departure(&Span::new(&circle, whole), from, &cylinder, band());
+            let left = departure(
+                ANY_READING,
+                &Span::new(&circle, whole),
+                from,
+                &cylinder,
+                band(),
+            );
             assert!(
                 left.is_ok_and(|got| got == side),
                 "{gap:e}, from its {from:?}: {left:?}"
@@ -499,6 +526,7 @@ fn a_departure_off_a_cone_or_a_torus_is_its_height_over_it() {
             .map(|k| height(params.1 * (f64::from(k) / 40_000.0).powi(2)))
             .find(|h| h.abs() > 10.0 * ZERO);
         let left = departure(
+            ANY_READING,
             &Span::new(&carrier, params),
             SpanEnd::Start,
             &surface,
@@ -686,11 +714,42 @@ fn an_end_enclosed_past_the_zero_leaves_by_its_harmonic() {
             v(0.0, 0.0, -bend.signum()),
         );
         let span = Span::new(&circle, (f(0.0), f(1.0)));
-        let left = departure(&span, SpanEnd::Start, surface, fine);
+        let left = departure(ANY_READING, &span, SpanEnd::Start, surface, fine);
         assert!(
             left.as_ref().is_ok_and(|got| *got == side),
             "{bend} off {:?}: {left:?}",
             surface.kind()
         );
     }
+}
+
+/// **A nearly closed arc whose far end stands in the band's gap off the
+/// surface refuses, from the end that meets it too**: the ends stand 15ε
+/// apart, so the crossing reading's one window, over the far end, holds the
+/// departure's own meeting as well, and nothing past that meeting is read.
+/// The arc stands a unit and more off the plane, so `On` would be false.
+/// Red where a window over the stretch's start leaves the stretch.
+#[test]
+fn a_window_over_the_departures_start_leaves_nothing_read() {
+    let plane = geom::Surface::Plane {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+    };
+    let (s, c) = 0.3f64.sin_cos();
+    let ahead = Vec3::new(c, 0.0, s);
+    let out = Vec3::new(s, 0.0, -c);
+    let circle = Curve3::circle(
+        Point3::origin() - out,
+        out.cross(ahead),
+        Size::fixture(1.0),
+        out,
+    );
+    let span = Span::new(&circle, (0.0, std::f64::consts::TAU - 15.0 * ZERO));
+    let left = departure(ANY_READING, &span, SpanEnd::Start, &plane, band());
+    assert!(
+        matches!(
+            left,
+            Err(super::carrier_distance::DepartureRefusal::Cross(_))
+        ),
+        "{left:?}"
+    );
 }

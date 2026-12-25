@@ -97,6 +97,19 @@ use geom_core::{
 
 use crate::curves::NurbsCurve3;
 
+geom_core::decisions! {
+    /// The three decisions a seam between two legs is verified by
+    /// (`verify_seam`).
+    pub enum ComposeSeam {
+        /// Whether the two legs' ends are definitely apart: the backstop.
+        Gap,
+        /// Whether the legs' control differences are parallel at the seam.
+        Tangent,
+        /// Whether they point one way.
+        Forward,
+    }
+}
+
 /// Which side of a seam a per-seam refusal is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SeamSide {
@@ -430,7 +443,7 @@ fn verify_seam(
     // the junction) and this decision is not allowed to claim
     // otherwise.
     let gap = depart.point - arrive.point;
-    if let Ok(Sign::Positive) = k_stats::decide("compose_seam_gap", Margin::norm3(gap), band) {
+    if let Ok(Sign::Positive) = k_stats::decide(ComposeSeam::Gap, Margin::norm3(gap), band) {
         return Err(ComposeError::SeamGap {
             seam,
             gap: gap.norm(),
@@ -445,7 +458,7 @@ fn verify_seam(
     let lever = incoming.norm().max(outgoing.norm());
     let deviation = incoming.cross(outgoing).norm();
     match k_stats::decide(
-        "compose_seam_tangent",
+        ComposeSeam::Tangent,
         Margin::over_lever(deviation, lever),
         band,
     ) {
@@ -456,7 +469,12 @@ fn verify_seam(
                 deviation: deviation / lever,
             });
         }
-        Err(diag) => return Err(ComposeError::SeamEscalated { seam, diag }),
+        Err(diag) => {
+            return Err(ComposeError::SeamEscalated {
+                seam,
+                diag: diag.erased(),
+            });
+        }
     }
 
     // Co-orientation. Same door, same lever: the dot product is an
@@ -471,7 +489,7 @@ fn verify_seam(
     // would assert an anti-parallelism the margin never established
     // (the fix R1 caught); the refusal stands, the property is honest.
     match k_stats::decide(
-        "compose_seam_forward",
+        ComposeSeam::Forward,
         Margin::over_lever(incoming.dot(outgoing), lever),
         band,
     ) {
@@ -485,7 +503,10 @@ fn verify_seam(
                 SeamSide::Outgoing
             },
         }),
-        Err(diag) => Err(ComposeError::SeamEscalated { seam, diag }),
+        Err(diag) => Err(ComposeError::SeamEscalated {
+            seam,
+            diag: diag.erased(),
+        }),
     }
 }
 

@@ -70,7 +70,7 @@ fn check(
         },
         Tol::witness(),
     );
-    // Within the half-turn class at this ε (`fillet_half_turn`) the
+    // Within the half-turn class at this ε (`profile::Gate::FilletHalfTurn`) the
     // corner refuses in its own words, and there is no pick to read.
     if let Err(e) = &lp
         && crate::common::half_turn_radius(e).is_some()

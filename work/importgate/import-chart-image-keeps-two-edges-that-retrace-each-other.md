@@ -5,6 +5,7 @@ title: step-import's chart image takes out only one EDGE_CURVE walked back, not 
 status: open
 opened: 2026-10-30
 priority: P4
+cost: E
 ---
 
 

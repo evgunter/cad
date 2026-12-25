@@ -116,7 +116,7 @@
 //! verb's ([`Ties`]): the split reads two sectors' germs along one
 //! tangent one order down and refuses alike ones; the pierce ring reads
 //! one pierce's the same way and two pierces' by their chords' nesting.
-//! Its refusals ([`OrderFault`]) map into each verb's error.
+//! Its refusals ([`GermOrderRead`] in band) map into each verb's error.
 //!
 //! # Sites
 //!
@@ -162,7 +162,9 @@
 //! happens here, and the mint names the end on the run's side
 //! ([`NullRunMint::run_end`]), the one reading of where the run went.
 
+pub use cut::StarCutRead;
 use geom_core::{Decide, Real};
+pub use order::GermOrderRead;
 
 pub(crate) mod corner;
 mod cut;
@@ -172,7 +174,7 @@ mod order;
 mod walk;
 pub(crate) use cut::{Cut, CutEnd, GermLineFault, Leaned, apart, cuts, germ_line, span};
 pub(crate) use departure::{Behind, Departure};
-pub(crate) use order::{OrderFault, Ties, Turn, before, germ_order, leaned, same_sense, turn};
+pub(crate) use order::{Ties, Turn, before, germ_order, leaned, same_sense, turn};
 pub(crate) use walk::{Bound, Corner, Datum, Orbit, Star, StarFace, StarFault};
 
 use crate::body::{Body, WALKS_CLOSE};

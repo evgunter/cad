@@ -10,7 +10,8 @@ test_utils::gated_to!["crates/geom/src/curves/", "crates/geom-core/src/spline/",
 use geom::NurbsCurve3;
 use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds, Interval, Point3, Real};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point3, Real};
 
 fn curve(knots: Vec<f64>, p: usize, pts: &[(f64, f64)], w: Vec<f64>) -> NurbsCurve3<f64> {
     NurbsCurve3::new(
@@ -375,7 +376,7 @@ fn a_negative_speed_floor_bounds_no_curvature() {
     );
     let c = geom::Curve3::Nurbs(std::sync::Arc::new(n.clone()));
     assert!(
-        geom::carrier_speed::speed_range(&c).0.get() < 0.0,
+        geom::carrier_speed::speed_inf(&c).get() < 0.0,
         "the speed floor certifies nothing"
     );
     let sampled = (0..=20_000)

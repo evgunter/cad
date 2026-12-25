@@ -18,9 +18,9 @@
 //!   other, which [`edge_side`] proves ([`EdgeSide::Clear`]). No tangent
 //!   orders it.
 //! - A pair 60° or more apart ([`EdgeSide::Apart`]) turns as its
-//!   directions do, so far from a tie that nothing is decided. Near a half
-//!   turn it says nothing, and the other two pairs then turn opposite
-//!   ways only if one of them was not read.
+//!   directions do. That is asked only of a pair whose third edge is within
+//!   60° of both, so it is no more than 120° apart and far from a tie at
+//!   either end: nothing is decided.
 //! - Where all three are apart, their directions' triangle orders them: its
 //!   area is at least that of a 60°, 60°, 240° one.
 
@@ -46,11 +46,14 @@ pub enum Holds {
     In,
     /// Outside it.
     Out,
-    /// Together with one of its bounds over the whole part where both run.
+    /// Together with one of its bounds over the whole part where both run:
+    /// the first, where it runs along both, whose corner is then nothing or
+    /// the whole turn ([`Self::OneBound`]).
     Along(Bound),
     /// Clear of one of its bounds along the face's normal, and to neither
     /// side of it ([`EdgeSide::Over`]). The two are not one edge: seen along
-    /// the normal the edge is on the bound, and in space it is off it.
+    /// the normal the edge is on the bound, and in space it is off it. The
+    /// first bound where it stands so to both.
     Over(Bound),
     /// Apart from both bounds, which run together over the whole part
     /// where both run: one edge, about which the corner is nothing or the
@@ -63,8 +66,8 @@ pub enum Holds {
 enum Turn {
     /// By their edges, within 60°: left or right.
     Near(bool),
-    /// By their directions: left or right, unread near a half turn.
-    Far(Option<bool>),
+    /// By their directions, 60° or more apart.
+    Far,
     /// Not at all: the two run together.
     Together,
     /// Not at all: one leaves over the other.
@@ -92,29 +95,20 @@ pub fn corner_holds<T: crate::ScalarLanes>(
             EdgeSide::Clear(clear) => Turn::Near(clear.side() == NonzeroSign::Positive),
             EdgeSide::Together(_) => Turn::Together,
             EdgeSide::Over(_) => Turn::Over,
-            EdgeSide::Apart => {
-                let (from, to) = (heading(from), heading(to));
-                // Past 120° the sine is no surer than the directions are.
-                let short = at_least(from.dot(to), -T::Value::one() / T::Value::integer(2));
-                Turn::Far(if short {
-                    certain_sign(normal.dot(from.cross(to)))
-                } else {
-                    None
-                })
-            }
+            EdgeSide::Apart => Turn::Far,
         })
     };
     let after = turn(first, edge)?;
     match after {
         Turn::Together => return Ok(Holds::Along(Bound::First)),
         Turn::Over => return Ok(Holds::Over(Bound::First)),
-        Turn::Near(_) | Turn::Far(_) => {}
+        Turn::Near(_) | Turn::Far => {}
     }
     let before = turn(edge, second)?;
     match before {
         Turn::Together => return Ok(Holds::Along(Bound::Second)),
         Turn::Over => return Ok(Holds::Over(Bound::Second)),
-        Turn::Near(_) | Turn::Far(_) => {}
+        Turn::Near(_) | Turn::Far => {}
     }
     let left = match (after, before) {
         (Turn::Near(a), Turn::Near(b)) if a == b => a,
@@ -123,20 +117,34 @@ pub fn corner_holds<T: crate::ScalarLanes>(
             match across {
                 Turn::Together => return Ok(Holds::OneBound),
                 // The corner's bounds are both in its face.
-                Turn::Over => return Err(Unread::Direction.into()),
-                Turn::Near(_) | Turn::Far(_) => {}
+                Turn::Over => return Err(Unread::OffFace.into()),
+                Turn::Near(_) | Turn::Far => {}
             }
             match [after, before, across] {
                 // One near pair stands apart from the third edge.
-                [Turn::Near(left), Turn::Far(_), Turn::Far(_)]
-                | [Turn::Far(_), Turn::Near(left), Turn::Far(_)]
-                | [Turn::Far(_), Turn::Far(_), Turn::Near(left)] => left,
-                [Turn::Far(_), Turn::Far(_), Turn::Far(_)] => {
+                [Turn::Near(left), Turn::Far, Turn::Far]
+                | [Turn::Far, Turn::Near(left), Turn::Far]
+                | [Turn::Far, Turn::Far, Turn::Near(left)] => left,
+                [Turn::Far, Turn::Far, Turn::Far] => {
                     let [a, d, b] = [first, edge, second].map(heading);
                     certain_sign(normal.dot(a.cross(d) + d.cross(b) + b.cross(a)))
                         .ok_or(Unread::Direction)?
                 }
-                turns => most(turns).ok_or(Unread::Direction)?,
+                // Three turns of under a half turn that all go one way go
+                // round no point: two go the way of the order.
+                turns => {
+                    let pairs = [(first, edge), (edge, second), (second, first)];
+                    let mut left = 0;
+                    for (turn, (from, to)) in turns.into_iter().zip(pairs) {
+                        let goes_left = match turn {
+                            Turn::Near(left) => left,
+                            _ => certain_sign(normal.dot(heading(from).cross(heading(to))))
+                                .ok_or(Unread::Direction)?,
+                        };
+                        left += usize::from(goes_left);
+                    }
+                    left >= 2
+                }
             }
         }
     };
@@ -153,22 +161,6 @@ fn heading<T: Decide>(edge: &EdgeRun<T>) -> Vec3<T::Value> {
 fn certain_sign<V: Decide>(x: V) -> Option<bool> {
     let (up, down) = (at_least(x, V::zero()), at_least(V::zero(), x));
     (up != down).then_some(up)
-}
-
-/// Which way two of three turns go and the third does not: three turns of
-/// under a half turn that all go one way go round no point.
-fn most(turns: [Turn; 3]) -> Option<bool> {
-    let count = |way| {
-        turns
-            .iter()
-            .filter(|t| matches!(t, Turn::Near(l) | Turn::Far(Some(l)) if *l == way))
-            .count()
-    };
-    match (count(true), count(false)) {
-        (2, _) => Some(true),
-        (_, 2) => Some(false),
-        _ => None,
-    }
 }
 
 #[cfg(test)]

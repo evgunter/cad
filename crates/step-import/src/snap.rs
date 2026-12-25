@@ -70,6 +70,7 @@
 use std::collections::BTreeMap;
 
 use geom::{Line, Surface};
+use geom_core::interval::max_bound;
 use geom_core::{Point3, Tol, UnitVec3, Vec3};
 
 use crate::entities::SolidSpec;
@@ -393,7 +394,7 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
                 .ends_on(line)
                 .into_iter()
                 .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, f64::max)
+                .fold(0.0, max_bound)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -418,24 +419,10 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
 /// The connected classes of the relation graph, each as its relations'
 /// indices, in the order their least relation stands.
 fn classes(nodes: usize, relations: &[Relation]) -> Vec<Vec<usize>> {
-    let mut parent: Vec<usize> = (0..nodes).collect();
-    fn root(parent: &mut [usize], mut x: usize) -> usize {
-        while parent[x] != x {
-            parent[x] = parent[parent[x]];
-            x = parent[x];
-        }
-        x
-    }
-    for r in relations {
-        let (a, b) = (root(&mut parent, r.nodes.0), root(&mut parent, r.nodes.1));
-        if a != b {
-            parent[a.max(b)] = a.min(b);
-        }
-    }
+    let roots = crate::classes::class_roots(nodes, relations.iter().map(|r| r.nodes));
     let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     for (i, r) in relations.iter().enumerate() {
-        let k = root(&mut parent, r.nodes.0);
-        by.entry(k).or_default().push(i);
+        by.entry(roots[r.nodes.0]).or_default().push(i);
     }
     let mut out: Vec<Vec<usize>> = by.into_values().collect();
     out.sort();
@@ -1032,14 +1019,17 @@ mod tests {
                 loops: [10, 11]
                     .into_iter()
                     .map(|edge| crate::entities::LoopSpec {
-                        outer: edge == 10,
+                        role: if edge == 10 {
+                            crate::entities::BoundRole::Outer
+                        } else {
+                            crate::entities::BoundRole::Ring
+                        },
                         uses: vec![crate::entities::EdgeUse {
                             edge,
                             forward: true,
                         }],
                     })
                     .collect(),
-                band: false,
             }],
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
@@ -1085,14 +1075,13 @@ mod tests {
             loops: edges
                 .iter()
                 .map(|&edge| crate::entities::LoopSpec {
-                    outer: true,
+                    role: crate::entities::BoundRole::Outer,
                     uses: vec![crate::entities::EdgeUse {
                         edge,
                         forward: true,
                     }],
                 })
                 .collect(),
-            band: false,
         };
         let solid = SolidSpec {
             id: 1,
@@ -1176,7 +1165,7 @@ mod tests {
     #[test]
     fn nist09s_cylinder_5130_reads_tangent_in_the_files_band_and_refuses_at_the_snap() {
         let tol = geom_core::Tol::witness();
-        let text = std::fs::read_to_string(concat!(
+        let text = std::fs::read(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/tests/fixtures/wild/nist/nist_ftc_09_asme1_rd.stp"
         ))

@@ -1,7 +1,7 @@
 ---
 id: a-non-ruling-class-reading-in-band-at-the-join-ends-not-yet
 kind: issue
-title: The join's in-band class reading on a sphere, torus or cone rim ends 'no way through yet', not on its lever
+title: The join's in-band class reading does not end on its own lever: 'no way through yet' off a ruling, and the regularity reading's question at the join door
 status: open
 opened: 2026-11-04
 priority: P2
@@ -42,3 +42,15 @@ it.
 
 Every class gate's in-band reading reaches the join as `Undecided`, and
 the join ends it on its lever.
+
+## Merged from `the-joins-in-band-class-reading-ends-two-ways`
+
+A ruling's class reading in band does reach the join as `Undecided`, and
+the two doors then end it apart. The boolean (`JoinUndecided`'s
+`ChartClass(Undecided)` arm, `crates/topo/src/boolean/edge_join.rs`) asks
+the class question and gives a lever alone, which is right
+(`undecided_text::the_booleans_undecided_join_ends_once`). The join door
+(`JoinRefusal::write`) shares the regularity arm's text: it asks whether
+the two edges are one edge, names a pole, an apex or a tangency, and
+offers a tolerance, though the reading is on no size that the user chose
+(`[tolerance.recourse]`). Give the join door the boolean's ending.

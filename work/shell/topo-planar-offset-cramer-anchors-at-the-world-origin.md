@@ -2,12 +2,13 @@
 id: topo-planar-offset-cramer-anchors-at-the-world-origin
 kind: issue
 title: topo's planar offset corner and plane-plane section solve their three-plane Cramer systems from the world origin, so the point sits about u·|p|/det off its planes
-status: review
+status: closed
 pr: 8885
 branch: shell/planar-corner-anchor
 opened: 2026-10-19
 priority: P2
 cost: E
+closed: 2026-12-10
 ---
 
 
@@ -42,3 +43,7 @@ vertex; `q₁`), i.e. right-hand sides `nᵢ·(qᵢ − q₁) + offsetᵢ`, then
 from the origin with near-dependent normals.
 
 - 2026-12-10: the second site moved to `crates/geom-brep/src/intersect.rs` `plane_plane_section` (in 9edd5eaf40); PR 8885 anchors it at `at`. The axial door's own world-origin plane equations are filed as `axial-door-plane-equations-are-read-from-the-world-origin`.
+
+## Closed (2026-12-10)
+
+PR 8885: the solve is for the corner's offset from the corner before the move. The axial door's own world-origin planes are `axial-door-plane-equations-are-read-from-the-world-origin`.

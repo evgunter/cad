@@ -2,8 +2,9 @@
 id: review-pick-r2-refusals-halved-at-the-sphere-arms-pole-side
 kind: issue
 title: review_pick_r2's refused candidates halved at #5920 (the sphere arm keeps a pole as a polygon side): is that the mesh the arm should produce?
-status: open
+status: closed
 opened: 2026-10-29
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [review-pick-r2-tally-moved-at-5225-azimuth-placement]
@@ -46,3 +47,7 @@ Reproduce at each commit: `cargo test -p viewer --test all --
 **2026-10-30, nightly triage** (nightly [41008276467](https://github.com/evgunter/cad/actions/runs/41008276467), main `39bbdfc777`). The line above saying "main is green on it" was wrong. #6023's pin `(431064, 143421, 27618, 9216)` carries the pre-#5920 refusal level: 27618 is about 26058 plus the new scenes. #6023's tree never produced it. Run in debug, its pin commit `a5bc5a82`, both main merges into the branch (`6d79817a`, `6982d9dd`), its head `5e72ec90` and its merge `78ca7fcb` all read `(431064, 143483, 14556, 7266)`, which is tonight's nightly reading too. The refusals sit at about half again, as they did after #5920. The nightly triage PR re-pins at that reading. This row's question, whether #5920's mesh is the one the arm should produce, is untouched by the re-pin.
 
 - 2026-11-14 — moved from TESS to TESSLANE by `git mv` when TESS and TESSSIZE merged into their successor TESSLANE (`docs/doc-ledger/tess-and-tesssize-leave-the-tracker.md`), id and body unchanged.
+
+## Closed (2026-12-24, tracker clean-up): moot
+
+The test whose tally moved, `review_pick_r2`, is no longer in the tree. The sphere mesh it asked about has been replaced too: PR 8613 meshes every sphere face on the chart lane.

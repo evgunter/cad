@@ -17,7 +17,6 @@ recognition and promotion certificates
 | P3 | `step-surface-promotion-in-band-ends-without-a-lever` | M | open |
 | P3 | `surface-promotion-claims-a-certificate-from-a-round-to-nearest-bound` | M | open |
 | P3 | `try-line-max-drops-a-refused-locus-certificate` | E | open |
-| P4 | `chart-review-fuzz-frame-hand-rolls-the-helper-axis-cone` | E | open |
 
 ## Order
 

@@ -4,7 +4,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pncad::document::{CancelToken, EvalOptions, evaluate};
+use editor_core::test_support::evaluate;
+use pncad::document::{CancelToken, EvalOptions};
 use pncad::document::{Node, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use viewer::graph::{Arrow, ArrowClass, ArrowRead, GraphBox, RecipeGraph};
@@ -237,7 +238,7 @@ fn a_space_is_a_box_marking_what_is_in_it() {
     assert_eq!(around.cone_of(orphan), None, "and no other space");
 
     let index = doc.read_index();
-    let read_by = viewer::relations::relations(&doc, &index, room, &PartFiles::default()).read_by;
+    let read_by = viewer::relations::relations(&doc, index, room, &PartFiles::default()).read_by;
     let mut listed = read_by.iter().flat_map(|row| &row.entries);
     assert!(
         listed.any(|entry| entry.selects() == Some(viewer::session::Selection::Node(placed))),

@@ -14,6 +14,7 @@ test_utils::gated_to![
     "crates/geom-brep/src/half_angle.rs",
 ];
 
+use crate::curve_face::WindowRead;
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_3, PI, TAU};
 
 use geom::{Curve3, Frame, Surface};
@@ -436,7 +437,8 @@ fn half_cosine() -> crate::half_angle::fixture::TrigPoly<f64> {
     }
 }
 
-const WALK_ROWS: crate::half_angle::SubdivisionRows = *crate::rows::CONIC_QUADRIC_LADDER.verify();
+const WALK_ROWS: crate::half_angle::SubdivisionRows<crate::ConicQuadricRead> =
+    *crate::rows::CONIC_QUADRIC_LADDER.verify();
 
 /// **A turn with one refused piece and one decided crossing answers both,
 /// with no fault**: `F = cos θ − ½`, its residual read in the band's gap
@@ -508,7 +510,7 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
         error: 1e-6,
     };
     let meter = crate::half_angle::RootSlack {
-        row: "half_angle_guard_root_slack",
+        row: crate::ConicQuadricRead::ConeRootSlack,
         residual: &rounded,
         f_per_metre_hi: 1.0,
     };
@@ -546,13 +548,17 @@ fn a_refused_root_slack_is_a_window_over_the_slack() {
 /// standard against `conic_oracle::exact` (double-double),
 /// [`super::conic_oracle::settled_outside`]: every true crossing is met,
 /// and every found meeting stands on the surface within `ε` for a true
-/// crossing, the carrier within `ε` of the surface from one to the other.
+/// crossing, the carrier within `ε` of the surface from one to the other;
+/// an end joined to a root holds a meeting or one joined to both ends;
+/// and an end in the band's gap holds a meeting or has one within `Kε`
+/// of its point.
 /// Where along the arc it stands is not judged: a shallow crossing's
 /// number may lie many `ε` of arc from the root it stands for
 /// (`crates/geom-core/README.md`, DL5.2). No found meeting lies inside a
 /// window; the windows are ascending and apart.
 /// Red where the walk drops a refused piece's window (its crossing is then
-/// neither found nor windowed), or a found meeting is kept inside one.
+/// neither found nor windowed), a found meeting is kept inside one, or an
+/// end in the band's gap is answered with no meeting near it.
 #[test]
 fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
     use super::conic_oracle::{exact, settled_outside};
@@ -633,16 +639,10 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
                 );
             }
             let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-            settled_outside(
-                &found,
-                &unread,
-                (&truth.roots, |t| truth.distance_at(t)),
-                span,
-                eps,
-            )
-            .unwrap_or_else(|why| {
-                panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})")
-            });
+            let distance = |t| truth.distance_at(t);
+            settled_outside(&found, &unread, (&truth.roots, distance), &c, span, b).unwrap_or_else(
+                |why| panic!("{label}, span {span:?}: {why} (found {found:?}, windows {unread:?})"),
+            );
         }
     }
     assert!(windowed > 0, "the fuzz read no window at all");
@@ -650,7 +650,8 @@ fn graze_windows_hold_every_crossing_the_answer_does_not_find() {
 
 /// **What the settled standard refuses, and what it lets pass**
 /// ([`super::conic_oracle::settled_outside`]): stated distances along a
-/// unit circle at `ε = 1e-5`, and stated meetings. A meeting a hundred `ε`
+/// carrier at `ε = 1e-5` (no end in the band's gap, so the carrier's
+/// points are not read), and stated meetings. A meeting a hundred `ε`
 /// of arc from its shallow root passes. Refused: one a stretch past the
 /// band from its root, two for one root, one in band where nothing
 /// crosses, and an end's whose run to its root leaves the band; and a
@@ -678,8 +679,12 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     // Two crossings at a slope of 5e-3, so `ε` is 2e-3 of arc.
     let roots = [0.5, 1.5];
     let shallow = |t: f64| 5e-3 * (t - 0.5) * (1.5 - t);
+    let (b, unit) = (
+        band(eps),
+        Curve3::line(Point3::origin(), geom_core::UnitVec3::exact_x()),
+    );
     let judge = |meetings: &[super::Meeting<f64>], windows: &[(f64, f64)]| {
-        settled_outside(meetings, windows, (&roots, shallow), (0.0, 2.0), eps)
+        settled_outside(meetings, windows, (&roots, shallow), &unit, (0.0, 2.0), b)
     };
     let second = meeting(1.5, Inside);
     judge(&[meeting(0.501, Inside), second], &[]).unwrap();
@@ -714,7 +719,7 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     ] {
         refused(
             what,
-            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), arc, eps),
+            settled_outside(&[meeting(1.0, on_span)], &[], (&[], graze), &unit, arc, b),
             why,
         );
     }
@@ -729,7 +734,14 @@ fn a_meeting_is_judged_by_the_band_from_it_to_its_root() {
     };
     refused(
         "a run that leaves the band",
-        settled_outside(&[meeting(3.0, joined)], &[], (&[3.0], run), (1.0, 2.5), eps),
+        settled_outside(
+            &[meeting(3.0, joined)],
+            &[],
+            (&[3.0], run),
+            &unit,
+            (1.0, 2.5),
+            b,
+        ),
         "is not joined to it within eps",
     );
 }
@@ -744,7 +756,7 @@ fn overlapping_windows_merge_and_a_fault_is_never_merged_away() {
     let c = hanging(1.0, -0.5);
     let span = Span::new(&c, (0.0, 1.0));
     let b = band(1e-9);
-    let diag = geom_core::k_stats::decide("curve_face_window", geom_core::Margin::of(5e-9), b)
+    let diag = geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(5e-9), b)
         .expect_err("a reading in the gap");
     let door = super::Door::PlaneCrossing;
     let window = |lo: f64, hi: f64, fault: MeetFault| super::Undecided {
@@ -754,8 +766,8 @@ fn overlapping_windows_merge_and_a_fault_is_never_merged_away() {
     let merged = super::cross::merged(
         &span,
         vec![
-            window(0.1, 0.3, MeetFault::Escalated(diag)),
-            window(0.7, 0.8, MeetFault::Escalated(diag)),
+            window(0.1, 0.3, MeetFault::Escalated(diag.erased())),
+            window(0.7, 0.8, MeetFault::Escalated(diag.erased())),
             window(
                 0.2,
                 0.5,
@@ -931,13 +943,13 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
     let c = hanging(1.0, -0.5);
     let span = Span::new(&c, (0.0, 1.0));
     let b = band(1e-9);
-    let diag = geom_core::k_stats::decide("curve_face_window", geom_core::Margin::of(5e-9), b)
+    let diag = geom_core::k_stats::decide(WindowRead::Gap, geom_core::Margin::of(5e-9), b)
         .expect_err("a reading in the gap");
     let read_first = super::Undecided {
         window: (0.4, 0.6),
         why: CrossWhy::Method {
             door: super::Door::PlaneCrossing,
-            fault: MeetFault::Escalated(diag),
+            fault: MeetFault::Escalated(diag.erased()),
         },
     };
     let starts_first = super::Undecided {
@@ -963,7 +975,7 @@ fn merged_windows_keep_the_why_of_the_one_starting_first() {
 }
 
 /// **A line × cone root whose slack the meter refuses is a window over
-/// the root ± its slack** (`line_quadric_cone_root_slack`): a line at
+/// the root ± its slack** (`LineQuadricRead::ConeRootSlack`): a line at
 /// height 1 passing `δ = 1e-6` inside the cone of half-angle `0.5`, at
 /// `ε = 1e-12`. Its two shallow roots are each in a local window, which
 /// holds the double-double root `2 ± √(δ(2R − δ))`. Red where the slack's
@@ -1079,7 +1091,7 @@ fn every_crossing_answered(
         );
     }
     let unread: Vec<_> = windows.iter().map(|w| w.window).collect();
-    super::conic_oracle::settled_outside(&found, &unread, (roots, distance), span, b.zero())
+    super::conic_oracle::settled_outside(&found, &unread, (roots, &distance), c, span, b)
         .unwrap_or_else(|why| panic!("{label}: {why} (found {found:?}, windows {windows:?})"));
 }
 

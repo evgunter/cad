@@ -4,6 +4,8 @@ kind: issue
 title: topo: seam-anchored param_near reads at Interval straddle atan2's cut at a point half a turn from u_ref
 status: open
 opened: 2026-10-19
+priority: P3
+cost: M
 ---
 
 

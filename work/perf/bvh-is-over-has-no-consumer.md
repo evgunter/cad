@@ -2,7 +2,8 @@
 id: bvh-is-over-has-no-consumer
 kind: issue
 title: Bvh::is_over has no caller in the tree once the pick index keys by the memo entry
-status: open
+status: closed
+closed: 2026-12-24
 opened: 2026-09-13
 priority: P4
 cost: E
@@ -40,3 +41,7 @@ own test is the shape `memories/` calls out — or keep it and say in
 its docs that it is offered for a tree-caching consumer the tree does
 not currently have, so a reader does not go looking for one. The
 second is cheap and honest; the first is what the repo usually does.
+
+## Closed
+
+`Bvh::is_over` and its test are deleted.
