@@ -115,6 +115,6 @@ starts the section's parameter at another vertex. Which of the two did it is not
 measured.
 
 Marks still turn there, inside a question: each ε leaves 8 to 13 of the row's
-6,153 steps unread, pinned by question. Each follows a `PeriodRow::NearMark` that
+5,912 steps unread, pinned by question. Each follows a `PeriodRow::NearMark` that
 is 0 at the nominal and off by a rounding when moved. What is left over is
 another copy of an angle, or a margin one last place away, and no constant.
