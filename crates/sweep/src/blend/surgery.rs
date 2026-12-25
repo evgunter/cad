@@ -6288,20 +6288,19 @@ pub(super) fn arc_window<T: Decide + Bounds>(
 ///
 /// # Errors
 ///
-/// [`BlendError::BodyNotIntact`] where an end has no parameter, which `unread`
-/// names, or the two are decided at one place; [`BlendError::Escalated`] where
+/// `unread` where an end has no parameter; [`BlendError::BodyNotIntact`] where
+/// the two are decided at one place; [`BlendError::Escalated`] where
 /// a box does not say which way the edge runs.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn run_between<T: Decide + Bounds>(
     curve: Curve3<T>,
     (p0, via, p1): (Point3<T>, Option<Point3<T>>, Point3<T>),
-    (edge, unread): (EdgeKey, &'static str),
+    edge: EdgeKey,
+    unread: &dyn Fn() -> BlendError,
     band: Band,
 ) -> Result<(Curve3<T>, T, T), BlendError> {
-    let window = |c: &Curve3<T>| {
-        arc_window(c, p0, via, p1).ok_or_else(|| disagrees(EntityId::Edge(edge), unread))
-    };
+    let window = |c: &Curve3<T>| arc_window(c, p0, via, p1).ok_or_else(unread);
     let forward = |(t0, t1): (T, T)| certified_lo(t1 - t0) > 0.0;
     let ahead = window(&curve)?;
     if forward(ahead) {
@@ -6432,13 +6431,13 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::TransverseVia(..)
             | ContactCarrier::Crossing(..)
     );
-    let placed = |curve: Curve3<T>, via: Option<Point3<T>>, unread: &'static str| {
-        run_between(curve, (p0, via, p1), (edge, unread), band)
+    let placed = |curve: Curve3<T>, via: Option<Point3<T>>, unread: &dyn Fn() -> BlendError| {
+        run_between(curve, (p0, via, p1), edge, unread, band)
     };
     let (curve, t0, t1) = match carrier {
-        ContactCarrier::TrimLine(line) => {
-            placed(Curve3::Line(line), None, "a trimline's end parameter")?
-        }
+        ContactCarrier::TrimLine(line) => placed(Curve3::Line(line), None, &|| {
+            disagrees(EntityId::Edge(edge), "a trimline's end parameter")
+        })?,
         ContactCarrier::Chord | ContactCarrier::SeamLine | ContactCarrier::Generator => {
             let (chord, len) = geom::Line::chord(p0, p1);
             (Curve3::Line(chord), T::zero(), len)
@@ -6470,10 +6469,12 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
         }
         // The plan ran the section forward from one foot to the other;
         // the edge runs whichever way its `he_plus` does.
-        ContactCarrier::Transverse(curve) => placed(curve, None, "a cut-off arc's end parameter")?,
-        ContactCarrier::TransverseVia(curve, via) => {
-            placed(curve, Some(via), "a wall trim's end parameter")?
-        }
+        ContactCarrier::Transverse(curve) => placed(curve, None, &|| {
+            disagrees(EntityId::Edge(edge), "a cut-off arc's end parameter")
+        })?,
+        ContactCarrier::TransverseVia(curve, via) => placed(curve, Some(via), &|| {
+            disagrees(EntityId::Edge(edge), "a wall trim's end parameter")
+        })?,
         ContactCarrier::Exact(curve, t0, t1) | ContactCarrier::Crossing(curve, t0, t1) => {
             (curve, t0, t1)
         }
@@ -6890,8 +6891,8 @@ mod tests {
             let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
             let ends = (c.eval(T::zero()), None, c.eval(to));
             let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
-            let at = (EdgeKey::default(), "an end");
-            let (run, t0, t1) = super::run_between(c.clone(), ends, at, band)?;
+            let (edge, unread) = (EdgeKey::default(), || unreachable!("an end is read"));
+            let (run, t0, t1) = super::run_between(c.clone(), ends, edge, &unread, band)?;
             assert!(super::certified_lo(t1 - t0) > 0.0, "a run is forward");
             let along = run.deriv(T::zero()).dot(c.deriv(T::zero()));
             Ok(super::certified_lo(along) > 0.0)
