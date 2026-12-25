@@ -1,0 +1,6 @@
+loss t=1 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.019056011302871368) }
+loss t=0.8 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.015244809041645222) }
+loss t=0.6 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.01143360678041898) }
+loss t=0.4 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.00762240451919273) }
+loss t=0.2 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.0038112022579665883) }
+loss t=0.1 | REFUSED(n(10, 15, 7)->(10, 15, 7)) ReanchorPastCarrierEnd { edge: EdgeKey(15v1), gap: Bound(0.0019056011273534492) }

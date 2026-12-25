@@ -1,0 +1,27 @@
+[package]
+name = "corner-root-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[features]
+old = []
+[workspace]
+[profile.release]
+opt-level = 2
+debug-assertions = false
+debug = false
+codegen-units = 16
+[dependencies]
+geom = { path = "@W@/crates/geom", features = ["test-support"] }
+geom-core = { path = "@W@/crates/geom-core", features = ["test-support"] }
+geom-brep = { path = "@W@/crates/geom-brep" }
+profile = { path = "@W@/crates/profile", features = ["test-support"] }
+topo = { path = "@W@/crates/topo", features = ["test-support"] }
+sweep = { path = "@W@/crates/sweep", features = ["test-support"] }
+[dev-dependencies]
+test-utils = { path = "@W@/crates/test-utils" }
+mesh = { path = "@W@/crates/mesh" }
+step-export = { path = "@W@/crates/step-export" }
+bvh = { path = "@W@/crates/bvh", features = ["test-support"] }
+proptest = "1"
+rayon = "1"

@@ -1,0 +1,10 @@
+dome a=-0.02 b=0 | REFUSED(n(10, 15, 8)->(10, 15, 8)) VertexDisagreement { vertex: VertexKey(10v1), gap: 1.46728153202849 }
+dome a=0.01 b=0 | REFUSED(n(10, 15, 8)->(10, 15, 8)) ReanchorPastCarrierEnd { edge: EdgeKey(16v1), gap: Bound(0.009950371902136929) }
+dome a=-0.02 b=-0.02 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.54919
+dome a=0.005 b=0.005 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.37840
+dome a=0.02 b=0.02 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.26491
+dome a=0.04 b=0.04 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.09544
+dome a=0.02 b=0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.29932
+dome a=0.02 b=-0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.33939
+dome a=-0.02 b=0.01 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.41208
+dome a=-0.01 b=-0.03 | REFUSED(n(10, 15, 8)->(10, 15, 8)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(15v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-1.53392

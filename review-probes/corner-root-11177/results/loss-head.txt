@@ -1,0 +1,6 @@
+loss t=1 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(15v1), verdict: NoRoot }
+loss t=0.8 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(15v1), verdict: NoRoot }
+loss t=0.6 | OK
+loss t=0.4 | OK
+loss t=0.2 | OK
+loss t=0.1 | OK

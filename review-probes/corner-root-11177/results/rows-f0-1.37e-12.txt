@@ -1,0 +1,4 @@
+test rows::a_corner_goes_over_a_dip_that_stays_off_the_old_plane ... ok
+test rows::a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch ... ok
+test rows::a_cut_across_a_bore_moves_in_along_its_loops_arcs ... ok
+test rows::a_flat_on_a_bulge_moves_in_to_the_flat_cut_there ... exit 124

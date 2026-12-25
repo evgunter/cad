@@ -1,0 +1,41 @@
+peak z -0.21304110916507646 x 0.3343727762270262
+peak both off=1e-2 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-2 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-2 d=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak one off=1e-2 d=0.3 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak both off=1e-4 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-4 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-4 d=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak one off=1e-4 d=0.3 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak both off=1e-6 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-6 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-6 d=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak one off=1e-6 d=0.3 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak both off=1e-7 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-7 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-7 d=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak one off=1e-7 d=0.3 | REFUSED(n(10, 15, 7)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(20v1), verdict: NoRoot }
+peak both off=3e-8 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=3e-8 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=3e-8 d=0.05 | NOBODY BOOL Escalated { decision: Containment { decision: Some(Carrier), escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(4.318414707424334e-9, None, ZeroWord(0))
+peak one off=3e-8 d=0.3 | NOBODY BOOL Escalated { decision: Containment { decision: Some(Carrier), escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(4.318414707424334e-9, None, ZeroWord(0))
+peak both off=1e-8 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-8 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-8 d=0.05 | NOBODY BOOL Escalated { decision: Containment { decision: Some(Carrier), escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(1.318414681247826e-9, None, ZeroWord(0))
+peak one off=1e-8 d=0.3 | NOBODY BOOL Escalated { decision: Containment { decision: Some(Carrier), escalation: Margin }, diag: Indeterminate { margin: MarginDiag(Value(1.318414681247826e-9, None, ZeroWord(0))
+peak both off=5e-9 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=5e-9 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=5e-9 d=0.05 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak one off=5e-9 d=0.3 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak both off=2e-9 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=2e-9 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=2e-9 d=0.05 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak one off=2e-9 d=0.3 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak both off=1e-9 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=1e-9 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=1e-9 d=0.05 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak one off=1e-9 d=0.3 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak both off=5e-10 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak both off=5e-10 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) CornerSection { vertex: VertexKey(13v1), edge: EdgeKey(26v1), verdict: NoRoot }
+peak one off=5e-10 d=0.05 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }
+peak one off=5e-10 d=0.3 | NOBODY BOOL CarryRefused { row: Found, refusal: Unread { record: 3, cells: [Vertex(VertexKey(6v3)), Face(FaceKey(8v3))] } }

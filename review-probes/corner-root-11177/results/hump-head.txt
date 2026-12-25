@@ -1,0 +1,41 @@
+(-1.00,0.800) (-0.90,0.949) (-0.81,1.046) (-0.71,1.089) (-0.60,1.079) (-0.50,1.016) (-0.40,0.928) (-0.29,0.877) (-0.18,0.867) (-0.07,0.896) (0.04,0.955) (0.15,1.041) (0.26,1.152) (0.36,1.216) (0.44,1.150) (0.49,0.963) (0.56,0.789) (0.64,0.676) (0.74,0.623) (0.86,0.631) (1.00,0.700) 
+hump 0 z1=0.359 top at the end 1.07->1.06 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->1.04 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->1.03 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->1.02 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->1.01 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->1 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->0.98 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->0.96 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 0 z1=0.359 top at the end 1.07->0.94 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+(-1.00,0.800) (-0.90,0.970) (-0.80,1.077) (-0.70,1.121) (-0.60,1.103) (-0.49,1.022) (-0.39,0.920) (-0.28,0.877) (-0.17,0.892) (-0.06,0.956) (0.06,1.048) (0.18,1.167) (0.29,1.282) (0.38,1.274) (0.44,1.130) (0.47,0.882) (0.52,0.690) (0.60,0.576) (0.71,0.540) (0.84,0.581) (1.00,0.700) 
+hump 1 z1=0.337 top at the end 1.07->1.06 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->1.04 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->1.03 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->1.02 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->1.01 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->1 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->0.98 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->0.96 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+hump 1 z1=0.337 top at the end 1.07->0.94 | NOBODY BOOL GermSectionUnbuilt { a_face: FaceKey(5v1), a_kind: Nurbs, b_face: FaceKey(5v1), b_kind: Plane, why: Carry(Unminted(WallRegion)) }
+(-1.00,0.800) (-0.89,0.942) (-0.78,1.026) (-0.66,1.051) (-0.55,1.018) (-0.43,0.935) (-0.31,0.882) (-0.19,0.876) (-0.06,0.916) (0.06,0.977) (0.18,1.051) (0.29,1.135) (0.40,1.202) (0.52,1.242) (0.65,1.255) (0.78,1.254) (0.90,1.250) (1.03,1.242) (1.15,1.232) (1.28,1.217) (1.40,1.200) 
+hump 2 z1=0.600 top at the end 1.07->1.06 door Ok(())
+  geometric Err("[SplineSideUnread { face: FaceKey(7v3), why: Unlifted }, Pcurve { finding: Unminted { face: FaceKey(7v3) } }]")
+  pseudomanifold Err("[SplineSideUnread { face: FaceKey(7v3), why: Unlifted }, Pcurve { finding: Unminted { face: FaceKey(7v3) } }]")
+hump 2 z1=0.600 top at the end 1.07->1.06 | OK
+hump 2 z1=0.600 top at the end 1.07->1.04 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->1.04 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->1.03 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->1.03 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->1.02 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->1.02 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->1.01 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->1.01 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->1 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->1 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->0.98 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->0.98 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->0.96 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->0.96 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }
+hump 2 z1=0.600 top at the end 1.07->0.94 door Err("MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }")
+hump 2 z1=0.600 top at the end 1.07->0.94 | REFUSED(n(10, 15, 7)->(12, 18, 8)) MovedEdgesMeet { edge: EdgeKey(18v1), other: EdgeKey(20v1) }

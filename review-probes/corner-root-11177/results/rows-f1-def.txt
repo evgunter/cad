@@ -1,0 +1,23 @@
+test rows::a_corner_goes_over_a_dip_that_stays_off_the_old_plane ... FAILED
+test rows::a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch ... FAILED
+test rows::a_cut_across_a_bore_moves_in_along_its_loops_arcs ... FAILED
+test rows::a_flat_on_a_bulge_moves_in_to_the_flat_cut_there ... FAILED
+test rows::an_end_face_and_the_top_move_together_along_one_arm ... FAILED
+test rows::an_end_face_moves_along_its_own_arm_of_a_section ... FAILED
+test rows::an_end_face_moves_up_its_own_side_of_a_valley ... FAILED
+thread 'rows::a_corner_goes_over_a_dip_that_stays_off_the_old_plane' (26547) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:446:33:
+from 0.4 to -0.4: CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(20v1), verdict: NoRoot }
+thread 'rows::a_corner_whose_section_comes_back_refuses_and_takes_no_next_branch' (26559) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:160:38:
+in the notch: CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(22v1), verdict: NoRoot }
+thread 'rows::a_cut_across_a_bore_moves_in_along_its_loops_arcs' (26567) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:160:38:
+the cut moved -0.05: ReanchorPastCarrierEnd { edge: EdgeKey(25v1), gap: 0.05000000000000002 }
+thread 'rows::a_flat_on_a_bulge_moves_in_to_the_flat_cut_there' (26568) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:160:38:
+the flat moved -0.03: CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(32v1), verdict: NoRoot }
+thread 'rows::an_end_face_and_the_top_move_together_along_one_arm' (26569) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:419:33:
+the end moved -0.1, the top -0.01: CornerSection { vertex: VertexKey(9v1), edge: EdgeKey(18v1), verdict: NoRoot }
+thread 'rows::an_end_face_moves_along_its_own_arm_of_a_section' (26570) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:160:38:
+widths [0.8, 1.1, 1.2, 1.17, 1.13, 1.07, 1.0], d 0.02: ReanchorCollapse { edge: EdgeKey(20v1), offset: 0.02 }
+thread 'rows::an_end_face_moves_up_its_own_side_of_a_valley' (26574) panicked at crates/sweep/tests/an_offset_corner_travels_along_its_held_edge.rs:160:38:
+the end moved -0.4: CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(19v5), verdict: NoRoot }
+test result: FAILED. 0 passed; 7 failed; 0 ignored; 0 measured; 0 filtered out; finished in 95.03s
+exit 101

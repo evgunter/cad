@@ -1,0 +1,4 @@
+test rows::an_end_face_moves_along_its_own_arm_of_a_section ... ok
+SKIPPED (a reading of the pose lies in the band at this ε): the arm, at ε 1.37e-12
+SKIPPED (a reading of the pose lies in the band at this ε): the arm, at ε 1.37e-12
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 31.19s

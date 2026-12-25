@@ -1,0 +1,6 @@
+bore d=-0.1 | OK
+bore d=-0.2 | OK
+bore d=-0.3 | REFUSED(n(18, 27, 11)->(18, 27, 11)) MovedEdgesMeet { edge: EdgeKey(8v3), other: EdgeKey(9v9) }
+bore d=-0.4 | REFUSED(n(18, 27, 11)->(10, 15, 7)) PANIC moved is not a finished body: NotFinished { findings: [SplineSideUnread { face: FaceKey(8v3), why: NoOneRegion }, RingOutsideOuter { face: FaceKey(6v3), ring: LoopKey(11v1), ring_vertex: VertexKey(18v
+bore d=-0.6 | REFUSED(n(18, 27, 11)->(10, 15, 7)) PANIC moved is not a finished body: NotFinished { findings: [SplineSideUnread { face: FaceKey(8v3), why: NoOneRegion }, RingOutsideOuter { face: FaceKey(6v3), ring: LoopKey(11v1), ring_vertex: VertexKey(18v
+bore d=0.05 | OK

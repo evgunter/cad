@@ -1,0 +1,31 @@
+# Probes for the review of PR 11177
+
+Not for main. Head `6595ff7d1`, main's merge base `66cac614`, and PR 10717's
+first parent `5a491af1a`. All at `release`, `opt-level = 2`, without debug
+assertions, and without `read-pins-testing`, so the held readings' second
+derivation (PR 10503) is off.
+
+`Cargo.toml.in` is the package, `@W@` the path of a worktree of the tree to
+probe (`--features old` for `5a491af1a`). `src/main.rs <family> <lo> <hi>`:
+
+- `fuzz`: lofted slabs under a tilted top and an end face; the end, the top or
+  both moved. The oracle is the body's volume, corners and crossing counts
+  from the wall's own curve, with no Boolean. `cmp.py` compares two trees.
+- `loss`: the two-plane move the head refuses and main builds, against the
+  Boolean's direct cut.
+- `dome`: two planes over a domed wall, each section a closed loop.
+- `peak`: an end face just under the top of a hump of the held section.
+- `extra 0 0`: a square bore between the old and the moved end plane.
+  `extra 1 0`: a mitre's strut under a tilted cap it crosses more than once.
+- `hump 0 0`, `strut 0 0`: the kept held edge rises past the moved plane again
+  beyond the first root, on a slab and on a mitre's strut.
+- `tori`: the two-tori pads row, copied out of sweep's suite.
+
+`door/door.rs` asks `plane_spline_root` directly, on curves with stated roots,
+through a door that `faults.py` adds. `faults.py` also plants the faults that
+`FAULT=<n>` switches on, and `tests/rows.rs` runs the PR's rows under them.
+`results/` holds what each printed.
+
+`rows-f<n>-<eps>.txt` is the PR's rows under fault `n` (0 is none), cut to the
+verdicts; `rows12-*` are the four that ran out of time in
+`rows-f0-1.37e-12.txt`, each run by itself.

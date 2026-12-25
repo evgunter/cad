@@ -1,0 +1,15 @@
+mitre k=2.05 d=-0.15 | REFUSED(n(14, 21, 9)->(12, 18, 8)) CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(18v1), verdict: NoRoot }
+mitre k=2.05 d=-0.08 | REFUSED(n(14, 21, 9)->(12, 18, 8)) CornerSection { vertex: VertexKey(21v1), edge: EdgeKey(18v1), verdict: NoRoot }
+mitre k=2.05 d=-0.03 | OK
+mitre k=2.05 d=0.03 | OK
+mitre k=2.05 d=0.08 | REFUSED(n(14, 21, 9)->(12, 18, 8)) CornerSection { vertex: VertexKey(16v1), edge: EdgeKey(7v1), verdict: NoRoot }
+mitre k=2.15 d=-0.15 | REFUSED(n(12, 18, 8)->(12, 18, 8)) CornerSection { vertex: VertexKey(17v1), edge: EdgeKey(16v1), verdict: NoRoot }
+mitre k=2.15 d=-0.08 | WRONGVOL 8.44786967870527 vs 8.447852079490685 n(12, 18, 8) (14, 21, 9) h 5.01e-1
+mitre k=2.15 d=-0.03 | OK
+mitre k=2.15 d=0.03 | OK
+mitre k=2.15 d=0.08 | OK
+mitre k=1.95 d=-0.15 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, No
+mitre k=1.95 d=-0.08 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, No
+mitre k=1.95 d=-0.03 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, No
+mitre k=1.95 d=0.03 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, No
+mitre k=1.95 d=0.08 | NOBODY BOOL Join(BooleanJoin(RingHoming(Escalated { loop: LoopKey(8v5), decision: Plane, escalation: Margin, diag: Indeterminate { margin: MarginDiag(Value(-1.1586754333769989e-9, No

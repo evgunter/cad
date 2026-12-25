@@ -1,0 +1,4 @@
+peak z -0.21304110916507646 x 0.3343727762270262
+peak both off=1e-2 d=0.05 | REFUSED(n(12, 18, 8)->(10, 15, 7)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(7v3)), error: StatedInterval { refused: Forward(Decided(Zero(Classified { margin: MarginDiag(Value(0.
+peak both off=1e-2 d=0.3 | REFUSED(n(12, 18, 8)->(10, 15, 7)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(7v3)), error: StatedInterval { refused: Forward(Decided(Zero(Classified { margin: MarginDiag(Value(0.
+peak one off=1e-2 d=0.05 | REFUSED(n(10, 15, 7)->(10, 15, 7)) Op { edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(11v3)), error: StatedInterval { refused: Forward(Decided(Negative { margin: MarginDiag(Value(-0.67377

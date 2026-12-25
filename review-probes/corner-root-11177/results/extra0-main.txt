@@ -1,0 +1,6 @@
+bore d=-0.1 | OK
+bore d=-0.2 | OK
+bore d=-0.3 | REFUSED(n(18, 27, 11)->(18, 27, 11)) MovedEdgesMeet { edge: EdgeKey(8v3), other: EdgeKey(9v9) }
+bore d=-0.4 | REFUSED(n(18, 27, 11)->(10, 15, 7)) VertexDisagreement { vertex: VertexKey(9v1), gap: 0.8101173351077092 }
+bore d=-0.6 | REFUSED(n(18, 27, 11)->(10, 15, 7)) VertexDisagreement { vertex: VertexKey(9v1), gap: 1.1025953872157879 }
+bore d=0.05 | OK
