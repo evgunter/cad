@@ -3832,3 +3832,14 @@ build and takes ten seconds.
 - **PR 11092**: 617 censuses of a torus's seam region in five fast sets. 607 read once, 6 twice, each a turned body, and the lane refuses 4, all in the one row that swaps two stored images on purpose. No sound body is refused or left undecided. A refusal of the lane's now reaches the user (`5146ce07e63`).
 - Its slow rows stop at a pin that main has red: a held value differs from the one derived again. The row is GREEN's and the ground is ATTEMPTS'. What our branch shows is written there: a fourth row, and PR 10891 is not the cause. The lane runs its slow rows with that one assertion off, locally and not committed.
 - **The op that joins pieces whose contact is unread** (P0, second PR): the pairs are read on the result's own faces, by solid and not by shell, at the one gate that every op passes. The shape is on `scalar/briefs`; the lane answers four points before it builds.
+
+### 2026-12-25 13:18Z: PR 11058 merged, two rulings, and two rules for PR 11106's second half (SCALAR orchestrator)
+
+- **PR 11058 MERGED** 13:18Z (P0: the chart-region door's wrong `Empty`). On its merge with main: clippy, 418 of 418 rows of `topo`, 118 of 119 of `sweep`'s. The other stops at main's held-value red, and I did not wait for it to be run on main. After: `sweep`'s whole fast set with the count of pairs that the gate refuses, the gates, the doc gate.
+- **PR 11066's merge with main** (`de327d70169`) read whole and accepted. One term for a reading under a reach each way, final where the reading alone lies in one side of the band. The end gap of a spline root is a measured distance there, so its refusal follows the plain rule; my earlier "not final" was for main's certificate number, which is gone.
+- **PR 11077's merge with main** read and accepted.
+- **The op that joins an operand's pieces** (P0, second PR). A probe shows two cracked solids returned as `Ok`: a tool of two solids whose seat lies inside the target, with the tool going through (one shell) and with the tool wholly inside (three shells, two cavities on each other). The second comes out of the *fallback* path, so every caller of the gate hands over the face-to-solid map. The gate is the one site. Asking the tool beforehand would refuse three cuts that are right today.
+  - Only opposed pairs are asked about. An operand whose own solids overlap is EMBEDGATE's.
+  - A dual asks its base, by the pattern of `claim_at_base`: it refuses where its base does and never on its own. *Not taken:* to refuse, which would stop every derivative of such a union, and to go on in silence, which rests on an `f64` run that nothing guarantees.
+- **PR 11080 after its merge**: 14,922 of 14,922 fast rows, gates, doc gate. One slow row, a corner patch at `Interval`, is being placed; PR 10193 is the lead.
+- The standing rules re-read at 13:14Z. `docs/DESIGN.md` changed in two places, a cone's slope and the mates' text.
