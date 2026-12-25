@@ -619,7 +619,7 @@ pub(crate) enum NoNormalAt {
 /// the implicit form are the carrier's parallel offsets, so the gradient's
 /// direction at `p` is the carrier's normal at `p`'s foot exactly
 /// ([`geom_brep::implicit_outward_normal`]), wherever that foot is one
-/// point. Nothing about `p` is certified, so it reads the side of a
+/// point. An elliptic cylinder's is read at the foot itself. Nothing about `p` is certified, so it reads the side of a
 /// face at a point the caller places near it by a reading of its own
 /// (an edge read as lying on the face's surface, or within the band of
 /// it, [`crate::boolean`]'s parting). A plane answers as
@@ -692,11 +692,22 @@ pub(crate) fn face_outward_normal_at_foot<T: Decide>(
             let core = center + radial * (major_radius / radial.norm());
             clear(Margin::norm3(p - core))?;
         }
-        // Off a spheroid or an elliptic cylinder, its implicit gradient is
-        // not the normal at the foot: its level sets are not its parallel
-        // surfaces.
-        geom::Surface::EllipticCylinder { .. }
-        | geom::Surface::Spheroid { .. }
+        // Its gradient is the normal on the wall alone, so it is read at the
+        // foot, which is found within the wall's reach: its medial axis
+        // stands nowhere nearer it than its sharpest radius of curvature.
+        geom::Surface::EllipticCylinder { section, .. } => {
+            let unread = FootNormalError::Unread;
+            let (dist, foot, _) =
+                geom_brep::curve_face::carrier_distance::foot(surface, p).ok_or(unread)?;
+            let short = Margin::of(section.sharpest() + dist);
+            return match decide(FaceNormalRead::OffLocus, short, band) {
+                Ok(Sign::Positive) => Ok(Some(surface_outward_normal(surface, foot, f.sense()))),
+                _ => Err(FootNormalError::NoFoot { band }),
+            };
+        }
+        // Off a spheroid, its implicit gradient is not the normal at the
+        // foot: its level sets are not its parallel surfaces.
+        geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => {

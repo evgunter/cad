@@ -11392,7 +11392,8 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
     // carrier the classification's certified ladder describes, its
     // `INVENTORY`, or be one of two spline faces declared one carrier,
     // which the face-pair door reads on their nets and refuses where they
-    // do not settle it (`contact_verify`). Kinds outside it refuse typed
+    // do not settle it (`contact_verify`), or one of two tangent along a
+    // ruling, which the witness lane reads (`glue::ruled`). Kinds outside it refuse typed
     // at this door; undeclared touching refuses forever at the
     // classification frontiers — the door only widens what a VERIFIED
     // declaration can unlock. Per-class
@@ -11411,8 +11412,8 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
             .map(|f| f.expect_described().kind())
             .ok_or_else(|| bad(operand, "declared face key does not resolve"))
     };
-    let inventory_face = |kind, operand, glued_splines| -> Result<(), BooleanError> {
-        if geom_brep::carrier_eq::in_inventory(kind) || glued_splines {
+    let inventory_face = |kind, operand, read_elsewhere| -> Result<(), BooleanError> {
+        if geom_brep::carrier_eq::in_inventory(kind) || read_elsewhere {
             Ok(())
         } else {
             Err(bad(operand, geom_brep::carrier_eq::OUTSIDE_REST_INVENTORY))
@@ -11437,8 +11438,12 @@ fn validate_declarations<T: geom_brep::ScalarLanes>(
         let kinds = (kind_of(a, fa, Operand::A)?, kind_of(b, fb, Operand::B)?);
         let glued_splines =
             class.is_one_carrier() && kinds == (geom::SurfaceKind::Nurbs, geom::SurfaceKind::Nurbs);
-        inventory_face(kinds.0, Operand::A, glued_splines)?;
-        inventory_face(kinds.1, Operand::B, glued_splines)?;
+        // A tangency along a ruling is read by the witness lane, which
+        // holds a kind the ladder does not: an elliptic cylinder.
+        let glued_ruling = !class.is_one_carrier() && glue::ruled(kinds);
+        let read_elsewhere = glued_splines || glued_ruling;
+        inventory_face(kinds.0, Operand::A, read_elsewhere)?;
+        inventory_face(kinds.1, Operand::B, read_elsewhere)?;
     }
     validate_carried(a, &decls.records_a, Operand::A)?;
     validate_carried(b, &decls.records_b, Operand::B)

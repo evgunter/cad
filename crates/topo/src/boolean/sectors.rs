@@ -1141,8 +1141,9 @@ pub(crate) enum PierceLever<T: geom_core::Real> {
     /// A cone's `ρ` at the pierce point.
     ConeAt(T),
     /// A bound on every bend within this radius of the pierce point (a
-    /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]),
-    /// which no charge reads past: it reads at most half its lever.
+    /// spline chart's certified arm, [`geom_brep::NurbsLane::chart_arm`]; an
+    /// elliptic wall's, [`geom_brep::bend_radius_about`]), which no charge
+    /// reads past: it reads at most half its lever.
     Within(T),
 }
 
@@ -1152,6 +1153,9 @@ impl<T: Decide> PierceLever<T> {
         let at_p = geom_brep::min_radius_of_curvature(surface, p);
         match surface {
             geom::Surface::Cone { .. } => Self::ConeAt(at_p),
+            geom::Surface::EllipticCylinder { frame, section } => {
+                Self::Within(geom_brep::bend_radius_about(frame, *section, p))
+            }
             _ => Self::Everywhere(at_p),
         }
     }

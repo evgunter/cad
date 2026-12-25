@@ -86,6 +86,52 @@ impl<S: Real> Wall<S> {
     }
 }
 
+/// **A length `L` that bounds the wall's bend about its point `p`**: no
+/// point of its sheet through `p` that stands within `L/2` of `p` across the
+/// tangent plane bends tighter than `L`. A reader that goes no farther than
+/// half its own lever takes it for the wall's sharpest radius, which it is
+/// never under and may be far over.
+///
+/// With `k = a/b − b/a`, `a` the longer semi-axis, a section's radius of
+/// curvature changes by at most `3k/2` a metre along it. While the bend stays
+/// at `L` or over, an arc that reaches `L/2` out is no longer than `πL/6`, so
+/// from the radius `R` at `p` the bend stays at `R − πkL/4` or over, which is
+/// `L` at `L = R/(1 + πk/4)`.
+pub fn bend_radius_about<T: Real>(frame: &Frame<T>, section: SectionAxes<T>, p: Point3<T>) -> T {
+    let wall = Surface::EllipticCylinder {
+        frame: *frame,
+        section,
+    };
+    let here = T::one() / crate::implicit_max_normal_curvature(&wall, p);
+    let (long, short) = (section.greatest(), section.least());
+    let k = long / short - short / long;
+    (here / (T::one() + k * T::from_f64(core::f64::consts::FRAC_PI_4))).max(section.sharpest())
+}
+
+/// **The wall's point about `length` round the section from its point `p`,
+/// the way that the unit tangent `toward` runs**: the arc that the
+/// section's speed at `p` covers. For a length up to half the section's
+/// sharpest radius of curvature ([`SectionAxes::sharpest`]) that speed grows
+/// by an eighth at most over the arc, so the chord to it is under `9/8` of
+/// the length.
+pub fn round_section<T: Real>(
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+    p: Point3<T>,
+    (toward, length): (Vec3<T>, T),
+) -> Point3<T> {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let (x, y) = section.unit_of(frame, p - frame.origin());
+    let speed = toward.dot(frame.v_ref() * (b * x) - frame.u_ref() * (a * y));
+    let turn = length / speed;
+    // The step as a difference, which the coordinates' size is not in.
+    let (sin, sink) = (
+        turn.sin(),
+        (turn * T::from_f64(0.5)).sin().powi(2) * T::from_f64(2.0),
+    );
+    p - frame.u_ref() * (a * (x * sink + y * sin)) + frame.v_ref() * (b * (x * sin - y * sink))
+}
+
 /// How many times [`nearest`] moves its wall point. Within the wall's
 /// reach each move takes the miss to about its cube, and three leave
 /// rounding; a move more or fewer costs no enclosure its truth, only its
@@ -105,7 +151,9 @@ const NEAREST_MOVES: usize = 4;
 /// the wall's reach ([`SectionAxes::sharpest`]). Past it, inside, two wall
 /// points may be near one point, and this is the distance from one of them.
 ///
-/// Poison on the axis, where no ray names a side.
+/// On the axis, where no ray names a side, the distance is the floor, which
+/// is the shorter semi-axis there, and the wall point and the normal are
+/// poison.
 pub(crate) fn nearest<T: Decide>(
     frame: &Frame<T>,
     section: SectionAxes<T>,
@@ -147,10 +195,10 @@ pub(crate) fn nearest<T: Decide>(
     let floor = crate::implicit::elliptic_distance_floor(*frame, section, q);
     let far = (dx.powi(2) + dy.powi(2)).sqrt();
     let held = signed(floor).enclosure_hull(signed(far));
-    let dist = if held.is_poison() && !far.is_poison() {
-        dx * n + dy * m
-    } else {
-        held
+    let dist = match (held.is_poison(), far.is_poison()) {
+        (false, _) => held,
+        (true, false) => dx * n + dy * m,
+        (true, true) => signed(floor),
     };
     (dist, foot, frame.u_ref() * n + frame.v_ref() * m)
 }

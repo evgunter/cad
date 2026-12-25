@@ -3741,8 +3741,8 @@ fn octagon<T: Real, R: Copy>(
     wedges
 }
 
-/// **A cylinder or cone face along a line edge of it, at `p` inside
-/// the edge**: what [`FaceSector::chord`] reads it by.
+/// **A cylinder, elliptic cylinder or cone face along a line edge of it,
+/// at `p` inside the edge**: what [`FaceSector::chord`] reads it by.
 pub(crate) struct Ruled<T: Real> {
     /// The face's carrier.
     pub(crate) surface: geom::Surface<T>,
@@ -3773,7 +3773,7 @@ pub(crate) struct RuledChord<T: Real> {
 }
 
 impl<T: Decide> FaceSector<T> {
-    /// **A cylinder or cone face whose ruling is a line edge, read across
+    /// **A cylinder, elliptic cylinder or cone face whose ruling is a line edge, read across
     /// the edge by its chord**, at `p`, the middle of the cell read
     /// inside the edge, against the plane through `p` of unit normal
     /// `plane` (the face the edge lies in).
@@ -3792,6 +3792,13 @@ impl<T: Decide> FaceSector<T> {
     /// the cap moves where a crossing is confirmed by a hundredth of the
     /// lever on a cylinder and by the cone's shortfall on a cone; it is
     /// kept as the honest radius, not for a verdict it changes.
+    /// **An elliptic cylinder's parallel is an ellipse**, and the reading
+    /// takes no more of a circle than it has: it is convex, so between `p`
+    /// and `q` it lies in the lens between its tangent and its chord. The
+    /// circle's radius is there the section's sharpest, so the arc turns
+    /// less than a radian, and `q` stands about `ℓ` off
+    /// ([`geom_brep::round_section`]), which the ball reads as it is.
+    ///
     /// The argument is `crates/topo/README.md`'s (tier 3′, the chord
     /// reading); it needs every other sheet of the edge outside the lens
     /// between the arc and the chord, which [`chords_clear`] reads before
@@ -3811,7 +3818,7 @@ impl<T: Decide> FaceSector<T> {
     ) -> Result<RuledChord<T>, TouchUnread> {
         use Sign::{Negative, Positive, Zero};
         let apex = match face.surface {
-            geom::Surface::Cylinder { .. } => None,
+            geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. } => None,
             geom::Surface::Cone { frame, .. } => {
                 let apex = frame.origin();
                 Some(apex)
@@ -3820,11 +3827,19 @@ impl<T: Decide> FaceSector<T> {
         };
         let line = face
             .surface
-            .axis_line()
-            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?;
-        let (centre, axis) = (line.foot(p), line.dir);
+            .frame()
+            .ok_or(TouchUnread::Curved(CurvedUnread::Unreadable))?
+            .axis_line();
+        let axis = line.dir;
         let (along, m0) = (face.along, face.outward);
-        let radial = p - centre;
+        // Out of the parallel at `p` along its normal, as long as the
+        // radius that the lever is held under.
+        let radial = match face.surface {
+            geom::Surface::EllipticCylinder { section, .. } => {
+                geom_brep::implicit_gradient(&face.surface, p).normalize() * section.sharpest()
+            }
+            _ => p - line.foot(p),
+        };
         let rho = radial.norm();
         let lever = face.clear.min(rho) * T::from_f64(0.5);
         if !geom_core::is_finite_length(lever) || geom_core::is_zero_length(lever, lever) {
@@ -3863,13 +3878,19 @@ impl<T: Decide> FaceSector<T> {
                 _ => return Err(TouchUnread::Curved(CurvedUnread::Unreadable)),
             }
         }
-        // The parallel circle's point at chord `lever` from `p`: it rises
-        // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
-        let half = lever / (rho * T::from_f64(2.0));
-        let bend = centre - p;
-        let q = p
-            + bend * (half.powi(2) * T::from_f64(2.0))
-            + around * (lever * (T::one() - half.powi(2)).sqrt());
+        let bend = -radial;
+        let q = match face.surface {
+            geom::Surface::EllipticCylinder { frame, section } => {
+                geom_brep::round_section(&frame, section, p, (around, lever))
+            }
+            // The parallel circle's point at chord `lever` from `p`: it rises
+            // `lever²/2ρ` toward the axis, read off `p` rather than the axis.
+            _ => {
+                let half = lever / (rho * T::from_f64(2.0));
+                p + bend * (half.powi(2) * T::from_f64(2.0))
+                    + around * (lever * (T::one() - half.powi(2)).sqrt())
+            }
+        };
         let side = |x: Point3<T>| metric::sign_as(LinkRead::Plane, Distance::of(x, p, plane), band);
         match (side(p + h * lever), side(q)) {
             (Some(a @ (Positive | Negative)), Some(b)) if a == b => {}
