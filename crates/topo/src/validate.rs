@@ -407,7 +407,7 @@ use geom_brep::recourse::{
     defect_ending,
 };
 use geom_brep::{CertCheck, CertifyError, SideLength};
-use geom_core::k_stats::{CandidateRead, read_candidate};
+use geom_core::k_stats::{self, CandidateRead, read_candidate};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::one_line::on_one_line;
 use geom_core::tolerance::SESSION_BOX_EXTENT;
@@ -11960,6 +11960,10 @@ pub(crate) enum RayPair {
 /// # Errors
 ///
 /// As [`wedge_holds_named`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: the corner's turn is read detached, and superseded where both bounds answer alike whichever way it turns"
+)]
 pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
     names: &WedgeNames<N>,
     n: geom_core::Vec3<T>,
@@ -12001,7 +12005,30 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
     let turned = match turn {
         RayPair::Ordered(sign) => sign,
         RayPair::Unread | RayPair::TwoRays | RayPair::Along | RayPair::Refused => {
-            read(names.turn(), a, b)?
+            let (read, at_turn) = k_stats::detached(|| read(names.turn(), a, b));
+            let opposite = || {
+                let along = a.dir.get().dot(b.dir.get());
+                matches!(
+                    b.decide(a, (names.straight(), names.straddle()), along, band),
+                    Ok(Sign::Negative)
+                )
+            };
+            match (read, &after_a, &before_b) {
+                (Ok(turned), ..) => {
+                    k_stats::splice(at_turn);
+                    turned
+                }
+                // Within the band of a half turn, whichever way: a side that is
+                // inside both bounds or outside both is so at any such turn.
+                (Err(_), Ok(after), Ok(before)) if after == before && opposite() => {
+                    k_stats::splice_superseded(at_turn);
+                    return Ok(*after);
+                }
+                (Err(undecided), ..) => {
+                    k_stats::splice(at_turn);
+                    return Err(undecided);
+                }
+            }
         }
     };
     match turned {

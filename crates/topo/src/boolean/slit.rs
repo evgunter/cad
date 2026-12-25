@@ -2092,15 +2092,44 @@ fn holding<T: crate::props::AtRestPolicy>(
     // any piece in `f` says the edge lies in it ([`Answering::Any`]).
     // Whether the face holds the point is read here first, so the door's
     // margin in band is the operands' geometry.
-    let pieces = ends
-        .windows(2)
-        .map(|piece| carrier.eval(geom::mid_param(piece[0], piece[1])));
-    let read = |mid| piece_reading(body, f, mid, band, DoorInBand::Containment);
+    let pieces = ends.windows(2).map(|piece| (piece[0], piece[1]));
+    let read = |over| piece_placed(body, f, &carrier, over, band);
     match pieces_hold(pieces, read, unread) {
         Climb::Answered { answer, .. } => answer.map(|()| Some(held)),
         Climb::Passed => Ok(None),
         Climb::Undecided(read) => unplaced(read),
     }
+}
+
+/// **Whether `f` holds the piece of `carrier` over `over`**, which lies on its
+/// surface and which no boundary of it crosses: its midpoint answers, and where
+/// that is not placed, an end of the piece strictly inside `f`. A piece may be
+/// so short that its midpoint is in the band of the boundary it leaves.
+///
+/// # Errors
+///
+/// The midpoint's, where no end answers.
+fn piece_placed<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    f: FaceKey,
+    carrier: &geom::Curve3<T>,
+    over: (T, T),
+    band: Band,
+) -> Result<PieceRead, BooleanError> {
+    let read = |s| piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment);
+    let middle = read(geom::mid_param(over.0, over.1));
+    if !matches!(
+        middle,
+        Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. })
+    ) {
+        return middle;
+    }
+    for end in [over.0, over.1] {
+        if matches!(read(end), Ok(PieceRead::In)) {
+            return Ok(PieceRead::In);
+        }
+    }
+    middle
 }
 
 /// **[`holding`] of an edge whose carrier leaves `f`'s surface**: the merge
@@ -2110,9 +2139,8 @@ fn holding<T: crate::props::AtRestPolicy>(
 /// its curve does beyond). One that lies on the surface and that `f` holds is
 /// divided off first.
 ///
-/// The piece may be so short that its midpoint is in the band of the crossing,
-/// and then its ends are asked: no boundary of the face crosses it. Where none
-/// is decided a record of the edge in the face answers, which is of this piece.
+/// Where nothing places the piece ([`piece_placed`]), a record of the edge in
+/// the face answers, which is of this piece.
 ///
 /// A piece whose place on the surface is not decided lies there in no record
 /// that the reduction made.
@@ -2140,21 +2168,13 @@ fn a_piece_held<T: crate::props::AtRestPolicy>(
         let Ok(Placed::On(lies)) = carrier_on_surface(body, carrier, over, f, band) else {
             continue;
         };
-        let read = |s| match piece_reading(body, f, carrier.eval(s), band, DoorInBand::Containment)
-        {
-            Ok(PieceRead::In) => Ok(Some(true)),
-            Ok(PieceRead::NotIn) => Ok(Some(false)),
-            Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. }) => Ok(None),
-            Err(other) => Err(other),
+        let holds = match piece_placed(body, f, carrier, over, band) {
+            Ok(PieceRead::In) => true,
+            Ok(PieceRead::NotIn) => false,
+            Ok(PieceRead::Unread(_)) | Err(BooleanError::Escalated { .. }) => names.record,
+            Err(other) => return Err(other),
         };
-        let mut placed = read(geom::mid_param(over.0, over.1))?;
-        for end in [over.0, over.1] {
-            // An end on the boundary says nothing of the piece.
-            if placed.is_none() && read(end)? == Some(true) {
-                placed = Some(true);
-            }
-        }
-        if placed.unwrap_or(names.record) {
+        if holds {
             return Ok(Some(Held {
                 divides: true,
                 lies,
