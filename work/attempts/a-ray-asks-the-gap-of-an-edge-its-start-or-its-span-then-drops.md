@@ -2,11 +2,11 @@
 id: a-ray-asks-the-gap-of-an-edge-its-start-or-its-span-then-drops
 kind: issue
 title: a ray asks the gap of an edge that its start or its span then drops
-status: parked
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: E
-blocked_on: [10525]
 ---
 
 
@@ -76,3 +76,15 @@ Beside it, and of the same kind:
 
 Done when: the 53 draws certify on a main that holds PR 10525, and a row
 of the tree goes red where the gap is asked before the span.
+
+## Closed (2026-12-25, PR 10525)
+
+`edge_meets` reads the ray's start and the edge's span first, both by what
+they show, and asks the gap only of an edge that neither drops. An edge the
+ray passes past its end is asked no gap; one passed in band of its end waits
+there, and is asked its gap where the count reaches it. The row
+`an_edge_passed_beyond_its_end_leaves_no_gap_undecided` (`topo`,
+`solid_contain/waiting_rows.rs`) holds the first over a box. The curved-edge
+lane drove 53 star-holed plates of BOXFINISH's draw, one whole box each at
+ε = 1e-9: 53 of 53 certify on this PR with main merged in (a4b166084da),
+the 11 others above included.

@@ -239,7 +239,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         let wall_above = on_cross(mid) * node.normal.z > 0.0;
         assert_eq!(
             node.above,
-            if wall_above { wall } else { wall.other() },
+            Some(if wall_above { wall } else { wall.other() }),
             "flipped {flipped}, plane first {plane_first}: the side in sector 0, along the \
              node's normal"
         );
@@ -1720,7 +1720,7 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
         point: pt(0.5, 0.5, 0.0),
         normal: Vec3::unit_z(),
         lines: [Vec3::unit_x(), Vec3::unit_y()],
-        above: PairSide::First,
+        above: Some(PairSide::First),
     };
     (net, node)
 }
