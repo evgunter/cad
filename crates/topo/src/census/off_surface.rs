@@ -112,8 +112,8 @@ fn stations<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<(Point3<T>, Vec<Vec
                     continue;
                 };
                 let (t0, t1) = curve.params();
-                out.extend((0..=8).map(|k| {
-                    let t = t0 + (t1 - t0) * T::from_f64(f64::from(k) / 8.0);
+                out.extend((0..=8_u32).map(|k| {
+                    let t = t0 + (t1 - t0) * T::share(geom_core::Share::of(k, 8_u32));
                     let along = curve.carrier().deriv(t).normalize();
                     (curve.carrier().eval(t), vec![along])
                 }));
@@ -149,8 +149,8 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
         })
     });
     ways.flat_map(move |(p, way)| {
-        (0..12).filter_map(move |k| {
-            let step = reach * T::from_f64(0.5_f64.powi(k));
+        (0..12_u32).filter_map(move |k| {
+            let step = reach * T::share(geom_core::Share::of(1_u32, 1_u32 << k));
             let q = p + way * step;
             let q = q - geom_brep::implicit_gradient(on, q).normalize() * stand_off(on, q)?;
             matches!(
@@ -171,7 +171,7 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, dir) = (frame.origin(), frame.axis_unit());
-            geom::Line { origin, dir }.offset(p).norm() - radius.get()
+            geom::Line { origin, dir }.distance(p) - radius.get()
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (origin, dir) = (frame.origin(), frame.axis_unit());

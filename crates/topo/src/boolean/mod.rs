@@ -4467,6 +4467,20 @@ const UNPARTED_REST_RECOURSE: &str = "Recourse: move those faces clearly apart, 
 
 /// **Why whether two faces rest on each other over an area was not read**
 /// ([`BooleanError::JoinedRestUnread`]).
+///
+/// **NOT carried to the façade's curated list, and that is a decision
+/// rather than an omission** (`scripts/payload-rung-sweep.py` names this
+/// rung; the disposition table cites this paragraph), as
+/// `SelfMeetingUnread` is not: `pncad` re-exports `topo` whole, so a Rust
+/// caller can match it, and the prelude row and the Python word are the
+/// façade crate's to write (`work/bind/payload-rungs-behind-struct-payloads.md`).
+///
+/// **The falsifier is a Python caller who must tell apart a carrier test
+/// that read within the band from a reading that has no door or did not
+/// finish**: the first's recourse is the scalar's, the others' the
+/// operands' own (move the faces apart, or onto one surface), and today
+/// that caller reads which one out of the sentence. When the façade
+/// carries it, delete this paragraph and the disposition row with it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum RestUnread {
     /// Whether the two lie on one surface did not decide.

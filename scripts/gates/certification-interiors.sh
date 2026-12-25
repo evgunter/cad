@@ -141,6 +141,16 @@ CERT_HOLDER_EXCEPTIONS=(
   # `verbs/tests/lane3_review_probes.rs` pins that at a dual its fourth
   # argument has no values.
   'crates/verbs/src/run.rs run_shell'
+  # The census's rest readers (SCALAR's PRs 11106, 11129, 11161). The lane
+  # comes only from `T::region_lane()`, `None` at a dual, and each uses it
+  # only through the sealed `RegionLaneOf` methods or hands it on, so
+  # nothing certifies at a dual. Moving them under `Certifies` is owed:
+  # work/scalar/the-census-rest-readers-take-a-region-lane-at-a-bound-a-dual-meets.md
+  'crates/topo/src/census.rs first'
+  'crates/topo/src/census.rs opposed_rest'
+  'crates/topo/src/census.rs opposed_area'
+  'crates/topo/src/census.rs rests_over_area'
+  'crates/topo/src/census.rs rest_witness'
 )
 
 # The names that keep a dual out: the marker, each trait declared with
