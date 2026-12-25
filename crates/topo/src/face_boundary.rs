@@ -48,7 +48,7 @@ pub(crate) struct BoundaryEdge<'a, T: geom_core::Real> {
     /// The edge's course ([`crate::straight_edge::carrier_read`]). Its
     /// parameter is not the stored one, so a place that an operation keeps is
     /// read on `curve`.
-    course: (geom::Curve3<T>, (T, T)),
+    course: crate::straight_edge::CarrierRead<T>,
     /// The edge's two vertices, its span's start first.
     pub(crate) ends: [VertexKey; 2],
 }
@@ -64,8 +64,7 @@ pub(crate) struct FaceBoundary<'a, T: geom_core::Real> {
 impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
     /// Whether the edge meets `swept`; `None` where the pass does not read it.
     pub(crate) fn meets(&self, swept: &Span<'_, T>, band: Band) -> Option<bool> {
-        let course = Span::new(&self.course.0, self.course.1);
-        let met = geom_brep::curve_pair::meet(swept, &course, band).ok()?;
+        let met = geom_brep::curve_pair::meet(swept, &self.course.span(), band).ok()?;
         if met.undecided.is_some() {
             return None;
         }
@@ -76,7 +75,7 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
     /// can stand from it, at most: an eighth of its second derivative over its
     /// span squared, and nothing for a line.
     pub(crate) fn chord(&self) -> (Point3<T>, Vec3<T>, T) {
-        let (carrier, (t0, t1)) = (&self.course.0, self.course.1);
+        let (carrier, (t0, t1)) = (&self.course.curve, self.course.params);
         if let geom::Curve3::Line(line) = carrier {
             return (line.origin, line.dir.get(), T::zero());
         }
@@ -88,9 +87,9 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
 
     /// Whether `point` is on the edge; `None` where that is in band.
     pub(crate) fn contact(&self, point: Point3<T>, band: Band) -> Option<bool> {
-        let course = Span::new(&self.course.0, self.course.1);
-        let near = geom::mid_param(self.course.1.0, self.course.1.1);
-        course
+        let near = geom::mid_param(self.course.params.0, self.course.params.1);
+        self.course
+            .span()
             .contact(point, near, band)
             .ok()
             .map(|hit| hit.is_some())
@@ -99,7 +98,8 @@ impl<T: geom::StoresFoot> BoundaryEdge<'_, T> {
 
 impl<T: Decide> FaceBoundary<'_, T> {
     /// The edges on the carriers they store, for a pass whose caller keeps
-    /// the parameter of a meeting on one and splits the edge there.
+    /// the parameter of a meeting on one and splits the edge there
+    /// (`work/boxfinish/three-readers-take-a-straight-edges-stored-line-beside-its-course.md`).
     pub(crate) fn stored_spans(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
@@ -112,7 +112,7 @@ impl<T: Decide> FaceBoundary<'_, T> {
     pub(crate) fn courses(&self) -> Vec<(Point3<T>, Span<'_, T>)> {
         self.edges
             .iter()
-            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
+            .map(|e| (e.start.1, e.course.span()))
             .collect()
     }
 
@@ -157,10 +157,7 @@ impl<T: Decide> FaceBoundary<'_, T> {
         // A kept edge's start is read with it, so `vertex` is left out only
         // with every edge from it.
         let (left_out, kept): (Vec<_>, Vec<_>) = self.edges.iter().partition(|&e| but(e));
-        let kept: Vec<_> = kept
-            .iter()
-            .map(|e| (e.start.1, Span::new(&e.course.0, e.course.1)))
-            .collect();
+        let kept: Vec<_> = kept.iter().map(|e| (e.start.1, e.course.span())).collect();
         let starts = left_out.iter().map(|e| e.start);
         let lone: Vec<_> = starts
             .chain(self.lone.iter().copied())

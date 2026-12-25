@@ -1188,6 +1188,9 @@ pub(super) struct Walked<T> {
     pub(super) held: Vec<Held<T>>,
     /// Each window with whose it is and what refused it ([`WindowOf`]).
     pub(super) windows: Vec<WalkWindow<T>>,
+    /// Whether the walk read a point of the whole carrier on the surface
+    /// ([`crate::half_angle::ReadPast::touched`]).
+    touched: bool,
 }
 
 /// A window of [`Walked`]: where its meetings lie, whose it is, and what its
@@ -1400,6 +1403,7 @@ impl<T: Decide> Walked<T> {
             roots,
             held: Vec::new(),
             windows: Vec::new(),
+            touched: false,
         }
     }
 
@@ -1442,6 +1446,7 @@ impl<T: Decide> Walked<T> {
             roots: Vec::new(),
             held: Vec::new(),
             windows: vec![(super::ascending(params), of, Left::on_the_record())],
+            touched: false,
         }
     }
 
@@ -1475,6 +1480,7 @@ impl<T: Decide> Walked<T> {
     ) -> Result<Self, &'static str> {
         match found {
             Ok(walk) => Ok(Self {
+                touched: walk.touched,
                 roots: walk.roots,
                 held: walk.brackets.into_iter().map(Held::Bisected).collect(),
                 windows: walk
@@ -1643,6 +1649,7 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
     let (pose, cull) = super::pose::posed(span, surface, band);
+    let mut touched = false;
     let answer = pose
         .map_err(|undecided| {
             Unrested::over(Undecided {
@@ -1650,16 +1657,17 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
                 why: CrossWhy::Pose(undecided.why),
             })
         })
-        .and_then(|pose| met(span, surface, pose, band));
+        .and_then(|pose| met(span, surface, pose, &mut touched, band));
     let found = match &answer {
         Ok(found) => &found.meetings,
         Err(unrested) => &unrested.found,
     };
-    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    cull.settle(touched || !found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
     answer
 }
 
 /// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.
+/// `touched` is set where its walk read a point of the carrier on the surface.
 ///
 /// # Errors
 ///
@@ -1668,6 +1676,7 @@ fn met<T: crate::ScalarLanes>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     pose: Pose<T>,
+    touched: &mut bool,
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
     let door = route(span.carrier().kind(), surface.kind()).door;
@@ -1759,6 +1768,7 @@ fn met<T: crate::ScalarLanes>(
             Door::Spiric | Door::Sheet => desync(),
         },
     };
+    *touched = walked.touched;
     let (walked, past) = walked.past_ends(span, band);
     let windows = walked
         .widened(span, band)

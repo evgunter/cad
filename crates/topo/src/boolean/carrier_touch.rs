@@ -506,7 +506,8 @@ pub(super) fn gap_reads<T: Decide>(gap: T, radius: T, band: Band) -> Result<Sign
 /// ([`crate::containment::arc_distance_floor`]: a segment's
 /// or a circle arc's cover, any other carrier's cover and then its arc's
 /// pieces). A carrier with no cover over its span (a spline net carrying
-/// poison) is not clear.
+/// poison) is not clear, and nor is one whose pieces ran out of budget:
+/// `None`, since nothing says that the edge comes near.
 ///
 /// # Errors
 ///
@@ -520,11 +521,11 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
     at: Point3<T>,
     radius: T,
     band: Band,
-) -> Result<bool, BooleanError> {
+) -> Result<Option<bool>, BooleanError> {
     let pad = boxes::sweep_pad(band);
     // cover-reader: prunes — an edge box clear of the touch ball's box is clear at once, any other is decided on its floor: a bigger box costs that floor, and refuses only where the edge has none
     if !boxes::edge_box(y, edge, pad).overlaps(&boxes::centred_box(at, radius, pad)) {
-        return Ok(true);
+        return Ok(Some(true));
     }
     let curve = super::reduce::certified(y.proven_edge(edge))?;
     Ok(arc_clear_of_ball(
@@ -539,16 +540,17 @@ pub(super) fn edge_clear_of_ball<T: Decide + Bounds>(
 /// **Whether the arc `span` of `carrier` stays definitely farther than
 /// `radius` from `at`**: its distance floor
 /// ([`crate::containment::arc_distance_floor`]) decided past
-/// `radius`. A carrier with no cover over the span is not clear.
+/// `radius`. `None` for a carrier with no cover over the span, and where
+/// the arc's pieces ran out of budget.
 pub(super) fn arc_clear_of_ball<T: Decide>(
     carrier: &geom::Curve3<T>,
     span: (T, T),
     at: Point3<T>,
     radius: T,
     band: Band,
-) -> bool {
+) -> Option<bool> {
     crate::containment::arc_distance_floor(carrier, span, at)
-        .is_some_and(|floor| floor.clears(|gap| gap_clears(gap, radius, band)))
+        .and_then(|floor| floor.reads_clear(|gap| gap_clears(gap, radius, band)))
 }
 
 #[cfg(test)]
