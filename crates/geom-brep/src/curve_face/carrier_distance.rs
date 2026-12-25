@@ -1269,13 +1269,7 @@ fn walk_pieces<T: Decide>(
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a run's bisection within the band: spliced where its reading rests on its escalations, superseded where another reading answers instead"
 )]
 fn recorded_run<R>(walk: impl FnOnce() -> R, rests: impl FnOnce(&R) -> bool) -> R {
-    let (read, record) = k_stats::detached(walk);
-    if rests(&read) {
-        k_stats::splice(record);
-    } else {
-        k_stats::splice_superseded(record);
-    }
-    read
+    k_stats::sealed(walk).splice_where(rests)
 }
 
 /// The upper end of a piece's [`piece_range`], with [`piece_curl`] asked

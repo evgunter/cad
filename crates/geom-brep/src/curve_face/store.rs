@@ -458,7 +458,7 @@ impl<T: Decide> Stored<T> {
         });
         // Only which point is the end leaves the trial, so nothing that its
         // dropped record names does.
-        let found = geom_core::k_stats::trial(&[PART_TRIAL], || {
+        let found = geom_core::k_stats::trial(&[PART_TRIAL], "F77", || {
             asked.each_ref().map(|points| {
                 points.iter().rposition(|&s| {
                     super::carrier_distance::off(surface, span.carrier().eval(s), band)
