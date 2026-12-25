@@ -337,15 +337,17 @@ impl Bvh {
     /// and the cost is that of what meets. A poison box pairs with every
     /// box.
     ///
-    /// `keep` is the caller's own rule of which pairs it reads at all. The
-    /// pairs handed on are marked under `site`, each as its two indices,
-    /// then the end ([`geom_core::k_stats::mark_candidates`]).
-    pub fn overlapping_pairs(
+    /// `keep` is the caller's own rule of which pairs it reads at all. It is
+    /// a **search** ([`Self::searched`]): the caller reads each pair through
+    /// [`geom_core::k_stats::read_candidate`] under the same `site`, and
+    /// the query marks that it ran and no pair.
+    pub fn searched_pairs(
         &self,
-        site: QuerySite,
+        site: SearchSite,
         other: &Self,
         keep: impl Fn(usize, usize) -> bool,
     ) -> Vec<(usize, usize)> {
+        geom_core::k_stats::mark_search(site);
         let mut out = Vec::new();
         let mut stack = Vec::new();
         if !self.nodes.is_empty() && !other.nodes.is_empty() {
@@ -383,7 +385,6 @@ impl Bvh {
         }
         // Each item lives in exactly one leaf, so no pair comes twice.
         out.sort_unstable();
-        geom_core::k_stats::mark_candidates(site, out.iter().flat_map(|&(i, j)| [i, j]));
         out
     }
 

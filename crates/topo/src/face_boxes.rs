@@ -92,6 +92,10 @@ impl RingBoxes {
     }
 }
 
+/// A face pair a search of two bodies hands on, `(face of one, face of the
+/// other)`, beside the two faces' places in their bodies' face-arena order.
+pub(crate) type FacePair = ([usize; 2], (FaceKey, FaceKey));
+
 impl FaceBoxes {
     /// Boxes every face of `body` under `band`, and builds the tree once.
     ///
@@ -164,23 +168,23 @@ impl FaceBoxes {
     }
 
     /// **The cross pairs `(face, face of other)` that `keep` takes and
-    /// whose boxes meet**, in arena order and in `other`'s within each,
-    /// marked under `site`. A pair left out has no point of one face
+    /// whose boxes meet**, in arena order and in `other`'s within each:
+    /// the candidates of the caller's search `site`. A pair left out has no point of one face
     /// within the pads of the other.
     pub(crate) fn meeting_pairs(
         &self,
-        site: geom_core::k_stats::QuerySite,
+        site: geom_core::k_stats::SearchSite,
         other: &Self,
         keep: impl Fn(FaceKey, FaceKey) -> bool,
-    ) -> Vec<(FaceKey, FaceKey)> {
+    ) -> Vec<FacePair> {
         let named = |(i, j): (usize, usize)| (self.faces[i], other.faces[j]);
         self.tree
-            .overlapping_pairs(site, &other.tree, |i, j| {
+            .searched_pairs(site, &other.tree, |i, j| {
                 let (f, g) = named((i, j));
                 keep(f, g)
             })
             .into_iter()
-            .map(named)
+            .map(|(i, j)| ([i, j], named((i, j))))
             .collect()
     }
 
@@ -213,15 +217,17 @@ impl FaceBoxes {
     }
 
     /// The faces whose box meets the closed box `[lo, hi]`, each with its
-    /// own box, in arena order, its candidates marked under the caller's
-    /// `site`. A poison query box meets every face.
+    /// place among the body's and its own box, in arena order: the
+    /// candidates of the caller's search `site`, each to be read through
+    /// [`geom_core::k_stats::read_candidate`]. A poison query box meets
+    /// every face.
     #[must_use]
     pub fn meeting(
         &self,
-        site: geom_core::k_stats::QuerySite,
+        site: geom_core::k_stats::SearchSite,
         lo: [f64; 3],
         hi: [f64; 3],
-    ) -> Vec<(FaceKey, FaceBox)> {
+    ) -> Vec<(usize, FaceKey, FaceBox)> {
         let query = Aabb {
             min_x: lo[0],
             min_y: lo[1],
@@ -230,11 +236,12 @@ impl FaceBoxes {
             max_y: hi[1],
             max_z: hi[2],
         };
-        let hits = self.tree.overlapping(site, &query);
+        let hits = self.tree.searched(site, &query);
         hits.into_iter()
             .map(|i| {
                 let b = &self.boxes[i];
                 (
+                    i,
                     self.faces[i],
                     ([b.min_x, b.min_y, b.min_z], [b.max_x, b.max_y, b.max_z]),
                 )
@@ -394,7 +401,10 @@ pub(crate) fn searched_both_ways<T: geom_brep::ScalarLanes + Bounds>(
     });
     let (a, b) = (Indexed::fresh(a, band), Indexed::fresh(b, band));
     let (a, b) = (a.boxes(), b.boxes());
-    let held = a.faces.meeting_pairs(FACES_AT_A_POINT, &b.faces, keep);
+    const PAIRS: geom_core::k_stats::SearchSite =
+        geom_core::k_stats::SearchSite::new("test_pairs", "a test's face pairs whose boxes meet");
+    let held = a.faces.meeting_pairs(PAIRS, &b.faces, keep);
+    let held = held.into_iter().map(|(_, pair)| pair).collect();
     let held_region = a.region(b, band).map(|r| format!("{r:?}"));
     ((every, region), (held, held_region))
 }
@@ -707,8 +717,8 @@ impl<'a, T: geom_brep::ScalarLanes> Indexed<'a, T> {
 mod tests {
     use super::*;
 
-    const SITE: geom_core::k_stats::QuerySite =
-        geom_core::k_stats::QuerySite::new("face_boxes_test", "the test's query");
+    const SITE: geom_core::k_stats::SearchSite =
+        geom_core::k_stats::SearchSite::new("face_boxes_test", "the test's query");
     use geom_core::Tol;
 
     /// A query near one face of a brick meets that face and the four

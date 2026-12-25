@@ -277,6 +277,7 @@ pub mod instance;
 #[cfg(test)]
 pub(crate) mod iso;
 pub mod joint;
+pub(crate) mod kept_reading;
 mod lean;
 pub(crate) mod line_runs;
 pub(crate) mod lineage;
