@@ -70,91 +70,29 @@ gate() {
   local sites=$GATE_VIEW_FILE.eps-sites lines=$GATE_VIEW_FILE.eps-lines files=$GATE_VIEW_FILE.eps-files
   local total
   if ! total=$(python3 - "$sites" "$lines" "$files" <<'PY'
-import glob, os, re, sys
+import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
-import rust_strip  # noqa: E402
+import site_scan  # noqa: E402
 
-sites_path, lines_path, files_path = sys.argv[1:4]
 CALL = re.compile(
     r"(?:\.|\bTol::)(eps)\s*\("
     r"|\.get\(\)\s*\.(eps)\b(?!\s*\()"
     r"|(?:\.|\bBand::)(zero|escalate)\s*\("
     r"|(?:\.|\bEps::)(dominates|pad|digest)\s*\("
 )
-TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
-def strip(text):
-    return rust_strip.strip(text, literal_newlines=True)
+def sites(text):
+    for n, row in enumerate(text.split("\n"), 1):
+        seen = {}
+        for m in CALL.finditer(row):
+            word = next(g for g in m.groups() if g)
+            seen[word] = seen.get(word, 0) + 1
+            yield n, word, seen[word]
 
 
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
-CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
-
-
-def without_test_mods(text):
-    """The text with every `#[cfg(test)] mod NAME { .. }` blanked, its
-    newlines kept, so a line keeps its number."""
-    out, at = [], 0
-    for m in re.finditer(CFG_TEST + r"\{", text):
-        if m.start() < at:
-            continue
-        out.append(text[at:m.start()])
-        end = matching(text, m.end() - 1) + 1
-        out.append("\n" * text.count("\n", m.start(), end))
-        at = end
-    out.append(text[at:])
-    return "".join(out)
-
-
-files = sorted(glob.glob("crates/mesh/src/**/*.rs", recursive=True))
-code = {p: strip(open(p, encoding="utf-8").read()) for p in files}
-test_only = set()
-test_dirs = set()
-for path, text in code.items():
-    d, stem = os.path.dirname(path), os.path.basename(path)[:-3]
-    base = d if stem in ("lib", "mod", "main") else os.path.join(d, stem)
-    for m in re.finditer(CFG_TEST + ";", text):
-        test_only.add(os.path.join(base, m.group(1) + ".rs"))
-        test_dirs.add(os.path.join(base, m.group(1)) + os.sep)
-
-total = 0
-read = []
-with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", encoding="utf-8") as view:
-    for path in files:
-        if (path in test_only or TEST_NAME.search(os.path.basename(path))
-                or any(path.startswith(d) for d in test_dirs)):
-            continue
-        read.append(path)
-        rows = without_test_mods(code[path]).split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
-            # A site as `site_markers.py` reads it: the file, its line, the
-            # word matched, its ordinal among that word's matches on the
-            # line, and the line's text.
-            seen = {}
-            for m in CALL.finditer(row):
-                word = next(g for g in m.groups() if g)
-                seen[word] = seen.get(word, 0) + 1
-                text = row.replace("\t", " ")
-                sites.write(f"{path}\t{n}\t{word}\t{seen[word]}\t{text}\n")
-                total += 1
-with open(files_path, "w", encoding="utf-8") as fh:
-    fh.write("\n".join(read) + "\n")
-print(total)
+site_scan.scan(sys.argv[1:4], "crates/mesh/src/**/*.rs", sites)
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"

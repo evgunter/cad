@@ -74,7 +74,7 @@ fn target(r: &mut Rng) -> Target<f64> {
 
 fn arc(r: &mut Rng) -> ArcData<f64> {
     let side = [ArcSide::Left, ArcSide::Right][r.below(2)];
-    match r.below(6) {
+    match r.below(7) {
         0 => ArcData::Radius {
             r: r.range(0.5, 3.0),
             side,
@@ -97,11 +97,12 @@ fn arc(r: &mut Rng) -> ArcData<f64> {
             side,
             angle: r.range(0.2, 2.5),
         },
-        _ => ArcData::ArcLen {
+        5 => ArcData::ArcLen {
             r: r.range(0.5, 3.0),
             side,
             len: r.range(0.3, 3.0),
         },
+        _ => ArcData::End { target: target(r) },
     }
 }
 
