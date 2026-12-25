@@ -1444,15 +1444,37 @@ pub fn cross<T: crate::ScalarLanes>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Crossings<T>, CrossRefusal<T>> {
+    let (pose, cull) = super::pose::posed(span, surface, band);
+    let answer = pose
+        .map_err(|undecided| CrossRefusal {
+            found: Vec::new(),
+            beside_ends: Vec::new(),
+            windows: vec![Undecided {
+                window: undecided.window,
+                why: CrossWhy::Pose(undecided.why),
+            }],
+        })
+        .and_then(|pose| met(span, surface, pose, band));
+    let found = match &answer {
+        Ok(found) => &found.meetings,
+        Err(refusal) => &refusal.found,
+    };
+    cull.settle(!found.is_empty() || pose.as_ref().is_ok_and(Pose::meets));
+    answer
+}
+
+/// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.
+///
+/// # Errors
+///
+/// As [`cross`].
+fn met<T: crate::ScalarLanes>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    pose: Pose<T>,
+    band: Band,
+) -> Result<Crossings<T>, CrossRefusal<T>> {
     let door = route(span.carrier().kind(), surface.kind()).door;
-    let pose = super::pose::pose(span, surface, band).map_err(|undecided| CrossRefusal {
-        found: Vec::new(),
-        beside_ends: Vec::new(),
-        windows: vec![Undecided {
-            window: undecided.window,
-            why: CrossWhy::Pose(undecided.why),
-        }],
-    })?;
     let params = span.params();
     // The end rule's run, read on this surface three ways on every door
     // ([`Span::place_root`]: a root whose place turns on a run neither
