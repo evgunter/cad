@@ -3097,3 +3097,9 @@ Main merged in (ten merges, no change to a rule). Every open PR's state was read
 - **PR 10970** (check 6 refuses a spline face whose side it does not read) came as a draft at 03:51Z. It is frozen at `43f05fefda2` and reviewed by a session of its own, since the review builds `topo`; the brief is `briefs/review-check-6-refuses-a-spline-side-it-cannot-read.md` on `scalar/briefs`. Its first claim is that no sound body starts to refuse. With it the unit `a-mean-width-or-thickness-is-not-a-distance-margin` can close.
 - **PR 10892**'s fix pass takes the first way: a measured line enters by `admit_net`, and the door that looked at three points is gone.
 - `a-body-stands-whose-edge-check-4-ran-out-of-work-on` stays P2. PR 10959's lane counted it: 13 of some 247,000 readings, none of which more work answers.
+
+## 2026-12-25 03:55Z: PR 10972, a host says what a cap refused in its part, is in review
+
+The P1 row `a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off` has its draft: each node of a part that a cap refused crosses the seam as a could-not-look finding, once per part, through every host. Frozen at `88be6e1cc8c`, reviewed by a session of its own; brief `briefs/review-a-host-says-what-a-cap-refused-in-its-part.md` on `scalar/briefs`. ASSEMBLY.md gets a bullet that applies `[failure]` to its page's rule. I read it as no new decision, and the reviewer judges it too.
+
+PR 10877's slow rows are at 818 of 820, with main's own red alone. Its lane times one row that ran 13 times over its recorded time, on its head and on main, before it reports.
