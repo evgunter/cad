@@ -216,7 +216,7 @@ use geom_brep::{
 };
 use geom_core::k_stats::TestSite;
 use geom_core::period::Within;
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Bounds, Decide, InfSpeed, Margin, Point3, Real, Sign, Vec3};
 use topo::construction::{FaceSurface, MefSite, MekrSite};
 use topo::{
     Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, ShellKey, SurfaceKey, VertexKey,
@@ -246,7 +246,7 @@ use super::reach::{Ask, RingOn, TakenRing, Unclear, sure};
 use super::trihedron::faces_of;
 use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
-    classify,
+    classify, classify_reported,
 };
 use geom_core::Tol;
 
@@ -6277,37 +6277,52 @@ pub(super) fn arc_window<T: Decide + Bounds>(
         .then_some((t0, t1))
 }
 
-/// Why a carrier has no run between two points ([`run_between`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum NoRun {
-    /// [`arc_window`] reads none.
-    Unread,
-    /// Neither the carrier nor its reverse is known to run forward from the
-    /// first point to the second: a box that holds both ways round.
-    EitherWay,
-}
-
-/// **A stored carrier over an edge from `p0` to `p1`**: windowed at the two
-/// ([`arc_window`], through `via` where there is one), and run back where
-/// `p1` reads before `p0`, the same locus.
+/// **The stored carrier of `edge`, placed over it from `p0` to `p1`**:
+/// windowed at the two ([`arc_window`], through `via` where there is one), and
+/// run back where `p1` reads before `p0`, the same locus.
+///
+/// Where neither way is known to run forward, the gap from the one end to the
+/// other is asked (`BlendDecision::EdgeRun`), metered at the run's average
+/// speed, the chord over the gap, so its margin is a length.
+///
+/// # Errors
+///
+/// [`BlendError::BodyNotIntact`] where an end has no parameter, which `unread`
+/// names, or the two are decided at one place; [`BlendError::Escalated`] where
+/// a box does not say which way the edge runs.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
 fn run_between<T: Decide + Bounds>(
     curve: Curve3<T>,
-    p0: Point3<T>,
-    via: Option<Point3<T>>,
-    p1: Point3<T>,
-) -> Result<(Curve3<T>, T, T), NoRun> {
-    let forward = |c: &Curve3<T>| {
-        let (t0, t1) = arc_window(c, p0, via, p1).ok_or(NoRun::Unread)?;
-        Ok((certified_lo(t1 - t0) > 0.0).then_some((t0, t1)))
+    (p0, via, p1): (Point3<T>, Option<Point3<T>>, Point3<T>),
+    (edge, unread): (EdgeKey, &'static str),
+    band: Band,
+) -> Result<(Curve3<T>, T, T), BlendError> {
+    let window = |c: &Curve3<T>| {
+        arc_window(c, p0, via, p1).ok_or_else(|| disagrees(EntityId::Edge(edge), unread))
     };
-    if let Some((t0, t1)) = forward(&curve)? {
-        return Ok((curve, t0, t1));
+    let forward = |(t0, t1): (T, T)| certified_lo(t1 - t0) > 0.0;
+    let ahead = window(&curve)?;
+    if forward(ahead) {
+        return Ok((curve, ahead.0, ahead.1));
     }
     let back = curve.reversed();
-    let (t0, t1) = forward(&back)?.ok_or(NoRun::EitherWay)?;
-    Ok((back, t0, t1))
+    let behind = window(&back)?;
+    if forward(behind) {
+        return Ok((back, behind.0, behind.1));
+    }
+    let gap = ahead.1 - ahead.0;
+    let speed = InfSpeed::new((p1 - p0).norm() / gap.abs());
+    classify_reported(
+        BlendSite::edge(edge),
+        BlendDecision::EdgeRun,
+        Margin::metered(gap, speed),
+        band,
+    )?;
+    Err(disagrees(
+        EntityId::Edge(edge),
+        "a new edge's carrier runs forward neither way between its ends",
+    ))
 }
 
 /// **A contact arc's circle, and its end parameter from its start**: the
@@ -6418,15 +6433,7 @@ fn attach_contact<T: Decide + Bounds + topo::AtRestPolicy>(
             | ContactCarrier::Crossing(..)
     );
     let placed = |curve: Curve3<T>, via: Option<Point3<T>>, unread: &'static str| {
-        run_between(curve, p0, via, p1).map_err(|none| {
-            disagrees(
-                EntityId::Edge(edge),
-                match none {
-                    NoRun::Unread => unread,
-                    NoRun::EitherWay => "which way a new edge's carrier runs between its ends",
-                },
-            )
-        })
+        run_between(curve, (p0, via, p1), (edge, unread), band)
     };
     let (curve, t0, t1) = match carrier {
         ContactCarrier::TrimLine(line) => {
@@ -6867,31 +6874,50 @@ mod tests {
         }
     }
 
-    /// **A box that does not say which way an arc runs places none**: its
+    /// **A box that does not say which way an arc runs escalates it**: its
     /// members run opposite ways round the circle, and each is placed. Red
-    /// where whatever is not known to run forward is run back.
+    /// where whatever is not known to run forward is run back, and where the
+    /// box is told that the body is broken.
     #[test]
-    fn an_arc_that_runs_either_way_over_a_box_is_placed_neither() {
+    fn an_arc_that_runs_either_way_over_a_box_escalates() {
         use geom::Curve3;
         use geom_core::{Decide, Interval, Size};
+        use topo::EdgeKey;
         // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a row
         // of `run_between`, whose bound this is
-        fn placed<T: Decide + geom_core::Bounds>(to: T) -> Result<bool, super::NoRun> {
+        fn placed<T: Decide + geom_core::Bounds>(to: T) -> Result<bool, super::BlendError> {
             let size = Size::one();
             let c = Curve3::circle(Point3::origin(), Vec3::unit_z(), size, Vec3::unit_x());
-            let (p0, p1) = (c.eval(T::zero()), c.eval(to));
-            let (run, t0, t1) = super::run_between(c.clone(), p0, None, p1)?;
+            let ends = (c.eval(T::zero()), None, c.eval(to));
+            let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+            let at = (EdgeKey::default(), "an end");
+            let (run, t0, t1) = super::run_between(c.clone(), ends, at, band)?;
             assert!(super::certified_lo(t1 - t0) > 0.0, "a run is forward");
             let along = run.deriv(T::zero()).dot(c.deriv(T::zero()));
             Ok(super::certified_lo(along) > 0.0)
         }
         let half = core::f64::consts::PI;
-        assert_eq!(placed(half - 0.005), Ok(true), "a member short of it");
-        assert_eq!(placed(half + 0.005), Ok(false), "a member past it");
+        assert!(placed(half - 0.005).unwrap(), "a member short of it");
+        assert!(!placed(half + 0.005).unwrap(), "a member past it");
         let over = |lo: f64, hi: f64| placed(Interval::from_bounds(half + lo, half + hi));
-        assert_eq!(over(-0.01, 0.01), Err(super::NoRun::EitherWay));
-        assert_eq!(over(-0.03, -0.02), Ok(true), "a box short of it");
-        assert_eq!(over(0.02, 0.03), Ok(false), "a box past it");
+        assert!(over(-0.03, -0.02).unwrap(), "a box short of it");
+        assert!(!over(0.02, 0.03).unwrap(), "a box past it");
+        let both = over(-0.01, 0.01);
+        assert!(
+            matches!(
+                both,
+                Err(super::BlendError::Escalated {
+                    decision: super::BlendDecision::EdgeRun,
+                    ..
+                })
+            ),
+            "the box of both: {both:?}"
+        );
+        let nowhere = placed(0.0);
+        assert!(
+            matches!(nowhere, Err(super::BlendError::BodyNotIntact { .. })),
+            "two ends at one point: {nowhere:?}"
+        );
     }
 
     /// **A contact arc's frame refuses typed where its arc degenerates**:

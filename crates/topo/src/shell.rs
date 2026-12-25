@@ -3966,9 +3966,9 @@ fn strictly_inside<T: Decide>(
 /// Which way it runs is the difference of the two parameters, each where the
 /// shorter way from the span's middle ends ([`geom::Curve3::param_beside`]),
 /// metered at the stretch's average speed (the chord over the gap), so the
-/// margin is a length. A point that a box leaves astride the middle's antipode is on
-/// either side of the middle, and the two ways are two arcs of one circle:
-/// the box is then undecided.
+/// margin is a length. A point that a box leaves astride the middle's antipode
+/// is on either side of the middle, and the two ways are two arcs of one
+/// circle: the box is then undecided.
 ///
 /// # Errors
 ///
@@ -4002,6 +4002,18 @@ fn stretch_between<T: Decide>(
         return Ok(None);
     };
     Ok(stretch(&reversed, mid)?.map(|ab| (reversed, ab)))
+}
+
+/// **The parameter of a point of an edge's own span**: named about the span's
+/// middle. An edge spans a turn at most
+/// ([`geom_brep::CertifyError::WindingExceeded`]), so every place on it is
+/// within half a turn of the middle, and may be further from either end.
+fn place_within<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    at: geom_core::Point3<T>,
+) -> Option<T> {
+    carrier.param_near(at, geom::mid_param(t0, t1))
 }
 
 /// **Which way a seam's stretch runs, over a box** ([`stretch_between`]).
@@ -4043,6 +4055,26 @@ mod stretch_rows {
         let over = |lo: f64, hi: f64| runs(Interval::from_bounds(opposite + lo, opposite + hi));
         assert_eq!(over(-0.01, 0.01), None, "the box of both");
         assert_eq!(over(0.02, 0.04), Some(false), "a box clear of it");
+    }
+
+    /// A corner on a seam is named inside its span, however long the seam and
+    /// wherever on it the corner is. Red where it is named about one of the
+    /// seam's ends, which can stand more than half a turn from it.
+    #[test]
+    fn a_corner_on_a_long_seam_is_named_inside_it() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a22);
+        for _ in 0..20_000 {
+            let start = rng.range(-7.0, 7.0);
+            let end = start + rng.range(0.1, core::f64::consts::TAU - 0.01);
+            let t = start + (end - start) * rng.range(0.001, 0.999);
+            let got = super::place_within(&circle, (start, end), circle.eval(t)).unwrap();
+            assert!(
+                (got - t).abs() < 1e-12,
+                "{t} on [{start}, {end}] is named {got}"
+            );
+        }
     }
 
     /// A short stretch by the middle of a seam whose own ends are boxed: the
@@ -4126,11 +4158,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let starts_there =
         proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    // A place on the seam, whose span is a turn at most (`CertifyError::
-    // WindingExceeded`), so it is within half a turn of the middle and named
-    // about it. It is no step from the end that moves: that can run past half
-    // a turn.
-    let Some(landed) = curve.carrier().param_near(onto, geom::mid_param(t0, t1)) else {
+    let Some(landed) = place_within(curve.carrier(), (t0, t1), onto) else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \

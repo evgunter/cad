@@ -1782,11 +1782,13 @@ fn sum_walk<T: Decide>(
     for (j, &(i, uv)) in charted.iter().enumerate() {
         (v_lo, v_hi) = (v_lo.min(uv.y), v_hi.max(uv.y));
         let (k, next) = charted[(j + 1) % m];
-        // A step within one edge is certified under a sixteenth of a turn
-        // ([`step_bound`]). One across a skipped sample on a singular point
-        // can be half a turn long, and stands for a detour round that point
-        // on one side or the other: either way round is right, so the one
-        // copy that a tie takes is true of every member.
+        // A step is certified under a sixteenth of a turn, except one across
+        // a skipped sample on a singular point or within reach of one on the
+        // loop, which can be half a turn long ([`step_bound`]). That one
+        // stands for a detour round the point on one side or the other. The
+        // two sum to windings one apart, so the winding is not every
+        // member's; which side of the loop any other point is on is the same
+        // by either, and that is what the walk is read for.
         let step = geom_core::period::Period::angle().near(next.x - uv.x, T::zero());
         total = total + step;
         let term = -(shape.g(uv.y) + shape.g(next.y)) * T::from_f64(0.5) * step;
@@ -2199,14 +2201,14 @@ mod detour_rows {
     use geom::{Curve3, Frame, SpindleSheet, Surface};
     use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
 
-    use super::{Singularity, holds, singular_points, walk_loop};
+    use super::{Singularity, holds};
     use crate::FaceSense;
     use crate::props::LoopEdge;
 
     /// Half the cap of a spindle sheet: two meridians half a turn apart that
-    /// meet at its upper apex, closed by half a parallel. The loop's winding,
-    /// and whether the lower apex is on the face, each way round it.
-    fn half_cap<T: Decide>() -> (Option<i8>, [Option<bool>; 2]) {
+    /// meet at its upper apex, closed by half a parallel. Whether the lower
+    /// apex is on the face, each way round it.
+    fn half_cap<T: Decide>() -> [Option<bool>; 2] {
         let (o, one, half) = (T::zero(), T::one(), T::from_f64(0.5));
         let z = Vec3::unit_z();
         let sheet = Surface::Spindle {
@@ -2230,22 +2232,19 @@ mod detour_rows {
             LoopEdge::hand_built(rim, o, T::pi(), false, 2, 0),
         ];
         let band = Band::linear(Tol::witness()).unwrap();
-        let chart = geom::ChartInverse::of(&sheet).unwrap();
-        let walk = walk_loop(&chart, &singular_points(&sheet), &edges, band);
-        let far = [FaceSense::ALONG, FaceSense::AGAINST]
-            .map(|sense| holds(&sheet, &[&edges], sense, Singularity::SheetApexDown, band).ok());
-        (walk.map(|w| w.winding()), far)
+        [FaceSense::ALONG, FaceSense::AGAINST]
+            .map(|sense| holds(&sheet, &[&edges], sense, Singularity::SheetApexDown, band).ok())
     }
 
     /// The step across the apex is half a turn, which a box leaves astride
-    /// the mark; it answers as the point does. Red where the step is held
-    /// both ways round: the box then reads no winding.
+    /// the mark; the side it answers is the point's. The winding is not
+    /// pinned: it is one more or less by the way the step is taken. Red where
+    /// the step is held both ways round: the box then reads no side.
     #[test]
     fn a_half_turn_through_an_apex_leaves_the_other_ones_side_read() {
         let point = half_cap::<f64>();
-        assert_eq!(point.0, Some(0), "the loop winds about no axis");
         assert!(
-            matches!(point.1, [Some(a), Some(b)] if a != b),
+            matches!(point, [Some(a), Some(b)] if a != b),
             "the far apex is on one side: {point:?}"
         );
         assert_eq!(half_cap::<Interval>(), point);
