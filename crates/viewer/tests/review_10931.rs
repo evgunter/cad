@@ -19,7 +19,10 @@ fn at(x: f64, y: f64) -> Point2<f64> {
 fn arc(from: [f64; 2], heading: f64, r: f64, turn: f64) -> (Step<f64>, [f64; 2]) {
     let (h, t) = (heading.to_radians(), turn.to_radians());
     let s = t.signum();
-    let (cx, cy) = (from[0] - s * r * libm::sin(h), from[1] + s * r * libm::cos(h));
+    let (cx, cy) = (
+        from[0] - s * r * libm::sin(h),
+        from[1] + s * r * libm::cos(h),
+    );
     let a = h + t;
     let end = [cx + s * r * libm::sin(a), cy - s * r * libm::cos(a)];
     let step = Step::ArcTo(ArcData::Bulge {
@@ -36,13 +39,20 @@ fn line(x: f64, y: f64) -> Step<f64> {
 fn legs(s: &DocSession, path: RecipeNodeId) -> Vec<String> {
     let run = s.evaluation().expect("run");
     let Some(ValuePayload::Path(chain)) = run.value(path).map(|v| &v.payload) else {
-        return vec![format!("NO PATH: {:?}", run.node_error(path).map(|e| e.kind.to_string()))];
+        return vec![format!(
+            "NO PATH: {:?}",
+            run.node_error(path).map(|e| e.kind.to_string())
+        )];
     };
     chain
         .legs()
         .map(|leg| match leg.segment {
             pncad::profile::ConstructedSegment::Arc { arc, .. } => {
-                format!("arc r {:.1} mm turn {:.0}", arc.radius * 1e3, arc.sweep.to_degrees())
+                format!(
+                    "arc r {:.1} mm turn {:.0}",
+                    arc.radius * 1e3,
+                    arc.sweep.to_degrees()
+                )
             }
             _ => "line".to_owned(),
         })
@@ -50,24 +60,66 @@ fn legs(s: &DocSession, path: RecipeNodeId) -> Vec<String> {
 }
 
 fn case(what: &str, steps: &[Step<f64>]) {
+    driven_case(what, steps, None);
+}
+
+fn driven_case(what: &str, steps: &[Step<f64>], driven: Option<(pncad::document::SlotId, &str)>) {
     let tol = Tol::witness();
     let mut s = common::inline_without_door(Doc::empty_derived("review-10931", tol), tol);
-    let path = session_insert(&mut s, SessionOp::AddPath { chain: common::shape(steps) });
+    let path = session_insert(
+        &mut s,
+        SessionOp::AddPath {
+            chain: common::shape(steps),
+        },
+    );
     s.pump();
+    if let Some((slot, text)) = driven {
+        let out = s.perform(SessionOp::DeclareVar {
+            name: pncad::document::VarName::new("reach").expect("a name"),
+            value: pncad::document::FreeVar::continuous(pncad::document::Dimension::Length, 0.03),
+        });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        let out = s.perform(SessionOp::SetSlotExpression {
+            node: path,
+            slot,
+            text: text.to_owned(),
+        });
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        s.pump();
+    }
+    let reads = |s: &DocSession| {
+        let doc = s.committed_doc();
+        let rows = viewer::props::slot_rows(doc, path);
+        rows.iter()
+            .filter(|r| format!("{:?}", r.driver).contains("Expression"))
+            .count()
+    };
+    println!("   slots an expression drives, drawn: {}", reads(&s));
     let profile = common::rectangle_in(&mut s, 0.01, 0.01);
     let sweep = session_insert(
         &mut s,
-        SessionOp::AddSweep { profile, path, heading: common::ang(0.0) },
+        SessionOp::AddSweep {
+            profile,
+            path,
+            heading: common::ang(0.0),
+        },
     );
     s.pump();
     let said = |s: &DocSession| {
         let run = s.evaluation().expect("run");
-        run.node_error(sweep).map(|e| e.kind.to_string().chars().take(150).collect::<String>())
+        run.node_error(sweep)
+            .map(|e| e.kind.to_string().chars().take(150).collect::<String>())
     };
-    println!("## {what}\n   drawn {:?}\n   sweep {:?}", legs(&s, path), said(&s));
+    println!(
+        "## {what}\n   drawn {:?}\n   sweep {:?}",
+        legs(&s, path),
+        said(&s)
+    );
     let offered = s.tried_out(|s| {
         let current = s.current().expect("landed");
-        current.node(sweep).map(|ran| offers(Failure::Run(ran)).drawn)
+        current
+            .node(sweep)
+            .map(|ran| offers(Failure::Run(ran)).drawn)
     });
     let op = offered.into_iter().flatten().find_map(|offer| match offer {
         Offer::Commit(commit) if commit.label == BEND_HERE => Some(commit.op),
@@ -80,6 +132,7 @@ fn case(what: &str, steps: &[Step<f64>]) {
     let out = s.perform(op);
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
     s.pump();
+    println!("   slots an expression drives, pressed: {}", reads(&s));
     println!("   pressed {:?}\n   sweep {:?}", legs(&s, path), said(&s));
 }
 
@@ -102,8 +155,18 @@ fn what_the_offer_makes_of_a_drawn_arc() {
     // An absolute step after the arc.
     let mut steps = start();
     let (a, end) = arc(leg, 20.0, 0.03, 70.0);
-    steps.extend([a, line(end[0], end[1] + 0.03)]);
+    println!("arc ends at {end:?}");
+    steps.extend([a, line(end[0] + 0.02, end[1] + 0.03)]);
     case("then line to a point", &steps);
+    // Its end's y read off a variable.
+    let mut steps = start();
+    steps.push(arc(leg, 20.0, 0.03, 70.0).0);
+    let y = pncad::document::SlotId::Profile {
+        loop_: 0,
+        step: 2,
+        arg: pncad::document::StepArg::TargetY,
+    };
+    driven_case("the arc's end reads a variable", &steps, Some((y, "reach")));
     // Two arcs, each at a corner.
     let mut steps = start();
     let (a, end) = arc(leg, 20.0, 0.03, 70.0);
