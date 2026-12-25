@@ -1415,7 +1415,14 @@ pub fn pose<T: geom::StoresFoot>(
     match super::method(ka, kb) {
         Method::Closed(arm) => {
             let ends = end_candidates(a, b, band);
-            closed(arm, (a, b), Coplanarity::Read, (&[], &ends), band).map_err(PoseRefusal::Closed)
+            closed(
+                arm,
+                (a, b),
+                (Coplanarity::Read, &Across::picked()),
+                (&[], &ends),
+                band,
+            )
+            .map_err(PoseRefusal::Closed)
         }
         Method::Walk => Err(PoseRefusal::Walked { a: ka, b: kb }),
     }
@@ -1431,6 +1438,60 @@ pub(super) enum Coplanarity {
     Given,
 }
 
+/// **Which of two conics is read across the other's plane**: the one the pick
+/// names, or the other ([`super::by_either_way`]). A pair that is never
+/// read across the other's plane reads alike by both.
+pub(super) struct Across {
+    by: By,
+    reached: core::cell::Cell<bool>,
+}
+
+/// The way an [`Across`] goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum By {
+    /// The pick's.
+    Pick,
+    /// The one the pick passes.
+    Other,
+}
+
+impl Across {
+    /// The way the pick names.
+    pub(super) fn picked() -> Self {
+        Self::by(By::Pick)
+    }
+
+    fn by(by: By) -> Self {
+        Self {
+            by,
+            reached: core::cell::Cell::new(false),
+        }
+    }
+
+    /// The other way.
+    pub(super) fn other_way(&self) -> Self {
+        Self::by(match self.by {
+            By::Pick => By::Other,
+            By::Other => By::Pick,
+        })
+    }
+
+    /// Whether a reading came to the pick.
+    pub(super) fn reached(&self) -> bool {
+        self.reached.get()
+    }
+
+    /// Whether the second conic is the one read, `second` where the pick
+    /// names it.
+    fn takes(&self, second: bool) -> bool {
+        self.reached.set(true);
+        match self.by {
+            By::Pick => second,
+            By::Other => !second,
+        }
+    }
+}
+
 /// [`pose`] for a closed-form arm, `known` the meetings the spans' ends
 /// found and `ends` those ends as they were read ([`end_candidates`]): the
 /// one search for their feet. An end left undecided is not among them, and
@@ -1438,7 +1499,7 @@ pub(super) enum Coplanarity {
 pub(super) fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
-    planes: Coplanarity,
+    (planes, way): (Coplanarity, &Across),
     (known, ends): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -1456,14 +1517,14 @@ pub(super) fn closed<T: geom::StoresFoot>(
             let (known, ends) = back();
             Ok(swapped(line_conic((b, a), planes, (&known, &ends), band)?))
         }
-        Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, planes, read, band),
+        Arm::CircleCircle => conic_conic((a, b), Coplanar::Circles, (planes, way), read, band),
         Arm::EllipseCircle | Arm::EllipseEllipse => {
-            conic_conic((a, b), Coplanar::Ellipses, planes, read, band)
+            conic_conic((a, b), Coplanar::Ellipses, (planes, way), read, band)
         }
         Arm::CircleEllipse => {
             let (known, ends) = back();
             let read = (&known[..], &ends[..]);
-            let pose = conic_conic((b, a), Coplanar::Ellipses, planes, read, band)?;
+            let pose = conic_conic((b, a), Coplanar::Ellipses, (planes, way), read, band)?;
             Ok(swapped(pose))
         }
     }
@@ -3293,7 +3354,7 @@ pub(super) fn spans_apart<T: geom::StoresFoot>(
 fn conic_conic<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     coplanar: Coplanar,
-    planes: Coplanarity,
+    (planes, way): (Coplanarity, &Across),
     (known, feet): (&[Candidate<T>], &[Candidate<T>]),
     band: Band,
 ) -> Result<Pose<T>, MeetFault> {
@@ -3373,7 +3434,7 @@ fn conic_conic<T: geom::StoresFoot>(
             Pick::Positive => true,
             Pick::Negative | Pick::Tie => false,
         };
-        if across_b {
+        if way.takes(across_b) {
             let flipped: Vec<_> = known.iter().copied().map(flip).collect();
             let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
             return Ok(across_other(read?));
