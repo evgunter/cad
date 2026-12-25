@@ -1876,24 +1876,25 @@ pub use body::Body;
 pub use boolean::{
     AimedPair, AlongFace, Apart, BoolNullEdgeRecord, BooleanBody, BooleanDecision, BooleanError,
     BooleanErrorKind, BooleanJoin, BooleanMerge, BooleanNaming, BooleanOp, BooleanReduction,
-    BooleanResult, BooleanResultKind, CarriedRecord, CarryRefusal, Cell, Coincide,
+    BooleanResult, BooleanResultKind, CarriedRecord, CarrierRegion, CarryRefusal, Cell, Coincide,
     CompletedPolygonPair, Contact, ContactKind, ContactPairError, ContactRecords, DeclarationRead,
     DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap, EdgeJoin, EdgePieceClass, EeContact,
     EfContact, EndAtFace, FaceDescent, FaceSource, Fusions, GlueVerdict, Held, HeldRefusal,
     Holdings, JOIN_LEVER, JOIN_SUBJECT, JoinReading, JoinRefusal, JoinUndecided, JudgedRow,
-    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, MemberFace, NaryEnd, NaryJudgement,
-    NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,
-    NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys, OperandRecords, OverlapRefusal,
-    PairRefusalSite, PairSite, PairTaken, PairUnread, PierceRingRecord, Placed, PlacedBooleanError,
-    PoisonedDatum, ReductionContacts, RefusedRow, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry,
+    JunctionEndGap, LeverArm, LineUnread, LineWedgeFault, LostRegion, LostRegions, LostStretch,
+    MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal,
+    NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, Operand, OperandKeys,
+    OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
+    RegionCell, RegionMeeting, RegionMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
+    SettleError, Settler, Settling, SharedStarts, ShellOrientation, SideCode, SiteEntry,
     SlitFaceGap, SlitLineGap, SphereQuestion, SplineFaceUnread, SubstitutedFace, SweepStrategy,
     TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact,
     VoidContainment, VoidEvidence, VoidInsertError, VoidInserted, VvContact, WallRung,
     boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
     insert_void, insert_voids, intersect, is_conventional_vertex, join_covers, joinable_vertices,
-    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, overlap, subtract,
-    tangent_pair_relation, union,
+    joined_cell, joined_edge, nary_boolean, nary_boolean_apart, nary_placed, region_meeting,
+    subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2143,8 +2144,8 @@ pub use side_reader::SideAtInfinityRead;
 pub use solid_contain::SolidPointRead;
 pub use sphere_region::SphereRegionRead;
 pub use spline_region::SplineRegionRead;
-pub use spline_trim::SplineTrimRead;
 pub use spline_trim::side::SplineSideRead;
+pub use spline_trim::{SplineSideWhy, SplineTrimRead};
 #[cfg(any(test, feature = "test-support"))]
 pub use splitting::SplitLeverRead;
 pub use splitting::{

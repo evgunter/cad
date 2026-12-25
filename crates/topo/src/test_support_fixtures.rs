@@ -3299,6 +3299,18 @@ pub(crate) fn cube_topped_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
     top: geom::NurbsSurface<T>,
     tol: geom_core::Tol,
 ) -> (crate::Body<T>, crate::FaceKey) {
+    cube_topped_on(top, geom_brep::FaceSense::ALONG, tol)
+}
+
+/// [`cube_topped_at`] with the top's outward normal running as `sense` says
+/// against `top`'s own.
+#[cfg(any(test, feature = "test-support"))]
+#[allow(clippy::unwrap_used)]
+pub(crate) fn cube_topped_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
+    top: geom::NurbsSurface<T>,
+    sense: geom_brep::FaceSense,
+    tol: geom_core::Tol,
+) -> (crate::Body<T>, crate::FaceKey) {
     let cube = crate::test_support_fixtures::prism::<T>(
         &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
         1.0,
@@ -3340,7 +3352,7 @@ pub(crate) fn cube_topped_at<T: geom_core::Decide + crate::props::AtRestPolicy>(
             vec![crate::construction::Rechart::new(
                 geom::Surface::Nurbs(std::sync::Arc::new(top)),
                 cube.top_face,
-                geom_brep::FaceSense::ALONG,
+                sense,
             )],
             &redescriptions,
             tol,
