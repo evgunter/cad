@@ -185,7 +185,7 @@ fn a_rectangle_to_a_circle_is_their_convex_hull() {
                 assert_eq!(nu, if triangle { 2 } else { 3 }, "{what}: wall {wall}");
                 let tip = row(if triangle { 1 - corners } else { corners });
                 assert!(
-                    tip.iter().all(|p| p.to_array() == tip[0].to_array()),
+                    tip.iter().all(|p| p.same_bits(tip[0])),
                     "{what}: wall {wall}'s corner is one point, read {tip:?}"
                 );
             }

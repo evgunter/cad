@@ -979,7 +979,7 @@ fn rounds<T: Real>(
         .zip(&at)
         .map(|(walk, at)| {
             let points = walk.len();
-            let past = at[first] / points * points;
+            let past = at[first] - at[first] % points;
             let turned = (0..n).map(|k| match first + k {
                 k if k < n => at[k] - past,
                 k => at[k - n] + points - past,
