@@ -204,6 +204,13 @@ fn random_d(rng: &mut Rng) -> Outline {
     ]
 }
 
+/// Whether a double holds the angles of a part of a hundredth's size, or of
+/// one hundreds away, to the band. At the least ε it does not: 300 m off,
+/// the pieces of a 40 mm circle meet at angles rounded by 1e-12.
+fn holds_small_and_far() -> bool {
+    tol().eps() > 1e-11
+}
+
 fn random_outline(rng: &mut Rng) -> Outline {
     let base = match rng.below(5) {
         0 => random_polygon(rng),
@@ -215,7 +222,11 @@ fn random_outline(rng: &mut Rng) -> Outline {
         3 => random_d(rng),
         _ => rect(rng.range(1.0, 9.0), rng.range(1.0, 9.0)),
     };
-    let scale = if rng.unit() < 0.2 { 0.02 } else { 1.0 };
+    let scale = if rng.unit() < 0.2 && holds_small_and_far() {
+        0.02
+    } else {
+        1.0
+    };
     let base: Outline = base
         .iter()
         .map(|&(x, y, b)| (scale * x, scale * y, b))
@@ -227,7 +238,11 @@ fn random_outline(rng: &mut Rng) -> Outline {
     } else {
         rng.range(0.0, TAU)
     };
-    let far = if rng.unit() < 0.3 { 40.0 } else { 3.0 };
+    let far = if rng.unit() < 0.3 && holds_small_and_far() {
+        40.0
+    } else {
+        3.0
+    };
     let mut o = turned(&base, angle, (rng.range(-far, far), rng.range(-far, far)));
     let n = o.len();
     o.rotate_left(rng.below(n));
@@ -241,7 +256,11 @@ fn hold(rng: &mut Rng, what: &str, outlines: &[Outline]) {
     for _ in 1..outlines.len() {
         zs.push(zs[zs.len() - 1] + rng.range(0.5, 9.0));
     }
-    let away = if rng.unit() < 0.3 { 300.0 } else { 5.0 };
+    let away = if rng.unit() < 0.3 && holds_small_and_far() {
+        300.0
+    } else {
+        5.0
+    };
     let map = Affine3::translation(Vec3::new(away, -away, 0.5 * away))
         * turn_about(
             [0.0; 3],

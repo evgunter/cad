@@ -262,7 +262,12 @@ fn a_random_loft_slices_as_its_hull_does() {
     let mut r = fuzz::start("sweep::wrap_slices");
     for i in 0..60 * fuzz::effort() {
         let n = 2 + (i as usize % 2);
-        let far = if i % 5 == 0 { 1e4 } else { 0.0 };
+        // A double 1e4 away is rounded by 1e-12, more than the least ε.
+        let far = if i % 5 == 0 && Tol::witness().eps() > 1e-11 {
+            1e4
+        } else {
+            0.0
+        };
         let o: Vec<Outline> = (0..n)
             .map(|_| moved(&outline(&mut r), (far, -far)))
             .collect();

@@ -298,7 +298,7 @@ fn listed_struts_that_are_one_edge_in_a_slab_evaluate_from_a_document() {
         let (doc, a) = profile(empty("wrap-listed"), vec![ring(4, 3.0)]);
         let (doc, b) = profile(doc, vec![ring(4, 3.0)]);
         let (doc, c) = profile(doc, vec![ring(5, 2.0)]);
-        let mut of = vec![
+        let mut of = [
             (a, [0, 1, 2, 2, 3]),
             (b, [0, 1, 2, 2, 3]),
             (c, [0, 1, 2, 3, 4]),
