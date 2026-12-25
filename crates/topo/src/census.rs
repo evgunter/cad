@@ -7431,9 +7431,11 @@ impl Answer for InteriorsMeet {
 /// recorded as its answer ([`InteriorsMeet`]). That two edges meet nowhere
 /// rests on one definite reading, a gap between them or an end past the
 /// other's, and on no other: whether they are parallel, or whose end comes
-/// first, may be open over a box beside it. So that answer alone leaves
-/// what was open behind; a meeting found over an open reading keeps its
-/// escalation.
+/// first, may be open over a box beside it. So that answer leaves what was
+/// open behind, and a box and its member say it alike by different readings.
+/// A meeting takes every reading of its road decided. Where nothing answers,
+/// what was open stays, as one escalation of the question, which is final only
+/// where every one of them is ([`k_stats::read_in_turn_with`]).
 fn ee_meeting<T: Decide>(
     ea: &EdgeGeo<T>,
     eb: &EdgeGeo<T>,
@@ -30599,7 +30601,7 @@ mod parallel_reading_rows {
 #[allow(clippy::unwrap_used)]
 mod two_edges_asked_once_rows {
     use geom_core::k_stats::Recorded;
-    use geom_core::{Band, Decide, Interval, Point3, Sign, k_stats};
+    use geom_core::{Band, Decide, Interval, Point3, Real, Sign, k_stats};
     use test_utils::fuzz;
 
     use super::{Meeting, ee_meeting, parallel_overlap, segment};
@@ -30661,8 +30663,10 @@ mod two_edges_asked_once_rows {
         }
         for (said, verdicts, open) in &boxed {
             if *said == Some("nowhere") {
-                assert_eq!((verdicts.len(), *open), (1, 0), "{label}: {verdicts:?}");
+                assert_eq!(verdicts.len(), 1, "{label}: {verdicts:?}");
             }
+            let left = usize::from(said.is_none());
+            assert_eq!(*open, left, "{label}: open beside {said:?}");
         }
         boxed.map(|(said, ..)| said)
     }
@@ -30704,6 +30708,97 @@ mod two_edges_asked_once_rows {
                 }
             }
         }
+    }
+
+    /// **"Nowhere" is one record by whichever reading it is reached.** The upper
+    /// side's end lies past the lower side's by its variable. At a member well
+    /// past it that end answers, and the gap is not asked. Over the box the end
+    /// is open, and the gap answers. Red where either leaves its road.
+    #[test]
+    fn a_box_and_its_member_say_nowhere_alike_by_different_readings() {
+        let lower = [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])];
+        let upper = [
+            [(1.0, 1.0), (0.0, 0.0), (1.0, 0.0)],
+            [(1.0, 1.0), (1.0, 0.0), (1.0, 0.0)],
+        ];
+        let pair = [lower, upper];
+        let half = 1e-6;
+        let roads = {
+            fn reads<T: Decide>(pair: &Pair, p: T) -> (bool, usize) {
+                let f = T::from_f64;
+                let [a, b] = pair.map(|ends| {
+                    let [p0, p1] = ends.map(|c| {
+                        let [x, y, z] = c.map(|(c, k)| f(c) + f(k) * p);
+                        Point3::new(x, y, z)
+                    });
+                    segment((p0, p1))
+                });
+                let (met, log) =
+                    k_stats::detached(|| super::crossing_reading(&a, &b, band(), &mut Vec::new()));
+                (matches!(met, Some(None)), log.recorded().escalations.len())
+            }
+            (
+                reads(&pair, Interval::from_bounds(-half, half)),
+                reads(&pair, half),
+            )
+        };
+        assert!(
+            roads.0.0 && roads.0.1 > 0,
+            "the box's end is open: {roads:?}"
+        );
+        assert_eq!(roads.1, (true, 0), "the member's end answers");
+        assert_eq!(
+            over(&pair, (0.0, half), "a side past the other"),
+            [Some("nowhere"); 2]
+        );
+    }
+
+    /// **What nothing answers stays open, and is final only where all of it
+    /// is.** Two sides cross with the crossing five zeros short of one's end,
+    /// which no narrower box decides, at a gap that is the variable. Where the
+    /// gap straddles the band's far edge a half of the box answers, so the
+    /// question's one escalation is not final. Where the gap lies in the band
+    /// at every member too, it is. Red where the open readings are dropped with
+    /// no answer, and where the first of them speaks for the rest.
+    #[test]
+    fn an_open_question_is_final_only_where_each_of_its_readings_is() {
+        let (e, mid) = (5e-9, 1e-8);
+        let pair = |gap: f64| {
+            [
+                [still([0.0, 0.0, 0.0]), still([1.0, 0.0, 0.0])],
+                [
+                    [(1.0 - e, 0.0), (-0.5, 0.0), (gap, 1.0)],
+                    [(1.0 - e, 0.0), (0.5, 0.0), (gap, 1.0)],
+                ],
+            ]
+        };
+        let ask = |pair: &Pair, p: Interval| {
+            let at = |c: [(f64, f64); 3]| {
+                let [x, y, z] = c.map(|(c, k)| Interval::from_f64(c) + Interval::from_f64(k) * p);
+                Point3::new(x, y, z)
+            };
+            let [a, b] = pair.map(|[from, to]| segment((at(from), at(to))));
+            let (met, log) =
+                k_stats::detached(|| ee_meeting(&a, &b, band(), &mut Vec::new()).is_some());
+            let open: Vec<_> = log
+                .recorded()
+                .escalations
+                .iter()
+                .map(|e| e.source)
+                .collect();
+            (met, open)
+        };
+        let (met, open) = ask(&pair(mid), Interval::from_bounds(-5e-9, 5e-9));
+        assert!(!met && open.len() == 1, "{open:?}");
+        assert!(!open[0].terminal_sliver, "a split answers: {open:?}");
+        let (met, open) = ask(&pair(mid), Interval::from_bounds(1e-9, 5e-9));
+        assert!(met && open.is_empty(), "a half of it: {open:?}");
+        let (met, open) = ask(&pair(5e-9), Interval::from_bounds(-1e-9, 1e-9));
+        assert!(!met && open.len() == 1, "{open:?}");
+        assert!(
+            open[0].terminal_sliver,
+            "every member is in the band: {open:?}"
+        );
     }
 
     /// **Over a box each question is answered as at its members**: pairs
