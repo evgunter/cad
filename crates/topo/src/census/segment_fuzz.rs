@@ -189,7 +189,7 @@ fn meets<T: geom::StoresFoot>(
 ) -> Option<bool> {
     let p = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
     let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     match reader {
         Reader::Chain => interiors_meet(&a, &b, band, &mut errors),
         Reader::Table => curved::segments_meeting(&Body::new(), &a, &b, band, &mut errors)
@@ -379,7 +379,7 @@ fn says<T: geom::StoresFoot>(
 ) -> Said {
     let p = |v: V| Point3::new(v[0], v[1], v[2]).map(T::from_f64);
     let (a, b) = (segment((p(a0), p(a1))), segment((p(b0), p(b1))));
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let run = match reader {
         Reader::Chain => ee_meeting(&a, &b, band, &mut errors)
             .map(|met| met.map(|met| matches!(met, Meeting::Overlap(..)))),
@@ -1033,7 +1033,7 @@ fn part<T: geom::StoresFoot>(ends: [(V, V); 2], band: Band) -> Option<String> {
     let at = |v: V| Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]));
     let [p, q] = ends.map(|(from, to)| segment((at(from), at(to))));
     [(&p, &q), (&q, &p)].into_iter().find_map(|(p, q)| {
-        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut Vec::new())
+        let met = curved::segments_meeting(&Body::new(), p, q, band, &mut PairFindings::stand_in())
             .map(|met| met.is_some_and(|m| m.overlap));
         let run = edges_overlap(&Body::new(), p, q, band).map(|span| span.is_some());
         let agree = match met {
@@ -1104,7 +1104,13 @@ fn an_end_in_the_gap_leaves_no_overlap_undecided() {
         for lean in [0.0, 4.0 * eps] {
             let foot = point([0.5, 3.0 * eps, 0.0]);
             let up = segment((foot, point([0.5 + lean, 1.0, 0.0])));
-            let met = curved::segments_meeting(&Body::new(), &along, &up, band, &mut Vec::new());
+            let met = curved::segments_meeting(
+                &Body::new(),
+                &along,
+                &up,
+                band,
+                &mut PairFindings::stand_in(),
+            );
             assert!(met.is_none(), "ε {eps:e}: the meeting is undecided");
             assert_eq!(overlap(&along, &up, band), Ok(false), "ε {eps:e}");
         }
