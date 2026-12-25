@@ -524,3 +524,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Rays at curved edges on main**: 35,385 certified boxes of whole rays aimed at rims, no member on the other side; one member's ray sets itself aside, being traced. P1.
 - **PR 11125** (the ladders' second group), draft, on PR 11053. Its gap (an operand whose pieces touch along a segment) is to be held by a row. The third group's plan is accepted; `finish::shell_side` and `side_of_a_loop_the_division_does_not_cross` are measured on main first.
 - **PR 11053**: one body beside a flat spline top stays open at every width under the stricter ladder, where main certifies it. Accepted, unless a document loses a leaf by it; the cure is the spline trim's, and goes to the curved-edge lane.
+
+2026-12-25, 15:09Z
+
+- **The held-value red**: by reading, a deferred proof's number is process-wide and never reused, so a stale one reads unproven and never another's proof; release builds are not touched. The pin will compare what is deferred.
+- **Rays at curved edges on main, traced**: the refusing member's ray is some 5° off its edge, where eight alternating feet do not converge, so its two passages stand 10 ε apart. The search's cure in PR 11018 grows: the seed kept on the record, a search that converges, and an advance that covers the members. **It may change f64 answers** (the orchestrator's ruling), each one judged against the truth. A full review by another reviewer follows.
