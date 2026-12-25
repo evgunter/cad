@@ -177,6 +177,33 @@ fn draw(n: u64, fam: usize, z: f64) -> Case {
             ];
             (net, 1 + r.below(4), false, r.below(2) == 0)
         }
+        // Creases a few bands apart, between two steep legs.
+        8 => {
+            let d = 1 + r.below(3);
+            let u = 10.0 * z;
+            let (mut x, mut y) = (0.0, signed(r, 0.3, 60.0) * u);
+            let long = r.log_uniform(1e-4, 0.1);
+            let mut knees = vec![[x + long * r.range(-0.7, 0.7), y + long * y.signum()], [x, y]];
+            for _ in 0..1 + r.below(4) {
+                x += signed(r, 0.05, 60.0) * u;
+                y = if r.below(3) == 0 { y * r.range(0.0, 1.0) } else { signed(r, 0.05, 60.0) * u };
+                knees.push([x, y]);
+            }
+            knees.push([x + long * r.range(-0.7, 0.7), y + long * y.signum()]);
+            let mut net = vec![knees[0]];
+            for w in knees.windows(2) {
+                // Along each leg by its own pace, bent a little.
+                let mut at: Vec<f64> = (1..d).map(|_| r.unit().powi(1 + 3 * r.below(2) as i32)).collect();
+                at.sort_by(f64::total_cmp);
+                let bend = if r.below(2) == 0 { 0.0 } else { r.range(-0.4, 0.4) };
+                let (dx, dy) = (w[1][0] - w[0][0], w[1][1] - w[0][1]);
+                for t in at {
+                    net.push([w[0][0] + t * dx - bend * dy, w[0][1] + t * dy + bend * dx]);
+                }
+                net.push(w[1]);
+            }
+            (net, d, false, true)
+        }
         _ => (vec![], 0, false, false),
     };
     let (flat, over, endless) = if fam == 7 {
@@ -191,11 +218,14 @@ fn draw(n: u64, fam: usize, z: f64) -> Case {
                 Vec3::new(1.0, 0.0, 0.0),
             )
         } else {
-            let x = Vec3::new(1.0, 0.0, 0.0);
+            // The section lies in the plane of the axis and `axis × u_ref`.
+            let tube = rad * r.range(0.2, 0.6);
+            let offset = rad * r.range(0.05, 0.35);
+            let at = Point3::new(at.x, at.y * 0.4, -offset);
             Curve3::Spiric {
-                frame: geom::Frame::new(at, Vec3::new(0.0, 1.0, 0.0), x),
-                ring: geom::RingTorus::fixture(rad, rad * r.range(0.2, 0.6), geom_core::Tol::witness()),
-                offset: rad * r.range(0.1, 0.3),
+                frame: geom::Frame::new(at, Vec3::new(0.0, 1.0, 0.0), Vec3::new(0.0, 0.0, 1.0)),
+                ring: geom::RingTorus::fixture(rad, tube, geom_core::Tol::witness()),
+                offset,
             }
         };
         let t0 = r.range(-7.0, 7.0);
@@ -209,7 +239,20 @@ fn draw(n: u64, fam: usize, z: f64) -> Case {
     } else {
         let k = net.len();
         let d = d.min(k - 1);
-        let knots = uneven(r, k, d, full);
+        let knots = if fam == 8 {
+            let legs = (k - 1) / d;
+            let mut kn = vec![0.0; d + 1];
+            let mut at = 0.0;
+            for _ in 0..legs - 1 {
+                at += r.log_uniform(0.05, 1.0);
+                kn.extend(vec![at; d]);
+            }
+            let last = at + r.log_uniform(0.05, 1.0);
+            kn.extend(vec![last; d + 1]);
+            kn.into_iter().map(|x| x / last).collect()
+        } else {
+            uneven(r, k, d, full)
+        };
         let w = (0..k)
             .map(|_| if w { r.log_uniform(0.03, 30.0) } else { 1.0 })
             .collect();
@@ -218,6 +261,8 @@ fn draw(n: u64, fam: usize, z: f64) -> Case {
     };
     let x0 = if from0 { 0.0 } else { -size * r.range(0.0, 1.2) };
     let x1 = size * r.range(0.05, 2.5);
+    let from0 = from0 && fam != 8;
+    let x0 = if fam == 8 && !from0 { -r.log_uniform(3.0 * z, 0.1) } else { x0 };
     let kind_a = if q != 0.0 { 1 } else { r.below(3) };
     let a = match kind_a {
         0 if fam != 7 || matches!(flat, Curve3::Spiric { .. }) => {
@@ -359,8 +404,14 @@ fn second_draws() {
         .map(|p| std::io::BufWriter::new(std::fs::File::create(p).unwrap()));
     let mut tally = BTreeMap::<String, usize>::new();
     let mut spent = 0.0;
+    let begun = std::time::Instant::now();
+    let limit = var("P2_SECS", 55.0);
     for n in from..to {
-        for fam in (0..8).filter(|&f| only < 0.0 || f as f64 == only) {
+        if begun.elapsed().as_secs_f64() > limit {
+            println!("stopped before {n}");
+            break;
+        }
+        for fam in (0..9).filter(|&f| only < 0.0 || f as f64 == only) {
             let c = draw(n, fam, z);
             let a = Span::new(&c.a.0, c.a.1);
             let b = Span::new(&c.b.0, c.b.1);
@@ -402,7 +453,7 @@ fn second_draws() {
                     }
                 }
                 // Stops whose pieces hold a root and whose polish went elsewhere.
-                for &t in roots.iter().filter(|_| c.kind_a != 2) {
+                for &t in roots.iter() {
                     let x = c.off(t).1;
                     let (mut held, mut strayed) = (0, 0);
                     for &(pa, pb, at) in &stops {
@@ -420,7 +471,19 @@ fn second_draws() {
                         let said = if met.is_ok() { "answered" } else { "refused" };
                         *tally.entry(format!("fam {fam} stray: {whole} stop on a root, {said}")).or_default() += 1;
                         if strayed == held {
-                            println!("STRAY {id} root {t:?} held {held}, {said}");
+                            let ring = match &met {
+                                Ok(m) => &m.points,
+                                Err(f) => &f.found,
+                            };
+                            let into = stops.iter().any(|&(pa, pb, at)| {
+                                let (pb, at) = if turned { (pa, (at.1, at.0)) } else { (pb, at) };
+                                let own = (pb.0.min(pb.1)..=pb.0.max(pb.1)).contains(&t);
+                                own && ring.iter().any(|m| (m.point - c.b.0.eval(at.1)).norm() <= e)
+                            });
+                            let found = ring.iter().any(|m| (m.point - c.b.0.eval(t)).norm() <= e);
+                            let what = format!("its polish in a ring {into}, itself found {found}");
+                            *tally.entry(format!("fam {fam} STRAY {said}, {what}")).or_default() += 1;
+                            println!("STRAY {id} root {t:?} held {held}, {said}, {what}");
                         }
                     }
                 }
@@ -625,9 +688,10 @@ fn second_boxes() {
     use geom_core::sym::{ParamSymbol, Sym, SymBudget, SymRules, with_session_rules};
     let z = var("P2_Z", 1e-9);
     let mut tally = BTreeMap::<String, usize>::new();
+    let only = var("P2_SHAPE", -1.0);
     let clock = std::time::Instant::now();
     for n in var("P2_FROM", 0.0) as u64..var("P2_TO", 40.0) as u64 {
-        for shape in 0..SHAPES {
+        for shape in (0..SHAPES).filter(|&s| only < 0.0 || s as f64 == only) {
             if clock.elapsed().as_secs_f64() > var("P2_SECS", 55.0) {
                 continue;
             }
@@ -656,12 +720,16 @@ fn second_boxes() {
                 .collect();
             let budget = SymBudget { max_terms: 4096, max_degree: 128 };
             let p = Interval::from_bounds(lo, hi);
-            let sym = with_session_rules(budget, SymRules::shipped(), || {
-                boxed(Sym::param_over(ParamSymbol::new(1), p, lo, hi), shape, k, z)
-            })
-            .0;
-            let bare = boxed(p, shape, k, z);
-            for (what, got) in [("sym", sym), ("interval", bare)] {
+            let mut read = vec![];
+            if var("P2_SYM", 0.0) != 0.0 {
+                let got = with_session_rules(budget, SymRules::shipped(), || {
+                    boxed(Sym::param_over(ParamSymbol::new(1), p, lo, hi), shape, k, z)
+                });
+                read.push(("sym", got.0));
+            } else {
+                read.push(("interval", boxed(p, shape, k, z)));
+            }
+            for (what, got) in read {
                 for turned in 0..2 {
                     let said = match &got[turned] {
                         Err(_) if members.iter().all(|m| m.1[turned].is_ok()) => "refuses, every member answers",
