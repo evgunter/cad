@@ -3804,7 +3804,8 @@ fn spline_crossings<T: geom_brep::ScalarLanes>(
                     CrossWhy::Method {
                         fault: MeetFault::Escalated(diag),
                         ..
-                    } => Some(diag),
+                    }
+                    | CrossWhy::End { diag, .. } => Some(diag),
                     _ => None,
                 });
                 if let Some(diag) = escalated {

@@ -81,10 +81,16 @@ pub fn prism() -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect::<Vec<_>>();
-    sweep::loft_body::<f64>(&[square(), square()], &places, 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[square(), square()],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// What the offset fit of a [`twisted_loft`]`(0.3)` saddle wall reaches
@@ -144,8 +150,14 @@ pub fn twisted_lofted(theta: f64) -> Lofted<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 0.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
     ];
-    sweep::loft_body::<f64>(&[square, rotated], &places, 1, Tol::witness())
-        .expect("the twisted square lofts")
+    sweep::loft_body::<f64>(
+        &[square, rotated],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the twisted square lofts")
 }
 
 /// The box `[0,2]² x [0,1]` — planar faces and `Line` carriers

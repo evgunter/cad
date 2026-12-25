@@ -1,0 +1,1500 @@
+//! **A document's loft holds its match** (`crates/sweep/README.md`, "A
+//! loft's correspondence is written on the loft"): what a match written
+//! on the author's own pieces builds, that an edit to a profile moves its
+//! struts or refuses, what its walls and seams are named, and what the
+//! edit door, the load door and the refactorings hold it to.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::collections::BTreeSet;
+
+use crate::fixture::{
+    in_space, index, insert, len, place, point, run, run_with_prior, scalar_of, scl, section_ids,
+    split_world as split, step,
+};
+use editor_core::names::{EntityKey, EntityRef, Entry};
+use editor_core::{
+    Axis3, DocEdit, DocumentId, DrawnPiece, EditError, EvalOptions, Formula, Label, LoftFault,
+    LoftMatch, LoftRim, LoftSection, LoftStrut, LoftStrutEnd, LoopProgram, Maintenance, Node,
+    NodeErrorKind, PersistError, PieceRole, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
+    SlotId, SnapshotError, StableName, StationMove, StepId, StrutFault, StrutId, StrutIdBreak,
+    StrutIdFault, ValuePayload,
+};
+use geom_core::Tol;
+
+type End = LoftStrutEnd<Formula>;
+type Match = LoftMatch<Formula>;
+
+fn piece(step: StepId, k: u32) -> DrawnPiece {
+    DrawnPiece {
+        step,
+        role: PieceRole::Piece(k),
+        member: Vec::new(),
+    }
+}
+
+/// What a path's step draws.
+fn leg(step: StepId) -> DrawnPiece {
+    DrawnPiece {
+        role: PieceRole::Leg,
+        ..piece(step, 0)
+    }
+}
+
+/// Where piece `k` of a one-step loop starts.
+fn vertex(step: StepId, k: u32) -> End {
+    LoftStrutEnd::Vertex {
+        piece: piece(step, k),
+    }
+}
+
+fn along(step: StepId, k: u32, fraction: f64) -> End {
+    LoftStrutEnd::Along {
+        piece: piece(step, k),
+        fraction: scl(fraction),
+    }
+}
+
+/// Struts new to their loft.
+fn struts<const N: usize>(ends: Vec<[End; N]>) -> Match {
+    LoftMatch::Struts(
+        ends.into_iter()
+            .map(|ends| LoftStrut {
+                ends: ends.into(),
+                id: None,
+            })
+            .collect(),
+    )
+}
+
+/// `matching` with its struts' ids `keep`.
+fn keeping(matching: Match, keep: &[Option<StrutId>]) -> Match {
+    let LoftMatch::Struts(mut struts) = matching else {
+        panic!("a list of struts")
+    };
+    for (strut, &id) in struts.iter_mut().zip(keep) {
+        strut.id = id;
+    }
+    LoftMatch::Struts(struts)
+}
+
+fn empty(label: &str) -> ProfileDoc {
+    ProfileDoc::empty_derived(label, Tol::witness())
+}
+
+/// A profile of `loops`.
+fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            on: None,
+            loops,
+            ids: Vec::new(),
+        }),
+    )
+}
+
+/// A profile of one loop, labelled.
+fn drawn(doc: ProfileDoc, label: &str, loop_: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, id) = profile(doc, vec![loop_]);
+    let label = Some(Label::new(label).unwrap());
+    (step(doc, DocEdit::SetLabel { node: id, label }).0, id)
+}
+
+/// The step ids of a profile's loops, as written.
+fn loop_steps(doc: &ProfileDoc, profile: RecipeNodeId) -> Vec<Vec<StepId>> {
+    match doc.node(profile) {
+        Some(Node::Profile(program)) => program.ids.clone(),
+        other => panic!("a profile, got {other:?}"),
+    }
+}
+
+/// The step ids of a profile's one loop.
+fn steps(doc: &ProfileDoc, profile: RecipeNodeId) -> Vec<StepId> {
+    loop_steps(doc, profile).remove(0)
+}
+
+fn up(profile: RecipeNodeId, z: f64) -> LoftSection<editor_core::Operand, Formula> {
+    LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![StationMove::Slide {
+            along: Axis3::Z,
+            by: len(z),
+        }],
+    }
+}
+
+fn lofted(a: RecipeNodeId, b: RecipeNodeId, h: f64, matching: Match) -> editor_core::AuthoredNode {
+    Node::Loft {
+        first: a.into(),
+        first_id: None,
+        then: vec![up(b, h)],
+        matching,
+        v_degree: Formula::count(1),
+    }
+}
+
+/// `SetLoftSections` keeping both sections of a loft and writing its
+/// match.
+fn rewritten(
+    doc: &ProfileDoc,
+    [a, b, loft]: [RecipeNodeId; 3],
+    matching: Match,
+) -> Result<ProfileDoc, EditError> {
+    let ids = section_ids(doc, loft);
+    doc.apply(
+        &DocEdit::SetLoftSections {
+            node: loft,
+            first: a.into(),
+            first_id: Some(ids[0]),
+            then: vec![LoftSection {
+                id: Some(ids[1]),
+                ..up(b, 1.0)
+            }],
+            matching,
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .map(|applied| applied.doc)
+}
+
+fn strut_ids(doc: &ProfileDoc, loft: RecipeNodeId) -> Vec<StrutId> {
+    doc.node(loft)
+        .and_then(Node::loft_strut_ids)
+        .expect("a loft")
+        .into_iter()
+        .map(|id| id.expect("a minted id"))
+        .collect()
+}
+
+fn names(doc: &ProfileDoc, loft: RecipeNodeId) -> BTreeSet<StableName> {
+    names_in(&run(doc, &EvalOptions::default()), loft)
+}
+
+fn names_in(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> BTreeSet<StableName> {
+    let table = ev
+        .table_at(loft)
+        .unwrap_or_else(|| panic!("the loft evaluates: {:?}", ev.node_error(loft)));
+    table.iter().map(|(name, _)| name.clone()).collect()
+}
+
+/// The refusal of `loft`, as its document says it.
+fn said(doc: &ProfileDoc, loft: RecipeNodeId) -> (NodeErrorKind, String) {
+    let ev = run(doc, &EvalOptions::default());
+    let error = ev.node_error(loft).expect("the loft refuses");
+    (error.kind.clone(), error.spoken(doc, &ev).to_string())
+}
+
+/// The struts whose ids `name` spells.
+fn spells(name: &StableName) -> Vec<StrutId> {
+    name.path
+        .iter()
+        .filter_map(|seg| match seg {
+            RoleSeg::PastStrut(id) | RoleSeg::AtStrut(id) => Some(*id),
+            _ => None,
+        })
+        .collect()
+}
+
+fn body(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> topo::Body<f64> {
+    match ev.value(loft).map(|value| &value.payload) {
+        Some(ValuePayload::Body(body)) => in_space(body),
+        _ => panic!("the loft builds: {:?}", ev.node_error(loft)),
+    }
+}
+
+/// The struts an edit reports stranded, by their places, with their
+/// sections.
+fn stranded(applied: &editor_core::Applied<ProfileProgram>) -> Vec<(usize, usize)> {
+    applied
+        .maintenance
+        .iter()
+        .filter_map(|m| match m {
+            Maintenance::StrandedStrut { strut, section, .. } => Some((*strut, *section)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `profile` drawn again as `loop_`, its steps keeping the ids `keep`.
+fn redrawn(
+    doc: &ProfileDoc,
+    profile: RecipeNodeId,
+    loop_: LoopProgram<Formula>,
+    keep: Vec<Option<StepId>>,
+) -> editor_core::Applied<ProfileProgram> {
+    doc.apply(
+        &DocEdit::SetProgram {
+            node: profile,
+            loops: vec![loop_],
+            ids: vec![keep],
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect("the profile is drawn again")
+}
+
+/// The volume of `loft`'s body, with its quadrature pad.
+fn volume(ev: &editor_core::Evaluation<f64>, loft: RecipeNodeId) -> (f64, f64) {
+    let tol = Tol::witness();
+    let m = topo::mass_properties(
+        &topo::test_support::finished("a loft", body(ev, loft), tol),
+        tol,
+        topo::test_support::pinned_resolution(tol),
+    )
+    .expect("the body measures")
+    .enclosure;
+    (m.volume, m.volume_pad)
+}
+
+/// **A rectangle lofts to a circle from a document, and follows its
+/// profiles**: the match is written on the pieces the author drew, so
+/// making the circle smaller moves the struts with it, and both bodies
+/// enclose the volume their definition has. No name of the loft changes.
+#[test]
+fn a_rectangle_lofts_to_a_circle_and_follows_it() {
+    let circle = |r: f64| LoopProgram::circle(0.0, 0.0, r).unwrap();
+    let (doc, a) = drawn(
+        empty("loft-match-circle"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 20.0, 10.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", circle(5.0));
+    let (r, c) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    let matching = struts(vec![
+        [vertex(r, 0), along(c, 1, 0.25)],
+        [vertex(r, 1), along(c, 1, 0.75)],
+        [along(r, 1, 0.5), vertex(c, 0)],
+        [vertex(r, 2), along(c, 0, 0.25)],
+        [vertex(r, 3), along(c, 0, 0.75)],
+        [along(r, 3, 0.5), vertex(c, 1)],
+    ]);
+    let (doc, loft) = insert(doc, lofted(a, b, 10.0, matching));
+    // The body's volume against its definition, and the loft's names.
+    let holds = |doc: &ProfileDoc, radius: f64| {
+        let ev = run(doc, &EvalOptions::default());
+        let want = sweep::test_support::square_to_round_volume(radius, 10.0);
+        let (volume, pad) = volume(&ev, loft);
+        assert!(
+            (volume - want).abs() <= pad + 1e-9 * want,
+            "radius {radius}: volume {volume} ± {pad} against {want}"
+        );
+        names_in(&ev, loft)
+    };
+    let before = holds(&doc, 5.0);
+    let struts_ = strut_ids(&doc, loft);
+    for id in &struts_ {
+        assert_eq!(
+            before.iter().filter(|n| spells(n) == [*id]).count(),
+            // A wall, its two rims less the one a vertex starts, its seam
+            // and the vertex within a side.
+            4,
+            "every part at or past {id:?} that no vertex names says it"
+        );
+    }
+
+    let smaller = step(
+        doc,
+        DocEdit::SetProgram {
+            node: b,
+            loops: vec![circle(4.0)],
+            ids: vec![vec![Some(c)]],
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    assert_eq!(holds(&smaller, 4.0), before, "the edit renames nothing");
+}
+
+/// **Struts that share a point build the convex hull from a document**,
+/// and the walls follow the circle: a flat triangle over each side of the
+/// rectangle, its tip on the circle where the circle faces as the side
+/// does, and a piece of a cone from each corner to the quarter turn
+/// between two tips. A circle is drawn as two arcs, so two of the tips
+/// are its vertices and two are half way along an arc, and a wall's name
+/// says which kind of point it comes to. No name changes with the radius.
+#[test]
+fn struts_that_share_a_point_build_the_convex_hull() {
+    let circle = |r: f64| LoopProgram::circle(0.0, 0.0, r).unwrap();
+    let (doc, a) = drawn(
+        empty("loft-match-hull"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 20.0, 10.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", circle(4.0));
+    let (r, c) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    // South, east, north and west: the ways the rectangle's sides face.
+    let tips = [
+        along(c, 1, 0.5),
+        vertex(c, 0),
+        along(c, 0, 0.5),
+        vertex(c, 1),
+    ];
+    let ends = (0..4u32)
+        .flat_map(|k| {
+            let (before, after) = (&tips[(k as usize + 3) % 4], &tips[k as usize]);
+            [
+                [vertex(r, k), before.clone()],
+                [vertex(r, k), after.clone()],
+            ]
+        })
+        .collect();
+    let (doc, loft) = insert(doc, lofted(a, b, 6.0, struts(ends)));
+    // The hull's section at height t is the Minkowski sum of the base
+    // scaled by 1 - t and the circle scaled by t: area A(1-t)^2 +
+    // P r t(1-t) + pi r^2 t^2.
+    let holds = |doc: &ProfileDoc, radius: f64| {
+        let ev = run(doc, &EvalOptions::default());
+        let want = 6.0
+            * (200.0 / 3.0 + 60.0 * radius / 6.0 + std::f64::consts::PI * radius * radius / 3.0);
+        let (volume, pad) = volume(&ev, loft);
+        assert!(
+            (volume - want).abs() <= pad + 1e-9 * want,
+            "radius {radius}: volume {volume} ± {pad} against {want}"
+        );
+        names_in(&ev, loft)
+    };
+    let before = holds(&doc, 4.0);
+    let walls: Vec<[&LoftRim; 2]> = before
+        .iter()
+        .filter(|n| n.kind == editor_core::EntityKind::Face)
+        .filter_map(|n| match &n.path[0] {
+            RoleSeg::LoftWall(at) => Some([&at[0].1, &at[1].1]),
+            _ => None,
+        })
+        .collect();
+    let count = |is: fn(&[&LoftRim; 2]) -> bool| walls.iter().filter(|w| is(w)).count();
+    use LoftRim::{Corner, Side, Within};
+    assert_eq!(
+        [
+            walls.len(),
+            count(|w| matches!(w, [Corner(_), Side(_)])),
+            count(|w| matches!(w, [Side(_), Corner(_)])),
+            count(|w| matches!(w, [Side(_), Within(_)])),
+        ],
+        [8, 4, 2, 2],
+        "four cones, and four triangles to two vertices and two points: {walls:#?}"
+    );
+
+    let smaller = step(
+        doc,
+        DocEdit::SetProgram {
+            node: b,
+            loops: vec![circle(3.0)],
+            ids: vec![vec![Some(c)]],
+            fresh: Vec::new(),
+        },
+    )
+    .0;
+    assert_eq!(holds(&smaller, 3.0), before, "the edit renames nothing");
+}
+
+fn square(side: f64) -> LoopProgram<Formula> {
+    LoopProgram::rectangle(0.0, 0.0, side, side).unwrap()
+}
+
+/// A box of two squares of side 2, one over the other, joined corner to
+/// corner and half way along the bottom side.
+fn cut_box(label: &str) -> (ProfileDoc, [RecipeNodeId; 3], [StepId; 2]) {
+    let square = || square(2.0);
+    // A profile the loft does not read, so that a document holding the
+    // loft alone mints other ids than this one.
+    let (doc, _) = drawn(empty(label), "Aside", square());
+    let (doc, a) = drawn(doc, "Foot", square());
+    let (doc, b) = drawn(doc, "Head", square());
+    let at = [steps(&doc, a)[0], steps(&doc, b)[0]];
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, cut_square(at, 0.5)));
+    (doc, [a, b, loft], at)
+}
+
+/// Struts through the corners, then one a `fraction` along side 0.
+fn cut_square([p, q]: [StepId; 2], fraction: f64) -> Match {
+    let mut ends: Vec<_> = (0..4).map(|k| [vertex(p, k), vertex(q, k)]).collect();
+    ends.push([along(p, 0, fraction), along(q, 0, fraction)]);
+    struts(ends)
+}
+
+/// **A strut's names hold under edits that do not touch it.** Sliding it
+/// and listing the struts in another order rename nothing; dropping it
+/// takes away exactly the names that spell it; and what the corners name
+/// is what `in_order` names.
+#[test]
+fn a_struts_names_hold_under_edits_that_do_not_touch_it() {
+    let (doc, nodes, at) = cut_box("loft-match-names");
+    let loft = nodes[2];
+    let ids = strut_ids(&doc, loft);
+    let keep: Vec<_> = ids.iter().copied().map(Some).collect();
+    let before = names(&doc, loft);
+    let cut: BTreeSet<_> = before
+        .iter()
+        .filter(|n| !spells(n).is_empty())
+        .cloned()
+        .collect();
+    // The wall past it, that wall's rims, the seam and its two vertices.
+    assert_eq!(cut.len(), 6, "{cut:#?}");
+    assert!(cut.iter().all(|n| spells(n) == [ids[4]]), "{cut:#?}");
+
+    let slid = rewritten(&doc, nodes, keeping(cut_square(at, 0.3), &keep)).unwrap();
+    assert_eq!(names(&slid, loft), before, "sliding renames nothing");
+
+    let LoftMatch::Struts(mut listed) = keeping(cut_square(at, 0.5), &keep) else {
+        unreachable!()
+    };
+    listed.rotate_left(2);
+    let turned = rewritten(&doc, nodes, LoftMatch::Struts(listed)).unwrap();
+    assert_eq!(names(&turned, loft), before, "the list's order is no name");
+
+    let whole = rewritten(&doc, nodes, LoftMatch::InOrder).unwrap();
+    assert_eq!(names(&whole, loft), &before - &cut);
+
+    // A strut written again without its id is another strut.
+    let mut fresh = keep.clone();
+    fresh[4] = None;
+    let again = rewritten(&doc, nodes, keeping(cut_square(at, 0.5), &fresh)).unwrap();
+    assert_ne!(strut_ids(&again, loft)[4], ids[4]);
+    assert!(names(&again, loft).is_disjoint(&cut));
+}
+
+/// **A strut's end is found on the piece as its author drew it**, on a
+/// loop drawn clockwise too: a quarter of the way along a side is a
+/// quarter from where the drawing enters it, whichever way the kernel
+/// walks the loop.
+#[test]
+fn a_fraction_is_counted_the_way_the_side_was_drawn() {
+    // Clockwise from the lower-left corner: up the left side first.
+    let back =
+        || LoopProgram::polygon([(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)]).unwrap();
+    let (doc, a) = drawn(empty("loft-match-clockwise"), "Foot", back());
+    let (doc, b) = drawn(doc, "Head", back());
+    // The start, then one leg a step.
+    let legs = |profile| -> Vec<DrawnPiece> {
+        steps(&doc, profile)[1..]
+            .iter()
+            .map(|&step| leg(step))
+            .collect()
+    };
+    let (p, q) = (legs(a), legs(b));
+    let mut ends: Vec<[End; 2]> = (0..4)
+        .map(|k| {
+            [
+                LoftStrutEnd::Vertex {
+                    piece: p[k].clone(),
+                },
+                LoftStrutEnd::Vertex {
+                    piece: q[k].clone(),
+                },
+            ]
+        })
+        .collect();
+    let quarter = |piece: &DrawnPiece| LoftStrutEnd::Along {
+        piece: piece.clone(),
+        fraction: scl(0.25),
+    };
+    ends.push([quarter(&p[0]), quarter(&q[0])]);
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, struts(ends)));
+    let cut = strut_ids(&doc, loft)[4];
+    let ev = run(&doc, &EvalOptions::default());
+    let body = body(&ev, loft);
+    let mut at: Vec<_> = ev
+        .table_at(loft)
+        .unwrap()
+        .iter()
+        .filter(|(name, _)| name.kind == editor_core::EntityKind::Vertex && spells(name) == [cut])
+        .map(|(_, entry)| {
+            let Entry::Unique(EntityRef {
+                key: EntityKey::Vertex(vertex),
+                ..
+            }) = entry
+            else {
+                panic!("one vertex, got {entry:?}")
+            };
+            let p = point(&body, *vertex);
+            (p.x, p.y)
+        })
+        .collect();
+    at.dedup();
+    assert_eq!(
+        at,
+        [(-1.0, -0.5)],
+        "a quarter up from the lower-left corner"
+    );
+}
+
+/// **A match that does not decide the walls refuses in the author's
+/// words**: the profiles, the circle as a circle, the corner by what drew
+/// it, and the match that would build.
+#[test]
+fn a_match_that_does_not_decide_refuses_in_the_authors_words() {
+    let (doc, a) = drawn(
+        empty("loft-match-refusals"),
+        "Base",
+        LoopProgram::rectangle(0.0, 0.0, 20.0, 10.0).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Neck", LoopProgram::circle(0.0, 0.0, 5.0).unwrap());
+    let (r, c) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    let says = |matching: Match, parts: &[&str]| {
+        let (doc, loft) = insert(doc.clone(), lofted(a, b, 10.0, matching));
+        let (_, text) = said(&doc, loft);
+        for part in parts {
+            assert!(text.contains(part), "`{part}` is not in: {text}");
+        }
+    };
+    says(
+        LoftMatch::InOrder,
+        &[
+            "\"Base\" ",
+            " has 4 vertices and \"Neck\" ",
+            " (a circle, read as two arcs) has 2.",
+            "match them with `struts`",
+        ],
+    );
+    let corners = || -> Vec<[End; 2]> {
+        (0..4)
+            .map(|k| {
+                [
+                    vertex(r, k),
+                    along(c, u32::from(k < 2), 0.25 + 0.5 * f64::from(k % 2)),
+                ]
+            })
+            .collect()
+    };
+    says(
+        struts(corners()),
+        &[
+            "the start of ",
+            "\"Neck\"",
+            "has no strut",
+            "part way along a side of each section",
+        ],
+    );
+    let mut within = corners();
+    within[1][1] = along(c, 1, 1.5);
+    says(
+        struts(within),
+        &[
+            "strut 2 ends at a vertex of ",
+            "\"Neck\"",
+            "if no other strut ends there",
+        ],
+    );
+}
+
+/// **An edit that takes a strut's piece away is reported, and the loft
+/// refuses until its match is written again**: the end is never pointed
+/// at another side.
+#[test]
+fn a_dropped_side_strands_its_strut() {
+    let (doc, nodes, at) = cut_box("loft-match-stranded");
+    let [a, _, loft] = nodes;
+    // The foot is drawn again from nothing: no step is kept.
+    let wider = LoopProgram::rectangle(0.0, 0.0, 3.0, 2.0).unwrap();
+    let applied = redrawn(&doc, a, wider, vec![None]);
+    let stranded: Vec<_> = applied
+        .maintenance
+        .iter()
+        .filter_map(|m| match m {
+            Maintenance::StrandedStrut {
+                node,
+                strut,
+                section,
+                of,
+                ..
+            } => Some((node.id(), *strut, *section, of.id())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        stranded,
+        (0..5).map(|k| (loft, k, 0, a)).collect::<Vec<_>>()
+    );
+    let (kind, text) = said(&applied.doc, loft);
+    assert!(
+        matches!(
+            kind,
+            NodeErrorKind::LoftStrut {
+                strut: 0,
+                fault: StrutFault::NotDrawn { section: 0, .. },
+            }
+        ),
+        "{kind:?}"
+    );
+    assert!(text.contains("write the match again"), "{text}");
+
+    // And the match written on the new side builds.
+    let new = steps(&applied.doc, a)[0];
+    let doc = rewritten(&applied.doc, nodes, cut_square([new, at[1]], 0.5)).unwrap();
+    names(&doc, loft);
+
+    // A split cannot carry the stranded loft.
+    let doc = place(applied.doc, loft).0;
+    let refused = split(
+        &doc,
+        &nodes.into_iter().collect(),
+        DocumentId::derive("loft-match-stranded-part"),
+        Tol::witness(),
+        None,
+    );
+    assert!(
+        matches!(
+            refused,
+            Err(editor_core::SplitError::LoftOnDroppedStep { strut: 0, step, .. }) if step == at[0]
+        ),
+        "{refused:?}"
+    );
+}
+
+/// **What the edit door holds a match to**: one end a section, each on a
+/// piece of its own section's profile, and ids only of this loft's own
+/// struts.
+#[test]
+fn the_edit_door_refuses_a_match_its_sections_cannot_hold() {
+    let (doc, nodes, at) = cut_box("loft-match-door");
+    let [_, _, loft] = nodes;
+    let ids = strut_ids(&doc, loft);
+    let refused = |matching| rewritten(&doc, nodes, matching).expect_err("the door refuses");
+    let shape = |error: EditError| match error {
+        EditError::LoftShape { fault, .. } => fault,
+        other => panic!("LoftShape, got {other:?}"),
+    };
+
+    let LoftMatch::Struts(mut short) = cut_square(at, 0.5) else {
+        unreachable!()
+    };
+    short[1].ends.pop();
+    assert_eq!(
+        shape(refused(LoftMatch::Struts(short))),
+        LoftFault::StrutEnds {
+            strut: 1,
+            ends: 1,
+            sections: 2
+        }
+    );
+    // The sections' pieces swapped.
+    assert_eq!(
+        shape(refused(cut_square([at[1], at[0]], 0.5))),
+        LoftFault::StrutPiece {
+            strut: 0,
+            section: 0
+        }
+    );
+
+    let fault = |error: EditError| match error {
+        EditError::StrutIdsRefused { fault, .. } => fault,
+        other => panic!("StrutIdsRefused, got {other:?}"),
+    };
+    let twice = keeping(cut_square(at, 0.5), &[Some(ids[1]), Some(ids[1])]);
+    assert_eq!(
+        fault(refused(twice)),
+        StrutIdFault::Repeated { strut: ids[1] }
+    );
+    let foreign = StrutId(loft.0);
+    let theirs = keeping(cut_square(at, 0.5), &[Some(foreign)]);
+    assert_eq!(
+        fault(refused(theirs)),
+        StrutIdFault::NotThisLofts { strut: foreign }
+    );
+    let preminted = doc.apply(
+        &DocEdit::InsertNode {
+            node: Box::new(lofted(
+                nodes[0],
+                nodes[1],
+                1.0,
+                keeping(cut_square(at, 0.5), &[Some(ids[0])]),
+            )),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    );
+    assert_eq!(
+        fault(preminted.map(|_| ()).expect_err("the door refuses")),
+        StrutIdFault::Preminted
+    );
+}
+
+/// **A file holds the match, and no match is assumed for one that does
+/// not**: what is saved loads back equal, a loft without one does not
+/// load, and ids no door minted are refused.
+#[test]
+fn a_file_holds_the_match() {
+    let (doc, [_, _, loft], _) = cut_box("loft-match-file");
+    let ids = strut_ids(&doc, loft);
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let back = editor_core::load(&text, Tol::witness()).unwrap();
+    assert_eq!(back.node(loft), doc.node(loft));
+
+    let doctor = |change: &dyn Fn(&mut serde_json::Value)| {
+        crate::wire::doctored(&text, |wire| {
+            change(&mut wire["snapshot"]["nodes"][&loft.0.to_string()]["Loft"]);
+        })
+    };
+    let without = doctor(&|l| {
+        l.as_object_mut().unwrap().remove("matching");
+    });
+    let refused = editor_core::load(&without, Tol::witness()).expect_err("no match is assumed");
+    assert!(refused.to_string().contains("matching"), "{refused}");
+
+    type Change<'a> = &'a dyn Fn(&mut serde_json::Value);
+    let rows: [(Change<'_>, StrutIdBreak); 3] = [
+        (
+            &|l| {
+                l["matching"]["struts"][1]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("id");
+            },
+            StrutIdBreak::Unminted { strut: 1 },
+        ),
+        (
+            &|l| l["matching"]["struts"][1]["id"] = loft.0.to_string().into(),
+            StrutIdBreak::NotMinted {
+                strut: StrutId(loft.0),
+            },
+        ),
+        (
+            &|l| l["matching"]["struts"][1]["id"] = l["matching"]["struts"][0]["id"].clone(),
+            StrutIdBreak::Repeated { strut: ids[0] },
+        ),
+    ];
+    for (change, want) in rows {
+        match editor_core::load(&doctor(change), Tol::witness()) {
+            Err(PersistError::Snapshot(SnapshotError::StrutIds { fault, .. })) => {
+                assert_eq!(fault, want);
+            }
+            other => panic!("{want:?}, got {other:?}"),
+        }
+    }
+}
+
+/// **A split carries a loft's match onto the pieces and the struts its
+/// part mints**, so the part's loft is named as the document's was.
+#[test]
+fn a_split_carries_the_match() {
+    let (doc, nodes, _) = cut_box("loft-match-split");
+    let [_, _, loft] = nodes;
+    let (ids, before) = (strut_ids(&doc, loft), names(&doc, loft));
+    let doc = place(doc, loft).0;
+    let out = split(
+        &doc,
+        &nodes.into_iter().collect(),
+        DocumentId::derive("loft-match-split-part"),
+        Tol::witness(),
+        None,
+    )
+    .expect("the split carries the loft");
+    let there = out.node_map[&loft];
+    let minted = strut_ids(&out.part, there);
+    assert!(ids.iter().zip(&minted).all(|(a, b)| a != b));
+    assert_eq!(
+        out.strut_map,
+        ids.into_iter()
+            .zip(minted)
+            .collect::<editor_core::StrutMap>()
+    );
+    let carried: BTreeSet<StableName> = before
+        .iter()
+        .map(|name| {
+            editor_core::refactor::remap_name(
+                name,
+                &out.node_map,
+                &out.step_map,
+                &out.section_map,
+                &out.strut_map,
+                &Default::default(),
+            )
+            .expect("the split's maps cover the loft's names")
+        })
+        .collect();
+    assert_eq!(names(&out.part, there), carried);
+}
+
+/// The profile of `outer` and `holes`, and each loop's step ids.
+fn drawn_loops(
+    doc: ProfileDoc,
+    label: &str,
+    loops: Vec<LoopProgram<Formula>>,
+) -> (ProfileDoc, RecipeNodeId, Vec<Vec<StepId>>) {
+    let (doc, id) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            on: None,
+            loops,
+            ids: Vec::new(),
+        }),
+    );
+    let label = Some(Label::new(label).unwrap());
+    let doc = step(doc, DocEdit::SetLabel { node: id, label }).0;
+    let ids = match doc.node(id) {
+        Some(Node::Profile(program)) => program.ids.clone(),
+        other => panic!("a profile, got {other:?}"),
+    };
+    (doc, id, ids)
+}
+
+/// **A bar whose square hole ends as a triangle, over a hexagon that ends
+/// as a triangle**, from a document: the corners of either loop hold
+/// their struts and names through a save, a load, and a move of the
+/// sections' points, and the volume is the slices'.
+#[test]
+fn corner_walls_of_an_outline_and_a_hole_hold_through_an_edit_and_a_file() {
+    type P = (f64, f64);
+    let regular = |n: usize, r: f64, from: f64| -> Vec<P> {
+        (0..n)
+            .map(|k| {
+                #[allow(clippy::cast_precision_loss)]
+                let (s, c) = (std::f64::consts::TAU * (from + k as f64 / n as f64)).sin_cos();
+                (r * c, r * s)
+            })
+            .collect()
+    };
+    let reversed = |mut p: Vec<P>| {
+        p.reverse();
+        p
+    };
+    let outlines = |r: f64| {
+        [
+            [regular(6, r, 0.0), reversed(regular(4, 1.5, 0.0))],
+            [
+                regular(3, 0.8 * r, 1.0 / 12.0),
+                reversed(regular(3, 0.8, 0.05)),
+            ],
+        ]
+    };
+    let programs = |of: &[Vec<P>; 2]| -> Vec<LoopProgram<Formula>> {
+        of.iter()
+            .map(|p| LoopProgram::polygon(p.iter().copied()).unwrap())
+            .collect()
+    };
+    // Every strut by its vertices: two sides of the hexagon to a corner.
+    let outer: [(usize, usize); 9] = [
+        (0, 0),
+        (1, 0),
+        (2, 0),
+        (2, 1),
+        (3, 1),
+        (4, 1),
+        (4, 2),
+        (5, 2),
+        (6, 2),
+    ];
+    let inner: [(usize, usize); 4] = [(0, 0), (1, 1), (2, 2), (3, 2)];
+    let first = outlines(6.0);
+    let (doc, a, sa) = drawn_loops(empty("loft-match-holes"), "Hex", programs(&first[0]));
+    let (doc, b, sb) = drawn_loops(doc, "Tri", programs(&first[1]));
+    let at = |ids: &[StepId], k: usize| -> End {
+        // A polygon's first step moves the pen and draws no piece.
+        LoftStrutEnd::Vertex {
+            piece: DrawnPiece {
+                step: ids[k + 1],
+                role: PieceRole::Leg,
+                member: Vec::new(),
+            },
+        }
+    };
+    let ends = [(&outer[..], 0, [6, 3]), (&inner[..], 1, [4, 3])]
+        .into_iter()
+        .flat_map(|(at_both, l, [n, m])| {
+            let (sa, sb) = (&sa, &sb);
+            at_both
+                .iter()
+                .map(move |&(i, j)| [at(&sa[l], i % n), at(&sb[l], j % m)])
+        })
+        .collect();
+    let (doc, loft) = insert(doc, lofted(a, b, 5.0, struts(ends)));
+    let holds = |doc: &ProfileDoc, r: f64| {
+        let ev = run(doc, &EvalOptions::default());
+        let of = outlines(r);
+        let slice = |t: f64| -> f64 {
+            [&outer[..], &inner[..]]
+                .iter()
+                .enumerate()
+                .map(|(l, at)| {
+                    let p: Vec<P> = at
+                        .iter()
+                        .map(|&(i, j)| {
+                            let (p, q) = (&of[0][l], &of[1][l]);
+                            let (p, q) = (p[i % p.len()], q[j % q.len()]);
+                            (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)
+                        })
+                        .collect();
+                    (0..p.len())
+                        .map(|k| {
+                            let q = p[(k + 1) % p.len()];
+                            (p[k].0 * q.1 - q.0 * p[k].1) / 2.0
+                        })
+                        .sum::<f64>()
+                })
+                .sum()
+        };
+        let want = 5.0 / 6.0 * (slice(0.0) + 4.0 * slice(0.5) + slice(1.0));
+        let (v, pad) = volume(&ev, loft);
+        assert!(
+            (v - want).abs() <= pad + 1e-9 * want,
+            "r {r}: {v} ± {pad}, {want}"
+        );
+        names_in(&ev, loft)
+    };
+    let before = holds(&doc, 6.0);
+    let faces = before
+        .iter()
+        .filter(|n| n.kind == editor_core::EntityKind::Face)
+        .count();
+    assert_eq!(faces, 9 + 4 + 2, "each wall and cap has a name of its own");
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let back = editor_core::load(&text, Tol::witness()).unwrap();
+    assert_eq!(names(&back, loft), before, "a file renames nothing");
+    let mut wider = doc;
+    for (node, of, ids) in [(a, 0, &sa), (b, 1, &sb)] {
+        wider = step(
+            wider,
+            DocEdit::SetProgram {
+                node,
+                loops: programs(&outlines(8.0)[of]),
+                ids: ids
+                    .iter()
+                    .map(|l| l.iter().copied().map(Some).collect())
+                    .collect(),
+                fresh: Vec::new(),
+            },
+        )
+        .0;
+    }
+    assert_eq!(holds(&wider, 8.0), before, "the edit renames nothing");
+}
+
+/// **What the match cannot decide says so in the author's words** where
+/// struts share points: one written twice, and struts that all share the
+/// one circle's two points with a lens of two.
+#[test]
+fn struts_that_share_too_much_refuse_in_the_authors_words() {
+    let circle = |r: f64| LoopProgram::circle(0.0, 0.0, r).unwrap();
+    let (doc, a) = drawn(empty("loft-match-shared"), "Base", circle(4.0));
+    let (doc, b) = drawn(doc, "Neck", circle(3.0));
+    let (p, q) = (steps(&doc, a)[0], steps(&doc, b)[0]);
+    for (at, want) in [
+        (vec![(0, 0), (1, 1), (1, 1)], "one strut"),
+        (vec![(0, 0), (0, 1), (1, 1), (1, 0)], "more than one order"),
+    ] {
+        let ends = at
+            .iter()
+            .map(|&(i, j)| [vertex(p, i), vertex(q, j)])
+            .collect();
+        let (doc, loft) = insert(doc.clone(), lofted(a, b, 5.0, struts(ends)));
+        let (_, text) = said(&doc, loft);
+        assert!(text.contains(want), "{text}");
+    }
+}
+
+fn split_circle(n: u32, phase: f64) -> LoopProgram<Formula> {
+    LoopProgram::circle_split(0.0, 0.0, 2.0, n, phase).unwrap()
+}
+
+/// `n` struts through the vertices of two one-step loops, in order.
+fn corners(n: u32, [p, q]: [StepId; 2]) -> Vec<[End; 2]> {
+    (0..n).map(|k| [vertex(p, k), vertex(q, k)]).collect()
+}
+
+/// **A kept step that stops drawing the piece a strut ends on is reported
+/// like a dropped one**, the loft refuses for the piece its profile does
+/// not draw, and the document takes other edits, saves and loads. Red
+/// where only a dropped step is looked for.
+#[test]
+fn a_piece_a_kept_step_drops_strands_its_strut() {
+    let (doc, a) = drawn(
+        empty("loft-match-dropped-piece"),
+        "Foot",
+        split_circle(6, 0.0),
+    );
+    let (doc, b) = drawn(doc, "Head", split_circle(6, 0.0));
+    let at = [steps(&doc, a)[0], steps(&doc, b)[0]];
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, struts(corners(6, at))));
+    let keep = vec![Some(at[0])];
+    let fewer = redrawn(&doc, a, split_circle(4, 0.0), keep.clone());
+    assert_eq!(stranded(&fewer), [(4, 0), (5, 0)]);
+    let row = fewer.maintenance.iter().map(|m| m.to_string());
+    let row = row.collect::<String>();
+    assert!(
+        row.contains("strut 5 ends on section 1 at piece 4, which this edit took from"),
+        "{row}"
+    );
+    let (_, text) = said(&fewer.doc, loft);
+    assert!(
+        text.contains("strut 5 of its match ends on section 1 at piece 4, which ")
+            && text.contains("\"Foot\"")
+            && text.contains(" does not draw. Recourse: write the match again"),
+        "{text}"
+    );
+    // A step that turns into another verb keeps the pieces both draw.
+    assert_eq!(
+        stranded(&redrawn(
+            &doc,
+            a,
+            LoopProgram::circle(0.0, 0.0, 2.0).unwrap(),
+            keep.clone()
+        )),
+        [(2, 0), (3, 0), (4, 0), (5, 0)]
+    );
+    // Drawn again whole, no strut is lost.
+    let back = redrawn(&fewer.doc, a, split_circle(6, 0.0), keep.clone());
+    assert_eq!(stranded(&back), []);
+    let mut net = editor_core::MaintenanceNet::new();
+    net.push(&fewer);
+    net.push(&back);
+    let net = net.finish(&doc, &back.doc);
+    assert!(
+        !net.iter()
+            .any(|m| matches!(m, Maintenance::StrandedStrut { .. })),
+        "{net:?}"
+    );
+    names(&back.doc, loft);
+
+    // The stranded match stands under an edit that does not write it.
+    let ids: Vec<_> = strut_ids(&fewer.doc, loft).into_iter().map(Some).collect();
+    let kept = keeping(struts(corners(6, at)), &ids);
+    rewritten(&fewer.doc, [a, b, loft], kept).expect("no end is new");
+    let text = editor_core::save(&fewer.doc, Tol::witness()).unwrap();
+    let loaded = editor_core::load(&text, Tol::witness()).expect("the file loads");
+    assert_eq!(loaded.node(loft), fewer.doc.node(loft));
+}
+
+/// **A strut written on a piece its profile does not draw refuses at the
+/// edit**, and a file that holds one is told at evaluation, in words that
+/// do not say the piece was ever there.
+#[test]
+fn a_piece_never_drawn_refuses_at_the_door() {
+    let (doc, nodes, at) = cut_box("loft-match-never-drawn");
+    let [a, b, loft] = nodes;
+    let mut ends = corners(4, at);
+    ends.push([along(at[0], 7, 0.5), along(at[1], 0, 0.5)]);
+    let insert = DocEdit::InsertNode {
+        node: Box::new(lofted(a, b, 1.0, struts(ends.clone()))),
+        fresh: Vec::new(),
+    };
+    let doors = [
+        doc.apply(&insert, Tol::witness()).map(|_| ()),
+        rewritten(&doc, nodes, struts(ends)).map(|_| ()),
+    ];
+    for refused in doors {
+        let refused = refused.expect_err("the profile draws no piece 7");
+        let EditError::LoftShape { fault, .. } = &refused else {
+            panic!("{refused:?}")
+        };
+        assert_eq!(
+            *fault,
+            LoftFault::StrutUndrawn {
+                strut: 4,
+                section: 0,
+                piece: piece(at[0], 7)
+            }
+        );
+        assert!(
+            refused
+                .to_string()
+                .contains("ends at piece 7, which that section's profile does not draw"),
+            "{refused}"
+        );
+    }
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let doctored = crate::wire::doctored(&text, |wire| {
+        let end = &mut wire["snapshot"]["nodes"][&loft.0.to_string()]["Loft"]["matching"]["struts"]
+            [4]["ends"][0]["along"]["piece"];
+        *end = serde_json::to_value(piece(at[0], 7)).unwrap();
+    });
+    let loaded = editor_core::load(&doctored, Tol::witness()).unwrap();
+    let (_, text) = said(&loaded, loft);
+    assert!(text.contains(" does not draw. "), "{text}");
+}
+
+/// **A circle is said as its author wrote it**: one curve is a circle that
+/// a loft reads as two arcs, a circle split in two is two arcs, and a loft
+/// answered from an earlier run says which the document holds now.
+#[test]
+fn a_circle_split_in_two_is_said_as_written() {
+    let whole = || LoopProgram::circle(0.0, 0.0, 2.0).unwrap();
+    let (doc, a) = drawn(empty("loft-match-split-circle"), "Base", square(4.0));
+    let (doc, b) = drawn(doc, "Neck", whole());
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, LoftMatch::InOrder));
+    let says = |doc: &ProfileDoc, ev: &editor_core::Evaluation<f64>| {
+        ev.node_error(loft)
+            .expect("it refuses")
+            .spoken(doc, ev)
+            .to_string()
+    };
+    const CIRCLE: &str = " (a circle, read as two arcs) has 2.";
+    let first = run(&doc, &EvalOptions::default());
+    assert!(says(&doc, &first).contains(CIRCLE));
+    let keep = vec![Some(steps(&doc, b)[0])];
+    let split = redrawn(&doc, b, split_circle(2, 0.0), keep.clone()).doc;
+    let second = run_with_prior(&split, &first);
+    let text = says(&split, &second);
+    assert!(
+        text.contains(" has 2.") && !text.contains("circle"),
+        "{text}"
+    );
+    let back = redrawn(&split, b, whole(), keep).doc;
+    assert!(says(&back, &run_with_prior(&back, &second)).contains(CIRCLE));
+}
+
+/// A square plate with one hole or more.
+fn plate(holes: Vec<LoopProgram<Formula>>) -> Vec<LoopProgram<Formula>> {
+    core::iter::once(square(8.0)).chain(holes).collect()
+}
+
+/// The refusal of the lofts through `profiles` joined in order.
+fn said_in_order(profiles: Vec<Vec<LoopProgram<Formula>>>) -> String {
+    let mut doc = empty("loft-match-in-order");
+    let mut ids = Vec::new();
+    for (k, loops) in (0u8..).zip(profiles) {
+        let (next, id) = profile(doc, loops);
+        let label = Label::new(char::from(b'A' + k).to_string()).ok();
+        doc = step(next, DocEdit::SetLabel { node: id, label }).0;
+        ids.push(id);
+    }
+    let then = (1u8..).zip(&ids[1..]);
+    let node = Node::Loft {
+        first: ids[0].into(),
+        first_id: None,
+        then: then.map(|(k, &id)| up(id, f64::from(k))).collect(),
+        matching: LoftMatch::InOrder,
+        v_degree: Formula::count(1),
+    };
+    let (doc, loft) = insert(doc, node);
+    said(&doc, loft).1
+}
+
+/// **`in_order` names the first two sections that differ and the loop
+/// they differ in**, by the number its profile gives it: a hole written
+/// before the outline is loop 0.
+#[test]
+fn in_order_names_the_loops_as_their_profiles_write_them() {
+    let hole = || LoopProgram::circle(0.0, 0.0, 1.0).unwrap();
+    let mut hole_first = plate(vec![hole()]);
+    hole_first.reverse();
+    let text = said_in_order(vec![hole_first, plate(vec![square(1.0)])]);
+    assert!(
+        text.contains("but loop 0 of \"A\"") && text.contains(" and loop 1 of \"B\""),
+        "{text}"
+    );
+
+    let at = |x: f64| LoopProgram::circle(x, 0.0, 0.5).unwrap();
+    let cut = LoopProgram::rectangle(2.0, 0.0, 1.0, 1.0).unwrap();
+    let text = said_in_order(vec![
+        plate(vec![at(-2.0), at(2.0)]),
+        plate(vec![at(-2.0), cut]),
+    ]);
+    assert!(
+        text.contains("but loop 2 of \"A\"") && text.contains(" and loop 2 of \"B\""),
+        "{text}"
+    );
+
+    let text = said_in_order(vec![vec![square(2.0)], vec![square(3.0)], vec![hole()]]);
+    assert!(
+        text.contains("but \"A\"") && text.contains(" and \"C\"") && !text.contains("\"B\""),
+        "{text}"
+    );
+}
+
+/// **A section with an ellipse is refused for its wall**, whichever
+/// section it is in and whatever is opposite, before its one vertex is
+/// counted.
+#[test]
+fn an_ellipse_is_refused_for_its_wall_and_not_its_vertices() {
+    let oval = || LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 1.0, 0.5).unwrap();
+    for [first, second] in [
+        [oval(), square(2.0)],
+        [square(2.0), oval()],
+        [oval(), oval()],
+    ] {
+        let text = said_in_order(vec![vec![first], vec![second]]);
+        assert!(
+            text.contains("is an ellipse arc, whose wall the kernel does not build yet")
+                && text.ends_with("Recourse: draw that side with lines and circular arcs"),
+            "{text}"
+        );
+    }
+}
+
+/// **Profiles with no label, and two of one label, are told apart** in a
+/// match's refusal.
+#[test]
+fn unlabelled_and_twin_profiles_are_told_apart() {
+    for label in [None, Some("P")] {
+        let doc = empty("loft-match-twins");
+        let (mut doc, a) = profile(doc, vec![square(2.0)]);
+        let b;
+        (doc, b) = profile(doc, vec![split_circle(3, 0.0)]);
+        if let Some(label) = label {
+            for node in [a, b] {
+                let label = Some(Label::new(label).unwrap());
+                doc = step(doc, DocEdit::SetLabel { node, label }).0;
+            }
+        }
+        let (doc, loft) = insert(doc, lofted(a, b, 1.0, LoftMatch::InOrder));
+        let (_, text) = said(&doc, loft);
+        let (first, rest) = text
+            .split_once("one to one, but ")
+            .and_then(|(_, rest)| rest.split_once(" has 4 vertices and "))
+            .unwrap_or_else(|| panic!("{text}"));
+        let (second, _) = rest
+            .split_once(" has 3.")
+            .unwrap_or_else(|| panic!("{text}"));
+        assert_ne!(first, second, "{label:?}: {text}");
+        assert!(
+            label.is_none_or(|l| first.contains(l) && second.contains(l)),
+            "{text}"
+        );
+    }
+}
+
+/// **A circle split at a square's corners lofts to it with `in_order`**,
+/// either way up.
+#[test]
+fn a_circle_split_at_the_corners_lofts_to_the_square_in_order() {
+    // A rectangle starts at its lower-left corner.
+    let corner = -0.75 * core::f64::consts::PI;
+    let (doc, a) = drawn(empty("loft-match-split-corners"), "Base", square(2.0));
+    let (doc, b) = drawn(doc, "Neck", split_circle(4, corner));
+    for (first, second) in [(a, b), (b, a)] {
+        let (doc, loft) = insert(doc.clone(), lofted(first, second, 1.0, LoftMatch::InOrder));
+        names(&doc, loft);
+    }
+}
+
+/// **Struts end on the sides of each member of a repeated hole**, and a
+/// split carries them onto the index its part mints. Red where a carried
+/// strut keeps the source's index.
+#[test]
+fn struts_on_a_repeated_holes_sides_build_and_cross_a_split() {
+    // A step the cut leaves behind, so that the part mints another index.
+    let (doc, _) = drawn(empty("loft-match-repeated"), "Aside", square(3.0));
+    let (doc, k) = index(doc, "k", 2);
+    let holes = || LoopProgram::Each {
+        index: Formula::var(k, editor_core::Dimension::Count),
+        body: Box::new(LoopProgram::Circle {
+            centre: [Formula::mul(scalar_of(k), len(2.5)).unwrap(), len(0.0)],
+            radius: len(1.0),
+        }),
+    };
+    let (doc, a) = profile(doc, plate(vec![holes()]));
+    let (doc, b) = profile(doc, plate(vec![holes()]));
+    let (p, q) = (loop_steps(&doc, a), loop_steps(&doc, b));
+    let mut ends = corners(4, [p[0][0], q[0][0]]);
+    let both = [p[1][0], q[1][0]];
+    for member in 0..2 {
+        let on = |step, side| DrawnPiece {
+            member: vec![(k, member)],
+            ..piece(step, side)
+        };
+        for side in 0..2 {
+            ends.push(both.map(|step| End::Vertex {
+                piece: on(step, side),
+            }));
+        }
+        ends.push(both.map(|step| End::Along {
+            piece: on(step, 1),
+            fraction: scl(0.25),
+        }));
+    }
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, struts(ends)));
+    names(&doc, loft);
+    let doc = place(doc, loft).0;
+    let out = split(
+        &doc,
+        &[a, b, loft].into_iter().collect(),
+        DocumentId::derive("loft-match-repeated-part"),
+        Tol::witness(),
+        None,
+    )
+    .expect("the split carries the loft");
+    assert_ne!(out.part.var_named("k"), Some(k), "the part's own index");
+    names(&out.part, out.node_map[&loft]);
+}
+
+/// **A match written again is read afresh over an earlier run**: a strut
+/// moved to another side of the same profiles is not answered from what
+/// the first match built. Red where the loft's key does not hold the
+/// pieces its struts end on.
+#[test]
+fn a_match_written_again_is_read_afresh_over_a_prior() {
+    let (doc, nodes, at) = cut_box("loft-match-prior");
+    let loft = nodes[2];
+    let first = run(&doc, &EvalOptions::default());
+    let keep: Vec<_> = strut_ids(&doc, loft).into_iter().map(Some).collect();
+    let mut ends = corners(4, at);
+    ends.push(at.map(|step| along(step, 2, 0.5)));
+    let moved = rewritten(&doc, nodes, keeping(struts(ends), &keep)).unwrap();
+    let afresh = names(&moved, loft);
+    assert_ne!(
+        afresh,
+        names_in(&first, loft),
+        "the strut is on another side"
+    );
+    assert_eq!(names_in(&run_with_prior(&moved, &first), loft), afresh);
+}
+
+/// **A strut on one section's outline and another's hole refuses**, and is
+/// not taken for a strut of the first's loop.
+#[test]
+fn a_strut_across_loops_refuses() {
+    let holed = || plate(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()]);
+    let (doc, a) = profile(empty("loft-match-loops-apart"), holed());
+    let (doc, b) = profile(doc, holed());
+    let (p, q) = (loop_steps(&doc, a), loop_steps(&doc, b));
+    let mut ends = corners(4, [p[0][0], q[0][0]]);
+    ends.extend(corners(2, [p[1][0], q[1][0]]));
+    ends.push([along(p[0][0], 0, 0.5), along(q[1][0], 0, 0.5)]);
+    let (doc, loft) = insert(doc, lofted(a, b, 1.0, struts(ends)));
+    let (_, text) = said(&doc, loft);
+    assert!(
+        text.contains("strut 7 of its match is on one loop of"),
+        "{text}"
+    );
+}
+
+const CLOCKWISE: [(f64, f64); 4] = [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)];
+const COUNTER: [(f64, f64); 4] = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+
+/// **A square drawn clockwise lofts straight to the same square drawn
+/// counterclockwise**, each strut written at the corner it names on both
+/// and one a quarter up the left side of both. A vertex is where its piece
+/// starts as drawn, whichever way the kernel walks the loop, so the body
+/// is the box and no wall twists.
+#[test]
+fn sections_drawn_in_opposite_senses_join_where_they_say() {
+    let (doc, a) = drawn(
+        empty("loft-match-senses"),
+        "Foot",
+        LoopProgram::polygon(CLOCKWISE).unwrap(),
+    );
+    let (doc, b) = drawn(doc, "Head", LoopProgram::polygon(COUNTER).unwrap());
+    let (p, q) = (steps(&doc, a), steps(&doc, b));
+    // Leg `k` starts at corner `k` of its own list.
+    let (p, q) = (&p[1..], &q[1..]);
+    let start = |step| End::Vertex { piece: leg(step) };
+    let part = |step, fraction| End::Along {
+        piece: leg(step),
+        fraction: scl(fraction),
+    };
+    let ends = vec![
+        [start(p[0]), start(q[0])],
+        [start(p[1]), start(q[3])],
+        [start(p[2]), start(q[2])],
+        [start(p[3]), start(q[1])],
+        // A quarter up the clockwise square's first leg, and three quarters
+        // down the other's last.
+        [part(p[0], 0.25), part(q[3], 0.75)],
+    ];
+    let (doc, loft) = insert(doc, lofted(a, b, 3.0, struts(ends)));
+    let (got, pad) = volume(&run(&doc, &EvalOptions::default()), loft);
+    assert!(
+        (got - 12.0).abs() <= pad + 1e-9,
+        "the box holds 12, and not {got}"
+    );
+}
+
+/// **A profile that gains a corner under a loft keeps every strut on its
+/// own piece, and the loft refuses for the corner that has none**; one
+/// that loses a leg reports the strut it strands.
+#[test]
+fn a_profile_that_gains_or_loses_a_step_never_moves_a_strut_to_another() {
+    let path = |points: &[(f64, f64)]| LoopProgram::polygon(points.iter().copied()).unwrap();
+    let (doc, a) = drawn(empty("loft-match-steps"), "Foot", path(&COUNTER));
+    let (doc, b) = drawn(doc, "Head", path(&COUNTER));
+    let (p, q) = (steps(&doc, a), steps(&doc, b));
+    let start = |step| End::Vertex { piece: leg(step) };
+    let ends = (1..5).map(|k| [start(p[k]), start(q[k])]).collect();
+    let (doc, loft) = insert(doc, lofted(a, b, 2.0, struts(ends)));
+
+    let mut five = COUNTER.to_vec();
+    five.insert(2, (1.5, 0.0));
+    let mut keep: Vec<_> = p.iter().copied().map(Some).collect();
+    keep.insert(3, None);
+    let more = redrawn(&doc, a, path(&five), keep);
+    assert_eq!(stranded(&more), [], "no piece went away");
+    let (kind, text) = said(&more.doc, loft);
+    let NodeErrorKind::Skin { error, .. } = &kind else {
+        panic!("{kind:?}")
+    };
+    assert!(
+        matches!(
+            **error,
+            sweep::SkinError::Match(sweep::MatchError::VertexWithoutStrut { section: 0, .. })
+        ),
+        "{text}"
+    );
+
+    let keep = p[..4].iter().copied().map(Some).collect();
+    let fewer = redrawn(&doc, a, path(&COUNTER[..3]), keep);
+    assert_eq!(
+        stranded(&fewer),
+        [(3, 0)],
+        "the strut at the dropped leg's start"
+    );
+    assert!(matches!(
+        said(&fewer.doc, loft).0,
+        NodeErrorKind::LoftStrut { strut: 3, .. }
+    ));
+}
+
+/// **A fraction is a slot of the loft**: written through the slot door it
+/// moves the strut and renames nothing, and one past its side refuses at
+/// evaluation, naming the strut.
+#[test]
+fn a_fraction_written_through_the_slot_door_moves_its_strut() {
+    let (doc, [_, _, loft], _) = cut_box("loft-match-slot");
+    let before = names(&doc, loft);
+    let set = |value: f64| DocEdit::SetParam {
+        node: loft,
+        slot: SlotId::StrutFraction {
+            strut: 4,
+            section: 1,
+        },
+        value: scl(value).into(),
+        fresh: Vec::new(),
+    };
+    assert_eq!(names(&step(doc.clone(), set(0.9)).0, loft), before);
+    let (_, text) = said(&step(doc, set(1.25)).0, loft);
+    assert!(text.contains("strut 5 ends at a vertex of "), "{text}");
+}
+
+/// **A rectangle, a circle and a rectangle again**, at v-degree 1: a strut
+/// within a side names what it starts on each slab, the body encloses the
+/// volume its definition has, and the names are the same after a save and
+/// a load.
+#[test]
+fn three_sections_are_named_once_and_load_back_named_alike() {
+    let base = || LoopProgram::rectangle(0.0, 0.0, 20.0, 10.0).unwrap();
+    let (doc, a) = drawn(empty("loft-match-three"), "Foot", base());
+    let (doc, b) = drawn(doc, "Waist", LoopProgram::circle(0.0, 0.0, 4.0).unwrap());
+    let (doc, c) = drawn(doc, "Head", base());
+    let [r, o, s] = [a, b, c].map(|id| steps(&doc, id)[0]);
+    let corner = |k, circle| [vertex(r, k), circle, vertex(s, k)];
+    let middle = |k, circle| [along(r, k, 0.5), circle, along(s, k, 0.5)];
+    let node = Node::Loft {
+        first: a.into(),
+        first_id: None,
+        then: vec![up(b, 10.0), up(c, 20.0)],
+        matching: struts(vec![
+            corner(0, along(o, 1, 0.25)),
+            corner(1, along(o, 1, 0.75)),
+            middle(1, vertex(o, 0)),
+            corner(2, along(o, 0, 0.25)),
+            corner(3, along(o, 0, 0.75)),
+            middle(3, vertex(o, 1)),
+        ]),
+        v_degree: Formula::count(1),
+    };
+    let (doc, loft) = insert(doc, node);
+    let ev = run(&doc, &EvalOptions::default());
+    let want = 2.0 * sweep::test_support::square_to_round_volume(4.0, 10.0);
+    let (got, pad) = volume(&ev, loft);
+    assert!(
+        (got - want).abs() <= pad + 1e-9 * want,
+        "{got} ± {pad} and not {want}"
+    );
+
+    let text = editor_core::save(&doc, Tol::witness()).unwrap();
+    let back = editor_core::load(&text, Tol::witness()).unwrap();
+    assert_eq!(names(&back, loft), names_in(&ev, loft));
+}

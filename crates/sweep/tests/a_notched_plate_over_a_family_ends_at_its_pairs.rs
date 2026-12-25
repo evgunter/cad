@@ -49,10 +49,7 @@ fn verdict((lo, hi): (f64, f64)) -> Embedding {
             .expect("the notched outline validates");
         let body = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: c(1.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(c(1.0), ExtrudeSide::Along),
             tol,
         )
         .expect("the plate extrudes over the box")

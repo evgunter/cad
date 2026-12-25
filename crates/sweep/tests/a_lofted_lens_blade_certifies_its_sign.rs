@@ -76,7 +76,7 @@ fn blade(tol: Tol) -> topo::Body<f64> {
             .expect("the station's two directions span a plane"),
         ));
     }
-    loft_body::<f64>(&sections, &places, 3, tol)
+    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
         .expect("the lens blade lofts")
         .body
         .into_body()
@@ -113,6 +113,7 @@ fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
     let tube = loft_body::<f64>(
         &[circle(23.4 * s), circle(11.7 * s)],
         &sweep::test_support::stacked_at(&[0.0, 125.0 * s]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     );
