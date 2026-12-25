@@ -140,7 +140,8 @@ fn five_wedges_less_a_slab_are_one_body_in_either_order() {
 /// it and its own edges say its side.
 ///
 /// Red where a ring's own edges are not asked: the two faces are then
-/// [`topo::UncutFace`]s, and nothing names what holds them.
+/// [`topo::UncutFace`]s, and nothing names what holds them. Red too where a
+/// ring goes to the other piece, whose point no piece or two then hold.
 #[test]
 fn a_plug_in_a_frames_hole_is_named_piece_by_piece() {
     let upright = |profile: &[(f64, f64)], z: (f64, f64)| {
@@ -173,6 +174,7 @@ fn a_plug_in_a_frames_hole_is_named_piece_by_piece() {
         &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
         (0.0, 1.0),
     );
+    let band = geom_core::Band::linear(tol()).unwrap();
     let mut first = None;
     for (which, a, b) in [
         ("the frame first", &frame, &plug),
@@ -182,6 +184,28 @@ fn a_plug_in_a_frames_hole_is_named_piece_by_piece() {
         let less = built(topo::subtract(&lump, &plate, tol()));
         assert_eq!(less.naming.uncut, [], "{which}");
         assert_eq!(less.naming.substituted.len(), 2, "{which}");
+        // The plate as it was cut, which the lost pieces of its top stand in.
+        let of_the_plate = |row: &&topo::DiscardRow| row.operand == topo::Operand::B;
+        let cut = less
+            .lost
+            .of(less.naming.discards.iter().find(of_the_plate).unwrap());
+        for (what, at) in [("plug", (0.0, 0.0)), ("frame", (0.9, 0.9))] {
+            let at = geom_core::Point3::new(at.0, at.1, 1.0);
+            let holds = |body: &topo::Body<f64>, face| {
+                let read = topo::test_support::point_in_face(body, face, at, band);
+                read.unwrap() == Some(true)
+            };
+            let pieces: Vec<_> = less
+                .naming
+                .substituted
+                .iter()
+                .filter(|row| holds(cut.body(), row.face))
+                .collect();
+            let [piece] = pieces[..] else {
+                panic!("{which}: the piece under the {what}: {pieces:?}");
+            };
+            assert!(holds(&less.body, piece.by), "{which}: the {what}'s own face");
+        }
         let got = shape(&less);
         assert_eq!(&got, first.get_or_insert_with(|| shape(&less)), "{which}");
     }

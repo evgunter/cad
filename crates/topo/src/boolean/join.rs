@@ -184,7 +184,7 @@ use super::{
 use crate::body::Body;
 use crate::chord_join::{
     ChordJoiner, CutOutcome, Datum, JoinError, JoinLane, JoinPlan, Leave, SegmentCurve,
-    SegmentEdge, he_face,
+    SegmentEdge, StillToJoin, he_face,
 };
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::face_boxes::Indexed;
@@ -739,7 +739,7 @@ impl SolidJoin {
         roles: (HalfEdgeKey, HalfEdgeKey),
         plan: &JoinPlan,
         curve: &SegmentCurve<T>,
-        (segment, later): (Option<EdgeKey>, &[[HalfEdgeKey; 2]]),
+        (segment, later): (Option<EdgeKey>, &[StillToJoin<T>]),
         tol: Tol,
     ) -> Result<Vec<EdgeKey>, BooleanError> {
         let reordered;
@@ -779,9 +779,9 @@ impl SolidJoin {
     fn keeps_together<T: Decide>(
         &self,
         body: &Body<T>,
-        later: &[[HalfEdgeKey; 2]],
+        later: &[StillToJoin<T>],
     ) -> Result<(), BooleanError> {
-        for &[x, y] in later {
+        for &StillToJoin { halves: [x, y], .. } in later {
             if he_face(body, x)? != he_face(body, y)?
                 && !self.joiner.is_pending(body, x)?
                 && !self.joiner.is_pending(body, y)?
@@ -795,15 +795,28 @@ impl SolidJoin {
     }
 }
 
-/// Those of `pairs` whose two halves lie in one face of `body`.
+/// Those of `segments`, each its two halves and whether it is straight,
+/// whose halves lie in one face of `body`.
 fn in_one_face<T: Decide>(
     body: &Body<T>,
-    pairs: impl Iterator<Item = [HalfEdgeKey; 2]>,
-) -> Result<Vec<[HalfEdgeKey; 2]>, BooleanError> {
+    segments: impl Iterator<Item = ([HalfEdgeKey; 2], bool)>,
+) -> Result<Vec<StillToJoin<T>>, BooleanError> {
+    let at = |he| {
+        body.half_edge_start_point(he)
+            .ok_or(BooleanError::JoinDesync {
+                what: "a half still to be joined has no start",
+            })
+    };
     let mut out = Vec::new();
-    for [x, y] in pairs {
+    for (halves @ [x, y], straight) in segments {
         if he_face(body, x)? == he_face(body, y)? {
-            out.push([x, y]);
+            let middle = if straight {
+                let (p, q) = (at(x)?, at(y)?);
+                Some(p.lerp(q, geom_core::Real::from_f64(0.5)))
+            } else {
+                None
+            };
+            out.push(StillToJoin { halves, middle });
         }
     }
     Ok(out)
@@ -1527,6 +1540,11 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         .map(|seg| SegmentPair::read(red, seg, band))
         .collect::<Result<Vec<_>, BooleanError>>()?;
     let seats = carried_seats(red, &open_records(red)?, &segments, &pairs, band)?;
+    // Whether each segment runs straight, a section of two planes.
+    let straight: Vec<bool> = pairs
+        .iter()
+        .map(|pair| matches!(pair.arm, Some(KindArm::Planar)))
+        .collect();
     let mut sa = SolidJoin::new(red, Operand::A, band);
     let mut sb = SolidJoin::new(red, Operand::B, band);
     let mut completed: Vec<UnresolvedPair> = Vec::new();
@@ -1938,11 +1956,13 @@ pub(super) fn bool_connect<T: Decide + crate::props::AtRestPolicy>(
         // The later segments whose halves share a face now, on each solid.
         let later = |on: Operand| {
             let open = &open;
-            segments[at + 1..].iter().map(move |s| {
-                s.ends.map(|(r, slot)| match on {
+            let still = segments.iter().zip(&straight).skip(at + 1);
+            still.map(move |(s, &straight)| {
+                let halves = s.ends.map(|(r, slot)| match on {
                     Operand::A => open[r].a[slot].0.he,
                     Operand::B => open[r].b[slot].0.he,
-                })
+                });
+                (halves, straight)
             })
         };
         let (later_a, later_b) = (

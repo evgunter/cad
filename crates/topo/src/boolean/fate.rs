@@ -387,9 +387,10 @@ pub(super) enum CutError {
     /// A placement limit met because a reading was left open. The section
     /// path refuses with the reading, which a smaller box may close; a
     /// containment fallback leaves the face uncut, as at any limit. The
-    /// reading stays on the record there, since a member that decides it
-    /// divides the face and names its pieces: over a box all in band no leaf
-    /// certifies.
+    /// reading stays on the record there, so no leaf certifies: over a box
+    /// that straddles the band's edge, a member that decides it divides the
+    /// face and names its pieces; over one all in band no member does, and
+    /// the open leaf is only conservative.
     Open(Limit, BooleanError),
     /// Any other refusal.
     Refused(BooleanError),
