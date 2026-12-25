@@ -124,35 +124,37 @@ and a no offers one, which has to come to the meeting already found.
   not move, so no piece's reach straddles ε. Its `line_patch` row does not count
   a member that refuses.
 
-## The door, built (`attempts/one-sided-door`)
+## The door, built (PR 11234)
 
 `OneSided` is asked by one of two methods (`crates/geom-core/src/k_stats.rs`):
+`prunes(by)`, where the longer road finds the same and a straddle leaves
+nothing, and `answers(by)`, where the shown test is an answer or a stop of its
+own and a reading that some member of the box could show goes on the record.
+`answers_among` is the same for a search that asks it at every piece.
 
-- `prunes(by, why)`: the longer road finds the same, and a straddle leaves
-  nothing. `why` says that it is a proof, or names the draw.
-- `answers(by)`: the shown test is an answer or a stop of its own, and a reading
-  that some member of the box could show goes on the record.
-  `answers_among(by, parted)` is the same for a search that asks it at every
-  piece, which leaves one.
+**The question a pruning site answers** is whether a *member* may take the other
+road and end otherwise or refuse. The table above argued at several sites that
+the box's own answer is right, which is another question, and the review found
+two of its lines wrong for it:
 
-**Turned to an answer**: `walk_kept`'s reach alone. **Every other site prunes**,
-and three of them by a draw and no proof: `line_patch`'s cut,
+- **`end_root`'s windows.** A box not shown the whole run halves, and answers of
+  what is left over a member that is shown the run, and refuses on what is left
+  past it. The windows' tests are left open where that rest is not decided.
+- **`walk_kept`'s reach**, where a margin's input was itself chosen by a
+  reading. A box whose span ends about a knot read the fast span's speed, and
+  its members short of the knot the slow one's. The speed over a run now holds
+  what every member reads (`geom::SpeedsBySpan::over`). `offset_derive`'s
+  `nearer` ran the walk aside and dropped what it left.
+
+No proof is given at three sites, which rest on draws: `line_patch`'s cuts,
 `edge_gap::start`'s near end, and an edge not shown inside its end
 (`solid_contain::Waiting`).
 
-**`edge_gap::start` ends a member's ray where its box's goes on**, 1,040 times in
-a draw of 589 boxes that answered. Another ray read each member's side, so none
-refused.
-
-**What a wrong `prunes` costs is not caught by the type.** It is a claim that a
-reader can check, and that a draw at boxes that straddle the test can refute.
-
 ## Left
 
-- `curved_edges::passes`, on PR 11018, which takes `answers`. `shows` and
-  `shows_positive` are public for it alone, and go private with it.
+- `curved_edges::passes`: its closed-form arm asks `answers`. Its walk's arm drops
+  what the walk leaves, and PR 11018 replaces both.
 - `is_whole` in the line-line arm, which PR 10980 mends, with `beside`.
 - `first_road` and its other ten callers, `EndOff` among them: the next PR, and
   `a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two`.
-- A row for the door beside PR 11053's ladders, once both are in: a reading that
-  `answers` leaves blocks a rung that a ladder keeps.
+- `a-parted-reading-inside-a-ladders-rung-is-drawn-by-no-row`.
