@@ -182,7 +182,7 @@ pub(super) struct Of<T: topo::AtRestPolicy + Decide> {
     /// Where the member budget ran out, and the nodes it leaves unrun.
     pub(super) exhausted: Option<(Halted, BTreeSet<RecipeNodeId>)>,
     pub(super) env: crate::expr::VarEnv<T>,
-    pub(super) reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    pub(super) reads: Arc<super::OutputPorts>,
     pub(super) sourced: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
     pub(super) spaces: Arc<BTreeMap<RecipeNodeId, crate::VarId>>,
     pub(super) sym_table: Option<u64>,
