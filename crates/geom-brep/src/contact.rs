@@ -95,7 +95,7 @@ use std::borrow::Cow;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::Magnitude;
 use geom_core::spline::pieces::binomial_at;
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Held, Indeterminate, Lever, Margin, NonzeroSign, Real, Sign, Vec3};
 
 use geom::{Curve3, Surface};
 
@@ -371,34 +371,35 @@ impl<T: Real> core::fmt::Debug for AlongFaces<'_, T> {
 
 /// **An arm read once, when first asked**: a spline face's bound walks
 /// its chart, which a cover that decides only touches never needs. An arm
-/// already in hand is held as it is ([`LazyArm::known`]).
+/// already in hand is held as it is ([`LazyArm::known`]). A chart's arm is
+/// a bound, so the arm is [`Held`].
 #[derive(Clone, Copy)]
 pub(crate) enum LazyArm<'r, T: Real> {
     /// The arm, in hand.
-    Known(Lever<T>),
+    Known(Lever<Held<T>>),
     /// The arm `read` returns, read into `cell` on first use.
     Deferred {
-        cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
-        read: &'r dyn Fn() -> Option<Lever<T>>,
+        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
+        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
     },
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
     /// The arm `read` returns, read into `cell` on first use.
     pub(crate) fn new(
-        cell: &'r core::cell::OnceCell<Option<Lever<T>>>,
-        read: &'r dyn Fn() -> Option<Lever<T>>,
+        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
+        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
     ) -> Self {
         Self::Deferred { cell, read }
     }
 
-    /// The arm `arm`, with nothing left to read.
+    /// The arm `arm`, a reading, with nothing left to read.
     pub(crate) fn known(arm: Lever<T>) -> Self {
-        Self::Known(arm)
+        Self::Known(arm.held_read())
     }
 
     /// The arm, read now if it has not been.
-    pub(crate) fn get(self) -> Option<Lever<T>> {
+    pub(crate) fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Known(arm) => Some(arm),
             Self::Deferred { cell, read } => *cell.get_or_init(read),
@@ -1124,12 +1125,12 @@ enum CrossingArm<'r, T: Real> {
 }
 
 impl<T: Real> CrossingArm<'_, T> {
-    fn get(self) -> Option<Lever<T>> {
+    fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Unread => None,
             Self::Folded(arm, fold) => {
                 let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f)))
+                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
             }
         }
     }
@@ -1360,12 +1361,12 @@ fn factor_touch<T: Decide>(
 /// # Errors
 ///
 /// The arm unread, as the escalation it is.
-fn factor_margin<T: Decide>(
+fn factor_length<T: Decide>(
     f: &Factor<'_, T>,
     sign: NonzeroSign,
     norms: Norms<T>,
     band: Band,
-) -> Result<Margin<T>, Indeterminate> {
+) -> Result<Held<T>, Indeterminate> {
     let (positive, negative, _) = form_bounds(&f.form, norms);
     let x = match sign {
         NonzeroSign::Positive => positive,
@@ -1375,7 +1376,7 @@ fn factor_margin<T: Decide>(
         .crossing
         .get()
         .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
-    Ok(Margin::levered(x, arm))
+    Ok(Held::read(x) * arm.length())
 }
 
 /// Whether a factor is decided off zero with `sign` at its crossing arm:
@@ -1391,14 +1392,14 @@ fn factor_crosses<T: Decide>(
     norms: Norms<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    crosses(factor_margin(f, sign, norms, band)?, band)
+    crosses(factor_length(f, sign, norms, band)?, band)
 }
 
-/// Whether a crossing's margin ([`factor_margin`]) is decided off zero.
-fn crosses<T: Decide>(margin: Margin<T>, band: Band) -> Result<bool, Indeterminate> {
+/// Whether a crossing's length ([`factor_length`]) is decided off zero.
+fn crosses<T: Decide>(length: Held<T>, band: Band) -> Result<bool, Indeterminate> {
     geom_core::k_stats::decide_passing(
         ContactRead::Crossing,
-        margin.hull_bound(),
+        Margin::held(length).hull_bound(),
         band,
         geom_core::SizedPass::Positive,
     )
@@ -1459,10 +1460,10 @@ fn crossing_sign<T: Decide>(
                 }
                 Attempt::Rejected => {
                     let against = factors.iter().try_for_each(|f| {
-                        let margin = factor_margin(f, NonzeroSign::Positive, norms, band)?;
+                        let length = factor_length(f, NonzeroSign::Positive, norms, band)?;
                         crate::dihedral::decide_positive(
                             ContactRead::Crossing,
-                            margin.hull_bound(),
+                            Margin::held(length).hull_bound(),
                             band,
                         )
                         .map_err(Escalation::erased)
@@ -1603,7 +1604,7 @@ fn end_read_factor<T: Decide>(
         };
         geom_core::k_stats::decide_passing(
             ContactRead::EndOrder,
-            Margin::levered(x * norms.least, arm).hull_bound(),
+            Margin::held_levered(Held::read(x * norms.least), arm).hull_bound(),
             band,
             geom_core::SizedPass::Positive,
         )
@@ -1763,23 +1764,28 @@ fn all_cross<T: Decide>(
     faces: Option<AlongFaces<'_, T>>,
     band: Band,
 ) -> bool {
-    let margins = |(p, got): &(Piece<T>, PieceRead)| -> Option<Vec<T>> {
+    let lengths = |(p, got): &(Piece<T>, PieceRead)| -> Option<Vec<Held<T>>> {
         let sign = got.crossing()?;
         let norms = norm_bounds(p).ok()?;
         factors(p, arms, faces)
             .iter()
-            .map(|f| factor_margin(f, sign, norms, band).ok().map(Margin::value))
+            .map(|f| factor_length(f, sign, norms, band).ok())
             .collect()
     };
     // The pieces of one cover have the same factors.
-    let least = pieces.iter().map(margins).reduce(|a, b| {
+    let least = pieces.iter().map(lengths).reduce(|a, b| {
         let (a, b) = (a?, b?);
-        Some(a.into_iter().zip(b).map(|(x, y)| x.min(y)).collect())
+        Some(
+            a.into_iter()
+                .zip(b)
+                .map(|(x, y)| geom_core::Arithmetic::min(x, y))
+                .collect(),
+        )
     });
     least.flatten().is_some_and(|least| {
         least
             .into_iter()
-            .all(|m| matches!(crosses(Margin::of(m), band), Ok(true)))
+            .all(|length| matches!(crosses(length, band), Ok(true)))
     })
 }
 
@@ -4947,7 +4953,7 @@ mod tests {
         span: (f64, f64),
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
-        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)));
+        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
