@@ -202,7 +202,7 @@ pub(super) fn line_method<T: Decide>(
             Formed::LineCone { parallel: false },
             geom::Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             },
         ) => {
@@ -212,12 +212,11 @@ pub(super) fn line_method<T: Decide>(
                 dir: axis,
             };
             let mut walked = Walked::closed(Vec::new());
-            for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
-            {
+            for (t, slack, held) in cone_roots_read(line, (cone, slope), (t0, t1), band) {
                 if held {
                     walked.roots.push(t);
                 } else {
-                    walked.windows.push((
+                    walked.push_window((
                         (t - slack, t + slack),
                         WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
@@ -628,7 +627,7 @@ pub struct WallRootFault {
 pub(super) fn line_cone_quadratic<T: Decide>(
     line: geom::Line<T>,
     cone: geom::Line<T>,
-    half_angle: T,
+    slope: geom::ConeSlope<T>,
     (lo, hi): (T, T),
 ) -> (Centred<T>, ConeCharge<T>) {
     let d = line.dir.get();
@@ -638,7 +637,7 @@ pub(super) fn line_cone_quadratic<T: Decide>(
     } = cone;
     let w0 = line.origin - apex;
     let moved = Moved::nearest(w0, d, Some((lo, hi)));
-    let cos2 = half_angle.cos().powi(2);
+    let (_, cos2) = slope.squares();
     let (da, wa) = (d.dot(axis.get()), moved.along(axis.get()));
     let coeffs = [
         da.powi(2) - d.norm_squared() * cos2,
@@ -915,10 +914,9 @@ pub fn line_torus_quartic<T: Decide>(
 pub(super) fn apex_root_spread<T: Decide>(
     e: geom_core::Vec3<T>,
     dir: geom_core::Vec3<T>,
-    (axis, half_angle): (geom_core::Vec3<T>, T),
+    (axis, slope): (geom_core::Vec3<T>, geom::ConeSlope<T>),
 ) -> T {
-    let (sin, cos) = half_angle.sin_cos();
-    let (cc, ss) = (cos.powi(2), sin.powi(2));
+    let (ss, cc) = slope.squares();
     let q = |x: geom_core::Vec3<T>, y: geom_core::Vec3<T>| {
         let (xa, ya) = (x.dot(axis), y.dot(axis));
         cc * (x.dot(y) - xa * ya) - ss * xa * ya
@@ -1008,7 +1006,7 @@ impl<T: geom_core::Real> ConeRoots<T> {
 /// A rung other than the spread in band, with its diagnostics.
 pub fn line_cone_roots<T: crate::ScalarLanes>(
     line: geom::Line<T>,
-    (cone, half_angle): (geom::Line<T>, T),
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     band: Band,
 ) -> Result<Result<ConeRoots<T>, Unsettled>, Indeterminate> {
@@ -1022,16 +1020,12 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
             cone.dir,
             cone.dir.get().orthonormal_basis().0,
         )),
-        // The caller's half-angle is a cone face's own witness read back
-        // (`HalfAngle::get`), so it mints again: no decision is taken.
-        half_angle: geom::HalfAngle::new(half_angle).unwrap_or_else(|refusal| {
-            unreachable!("a cone face's half-angle mints again: {refusal}")
-        }),
+        slope,
     };
     let carrier = geom::Curve3::Line(line);
     let span = crate::curve_pair::Span::new(&carrier, (t0, t1));
     let lies = || super::pose::within(&span, &surface, band);
-    match super::pose::line_cone_read(line, (cone, half_angle), (t0, t1), &lies, band) {
+    match super::pose::line_cone_read(line, (cone, slope), (t0, t1), &lies, band) {
         // A ruling, or a line parallel to one: the quadratic degenerates.
         Ok(ConeRead::Lies(_) | ConeRead::Parallel) => Ok(Err(Unsettled::Degenerate)),
         Ok(ConeRead::Through { at, .. }) => Ok(Ok(ConeRoots::Apex(at))),
@@ -1051,7 +1045,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
         Ok(ConeRead::ApexUndecided { .. }) => Ok(Err(Unsettled::AtApex)),
         Ok(ConeRead::Apart) => Ok(Ok(ConeRoots::Miss)),
         Ok(ConeRead::Graze { .. }) => Ok(Err(Unsettled::Tangency)),
-        Ok(ConeRead::Two) => Ok(match cone_roots(line, (cone, half_angle), (t0, t1), band) {
+        Ok(ConeRead::Two) => Ok(match cone_roots(line, (cone, slope), (t0, t1), band) {
             Ok(placed) => Ok(ConeRoots::Two(placed)),
             Err(why) => Err(why),
         }),
@@ -1091,7 +1085,7 @@ pub fn line_cone_roots<T: crate::ScalarLanes>(
 /// [`Unsettled::Meter`] for a slack not definitely inside the band.
 fn cone_roots<T: Decide>(
     line: geom::Line<T>,
-    cone: (geom::Line<T>, T),
+    cone: (geom::Line<T>, geom::ConeSlope<T>),
     run: (T, T),
     band: Band,
 ) -> Result<[(T, T); 2], Unsettled> {
@@ -1110,12 +1104,12 @@ fn cone_roots<T: Decide>(
 /// the run, reads definitely inside the band.
 fn cone_roots_read<T: Decide>(
     line: geom::Line<T>,
-    (cone, half_angle): (geom::Line<T>, T),
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     band: Band,
 ) -> [(T, T, bool); 2] {
     let (lo, hi) = super::ascending((t0, t1));
-    let (centred, charge) = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
     let disc = centred.disc();
     centred.roots(disc).map(|t| {
         let slack = charge.slack_at(centred.shift, t - centred.shift, disc);
@@ -1320,7 +1314,7 @@ mod wall_root_rows {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            core::f64::consts::FRAC_PI_4,
+            geom::ConeSlope::fixture(1.0),
             (0.0, 2.0 * big),
         );
         let ts = cone.roots(cone.disc());
@@ -1513,7 +1507,7 @@ mod line_cone_rows {
                     origin: tip,
                     dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
                 },
-                core::f64::consts::FRAC_PI_4,
+                geom::ConeSlope::fixture(1.0),
             ),
             span,
             band(),
@@ -1638,7 +1632,7 @@ mod line_cone_rows {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            core::f64::consts::FRAC_PI_4,
+            geom::ConeSlope::fixture(1.0),
         );
         for (label, off, two) in [("outward", 1e-6, false), ("inward", -1e-6, true)] {
             let line = geom::Line {
@@ -1668,13 +1662,13 @@ mod line_cone_rows {
     }
 
     /// The cone about `+z` from the origin, half-angle `alpha`.
-    fn upright(alpha: f64) -> (geom::Line<f64>, f64) {
+    fn upright(alpha: f64) -> (geom::Line<f64>, geom::ConeSlope<f64>) {
         (
             geom::Line {
                 origin: Point3::new(0.0, 0.0, 0.0),
                 dir: geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
             },
-            alpha,
+            geom::ConeSlope::fixture_half_angle(alpha),
         )
     }
 
@@ -1966,7 +1960,7 @@ mod line_cone_rows {
                                     origin: apex,
                                     dir: geom::stated_direction(axis),
                                 },
-                                alpha,
+                                geom::ConeSlope::fixture_half_angle(alpha),
                             ),
                             span,
                             band,
@@ -2457,7 +2451,11 @@ mod nearest_fuzz {
     //! counterexample search over boxed starts whose run holds the
     //! approach back over all, part or none of the box.
 
-    test_utils::gated_to!["crates/geom-brep/src/curve_face/line_quadric.rs"];
+    test_utils::gated_to![
+        "crates/geom-brep/src/curve_face/line_quadric.rs",
+        "crates/geom/src/surfaces/cone_slope.rs",
+        "crates/geom-core/src/exact.rs",
+    ];
 
     use super::*;
 
@@ -2632,7 +2630,7 @@ mod cone_charge_fuzz {
                 origin: apex,
                 dir: UnitVec3::exact_z(),
             };
-            let half = rng.range(0.05, 1.45);
+            let half = geom::ConeSlope::fixture_half_angle(rng.range(0.05, 1.45));
             let line = geom::Line {
                 origin: q,
                 dir: UnitVec3::squared(d),
@@ -2653,7 +2651,7 @@ mod cone_charge_fuzz {
             let dot = |x: &[Q; 3], y: &[Q; 3]| {
                 x[0].mul(&y[0]).add(&x[1].mul(&y[1])).add(&x[2].mul(&y[2]))
             };
-            let cos2 = Q::of(half.cos().powi(2));
+            let cos2 = Q::of(half.squares().1);
             let exact_c = w[2].mul(&w[2]).sub(&dot(&w, &w).mul(&cos2));
             let exact_b = dq[2].mul(&w[2]).sub(&dot(&w, &dq).mul(&cos2));
             let charge_c = Q::of(geom_core::rounding_charge(charge.far * charge.near));

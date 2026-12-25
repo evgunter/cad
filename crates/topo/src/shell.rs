@@ -373,7 +373,7 @@ use geom_core::UnitVec3;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, gate_measured};
 use geom_core::ladder::{
-    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb,
+    Answering, Climb, FreeOf, Refusal, Rung, Undecided, argmin_decided, climb, climb_any,
 };
 use geom_core::{
     Band, BandError, Decide, Indeterminate, KERNEL_DEFECT_ENDING, Margin, NOT_YET_ENDING, Real,
@@ -401,6 +401,12 @@ geom_core::decisions! {
         ChartLever,
         /// A boundary winds once round the chart.
         ChartWinds,
+        /// How a slit's two sides turn about the chart's axis, asked of
+        /// both together: Positive where each winds once, Negative where
+        /// either comes back, Zero where one has no turn.
+        SidesTurn,
+        /// Some vertex of a cycle is on the chart's axis.
+        MeetsAxis,
         /// A band's two boundaries are in order.
         BandCornersOrdered,
         /// A seam has a length.
@@ -3015,6 +3021,19 @@ fn sides_turn<T: Decide>(
         return Ok(Turn::Back);
     };
     let read = (chart, &read);
+    geom_core::k_stats::asked_bare(ShellRead::SidesTurn, || {
+        read_sides_turn(body, read, sides, band)
+    })
+    .map_err(ShellError::from)
+}
+
+/// [`sides_turn`]'s reading, on a chart that has a closed-form read.
+fn read_sides_turn<T: Decide>(
+    body: &Body<T>,
+    read: (&geom::Surface<T>, &crate::chart::Chart<T>),
+    sides: [&[HeKey]; 2],
+    band: Band,
+) -> Result<Turn, TurnUnread> {
     // Both sides wind once, an identity: any side that comes back answers,
     // whatever the other read ([`climb`], [`Answering::Any`]); a side read
     // in band is kept, refusing only where the other does not come back.
@@ -3032,7 +3051,6 @@ fn sides_turn<T: Decide>(
         Climb::Passed => Ok(Turn::Once),
         Climb::Undecided(unread) => Err(unread),
     }
-    .map_err(ShellError::from)
 }
 
 /// How a closed cycle turns about its chart's axis ([`turn_of`]).
@@ -3046,6 +3064,17 @@ enum Turn {
     /// through a pole of a sphere, an apex, and either side of it may be
     /// the one it goes round.
     MeetsAxis,
+}
+
+impl geom_core::k_stats::Answer for Turn {
+    fn says(self) -> geom_core::k_stats::Says {
+        match self {
+            Self::Once => Sign::Positive,
+            Self::Back => Sign::Negative,
+            Self::MeetsAxis => Sign::Zero,
+        }
+        .says()
+    }
 }
 
 /// Why a cycle's turn about its chart's axis was not read
@@ -3127,12 +3156,16 @@ fn edge_turn<T: Decide>(
 fn meets_axis<T: Decide>(levers: &[T], band: Band) -> Result<bool, Indeterminate> {
     // Any vertex on the axis answers, whatever another read.
     // any-climb: pin — a_vertex_on_the_axis_answers_past_one_in_band_of_it
-    let on_axis = climb(Answering::Any, levers, |&lever| {
-        let sign =
-            decide(ShellRead::ChartLever, Margin::of(lever), band).map_err(Escalation::erased);
-        Rung::of_reading(sign.map(|sign| (sign != Sign::Positive).then_some(())))
-    });
-    Ok(on_axis.into_reading()?.is_some())
+    climb_any(
+        ShellRead::MeetsAxis,
+        levers,
+        |&lever| {
+            decide(ShellRead::ChartLever, Margin::of(lever), band)
+                .map(|sign| sign != Sign::Positive)
+                .map_err(Escalation::erased)
+        },
+        |cause| Ok(Refusal::Margin(*cause)),
+    )
 }
 
 /// How the closed run of half-edges `cycle` turns about `chart`'s axis.
@@ -3958,6 +3991,162 @@ fn strictly_inside<T: Decide>(
     }
 }
 
+/// A stretch of an edge's carrier ([`stretch_between`]).
+struct Stretch<T: Real> {
+    /// The edge's own carrier, or it reversed.
+    carrier: geom::Curve3<T>,
+    /// Its two ends' parameters on `carrier`, the first the lesser.
+    ends: (T, T),
+}
+
+/// **The stretch of an edge's carrier between two points of it**, `from`
+/// first: the carrier over the edge's `span`, run forward or reversed, with
+/// the two points' parameters, rising. `None` where the two stand at one
+/// parameter, or the carrier reads none.
+///
+/// Which way it runs is the difference of the two parameters, each where the
+/// shorter way from the span's middle ends ([`geom::Curve3::param_beside`]),
+/// metered at the stretch's average speed (the chord over the gap), so the
+/// margin is a length. A point that a box leaves astride the middle's antipode
+/// is on either side of the middle, and the two ways are two arcs of one
+/// circle: the box is then undecided.
+///
+/// # Errors
+///
+/// The band's escalation, where the box does not say which way.
+fn stretch_between<T: Decide>(
+    forward: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    (from, to): (geom_core::Point3<T>, geom_core::Point3<T>),
+    band: Band,
+) -> Result<Option<Stretch<T>>, Indeterminate> {
+    let near = geom::mid_param(t0, t1);
+    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, Indeterminate> {
+        let (Some(a), Some(b)) = (
+            carrier.param_beside(from, near),
+            carrier.param_beside(to, near),
+        ) else {
+            return Ok(None);
+        };
+        let gap = b - a;
+        let speed = geom_core::InfSpeed::new((to - from).norm() / gap.abs());
+        let sign = decide(ShellRead::SeamStretch, Margin::metered(gap, speed), band)
+            .map_err(geom_core::decision::Escalation::erased)?;
+        Ok((sign == Sign::Positive).then_some((a, b)))
+    };
+    if let Some(ends) = stretch(forward, near)? {
+        return Ok(Some(Stretch {
+            carrier: forward.clone(),
+            ends,
+        }));
+    }
+    let reversed = forward.reversed();
+    let Some(mid) = reversed.param_near(forward.eval(near), T::zero()) else {
+        return Ok(None);
+    };
+    Ok(stretch(&reversed, mid)?.map(|ends| Stretch {
+        carrier: reversed,
+        ends,
+    }))
+}
+
+/// **The parameter of a point of an edge's own span**: named about the span's
+/// middle. An edge spans a turn at most
+/// ([`geom_brep::CertifyError::WindingExceeded`]), so every place on it is
+/// within half a turn of the middle, and may be further from either end.
+fn place_within<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    at: geom_core::Point3<T>,
+) -> Option<T> {
+    carrier.param_near(at, geom::mid_param(t0, t1))
+}
+
+/// **Which way a seam's stretch runs, over a box** ([`stretch_between`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod stretch_rows {
+    use geom::{Circle, Curve3, Frame};
+    use geom_core::{Band, Decide, Interval, Point3, Size, Tol, Vec3};
+
+    /// How a unit circle's stretch from the point at `-2` to the point at
+    /// `to` runs, the edge's middle at `0`: forward, reversed, or undecided.
+    fn runs<T: Decide>(to: T) -> Option<bool> {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let ends = (circle.eval(T::from_f64(-2.0)), circle.eval(to));
+        let span = (T::from_f64(-3.0), T::from_f64(3.0));
+        let band = Band::linear(Tol::witness()).unwrap();
+        let super::Stretch { carrier, .. } = super::stretch_between(&circle, span, ends, band)
+            .ok()?
+            .unwrap();
+        let along = carrier.deriv(T::zero()).dot(circle.deriv(T::zero()));
+        geom_core::k_stats::prove(
+            super::ShellRead::SeamStretch,
+            geom_core::Margin::sign_of(along),
+        )
+        .ok()
+        .map(|sign| sign == geom_core::Sign::Positive)
+    }
+
+    /// Either side of the point opposite the middle, the stretch is another
+    /// arc of the circle: a box over both sides says neither, and one clear
+    /// of it says its members'. Red where the way is read off the
+    /// difference of two names: the box then says forward.
+    #[test]
+    fn a_box_astride_the_point_opposite_the_middle_takes_neither_arc() {
+        let opposite = -core::f64::consts::PI;
+        assert_eq!(runs(opposite + 0.005), Some(false), "a member past it");
+        assert_eq!(runs(opposite - 0.005), Some(true), "a member short of it");
+        let over = |lo: f64, hi: f64| runs(Interval::from_bounds(opposite + lo, opposite + hi));
+        assert_eq!(over(-0.01, 0.01), None, "the box of both");
+        assert_eq!(over(0.02, 0.04), Some(false), "a box clear of it");
+    }
+
+    /// A corner on a seam is named inside its span, however long the seam and
+    /// wherever on it the corner is. Red where it is named about one of the
+    /// seam's ends, which can stand more than half a turn from it.
+    #[test]
+    fn a_corner_on_a_long_seam_is_named_inside_it() {
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let mut rng = test_utils::fuzz::Rng::from_seed(0x4a22);
+        for _ in 0..20_000 {
+            let start = rng.range(-7.0, 7.0);
+            let end = start + rng.range(0.1, core::f64::consts::TAU - 0.01);
+            let t = start + (end - start) * rng.range(0.001, 0.999);
+            let got = super::place_within(&circle, (start, end), circle.eval(t)).unwrap();
+            assert!(
+                (got - t).abs() < 1e-12,
+                "{t} on [{start}, {end}] is named {got}"
+            );
+        }
+    }
+
+    /// A short stretch by the middle of a seam whose own ends are boxed: the
+    /// middle is boxed with them, and both corners are read about it. Red
+    /// where the gap is read off each corner's step from the middle, which
+    /// widens it by the middle's own box, twice.
+    #[test]
+    fn a_boxed_seams_short_stretch_still_says_which_way() {
+        use geom_core::Real as _;
+        let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(Circle::new(frame, Size::one()));
+        let at = |t: f64| circle.eval(Interval::from_f64(t));
+        let band = Band::linear(Tol::witness()).unwrap();
+        for w in [0.0, 0.06, 0.2] {
+            let around = |t: f64| Interval::from_bounds(t - w, t + w);
+            let span = (around(-1.5), around(1.5));
+            let got = super::stretch_between(&circle, span, (at(-0.05), at(0.05)), band);
+            assert!(
+                matches!(got, Ok(Some(_))),
+                "ends boxed by {w}: {:?}",
+                got.map(|found| found.is_some())
+            );
+        }
+    }
+}
+
 /// A scaffold edge's spec: the stretch of `edge`'s own carrier from
 /// `from` to `to`, described in `surface`'s chart and oriented so its
 /// parameter runs forward from `from`.
@@ -3975,32 +4164,13 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let near = geom::mid_param(t0, t1);
-    // Whether the carrier runs forward from `from` to `to`: the
-    // parameter gap, metered at the stretch's average speed (the chord
-    // over the gap) so the margin is a length.
-    let stretch = |carrier: &geom::Curve3<T>, near: T| -> Result<Option<(T, T)>, ShellError<T>> {
-        let (Some(a), Some(b)) = (carrier.param_near(from, near), carrier.param_near(to, near))
-        else {
-            return Ok(None);
-        };
-        let speed = geom_core::InfSpeed::new((to - from).norm() / (b - a).abs());
-        let sign = decide(ShellRead::SeamStretch, Margin::metered(b - a, speed), band).map_err(
-            |source| ShellError::Escalated {
-                source: source.erased(),
-            },
-        )?;
-        Ok((sign == Sign::Positive).then_some((a, b)))
-    };
-    let forward = curve.carrier().clone();
-    let mut found = stretch(&forward, near)?.map(|ab| (forward.clone(), ab));
-    let reversed = forward.reversed();
-    if found.is_none()
-        && let Some(mid) = reversed.param_near(forward.eval(near), T::zero())
-    {
-        found = stretch(&reversed, mid)?.map(|ab| (reversed, ab));
-    }
-    let Some((carrier, (param_start, param_end))) = found else {
+    let found = stretch_between(curve.carrier(), (t0, t1), (from, to), band)
+        .map_err(|source| ShellError::Escalated { source })?;
+    let Some(Stretch {
+        carrier,
+        ends: (param_start, param_end),
+    }) = found
+    else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
@@ -4038,10 +4208,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let starts_there =
         proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    let Some(landed) = curve
-        .carrier()
-        .param_near(onto, if starts_there { t0 } else { t1 })
-    else {
+    let Some(landed) = place_within(curve.carrier(), (t0, t1), onto) else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
@@ -4224,6 +4391,10 @@ mod rim_seam_rows {
 #[cfg(test)]
 #[path = "shell_edge_turn_rows.rs"]
 mod edge_turn_rows;
+
+#[cfg(test)]
+#[path = "shell_side_turn_rows.rs"]
+mod side_turn_rows;
 
 #[cfg(test)]
 mod pcurve_finding_endings {

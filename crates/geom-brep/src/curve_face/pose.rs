@@ -444,7 +444,9 @@ pub fn pose<T: ScalarLanes>(
 pub(super) enum Answers {
     /// No member of the box has a point of the run on the surface.
     Nowhere,
-    /// Every member has one.
+    /// Every member has a point of the carrier on the surface: the run lies
+    /// on it, touches it or holds a meeting with it, or a walk along the
+    /// carrier read a residual zero somewhere, on the run or off it.
     Meets,
     /// Neither.
     Unsaid,
@@ -461,11 +463,14 @@ pub(super) enum Answers {
 /// is left open on their record, so there the answer holds of every member and
 /// the record says it once. A rung left open stays, the clearance beside it.
 ///
-/// **Whether anything rests on a clearance that did not show.** Where the
-/// answer has a point of the run on the surface, no member of the box can
-/// stand clear, so nothing rests on the reading and it leaves nothing.
-/// Anywhere else a member may have been shown clear, and the reading goes on
-/// the record: undecided there, it is the box's cue to split.
+/// **Whether anything rests on a clearance that did not show.** Shown, it says
+/// that the whole run stands past the band off the surface. Where the answer
+/// has a point of the carrier on the surface ([`Answers::Meets`]), within the
+/// band's zero, no member of the box can have been shown clear, so nothing
+/// rests on the reading and it leaves nothing. Anywhere else a member may
+/// have been, and an undecided reading goes on the record, the box's cue to
+/// split. Decided not clear, it holds of every member and leaves nothing: the
+/// answer is what `read` reads.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: the reading behind the clearance, whose record gives way to the one answer where it meets the surface nowhere with nothing left open, and is spliced whole anywhere else"
@@ -500,7 +505,7 @@ pub(super) fn clear_first<T: ScalarLanes, R>(
         return read;
     }
     geom_core::k_stats::splice(record);
-    if !matches!(says, Answers::Meets) {
+    if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
         let _ = clearance.rests();
     }
     read
@@ -698,7 +703,7 @@ pub(super) type OnRun<'a, T> = &'a dyn Fn(Run<T>) -> super::carrier_distance::Ru
 ///   ([`crate::cone_elevation`] on the double cone): the smaller of the
 ///   two forms `ρ cos α ∓ h sin α`, each with gradient
 ///   `cos α ∇ρ ∓ sin α ∇h`, `∇ρ ⊥ ∇h` unit off the axis, so of norm
-///   `L = √(sin²α + cos²α)` at the stored angle's computed pair; a
+///   `L = √(sin²α + cos²α)` at the pair read off the stored slope; a
 ///   minimum of `L`-Lipschitz forms is `L`-Lipschitz, both nappes and the
 ///   axis included (`ρ` and `|h|` are 1-Lipschitz there too).
 /// - **torus**: `√((ρ − R)² + h²) − r`, the distance to the spine circle
@@ -762,11 +767,9 @@ pub(super) fn culled<T: Decide>(
             let (_, rho) = split(frame.origin(), frame.axis_unit());
             (rho - radius.get(), T::one())
         }
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let (h, rho) = split(frame.origin(), frame.axis_unit());
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             (
                 rho * cos - h.abs() * sin,
                 (sin.powi(2) + cos.powi(2)).sqrt(),
@@ -1830,9 +1833,7 @@ fn line<T: ScalarLanes>(
             let center = frame.origin();
             line_sphere(span, on, line, (center, radius.get()), surface, band)
         }
-        geom::Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        geom::Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis_unit());
             line_cone(
                 span,
@@ -1843,7 +1844,7 @@ fn line<T: ScalarLanes>(
                         origin: apex,
                         dir: axis,
                     },
-                    half_angle.get(),
+                    slope,
                 ),
                 surface,
                 band,
@@ -2168,7 +2169,7 @@ pub(super) enum ConeRead<T: Real> {
 /// band; `lies`' refusal.
 pub(super) fn line_cone_read<T: Decide>(
     line: geom::Line<T>,
-    (cone, half_angle): (geom::Line<T>, T),
+    (cone, slope): (geom::Line<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     lies: &dyn Fn() -> Result<Option<MarginDiag>, PoseRefusal>,
     band: Band,
@@ -2184,7 +2185,7 @@ pub(super) fn line_cone_read<T: Decide>(
     let at = |t: T| w0 + dir.get() * t;
     let (lo, hi) = super::ascending((t0, t1));
     let foot = line.param_within(apex, (lo, hi));
-    let (centred, charge) = line_cone_quadratic(line, cone, half_angle, (lo, hi));
+    let (centred, charge) = line_cone_quadratic(line, cone, slope, (lo, hi));
     let [a2, b2, c2] = centred.coeffs;
     // The lead is the quadratic's centred at the foot, so what it moves
     // the run by is levered at the run's reach from there; a line's
@@ -2215,7 +2216,7 @@ pub(super) fn line_cone_read<T: Decide>(
         let star = line.param(apex);
         let e = at(star).norm();
         let far = (lo - star).abs().max((hi - star).abs()) * dir.get().norm();
-        let (sin, cos) = half_angle.sin_cos();
+        let (sin, cos) = slope.sin_cos();
         let reach = e + a2.abs() / dd * far / sin.min(cos);
         match decide(EdgeFacePose::ConeOnSurface, Margin::of(reach), band)
             .map_err(|e| PoseRefusal::in_band(PoseRung::ConeLead)(e.erased()))?
@@ -2271,7 +2272,7 @@ pub(super) fn line_cone_read<T: Decide>(
             Ok(None) => {}
             Err(refusal) => return Err(apex_gap.unwrap_or(refusal)),
         }
-        let spread = apex_root_spread(at(at_apex), dir.get(), (axis.get(), half_angle));
+        let spread = apex_root_spread(at(at_apex), dir.get(), (axis.get(), slope));
         let reach = spread / dir.get().norm();
         return match decide(EdgeFacePose::ConeApexSpread, Margin::of(spread), band) {
             Ok(Sign::Zero) => Ok(apex_gap.map_or(
@@ -2323,7 +2324,7 @@ pub(super) fn line_cone_read<T: Decide>(
             // `|res(v)| ≤ |G(v)|/(m·|q(v)|)`, and `≤ |q(v)|` (the residual
             // is 1-Lipschitz and zero at the apex), which holds at the
             // apex itself.
-            let (sin, cos) = half_angle.sin_cos();
+            let (sin, cos) = slope.sin_cos();
             let qv = at(vertex).norm();
             let above = qv.min(charge.disc_bound(&centred, disc) / (a2.abs() * sin.min(cos) * qv));
             let confirm = match decide(EdgeFacePose::ConeGraze, Margin::of(above), band) {
@@ -2359,7 +2360,7 @@ fn line_cone<T: ScalarLanes>(
     span: &Span<'_, T>,
     on: OnRun<'_, T>,
     line: geom::Line<T>,
-    cone: (geom::Line<T>, T),
+    cone: (geom::Line<T>, geom::ConeSlope<T>),
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Pose<T>, Refused<T>> {
@@ -2436,14 +2437,12 @@ fn conic_quadric<T: ScalarLanes>(
         QuadricHarmonics::Lane { h, cone } => {
             if let &geom::Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             } = surface
             {
                 let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-                if let Some(through) =
-                    conic_apex(span, &conic, (apex, axis, half_angle.get()), &h, band)?
-                {
+                if let Some(through) = conic_apex(span, &conic, (apex, axis, slope), &h, band)? {
                     return Ok(through);
                 }
             }
@@ -2489,12 +2488,12 @@ pub(crate) fn quadric_harmonics<T: Decide>(
             _,
             &geom::Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             },
         ) => {
             let (apex, axis) = (cone_frame.origin(), cone_frame.axis_unit());
-            let h = door::cone_form(conic, (apex, axis, half_angle.get()));
+            let h = door::cone_form(conic, (apex, axis, slope));
             let floor = h.floor;
             QuadricHarmonics::Lane {
                 h,
@@ -2556,16 +2555,8 @@ pub fn conic_quadric_noise<T: Decide>(span: &Span<'_, T>, surface: &geom::Surfac
         (&geom::Curve3::Circle(circle), &geom::Surface::Sphere { frame, radius, .. }) => {
             Some(sphere_first(&circle, frame.origin(), radius.get()).noise())
         }
-        (
-            _,
-            &geom::Surface::Cone {
-                frame, half_angle, ..
-            },
-        ) => {
-            let h = door::cone_form(
-                &conic,
-                (frame.origin(), frame.axis_unit(), half_angle.get()),
-            );
+        (_, &geom::Surface::Cone { frame, slope, .. }) => {
+            let h = door::cone_form(&conic, (frame.origin(), frame.axis_unit(), slope));
             Some(lane_noise(&h))
         }
         (_, geom::Surface::Sphere { .. } | geom::Surface::Cylinder { .. }) => {
@@ -2870,7 +2861,7 @@ fn extreme_graze<T: Real>(
 fn conic_apex<T: Decide>(
     span: &Span<'_, T>,
     conic: &dyn geom::Conic<T>,
-    cone: (Point3<T>, geom_core::UnitVec3<T>, T),
+    cone: (Point3<T>, geom_core::UnitVec3<T>, geom::ConeSlope<T>),
     h: &crate::ConicForm<T>,
     band: Band,
 ) -> Result<Option<Pose<T>>, PoseRefusal> {

@@ -259,8 +259,9 @@ impl<T: topo::AtRestPolicy + Decide> Default for RunWatch<'_, T> {
 
 impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for RunWatch<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { at: _, told } = self;
         f.debug_struct("RunWatch")
-            .field("told", &self.told.is_some())
+            .field("told", &told.is_some())
             .finish_non_exhaustive()
     }
 }
