@@ -39,6 +39,7 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -68,6 +69,7 @@ fn u_cutter_subtract() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);

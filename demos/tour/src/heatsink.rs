@@ -189,6 +189,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         Node::Extrude {
             profile: base_p.into(),
             distance: pe("250 mm"),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -210,6 +211,7 @@ fn build_doc(tol: Tol, seat: Seat) -> Recipe {
         Node::Extrude {
             profile: fin_p.into(),
             distance: pe(fin_height),
+            slide: pncad::document::straight(),
         },
         tol,
     );

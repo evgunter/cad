@@ -61,6 +61,7 @@ fn extruded(loops: Vec<LoopProgram<Formula>>, by: f64) -> (ProfileDoc, RecipeNod
         Node::Extrude {
             profile: profile.into(),
             distance: len(by),
+            slide: editor_core::straight(),
         },
     )
 }
