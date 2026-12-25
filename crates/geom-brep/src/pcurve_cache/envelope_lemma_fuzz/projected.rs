@@ -1294,8 +1294,8 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
     assert!(
         matches!(
             grazing_piece_refusal(false),
-            PcurveCertifyError::SectorRefused {
-                channel: SectorChannel::Azimuth,
+            PcurveCertifyError::Escalated {
+                check: PcurveCheck::Sector,
                 ..
             }
         ),
@@ -2294,16 +2294,18 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         .expect_err("a piece grazing its half-plane")
 }
 
-/// **A piece grazing its half-plane refuses its sector**, on the
+/// **A piece grazing its half-plane is not shown in its sector**, on the
 /// azimuth and on a torus's tube angle: the one row only the sector
-/// condition reads (a piece across the cut is also over the period).
+/// condition reads (a piece across the cut is also over the period). The
+/// hull's bound is a lower one, so the row is undecided.
 #[test]
 fn a_piece_grazing_its_half_plane_refuses_its_sector() {
-    for (torus, channel) in [(false, SectorChannel::Azimuth), (true, SectorChannel::Tube)] {
+    for torus in [false, true] {
         let err = grazing_piece_refusal(torus);
         assert!(
-            matches!(err, PcurveCertifyError::SectorRefused { channel: c, .. } if c == channel),
-            "{channel:?}: {err:?}"
+            matches!(err, PcurveCertifyError::Escalated { check: PcurveCheck::Sector, cause, .. }
+                if !cause.margin.is_invalid()),
+            "torus {torus}: {err:?}"
         );
     }
 }
@@ -2326,8 +2328,8 @@ fn a_period_jump_inside_a_piece_or_at_a_break_refuses() {
                 err,
                 PcurveCertifyError::AzimuthPeriodExceeded
                     | PcurveCertifyError::TubePeriodExceeded
-                    | PcurveCertifyError::SectorRefused {
-                        channel: SectorChannel::Azimuth | SectorChannel::Tube,
+                    | PcurveCertifyError::Escalated {
+                        check: PcurveCheck::Sector,
                         ..
                     }
             ),
