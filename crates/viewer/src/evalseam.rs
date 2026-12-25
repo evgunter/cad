@@ -343,8 +343,9 @@ pub struct IndexRequest {
     /// tessellated at, as one value ([`PictureKey`]). The δ half is
     /// the half the evaluation knows nothing about.
     pub key: PictureKey,
-    /// The document whose world placements are walked.
-    pub doc: Doc<ProfileProgram>,
+    /// The document whose world placements are walked, shared: nothing edits
+    /// a landed copy.
+    pub doc: Arc<Doc<ProfileProgram>>,
     /// The run those placements' payloads are read from. Shared rather than
     /// copied: the panels, the scene and this build read one value.
     pub evaluation: Arc<Evaluation<f64>>,
@@ -1451,6 +1452,55 @@ pub use threaded::{
     ThreadProver, ThreadRanger, ThreadTrier, Wake, Worker,
 };
 
+/// **Lets go of what the window is done with on a thread of its own**: an
+/// index or a run of a document of many bodies takes milliseconds to free,
+/// and a drag replaces one of each at every landing.
+///
+/// In the browser, which has no threads, it is freed where it stands.
+/// Dropping it waits for the thread, as [`ThreadEvaluator`] does for its.
+#[derive(Debug, Default)]
+pub struct Retired {
+    /// The thread that frees, from the first that there is something for,
+    /// and what it is told by.
+    #[cfg(not(target_family = "wasm"))]
+    frees: Option<(
+        std::sync::mpsc::Sender<Box<dyn Send>>,
+        Option<std::thread::JoinHandle<()>>,
+    )>,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Drop for Retired {
+    fn drop(&mut self) {
+        if let Some((frees, Some(thread))) = self.frees.take() {
+            drop(frees);
+            drop(thread.join());
+        }
+    }
+}
+
+impl Retired {
+    /// Lets go of `done`.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        let (frees, _) = self.frees.get_or_insert_with(|| {
+            let (frees, retired) = std::sync::mpsc::channel::<Box<dyn Send>>();
+            // With no thread to be had, a send fails and frees here.
+            let thread = std::thread::Builder::new()
+                .name("viewer-frees".to_owned())
+                .spawn(move || retired.into_iter().for_each(drop));
+            (frees, thread.ok())
+        });
+        drop(frees.send(Box::new(done)));
+    }
+
+    /// Lets go of `done`.
+    #[cfg(target_family = "wasm")]
+    pub fn let_go(&mut self, done: impl Send + 'static) {
+        drop(done);
+    }
+}
+
 /// The native seam: one worker thread, a request channel, a result
 /// channel.
 ///
@@ -1931,6 +1981,8 @@ mod threaded {
         /// A run that the system started no thread for, tried again at each
         /// poll.
         unstarted: Option<EvalRequest>,
+        /// Where what nobody takes goes.
+        retired: super::Retired,
     }
 
     /// A run on its thread.
@@ -2010,6 +2062,7 @@ mod threaded {
                 if worked {
                     return Some(seen);
                 }
+                self.retired.let_go(seen);
             }
             None
         }
@@ -2043,7 +2096,9 @@ mod threaded {
                 return Some(newest.last());
             }
             if self.newest.is_none() {
-                while self.given_up().is_some() {}
+                while let Some(seen) = self.given_up() {
+                    self.retired.let_go(seen);
+                }
                 return None;
             }
             self.given_up()
@@ -2821,6 +2876,30 @@ mod threaded {
         use crate::generation::Generation;
         use crate::pickindex::PictureKey;
         use pncad::document::CancelToken;
+
+        /// **What is retired is freed on another thread**, all of it by the
+        /// time that [`super::super::Retired`] is dropped.
+        ///
+        /// *Red if* the window's thread frees it, or nobody does.
+        #[test]
+        fn what_is_retired_is_freed_away_from_the_thread_that_lets_it_go() {
+            struct Tells(std::sync::mpsc::Sender<std::thread::ThreadId>);
+            impl Drop for Tells {
+                fn drop(&mut self) {
+                    drop(self.0.send(std::thread::current().id()));
+                }
+            }
+            let (tells, told) = std::sync::mpsc::channel();
+            let mut retired = super::super::Retired::default();
+            for _ in 0..3 {
+                retired.let_go(Tells(tells.clone()));
+            }
+            drop(retired);
+            drop(tells);
+            let by: Vec<_> = told.try_iter().collect();
+            assert_eq!(by.len(), 3);
+            assert!(by.iter().all(|&at| at != std::thread::current().id()));
+        }
 
         /// A job with nothing in it: these rows are about the machine's
         /// bookkeeping, and a payload would be scenery.

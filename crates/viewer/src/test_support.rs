@@ -889,7 +889,7 @@ pub fn plate_index_request(tol: Tol) -> crate::evalseam::IndexRequest {
     let (eval, index, _) = plate_indexed(tol);
     crate::evalseam::IndexRequest {
         key: index.key(),
-        doc,
+        doc: std::sync::Arc::new(doc),
         evaluation: std::sync::Arc::new(eval),
         tol,
         last: crate::pickindex::LastDrawn::default(),

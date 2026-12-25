@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use pncad::document::RecipeNodeId;
 
+use crate::evalseam::Retired;
 use crate::frame::{self, Badge, CheckRow};
 use crate::generation::{Generation, Landed};
 use crate::nodes::NodeRow;
@@ -129,9 +130,23 @@ pub(super) struct Drawn {
     shown: BTreeMap<Generation, f64>,
     /// The time of this frame.
     now: f64,
+    /// Where the indexes and the runs that were replaced go.
+    retired: Retired,
 }
 
 impl Drawn {
+    /// Nothing is drawn and nothing said, as before the first document.
+    pub(super) fn starts_over(&mut self) {
+        self.shows_index(None);
+        self.shows_run(None);
+        // What frees is kept: to let it go is to wait for it.
+        let retired = core::mem::take(&mut self.retired);
+        *self = Self {
+            retired,
+            ..Self::default()
+        };
+    }
+
     /// The index the picture is made of.
     pub(super) fn index(&self) -> Option<&Arc<PickIndex>> {
         self.index.as_ref()
@@ -180,7 +195,27 @@ impl Drawn {
     /// run drawn, with what settled into it since, or nothing is.
     pub(super) fn follow(&mut self, landed: Option<&Arc<LandedRun>>) {
         if self.index.is_none() || self.generation() == landed.map(|run| run.generation()) {
-            self.run = landed.cloned();
+            self.shows_run(landed.cloned());
+        }
+    }
+
+    /// `run` is the one drawn.
+    fn shows_run(&mut self, run: Option<Arc<LandedRun>>) {
+        let before = core::mem::replace(&mut self.run, run);
+        if let Some(before) = before
+            && !(self.run.iter()).any(|run| Arc::ptr_eq(run, &before))
+        {
+            self.retired.let_go(before);
+        }
+    }
+
+    /// `index` is the one drawn.
+    fn shows_index(&mut self, index: Option<Arc<PickIndex>>) {
+        let before = core::mem::replace(&mut self.index, index);
+        if let Some(before) = before
+            && !(self.index.iter()).any(|index| Arc::ptr_eq(index, &before))
+        {
+            self.retired.let_go(before);
         }
     }
 
@@ -190,7 +225,7 @@ impl Drawn {
     /// a drag has the next run.
     pub(super) fn replaced(&mut self, session: &DocSession, run: Arc<LandedRun>) {
         if self.generation() == Some(run.generation()) {
-            self.run = Some(Arc::clone(&run));
+            self.shows_run(Some(Arc::clone(&run)));
             let requirements = session.requirement_rows_of(&run);
             if !self.read(&run, &requirements, None, false) {
                 self.checking = Wait::default();
@@ -215,23 +250,30 @@ impl Drawn {
                 .cloned()
         });
         match run {
-            None => (self.index, self.run) = (None, landed.cloned()),
+            None => self.nothing(landed),
             Some(Some(run)) => {
                 if self.index.as_ref().map(|index| index.key())
                     != index.as_ref().map(|index| index.key())
                 {
                     self.remember(index.as_deref());
                 }
-                (self.index, self.run) = (index, Some(run));
+                self.shows_index(index);
+                self.shows_run(Some(run));
             }
             Some(None) => {}
         }
-        self.coming.retain(|run| builds(run.generation()));
+        let gone: Vec<_> = (self.coming)
+            .extract_if(.., |run| !builds(run.generation()))
+            .collect();
+        if !gone.is_empty() {
+            self.retired.let_go(gone);
+        }
     }
 
     /// Nothing is drawn: what is said is of the landed run.
     pub(super) fn nothing(&mut self, landed: Option<&Arc<LandedRun>>) {
-        (self.index, self.run) = (None, landed.cloned());
+        self.shows_index(None);
+        self.shows_run(landed.cloned());
     }
 
     /// The bodies of `index` are the last drawn.
@@ -239,7 +281,8 @@ impl Drawn {
         let Some(index) = index else {
             return;
         };
-        self.last = LastDrawn::by(index);
+        let before = core::mem::replace(&mut self.last, LastDrawn::by(index));
+        self.retired.let_go(before);
     }
 
     /// The last body drawn of each node of the picture.
@@ -334,7 +377,7 @@ impl Drawn {
     /// the rows are on screen.
     pub(super) fn read_checks(&mut self, session: &DocSession, listed: bool, now: f64) {
         let Some(run) = self.run.clone() else {
-            *self = Self::default();
+            self.starts_over();
             return;
         };
         self.requirements = Rc::new(session.requirement_rows_of(&run));

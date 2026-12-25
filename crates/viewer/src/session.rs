@@ -603,6 +603,8 @@ pub struct DocSession {
     tol: Tol,
     gesture: g1::Slot<Gesture, SlotValue>,
     eval: Box<dyn EvalService>,
+    /// Where the runs that were replaced go.
+    retired: crate::evalseam::Retired,
     /// **The check seam**: each landing's product is gathered and checked
     /// here, and the next landing stops it ([`DocSession::land`]).
     checker: Box<dyn CheckService>,
@@ -819,6 +821,13 @@ pub struct DocSession {
     /// What the act that brings the product into the world is called, or
     /// its steps, per moment.
     into_world: RunMemo<(), Result<String, String>>,
+    /// **What the picture shows and hides** ([`DocSession::display_view`]),
+    /// per document shown, what the landed run lacks, and display state: a
+    /// landing that lacks what the one before did asks nothing again.
+    display_view: KeyedMemo<DisplayedAt, DisplayView>,
+    /// **The show and hide toggles** ([`DocSession::toggles`]), as
+    /// `display_view`, per submission of the committed document.
+    toggles: KeyedMemo<DisplayedAt, crate::display::Toggles>,
     /// **Whether the run landed draws the profile last asked of as the
     /// committed document does** ([`DocSession::landed_as_drawn`]), per
     /// submission of that document, run landed and profile.
@@ -895,6 +904,11 @@ struct BundleLanding {
 /// stands each copy, `None` for an op that writes what the placement
 /// holds, or the refusal it would land with.
 pub type BundleJudgement = Result<Option<Arc<Stood>>, BundleRefusal>;
+
+/// What the picture's display state is read of: the submission of the
+/// document, what the landed run lacks, and the state's revision
+/// ([`DisplayState::revision`]).
+type DisplayedAt = (Generation, crate::world::RunStanding, u64);
 
 /// When a bundle was judged: the generation, and the landed run with how
 /// many of its copies had settled ([`DocSession::copies_settled`]).
@@ -1952,6 +1966,7 @@ impl DocSession {
             generation: Generation::FIRST,
             exhausted: None,
             told_to_stop: false,
+            retired: crate::evalseam::Retired::default(),
             derived: Derived::none(),
             kept: KeptResults::default(),
             backing: Backing::Untitled,
@@ -1989,6 +2004,8 @@ impl DocSession {
             own_spaces: RunMemo::default(),
             bends: RunMemo::default(),
             into_world: RunMemo::default(),
+            display_view: KeyedMemo::default(),
+            toggles: KeyedMemo::default(),
             drawn_alike: KeyedMemo::default(),
             axis_lines: KeyedMemo::default(),
             asked: RunMemo::default(),
@@ -2649,7 +2666,10 @@ impl DocSession {
 
     /// The display snapshot the scene and pick paths consume.
     pub fn display_view(&self) -> DisplayView {
-        self.display.view(self.doc(), &self.run_standing())
+        let standing = self.run_standing();
+        let key = (self.generation, standing, self.display.revision());
+        self.display_view
+            .get_or(key, || self.display.view(self.doc(), &self.run_standing()))
     }
 
     /// **Every show/hide toggle** ([`crate::display::Toggles`]), read
@@ -2657,8 +2677,21 @@ impl DocSession {
     /// decides against ([`SessionOp::SetBodyOn`]), so what a checkbox
     /// shows and what its click does read one document.
     pub fn toggles(&self) -> crate::display::Toggles {
-        self.display
-            .toggles(self.committed_doc(), &self.run_standing())
+        let standing = self.run_standing();
+        let key = (self.standing, standing, self.display.revision());
+        self.toggles.get_or(key, || {
+            self.display
+                .toggles(self.committed_doc(), &self.run_standing())
+        })
+    }
+
+    /// Whether the views kept are what they would be read as now.
+    #[cfg(test)]
+    pub(crate) fn kept_views_are_as_read(&self) -> bool {
+        let standing = self.run_standing();
+        let view = self.display.view(self.doc(), &standing);
+        let toggles = self.display.toggles(self.committed_doc(), &standing);
+        format!("{view:?}") == format!("{:?}", self.display_view()) && toggles == self.toggles()
     }
 
     /// The directory this session resolves part references against —
@@ -3584,6 +3617,7 @@ impl DocSession {
     /// Returns one entry per result handled, so a caller can assert on
     /// what was discarded rather than infer it.
     pub fn pump(&mut self) -> Vec<Landing> {
+        let before = (self.derived.landed.clone(), self.derived.whole.clone());
         let mut landings = Vec::new();
         while let Some(seen) = self.eval.poll() {
             landings.push(self.land(seen));
@@ -3598,6 +3632,13 @@ impl DocSession {
             }
         }
         self.land_part_way();
+        let stands = match (&before.0, &self.derived.landed) {
+            (Some(before), Some(landed)) => Arc::ptr_eq(before, landed),
+            (before, landed) => before.is_none() && landed.is_none(),
+        };
+        if !stands {
+            self.retired.let_go(before);
+        }
         self.judge_selection();
         // The checks before the door, whose job they hand on.
         self.settle_checks();
@@ -4100,6 +4141,7 @@ impl DocSession {
     fn land_overtaken(&mut self, done: crate::evalseam::EvalSeen) -> Landing {
         let landed = self.landed_generation();
         let Word::Last(run) = done.word else {
+            self.retired.let_go(done);
             return Landing::Stale;
         };
         if self.shows_part_way.is_none()
@@ -4107,6 +4149,7 @@ impl DocSession {
             || landed.is_some_and(|landed| done.generation < landed)
             || (done.doc.ids().iter()).any(|&node| self.doc().node(node).is_none())
         {
+            self.retired.let_go(run);
             return Landing::Stale;
         }
         self.on_its_way = Some(OnItsWay {
@@ -4680,7 +4723,7 @@ impl DocSession {
         Some(
             pickcache::IndexInputs::of(
                 run.generation,
-                run.doc.as_ref(),
+                &run.doc,
                 &run.evaluation,
                 self.tol,
                 self.display.picture_shown(),
@@ -11069,6 +11112,7 @@ impl core::fmt::Debug for DocSession {
             tol: _,
             gesture,
             eval: _,
+            retired: _,
             checker: _,
             door: _,
             kept_proofs: _,
@@ -11117,6 +11161,8 @@ impl core::fmt::Debug for DocSession {
             own_spaces: _,
             bends: _,
             into_world: _,
+            display_view: _,
+            toggles: _,
             drawn_alike: _,
             axis_lines: _,
             asked: _,

@@ -122,6 +122,52 @@ fn cancel_answers_before_the_operation_has_ended() {
     assert_eq!(session.outstanding(), Outstanding::Current);
 }
 
+/// **What is shown and hidden is as the document, the run and the toggles
+/// have it, in every frame** ([`Bench::frames`] asks), while each of the three
+/// changes: a hide and a show during a run, a node that the run comes to and
+/// refuses, a cancel, a deletion and an undo.
+///
+/// *Red if* a kept view outlives what it was read of.
+#[test]
+fn what_is_hidden_follows_the_document_and_the_run() {
+    let mut bench = Bench::at_rest();
+    let toggle = |bench: &mut Bench, on| {
+        let node = bench.block;
+        bench.ops(vec![SessionOp::SetBodyOn { node, on }]);
+        bench.frames(2);
+        let shows = bench.driver.session().toggles().body_on(node);
+        assert_eq!(shows, on, "the toggle reads as it was set");
+    };
+    toggle(&mut bench, false);
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(15.0);
+    bench.until_held();
+    toggle(&mut bench, true);
+    toggle(&mut bench, false);
+    // A plate of no height is refused, and what reads it has no value.
+    bench.paced.hold(None);
+    bench.frames(6);
+    bench.heights(0.0);
+    bench.frames(6);
+    let row = bench.row(bench.plate);
+    assert!(
+        matches!(row, RowStatus::Failed { .. }),
+        "the premise: {row:?}"
+    );
+    bench.paced.hold(Some(bench.cut));
+    bench.heights(20.0);
+    bench.until_held();
+    bench.ops(vec![SessionOp::CancelEvaluation]);
+    bench.frames(4);
+    bench.paced.hold(None);
+    let node = bench.cut;
+    bench.ops(vec![SessionOp::DeleteNode { node }]);
+    bench.frames(6);
+    bench.ops(vec![SessionOp::Undo]);
+    bench.frames(6);
+    toggle(&mut bench, true);
+}
+
 /// The inline fitter, which answers nothing while it is shut.
 #[derive(Default)]
 struct SlowFit {

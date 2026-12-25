@@ -2418,7 +2418,7 @@ impl ViewerApp {
         self.scene_stands = SceneStands::default();
         // Its last picture stands until this one's first, and no index of it
         // is drawn any more.
-        self.drawn = Drawn::default();
+        self.drawn.starts_over();
         self.scene_of = None;
         self.picks.forget();
         self.pending_added.clear();

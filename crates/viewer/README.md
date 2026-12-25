@@ -830,6 +830,13 @@ after it. The evaluator is the exception: it starts the newest request
 at once, beside a run that it gave up, and the two share what they work
 out (`crates/editor-core/README.md`, "Results that outlive a run").
 
+**A landing costs the window's thread what it changed.** The replaced run
+and index are freed on a thread of their own (`evalseam::Retired`): each
+holds something of every node, and a drag replaces one of each at every
+landing. What the picture shows and hides is kept until the document, the
+nodes that the run lacks, or the display state is another
+(`DocSession::display_view`, `DocSession::toggles`).
+
 **What is drawn is one value** (`app::drawn::Drawn`): the index that the
 picture is made of, the run that it is of, and what that run's checks
 said. The picture, its marks, the placement preview, the badges and the

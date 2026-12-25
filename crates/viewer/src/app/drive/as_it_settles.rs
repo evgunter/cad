@@ -116,6 +116,7 @@ impl Bench {
     fn frames(&mut self, n: usize) {
         for _ in 0..n {
             self.driver.step(Vec::new());
+            assert!(self.driver.session().kept_views_are_as_read());
         }
     }
 

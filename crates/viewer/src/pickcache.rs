@@ -88,7 +88,7 @@ use crate::world::Shown;
 /// handed*.
 pub struct IndexInputs<'a> {
     generation: Generation,
-    doc: &'a Doc<ProfileProgram>,
+    doc: &'a Arc<Doc<ProfileProgram>>,
     evaluation: &'a Arc<Evaluation<f64>>,
     tol: Tol,
     shown: Shown,
@@ -110,7 +110,7 @@ impl<'a> IndexInputs<'a> {
     #[must_use]
     pub fn of(
         generation: Generation,
-        doc: &'a Doc<ProfileProgram>,
+        doc: &'a Arc<Doc<ProfileProgram>>,
         evaluation: &'a Arc<Evaluation<f64>>,
         tol: Tol,
         shown: Shown,
@@ -436,7 +436,7 @@ impl PickCache {
         self.error = None;
         self.seam.submit(IndexRequest {
             key: wanted,
-            doc: doc.clone(),
+            doc: Arc::clone(doc),
             evaluation: Arc::clone(evaluation),
             tol,
             last,
