@@ -89,7 +89,7 @@ use core::num::NonZeroUsize;
 
 use geom::curves::boxes::ArcWindow;
 use geom::{Conic, ConicPoly, Curve3, NurbsSurface};
-use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_within};
 use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::solved::{
@@ -108,8 +108,8 @@ use crate::krawczyk::{
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
 
-/// What the walk of a span and a chart counts: [`PIECE_BUDGET`] past
-/// those it starts from is its cap.
+/// What the walk of a span and a chart counts: [`Budget::past`] those it
+/// starts from is its cap.
 const SPAN_CHART_BOXES: Counted = Counted {
     name: "span_chart_boxes",
     unit: "boxes of a span and a chart",
@@ -1103,7 +1103,7 @@ pub fn isolate<T: CertifiedBounds>(
     // cells, thousands on a carrier fitted at a fine band.
     let cap = Allowed::fixed(Cap::new(
         &SPAN_CHART_BOXES,
-        PIECE_BUDGET.saturating_add(blocks.len()),
+        Budget::past(blocks.len()).left(),
     ));
     let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {

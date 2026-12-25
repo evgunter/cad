@@ -4343,9 +4343,10 @@ impl NodeErrorKind {
     ///
     /// Two arms carry one. A part whose product failed carries the failed
     /// node's refusal, and one whose product was poisoned carries the refusal of
-    /// the node that poisoned it, in the REFERENCED document's id space; a mate whose
-    /// placer's own row cannot state its refusal carries the placer's,
-    /// in the mate's document. A refusal that quotes one of the two
+    /// the node that poisoned it, in the REFERENCED document's id space; a
+    /// placement of which a mate's pose, or what a value reads, did not
+    /// evaluate carries that refusal, in its own document
+    /// ([`crate::MateFault::carried`]). A refusal that quotes one of the two
     /// ([`Self::raised`], a family of instances at one member) carries
     /// what it carries. One step only: a surface reads the whole
     /// chain through [`NodeErrorKind::carried_chain`].
@@ -4454,20 +4455,26 @@ pub struct CarriedLevel<'a> {
     pub refusal: &'a NodeRefusal,
 }
 
-impl CarriedLevel<'_> {
+impl<'a> CarriedLevel<'a> {
+    /// What says the level's nodes, `here` being the speaker for the
+    /// document the outermost refusal was raised in: a part's nodes are
+    /// said as its fault holds them, never from `here`, which may hold the
+    /// same id as another node.
+    pub(crate) fn speaker(&self, here: crate::spoken::Speaker<'a>) -> crate::spoken::Speaker<'a> {
+        match self.document {
+            CarriedIn::ThisDocument => here,
+            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
+        }
+    }
+
     /// The level as its node's own tree draws it
     /// ([`NodeRefusal::line_at`]), its nodes said by `here`, the speaker
     /// for the document the outermost refusal was raised in, when the
-    /// level is in it. A level in a part says its nodes as the part's fault holds
-    /// them, never from `here`: ids are not document-scoped, so `here`
-    /// may hold the same id as another node.
+    /// level is in it, and as the part's fault holds them when it is in a
+    /// part.
     #[must_use]
-    pub fn line_in(&self, here: crate::spoken::Speaker<'_>) -> crate::Sentence {
-        let by = match self.document {
-            CarriedIn::ThisDocument => here,
-            CarriedIn::Part { held, .. } => crate::spoken::Speaker::held(held),
-        };
-        self.refusal.line_at(self.node, by)
+    pub fn line_in(&self, here: crate::spoken::Speaker<'a>) -> crate::Sentence {
+        self.refusal.line_at(self.node, self.speaker(here))
     }
 
     /// The level where no document is at hand: a node of the outermost
@@ -10312,7 +10319,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
-        V::TangentArcTo => 21,
         V::ArcOnto => 43,
         V::Fillet => 22,
         V::FarEndTo => 23,
@@ -10327,13 +10333,14 @@ fn verb_tag(verb: profile::Verb) -> u8 {
     }
 }
 
-/// The tag numbers [`verb_tag`] may not use: retired by the §2c
-/// re-spell along with the verbs that held them, and dead for good.
+/// The tag numbers [`verb_tag`] may not use: retired with the verbs
+/// that held them, and dead for good.
 #[cfg(test)]
 const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (11, "AtOn"),
     (19, "ArcVia"),
     (20, "ArcCenter"),
+    (21, "TangentArcTo"),
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
@@ -10504,9 +10511,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -10655,9 +10660,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,
