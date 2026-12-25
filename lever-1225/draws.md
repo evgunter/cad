@@ -31,3 +31,7 @@ B, round 3: moved back to double-double, for traces too, with no reach; the encl
 
 C, round 3: held the enclosure at the headroom as the next stage, double-double as a later one; no reach. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 118, 'cache_creation_input_tokens': 992791, 'cache_read_input_tokens': 9324481, 'output_tokens': 94879} 2026-12-25T20:23:00.368Z 2026-12-25T21:07:42.955Z
 Harness, round 3: B 351,717 (74 s), C 272,684 (1,828 s in all rounds since the first resume).
+
+A, round 3: moved to the enclosure at the headroom, after re-posing the pen from the last written coordinate; dropped double-double and the reach. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 74, 'cache_creation_input_tokens': 936018, 'cache_read_input_tokens': 6796999, 'output_tokens': 68582} 2026-12-25T20:23:00.368Z 2026-12-25T21:08:53.257Z
+
+Round 4 sent: one text to sign (`shallow-legs/round-4-prompt.md`), A's of round 3.

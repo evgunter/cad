@@ -1,0 +1,20 @@
+--- shallow/interval-transcendentals/src/round.rs	2026-12-25 20:24:20.069402566 +0000
++++ /tmp/claude-0/s/270476446790/scratchpad/shallow/A/tree/interval-transcendentals/src/round.rs	2026-12-25 21:08:24.647650895 +0000
+@@ -61,7 +61,7 @@
+ #[inline]
+ pub(crate) fn add_lo(a: f64, b: f64) -> f64 {
+     let s = a + b;
+-    if two_sum_err(a, b, s) == 0.0 {
++    if two_sum_err(a, b, s) >= 0.0 {
+         s
+     } else {
+         down1(s)
+@@ -72,7 +72,7 @@
+ #[inline]
+ pub(crate) fn add_hi(a: f64, b: f64) -> f64 {
+     let s = a + b;
+-    if two_sum_err(a, b, s) == 0.0 {
++    if two_sum_err(a, b, s) <= 0.0 {
+         s
+     } else {
+         up1(s)
