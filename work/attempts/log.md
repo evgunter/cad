@@ -663,3 +663,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 21:00Z
 
 - **PR 11234, the one-sided door, is frozen** at 61a181adeb and out for its one full review. Every `one_sided` site says whether its test prunes or answers; one was wrong (`walk_kept`'s reach) and is mended. Its lane's own proof at `edge_gap::start` was refuted by the draw asked for, and the site now stands on the draw. In its counts so far `answers` never fires on a document.
+
+2026-12-25, 21:08Z
+
+- **PR 11125, the ladders' group 2, is frozen** at 2dc1f7339e6 and out for its one full review. 82 drives read as before, 112 leaves certified and 239 refused. Group 3 goes on stacked, on `attempts/ladder-sites-3`.
+- The review of PR 11234 runs on the orchestrator's machine: its cloud session was refused a start.
+- **The held-reading check at `Sym`**: it derives again under the first derivation's names, and does not compare up to a renaming. One case to settle first, a held reading inside a held one.
