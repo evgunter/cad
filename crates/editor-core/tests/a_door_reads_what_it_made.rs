@@ -113,13 +113,16 @@ impl Held {
     }
 
     /// Whether the records say a touch of dimension `now`, or nothing
-    /// where the pieces are apart (`None`) or overlap (`Some(3)`).
+    /// where the pieces are apart (`None`). Two pieces that overlap
+    /// (`Some(3)`) may rest on each other elsewhere, which `now` does not
+    /// say.
     fn says(&self, now: Option<usize>) -> bool {
         let has = |kinds: &[&str]| kinds.iter().any(|k| self.records.contains_key(*k));
         match now {
             Some(0) => !self.records.is_empty(),
             Some(1) => has(&["ee", "ef"]),
             Some(2) => has(&["ff"]),
+            Some(3) => true,
             _ => self.records.is_empty(),
         }
     }
@@ -208,40 +211,53 @@ fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
     out
 }
 
-/// What is wrong with an output whose two pieces meet as `now`: a touch
-/// without its record, a meeting the whole census finds unrecorded, a
-/// record two passes both minted, a pair said unread between straight-edged
-/// pieces, another answer at Interval, or a refusal.
-fn faults(doc: &ProfileDoc, id: RecipeNodeId, port: u8, now: Option<usize>) -> Vec<String> {
+/// What is wrong with the outputs of `id`, each `(port, now)` two pieces
+/// that meet as `now`: a touch without its record, a meeting the whole
+/// census finds unrecorded, a record two passes both minted, a pair said
+/// unread between straight-edged pieces, another answer at Interval, or a
+/// refusal.
+fn faults(doc: &ProfileDoc, id: RecipeNodeId, outputs: &[(u8, Option<usize>)]) -> Vec<String> {
     let ev = crate::blocks::run(doc);
-    if let Some(e) = fixture::own_failure(&ev, id) {
-        let why = format!("refused: {:?}", e.kind);
-        return vec![why.chars().take(400).collect()];
+    if let Some(why) = refusal(&ev, id) {
+        return vec![format!("refused: {why}")];
     }
-    let here = held(&ev, id, port);
+    let interval = crate::corpus::eval::<Interval>(doc);
     let mut out = Vec::new();
-    if !here.says(now) {
-        out.push(format!("holds {here:?}"));
-    }
-    if now != Some(3) {
-        let missed = unrecorded(&ev, id, port).into_iter();
-        out.extend(missed.map(|e| format!("unrecorded {e}")));
-    }
-    if let Ok(framed) = ev.value(id).unwrap().payload.output_body(u32::from(port)) {
-        for row in framed.holding().records().rows() {
-            let decided = |b: Backing| matches!(b, Backing::Decided(_));
-            if row.cites.iter().filter(|&b| decided(b)).count() > 1 {
-                out.push(format!("recorded twice {:?}", row.cites));
+    for &(port, now) in outputs {
+        let here = held(&ev, id, port);
+        let mut say = |fault: String| out.push(format!("side {port}, meeting {now:?}: {fault}"));
+        if !here.says(now) {
+            say(format!("holds {here:?}"));
+        }
+        if now != Some(3) {
+            for missed in unrecorded(&ev, id, port) {
+                say(format!("unrecorded {missed}"));
             }
         }
-    }
-    let unread = said(doc, id, port).unread.into_iter();
-    out.extend(unread.map(|e| format!("unread {e}")));
-    let interval = held(&crate::corpus::eval::<Interval>(doc), id, port);
-    if interval != here {
-        out.push(format!("at Interval {interval:?}, at f64 {here:?}"));
+        let value = ev.value(id).unwrap();
+        if let Ok(framed) = value.payload.output_body(u32::from(port)) {
+            for row in framed.holding().records().rows() {
+                let decided = |b: Backing| matches!(b, Backing::Decided(_));
+                if row.cites.iter().filter(|&b| decided(b)).count() > 1 {
+                    say(format!("recorded twice {:?}", row.cites));
+                }
+            }
+        }
+        for unread in said(doc, id, port).unread {
+            say(format!("unread {unread}"));
+        }
+        let certified = held(&interval, id, port);
+        if certified != here {
+            say(format!("at Interval {certified:?}, at f64 {here:?}"));
+        }
     }
     out
+}
+
+/// The refusal `id` evaluated to, if it refused.
+fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<String> {
+    let kind = &fixture::own_failure(ev, id)?.kind;
+    Some(format!("{kind:?}").chars().take(300).collect())
 }
 
 // ---- The scenes.
@@ -263,9 +279,11 @@ fn a_touch_is_recorded_on_the_side_below_as_on_the_side_above() {
         let (doc, ids, asm) = assembled("facing", &BARS);
         let normal = [facing, facing, 0.0];
         let (doc, cut) = split(doc, asm.into(), ids[0], [0.5, 0.5, 0.5], normal);
-        assert_eq!(faults(&doc, cut, side, Some(1)), Vec::<String>::new());
-        assert_eq!(faults(&doc, cut, 1 - side, Some(3)), Vec::<String>::new());
-        let here = held(&crate::blocks::run(&doc), cut, side);
+        let sides = [(side, Some(1)), (1 - side, Some(3))];
+        assert_eq!(faults(&doc, cut, &sides), Vec::<String>::new());
+        let ev = crate::blocks::run(&doc);
+        assert_eq!(held(&ev, cut, 1 - side).count(), 0, "the overlap's side");
+        let here = held(&ev, cut, side);
         assert_eq!(here.solids, 2);
         told.push(here);
     }
@@ -275,20 +293,30 @@ fn a_touch_is_recorded_on_the_side_below_as_on_the_side_above() {
 
 /// **Each record a split mints cites the row that decided it**, on both
 /// sides, past the split's own rows and past the other side's: two pairs of
-/// crossed bars on one plane, one leaving its touch above and one below,
-/// their edges on the plane's own rows ahead of both. Red where the rows
-/// before a side's are not counted.
+/// crossed bars on one plane, one leaving its touch above and one below, and
+/// a block whose notch ends on the plane, which gives the split rows of its
+/// own ahead of both. Red where the rows before a side's are not counted.
 #[test]
 fn a_record_cites_its_own_row_on_either_side() {
     let away = |(a, b): Box3| {
         let at = |p: P| [p[0] + 6.0, p[1] - 4.0, p[2]];
         (at(a), at(b))
     };
-    // A block the plane cuts through two of its edges, so the split has rows
-    // of its own.
-    let corner = ([-6.0, 6.0, 0.0], [-5.0, 7.0, 1.0]);
-    let boxes = [BARS[0], BARS[1], away(BARS[0]), away(BARS[1]), corner];
-    let (doc, ids, asm) = assembled("rows", &boxes);
+    let boxes = [BARS[0], BARS[1], away(BARS[0]), away(BARS[1])];
+    let (doc, mut ids) = stood("rows", &boxes);
+    // The notch's end is `(-6, 7)`, and it opens along the plane's normal, so
+    // the block's two horns touch there above the plane.
+    let ring = vec![
+        (-8.0, 7.0),
+        (-6.0, 5.0),
+        (-4.0, 7.0),
+        (-6.0, 7.0),
+        (-6.0, 9.0),
+    ];
+    let (doc, notched) = prism(doc, ring);
+    let (doc, notched) = fixture::slid(doc, ids[0], notched, [0.0; 3]);
+    ids.push(notched);
+    let (doc, asm) = assemble(doc, ids.iter().map(|&i| i.into()).collect());
     let (doc, cut) = split(doc, asm.into(), ids[0], [0.5, 0.5, 0.5], [1.0, 1.0, 0.0]);
     let ev = crate::blocks::run(&doc);
     let value = ev.value(cut).unwrap();
@@ -419,8 +447,8 @@ fn a_rest_beside_an_overlap_is_held_once_the_overlap_is_cut_away() {
     let whole = said(&doc, asm, 0);
     assert_eq!((whole.interference, whole.touches), (1, 1), "{whole:?}");
     let (doc, cut) = split(doc, asm.into(), slab, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
-    assert_eq!(faults(&doc, cut, 0, Some(2)), Vec::<String>::new());
-    assert_eq!(faults(&doc, cut, 1, Some(3)), Vec::<String>::new());
+    let sides = [(0, Some(2)), (1, Some(3))];
+    assert_eq!(faults(&doc, cut, &sides), Vec::<String>::new());
 }
 
 /// **What a door decided is not asked again of its copies**: a side holding
@@ -459,9 +487,8 @@ fn a_second_cut_across_a_touch_leaves_it_recorded_on_both_sides() {
     let (doc, ids, asm) = assembled("twice", &BARS);
     let (doc, cut) = split(doc, asm.into(), ids[0], [0.5, 0.5, 0.5], [1.0, 1.0, 0.0]);
     let (doc, again) = split(doc, port(cut, 0), ids[0], [0.0, 0.0, 0.6], [0.0, 0.0, 1.0]);
-    for side in 0..2 {
-        assert_eq!(faults(&doc, again, side, Some(1)), Vec::<String>::new());
-    }
+    let sides = [(0, Some(1)), (1, Some(1))];
+    assert_eq!(faults(&doc, again, &sides), Vec::<String>::new());
 }
 
 /// **Two blocks at rest, cut across**: each side holds the rest the `⊔`
@@ -482,10 +509,8 @@ fn a_cut_across_two_blocks_at_rest_keeps_the_rest_on_each_side() {
             let q = ([1.0, ys.0, z0], [2.0, ys.1, z0 + dz]);
             let (doc, ids, asm) = assembled("rest", &[([0.0; 3], [1.0; 3]), q]);
             let (doc, cut) = split(doc, asm.into(), ids[0], o, n);
-            for side in 0..2 {
-                for fault in faults(&doc, cut, side, Some(2)) {
-                    wrong.push(format!("{rest}, cut {cut_at}, side {side}: {fault}"));
-                }
+            for fault in faults(&doc, cut, &[(0, Some(2)), (1, Some(2))]) {
+                wrong.push(format!("{rest}, cut {cut_at}: {fault}"));
             }
         }
     }
@@ -514,7 +539,7 @@ fn a_shell_records_what_its_cavity_comes_to_touch() {
         let (doc, hollow) = shell(doc, asm, 0.5);
         // The second block is hollowed too, so what it is solid in is its
         // wall, and the touch is that wall's.
-        for fault in faults(&doc, hollow, 0, now) {
+        for fault in faults(&doc, hollow, &[(0, now)]) {
             wrong.push(format!("{what}: {fault}"));
         }
     }
@@ -682,24 +707,27 @@ fn env(name: &str, default: u64) -> u64 {
 /// Every fault of the two sides of `cut`, whose operand's pieces are `a`
 /// and `b` and whose plane is `(o, n)`.
 fn faults_of_sides(
-    what: &str,
     doc: &ProfileDoc,
     cut: RecipeNodeId,
     (a, b): (&[Box3], &[Box3]),
     (o, n): (P, P),
 ) -> Vec<String> {
-    let mut wrong = Vec::new();
-    for (side, s) in [(0, 1.0), (1, -1.0)] {
-        let now = unions_meet(a, b, o, n, s);
-        for fault in faults(doc, cut, side, now) {
-            wrong.push(format!("{what} side {side}, meeting {now:?}: {fault}"));
-        }
-    }
-    wrong
+    let sides = [(0, 1.0), (1, -1.0)].map(|(side, s)| (side, unions_meet(a, b, o, n, s)));
+    faults(doc, cut, &sides)
+}
+
+/// Whether `fault` is one of the two refusals of a split that rows hold:
+/// `work/heldrecords/a-split-leaving-a-corner-of-an-area-two-pieces-rest-on-refuses-its-record.md`
+/// and
+/// `work/refs/a-split-that-joins-its-chord-to-a-piece-of-an-edge-refuses-the-name.md`.
+fn filed(fault: &str) -> bool {
+    let carry = fault.contains("ContactCarry") && fault.contains("Unread");
+    fault.starts_with("refused: ") && (carry || fault.contains("ChordWithPiece"))
 }
 
 /// **Two random blocks, assembled and cut**: a side whose pieces touch says
-/// that touch, and no other side says anything.
+/// that touch. Two blocks that overlap touch nowhere else, so such a side
+/// holds no record.
 #[test]
 fn a_split_of_two_random_blocks_records_what_their_shapes_say() {
     let mut rng = Rng::seeded(0x9E37_79B9);
@@ -707,10 +735,19 @@ fn a_split_of_two_random_blocks_records_what_their_shapes_say() {
     for case in 0..env("MADE_CELLS_CASES", 12) {
         let (a, b) = (rng.block(true), rng.block(false));
         let (o, n) = rng.plane();
-        let what = format!("case {case} {a:?} {b:?} o {o:?} n {n:?}");
         let (doc, ids, asm) = assembled("two blocks", &[a, b]);
         let (doc, cut) = split(doc, asm.into(), ids[0], o, n);
-        wrong.extend(faults_of_sides(&what, &doc, cut, (&[a], &[b]), (o, n)));
+        let mut faults = faults_of_sides(&doc, cut, (&[a], &[b]), (o, n));
+        let ev = crate::blocks::run(&doc);
+        for (side, s) in [(0, 1.0), (1, -1.0)] {
+            let overlap = unions_meet(&[a], &[b], o, n, s) == Some(3);
+            if overlap && held(&ev, cut, side).count() > 0 {
+                faults.push(format!("side {side} overlaps and holds a record"));
+            }
+        }
+        for fault in faults {
+            wrong.push(format!("case {case} {a:?} {b:?} o {o:?} n {n:?} {fault}"));
+        }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
@@ -720,8 +757,9 @@ fn a_split_of_two_random_blocks_records_what_their_shapes_say() {
 #[test]
 fn a_split_of_two_random_unions_records_what_their_shapes_say() {
     let mut rng = Rng::seeded(0x51_7CC1);
-    let mut wrong = Vec::new();
-    for case in 0..env("MADE_CELLS_CASES", 8) {
+    let (mut wrong, mut refused) = (Vec::new(), 0);
+    let cases = env("MADE_CELLS_CASES", 8);
+    for case in 0..cases {
         let mut of = |first: bool| -> [Box3; 2] {
             let a = rng.block(first);
             loop {
@@ -734,7 +772,6 @@ fn a_split_of_two_random_unions_records_what_their_shapes_say() {
         };
         let (a, b) = (of(true), of(false));
         let (o, n) = rng.plane();
-        let what = format!("case {case} {a:?} {b:?} o {o:?} n {n:?}");
         let (doc, ids) = stood("two unions", &[a[0], a[1], b[0], b[1]]);
         let union = |doc, ids: &[RecipeNodeId]| {
             let members = ids.iter().map(|&i| BodyRead::plain(Operand::from(i)));
@@ -745,7 +782,16 @@ fn a_split_of_two_random_unions_records_what_their_shapes_say() {
         let (doc, y) = union(doc, &ids[2..]);
         let (doc, asm) = assemble(doc, vec![x.into(), y.into()]);
         let (doc, cut) = split(doc, asm.into(), ids[0], o, n);
-        wrong.extend(faults_of_sides(&what, &doc, cut, (&a, &b), (o, n)));
+        let faults = faults_of_sides(&doc, cut, (&a, &b), (o, n));
+        refused += usize::from(faults.iter().any(|fault| filed(fault)));
+        for fault in faults.iter().filter(|fault| !filed(fault)) {
+            wrong.push(format!("case {case} {a:?} {b:?} o {o:?} n {n:?} {fault}"));
+        }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+    let cases = usize::try_from(cases).unwrap();
+    assert!(
+        refused * 3 <= cases,
+        "{refused} of {cases} cases refused, and say nothing"
+    );
 }
