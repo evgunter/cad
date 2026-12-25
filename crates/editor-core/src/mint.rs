@@ -44,7 +44,7 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
-use crate::node::{Node, RecipeNodeId, SectionId, StepId};
+use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
 use crate::program::LoopProgram;
 use crate::var::{VarId, VarKind};
 
@@ -172,6 +172,8 @@ pub enum Minted {
     Constraint(crate::node::ConstraintId),
     /// A loft section's id, minted by `InsertNode` or `SetLoftSections`.
     Section(SectionId),
+    /// The id of a strut of a loft's match, minted by the same two.
+    Strut(StrutId),
 }
 
 impl Minted {
@@ -184,6 +186,7 @@ impl Minted {
             Self::Var(var) => var.0,
             Self::Constraint(c) => c.0,
             Self::Section(section) => section.0,
+            Self::Strut(strut) => strut.0,
         }
     }
 }
@@ -198,6 +201,7 @@ impl core::fmt::Display for Minted {
             Self::Var(var) => write!(f, "variable {var}"),
             Self::Constraint(c) => write!(f, "constraint {c}"),
             Self::Section(section) => write!(f, "section {section}"),
+            Self::Strut(strut) => write!(f, "strut {strut}"),
         }
     }
 }
@@ -225,8 +229,9 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// The kept ids.
         ids: &'a [Vec<Option<StepId>>],
     },
-    /// A loft's sections written whole: the loft, and the loft as the
-    /// edit lowered it, each section with the id it keeps or none.
+    /// A loft's sections and their match written whole: the loft, and the
+    /// loft as the edit lowered it, each section and each strut with the
+    /// id it keeps or none.
     SetLoftSections {
         /// The loft.
         node: RecipeNodeId,
@@ -411,6 +416,7 @@ const VAR_TAG: &[u8] = b"mint/var\0";
 const OUTPUT_TAG: &[u8] = b"mint/output\0";
 const CONSTRAINT_TAG: &[u8] = b"mint/constraint\0";
 const SECTION_TAG: &[u8] = b"mint/section\0";
+const STRUT_TAG: &[u8] = b"mint/strut\0";
 
 impl Mint {
     /// A document's mint before anything is inserted: the zero chain
@@ -441,7 +447,11 @@ impl Mint {
     pub fn steps(&self) -> impl Iterator<Item = StepId> + '_ {
         self.log.iter().filter_map(|entry| match *entry {
             Minted::Step(step) => Some(step),
-            Minted::Node(_) | Minted::Var(_) | Minted::Constraint(_) | Minted::Section(_) => None,
+            Minted::Node(_)
+            | Minted::Var(_)
+            | Minted::Constraint(_)
+            | Minted::Section(_)
+            | Minted::Strut(_) => None,
         })
     }
 
@@ -449,7 +459,11 @@ impl Mint {
     pub fn sections(&self) -> impl Iterator<Item = SectionId> + '_ {
         self.log.iter().filter_map(|entry| match *entry {
             Minted::Section(section) => Some(section),
-            Minted::Node(_) | Minted::Step(_) | Minted::Var(_) | Minted::Constraint(_) => None,
+            Minted::Node(_)
+            | Minted::Step(_)
+            | Minted::Var(_)
+            | Minted::Constraint(_)
+            | Minted::Strut(_) => None,
         })
     }
 
@@ -458,7 +472,11 @@ impl Mint {
     pub(crate) fn nodes(&self) -> impl Iterator<Item = RecipeNodeId> + '_ {
         self.log.iter().filter_map(|entry| match *entry {
             Minted::Node(id) => Some(id),
-            Minted::Step(_) | Minted::Var(_) | Minted::Constraint(_) | Minted::Section(_) => None,
+            Minted::Step(_)
+            | Minted::Var(_)
+            | Minted::Constraint(_)
+            | Minted::Section(_)
+            | Minted::Strut(_) => None,
         })
     }
 
@@ -507,6 +525,12 @@ impl Mint {
         self.holds(Minted::Step(step))
     }
 
+    /// Whether the document minted `strut` as the id of a loft's strut.
+    #[must_use]
+    pub fn has_strut(&self, strut: StrutId) -> bool {
+        self.holds(Minted::Strut(strut))
+    }
+
     /// Whether the document minted `section` as a loft section's id.
     #[must_use]
     pub fn has_section(&self, section: SectionId) -> bool {
@@ -523,7 +547,11 @@ impl Mint {
     pub fn vars(&self) -> impl Iterator<Item = VarId> + '_ {
         self.log.iter().filter_map(|entry| match *entry {
             Minted::Var(var) => Some(var),
-            Minted::Node(_) | Minted::Step(_) | Minted::Constraint(_) | Minted::Section(_) => None,
+            Minted::Node(_)
+            | Minted::Step(_)
+            | Minted::Constraint(_)
+            | Minted::Section(_)
+            | Minted::Strut(_) => None,
         })
     }
 
@@ -667,31 +695,46 @@ impl Mint {
         self.fill(self.chain, &vec![None; count])
     }
 
-    /// **The ids for a `SetLoftSections`' sections**: `loft` is the loft
-    /// as the edit lowered it, each section carrying the id it keeps or
-    /// `None` for one to mint. The chain is extended by the edit's bytes
-    /// (`node` and `loft`, the kept ids with it), and each `None` is
-    /// minted from it in section order; with no `None` nothing moves.
+    /// **The ids for the struts of that loft's match**, `count` in all, in
+    /// list order, minted after its sections'.
+    pub(crate) fn struts_of_insert(&mut self, count: usize) -> Vec<StrutId> {
+        self.fill(self.chain, &vec![None; count])
+    }
+
+    /// **The ids for a `SetLoftSections`' sections and for its match's
+    /// struts**: `loft` is the loft as the edit lowered it, each section
+    /// and each strut carrying the id it keeps or `None` for one to mint.
+    /// The chain is extended by the edit's bytes (`node` and `loft`, the
+    /// kept ids with it), and each `None` is minted from it, the sections
+    /// in skin order and then the struts in list order; with no `None`
+    /// nothing moves.
     pub(crate) fn set_loft_sections<P: Serialize + Clone, S: crate::Slot>(
         &mut self,
         node: RecipeNodeId,
         loft: &Node<P, S>,
-    ) -> Vec<SectionId>
+    ) -> (Vec<SectionId>, Vec<StrutId>)
     where
         Node<P, S>: Serialize,
     {
-        let Some(shape) = loft.loft_section_ids() else {
+        let (Some(sections), Some(struts)) = (loft.loft_section_ids(), loft.loft_strut_ids())
+        else {
             unreachable!("SetLoftSections mints for the loft it rewrote, never another node")
         };
-        self.keep_or_fill(
-            |mint| {
-                mint.extended(&MintingEdit::SetLoftSections {
-                    node,
-                    loft: Box::new(loft.clone()),
-                })
-            },
-            &shape,
-        )
+        let edit = |mint: &Self| {
+            mint.extended(&MintingEdit::SetLoftSections {
+                node,
+                loft: Box::new(loft.clone()),
+            })
+        };
+        let before = self.chain;
+        let sections = self.keep_or_fill(edit, &sections);
+        // One edit extends the chain once.
+        let struts = if self.chain == before {
+            self.keep_or_fill(edit, &struts)
+        } else {
+            self.fill(self.chain, &struts)
+        };
+        (sections, struts)
     }
 
     /// `shape` as given when it mints nothing; otherwise each `None`
@@ -714,7 +757,8 @@ impl Mint {
     /// **Mints each `None` of `shape` along `chain`**, in order, under
     /// `I`'s tag, extending the log; a `Some` passes through. Leaves
     /// the chain at the last draw. Every id kind an edit keeps or mints
-    /// — a profile's steps, a loft's sections — mints through here.
+    /// — a profile's steps, a loft's sections, its match's struts — mints
+    /// through here.
     fn fill<I: MintedKind>(&mut self, mut chain: [u8; 32], shape: &[Option<I>]) -> Vec<I> {
         let ids = shape
             .iter()
@@ -813,6 +857,16 @@ impl MintedKind for SectionId {
     }
     fn minted(self) -> Minted {
         Minted::Section(self)
+    }
+}
+
+impl MintedKind for StrutId {
+    const TAG: &'static [u8] = STRUT_TAG;
+    fn from_mint(id: MintId) -> Self {
+        Self(id)
+    }
+    fn minted(self) -> Minted {
+        Minted::Strut(self)
     }
 }
 
@@ -1036,6 +1090,7 @@ mod tests {
                 }],
                 id: None,
             }],
+            matching: crate::node::LoftMatch::InOrder,
             v_degree: VarId::new(0, 9),
         }
     }
@@ -1061,7 +1116,7 @@ mod tests {
         );
         let kept = SectionId::new(0, 77);
         let mut m = Mint::empty();
-        let ids = m.set_loft_sections(RecipeNodeId::new(0, 5), &loft(3, Some(kept)));
+        let (ids, _) = m.set_loft_sections(RecipeNodeId::new(0, 5), &loft(3, Some(kept)));
         assert_eq!(ids[0], kept, "a kept id is handed back where it stood");
         assert_eq!(
             m.sections().collect::<Vec<_>>(),
@@ -1070,7 +1125,7 @@ mod tests {
         );
         assert_ne!(
             ids[1],
-            sections(3, None)[1],
+            sections(3, None).0[1],
             "the kept id is in the bytes too"
         );
     }

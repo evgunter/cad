@@ -141,7 +141,7 @@ pub(crate) fn loft() -> Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
     let sections = [section(1.0, 0.3), section(0.75, 0.2), section(0.5, 0.4)];
-    sweep::loft_body(&sections, &places, 2, tol())
+    sweep::loft_body(&sections, &places, &sweep::LoftMatch::InOrder, 2, tol())
         .expect("the arc-sided square lofts")
         .body
         .into_body()
