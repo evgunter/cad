@@ -4766,20 +4766,9 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
     match wound.map_err(winding_undecided)? {
         Sign::Positive => Ok(RunTurn::Encloses { ccw: true }),
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
-        Sign::Zero => {
-            if let Some(corners) = corners
-                && let Some(extent) =
-                    on_one_segment(body, &corners, (run_ends(body, run)?, tied), band)
-                        .map_err(winding_undecided)?
-            {
-                geom_core::k_stats::answered(GermJoinUnraisedRead::RunExtent, extent.sign());
-                return Ok(RunTurn::FoldsBack(extent));
-            }
-            Err(desync(
-                "a ring run's area reads as nothing, and neither a record nor its corners say \
-                 that it goes back along its chord",
-            ))
-        }
+        // No path's reading is a zero: one that lands in the zero band
+        // says nothing, and where none says anything the winding refuses.
+        Sign::Zero => Err(desync("a path to a ring run reads the run as on no side of it")),
     }
 }
 
@@ -4818,10 +4807,8 @@ fn flat_run_turn<T: crate::props::AtRestPolicy>(
             // laid").
             checking(|| match ask {
                 Ask::Turn => match turn()? {
-                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(bare(match Sign::from(turn) {
-                        Sign::Positive => FlatRun::Turns { ccw: true },
-                        Sign::Negative => FlatRun::Turns { ccw: false },
-                        Sign::Zero => FlatRun::Folds(Extent::Chord),
+                    LoopWinding::Wound(Ok(turn)) => Ok(Ok(bare(FlatRun::Turns {
+                        ccw: turn == geom_core::NonzeroSign::Positive,
                     }))),
                     LoopWinding::Wound(Err(loop_)) => Ok(Err(unread(Some(loop_)))),
                     LoopWinding::EnclosesNothing => Ok(Ok(bare(FlatRun::Folds(Extent::Chord)))),
