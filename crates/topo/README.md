@@ -774,7 +774,11 @@ how a touch is kept.
   solid of a result holds faces of two solids of one operand, the result
   gate asks each flat pair of them that face each other itself
   (`boolean/ops.rs`, `Held::joined`). A pair found to rest refuses
-  `TouchesItself`, and one that was not read `JoinedRestUnread`. Pieces that share a point or a
+  `TouchesItself`, and one that was not read `JoinedRestUnread`. That two
+  faces lie on two surfaces is no answer by itself, since the two may stay
+  within the band of each other over all of one face: it parts them only
+  where a known point of each face is past the band from the other's
+  surface (`census/off_surface.rs`). Pieces that share a point or a
   line are joined, and pieces that stay two solids are not asked about.
   *Not yet*: a curved pair
   (`work/scalar/a-cut-by-a-curved-seat-keeps-its-two-faces-held-apart-by-the-record.md`),

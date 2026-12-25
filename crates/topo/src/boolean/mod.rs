@@ -1034,6 +1034,8 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::SharesInterior => "whether two faces on one carrier share interior",
             R::RestsOverArea => "whether two faces on one plane rest on each other over an area",
+            R::OffSurface => "whether a point of one face lies off another face's surface",
+            R::OneWay => "whether two faces near one surface face the same way",
             // The census's other readings, which a finish's tier 3′ takes of
             // the whole body.
             R::VertexVertex => "whether two vertices of the body lie at one point",
@@ -4343,6 +4345,10 @@ pub enum RestUnread {
     /// They lie in one plane, facing each other, and whether they share an
     /// area there was not read. The refusal's cells are the result's.
     Area(Box<crate::ChartRegionError>),
+    /// They are read on two carriers, but one of them stays within the band
+    /// of the other's over every point of it read, and nothing proves that
+    /// the two share no area.
+    Unparted,
 }
 
 impl RestUnread {
@@ -4351,7 +4357,7 @@ impl RestUnread {
         use geom_core::ladder::Refusal;
         match self {
             Self::Carriers(why) => Ok(Refusal::Margin(why.reported())),
-            Self::Pair(_) => Ok(Refusal::Limit),
+            Self::Pair(_) | Self::Unparted => Ok(Refusal::Limit),
             Self::Area(why) => why.refusal(),
         }
     }
@@ -4370,6 +4376,9 @@ impl core::fmt::Display for RestUnread {
                 "two of their faces lie in one plane, and whether they share an area there \
                  could not be read",
             ),
+            Self::Unparted => {
+                f.write_str("whether two of their faces share an area could not be read")
+            }
         }
     }
 }

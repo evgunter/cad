@@ -7,7 +7,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
-use geom_core::{Bounds, Decide, Dual64, Point2, Tol, Vec3};
+use geom_core::test_support::rigid;
+use geom_core::{Affine3, Bounds, Decide, Dual64, Point2, Point3, Tol, Vec3};
 use sweep::test_support::{ball_poled_y, bored_block_of_arcs, brick, cylinder_of_arcs_at};
 use topo::{
     Assembled, AtRestBody, AtRestPolicy, Body, BooleanError, BooleanErrorKind, BooleanOp,
@@ -453,5 +454,93 @@ fn two_pins_apart_with_planes_in_band_are_joined() {
             op(BooleanOp::Subtract, &block, &two),
         );
         topo::validate_pseudomanifold(&out, out.records(), tol()).unwrap();
+    }
+}
+
+/// A block standing on a plate 80 long, the plate turned by `turn` about the
+/// line on its top at `x = pivot`; the block's foot is `x` 0 to 1.
+fn block_on_a_turned_plate(turn: f64, pivot: f64) -> [Body<f64>; 2] {
+    let plate = brick((-40.0, 40.0), (-1.0, 0.0), (-1.0, 1.0), tol());
+    let about =
+        Affine3::rotation_about_axis(Point3::new(pivot, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0), turn);
+    let plate = topo::transform_rigid(&plate, &rigid(&about, tol())).unwrap();
+    [plate, brick((0.0, 1.0), (0.0, 1.0), (-0.5, 0.5), tol())]
+}
+
+/// From the block's side round to the plate's top, clear of the seat.
+const ELBOW: Outline = &[
+    (0.5, 0.3, 0.0),
+    (2.0, 0.3, 0.0),
+    (2.0, -0.5, 0.0),
+    (3.0, -0.5, 0.0),
+    (3.0, 0.8, 0.0),
+    (0.5, 0.8, 0.0),
+];
+
+/// **A small face that never leaves a long one's plane rests on it, however
+/// far the long one's ends stand off**: Door 1 reads the two planes apart by
+/// the plate's ends, 20 tolerances and more off the block's foot, and the
+/// block's whole foot is within one of the plate.
+#[test]
+fn a_block_on_a_long_plate_a_few_tolerances_out_of_true_refuses() {
+    let elbow = finished(prism::<f64>(ELBOW, -0.2, 0.4));
+    for k in [1.0, -1.0, 0.5] {
+        let two = assembled(block_on_a_turned_plate(k * tol().eps(), 0.5));
+        let refused = op(BooleanOp::Union, &two, &elbow).map(|_| ()).unwrap_err();
+        assert!(
+            matches!(
+                refused,
+                BooleanError::JoinedRestUnread {
+                    why: RestUnread::Unparted,
+                    ..
+                }
+            ),
+            "{k} tolerances: {refused:?}"
+        );
+    }
+}
+
+/// **Two long bars turned about their length are a seat, however far off a
+/// ball round both would put their planes**: no point of either's face is
+/// past one tolerance of the other.
+#[test]
+fn a_long_bar_turned_a_few_tolerances_on_another_refuses() {
+    let low = brick::<f64>((-4.0, 4.0), (-0.05, 0.05), (-1.0, 0.0), tol());
+    let top = brick::<f64>((-3.9, 3.9), (-0.04, 0.04), (0.0, 1.0), tol());
+    let wide = (-9.0, 9.0);
+    let target = finished(brick::<f64>(wide, wide, wide, tol()));
+    for k in [15.0, 20.0] {
+        let about = Affine3::rotation_about_axis(
+            Point3::new(0.0, 0.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            k * tol().eps(),
+        );
+        let top = topo::transform_rigid(&top, &rigid(&about, tol())).unwrap();
+        let two = assembled([low.clone(), top]);
+        let refused = op(BooleanOp::Subtract, &target, &two)
+            .map(|_| ())
+            .unwrap_err();
+        assert!(
+            matches!(
+                refused.kind(),
+                BooleanErrorKind::JoinedRestUnread | BooleanErrorKind::TouchesItself
+            ),
+            "{k} tolerances: {refused}"
+        );
+    }
+}
+
+/// **A wedge of a gap is no rest**: the block touches the plate along one
+/// edge of its foot, and the foot's other edge stands off it.
+#[test]
+fn a_block_that_touches_a_plate_along_one_edge_is_joined() {
+    let elbow = finished(prism::<f64>(ELBOW, -0.2, 0.4));
+    for turn in [1e-3, 1e3 * tol().eps()] {
+        let two = assembled(block_on_a_turned_plate(-turn, 0.0));
+        let out = built(
+            &format!("turned {turn}"),
+            op(BooleanOp::Union, &two, &elbow),
+        );
+        assert_eq!(out.solids().count(), 1, "{turn}");
     }
 }

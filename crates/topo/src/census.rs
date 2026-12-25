@@ -421,6 +421,10 @@ geom_core::decisions! {
         SharesInterior,
         /// A recorded pair of faces rests over an area.
         RestsOverArea,
+        /// A point of a face is off another face's carrier.
+        OffSurface,
+        /// A face along another's carrier faces the same way as it.
+        OneWay,
         /// Two crossing edges' lines meet.
         EdgesGap,
         /// That gap's two readings disagree.
@@ -9430,8 +9434,11 @@ fn first_rest<T: crate::props::AtRestPolicy>(
 }
 
 /// [`joined_rest`]'s reading of one pair: `None` where the two do not rest
-/// on each other. Whatever Door 1 leaves open, the two share no area where
-/// they are proved to stand apart ([`faces_apart`]).
+/// on each other. Two carriers part them only where each face's own points
+/// leave the other's ([`off_surface::carriers_part`]): Door 1's answer of two
+/// is not shown of the faces. Where they do not, the pair is read as one in
+/// band. Whatever is left open, the two share no area where they are proved
+/// to stand apart ([`faces_apart`]).
 fn opposed_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -9443,6 +9450,7 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
     use crate::boolean::RestUnread;
     use crate::chart_region::CarrierPremise;
     use geom_brep::{CarrierEqError, CarrierRelation};
+    use off_surface::Parting;
     let area = |premise| opposed_area(body, geo, lane, (fa, fb), premise, band);
     let why = match door_one(balls, fa, fb) {
         DoorOne::One { aligned: false, .. } => match area(CarrierPremise::Decided) {
@@ -9451,11 +9459,17 @@ fn opposed_rest<T: crate::props::AtRestPolicy>(
             OpposedArea::Unread(why) => RestUnread::Area(Box::new(why)),
         },
         DoorOne::One { aligned: true, .. }
-        | DoorOne::Neither
         | DoorOne::Undecided(CarrierEqError::Undecided {
             relation: CarrierRelation::SameOriented,
             ..
         }) => return None,
+        DoorOne::Neither => match off_surface::carriers_part(balls, (fa, fb), band) {
+            Parting::Each | Parting::OneWay => return None,
+            Parting::Neither => match area(CarrierPremise::InBand) {
+                OpposedArea::NoArea => return None,
+                OpposedArea::Shared | OpposedArea::Unread(_) => RestUnread::Unparted,
+            },
+        },
         DoorOne::Undecided(why) => match area(CarrierPremise::InBand) {
             OpposedArea::NoArea => return None,
             OpposedArea::Shared | OpposedArea::Unread(_) => RestUnread::Carriers(why),
@@ -11396,6 +11410,7 @@ mod depth_gap_fuzz;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
+mod off_surface;
 pub(crate) mod one_carrier;
 mod pair_reads;
 #[cfg(test)]
