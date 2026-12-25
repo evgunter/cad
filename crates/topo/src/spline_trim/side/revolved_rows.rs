@@ -555,9 +555,7 @@ fn a_horns_cusp_is_two_ends_of_its_chart() {
     use crate::validate::NoSide;
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
-    let sheet = geom::SpindleSheet::fixture(1.0, 1.0, tol);
-    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-    let on = Surface::Spindle { frame, sheet };
+    let on = horn();
     let pole = pole_of(&on);
     let sense = FaceSense::ALONG;
     let first_face = |body: &Body<f64>| {
@@ -580,41 +578,139 @@ fn a_horns_cusp_is_two_ends_of_its_chart() {
         };
         let key = body.set_face_surface(seed.face, surface).unwrap();
         let shared = FaceSurface::Shared { key, sense };
-        if want.is_some() {
-            // Cusp to cusp, the one vertex.
-            let lone = MefSite::Lone {
-                r#loop: seed.r#loop,
-            };
-            let out = meridian(&on, key, 0.0, (pole, -pole));
-            let made = body.mef(lone, out, shared, tol).unwrap();
-            let next = MefSite::Chords {
-                he1: made.he_plus,
-                he2: made.he_plus,
-            };
-            let back = meridian(&on, key, 2.0, (-pole, pole));
-            let shared = FaceSurface::Shared { key, sense };
-            body.mef(next, back, shared, tol).unwrap();
-        } else {
-            let lone = MevSite::Lone {
-                r#loop: seed.r#loop,
-            };
-            let down = meridian(&on, key, 0.0, (pole, down_to));
-            let down = body.mev(lone, on.eval(0.0, down_to), down, tol).unwrap();
+        // Down to the chart's other end the lune has a vertex at each end,
+        // both at the cusp.
+        let lone = MevSite::Lone {
+            r#loop: seed.r#loop,
+        };
+        let down = meridian(&on, key, 0.0, (pole, down_to));
+        let down = body.mev(lone, on.eval(0.0, down_to), down, tol).unwrap();
+        let mut last = down.he_minus;
+        if want.is_none() {
             let site = MevSite::Fan {
-                he1: down.he_minus,
-                he2: down.he_minus,
+                he1: last,
+                he2: last,
             };
             let along = parallel(&on, key, down_to, (0.0, 2.0));
             let along = body.mev(site, on.eval(2.0, down_to), along, tol).unwrap();
-            let ends = MefSite::Chords {
-                he1: along.he_minus,
-                he2: down.he_plus,
-            };
-            let up = meridian(&on, key, 2.0, (down_to, pole));
-            body.mef(ends, up, shared, tol).unwrap();
+            last = along.he_minus;
         }
+        let ends = MefSite::Chords {
+            he1: last,
+            he2: down.he_plus,
+        };
+        let up = meridian(&on, key, 2.0, (down_to, pole));
+        body.mef(ends, up, shared, tol).unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         assert_eq!(first_face(&body), want, "down to {down_to}");
+    }
+}
+
+/// The horn of radius 1 about `z`, whose two apexes are one cusp.
+fn horn() -> Surface<f64> {
+    let frame = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let sheet = geom::SpindleSheet::fixture(1.0, 1.0, Tol::witness());
+    Surface::Spindle { frame, sheet }
+}
+
+/// The horn cut by whole parallels, joined by the meridian at the azimuth 0:
+/// a face at each end of the chart, and one between two parallels where
+/// `rims` holds two. The meridian starts at the cusp where `from_cusp` says so,
+/// and there the first face holds the cusp as a wrap edge's tip.
+fn horn_between(rims: &[f64], from_cusp: bool) -> Body<f64> {
+    let tol = Tol::witness();
+    let (on, sense) = (horn(), FaceSense::ALONG);
+    let mut body = Body::<f64>::new();
+    let mut at = if from_cusp { pole_of(&on) } else { rims[0] };
+    let seed = body.mvfs(on.eval(0.0, at), sense).unwrap();
+    let surface = FaceSurface::New {
+        surface: on.clone(),
+        sense,
+    };
+    let key = body.set_face_surface(seed.face, surface).unwrap();
+    let mut end = None;
+    for &rim in rims {
+        #[allow(clippy::float_cmp)] // the place the meridian starts at
+        if rim != at {
+            let site = match end {
+                None => MevSite::Lone {
+                    r#loop: seed.r#loop,
+                },
+                Some(he) => MevSite::Fan { he1: he, he2: he },
+            };
+            let down = meridian(&on, key, 0.0, (at, rim));
+            let made = body.mev(site, on.eval(0.0, rim), down, tol).unwrap();
+            end = Some(made.he_minus);
+        }
+        at = rim;
+        let round = parallel(&on, key, rim, (0.0, core::f64::consts::TAU));
+        let shared = FaceSurface::Shared { key, sense };
+        let site = match end {
+            None => MefSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            Some(he) => MefSite::Chords { he1: he, he2: he },
+        };
+        let made = body.mef(site, round, shared, tol).unwrap();
+        end = Some(made.he_minus);
+    }
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    body
+}
+
+/// What check 6 says of each face of `body` as built, and of the face when
+/// its bit alone is turned: whether it names it, and by which finding.
+fn named_both_ways(body: &Body<f64>) -> Vec<[Vec<&'static str>; 2]> {
+    let named = |body: &Body<f64>, at: FaceKey| {
+        let found = crate::validate_geometric(body, Tol::witness());
+        let found = found.err().unwrap_or_default().into_iter();
+        let mut said: Vec<_> = found
+            .filter_map(|e| match e {
+                ValidationError::CurvedSenseInverted { face } if face == at => Some("inverted"),
+                ValidationError::CurvedSideUnread { face, .. } if face == at => Some("unread"),
+                ValidationError::ChartSingularityNotAVertex { face, .. } if face == at => {
+                    Some("holds a singular point")
+                }
+                ValidationError::ChartSingularityUndecided { face, .. } if face == at => {
+                    Some("may hold a singular point")
+                }
+                _ => None,
+            })
+            .collect();
+        said.sort_unstable();
+        said.dedup();
+        said
+    };
+    let turned = |face| {
+        body.flipped_face_sense_for_tests(face, Tol::witness())
+            .unwrap()
+    };
+    let all = faces(body).into_iter();
+    all.map(|face| [named(body, face), named(&turned(face), face)])
+        .collect()
+}
+
+/// Every case of a horn's face printed.
+#[test]
+fn zz_horn_cases() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    for (what, body) in [
+        ("cusp inside", horn_between(&[1.0], true)),
+        ("cusp outside: band", horn_between(&[1.0, -1.0], true)),
+        ("no cusp vertex", horn_between(&[1.0, -1.0], false)),
+        ("wide hole", holed_lune(&horn(), [0.3; 2], false)),
+    ] {
+        eprintln!("ZZ {what}: reader {:?}", read(&body));
+        eprintln!("ZZ     check 6 {:?}", named_both_ways(&body));
+        for face in faces(&body) {
+            let t = body
+                .flipped_face_sense_for_tests(face, Tol::witness())
+                .unwrap();
+            eprintln!(
+                "ZZ     {face:?} turned: reader {:?}",
+                chart_side(&t, face, band)
+            );
+        }
     }
 }
 
