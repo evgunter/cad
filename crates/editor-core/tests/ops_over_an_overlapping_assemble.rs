@@ -891,3 +891,188 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
         }
     }
 }
+
+/// Reviewer probes for PR 11074: a document's cut by the overlapping `⊔`,
+/// what it names, and what builds on it. Printed, and run by hand.
+mod review_11074 {
+    use super::*;
+
+    /// The bars `⊔`, in the order asked.
+    fn bars_in(swap: bool) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+        let doc = ProfileDoc::empty_derived("review-11074", Tol::witness());
+        let (doc, x) = block(doc, (-2.0, 2.0), (-0.5, 0.5), 1.0);
+        let (doc, x) = stand(doc, x);
+        let (doc, y) = block_on(doc, x, (-0.5, 0.5), (-2.0, 2.0), 0.25, 1.0);
+        let members = if swap {
+            vec![y.into(), x.into()]
+        } else {
+            vec![x.into(), y.into()]
+        };
+        let (doc, asm) = insert(
+            doc,
+            Node::Assemble {
+                members: Bodies::spelled(members),
+            },
+        );
+        (doc, x, asm)
+    }
+
+    /// What `id` built and named: printed, and its names sorted.
+    fn report(what: &str, doc: &ProfileDoc, id: RecipeNodeId) -> Option<Vec<String>> {
+        let ev = crate::blocks::run(doc);
+        if let Some(why) = refusal(&ev, id) {
+            let iv = at_interval(doc, id, 0);
+            println!("DOC {what} :: REFUSED {why} :: Interval {iv:?}");
+            return None;
+        }
+        let value = ev.value(id).expect("a value");
+        if value.payload.is_empty() {
+            println!("DOC {what} :: EMPTY");
+            return Some(Vec::new());
+        }
+        let body = framed(&ev, id, 0).body();
+        let volume: f64 = solid_volumes(body).iter().sum();
+        let (mut faces, mut edges, mut vertices, mut tied) = (0, 0, 0, 0);
+        let mut names = Vec::new();
+        for (name, entry) in fixture::table(&ev, id).iter() {
+            match entry {
+                Entry::Unique(r) => {
+                    match r.key {
+                        EntityKey::Face(_) => faces += 1,
+                        EntityKey::Edge(_) => edges += 1,
+                        EntityKey::Vertex(_) => vertices += 1,
+                        _ => {}
+                    }
+                    names.push(format!("{name:?}"));
+                }
+                Entry::Tied(_) => tied += 1,
+            }
+        }
+        names.sort();
+        println!(
+            "DOC {what} :: BUILT solids {} volume {volume:.6} :: named faces {faces}/{} edges {edges}/{} vertices {vertices}/{} tied {tied} :: Interval {:?}",
+            body.solids().count(),
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count(),
+            at_interval(doc, id, 0),
+        );
+        Some(names)
+    }
+
+    /// Targets about the crossed bars: x over z [0, 1], y over [0.25, 1.25].
+    const TARGETS: [(&str, Spans); 9] = [
+        (
+            "a plate through both, between their tops and bottoms",
+            ((-1.5, 1.5), (-1.5, 1.5), 0.6, 0.3),
+        ),
+        (
+            "a corner block beside both",
+            ((0.2, 1.5), (0.2, 1.5), 0.6, 0.3),
+        ),
+        (
+            "a corner block over y's top",
+            ((0.2, 1.5), (0.2, 1.5), 0.6, 1.0),
+        ),
+        (
+            "a plate under y's bottom",
+            ((-1.5, 1.5), (-1.5, 1.5), 0.1, 0.5),
+        ),
+        (
+            "a block across x alone",
+            ((1.0, 1.5), (-1.0, 1.0), -0.5, 2.0),
+        ),
+        (
+            "a block across y alone",
+            ((-1.0, 1.0), (1.0, 1.5), -0.5, 2.0),
+        ),
+        (
+            "a block across one arm of each",
+            ((0.2, 1.5), (0.2, 1.5), -0.5, 2.5),
+        ),
+        (
+            "a post in the overlap through both tops",
+            ((-0.3, 0.3), (-0.3, 0.3), 0.5, 2.0),
+        ),
+        (
+            "a block about everything",
+            ((-3.0, 3.0), (-3.0, 3.0), -1.0, 3.0),
+        ),
+    ];
+
+    #[test]
+    #[ignore = "reviewer probe: run by hand"]
+    fn review_a_documents_cut_by_the_crossed_bars_and_its_names() {
+        for (what, spans) in TARGETS {
+            let mut both = Vec::new();
+            for swap in [false, true] {
+                let (doc, x, asm) = bars_in(swap);
+                let (doc, t) = block_in(doc, x, spans);
+                let (doc, cut) = boolean(doc, '−', t.into(), asm);
+                both.push(report(&format!("[{what}] swap={swap} t − ⊔"), &doc, cut));
+            }
+            if let [Some(a), Some(b)] = &both[..] {
+                println!(
+                    "DOC [{what}] names alike in either order: {} ({} and {})",
+                    a == b,
+                    a.len(),
+                    b.len()
+                );
+                if a != b {
+                    for n in a.iter().filter(|n| !b.contains(n)).take(4) {
+                        println!("DOC    only x,y: {n}");
+                    }
+                    for n in b.iter().filter(|n| !a.contains(n)).take(4) {
+                        println!("DOC    only y,x: {n}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// What builds on a cut by the bars: a fillet of every named edge in
+    /// turn, and a second cut.
+    #[test]
+    #[ignore = "reviewer probe: run by hand"]
+    fn review_what_builds_on_a_cut_by_the_crossed_bars() {
+        for (what, spans) in [TARGETS[1], TARGETS[2], TARGETS[6], TARGETS[7]] {
+            let (doc, x, asm) = bars_in(false);
+            let (doc, t) = block_in(doc, x, spans);
+            let (doc, cut) = boolean(doc, '−', t.into(), asm);
+            let ev = crate::blocks::run(&doc);
+            if refusal(&ev, cut).is_some() || ev.value(cut).expect("a value").payload.is_empty() {
+                println!("DOWN [{what}] no body to build on");
+                continue;
+            }
+            let edges: Vec<StableName> = fixture::table(&ev, cut)
+                .iter()
+                .filter_map(|(n, entry)| match entry {
+                    Entry::Unique(r) if matches!(r.key, EntityKey::Edge(_)) => Some(n.clone()),
+                    _ => None,
+                })
+                .collect();
+            let (mut built, mut refused) = (0, std::collections::BTreeMap::<String, usize>::new());
+            for edge in &edges {
+                let (doc, f) = fillet(doc.clone(), cut, edge.clone(), 0.05);
+                let ev = crate::blocks::run(&doc);
+                match refusal(&ev, f) {
+                    None => built += 1,
+                    Some(why) => {
+                        let short: String = why.chars().take(60).collect();
+                        *refused.entry(short).or_default() += 1;
+                    }
+                }
+            }
+            println!(
+                "DOWN [{what}] fillets of {} edges: built {built}, refused {refused:?}",
+                edges.len()
+            );
+            let (doc2, t2) = block_in(doc.clone(), x, ((0.8, 1.2), (0.8, 1.2), -1.0, 4.0));
+            let (doc2, again) = boolean(doc2, '−', Operand::from(cut), t2);
+            report(&format!("[{what}] (t − ⊔) − a post"), &doc2, again);
+            let (doc3, t3) = block_in(doc.clone(), x, ((1.4, 1.8), (1.4, 1.8), 0.0, 1.0));
+            let (doc3, more) = boolean(doc3, '∪', Operand::from(cut), t3);
+            report(&format!("[{what}] (t − ⊔) ∪ a block"), &doc3, more);
+        }
+    }
+}
