@@ -299,7 +299,7 @@ fn zz_probe_glue() {
         ("far", &far),
         ("tall", &tall),
         ("same", &same),
-        ,
+
     ] {
         let s = crate::census::one_carrier::stand((&a, fa), (b, *fb), band);
         let g = crate::boolean::glue::decided_glue(&a, b, &none, band);
