@@ -1311,12 +1311,12 @@ impl Whole {
 fn listed(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
-    whole: Whole,
+    read: Whole,
     listing: Option<&Listing<'_>>,
     band: Band,
 ) -> Result<PairSection<f64>, SectionError> {
     let stated = pose.partner.clone();
-    Ok(listed_as_read(pose, partner, whole, listing, band)?.naming(&stated, band))
+    Ok(listed_as_read(pose, partner, read, listing, band)?.naming(&stated, band))
 }
 
 /// [`listed`], each carried proof of the surface that was read.

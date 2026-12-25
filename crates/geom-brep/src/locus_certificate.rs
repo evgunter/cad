@@ -306,6 +306,21 @@ fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     back.shares_content_by(b, T::same_value)
 }
 
+/// How far the origin of the plane `read` stands over the plane `stated`,
+/// certified, where the two stored frames are one but for their origins;
+/// `None` where they are not, or a side is no plane.
+fn height_between(read: &Surface<f64>, stated: &Surface<f64>) -> Option<Interval> {
+    let (Surface::Plane { frame: at }, Surface::Plane { frame }) = (read, stated) else {
+        return None;
+    };
+    let there = Surface::Plane {
+        frame: frame.with_origin(at.origin()),
+    };
+    there
+        .shares_content_by(read, f64::same_value)
+        .then(|| crate::ssi::residual::stored_height(frame, at.origin()))
+}
+
 impl<T: CertifiedBounds> LocusCertificate<T> {
     /// **Whether this certificate proves an edge's locus**: `carrier` over
     /// `params` between `pair` at `band`. Its curve is `carrier` bit for
@@ -784,16 +799,7 @@ impl LocusCertificate<f64> {
         else {
             return None;
         };
-        let (Surface::Plane { frame: at }, Surface::Plane { frame }) = (read, stated) else {
-            return None;
-        };
-        let there = Surface::Plane {
-            frame: frame.with_origin(at.origin()),
-        };
-        if !there.shares_content_by(read, f64::same_value) {
-            return None;
-        }
-        let height = crate::ssi::residual::stored_height(frame, at.origin());
+        let height = height_between(read, stated)?;
         let shift = certified_hi(height.abs());
         let limbs = if shift == 0.0 && *proved_at == band {
             *limbs
