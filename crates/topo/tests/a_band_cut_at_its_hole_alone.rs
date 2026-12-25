@@ -137,61 +137,100 @@ fn an_undecided_side_of_a_divided_ring_escalates_at_interval() {
     }
 }
 
-/// The drum of radius 1 and height 2 less `bars`, each given by its ranges.
-fn less(bars: &[[(f64, f64); 3]]) -> topo::AtRestBody<f64> {
-    let drum = finished("the drum", seamless_drum::<f64>(1.0, 2.0, tol()), tol());
-    bars.iter().fold(drum, |body, &[x, y, z]| {
-        let bar = finished("a bar", brick::<f64>(x, y, z, tol()), tol());
-        topo::subtract(&body, &bar, tol())
-            .unwrap_or_else(|e| panic!("the pocket: {e:?}"))
-            .body()
-            .expect("the drum holds material")
-            .body
-            .clone()
-    })
+/// `body` less `bar`.
+fn less(body: &topo::AtRestBody<f64>, bar: topo::Body<f64>) -> topo::AtRestBody<f64> {
+    topo::subtract(body, &finished("a bar", bar, tol()), tol())
+        .unwrap_or_else(|e| panic!("the pocket: {e:?}"))
+        .body()
+        .expect("the body holds material")
+        .body
+        .clone()
+}
+
+/// A bar over `x` and `y`, 0.4 high, its floor on the plane through
+/// `(0, 0, z)` that leans up `y` by `lean`.
+fn leaning_bar(x: (f64, f64), y: (f64, f64), z: f64, lean: f64) -> topo::Body<f64> {
+    let foot = Point3::new(0.0, 0.0, z);
+    let turn = geom_core::Affine3::rotation_about_axis(foot, Vec3::unit_x(), lean);
+    let bar = brick::<f64>(x, y, (z, z + 0.4), tol());
+    topo::transform_rigid(&bar, &geom_core::test_support::rigid(&turn, tol())).unwrap()
 }
 
 /// **A cut level with a pocket's floor or its roof runs round the wall, not
-/// along the pocket's mouth.** The mouth has an arc in the plane, whose two
-/// ends are the wall's crossings, and the section joins them the other way
-/// round. One pocket at its floor and its roof; a comb of three bars at its
-/// base; and a pocket's floor in a drum with two pockets more, whose one
-/// mouth the plane crosses besides. Each way up, each half at rest, and the
-/// side with nothing taken out of it the drum's own slice.
+/// along the arc of the pocket's mouth that lies in it.** One pocket at its
+/// floor and its roof; a comb of three bars at its base; a pocket's floor
+/// in a drum with two pockets more, whose one mouth the plane crosses
+/// besides; and a leaning pocket at its floor, where the arcs are an
+/// ellipse's, in the drum and in the wall of a cavity of the drum's shape.
+/// Each way up, each half at rest, and the side with no pocket in it the
+/// uncut shape's own slice.
 ///
 /// Red where any arc in the plane stands in for the section
-/// (`SegmentEdge::is` without `runs_as_paired`).
+/// (`edge_is_paired_section` without its direction).
 #[test]
 fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
-    let out = (-3.0, -0.5);
-    let pocket = [(-0.2, 0.2), out, (0.7, 1.3)];
-    let comb = [
+    let pi = core::f64::consts::PI;
+    let drum = finished("the drum", seamless_drum::<f64>(1.0, 2.0, tol()), tol());
+    let bars = |bars: &[[(f64, f64); 3]]| {
+        bars.iter().fold(drum.clone(), |body, &[x, y, z]| {
+            less(&body, brick::<f64>(x, y, z, tol()))
+        })
+    };
+    let (across, out, lean) = ((-0.2, 0.2), (-3.0, -0.5), 0.24);
+    let pocket = bars(&[[across, out, (0.7, 1.3)]]);
+    let comb = bars(&[
         [(-0.6, 0.6), out, (0.5, 0.7)],
         [(0.2, 0.6), out, (0.5, 1.26)],
         [(-0.6, -0.2), out, (0.5, 1.21)],
-    ];
-    let three = [
+    ]);
+    let three = bars(&[
         [(-0.184, 0.203), (-3.0, -0.446), (0.974, 1.471)],
         [(0.516, 3.0), (-0.239, 0.241), (0.891, 1.269)],
         [(-3.0, -0.418), (0.13, 0.367), (0.974, 1.471)],
-    ];
-    let pi = core::f64::consts::PI;
+    ]);
+    let leaning = |body: &topo::AtRestBody<f64>| less(body, leaning_bar(across, out, 0.8, lean));
+    let side = (-3.5, 3.5);
+    let block = finished(
+        "the block",
+        brick::<f64>(side, side, (-0.5, 2.5), tol()),
+        tol(),
+    );
+    let hollow = less(&block, seamless_drum::<f64>(1.0, 2.0, tol()));
+
     let at = topo::test_support::pinned_resolution(tol());
     let volume = |b: &topo::AtRestBody<f64>| {
         let m = topo::mass_properties(b, tol(), at).unwrap();
         (m.enclosure.volume, m.enclosure.volume_pad + 1e-12)
     };
-    for (label, bars, z, above_is_whole) in [
-        ("a pocket's floor", &[pocket][..], 0.7, false),
-        ("a pocket's roof", &[pocket][..], 1.3, true),
-        ("a comb's base", &comb[..], 0.5, false),
-        ("one floor of three", &three[..], 0.891, false),
+    // The cut's height on the axis and its lean, and the volume of the side
+    // with no pocket in it, which is the one above where the cut is at a roof.
+    for (label, body, z, lean, above_is_whole, want) in [
+        ("a pocket's floor", &pocket, 0.7, 0.0, false, pi * 0.7),
+        ("a pocket's roof", &pocket, 1.3, 0.0, true, pi * 0.7),
+        ("a comb's base", &comb, 0.5, 0.0, false, pi * 0.5),
+        ("one floor of three", &three, 0.891, 0.0, false, pi * 0.891),
+        (
+            "a leaning floor",
+            &leaning(&drum),
+            0.8,
+            lean,
+            false,
+            pi * 0.8,
+        ),
+        (
+            "a leaning floor in a cavity's wall",
+            &leaning(&hollow),
+            0.8,
+            lean,
+            false,
+            49.0 * 1.3 - pi * 0.8,
+        ),
     ] {
-        let body = less(bars);
-        let whole = volume(&body);
+        let whole = volume(body);
+        let normal = Vec3::new(0.0, -lean.sin(), lean.cos());
         for up in [1.0, -1.0] {
-            let plane = split_plane(Point3::new(0.0, 0.0, z), Vec3::new(0.0, 0.0, up), tol());
-            let r = topo::split(&body, &plane, tol()).unwrap_or_else(|e| {
+            let plane = split_plane(Point3::new(0.0, 0.0, z), normal * up, tol());
+            let r = topo::split(body, &plane, tol()).unwrap_or_else(|e| {
                 panic!(
                     "{label}, {up:+}: {}",
                     e.render(geom_brep::recourse::Reading::Build)
@@ -211,11 +250,10 @@ fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
                 (sum - whole.0).abs() <= held[0].1 + held[1].1 + whole.1,
                 "{label}, {up:+}: {held:?} of {whole:?}"
             );
-            let (slice, want) = if above_is_whole { (0, 2.0 - z) } else { (1, z) };
-            let slice = held[if up > 0.0 { slice } else { 1 - slice }];
+            let slice = held[usize::from(above_is_whole != (up > 0.0))];
             assert!(
-                (slice.0 - pi * want).abs() <= slice.1,
-                "{label}, {up:+}: the slice {slice:?}"
+                (slice.0 - want).abs() <= slice.1,
+                "{label}, {up:+}: the slice {slice:?}, not {want}"
             );
         }
     }
