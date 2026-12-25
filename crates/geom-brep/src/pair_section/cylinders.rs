@@ -790,11 +790,11 @@ fn bisector_nodes<T: Decide>(
             point,
             normal: n_hat,
             lines: [u1, if i == 0 { u2 } else { -u2 }],
-            above: if i == 0 {
+            above: Some(if i == 0 {
                 PairSide::First
             } else {
                 PairSide::Second
-            },
+            }),
         });
     }
     let end = |i: usize, line, sense| index[i].map(|node| NodeEnd { node, line, sense });
@@ -1059,7 +1059,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                         .into_iter()
                         .map(|c| SectionComponent {
                             cut_ends: c.cut_ends(),
-                            ..component(
+                            ..SectionComponent::witnessed(
                                 match c.cut_ends() {
                                     Some(_) => cut,
                                     None => ComponentShape::Loop,
@@ -1069,7 +1069,7 @@ pub(super) fn cylinder_cylinder<T: Decide>(
                                 } else {
                                     [false, false]
                                 },
-                                Some(c.witness.on(&ruled)),
+                                Some(c.witness),
                                 ClassCarrier::General,
                             )
                         })

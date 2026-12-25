@@ -232,7 +232,12 @@ fn circle_arc<T: Scalar>(
         geom_core::Size::fixture(T::from_f64(radius)),
         vc(u_ref),
     );
-    EdgeCurveSpec::arc_of_circle(carrier, T::from_f64(t0), T::from_f64(t1)).expect("an arc")
+    EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        T::from_f64(t0),
+        T::from_f64(t1),
+    )
+    .expect("an arc")
 }
 
 /// The face of `body` on the surface `kind` picks, and its frame turned
@@ -1096,10 +1101,13 @@ fn a_ring_wound_as_an_outer_loop<T: Scalar>(scalar: &str) {
             )),
         "[{scalar}] the wall is refused at the pair's vertices, read against the ring: {errors:?}"
     );
+    // The plug's bit is turned, and with it the torus is claimed twice.
     assert!(
-        elsewhere
-            .iter()
-            .all(|e| matches!(e, ValidationError::CurvedSenseInverted { face: f } if *f == plug)),
+        elsewhere.iter().all(|e| matches!(
+            e,
+            ValidationError::CurvedSenseInverted { face: f }
+            | ValidationError::SeamRegionOvercovered { face: f, times: 2 } if *f == plug
+        )),
         "[{scalar}] nothing else refuses but check 6 on the plug: {errors:?}"
     );
 }

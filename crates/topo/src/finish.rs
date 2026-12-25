@@ -1551,9 +1551,11 @@ impl CensusEscalation {
                     | Region::ArmUnbounded { .. }
                     | Region::SeamBranch { .. }
                     | Region::LoopWinds { .. }
+                    | Region::RestOfSurface { .. }
                     | Region::PeriodFold
                     | Region::CarrierTilt
                     | Region::TouchingBoundary
+                    | Region::SenseInverted { .. }
                     | Region::DegenerateLoop { .. }
                     | Region::NoOutline(_)
                     | Region::ShortLoop { .. }
