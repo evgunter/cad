@@ -2571,3 +2571,43 @@ fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
     }
     assert!(left.is_empty(), "a measured miss, behind {left:#?}");
 }
+
+/// **A focal-section image maps pointwise under a reflection of either
+/// axis**: its azimuth `u0 + sense·ν(t)` reflects on its start and its
+/// sense together.
+#[test]
+fn a_focal_section_image_maps_pointwise_under_a_reflection_of_either_axis() {
+    for sense in [1.0, -1.0] {
+        let image: Pcurve<f64> = Pcurve::FocalSection(FocalImage {
+            u0: 0.4,
+            t0: 0.3,
+            second: Channel::Free {
+                c: 0.7,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+            beta: 0.35,
+            sense,
+        });
+        for map in [
+            ChartMap {
+                u: AxisMap::reflect(),
+                v: AxisMap::identity(),
+            },
+            ChartMap {
+                u: AxisMap::shift(TAU),
+                v: AxisMap::reflect(),
+            },
+        ] {
+            let mapped = image.map_affine(map).unwrap();
+            for t in [-2.0, -0.5, 0.3, 1.1, 2.9] {
+                let (want, got) = (map.point(image.eval(t)), mapped.eval(t));
+                assert!(
+                    (want.x - got.x).abs() <= 1e-12 && (want.y - got.y).abs() <= 1e-12,
+                    "sense {sense}, t = {t}: {got:?}, not {want:?}"
+                );
+            }
+        }
+    }
+}

@@ -369,10 +369,13 @@ impl Coord {
         self.0 == other.0
     }
 
+    /// The word alone: a read direction can hold `Formula`s, whose
+    /// equality ignores the display unit and the sign of a zero, so
+    /// anything finer would hash two equal coordinates apart.
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        format!("{:?}", self.0).hash(&mut h);
+        coord_tag(&self.0).hash(&mut h);
         h.finish()
     }
 
@@ -871,7 +874,8 @@ impl MateFault {
     }
 
     /// Why a value's freedom has no chart (`mate_no_chart`):
-    /// `"slide_turns_a_ball"` or `"slides_do_not_span"`.
+    /// `"slide_turns_a_ball"`, `"slides_do_not_span"` or
+    /// `"read_slides_do_not_span"`.
     #[getter]
     fn why(&self) -> Option<&'static str> {
         self.payload().why.map(no_chart_why_tag)

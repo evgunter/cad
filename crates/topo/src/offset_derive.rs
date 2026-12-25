@@ -982,6 +982,11 @@ enum Unranked {
     Unshown,
 }
 
+/// How many times [`nearer`] reads its two branches: the second time, the
+/// farther is held to where it was seen to come near.
+// work-bound: cap — neither is shown nearer, which refuses as `SectionVerdict::BranchUnfound`
+const NEARER_READS: usize = 2;
+
 /// **Which of two branches passes nearer `mid`**, `Negative` the first: the
 /// one known to come within a distance that the other stays past
 /// ([`Curve3::clear_by_or`], over the other's whole run). So nothing rests on
@@ -998,7 +1003,7 @@ fn nearer<T: geom::StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     let mut within = [a.1, b.1];
     let mut unshown = Unranked::Unshown;
-    for _ in 0..2 {
+    for _ in 0..NEARER_READS {
         let sign = decide(
             OffsetDeriveRead::SectionBranch,
             Margin::of(within[0] - within[1]),
@@ -1342,6 +1347,7 @@ pub(crate) fn node_near<T: Decide>(
 /// The steps an old edge's span is walked in when it is read onto a
 /// marched carrier ([`feet_of_span`]): each well short of the half turn a
 /// loop's parameter ties at.
+// work-bound: unspendable — every step is taken, and which lap the span ends on is read off them
 const SPAN_STEPS: u32 = 8;
 
 /// **The section's marched component that continues the old edge**, run
@@ -2004,8 +2010,8 @@ fn net_reach_from(
 /// Newton's fixed step count on an analytic root: quadratic from a seed
 /// one offset away, so far more than the digits need.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// all of them run, and the last iterate is what is built.
+/// All of them run, and the last iterate is what is built.
+// work-bound: unspendable — every step is taken, and the root's last bits turn on how many
 const NEWTON_STEPS: usize = 24;
 
 /// **The plane × spline-wall section** through `old`'s middle: the
@@ -2212,6 +2218,7 @@ fn pair_section<'w, 's>(
 /// at which its sense is read, is a coarse question a schedule answers
 /// without a projection that may not settle.
 fn nearest_sample(c: &NurbsCurve3<f64>, p: Point3<f64>) -> (f64, f64) {
+    // work-bound: unspendable — every sample is read, and where the sense is read turns on how many
     const SAMPLES: u32 = 64;
     let (lo, hi) = c.domain();
     (0..=SAMPLES)
@@ -2385,8 +2392,8 @@ fn exact_iso_u(net: &NurbsSurface<f64>, at: f64) -> Option<NurbsCurve3<f64>> {
 /// bracket, or adjacent floats where those come first, as they do but for
 /// a root near a parameter of zero.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the end it stops at is the row that is built.
+/// The end it stops at is the row that is built.
+// work-bound: construction — the end reached is the root: adjacent floats come first, save about a root at zero
 const ROOT_HALVINGS: usize = 64;
 
 /// The plane distance's root inside `bracket`, placed by
