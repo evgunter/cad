@@ -87,6 +87,14 @@ type Part<T> = Result<HeldPart<T>, OverlapRefusal>;
 /// (`topo::NaryStep::parts`).
 pub(crate) type LostParts<K, T> = BTreeMap<K, Part<T>>;
 
+/// An obstacle before any is joined to another ([`Obstacles::nodes_of`]).
+struct Node<'d, T: Real> {
+    /// The discard whose region it is of.
+    region: usize,
+    /// The part of the region that it is; `None` for all of it.
+    part: Option<&'d Part<T>>,
+}
+
 /// One discarded face, resolved into the result of its step.
 struct Discard<K, T: Real> {
     /// The region it lost.
@@ -687,9 +695,9 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
     ///   not say that they meet: a join makes an edge longer than the
     ///   stretch, a split leaves the old key to one of its pieces, and two
     ///   members' edges each end where they end.
-    /// - Of a region that faces of other parents hold with this one's, only
-    ///   what this one's hold is asked, of a border and of a touch alike
-    ///   ([`Obstacles::part_of`]).
+    /// - Of a region that faces of other parents hold with this one's, the part
+    ///   that each of this one's holds is a region of its own, of a border and
+    ///   of a touch alike ([`Obstacles::nodes_of`]).
     ///
     /// An answer in band, or one the kernel cannot read, is left open, and
     /// matters only where the walls read with every open answer taken for no
@@ -729,8 +737,15 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 }
             }
         }
-        let parts: BTreeMap<usize, _> =
-            mine.iter().map(|&i| (i, self.part_of(i, parent))).collect();
+        // The obstacles before any is joined to another, by their places.
+        let nodes: Vec<Node<'_, T>> = mine
+            .iter()
+            .flat_map(|&i| self.nodes_of(i, parent))
+            .collect();
+        let mut of_region: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (n, node) in nodes.iter().enumerate() {
+            of_region.entry(node.region).or_default().push(n);
+        }
         let mut answers = Answers::new();
         for (p, hes) in boundaries.iter().enumerate() {
             for &he in hes {
@@ -742,84 +757,76 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
                 let mut beside: BTreeMap<usize, bool> = BTreeMap::new();
                 for (line, along) in lines.iter().filter_map(|l| Some((l, sides.get(l)?))) {
                     for &(i, side) in along {
-                        if beside.get(&i) == Some(&true) {
-                            continue;
-                        }
                         let region = self.discards[i].region.body();
                         let own = [carrier_arc(region, side.own)];
                         let runs = |arcs: &[_]| runs_beside(body, (edge, *line), arcs, band);
-                        let runs = match (runs(&own), &parts[&i]) {
-                            (Ok(true), Some(part)) => match part {
-                                Ok(part) => runs(&held_arcs(part, side.own)),
-                                Err(refusal) => {
+                        let mut whole = None;
+                        for &n in &of_region[&i] {
+                            if beside.get(&n) == Some(&true) {
+                                continue;
+                            }
+                            let whole = whole.get_or_insert_with(|| runs(&own)).clone();
+                            let runs = match (whole, nodes[n].part) {
+                                (Ok(true), Some(Ok(part))) => runs(&held_arcs(part, side.own)),
+                                (Ok(true), Some(Err(refusal))) => {
                                     Err(NamingError::LostRegionsUnread(refusal.clone()))
                                 }
-                            },
-                            (whole, _) => whole,
-                        };
-                        answers.beside(&mut beside, i, runs)?;
+                                (whole, _) => whole,
+                            };
+                            answers.beside(&mut beside, n, runs)?;
+                        }
                     }
                 }
                 let borders = beside.into_iter().map(|(i, sure)| (i, p, across, sure));
                 answers.borders.extend(borders);
             }
         }
-        for (n, &i) in mine.iter().enumerate() {
-            answers.link.insert(i);
-            for &j in mine.iter().take(n) {
-                if answers.link.root(i) == answers.link.root(j) {
-                    continue;
+        for (n, a) in nodes.iter().enumerate() {
+            answers.link.insert(n);
+            for (m, b) in nodes[..n].iter().enumerate() {
+                if answers.link.root(n) != answers.link.root(m) {
+                    answers.touch(n, m, self.touch([a, b], band));
                 }
-                let touch = self.touch([i, j].map(|i| (i, parts[&i].as_ref())), band);
-                answers.touch(i, j, touch);
             }
         }
         answers.walls(boundaries.len(), &mut wall)
     }
 
-    /// Whether two lost regions have a point in common, each given with the
-    /// part of it that counts, or whole ([`Obstacles::part_of`]).
+    /// Whether two of a face's obstacles have a point in common.
     ///
-    /// Two parts touch where their outlines do. Where only the regions share
-    /// area, one part may hold the other inside it, which no outline shows, and
-    /// they are taken to touch.
-    ///
-    /// *Not yet:* that is wrong where the area they share is held by other
-    /// parents' faces alone, and the two parts stand apart. And the parts that
-    /// several of the parent's faces hold of one region are read as one, though
-    /// they can stand apart
+    /// *Not yet:* one member's part of a region is read as one, though it can be
+    /// in several pieces
     /// (`work/borders/two-parts-of-one-lost-region-that-stand-apart-are-one-divider.md`).
-    fn touch(&self, of: [(usize, Option<&Part<T>>); 2], band: Band) -> Result<bool, OverlapRefusal>
+    fn touch(&self, of: [&Node<'_, T>; 2], band: Band) -> Result<bool, OverlapRefusal>
     where
         T: geom_brep::ScalarLanes,
     {
-        let [a, b] = of.map(|(i, _)| self.discards[i].region.region());
-        let met = topo::region_meeting(a, b, band)?;
-        let meet = met.clone().at_least(topo::RegionMeets::Points);
-        if of.iter().all(|(_, part)| part.is_none()) || matches!(meet, Ok(false)) {
-            return meet;
+        let regions = of.map(|node| &self.discards[node.region].region);
+        if of[0].region != of[1].region {
+            let [a, b] = regions.map(LostRegion::region);
+            let meet = topo::region_meeting(a, b, band)?.at_least(topo::RegionMeets::Points);
+            if of.iter().all(|node| node.part.is_none()) || matches!(meet, Ok(false)) {
+                return meet;
+            }
         }
-        let part = |i: usize| match of[i].1 {
+        let part = |i: usize| match of[i].part {
             Some(part) => part.clone(),
-            None => HeldPart::whole([a, b][i]),
+            None => HeldPart::whole(regions[i]),
         };
-        Ok(part(0)?.touches(&part(1)?, band)? || met.at_least(topo::RegionMeets::Area)?)
+        part(0)?.touches(&part(1)?, band)
     }
 
-    /// The part of discard `i`'s region that `parent`'s faces hold, where
-    /// faces of other parents hold the rest of it: the outlines of what each of
-    /// them holds, together. `None` where `parent`'s hold it all.
-    ///
-    /// # Errors
-    ///
-    /// Of a part, the refusal that left it unread.
-    fn part_of(&self, i: usize, parent: &BTreeSet<K>) -> Option<Part<T>> {
+    /// What `parent` lost in discard `i`: its region, where `parent`'s faces
+    /// hold all of it, and otherwise the part that each of them holds. A region
+    /// is connected, and parts of it that stand apart are not one obstacle.
+    fn nodes_of(&self, i: usize, parent: &BTreeSet<K>) -> Vec<Node<'_, T>> {
         let parts = &self.discards[i].parts;
+        let node = |part| Node { region: i, part };
         if parts.keys().all(|k| parent.contains(k)) {
-            return None;
+            return vec![node(None)];
         }
         let ours = parts.iter().filter(|(k, _)| parent.contains(k));
-        Some(ours.map(|(_, part)| part.clone()).collect())
+        ours.map(|(_, part)| node(Some(part))).collect()
     }
 
     /// The discards whose lost region held area of `parent`.
@@ -1023,7 +1030,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
 /// **What was answered of a parent's lost regions**, and what was left open
 /// ([`Obstacles::plane_walls`]).
 struct Answers {
-    /// Each region that borders a boundary edge: the region, the boundary,
+    /// Each region that borders a boundary edge: its place, the boundary,
     /// the wall across, and whether that is decided.
     borders: Vec<(usize, usize, FaceKey, bool)>,
     /// The first answer left open on a border.

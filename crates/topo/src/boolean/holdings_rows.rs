@@ -91,17 +91,19 @@ fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> 
 
 /// **The part of a region that a face holds is outlined where either's area
 /// lies along the other's boundary**, and two parts touch where their outlines
-/// do. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
+/// do, or where one lies inside the other. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
 /// sides of `x = 0` and stops at `x = 2`, one over the rest of it, and one that
-/// starts at `x = 3`.
+/// starts at `x = 3`. A fourth lies inside the first, off its outline.
 #[test]
 fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() {
-    let (body, region) = at_one(&rect((0.0, 6.0), (0.0, 2.0)), true);
-    let region = CarrierRegion::face(&body, region);
-    let of = |x, y| {
+    let top = |x, y| {
         let (body, face) = at_one(&rect(x, y), true);
-        HeldPart::of(region, CarrierRegion::face(&body, face), band()).unwrap()
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
     };
+    let region = top((0.0, 6.0), (0.0, 2.0));
+    let of = |x, y| HeldPart::of(&region, &top(x, y), band()).unwrap();
+    let body = region.body();
+    let inside = of((0.5, 1.5), (0.5, 1.5));
     let (left, rest, clear) = (
         of((-1.0, 2.0), (0.0, 3.0)),
         of((2.0, 7.0), (0.0, 3.0)),
@@ -123,7 +125,7 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
             "{got} of the region's own edges, not {along}"
         );
     }
-    let whole = HeldPart::whole(region).unwrap();
+    let whole = HeldPart::whole(&region).unwrap();
     assert!((covered(&whole) - 16.0).abs() < 1e-9);
     let touch = |a: &HeldPart<f64>, b: &HeldPart<f64>| {
         let there = a.touches(b, band()).unwrap();
@@ -136,9 +138,25 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
     };
     assert!(touch(&left, &rest), "along x = 2");
     assert!(!touch(&left, &clear), "a unit apart");
+    assert!(touch(&inside, &left), "inside, and off its outline");
+    assert!(touch(&inside, &whole), "inside the region");
+    assert!(!touch(&inside, &rest), "in the region, and not in the part");
+    // An L that holds the region's `x ≤ 2`, and runs on beside it past `y = 2`.
+    let ell = vec![
+        (0.0, 0.0),
+        (2.0, 0.0),
+        (2.0, 2.0),
+        (6.0, 2.0),
+        (6.0, 3.0),
+        (0.0, 3.0),
+    ];
+    let (body, face) = at_one(&ell, true);
+    let ell = super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
+    let ell = HeldPart::of(&region, &ell, band()).unwrap();
+    assert!(touch(&ell, &left), "the same part of the region");
     assert!(
-        touch(&[left, rest].into_iter().collect(), &clear),
-        "one of the two"
+        !touch(&ell, &clear),
+        "beside the L's arm, and a unit from its part"
     );
 }
 

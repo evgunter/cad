@@ -60,6 +60,12 @@ impl<T: geom_core::Real> LostRegion<T> {
     pub fn region(&self) -> CarrierRegion<'_, T> {
         CarrierRegion::new(&self.body, self.cell, self.turned)
     }
+
+    /// `cell` of `body`, read turned where `turned`: a region of its own, or a
+    /// member's face that one is asked against ([`super::HeldPart::of`]).
+    pub(super) const fn standing(body: Arc<Body<T>>, cell: RegionCell, turned: bool) -> Self {
+        Self { body, cell, turned }
+    }
 }
 
 /// **The regions a boolean lost** (`BooleanBody::lost`): the bodies they

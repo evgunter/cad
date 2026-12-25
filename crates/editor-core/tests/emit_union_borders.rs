@@ -3296,6 +3296,40 @@ fn a_region_lost_from_two_merged_tops_touches_another_by_each_ones_own_part() {
     );
 }
 
+/// `a` covers all of `c`'s top and a part of `b`'s and of `d`'s, and the two
+/// parts stand 1 apart in the one region that is lost. `d` overlaps `c` there,
+/// so its own region, where it joins last, shares area with `c`'s part and not
+/// with `b`'s. `b`'s part borders the large piece alone: `a`'s wall at `x = 2`
+/// is no divider's.
+#[test]
+fn two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles() {
+    let ell = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        (9.0, 3.0),
+        (9.0, 5.0),
+        (0.0, 5.0),
+    ];
+    right_in_every_order(
+        "parts apart",
+        &labelled(
+            "parts apart",
+            vec![
+                ("b", Mem::Prism(vec![ell], 0.0, 2.0)),
+                ("c", b((4.0, 6.0), (0.0, 3.0), (0.0, 2.0))),
+                ("d", b((5.0, 9.0), (0.0, 3.0), (0.0, 2.0))),
+                ("a", b((2.0, 7.0), (-1.0, 3.0), (1.0, 2.0))),
+                ("e", b((7.0, 8.0), (-1.0, 6.0), (1.0, 3.0))),
+            ],
+        ),
+        &[
+            ("b:z=2.00", vec![w(&["a:y=3.00", "e:x=7.00"])]),
+            ("b:z=2.00+d:z=2.00", vec![w(&["e:x=8.00"])]),
+        ],
+    );
+}
+
 /// `a` lies apart from `t`, so the result of `t`'s step with it can be `a`
 /// alone, in `a`'s own keys: what is recorded after is of `a`'s edges there
 /// and not of `t`'s.
