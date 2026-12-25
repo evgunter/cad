@@ -458,10 +458,7 @@ fn a_shared_surface_key_refuses_typed() {
         .expect("a disc is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the disc extrudes")
