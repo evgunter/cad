@@ -1734,45 +1734,49 @@ pub(super) fn unrested<T: crate::ScalarLanes>(
     band: Band,
 ) -> Result<Crossings<T>, Unrested<T>> {
     use super::pose::Answers;
-    // Whether the pose meets the surface or the method behind it read a point
-    // on it, kept past the method's refusal.
-    let there = core::cell::Cell::new(false);
-    super::pose::clear_first(
+    let conic = span.carrier().conic().is_some();
+    // Beside the answer, whether the walk read a point of the carrier on the
+    // surface.
+    let (answer, _) = super::pose::clear_first(
         span,
         surface,
         band,
         || {
-            Ok(Crossings {
+            let apart = Crossings {
                 pose: Pose::Apart,
                 meetings: Vec::new(),
-            })
+            };
+            (Ok(apart), false)
         },
         || {
-            let pose = super::pose::arm(span, surface, band).map_err(|undecided| {
-                Unrested::over(Undecided {
-                    window: undecided.window,
-                    why: CrossWhy::Pose(undecided.why),
-                })
-            })?;
             let mut touched = false;
-            let answer = met(span, surface, pose, &mut touched, band);
-            there.set(touched || pose.meets());
-            answer
+            let answer = super::pose::arm(span, surface, band)
+                .map_err(|undecided| {
+                    Unrested::over(Undecided {
+                        window: undecided.window,
+                        why: CrossWhy::Pose(undecided.why),
+                    })
+                })
+                .and_then(|pose| {
+                    let answer = met(span, surface, pose, &mut touched, band);
+                    touched |= pose.meets(span);
+                    answer
+                });
+            (answer, touched)
         },
-        |answer| {
+        |(answer, touched)| {
             let found = match answer {
                 Ok(found) => &found.meetings,
-                Err(unrested) => &unrested.found,
+                Err(refusal) => &refusal.found,
             };
-            if there.get() || !found.is_empty() {
-                Answers::Meets
-            } else if answer.is_ok() {
-                Answers::Nowhere
-            } else {
-                Answers::Unsaid
+            match answer {
+                _ if *touched || !found.is_empty() => Answers::Meets,
+                Ok(found) if !conic || matches!(found.pose, Pose::Apart) => Answers::Nowhere,
+                Ok(_) | Err(_) => Answers::Unsaid,
             }
         },
-    )
+    );
+    answer
 }
 
 /// **[`cross`]'s meetings under a decided `pose`**, by the door's one method.

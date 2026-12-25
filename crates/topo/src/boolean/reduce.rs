@@ -2004,6 +2004,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             _ => None,
         }
     } else {
+        use geom_brep::curve_face::{Crossings, Pose};
         // A spline or a spiric: its endpoints' sides neither find
         // its crossings nor place them. A spline span is the curve ×
         // face table's ring-composite arm, read through the trim as
@@ -2034,12 +2035,15 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
             band,
         )?;
         agree(&span, &answer)?;
-        if let Ok(geom_brep::curve_face::Crossings {
-            pose: geom_brep::curve_face::Pose::Lies(_),
-            ..
-        }) = answer
-        {
-            return in_plane(y, contacts);
+        match answer {
+            Ok(Crossings {
+                pose: Pose::Lies(_),
+                ..
+            }) => return in_plane(y, contacts),
+            Ok(Crossings {
+                pose: Pose::Apart, ..
+            }) => return Ok(Examined::Clear),
+            _ => {}
         }
         let answer = if touch_at_end.is_some() {
             answer.map_err(|refusal| geom_brep::curve_face::CrossRefusal {
@@ -7501,8 +7505,7 @@ pub(super) fn plane_refusal(
 
 /// **A covered arc's posture, read off its crossing reading**
 /// ([`curved_face_arm`]'s covered rung, [`geom_brep::curve_face::cross()`]
-/// on the arc's span, whose pose's first stage on the conic arms is the
-/// clearance cull).
+/// on the arc's span, which is asked first whether it stands clear).
 #[derive(Debug)]
 enum CoveredPosture {
     /// `Positive`: clear, no event (`Apart`, or no meeting on the span);

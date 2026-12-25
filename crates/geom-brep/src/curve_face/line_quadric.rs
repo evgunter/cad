@@ -261,17 +261,19 @@ pub(super) fn line_method<T: Decide>(
 /// posture.
 #[derive(Debug, Clone, Copy)]
 pub enum WallRoots<T> {
-    /// The line is parallel to the axis: its residual is constant, so
-    /// the quadratic degenerates and there is no root to report.
+    /// The line is parallel to the axis over the run, and not shown clear of
+    /// the wall: its residual is constant, so the quadratic degenerates and
+    /// there is no root to report.
     AxisParallel,
     /// The discriminant is in the zero band — the line is TANGENT to
     /// the wall, and a tangency is not a crossing at any order this
     /// function can see.
     Tangent,
-    /// A definitely negative discriminant: no real root.
+    /// No point of the run is on the wall: the run stands clear of it, or the
+    /// discriminant is definitely negative and there is no real root.
     Miss,
     /// Two definite roots of the carrier's own parameter, ascending
-    /// ([`Centred::roots`]).
+    /// ([`Centred::roots`]), on the run or off it.
     Two([T; 2]),
 }
 
@@ -286,16 +288,19 @@ pub enum WallRoots<T> {
 /// and folding them here would have made this the ray's function with
 /// a second caller rather than a shared primitive.
 ///
-/// **Both trileans are lengths.**
+/// **Asked first whether the run stands clear of the wall however it
+/// drifts** (`EdgeFacePose::Clearance`, [`super::pose::off_the_wall`]): a run
+/// that does is a miss, wherever off it the line's roots may be, and the
+/// record says that alone.
+///
+/// **Both trileans behind it are lengths.**
 ///
 /// - **`EdgeFacePose::AxisParallel`**, the axis-parallel rung: `|d⊥|`,
 ///   the line's speed off the axis, levered by `span`, the run of the
 ///   line's own parameter over which the caller reads roots. Their
 ///   product is how far the line drifts off its distance from the axis
 ///   over that run. Zero ⇒ it drifts less than the band, so the residual
-///   is constant there and no root lands in the run. A run whose drift is
-///   in the gap and that stands clear of the wall however it drifts is a
-///   miss, and leaves nothing open.
+///   is constant there and no root lands in the run.
 /// - **`EdgeFacePose::Disc`**: the discriminant over `|d⊥|²` is
 ///   the squared half-chord in the plane across the axis, `r² − p²` for
 ///   a line passing `p` from it, and over `2r` it is the depth the line
@@ -315,26 +320,12 @@ pub fn line_wall_roots<T: Decide>(
     span: T,
     band: Band,
 ) -> Result<WallRoots<T>, WallRootFault> {
-    use super::pose::LineQuadric;
+    use super::pose::{Answers, EdgeFacePose, LineQuadric};
     // The roots are read over the run, the datum held either side of the
     // start by as much.
     let clamp = (T::zero() - span, span);
     let (wall, run) = ((wall, radius), (T::zero(), span));
-    // A run in the drift's gap that stands clear of the wall misses it however
-    // it drifts, so the miss does not rest on the drift.
-    let clear = core::cell::Cell::new(false);
-    let read = geom_core::k_stats::step(
-        "a run clear of the wall misses it however it drifts",
-        || super::pose::line_wall_read(line, wall, run, clamp, band),
-        |read| {
-            clear.set(
-                read.is_err() && super::pose::off_the_wall(line, wall, run, band).shows_positive(),
-            );
-            clear.get()
-        },
-    );
-    match read {
-        Err(_) if clear.get() => Ok(WallRoots::Miss),
+    let read = || match super::pose::line_wall_read(line, wall, run, clamp, band) {
         Ok(LineQuadric::Parallel { .. }) => Ok(WallRoots::AxisParallel),
         Ok(LineQuadric::Apart) => Ok(WallRoots::Miss),
         Ok(LineQuadric::Graze { .. }) => Ok(WallRoots::Tangent),
@@ -347,7 +338,29 @@ pub fn line_wall_roots<T: Decide>(
             rung: WallRung::AxisParallel,
             diag,
         }),
-    }
+    };
+    // Whether a root is on the run: a length either way, since the line's
+    // direction is a unit one.
+    let on_the_run = |[a, b]: [T; 2]| {
+        let depth = |t: T| t.min(span - t);
+        geom_core::k_stats::one_sided(
+            EdgeFacePose::Clearance,
+            Margin::of(depth(a).max(depth(b))),
+            band,
+            "a root not shown on the run says nothing of it",
+        )
+        .shows_positive()
+    };
+    super::pose::past_a_clearance(
+        super::pose::off_the_wall(line, wall, run, band),
+        || Ok(WallRoots::Miss),
+        read,
+        |read| match *read {
+            Ok(WallRoots::Miss) => Answers::Nowhere,
+            Ok(WallRoots::Two(roots)) if on_the_run(roots) => Answers::Meets,
+            _ => Answers::Unsaid,
+        },
+    )
 }
 
 /// **The line × wall quadratic** `|d⊥|²s² + 2(w⊥·d⊥)s + (|w⊥|² − r²)`,
@@ -1450,15 +1463,15 @@ mod wall_root_rows {
     }
 
     /// **The axis-parallel rung reads the drift over the run.** A ray
-    /// from the axis of a unit wall, tilted off it so that over a unit
-    /// run it drifts `ε/4` from the axis, stays inside the band there and
-    /// is axis-parallel; tilted to drift `4Kε`, it is not, and has its
-    /// roots far beyond the run.
+    /// from a point of a unit wall, tilted outward so that over a unit run
+    /// it drifts `ε/4` from the axis, stays inside the band there and is
+    /// axis-parallel; tilted to drift `4Kε`, it is not, and has the root it
+    /// starts at.
     #[test]
     fn the_axis_parallel_rung_reads_the_drift_over_the_run() {
         let tol = Tol::witness();
         let ray = |drift: f64| Vec3::new(drift, 0.0, 1.0).normalize();
-        let q = Point3::new(0.0, 0.0, 0.0);
+        let q = Point3::new(1.0, 0.0, 0.0);
         let near = roots(q, ray(tol.eps() / 4.0), 1.0, 1.0);
         assert!(
             matches!(near, WallRoots::AxisParallel),
@@ -1469,8 +1482,8 @@ mod wall_root_rows {
             panic!("a drift of 4Kε over the run has roots: {clear:?}");
         };
         assert!(
-            t0 < -1.0 && t1 > 1.0,
-            "the roots lie beyond the unit run: {t0}, {t1}"
+            t0 < -1.0 && t1.abs() < 1e-6,
+            "one root is the ray's start and the other lies behind: {t0}, {t1}"
         );
     }
 }
