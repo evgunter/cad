@@ -5508,7 +5508,7 @@ mod tests {
                 &corner
             };
             let placed = super::placed(
-                Step::ArcTo(fresh),
+                (Step::ArcTo(fresh), super::ReadAs::Loops),
                 None,
                 (before, &[]),
                 None,
