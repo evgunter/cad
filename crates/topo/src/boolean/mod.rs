@@ -2925,9 +2925,11 @@ impl CoverSide {
 /// leaves on AT a locus is local, and the far boundary says nothing of it.
 ///
 /// [`CoverSide::Unread`] where no point decides a side: every one on the
-/// carrier, which is an answer, or one left undecided, which stays open. A face
-/// can have all its boundary in the band, a wall as low as the stretch in
-/// which the two surfaces part by it.
+/// carrier, which is an answer, or one left undecided, which stays open. Where
+/// some are in the band and some open by the box's width alone, it is open on
+/// one of the second, which a smaller box may decide. A face can have all its
+/// boundary in the band, as a wall no taller than the stretch in which the two
+/// surfaces part by that.
 ///
 /// # Errors
 ///
@@ -2941,42 +2943,65 @@ fn read_cover_side<T: Decide>(
     target: &geom::Surface<T>,
     band: Band,
 ) -> Result<CoverSide, BooleanError> {
-    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide};
-    use geom_core::ladder::{Climb, Disagree, Rung, climb_agreeing};
     let arcs = crate::rim_wedge::face_boundary_arcs(parent, face);
     let points = arcs.into_iter().flat_map(|(_, curve)| {
         let (t0, t1) = curve.params();
         [t0, geom::mid_param(t0, t1), t1].map(|t| curve.carrier().eval(t))
     });
-    let side_of = |p| {
-        let off = Margin::of(geom_brep::implicit_residual(target, p));
-        match decide(BooleanSiteRead::CoverPoint, off, band) {
-            Ok(Sign::Zero) => Rung::Passes,
-            Ok(side) => Rung::Answers(side),
-            Err(_) => Rung::InBand(()),
+    side_of_all(
+        points.map(|p| geom_brep::implicit_residual(target, p)),
+        band,
+    )
+}
+
+/// The one side that `residuals` are on, for points known to be all on one
+/// closed side ([`read_cover_side`], which says why and what each outcome is).
+///
+/// # Errors
+///
+/// [`read_cover_side`]'s.
+fn side_of_all<T: Decide>(
+    residuals: impl Iterator<Item = T>,
+    band: Band,
+) -> Result<CoverSide, BooleanError> {
+    use geom_core::Indeterminate;
+    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide};
+    use geom_core::ladder::{Climb, Disagree, Rung, climb_agreeing};
+    // The first point that a box's width leaves open, and not the band: what a
+    // smaller box may decide, so what the question is open on.
+    let by_width = core::cell::Cell::new(None::<Indeterminate>);
+    let side_of = |residual| match decide(BooleanSiteRead::CoverPoint, Margin::of(residual), band) {
+        Ok(Sign::Zero) => Rung::Passes,
+        Ok(side) => Rung::Answers(side),
+        Err(open) => {
+            let open = open.erased();
+            if !open.in_band() {
+                by_width.set(by_width.get().or(Some(open)));
+            }
+            Rung::InBand(open)
         }
     };
-    // What ends the question with no side: whether two points disagree.
+    // Refused on what is open, or on `None` where two points disagree.
     let read = ask(
         BooleanSiteRead::CoverSide,
         || {
             // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
-            match climb_agreeing(points, side_of, |one, other| one == other) {
+            match climb_agreeing(residuals, side_of, |one, other| one == other) {
                 Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
                 Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
-                Ok(Climb::Undecided(())) => Err(false),
-                Err(Disagree { .. }) => Err(true),
+                Ok(Climb::Undecided(first)) => Err(Some(by_width.get().unwrap_or(first))),
+                Err(Disagree { .. }) => Err(None),
             }
         },
-        |_| AttemptEnd::Unread,
+        |open| open.map_or(AttemptEnd::Unread, AttemptEnd::Undecided),
     );
     match read {
         Ok(Answered {
-            answer: Sign::Zero, ..
-        })
-        | Err(false) => Ok(CoverSide::Unread),
-        Ok(Answered { answer, .. }) => Ok(CoverSide::Off(answer)),
-        Err(true) => Err(BooleanError::ClassificationInvariant {
+            answer: side @ (Sign::Positive | Sign::Negative),
+            ..
+        }) => Ok(CoverSide::Off(side)),
+        Ok(_) | Err(Some(_)) => Ok(CoverSide::Unread),
+        Err(None) => Err(BooleanError::ClassificationInvariant {
             what: "a face on one closed side of a carrier has points decided on both",
         }),
     }
@@ -13462,6 +13487,88 @@ mod tests {
             matches!(read, Err(BooleanError::ClassificationInvariant { .. })),
             "{read:?}"
         );
+    }
+
+    /// What `residuals` answer over a box, and what is left open.
+    fn side_over(residuals: &[(f64, f64)]) -> (CoverSide, Vec<geom_core::Indeterminate>) {
+        let ends = residuals.iter();
+        let ends = ends.map(|&(lo, hi)| geom_core::Interval::from_bounds(lo, hi));
+        let log = geom_core::k_stats::Bracket::open();
+        let side = side_of_all(ends, Band::linear(geom_core::Tol::witness()).unwrap());
+        let open = log.finish().escalations;
+        (side.unwrap(), open.iter().map(|e| e.source).collect())
+    }
+
+    /// **Where no point decides, the side is open on one that a smaller box may
+    /// decide**: a point in the band at every member and one that only the box's
+    /// width leaves open, in either order. The one reading left open is the
+    /// second's, and it is not final. With the first alone it is final. Red
+    /// where the point asked first is the one named.
+    #[test]
+    fn a_side_no_point_decides_is_open_on_the_one_a_split_may_decide() {
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let gap = (band.zero() + band.escalate()) * 0.5;
+        let (banded, wide) = ((gap, gap), (-0.25, 1.0));
+        for points in [[banded, wide], [wide, banded]] {
+            let (side, open) = side_over(&points);
+            assert_eq!(side, CoverSide::Unread);
+            assert_eq!(open.len(), 1, "one question: {open:?}");
+            assert!(!open[0].terminal_sliver, "a split may decide it");
+            assert!(!open[0].in_band(), "{:?}", open[0]);
+            let named = format!("{:?}", open[0].margin);
+            assert!(named.contains("-0.25"), "the wide one: {named}");
+        }
+        let (side, open) = side_over(&[banded, banded]);
+        assert_eq!(side, CoverSide::Unread);
+        assert!(open.len() == 1 && open[0].terminal_sliver, "{open:?}");
+    }
+
+    /// **A point that the box leaves open past the other side goes beside one
+    /// that decides**, and the certificate is what carries it: a rod and a ball
+    /// of one radius known to a millionth, about one axis. The rod's wall is
+    /// outside the ball at every member. A tenth of a millimetre past the rim the
+    /// box's reading of it reaches a millionth inside the ball, and a radius
+    /// past the rim it is decided outside. The box answers outside with nothing
+    /// open, and so does each member drawn from it, none of whose points reads
+    /// inside.
+    #[test]
+    fn a_point_open_past_the_other_side_goes_beside_one_that_decides() {
+        fn residuals<T: Decide>(radius: T) -> [T; 2] {
+            let (origin, axis) = (geom_core::Point3::origin(), geom_core::Vec3::unit_z());
+            let ball = geom::Surface::Sphere {
+                frame: geom::Frame::new(origin, axis, geom_core::Vec3::unit_x()),
+                radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+            };
+            [1e-4, 1.0].map(|z| {
+                let p = geom_core::Point3::new(radius, T::zero(), T::from_f64(z));
+                geom_brep::implicit_residual(&ball, p)
+            })
+        }
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let half = 1e-6;
+        let whole = residuals(geom_core::Interval::from_bounds(1.0 - half, 1.0 + half));
+        let ends = whole.map(|r| geom_core::Bounds::ends(r).unwrap());
+        let ends = ends.map(|e| (e.lo(), e.hi()));
+        assert!(
+            ends[0].0 < -band.escalate(),
+            "past the band inside: {ends:?}"
+        );
+        for order in [[0, 1], [1, 0]] {
+            let (side, open) = side_over(&order.map(|k| ends[k]));
+            assert_eq!(side, CoverSide::Off(Sign::Positive));
+            assert!(open.is_empty(), "{open:?}");
+        }
+        let mut rng = test_utils::fuzz::start("cover-side-members");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let member = residuals(1.0 + half * rng.range(-1.0, 1.0));
+            assert!(
+                member[0] > -band.zero(),
+                "{member:?}\n{}",
+                test_utils::fuzz::replay()
+            );
+            let side = side_of_all(member.into_iter(), band).unwrap();
+            assert_eq!(side, CoverSide::Off(Sign::Positive), "{member:?}");
+        }
     }
 
     /// **A face with every point in the band has no side read, and the reading
