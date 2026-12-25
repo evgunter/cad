@@ -66,7 +66,8 @@ No pair of either cause that shares nothing read `PositiveArea`.
   `Empty` in 390 of 432 poses, and `validate_pseudomanifold` refused all
   432.
 - **`finish` refused a true record as `StaleContactDeclaration`**, which
-  says that the faces do not touch, in all 390, and on the stepped drum.
+  says that the faces do not touch, in all 390, and on the stepped drum, and
+  of a pad on a donut, notched or whole, revolved from one full circle.
 - **The census's one-record arm said nothing of a true contact**
   (`one_record_overlap`, which takes `Empty` as final): with loops that
   wind read as polygons, in 3 of 90 drum poses and 9 of 90 cone-band poses;

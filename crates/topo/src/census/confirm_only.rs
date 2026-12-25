@@ -250,7 +250,7 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::TrimOffFace { .. }
                 | Region::MissingCache { .. }
                 | Region::ArmUnbounded { .. }
-                | Region::SeamBranch
+                | Region::SeamBranch { .. }
                 | Region::LoopWinds { .. }
                 | Region::PeriodFold
                 | Region::DegenerateLoop { .. }

@@ -418,7 +418,7 @@ use slotmap::{Key, SecondaryMap};
 
 use crate::attach::Named;
 use crate::body::{Body, Walk};
-use crate::chart_region::ChartRegionError;
+use crate::chart_region::{ChartRegionError, SeamChannel};
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
 use crate::face_normal::plane_outward_normal;
@@ -5234,6 +5234,10 @@ pub(crate) fn classify_point_in_solid(
     }
 }
 
+/// What a pair drawn across a seam is told, whichever channel's.
+const ACROSS_A_SEAM: &str =
+    "the contact straddles the seam of a round surface, which the check cannot yet place";
+
 /// Its standing is the payload's own ([`ChartRegionError::refusal`]),
 /// except where the ladder's is a control a finished body does not reach
 /// past: a loop that is a lone vertex, and a face with no region, end at
@@ -5256,10 +5260,17 @@ fn classify_chart_region(
         // Where a round surface's seam falls is set by the part's
         // placement, so turning a part about its axis moves the seam
         // off the contact — the viewer's spelling of the nested
-        // sentences' "re-seat the trims / move the window off the tie".
-        ChartRegionError::SeamBranch | ChartRegionError::PeriodFold => (
-            "the contact straddles the seam of a round surface, which the check cannot yet \
-             place",
+        // sentences' "re-seat the trims / move the window off the tie". A
+        // torus's tube and a closed spline carry their seam through that
+        // turn, so there no lever is offered.
+        ChartRegionError::SeamBranch {
+            seam: SeamChannel::RoundTube | SeamChannel::Spline,
+        } => (ACROSS_A_SEAM, NOT_YET_ENDING),
+        ChartRegionError::SeamBranch {
+            seam: SeamChannel::AboutAxis,
+        }
+        | ChartRegionError::PeriodFold => (
+            ACROSS_A_SEAM,
             "Recourse: turn one part a little about its axis, so the seam falls away from \
              the contact",
         ),

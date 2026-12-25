@@ -220,7 +220,15 @@ fn chart_region_errors() -> Vec<ChartRegionError> {
             read: geom_brep::IncidenceRead::Off(Some(geom_core::MarginDiag::value(0.5))),
         },
         ChartRegionError::ArmUnbounded { chart: "sphere" },
-        ChartRegionError::SeamBranch,
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::AboutAxis,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::RoundTube,
+        },
+        ChartRegionError::SeamBranch {
+            seam: crate::SeamChannel::Spline,
+        },
         ChartRegionError::LoopWinds {
             face,
             r#loop: LoopKey::default(),

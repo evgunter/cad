@@ -391,7 +391,7 @@ fn a_pair_no_single_window_serves_declines_typed() {
     let (a, fa) = sheet_a(0.0, 3.5, 0.0, 1.0);
     let (b, fb) = sheet_b(3.3, 6.5, 0.2, 0.8);
     match glued_pair_overlap(&a, fa, &b, fb, topo::CarrierPremise::Decided, band()) {
-        Err(ChartRegionError::SeamBranch) => {}
+        Err(ChartRegionError::SeamBranch { .. }) => {}
         other => panic!("the un-windowable pair declines typed: {other:?}"),
     }
 }

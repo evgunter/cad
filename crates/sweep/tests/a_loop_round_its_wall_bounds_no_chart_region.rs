@@ -22,7 +22,8 @@ use topo::test_support::{seamless_cone_band_on, seamless_drum};
 use topo::validate::CensusUnsupportedCause;
 use topo::{
     AtRestBody, Body, BooleanResult, Built, CarrierPremise, Cell, ChartOverlap, ChartRegionError,
-    Cited, Cites, Contact, ContactRecords, FaceKey, ValidationError, glued_pair_overlap, subtract,
+    Cited, Cites, Contact, ContactRecords, FaceKey, SeamChannel, ValidationError,
+    glued_pair_overlap, subtract,
 };
 
 use crate::common::cavity::rod;
@@ -198,18 +199,18 @@ fn donut() -> AtRestBody<f64> {
 }
 
 /// **A true record of a pad on a donut is not called stale.** The donut
-/// has a notch cut from its top over `x > 0`, `y > 0`, and the pad, a block
-/// less the donut, stands on its top over the quadrant opposite. The
-/// donut's face is drawn over a whole period of the chart each way and the
-/// pad's on another branch, so the two are more than a period apart.
+/// has a notch cut from its top over `x < 0`, `y > 0`, and the pad, a block
+/// less the donut, stands on its top over the quadrant beside it. The two
+/// are drawn more than a period apart round the tube.
 ///
-/// Red if the seam gate does not ask a torus's channels: the pair reads
-/// `Empty`, and the finish refuses the record as a contact that is not
-/// there.
+/// Red if the seam gate does not ask that channel: the pair reads `Empty`,
+/// and the finish refuses the record as a contact that is not there. Red
+/// too if the refusal offers a turn about the axis, which carries the
+/// tube's seam along.
 #[test]
 fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
     let whole = donut();
-    let notched = less(&whole, &block((0.0, 4.0), (0.0, 4.0), (0.4, 2.0)));
+    let notched = less(&whole, &block((-4.0, 0.0), (0.0, 4.0), (0.4, 2.0)));
     let pad = less(&block((-4.0, 0.0), (-4.0, 0.0), (0.3, 0.8)), &whole);
     let mut both: Body<f64> = (*notched).clone();
     topo::graft_disjoint(&mut both, &pad).unwrap();
@@ -221,18 +222,25 @@ fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
         let band = Band::linear(tol()).unwrap();
         glued_pair_overlap(of_donut, a, of_pad, b, CarrierPremise::Decided, band)
     };
-    assert_eq!(read, Err(ChartRegionError::SeamBranch));
+    let across = ChartRegionError::SeamBranch {
+        seam: SeamChannel::RoundTube,
+    };
+    assert_eq!(read, Err(across.clone()));
     let contact = Contact::new(&both, Cell::Face(tube), Cell::Face(hollow)).unwrap();
     let record = ContactRecords::from_iter(vec![Cited::new(contact, Cites::decided(0))]);
     let findings = topo::finish(Built::of(both).recording(record), tol()).unwrap_err();
+    let [finding] = &findings[..] else {
+        panic!("one finding: {findings:?}");
+    };
     assert!(
         matches!(
-            findings[..],
-            [ValidationError::CensusUnsupported {
-                cause: CensusUnsupportedCause::ChartRegion(ChartRegionError::SeamBranch),
+            finding,
+            ValidationError::CensusUnsupported {
+                cause: CensusUnsupportedCause::ChartRegion(why),
                 ..
-            }]
+            } if *why == across
         ),
-        "{findings:?}"
+        "{finding:?}"
     );
+    assert!(!finding.to_string().contains("about its axis"), "{finding}");
 }
