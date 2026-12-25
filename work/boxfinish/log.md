@@ -7234,3 +7234,17 @@ where main certifies nothing. Filed from it: a plate of 196 holes cut over a box
 
 **PR 11011 moved three slow counts on main** (`chord_join::torus_ring_rows`), measured by ATTEMPTS. In work: those rows are to hold what they are
 for, and no totals that every change to a reader moves. PR 11202 cured a red of main that was not ours (a list of who reads a foot's seed).
+
+## 2026-12-25, ~19:36Z — PR 11148 merged; PR 11169's tier
+
+**PR 11169 (over a box, a kept foot stands for the other one of a tie): letter M, DUAL tier.** Reason: every reading of a foot on a curve goes
+through this pick, and a reach that misses a member's foot is a false certificate wherever it is used. Frozen at `61a343ac785b`. Logged before the draw.
+
+**PR 11148 merged** (081c7f8928d): a half ball on a rod certifies. Its ledger row is F93, since LEVER's `plane_misses` took F90 on main.
+
+**PR 11155's re-read**: approved with fixes. One gap stays and gets a P1 row: a candidate that the witness and the leaf BOTH leave unread is no
+difference to the driver, so the leaf certifies over an open search. No document is known that reaches it.
+
+**The plate of 196 holes, traced**: the symbolic session's tables, which only grow. Two askers grow as the square of the holes (a face's ball
+about each of its vertices; each new loop's side asked of each ring) and are nearly four fifths of an estimated 47 GB. The first is in work as a unit
+of its own, the second after the ring trio (11156, 11167 and the unit on them). The linear part (about 160,000 nodes a hole) is a design row.
