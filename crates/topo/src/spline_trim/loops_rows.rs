@@ -565,7 +565,8 @@ fn a_window_holds_no_point_of_a_closed_chart_twice() {
 
 /// **A chart that closes to within the band is closed**, and loops across
 /// its seam read as on one that closes to nothing; one that gapes past the
-/// band is open, and has no loops past its domain.
+/// band is open, and has no loops past its domain. This pins the closure's
+/// reading, and not the windows'.
 #[test]
 fn loops_across_a_seam_read_as_its_closure_is_decided() {
     let loops = [

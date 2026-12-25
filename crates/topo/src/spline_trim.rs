@@ -2388,7 +2388,8 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// channel's period. An open channel's is clipped to the domain. A
     /// closed channel's runs on past the domain's ends, its seam being an
     /// edge of nothing, and is a period wide at most, so that it holds no
-    /// point of the chart twice.
+    /// point of the chart twice. That is the window's stated shape, and not
+    /// what keeps an answer sound: every copy of the query is read.
     fn windows(&self, q: Rect, room: (f64, f64)) -> impl Iterator<Item = Option<Rect>> + '_ {
         let side = |(q0, q1): (f64, f64), r: f64, (d0, d1): (f64, f64), p: Option<f64>| {
             let (w0, w1) = match p.filter(|p| *p > 0.0) {
@@ -2417,7 +2418,9 @@ impl<S: Decide<Value = S>> Trim<S> {
     /// as smooth across a seam. None where one part has none, whatever the
     /// others read. A closed channel's gap was decided zero when the chart
     /// was read as closed, and a way across the seam is not charged for it
-    /// again.
+    /// again: it is measured along the chart, and may be up to a zero
+    /// shorter in space for each crossing, which leaves a way past the band
+    /// past the zero.
     fn arms_over(
         &self,
         cells: &[Patch<S>],
