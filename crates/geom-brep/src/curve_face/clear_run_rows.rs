@@ -267,7 +267,7 @@ fn a_spiric_clear_of_a_plane_says_that_alone_however_it_leans() {
 /// rounding is most of the band: lines beside a wall, along its axis or leaning by
 /// a few `ε` over the run, up to two `Kε` off it on either side. Each that
 /// reads `Apart` is walked, its distance told from `ε` by the exact squares of its
-/// stored numbers. Red where a run is answered clear at the zero.
+/// stored numbers. Red where the drift is not taken off the bound.
 #[test]
 fn a_far_line_read_clear_is_farther_off_than_the_zero() {
     use geom_core::exact::Dd;

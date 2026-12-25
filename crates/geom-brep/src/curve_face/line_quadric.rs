@@ -261,16 +261,21 @@ pub(super) fn line_method<T: Decide>(
 /// posture.
 #[derive(Debug, Clone, Copy)]
 pub enum WallRoots<T> {
-    /// The line is parallel to the axis over the window, and not shown clear of
-    /// the wall: its residual is constant, so the quadratic degenerates and
-    /// there is no root to report.
+    /// The line's drift off the axis over `span`, half of the window, is in the
+    /// zero band, and the window is not shown clear of the wall: the residual is
+    /// read as constant, so the quadratic degenerates and there is no root to
+    /// report. How far the wall is stays the reader's to ask: `topo`'s ray lane
+    /// passes the face only where the datum is more than `Kε` off it.
     AxisParallel,
     /// The discriminant is in the zero band — the line is TANGENT to
     /// the wall, and a tangency is not a crossing at any order this
     /// function can see.
     Tangent,
-    /// No point of the window is on the wall: it stands clear, or the
-    /// discriminant is definitely negative and there is no real root.
+    /// No point of the window is on the wall: it is read more than `Kε` off, by
+    /// the clearance or by a definitely negative discriminant. One reader needs
+    /// that much, and not only more than `ε`: `topo`'s
+    /// `solid_contain/curved_edges.rs` drops every edge of a missed face, and an
+    /// edge may stand `ε` off its carrier.
     Miss,
     /// Two definite roots of the carrier's own parameter, ascending
     /// ([`Centred::roots`]), in the window or past it.
