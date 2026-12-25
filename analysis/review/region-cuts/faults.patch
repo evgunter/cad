@@ -1,0 +1,71 @@
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 5d26128d1d5..e63b49fc022 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2198,3 +2198,10 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review probe.
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}
+diff --git a/crates/topo/src/props.rs b/crates/topo/src/props.rs
+index 3f3cb22ba58..a2c1fe848a6 100644
+--- a/crates/topo/src/props.rs
++++ b/crates/topo/src/props.rs
+@@ -7091,6 +7091,8 @@ fn carried_in_pieces<T: geom_core::Certifies>(
+             .filter_map(|(e, _)| stated_plane(&e.carrier))
+             .collect();
+         let point = point_on_planes(region_point(body, piece), &planes, lane);
++        let point = if crate::zz_fault(1) { planes.first().map_or(point, |p| point + p.normal * T::from_f64(1e-3)) } else { point };
++        let point = if crate::zz_fault(6) { planes.first().map_or(point, |p| point + p.normal * T::from_f64(1e-11)) } else { point };
+         let about = lift_point(lane, point);
+         let levers = levers(&lift_samples(lane, &every), about, to)?;
+         extent = extent.max(levers.extent);
+@@ -7115,7 +7117,7 @@ fn carried_in_pieces<T: geom_core::Certifies>(
+                 continue;
+             }
+             let planar = planar_edge_area(&e, about)?;
+-            area = area + planar.chord;
++            if !crate::zz_fault(3) { area = area + planar.chord; }
+             let j = pieces.iter().position(|piece| piece.contains(mate))?;
+             // Each such edge is met from both its sides, and what is left
+             // of the two is one term.
+@@ -7127,19 +7129,22 @@ fn carried_in_pieces<T: geom_core::Certifies>(
+                     .fold(1.0, f64::max);
+                 // A poisoned reading compares false and is refused with
+                 // the rest.
+-                let on = certified_hi(apart.powi(2)) <= ON_PLANE * ON_PLANE * size;
++                let on = crate::zz_fault(1) || crate::zz_fault(2) || crate::zz_fault(5) || crate::zz_fault(6) || certified_hi(apart.powi(2)) <= ON_PLANE * ON_PLANE * size;
+                 if !on {
+                     return None;
+                 }
+-                sum = sum + planar.bulge * apart;
++                if std::env::var_os("SHOW").is_some() { eprintln!("Z term {i}-{j} bulge {:?} apart {:?}", planar.bulge, apart); }
++                if !crate::zz_fault(2) && !crate::zz_fault(6) { sum = sum + planar.bulge * apart; }
+             }
+         }
++        if std::env::var_os("SHOW").is_some() { for r in &reads { eprintln!("Z piece {i} reads {} t {:?}..{:?} area {:?}", format!("{:?}", r.carrier).chars().take(60).collect::<String>(), r.t0, r.t1, geom_brep::props::loop_vector_area(core::slice::from_ref(r), about)); } eprintln!("Z piece {i} chords {:?} lever {:?}", area, about - to); }
+         area = area + geom_brep::props::loop_vector_area(&reads, about).ok()?;
+         sum = sum + (about - to).dot(area);
+     }
+     if !sum.is_certified() {
+         return None;
+     }
++    let sum = if crate::zz_fault(4) { Interval::zero() } else { sum };
+     let carries = core::iter::once(sum).chain(core::iter::repeat(Interval::zero()));
+     Some(
+         pieces
+@@ -7186,7 +7191,7 @@ fn point_on_planes<T: geom_core::Certifies>(
+             .fold(plane.normal, |v, &(d, square)| v - d * (v.dot(d) / square));
+         let square = along.norm_squared();
+         // A poisoned square is not a crossing.
+-        let crosses = certified_lo(lane.lift(square)) > CROSSING;
++        let crosses = !(crate::zz_fault(5) && !crossed.is_empty()) && certified_lo(lane.lift(square)) > CROSSING;
+         if crosses {
+             p = p + along * ((plane.point - p).dot(plane.normal) / square);
+             crossed.push((along, square));
