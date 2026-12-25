@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11101
 ---
 
 The pair of `a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`,
