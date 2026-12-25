@@ -2343,8 +2343,22 @@ enum Zero {
 /// [`Zero`] in one word, so it rides in the reading's padding and the
 /// reading stays the size of its numbers: `0` none, `1` proven, `2`
 /// unasked, `3 + i` the deferred entry `i`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 struct ZeroWord(u32);
+
+/// The word, or what it defers where two derivations are compared
+/// ([`crate::sym::deferred::spelling_entries`]).
+impl core::fmt::Debug for ZeroWord {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        if let Some(Zero::Deferred(index)) = self.zero()
+            && let Some(entry) = crate::sym::deferred::spelled(index)
+        {
+            return write!(f, "ZeroWord({entry})");
+        }
+        f.debug_tuple("ZeroWord").field(&self.0).finish()
+    }
+}
 
 impl ZeroWord {
     const NONE: Self = Self(0);
