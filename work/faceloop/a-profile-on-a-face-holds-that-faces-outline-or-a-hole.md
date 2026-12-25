@@ -53,9 +53,8 @@ chart's map into sketch coordinates (`eval/wire/trace.rs`'s
   `c` the carrier's centre, `winding` from the edge's sense against the
   face's outward normal;
 - at a joint U1 reads **tangent**: `.tangent()` then the continuation
-  the lattice admits after it (today `continue_to(p)` and
-  `tangent_arc_to(p)`; after PR 7251's build, `line_to(p)` and
-  `arc_to(End { p })`), the close at `Start` likewise.
+  the lattice admits after it (`line_to(p)` or `arc_to(End { p })`),
+  the close at `Start` likewise.
 
 **Tests a bug could break:**
 

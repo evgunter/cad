@@ -172,3 +172,14 @@ bound direction first. Python refuses it before the kernel, as a
 `crates/pncad-py/src/py/path.rs`), whose text is a third place
 (`test_paths.py`'s `test_an_arc_known_by_its_end_needs_a_bound_direction`
 holds that it raises).
+
+## So does every verb that takes a bearing (2026-12-25)
+
+From `continue-to-and-the-bare-leg-end-rows-retire`. At a leg end, a
+fused verb with `Radius`, `End`, `Sweep` or `ArcLen` is refused with the
+specs that are legal there (`Center(Point)` and the rest), and not with
+`.tangent()`. The remedy is the same clause: each takes a bearing, so a
+direction has to be bound first. `line`, `fillet` and `fillet_arc` do name
+it, since `Tangent` is in the list of what binds one
+(`crates/profile/tests/arc_spec_census.rs`,
+`a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step`).
