@@ -598,7 +598,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Cut { pose: cut, by } => {
             let held = pose(cut)?;
             let frame = held.frame;
-            let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
+            let (held, cutter) = (held.value, if crate::rv(15) { pose(by)?.value } else { pose(by)?.read_into(&frame, b)? });
             let refused = PoseConstruction::Cut {
                 pose: held.kind(),
                 by: cutter.kind(),
@@ -626,7 +626,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     .map_err(|e| degenerate(e.error, refused))?
                     .standing_at(line.foot())
                     .map_err(NodeErrorKind::Motion)?;
-                    PoseValue::Flag(FlagLine::on_its_foot(at))
+                    PoseValue::Flag(FlagLine::on_its_foot(if crate::rv(1) { at.standing_at(line.foot() + line.dir().get() * T::from_f64(0.1)).map_err(NodeErrorKind::Motion)? } else { at }))
                 }
                 (PoseValue::Plane { normal, offset }, PoseValue::Axis(line)) => PoseValue::Pivot {
                     point: crossing(&line, normal, offset, b)

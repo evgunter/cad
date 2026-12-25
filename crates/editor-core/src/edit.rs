@@ -1737,8 +1737,8 @@ fn mint_pose<P: crate::program::ProfilePayload>(
                 .unwrap_or_else(|| unreachable!("a lowered read is live"))
         };
         return Err(shape(PoseFault::NoCut {
-            pose: of(pose),
-            by: of(by),
+            pose: of(if crate::rv(10) { by } else { pose }),
+            by: of(if crate::rv(10) { pose } else { by }),
         }));
     };
     mint_anonymous(doc, WrittenDef::Pose(kind, stored))

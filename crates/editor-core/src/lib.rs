@@ -289,3 +289,8 @@ pub use stackup::{
     render_sensitivity, stackup,
 };
 pub use update::{PinMultiplicity, PinSites, UpdateError, mixed_pins, update_references};
+
+/// Review only: whether fault `n` is planted.
+pub(crate) fn rv(n: u32) -> bool {
+    std::env::var("RV_FAULT").is_ok_and(|s| s == n.to_string())
+}

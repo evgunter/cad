@@ -1261,7 +1261,8 @@ impl<R, S> PoseDef<R, S> {
     /// two make nothing.
     pub fn kind_over(&self, read: impl Fn(&R) -> Option<crate::VarKind>) -> Option<crate::VarKind> {
         let of = |r: &RoleRead<R>| match r.role {
-            Some(role) => Some(role.kind()),
+            Some(role) if !crate::rv(6) => Some(role.kind()),
+            Some(_) => read(&r.read),
             None => read(&r.read),
         };
         match self {

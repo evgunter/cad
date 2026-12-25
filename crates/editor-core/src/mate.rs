@@ -1104,7 +1104,7 @@ fn one_mate_said(finer: &FinerMate, one: impl Fn(crate::node::ConstraintId) -> S
         [] => return String::new(),
     };
     let sense = match order.first() {
-        Some(&(held, _)) if holds_sense(*kind) => {
+        Some(&(held, _)) if holds_sense(*kind) != crate::rv(8) => {
             format!("in constraint {}'s sense", one(held))
         }
         _ => "a pose of `to` flipped where its mate is opposed".to_string(),

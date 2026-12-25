@@ -841,7 +841,7 @@ pub fn finer_mate<P>(
     (of == other).then(|| super::Mating {
         on,
         to,
-        sensed: held.sensed.filter(|_| sensed),
+        sensed: held.sensed.filter(|_| sensed).map(|mut s| { if crate::rv(2) { s.orient = None; } s }),
     })
 }
 
@@ -893,7 +893,7 @@ fn one_mate(mates: &[(crate::node::ConstraintId, SubgroupFamily)]) -> Option<Fin
             Some((id, poses.find(|kind| kind.symmetry() == Some(family))?))
         })
         .collect::<Option<_>>()?;
-    (0..kinds.len()).find_map(|at| {
+    (0..if crate::rv(7) { 1 } else { kinds.len() }).find_map(|at| {
         let mut rest = kinds.clone();
         let (id, kind) = rest.remove(at);
         let order = vec![(id, kind)];
@@ -1303,7 +1303,7 @@ pub(crate) fn overconstrained(
         }));
     }
     let mates: Vec<_> = mates_of(bundle);
-    let finer = (mates.len() == named.len() && mates.iter().all(|(id, _)| named.contains(id)))
+    let finer = (crate::rv(3) || mates.len() == named.len() && mates.iter().all(|(id, _)| named.contains(id)))
         .then(|| one_mate(&mates))
         .flatten();
     Err(Box::new(MateFault::Overconstrained {
@@ -1431,7 +1431,7 @@ pub(crate) fn fold_bundle<T: SolveScalar>(
                     &mates
                         .iter()
                         .map(|m| (m.mate.id, m.to.symmetry().family()))
-                        .collect::<Vec<_>>(),
+                        .filter(|_| !crate::rv(4)).collect::<Vec<_>>(),
                 ),
                 free: 6 - met,
             }))

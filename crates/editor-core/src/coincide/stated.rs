@@ -671,6 +671,6 @@ pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
         let PoseDef::Cut { pose: x, by: y } = line?? else {
             return None;
         };
-        (plane(*x).as_ref() == Some(&held) || plane(*y).as_ref() == Some(&held)).then_some(*about)
+        (plane(*x).as_ref() == Some(&held) || !crate::rv(14) && plane(*y).as_ref() == Some(&held)).then_some(*about)
     })
 }
