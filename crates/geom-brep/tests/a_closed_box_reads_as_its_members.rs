@@ -88,7 +88,7 @@ fn face<T: geom_core::Decide>(f: &Face) -> Surface<T> {
         },
         2 => Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(k(f.r)),
+            slope: geom::ConeSlope::fixture_half_angle(k(f.r)),
         },
         _ => Surface::Torus {
             frame,
