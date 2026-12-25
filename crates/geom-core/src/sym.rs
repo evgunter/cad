@@ -2605,6 +2605,12 @@ struct OverBrackets {
     /// over one — read beside `budget_frozen` by
     /// [`froze_on_its_budget`].
     budget_short: IdSet,
+    /// **The nodes the ring's coefficient bound stopped on the first
+    /// early walk** ([`form::ring_stops`]), and every node built over
+    /// one. A node outside it has the same early form at every wider
+    /// bound, which is what the retry ladder's ring attempt reads
+    /// ([`rungs`]).
+    ring_early: IdSet,
     /// **The point reading of each node this leaf read** ([`point`]):
     /// its certified enclosure with every parameter at the leaf's point,
     /// `None` where it declines.
@@ -2621,6 +2627,9 @@ struct NodeOverBrackets {
     /// registry. A function of `registry` too, so it is the node's and a
     /// registration clears it; never built while the registry is empty.
     forms_door: IdMap<Arc<Form>>,
+    /// [`OverBrackets::ring_early`]'s twin for the first door walk,
+    /// cleared with `forms_door`.
+    ring_door: IdSet,
     /// **The retry attempts' memos, one entry per attempt beyond the
     /// first** ([`SymRetry`]). An attempt's forms are built under its
     /// own rules or ring bound and are never read into the first
@@ -2971,6 +2980,7 @@ impl Session {
     fn state(&mut self, a: SymId, b: SymId) {
         self.node.registry.insert(a, b);
         self.node.node_forms.forms_door.clear();
+        self.node.node_forms.ring_door.clear();
         for r in &mut self.node.node_forms.retries {
             r.door.clear();
         }
@@ -3246,6 +3256,9 @@ struct Reduction {
     /// Whether the budget cost the reduction something
     /// ([`form::fell_short`]), reported again on a hit.
     short: bool,
+    /// Whether the ring's bound stopped the reduction
+    /// ([`form::ring_stopped`]), noted again on a hit.
+    stopped: bool,
     /// The ids the reduction looked up in the atom table and did not
     /// find ([`algebra::reduce_noting`]), sorted — the entry answers
     /// only while every one of them is still absent.
@@ -4458,6 +4471,7 @@ fn form_in(
     early: bool,
     registry: bool,
     first: bool,
+    wider: bool,
 ) -> Arc<Form> {
     // The walk [`early_form`] runs: the one whose freezes
     // [`froze_on_its_budget`] reads the cause of.
@@ -4501,6 +4515,16 @@ fn form_in(
         if memo.contains_key(&id) {
             continue;
         }
+        // **A form the bound did not stop is the first attempt's own**
+        // (`wider`): the same rules built it, and a wider ring builds it
+        // again bit for bit.
+        if wider
+            && !sess.ring_stopped_at(registry, id)
+            && let Some(f) = sess.first_form(registry, id)
+        {
+            memo.insert(id, f);
+            continue;
+        }
         // **The registered-identity door** ([`Sym::register_equal`]),
         // and the whole of where it acts: a node a constructor
         // registered against another takes THAT node's form.
@@ -4511,6 +4535,9 @@ fn form_in(
             let to = sess.alias(id);
             if to != id {
                 if let Some(f) = memo.get(&to).cloned() {
+                    if first && sess.ring_stopped_at(registry, to) {
+                        sess.note_ring_stop(registry, id);
+                    }
                     memo.insert(id, f);
                 } else {
                     stack.push((id, false));
@@ -4564,6 +4591,9 @@ fn form_in(
                 .get(&node.kids[0])
                 .cloned()
                 .unwrap_or_else(|| Arc::new(Form::poly(Poly::indet(node.kids[0].bits()))));
+            if first && early && sess.ring_stopped_at(registry, node.kids[0]) {
+                sess.note_ring_stop(registry, id);
+            }
             if notes_causes && sess.over_brackets.budget_short.contains_key(&node.kids[0]) {
                 sess.over_brackets.budget_short.insert(id, ());
             }
@@ -4604,6 +4634,7 @@ fn form_in(
             let t0 = profile::clock();
             form::take_refusal();
             form::take_fell_short();
+            let stops = form::ring_stops();
             let combined = combine(&node, kids, sess, early);
             let refusal = form::take_refusal();
             // A form a rule assembled from polynomials is brought to
@@ -4680,6 +4711,16 @@ fn form_in(
                     .any(|k| sess.over_brackets.budget_short.contains_key(k));
             if short && notes_causes {
                 sess.over_brackets.budget_short.insert(id, ());
+            }
+            if first
+                && early
+                && (form::ring_stops() != stops
+                    || node
+                        .kids()
+                        .iter()
+                        .any(|k| sess.ring_stopped_at(registry, *k)))
+            {
+                sess.note_ring_stop(registry, id);
             }
             let made = combined.filter(|f| within(budget, f));
             #[cfg(feature = "sym-profile-testing")]
@@ -4806,12 +4847,16 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             if bucket[at].short {
                 form::fell_short();
             }
+            if bucket[at].stopped {
+                form::ring_stopped();
+            }
             return bucket[at].out.clone();
         }
         bucket.swap_remove(at);
         sess.reductions_held -= 1;
     }
     let (mut absent, mut twins) = (Vec::new(), Vec::new());
+    let stops = form::ring_stops();
     let before = form::take_fell_short();
     let out = algebra::reduce_noting(
         f,
@@ -4823,6 +4868,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
         &mut twins,
     )
     .map(|g| if g == **f { Arc::clone(f) } else { Arc::new(g) });
+    let stopped = form::ring_stops() != stops;
     let short = form::take_fell_short();
     if before || short {
         form::fell_short();
@@ -4843,6 +4889,7 @@ fn reduce_per_node(sess: &mut Session, f: &Arc<Form>) -> Option<Arc<Form>> {
             rules: session_rules,
             bits,
             short,
+            stopped,
             absent: absent.into_boxed_slice(),
             out: out.clone(),
         });
@@ -4948,6 +4995,34 @@ impl MemoSlot {
 }
 
 impl Session {
+    /// Whether the ring's bound stopped `id`, or a node under it, on the
+    /// first early walk (or, for `registry`, the first door walk).
+    fn ring_stopped_at(&self, registry: bool, id: SymId) -> bool {
+        if registry {
+            self.node.node_forms.ring_door.contains_key(&id)
+        } else {
+            self.over_brackets.ring_early.contains_key(&id)
+        }
+    }
+
+    /// Notes that it did.
+    fn note_ring_stop(&mut self, registry: bool, id: SymId) {
+        if registry {
+            self.node.node_forms.ring_door.insert(id, ());
+        } else {
+            self.over_brackets.ring_early.insert(id, ());
+        }
+    }
+
+    /// The first attempt's form of `id`, early or door.
+    fn first_form(&self, registry: bool, id: SymId) -> Option<Arc<Form>> {
+        if registry {
+            self.node.node_forms.forms_door.get(&id).cloned()
+        } else {
+            self.over_brackets.forms_early.get(&id).cloned()
+        }
+    }
+
     /// The memo `slot` names, growing the retry tables to reach it.
     fn memo_slot(&mut self, slot: MemoSlot) -> &mut IdMap<Arc<Form>> {
         let retry = |r: &mut Vec<RetryMemo>, k: usize| {
@@ -4985,18 +5060,37 @@ struct WalkScope<'s> {
     sess: &'s mut Session,
     slot: MemoSlot,
     memo: IdMap<Arc<Form>>,
-    kept: SymRules,
+    kept: (SymRules, SymBudget),
     #[cfg(feature = "sym-profile-testing")]
     outer: u8,
 }
 
 impl Drop for WalkScope<'_> {
     fn drop(&mut self) {
-        self.sess.rules = self.kept;
+        (self.sess.rules, self.sess.budget) = self.kept;
         let memo = core::mem::take(&mut self.memo);
         *self.sess.memo_slot(self.slot) = memo;
         #[cfg(feature = "sym-profile-testing")]
         profile::set_attempt(self.outer);
+    }
+}
+
+/// **The budget an attempt at the ring bound `bits` runs under**: the
+/// session's, its terms fewer by the square of what the ring is wider.
+/// A product of two coefficients costs the square of their width, so the
+/// dearest form an attempt may build costs what the first attempt's does.
+/// An ask that no width answers is what this bounds: on the corpus's
+/// `die_composed` two decisions of one hundred stopped forms took 29 s of
+/// a leaf's 52 at the session's own terms, and 6 s here, and no measured
+/// ask is proved at the one and not at the other.
+fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
+    if bits <= rational::COEFF_BITS {
+        return budget;
+    }
+    let wider = usize::try_from(bits.div_ceil(rational::COEFF_BITS)).unwrap_or(usize::MAX);
+    SymBudget {
+        max_terms: (budget.max_terms / wider.saturating_mul(wider)).max(1),
+        ..budget
     }
 }
 
@@ -5028,11 +5122,11 @@ fn walk(
         !first || (rules == sess.rules && bits == rational::COEFF_BITS),
         "the first attempt is the session's rules at COEFF_BITS"
     );
-    let kept = if first {
-        sess.rules
-    } else {
-        core::mem::replace(&mut sess.rules, rules)
-    };
+    let kept = (sess.rules, sess.budget);
+    if !first {
+        sess.rules = rules;
+        sess.budget = attempt_budget(sess.budget, bits);
+    }
     #[cfg(feature = "sym-profile-testing")]
     let (t0, outer) = (profile::clock(), profile::set_attempt(attempt));
     let mut scope = WalkScope {
@@ -5050,12 +5144,27 @@ fn walk(
     };
     let WalkScope { sess, memo, .. } = &mut scope;
     let out = if first {
-        form_in(sess, memo, root, early, registry, true)
+        form_in(sess, memo, root, early, registry, true, false)
     } else {
-        rational::with_coeff_bound(bits, || form_in(sess, memo, root, early, registry, false))
+        rational::with_coeff_bound(bits, || {
+            form_in(
+                sess,
+                memo,
+                root,
+                early,
+                registry,
+                false,
+                bits > rational::COEFF_BITS,
+            )
+        })
     };
     let out = if early && rules.angle_sum {
-        turn::settle(&out, sess).map_or(out, Arc::new)
+        let stops = form::ring_stops();
+        let out = turn::settle(&out, sess).map_or(out, Arc::new);
+        if first && form::ring_stops() != stops {
+            sess.note_ring_stop(registry, root);
+        }
+        out
     } else {
         out
     };
@@ -5354,7 +5463,9 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
         return Some((Rung::Plain, 0));
     }
     let first = (sess.rules, rational::COEFF_BITS);
-    if let Some(rung) = rungs(sess, id, &plain, 0, first, path) {
+    // Whether the ring's bound stopped the first attempt's top residual.
+    let mut top_stopped = false;
+    if let Some(rung) = rungs(sess, id, &plain, 0, first, path, &mut top_stopped) {
         return Some((rung, 0));
     }
     for (attempt, rules, bits) in sess.retry.attempts(sess.rules) {
@@ -5376,7 +5487,15 @@ fn ladder(sess: &mut Session, id: SymId, path: Path) -> Option<(Rung, u8)> {
             }
             continue;
         }
-        if let Some(rung) = rungs(sess, id, &plain, attempt, (rules, bits), path) {
+        if let Some(rung) = rungs(
+            sess,
+            id,
+            &plain,
+            attempt,
+            (rules, bits),
+            path,
+            &mut top_stopped,
+        ) {
             sess.node.counts.retried += 1;
             return Some((rung, attempt));
         }
@@ -5398,22 +5517,36 @@ fn rungs(
     attempt: u8,
     (rules, bits): (SymRules, u64),
     path: Path,
+    top_stopped: &mut bool,
 ) -> Option<Rung> {
-    if rules.early && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero() {
+    // **An attempt at a wider ring asks a rung only where the bound
+    // stopped that rung's work on the first attempt.** Its rules are the
+    // first attempt's, so where nothing was stopped it would build the
+    // same forms again.
+    let wider = bits > rational::COEFF_BITS;
+    if rules.early
+        && (!wider || sess.ring_stopped_at(false, id))
+        && walk(sess, id, WalkKind::Early, attempt, (rules, bits)).is_zero()
+    {
         return Some(Rung::Early);
     }
     // Rules A and B over the residual, once. The residual is the PLAIN
     // form on every attempt — the plain rung is never retried — but the
     // reduction runs under the attempt's rules and at its ring bound, so
     // a retry can close here what the first attempt's ring refused.
-    if rules.sqrt_square || rules.pythagoras {
+    if (rules.sqrt_square || rules.pythagoras) && (!wider || *top_stopped) {
+        let stops = form::ring_stops();
         #[cfg(feature = "sym-profile-testing")]
         let t0 = profile::clock();
         let reduced = rational::with_coeff_bound(bits, || {
-            algebra::reduce(plain, rules, form::Cx::plain(sess.budget), &sess.atoms)
+            let budget = attempt_budget(sess.budget, bits);
+            algebra::reduce(plain, rules, form::Cx::plain(budget), &sess.atoms)
         });
         #[cfg(feature = "sym-profile-testing")]
         profile::reduce_top_done(t0);
+        if attempt == 0 {
+            *top_stopped = form::ring_stops() != stops;
+        }
         if reduced.as_ref().is_some_and(|f| f.is_zero()) {
             return Some(Rung::Top);
         }
@@ -5424,6 +5557,7 @@ fn rungs(
         && rules.registered
         && rules.early
         && !sess.node.registry.is_empty()
+        && (!wider || sess.ring_stopped_at(true, id))
         && walk(sess, id, WalkKind::Door, attempt, (rules, bits)).is_zero()
     {
         return Some(Rung::Door);
@@ -8484,6 +8618,7 @@ mod tests {
                 rules: sess.rules,
                 bits: rational::coeff_bound(),
                 short: false,
+                stopped: false,
                 absent: Box::new([]),
                 out: None,
             });

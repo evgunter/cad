@@ -1374,7 +1374,7 @@ type GcdKey = (u128, u128, usize, u64);
 std::thread_local! {
     /// [`settle_gcd`]'s answers on this thread, each with whether the
     /// work ran out computing it.
-    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, (Option<Poly>, bool)>> =
+    static SETTLE_GCDS: core::cell::RefCell<std::collections::HashMap<GcdKey, (Option<Poly>, bool, bool)>> =
         core::cell::RefCell::default();
 }
 
@@ -1402,12 +1402,18 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
         budget.max_work(),
         super::rational::coeff_bound(),
     );
-    let (g, short) = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
+    let (g, short, stopped) = match SETTLE_GCDS.with(|m| m.borrow().get(&key).cloned()) {
         Some(hit) => hit,
         None => {
             let mut work = gcd_work(budget);
+            let stops = ring_stops();
             let g = gcd::gcd(num, k, &mut work);
-            let entry = (g, work.exhausted());
+            // A gcd found is the gcd at every bound: what the bound
+            // stopped on the way to it cost nothing.
+            if g.is_some() {
+                RING_STOPS.set(stops);
+            }
+            let entry = (g, work.exhausted(), ring_stops() != stops);
             SETTLE_GCDS.with(|m| {
                 let mut m = m.borrow_mut();
                 if m.len() >= SETTLE_GCDS_CAP {
@@ -1420,6 +1426,9 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
     };
     if short {
         fell_short();
+    }
+    if stopped {
+        ring_stopped();
     }
     g
 }
@@ -1606,6 +1615,24 @@ pub(super) fn take_refusal() -> Option<Refusal> {
 
 std::thread_local! {
     static SHORT: Cell<bool> = const { Cell::new(false) };
+}
+
+std::thread_local! {
+    static RING_STOPS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// **Notes that the ring's coefficient bound stopped an operation**
+/// ([`Rat::from_parts`](super::rational::Rat), an alignment in its `add`).
+/// Every reader of the bound notes here, and a memo that answers for work
+/// the bound stopped notes it again, so that work which moves no count
+/// ([`ring_stops`]) is the same work at every wider bound.
+pub(super) fn ring_stopped() {
+    RING_STOPS.set(RING_STOPS.get().wrapping_add(1));
+}
+
+/// How many times [`ring_stopped`] was noted on this thread.
+pub(super) fn ring_stops() -> u64 {
+    RING_STOPS.get()
 }
 
 /// Notes that the budget cost a form something without refusing it: a

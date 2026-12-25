@@ -363,6 +363,10 @@ pub(super) struct Held {
     /// ([`form::fell_short`](super::form::fell_short)), reported again
     /// on a hit.
     short: bool,
+    /// Whether the ring's bound stopped the build
+    /// ([`form::ring_stopped`](super::form::ring_stopped)), noted again
+    /// on a hit.
+    stopped: bool,
 }
 
 fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
@@ -378,10 +382,15 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         if held.short {
             super::form::fell_short();
         }
+        if held.stopped {
+            super::form::ring_stopped();
+        }
         return held.forms.clone();
     }
     let before = super::form::take_fell_short();
+    let stops = super::form::ring_stops();
     let built = build_closed_forms(arg, sess).map(Rc::new);
+    let stopped = super::form::ring_stops() != stops;
     let short = super::form::take_fell_short();
     if before || short {
         super::form::fell_short();
@@ -391,6 +400,7 @@ fn closed_forms(arg: &Form, sess: &mut Session) -> Option<Rc<Closed>> {
         bits,
         forms: built.clone(),
         short,
+        stopped,
     });
     built
 }

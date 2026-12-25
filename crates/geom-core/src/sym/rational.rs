@@ -484,6 +484,7 @@ impl Rat {
                 profile::note(profile::FreezeCause::Coefficient);
             }
             super::form::refused(super::form::Refusal::Ring);
+            super::form::ring_stopped();
             return None;
         }
         #[cfg(feature = "sym-profile-testing")]
@@ -545,6 +546,7 @@ impl Rat {
                 #[cfg(feature = "sym-profile-testing")]
                 profile::note(profile::FreezeCause::Coefficient);
                 super::form::refused(super::form::Refusal::Ring);
+                super::form::ring_stopped();
                 return None;
             }
             Some(r.num.shl(k))
