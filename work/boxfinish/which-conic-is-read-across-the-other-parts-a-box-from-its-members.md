@@ -42,3 +42,16 @@ member's planes are apart, which is the argument that lets the ball cull's readi
 
 **Closes when** a turned rod with a half ball on its cap certifies as the upright one
 does.
+
+## A document (2026-12-25)
+
+An upright rod with a bell shows it, at `f64` against `Sym<Interval>`: radius 1, length `2 ± h`, a 60°
+flare of tube radius 0.5 on its rim, on main `a20b551eab`. At each `h` of 1e-10, 1e-9, 1e-8, 1e-7 and
+1e-6 the first verdict that parts is the 1,085th of 6,182, a `geom::ConicRead::HarmonicCrest`:
+Positive at `f64` and Negative over the box. At 1e-8, 12 of the 31 crests are turned.
+
+The two lanes solve different conics. At `f64` the height read is `0.433·cos θ − 0.25·sin θ`, the
+flare arc's (swing 0.5, its tube radius). Over the box it is `−sin θ`, the rim circle's (swing 1). The caller is
+`curve_pair::pose::transverse`, under `conic_conic`. The arc's plane holds the rod's axis and the rim's is square to
+it, so the two cross alike, which is the tie above; the pick itself was not printed. No verdict before
+it parts.
