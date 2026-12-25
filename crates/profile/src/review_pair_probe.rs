@@ -548,3 +548,64 @@ fn a_hole_through_a_far_centred_arc() {
     }
     println!("{tally:#?}");
 }
+
+/// Either order of the two segments: the answer and the record alike, at
+/// `f64` and over a box, neighbours in a loop included.
+#[test]
+#[ignore = "a review probe"]
+fn either_order_answers_alike() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let eps = band.zero();
+    let mut rng = Rng::from_seed(env("PROBE_SEED", 1.0) as u64);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs_f64(env("PROBE_SECS", 20.0));
+    let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
+    fn both<T: Decide>(tag: &str, l: &[Vec<Seg<T>>], (i, j): ((usize, usize), (usize, usize)), band: Band,
+        tally: &mut BTreeMap<String, (usize, String)>, show: &dyn Fn() -> String) {
+        tell(tag, read(l, (i, j), band), read(l, (j, i), band), tally, show, ((i, j), (j, i)));
+    }
+    type Two = ((usize, usize), (usize, usize));
+    fn tell(tag: &str, (a, ra, _): (String, Recorded, String), (b, rb, _): (String, Recorded, String),
+        tally: &mut BTreeMap<String, (usize, String)>, show: &dyn Fn() -> String, at: (Two, Two)) {
+        let clean = ra.escalations.is_empty() && rb.escalations.is_empty();
+        let one = ra.escalations.is_empty() != rb.escalations.is_empty();
+        let key = if clean && ra.verdicts == rb.verdicts { format!("{tag} alike") }
+            else if clean { format!("{tag} PARTED {a} / {b}") }
+            else if one && (a == "Clear" || b == "Clear") && (a == "Refused" || b == "Refused") { format!("{tag} clear one way, refused the other") }
+            else { format!("{tag} open") };
+        let e = tally.entry(key).or_default();
+        e.0 += 1;
+        if e.0 <= 1 { e.1 = format!("\n    {} {at:?}", show()); }
+    }
+    while std::time::Instant::now() < until {
+        let short = rng.below(3) == 0;
+        let size = if short { eps * rng.log_uniform(11.0, 300.0) } else { rng.log_uniform(1e-3, 3.0) };
+        let half = [eps * 0.3, 3.0 * eps, 1e-6][rng.below(if short { 2 } else { 3 })];
+        let s = Interval::from_bounds(-half, half);
+        if rng.below(2) == 0 {
+            let (x, y) = pair(&mut rng, eps, size, (0.3, -0.2));
+            let show = || format!("{x:?} {y:?} ±{half:e}");
+            if let (Some(p), Some(q)) = (x.seg(0.0, band), y.seg(0.0, band)) {
+                both::<f64>("f64 apart", &[vec![p], vec![q]], ((0, 0), (1, 0)), band, &mut tally, &show);
+            }
+            if let (Some(p), Some(q)) = (x.seg(s, band), y.seg(s, band)) {
+                both("box apart", &[vec![p], vec![q]], ((0, 0), (1, 0)), band, &mut tally, &show);
+            }
+        } else {
+            let m = 2 + rng.below(3);
+            let cs: Vec<Corner> = (0..m).map(|i| Corner {
+                at: (rng.range(-1.0, 1.0) * size, rng.range(-1.0, 1.0) * size), v: MOVES[rng.below(5)],
+                turn: if m == 2 && i == 0 || rng.below(2) == 0 { sweep(&mut rng) } else { 0.0 } }).collect();
+            let show = || format!("{cs:?} ±{half:e}");
+            for i in 0..m { for j in i + 1..m {
+                // `judge_pair` takes a loop's pair in ascending order, so the other
+                // order is the loop stored from corner `j` on.
+                let mut turned = cs.clone();
+                turned.rotate_left(j);
+                let (p, q) = (((0, i), (0, j)), ((0, 0), (0, m + i - j)));
+                if let (Some(l), Some(r)) = (chain::<f64>(&cs, 0.0, band), chain::<f64>(&turned, 0.0, band)) { tell("f64 loop", read(&[l], p, band), read(&[r], q, band), &mut tally, &show, (p, q)); }
+                if let (Some(l), Some(r)) = (chain(&cs, s, band), chain(&turned, s, band)) { tell("box loop", read(&[l], p, band), read(&[r], q, band), &mut tally, &show, (p, q)); }
+            } }
+        }
+    }
+    for (k, (c, e)) in &tally { println!("  {k}: {c}{}", if k.contains("PARTED") { e.as_str() } else { "" }); }
+}
