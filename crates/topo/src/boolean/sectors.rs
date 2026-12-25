@@ -811,9 +811,12 @@ pub(crate) fn NO_CURVATURE<T: Decide>() -> T {
 ///
 /// A charge decided Zero at a lever that is read ties the bound
 /// ([`crate::bound_side::TiedBy::Charge`]), and here the tie descends by
-/// its jet, refusing where that reads no side; a charge in the band, or at
-/// a lever that is a bound any not past it, escalates. The vertex-pair passes do not read a bound this way: they
-/// take [`side_read`], where a bound with a curve behind it reads by its
+/// its jet, refusing where that reads no side. A charge in the band
+/// escalates. At a lever that is a bound, every charge that is not past the
+/// band escalates, and none ties.
+///
+/// The vertex-pair passes do not read a bound this way: they take
+/// [`side_read`], where a bound with a curve behind it reads by its
 /// departure ([`departure_side`]), and one the departure does not read
 /// falls, against a carried face, to [`charged_read`], which refuses a
 /// tie the charge made rather than descend it ([`charge_tie`]).
@@ -3850,12 +3853,12 @@ fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>
 /// against the face's tangent plane, its first order charged for the
 /// face's curvature at the face's lever ([`PierceLever`], as the pierce
 /// lane reads it). A verdict the charge clears stands, and a first-order
-/// tie descends; a verdict the charge does not clear is refused, never read
-/// one order down ([`BooleanError::CurvedSectorSideUnsupported`] where a
-/// charge at a lever that is read ties it; undecided under
-/// [`BooleanDecision::PierceCurvature`] in band, and wherever a charge at a
-/// lever that is a bound is not past it): what could bring the bound back is a curve, and a curve's side
-/// is its departure's.
+/// tie descends. A verdict the charge does not clear is refused, never read
+/// one order down: what could bring the bound back is a curve, and a
+/// curve's side is its departure's. A charge at a lever that is read refuses
+/// it as a tie ([`BooleanError::CurvedSectorSideUnsupported`]); one in band,
+/// and any at a lever that is a bound that is not past the band, as
+/// undecided ([`BooleanDecision::PierceCurvature`]).
 fn charged_read<T: Decide>(
     dir: Vec3<T>,
     reach: BoundSupport<T>,
