@@ -1377,51 +1377,64 @@ fn a_disc_whose_rim_lies_on_the_chamfers_is_loud_today() {
     assert_eq!(carried("rims coincide", &doc), None);
 }
 
-/// **A chamfer met away from the fit keeps it loud.** A plug of radius 0.6
-/// is sunk 0.1 into the tube's top, which the chamfer does not reach, and
-/// carries a lip whose ridge, about the chamfer's middle `(0.9, 0.925)`,
-/// stands `off` it square to it. Clear of the chamfer by a hundred
-/// tolerances the fit is quietable. Within the pads two faces are read
-/// apart by, grazing it, and 0.01 into it, where the lip has an overlap of
-/// its own, no finding carries a pair.
+/// A plug of radius 0.6 sunk 0.1 into that tube's top, which the chamfer does
+/// not reach, with a lip whose ridge, about the chamfer's middle
+/// `(0.9, 0.925)`, stands `off` it square to it: the findings.
+fn ridge_over_a_chamfer(off: f64) -> Vec<InterferenceFinding> {
+    let plug = [
+        (0.0, 0.9),
+        (0.6, 0.9),
+        (0.6, 1.05),
+        (0.85, 1.05),
+        (0.9, 0.925 + off / 0.8),
+        (1.2, 1.05),
+        (1.2, 1.5),
+        (0.0, 1.5),
+    ];
+    findings(&in_a_chamfered_tube(0.85, 1.0, &plug))
+}
+
+/// **A chamfer touched away from the fit keeps it loud.** Clear of the
+/// chamfer, by a hundred tolerances too, the plug's fit is quietable
+/// ([`ridge_over_a_chamfer`]). Within the pads two faces are read apart by,
+/// and grazing the chamfer, it is not: the ridge's faces bound no overlap
+/// and the census does not clear them.
 ///
 /// *Breaks if* the census clears a pair on a gap inside its pads, or
 /// `localize` passes an undecided pair that bounds no overlap.
 #[test]
-fn a_chamfer_met_away_from_the_fit_keeps_it_loud() {
+fn a_chamfer_touched_away_from_the_fit_keeps_it_loud() {
     let eps = Tol::witness().eps();
-    for (label, off, overlaps, quietable) in [
-        ("clear", 1e-2, 1, true),
-        ("a hair clear", 1e2 * eps, 1, true),
-        ("within the pads", 4.0 * eps, 1, false),
-        ("grazing", 0.0, 1, false),
-        ("entering", -1e-2, 2, false),
+    for (label, off, quietable) in [
+        ("clear", 1e-2, true),
+        ("a hair clear", 1e2 * eps, true),
+        ("within the pads", 4.0 * eps, false),
+        ("grazing", 0.0, false),
     ] {
-        let ridge = (0.9, 0.925 + off / 0.8);
-        let plug = [
-            (0.0, 0.9),
-            (0.6, 0.9),
-            (0.6, 1.05),
-            (0.85, 1.05),
-            ridge,
-            (1.2, 1.05),
-            (1.2, 1.5),
-            (0.0, 1.5),
-        ];
-        let found = findings(&in_a_chamfered_tube(0.85, 1.0, &plug));
-        assert_eq!(found.len(), overlaps, "{label}: {found:?}");
-        for finding in &found {
-            assert_eq!(
-                finding.quieting.is_some(),
-                quietable,
-                "{label}: {finding:?}"
-            );
-        }
+        let found = ridge_over_a_chamfer(off);
+        let [finding] = &found[..] else {
+            panic!("{label}: one overlap: {found:?}");
+        };
+        assert_eq!(
+            finding.quieting.is_some(),
+            quietable,
+            "{label}: {finding:?}"
+        );
     }
 }
 
+/// **A chamfer entered away from the fit keeps both overlaps loud**: the
+/// ridge 0.01 into it ([`ridge_over_a_chamfer`]) has an overlap of its own,
+/// whose faces do not bound the plug's, and neither finding carries a pair.
+#[test]
+fn a_chamfer_entered_away_from_the_fit_keeps_both_overlaps_loud() {
+    let found = ridge_over_a_chamfer(-1e-2);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().all(|f| f.quieting.is_none()), "{found:?}");
+}
+
 /// **A flat lip hung round the chamfer leaves the fit quietable**: a plug as
-/// [`a_chamfer_met_away_from_the_fit_keeps_it_loud`]'s, its lip ending in a
+/// [`ridge_over_a_chamfer`]'s, its lip ending in a
 /// ring at `y = 0.95` from 0.9 outward, 0.02 off the chamfer. The ring and
 /// the wall inside it are each apart from the chamfer off the chamfer's own
 /// line alone.

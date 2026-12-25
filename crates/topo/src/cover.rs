@@ -347,9 +347,9 @@ pub(crate) fn hull_of_covers<T: Real>(
 /// - **Cone**: the convex hull of the boundary and, where the face may
 ///   hold the apex, the apex: the rulings run through it. A face holds
 ///   the apex only where a loop winds round the axis
-///   ([`cone_hull_may_miss_apex`]). Met with the carrier's frustum over the
+///   ([`cone_hull_may_miss_apex`]). Met with the carrier's surface over the
 ///   heights the hull spans ([`Cover::cone`]), which is measured about
-///   the axis ([`Cover::about`]).
+///   the axis and off the cone's two lines ([`Cover::about`]).
 /// - **Sphere, torus, spindle**: the whole carrier, met with the region of
 ///   the face's one chart window ([`window_cover`],
 ///   [`bounded_chart_window`]): the chart rectangle or latitude zone its
