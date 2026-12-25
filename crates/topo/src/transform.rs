@@ -1035,8 +1035,7 @@ mod tests {
             assert!(
                 matches!(
                     refusal,
-                    Err(PcurveCertifyError::ResidualExceeded { check, .. }
-                        | PcurveCertifyError::Escalated { check, .. }) if check == refused
+                    Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == refused
                 ),
                 "{what}, as the reflection leaves it: {refusal:?}"
             );

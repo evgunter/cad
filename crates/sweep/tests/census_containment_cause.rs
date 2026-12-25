@@ -49,17 +49,10 @@ fn lens(z0: f64, h: f64) -> Body<f64> {
     ]);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp]).validate(tol).unwrap();
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// A lens solid in z ∈ [0, 1] and a small box standing on its top cap,

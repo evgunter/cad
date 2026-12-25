@@ -55,6 +55,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
@@ -275,7 +276,7 @@ fn guard_driven(
         .find(|row| row.slot == slot)
         .ok_or_else(|| Refusal::NoSuchSlot {
             node: doc.spoken(node),
-            slot,
+            called: props::slot_called(doc, node, slot),
         })?;
     driven_refusal(node, &row, notation)
 }
@@ -416,7 +417,7 @@ fn carry_unmoved(
         let SlotId::Profile { loop_, step, arg } = slot else {
             unreachable!(
                 "a profile node lists only profile slots, and {} is not one",
-                slot.label()
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         // A step the program drops: nothing of it is written.
@@ -426,7 +427,7 @@ fn carry_unmoved(
         let Some(&committed) = old.expr(slot) else {
             unreachable!(
                 "`Node::own_slots` is the domain of `Node::expr`, and {} was listed by it",
-                slot.label()
+                slot.label(sketch::ReadAs::Loops)
             )
         };
         let moved = SlotId::Profile {
@@ -607,6 +608,10 @@ pub struct DocSession {
     /// here, at rest, and the next request cancels it
     /// ([`DocSession::request_eval`]).
     door: Box<dyn DoorService>,
+    /// **The door's answers, kept from landing to landing**, with all each
+    /// was read off ([`pncad::document::coincide::KeptProofs`]): handed to
+    /// the check seam and to the door's, which share the one store.
+    kept_proofs: KeptProofs,
     /// **The certify seam**: a landing that holds a clearance
     /// requirement has it answered here, at rest, at the certifying
     /// scalar, and the next request cancels it
@@ -1688,6 +1693,7 @@ impl DocSession {
             eval,
             checker: Box::new(InlineChecker::new()),
             door: Box::new(InlineProver::new()),
+            kept_proofs: KeptProofs::default(),
             certifier: Box::new(InlineCertifier::new()),
             ranger: Box::new(InlineRanger::new()),
             range_runs: 0,
@@ -3280,6 +3286,7 @@ impl DocSession {
             generation: run.generation,
             doc: Arc::clone(&run.doc),
             job,
+            kept: self.kept_proofs.clone(),
         });
     }
 
@@ -3341,6 +3348,7 @@ impl DocSession {
             doc: Arc::clone(&doc),
             evaluation: Arc::clone(&evaluation),
             tol: self.tol,
+            kept: self.kept_proofs.clone(),
         });
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
@@ -3781,13 +3789,14 @@ impl DocSession {
             SessionOp::IntoOwnSpace { placement } => self.own_space(placement),
             SessionOp::NewDocument { name } => self.new_document(&name),
             SessionOp::OpenHanded(file) => self.open_handed(file),
-            SessionOp::EditProfile {
+            SessionOp::EditSteps {
                 node,
                 base,
                 loops,
                 ids,
             } => self.edit_profile(node, &base, loops, ids),
             op @ (SessionOp::AddProfile { .. }
+            | SessionOp::AddPath { .. }
             | SessionOp::AddDatum { .. }
             | SessionOp::DrawOnFace { .. }
             | SessionOp::DrawOnDatum { .. }
@@ -3796,6 +3805,7 @@ impl DocSession {
             | SessionOp::AddTube { .. }
             | SessionOp::AddHollowTube { .. }
             | SessionOp::AddLoft { .. }
+            | SessionOp::AddSweep { .. }
             | SessionOp::AddBoolean { .. }
             | SessionOp::AddSplit { .. }
             | SessionOp::AddMirror { .. }
@@ -3877,6 +3887,7 @@ impl DocSession {
     fn creation_door(&self, op: SessionOp) -> Result<Creating, Refusal> {
         match op {
             SessionOp::AddProfile { loops } => self.add_profile(loops),
+            SessionOp::AddPath { chain } => Ok(add_path(chain)),
             SessionOp::AddDatum { space, seat } => self.add_datum(space, seat.as_deref()),
             SessionOp::DrawOnFace {
                 face,
@@ -3906,6 +3917,11 @@ impl DocSession {
                 then,
                 v_degree,
             } => self.add_loft(first, then, v_degree),
+            SessionOp::AddSweep {
+                profile,
+                path,
+                heading,
+            } => self.add_sweep(profile, path, heading),
             SessionOp::AddBoolean { spec, relates } => self.add_boolean(spec, &relates),
             SessionOp::AddSplit { target, plane } => self.add_split(target, &plane),
             SessionOp::AddMirror { body, plane } => self.add_mirror(body, &plane),
@@ -5400,6 +5416,9 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No undo goes back to the outgoing document. A worker that still
+        // proves it holds the old store, which goes with it.
+        self.kept_proofs = KeptProofs::default();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
@@ -5568,7 +5587,7 @@ impl DocSession {
     }
 
     /// Write the path editor's program over a committed profile's
-    /// ([`SessionOp::EditProfile`], whose doc carries the rules).
+    /// ([`SessionOp::EditSteps`], whose doc carries the rules).
     fn edit_profile(
         &mut self,
         node: RecipeNodeId,
@@ -5583,7 +5602,7 @@ impl DocSession {
         }
     }
 
-    /// **What [`SessionOp::EditProfile`] would report, without
+    /// **What [`SessionOp::EditSteps`] would report, without
     /// committing it** — the edit door's own `Applied::maintenance` for
     /// the one `SetProgram` the op would commit, netted by
     /// [`Recording`] as the commit nets it: every name on a step
@@ -5632,6 +5651,7 @@ impl DocSession {
         let node = Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -5677,7 +5697,26 @@ impl DocSession {
                     station,
                 })
                 .collect(),
+            matching: pncad::document::LoftMatch::InOrder,
             v_degree,
+        };
+        Ok(creating(move |run| run.insert(node)))
+    }
+
+    /// Insert one sweep of an existing profile along an existing path
+    /// ([`SessionOp::AddSweep`]).
+    fn add_sweep(
+        &self,
+        profile: RecipeNodeId,
+        path: RecipeNodeId,
+        heading: Formula,
+    ) -> Result<Creating, Refusal> {
+        self.require_kind(profile, NodeKindWanted::Profile)?;
+        self.require_kind(path, NodeKindWanted::Path)?;
+        let node = Node::Sweep {
+            profile: profile.into(),
+            path: path.into(),
+            heading,
         };
         Ok(creating(move |run| run.insert(node)))
     }
@@ -6652,6 +6691,8 @@ impl DocSession {
                 why: match why {
                     Why::Built(built) => refuse::Listed::Built(spoken(built)),
                     Why::Cuts => refuse::Listed::Cuts,
+                    Why::Shapes(cut) => refuse::Listed::Shapes(spoken(cut)),
+                    Why::ShapesItself(cut) => refuse::Listed::ShapesItself(spoken(cut)),
                     Why::ReadBy(reader) => refuse::Listed::ReadBy {
                         reader: spoken(reader),
                         out,
@@ -8359,7 +8400,7 @@ impl DocSession {
     }
 }
 
-/// **The one `SetProgram` [`SessionOp::EditProfile`] commits**, or
+/// **The one `SetProgram` [`SessionOp::EditSteps`] commits**, or
 /// `None` when it would write nothing.
 fn set_program_of(
     doc: &Doc<ProfileProgram>,
@@ -8368,16 +8409,18 @@ fn set_program_of(
     loops: Vec<LoopProgram<Formula>>,
     ids: Vec<Vec<Option<StepId>>>,
 ) -> Result<Option<DocEdit<ProfileProgram>>, Refusal> {
-    require_kind(doc, node, NodeKindWanted::Profile)?;
-    let Some(Node::Profile(current)) = doc.node(node) else {
-        unreachable!("`require_kind` admitted node {} as a profile", node)
+    // A path is written in the same steps, and by the same door.
+    let Some((_, current)) = sketch::steps_of(doc, node) else {
+        return Err(Refusal::NoSteps {
+            node: doc.spoken(node),
+        });
     };
     // The editor's program is an edit OF the program it loaded;
     // over any other program it would be a guess about what the
     // person meant. Compared as written and by value, so a value
     // moved since the load refuses and a unit rewrite does not.
     if sketch::written_program(doc, current) != *base {
-        return Err(Refusal::ProfileEditStale {
+        return Err(Refusal::StepsEditStale {
             node: doc.spoken(node),
         });
     }
@@ -8585,6 +8628,19 @@ fn creating(
 /// A datum at `space`'s origin, every value zero.
 fn datum_in(space: VarId) -> pncad::document::AuthoredNode {
     Node::datum(Operand::Var(space), pncad::document::stand().bundle())
+}
+
+/// Insert one path ([`SessionOp::AddPath`]): it reads no node, so there
+/// is no kind to refuse here, and its program is the insert door's to
+/// judge.
+fn add_path(chain: LoopProgram<Formula>) -> Creating {
+    creating(move |run| {
+        run.insert(Node::Path(ProfileProgram {
+            loops: vec![chain],
+            ids: Vec::new(),
+            on: None,
+        }))
+    })
 }
 
 /// Insert one solid tube ([`SessionOp::AddTube`]): it reads no node, so
@@ -10091,7 +10147,8 @@ pub enum Backing {
 ///
 /// The `_` arms, one reason each: `tol` is `Tol(())`, a ZST with
 /// no content to print; `eval`, `checker`, `door`, `certifier` and `ranger` are `dyn`
-/// services and implement no `Debug`; and `display` is not derived from
+/// services and implement no `Debug`; `kept_proofs` is every row's cut of
+/// the document; and `display` is not derived from
 /// the document, is as large as the document's hidden and moved sets, and has its own [`DocSession::display`] door to be
 /// dumped through.
 ///
@@ -10110,6 +10167,7 @@ impl core::fmt::Debug for DocSession {
             eval: _,
             checker: _,
             door: _,
+            kept_proofs: _,
             certifier: _,
             ranger: _,
             range_runs,
@@ -10772,7 +10830,7 @@ mod tests {
             let of = |ev| format!("{:?}", tool.proposal(&doc, ev, tol));
             let (a, b) = (of(&named), of(whole));
             if a != b {
-                unlike.push(format!("{what}: {a}\n  against {b}"));
+                unlike.push(format!("{what}: {a}\nagainst {b}"));
             }
         }
         assert!(unlike.is_empty(), "{}", unlike.join("\n"));
@@ -10871,6 +10929,7 @@ mod tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );

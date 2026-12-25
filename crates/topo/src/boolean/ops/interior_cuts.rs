@@ -715,7 +715,9 @@ pub(super) fn height_against_tube<T: Decide>(
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
 /// by `read`: a search over the pieces through the ladder
 /// ([`geom_core::ladder::climb`]), a piece that `read` does not decide
-/// kept, and refused only where no piece answers.
+/// kept, and refused only where no piece answers. Whichever piece answers,
+/// the answer is one ([`geom_core::ladder::Answering::Any`]): a piece across
+/// the plane says nothing of a crossing that another shows.
 ///
 /// # Errors
 ///
@@ -731,7 +733,8 @@ fn some_piece_wholly(
         Ok(_) => Rung::Passes,
         Err(diag) => Rung::InBand(diag),
     };
-    climb(Answering::First, pieces, piece)
+    // any-climb: pin — a_whole_loop_that_places_a_cut_in_leaves_no_escalation
+    climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())
 }
@@ -793,6 +796,46 @@ mod loop_tube_rows {
                 "{got:?} against [{least:e}, {most:e}]"
             );
         }
+    }
+
+    /// **A tube that places a cut-in leaves no escalation on the record**,
+    /// from whichever piece it is walked. A loop that crosses the
+    /// meridian's plane has a piece across it, which is wholly on neither
+    /// side, and the pieces on each side answer past it.
+    #[test]
+    fn a_whole_loop_that_places_a_cut_in_leaves_no_escalation() {
+        // A loop of 12 boxes about the circle round (0.8, 0) of radius
+        // 0.3 at height 0.5, each box holding its arc.
+        let at = |k: usize| {
+            let a = core::f64::consts::TAU * (k as f64 + 0.5) / 12.0;
+            (0.8 + 0.3 * a.cos(), 0.3 * a.sin())
+        };
+        let loop_: Vec<([f64; 3], [f64; 3])> = (0..12)
+            .map(|k| {
+                let ((x0, y0), (x1, y1)) = (at(k), at(k + 1));
+                (
+                    [x0.min(x1) - 0.02, y0.min(y1) - 0.02, 0.4],
+                    [x0.max(x1) + 0.02, y0.max(y1) + 0.02, 0.6],
+                )
+            })
+            .collect();
+        let mut left = Vec::new();
+        for start in 0..12 {
+            let mut tube = loop_.clone();
+            tube.rotate_left(start);
+            let (got, run) = geom_core::k_stats::detached(|| read(&tube));
+            assert_eq!(got, Some(Ok(())), "from piece {start}");
+            let r = run.recorded();
+            println!(
+                "from {start}: {} verdicts, {} escalations",
+                r.verdicts.len(),
+                r.escalations.len()
+            );
+            if !r.escalations.is_empty() {
+                left.push((start, r.escalations.len()));
+            }
+        }
+        assert!(left.is_empty(), "placed, with escalations: {left:?}");
     }
 
     /// **Each of the loop's three readings refuses the tube it should**:

@@ -38,6 +38,7 @@ fn wedge() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -230,6 +231,7 @@ fn rested(
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.2),
+            slide: editor_core::straight(),
         },
     );
     let placed = Placed {

@@ -736,7 +736,7 @@ in `docs/DESIGN.md` `[topology.tiers]`.
     today for the same reason, which is a kernel limit and not a rule:
     Ev, PR 7068, "the same as cutting by one of the interfering parts
     and then the other";
-    `work/seal/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`.)
+    `work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`.)
   - **A fillet whose added material reaches the neighbouring piece is
     a new interference finding at the fillet, never a refusal** (Ev,
     PR 7068, 2026-11-18). `[operations.operators]` and

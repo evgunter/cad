@@ -17,8 +17,8 @@ use geom_core::{Band, Decide, Held, Point2, Real};
 use super::closed_bound::ClosedForm;
 use super::patch::{PatchClass, PatchImage};
 use super::{
-    CertifyingDoor, EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck,
-    PcurveVerdict, Record,
+    CertifyingDoor, EnvelopeStatement, Pcurve, PcurveCache, PcurveCertifyError, PcurveVerdict,
+    Record,
 };
 use crate::certify::CERT_SAMPLES;
 
@@ -245,7 +245,7 @@ impl<T: Decide> PcurveCache<T> {
         )?;
         let chart = super::FittedChart::Patch(surface, class);
         let sup = Held::bound(lane.fitted_certificate(carrier, &net, chart, span.params, band)?);
-        let envelope = super::envelope_verdict(sup, band, || PcurveCheck::Envelope)?;
+        let envelope = super::hull_verdict(sup, (T::zero(), T::zero()), band)?;
         Ok(PcurveVerdict::closed(
             CERT_SAMPLES,
             max_residual,
@@ -296,7 +296,7 @@ fn sampled<T: Decide>(
     Ok(PcurveVerdict::closed(
         CERT_SAMPLES,
         max_residual,
-        super::envelope_verdict(Held::read(T::zero()), band, || PcurveCheck::Envelope)?,
+        super::hull_verdict(Held::read(T::zero()), (T::zero(), T::zero()), band)?,
         EnvelopeStatement::MapResidualComposite,
     ))
 }

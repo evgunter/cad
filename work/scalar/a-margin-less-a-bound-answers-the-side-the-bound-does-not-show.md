@@ -54,6 +54,10 @@ a slower reading or an open answer, but it is on the record.
   plus a reach. `Zero` holds for every candidate; `Positive` holds for the
   farthest only.
 
+- `crates/geom-brep/src/contact.rs:1410` (`bound_or_identity`), with no
+  subtraction: a contact form's bound from above, held in `T` and decided
+  through `Margin::of`.
+
 **The subtracted number is a position or a chosen width**, and both sides
 are answers.
 
@@ -69,12 +73,22 @@ bound as well. They were not read here.
 ## A computed floor answers one side, 2026-12-25
 
 The same fault stood in check 4's floors and levers, which are readings
-less a hull bound held in `Held<T>`: `Positivity::positive_held` refused one
+less a bound held in `Held<T>`: `Positivity::positive_held` refused one
 below zero as a definite miss. `Margin::lower_bound` decides them now
-(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. So no
-site under `geom-brep`'s `pcurve_cache` is left of this class.
+(`crates/geom-core/src/predicate/held.rs`): positive, or undecided. The
+Lipschitz floors (`Reach`) are so for a net, a circle and a line, whose
+bounds are formed at `T` (`Held::bound_read`), and the apex parts' floor
+(`ApexFloor`) and a net's levers are.
 
-What is left is the lists above, on plain margins. None of the three sites
+**Left in `projected.rs`:** the sectors and levers of a closed form
+(`piece_sector`, `closed_form_meters`),
+floors over a piece's box at `T` that are entered as readings. One not
+positive is `SectorRefused`, told at rest as an image that "runs into its
+chart's singular set", which is more than such a floor shows, and at a mint
+as `LaneGap::Pose`. Leaving it undecided moves what a mint answers, so it
+needs its own look and is not taken here.
+
+The lists above are left too, on plain margins. None of the three sites
 that take a definite sign from the wrong side is a one-line move:
 
 - `CellOnRecord`: the gap it adds the bound to is itself "at most"

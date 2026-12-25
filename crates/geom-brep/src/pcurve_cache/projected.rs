@@ -4914,7 +4914,7 @@ pub(super) fn projected_envelope<T: Decide>(
             )?;
             #[cfg(test)]
             let incidence = super::mutants::circle_incidence(surface).unwrap_or(incidence);
-            (Held::read(incidence), d, Held::read(rho_floor))
+            (Held::bound_read(incidence), d, Held::bound_read(rho_floor))
         }
         (
             &FramedCarrier::Line { point, dir, .. },
@@ -4966,14 +4966,16 @@ pub(super) fn projected_envelope<T: Decide>(
                     )?
                 }
             };
-            (Held::read(incidence), d, Held::read(rho_floor))
+            (Held::bound_read(incidence), d, Held::bound_read(rho_floor))
         }
         _ => return Err(refuse("the stored carrier is not the edge's carrier kind")),
     };
-    // From here a term is a net's, computed from the hull's bounds, or a
-    // closed form's, computed from readings alone: one body, which records
-    // which it was ([`Held`]).
-    let d = Held::read(d);
+    // From here a term is a net's, computed from the hull's `f64` bounds, or
+    // a closed form's, whose incidence, radial floor and `d` are bounds
+    // formed at `T`: a sup over a whole turn or a part's box. A floor less
+    // one of them is decided on the side that it bounds either way, and a
+    // zero that an identity proves of one is kept.
+    let d = Held::bound_read(d);
     let (zero, one) = (Held::read(T::zero()), Held::read(T::one()));
     let (u_arm, v_arm) = match *surface {
         Surface::Plane { .. }
@@ -5182,6 +5184,7 @@ pub(super) fn check_4_terms<T: Decide>(
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
     terms.add(EnvelopeTerm::FidelityU, fu);
     terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.2 = (fu, fv);
     Ok(terms)
 }
 
@@ -5374,11 +5377,8 @@ pub(super) fn run_projected_checks<T: Decide>(
             parts,
         )?;
         let envelope = terms.total();
-        super::envelope_verdict(envelope, band, || {
-            terms
-                .first_over(band)
-                .map_or(PcurveCheck::Envelope, PcurveCheck::EnvelopeTerm)
-        })
+        let sampled = || super::largest_sampled_miss(pcurve, (t0, t1), carrier, surface, band);
+        super::envelope_verdict(envelope, (terms.2, sampled), band, || terms.named(band))
     };
     // A curved chart's net, with a fitted door to read it through, is
     // read first with each knot span in the parts its own turn needs

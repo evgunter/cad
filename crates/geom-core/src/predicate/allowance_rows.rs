@@ -97,6 +97,22 @@ fn decides_as(new: &str, old: &str, what: &str) {
     assert!(refinable || new == old, "{what}: {new}, lifted {old}");
 }
 
+/// `ends`, the word of two ends at `at`, is `reading`'s, the word of that
+/// one number, but that it is final exactly where the number is in a sliver
+/// of the band: a point reading is never called final, having no box to
+/// split.
+#[track_caller]
+fn ends_decide_as(at: f64, ends: &str, reading: &str, what: &str) {
+    let sliver = ZERO < at.abs() && at.abs() < ESCALATE;
+    let want = match reading {
+        "undecided(terminal false)" | "undecided(terminal true)" => {
+            format!("undecided(terminal {sliver})")
+        }
+        other => other.to_owned(),
+    };
+    assert_eq!(ends, want, "{what}: the reading is {reading}");
+}
+
 /// One scalar's rows: for each margin, allowance and door, the new
 /// spelling's verdict against the lifted one's. `at` builds the reading
 /// at the scalar; `zero` is a reading that is zero as a form (at `Sym`,
@@ -135,8 +151,8 @@ fn rows<T: Decide>(label: &str, at: impl Fn(f64) -> T, zero: impl Fn() -> T) {
                 &format!("metered_bound, {what}"),
             );
         }
-        // Two ends at one place are the lifted reading, but never terminal.
-        decides_as(
+        ends_decide_as(
+            target,
             &verdict_of(Margin::<T>::between(target, target)),
             &verdict_of(Margin::of(lifted(target))),
             &format!("{label}: between {target:e}"),
@@ -564,15 +580,22 @@ fn a_bound_at_its_number_decides_as_its_unknown_did_or_where_it_did_not() {
         let (x0, y0) = (u(&mut state), u(&mut state));
         let (wx, wy) = (size(&mut state).abs(), size(&mut state).abs());
         // At f64 and a bare interval: one word.
+        let same = |new: &str, old: &str, what: &str| {
+            if term == 3 {
+                ends_decide_as(b, new, old, what);
+            } else {
+                decides_as(new, old, what);
+            }
+        };
         let f = |x: f64, y: f64| reading(shape, x, y, c);
-        decides_as(
+        same(
             &door(term, f(x0, y0), b),
             &verdict_of(Margin::of(combine(term, f(x0, y0), b))),
             &format!("f64, case {case}"),
         );
         let iv = |lo, w: f64| Interval::from_bounds(lo, lo + w);
         let i = reading(shape, iv(x0, wx), iv(y0, wy), Interval::from_f64(c));
-        decides_as(
+        same(
             &door(term, i, b),
             &verdict_of(Margin::of(combine(term, i, Interval::from_f64(b)))),
             &format!("Interval, case {case}"),
@@ -675,9 +698,29 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "scale: a bound arm",
         ),
         (
-            verdict_of(Margin::<Interval>::between(5e-9, 5e-9)),
+            verdict_of(Margin::<Interval>::between(2e-9, 5e-9)),
+            true,
+            "a quantity between two bounds in one sliver",
+        ),
+        (
+            verdict_of(Margin::<Interval>::between(-5e-9, 5e-9)),
             false,
-            "a quantity between two bounds",
+            "between two bounds in two",
+        ),
+        (
+            verdict_of(Margin::of(at(7e-9)).less_between(1e-9, 5e-9)),
+            true,
+            "less two bounds, in one sliver less either",
+        ),
+        (
+            verdict_of(Margin::<Interval>::at_most(5e-9)),
+            false,
+            "at most: zero at its far end",
+        ),
+        (
+            verdict_of(Margin::<Interval>::at_least(5e-9)),
+            false,
+            "at least: no far end",
         ),
     ] {
         assert_eq!(got, refused(terminal), "{what}");
@@ -849,7 +892,8 @@ fn a_bound_answers_only_the_side_that_it_bounds() {
         ((0.0, 0.5), UNDECIDED),
         ((-0.5, 0.0), UNDECIDED),
         ((-0.5, 0.5), UNDECIDED),
-        ((2e-9, 3e-9), UNDECIDED),
+        ((2e-9, 3e-9), "undecided(terminal true)"),
+        ((-3e-9, -2e-9), "undecided(terminal true)"),
         ((2e-9, 0.5), UNDECIDED),
         ((f64::NEG_INFINITY, f64::INFINITY), UNDECIDED),
         ((0.5, -0.5), "invalid"),
@@ -898,7 +942,9 @@ fn two_ends_leave_one_record_and_no_stray_sign() {
             let [one] = undecided.as_slice() else {
                 panic!("{m:?}: one escalation, not {undecided:?}")
             };
-            assert_eq!(one.margin, MarginDiag::enclosure(lo, hi), "{m:?}");
+            assert_eq!(one.margin.ends(), Some((lo, hi)), "{m:?}");
+            let boxed = T::WITNESS == crate::Witness::Exact;
+            assert_eq!(one.margin.over_a_box(), boxed, "{m:?}: a box to split");
             assert!(!one.terminal_sliver && !one.in_band(), "{m:?}");
         }
     }
@@ -944,10 +990,10 @@ fn a_computed_upper_bound_keeps_its_zero_and_shows_no_miss() {
         .map_err(|e| e.erased())
     }
     for x in [2e-9, 1.0] {
-        let want = Err(MarginDiag::enclosure(0.0, x));
-        assert_eq!(read(x).map_err(|e| e.margin), want, "f64 at {x:e}");
+        let want = Some((0.0, x));
+        assert_eq!(read(x).unwrap_err().margin.ends(), want, "f64 at {x:e}");
         let e = read(Interval::from_bounds(x, x)).unwrap_err();
-        assert_eq!(Err(e.margin), want, "Interval at {x:e}");
+        assert_eq!(e.margin.ends(), want, "Interval at {x:e}");
         assert!(!e.terminal_sliver && !e.in_band(), "{e:?}");
     }
     assert_eq!(word(read(1e-10)), IS_ZERO);
@@ -977,7 +1023,7 @@ fn a_computed_lower_bound_is_positive_or_open() {
         assert_eq!(read(Held::<T>::bound(1.0)).unwrap().sign, Sign::Positive);
         for x in [5e-9, 0.0, -5e-9, -1.0] {
             let e = read(Held::<T>::bound(x)).unwrap_err();
-            assert_eq!(e.margin, MarginDiag::enclosure(x, f64::INFINITY), "{x:e}");
+            assert_eq!(e.margin.ends(), Some((x, f64::INFINITY)), "{x:e}");
             assert!(!e.terminal_sliver && !e.in_band(), "{e:?}");
         }
         assert!(
@@ -1016,4 +1062,54 @@ fn a_floor_shows_a_miss_or_does_not() {
     }
     rows::<f64>();
     rows::<Interval>();
+}
+
+/// **A distance held from above and measured below is one decision**: the
+/// bound shows zero and the measurement is not taken; or the measurement
+/// shows the miss, with no escalation of the bound beside it; or the two
+/// ends are told, final where they lie in one sliver. Red where the bound
+/// is decided by itself first.
+#[test]
+fn a_measured_distance_answers_where_its_bound_does_not() {
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        for (bound, point, want, taken) in [
+            (1e-10, 1.0, IS_ZERO, false),
+            (1.0, 0.5, IS_POSITIVE, true),
+            (1.0, 0.0, UNDECIDED, true),
+            (1.0, 5e-9, UNDECIDED, true),
+            (6e-9, 5e-9, "undecided(terminal true)", true),
+            (1.0, f64::NAN, UNDECIDED, true),
+            (f64::NAN, 0.5, IS_POSITIVE, true),
+            (f64::NAN, 0.0, "invalid", true),
+        ] {
+            let mut asked = false;
+            let (read, run) = k_stats::detached(|| {
+                k_stats::decide_measured(
+                    AllowanceAsked::AllowanceRows,
+                    Margin::held(Held::read(at(bound))).upper_bound(),
+                    || {
+                        asked = true;
+                        at(point).without_tangent()
+                    },
+                    band(),
+                )
+                .map_err(|e| e.erased())
+            });
+            let what = format!("at most {bound:e}, {point:e} measured");
+            assert_eq!(word(read), want, "{what}");
+            assert_eq!(asked, taken, "{what}");
+            let r = run.recorded();
+            let left = (r.verdicts.len(), r.escalations.len());
+            let one = if read.is_ok() { (1, 0) } else { (0, 1) };
+            assert_eq!(left, one, "{what}: one record");
+            if let Err(e) = read
+                && let Some((lo, hi)) = e.margin.ends()
+            {
+                let least = if point.is_nan() { 0.0 } else { point };
+                assert_eq!((lo, hi), (least, bound), "{what}: its two ends");
+            }
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
 }

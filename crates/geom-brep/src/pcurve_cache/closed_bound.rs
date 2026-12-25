@@ -43,8 +43,7 @@
 //! there is a located miss ([`PcurveCertifyError::MissLocated`]).
 
 use geom::{Curve3, Frame, Surface};
-use geom_core::k_stats::decide_reported;
-use geom_core::predicate::{Band, Decided, Sign};
+use geom_core::predicate::{Band, Sign};
 use geom_core::{Decide, Margin, Real, Vec3};
 
 use super::trig::{Trig, Trig3};
@@ -66,11 +65,9 @@ geom_core::decisions! {
         FocalSense,
         /// A focal-section image's tube rate is a whole turn.
         FocalTubeRate,
-        /// The bound is zero.
+        /// The residual is zero over the span, from its bound, and where
+        /// that does not show it, from the largest miss on a grid.
         Bound,
-        /// The largest miss sampled is zero, which locates a refused
-        /// bound.
-        Miss,
     }
 }
 
@@ -647,10 +644,11 @@ fn chart_image<T: Real>(
 }
 
 /// **The bound's verdict**: `Zero` certifies, and the bound is the
-/// certificate's envelope. Otherwise the miss is read at a grid over the
-/// span and its maximum decided: past the band, a located miss, the
-/// largest the grid saw; else the bound shows none, and is
-/// [`PcurveCertifyError::Escalated`] at [`PcurveCheck::Envelope`].
+/// certificate's envelope. Where it is not zero the miss is measured at a
+/// grid over the span ([`geom_core::k_stats::decide_measured`]): the largest
+/// that the grid saw, past the band, is a located miss; else the row is
+/// [`PcurveCertifyError::Escalated`] at [`PcurveCheck::Envelope`], between
+/// the two.
 ///
 /// `frequency` is the residual's highest frequency, which sets the grid;
 /// `miss` is the meter `|C(t) − S(P(t))|` at a point.
@@ -664,10 +662,22 @@ pub(super) fn verdict<T: Decide>(
     // A sum of the residual's coefficients, each at `T`: no `f64` bound is
     // in it.
     let bound = geom_core::Held::read(bound);
-    let undecided = match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, band) {
-        Ok(passed) => return Ok(passed),
-        Err(cause) => cause,
-    };
+    let measured = || largest_on_a_grid(frequency, span, miss);
+    match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
+        Ok(Ok(passed)) => Ok(passed),
+        Ok(Err(margin)) => Err(PcurveCertifyError::MissLocated { margin }),
+        Err(cause) => Err(PcurveCertifyError::Escalated {
+            check: PcurveCheck::Envelope,
+            sample: 0,
+            cause: cause.erased(),
+        }),
+    }
+}
+
+/// The largest `miss` on [`verdict`]'s grid over `span`. A poisoned one
+/// (a NaN at `f64`, which `max` would drop) is the grid's answer, so no
+/// point is skipped silently.
+fn largest_on_a_grid<T: Real>(frequency: usize, span: EdgeSpan<T>, miss: impl Fn(T) -> T) -> T {
     let (lo, hi) = span.outer;
     #[allow(
         clippy::cast_precision_loss,
@@ -678,37 +688,20 @@ pub(super) fn verdict<T: Decide>(
         let per_radian = GRID_DENSITY * (frequency.max(1) as f64);
         (((hi - lo) * per_radian).ceil() as usize).clamp(2, GRID_CAP)
     };
-    let misses: Vec<T> = (0..=points)
-        .map(|i| {
-            #[allow(clippy::cast_precision_loss)]
-            let t = lo + (hi - lo) * (i as f64 / points as f64);
-            // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
-            //   place: verdict: a grid point of the span's outer ends where the miss is read to
-            //   locate it, f64 structure (C6), a selection
-            miss(T::from_f64(t))
-        })
-        .collect();
-    // A poison miss on the grid (a NaN at f64, which `max` would drop)
-    // locates nothing: the grid is left unread and the bound's own
-    // refusal is the ending, so no grid point is skipped silently.
-    let largest = if misses.iter().any(|m| m.is_poison()) {
-        None
-    } else {
-        Some(misses.into_iter().fold(T::zero(), T::max))
-    };
-    if let Some(Ok(Decided {
-        sign: Sign::Positive,
-        margin,
-    })) =
-        largest.map(|largest| decide_reported(ClosedBoundRead::Miss, Margin::of(largest), band))
-    {
-        return Err(PcurveCertifyError::MissLocated { margin });
+    let mut largest = T::zero();
+    for i in 0..=points {
+        #[allow(clippy::cast_precision_loss)]
+        let t = lo + (hi - lo) * (i as f64 / points as f64);
+        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+        //   place: verdict: a grid point of the span's outer ends where the miss is read to
+        //   locate it, f64 structure (C6), a selection
+        let m = miss(T::from_f64(t));
+        if m.is_poison() {
+            return m;
+        }
+        largest = largest.max(m);
     }
-    Err(PcurveCertifyError::Escalated {
-        check: PcurveCheck::Envelope,
-        sample: 0,
-        cause: undecided.erased(),
-    })
+    largest
 }
 
 /// **A closed-form image in the form this door reads**, decided once by

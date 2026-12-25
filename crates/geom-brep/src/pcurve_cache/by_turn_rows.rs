@@ -1083,6 +1083,77 @@ fn a_term_reads_how_far_its_carrier_stands_off_the_chart() {
     );
 }
 
+/// **A Lipschitz floor below zero refuses no image as wrong**, whatever the
+/// carrier: the floor `r − incidence − d` takes away two upper bounds, a
+/// hull's on a net and a closed form's on a circle and a line, so it shows
+/// no miss. The stored carrier stands two radii along the axis from the
+/// edge's, and the floor is `−1`. Red where a closed form's bounds enter it
+/// as readings: the envelope is then `ResidualExceeded` before a point of
+/// the pair is measured.
+#[test]
+fn a_floor_below_zero_is_open_for_every_carrier_kind() {
+    fn rows<T: geom_core::Certifies + geom_core::CertifiedBounds>(at: fn(f64) -> T) {
+        let band = Band::new(1e-3, 1e-2).unwrap();
+        let tilt = 0.4_f64;
+        let circle = |up: f64| {
+            Curve3::circle(
+                Point3::new(0.0, 0.0, up),
+                Vec3::new(tilt.sin(), 0.0, tilt.cos()),
+                geom_core::Size::fixture(1.0),
+                Vec3::new(tilt.cos(), 0.0, -tilt.sin()),
+            )
+        };
+        let line = |up: f64| {
+            Curve3::line(
+                Point3::new(1.0, 0.0, up),
+                geom_core::UnitVec3::squared(Vec3::unit_z()),
+            )
+        };
+        let net = |up: f64| {
+            let on = |k: f64| {
+                let a = 0.1 * k;
+                Point3::new(a.cos(), a.sin(), up)
+            };
+            spline(&[on(0.0), on(1.0), on(2.0), on(3.0)])
+        };
+        for (what, surface, carrier, stored) in [
+            ("a circle on a sphere", sphere(), circle(0.0), circle(2.0)),
+            ("a line on a cylinder", cylinder(), line(0.0), line(2.0)),
+            ("a net on a cylinder", cylinder(), net(0.0), net(2.0)),
+        ] {
+            let lift = |c: &Curve3<f64>| c.fixture_at(geom_core::lift::Stated(at));
+            let s = surface.fixture_at(geom_core::lift::Stated(&at));
+            let (t0, t1) = (at(0.2), at(0.9));
+            let image = projected::project(&lift(&stored), Some((t0, t1)), &s, band)
+                .unwrap_or_else(|e| panic!("{what} is imaged: {e:?}"));
+            let boxed = image.chart_box(t0, t1);
+            let read = projected::projected_envelope(
+                &image,
+                t0,
+                t1,
+                &boxed,
+                &lift(&carrier),
+                &s,
+                band,
+                Some(crate::FittedLane::certified()),
+                Parts::ByTurn,
+            )
+            .map(|_| ());
+            assert!(
+                matches!(
+                    read,
+                    Err(PcurveCertifyError::Escalated { cause, .. })
+                        if cause.predicate == Some(projected::ProjectedRead::Reach.erased())
+                            && !cause.terminal_sliver
+                ),
+                "{what}: {read:?}"
+            );
+        }
+    }
+    rows::<f64>(|x| x);
+    rows::<geom_core::Interval>(geom_core::Interval::from_f64);
+}
+
 /// How a pair is moved by a parameter over its box ([`moved_pair`]).
 #[derive(Clone, Copy, Debug)]
 enum Moved {
@@ -1368,7 +1439,7 @@ fn recorded_envelope(
     envelope: geom_core::Sym<geom_core::Interval>,
     band: Band,
 ) -> PcurveCertificate<geom_core::Sym<geom_core::Interval>> {
-    let passed = envelope_verdict(Held::read(envelope), band, || PcurveCheck::Envelope).unwrap();
+    let passed = hull_verdict(Held::read(envelope), (Real::zero(), Real::zero()), band).unwrap();
     PcurveVerdict::closed(
         0,
         Real::zero(),

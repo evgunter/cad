@@ -3,8 +3,9 @@
 
 use super::{
     Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
-    Sign, UpperBound, sealed,
+    Sign, UpperBound, sealed, seen,
 };
+use crate::k_stats::one_sample;
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -193,6 +194,19 @@ impl<T: Real> Held<T> {
         }
     }
 
+    /// **A bound formed at `T`**, from the box's own geometry (a carrier's
+    /// curvature bound over a run): [`Self::read`]'s number, marked as the
+    /// bound it is. Over a box it may be read wider than at any member, as
+    /// a run's window takes in more of a spline there, so a smaller box may
+    /// tighten it.
+    #[must_use]
+    pub fn bound_read(x: T) -> Self {
+        Self {
+            bounded: true,
+            ..Self::read(x)
+        }
+    }
+
     /// The operation `op` on two of them, a bound where either is.
     fn with(self, other: Self, op: impl FnOnce(T::Value, T::Value) -> T::Value) -> Self {
         Self {
@@ -332,15 +346,16 @@ pub struct HeldLowerBound(HeldTerms);
 
 impl sealed::Sealed for HeldLowerBound {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        let read = self.0.sign_of(reading, against);
         let HeldTerms(bounded) = self.0;
-        let floor = match read {
-            Ok(d) if !bounded || d.sign == Sign::Positive => return Ok(d),
-            Err(e) if !bounded => return Err(e),
-            Ok(d) => d.margin,
-            Err(e) => e.margin,
-        };
-        Err(Indeterminate::over_ends(floor.open_above(), against))
+        one_sample(|| {
+            let read = self.0.sign_of(reading, against);
+            let positive = matches!(read, Ok(d) if d.sign == Sign::Positive);
+            if positive || !bounded {
+                return (0, read);
+            }
+            let ends = seen(&read).open_above();
+            (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+        })
     }
 }
 
@@ -374,7 +389,9 @@ impl<T: Real> Margin<T, HeldTerms> {
     /// **This margin, whose reading is an upper bound on a magnitude**:
     /// [`Margin::at_most`] of a bound that was computed. A `Zero` that the
     /// scalar proves of the reading is kept, and a reading past the band
-    /// is undecided between zero and it, and never final.
+    /// is undecided between zero and it, and never final. Where the
+    /// distance can also be measured at one place, the two are decided
+    /// together ([`crate::k_stats::decide_measured`]).
     ///
     /// [`Margin::at_most`] takes the `f64` that a bound ends at, which is
     /// read before the decision: a magnitude that is zero by identity would

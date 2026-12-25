@@ -559,7 +559,7 @@ fn a_pole_end_stated_off_the_pole_refuses() {
     assert!(
         matches!(
             at_interval,
-            Err(geom_brep::PcurveCertifyError::Escalated {
+            Err(geom_brep::PcurveCertifyError::ResidualExceeded {
                 check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::Fidelity),
                 ..
             })
@@ -590,7 +590,7 @@ fn a_projected_row_off_its_deck_refuses() {
     assert!(
         matches!(
             err,
-            geom_brep::PcurveCertifyError::Escalated {
+            geom_brep::PcurveCertifyError::ResidualExceeded {
                 check: geom_brep::PcurveCheck::EnvelopeTerm(geom_brep::EnvelopeTerm::FidelityU),
                 ..
             }

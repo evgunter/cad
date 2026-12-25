@@ -63,10 +63,7 @@ fn outcome(off: f64, l: f64, b: f64) -> Outcome {
     };
     match extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(l),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(l), ExtrudeSide::Along),
         Tol::witness(),
     ) {
         Ok(t) => match validate_geometric(&t.body, Tol::witness()) {

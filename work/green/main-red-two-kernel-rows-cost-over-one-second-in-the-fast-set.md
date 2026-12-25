@@ -27,6 +27,9 @@ merge that brought either was not looked for. The second is at the bar, so
 it can pass on a faster runner. Until they are cheaper or on the slow list,
 they can turn any kernel PR's gate red.
 
+The second is on the slow list since PR 10606, with the nine others of its two
+files that cost over 0.25 s. The `topo` row is what is left.
+
 ## Done when
 
 Each is under the bar, or on the slow list in `.config/nextest.toml`.

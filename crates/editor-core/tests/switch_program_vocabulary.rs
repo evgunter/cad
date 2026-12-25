@@ -72,7 +72,7 @@
 //! way, on `TargetKind::ALL` projected from the same declaration as the
 //! variants, and its census is below the mode one. A verb-keyed check
 //! is blind to it for the verbs' reason and a mode-keyed check is blind
-//! to it for a second: three of the six modes carry a target and three
+//! to it for a second: some modes carry a target and the others
 //! carry none, so a form can go missing from every arc spelling with
 //! every mode still present.
 //!
@@ -169,6 +169,9 @@ fn mode_witness(mode: ArcMode) -> ProgramArcData<Formula> {
             r: len(2.5),
             side: profile::ArcSide::Right,
             len: len(0.7),
+        },
+        ArcMode::End => ProgramArcData::End {
+            target: point(3.0, 2.5),
         },
     }
 }
@@ -438,7 +441,8 @@ fn spec_target<S: std::fmt::Debug>(spec: &ProgramArcData<S>) -> Option<&ProgramT
     match spec {
         ProgramArcData::Bulge { target, .. }
         | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => Some(target),
+        | ProgramArcData::Center { target, .. }
+        | ProgramArcData::End { target } => Some(target),
         ProgramArcData::Radius { .. }
         | ProgramArcData::Sweep { .. }
         | ProgramArcData::ArcLen { .. } => None,
@@ -1290,28 +1294,37 @@ fn every_enumerated_slot_is_where_its_refusal_reports() {
     let mut misplaced = Vec::new();
     for slot in &slots {
         let mut broken = node.clone();
-        let expr = broken
-            .expr_mut(*slot)
-            .unwrap_or_else(|| panic!("{} is enumerated but addresses nothing", slot.label()));
+        let expr = broken.expr_mut(*slot).unwrap_or_else(|| {
+            panic!(
+                "{} is enumerated but addresses nothing",
+                slot.label(profile::ReadAs::Loops)
+            )
+        });
         *expr = unbound;
         let Node::Profile(broken) = broken else {
             unreachable!("a profile node written through `expr_mut` is a profile node")
         };
         match broken.resolve(&env) {
             Err(ProgramResolveFault::Expr { slot: reported, .. }) if reported == *slot => {}
-            Err(ProgramResolveFault::Expr { slot: reported, .. }) => {
-                misplaced.push(format!("{} refuses at {}", slot.label(), reported.label()))
-            }
-            Err(ProgramResolveFault::Trace(refusal)) => {
-                misplaced.push(format!("{} refuses at a trace: {refusal}", slot.label()))
-            }
+            Err(ProgramResolveFault::Expr { slot: reported, .. }) => misplaced.push(format!(
+                "{} refuses at {}",
+                slot.label(profile::ReadAs::Loops),
+                reported.label(profile::ReadAs::Loops)
+            )),
+            Err(ProgramResolveFault::Trace(refusal)) => misplaced.push(format!(
+                "{} refuses at a trace: {refusal}",
+                slot.label(profile::ReadAs::Loops)
+            )),
             Err(
                 ProgramResolveFault::Members { loop_, .. }
                 | ProgramResolveFault::Unlisted { loop_, .. },
-            ) => misplaced.push(format!("{} refuses at loop {loop_}'s block", slot.label())),
+            ) => misplaced.push(format!(
+                "{} refuses at loop {loop_}'s block",
+                slot.label(profile::ReadAs::Loops)
+            )),
             Ok(_) => misplaced.push(format!(
                 "{} resolved over an unbound parameter",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             )),
         }
     }
@@ -1347,7 +1360,10 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (D::Sweep { angle, .. }, A::SweepVal) => Some(*angle),
         (D::ArcLen { len, .. }, A::ArcLenVal) => Some(*len),
         (
-            D::Bulge { target: t, .. } | D::Via { target: t, .. } | D::Center { target: t, .. },
+            D::Bulge { target: t, .. }
+            | D::Via { target: t, .. }
+            | D::Center { target: t, .. }
+            | D::End { target: t },
             A::TargetX | A::TargetY,
         ) => target(t, role == A::TargetX),
         _ => None,
@@ -1436,9 +1452,12 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
             panic!("a profile payload enumerated a non-profile slot: {slot:?}");
         };
         let mut probe = node.clone();
-        let expr = probe
-            .expr_mut(*slot)
-            .unwrap_or_else(|| panic!("{} is enumerated but addresses nothing", slot.label()));
+        let expr = probe.expr_mut(*slot).unwrap_or_else(|| {
+            panic!(
+                "{} is enumerated but addresses nothing",
+                slot.label(profile::ReadAs::Loops)
+            )
+        });
         *expr = probed;
         let mut env = env.clone();
         env.bindings.insert(
@@ -1457,7 +1476,10 @@ fn every_enumerated_slot_resolves_into_the_field_its_role_names() {
             .loops;
         let resolved = &loops[loop_ as usize][step as usize];
         if field_named(resolved, arg) != Some(sentinel) {
-            misread.push(format!("{} resolves into {resolved:?}", slot.label()));
+            misread.push(format!(
+                "{} resolves into {resolved:?}",
+                slot.label(profile::ReadAs::Loops)
+            ));
         }
     }
     assert!(
@@ -1603,6 +1625,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcLen",
     "Bulge",
     "Center",
+    "End",
     "Radius",
     "Sweep",
     "Via",
