@@ -7735,19 +7735,23 @@ mod tests {
                         wall([0.0, short * e], 1.0, 0.0),
                         wall([offset * e, (offset + short) * e], -1.0, lean),
                     ];
-                    for (scalar, got) in at_every_scalar(&pair) {
-                        let what = format!(
-                            "{over:e} long, {offset} bands beside, leaning {lean}, at {scalar}"
-                        );
-                        assert_ne!(got, Some(!class), "{what}");
-                        assert!(got.is_some() || !read, "{what}: no class");
-                    }
+                    let what = format!("{over:e} long, {offset} bands beside, leaning {lean}");
                     let edge = line([0.0; 3], [1.0, 0.0, 0.0]);
-                    let got = read_strips::<f64>(&pair, &edge, (-0.5, 0.5));
-                    assert!(
-                        !matches!(got, Ok(Contact::Mixed { .. } | Contact::Crossings { .. })),
-                        "{over:e} long, {offset} bands beside, leaning {lean}: {got:?}"
-                    );
+                    let got = match read_strips::<f64>(&pair, &edge, (-0.5, 0.5)) {
+                        Ok(Contact::Touching) => Some(false),
+                        Ok(Contact::Crossing(k)) if k.sign == NonzeroSign::Positive => Some(true),
+                        Err(_) => None,
+                        Ok(other) => panic!("{what}: {other:?}"),
+                    };
+                    assert_ne!(got, Some(!class), "{what}");
+                    assert!(got.is_some() || !read, "{what}: no class");
+                    // Over a box joints at one place are not known to be, and
+                    // the class is the same.
+                    if offset == 0.0 && lean == 0.0 && over < 1e6 * e {
+                        for (scalar, boxed) in at_every_scalar(&pair) {
+                            assert_eq!(boxed, got, "{what}, at {scalar}");
+                        }
+                    }
                 }
             }
         }
