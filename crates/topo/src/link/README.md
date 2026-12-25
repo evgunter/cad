@@ -174,6 +174,9 @@ reading. A sheet is `n × t`, so an error `δ` in `t`, square to it, moves the
 sheet along `t`, to first order, and the angle between two sheets about the
 edge is that between their faces. What is left is of the second order, under
 `8e²·l`, and the band is drawn in by it from both ends.
+*Not yet* beside a spline face, which has no curvature bound here: there the
+wedge takes the edge's own tangent, with no error
+([row](../../../../work/censusread/a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope.md)).
 
 A spline has no bend to give, so no reading at the second order takes one:
 its certificate says how far it strays and not how it curves. A cusp, a horn
