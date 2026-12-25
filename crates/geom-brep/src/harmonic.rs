@@ -13,6 +13,14 @@
 //! the result carries its own rounding, as every `f64` bound does; a
 //! pair below `√(f64::MIN_POSITIVE)` squares into the subnormals and
 //! loses relative precision there, as `norm` does.
+//!
+//! **A dual's sup of a pair that is zero has no tangent** (a root at
+//! zero), and [`harmonic_sup`]'s inner root is zero for every circle. No
+//! reader needs one: each sup is a term of a certificate's bound or the
+//! margin of a class gate, a dual decides both on the value, and the
+//! readers of a stored bound ask a scalar that certifies, which no dual is.
+//! A box, whose tangent is read, forms its own ends there
+//! (`pcurve_cache`'s `coefficient_span`).
 
 use geom_core::{Real, Vec3};
 

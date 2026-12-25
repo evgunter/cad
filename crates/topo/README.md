@@ -54,6 +54,7 @@ Each module's header has its own rules and what it does not do yet.
 | Where a line lying on one or two faces' carriers runs inside them | `line_runs.rs` |
 | Where an edge meets the line or circle that two surfaces are tangent along | `tangent_line.rs` |
 | The extent that two faces' touch is read over | `faces_meet.rs` |
+| What a touch of two edges says of their faces, at any point of its arc | `touch_arc.rs` |
 | The room that a face or an edge can occupy | `cover.rs`, `boxes.rs`, `face_balls.rs`, `face_reach.rs` |
 | A loop in its face's chart | `pcurves/lift.rs` (`Lift`), `joint.rs` (the one decision of a joint), `pcurves_rings.rs` (where a hole lies) |
 | A point against a spline face's edges | `spline_trim.rs`, `chain_parity.rs` |
@@ -612,10 +613,15 @@ promises. Here is how each is checked.
   nets, on one basis up to reversing, swapping or rescaling the
   parameters, are decided to lie within ε of each other at every control
   point; none does where each face has a point decided to be past the
-  band from the other's whole patch. Any other pair is undecided. *Not
-  yet*: refusing an undecided pair, which passes today as two faces; and
-  comparing nets that a knot must first be inserted in, or a degree
-  raised, or whose weights differ by one common factor
+  band from the other's whole patch. The points asked are the vertices
+  and edge midpoints of its boundary, and where those say nothing, points
+  inside the face: a grid in each Bézier cell of its chart, one more a
+  side than the degree, those that its trim holds. Any other pair is
+  undecided, and refuses. *Not yet*: a point inside a face too narrow for
+  the grid, or whose trim is not read (its loops wind a closed chart, or
+  its rows are not stored), so such a face that shares its boundary with
+  another surface is undecided; comparing nets that a knot must first be inserted
+  in, or a degree raised, or whose weights differ by one common factor
   (`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`).
   A spline face beside one on an analytic surface is not read either
   (`work/censusread/a-spline-and-an-analytic-surface-are-not-seen-as-one-surface.md`).

@@ -94,6 +94,7 @@ use geom_core::interval::{certified_hi, certified_lo, dot, max_bound};
 use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::solved::{Admitted, Checked, Reach, Unadmitted, decide_admit, decide_reaching};
 use geom_core::spline::Knots;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
     Band, Bounds, CertifiedBounds, Decide, Ends, Indeterminate, Interval, Margin, Point3, Real,
     Sign, Vec3,
@@ -104,6 +105,13 @@ use crate::krawczyk::{
 };
 use crate::roots::{Unsettled, unadmitted};
 use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+
+/// What the walk of a span and a chart counts: [`PIECE_BUDGET`] past
+/// those it starts from is its cap.
+const SPAN_CHART_BOXES: Counted = Counted {
+    name: "span_chart_boxes",
+    unit: "boxes of a span and a chart",
+};
 
 geom_core::decisions! {
     /// What an edge's crossings of a spline face read, box by box.
@@ -142,7 +150,7 @@ pub enum SplineFaceRefusal {
     /// [`Unsettled::Tangency`] (two meetings decided at one point),
     /// [`Unsettled::Meter`] (a meeting does not resolve onto the chart to
     /// the band), [`Unsettled::Reach`] (the span's speed bounds no reach
-    /// for it) or [`Unsettled::Exhausted`].
+    /// for it) or [`Unsettled::Spent`].
     Unsettled(Unsettled),
     /// The arm could not read the pair: the carrier is a spiric, or a
     /// scalar, a knot or a speed of the carrier or the chart did not
@@ -1091,7 +1099,11 @@ pub fn isolate<T: CertifiedBounds>(
     // Every block is a root read once, so the budget walls the
     // refinement past them: the span's knot spans times the chart's
     // cells, thousands on a carrier fitted at a fine band.
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(blocks.len()));
+    let cap = Allowed::fixed(Cap::new(
+        &SPAN_CHART_BOXES,
+        PIECE_BUDGET.saturating_add(blocks.len()),
+    ));
+    let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |(x, block): (Cell, Cell)| {
         if held(&found, &ends, x) {
             return Step::Settled;
@@ -1217,7 +1229,9 @@ pub fn isolate<T: CertifiedBounds>(
     });
     match walked {
         // The walk left what it cut for want of as it ran out.
-        Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
+        Err(geom_core::bisect::Exhausted) => {
+            return Err(Unsettled::Spent(cap.ran_out(cap.limit())).into());
+        }
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
