@@ -2181,17 +2181,20 @@ fn a_struts_seam_that_turns_keeps_its_name_before_the_turn() {
     let (doc, a) = drawn(empty("a-strut-that-turns"), "Base", leant(1.5, 1.0, 0.0));
     let (doc, b) = drawn(doc, "Neck", square(10.0));
     let (p, q) = (steps(&doc, a), steps(&doc, b));
-    let corner = |step| LoftStrutEnd::Vertex { piece: leg(step) };
-    let half = |step| LoftStrutEnd::Along {
-        piece: leg(step),
+    // Step 0 puts the pen down, and side `k` is drawn by the one after it.
+    let corner = |steps: &[StepId], k: usize| LoftStrutEnd::Vertex {
+        piece: leg(steps[k + 1]),
+    };
+    let half = |steps: &[StepId], k: usize| LoftStrutEnd::Along {
+        piece: leg(steps[k + 1]),
         fraction: scl(0.5),
     };
     let list = struts(vec![
-        [corner(p[0]), corner(q[0])],
-        [half(p[0]), corner(q[1])],
-        [corner(p[1]), half(q[1])],
-        [corner(p[2]), corner(q[2])],
-        [corner(p[3]), corner(q[3])],
+        [corner(&p, 0), corner(&q, 0)],
+        [half(&p, 0), corner(&q, 1)],
+        [corner(&p, 1), half(&q, 1)],
+        [corner(&p, 2), corner(&q, 2)],
+        [corner(&p, 3), corner(&q, 3)],
     ]);
     let (doc, loft) = insert(doc, lofted(a, b, 2.0, list));
     let keep = q.into_iter().map(Some).collect();
