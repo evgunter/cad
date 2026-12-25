@@ -4106,13 +4106,13 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = foot(surface, at) else {
+    let Some(near) = foot(surface, at) else {
         return Ok(None);
     };
     let sense = decide(
         SectorPairRead::DepartureSense,
         Margin::of(
-            along
+            near.normal
                 .map(geom_core::Real::without_tangent)
                 .dot(normal.vec()),
         ),

@@ -142,6 +142,8 @@ fn extremes(post: &Post, carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> [(f64, 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Said {
     Apart,
+    /// It lies on the wall over its whole length.
+    On,
     /// Its distance is in the band's gap.
     Gap,
     /// It meets the wall, touches it, or is not shown to do neither.
@@ -155,6 +157,7 @@ fn said<T: crate::ScalarLanes>(
 ) -> (Said, Option<(T, T)>) {
     match pose(&Span::new(carrier, span), wall, band()) {
         Ok(Pose::Apart) => (Said::Apart, None),
+        Ok(Pose::Lies(_)) => (Said::On, None),
         Err(Undecided { window, why }) => match why {
             PoseRefusal::InBand {
                 rung: PoseRung::Extreme,
@@ -423,6 +426,44 @@ fn the_known_poses_read_by_their_closed_forms() {
                 let ends = (point(span.0), point(span.1));
                 let read = said(&lifted, ends, &boxed).0;
                 assert_eq!(read, want, "{what} at an enclosure, {ratio}:1, {eps} ε off");
+            }
+        }
+    }
+}
+
+/// **A conic on the wall lies on it, whole and in part, and one that parts from
+/// it by more than the band anywhere on the span does not**: the wall's own
+/// rim, and the oval that a plane through the short axis cuts from it.
+///
+/// Mutant: a point decided off that leaves the span to be read as on.
+#[test]
+fn a_conic_on_the_wall_lies_on_it() {
+    let zero = band().zero();
+    for ratio in [1.01, 5.0, 100.0] {
+        let [a, b] = [0.4 * ratio, 0.4];
+        let axis = Vec3::new(1.0, 2.0, 2.0) / 3.0;
+        let post = Post::new(Point3::new(0.3, -0.2, 0.1), axis, [a, b]);
+        // The plane rises by `tan 0.6` along the long axis.
+        let (rise, along) = (
+            [-0.6_f64.sin(), 0.0, 0.6_f64.cos()],
+            [0.6_f64.cos(), 0.0, 0.6_f64.sin()],
+        );
+        for (what, normal, along, long) in [
+            ("the rim", [0.0, 0.0, 1.0], [1.0, 0.0, 0.0], a),
+            ("a leaning cut", rise, along, a / 0.6_f64.cos()),
+        ] {
+            for (over, want) in [(0.0, Said::On), (100.0 * zero, Said::NoRoots)] {
+                let carrier = ellipse(
+                    post.at([0.0; 3]).to_array(),
+                    post.turned(normal).to_array(),
+                    post.turned(along).to_array(),
+                    long + over,
+                    b - over,
+                );
+                for span in [(0.0, TAU), (-0.3, 1.9)] {
+                    let read = said(&carrier, span, &post.wall()).0;
+                    assert_eq!(read, want, "{what}, {ratio}:1, {over:e} over, {span:?}");
+                }
             }
         }
     }

@@ -1001,12 +1001,13 @@ fn run_clear_of_boundary<T: Decide>(
     let Some(rho) = reach_over(&surface, &carrier, (lo, hi), band) else {
         return Ok(false);
     };
-    let Some((dist, foot, _)) = foot(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
+    let Some(near) = foot(&surface, carrier.eval(geom::mid_param(lo, hi))) else {
         return Ok(false);
     };
+    let foot = near.foot;
     let speed = geom::carrier_speed::speed_sup(&carrier);
     let radius = geom_core::bisect::reach(speed, (lo, hi))
-        + dist.abs()
+        + near.most
         + band.escalate_width().at::<T::Value>();
     let pad = crate::boxes::sweep_pad(band);
     // The ball's box past the edge's on one side: its near face, less the

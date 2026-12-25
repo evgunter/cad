@@ -578,9 +578,9 @@ The fourth has one question and one answer, for every reader:
   distance. An elliptic cylinder's is the root of a quartic, which is not
   solved for: a few moves bring a wall point to the foot (`foot`), from as
   deep as half the radius that the section bends at at its sharpest, which is
-  the reach that a reader is handed. Farther off, the wall point gives the side
-  and a length over the distance, what is under the distance is the wall's own
-  floor (`distance_floor`), and a distance itself is refused (`distance`).
+  the reach that a reader is handed. Farther off, it answers no distance but a
+  length under it and one over it, each by its own name (`Nearest::least`,
+  `Nearest::most`); and a distance in closed form is refused (`distance`).
 
 *Not yet*:
 
