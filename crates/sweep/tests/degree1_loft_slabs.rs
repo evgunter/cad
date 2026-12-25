@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{LoftError, Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -382,8 +382,8 @@ fn the_walls_struts_and_rings_are_one_per_slab() {
         let joints = lofted.joint_edges[0].iter().flatten();
         for (j, struts) in lofted.seam_edges[0].iter().chain(joints).enumerate() {
             assert_eq!(struts.len(), slabs, "{what}: vertex {j}'s struts");
-            for &e in struts {
-                let e = e.unwrap();
+            for run in struts {
+                let e = run.as_ref().unwrap().first();
                 let c = body.stored_curve(e).unwrap();
                 let Curve3::Nurbs(net) = c.carrier() else {
                     panic!("{what}: strut {e:?} is a wall's boundary column")
@@ -715,15 +715,13 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
 }
 
 /// **An arc written in one, three and two pieces is one smooth wall at
-/// v-degree 2, and the corners at its ends refuse where they turn.** The +x
+/// v-degree 2, and the struts at its ends end where they turn.** The +x
 /// side is an arc of 90°, 200° and 120°. The body's 200° section turns
 /// concave at both ends of the arc where the others turn convex, so the
-/// struts there are mixed dihedrals in fact, and tier 3 refuses them and
-/// nothing else: no seam is inside the arc to crease. The same loft with
-/// convex corners builds
-/// (`a_lofted_arc_is_one_wall_through_its_points`, 60°, 170° and 110°).
+/// struts there turn, and each is more than one edge. No seam is inside the
+/// arc to crease.
 #[test]
-fn an_arc_whose_end_corners_turn_refuses_at_its_struts_alone() {
+fn an_arc_whose_end_corners_turn_is_one_wall_between_parted_struts() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
     let section = |b: f64| -> Section {
         let chain = (0..4)
@@ -749,29 +747,25 @@ fn an_arc_whose_end_corners_turn_refuses_at_its_struts_alone() {
     )
     .expect("the varying arc lofts");
     assert_eq!(built.side_faces[0][1].len(), 1, "the arc is one wall");
-    let struts: Vec<topo::EdgeKey> = [1, 2]
-        .iter()
-        .map(|&j| built.seam_edges[0][j][0].expect("a strut"))
-        .collect();
-    let refused = loft_body::<f64>(
+    let built = loft_body::<f64>(
         &sections,
         &stacked_at(&[0.0, 1.0, 2.0]),
         &sweep::LoftMatch::InOrder,
         2,
         tol(),
     );
-    let Err(sweep::LoftError::NotFinished { findings }) = &refused else {
-        panic!("the turning corners refuse: {:?}", refused.map(|_| ()))
-    };
-    let mixed: Vec<topo::EdgeKey> = findings
-        .as_slice()
-        .iter()
-        .map(|f| match f {
-            topo::ValidationError::MixedDihedral { edge, .. } => *edge,
-            other => panic!("only mixed dihedrals: {other:?}"),
+    let built = built.expect("each strut ends where its crease turns");
+    assert!(built.joint_edges[0][1].is_empty(), "no seam inside the arc");
+    let pieces: Vec<usize> = (0..4)
+        .map(|j| {
+            let run = built.seam_edges[0][j][0].as_ref().expect("a strut");
+            run.pieces().count()
         })
         .collect();
-    assert_eq!(mixed, struts, "the struts at the arc's ends, and no other");
+    assert!(
+        pieces[1] > 1 && pieces[2] > 1 && (pieces[0], pieces[3]) == (1, 1),
+        "the struts at the arc's ends are parted, and no other: {pieces:?}"
+    );
 }
 
 /// **An interior section's line rim is one row of both slab walls**: a

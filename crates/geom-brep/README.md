@@ -798,9 +798,12 @@ reader.
   apart afterwards. One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
-  its own side has not changed, and has no vertex there. *Not yet:* it is
-  not built
-  (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+  its own side has not changed, and has no vertex there. Today's means:
+  the reading is `WedgeWalk::changes`, on a row of a spline chart against
+  another row or a plane, and the cut is `topo`'s `part_at_changes`,
+  which the loft calls. *Not yet:* any other door, and an edge between
+  two analytic faces
+  (`work/loftmatch/only-a-lofts-edges-end-where-their-faces-turn.md`).
 - **Where the sine itself closes at an end, the faces close at the
   vertex**, flat or folded. A fold is the vertex's tie, read at the
   vertex ([topology.tiers]). Where only the sine's arm closes, as on a

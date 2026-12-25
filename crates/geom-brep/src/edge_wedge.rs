@@ -25,6 +25,10 @@
 //! ([`WedgeVerdict::InBand`]), tagged with the rung that raised it
 //! ([`crate::WedgeRung`]); no verdict is read past one.
 
+mod change;
+
+pub use change::{Change, ChangeKind};
+
 use crate::contact::ContactRead;
 use crate::dihedral::WedgeRead;
 use crate::dihedral_side::WedgeChartRead;

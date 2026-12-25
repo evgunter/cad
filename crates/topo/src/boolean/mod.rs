@@ -602,6 +602,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowOnCurved => "whether a spline face's edge lies on the curved face it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::ChangeNormal => {
+                "whether a face leaves its edge where the edge turns from convex to concave"
+            }
             R::RowOrder => {
                 "whether an edge's faces meet alike whichever order their spline pieces end in at \
                  one place on it"

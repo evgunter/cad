@@ -358,6 +358,123 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
     assert!(read.iter().all(|&n| n > 0), "crossings, touches: {read:?}");
 }
 
+/// **A change of sign is found where a pair's sine changes its sign, and
+/// nowhere else**: between two dense points that part the band on opposite
+/// sides there is one, and each stands where the sine, each wall slid by
+/// the band, is within the band of zero. Where the reader decides no sign
+/// beside such a point there is none, and then the edge's class is not
+/// decided either: no pair reads one sign over an edge that turns. A pair
+/// whose sign jumps has no place, and is refused.
+#[test]
+fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
+    let mut rng = test_utils::fuzz::start("contact_two_walls_changes");
+    let zero = band().zero();
+    let (mut found, mut refused, mut open) = (0, 0, 0);
+    for _ in 0..test_utils::fuzz::scaled(200) {
+        let (pair, len, reach) = drawn(&mut rng);
+        let charts = pair.each_ref().map(W::chart::<f64>);
+        let faces = charts
+            .each_ref()
+            .map(|chart| Surface::Nurbs(std::sync::Arc::new(chart.clone())));
+        let edge: Curve3<f64> = Curve3::line(
+            Point3::new(0.0, OFF[0], OFF[1]),
+            geom_core::UnitVec3::exact_x(),
+        );
+        let held = [0, 1].map(|k| {
+            let image = pair[k].image((0.0, len));
+            crate::PcurveCache::certify(image, 0.0, len, &edge, &faces[k], band()).ok()
+        });
+        let [Some(a), Some(b)] = &held else {
+            continue;
+        };
+        let walls = [
+            (&faces[0], Some(HeldImage::of(a))),
+            (&faces[1], Some(HeldImage::of(b))),
+        ];
+        let arm = geom_core::test_support::fixture_lever(reach);
+        let arms = ContactArms {
+            crossing: LazyArm::known(arm),
+            touching: crate::ReachBounds::exact(arm),
+        };
+        let span = (0.0, len);
+        let read = changes_over(walls, &edge, span, arms, band()).expect("a row of both walls");
+        let Ok(changes) = read else {
+            refused += 1;
+            continue;
+        };
+        let at: Vec<f64> = changes
+            .iter()
+            .map(|change| {
+                place_at(walls, &edge, span, change.place, band())
+                    .expect("a cut of the cover")
+                    .expect("the cover reads")
+            })
+            .collect();
+        let what = || {
+            format!(
+                "{at:?} of {len:e}, reach {reach}: {pair:?} ({})",
+                test_utils::fuzz::replay()
+            )
+        };
+        found += at.len();
+        assert!(at.windows(2).all(|w| w[0] < w[1]), "in order: {}", what());
+        for (&t, change) in at.iter().zip(&changes) {
+            let (lo, hi) = margins(&pair, &charts, t, reach);
+            assert!(
+                lo < 1.01 * zero && hi > -1.01 * zero,
+                "margins {lo:e} {hi:e} at {t:e}: {}",
+                what()
+            );
+            // A wall's normal is its own somewhere within the band of the
+            // place, where a knot span shorter than that turns it, and what
+            // is read of it is whether the two agree or oppose.
+            for (k, face) in change.faces.iter().enumerate() {
+                let near = |x: &f64| (x - t).abs() < 2.0 * zero;
+                let beside = pair.iter().flat_map(|w| &w.joins).copied().filter(near);
+                let slid = (-20..=20).map(|s| t + 0.1 * f64::from(s) * zero);
+                let agrees = beside
+                    .flat_map(|x| [x - 1e-3 * zero, x + 1e-3 * zero])
+                    .chain(slid)
+                    .map(|x| face.normal.dot(pair[k].normal(&charts[k], x)))
+                    .fold(-1.0, f64::max);
+                assert!(
+                    agrees > 0.9,
+                    "wall {k} at {t:e}, {:?}, {agrees}: {}",
+                    face.normal,
+                    what()
+                );
+            }
+        }
+        // The signs dense points decide well past the band, in order.
+        let mut last: Option<(f64, bool)> = None;
+        for k in 0..60 {
+            let x = len * (f64::from(k) + 0.5) / 60.0;
+            let (lo, hi) = margins(&pair, &charts, x, reach);
+            let positive = match (lo > 30.0 * zero, hi < -30.0 * zero) {
+                (true, _) => true,
+                (_, true) => false,
+                _ => continue,
+            };
+            if let Some((before, was)) = last {
+                let between = at.iter().filter(|&&t| before < t && t < x).count();
+                if (between % 2 == 1) != (was != positive) {
+                    let class = class::<f64>(&pair, len, reach).unwrap();
+                    assert!(
+                        !definite(&class),
+                        "{class}, and {between} between {before:e} and {x:e}: {}",
+                        what()
+                    );
+                    open += 1;
+                    break;
+                }
+            }
+            last = Some((x, positive));
+        }
+    }
+    println!("[two walls] {found} changes, {refused} pairs refused, {open} left open");
+    assert!(found > 5 * open, "{found} changes, {open} left open");
+}
+
 /// **A box never reads another class than its witness does.**
 #[test]
 fn a_class_at_a_box_is_the_f64_one_or_none() {

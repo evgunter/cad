@@ -187,7 +187,9 @@ pub use skin::{
     segment_curve, skin, skin_on, skin_parameters, sweep_geometry, sweep_places,
 };
 
-pub use strut::{LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts};
+pub use strut::{
+    LoftMatch, MatchError, MatchSite, Rim, Round, Strut, StrutEnd, StrutRead, Struts, WallsMeet,
+};
 pub use swept::CosurfaceRead;
 
 pub mod blend;

@@ -130,7 +130,7 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 /// ([`chart_arm_over`]). `A` is what the arm is: the chart's own is an
 /// `f64` bound, and one folded with readings a [`geom_core::Held`].
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct EdgeArm<A> {
+pub struct EdgeArm<A> {
     /// The bound from below, `None` where the read refuses.
     pub(crate) arm: Option<Lever<A>>,
     /// The cut that bounds the chart more tightly, where there is one

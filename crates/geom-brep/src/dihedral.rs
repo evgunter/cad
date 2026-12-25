@@ -3093,7 +3093,7 @@ pub(crate) fn normals_alignment<N: geom_core::decision::Names, T: Decide>(
 /// **A smooth point's material pairing** ([`normals_alignment`] as a
 /// pairing): the refusal quoted at the wedge where its tolerance would
 /// not decide the wedge ([`pairing_at_wedge`]).
-fn smooth_pairing<T: Decide>(
+pub(crate) fn smooth_pairing<T: Decide>(
     n_plus: OutwardNormal<T>,
     n_minus: OutwardNormal<T>,
     arm: geom_core::Lever<T>,

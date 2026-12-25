@@ -647,10 +647,12 @@ fn a_lofted_one_segment_section_is_one_wall_with_a_wrap_strut() {
         assert!(one.joint_edges[li][0].is_empty(), "{what}: no joint");
         assert_eq!(
             wrap_edges(&one.body),
-            vec![(
-                one.side_faces[li][0][0][0].unwrap(),
-                one.seam_edges[li][0][0].unwrap()
-            )],
+            one.seam_edges[li][0][0]
+                .as_ref()
+                .unwrap()
+                .pieces()
+                .map(|strut| (one.side_faces[li][0][0][0].unwrap(), strut))
+                .collect::<Vec<_>>(),
             "{what}: the strut wraps its wall, and nothing else does"
         );
         // At `Interval` the loft is built there, and an arc's weight
