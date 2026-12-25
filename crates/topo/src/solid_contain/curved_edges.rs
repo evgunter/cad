@@ -375,8 +375,8 @@ fn narrow<T: geom::StoresFoot>(
 ///   box only where it does at every member, and a member may be cleared
 ///   by the first where its box needs the second. A reading left undecided
 ///   beside it stays.
-/// - **Met**: one verdict, whichever reading showed it ([`met`]), since a
-///   box can be read by the gap at the foot where a member is on the
+/// - **Met**: the verdict of the gap at the foot, whichever reading showed
+///   it, since a box can be read by the gap where a member is on the
 ///   carrier. The carrier's escalation goes where the gap answers past it.
 ///   No reading of the span's ends goes with it:
 ///   [`geom_brep::curve_pair::SpanRefusal::Carrier`] says that the place is
@@ -428,89 +428,85 @@ fn passes<T: geom::StoresFoot>(
     let s = ray.param(r);
     use geom_brep::curve_pair::{Reading, SpanRefusal};
     let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));
-    let passes = match read {
+    let settled = run.recorded().escalations.is_empty();
+    // The gap at the foot, an upper bound on the point's distance, where it
+    // shows the edge met: its verdict is then the whole record.
+    let met = || {
+        geom_core::k_stats::detached(|| {
+            let gap = span.span().foot(r, near, band).gap();
+            Reach::under(geom::CarrierRead::Gap, gap, band)
+        })
+    };
+    match read {
+        // On the carrier by a reading the gap's enclosure may not show (a
+        // symbolic identity): the span's record stands then.
         Ok(Reading::On { .. }) => {
-            return Passes::Inside(
-                s,
-                Ok(met(Gap::ON_CARRIER, || {
-                    geom_core::k_stats::splice(run);
-                })),
-            );
+            let (reach, bound) = met();
+            if settled && reach.within() {
+                gone(run, "on the edge, which the gap at the foot shows met");
+                geom_core::k_stats::splice(bound);
+            } else {
+                gone(bound, "met by the span's own reading");
+                geom_core::k_stats::splice(run);
+            }
+            Passes::Inside(s, Ok(Gap::ON_CARRIER))
         }
         // Off the carrier, or past the span clear of both ends, whatever
         // the carrier read there: no reading of the carrier puts the point
         // on the edge.
         Ok(Reading::Off) => {
-            let settled = run.recorded().escalations.is_empty();
-            return step(
-                "off the span at every member, as the carrier's own clearance shows it",
-                || {
-                    geom_core::k_stats::splice(run);
-                    Passes::Clear
-                },
-                |_| settled,
-            );
+            if settled {
+                gone(
+                    run,
+                    "off the span at every member, as the carrier's own clearance shows it",
+                );
+            } else {
+                geom_core::k_stats::splice(run);
+            }
+            Passes::Clear
         }
         // In band of an end, or undecided against one, whatever the
         // carrier read: the ray passes within reach of its vertex, a
         // graze, which refuses the ray rather than answering it.
-        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => Passes::End(s),
+        Ok(Reading::End(_)) | Err(SpanRefusal::Place(_) | SpanRefusal::Both(_)) => {
+            geom_core::k_stats::splice(run);
+            Passes::End(s)
+        }
         // The refusal may be a lower bound's on the point's distance; the
         // gap at the foot is an upper one.
         Err(SpanRefusal::Carrier(refused)) => match refused.escalation() {
             Ok(refused) => {
-                let gap = Margin::of(span.span().foot(r, near, band).gap());
-                let (upper, bound) = geom_core::k_stats::detached(|| {
-                    geom_core::k_stats::decide_past_reported(geom::CarrierRead::Gap, gap, band)
-                        .map_err(geom_core::Escalation::erased)
-                });
-                match Reach::between(Err(refused), || upper, |_, _| refused) {
+                let (reach, bound) = met();
+                let passes = match reach {
                     Reach::Within(gap) => {
-                        return Passes::Inside(
-                            s,
-                            Ok(met(gap, || {
-                                geom_core::k_stats::supersede(
-                                    run,
-                                    "met on the gap at the foot, whatever the carrier's sign",
-                                );
-                                geom_core::k_stats::splice(bound);
-                            })),
+                        gone(
+                            run,
+                            "met on the gap at the foot, whatever the carrier's sign",
                         );
+                        Passes::Inside(s, Ok(gap))
                     }
-                    Reach::Unplaced(diag) => {
+                    // The carrier's refusal says why: it reads both bounds.
+                    Reach::Unplaced(_) => {
                         geom_core::k_stats::splice(run);
-                        geom_core::k_stats::splice(bound);
-                        return Passes::Inside(s, Err(diag));
+                        Passes::Inside(s, Err(refused))
                     }
-                    Reach::Past => unreachable!("a lower bound that refused shows nothing passed"),
-                }
+                    Reach::Past => unreachable!("an upper bound shows nothing passed"),
+                };
+                geom_core::k_stats::splice(bound);
+                passes
             }
-            Err(_) => Passes::Unwalked,
+            Err(_) => {
+                geom_core::k_stats::splice(run);
+                Passes::Unwalked
+            }
         },
-    };
-    geom_core::k_stats::splice(run);
-    passes
+    }
 }
 
-/// **An edge met, asked as one question** under the gap's row: `readings`
-/// puts back what the answer rests on, whose verdicts are the question's
-/// route and go with it. An escalation put back stays beside the answer.
-fn met(gap: Gap, readings: impl FnOnce()) -> Gap {
-    use geom_core::k_stats::{AttemptEnd, ask};
-    let asked = ask(
-        geom::CarrierRead::Gap,
-        || {
-            readings();
-            Ok::<_, core::convert::Infallible>(gap.answered())
-        },
-        |never| -> AttemptEnd { match *never {} },
-    );
-    match asked {
-        Ok(answered) => answered
-            .value
-            .unwrap_or_else(|| unreachable!("a met edge carries its gap")),
-        Err(never) => match never {},
-    }
+/// **A run the answer does not rest on**, `why` saying what it rests on:
+/// its verdicts and its escalations go, and its K samples reach the sink.
+fn gone(run: geom_core::k_stats::Detached, why: &'static str) {
+    step(why, || geom_core::k_stats::splice(run), |()| true);
 }
 
 /// What [`nearest`] reads of a passage's crossings.
@@ -593,7 +589,7 @@ mod straddle_rows {
     /// unplaced, which sets the ray aside ([`super::super::edge_gap`]).
     /// An arc whose span lies past the closest approach is clear of it, a
     /// placement decided on the span's own ends. Red where a straddle
-    /// reads as the edge met (`edge_gap::Reach::between` reading a gap past
+    /// reads as the edge met (`edge_gap::Reach::under` reading a gap past
     /// the band as within it, or `passes` handing it a forged `Ok`), or
     /// its `Past` is read anything but clear.
     #[test]

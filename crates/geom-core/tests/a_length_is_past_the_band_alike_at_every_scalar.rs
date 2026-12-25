@@ -4,9 +4,9 @@
 //! reading leaves on the record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::k_stats::{BandSide, Bracket, decide, decide_past};
+use geom_core::k_stats::{BandSide, Bracket, decide, decide_past, decide_past_between};
 use geom_core::sym::{ParamSymbol, with_session};
-use geom_core::{Band, Dual, Interval, Margin, Real, Sign, Sym, Tol};
+use geom_core::{Band, Dual, Interval, Margin, MarginDiag, Real, Sign, Sym, Tol};
 
 geom_core::decisions! {
     /// What this file's rows decide.
@@ -154,4 +154,71 @@ fn a_length_within_the_band_leaves_its_signs_escalation_only_where_a_reader_rest
     };
     let sign = decide(Asked::Length, Margin::of(3.0 * z), band).unwrap_err();
     assert_eq!(within.escalate(), Some(sign.erased()));
+}
+
+/// **A length between a floor and an upper bound is within the band by the
+/// upper one, past it by the floor, and else undecided over the two**
+/// (`k_stats::decide_past_between`), each bound over a box of its own, and
+/// one record of it either way. Red where a loose floor leaves an escalation
+/// beside a length the upper bound places, and where either bound is read
+/// for what it cannot show.
+#[test]
+fn a_length_between_two_bounds_is_placed_by_the_one_that_shows_it() {
+    let band = band();
+    let (z, k) = (band.zero(), band.escalate());
+    let ends = [0.0, 0.5 * z, 3.0 * z, k.next_down(), k, 2.0 * k, 1.0];
+    for &lo in &ends {
+        for &loose in &ends {
+            for &least in &ends {
+                for &hi in &ends {
+                    // The floor's box is `[lo, loose]`, the upper bound's
+                    // `[least, hi]`, and some member has them in order.
+                    if lo > loose || least > hi || lo > hi {
+                        continue;
+                    }
+                    let want = if hi < k {
+                        Some(false)
+                    } else {
+                        (lo >= k).then_some(true)
+                    };
+                    let at = format!("[{lo:e}, {loose:e}] to [{least:e}, {hi:e}]");
+                    let frame = Bracket::open();
+                    let read = decide_past_between(
+                        Asked::Length,
+                        Interval::from_bounds(lo, loose),
+                        Margin::of(Interval::from_bounds(least, hi)).upper_bound(),
+                        band,
+                    );
+                    let left = frame.finish();
+                    assert_eq!(says(read), want, "{at}");
+                    let open = usize::from(want.is_none());
+                    assert_eq!(left.verdicts.len(), 1 - open, "{at}");
+                    assert_eq!(left.escalations.len(), open, "{at}");
+                    if let Some(e) = left.escalations.first() {
+                        assert_eq!(e.source.margin, MarginDiag::enclosure(lo, hi), "{at}");
+                        assert!(!e.source.terminal_sliver, "{at}: a split may decide it");
+                    }
+                }
+            }
+            if lo <= loose {
+                let upper = Margin::of(loose).upper_bound();
+                let point = decide_past_between(Asked::Length, lo, upper, band);
+                let want = if loose < k {
+                    Some(false)
+                } else {
+                    (lo >= k).then_some(true)
+                };
+                assert_eq!(says(point), want, "{lo:e} to {loose:e}");
+            }
+        }
+    }
+    let upper = |x: f64| Margin::of(x).upper_bound();
+    let poisoned = decide_past_between(Asked::Length, f64::NAN, upper(0.5 * z), band);
+    assert_eq!(says(poisoned), Some(false), "a floor that says nothing");
+    let poisoned = decide_past_between(Asked::Length, 2.0 * k, upper(f64::NAN), band);
+    assert_eq!(
+        says(poisoned),
+        Some(true),
+        "an upper bound that says nothing"
+    );
 }

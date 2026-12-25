@@ -1395,7 +1395,6 @@ fn closing_row(shown: &[StepRow]) -> Option<(usize, Step<f64>)> {
     let closed = match last {
         Step::LineTo(end) if on_start(end) => Step::LineTo(Target::Start),
         Step::ContinueTo(end) if on_start(end) => Step::ContinueTo(Target::Start),
-        Step::TangentArcTo(end) if on_start(end) => Step::TangentArcTo(Target::Start),
         Step::ArcOnto(end) if on_start(end) => Step::ArcOnto(Target::Start),
         Step::ArcTo(ArcData::End { target }) if on_start(target) => Step::ArcTo(ArcData::End {
             target: Target::Start,
@@ -2784,7 +2783,7 @@ mod tests {
     use eframe::egui;
     use pncad::document::{Doc, Node, ProfileProgram};
     use pncad::geom_core::{Point2, Tol};
-    use pncad::profile::{PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
+    use pncad::profile::{ArcData, PathErrorKind, SketchPlane, Step, Target, TipState, Verb};
 
     use super::preview_verdict;
     use crate::app::GLYPH_HANDLE;
@@ -3501,8 +3500,8 @@ mod tests {
 
     /// **A chain with an unclosable tip draws the legs before it, and
     /// the editor says that tip's own sentence, quietly** — at every
-    /// state no `line_to` leaves, as the lattice table lists them. What
-    /// is painted under the step list is the end-of-program refusal at
+    /// state no straight close is aimed from
+    /// ([`test_support::tips_no_close_is_aimed_from`]). What is painted under the step list is the end-of-program refusal at
     /// the tip, in the weak voice; never a close the tip cannot take.
     ///
     /// A tip whose side is written draws that side too, to its anchor.
@@ -3512,11 +3511,17 @@ mod tests {
     /// or if that refusal is said loud.
     #[test]
     fn an_unclosable_tip_draws_its_legs_and_says_its_own_sentence_quietly() {
-        let census = test_support::unclosable_tips();
-        assert!(
-            census.contains(&TipState::RadiusArrival),
-            "the census reads the table: {census:?}"
-        );
+        let census = test_support::tips_no_close_is_aimed_from();
+        for state in [
+            TipState::RadiusArrival,
+            TipState::DirectedPlain,
+            TipState::DirectedIncoming,
+        ] {
+            assert!(
+                census.contains(&state),
+                "the census has {state:?}: {census:?}"
+            );
+        }
         let legs = two_legs(0.0, 0.0);
         let Ok(open) = path(legs.clone()) else {
             panic!("the legs alone draw")
@@ -6255,7 +6260,11 @@ mod tests {
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
             Step::ContinueTo(Target::Point(_)) => Step::ContinueTo(Target::Point(far)),
-            Step::TangentArcTo(Target::Point(_)) => Step::TangentArcTo(Target::Point(far)),
+            Step::ArcTo(ArcData::End {
+                target: Target::Point(_),
+            }) => Step::ArcTo(ArcData::End {
+                target: Target::Point(far),
+            }),
             Step::ArcOnto(Target::Point(_)) => Step::ArcOnto(Target::Point(far)),
             Step::EllipseTo { winding, .. } => Step::EllipseTo {
                 c: far,
@@ -6306,7 +6315,9 @@ mod tests {
             Step::LineTo(Target::Start),
             Step::LineTo(Target::StartArriving),
             Step::ContinueTo(Target::Start),
-            Step::TangentArcTo(Target::Start),
+            Step::ArcTo(ArcData::End {
+                target: Target::Start,
+            }),
             Step::ArcOnto(Target::Start),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Start,
@@ -6571,7 +6582,9 @@ mod tests {
         let mut pool = pool();
         pool.extend([
             Some(Step::ContinueTo(Target::Point(p(0.05, 0.0)))),
-            Some(Step::TangentArcTo(Target::Point(p(0.0, 0.03)))),
+            Some(Step::ArcTo(ArcData::End {
+                target: Target::Point(p(0.0, 0.03)),
+            })),
             Some(Step::Toward { dx: 0.0, dy: 1.0 }),
             Some(Step::At(p(0.0, 0.02))),
             Some(Step::Line(0.002)),

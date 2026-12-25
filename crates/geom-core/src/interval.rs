@@ -1772,7 +1772,7 @@ impl Decide for Interval {
         } else {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides a plain reading.
-            let terminal_sliver = band.one_sliver_holds(lo, hi);
+            let terminal_sliver = margin.in_one_sliver(band);
             return Err(Indeterminate {
                 margin,
                 band,

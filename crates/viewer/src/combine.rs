@@ -3849,11 +3849,7 @@ pub(crate) fn in_spaces(
         said.append(" and ".into());
         said.append(last);
     }
-    let count = match spaces {
-        2 => "two".to_owned(),
-        3 => "three".to_owned(),
-        more => more.to_string(),
-    };
+    let count = crate::nodes::number_word(spaces);
     said.append(format!(" are in {count} spaces").into());
     said
 }
