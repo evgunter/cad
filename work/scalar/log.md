@@ -4048,3 +4048,22 @@ build and takes ten seconds.
 
 - **PR 11106 (P0, the rest whose area is not read) is accepted**, its fixes and two merges of main included. It merges on `topo`'s fast set and its own rows, at `40a0be476e8`. The wider sets run after the merge. PRs 11129 and 11161 follow it in that order. The `-fixes` heads of both are accepted (`f13282ef637`, `26e19c395e1`), and each still owes what the new main asks of it.
 - **PR 11189, the bound fork's second PR** (a `Held` margin answers the side that its bound shows): one full review, on the frozen head `3d019da7570`. Single, since the choice was Ev's and is made, and full, since each site's side is a claim that reading does not settle.
+
+### 2026-12-25 19:15Z: three units on main, the first of the four P0s among them (SCALAR orchestrator)
+
+- **PR 11106** (18:57Z, P0, row closed): a rest whose area the region door
+  does not read is asked again in the other frame order and by a point inside
+  both faces, and what stays open is a finding of the pair.
+- **PR 11137** (19:04Z, unit 5 of `a-mean-width-or-thickness-is-not-a-distance-margin`):
+  a chart region is ordered by its face's sense. Unit 6 stays, and waits on
+  EMBEDGATE.
+- **PR 11092** (19:13Z, P1's torus half): a torus is held by a count of what its
+  faces cover. `sweep`'s fast set 3182 of 3182 on it merged with main.
+- **What the two merges taught.** PR 11106 made one function of the rest's area,
+  read by two callers as an opposed pair. PR 11137 gave the region door the way
+  the pair faces. Each is right alone, and merged, one of the callers hands an
+  aligned pair to a question that asks as opposed. No test and no text conflict
+  would have shown it. A merge of two PRs that touch one question is asked what
+  each one's callers hand the other's function.
+- In review: PR 11204 (check 6 on a cylinder, a cone and a sphere, P1) and PR
+  11189 (the bound fork's second PR). Next to merge: PR 11126 and PR 11129.
