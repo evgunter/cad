@@ -1,0 +1,55 @@
+---
+id: a-box-joins-two-span-ends-that-a-member-keeps-apart
+kind: issue
+title: A box joins two edges' ends into one meeting where one of its members keeps them apart, and certifies
+status: open
+opened: 2026-12-25
+priority: P1
+cost: M
+---
+
+Found by a review of PR 11050 (2026-12-25). On main at `da1eed6f35` too, and on
+PR 10980 at `395fa2a2ee`. No document is known to reach it.
+
+## What is so
+
+A line starts on an ellipse, and the ellipse's arc stops on the line 34 zeros
+further along. The first semi-axis is boxed to ± 5.475e-11, at ε 1e-9.
+
+- The middle answers one meeting, with nothing left open.
+- The box answers one meeting, with nothing left open, as a plain interval and
+  as a leaf's symbolic box.
+- The member at `-h` refuses, with a second meeting 3.4e-8 from the first.
+
+`joined_to_ends` (`crates/geom-brep/src/curve_pair.rs`) drops a meeting that the
+run of an end's meeting joins to it, and `run_joins` proves the run
+(`curve_face::carrier_distance::run_on_curve`). The box proves it and the member
+does not, so the box's answer is not every member's. The two logs part at the
+`EndRunRead` questions, but a leaf is compared with its middle, which proves the
+run as the box does.
+
+**The pose** (`meet` of the line with the ellipse, in that order):
+
+| | |
+|---|---|
+| line, origin | (0.13722935237827294, -0.7466493705819419, 0) |
+| line, direction | (0.9327545603702863, -0.3605120387843297, 0) |
+| line, span | 0.5941194125947665 to 1.4941194465016734 |
+| ellipse, centre | (1.3053820411775414, -0.08483346446799833, 0), axis z |
+| ellipse, semi-axes | 1.1348690802528434 (boxed), 0.8853017398236487 |
+| ellipse, first axis at | -2.6395291570021473 rad from x |
+| ellipse, span | -0.3371104934702892 to 0.5628895065297108 |
+
+As a row: `found_meeting_rows::a_box_joins_no_ends_that_a_member_keeps_apart` on
+the branch `attempts/review-strayed-a` (83c720f18d), red.
+
+## Owed
+
+PR 10980 makes a box owe that every member answers as it does, since nothing but
+the answer ties the two. This is a place where it does not, so the cure belongs
+with that PR. A run joined over a box has to be one that every member joins, or
+to be left open. Why the box can prove what a member cannot is not traced: the
+two ends' parameters are places that a search found, at the box's own values.
+
+**Closes when** the row is green, and the member check of PR 10980 draws ends
+that stand some tens of zeros apart along a shallow run.
