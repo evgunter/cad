@@ -357,3 +357,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - BOXFINISH's row on lofts (`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`, P1) is taken here: the on-demand lane builds it on `attempts/loft-prunes` while PR 10525 waits.
 - PR 10503: the `leave_once` cure is held by one row, red under its fault; the boxed loft is red on main with the same kinds of finding, the findings in full still being compared.
+
+2026-12-25, 02:07Z
+
+- **PR 10525's fix pass read and accepted by the orchestrator (80919d6491).** It lands after PR 10503 and PR 10504, on one merge of main, whose resolution is read again: 10504 changes how a line edge's distance is asked.
