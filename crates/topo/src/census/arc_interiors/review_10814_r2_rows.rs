@@ -166,7 +166,14 @@ fn a_kiss_beside_a_corner_of_sixty_degrees_shares_nothing() {
                 band: band(),
                 escalated: core::cell::Cell::default(),
             };
-            let corner = |(f, at): (FaceKey, FaceContainment)| match face_cone(&body, &geo, f, at, c, band()) {
+            let corner = |(f, at): (FaceKey, FaceContainment)| match face_cone(
+                &body,
+                &geo,
+                f,
+                at,
+                c,
+                band(),
+            ) {
                 Ok(Cone::Corner(corner)) => corner,
                 _ => panic!("no corner"),
             };

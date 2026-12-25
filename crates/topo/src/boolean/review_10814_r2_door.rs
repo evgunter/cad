@@ -30,7 +30,11 @@ fn review_10814_r2_asks_the_overlap_door() {
             let said = |read: Result<bool, super::overlap::OverlapRefusal>| match read {
                 Ok(true) => "T".to_string(),
                 Ok(false) => "F".to_string(),
-                Err(why) => format!("U:{why:?}").replace(' ', "").chars().take(40).collect(),
+                Err(why) => format!("U:{why:?}")
+                    .replace(' ', "")
+                    .chars()
+                    .take(40)
+                    .collect(),
             };
             format!(
                 "door_ab={} door_ba={}",

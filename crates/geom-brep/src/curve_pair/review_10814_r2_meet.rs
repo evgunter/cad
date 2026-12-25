@@ -117,7 +117,13 @@ impl Oval {
             return circle([self.c[0], self.c[1], 0.0], [0.0, 0.0, 1.0], self.a);
         }
         let (s, c) = self.rot.sin_cos();
-        ellipse([self.c[0], self.c[1], 0.0], [0.0, 0.0, 1.0], [c, s, 0.0], self.a, self.b)
+        ellipse(
+            [self.c[0], self.c[1], 0.0],
+            [0.0, 0.0, 1.0],
+            [c, s, 0.0],
+            self.a,
+            self.b,
+        )
     }
 }
 
@@ -189,7 +195,10 @@ fn pose(rng: &mut Rng, eps: f64) -> Pose {
     let (lead, tail) = (near(rng), near(rng));
     let span_a = match rng.next() % 4 {
         0 => (tau + lead, tau + lead + rng.unit() * (TAU - lead - tail)),
-        1 => (tau + TAU - tail - rng.unit() * (TAU - lead - tail), tau + TAU - tail),
+        1 => (
+            tau + TAU - tail - rng.unit() * (TAU - lead - tail),
+            tau + TAU - tail,
+        ),
         _ => (tau + lead, tau + TAU - tail),
     };
     let span_b = if rng.unit() < 0.5 {
@@ -234,7 +243,11 @@ fn reference(pose: &Pose, eps: f64) -> (Vec<[f64; 2]>, f64) {
             least = least.min(d.abs());
         }
         // A dip: searched between its neighbours.
-        if k > 0 && k + 1 < read.len() && d.abs() <= read[k - 1].1.abs() && d.abs() <= read[k + 1].1.abs() {
+        if k > 0
+            && k + 1 < read.len()
+            && d.abs() <= read[k - 1].1.abs()
+            && d.abs() <= read[k + 1].1.abs()
+        {
             let (mut lo, mut hi) = (ts[k - 1], ts[k + 1]);
             for _ in 0..80 {
                 let (m1, m2) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
@@ -346,8 +359,12 @@ fn review_10814_r2_meet_past_a_refused_piece() {
                     let p = [m.point.x, m.point.y];
                     let (da, db) = (pose.first.foot(p, 256).1, pose.second.foot(p, 256).1);
                     if da.abs() > 30.0 * eps || db.abs() > 30.0 * eps {
-                        write!(flags, " BOGUS@{:.9},{:.9}:{:.1e},{:.1e}", p[0], p[1], da, db)
-                            .unwrap();
+                        write!(
+                            flags,
+                            " BOGUS@{:.9},{:.9}:{:.1e},{:.1e}",
+                            p[0], p[1], da, db
+                        )
+                        .unwrap();
                     }
                 }
                 // The spans come within the zero of each other and the list
@@ -360,7 +377,12 @@ fn review_10814_r2_meet_past_a_refused_piece() {
                 }
                 write!(flags, " ref={}x,{:.1e}", crossings.len(), least / eps).unwrap();
             }
-            writeln!(out, "{case} {order} {said}:{kinds}:{open}{flags} | {}", pose.what).unwrap();
+            writeln!(
+                out,
+                "{case} {order} {said}:{kinds}:{open}{flags} | {}",
+                pose.what
+            )
+            .unwrap();
         }
     }
     std::fs::write(out_path, out).unwrap();

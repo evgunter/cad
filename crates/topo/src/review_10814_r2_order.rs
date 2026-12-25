@@ -178,7 +178,9 @@ fn review_10814_r2_an_order_read_in_part_never_denies_the_true_one() {
             }
             (Some(_), None) => {
                 wrong += 1;
-                eprintln!("ANSWERED a corner whose bounds run together: {four:?} mask {mask:b} said {said:?}");
+                eprintln!(
+                    "ANSWERED a corner whose bounds run together: {four:?} mask {mask:b} said {said:?}"
+                );
             }
             (Some(s), Some(t)) if s == t => answered += 1,
             (Some(s), Some(t)) => {
@@ -232,7 +234,9 @@ fn review_10814_r2_a_ray_read_in_part_is_never_put_on_the_wrong_side() {
 /// run together where their ranks differ by one or less.
 fn read_loose(x: Ray, y: Ray, hide: bool) -> Leave {
     match read(x, y, hide) {
-        Leave::Beside(_) | Leave::Along if x.cluster == y.cluster && x.rank.abs_diff(y.rank) <= 1 => {
+        Leave::Beside(_) | Leave::Along
+            if x.cluster == y.cluster && x.rank.abs_diff(y.rank) <= 1 =>
+        {
             Leave::Along
         }
         other => other,
@@ -249,7 +253,8 @@ fn overlap(rays: &[Ray]) -> Option<u64> {
     if tied(rays[0], rays[1]) || tied(rays[2], rays[3]) {
         return None;
     }
-    let covers = |from: u64, to: u64, u: u64| (u + total - from) % total < (to + total - from) % total;
+    let covers =
+        |from: u64, to: u64, u: u64| (u + total - from) % total < (to + total - from) % total;
     let both = |u: u64| {
         covers(at(rays[0]), at(rays[1]), u % total) && covers(at(rays[2]), at(rays[3]), u % total)
     };
@@ -290,7 +295,9 @@ fn review_10814_r2_ties_that_chain_never_deny_the_true_order() {
             Some(s) => {
                 wrong += 1;
                 if wrong < 40 {
-                    eprintln!("WRONG (chained ties): {four:?} mask {mask:b} said {s}, overlap {longest}");
+                    eprintln!(
+                        "WRONG (chained ties): {four:?} mask {mask:b} said {s}, overlap {longest}"
+                    );
                 }
             }
         }

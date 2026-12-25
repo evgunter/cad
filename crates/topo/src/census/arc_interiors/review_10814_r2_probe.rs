@@ -101,7 +101,9 @@ pub(crate) fn add_loop(
         .iter()
         .position(|p| matches!(p, Piece::Curve(..)))
         .unwrap_or(0);
-    let seed = body.mvfs(starts[turn], geom_brep::FaceSense::ALONG).unwrap();
+    let seed = body
+        .mvfs(starts[turn], geom_brep::FaceSense::ALONG)
+        .unwrap();
     let curved = matches!(pieces[turn], Piece::Curve(..));
     let plane_frame = geom::Frame::new(origin, n, u);
     let early = curved.then(|| body.add_surface(Surface::Plane { frame: plane_frame }));
@@ -214,7 +216,15 @@ fn faces_case(tokens: &[&str]) -> String {
             write!(out, " tang{name}_{tag}={}", said(&old)).unwrap();
         }
         let mut read = Vec::new();
-        let meets = meets_at(&body, &geo, (x, on_x), (y, Facing::Same), q, band(), &mut read);
+        let meets = meets_at(
+            &body,
+            &geo,
+            (x, on_x),
+            (y, Facing::Same),
+            q,
+            band(),
+            &mut read,
+        );
         write!(out, " meets_{tag}={}", said(&meets)).unwrap();
         let cells = (EntityId::Face(x), EntityId::Face(y));
         let mut errors = Vec::new();
@@ -303,8 +313,12 @@ fn about_said<T: geom::StoresFoot + core::fmt::Debug>(
                 }
                 out.push(
                     match touch_arc::beside(&parting, [a, b], ways, axis, band()) {
-                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Positive)) => 'P',
-                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Negative)) => 'N',
+                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Positive)) => {
+                            'P'
+                        }
+                        Ok(crate::ray_order::Leave::Beside(geom_core::NonzeroSign::Negative)) => {
+                            'N'
+                        }
                         Ok(crate::ray_order::Leave::Along) => 'A',
                         Ok(_) => '?',
                         Err(_) => 'u',
@@ -357,7 +371,11 @@ fn about_case(tokens: &[&str]) -> String {
             let moved = |x: f64| {
                 let i = count.get();
                 count.set(i + 1);
-                let h = (i.wrapping_mul(2_654_435_761).wrapping_add(k.wrapping_mul(40_503)) >> 7) % 5;
+                let h = (i
+                    .wrapping_mul(2_654_435_761)
+                    .wrapping_add(k.wrapping_mul(40_503))
+                    >> 7)
+                    % 5;
                 x + w * (f64::from(h) - 2.0) * 0.499
             };
             let (ma, mb) = (course_of(parts[1], &moved), course_of(parts[2], &moved));
@@ -444,7 +462,14 @@ fn review_10814_r2_runs_the_cases() {
                     .or_else(|| why.downcast_ref::<&str>().map(|s| (*s).to_string()))
                     .unwrap_or_default();
                 let why: String = why.chars().take(160).collect();
-                writeln!(out, "{} {} PANIC {}", tokens[0], tokens[1], why.replace('\n', " ")).unwrap();
+                writeln!(
+                    out,
+                    "{} {} PANIC {}",
+                    tokens[0],
+                    tokens[1],
+                    why.replace('\n', " ")
+                )
+                .unwrap();
             }
         }
     }
