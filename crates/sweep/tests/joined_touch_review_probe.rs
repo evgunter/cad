@@ -1,11 +1,16 @@
 //! Review probe: a joined edge's carried touch record.
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::print_stdout
+)]
 use core::sync::atomic::Ordering::Relaxed;
 use geom_core::{Band, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, finished, sketch_from_axes};
-use topo::boolean::BooleanResult;
 use topo::AtRestBody;
+use topo::boolean::BooleanResult;
 
 use crate::line_contact_support::circle;
 
@@ -27,7 +32,12 @@ fn rod(half: f64) -> AtRestBody<f64> {
 
 /// A square bar along x on its lowest edge, y = z = 0.
 fn bar(x0: f64, x1: f64) -> AtRestBody<f64> {
-    let plane = sketch_from_axes(Point3::new(x0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_z(), tol());
+    let plane = sketch_from_axes(
+        Point3::new(x0, 0.0, 0.0),
+        Vec3::unit_y(),
+        Vec3::unit_z(),
+        tol(),
+    );
     let p = |y, z| (Point2::new(y, z), 0.0);
     let l = bulge_loop(vec![p(0.0, 0.0), p(1.0, 1.0), p(0.0, 2.0), p(-1.0, 1.0)]);
     finished("bar", extruded(plane, vec![l], x1 - x0, tol()), tol())
@@ -103,14 +113,14 @@ fn joined_probe_cut() {
         let whole = show(topo::union(&rod(2.0), &bar(-1.5, 1.5), tol()));
         tell("rod+bar", &whole);
         let Ok(whole) = whole else { return };
-        let plane = topo::test_support::split_plane(
-            Point3::new(s, 0.0, 0.0),
-            Vec3::unit_x(),
-            tol(),
-        );
+        let plane =
+            topo::test_support::split_plane(Point3::new(s, 0.0, 0.0), Vec3::unit_x(), tol());
         match topo::split(&whole.body, &plane, tol()) {
             Ok(r) => println!("  split ok: {}", format!("{r:?}").len()),
-            Err(e) => println!("  split REFUSED {}", format!("{e:?}").chars().take(900).collect::<String>()),
+            Err(e) => println!(
+                "  split REFUSED {}",
+                format!("{e:?}").chars().take(900).collect::<String>()
+            ),
         }
         let block = |x: (f64, f64), z| {
             finished(
@@ -119,11 +129,18 @@ fn joined_probe_cut() {
                 tol(),
             )
         };
-        let r = show(topo::subtract(&whole.body, &block((s, 4.0), (-4.0, 4.0)), tol()));
+        let r = show(topo::subtract(
+            &whole.body,
+            &block((s, 4.0), (-4.0, 4.0)),
+            tol(),
+        ));
         tell("whole - block past s", &r);
-        let r = show(topo::intersect(&whole.body, &block((-4.0, s), (-4.0, 4.0)), tol()));
+        let r = show(topo::intersect(
+            &whole.body,
+            &block((-4.0, s), (-4.0, 4.0)),
+            tol(),
+        ));
         tell("whole * block to s", &r);
     });
     panic!("red to show its output");
 }
-
