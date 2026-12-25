@@ -517,9 +517,11 @@
 //! refuses on that row's meter ([`Unsettled::Meter`]).
 //! - **The subdivision**: `θ*` is a bisection midpoint on `F′`, and
 //!   `G″ ≥ c` on the piece, read, so it lies within `(|G′(θ*)| + e₁)/c`
-//!   of the extremum; at the carrier's top speed that is its spread
-//!   ([`crate::half_angle::Touch`]), and two readings of one `F` lie
-//!   within twice that.
+//!   of the extremum: its spread ([`crate::half_angle::Touch`]). Two
+//!   readings of one `F` lie within twice that, taken to metres at the
+//!   carrier's top speed over the stretch they can lie on. A flat
+//!   ellipse's tip is slow, and its top speed anywhere would charge the
+//!   touch there for the ratio of its semi-axes.
 //! - **The closed forms**: the touch is `C(θ_hi)`, `θ_hi` the angle of the
 //!   first harmonic's coefficients, a well-conditioned reading of them.
 //!   At a point scalar it is exact by `[simple.conditioned]`, so two
@@ -3607,7 +3609,9 @@ fn subdivided<T: Decide>(
         Roots::On(never) => match *never {},
     };
     for touch in &found.touches {
-        spread_held(touch.spread + touch.spread, band)?;
+        let apart = touch.spread + touch.spread;
+        let stretch = (touch.at - apart, touch.at + apart);
+        spread_held(conics.0.speed_over(stretch) * apart, band)?;
     }
     Ok(match (roots, &found.touches[..]) {
         ([], []) => Pose::Apart,

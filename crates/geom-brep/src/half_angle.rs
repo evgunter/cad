@@ -264,16 +264,16 @@ pub struct Touching<T> {
 }
 
 /// **A touch the subdivision placed** ([`certified_subdivision_touching`]):
-/// the parameter it is reported at, and how far in metres along the
-/// carrier that point can lie from the extremum's own.
+/// the parameter it is reported at, and how far in that parameter it can
+/// lie from the extremum's own.
 ///
 /// `at` is the midpoint of a bisection bracket on `F′`, and `G″ ≥ c > 0`
 /// on the piece, read. So `|G′(θ*) − G′(θ_ext)| ≥ c·|θ* − θ_ext|`, and
 /// since `G′(θ_ext) = 0`, `θ*` lies within `(|G′(θ*)| + e₁)/c` of the
-/// extremum, `e₁` the bound on `F′`'s rounding. At the carrier's top
-/// speed that is `speed_hi·(|G′(θ*)| + e₁)/c` metres: the `spread`. Two
+/// extremum, `e₁` the bound on `F′`'s rounding: the `spread`. Two
 /// readings of one `F` therefore place the touch within twice that of
-/// each other, which the reader holds to its band
+/// each other, which the reader takes to metres at the carrier's speed
+/// there and holds to its band
 /// (`work/onecopy/touch-point-spread.md`). Read with the operands swapped,
 /// `F` is the other carrier's, and its point lies from this one's by up
 /// to twice the spread and the carriers' gap there (at most the zero
@@ -282,7 +282,8 @@ pub struct Touching<T> {
 pub struct Touch<T> {
     /// The touch's parameter, within `π` of the arc's midpoint.
     pub at: T,
-    /// How far in metres the reported point can lie from the extremum's.
+    /// How far in the parameter the reported point can lie from the
+    /// extremum's.
     pub spread: T,
     /// The parameters either side of the touch where the residual reads
     /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
@@ -1229,7 +1230,7 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
                             let (_, to) = sign_change(&|t| past(t, Sign::Negative), (at, r));
                             touches.push(Touch {
                                 at: reported(at),
-                                spread: speed_hi * slope_hi / curve,
+                                spread: slope_hi / curve,
                                 clear: (from, to),
                                 above: sl == Sign::Positive,
                             });

@@ -541,6 +541,17 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
 ) {
     use geom_brep::{TangentLocus, TangentLocusError, tangent_locus};
     let lift = |s: &Surface<f64>| s.fixture_at(geom_core::lift::Embed);
+    // At the least ε an enclosure at `Interval` of a place on a flat oval can
+    // be as wide as the band's zero, so a touch or a crossing of the 12 : 1
+    // section may be left undecided there, on few poses and never misread.
+    // At every other ε, scalar and section each is decided
+    // (`work/lathe/a-foot-on-a-flat-ellipse-is-bounded-wide-at-interval.md`).
+    let wide = |(a, b): (f64, f64)| {
+        T::NAME == <geom_core::Interval as geom_core::Real>::NAME
+            && eps() < 1e-11
+            && a.max(b) > 10.0 * a.min(b)
+    };
+    let mut undecided = Vec::new();
     let o = frame::<T>().origin();
     let reach = || geom_brep::ExtentBall::fixture(o, T::from_f64(4.0));
     let locus = |x: &Surface<f64>, y: &Surface<f64>| {
@@ -569,6 +580,9 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
                             }
                         }
                     }
+                    Err(TangentLocusError::Escalated(_)) if wide((a, b)) => {
+                        undecided.push(what(name));
+                    }
                     Err(e) => panic!("{}: {e:?}", what(name)),
                 }
             }
@@ -583,6 +597,10 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
             for off in [0.02, -0.02] {
                 for (name, other) in standing_against(at, (a, b), off) {
                     let got = locus(&w, &other);
+                    if wide((a, b)) && matches!(got, Err(TangentLocusError::Escalated(_))) {
+                        undecided.push(format!("{} by {off}", what(name)));
+                        continue;
+                    }
                     assert!(
                         matches!(
                             got,
@@ -605,6 +623,7 @@ fn touches_are_rulings<T: geom::StoresFoot + geom_core::Bounds>(
             );
         }
     }
+    assert!(undecided.len() <= 3, "{undecided:?}");
 }
 
 #[test]
