@@ -70,6 +70,7 @@ use crate::props::ShellRole;
 use crate::solid_contain::PointInSolidError;
 use crate::solid_contain::SolidContainment;
 use crate::solid_contain::{SolidFaces, point_in_face, point_in_solid_faces};
+use crate::validate::decide;
 use geom_core::ladder::{Answering, Climb, Disagree, Ranked, Rung, climb, climb_evidence};
 
 geom_core::decisions! {
@@ -77,6 +78,8 @@ geom_core::decisions! {
     pub enum StandsRead {
         /// A face stands across the meeting.
         AcrossMeeting,
+        /// The line in from one edge runs along another.
+        AcrossParallel,
     }
 }
 
@@ -597,21 +600,27 @@ pub(crate) fn inward<T: Decide>(normal: Vec3<T>, t: Vec3<T>) -> Vec3<T> {
 /// candidate is `m + (s/2)·w`. The nearest meeting is no farther than
 /// the line's first exit from the face, so its candidate is inside the
 /// face however thin the face is; the others are hints the certifier
-/// may refuse. A parallel line, or a meeting decided not beyond the band,
-/// proposes nothing. `None` is a meeting left undecided, its escalation on
-/// the record: one in band, or, over a box, one whose line may be parallel
-/// at a member or whose direction may vanish at one. Each candidate is
-/// decided as it is asked for. Spiric and spline carriers yield
-/// no meetings, so a face whose nearest boundary along every such line
-/// is one of them offers none; so does an edge with no certified
-/// carrier, or with no direction at its midpoint.
+/// may refuse. Spiric and spline carriers yield no meetings, so a face
+/// whose nearest boundary along every such line is one of them offers
+/// none; so does an edge with no certified carrier.
+///
+/// `None` is a meeting left undecided, its escalation on the record. A
+/// meeting with no finite length says nothing by itself: at a point the
+/// line runs along the other edge, and over a box it may, or its place may
+/// only be wider than any number. So the sine between the two is asked
+/// there (`StandsRead::AcrossParallel`, over the other edge's length), and
+/// zero proposes nothing: a member whose sine is not quite zero meets the
+/// edge's line far past the face. An edge with no direction at its middle
+/// says at no scalar which way the face lies, and is undecided. Each
+/// candidate is decided as it is asked for.
 fn across_edges<'a, T: Decide>(
     body: &'a Body<T>,
     face: FaceKey,
     normal: Vec3<T>,
     band: Band,
 ) -> Result<impl Iterator<Item = Option<Point3<T>>> + 'a, LadderRefusal> {
-    let mut carriers: Vec<&'a geom::Curve3<T>> = Vec::new();
+    // Each carrier, and how far its edge's ends stand apart.
+    let mut carriers: Vec<(&'a geom::Curve3<T>, geom_core::Lever<T>)> = Vec::new();
     let mut inward_lines: Vec<geom::Line<T>> = Vec::new();
     for he in face_loops(body, face)?.into_iter().flatten() {
         let e = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
@@ -619,8 +628,9 @@ fn across_edges<'a, T: Decide>(
             continue;
         };
         let plus = proven(&body.edges, e, EntityId::Edge).he_plus == he;
-        carriers.push(curve.carrier());
         let (t0, t1) = curve.params();
+        let ends = (curve.carrier().eval(t0), curve.carrier().eval(t1));
+        carriers.push((curve.carrier(), crate::cover::point_reach(ends.0, ends.1)));
         let t = curve.carrier().deriv(geom::mid_param(t0, t1));
         let w = UnitVec3::squared(inward(normal, if plus { t } else { -t }));
         inward_lines.push(geom::Line {
@@ -630,34 +640,53 @@ fn across_edges<'a, T: Decide>(
     }
     let half = T::from_f64(0.5);
     let meetings = inward_lines.into_iter().flat_map(move |line| {
-        let met = carriers.iter().flat_map(|c| line_meetings(c, normal, line));
-        met.map(|s| (line, s)).collect::<Vec<_>>()
+        let met = carriers.iter().flat_map(|&(c, reach)| {
+            let met = line_meetings(c, normal, line).into_iter();
+            met.map(move |met| (line, met, reach))
+        });
+        met.collect::<Vec<_>>()
     });
-    Ok(
-        meetings.filter_map(move |(geom::Line { origin: m, dir: w }, s)| {
-            // A meeting that is no length is one a box leaves open, whether the
-            // lines are parallel or where they meet: `line_meetings` leaves out
-            // what is parallel at every member. Poison decides nothing, so the
-            // one door says it as it says a meeting in band.
-            let past = if geom_core::is_finite_length(s) {
-                s
-            } else {
-                geom_core::width(s)
-            };
-            match crate::validate::decide(StandsRead::AcrossMeeting, Margin::of(past), band) {
-                Ok(Sign::Positive) => Some(Some(m + w.get() * (s * half))),
-                Ok(Sign::Zero | Sign::Negative) => None,
-                Err(_) => Some(None),
+    Ok(meetings.filter_map(move |(line, met, reach)| {
+        let geom::Line { origin: m, dir: w } = line;
+        let Meeting { s, sine } = met;
+        let read = if geom_core::is_finite_length(s) {
+            decide(StandsRead::AcrossMeeting, Margin::of(s), band)
+        } else {
+            let sine = Margin::levered(sine, reach);
+            match decide(StandsRead::AcrossParallel, sine, band) {
+                Ok(Sign::Zero) => return None,
+                // The lines meet, and where is no number: poison, which
+                // decides nothing.
+                Ok(_) => decide(
+                    StandsRead::AcrossMeeting,
+                    Margin::of(geom_core::width(s)),
+                    band,
+                ),
+                undecided => undecided,
             }
-        }),
-    )
+        };
+        match read {
+            Ok(Sign::Positive) => Some(Some(m + w.get() * (s * half))),
+            Ok(Sign::Zero | Sign::Negative) => None,
+            Err(_) => Some(None),
+        }
+    }))
 }
 
-/// The parameters `s` at which the line `m + s·w` (unit `w`, in the
-/// plane normal to `normal`) meets carrier `c`, where `c` is a line or
-/// a conic in that plane: the line's one meeting (none where the two
-/// lines are parallel, not finite where a box leaves that open), both roots of a conic's quadratic (one
-/// double root where the line misses it, read at its nearest
+/// Where a line in from an edge meets a carrier ([`line_meetings`]).
+#[derive(Clone, Copy)]
+struct Meeting<T> {
+    /// How far along the line, no finite length where `sine` may be zero.
+    s: T,
+    /// The sine between the line and a line it meets, which `s` divides by.
+    /// One for a conic, whose roots divide by no sine.
+    sine: T,
+}
+
+/// Where the line `m + s·w` (unit `w`, in the plane normal to `normal`)
+/// meets carrier `c`, where `c` is a line or a conic in that plane: the
+/// line's one meeting, both roots of a conic's quadratic (one double root
+/// where the line misses it, read at its nearest
 /// approach). Empty for a spiric or a spline.
 #[expect(
     clippy::disallowed_methods,
@@ -667,7 +696,7 @@ fn line_meetings<T: Decide>(
     c: &geom::Curve3<T>,
     normal: Vec3<T>,
     geom::Line { origin: m, dir: w }: geom::Line<T>,
-) -> Vec<T> {
+) -> Vec<Meeting<T>> {
     let conic = |center: Point3<T>, axis: Vec3<T>, u: Vec3<T>, a: T, b: T| {
         let v = axis.cross(u);
         let r = m - center;
@@ -680,17 +709,16 @@ fn line_meetings<T: Decide>(
             .max(T::zero())
             .sqrt();
         let twice = qa * T::from_f64(2.0);
-        vec![(-qb - root) / twice, (-qb + root) / twice]
+        let at = |s| Meeting { s, sine: T::one() };
+        vec![at((-qb - root) / twice), at((-qb + root) / twice)]
     };
     match *c {
         geom::Curve3::Line(geom::Line { origin, dir }) => {
-            let across = w.get().cross(dir.get()).dot(normal);
-            // Parallel, at a point and at every member of a box alike: a
-            // denominator that only encloses zero is no such fact.
-            if across.point_value() == Some(0.0) {
-                return Vec::new();
-            }
-            vec![(origin - m).cross(dir.get()).dot(normal) / across]
+            let sine = w.get().cross(dir.get()).dot(normal);
+            vec![Meeting {
+                s: (origin - m).cross(dir.get()).dot(normal) / sine,
+                sine,
+            }]
         }
         geom::Curve3::Circle(circle) => {
             let (center, axis, u_ref) = (circle.frame().origin(), circle.axis(), circle.u_ref());
@@ -1076,6 +1104,70 @@ mod rung_three_rows {
         assert!(open > 0, "the strip's search is open");
     }
 
+    /// The meetings [`across_edges`] left undecided on the top face of the
+    /// prism over the unit square's corners as `at` places them, with the
+    /// escalations they left.
+    fn left_open<T: Decide + crate::props::AtRestPolicy>(
+        at: impl Fn(f64, f64) -> (T, T),
+    ) -> (usize, usize) {
+        let (tol, mut body) = (Tol::witness(), Body::<T>::new());
+        let ops = crate::test_support_fixtures::prism_ops(
+            &mut body,
+            &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
+            (0.0, 0.5),
+            |x, y, z| {
+                let (x, y) = at(x, y);
+                Point3::new(x, y, T::from_f64(z))
+            },
+            crate::test_support_fixtures::FaceGeometry::Certified,
+            tol,
+        );
+        let (top, band) = (ops.seed.face, Band::linear(tol).unwrap());
+        let normal = face_plane(&body, top).unwrap().normal;
+        let log = geom_core::k_stats::Bracket::open();
+        let candidates = across_edges(&body, top, normal, band).unwrap();
+        let open = candidates.filter(Option::is_none).count();
+        (open, log.finish().escalations.len())
+    }
+
+    /// [`left_open`] over the parameter `[-1e-3, 1e-3]`.
+    fn left_open_over(
+        at: impl Fn(
+            geom_core::Sym<geom_core::Interval>,
+            f64,
+            f64,
+        ) -> [geom_core::Sym<geom_core::Interval>; 2],
+    ) -> (usize, usize) {
+        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let p = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("across_edges")),
+                Interval::from_bounds(-1e-3, 1e-3),
+                -1e-3,
+                1e-3,
+            );
+            left_open(|x, y| {
+                let [x, y] = at(p, x, y);
+                (x, y)
+            })
+        })
+        .0
+    }
+
+    fn leaning<T: Decide>(p: T, x: f64, y: f64) -> [T; 2] {
+        let lean = if x == 1.0 && y == 1.0 { p } else { T::zero() };
+        [T::from_f64(x) + lean, T::from_f64(y)]
+    }
+
+    fn turned<T: Decide>(p: T, x: f64, y: f64) -> [T; 2] {
+        let (x, y) = (T::from_f64(x), T::from_f64(y));
+        [x * p.cos() - y * p.sin(), x * p.sin() + y * p.cos()]
+    }
+
     /// **A meeting that only a box leaves without a length is left open, not
     /// passed as parallel.** The quadrilateral `(0,0) (1,0) (1+p,1) (0,1)`:
     /// the line in from its first side runs along its second at `p = 0`
@@ -1083,48 +1175,23 @@ mod rung_three_rows {
     /// about it the search says that it was left open.
     #[test]
     fn a_line_that_may_be_parallel_over_a_box_is_left_open() {
-        use geom_core::{Interval, ParamSymbol, Sym, SymBudget};
-        fn read<T: Decide + crate::props::AtRestPolicy>(p: T) -> (usize, usize) {
-            let (tol, mut body) = (Tol::witness(), Body::<T>::new());
-            let ops = crate::test_support_fixtures::prism_ops(
-                &mut body,
-                &[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)],
-                (0.0, 0.5),
-                |x, y, z| {
-                    let lean = if x == 1.0 && y == 1.0 { p } else { T::zero() };
-                    Point3::new(T::from_f64(x) + lean, T::from_f64(y), T::from_f64(z))
-                },
-                crate::test_support_fixtures::FaceGeometry::Certified,
-                tol,
-            );
-            let (top, band) = (ops.seed.face, Band::linear(tol).unwrap());
-            let normal = face_plane(&body, top).unwrap().normal;
-            let log = geom_core::k_stats::Bracket::open();
-            let open = across_edges(&body, top, normal, band)
-                .unwrap()
-                .filter(Option::is_none)
-                .count();
-            (open, log.finish().escalations.len())
+        for p in [0.0, 1e-3] {
+            let at = |x, y| leaning(p, x, y).into();
+            assert_eq!(left_open::<f64>(at), (0, 0), "decided at the point {p}");
         }
-        assert_eq!(read(0.0), (0, 0), "parallel at a point is decided");
-        assert_eq!(read(1e-3), (0, 0), "and so is a member that leans");
-        let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 8,
-        };
-        let (open, escalated) = geom_core::sym::with_session(budget, || {
-            read(Sym::param_over(
-                ParamSymbol::new(test_utils::symbol_id("a_leaning_side")),
-                Interval::from_bounds(-1e-3, 1e-3),
-                -1e-3,
-                1e-3,
-            ))
-        })
-        .0;
+        let (open, escalated) = left_open_over(leaning);
         assert!(
             open > 0 && escalated >= open,
             "{open} open, {escalated} said"
         );
+    }
+
+    /// **A line that runs along the other edge at every member is decided**,
+    /// though the sine between them is an identity's zero and no point: the
+    /// square turned by the box's angle.
+    #[test]
+    fn a_line_parallel_at_every_member_proposes_nothing() {
+        assert_eq!(left_open_over(turned), (0, 0));
     }
 
     /// **A candidate in band of a loop is passed for one that certifies**:

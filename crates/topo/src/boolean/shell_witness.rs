@@ -148,11 +148,11 @@ impl From<LadderRefusal> for BooleanError {
 /// the boundary, so every point of it off the boundary is on the one side,
 /// and a member of a box that reads its side off another witness reads the
 /// same side. That a complex lies `On` the boundary rests on every witness,
-/// so it is an answer only where each is decided, and where each face that
-/// offers no point offers none at any member
-/// ([`crate::stands::Offered::Nothing`]); with one undecided, a
-/// member may decide it, and the question stands unanswered with its
-/// escalation.
+/// so with one refused, which a member may decide, the question stands
+/// unanswered with its escalation. Where a face's search for a point was
+/// left open ([`crate::stands::Offered::Open`]) no witness was refused, and
+/// `On` is given with that escalation standing beside it: no leaf certifies
+/// on it, and at a point scalar the callers go on from it.
 ///
 /// `other` is the operand `other_operand` as its caller handed it in,
 /// read as given ([`crate::solid_contain::operand_faces`]) and selected

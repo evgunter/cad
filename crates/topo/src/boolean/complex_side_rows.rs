@@ -10,7 +10,7 @@ use crate::body::Body;
 use crate::boolean::Operand;
 use crate::entity::FaceKey;
 use crate::face_boxes::Indexed;
-use crate::test_support_fixtures::{brick, prism_ops};
+use crate::test_support_fixtures::{brick, prism_ops, prism_z};
 use geom_core::k_stats::Bracket;
 use geom_core::test_support::members::{Draw, Off, Tally, off, trial};
 use geom_core::{Band, Interval, ParamSymbol, Point3, Sym, SymBudget, Tol};
@@ -216,4 +216,22 @@ fn a_section_read_inside_records_what_every_member_records() {
     }
     eprintln!("section: {tally:?}");
     tally.holds("complex_side, a section", 40);
+}
+
+/// **`On` over a face whose search was left open keeps the escalation
+/// beside it.** The section of a prism over a strip twelve ε wide: every
+/// vertex and edge of it lies on the prism, and every point tried inside it
+/// stands in band of the long walls, so none is offered.
+#[test]
+fn on_over_an_open_search_leaves_its_escalation() {
+    let tol = Tol::witness();
+    let wide = 1.2 * band().escalate();
+    let strip = [(0.0, 0.0), (1.0, 0.0), (1.0, wide), (0.0, wide)];
+    let cut = prism_z::<f64>(&strip, 0.0, 0.5, tol);
+    let whole = prism_z::<f64>(&strip, -1.0, 1.0, tol).body;
+    let log = Bracket::open();
+    let read = side!((cut.body, vec![cut.top_face]), &whole);
+    let log = log.finish();
+    assert_eq!(read, Some(crate::boolean::SideCode::On));
+    assert!(!log.escalations.is_empty(), "no leaf certifies on it");
 }
