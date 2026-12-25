@@ -97,14 +97,15 @@ type Op =
 
 /// **Every operation of `a` and `b`, either first, builds** at the volume
 /// `[a, b, common]` gives it, to within `within` and its own bracket, that
-/// bracket no wider than `pad`; its mesh is closed, and the two orders of a
+/// bracket as narrow as the resolution asked (at the least ε the reading
+/// may stop at the kernel's work first, within `1e-4`); its mesh is closed, and the two orders of a
 /// union and of an intersection have one count of faces, edges and
 /// vertices.
 fn every_op_builds(
     what: &str,
     (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
     [is_a, is_b, common]: [f64; 3],
-    (within, pad): (f64, f64),
+    within: f64,
     t: Tol,
 ) {
     let joined = is_a + is_b - common;
@@ -123,10 +124,10 @@ fn every_op_builds(
         let built = run(x, y, t).unwrap_or_else(|e| panic!("{what}: builds: {e:?}"));
         let body = &built.body().expect("never empty here").body;
         let measured = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
-            .unwrap_or_else(|e| panic!("{what}: measures: {e:?}"))
-            .enclosure;
+            .unwrap_or_else(|e| panic!("{what}: measures: {e:?}"));
+        let (stop, measured) = (measured.stop, measured.enclosure);
         println!(
-            "{what}: V = {} ± {:e}, want {want}",
+            "{what}: V = {} ± {:e}, want {want}, {stop:?}",
             measured.volume, measured.volume_pad
         );
         topo::test_support::assert_volume_near(
@@ -136,9 +137,17 @@ fn every_op_builds(
             want,
             within,
         );
+        // A resolution is a mean displacement of the boundary, so it
+        // bounds the volume's half-width by itself times the area.
+        let asked = topo::test_support::pinned_len(t) * measured.area;
+        let least = t.eps() <= test_utils::least_eps();
         assert!(
-            measured.volume_pad <= pad,
-            "{what}: the volume's half-width {:e}",
+            stop == topo::Stop::Met || (least && stop == topo::Stop::Wall),
+            "{what}: {stop:?}"
+        );
+        assert!(
+            measured.volume_pad <= if least { 1e-4 } else { asked },
+            "{what}: the volume's half-width {:e}, asked {asked:e}",
             measured.volume_pad
         );
         let mesh = mesh::tessellate(body, 2e-2, t).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -176,7 +185,7 @@ fn a_lofted_square_rod_through_a_lofted_block_builds() {
         "the square rod",
         (&block, &rod),
         [8.0, 0.64 * 4.0, 0.64 * length],
-        (1e-9, 1e-2),
+        1e-9,
         t,
     );
 }
@@ -208,7 +217,7 @@ fn two_lofted_cylinders_that_cross_build() {
         "the cylinders",
         (&wide, &narrow),
         [round(1.0), round(0.6), common],
-        (1e-9, 1e-2),
+        1e-9,
         t,
     );
 }
@@ -278,7 +287,261 @@ fn two_barrels_that_cross_build() {
         "the barrels",
         (&barrel(UPRIGHT), &barrel(turned)),
         [own, own, common],
-        (1e-7, 1e-2),
+        1e-7,
         t,
     );
+}
+
+/// Whether the row `name` is asked at this run's ε: 1e-9 alone. The three
+/// rows above ask every ε of the same path, at a few minutes each.
+fn asked_here(name: &str, t: Tol) -> bool {
+    let asked = t.eps() == 1e-9;
+    if !asked {
+        test_utils::vacuity::stood_down(name, "the pose is built and measured at 1e-9 alone");
+    }
+    asked
+}
+
+/// The barrel the poses below cross: half-width `1.25 − 0.25·z²` over
+/// `z ∈ [−1, 1]`.
+fn upright_barrel(t: Tol) -> AtRestBody<f64> {
+    squares(&[1.0, 1.25, 1.0], &[-1.0, 0.0, 1.0], 2, UPRIGHT, t)
+}
+
+/// [`upright_barrel`]'s volume, `∫ (2·(1.25 − 0.25·z²))² dz` over `[−1, 1]`.
+const BARREL: f64 = 8.0 * (1.5625 - 0.625 / 3.0 + 0.0625 / 5.0);
+
+/// **How much of the segment over `span` along the pose's normal, through
+/// the point `(x, y)` of its sketch plane, is inside [`upright_barrel`].**
+/// The barrel is convex, so the segment meets it in one stretch, found by
+/// bisection from the point of it deepest inside, itself found by ternary
+/// search on a depth concave along the segment.
+fn chord_in_the_barrel(pose: Pose, (x, y): (f64, f64), span: (f64, f64)) -> f64 {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let unit = |a: [f64; 3]| a.map(|c| c / dot(a, a).sqrt());
+    let w = unit(pose.normal);
+    let along = dot(pose.first, w);
+    let u = unit(core::array::from_fn(|i| pose.first[i] - along * w[i]));
+    let v = [
+        w[1] * u[2] - w[2] * u[1],
+        w[2] * u[0] - w[0] * u[2],
+        w[0] * u[1] - w[1] * u[0],
+    ];
+    let depth = |s: f64| {
+        let p: [f64; 3] = core::array::from_fn(|i| pose.origin[i] + x * u[i] + y * v[i] + s * w[i]);
+        let half = 1.25 - 0.25 * p[2] * p[2];
+        (half - p[0].abs().max(p[1].abs())).min(1.0 - p[2].abs())
+    };
+    let (mut lo, mut hi) = span;
+    for _ in 0..80 {
+        let third = (hi - lo) / 3.0;
+        if depth(lo + third) < depth(hi - third) {
+            lo += third;
+        } else {
+            hi -= third;
+        }
+    }
+    let deepest = 0.5 * (lo + hi);
+    if depth(deepest) <= 0.0 {
+        return 0.0;
+    }
+    let leaves = |end: f64| {
+        if depth(end) >= 0.0 {
+            return end;
+        }
+        let (mut inside, mut outside) = (deepest, end);
+        for _ in 0..50 {
+            let mid = 0.5 * (inside + outside);
+            if depth(mid) >= 0.0 {
+                inside = mid;
+            } else {
+                outside = mid;
+            }
+        }
+        inside
+    };
+    leaves(span.1) - leaves(span.0)
+}
+
+/// A round rod's part inside [`upright_barrel`]: [`chord_in_the_barrel`]
+/// over its section, at the middles of `300 × 300` cells of one area.
+fn rod_in_the_barrel(r: f64, pose: Pose, span: (f64, f64)) -> f64 {
+    let n = 300_u32;
+    let cell = core::f64::consts::PI * r * r / f64::from(n * n);
+    (0..n * n)
+        .map(|k| {
+            let rho = r * (f64::from(k / n) + 0.5).sqrt() / f64::from(n).sqrt();
+            let theta = core::f64::consts::TAU * (f64::from(k % n) + 0.5) / f64::from(n);
+            cell * chord_in_the_barrel(pose, (rho * theta.cos(), rho * theta.sin()), span)
+        })
+        .sum()
+}
+
+/// **A rod that leaves a barrel through the edge between two walls**, at
+/// the loft's corner line, and **a thin one that crosses a wall beside that
+/// edge**.
+#[test]
+fn a_lofted_rod_through_a_barrels_corner_and_a_thin_one_beside_it_build() {
+    let t = Tol::witness();
+    if !asked_here("a rod through a barrel's corner", t) {
+        return;
+    }
+    let first = [0.0, 1.0, 0.0];
+    for (what, r, length, origin, normal, within) in [
+        (
+            "through the corner",
+            0.3,
+            3.0,
+            [0.4, 0.45, 0.05],
+            [1.0, 0.9, 0.1],
+            2e-5,
+        ),
+        (
+            "beside the corner",
+            0.05,
+            2.0,
+            [0.3, 1.12, 0.1],
+            [1.0, 0.02, 0.01],
+            1e-6,
+        ),
+    ] {
+        let pose = Pose {
+            origin,
+            normal,
+            first,
+        };
+        every_op_builds(
+            what,
+            (&upright_barrel(t), &cylinder(r, [0.0, length], pose, t)),
+            [
+                BARREL,
+                core::f64::consts::PI * r * r * length,
+                rod_in_the_barrel(r, pose, (0.0, length)),
+            ],
+            within,
+            t,
+        );
+    }
+}
+
+/// **Walls of different degree and knots**: the barrel, quadratic along its
+/// height with no inner knot, and a square rod skinned as a cubic through
+/// five equal squares, unevenly spaced. The rod is a straight one, so what
+/// the two share is its section's chords in the barrel.
+#[test]
+fn a_cubic_rod_through_a_quadratic_barrel_builds() {
+    let t = Tol::witness();
+    if !asked_here("a cubic rod through a barrel", t) {
+        return;
+    }
+    let rod = squares(&[0.4; 5], &[-2.0, -1.2, 0.1, 1.1, 2.0], 3, ACROSS, t);
+    let n = 300_u32;
+    let at = |k: u32| 0.8 * (f64::from(k) + 0.5) / f64::from(n) - 0.4;
+    let cell = 0.64 / f64::from(n * n);
+    let common = (0..n * n)
+        .map(|k| cell * chord_in_the_barrel(ACROSS, (at(k / n), at(k % n)), (-2.0, 2.0)))
+        .sum();
+    every_op_builds(
+        "the cubic rod",
+        (&upright_barrel(t), &rod),
+        [BARREL, 0.64 * 4.0, common],
+        2e-5,
+        t,
+    );
+}
+
+/// **A closed wall crossed at its seams**: the narrow cylinder's axis meets
+/// the wide one's, and its walls cross the lines where the wide one's two
+/// half turns join. Two crossing loops, each through both walls of each.
+#[test]
+fn a_lofted_cylinder_across_anothers_seams_builds() {
+    let t = Tol::witness();
+    if !asked_here("a cylinder across another's seams", t) {
+        return;
+    }
+    let across = Pose {
+        origin: [0.0; 3],
+        normal: [1.0, 0.0, 0.0],
+        first: [0.0, 1.0, 0.4],
+    };
+    let common = simpson(
+        |theta| {
+            let y = 0.6 * theta.sin();
+            4.0 * (1.0 - y * y).sqrt() * (0.6 * theta.cos()).powi(2)
+        },
+        (-core::f64::consts::FRAC_PI_2, core::f64::consts::FRAC_PI_2),
+        2_000,
+    );
+    let round = |r: f64| core::f64::consts::PI * r * r * 4.0;
+    every_op_builds(
+        "across the seams",
+        (
+            &cylinder(1.0, [-2.0, 2.0], UPRIGHT, t),
+            &cylinder(0.6, [-2.0, 2.0], across, t),
+        ),
+        [round(1.0), round(0.6), common],
+        1e-9,
+        t,
+    );
+}
+
+/// **A wall that passes a millimetre clear of a barrel's bulge meets it
+/// nowhere, and one three ε into it refuses.** The rod runs along `y`
+/// beside the wall `x = 1.25 − 0.25·z²`, whose bulge stands farthest out at
+/// `z = 0`. Clear of it, the two have no common part and their union keeps
+/// both volumes. Three ε in, the walls are near tangent where they cross,
+/// in band, and no operation answers.
+#[test]
+fn a_rod_clear_of_a_barrels_bulge_meets_nothing_and_one_in_band_of_it_refuses() {
+    let t = Tol::witness();
+    if !asked_here("a rod beside a barrel's bulge", t) {
+        return;
+    }
+    let beside = |x: f64| {
+        let pose = Pose {
+            origin: [x, 0.0, 0.0],
+            normal: [0.0, 1.0, 0.0],
+            first: [1.0, 0.0, 0.0],
+        };
+        cylinder(0.3, [-2.0, 2.0], pose, t)
+    };
+    let barrel = upright_barrel(t);
+    let clear = beside(1.551);
+    let rod = core::f64::consts::PI * 0.09 * 4.0;
+    for (what, x, y) in [
+        ("barrel first", &barrel, &clear),
+        ("rod first", &clear, &barrel),
+    ] {
+        let common = topo::intersect(x, y, t).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        assert!(common.body().is_none(), "{what}: nothing is shared");
+        let both = topo::union(x, y, t).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let body = &both.body().expect("two bodies").body;
+        let read = topo::mass_properties(body, t, topo::test_support::pinned_resolution(t))
+            .expect("measures")
+            .enclosure;
+        topo::test_support::assert_volume_near(
+            what,
+            read.volume,
+            read.volume_pad,
+            BARREL + rod,
+            1e-9,
+        );
+    }
+    let grazing = beside(1.55 - 3.0 * t.eps());
+    for (what, x, y) in [
+        ("barrel first", &barrel, &grazing),
+        ("rod first", &grazing, &barrel),
+    ] {
+        for (op, run) in [
+            ("union", topo::union as Op),
+            ("intersect", topo::intersect),
+            ("subtract", topo::subtract),
+        ] {
+            match run(x, y, t) {
+                Err(BooleanError::CurvedPierceEscalated { .. }) => {}
+                Err(e) => panic!("{what}, {op}: refuses for another reason: {e:?}"),
+                Ok(_) => panic!("{what}, {op}: answers in band of a tangency"),
+            }
+        }
+    }
 }

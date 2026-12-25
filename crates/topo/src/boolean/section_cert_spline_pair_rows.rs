@@ -227,6 +227,65 @@ fn a_shared_rim_handed_in_clears_and_one_not_refuses() {
     );
 }
 
+/// **Rows handed in stay in the section, listed where they lie and not in
+/// the order they were handed in.** Two arches, one up and one down, stand
+/// on the two segments `y = 0` and `y = 1` and meet along those alone. A
+/// reader finds a component on each, that ends on a side of both walls and
+/// carries nothing, so the walls never read as apart there; and the two
+/// orders of handing in list one section. Red against a region left out of
+/// the listing, and against rows read in the caller's order.
+#[test]
+fn rows_handed_in_are_listed_where_they_lie_in_either_order() {
+    let arch = |h: f64| {
+        let along = [0.0, h, 0.0];
+        sheet(UNIT, UNIT, &|_, j| along[j])
+    };
+    let (f, g) = (arch(0.5), arch(-0.5));
+    let row = |y: f64| {
+        let line = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(0.0, y, 0.0),
+            dir: geom_core::UnitVec3::exact_x(),
+        });
+        let images = [&f, &g].map(|wall| {
+            let image = geom_brep::Pcurve::iso_row(y, (0.0, 1.0), (0.0, 1.0));
+            geom_brep::PcurveCache::certify(image, 0.0, 1.0, &line, wall, band())
+                .expect("on the wall")
+        });
+        geom_brep::KnownRow { images }
+    };
+    let listed = [[0.0, 1.0], [1.0, 0.0]].map(|order| {
+        let known = KnownPair {
+            rows: order.map(row).to_vec(),
+            corners: Vec::new(),
+        };
+        let lane = Some(geom_brep::SsiLane::marched());
+        let section = geom_brep::spline_pair_section(&f, &g, known, lane, band())
+            .expect("the arches meet along the rows alone");
+        let geom_brep::Components::Counted(parts) = section.components() else {
+            panic!("read whole")
+        };
+        assert_eq!(parts.len(), 2, "{parts:?}");
+        for part in parts {
+            assert!(
+                matches!(
+                    part.carrier,
+                    geom_brep::ClassCarrier::Unminted(geom_brep::NoCarrier::RowRegion)
+                ),
+                "{part:?}"
+            );
+            let geom_brep::ComponentShape::Open { ends } = part.shape else {
+                panic!("a row ends on its side: {part:?}")
+            };
+            assert!(
+                ends.rims.iter().all(|r| r.any()),
+                "a side of each: {part:?}"
+            );
+        }
+        format!("{parts:?}")
+    });
+    assert_eq!(listed[0], listed[1], "one section, in one order");
+}
+
 /// The sheet `z = 0.2·x·y` over the unit square: its corner `(0, 0)` at
 /// the origin.
 fn flat() -> Surface<f64> {

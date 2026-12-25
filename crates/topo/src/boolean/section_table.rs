@@ -105,8 +105,9 @@ enum Classified<T: Real> {
     Splines {
         surfaces: (geom::Surface<T>, geom::Surface<T>),
         known: Known<T>,
-        /// The first refusal met gathering `known`.
-        uncertified: Option<Box<BooleanError>>,
+        /// The refusal of each face pair, A's then B's, that shares a row
+        /// which did not certify.
+        uncertified: BTreeMap<(FaceKey, FaceKey), BooleanError>,
         read: OnceCell<Result<PairSection<T>, SectionError>>,
     },
 }
@@ -331,7 +332,16 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
     /// and a reading with more of them reads the same section or refuses
     /// less. `settled` is the face pairs the operation settled one
     /// carrier. A row whose certificate refuses is not handed in, and its
-    /// refusal is kept ([`SectionTable::uncertified`]).
+    /// refusal is kept for the face pair it was asked of
+    /// ([`SectionTable::uncertified`]): another pair on the walls has no
+    /// edge there, and is read as it would be alone.
+    ///
+    /// **A row handed in is still in the section.** The reading lists it,
+    /// a component that ends on a side of each wall and has no carrier
+    /// ([`geom_brep::NoCarrier::RowRegion`]), so a reader that asks for one
+    /// there refuses by name and none reads the walls as apart. Nor can it
+    /// run through the inside of a face it was not read off: it lies along
+    /// a side of both charts, and no face reaches past its chart.
     pub(super) fn hold_splines(
         &mut self,
         (a, fa, ka, sa): (&Body<T>, FaceKey, SurfaceKey, &geom::Surface<T>),
@@ -348,7 +358,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
                     Classified::Splines {
                         surfaces: (sa.clone(), sb.clone()),
                         known: Known::default(),
-                        uncertified: None,
+                        uncertified: BTreeMap::new(),
                         read: OnceCell::new(),
                     },
                     band,
@@ -361,7 +371,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             unreachable!("two spline walls are held as nothing else")
         };
         if let Err(e) = spline_known::share(known, (a, fa, sa), (b, fb, sb), settled, band) {
-            uncertified.get_or_insert_with(|| Box::new(e));
+            uncertified.insert((fa, fb), e);
         }
     }
 
@@ -431,7 +441,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         self.entry(a, b).map(|h| h.read(self.lane))
     }
 
-    /// **The refusal of a row the faces on two held spline walls share**,
+    /// **The refusal of a row these two faces on held spline walls share**,
     /// where one did not certify ([`SectionReader::hold_splines`]): the
     /// boolean's finding, which the guard returns before it reads the
     /// section.
@@ -441,7 +451,7 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         b: (&Body<T>, FaceKey),
     ) -> Option<&BooleanError> {
         match &self.entry(a, b)?.read {
-            Classified::Splines { uncertified, .. } => uncertified.as_deref(),
+            Classified::Splines { uncertified, .. } => uncertified.get(&(a.1, b.1)),
             Classified::Read(_) | Classified::Deferred { .. } => None,
         }
     }
