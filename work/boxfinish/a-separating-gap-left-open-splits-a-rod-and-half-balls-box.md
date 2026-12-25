@@ -31,3 +31,7 @@ who asks, and whether what follows holds without it. A caller that builds on "no
 apart" needs the reading on the record.
 
 ATTEMPTS' `attempts/pair-walk` (PR 10503) changes this file.
+
+**A bell leaves the same question.** A rod of radius 1 and length 2 ± h, unioned with a 60° flare on its
+rim, leaves nothing open at `f64`, nor over the box at `h` = 1e-10, 1e-8 and 1e-6. At 1e-3 it leaves
+`SeparatingRead::Gap` open twice, over the box alone.
