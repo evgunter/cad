@@ -36,7 +36,7 @@ use super::{BooleanError, BooleanOp, Operand};
 
 /// **A region a boolean lost**, a discard row's ([`LostRegions::of`]): the discarded face in its operand's clone as the
 /// cuts left it, before any discard, zip, merge or join; or, where the
-/// result divided a face along an edge lying in it, that edge as the
+/// result parted a face along an edge lying in it, that edge as the
 /// parting left it.
 #[derive(Clone, Debug)]
 pub struct LostRegion<T: geom_core::Real> {
@@ -140,8 +140,8 @@ pub struct LostStretch {
 }
 
 /// One face a boolean discarded (`BooleanNaming::discards`), or a face
-/// it divided along an edge lying in it, whose lost region is that line
-/// (`boolean::slit`).
+/// it parted along an edge lying in it, whose lost region is that line
+/// (`boolean::slit`), whether or not the line divided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscardRow {
     /// The operand the face belonged to.
@@ -151,7 +151,7 @@ pub struct DiscardRow {
     /// a fragment of.
     pub face: FaceKey,
     /// The region it lost, as a cell of the body the region stands in
-    /// ([`LostRegions::of`]): the face, or the line it was divided along.
+    /// ([`LostRegions::of`]): the face, or the line it was parted along.
     pub region: RegionCell,
     /// Each stretch along which it bordered a face the result KEPT:
     /// the kept side's two end vertices, in result keys before the
