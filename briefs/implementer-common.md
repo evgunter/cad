@@ -75,8 +75,13 @@ your prompt) says what to build. This file says how.
   sets of the crates you touched, and the slow tests in the files you
   edited. Another ε where you expect it to find something. If main moves
   after that, merge it, see that it compiles, and report: do not run the
-  list again. Ten checks outside a touched crate's fast set have gone red
+  list again. Eleven checks outside a touched crate's fast set have gone red
   on main after a merge of this program, so run each where it applies:
+  - a type of `geom-core`, `geom-brep` or `topo` that gets a trait it had
+    not (a scalar map, `Clone`, a public constructor), or loses one: the
+    crate's doc tests, `cargo test --doc -p <crate>`. nextest runs none,
+    and the `compile_fail` rows that hold what a type may *not* do are
+    there;
   - a new or moved reading of `Foot::seed`: `geom`'s slow census
     (`cargo nextest run -p geom --lib --ignore-default-filter -E 'test(a_foots_seed_is_read_only_where)'`);
   - a new or changed refusal payload: `scripts/run-gates.sh`, which holds
