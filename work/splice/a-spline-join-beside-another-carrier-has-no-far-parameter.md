@@ -21,7 +21,9 @@ edge's very carrier, compared by content, and stands at the kept edge's
 parameter at the vertex, the killed edge's own far end parameter is the
 joined edge's. Where the carriers differ, the far parameter is read off
 the kept carrier instead: its period for a closed join,
-`Curve3::param_near` for an open one. A spline has neither, so a kept
+`Curve3::param_near` for an open one. A spline had
+neither when this was filed (the 2026-12-25 section says what reads one
+now), so a kept
 spline beside a piece on another carrier of the same locus refuses
 `BooleanError::JoinCarrierUnsupported { carrier: Nurbs, .. }`. The
 piece can be a line, a circle or another spline. The kept spline does

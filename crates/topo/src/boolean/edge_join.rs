@@ -92,9 +92,8 @@
 //! both have one, and where neither has one the edge that is no clamped
 //! spline; of two clamped splines the one that runs on over the whole of
 //! the other ([`Piece::spans`]), and the second where neither rule parts
-//! them). An enclosure of
-//! the parameter that straddles a crease is undecided. A vertex otherwise
-//! joinable is then neither joined nor left: it refuses typed, as every
+//! them). An enclosure of the parameter that straddles a crease is
+//! undecided. A vertex otherwise joinable is then neither joined nor left: it refuses typed, as every
 //! reading in the band does ([`JoinUndecided`], [`JoinReading::Crease`]),
 //! at the join and at tier 3's check 11 alike ([`joinable_at_rest`]). A
 //! vertex the structural tests reject is rejected whatever its crease
@@ -718,25 +717,42 @@ enum Kept {
 /// vertex and whether each runs on a clamped spline** (module docs): the
 /// edge whose carrier has no crease there, and `None` where both have one,
 /// the vertex the knot structure puts there. Where neither has one, a
-/// clamped spline is kept beside another alone, the second of the two. The
-/// two readings are decided: an undecided one never reaches here, since it
-/// is the join's undecided reading ([`JoinReading::Crease`]).
+/// clamped spline is kept only where the other is one too, and of two
+/// alike the second. The two readings are decided: an undecided one never
+/// reaches here, since it is the join's undecided reading
+/// ([`JoinReading::Crease`]).
 fn kept_edge(
-    (first, first_net): (Crease, bool),
-    (second, second_net): (Crease, bool),
+    (first, first_runs): (Crease, RunsOn),
+    (second, second_runs): (Crease, RunsOn),
 ) -> Option<Kept> {
     match (first, second) {
         (Crease::Decided, Crease::Decided) => None,
         (Crease::No, Crease::Decided) => Some(Kept::First),
-        (Crease::No, Crease::No) if second_net && !first_net => Some(Kept::First),
+        (Crease::No, Crease::No)
+            if (first_runs, second_runs) == (RunsOn::Endless, RunsOn::ClampedSpline) =>
+        {
+            Some(Kept::First)
+        }
         (Crease::Decided | Crease::No, Crease::No) => Some(Kept::Second),
     }
 }
 
-/// Whether `e` runs on a clamped spline.
-fn on_a_net<T: Decide>(e: crate::live::EdgeView<'_, T>) -> bool {
-    e.certified()
-        .is_some_and(|c| matches!(c.stored_carrier(), geom::Curve3::Nurbs(_)))
+/// What an edge's stored carrier is to a join ([`kept_edge`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RunsOn {
+    /// A spline with an end, which it does not run past.
+    ClampedSpline,
+    /// A closed form or a periodic spline, which has none.
+    Endless,
+}
+
+impl RunsOn {
+    fn of<T: Real>(carrier: &geom::Curve3<T>) -> Self {
+        match carrier {
+            geom::Curve3::Nurbs(_) => Self::ClampedSpline,
+            _ => Self::Endless,
+        }
+    }
 }
 
 /// Whether, of two edges on clamped splines, the first's runs on through
@@ -752,9 +768,9 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
     let (Some(first), Some(second)) = (Piece::of(body, e1, w), Piece::of(body, e2, w)) else {
         return false;
     };
-    let net = |p: &Piece<'_, T>| matches!(p.carrier(), geom::Curve3::Nurbs(_));
+    let clamped = |p: &Piece<'_, T>| RunsOn::of(p.carrier()) == RunsOn::ClampedSpline;
     let reaches = |a: &Piece<'_, T>, b| matches!(a.spans(b, band), Ok(Some(_)));
-    net(&first) && net(&second) && !reaches(&second, &first) && reaches(&first, &second)
+    clamped(&first) && clamped(&second) && !reaches(&second, &first) && reaches(&first, &second)
 }
 
 /// `w`'s join, if `w` is joinable (module docs). The half-edges in
@@ -797,12 +813,16 @@ fn joinable<T: crate::props::AtRestPolicy>(
             reading: JoinReading::Crease(diag),
         })
     };
+    // An edge with no certified curve is none a join takes.
+    let runs_on_of = |e, h| {
+        link(e, h)
+            .certified()
+            .map_or(RunsOn::Endless, |c| RunsOn::of(c.stored_carrier()))
+    };
     let creases = (crease(e1, *h1), crease(e2, *h2));
     let (h1, h2, e1, e2) = match &creases {
-        (Ok(c1), Ok(c2)) => match kept_edge(
-            (*c1, on_a_net(link(e1, *h1))),
-            (*c2, on_a_net(link(e2, *h2))),
-        ) {
+        (Ok(c1), Ok(c2)) => match kept_edge((*c1, runs_on_of(e1, *h1)), (*c2, runs_on_of(e2, *h2)))
+        {
             None => return Ok(None),
             Some(Kept::First) => (h2, h1, e2, e1),
             Some(Kept::Second) if only_the_first_reaches(body, (e1, e2), w, band) => {
@@ -1160,8 +1180,10 @@ impl<'b, T: Decide> Piece<'b, T> {
 /// arc away. The one walk both the join's reading ([`one_carrier`]) and the
 /// joined edge's far parameter ([`joined_spec`]) take. The feet are places
 /// to read ([`Station::on`]), which certify nothing. A clamped spline ends
-/// with its domain, so a station past its end is footed at that end and
-/// reads off it.
+/// with its domain, so a station past its end has no foot there. On an open
+/// locus it is footed at that end and reads off it. On a closed one it lies
+/// on the spline still and is footed past the spline's other end, on the
+/// kept edge's own side of the vertex, which [`runs_on`] refuses.
 fn walk<'c, T: geom::StoresFoot>(
     carrier: &'c geom::Curve3<T>,
     tw: T,
@@ -1313,7 +1335,7 @@ fn one_carrier<T: geom::StoresFoot>(
     }
     if [kept, gone]
         .iter()
-        .any(|p| matches!(p.carrier(), geom::Curve3::Nurbs(_)))
+        .any(|p| RunsOn::of(p.carrier()) == RunsOn::ClampedSpline)
     {
         return Ok(OneCarrier::Unread);
     }
@@ -1923,7 +1945,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
                     })
                 };
                 // A clamped spline has an end to run past, and no turn.
-                if matches!(carrier, geom::Curve3::Nurbs(_)) {
+                if RunsOn::of(carrier) == RunsOn::ClampedSpline {
                     kp.spans(&gp, band).map_err(undecided)?.ok_or(unsupported)?
                 } else {
                     let feet = kp.walk(&gp, band);
@@ -2069,7 +2091,9 @@ fn join_one<T: Decide + crate::props::AtRestPolicy>(
 mod crease {
     use geom_core::{Band, Interval, Point3, Tol, Vec3};
 
-    use super::{Crease, JoinReading, JoinUndecided, Kept, Pass, crease_read, joinable, kept_edge};
+    use super::{
+        Crease, JoinReading, JoinUndecided, Kept, Pass, RunsOn, crease_read, joinable, kept_edge,
+    };
     use crate::body::Body;
     use crate::euler::{FaceSurface, MevSite};
     use crate::test_support_fixtures::fresh_keyed_body;
@@ -2085,9 +2109,9 @@ mod crease {
         assert_eq!(crease_read(0.5, knots), Ok(Crease::Decided));
         assert_eq!(crease_read(0.5 + 1e-15, knots), Ok(Crease::No));
         let (ends, runs_on, exact) = (
-            (Crease::Decided, true),
-            (Crease::No, true),
-            (Crease::No, false),
+            (Crease::Decided, RunsOn::ClampedSpline),
+            (Crease::No, RunsOn::ClampedSpline),
+            (Crease::No, RunsOn::Endless),
         );
         for (first, second, kept) in [
             (ends, ends, None),

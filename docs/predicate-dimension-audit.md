@@ -1984,8 +1984,8 @@ Flagged, NOT fixed here (dispositions):
   standing at `kept`'s parameter `tw` at the vertex, ends past `tw`
   away from `kept` (`gx − tw`, or `tw − gx` backward). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
-  off the carrier (`read_far`: the parameter of `gone`'s middle near
-  `tw`, then of the far point near that). What keeps it off the logged
+  off the carrier (`joined_spec`: the foot of the last of `gone`'s stations,
+  walked from `tw`). What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
   rounding, on a clamped spline within its domain, which `gone` lies in.

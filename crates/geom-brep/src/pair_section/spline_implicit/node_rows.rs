@@ -1073,7 +1073,8 @@ fn chord_at_rest(
 /// surfaces cross at an angle that falls to nothing at the node, so the
 /// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
 /// smallest wall is `5e4 ε` across where that is more than a hundredth,
-/// which holds that margin past the band. The wall's image of the arc is
+/// which holds that margin past the band: at ε 1e-6 the wall is 0.05 across
+/// and the margin 1.56 times the band's edge. The wall's image of the arc is
 /// built on the arc's own knots, graded toward the node as the trace graded
 /// them, so its end span lies in the node's box as the trace's did, and the
 /// tenth's tube ends in the node's box at the node's end and at no other.
