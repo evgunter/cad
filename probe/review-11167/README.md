@@ -37,4 +37,4 @@ A mutant, on this tree (`md.py` reads `i.none` and `i.<switch>`):
 
 At 3877f5d207 against 3540e9595c, `inset 0 60` is 1,136 lines: 1,043 the same,
 83 uncut there and divided here, 10 refused there and built here. `noown`
-changes 44 of them.
+changes 39 of them: 6 refuse and 33 fall back to `uncut`.
