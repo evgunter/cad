@@ -122,6 +122,11 @@ tells apart only what that variable holds.
   - A family's names carry `Member { at, of }`, keyed by the ids of its
     index variables, where the family is read whole or an operation carries
     an entity on from a member (REFERENCES DM3).
+    A list's entry reads members, and leaves them out, by the same index
+    values. An entry's key may be shorter than the family's: it is then a
+    prefix, outermost index first, and names every member under it
+    (`Spell`, `operand.rs`). The names carry each member's whole `at`
+    however the entry was written.
   - An assemble (`⊔`) keeps its members apart, so which piece an entity is
     in is a fact about the result. It marks a piece by an id that the member
     gets when it is listed. Re-pointing the member keeps the id.

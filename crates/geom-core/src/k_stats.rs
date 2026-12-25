@@ -296,6 +296,10 @@ thread_local! {
     /// Whether the innermost attempt open here kept a reading that did not
     /// settle and left no escalation to say so ([`note_unsettled`]).
     static UNSETTLED: Cell<bool> = const { Cell::new(false) };
+    /// Whether a question asked in the innermost attempt open here, or in the
+    /// rung of an agreeing ladder ([`unshown_in`]), had an attempt end on no
+    /// margin beside the one whose escalation it left.
+    static BESIDE_NO_MARGIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// **What a decision does where it is taken**: whether another sign
@@ -365,18 +369,21 @@ fn in_attempt() -> bool {
 /// the outer count restored on exit and on unwind: [`Spawner::run`] hands
 /// a job its spawner's count, and the door raises it by one per attempt.
 /// [`UNSETTLED`] starts clear and is restored with it, so an attempt reads
-/// nothing that ran on its thread before it.
+/// nothing that ran on its thread before it. [`BESIDE_NO_MARGIN`] does the
+/// same.
 fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
-    struct Restore(usize, bool);
+    struct Restore(usize, bool, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             ATTEMPTS.with(|a| a.set(self.0));
             UNSETTLED.with(|u| u.set(self.1));
+            BESIDE_NO_MARGIN.with(|b| b.set(self.2));
         }
     }
     let _restore = Restore(
         ATTEMPTS.with(Cell::get),
         UNSETTLED.with(|u| u.replace(false)),
+        BESIDE_NO_MARGIN.with(|b| b.replace(false)),
     );
     ATTEMPTS.with(|a| a.set(depth));
     work()
@@ -389,6 +396,25 @@ fn with_attempts<R>(depth: usize, work: impl FnOnce() -> R) -> R {
 /// hides the others.
 pub(crate) fn note_unsettled() {
     UNSETTLED.with(|u| u.set(true));
+}
+
+/// **`work`, and whether it left something undecided that its record does not
+/// show**: a reading that did not settle ([`note_unsettled`]), or a question
+/// one of whose attempts ended on no margin beside another's escalation. An
+/// agreeing ladder reads it of each rung, since a rung whose record shows only
+/// readings in band may hold more. What the thread was told before stays told,
+/// and what `work` told is told on.
+pub(crate) fn unshown_in<R>(work: impl FnOnce() -> R) -> (R, bool) {
+    let before = [&UNSETTLED, &BESIDE_NO_MARGIN].map(|flag| flag.with(|f| f.replace(false)));
+    let out = work();
+    let mut unshown = false;
+    for (flag, before) in [&UNSETTLED, &BESIDE_NO_MARGIN].into_iter().zip(before) {
+        flag.with(|f| {
+            unshown |= f.get();
+            f.set(f.get() || before);
+        });
+    }
+    (out, unshown)
 }
 
 /// **`work` recorded as `role`, for a reader that states its use of an
@@ -2056,14 +2082,20 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     let mut in_band = true;
     // Whether some ending did not settle, for the attempt around this one.
     let mut open = false;
+    // Whether some ending left no margin, for an agreeing ladder around it.
+    let mut no_margin = false;
     for item in attempts {
         #[cfg(feature = "sym-revalue-testing")]
         off_the_record::opens(name.name());
         let depth = ATTEMPTS.with(Cell::get) + 1;
-        let ((read, unsettled), run) = detached(|| {
+        let ((read, unsettled, beside), run) = detached(|| {
             with_attempts(depth, || {
                 let read = attempt(item, Earlier(&ended));
-                (read, UNSETTLED.with(Cell::get))
+                (
+                    read,
+                    UNSETTLED.with(Cell::get),
+                    BESIDE_NO_MARGIN.with(Cell::get),
+                )
             })
         });
         let Detached {
@@ -2143,6 +2175,7 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
         terminal &= last && all_final;
         in_band &= inside && all_in_band;
         open |= unsettled || matches!(ending, AttemptEnd::Unsettled);
+        no_margin |= beside || matches!((ending, undecided), (AttemptEnd::Unread, None));
         // A claim of `Unread` or `Unsettled` does not hide a reading
         // its frame caught: the attempt ended undecided on the first.
         let ending = match (ending, undecided) {
@@ -2153,6 +2186,9 @@ pub fn read_in_turn_with<I, A: Answer, V: Value, R, F>(
     }
     if open {
         note_unsettled();
+    }
+    if no_margin {
+        BESIDE_NO_MARGIN.with(|b| b.set(true));
     }
     let first = ended.iter().find_map(|(ending, _)| match ending {
         AttemptEnd::Undecided(source) => Some(*source),
@@ -3622,6 +3658,15 @@ impl Detached {
     #[must_use]
     pub fn recorded(&self) -> &Recorded {
         &self.recorded
+    }
+
+    /// Every escalation of the run as one that a smaller box may decide
+    /// ([`Indeterminate::a_split_may_decide`]): the run is one of several
+    /// that a question rests on, and another of them may turn.
+    pub(crate) fn a_split_may_decide(&mut self) {
+        for left in &mut self.recorded.escalations {
+            left.source = left.source.a_split_may_decide();
+        }
     }
 
     /// The margin samples this run recorded, in decision order.
