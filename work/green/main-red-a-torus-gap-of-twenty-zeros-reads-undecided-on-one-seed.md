@@ -2,10 +2,11 @@
 id: main-red-a-torus-gap-of-twenty-zeros-reads-undecided-on-one-seed
 kind: issue
 title: Main red on one seed: a cylinder 100 m out, 20.4 zeros from tangency to a torus, reads undecided
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 ## Finding
@@ -48,3 +49,7 @@ is the open question on SECTTORUS's row (whether the gap should decide so
 thin a tube, or the row should ask less there). So this row is left open
 for the orchestrator to close as a duplicate of SECTTORUS's row or to raise
 that row.
+
+## Closed (2026-12-25): a duplicate of SECTTORUS's row
+
+Closed into `secttorus/a-gap-of-twenty-zeros-on-a-thin-torus-reads-undecided-at-1e-6`, raised to P2 with the measurements: this seed is one of three recorded in one class, and a fresh run meets it about once in 3,000 (GREEN, lane A, PR 11187).
