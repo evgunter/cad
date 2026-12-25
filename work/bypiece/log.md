@@ -63,3 +63,18 @@
 - PR 11074's lane found the reviewers' wrong body by itself. Its first
   guard reads the kept shells after the run; the decision for a refusal
   before the run stands.
+
+## 2026-12-25, 15:12Z: PR 11067 merged
+
+- **PR 11067 is on main** (426e05aab): a touch beside an overlap is a
+  contact of its own. Its gate had two red slow rows, both main's
+  held-value check (`work/green/`), and both pass without that check.
+- What it leaves open, each with a row: a split that keeps a corner of a
+  rest refuses (heldrecords, P1); a cut refuses as a kernel defect where a
+  third piece ties two overlapping ones (here, P1, with the Boolean lane);
+  round feet and heads (here, P2); a rest at a vertex where the same solid
+  sinks (here, P2).
+- **PR 10999**: its confirming read approves with small fixes; then its
+  record and the merge.
+- **PR 11130** (`boolean_by_solid`, the target's side) is built, stacked on
+  11074. It gets its two reviews once it stands on 11074's fixes.
