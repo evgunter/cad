@@ -4361,14 +4361,13 @@ fn empty_split<T: topo::AtRestPolicy + Decide>(target_read: crate::VarId) -> OpO
     )
 }
 
-/// **A mirror** (D10 `[repetition]`): the body `source` defines,
-/// reflected across `plane` ([`topo::FinishedBody::moved_by`]),
-/// a construction, not a copy. The door keeps
-/// every arena key, so the image carries the source's names verbatim,
-/// and carries what the source carries as a copy carries it
+/// **A mirror** (D10 `[repetition]`): the body `source` defines, reflected
+/// across `plane` ([`topo::FinishedBody::moved_by`]), a construction, not a
+/// copy. The door keeps every arena key, so the image carries the source's
+/// names verbatim, and carries what the source carries as a copy carries it
 /// ([`super::Carry::copied`]): its records, findings and census, each
-/// meeting inside it the source's. No rigid motion
-/// stands the source's pieces in the image, so it holds none.
+/// meeting inside it the source's. No rigid motion stands the source's
+/// pieces in the image, so it holds none.
 ///
 /// A refusal of the reflection's data map reads
 /// [`NodeErrorKind::Mirror`]. No pin reaches that arm: no finished body
@@ -4931,10 +4930,9 @@ struct MemberRead<T: topo::AtRestPolicy + Decide> {
 }
 
 /// **One member of an n-ary boolean, as the fold reads it**: a
-/// [`MemberRead`] in its own frame, which the fold places in its
-/// computing frame. After the run it is the member as
-/// the run read it: a member the n-ary door moved is its image in the
-/// computing frame.
+/// [`MemberRead`] in its own frame, which the fold places in its computing
+/// frame. After the run it is the member as the run read it: a member the
+/// n-ary door moved is its image in the computing frame.
 #[derive(Clone)]
 struct Member<T: topo::AtRestPolicy + Decide> {
     read: crate::VarId,

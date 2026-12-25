@@ -851,16 +851,16 @@ impl<T: AtRestPolicy<Finished = Self>> FinishedBody for AtRestBody<T> {
     }
 }
 
-/// **A body whose pcurve rows are complete**: the argument of a
-/// scalar's verdict ([`AtRestPolicy::finish_completed`]), constructed
-/// only by the completion [`AtRestPolicy::finish`] runs first. It drops the rows on dead half-edges, keeps every stored row and derives
-/// each missing one (`crate::pcurves`' completion), so no producer mints
-/// to close and a stale row reaches the verdict to be refused. A face
-/// whose rows do not complete is left as found, its refusal held for the
-/// door to report beside the verdict's findings. A finished body moved
-/// keeps its rows complete the same way: the move keeps every row it
-/// can map and derives again, at its door, the rows it cannot
-/// ([`moved_and_asked`]).
+/// **A body whose pcurve rows are complete**: the argument of a scalar's
+/// verdict ([`AtRestPolicy::finish_completed`]), constructed only by the
+/// completion [`AtRestPolicy::finish`] runs first. It drops the rows on
+/// dead half-edges, keeps every stored row and derives each missing one
+/// (`crate::pcurves`' completion), so no producer mints to close and a
+/// stale row reaches the verdict to be refused. A face whose rows do not
+/// complete is left as found, its refusal held for the door to report
+/// beside the verdict's findings. A finished body moved keeps its rows
+/// complete the same way: the move keeps every row it can map and derives
+/// again, at its door, the rows it cannot ([`moved_and_asked`]).
 #[derive(Debug)]
 pub struct Completed<T: Real> {
     body: Body<T>,
@@ -2257,14 +2257,14 @@ mod tests {
         (found, impls)
     }
 
-    /// **No scalar overrides the completing finish**: `AtRestPolicy::finish`
-    /// and `::finish_assembled` are provided methods that complete the body
-    /// and then ask the required `finish_completed` /
-    /// `finish_assembled_completed`, and only completion constructs their
-    /// argument — but a provided
-    /// method is overridable, so an impl that wrote its own `fn finish`
-    /// would hand its verdict an uncompleted body. This row refuses one,
-    /// in every crate's `src/` (the trait is public).
+    /// **No scalar overrides the completing finish**:
+    /// `AtRestPolicy::finish` and `::finish_assembled` are provided methods
+    /// that complete the body and then ask the required `finish_completed`
+    /// / `finish_assembled_completed`, and only completion constructs their
+    /// argument — but a provided method is overridable, so an impl that
+    /// wrote its own `fn finish` would hand its verdict an uncompleted
+    /// body. This row refuses one, in every crate's `src/` (the trait is
+    /// public).
     #[test]
     #[allow(clippy::expect_used)] // a guard's failure mechanism
     fn no_at_rest_policy_impl_writes_its_own_finish() {

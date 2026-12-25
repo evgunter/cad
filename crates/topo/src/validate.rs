@@ -13631,17 +13631,17 @@ impl Bar {
 /// `Ok`, and from finished bodies alone: their move
 /// ([`AtRestBody::moved_by`]) and a `⊔` of them
 /// ([`crate::Assembled::carries_its_arrivals`]), which carry verdicts a
-/// finish derived; a scalar without certification rights cannot construct one
-/// (a dual's finished type is [`crate::OverBase`], whose base is the base
-/// scalar's own). Nothing else can reach
-/// inside: the body is read through [`Deref`](core::ops::Deref) and
-/// never borrowed mutably, and [`AtRestBody::into_body`] hands it back
-/// only by giving up the verdict. So a kept verdict is carried only to
-/// the body it was derived on, to that body's image under an isometry
-/// (moved with it through `finish::moved_kept`, the one door every mover
-/// of a kept verdict goes through: this body's move, and a `⊔` arrival's
-/// graft at its motion), and into a `⊔`'s graft beside
-/// other arrivals, re-keyed to the cells the graft minted for its own.
+/// finish derived; a scalar without certification rights cannot construct
+/// one (a dual's finished type is [`crate::OverBase`], whose base is the
+/// base scalar's own). Nothing else can reach inside: the body is read
+/// through [`Deref`](core::ops::Deref) and never borrowed mutably, and
+/// [`AtRestBody::into_body`] hands it back only by giving up the verdict.
+/// So a kept verdict is carried only to the body it was derived on, to that
+/// body's image under an isometry (moved with it through
+/// `finish::moved_kept`, the one door every mover of a kept verdict goes
+/// through: this body's move, and a `⊔` arrival's graft at its motion), and
+/// into a `⊔`'s graft beside other arrivals, re-keyed to the cells the
+/// graft minted for its own.
 ///
 /// The verdict needs no tolerance beside it: [`Tol`] is the run's one
 /// committed-ε witness, so the tolerance a later door is handed is the
@@ -13925,8 +13925,8 @@ impl<T: crate::props::AtRestPolicy> AtRestBody<T> {
     /// **This finished body under an isometry**, finished
     /// ([`crate::FinishedBody::moved`]): the body's data mapped with every
     /// certificate carried, check 7's kept certificate moved with it, and
-    /// every family not up to isometry asked again of the image. `finish` is the one place a verdict is
-    /// derived; this derives none.
+    /// every family not up to isometry asked again of the image. `finish`
+    /// is the one place a verdict is derived; this derives none.
     ///
     /// # Errors
     ///

@@ -11048,9 +11048,9 @@ where
     }
 }
 
-/// The dual arm: no certifying door is named, so nothing certifies at
-/// the dual (DL1). Every finish copies the body's base
-/// values out and runs the base scalar's own ([`crate::OverBase`]).
+/// The dual arm: no certifying door is named, so nothing certifies at the
+/// dual (DL1). Every finish copies the body's base values out and runs the
+/// base scalar's own ([`crate::OverBase`]).
 impl<T: AtRestPolicy, D> AtRestPolicy for geom_core::Dual<T, D>
 where
     geom_core::Dual<T, D>: Decide<Value = T>

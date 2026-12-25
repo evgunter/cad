@@ -1,14 +1,13 @@
 //! **A bore finished alone is smooth at its seams, at every scalar**
 //! (ONEHOME fork 259; check 4, `topo::validate`'s `one_surface_seam`).
 //!
-//! `r2_rounded_pad`'s bore is a circle of the parameter `bore_r`,
-//! extruded. Its two seams are edges whose sides lie on one surface
-//! record, one sense: interior to the cylinder, smooth by identity. The
-//! whole-edge fold read that at `f64` from an exact zero sagitta, but over
-//! the box the two evaluations of one surface do not cancel: it read the
-//! zero as an enclosure `[0, 1.8e-9]` in band and refused both seams
-//! (`SliverDihedral { check: SecondOrder }`, undecided), measured by
-//! fork 259. Check 4 now
+//! `r2_rounded_pad`'s bore is a circle of the parameter `bore_r`, extruded.
+//! Its two seams are edges whose sides lie on one surface record, one
+//! sense: interior to the cylinder, smooth by identity. The whole-edge fold
+//! read that at `f64` from an exact zero sagitta, but over the box the two
+//! evaluations of one surface do not cancel: it read the zero as an
+//! enclosure `[0, 1.8e-9]` in band and refused both seams (`SliverDihedral
+//! { check: SecondOrder }`, undecided), measured by fork 259. Check 4 now
 //! reads such a seam by its record before any margin.
 //!
 //! The pin evaluates the pad whole at `f64`, at `Interval`, and over the

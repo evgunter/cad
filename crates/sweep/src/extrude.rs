@@ -226,8 +226,8 @@ impl ExtrudeSide {
 #[derive(Debug)]
 pub struct Extruded<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
     /// The built body, finished ([`topo::AtRestPolicy::finish`]);
-    /// construction state (`Body<T>`) inside the builder. A body the
-    /// finish refuses refuses the door ([`ExtrudeError::NotFinished`]).
+    /// construction state (`Body<T>`) inside the builder. A body the finish
+    /// turns down refuses the door ([`ExtrudeError::NotFinished`]).
     pub body: B,
     /// The solid.
     pub solid: SolidKey,

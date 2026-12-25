@@ -2747,7 +2747,7 @@ failure-output = "immediate-final"
 #  19.50 s  editor-core::all review_10874::a_mirrored_unions_readers_over_forced_duplicates
 #   7.38 s  editor-core::all review_10874::a_mirrored_unions_readers_cylinders
 #   0.75 s  editor-core::all review_10874::a_mirrored_unions_readers_blocks
-#   4.23 s  editor-core::all review_10874::a_drives_leaves_count_a_gate_once_per_taker
+#   4.23 s  editor-core::all review_10874::a_drives_leaves_count_a_gate_once_at_its_union
 #   8.16 s  editor-core::all review_10874::a_drive_over_a_union_ends_in_small_pools
 #  29.95 s  editor-core::all review_10874::a_cuts_readers_each_kind
 #   4.32 s  editor-core::all review_10874::a_counting_run_again_in_one_session_leaves_one_record
@@ -4303,7 +4303,7 @@ not (
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_over_forced_duplicates)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_cylinders)) |
   (binary_id(editor-core::all) & test(=review_10874::a_mirrored_unions_readers_blocks)) |
-  (binary_id(editor-core::all) & test(=review_10874::a_drives_leaves_count_a_gate_once_per_taker)) |
+  (binary_id(editor-core::all) & test(=review_10874::a_drives_leaves_count_a_gate_once_at_its_union)) |
   (binary_id(editor-core::all) & test(=review_10874::a_drive_over_a_union_ends_in_small_pools)) |
   (binary_id(editor-core::all) & test(=review_10874::a_cuts_readers_each_kind)) |
   (binary_id(editor-core::all) & test(=review_10874::a_counting_run_again_in_one_session_leaves_one_record)) |

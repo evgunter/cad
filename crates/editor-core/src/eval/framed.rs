@@ -276,19 +276,18 @@ impl<T: topo::AtRestPolicy> Framed<T> {
     }
 
     /// **This value, its placement asked the session box** (D4 ¶4,
-    /// `[placement.frame]`): where it stands in its space under a map,
-    /// the box asked of it there with no body moved
+    /// `[placement.frame]`): where it stands in its space under a map, the
+    /// box asked of it there with no body moved
     /// ([`topo::FinishedBody::asked_at`], the question a move asks of its
     /// image, read off the same data, of the body that holds the verdict).
-    /// A copy's placement is asked by the door
-    /// that places it, not by the readers that read it: a placement
-    /// ([`super::wire`]'s `place`), a profile's sketch frame
-    /// ([`super::ProfileValue::framed`]) and a mirror of a placed copy
-    /// (`wire_mirror`: its image stands, under the copy's frame, where
-    /// the reflection carried it) each call this; a value in its space's own
-    /// coordinates was asked by its own finish. Which one-input
-    /// operations need it, and why the rest stand inside their operand,
-    /// is the module's account.
+    /// A copy's placement is asked by the door that places it, not by the
+    /// readers that read it: a placement ([`super::wire`]'s `place`), a
+    /// profile's sketch frame ([`super::ProfileValue::framed`]) and a
+    /// mirror of a placed copy (`wire_mirror`: its image stands, under the
+    /// copy's frame, where the reflection carried it) each call this; a
+    /// value in its space's own coordinates was asked by its own finish.
+    /// Which one-input operations need it, and why the rest stand inside
+    /// their operand, is the module's account.
     ///
     /// `stood` is what put it there, which the box's refusal names.
     ///

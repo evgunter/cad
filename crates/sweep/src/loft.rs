@@ -163,8 +163,9 @@ use crate::swept::{
 #[derive(Debug)]
 pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
     /// The closed body, finished ([`topo::AtRestPolicy::finish`]);
-    /// construction state (`Body<T>`) inside the builder. Tier 3 does not test embedding, and neither does this door, so a body
-    /// whose walls cross each other or a cap is not refused here.
+    /// construction state (`Body<T>`) inside the builder. Tier 3 does not
+    /// test embedding, and neither does this door, so a body whose walls
+    /// cross each other or a cap is not refused here.
     pub body: B,
     /// The solid.
     pub solid: SolidKey,

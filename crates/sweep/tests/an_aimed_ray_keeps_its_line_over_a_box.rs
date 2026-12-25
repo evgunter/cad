@@ -77,13 +77,12 @@ fn bottom_cap_ray(lo: f64, hi: f64) -> String {
     })
 }
 
-/// **A slab whose depth is a box a twentieth of it wide reads its side
-/// by its rays, and its door finishes it**: the extrude door at the
-/// symbolic box scalar, depth `1 ± 0.025`, whose slab is read by the side
-/// reader's rays alone (no volume). The plane normals
-/// are the extrude's own. Red against a ray rebuilt from a start point
-/// derived from its aim: every ray is then set aside at this width and
-/// the reading falls to the volume.
+/// **A slab whose depth is a box a twentieth of it wide reads its side by
+/// its rays, and its door finishes it**: the extrude door at the symbolic
+/// box scalar, depth `1 ± 0.025`, whose slab is read by the side reader's
+/// rays alone (no volume). The plane normals are the extrude's own. Red
+/// against a ray rebuilt from a start point derived from its aim: every ray
+/// is then set aside at this width and the reading falls to the volume.
 #[test]
 fn a_boxed_slab_reads_its_side_by_its_rays_and_finishes() {
     let rays = over_slab(0.975, 1.025, |slab, band| {

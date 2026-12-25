@@ -219,11 +219,11 @@ pub enum Revolution<T: Real> {
 #[derive(Debug)]
 pub struct Revolved<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Finished> {
     /// The built body, finished ([`topo::AtRestPolicy::finish`]);
-    /// construction state (`Body<T>`) inside the builders. A cusp joint — the `.cusp()` door's, or a
-    /// raw-authored joint of the same shape — sweeps a latitude rim at
-    /// material wedge 0 (2π on a hole loop), which tier 3 holds legal
-    /// because its tangency is jet-determinate, read off the body: the
-    /// revolve reads no record of it.
+    /// construction state (`Body<T>`) inside the builders. A cusp joint —
+    /// the `.cusp()` door's, or a raw-authored joint of the same shape —
+    /// sweeps a latitude rim at material wedge 0 (2π on a hole loop), which
+    /// tier 3 holds legal because its tangency is jet-determinate, read off
+    /// the body: the revolve reads no record of it.
     pub body: B,
     /// The solid.
     pub solid: SolidKey,

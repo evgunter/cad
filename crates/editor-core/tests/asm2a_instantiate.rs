@@ -839,45 +839,45 @@ fn the_instantiate_node_records_its_own_decisions_whichever_instance_ran_the_par
         first.len(),
         second.len()
     );
-    // The counts are literals on purpose: a row that only compares the
-    // two instances passes when both gain the same decisions. A copy
-    // shares the part's product body under its own frame, so the
-    // placing op builds nothing and decides one thing: its pin is values
-    // on the world's axes composed as a motion, reading no pose and
-    // deciding no margin, and the placing door asks where the copy
-    // stands in its space (`geom_brep::SessionBoxRead::Reach`). 826 is the part's, on its own nodes — its
-    // profile's pre-pass on the Profile node's log, then what the second
-    // pass the `f64` lane skips decides, logged in its place
+    // The counts are literals on purpose: a row that only compares the two
+    // instances passes when both gain the same decisions. A copy shares the
+    // part's product body under its own frame, so the placing op builds
+    // nothing and decides one thing: its pin is values on the world's axes
+    // composed as a motion, reading no pose and deciding no margin, and the
+    // placing door asks where the copy stands in its space
+    // (`geom_brep::SessionBoxRead::Reach`). 826 is the part's, on its own
+    // nodes — its profile's pre-pass on the Profile node's log, then what
+    // the second pass the `f64` lane skips decides, logged in its place
     // (`editor_core::eval::ProfileLane`). Its placement's stand is the
-    // identity bundle, placed by no map, which decides nothing.
-    // Each validation of the part's own box re-certifies its edges,
-    // where limb 2's distance bound (`geom_brep::SectionLimbRead::HullSup`, C2) adds 24 = 12 box
-    // edges × 2 operands: 826 → 850 on the part. Each of its profile's
-    // two validations no longer reads a gap on the box's four corner
-    // pairs, which share a vertex (`profile::seg`'s `line_line`):
-    // 850 → 834. The extrude reads each of the box's 12 edges by its
-    // whole wedge, the arm, the wedge and a corner's sign at each of 7
-    // stations, where it read the arm and the wedge at one witness:
-    // 12 × 19 more, 834 → 1062. Its caps are the sketch frame and its
-    // walls the frame turning their segments, so it fits no plane: the
-    // two caps' `cap_plane_orientation` and the six planes' four corners
-    // of `geom_brep::NewellRead::PlaneResidual` go, 1062 → 1036. Each of the two
-    // validations no longer reads the box's four corners' shared vertex,
-    // six decisions a corner (two sides, two spans, two coincidences):
-    // 1036 → 988. Each certification of the box's 12 edges, at its mint
-    // and at its re-certification, then asks the session box of the edge
-    // first (`geom_brep::SessionBoxRead::Reach`, one decision where its cover is in the
-    // box): 988 → 1012. Each of those certifications then reads the
-    // edge's two faces' contact over the whole edge (`geom_brep::ContactRead::Crossing`,
-    // one decision on a straight edge): 1012 → 1036. After its box, each
-    // of them asks the one point a line carrier stores (its origin) against the
-    // scaled box (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The extrude's
-    // finish then logs its decisions on the extrude's own node: 891 of them,
-    // 1060 → 1951. The copy
-    // is validated by no one, so main's matching increments on the
-    // placing op do not arise; the placing door asks the stored extent of
-    // the six plane carriers and of the twelve edges' line carriers after
-    // its box ask, so the op decides 19.
+    // identity bundle, placed by no map, which decides nothing. Each
+    // validation of the part's own box re-certifies its edges, where limb
+    // 2's distance bound (`geom_brep::SectionLimbRead::HullSup`, C2) adds
+    // 24 = 12 box edges × 2 operands: 826 → 850 on the part. Each of its
+    // profile's two validations no longer reads a gap on the box's four
+    // corner pairs, which share a vertex (`profile::seg`'s `line_line`):
+    // 850 → 834. The extrude reads each of the box's 12 edges by its whole
+    // wedge, the arm, the wedge and a corner's sign at each of 7 stations,
+    // where it read the arm and the wedge at one witness: 12 × 19 more, 834
+    // → 1062. Its caps are the sketch frame and its walls the frame turning
+    // their segments, so it fits no plane: the two caps'
+    // `cap_plane_orientation` and the six planes' four corners of
+    // `geom_brep::NewellRead::PlaneResidual` go, 1062 → 1036. Each of the
+    // two validations no longer reads the box's four corners' shared
+    // vertex, six decisions a corner (two sides, two spans, two
+    // coincidences): 1036 → 988. Each certification of the box's 12 edges,
+    // at its mint and at its re-certification, then asks the session box of
+    // the edge first (`geom_brep::SessionBoxRead::Reach`, one decision
+    // where its cover is in the box): 988 → 1012. Each of those
+    // certifications then reads the edge's two faces' contact over the
+    // whole edge (`geom_brep::ContactRead::Crossing`, one decision on a
+    // straight edge): 1012 → 1036. After its box, each of them asks the one
+    // point a line carrier stores (its origin) against the scaled box
+    // (`geom_brep::SessionBoxRead::StoredReach`): 1036 → 1060. The
+    // extrude's finish then logs its decisions on the extrude's own node:
+    // 891 of them, 1060 → 1951. The copy is validated by no one, so main's
+    // matching increments on the placing op do not arise; the placing door
+    // asks the stored extent of the six plane carriers and of the twelve
+    // edges' line carriers after its box ask, so the op decides 19.
     assert_eq!(
         first.len(),
         19,
