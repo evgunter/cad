@@ -66,7 +66,7 @@ pub use carried::{
     AtRestRow, CarriedAtRestFinding, CarriedCoincidence, CarriedCoincidenceRows, CarriedFindings,
     CarriedInterference, PinnedDoc, Route, RouteHop,
 };
-pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, once_per_part_row};
+pub(crate) use carried::{DocInterference, DocRows, PartRow, Pinned, carried_findings};
 
 /// **Why the at-rest check could not look** (CHECKS DS6): one finding,
 /// loud, unquietable, and refusing at no severity, since what the check
@@ -138,63 +138,63 @@ pub(crate) struct Reading {
     pub(crate) could_not_look: Vec<AtRestEvidence>,
 }
 
-/// **What a document's at-rest check reads, whole**: each gather's
-/// [`Reading`] together (the product's and each door's the product does
-/// not read, [`Product::assembles`]), a door whose operands did not
-/// gather one could-not-look finding, and the rows its parts carried
-/// up, each part row once. What a part's instance carries across the
-/// seam as the part's own report.
-pub(crate) struct WholeReading {
-    pub(crate) reading: Reading,
-    pub(crate) carried_interference: Vec<CarriedInterference>,
-    pub(crate) carried_at_rest: Vec<CarriedAtRestFinding>,
+/// **One finding of a census that could not look, and the census it is
+/// of**: the read of the body the census was taken over, as the check
+/// reports it ([`super::FindingSubject::Census`]). What a part's
+/// could-not-look finding crosses its instance's seam as, where the
+/// evidence alone names no `⊔`.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct CouldNotLook {
+    pub(crate) read: VarId,
+    pub(crate) evidence: AtRestEvidence,
 }
 
-/// [`WholeReading`] over `product`, a gather of `doc`, and the gathers
-/// beside it.
-pub(crate) fn whole_reading<P: crate::program::ProfilePayload, T: LocalizeLane>(
-    doc: &Doc<P>,
-    product: &Product<T>,
-    tol: Tol,
-) -> WholeReading {
-    let mut whole = WholeReading {
-        reading: Reading {
-            interference: Vec::new(),
-            could_not_look: Vec::new(),
-        },
-        carried_interference: Vec::new(),
-        carried_at_rest: Vec::new(),
-    };
-    let gathers = std::iter::once(Ok(product))
-        .chain(product.assembles.iter().map(|door| door.gather.as_deref()));
-    for gather in gathers {
-        let product = match gather {
-            Ok(product) => product,
-            Err(refusal) if refusal.kind().means_no_body() => continue,
-            Err(refusal) => {
-                whole
-                    .reading
-                    .could_not_look
-                    .push(AtRestEvidence::NotGathered(refusal.clone()));
-                continue;
-            }
-        };
-        let Reading {
-            interference,
-            could_not_look,
-        } = reading(doc, product, tol);
-        whole.reading.interference.extend(interference);
-        whole.reading.could_not_look.extend(could_not_look);
-        once_per_part_row(
-            &mut whole.carried_interference,
-            product.carried_interference.iter().cloned(),
-        );
-        once_per_part_row(
-            &mut whole.carried_at_rest,
-            product.carried_at_rest.iter().cloned(),
-        );
+impl crate::spoken::Say for CouldNotLook {
+    fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
+        say!(
+            f,
+            by.read(self.read),
+            ": ",
+            crate::spoken::Said(&self.evidence, by)
+        )
     }
-    whole
+}
+
+/// **What the at-rest check reads of `doc`'s own censuses**, one entry
+/// each: the product's, where the document has one, then each door's the
+/// product does not read ([`Product::assembles`]), in whatever space it
+/// is, by the read each is over. A door whose operands did not gather is
+/// one could-not-look finding, and one that holds no body is no entry.
+///
+/// The check reports these, and a part's instance carries them across
+/// the seam as the part's own report. What a document's parts carried
+/// up is no census of its own ([`carried_findings`]).
+pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLane>(
+    doc: &'p Doc<P>,
+    product: Option<&'p Product<T>>,
+    assembles: &'p [crate::product::AssembleGather<T>],
+    tol: Tol,
+) -> impl Iterator<Item = (VarId, Reading)> + 'p {
+    doc.product()
+        .zip(product)
+        .map(|(read, product)| (read, Ok(product)))
+        .into_iter()
+        .chain(
+            assembles
+                .iter()
+                .map(|door| (door.var, door.gather.as_deref())),
+        )
+        .filter_map(move |(read, gather)| {
+            let reading = match gather {
+                Ok(product) => reading(doc, product, tol),
+                Err(refusal) if refusal.kind().means_no_body() => return None,
+                Err(refusal) => Reading {
+                    interference: Vec::new(),
+                    could_not_look: vec![AtRestEvidence::NotGathered(refusal.clone())],
+                },
+            };
+            Some((read, reading))
+        })
 }
 
 /// **The at-rest check's reading of one gather**: the census's verdicts
@@ -2591,10 +2591,7 @@ fn beyond(
     match sketch.sweep {
         Region::Extrude(depth) => sweep::extrude(
             &validated,
-            sweep::Extrusion::Distance {
-                depth,
-                side: sweep::ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(depth, sweep::ExtrudeSide::Along),
             tol,
         )
         .map(|swept| swept.body)

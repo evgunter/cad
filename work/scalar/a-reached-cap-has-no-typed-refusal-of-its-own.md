@@ -332,6 +332,12 @@ rows, rows that hand a loop a small budget of their own included. 118 of the
 
 `clearance::coincidence`; `compose/patch::frank_wolfe`; `editor-core/range::STALL_LEVELS`; `geom-brep/carrier_image::CROSSING_HALVINGS`; `geom-brep/carrier_image::IMAGE_KNOTS`; `geom-brep/carrier_image::IMAGE_ROUNDS`; `geom-brep/chart_singularity::WALK_BUDGET`; `geom-brep/contact::DEPTH`; `geom-brep/contact::READS`; `geom-brep/curve_face/composite/walk::BISECTIONS`; `geom-brep/curve_face/composite/walk::DOUBLINGS`; `geom-brep/curve_face/cross::EACH_SCALARS`; `geom-brep/curve_face/end_root::HALVINGS()`; `geom-brep/curve_face/line_patch::CELL_DEPTH`; `geom-brep/curve_face/line_patch::CELL_VISITS`; `geom-brep/curve_face/line_patch::ROW_DEPTH`; `geom-brep/curve_face::MAX_TURNS_READ`; `geom-brep/edge_wedge::SPAN_HALVINGS`; `geom-brep/offset_fit::OFFSET_FIT_SAMPLE_CAP`; `geom-brep/offset_fit::OFFSET_FIT_WORK`; `geom-brep/pair_section/gap::GAP_CELLS`; `geom-brep/pair_section/gap::GAP_FINEST`; `geom-brep/pair_section/ruling::BUDGET`; `geom-brep/pair_section/ruling::COVERAGE_DEPTH`; `geom-brep/pair_section/ruling::SETTLE`; `geom-brep/pair_section/spline_implicit/cells::FIRST_CUTS`; `geom-brep/pair_section/spline_implicit::BRACKET_HALVINGS`; `geom-brep/pcurve_cache/projected::MAX_REFINE`; `geom-brep/pcurve_cache/speed::HALVING_DEPTH`; `geom-brep/pcurve_cache/speed::PART_RESTRICTIONS`; `geom-brep/pcurve_cache/spline_incidence::CELL_VISITS()`; `geom-brep/pcurve_cache/spline_incidence::STEPS@575`; `geom-brep/pcurve_cache/trig::MAX_WINDING`; `geom-brep/pcurve_cache::DEPTH@5474`; `geom-brep/ssi/boundary::STRIP_PIECES_LOG2`; `geom-brep/ssi/certify::ESCAPE_ROUNDS`; `geom-brep/ssi/certify::SSI_HULL_WORK`; `geom-brep/ssi/certify::SSI_TUBE_RUNGS`; `geom-brep/ssi/ends::NODE_GRADE_LEVELS`; `geom-brep/ssi/exhaust::SSI_MAX_CELLS`; `geom-brep/ssi/four::ROW_DEPTH`; `geom-brep/ssi/march::SSI_NEWTON_ITERS`; `geom-brep/ssi/node::KRAWCZYK_ROUNDS`; `geom-brep/ssi/one_arc::EXIT_DEPTH`; `geom-brep/ssi/one_arc::EXIT_PIECES()`; `geom-brep/ssi/one_arc::NARROWINGS`; `geom-core/bisect::PIECE_BUDGET`; `geom-core/sym/signed::ENCLOSE_DEPTH`; `geom-core/sym/trig::MAX_HALVINGS`; `geom-core/sym::EARLY_AB_TERMS`; `geom/curves/conic/polynomial/norm::MOST_HALVINGS`; `geom/curves/one_foot::BRACKET_TRIES`; `geom/curves/one_foot::REFINE_STEPS`; `geom/curves/one_foot::SEARCH_STEPS`; `geom/curves/one_foot::STEP_HALVINGS`; `line_incidence::bisect`; `sweep/blend/build::HALVINGS`; `sweep/blend/reach::CELL_BUDGET`; `sweep/blend/reach::EDGE_PIECES`; `topo/boolean/insert::CHOICE_PAIRS`; `topo/boolean/trace::TAKEN_HALVINGS`; `topo/cell_region::NEAR_CUTS`; `topo/census::MINTING_PASSES`; `topo/chain_parity::PIECE_DEPTH`; `topo/chart_region::WITNESS_CELL_CAP`; `topo/chart_region::WITNESS_SEGMENT_CAP`; `topo/clearance/part_distance::FIRST_LOOK`; `topo/clearance/part_distance::FOOT_PIECES`; `topo/clearance/part_distance::FOOT_STEPS`; `topo/clearance/part_distance::LOOKS`; `topo/clearance::CUSP_DEPTH`; `topo/clearance::DEFAULT_MAX_CELL_DEPTH`; `topo/clearance::SEARCH_ROUNDS`; `topo/injective::DEPTH@26693`; `topo/injective::END_READINGS`; `topo/injective::LEAVES`; `topo/injective::NARROW`; `topo/pcurves_rings::HALVINGS`; `topo/pcurves_rings::SHIFTS`; `topo/spline_region::CELL_DEPTH`; `topo/spline_trim::AREA_PIECES`; `topo/spline_trim::TILE_READS`.
 
+(2026-12-24: the last two are gone, and `CHART_RUNGS` with them. What
+replaced them is `topo/spline_trim/side::PIECES`, a counted cap whose
+reaching is `ChartSideUnread::RanOut`, apart from the floors that end a
+reading as `Thin`; and `topo/clear_point::LOOKED`, how many places a search
+looks from, on which no answer rests.)
+
 The rest:
 
 `geom-brep/curve_face/carrier_distance::RUN_BUDGET` 62/64; `geom-brep/curve_face/line_patch::CLOSE_DEPTH` 116/128; `offset_derive::bisect` 54/64; `geom-brep/pcurve_cache/projected::LEVER_DEPTH` 20/24; `geom-brep/pcurve_cache/patch::MAX_PIECES` 207/256; `geom-brep/pcurve_cache::TOUCH_ROUNDS` 9/12; `topo/clearance/part_distance::LEAVE_STEPS` 55/80; `topo/clearance/part_distance::TRIM_STEPS` 55/80; `topo/injective::CHAIN_HALVINGS` 14/24; `geom-brep/pair_section/spline_implicit/sweep/critical::REGION_ROUNDS` 36/64; `geom-core/sym/manifest::ATOM_DEPTH` 2/4; `geom-brep/chart_singularity::SAMPLED_DEPTH` 25/60; `min_norm::minor` 3/8; `topo/cell_region::LEADS` 3/8; `sweep/blend/surgery::MISSED_LAYERS` 3/8; `geom-brep/chart_singularity::WALK_DEPTH` 18/50; `geom/surfaces/inversion::INVERT_MAX_CELLS` 20480/65536; `geom-brep/curve_face/spline_face::NARROWINGS` 20/64; `geom-brep/pcurve_cache::WORK@5466` 72/256; `geom-core/sym/turn::STEPS` 1152/4096; `geom-brep/chart_cover::WINDOW_COPIES` 1/4; `geom-brep/ssi/ends::NODE_SETTLES` 12/48; `geom-brep/ssi/certify::NODE_END_HALVINGS` 20/128; `geom-brep/intersect/conic_arc::MAX_HALVINGS` 2/16; `topo/boolean/carrier_touch::CLUSTER_BUDGET` 1/8; `min_norm::major` 6/64; `topo/shell::ARC_SPLIT_BUDGET` 64/1024; `geom-brep/ssi/pair::WITNESS_HALVINGS` 3/48; `geom-core/sym::ALIAS_DEPTH` 2/64; `geom-brep/chart_cover/laps::LAY_PIECES` 2/64; `geom-brep/curve_pair/pose/window::MAX_TURNS` 1/64; `geom-brep/ssi/section::SECTION_SETTLE_ITERS` 1/128; `geom-brep/ssi/four::COVER_CUTS` 1/256; `geom-brep/props/quad/rotational::MOST_SPAN_PIECES` 1/1024; `topo/injective::CHAIN_VISITS` 1/8192; `geom-brep/ssi/four::PAIR_BOUNDARY_PIECES()` 1/262144.
@@ -613,26 +619,11 @@ header and that falls through to the same `None` as its width, a bound with no
 constant, and the crates' tests. None found is small: each hands its stop to
 a refusal or a value that other readers share. They are left for unit 6.
 
-- **One stop says both, in a refusal:**
-  - `topo/chain_parity.rs`, `PIECE_DEPTH` with the box, both `Within` where the
-    piece meets the point.
-- **One `None`, `false` or undecided for both:** `topo/spline_region.rs`
-  (`CELL_DEPTH`), `topo/injective.rs` (`LEAVES`, twice),
-  `topo/cell_region.rs` (`NEAR_CUTS` with a step that cannot be taken),
-  `topo/cover/stretches.rs` (`area_sense`: `STRETCHES`, with no width left),
-  `contact.rs` (`DEPTH`, `READS`).
+- **One `None` for both:** `contact.rs` (`DEPTH`, `READS`).
 - **An enclosure is answered with at either stop**, so a refusal made from it
   later cannot tell: `pcurve_cache.rs`'s touch rounds (`TOUCH_ROUNDS`,
   `TOUCH_WORK`), and `pcurve_cache/speed.rs` (`HALVING_DEPTH`,
   `PART_RESTRICTIONS`).
-- **A budget under a floor's name:** `topo`'s clearance docs call their depth
-  budget a depth floor.
-- **A spent budget told as at the band:** the clearance's bracket
-  (`least_distance`) reads an exhausted depth as a stall, and ends as
-  `BandGap`. An injectivity pair at its depth budget is `Uncertified`. Mending
-  either can move a verdict, so neither is a change of words.
-- **One arc's reading:** `topo/spline_arc.rs`'s `short_of_as` (`MAX_DEPTH`
-  with an end that is not short, both `false`).
 
 ## Units 5 and 6: a stop says whether it was the floor or the cap
 
@@ -731,3 +722,68 @@ could change. Nothing that builds or refuses changes.
   floor.
 - **`ReachSpent` is no `Refusal::Capped`**: no factor reaches it. It keeps
   `FaceClearance`'s recourse, the blend's own size.
+- **What no row pins** (part S's 25 mutants: 18 red, 1 equivalent, these 6
+  green), all in `sweep/blend/reach.rs`: the key of a poisoned middle,
+  `at_floor` in the edge's tightening test, `pending`'s stop, and the three
+  places in `band_reach` that collect what left an inside reading open.
+  `narrower` as each walk computes it has no row either, and no row spends a
+  cap on a body through `inside_bound` or `curve_in_core`: they are pinned at
+  the function alone.
+- **`Unproven::Floor` holds a `RefusalReason`**, whose type can hold a budget
+  though none is put there now, so the budget arms in `pncad-py`'s `budget()`
+  and in the viewer stay.
+
+## Units 5 and 6: `topo` (part T, 2026-12-24)
+
+No verdict moves. The bracket's two readings and the pair's refuse as they
+did, and only the refusal's word or payload is another.
+
+| Site | The floor | The cap | What is said now |
+|---|---|---|---|
+| `chain_parity.rs`, `PIECE_DEPTH` and a walk's visits | `ChainSideStop::Within`: a piece in the band of the point that no halving parts from it (`never_clear`) | `ChainSideStop::Work`, with the token of the halvings, the pieces or the copies | the floor is asked first at both bounds. A piece within ε of the point that did not touch it was told as work that ran out, and is `Within`; a piece at `PIECE_DEPTH` with both its ends past the band was `Within`, and is `Work` |
+| `clearance.rs`, `least_distance` | `BandGap`: a pair on the `f64` grid, or a bracket that stalled with no budget holding it | `BracketBudget`, at a `BracketBudget::Pairs` or `BracketBudget::Depth` | a bracket that stalls with its lower end held by a pair at the depth budget was `BandGap`, and names the depth, and one that stalls as its pairs run out names the pairs. One that spent its pairs over a pair on the grid was the budget's, and is `BandGap` |
+| `injective.rs`, a pair the certificate does not discharge | `Uncertified`, `spent: None` | `Uncertified`, `spent: Some(max_cell_depth)` | the refusal carries the depth budget where that stopped it, and its op's sentence then ends on the lever, as every spent budget's does |
+| `spline_region.rs`, `CELL_DEPTH` and `CELL_VISITS` | a cell within half of ε | the depth, the visits | as it was, one `None`: below |
+| `injective.rs`, `LEAVES` (`copy_misses`, `walk_from_vertex`) | the `f64` grid | 24 halvings | withholds a certificate, and the pair is split: its own stop is said |
+| `cell_region.rs`, `NEAR_CUTS` | a step that cannot be taken | 64 cuts | withholds, and the cells are read: their own stop is said |
+| `cover/stretches.rs`, `STRETCHES` | no width left | 512 stretches | an enclosure at either, which no refusal quotes |
+| `spline_arc.rs`, `short_of_as` | an end that is not short | `MAX_DEPTH`, past the `f64` grid, and the piece budget | `false`, "it may run there", which claims nothing |
+
+- **`never_clear` may miss a floor.** It asks the piece in hand alone, and of
+  that its two ends: every halving leaves a part that holds each. A piece that
+  comes within the band between its ends is not known to be at its floor, nor
+  is one whose box holds a width that its ends' values do not (an arc rim's
+  span off its arc reads the whole row's box). So `Work` means that the bound
+  ran out and nothing it had read showed that more would be in vain. It costs
+  two points' boxes, once, on a walk that stops.
+- **Six readers drop which stop it was**, and stay as they are, since what
+  each says holds of a floor and of a cap alike. `solid_contain.rs` and
+  `spline_region.rs` hold any stop as a trim that did not settle. The other
+  four:
+  - `spline_trim.rs`, `with_rings`: a ring's shift that is not read leaves the
+    face `SplineTrimUnread`;
+  - `merge_faces.rs`, `SlotRead::of`: the lift "does not tell"
+    (`AttemptEnd::Unsettled`);
+  - `one_region.rs`: `ValidationError::LoopPlaceUnread`, "not read";
+  - `props/quad_lane.rs`: the nesting is not decided.
+
+  `tessellate`'s `DomainUnread` alone prints the stop.
+- **A stop still yields to a step in band.** `stopped()` reports a pending step
+  before either stop, as it did: changing that changes the records.
+- **`Trim::copies` keeps the first copy's stop.** Where one copy stops at its
+  floor and another at its cap, more work on the second could read in, so the
+  cap should win. `spline_trim.rs` was another lane's (PR 10817).
+- **`spline_region.rs` needs a design.** Its unsettled reading reaches the
+  Boolean as `CurvedPlacement::Trim(None)`, which about sixteen consumers read.
+  Some go on past it (`boolean/slit.rs`'s `spline_floor` answers `Ok(None)`), so
+  a spent cap told ahead of a step in band would move an answer.
+- **`CellFloor` can be claimed after a cap that withheld.** A pair at the
+  `f64` grid is told as `CellFloor::Cell`, "no budget moves it", where `LEAVES`
+  may have been what kept its certificate, and `CellFloor::Run` likewise after
+  `NEAR_CUTS` or `FEET_BUDGET`. No body is known.
+- **`CUSP_DEPTH` is told as the cusp**, `spent: None`: normals opposed at the
+  edge read so at every depth. A deeper dial could find a violation beside the
+  cusp first, and no word says so. And a pair that `keep_below` holds from unit
+  4 keeps the depth's refusal.
+- **Tests' docs in `sweep` and `editor-core` still say "depth floor"** for the
+  depth budget, in about fifteen files, and some rows' names do.
