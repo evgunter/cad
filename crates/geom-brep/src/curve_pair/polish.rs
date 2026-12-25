@@ -10,9 +10,10 @@
 //! the place as it is**: a pair whose point lies in the ring of a meeting
 //! already found is taken for that meeting, and neither its gap nor its
 //! window is read (`Found::read_with`). A polish that ran from another
-//! meeting into that ring would lose the other, and what stops it is how
-//! far a step may move the pair (`walk`'s `step_taken`), not a reading
-//! (`work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
+//! meeting into that ring would lose the other, so the walk reads first
+//! whether the pair can stand for another than its pieces' (`walk`'s
+//! `strayed`). The pose's pair needs no such reading: its basin is proved, or
+//! the pose refuses.
 //!
 //! **It runs on the value channel** (`T: Decide<Value = T>`), so no pair
 //! leaves it with a tangent that is not true: its callers read it through

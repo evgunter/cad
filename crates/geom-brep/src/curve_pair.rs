@@ -111,11 +111,11 @@
 //!   found, a kind undecided) sends the pair to a longer reading, or says
 //!   only that nothing was read.
 //!
-//! **One does not hold at any place.** A polished pair in the ring of a
-//! meeting already found is taken for that meeting, unread, so a polish that
-//! strays there from another meeting loses it, over a box and at a member
-//! alike. Only the bound on a polish's step keeps it near its pieces. *Not
-//! yet*: `work/shell/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`.
+//! - **A polished pair in the ring of a meeting already found** is taken for
+//!   that meeting only where its pieces hold no other: its window's basin is
+//!   proved, or what they hold is shown to be one stretch with it, or none
+//!   (`walk`'s `strayed`). A pair that ran off is not read, and its pieces are
+//!   cut finer.
 //!
 //! Both lists are argued and not proved whole. `answer_rows` draws boxes
 //! beside the turns of an answer against the first, and polished places at
@@ -1286,6 +1286,9 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// A polished pair that is not shown to stand for what its pieces hold
+    /// (`walk`'s `strayed`): no ring answers it, so the pair of spans refuses.
+    strayed: Option<MeetFault>,
     /// Which of the meetings are held to their places.
     holds: Holds,
 }
@@ -1313,6 +1316,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            strayed: None,
             holds: Holds::Posed,
         }
     }
@@ -1671,6 +1675,7 @@ impl<T: Decide> Found<T> {
         let Self {
             points: all,
             held,
+            strayed,
             holds,
         } = self;
         let of = if shared.is_none() {
@@ -1696,7 +1701,7 @@ impl<T: Decide> Found<T> {
                 .err(),
         };
         let (points, off) = Self::placed((a, b), holds, points, band);
-        match fault.or(off) {
+        match fault.or(off).or(strayed) {
             None => Ok(Meetings {
                 shared,
                 points,
