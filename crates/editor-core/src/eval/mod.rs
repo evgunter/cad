@@ -5091,9 +5091,10 @@ pub struct Rehearsal {
 #[cfg(any(test, feature = "test-support"))]
 impl core::fmt::Debug for Rehearsal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { draw, before } = self;
         f.debug_struct("Rehearsal")
-            .field("draw", &self.draw)
-            .field("before", &self.before.is_some())
+            .field("draw", draw)
+            .field("before", &before.is_some())
             .finish()
     }
 }

@@ -1324,7 +1324,7 @@ fn cuts_in_result<T: crate::props::AtRestPolicy>(
     let b_edge = |e: EdgeKey| graft.edges.get(e).copied();
     let in_result = |seeds: [&[EdgeKey]; 2]| -> BTreeSet<EdgeKey> {
         let [a, b] = [(0, &fin.clone_a), (1, &fin.clone_b)].map(|(side, clone)| {
-            super::slit::split_descent(&super::edge_join::split_records(clone), seeds[side])
+            super::slit::split_descent(&crate::lineage::split_records(clone), seeds[side])
         });
         a.into_iter()
             .chain(b.into_iter().filter_map(b_edge))
@@ -1731,12 +1731,12 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     if parted.is_empty() {
         return Ok((contacts, None));
     }
-    let split_from = super::edge_join::split_records(body);
+    let split_from = crate::lineage::split_records(body);
     let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
     if merged.groups.is_empty() {
         return Ok((contacts, None));
     }
-    super::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         killed_lineage,
         &split_from,
         merged
@@ -3890,7 +3890,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     });
     // One snapshot of the records serves every stage: nothing between
     // the closing and the join mints an edge that survives it.
-    let split_from = super::edge_join::split_records(body);
+    let split_from = crate::lineage::split_records(body);
     // The zip names the section struts it keeps (`ZipReport::struts`),
     // not a seam edge its gluing leaves with one face on both sides,
     // which the closing deletes as well: each candidate once, the named
@@ -3926,7 +3926,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
         });
     }
     let mut killed_lineage = BTreeMap::new();
-    super::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
         closed.iter().map(super::slit::ClosedStrut::edge),
@@ -3940,7 +3940,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     // The closing sweeps the arena, so a glued surface no face held (a
     // dropped copy's) is gone now and offers nothing.
     let merged = body.merge_coplanar_faces_glued_unjoined(glued.classes(), tol)?;
-    super::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
         merged
@@ -3951,7 +3951,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     desc.absorb_merge(&merged)?;
     describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
     let slivers = super::slit::merge_slivers(body, band, tol)?;
-    super::edge_join::record_killed_lineage(
+    crate::lineage::record_killed_lineage(
         &mut killed_lineage,
         &split_from,
         slivers.iter().map(|s| s.killed),
