@@ -1511,8 +1511,7 @@ fn continuing_at<T: geom::StoresFoot>(
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,
 /// from above: a closed form's foot, a spline's least over its knot
-/// spans' feet ([`geom::Foot::least`], a heuristic's choice between sound
-/// places). A loop's span is a whole turn of it, wherever it starts.
+/// spans' feet ([`geom::Foot::least`], ledger row F32). A loop's span is a whole turn of it, wherever it starts.
 pub(crate) fn passes_nearest<T: geom::StoresFoot>(
     c: &Curve3<T>,
     (lo, hi): (T, T),

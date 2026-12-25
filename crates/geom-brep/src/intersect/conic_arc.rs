@@ -829,7 +829,7 @@ const MAX_SPANS: usize = 500;
 fn spans_to_settle<T: Decide>(mut ratio: T) -> Result<usize, ConicArcError> {
     let settled = |ratio: T| {
         use geom_core::k_stats::Pick;
-        match geom_core::k_stats::choose(
+        match geom_core::k_stats::respell(
             ConicArcRead::SpanRatio,
             Margin::of(ratio - T::from_f64(SPAN_RATIO)),
             "F36",
@@ -865,7 +865,7 @@ fn cut_to_turn<T: Decide>(knots: Vec<T>, blossom: &impl Fn(T, T) -> (Point3<T>, 
         let (p, middle, q) = (blossom(a, a).0, blossom(a, b).0, blossom(b, b).0);
         let (leave, arrive) = ((middle - p).normalize(), (q - middle).normalize());
         matches!(
-            geom_core::k_stats::choose(
+            geom_core::k_stats::respell(
                 ConicArcRead::SpanTurn,
                 Margin::of(T::zero() - leave.dot(arrive)),
                 "F36",
