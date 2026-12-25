@@ -204,8 +204,7 @@ fn re_values_with_the_bulge(less: &[f64], degree: usize, pieces: usize) {
         max_terms: 4096,
         max_degree: 128,
     };
-    let bulges =
-        |first: f64| -> Vec<f64> { core::iter::once(first).chain(rest.to_vec()).collect() };
+    let bulges = |b: f64| -> Vec<f64> { less.iter().map(|k| b - k).collect() };
     let wall = |lofted: &Lofted<f64>, q: usize| match lofted
         .body
         .face_surface(lofted.side_faces[0][1][q][0].expect("a wall"))
