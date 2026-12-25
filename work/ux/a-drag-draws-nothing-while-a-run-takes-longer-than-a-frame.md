@@ -28,13 +28,18 @@ worker holds, and `poll` drops what a waiting request supersedes. While requests
 one run takes, none ends. That is the promise made for an edit during a long run, whose old answer
 nobody wants; in a drag every run is one that the next move replaces.
 
-## What would help
+## The two causes
 
-Letting a drag's run end when it is about to, and drawing it, as an index that a newer run overtook
-is drawn (`PickCache::take_arrived`). What a run may cost before it is cancelled is the
-question: a drag of a slow body must not wait behind a run of seconds.
+What decides is how long the steps before the last one take, and not the
+whole run: a run that a move replaces finishes the step that it is in, and
+begins no other.
 
-`a-cheap-result-waits-for-the-slow-one-beside-it` reaches most of it: with each
-node's answer handed on as it settles (PR 10449), a cancelled run has drawn what
-it had finished. What is then left is one node that alone takes longer than a
-frame. Measure again when that has landed, before anything is built here.
+- **The run given up.** Where the steps before the last take longer than
+  the time between two moves, no run begins the last, which is the one that
+  is drawn. Shown with a held step and no clock
+  (`crates/viewer/tests/a_drag_is_drawn.rs`).
+- **The run that ends behind a newer one.** `DocSession::land_overtaken`
+  dropped every run older than the landed one, and the newest lands as soon
+  as a cheap first step of it settles. In a drag of 2 s over a union of 12
+  blocks, 25 to 27 whole runs ended and were dropped so, and none was
+  drawn.

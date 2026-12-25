@@ -575,6 +575,7 @@ changes the rule above.
 | `app::drive::as_it_settles::around_a_landing` | tests of the frames around a landing: an opening, a deletion, a cancel, a resting pointer |
 | `app::drive::as_it_settles::place_by_place` | tests of what is drawn for each node, act after act, and of the tolerance and the plane that a part landing gives |
 | `app::drive::as_it_settles::every_frame` | the test that holds every frame of drawn sequences of acts to what the picture owes |
+| `app::drive::as_it_settles::older_run` | tests of what a run of a drag that ends behind a newer one gives the picture |
 | `app::drive::as_it_settles::which_run` | tests of which run a pick, a tool and a mark are read against |
 | `app::dropped` | a file dropped on the window, which is **Open…** by another door |
 | `app::keys` | the toolbar's controls by keyboard: the table of the keys, and their reader |
@@ -805,6 +806,14 @@ which of its landings), and what is kept by the run is kept by that.
   operation that an edit finds running ends anyway, and in a drag of a
   body slower than its steps there is no other. One of a document that
   the person went back from (`DocSession::forward_from`) is not shown.
+- **A held body is the newest that any run finished**, whichever run that
+  was. A run that ends behind the landed one does not land, since what acts
+  and what is picked reads the landed run and may not go back. Its results
+  go to the nodes that the landed run still owes (`DocSession::fill_in`),
+  each where nothing newer is there, and so do those of a landing that was
+  replaced before it was drawn. The index tessellates them after all that
+  the landed run has of its own (`LastDrawn::tessellated`), and the budget
+  prices them with it.
 - **Nothing is tessellated at a δ that the budget does not hold for.**
   Each body is priced before it is meshed for the first time, together
   with those drawn. While a document opens δ only gets coarser, and the
@@ -829,6 +838,14 @@ one, so a move that comes while a run is busy costs that run and none
 after it. The evaluator is the exception: it starts the newest request
 at once, beside a run that it gave up, and the two share what they work
 out (`crates/editor-core/README.md`, "Results that outlive a run").
+
+**A drag's runs come to their end while it goes on**
+(`evalseam::ThreadEvaluator`). A run given up begins no further operation,
+so where moves come faster than its first ones take, it never comes to the
+last, which is mostly the one drawn. So where a preview replaces a preview,
+the oldest run that has not ended goes on beside the newest, and only those
+between them are given up. It is given up when the newest ends. Any other
+request gives up every run before it, since nobody waits for those.
 
 **A landing costs the window's thread what it changed.** The replaced run
 and index are freed on a thread of their own (`evalseam::Retired`): each
