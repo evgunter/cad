@@ -403,6 +403,13 @@ pub(crate) mod metric {
     pub(crate) struct Reading<T> {
         pub(crate) band: Band,
         pub(crate) slack: Option<T>,
+        /// How far the distance read can stand from the true one, where a
+        /// direction it is read from is known only within an error
+        /// ([`super::Dir`]). It is charged to every sign, Zero included: a
+        /// Zero is taken only where every distance within the drift of the
+        /// one read is Zero too, since the coincidence it claims is the
+        /// true direction's.
+        pub(crate) drift: Option<T>,
         pub(crate) own: bool,
     }
 
@@ -471,6 +478,7 @@ pub(crate) mod metric {
             Reading {
                 band,
                 slack: Some(tie * T::from_f64(2.0)),
+                drift: None,
                 own: false,
             }
         }
@@ -495,6 +503,7 @@ pub(crate) mod metric {
             Reading {
                 band,
                 slack: None,
+                drift: None,
                 own: false,
             }
         }
@@ -505,6 +514,11 @@ pub(crate) mod metric {
                 own: true,
                 ..Reading::plain(band)
             }
+        }
+
+        /// **This reading of a distance known within `drift`**.
+        pub(crate) fn drifted(self, drift: Option<T>) -> Reading<T> {
+            Reading { drift, ..self }
         }
 
         /// The slack as a distance: zero where there is none.
@@ -573,7 +587,7 @@ pub(crate) mod metric {
         /// In band: the gate's escalation, on the log.
         InBand(E),
         /// Decided by the band, as `decided`, and read another way over
-        /// the slack: no escalation. `lower` and `upper` are the distance
+        /// the slack or the drift: no escalation. `lower` and `upper` are the distance
         /// moved down and up by the slack, each read, which straddle the
         /// band.
         Slack {
@@ -631,11 +645,26 @@ pub(crate) mod metric {
         r: Reading<T>,
     ) -> Result<Decided, Refusal<N::Escalation>> {
         let got = decided_as(name, d.0, r.band).map_err(Refusal::InBand)?;
-        let Some(slack) = r.slack else {
-            return Ok(got);
+        let slack = match (r.slack, r.drift) {
+            (None, None) => return Ok(got),
+            (slack, drift) => slack.unwrap_or(T::zero()) + drift.unwrap_or(T::zero()),
         };
         let (moved, away) = match got.sign {
-            Sign::Zero => return Ok(got),
+            Sign::Zero => {
+                let Some(drift) = r.drift else {
+                    return Ok(got);
+                };
+                let read = |v: T| decided_as(name, v, r.band);
+                return match (read(d.0 - drift), read(d.0 + drift)) {
+                    (Ok(l), Ok(u)) if (l.sign, u.sign) == (Sign::Zero, Sign::Zero) => Ok(got),
+                    (Ok(lower), Ok(upper)) => Err(Refusal::Slack {
+                        decided: got,
+                        lower,
+                        upper,
+                    }),
+                    (Err(why), _) | (_, Err(why)) => Err(Refusal::Moved { decided: got, why }),
+                };
+            }
             Sign::Positive => (d.0 - slack, d.0 + slack),
             Sign::Negative => (d.0 + slack, d.0 - slack),
         };
@@ -972,7 +1001,9 @@ pub enum TouchUnread {
     /// point (a cone's apex; [`CurvedUnread::NoTangentPlane`] where the census
     /// reads it at a corner), or a cusp corner or a bound or plane lying
     /// on another sheet's to first order only (a tangency) that the
-    /// reading one order down does not part ([`second_order`]). (A tied
+    /// reading one order down does not part ([`second_order`]), or an edge
+    /// on a spline whose two faces do not say which way it runs
+    /// (`census::ground`), or that a reading one order down meets. (A tied
     /// edge whose key does not
     /// resolve reads the same; tier 1, which the census runs behind,
     /// admits none. A face whose surface or loops do not resolve reads
@@ -1247,9 +1278,11 @@ pub(crate) enum TangentFan<T: Real> {
     },
     /// Inside an edge: the half-plane left of the loop's unit direction
     /// `along` the edge, about the outward normal, read at the face's
-    /// reach from the point, from below and from above.
+    /// reach from the point, from below and from above. `error` is how
+    /// far the direction can stand from the true one ([`Dir::astray`]).
     Edge {
         along: UnitVec3<T>,
+        error: Option<T>,
         reach: geom_brep::LeverBounds<T>,
         edge: Bound<T>,
         /// The edge's two vertices where it is a line, whose rays run to
@@ -3438,11 +3471,15 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
             ),
             TangentFan::Edge {
                 along,
+                error,
                 reach,
                 edge,
                 ends,
             } => {
-                let mut wedges = turned(outward, along, reach, true);
+                let mut wedges = turned(outward, along, reach, true)
+                    .into_iter()
+                    .map(|(a, b)| (a.astray(error), b.astray(error)))
+                    .collect::<Vec<_>>();
                 if let Some(LineEnds { ahead, behind }) = ends {
                     let [(first, _), .., (_, last)] = wedges.as_mut_slice() else {
                         unreachable!("a half plane's fan is four wedges");

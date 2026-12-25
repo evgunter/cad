@@ -51,6 +51,67 @@ leave. This holds for no other conic (`rest::kept_bound`).
 The solid touches itself over an area, and the link refuses `Degenerate`
 (`rest::slit`).
 
+## A spline edge's direction (`census::ground`)
+
+A line edge is its chord, and a conic's tangent is its shape's. A
+spline's end slope is neither. Tier 3 certifies that the spline lies
+within `ε` of its two faces, and a spline that leaves at an extra slope
+`s` and is back on its curve a length `h` on strays `4/27·s·h` at most.
+So any slope up to `2.7·ε/h` off is certified with it: over a stretch of
+0.6 nm at `ε = 1e-9`, a slope of 4.5.
+
+So the direction is read off the faces. The edge is where they meet, and
+its direction is the line that their tangent planes share.
+
+**That the faces cross is decided first.** `n₁ × n₂` vanishes where the two
+planes are one, and everything below divides by its length. So the planes are
+read apart at the edge's own extent, against the band, and a pair that is not
+decided apart gives no direction.
+
+**The error.** Let `n₁`, `n₂` be the two unit normals at the vertex `p`,
+`c = n₁ × n₂` with `|c| = sin θ`, and `r = r₁ + r₂` the measured distances
+of `p` off the two faces. Let `κ` be the sum of the most that the two
+normals turn per metre in a ball `B` about `p`. Where `κB ≤ sin θ/4`, the
+map `x ↦ (d₁(x), d₂(x), c·x/|c|)`, `dᵢ` being the distance off face `i`, is
+one to one on the ball, since its derivative stays within half of its
+least stretch, `sin θ/√2`. So:
+
+- the faces meet in the ball along one strand at most, and it passes
+  within `ρ = 2√2·r/sin θ` of `p`;
+- the strand's direction there is within `2κρ/sin θ` of `c/|c|`, as each
+  normal has turned by at most its part of `κρ`.
+
+That is `κ·r/sin² θ` up to a constant, and not `κ·r/sin θ`: a point off two
+faces that meet at a small angle stands far from their edge.
+
+**Which way.** The spline is asked only for a place. Let `q` be its point a
+stretch on, `D` a bound on its length from `p` to `q`, and `B = 2D`. The
+points of the strand nearest `p` and `q` stand apart along `c` as `p` and `q`
+do, to within `ρ(p) + ρ(q)`, and the strand turns by less than a right
+angle between them. So a decided sign of `(q − p)·c` is the way that the
+edge runs. The stretch is halved until the ball satisfies the bound. An
+edge that is no longer than its ends stand off its faces satisfies it
+nowhere, and is not read. Neither is one whose faces share a tangent plane
+at `p`, or have none there, or are splines, which have no curvature
+bound here.
+
+**What the error does to a reading.** Each reading of a direction is a
+distance at an arm `l`, and the error `e` moves it by at most `e·l`
+(`Reading::drift`). A sign is taken only where it holds with the distance
+moved by that, and so is a zero, since the coincidence it claims is
+the true edge's. A reading that the error could change is undecided. So a
+verdict given is one that the true direction gives too.
+
+**Two edges on one spline** are read by the wedge of material at each
+(`census::turned_band`). An error in the edge's direction barely moves that
+reading. A sheet is `n × t`, so an error `δ` in `t`, square to it, moves the
+sheet along `t`, to first order, and the angle between two sheets about the
+edge is that between their faces. What is left is of the second order, under
+`8e²·l`, and the band is drawn in by it from both ends.
+
+A spline has no bend to give, so no reading at the second order takes one:
+its certificate says how far it strays and not how it curves.
+
 ## Second order: the cut along a ray (`second_order`)
 
 A tie is along some ray `u`. Cut the faces square to `u` at a distance

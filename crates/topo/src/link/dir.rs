@@ -44,6 +44,12 @@ pub(crate) struct Dir<T: Real> {
     /// Where its rays leave: the cone's point, but for a corner standing
     /// off it ([`Dir::leaving`]) and what is drawn from its rays.
     leaves: Leaves<T>,
+    /// How far `v` can stand from the sum of the rays' true directions,
+    /// in `v`'s own scale (`Σ |wᵢ|·eᵢ`, `eᵢ` a ray's error as a unit
+    /// vector): `None` where every ray is known as the readings take it.
+    /// A spline edge's ray has one ([`Dir::astray`]), and every reading
+    /// charges it ([`metric::Reading::drifted`]).
+    stray: Option<T>,
 }
 
 /// **Where a direction's rays leave**: the cone's point, a corner's own,
@@ -143,6 +149,7 @@ impl<T: Decide> Dir<T> {
             extent: reach,
             far: None,
             leaves: Leaves::Cone,
+            stray: None,
         }
     }
 
@@ -154,6 +161,27 @@ impl<T: Decide> Dir<T> {
             leaves: Leaves::Corner(k, from),
             ..self
         }
+    }
+
+    /// **This ray, its unit direction known within `error`** of the true
+    /// one, as a distance between unit vectors (`census::ground`).
+    pub(crate) fn astray(self, error: Option<T>) -> Self {
+        Self {
+            stray: error.map(|e| e * self.v.norm()),
+            ..self
+        }
+    }
+
+    /// **How far its unit direction can stand from the true one**: a
+    /// vector within `s` of `v` has a unit within `2s/|v|` of `v`'s.
+    pub(super) fn error(self) -> Option<T> {
+        self.stray.map(|s| s * T::from_f64(2.0) / self.v.norm())
+    }
+
+    /// How far its far point can stand from the true one's, the reaches at
+    /// `side`: what a plane side of it charges.
+    pub(super) fn drift(self, side: geom_brep::LeverSide) -> Option<T> {
+        self.stray.map(|s| s / self.spread.at(side))
     }
 
     /// Where its rays leave.
@@ -174,7 +202,7 @@ impl<T: Decide> Dir<T> {
     /// lying along it from `at`. `boolean::sectors::line_fans` parts one solid's
     /// half-planes by the other's edge so.
     pub(crate) fn moved(self, from: Point3<T>, at: Point3<T>) -> Self {
-        Self::at(self.unit(), self.extent.widened((from - at).norm()))
+        Self::at(self.unit(), self.extent.widened((from - at).norm())).astray(self.error())
     }
 
     /// **This direction's extent, used by one leaving where `x` does**:
@@ -195,7 +223,7 @@ impl<T: Decide> Dir<T> {
     pub(super) fn at_extent(self, extent: geom_brep::LeverBounds<T>) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::at(self.unit(), extent)
+            ..Self::at(self.unit(), extent).astray(self.error())
         }
     }
 
@@ -249,13 +277,15 @@ impl<T: Decide> Dir<T> {
     pub(crate) fn opposite(self) -> Self {
         Self {
             leaves: self.leaves,
-            ..Self::at(self.unit().reversed(), self.extent)
+            ..Self::at(self.unit().reversed(), self.extent).astray(self.error())
         }
     }
 
     /// **A corner's turned ray past half a turn** (`corner_fan`): the unit
     /// `u` at the lesser of the corner's two bounds' extents. Its open
     /// point is filed (`a-reflex-corners-turned-rays-read-at-the-lesser-bound`).
+    /// It is exact whatever error the bounds carry: the fan may be cut at
+    /// any ray between them, and this one is the cut chosen.
     pub(crate) fn corner_turned(u: UnitVec3<T>, d0: Self, d1: Self) -> Self {
         Self::at(u, d0.extent.min(d1.extent))
     }
@@ -292,6 +322,13 @@ impl<T: Decide> Dir<T> {
             extent,
             far: None,
             leaves: a.leaves.between(b.leaves),
+            stray: match (a.stray, b.stray) {
+                (None, None) => None,
+                (x, y) => {
+                    let of = |s: Option<T>, w: T| s.map_or(T::zero(), |s| s * w.abs());
+                    Some(of(x, wa) + of(y, wb))
+                }
+            },
         })
     }
 
@@ -387,7 +424,10 @@ impl<T: Decide> Dir<T> {
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
         metric::settle_at_sides(names, &[self.spread], |side| {
-            (Distance::of_dir(self, n, side), rd)
+            (
+                Distance::of_dir(self, n, side),
+                rd.drifted(self.drift(side)),
+            )
         })
         .map(|d| d.sign)
     }
@@ -403,7 +443,14 @@ impl<T: Decide> Dir<T> {
         rd: Reading<T>,
     ) -> Result<Sign, metric::Refusal> {
         metric::settle_at_sides(names, &[self.spread, x.spread], |side| {
-            (Distance::of_dirs(self, across, x, side), rd)
+            // Both unit directions' errors, over the stretch both run.
+            let error = match (self.error(), x.error()) {
+                (None, None) => None,
+                (r, x) => Some(r.unwrap_or(T::zero()) + x.unwrap_or(T::zero())),
+            };
+            let far = |d: Self| d.v.norm() / d.spread.at(side);
+            let drift = error.map(|e| e * far(self).min(far(x)));
+            (Distance::of_dirs(self, across, x, side), rd.drifted(drift))
         })
         .map(|d| d.sign)
     }

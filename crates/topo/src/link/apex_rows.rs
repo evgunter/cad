@@ -355,6 +355,7 @@ fn a_plane_the_nappe_does_not_keep_off_crosses_it_or_refuses<T: Decide>() {
             };
             let fan = TangentFan::Edge {
                 along: UnitVec3::squared(along),
+                error: None,
                 reach: ex(2.0),
                 edge: Bound {
                     edge: k,
@@ -427,6 +428,7 @@ fn boss_on_hole<T: Decide>(p: Point3<T>, hole: f64, circle: bool) -> Vec<Tangent
     let along = |surface: geom::Surface<T>, sense, m: Vec3<T>, a: Vec3<T>| {
         let fan = TangentFan::Edge {
             along: UnitVec3::squared(a),
+            error: None,
             reach: ex(0.2),
             edge: lip,
             ends: None,

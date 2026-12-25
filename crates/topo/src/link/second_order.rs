@@ -20,6 +20,11 @@
 //! picture ([`Dir`]): the arm is the least extent of the departures it
 //! reads, decided at both bounds of each ([`metric::settle_at_arm`],
 //! [`metric::settle_charged_at_arm`]).
+//!
+//! **A spline edge is read by none of these.** Its direction is known
+//! within an error ([`Dir::astray`]) and its bend within nothing: the
+//! edge's certificate bounds where it lies, and not how it curves. A
+//! reading that meets one refuses ([`CurvedUnread::Unreadable`]).
 
 use super::metric::{self, Departure, Distance, Reading};
 use super::{
@@ -88,6 +93,16 @@ fn second<T: Decide>(
     .map(|d| d.sign)
 }
 
+/// **That every one of `dirs` is known as this module reads it**: one
+/// known only within an error is a spline edge's, whose bend is no
+/// evidence (module docs).
+fn known<T: Decide>(dirs: impl IntoIterator<Item = Dir<T>>) -> Result<(), TouchUnread> {
+    if dirs.into_iter().any(|d| d.error().is_some()) {
+        return Err(TouchUnread::Curved(CurvedUnread::Unreadable));
+    }
+    Ok(())
+}
+
 /// Which way a cusp corner's face lies about its ray ([`cusp`]).
 pub(super) enum Cusp {
     /// The whole plane but a horn about the ray: the corner's fan is the
@@ -119,6 +134,7 @@ pub(super) fn cusp<T: Decide>(
     [k0, k1]: [Vec3<T>; 2],
     band: Band,
 ) -> Result<Cusp, TouchUnread> {
+    known([d0, d1])?;
     let arm = d0.arm().min(d1.arm());
     let (t0, t1) = (d0.unit(), d1.unit());
     let w = unit(m.cross(t0.get()));
@@ -294,6 +310,7 @@ fn beside<T: Decide>(
     arm: LeverBounds<T>,
     rd: Reading<T>,
 ) -> Result<Sign, TouchUnread> {
+    known([ta, tc])?;
     let (ua, uc) = (ta.unit(), tc.unit());
     match parting_sign(arm, (ua, uc), unit(m), rd.band) {
         Some(Sign::Zero) => {}
@@ -377,6 +394,7 @@ pub(super) fn parts<T: Decide>(
     r: Dir<T>,
     rd: Reading<T>,
 ) -> Result<(), TouchUnread> {
+    known([r])?;
     let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
     let p = link.cone.p;
     let unit = r.unit().get();
@@ -429,6 +447,7 @@ pub(super) fn parts<T: Decide>(
                         in_band |= on.is_none() || (on == Some(Sign::Zero) && ahead.is_none());
                         continue;
                     }
+                    known([q])?;
                     let at = q.unit().get();
                     let into = if i == 0 {
                         t.outward.cross(at)
@@ -1180,6 +1199,7 @@ fn kind<T: Decide>(
     rd: Reading<T>,
 ) -> Result<Lens, TouchUnread> {
     let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    known(ends.map(|(q, _)| q))?;
     let (s, t) = (&link.cone.sectors[i], &link.cone.sectors[j]);
     let m = s.outward;
     let arm = ends

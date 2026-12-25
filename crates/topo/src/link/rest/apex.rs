@@ -353,6 +353,14 @@ fn whole_nappes<T: Decide>(
     let Some(first) = lobes.first() else {
         return Err(apex_unread());
     };
+    // A lobe's edge is a ruling, which a spline is only within an error
+    // the readings here do not charge.
+    if lobes
+        .iter()
+        .any(|a| a.ends.iter().any(|(d, _)| d.error().is_some()))
+    {
+        return Err(apex_unread());
+    }
     let l = lobes
         .iter()
         .flat_map(|a| a.ends.map(|(d, _)| d.arm()))

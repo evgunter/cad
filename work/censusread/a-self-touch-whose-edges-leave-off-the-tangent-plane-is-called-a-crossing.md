@@ -1,16 +1,16 @@
 ---
 id: a-self-touch-whose-edges-leave-off-the-tangent-plane-is-called-a-crossing
 kind: issue
-title: Tier 3′ passes a body that crosses itself, and calls one that only touches itself a crossing, where a spline edge's end slope is off its true direction
+title: Tier 3′ leaves a solid that only touches itself undecided where its spline edges run between faces that share a tangent plane (cone less rod)
 status: open
 opened: 2026-12-24
-priority: P0
+priority: P1
 cost: M
 ---
 
-**P0 (2026-12-24): a whole body that crosses itself passes tier 3′**, on code
-that is main's for this reading. See "A body that passes" below. The false
-`Crossing` that this row was filed for is the same defect the other way round.
+**It was P0 (2026-12-24)**: a whole body that crosses itself passed tier 3′. That
+is fixed, with the false `Crossing` between faces that cross. What is left is a
+valid body refused as undecided: "What is left" below.
 
 Found on the at-rest gate by its speed lane and traced by EMBEDGATE,
 2026-12-24, on plain main `21523eaf21`, default ε. A wrong verdict, not a
@@ -124,19 +124,50 @@ it, so it lies within ε of both floors.
 - **No operation is known to make this body.** It was built by hand, with Euler
   operators and a test door that re-charts the floors. `cone ∖ rod` shows that
   operations make end slopes this far off.
-- Measured on PR 10301's head. **Not known yet:** what the at-rest gate's
-  embedding question says of it.
+- Measured on PR 10301's head.
+
+## Why any slope is certified, and what else would stop the body
+
+The certificate bounds where a spline lies and says nothing of its slope. A
+spline that leaves at an extra slope `s` and is back on its curve a length `h`
+on strays `4/27·s·h` at most, so any slope up to `2.7·ε/h` is certified: 4.5
+over 0.6 nm at ε = 1e-9. No bound on the slope could come from the
+certificate.
+
+`crates/topo/src/census/fitted_slope_rows.rs` holds the body, sagging and
+arching, at three slopes and in two poses.
+
+- **What else would stop the sagging one.** On the at-rest gate
+  (`embedgate/gate`, `finish` at 1e-9), tier 3′ reads its two points `Rest` as
+  well. The embedding question alone stops this body: it refuses the block's
+  bottom `2v1` against one pocket floor `9v1` with `WitnessUnverified` ("a
+  change of side the gate does not read at the body's scalar"). It refuses the
+  arching pocket too
+  (`work/embedgate/the-departure-arm-refuses-valid-bodies-at-the-merged-gate.md`).
+- **`subtract` was not seen to build it**: 24 cuts of such a pocket at each of
+  1e-9 and 1e-6 all refuse. That is this one shape of tool, and says nothing of
+  another verb.
+
+## What is fixed
+
+A spline edge's direction is read off its two faces, with a bound on its error,
+and every reading charges that error, a zero's included
+(`crates/topo/src/link/README.md`, "A spline edge's direction"). The sagging
+pocket is a crossing and the arching one passes, whatever the slope.
+
+## What is left
+
+The body at the top, the cone less the rod, is a touch of faces that share a
+tangent plane, and those do not say which way their edge runs. It was called a
+crossing and is now undecided. To pass, its edges' direction and bend have to
+come from the two faces' second order, and its shared edges have to be taken as
+lying on both faces by structure.
 
 ## Done when
 
-- `cone ∖ rod` passes tier 3′, and the sagging keel never does.
+- The body at the top passes tier 3′.
 - A shared edge is taken as lying on both its faces because it is their edge,
   not because its ray reads there. Changing `first_order` alone is not enough:
   the lens pairing and `sectors_material` read the same rays.
-- An edge's direction carries the error it is known to, and a reading that the
-  error could change is undecided. The crossing above never rests.
-- Rows: the touches above, lifted, rest; **two sheets that share an edge and do
-  cross still do not rest**; and the small-angle table, both ways.
-
-PRs 10301 and 10384 edit `link.rs` too, and neither covers this (their lane,
-from the code).
+- Two sheets that share an edge and do cross still do not rest
+  (`link::tangent_rows::two_sheets_that_share_an_edge_and_cross_never_rest`).

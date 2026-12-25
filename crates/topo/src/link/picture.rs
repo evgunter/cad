@@ -387,6 +387,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
         Distance::of_dir(self, n, geom_brep::LeverSide::Below).metres_of()
     }
 
+    /// The far point's, with its drift added.
+    fn off_reach(self, p: Point3<T>, n: Vec3<T>, slack: T) -> T {
+        let drift = self.drift(geom_brep::LeverSide::Below);
+        self.offset(p, n).abs() + slack + drift.unwrap_or(T::zero())
+    }
+
     /// A cut stands at the wedge's far side along the cutting ray: its
     /// unit `r̂ = α·â + β·b̂` in the wedge's plane, the wedge's own rays
     /// weighted so; the cutting ray's reach does not enter. Its caller
@@ -399,7 +405,13 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let d = ua.cross(ub).dot(m);
         let alpha = r.cross(ub).dot(m) / d;
         let beta = ua.cross(r).dot(m) / d;
-        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm())
+        // The cut lies along the cutting ray, and is known as well as it is.
+        Dir::drawn(a, alpha / a.sum_norm(), b, beta / b.sum_norm()).map(|cut| {
+            match (self.error(), cut.error()) {
+                (None, None) => cut,
+                (r, c) => cut.astray(Some(r.unwrap_or(T::zero()) + c.unwrap_or(T::zero()))),
+            }
+        })
     }
 
     /// The probe on the chord between the two ends' far points from
@@ -420,7 +432,21 @@ impl<T: Decide> Picture<T> for Dir<T> {
 
     fn meet(self, w: Self, (ox, sx): (T, Sign), (oy, sy): (T, Sign)) -> Option<Self> {
         if opposite(sx, sy) {
-            self.meet_to_clear(w, ox, oy)
+            if self.error().is_none() && w.error().is_none() {
+                return self.meet_to_clear(w, ox, oy);
+            }
+            // The two ends' offsets are off by their drifts, so the chord's
+            // point is off along it by as much of the chord as they can move
+            // it. The signs were decided over the drifts, so the
+            // denominator is positive.
+            let below = geom_brep::LeverSide::Below;
+            let met = self.between(w, ox / (ox - oy))?;
+            let of = |d: Self| d.drift(below).unwrap_or(T::zero());
+            let off = of(self) + of(w);
+            let far = |d: Self| d.sum() / d.spread(below);
+            let along = (far(self) - far(w)).norm() * off / (ox.abs() + oy.abs() - off);
+            let here = met.error().unwrap_or(T::zero());
+            Some(met.astray(Some(here + along * T::from_f64(2.0) / met.sum_norm())))
         } else {
             None
         }
@@ -430,8 +456,12 @@ impl<T: Decide> Picture<T> for Dir<T> {
     /// there, as the point picture's. Past an end one weight is negative, so
     /// the sum `Σ(wᵢ / lᵢ)` is bounded with that end's reach the other way
     /// round; where it can vanish or change sign the point has no extent
-    /// and `None` keeps the note ([`Dir::drawn`]).
+    /// and `None` keeps the note ([`Dir::drawn`]). So does an end known
+    /// only within an error, whose offset may be none of the true one's.
     fn meet_to_clear(self, w: Self, ox: T, oy: T) -> Option<Self> {
+        if self.error().is_some() || w.error().is_some() {
+            return None;
+        }
         self.between(w, ox / (ox - oy))
     }
 
@@ -482,7 +512,14 @@ impl<T: Decide> Picture<T> for Dir<T> {
         let d = metric::settle_at_sides(
             (name, LinkRead::ArcStraddle),
             &[self.spreads(), w.spreads()],
-            |side| (Distance::of_chord(self, w, side), rd),
+            |side| {
+                // The chord moves by no more than the farther of its ends.
+                let drift = match (self.drift(side), w.drift(side)) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                };
+                (Distance::of_chord(self, w, side), rd.drifted(drift))
+            },
         )?;
         match d.sign {
             Sign::Positive => Ok(()),
