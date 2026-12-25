@@ -128,12 +128,9 @@ pub enum LiftRefusal {
     /// to spell. The error reads the lifted loop as loop 0, the only
     /// loop of a profile of its own, whatever loop it was elsewhere.
     Unclassified(crate::ProfileError),
-    /// A same-carrier arc run reaches the SEAM. `arc_continue` has no
-    /// closing form (it mints a structural subdivision vertex mid-chain
-    /// only), and closing with `arc_to(Start)` on the incoming carrier
-    /// leaves the seam's own zero-turn junction unconstructed, which
-    /// refuses `SeamTurnWithinTolerance`; the seam's construction is
-    /// `Start.arrives_tangent()`.
+    /// A same-carrier arc run reaches the SEAM: the driver refuses the
+    /// closing arc's departure as an unconstructed zero-turn junction,
+    /// and the lift re-spells such a leg only where it ends at a point.
     SameCarrierClose {
         /// The joint's vertex index in the SOURCE loop.
         joint: usize,
@@ -168,8 +165,8 @@ impl std::fmt::Display for LiftRefusal {
             }
             Self::SameCarrierClose { joint } => write!(
                 f,
-                "the same-carrier arc run at joint {joint} reaches the seam; arc_continue has \
-                 no closing form"
+                "the same-carrier arc run at joint {joint} reaches the seam, and the lift has \
+                 no spelling for that close"
             ),
         }
     }
