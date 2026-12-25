@@ -15,7 +15,7 @@ use viewer::session::{
 };
 
 type D = Doc<ProfileProgram>;
-type Entry = Spell<BodyRead<Formula>>;
+type Entry = Spell<Formula>;
 const X: TargetAxis = TargetAxis::X;
 const Y: TargetAxis = TargetAxis::Y;
 const Z: TargetAxis = TargetAxis::Z;
@@ -27,7 +27,7 @@ fn one(read: impl Into<Operand>) -> Entry {
     Spell::One(BodyRead::plain(read))
 }
 fn all(read: impl Into<Operand>) -> Entry {
-    Spell::All(BodyRead::plain(read))
+    Spell::all(BodyRead::plain(read))
 }
 fn at(f: RecipeNodeId, at: &[i64]) -> BodyRead<Formula> {
     viewer::combine::member_read(f, at)
@@ -329,7 +329,7 @@ fn a2_the_count() {
     let doc = s.committed_doc();
     println!(
         "   said: {:?}",
-        viewer::combine::KeysOf::family(doc, &[k])
+        viewer::combine::KeyBinder::family(doc, &[k])
             .expect("keys")
             .said(doc)
     );
@@ -984,4 +984,343 @@ fn b5_renamed() {
     );
     whole(&mut s, row(f, Z, 2, 0.04), "B5 a second grid of that row");
     println!("   names {:?}", names(s.committed_doc()));
+}
+
+fn without(f: RecipeNodeId, keys: &[&[i64]]) -> Entry {
+    let less = keys
+        .iter()
+        .map(|key| key.iter().map(|&i| Formula::count(i)).collect())
+        .collect();
+    Spell::less(BodyRead::plain(Operand::Node(f)), less)
+}
+fn m(f: RecipeNodeId, key: &[i64]) -> Entry {
+    Spell::One(at(f, key))
+}
+fn fused(input: RecipeNodeId, axis: TargetAxis, count: i64, spacing: f64) -> SessionOp {
+    let SessionOp::AddPattern { input, count, rule } = row(input, axis, count, spacing) else {
+        unreachable!("a pattern")
+    };
+    SessionOp::AddFusedPattern { input, count, rule }
+}
+/// What the lists get in each case: a second pattern, then a third of that.
+#[test]
+fn c1_partial_lists() {
+    let (s, _, f) = a_row([0.0; 3], 3, 0.05);
+    let doc = s.committed_doc().clone();
+    let (doc, loose) = place(&doc, f_raw(&s, f), [0.0, 0.3, 0.0]);
+    let shell = |doc: &D, i: i64| {
+        common::inserted(doc, Node::shell(at(f, &[i]), len(0.002), Vec::new()), t())
+    };
+    let (doc, sh0) = shell(&doc, 0);
+    let (doc, sh1) = shell(&doc, 1);
+    let union = |doc: &D, v: Vec<Entry>| {
+        common::inserted(
+            doc,
+            Node::Union {
+                members: Bodies::Spelled(v),
+            },
+            t(),
+        )
+    };
+    let (doc, u0) = union(&doc, vec![m(f, &[0]), one(loose)]);
+    let (doc, u01) = union(&doc, vec![m(f, &[0]), m(f, &[1])]);
+    let (doc, bit) = place(&doc, f_raw(&s, f), [0.01, 0.01, 0.0]);
+    let (doc, cut0) = common::inserted(
+        &doc,
+        Node::Subtract {
+            from: at(f, &[0]),
+            tool: Bodies::Spelled(vec![one(bit)]),
+        },
+        t(),
+    );
+    let (doc, sec0) = common::inserted(
+        &doc,
+        Node::Intersect {
+            members: Bodies::Spelled(vec![m(f, &[0]), one(bit)]),
+        },
+        t(),
+    );
+    let (doc, away) =
+        common::inserted(&doc, common::world_place(Operand::source(at(f, &[0]))), t());
+    let doc = drawn::pinned(doc, away, &drawn::translated([0.0, 0.0, 0.2]));
+    let (doc, again) =
+        common::inserted(&doc, common::world_place(Operand::source(at(f, &[0]))), t());
+    let doc = drawn::pinned(doc, again, &drawn::translated([0.0; 3]));
+    let (doc, copy_sh) = place(&doc, sh0, [0.0, 0.0, 0.2]);
+    let (doc, inner) = list(&doc, vec![without(f, &[&[1]])]);
+    let (doc, inner_sh) = list(&doc, vec![one(sh1)]);
+    let cases: Vec<(&str, Vec<Entry>)> = vec![
+        ("[P1,P2,d] 12->20", vec![m(f, &[1]), m(f, &[2]), one(loose)]),
+        (
+            "[src P1,d] 8->12",
+            vec![one(Operand::source(at(f, &[1]))), one(loose)],
+        ),
+        (
+            "[P0,sh1,P2] 8s->16s",
+            vec![m(f, &[0]), one(sh1), m(f, &[2])],
+        ),
+        ("[P less 1, sh1] 8s->?", vec![without(f, &[&[1]]), one(sh1)]),
+        (
+            "[P less 1, d] 12->20",
+            vec![without(f, &[&[1]]), one(loose)],
+        ),
+        (
+            "[P less 0,1, sh1]",
+            vec![without(f, &[&[0], &[1]]), one(sh1)],
+        ),
+        ("[P less 0, P0 u d]", vec![without(f, &[&[0]]), one(u0)]),
+        (
+            "[P less 0,1, P0 u P1]",
+            vec![without(f, &[&[0], &[1]]), one(u01)],
+        ),
+        ("[P less 0, P0 - bit]", vec![without(f, &[&[0]]), one(cut0)]),
+        ("[P less 0, P0 n bit]", vec![without(f, &[&[0]]), one(sec0)]),
+        (
+            "[P less 0, P0 moved up]",
+            vec![without(f, &[&[0]]), one(away)],
+        ),
+        (
+            "[P less 0, a copy on P0]",
+            vec![without(f, &[&[0]]), one(again)],
+        ),
+        (
+            "[P less 0, sh0 moved up]",
+            vec![without(f, &[&[0]]), one(copy_sh)],
+        ),
+        ("[[P less 1], sh1]", vec![one(inner), one(sh1)]),
+        (
+            "[P less 1, [sh1]]",
+            vec![without(f, &[&[1]]), one(inner_sh)],
+        ),
+        ("[P0 moved up, d]", vec![one(away), one(loose)]),
+        ("[P0 moved up, P1]", vec![one(away), m(f, &[1])]),
+        ("[sh1 alone]", vec![one(sh1)]),
+        ("[P1, sh0]", vec![m(f, &[1]), one(sh0)]),
+        ("[P0 u d, P1, P2]", vec![one(u0), m(f, &[1]), m(f, &[2])]),
+    ];
+    for (what, entries) in cases {
+        let (doc, l) = list(&doc, entries);
+        let doc = slot(&doc, l);
+        let mut s = session(&doc);
+        println!("\n   said {:?}", s.copies_written_out(&f.into()));
+        let Some(g) = whole(&mut s, row(f, Y, 2, 0.04), &format!("C1 {what}")) else {
+            continue;
+        };
+        println!("   said of the grid {:?}", s.copies_written_out(&g.into()));
+        whole(
+            &mut s,
+            row(g, Z, 2, 0.05),
+            "C1   a third pattern, of that grid",
+        );
+        let mut s = session(&doc);
+        whole(&mut s, fused(f, Y, 2, 0.04), "C1   fused");
+    }
+}
+
+/// A count changed after a partial list was taken over.
+#[test]
+fn c2_counts_after() {
+    for (what, less) in [("[P1,P2,d]", false), ("[P less 0, d]", true)] {
+        let (s, _, f) = a_row([0.0; 3], 3, 0.05);
+        let (doc, loose) = place(s.committed_doc(), f_raw(&s, f), [0.0, 0.3, 0.0]);
+        let entries = if less {
+            vec![without(f, &[&[0]]), one(loose)]
+        } else {
+            vec![m(f, &[1]), m(f, &[2]), one(loose)]
+        };
+        let (doc, l) = list(&doc, entries);
+        let mut s = session(&slot(&doc, l));
+        println!("\n   {what}: said {:?}", s.copies_written_out(&f.into()));
+        let g = whole(&mut s, row(f, Y, 2, 0.04), "C2").expect("lands");
+        let k = common::var_of(s.committed_doc(), "k2");
+        for n in [3, 1] {
+            let told = set(&mut s, k, n);
+            println!(
+                "   the grid's count {n}: {told}; {} {:?}",
+                vol(&s),
+                error(&s, l)
+            );
+            offers(&mut s, l);
+            s.perform(SessionOp::Undo);
+            s.pump();
+        }
+        let copies = common::var_of(s.committed_doc(), "copies");
+        for n in [4, 2] {
+            let told = set(&mut s, copies, n);
+            println!("   copies {n}: {told}; {} {:?}", vol(&s), error(&s, l));
+            offers(&mut s, l);
+            s.perform(SessionOp::Undo);
+            s.pump();
+        }
+    }
+}
+fn offers(s: &mut DocSession, n: RecipeNodeId) -> Vec<SessionOp> {
+    let rows = s.tried_out(DocSession::node_rows);
+    let mut ops = Vec::new();
+    for offer in &common::row_of(&rows, n).offers {
+        if let viewer::recourse::Offer::Commit(offer) = offer {
+            println!("      offer {:?}", offer.label);
+            ops.push(offer.op.clone());
+        } else {
+            println!("      an offer that is no commit");
+        }
+    }
+    ops
+}
+fn typed(s: &mut DocSession, var: VarId, text: &str) {
+    let out = s.perform(SessionOp::SetVariableText {
+        var,
+        text: text.into(),
+    });
+    s.pump();
+    println!(
+        "   typed {text:?}: {}",
+        out.refusal.map_or_else(|| "set".into(), |r| r.to_string())
+    );
+}
+/// "Set copies to N": the number and the variable.
+#[test]
+fn c3_the_offer() {
+    let sizes = |s: &DocSession, all: &[RecipeNodeId]| -> Vec<Option<usize>> {
+        all.iter()
+            .map(|&n| viewer::world::members_of(s.committed_doc(), n).map(|m| m.len()))
+            .collect()
+    };
+    let press = |s: &mut DocSession, n: RecipeNodeId, all: &[RecipeNodeId]| {
+        println!("   {:?} {:?}", sizes(s, all), error(s, n));
+        for op in offers(s, n) {
+            let out = s.perform(op);
+            s.pump();
+            println!(
+                "      pressed: {:?} {:?} {:?} names {:?}",
+                out.refusal.map(|r| r.to_string()),
+                sizes(s, all),
+                all.iter().map(|&n| error(s, n)).collect::<Vec<_>>(),
+                names(s.committed_doc())
+            );
+        }
+    };
+    // Two grids and a second row share the variable.
+    let (mut s, body, f) = a_row([0.0; 3], 3, 0.05);
+    let g = does(&mut s, row(f, Y, 2, 0.04), "C3 grid").expect("lands");
+    let h = does(&mut s, row(f, Z, 2, 0.04), "C3 second grid").expect("lands");
+    let r = does(&mut s, row(body, Y, 3, 0.05), "C3 a second row").expect("lands");
+    let kr = index(&s, r);
+    typed(&mut s, kr, "copies");
+    let k = index(&s, f);
+    set(&mut s, k, 2);
+    press(&mut s, g, &[f, g, h, r]);
+    println!("   the second grid now: {:?}", error(&s, h));
+    // The grid's own copy of the count typed larger.
+    let (mut s, _, f) = a_row([0.0; 3], 3, 0.05);
+    let g = does(&mut s, row(f, Y, 2, 0.04), "C3 grid, k1 typed 5").expect("lands");
+    let k1 = common::var_of(s.committed_doc(), "k1");
+    set(&mut s, k1, 5);
+    press(&mut s, g, &[f, g]);
+    // A grid of a grid, the row and then the grid's own count smaller.
+    for of_grid in [false, true] {
+        let (mut s, _, f) = a_row([0.0; 3], 3, 0.05);
+        let g = does(&mut s, row(f, Y, 3, 0.04), "C3 grid of a grid").expect("lands");
+        let h = does(&mut s, row(g, Z, 2, 0.04), "C3   third").expect("lands");
+        println!("   names {:?}", names(s.committed_doc()));
+        let var = if of_grid {
+            common::var_of(s.committed_doc(), "k2")
+        } else {
+            index(&s, f)
+        };
+        set(&mut s, var, 2);
+        println!("   g {:?}", error(&s, g));
+        press(&mut s, if of_grid { h } else { g }, &[f, g, h]);
+        println!("   h {:?}", error(&s, h));
+        offers(&mut s, h);
+    }
+    // `copies` is a formula.
+    for formula in ["2 * 3", "n", "n + 1"] {
+        let (s, _, f) = a_row([0.0; 3], 3, 0.05);
+        let def = VarDecl::Free(pncad::document::FreeVar::Count { value: 4 });
+        let name = VarName::new("n").expect("a name");
+        let doc =
+            pncad::document::apply(s.committed_doc(), &DocEdit::DeclareVar { name, def }, t());
+        let mut s = session(&doc.expect("declared").doc);
+        let k = index(&s, f);
+        typed(&mut s, k, formula);
+        let g = does(&mut s, row(f, Y, 2, 0.04), "C3 a formula").expect("lands");
+        set(&mut s, k, 2);
+        press(&mut s, g, &[f, g]);
+    }
+}
+/// "Unite them into one body first", for each family that is no copies.
+#[test]
+fn c4_unite_first() {
+    let mut s = common::inline_without_door(Doc::empty_derived("rv", t()), t());
+    let raw = common::xy_box_in(&mut s, [0.02, 0.02, 0.01]);
+    s.pump();
+    let f = does(&mut s, row(raw, X, 3, 0.05), "C4 a row in its own space").expect("lands");
+    let plane = common::cut_across(&s, raw, 0.005);
+    for (what, op) in [
+        (
+            "mirror",
+            SessionOp::EachMember(EachMember::Mirror {
+                body: f.into(),
+                plane: plane.clone(),
+            }),
+        ),
+        (
+            "split",
+            SessionOp::EachMember(EachMember::Split {
+                target: f.into(),
+                plane: plane.clone(),
+            }),
+        ),
+    ] {
+        let mut s = session(s.committed_doc());
+        let Some(e) = does(&mut s, op, &format!("C4 {what} each")) else {
+            continue;
+        };
+        does(&mut s, row(e, Y, 2, 0.04), "C4   a pattern of it");
+        println!(
+            "   step_clear {:?}",
+            s.step_clear_of(&e.into()).map_err(|r| r.to_string())
+        );
+        for port in 0..s.committed_doc().outputs(e).len() {
+            let mut s = session(s.committed_doc());
+            let op = SessionOp::AddBoolean {
+                spec: BooleanSpec::Union(vec![BodyRead::plain(Operand::Output {
+                    node: e,
+                    port: u8::try_from(port).expect("a port"),
+                })]),
+                relates: Vec::new(),
+            };
+            if let Some(u) = does(&mut s, op, &format!("C4   output {port} united")) {
+                println!("   {:?}", error(&s, u));
+                println!(
+                    "   step_clear {:?}",
+                    s.step_clear_of(&u.into()).map_err(|r| r.to_string())
+                );
+                whole(&mut s, row(u, Y, 2, 0.04), "C4   the union patterned");
+            }
+        }
+    }
+}
+
+/// What the sentence before the press costs, as the pane asks it each frame.
+#[test]
+fn c5_each_frame() {
+    for n in [3, 50, 200, 400] {
+        let (s, _, f) = a_row([0.0; 3], n, 0.05);
+        let written: Vec<Entry> = (0..n - 1).map(|i| m(f, &[i])).collect();
+        let others: Vec<Entry> = vec![without(f, &[&[0]])];
+        for (what, entries) in [("written out", written), ("less one", others)] {
+            let (doc, l) = list(s.committed_doc(), entries);
+            let mut s = session(&slot(&doc, l));
+            let time = |f: &mut dyn FnMut()| {
+                let at = std::time::Instant::now();
+                f();
+                at.elapsed().as_secs_f64() * 1e3
+            };
+            let says = time(&mut || drop(s.copies_written_out(&f.into())));
+            let press = time(&mut || drop(s.perform(row(f, Y, 5, 0.04))));
+            println!("   {n} {what}: said in {says:.2} ms, pressed in {press:.1} ms");
+        }
+    }
 }

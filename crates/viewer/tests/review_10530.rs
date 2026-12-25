@@ -11,13 +11,13 @@ use pncad::geom_core::Tol;
 use viewer::session::{BooleanSpec, DocSession, EachMember, PatternRuleSpec, SessionOp};
 
 type D = Doc<ProfileProgram>;
-type Entry = Spell<BodyRead<Formula>>;
+type Entry = Spell<Formula>;
 
 fn one(read: impl Into<Operand>) -> Entry {
     Spell::One(BodyRead::plain(read))
 }
 fn all(read: impl Into<Operand>) -> Entry {
-    Spell::All(BodyRead::plain(read))
+    Spell::all(BodyRead::plain(read))
 }
 fn member(f: RecipeNodeId, at: i64) -> BodyRead<Formula> {
     viewer::combine::member_read(f, &[at])
