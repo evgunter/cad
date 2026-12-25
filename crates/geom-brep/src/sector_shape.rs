@@ -446,9 +446,6 @@ pub struct SectorShape<T: Real> {
     /// suffices); otherwise the interior direction the sector is
     /// convexly subdivided at.
     pub bisector: Option<UnitVec3<T>>,
-    /// Whether the corner is straight, within the band of half a turn on
-    /// either side: `bisector` is then square to the bounds' one line.
-    pub straight: bool,
 }
 
 /// Climbs the three rungs for one sector (module docs).
@@ -505,12 +502,12 @@ pub fn sector_shape<T: Decide>(
         b.cross(a).dot(n),
         band,
     );
-    let (bisector, straight) = match reflex {
-        Ok(Sign::Positive) => (None, false),
+    let bisector = match reflex {
+        Ok(Sign::Positive) => None,
         // Definite reflex, θ ∈ (π, 2π): symmetric in the two bounds at
         // the scalars the module docs name. The collapse â + b̂ → 0
         // happens only at θ → π, which lands in the Zero band below.
-        Ok(Sign::Negative) => (Some(UnitVec3::squared(-(a + b))), false),
+        Ok(Sign::Negative) => Some(UnitVec3::squared(-(a + b))),
         Ok(Sign::Zero) | Err(_) => {
             let rung = SectorRung::Straight { full_circle };
             let straight = arm
@@ -533,14 +530,13 @@ pub fn sector_shape<T: Decide>(
                 )));
             }
             // 90° into the interior, valid throughout the band.
-            (Some(UnitVec3::squared(n.cross(b))), true)
+            Some(UnitVec3::squared(n.cross(b)))
         }
     };
     Ok(SectorShape {
         unit_own: own,
         unit_next: next,
         bisector,
-        straight,
     })
 }
 

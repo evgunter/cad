@@ -71,11 +71,11 @@ pub(crate) struct Divider<T: Real> {
     /// whose far side the walk cannot bound
     /// ([`crate::bound_side::NoReach`]).
     reach: DividerReach<T>,
-    /// How far the face itself runs along the divider: across a straight
-    /// corner, whose edges lie along one line and say nothing of it, its
-    /// first exit ([`super::run::face_run`]); along a cut, as the runs of
-    /// its piece's two bounds bound it. `None` where that is not known: any
-    /// other divider's, and a curved face's.
+    /// How far the face itself runs along the divider: along a straight or
+    /// a reflex corner's, which its edges say nothing of, its first exit
+    /// ([`super::run::face_run`]); along a cut, as the runs of its piece's
+    /// two bounds bound it. `None` where that is not known: a whole turn's
+    /// quarters, and a face `face_run` does not read.
     run: Option<geom_brep::LeverBounds<T>>,
 }
 
@@ -372,13 +372,10 @@ impl<T: Decide> Orbit<T> {
             VertexFace::Tangent(normal) => {
                 let at = StarFace::Tangent(normal);
                 match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
-                    CornerShape::Sector(SectorShape {
-                        bisector, straight, ..
-                    }) => {
+                    CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
-                            let run = straight
-                                .then(|| face_run(body, (face, normal.vec()), vertex, b.get()));
-                            divide(b.get(), Some(normal.vec()), run.flatten(), at);
+                            let run = face_run(body, (face, normal.vec()), vertex, b.get());
+                            divide(b.get(), Some(normal.vec()), run, at);
                         }
                     }
                     CornerShape::FullTurn(turn) => {

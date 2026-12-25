@@ -33,10 +33,15 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// their planes part past it, and the side there would tell of a wedge of
     /// material, or of a gap, that no solid holds.
     ///
-    /// Where the face's own run is not known, the side is read at the arc's
+    /// **The side is decided at both bounds of that length, and so at every
+    /// length between.** The sheet is read as its plane at the point, a curved
+    /// face's tangent plane, and a direction's distance off a plane is linear
+    /// in how far out it is read.
+    ///
+    /// Where neither face's own run is known, the side is read at the arc's
     /// end, over a length the sheets may not have. *Not yet*: a tie there can
     /// still be read as a wedge
-    /// (`work/attempts/a-tie-is-read-past-the-sheets-where-a-faces-run-is-not-known.md`).
+    /// (`work/attempts/a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known.md`).
     pub(super) fn end_on_sheets(
         w: Dir<T>,
         on: &Sector<T, Dir<T>>,
