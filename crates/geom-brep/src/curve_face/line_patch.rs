@@ -139,7 +139,7 @@ use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
-use geom_core::spline::pieces::binomial;
+use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -478,34 +478,31 @@ impl<T: Real> Form<T> {
 
     /// The product's coefficients, of the degrees' sums: each the sum of
     /// the factors' products weighted by binomials, over the product's.
+    /// Each binomial enters as the integer or its enclosure
+    /// ([`binomial_pairs`]), so at an enclosure scalar the coefficients
+    /// enclose the exact ones at every degree.
     fn times(&self, other: &Self) -> Self {
         let (du, dv) = (self.du + other.du, self.dv + other.dv);
+        let (wu, wv): (Vec<T>, Vec<T>) = (
+            binomial_pairs(self.du, other.du),
+            binomial_pairs(self.dv, other.dv),
+        );
         let mut c = vec![T::zero(); (du + 1) * (dv + 1)];
         for i in 0..=self.du {
             for j in 0..=self.dv {
                 for k in 0..=other.du {
                     for l in 0..=other.dv {
-                        let w = binomial(self.du, i)
-                            * binomial(other.du, k)
-                            * binomial(self.dv, j)
-                            * binomial(other.dv, l);
+                        let w = wu[i * (other.du + 1) + k] * wv[j * (other.dv + 1) + l];
                         let at = (i + k) * (dv + 1) + (j + l);
-                        // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a
-                        //   constant (a count held as f64): a product of four binomial
-                        //   coefficients, an exact small integer
-                        c[at] = c[at] + T::from_f64(w) * self.at(i, j) * other.at(k, l);
+                        c[at] = c[at] + w * self.at(i, j) * other.at(k, l);
                     }
                 }
             }
         }
-        for i in 0..=du {
-            for j in 0..=dv {
-                let at = i * (dv + 1) + j;
-                let over = binomial(du, i) * binomial(dv, j);
-                // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
-                //   count held as f64): a product of two binomial coefficients, an exact small
-                //   integer
-                c[at] = c[at] / T::from_f64(over);
+        let (ou, ov): (Vec<T>, Vec<T>) = (binomials(du), binomials(dv));
+        for (line, u) in c.chunks_exact_mut(dv + 1).zip(&ou) {
+            for (x, v) in line.iter_mut().zip(&ov) {
+                *x = *x / (*u * *v);
             }
         }
         Self { du, dv, c }
@@ -1646,6 +1643,63 @@ mod rows {
         let h = core::f64::consts::FRAC_1_SQRT_2;
         let weights = vec![1.0, 1.0, h, h, 1.0, 1.0];
         NurbsSurface::new(knots(2), knots(1), control, weights).unwrap()
+    }
+
+    /// **A form's product encloses the exact one past the binomials an
+    /// `f64` holds.** Two terms that nearly cancel: `u`-rows with a one at
+    /// `i` and `i + 1`, and with a one at `k − i` and a minus one at
+    /// `k − i − 1`, whose product's coefficient `k` is
+    /// `(C(m, i)·C(n, k−i) − C(m, i+1)·C(n, k−i−1))/C(m+n, k)`. A
+    /// lattice of such coefficients is held against the exact ones, at the
+    /// degrees a patch of degree 30 reads its gradient at and past row 56
+    /// in one factor. The terms' own outward rounding is wider than half
+    /// an ulp, so this row does not see a weight that was rounded: the row
+    /// on the weights does (`geom_core::spline::pieces`,
+    /// `a_pair_of_binomials_encloses_its_integer`).
+    #[test]
+    fn a_forms_product_encloses_at_every_degree() {
+        use crate::exact_q::Q;
+        use geom_core::Interval;
+        use geom_core::test_support::RawEnds as _;
+        // Pascal's rows in exact integers.
+        let row = |n: usize| -> Vec<Q> {
+            let one = || num_bigint::BigInt::from(1);
+            let mut row = vec![one()];
+            for _ in 0..n {
+                let mut next = vec![one()];
+                next.extend(row.windows(2).map(|w| &w[0] + &w[1]));
+                next.push(one());
+                row = next;
+            }
+            row.into_iter().map(Q::whole).collect()
+        };
+        let bump = |n: usize, at: usize, second: f64| Form::<Interval> {
+            du: n,
+            dv: 0,
+            c: (0..=n)
+                .map(|i| match i {
+                    _ if i == at => 1.0,
+                    _ if i == at + 1 => second,
+                    _ => 0.0,
+                })
+                .map(|x| Interval::from_bounds(x, x))
+                .collect(),
+        };
+        for (m, n) in [(30, 29), (57, 6)] {
+            let (a, b, over) = (row(m), row(n), row(m + n));
+            for i in (0..m).step_by(3) {
+                for j in (0..n).step_by(5) {
+                    let held = bump(m, i, 1.0).times(&bump(n, j, -1.0));
+                    let k = i + j + 1;
+                    let exact = a[i + 1].mul(&b[j]).sub(&a[i].mul(&b[j + 1])).div(&over[k]);
+                    let x = held.c[k];
+                    assert!(
+                        exact.within(x.lo(), x.hi()),
+                        "({m}, {n}) at ({i}, {j}): {x:?}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

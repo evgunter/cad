@@ -320,6 +320,7 @@ pub(crate) mod nurbs_bodies {
         sweep::loft_body::<f64>(
             &vec![pinned_square(); ms.len()],
             &rigid_places(ms, tol),
+            &sweep::LoftMatch::InOrder,
             v_degree,
             tol,
         )
