@@ -189,29 +189,14 @@ impl Dragged {
     }
 }
 
+/// What a document is called, and how it is made.
+type Case = (&'static str, fn() -> Dragged);
+
 /// Three rounds of 2 s for each document, then the time from the last move to
-/// its picture over nine drags of 40 frames. `DRAG_RATE` names the documents
-/// to take, by a part of their names.
-#[test]
-#[ignore = "a measurement: cargo test --release -p viewer --features app --lib -- \
-            --ignored --nocapture --test-threads 1 drag_rate"]
-fn pictures_of_a_drag() {
-    type Case = (&'static str, fn() -> Dragged);
-    let cases: [Case; 9] = [
-        ("bore of 60 sides", || Dragged::bored(0, 60)),
-        ("bore of 100 sides", || Dragged::bored(0, 100)),
-        ("bore of 400 sides", || Dragged::bored(0, 400)),
-        ("union of 4 blocks", || Dragged::row(4)),
-        ("union of 6 blocks", || Dragged::row(6)),
-        ("union of 12 blocks", || Dragged::row(12)),
-        ("200 blocks", || Dragged::many(200)),
-        ("40 blocks and a bore of 100", || Dragged::bored(40, 100)),
-        ("40 blocks and a bore of 400", || Dragged::bored(40, 400)),
-    ];
-    let only = std::env::var("DRAG_RATE").unwrap_or_default();
-    let cases = cases.into_iter().filter(|(name, _)| name.contains(&only));
+/// its picture over nine drags of 40 frames.
+fn measured(cases: &[Case]) {
     for _ in 0..3 {
-        for (name, of) in cases.clone() {
+        for (name, of) in cases {
             for every in [1, 2] {
                 of().drag(name, every, 120);
             }
@@ -225,4 +210,40 @@ fn pictures_of_a_drag() {
             rests[4]
         );
     }
+}
+
+#[test]
+#[ignore = "a measurement: cargo test --release -p viewer --features app --lib -- \
+            --ignored --nocapture --test-threads 1 drag_rate"]
+fn bores() {
+    measured(&[
+        ("bore of 60 sides", || Dragged::bored(0, 60)),
+        ("bore of 100 sides", || Dragged::bored(0, 100)),
+        ("bore of 400 sides", || Dragged::bored(0, 400)),
+    ]);
+}
+
+#[test]
+#[ignore = "a measurement, as `bores`"]
+fn unions() {
+    measured(&[
+        ("union of 4 blocks", || Dragged::row(4)),
+        ("union of 6 blocks", || Dragged::row(6)),
+        ("union of 12 blocks", || Dragged::row(12)),
+    ]);
+}
+
+#[test]
+#[ignore = "a measurement, as `bores`"]
+fn many_blocks() {
+    measured(&[("200 blocks", || Dragged::many(200))]);
+}
+
+#[test]
+#[ignore = "a measurement, as `bores`"]
+fn blocks_beside_a_bore() {
+    measured(&[
+        ("40 blocks and a bore of 100", || Dragged::bored(40, 100)),
+        ("40 blocks and a bore of 400", || Dragged::bored(40, 400)),
+    ]);
 }
