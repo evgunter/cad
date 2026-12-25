@@ -3325,27 +3325,23 @@ impl Positivity {
         }
     }
 
-    /// [`Self::positive`] of an `f64` bound off the hull walk (a piece's
-    /// `x′` lower end), the same rule: in metres against the run's band
-    /// ([`Margin::bound`], a length's door), or by its sign alone against
-    /// [`Band::enclosure_sign`]. The sign reading enters the bound through
-    /// [`Margin::bound`] too, because a bound decides at its own scalar
-    /// and does not re-enter `T` as an operand (`geom-core`'s DL5.2), and
-    /// it is [`Margin::sign_of`]'s decision of the bound: that door's
-    /// lift is the bound's own point at `Interval` and its value at `f64`,
-    /// and under the sign band no tolerance, and so no length, is held
-    /// against it. Its dimension is not read.
+    /// [`Self::positive`] of an `f64` lower bound off the hull walk (a
+    /// piece's `x′` lower end), the same rule: in metres against the run's
+    /// band, or by its sign alone against [`Band::enclosure_sign`], under
+    /// which no tolerance, and so no length, is held against it. It holds
+    /// or is undecided ([`Margin::at_least`]): a lower bound that is not
+    /// positive does not show that the piece reaches the axis.
     fn positive_bound<N: geom_core::decision::Names, T: Decide>(
         self,
         name: N,
         x: f64,
         band: Band,
-    ) -> Result<bool, N::Escalation> {
+    ) -> Result<(), N::Escalation> {
         let band = match self {
             Self::Metres => band,
             Self::Sign => Band::enclosure_sign(),
         };
-        positive_as(name, Margin::<T>::bound(x), band)
+        geom_core::k_stats::decide_positive(name, Margin::<T>::at_least(x), band)
     }
 }
 
@@ -3433,8 +3429,9 @@ fn holds<T: Decide, A: geom_core::MarginTerms>(
 /// Piece `k`'s sector condition off the hull: its azimuth channel,
 /// decided positive under the image's reading (`reading`,
 /// [`ProjectedImage::positivity`], through [`Positivity::positive_bound`]),
-/// and on a torus its tube channel, in metres. A bound the hull could not
-/// certify is NaN, which escalates.
+/// and on a torus its tube channel, in metres. A bound that is not
+/// positive leaves the sector undecided, and so does one that the hull
+/// could not certify, which is NaN.
 pub(super) fn hull_sector<T: Decide>(
     piece: &PieceHull,
     k: usize,
@@ -3442,22 +3439,18 @@ pub(super) fn hull_sector<T: Decide>(
     reading: Positivity,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    checked(
+    let shown = |reading: Positivity, x_lo| {
         reading
-            .positive_bound::<_, T>(ProjectedRead::Sector, piece.x_lo, band)
-            .map_err(Escalation::erased),
-        PcurveCheck::Sector,
-        k,
-        sector_refused(k, SectorChannel::Azimuth),
-        (),
-    )?;
+            .positive_bound::<_, T>(ProjectedRead::Sector, x_lo, band)
+            .map_err(|cause| PcurveCertifyError::Escalated {
+                check: super::general(PcurveCheck::Sector),
+                sample: u32::try_from(k).unwrap_or(u32::MAX),
+                cause: cause.erased(),
+            })
+    };
+    shown(reading, piece.x_lo)?;
     if matches!(chart, ProjectedChart::Torus { .. }) {
-        holds(
-            Margin::<T>::bound(piece.tube_lo),
-            band,
-            k,
-            SectorChannel::Tube,
-        )?;
+        shown(Positivity::Metres, piece.tube_lo)?;
     }
     Ok(())
 }

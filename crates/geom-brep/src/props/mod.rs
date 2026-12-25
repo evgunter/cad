@@ -727,10 +727,10 @@ pub enum PropsError {
     /// Standing ([`Self::refusal`]): row 1(a), an invalid input: aborts.
     RingWoundWithFace,
     /// **A loop does not close on its periodic chart**
-    /// (`ChartLoopRead::JunctionOpen`): at one junction the edge after
-    /// starts definitely farther from where the edge before ends than
-    /// the junction's stated slack allows, once whole periods are taken
-    /// off. Stored data that is wrong: consecutive edges of a loop meet
+    /// (`ChartLoopRead::JunctionClosed`, decided positive): at one junction
+    /// the edge after starts definitely farther from where the edge before
+    /// ends than the junction's stated slack allows, once whole periods are
+    /// taken off. Stored data that is wrong: consecutive edges of a loop meet
     /// at their shared vertex. Every lane on a cylinder or torus chart
     /// decides it the one way (`closure::require_junction_closed`).
     ///

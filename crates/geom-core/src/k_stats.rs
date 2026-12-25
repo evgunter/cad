@@ -249,7 +249,8 @@ use core::mem::ManuallyDrop;
 
 use crate::decision::{Mint, Names, Predicate};
 use crate::predicate::{
-    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, Sign, SizedPass,
+    Against, Band, Decide, Decided, Indeterminate, Margin, MarginDiag, MarginTerms, MissTerms,
+    Sign, SizedPass,
 };
 use crate::real::Real;
 // Only `Probe`'s impls name this.
@@ -2031,6 +2032,36 @@ fn classify_bound<T: Decide>(
     classify_quoting(name, within, claim, |source| source).map(|decided| match decided.sign {
         Sign::Positive | Sign::Zero => Kept::Holds,
         Sign::Negative => Kept::Fails,
+    })
+}
+
+/// **Whether a floor on a distance shows a miss** ([`decide_miss`]). It is
+/// not a sign: a floor that shows no miss does not say that the distance is
+/// zero.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Miss {
+    /// The floor lies past the band, at this margin: a miss.
+    Shown(MarginDiag),
+    /// The floor shows none.
+    NotShown,
+}
+
+/// **Whether the floor `floor` shows a miss**, decided and logged under
+/// `name` as [`decide`] logs. A floor at zero shows none, which is an answer
+/// and no refusal.
+///
+/// # Errors
+///
+/// [`decide`]'s, for a floor in the band or one that is no number.
+pub fn decide_miss<T: Decide, A: MissTerms, N: Names>(
+    name: N,
+    floor: Margin<T, A>,
+    band: Band,
+) -> Result<Miss, N::Escalation> {
+    let decided = decide_reported(name, floor.for_a_miss(), band)?;
+    Ok(match decided.sign {
+        Sign::Positive => Miss::Shown(decided.margin),
+        Sign::Zero | Sign::Negative => Miss::NotShown,
     })
 }
 

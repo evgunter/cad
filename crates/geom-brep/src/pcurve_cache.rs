@@ -8533,7 +8533,11 @@ impl<T: Decide> EnvelopeTerms<T> {
     fn first_over(&self, band: Band) -> Option<EnvelopeTerm> {
         EnvelopeTerm::ALL.into_iter().find(|&term| {
             !matches!(
-                decide(EnvelopeRead::Term, Margin::of(self.0[term.slot()]), band),
+                decide(
+                    EnvelopeRead::Term,
+                    Margin::of(self.0[term.slot()]).upper_bound(),
+                    band
+                ),
                 Ok(Sign::Zero)
             )
         })
@@ -9324,8 +9328,10 @@ fn placement_terms<T: Decide>(
 }
 
 /// **Check 4's verdict**, the one spelling every lane decides its
-/// envelope through (`EnvelopeRead::Envelope`): `Zero` certifies; anything else
-/// refuses, or escalates, at the check `named` names — the envelope term
+/// envelope through (`EnvelopeRead::Envelope`). An envelope bounds the miss
+/// from above, so it passes or is open, and never shows a miss: `Zero`
+/// certifies, and anything else escalates
+/// ([`Margin::upper_bound`]) at the check `named` names — the envelope term
 /// over the band alone where the lane keeps its terms apart (the harmonic
 /// and projected lanes, [`EnvelopeTerms::first_over`]), its placement
 /// term where the lane's own statement is one 3-D number (the
@@ -9337,20 +9343,17 @@ fn envelope_verdict<T: Decide>(
     band: Band,
     named: impl FnOnce() -> PcurveCheck,
 ) -> Result<(), PcurveCertifyError> {
-    match decide(EnvelopeRead::Envelope, Margin::of(envelope), band) {
-        Ok(Sign::Zero) => Ok(()),
-        refused => {
-            let check = general(named());
-            Err(match refused {
-                Err(cause) => PcurveCertifyError::Escalated {
-                    check,
-                    sample: 0,
-                    cause: cause.erased(),
-                },
-                Ok(_) => PcurveCertifyError::ResidualExceeded { check, sample: 0 },
-            })
-        }
-    }
+    decide(
+        EnvelopeRead::Envelope,
+        Margin::of(envelope).upper_bound(),
+        band,
+    )
+    .map(|_zero| ())
+    .map_err(|cause| PcurveCertifyError::Escalated {
+        check: general(named()),
+        sample: 0,
+        cause: cause.erased(),
+    })
 }
 
 /// The check a lane's refused envelope names when it carries
@@ -9359,7 +9362,7 @@ fn envelope_verdict<T: Decide>(
 fn placement_check<T: Decide>((fu, fv): (T, T), band: Band, fallback: PcurveCheck) -> PcurveCheck {
     let over = |x: T| {
         !matches!(
-            decide(EnvelopeRead::Term, Margin::of(x), band),
+            decide(EnvelopeRead::Term, Margin::of(x).upper_bound(), band),
             Ok(Sign::Zero)
         )
     };
@@ -13449,12 +13452,10 @@ pub(crate) fn read_net_bound<T: Decide>(
 /// **What [`read_net_bound`] ends a refusal of limb 2 as**: a measured
 /// miss off the chart; anything limb 2 decided in band, its escalation;
 /// an upper bound that does not clear, or no certified bound at all, a
-/// straddle of the band (`EnvelopeRead::NetBoundStraddle`), since an upper
-/// bound shows no miss and the sampled read showed none; a carrier with
-/// no certified net (its data not finite), unreadable. "No bound" is
-/// read as the largest finite bound, so the straddle's margin is a
-/// reading at every scalar (`+∞` is no interval, and its poisoned margin
-/// would end as a defect).
+/// distance undecided from zero to the bound
+/// (`EnvelopeRead::NetBoundStraddle`), since an upper bound shows no miss
+/// and the sampled read showed none; a carrier with no certified net (its
+/// data not finite), unreadable. "No bound" is an infinite one.
 fn net_bound_refusal<T: Decide>(
     refusal: crate::edge_nurbs::AnalyticRung3Refusal,
     surface: &Surface<T>,
@@ -13462,22 +13463,15 @@ fn net_bound_refusal<T: Decide>(
     band: Band,
 ) -> PcurveCertifyError {
     use crate::edge_nurbs::AnalyticRung3Refusal as R;
-    // Limb 2 reads its limit only on a bound it did not decide zero, so
-    // the bound decides positive or escalates.
     let unshown = |bound: f64| {
-        let bound = if bound.is_finite() { bound } else { f64::MAX };
-        let decided = |x: f64| {
-            geom_core::k_stats::decide_reported(
-                EnvelopeRead::NetBoundStraddle,
-                Margin::<T>::bound(x),
-                band,
-            )
-        };
-        match (decided(0.0), decided(bound)) {
-            (Ok(lower), Ok(upper)) => {
-                geom_core::k_stats::straddle(EnvelopeRead::NetBoundStraddle, lower, upper, band)
-            }
-            (Err(cause), _) | (_, Err(cause)) => cause,
+        let bound = if bound.is_nan() { f64::INFINITY } else { bound };
+        match geom_core::k_stats::decide_reported(
+            EnvelopeRead::NetBoundStraddle,
+            Margin::<T>::at_most(bound),
+            band,
+        ) {
+            Err(cause) => cause,
+            Ok(_) => unreachable!("limb 2 reads its limit only on a bound it did not decide zero"),
         }
     };
     incidence_escalated(match refusal {
@@ -13489,7 +13483,7 @@ fn net_bound_refusal<T: Decide>(
         }
         R::Stalled { cause, .. } | R::Escalated { cause, .. } => cause,
         R::KernelLimit { bound, .. } => unshown(bound).erased(),
-        R::NoOffsetBound { .. } => unshown(f64::MAX).erased(),
+        R::NoOffsetBound { .. } => unshown(f64::INFINITY).erased(),
         R::CarrierEnclosure(_) => spline_incidence::unreadable(band),
         R::NoTubeEnclosure { .. }
         | R::PastReach { .. }
@@ -16892,7 +16886,11 @@ mod tests {
         let [f64_row, interval] = at(FRAC_PI_2);
         assert!(map_residual(&f64_row), "on the mark, f64: {f64_row:?}");
         assert!(
-            matches!(interval, Err(PcurveCertifyError::ResidualExceeded { check, .. }) if check == azimuth),
+            matches!(
+                interval,
+                Err(PcurveCertifyError::Escalated { check, ref cause, .. })
+                    if check == azimuth && cause.predicate == Some(EnvelopeRead::Envelope.erased())
+            ),
             "on the mark, Interval: {interval:?}"
         );
         let [f64_row, interval] = at(PI);
@@ -16903,7 +16901,7 @@ mod tests {
         assert!(
             matches!(
                 interval,
-                Err(PcurveCertifyError::ResidualExceeded {
+                Err(PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
                     ..
                 })
@@ -17266,7 +17264,7 @@ mod tests {
         assert!(
             matches!(
                 lifted,
-                Err(PcurveCertifyError::ResidualExceeded {
+                Err(PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                     ..
                 })
@@ -17636,9 +17634,9 @@ mod tests {
     /// whose stored image drifts axially by `l·(t − t_mid)` over a short
     /// window far from `t = 0` misses by at most `|l|·w/2`, under the
     /// band, yet its fidelity term levers the drift by the window's
-    /// reach from the origin, and refuses definitely. At rest that
-    /// refusal ends in the kernel-limit recourse and claims only that
-    /// the certificate cannot show the image. The rim's image moved up
+    /// reach from the origin, and reads past the band. That shows no
+    /// miss, so the row is undecided, and ends at rest in the
+    /// kernel-limit recourse. The rim's image moved up
     /// its axis by `100·ε`, whose sample residual is the miss itself,
     /// ends in the defect ending; the rim itself moved off the axis is
     /// read off its face before any meter.
@@ -17672,13 +17670,14 @@ mod tests {
             .expect_err("the drift's fidelity term refuses");
         assert!(
             matches!(
-                loose,
-                PcurveCertifyError::ResidualExceeded {
+                &loose,
+                PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
+                    cause,
                     ..
-                }
+                } if cause.edge_reach().above && !cause.terminal_sliver
             ),
-            "a definite refusal on the axial fidelity: {loose:?}"
+            "undecided on the axial fidelity, past the band: {loose:?}"
         );
         assert_eq!(
             loose.ending(Reading::AtRest),
@@ -17688,7 +17687,7 @@ mod tests {
         assert!(
             loose
                 .render(crate::recourse::Reading::Build)
-                .contains("the certificate cannot show"),
+                .contains("escalated"),
             "{loose_at}",
             loose_at = loose.render(crate::recourse::Reading::Build)
         );
@@ -17789,9 +17788,6 @@ mod tests {
             matches!(
                 out,
                 Err(PcurveCertifyError::Escalated {
-                    check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
-                    ..
-                } | PcurveCertifyError::ResidualExceeded {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityV),
                     ..
                 })

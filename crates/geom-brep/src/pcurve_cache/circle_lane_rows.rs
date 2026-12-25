@@ -1483,7 +1483,7 @@ fn a_stored_rows_envelope_refusal_keeps_its_term() {
         assert!(
             matches!(
                 got,
-                Some(PcurveCertifyError::ResidualExceeded {
+                Some(PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                     ..
                 })

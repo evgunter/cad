@@ -1676,7 +1676,7 @@ fn a_lifted_copy_of_a_circle_whose_turn_is_within_the_band_never_reaches_check_4
         assert!(
             matches!(
                 got,
-                Err(PcurveCertifyError::ResidualExceeded {
+                Err(PcurveCertifyError::Escalated {
                     check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::FidelityU),
                     ..
                 })
