@@ -109,6 +109,9 @@ geom_core::decisions! {
         EnclosureRefine,
         /// Whether a run beside an edge of a slit is longer than the band.
         RunLength,
+        /// Whether a place where a run stops on an edge of a slit is carried on
+        /// by another run.
+        Carried,
         /// Whether a run beside an edge of a slit goes the edge's way.
         Along,
     }
