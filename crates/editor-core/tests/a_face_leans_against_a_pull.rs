@@ -1206,6 +1206,28 @@ fn a_cone_pulled_along_a_ruling_leans_in_a_sliver() {
     }
 }
 
+/// **A whole cone's sliver is found at every opening**, beside the ruling
+/// it is pulled nearly along, which no boundary point stands by and no
+/// line across the face passes. Red where the ruling that leans the most
+/// is not sought: which openings are then read turns on how the apex
+/// rounds, 27 of 40 of them.
+#[test]
+fn a_whole_cones_sliver_is_found_at_every_opening() {
+    let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
+    let (s, c) = 0.03_f64.sin_cos();
+    for i in 0..10 {
+        let r = 0.5 + 0.2 * f64::from(i);
+        let long = r.hypot(1.0);
+        let pull = [(c * r + s) / long, (s * r - c) / long, 0.0];
+        let section = vec![polygon(&[(0.0, 0.0), (r, 1.0), (0.0, 1.0)])];
+        let (doc, solid) = revolved(section, core::f64::consts::TAU);
+        let ev = eval(&doc);
+        let read = runs(body(&ev, solid), SurfaceKind::Cone, pull);
+        assert!(read[0].with.below > k_eps, "{r}: {read:?}");
+        assert!(read[0].against.below > k_eps, "{r}: {read:?}");
+    }
+}
+
 /// **A tube overrun by a hair past its silhouette leans one way**: a rim
 /// rounded to the square root of ε short of square runs back by half of
 /// ε, however long the tube's own steepest lines are.
