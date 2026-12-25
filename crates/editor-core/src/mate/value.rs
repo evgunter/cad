@@ -3261,9 +3261,9 @@ mod tests {
     /// derivative**: over each kind of mate, signed axis and set of
     /// slides ([`Moving`]), with each of three targets and each of three
     /// senses and forms of the spin, every target meeting every one of
-    /// those over the axes, and an orientation of the 24 stepped from
-    /// case to case. A dual's value channel is the
-    /// plain build's bit for bit, slot `i` of a four-slot build is the
+    /// those over the axes; the orientation steps through the 24, and is
+    /// the identity beside a spin written as a fraction of a turn. A
+    /// dual's value channel is the plain build's bit for bit, slot `i` of a four-slot build is the
     /// one-slot build seeded on parameter `i`, and each derivative is the
     /// central difference of `f64` placements, which stand off the axis
     /// where the copy's direction tilts and so take the general
@@ -3325,13 +3325,28 @@ mod tests {
                     ),
                 ];
                 for slides in &sets {
-                    for (t, target) in targets.into_iter().enumerate() {
-                        let (sense, turned) = forms[(t + axis) % 3];
+                    // Every target with one form; and with the turned one
+                    // beside a read slide, the one set whose settle reads
+                    // where an exactly zero spin moves the copy's origin.
+                    let of = |t: usize| {
+                        let form = forms[(t + axis) % 3];
+                        let too = (slides == &[read] && !form.1).then_some(forms[2]);
+                        [Some(form), too].into_iter().flatten()
+                    };
+                    let of = (0..3).flat_map(|t| of(t).map(move |form| (targets[t], form)));
+                    for (target, (sense, turned)) in of {
+                        // The copy's spin measures exactly zero where no
+                        // axes are exchanged.
                         let all = Orientation::all();
+                        let orient = if turned {
+                            Orientation::IDENTITY
+                        } else {
+                            all[(7 * cases) % all.len()]
+                        };
                         let case = Moving {
                             kind,
                             axis: (j, back),
-                            orient: all[(7 * cases) % all.len()],
+                            orient,
                             target,
                             sense,
                             slides,
@@ -3409,7 +3424,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!((cases, off_axis), (108, 108));
+        assert_eq!((cases, off_axis), (120, 120));
     }
 
     /// **A symbol over a dual keeps the tangent of what is read exactly**:
