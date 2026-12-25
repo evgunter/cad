@@ -280,6 +280,69 @@ fn two_copies_of_an_arc_read_one_class_over_a_box() {
     }
 }
 
+/// A cone's band that leaves the unit arc from 0 to 1 upward (`way` 1) or
+/// downward (-1), out along the radius by `lean` a unit of height.
+fn cone_band(arcs: usize, lean: Boxed, way: f64) -> Surface<Boxed> {
+    let (mut control, mut weights) = (Vec::new(), Vec::new());
+    let half = 0.5 / arcs as f64;
+    for i in 0..=2 * arcs {
+        let (sin, cos) = (i as f64 * half).sin_cos();
+        let w = if i % 2 == 0 { 1.0 } else { half.cos() };
+        let near = p::<Boxed>([cos / w, sin / w, 0.0]);
+        let out = lean * c(way);
+        let far = Point3::new(near.x + near.x * out, near.y + near.y * out, c(way));
+        control.extend([near, far]);
+        weights.extend([c::<Boxed>(w), c(w)]);
+    }
+    let joints = (0..=arcs)
+        .map(|k| {
+            let times = if k == 0 || k == arcs { 3 } else { 2 };
+            let at = Boxed::integer(k) / Boxed::integer(arcs);
+            (at, core::num::NonZeroUsize::new(times).unwrap())
+        })
+        .collect();
+    let along = geom_core::spline::Knots::new(joints, 2).unwrap();
+    Surface::Nurbs(std::sync::Arc::new(
+        geom::NurbsSurface::new(along, bezier(2), control, weights).unwrap(),
+    ))
+}
+
+/// **A touch along an arc is proved over a wide box**: a cone above the arc
+/// and the same cone below it, at a lean that moves by a hundredth. The one
+/// below has its lean by another formula, alike at every member, so the
+/// bound on their sine is wide and the sine is zero. Leaning a tenth more,
+/// the one below crosses, on two sub-arcs as on one. Red where the sine is
+/// asked for no identity.
+#[test]
+fn a_touch_along_an_arc_is_proved_over_a_wide_box() {
+    for (arcs, more, class) in [(1, 0.0, "Touching"), (2, 0.1, "Negative")] {
+        let got = over_box(0.3, 1e-2, |lean| {
+            let half = c::<Boxed>(0.5);
+            let again = (lean * lean - half * half) / (lean + half) + half;
+            let walls = [
+                cone_band(1, lean, 1.0),
+                cone_band(arcs, again + c(more), -1.0),
+            ];
+            let carrier = unit(Boxed::one());
+            let ends = (c(0.0), c(1.0));
+            let held = [0, 1].map(|k| {
+                let row = crate::edge_nurbs::pick_arc_rim(&carrier, ends, &walls[k], band());
+                let row = row.unwrap().expect("the wall's row is the arc");
+                crate::PcurveCache::certify(row, ends.0, ends.1, &carrier, &walls[k], band())
+                    .expect("the wall holds the arc")
+            });
+            let faces = [0, 1].map(|k| (&walls[k], Some(&held[k])));
+            let got = contact_over(faces, &carrier, ends, unit_arms(), band());
+            got.map(|got| said(got, &geom_core::k_stats::Bracket::open().finish()).0)
+        });
+        assert_eq!(
+            got.as_deref(),
+            Some(class),
+            "{arcs} below, leaning {more} more"
+        );
+    }
+}
+
 /// **An arc rim's place is the one its image states, and its forms are the
 /// wall's own along the edge**: over parts of each sub-arc of a row in end
 /// weights of its own, the place of the edge's parameter is

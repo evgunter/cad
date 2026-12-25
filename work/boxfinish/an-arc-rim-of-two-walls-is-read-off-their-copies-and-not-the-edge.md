@@ -8,6 +8,7 @@ priority: P2
 cost: M
 closed: 2026-12-24
 branch: boxfinish/an-arc-rim-is-read-on-its-edge
+pr: 10925
 refs: [an-enclosure-carrier-holds-point-weights-and-knots]
 ---
 

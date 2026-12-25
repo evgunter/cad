@@ -58,3 +58,32 @@ fn a_search_marks_no_candidate_it_hands_on() {
     let marks: Vec<_> = marks.iter().map(|m| (m.site, m.item)).collect();
     assert_eq!(marks, [(NEAR.site(), MarkItem::Searched)]);
 }
+
+/// **A tree of groups marks the members it hands on, not the groups**: two
+/// groups of three members each, the first group's box met by a region that
+/// meets one of its members, the second's not met.
+#[test]
+fn a_tree_of_groups_marks_the_members_it_hands_on() {
+    let members: Vec<_> = [0.0, 1.0, 2.0, 10.0, 11.0, 12.0]
+        .map(|x| boxed([x, 0.0, 0.0], [x, 0.0, 0.0]))
+        .to_vec();
+    let tree = Bvh::build(&[
+        boxed([0.0; 3], [2.0, 0.0, 0.0]),
+        boxed([10.0, 0.0, 0.0], [12.0, 0.0, 0.0]),
+    ]);
+    let region = boxed([0.5, -1.0, -1.0], [1.5, 1.0, 1.0]);
+    let bracket = Bracket::open();
+    let handed = tree.overlapping_members(NEAR, &region, |g| {
+        (3 * g..3 * g + 3).filter(|&k| members[k].overlaps(&region))
+    });
+    let marks = bracket.finish().marks;
+    assert_eq!(handed, [1]);
+    let marks: Vec<_> = marks.iter().map(|m| (m.site, m.item)).collect();
+    assert_eq!(
+        marks,
+        [
+            (NEAR.site(), MarkItem::Candidate(1)),
+            (NEAR.site(), MarkItem::End),
+        ]
+    );
+}
