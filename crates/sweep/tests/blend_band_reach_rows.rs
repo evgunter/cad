@@ -158,7 +158,7 @@ fn verdicts(
             meets: sweep::blend::Meet::edges(fe),
             size: geom_core::Size::fixture(r),
         },
-        band(),
+        (band(), tol()),
     );
     let at_interval = band_reach(
         &BlendRequest {
@@ -167,7 +167,7 @@ fn verdicts(
             meets: sweep::blend::Meet::edges(ie),
             size: geom_core::Size::fixture(iv(r)),
         },
-        band(),
+        (band(), tol()),
     );
     (at_f64, at_interval)
 }
@@ -295,7 +295,7 @@ fn a_ledge_s_two_bands_meter_each_other_until_their_trimlines_meet() {
             meets: sweep::blend::Meet::edges(both.clone()),
             size: geom_core::Size::fixture(r),
         };
-        match (refuses, band_reach(&req, band())) {
+        match (refuses, band_reach(&req, (band(), tol()))) {
             (true, Err(BlendError::FaceClearance { at, .. })) => {
                 assert!(
                     matches!(at, EntityId::Edge(_)),
@@ -337,7 +337,7 @@ fn two_boss_feet_meter_each_other_and_say_which_stop_they_met() {
             meets: sweep::blend::Meet::edges(both),
             size: geom_core::Size::fixture(r),
         };
-        let told = match band_reach(&req, band()) {
+        let told = match band_reach(&req, (band(), tol())) {
             Ok(()) => "clear",
             Err(BlendError::ReachSpent {
                 at: EntityId::Edge(_),
@@ -425,7 +425,7 @@ fn a_spine_into_a_junction_ends_its_window_at_the_shared_section() {
             meets: sweep::blend::Meet::edges(edges),
             size: geom_core::Size::fixture(0.2),
         };
-        band_reach(&req, band()).unwrap_or_else(|e| {
+        band_reach(&req, (band(), tol())).unwrap_or_else(|e| {
             panic!("{what}: the junction's section ends the window, got {e:?}")
         });
     }
@@ -472,7 +472,7 @@ fn an_open_arc_links_reach_is_its_own_arc() {
             size: geom_core::Size::fixture(0.2),
         };
         assert!(!req.meets.is_empty(), "{what}: the arc");
-        band_reach(&req, band())
+        band_reach(&req, (band(), tol()))
     };
     for (what, boss, ((x0, y0), (x1, y1))) in [
         (

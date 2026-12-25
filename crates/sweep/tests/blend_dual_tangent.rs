@@ -237,7 +237,10 @@ fn at_a_dual_the_reach_reads_its_bases_verdict() {
                 meets: Meet::edges(top),
                 size: geom_core::Size::fixture(r),
             },
-            geom_core::Band::linear(Tol::witness()).expect("the witness band"),
+            (
+                geom_core::Band::linear(Tol::witness()).expect("the witness band"),
+                Tol::witness(),
+            ),
         )
     }
     for (r, clear) in [(0.1, true), (0.3, false)] {

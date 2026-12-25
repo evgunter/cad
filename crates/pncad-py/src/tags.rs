@@ -1253,6 +1253,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::PoseDegenerate { construction } => Some(match construction {
             pncad::document::pose::PoseConstruction::Through => "through",
             pncad::document::pose::PoseConstruction::Meet => "meet",
+            pncad::document::pose::PoseConstruction::Cut => "cut",
             pncad::document::pose::PoseConstruction::Chart => "chart",
             pncad::document::pose::PoseConstruction::FaceChartBackwards { .. } => {
                 "face_chart_backwards"
@@ -1562,7 +1563,7 @@ pub fn revolve_error_tag(err: &RevolveError) -> &'static str {
         RevolveError::VertexCrossesAxis { .. } => "vertex_crosses_axis",
         RevolveError::SliverRadius { .. } => "sliver_radius",
         RevolveError::WallRadius { .. } => "wall_radius",
-        RevolveError::WallHalfAngle { .. } => "wall_half_angle",
+        RevolveError::WallSlope { .. } => "wall_slope",
         RevolveError::WallInvariant { .. } => "wall_invariant",
         RevolveError::ArcCrossesAxis { .. } => "arc_crosses_axis",
         RevolveError::SliverAxisClearance { .. } => "sliver_axis_clearance",
@@ -1701,6 +1702,10 @@ pub fn unbuilt_end_tag(end: UnbuiltEnd) -> &'static str {
         UnbuiltEnd::ObliqueEndFace { .. } => "unbuilt_end_oblique_end_face",
         UnbuiltEnd::FootInsideAFace { .. } => "unbuilt_end_foot_inside_a_face",
         UnbuiltEnd::FeetCross { .. } => "unbuilt_end_feet_cross",
+        UnbuiltEnd::BandsApart { .. } => "unbuilt_end_bands_apart",
+        UnbuiltEnd::NearlyTangent { .. } => "unbuilt_end_nearly_tangent",
+        UnbuiltEnd::SeamUnread { .. } => "unbuilt_end_seam_unread",
+        UnbuiltEnd::WallsLeanApart { .. } => "unbuilt_end_walls_lean_apart",
         UnbuiltEnd::RunOut { .. } => "unbuilt_end_run_out",
     }
 }
@@ -1884,6 +1889,14 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::NotParallel { .. } => "wrap_not_parallel",
+        MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
+        MatchError::NotConvex { .. } => "wrap_not_convex",
+        MatchError::ConvexUndecided { .. } => "wrap_convex_undecided",
+        MatchError::FacingUndecided { .. } => "wrap_facing_undecided",
+        MatchError::StationUndecided { .. } => "wrap_station_undecided",
+        MatchError::HolesCross { .. } => "wrap_holes_cross",
+        MatchError::HolesUndecided { .. } => "wrap_holes_undecided",
     }
 }
 
@@ -2354,6 +2367,7 @@ pub fn no_chart_why_tag(why: NoChartWhy) -> &'static str {
         NoChartWhy::SlideTurnsABall => "slide_turns_a_ball",
         NoChartWhy::SlidesDoNotSpan { .. } => "slides_do_not_span",
         NoChartWhy::ReadSlidesDoNotSpan => "read_slides_do_not_span",
+        NoChartWhy::NoCarriedAxis => "no_carried_axis",
     }
 }
 
@@ -3662,20 +3676,22 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     }
 }
 
-/// The stable tag for WHAT a census refusal is about — one entity, or
-/// the candidate face pair.
+/// The stable tag for WHAT a census refusal is about: one entity, one
+/// read to decide a pair, or the candidate face pair.
 ///
-/// Two arms and two different recourses, which is why the word is
-/// worth a caller's branch: an `entity` subject is one carrier outside
-/// the certifiable inventory, and the repair is that carrier's —
-/// simplify it, or certify it through a supported lane. A `face_pair`
-/// is a candidate CONTACT, and the repair is that pair's, not either
-/// face's: move the geometry so the two faces separate. The pair is
-/// unordered as a subject, so a caller resolving a refusal against its
-/// own records matches the pair either way round.
+/// The word says which repair a caller makes. An `entity` subject is
+/// one carrier outside the certifiable inventory, and the repair is
+/// that carrier's: simplify it, or certify it through a supported lane.
+/// A `cell_of_pair` is one carrier too, read to decide the pair that
+/// the finding also names (`pair_kinds`). A `face_pair` is a candidate
+/// CONTACT, and the repair is that pair's, not either face's: move the
+/// geometry so the two faces separate. The pair is unordered as a
+/// subject, so a caller resolving a refusal against its own records
+/// matches the pair either way round.
 pub fn census_subject_tag(subject: &CensusSubject) -> &'static str {
     match subject {
         CensusSubject::Entity(_) => "entity",
+        CensusSubject::CellOfPair { .. } => "cell_of_pair",
         CensusSubject::FacePair(_, _) => "face_pair",
     }
 }
@@ -3928,6 +3944,10 @@ pub fn pose_read_fault_tag(fault: &pncad::document::pose::PoseReadFault) -> &'st
         F::NotPlanar { .. } => "not_planar",
         F::NoAxis { .. } => "no_axis",
         F::NoCentre { .. } => "no_centre",
+        F::NoPivot { .. } => "no_pivot",
+        F::NotStraight { .. } => "not_straight",
+        F::NotOfTheFace { .. } => "not_of_the_face",
+        F::BothSides => "both_sides",
         F::Readback { .. } => "readback",
     }
 }

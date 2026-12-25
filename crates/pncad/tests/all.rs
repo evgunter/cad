@@ -352,6 +352,30 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
         }
+        UnbuiltEnd::BandsApart {
+            vertex,
+            below,
+            margin,
+        } => {
+            named::<VertexKey>(vertex);
+            named::<f64>(below);
+            named::<ClassifiedMargin>(margin);
+            "bands_apart"
+        }
+        UnbuiltEnd::NearlyTangent { vertex } => {
+            named::<VertexKey>(vertex);
+            "nearly_tangent"
+        }
+        UnbuiltEnd::SeamUnread { vertex, kind } => {
+            named::<VertexKey>(vertex);
+            named::<BlendKind>(kind);
+            "seam_unread"
+        }
+        UnbuiltEnd::WallsLeanApart { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "walls_lean_apart"
+        }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
             named::<ClassifiedMargin>(margin);
@@ -470,8 +494,11 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeetGap => "turn_feet_gap",
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
+        BlendDecision::TurnTrims => "turn_trims",
+        BlendDecision::TurnWallsLean => "turn_walls_lean",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+        BlendDecision::EdgeRun => "edge_run",
     }
 }
 
@@ -546,10 +573,12 @@ fn census_contact_is_matchable(contact: CensusContact) -> bool {
 ///
 /// The two arms are two different repairs, which is the CUR3 test.
 /// An `Entity` subject is one carrier outside the certifiable
-/// inventory: simplify that carrier, or certify it through a
-/// supported lane. A `FacePair` is a candidate CONTACT, so the
-/// recourse concerns the pair: separate the two faces. Both payload types are on the prelude, so
-/// the answer is read out whole rather than bound and re-rendered.
+/// inventory: simplify that carrier, or certify it through a supported
+/// lane. A `FacePair` is a candidate CONTACT, so the recourse concerns
+/// the pair: separate the two faces. A `CellOfPair` is one carrier
+/// again, with the pair it was read for. Both payload types are on the
+/// prelude, so the answer is read out whole rather than bound and
+/// re-rendered.
 ///
 /// The pair is UNORDERED as a subject, which a caller resolving a
 /// refusal against its own records depends on. That half is NOT
@@ -563,6 +592,11 @@ fn census_subject_is_matchable(subject: CensusSubject) -> (&'static str, Option<
         CensusSubject::Entity(what) => {
             named::<EntityId>(what);
             ("entity", Some(what))
+        }
+        CensusSubject::CellOfPair { cell, a, b } => {
+            named::<EntityId>(a);
+            named::<EntityId>(b);
+            ("cell_of_pair", Some(cell))
         }
         CensusSubject::FacePair(a, b) => {
             named::<FaceKey>(a);
@@ -851,6 +885,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         census_subject_is_matchable(CensusSubject::Entity(EntityId::Face(FaceKey::default()))),
         ("entity", Some(EntityId::Face(FaceKey::default())))
+    );
+    let (face, edge) = (
+        EntityId::Face(FaceKey::default()),
+        EntityId::Edge(EdgeKey::default()),
+    );
+    assert_eq!(
+        census_subject_is_matchable(CensusSubject::CellOfPair {
+            cell: face,
+            a: edge,
+            b: face,
+        }),
+        ("cell_of_pair", Some(face))
     );
     assert_eq!(
         census_subject_is_matchable(CensusSubject::FacePair(

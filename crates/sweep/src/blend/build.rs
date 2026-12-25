@@ -213,7 +213,7 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], || {
+    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], "F87", || {
         super::battery::least_support_across(body, &meets).map(certified_hi)
     });
     let BlendRefusal { verb, error } = refused;
@@ -521,7 +521,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         run(body, meets, size)
     };
     let retry = |tried: ThreeFigures| {
-        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
+        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], "F87", || {
             counted(body, meets, tried.at()).map(drop)
         })
     };
@@ -578,7 +578,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         && may_build(2 * meets.len())
         && [Order::Asked, Order::Reversed].into_iter().all(|order| {
             let words = [TRIAL_APART, u64::from(order == Order::Asked)];
-            geom_core::k_stats::trial(&words, || {
+            geom_core::k_stats::trial(&words, "F87", || {
                 one_after_another(body, meets, order, |body, meets| {
                     may_build(meets.len()).then(|| counted(body, meets, size).ok())?
                 })
@@ -1211,7 +1211,7 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none())
+                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none(), &[])
                     .expect("a cube's links are plane–plane")
                     .first()
             })

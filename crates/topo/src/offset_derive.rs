@@ -364,8 +364,9 @@ pub enum SplineRoot<T: Real> {
     Short {
         /// The near end's parameter: the carrier's own end knot.
         end: T,
-        /// The near end's distance to the surface, in metres.
-        near_gap: f64,
+        /// The near end's distance to the surface, in metres, measured at
+        /// that end.
+        near_gap: T,
         /// The near end is closer to the surface than the far end.
         near: bool,
     },
@@ -1372,7 +1373,7 @@ const SPAN_STEPS: u32 = 8;
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
-fn section_marched<T: geom::StoresFoot>(
+fn section_marched<T: geom_brep::ScalarLanes>(
     march: Option<impl geom_brep::SsiLaneOf<T>>,
     (new, held): (&Surface<T>, &Surface<T>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1413,7 +1414,7 @@ fn section_marched<T: geom::StoresFoot>(
     let Some((i, back)) = picked else {
         unreachable!("the old edge has three quarter points, and each picked")
     };
-    let carrier = components[i].carrier().clone();
+    let carrier = components[i].carrier().curve().clone();
     let carrier = if back { carrier.reversed() } else { carrier };
     let over = feet_of_span(&carrier, old, span, band);
     Ok(Ok(Sectioned {
@@ -1613,7 +1614,7 @@ pub(crate) struct SectionIso<T: Real> {
 /// is the general rung's march; without it a marched section is
 /// [`ValueAnswer::GeneralRung`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     general: Option<impl geom_brep::SsiLaneOf<T>>,
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
@@ -1696,7 +1697,7 @@ pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
 /// # Errors
 ///
 /// An escalated reading at `band`.
-pub fn section_near<T: geom::StoresFoot>(
+pub fn section_near<T: geom_brep::ScalarLanes>(
     lane: Option<impl crate::SectionLaneOf<T>>,
     (a, b): (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
@@ -2775,7 +2776,7 @@ mod square {
                 "cone beside a plane holding its axis",
                 Surface::Cone {
                     frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(std::f64::consts::FRAC_PI_4),
+                    slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
                 },
                 plane(o, x, y),
                 line(o, geom::stated_direction(Vec3::new(0.0, s, s))),
@@ -3469,7 +3470,7 @@ mod graze_reach {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         let carrier = Curve3::Line(geom::Line {
             origin: Point3::origin(),

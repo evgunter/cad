@@ -275,7 +275,7 @@ fn the_three_way_reading_replays_at_interval() {
                 meets: sweep::blend::Meet::edges(vec![the_edge(&f)]),
                 size: geom_core::Size::fixture(R),
             },
-            band(),
+            (band(), tol()),
         );
         let at_interval = band_reach(
             &BlendRequest {
@@ -284,7 +284,7 @@ fn the_three_way_reading_replays_at_interval() {
                 meets: sweep::blend::Meet::edges(vec![the_edge(&i)]),
                 size: geom_core::Size::fixture(iv(R)),
             },
-            band(),
+            (band(), tol()),
         );
         (at_f64, at_interval)
     };

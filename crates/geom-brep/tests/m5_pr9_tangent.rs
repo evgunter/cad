@@ -57,7 +57,7 @@ fn ruling_spec(k1: SurfaceKey, k2: SurfaceKey) -> EdgeCurveSpec<f64> {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -183,7 +183,7 @@ fn a_g2_flat_pair_refuses_second_order_definitely() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -255,7 +255,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -298,7 +298,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -340,7 +340,7 @@ fn an_off_surface_carrier_fails_the_residual_schedule_at_band_scale() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -388,7 +388,7 @@ fn the_certificate_reads_the_pairs_gap_beside_the_carriers_residuals() {
                 pair: SurfacePair::new(k1, k2),
                 witness: carrier.eval(0.5),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: 0.0,
             param_end: 1.0,
         };
@@ -470,7 +470,7 @@ fn the_coaxial_circle_class_was_retired_into_the_lane_at_pr_12() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -502,7 +502,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         },
         Surface::Sphere {
             frame: geom::Frame::new(
@@ -527,7 +527,7 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.75),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.5,
     };
@@ -559,7 +559,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         },
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
@@ -581,7 +581,7 @@ fn outside_the_span_bound_lane_refuses_typed() {
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(1.0),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.5,
         param_end: 1.5,
     };
@@ -687,7 +687,7 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         },
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
@@ -783,7 +783,7 @@ fn certify_line_at(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(0.5),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -889,7 +889,7 @@ fn certify_line_at_interval(
             pair: SurfacePair::new(k1, k2),
             witness: carrier.eval(lift(0.5)),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

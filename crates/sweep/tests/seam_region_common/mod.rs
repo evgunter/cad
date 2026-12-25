@@ -193,7 +193,7 @@ pub(crate) fn split_at_meridian(body: &mut Body<f64>, key: FaceKey, dir: Vec3<f6
     );
     body.mef(
         MefSite::Chords { he1, he2 },
-        EdgeCurveSpec::arc_of_circle(circle, 0.0, PI)
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, PI)
             .unwrap()
             .at_rest_in_chart(f.surface, false),
         FaceSurface::Inherit,
@@ -359,7 +359,7 @@ pub(crate) fn split_faces_at_equator(body: &mut Body<f64>, tol: Tol) {
         }
         let axis = face.sense.signed(p);
         let circle = Curve3::circle(center, axis, geom_core::Size::fixture(radius), a);
-        let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, ang)
+        let spec = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, ang)
             .unwrap()
             .at_rest_in_chart(face.surface, false);
         let r = body.mef(

@@ -35,6 +35,12 @@ refuses as well (`LoopTurnUndecided`), so the analytic kinds are the last.
 `work/topo/check-7-trusts-a-ray-through-a-face-check-6-left-undecided-where-the-walk-does-not-settle.md`
 is the same gap seen from check 7.
 
+A reader of such faces: the census's conformal patches
+(`crates/topo/src/census.rs`, `sweep_conformal_patches`) hold a
+wall against a wall, on a body that tier 3 passed, and `chart_region` orders
+each by its sense. Where a sense is wrong and unread, `chart_region` refuses
+the pair (`ChartRegionError::SenseInverted`), past the loop's own movement by ε.
+
 ## A torus face passes wound against its sense, and the body finishes
 
 Measured 2026-12-25 at `9b37f8498b0`, ε 1e-9. A torus (major 1.5, minor 0.5,
@@ -80,3 +86,16 @@ faces wound against their senses: three cuts of a torus, two of a ball, an
 oblique cut of a cylinder, and `sweep::test_support`'s dome, lentil, lantern,
 spool, bowl and domed cavity. Check 6 refuses all but the torus's, whose
 volume is positive.
+
+## A sound torus face is refused too (2026-12-25)
+
+PR 11058's reviewer built a donut with a notch by hand: its torus face is the
+rest of the torus round the notch's four-sided rim. Check 6 refuses it as
+`CurvedSenseInverted`, taking the loop as the side of its disc. The same in 120
+of 120 random four-sided holes and 60 of 60 L-shaped ones. The spiric loops of
+the section above have no closed form, so those faces pass unread; a loop of
+arcs has one, and it reads a side that the loop does not state.
+
+So the census's PR also takes the torus's non-winding loops off that reading.
+`the-region-door-reads-the-rest-of-a-torus-as-its-hole` goes first, since such a
+face then reaches that door.

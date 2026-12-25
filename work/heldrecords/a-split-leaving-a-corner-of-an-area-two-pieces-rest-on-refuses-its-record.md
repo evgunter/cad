@@ -39,8 +39,11 @@ document:
   Until `a-touch-beside-an-overlap-is-not-said` the assembly held no record
   of its touches, so this split built.
 
-Of 150 random pairs of two-block unions, each assembled and split, three
-refused this way.
+How often, over random pairs of pieces that both overlap and rest on each
+other, each split three ways: unions of blocks on a half lattice, 9 of 279
+splits, in 7 of 93 scenes; slanted prisms, 3 of 291. Each built while such an
+assembly held no record of its touches. A union takes the same refusal
+(`CarryRefused { Unread }`), in 1 of the slanted scenes.
 
 ## Owed
 

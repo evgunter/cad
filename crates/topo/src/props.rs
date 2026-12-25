@@ -41,7 +41,7 @@ use core::fmt;
 
 use geom::Surface;
 use geom_brep::props::quad::{
-    CellRounds, CellsRun, HeldArea, LaneEnd, LaneRun, LaneStop, RoundWindow,
+    CellRounds, CellsRun, HeldFace, LaneEnd, LaneRun, LaneStop, RoundWindow,
 };
 use geom_brep::props::{
     CarrierId, FaceContribution, LoopEdge, PropsError, curved_face_holding, planar_face,
@@ -1767,7 +1767,7 @@ fn batch_reads<T: Real>(
 enum BatchRead {
     /// The face read whole, over this window, handed the area the face
     /// holds.
-    Window(RoundWindow, Option<HeldArea>),
+    Window(RoundWindow, Option<HeldFace>),
     /// The face's cells at these rounds.
     Cells(Vec<Option<usize>>),
 }
@@ -3263,6 +3263,10 @@ impl<T: AtRestPolicy> KeptSign<T> {
     /// reference `c` that moves with the body is the image's, and so is
     /// the volume; a reflection negates it and the mirror's reversal
     /// restores it, so a mirrored body's runs are kept too.
+    ///
+    /// **What a lane held of a face to read it on is dropped**
+    /// ([`FaceRun::reread`]): the image's points are stored rounded anew, and
+    /// a later round reads those.
     pub(crate) fn moved(&self, map: &geom_core::Affine3<T>) -> Self {
         let move_about = |about: ReadAbout<T>| match about {
             ReadAbout::Shell(point) => ReadAbout::Shell(map.transform_point(point)),
@@ -3280,7 +3284,7 @@ impl<T: AtRestPolicy> KeptSign<T> {
                 .iter()
                 .map(|run| FaceRun {
                     about: move_about(run.about),
-                    ..run.clone()
+                    ..run.clone().reread()
                 })
                 .collect(),
         }
@@ -3432,9 +3436,9 @@ type QuadHook<'h, T> = dyn for<'r> Fn(
 enum FaceRead<'r, T: Real> {
     /// The rounds of a window, the face read whole.
     Window(RoundWindow),
-    /// The rounds of a window on a face that holds its area from an
-    /// earlier read ([`HeldArea`]), the face read whole.
-    Resume(RoundWindow, HeldArea),
+    /// The rounds of a window on a face that its lane holds something of
+    /// from an earlier read ([`HeldFace`]), the face read whole.
+    Resume(RoundWindow, HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
     /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
     /// else round 0 whole.
@@ -6057,9 +6061,10 @@ enum FaceState {
         stop: FaceStop,
         /// What the walk spends on it, and what refining it buys.
         work: FaceWork,
-        /// The area its lane holds across reads ([`LaneRun::held`]),
-        /// handed back to every later read of the face.
-        held: Option<HeldArea>,
+        /// What its lane holds of the face across reads
+        /// ([`LaneRun::held`]), handed back to every later read of it while
+        /// its stored numbers stand ([`FaceRun::reread`]).
+        held: Option<HeldFace>,
     },
     /// A face on the rectangle lane, refined per knot-span cell.
     Cells(Box<FaceCells>),
@@ -6277,8 +6282,20 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// The area the face's lane holds across reads, if it holds one.
-    fn held(&self) -> Option<HeldArea> {
+    /// **The run with nothing held of the face by its lane**, for a face
+    /// whose stored numbers changed under it: the next read reads what was
+    /// held off the face as it stands, and says that it does.
+    fn reread(mut self) -> Self {
+        if let FaceState::Quad { held, work, .. } = &mut self.state
+            && let Some(face) = held.take()
+        {
+            work.next_cost = work.next_cost.saturating_add(face.entry);
+        }
+        self
+    }
+
+    /// What the face's lane holds of it across reads, if it holds anything.
+    fn held(&self) -> Option<HeldFace> {
         match &self.state {
             FaceState::Quad { held, .. } => *held,
             FaceState::Cells(_) | FaceState::Closed => None,
@@ -9127,7 +9144,7 @@ pub struct QuadLane<T: geom_core::Certifies> {
         Band,
         Tol,
         RoundWindow,
-        Option<HeldArea>,
+        Option<HeldFace>,
         Option<Point3<Interval>>,
         Option<f64>,
     ) -> Result<LaneRun, PropsError>,
@@ -9260,7 +9277,7 @@ pub trait QuadLaneOf<T: Decide>: crate::lane_seal::Sealed + Copy + Send + Sync {
         band: Band,
         tol: Tol,
         window: RoundWindow,
-        held: Option<HeldArea>,
+        held: Option<HeldFace>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError>;
@@ -9352,7 +9369,7 @@ impl<T: geom_core::Certifies> QuadLaneOf<T> for QuadLane<T> {
         band: Band,
         tol: Tol,
         window: RoundWindow,
-        held: Option<HeldArea>,
+        held: Option<HeldFace>,
         about: Option<Point3<Interval>>,
         height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
@@ -9450,7 +9467,7 @@ impl<T: Decide> QuadLaneOf<T> for geom_core::NoLane {
         _band: Band,
         _tol: Tol,
         _window: RoundWindow,
-        _held: Option<HeldArea>,
+        _held: Option<HeldFace>,
         _about: Option<Point3<Interval>>,
         _height: Option<f64>,
     ) -> Result<LaneRun, PropsError> {
@@ -10147,7 +10164,7 @@ pub trait AtRestPolicy:
     /// never transverse
     /// (`work/scalar/a-dual-seam-reads-no-spline-arm-where-its-base-reads-one.md`).
     /// A pierced spline face's lever and a charge's are read on the
-    /// value channel instead ([`geom_brep::ScalarLanes::chart_arm`]),
+    /// value channel instead ([`geom_brep::ValueLanes::chart_arm`]),
     /// where a dual reads its base's.
     fn nurbs_lane() -> Option<Self::NurbsLane>;
 
@@ -10388,9 +10405,10 @@ pub trait AtRestPolicy:
     /// **The gate of a door that reads what it made** (`[topology.tiers]`,
     /// "An op answers only for what it made"): [`AtRestPolicy::finish`],
     /// then the cells the door made read once against the solids that
-    /// descend from the operand's other solids, each touch recorded on the body and each pair left unread
-    /// handed back ([`crate::MadeRead`]). Nothing that read finds
-    /// refuses. An operand or a result of one solid reads nothing.
+    /// descend from the operand's other solids. Each touch is recorded on
+    /// the body, and each pair left unread is handed back
+    /// ([`crate::MadeRead`]). Nothing that read finds refuses. An operand
+    /// or a result of one solid reads nothing.
     ///
     /// The door added no material: each solid of the result lies within
     /// one of the operand's, so an overlap of two is the operand's, and
@@ -13321,6 +13339,104 @@ mod shell_reference_rows {
             });
         }
         quad_lane::closed_form(surface, loops, held, sense, band, centre, measured)
+    }
+
+    /// **A moved body's faces are read again off the points it stores**: a
+    /// barrel with a window in its wall, every side of which the lane reads
+    /// once and holds, read at home, its certificate moved a million metres
+    /// off with the body ([`KeptSign::moved`]) and read again there
+    /// ([`rederive_faces`]). It meets what the moved body's own walk reads,
+    /// and is not the reading of what the lane held at home, whose points a
+    /// million metres' rounding has left; and the next round says that it
+    /// reads them. Red where the certificate moves with what was held.
+    #[test]
+    fn a_moved_bodys_faces_are_read_again_off_the_points_it_stores() {
+        use crate::test_support::{barrel, barrel_solid_windowed};
+        use geom_core::test_support::RawEnds as _;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let lane = QuadLane::<f64>::certified();
+        // The barrel raised to degree 3 along its generators, past the exact
+        // rule's window, so that they are read along themselves.
+        let wall = barrel(1.0, 0.0).elevate_degree_v(1).unwrap();
+        let body = barrel_solid_windowed(
+            &wall,
+            geom_brep::ChartAxis::V,
+            (0.3, 0.95),
+            ((1.1, 1.2), (0.3, 0.7)),
+            tol,
+        );
+        let walked = |body: &Body<f64>| -> Vec<FaceRun<f64>> {
+            let hook = round_hook(Some(lane));
+            let faces = crate::query::all_faces(body);
+            let refs = References::of(body, faces.iter().copied(), band, Some(lane));
+            decide_faces_serially(&faces, |&f| {
+                face_flux(
+                    body,
+                    f,
+                    band,
+                    &hook,
+                    tol,
+                    FaceRead::Window(RoundWindow::at(0)),
+                    &refs,
+                    Some(crate::test_support::pinned_len(tol)),
+                )
+            })
+            .unwrap()
+        };
+        let motion =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(1.1e6, -0.37e6, 0.71e6))
+                .unwrap();
+        let there = crate::transform_rigid(&body, &motion).unwrap();
+        let runs = walked(&body);
+        let held = |runs: &[FaceRun<f64>]| runs.iter().filter(|run| run.held().is_some()).count();
+        assert!(held(&runs) >= 2, "fixture: the wall's faces hold something");
+        let kept = KeptSign {
+            band,
+            tol,
+            quad: Some(lane),
+            runs: runs.clone(),
+        }
+        .moved(&crate::Isometry::Proper(motion).to_affine());
+        assert_eq!(held(&kept.runs), 0);
+        let read = |runs: &[FaceRun<f64>]| {
+            rederive_faces(&there, band, tol, lane, runs, true)
+                .unwrap()
+                .volume
+        };
+        let meet = |a: Interval, b: Interval| a.lo() <= b.hi() && b.lo() <= a.hi();
+        let (own, moved) = (read(&walked(&there)), read(&kept.runs));
+        assert!(meet(own, moved), "{moved:?} misses the body's own {own:?}");
+        // The same, each face handed what was held at home.
+        let stale: Vec<FaceRun<f64>> = kept
+            .runs
+            .iter()
+            .zip(&runs)
+            .map(|(there, home)| FaceRun {
+                state: home.state.clone(),
+                ..there.clone()
+            })
+            .collect();
+        let stale = read(&stale);
+        assert!(
+            stale.lo() != moved.lo() && stale.hi() != moved.hi(),
+            "fixture: what was held at home is of other points: {stale:?}, {moved:?}"
+        );
+        for (there, home) in kept.runs.iter().zip(&runs) {
+            let (
+                FaceState::Quad { work, .. },
+                FaceState::Quad {
+                    work: was,
+                    held: Some(face),
+                    ..
+                },
+            ) = (&there.state, &home.state)
+            else {
+                continue;
+            };
+            assert_eq!(work.next_cost, was.next_cost + face.entry);
+            assert!(face.entry > 0);
+        }
     }
 
     /// **A closed-form face that refuses about its shell's reference is

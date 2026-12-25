@@ -43,7 +43,9 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
             if body.solid_of_face(fa.key) == body.solid_of_face(fb.key) {
                 continue;
             }
-            let DoorOne::One { aligned: true, .. } = door_one(&mut balls, fa.key, fb.key) else {
+            let DoorOne::One { aligned: true, .. } =
+                door_one(&mut balls, &geo, (fa.key, fb.key), || Some((fa, fb)))
+            else {
                 continue;
             };
             let read = same_side_overlap(
@@ -54,7 +56,7 @@ fn aligned_pairs<T: crate::props::AtRestPolicy>(
                 },
                 fa,
                 fb,
-                crate::chart_region::CarrierPremise::Decided,
+                crate::chart_region::CarrierPremise::Decided(crate::Facing::Same),
                 band,
             )
             .map_err(|unread| match unread {
@@ -623,7 +625,7 @@ fn a_match_decided_apart_hides_no_reading_after_it() {
             },
             face(one),
             face(two),
-            crate::chart_region::CarrierPremise::InBand,
+            crate::chart_region::CarrierPremise::InBand(crate::Facing::Same),
             band,
         )
         .map_err(|unread| match unread {

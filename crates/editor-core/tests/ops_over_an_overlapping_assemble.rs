@@ -458,17 +458,9 @@ fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, u
         Tol::witness(),
     )
     .unwrap_or_else(|e| panic!("the checks run: {e}"));
-    let rows = report
-        .findings
-        .iter()
-        .filter_map(|f| match &f.evidence {
-            editor_core::CheckEvidence::UnprovenCoincidence { row, .. }
-                if row.site == topo::DecisionSite::CensusAtRest =>
-            {
-                Some(row.relation)
-            }
-            _ => None,
-        })
+    let rows = fixture::rests_said(&report)
+        .into_iter()
+        .map(|(_, row)| row.relation)
         .collect();
     let interval = crate::corpus::eval::<Interval>(&doc);
     (rows, records_taken(&ev, id), records_taken(&interval, id))
@@ -478,9 +470,10 @@ fn touches(doc: &ProfileDoc, id: RecipeNodeId) -> (Vec<topo::Relation>, usize, u
 /// (`[assertions]`: no outcome of the census is silence). A bridge over a
 /// slab, one foot sunk into it and the other resting on it: one
 /// interference finding, and one contact with its record, at f64 and at
-/// Interval. The crossed bars overlap and touch nowhere else, so they
-/// report no contact and hold no record. Red if the overlap silences the
-/// rest, or an overlap's own shadow is said as a contact.
+/// Interval. The crossed bars overlap and touch nowhere, so they report no
+/// contact and hold no record. Red if the overlap silences the rest. A
+/// touch that is the overlap's own shadow is
+/// `census_records_what_it_decides::a_corner_line_inside_an_overlap_is_not_recorded`'s.
 #[test]
 fn a_foot_at_rest_beside_a_foot_that_sank_is_one_contact_and_one_interference() {
     let doc = ProfileDoc::empty_derived("a-foot-beside-an-overlap", Tol::witness());
@@ -744,6 +737,23 @@ fn a_curved_pair_is_undecided_at_the_door_that_made_it_and_nowhere_else() {
         !at_shell.is_empty() && at_shell.iter().all(|(subject, _)| *subject == of_shell),
         "the shell: the pair it made, at its output: {at_shell:?}"
     );
+}
+
+/// **What a split could not read of each side is said over that side**: the
+/// rod and the block split across both, at z 1.5. The two caps of each side
+/// lie on one plane, one of them round, and are left undecided. Red where
+/// one side's are said over the other's output.
+#[test]
+fn each_side_of_a_split_says_what_its_own_gate_left_unread() {
+    let (doc, asm) = rod_and_block("rod-and-block-cut");
+    let (doc, cut) = split(doc, asm, [0.0, 0.0, 1.5], [0.0, 0.0, 1.0]);
+    let said = reported(&doc, cut, 0).unread;
+    let over = |port| {
+        let read = doc.output(cut, port).expect("the split's output");
+        let of = editor_core::FindingSubject::Census { read };
+        said.iter().filter(|(subject, _)| *subject == of).count()
+    };
+    assert_eq!([over(0), over(1)], [2, 2], "{said:?}");
 }
 
 /// **A meeting that no door read is still reported by the product**: the
@@ -1111,6 +1121,140 @@ fn a_fillet_reaching_another_piece_builds_with_a_finding_of_its_own() {
     }
 }
 
+/// The L with its concave edge at `(1, 1)`, a second piece on `ring`, and a
+/// third on `bar`, assembled.
+fn ell_and_two(
+    name: &str,
+    ring: Vec<(f64, f64)>,
+    bar: Vec<(f64, f64)>,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, ell, _) = ell_and(name, ring.clone(), (0.0, 1.0));
+    let (doc, second) = piece_on(doc, ell, vec![ring], (0.0, 1.0));
+    let (doc, third) = piece_on(doc, ell, vec![bar], (0.25, 0.75));
+    let members = Bodies::spelled(vec![ell.into(), second.into(), third.into()]);
+    insert(doc, Node::Assemble { members })
+}
+
+/// A prism over `rings`, the first the outer one, in `on`'s space.
+fn piece_on(
+    doc: ProfileDoc,
+    on: RecipeNodeId,
+    rings: Vec<Vec<(f64, f64)>>,
+    z: (f64, f64),
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, profile) = insert(doc, Node::Profile(fixture::desc(rings)));
+    let (doc, prism) = insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(z.1 - z.0),
+            slide: editor_core::straight(),
+        },
+    );
+    fixture::slid(doc, on, prism, [0.0, 0.0, z.0])
+}
+
+/// The fillet of `edges` of `asm` at `r`, or its chamfer.
+fn blended(
+    doc: ProfileDoc,
+    asm: RecipeNodeId,
+    edges: Vec<StableName>,
+    r: f64,
+    round: bool,
+) -> (ProfileDoc, RecipeNodeId) {
+    let selection = Operand::select(asm, edges);
+    let node = if round {
+        Node::Fillet {
+            radius: len(r),
+            selection,
+        }
+    } else {
+        Node::Chamfer {
+            distance: len(r),
+            selection,
+        }
+    };
+    insert(doc, node)
+}
+
+/// How many overlaps the blend `f` says it added, at f64 and at Interval.
+fn added_at_both(doc: &ProfileDoc, f: RecipeNodeId) -> [usize; 2] {
+    let of = editor_core::FindingSubject::Census {
+        read: doc.output(f, 0).expect("the blend's output"),
+    };
+    let ev = crate::blocks::run(doc);
+    if let Some(why) = refusal(&ev, f) {
+        panic!("refused: {why}");
+    }
+    let interval = crate::corpus::eval::<Interval>(doc);
+    let count = |found: Vec<(editor_core::FindingSubject, _)>| {
+        found.iter().filter(|(subject, _)| *subject == of).count()
+    };
+    [
+        count(at_rest_findings(doc, &ev)),
+        count(at_rest_findings(doc, &interval)),
+    ]
+}
+
+/// **Each pair of pieces a request makes overlap is said**: two Ls facing
+/// each other, their concave edges filled by one request, and a bar that
+/// runs from the one fill into the other. `fillet(p1 ⊔ p2 ⊔ q)` overlaps
+/// `q` twice. Red where what one band reaches in a piece stands for what
+/// another piece's band does.
+#[test]
+fn two_filled_pieces_each_say_their_overlap_with_a_third() {
+    let facing = vec![
+        (4.0, 4.0),
+        (2.0, 4.0),
+        (2.0, 3.0),
+        (3.0, 3.0),
+        (3.0, 2.0),
+        (4.0, 2.0),
+    ];
+    let bar = vec![(1.05, 1.1), (1.1, 1.05), (2.95, 2.9), (2.9, 2.95)];
+    let (doc, asm) = ell_and_two("two-into-one", facing, bar);
+    let edges = [1.0, 3.0].map(|c| edge_named(&doc, asm, [c, c, 0.0], [c, c, 1.0]));
+    for round in [true, false] {
+        for edge in &edges {
+            let (doc, f) = blended(doc.clone(), asm, vec![edge.clone()], 0.5, round);
+            assert_eq!(added_at_both(&doc, f), [1, 1], "one, round {round}");
+        }
+        let (doc, f) = blended(doc.clone(), asm, edges.to_vec(), 0.5, round);
+        assert_eq!(added_at_both(&doc, f), [2, 2], "both, round {round}");
+    }
+}
+
+/// **The other piece is read as the request leaves it.** A block's corner
+/// stands in the fill of the L's edge, and the request rounds that corner
+/// too, clear of the fill; then the corner has a slot along it that its own
+/// band takes off whole. Neither overlaps the fill, and neither refuses. Red
+/// where a face of the block is read as it was, its end faces among them, and
+/// where another piece's band refuses the block's own.
+#[test]
+fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
+    for round in [true, false] {
+        for z in [(0.25, 0.75), (-0.5, 1.5)] {
+            for (corner, r, slot) in [
+                (1.2, if round { 0.7 } else { 0.5 }, None),
+                (1.15, 0.6, Some(square(1.155, 1.17))),
+            ] {
+                let what = format!("round {round}, z {z:?}, slot {}", slot.is_some());
+                let (doc, ell, _) = ell_and("corner-taken", square(5.0, 6.0), z);
+                let rings = core::iter::once(square(corner, 2.5)).chain(slot).collect();
+                let (doc, q) = piece_on(doc, ell, rings, z);
+                let members = Bodies::spelled(vec![ell.into(), q.into()]);
+                let (doc, asm) = insert(doc, Node::Assemble { members });
+                let edges = vec![
+                    edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]),
+                    edge_named(&doc, asm, [corner, corner, z.0], [corner, corner, z.1]),
+                ];
+                let (doc, f) = blended(doc, asm, edges, r, round);
+                assert_eq!(added_at_both(&doc, f), [0, 0], "{what}");
+            }
+        }
+    }
+}
+
 /// **A fillet round a curved foot says what it reaches, or that it did not
 /// read**: a post of radius 0.5 on a plate, its foot rounded at 0.3 and so
 /// filled out to 0.8 from the axis. A block beside it with a corner in the
@@ -1416,4 +1560,27 @@ fn a_split_through_a_pockets_floor_edge_inside_a_rod_keeps_the_slit_its_own() {
             );
         }
     }
+}
+
+/// **A block cut by a bolt standing on its plate refuses its names by name**,
+/// where the block dips into the plate and its wall crosses the bolt's foot:
+/// the cut fuses the two pieces of its tool along the foot's outline, and no
+/// table names an edge of that outline. *Breaks if* the edge pass reads a
+/// fused seam that died before the graft: the vertex pass then meets it and
+/// panics.
+#[test]
+fn a_block_cut_by_a_bolt_on_its_plate_refuses_by_name() {
+    let doc = ProfileDoc::empty_derived("a_bolt_on_its_plate", Tol::witness());
+    let (doc, plate) = block(doc, (-1.0, 1.0), (-1.0, 1.0), 0.2);
+    let (doc, plate) = stand(doc, plate);
+    let (doc, bolt) = block_on(doc, plate, (-0.2, 0.2), (-0.2, 0.2), 0.2, 0.2);
+    let (doc, asm) = insert(
+        doc,
+        Node::Assemble {
+            members: Bodies::spelled(vec![plate.into(), bolt.into()]),
+        },
+    );
+    let (doc, cut) = block_in(doc, plate, ((-0.07, 0.73), (-0.4, 0.4), 0.1, 0.4));
+    let (doc, less) = boolean(doc, '−', cut.into(), asm);
+    assert_refused("a bolt on its plate", &doc, less, "SharedRim");
 }

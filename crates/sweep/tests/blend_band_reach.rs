@@ -248,7 +248,8 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        let err = band_reach(&req, band()).expect_err("the band leaves through the far wall");
+        let err =
+            band_reach(&req, (band(), tol())).expect_err("the band leaves through the far wall");
         assert!(
             reach_refusal(&err),
             "r {r}: refused by the reach meter: {err:?}"
@@ -261,7 +262,7 @@ fn a_convex_band_through_a_thin_wall_is_refused_by_the_reach_meter() {
             meets: sweep::blend::Meet::edges(edges.clone()),
             size: geom_core::Size::fixture(r),
         };
-        if let Err(e) = band_reach(&req, band()) {
+        if let Err(e) = band_reach(&req, (band(), tol())) {
             panic!("r {r}: the band stays inside the wall: {e:?}");
         }
     }
@@ -287,9 +288,10 @@ fn the_reach_replays_at_the_interval_scalar() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(iv(r)),
     };
-    let err = band_reach(&req(1.6), band()).expect_err("the band leaves through the far wall");
+    let err =
+        band_reach(&req(1.6), (band(), tol())).expect_err("the band leaves through the far wall");
     assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
-    if let Err(e) = band_reach(&req(0.5), band()) {
+    if let Err(e) = band_reach(&req(0.5), (band(), tol())) {
         panic!("the band stays inside the wall: {e:?}");
     }
 }

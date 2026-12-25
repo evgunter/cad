@@ -616,6 +616,20 @@ impl<'a> PickTarget<'a> {
         })
     }
 
+    /// **How far along `ray` it first meets this target**, in the ray's
+    /// own parameter; `None` where it does not. Nothing is named, so no
+    /// evaluation is asked: it answers for a body whose node has no value
+    /// any more, whose last tessellation is still drawn.
+    #[must_use]
+    pub fn met_at(&self, ray: &Ray) -> Option<f64> {
+        let (posed, t0) = posed_in_box(ray);
+        let ray = self.ray_in_frame(&posed);
+        (self.pick.candidates(&ray).iter())
+            .filter_map(|cand| crossed(&ray, &self.pick.triangle(cand)?.0.corners, -t0))
+            .map(|(t, _)| t0 + t)
+            .min_by(f64::total_cmp)
+    }
+
     /// A point of this target's mesh, where it is drawn.
     #[must_use]
     pub fn drawn_at(&self, point: Point3<f64>) -> Point3<f64> {
@@ -990,6 +1004,26 @@ struct PickEntry {
     picture: u64,
 }
 
+impl PickEntry {
+    /// Whether this is the pick of `body`, a node's value in `eval` under
+    /// `value`'s keys, at these tolerances.
+    fn answers(
+        &self,
+        eval: &Evaluation<f64>,
+        body: &crate::eval::Held<f64>,
+        value: &Keys,
+        delta: f64,
+        tol: Tol,
+    ) -> bool {
+        let keyed = self.content_key == value.content_key && self.naming_key == value.naming_key;
+        #[cfg(any(test, feature = "test-support"))]
+        let keyed = keyed && self.built_in == eval.computing_frame();
+        self.pick.document == eval.document
+            && self.tolerances == tolerance_bits(delta, tol)
+            && (keyed || self.body.same(body))
+    }
+}
+
 /// What the pick index reuses across pictures: the previous picture's
 /// [`NodePick`]s, by (node, body), the per-face patch memo under them,
 /// and beside it the per-patch pick tables under the entry
@@ -1150,6 +1184,33 @@ impl PickMemo {
         self.nodes.is_empty()
     }
 
+    /// **The bodies of `node` that the next [`NodePick::build_all_with`]
+    /// tessellates**, each with how many faces it has: those the memo does
+    /// not serve. None for a node with no body in `eval`.
+    #[must_use]
+    pub fn unserved(
+        &self,
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        delta: f64,
+        tol: Tol,
+    ) -> Vec<(u32, usize)> {
+        let (Ok(Some(sources)), Ok(stand)) = (node_sources(eval, node), eval.stand(node)) else {
+            return Vec::new();
+        };
+        let keys = Keys {
+            content_key: stand.content_key(),
+            naming_key: stand.naming_key(),
+        };
+        (sources.into_iter())
+            .filter(|(body, held, _)| {
+                !(self.nodes.get(&(node, *body)))
+                    .is_some_and(|entry| entry.answers(eval, held.holding(), &keys, delta, tol))
+            })
+            .map(|(body, held, _)| (body, held.holding().at_f64().faces().count()))
+            .collect()
+    }
+
     /// The face-level memo under the node-level one.
     pub fn patches(&self) -> &PatchMemo {
         &self.patches
@@ -1279,7 +1340,43 @@ fn tolerance_bits(delta: f64, tol: Tol) -> [u64; 3] {
     [delta.to_bits(), ambient.eps.to_bits(), ambient.k.to_bits()]
 }
 
+/// `build` of each of `bodies`, in their order, passing over one whose place
+/// in `node`'s value is empty. An index the value has no place for is
+/// refused, as is any other failure of `build`.
+fn each_held(
+    eval: &Evaluation<f64>,
+    node: RecipeNodeId,
+    bodies: &[u32],
+    mut build: impl FnMut(u32) -> Result<NodePick, NodePickError>,
+) -> Result<Vec<NodePick>, NodePickError> {
+    let mut held = Vec::with_capacity(bodies.len());
+    for &body in bodies {
+        match build(body) {
+            Ok(pick) => held.push(pick),
+            Err(NodePickError::NoSuchBody { .. }) if eval.has_body_place(node, body) => {}
+            Err(refused) => return Err(refused),
+        }
+    }
+    Ok(held)
+}
+
 impl NodePick {
+    /// **The bodies of `node` a picture of `eval` tessellates**, each with
+    /// which it is, as [`Self::build_all_with`] hands them to the
+    /// tessellator. None for a node with no body in `eval`.
+    #[must_use]
+    pub fn bodies(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+    ) -> Vec<(u32, Arc<topo::AtRestBody<f64>>)> {
+        let Ok(Some(sources)) = node_sources(eval, node) else {
+            return Vec::new();
+        };
+        (sources.into_iter())
+            .map(|(body, held, _)| (body, Arc::clone(held.holding().arc())))
+            .collect()
+    }
+
     /// Tessellates and indexes output body `body` of `node` at
     /// chordal tolerance `delta`, against `eval`'s own payload.
     ///
@@ -1356,15 +1453,7 @@ impl NodePick {
         let tolerances = tolerance_bits(delta, tol);
         let picture = memo.picture;
         if let Some(entry) = memo.nodes.get_mut(&(node, body))
-            && entry.pick.document == eval.document
-            && entry.tolerances == tolerances
-            && {
-                let keyed =
-                    entry.content_key == value.content_key && entry.naming_key == value.naming_key;
-                #[cfg(any(test, feature = "test-support"))]
-                let keyed = keyed && entry.built_in == eval.computing_frame();
-                keyed || entry.body.same(body_arc.holding())
-            }
+            && entry.answers(eval, body_arc.holding(), &value, delta, tol)
         {
             entry.picture = picture;
             memo.patches.keep(&entry.keys);
@@ -1435,7 +1524,8 @@ impl NodePick {
     /// Every output body of `node`, each tessellated and indexed —
     /// the enumerating form of [`NodePick::build`].
     ///
-    /// A consumer that wants to offer a whole node to a pick cannot
+    /// A consumer that wants to offer a whole node to a pick, and holds
+    /// no indices of its own ([`NodePick::build_each`] takes those), cannot
     /// ask "how many bodies does it have": the payload's body indices
     /// are the ones the product gather's `sources_of` assigns and they
     /// are not a dense range (a split with one empty half occupies
@@ -1503,6 +1593,46 @@ impl NodePick {
             .into_iter()
             .map(|body| Self::build_with(eval, node, body, delta, tol, memo))
             .collect()
+    }
+
+    /// **The bodies of `node` at the indices `bodies`**, as
+    /// [`NodePick::build_all`] builds every one: an index at which the
+    /// value holds an empty body (a half of a split that the plane misses,
+    /// an annihilated boolean) contributes nothing, as it does there.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build`], [`NodePickError::NoSuchBody`] only for an
+    /// index the value has no place for.
+    pub fn build_each(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build(eval, node, body, delta, tol)
+        })
+    }
+
+    /// [`NodePick::build_each`] over `memo`, each body through
+    /// [`NodePick::build_with`].
+    ///
+    /// # Errors
+    ///
+    /// As [`NodePick::build_each`].
+    pub fn build_each_with(
+        eval: &Evaluation<f64>,
+        node: RecipeNodeId,
+        bodies: &[u32],
+        delta: f64,
+        tol: Tol,
+        memo: &mut PickMemo,
+    ) -> Result<Vec<Self>, NodePickError> {
+        each_held(eval, node, bodies, |body| {
+            Self::build_with(eval, node, body, delta, tol, memo)
+        })
     }
 
     /// The tessellation this index was built from — the mesh to
