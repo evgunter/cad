@@ -14,7 +14,8 @@ The census records a touch between two overlapping pieces where it reads
 their materials apart beside it (`record_at_rest`,
 `crates/topo/src/census.rs`). That reading (`read_touch`) goes by the kind of
 touch. Along a line it reads the wedges of the two cells that touch, so a
-solid pinched along a line rests there with one wedge while the other is sunk
+solid pinched along a line rests there with one wedge while the other is sunk,
+and that is a contact of its own
 (`a_solid_pinched_on_a_blocks_edge_rests_there_with_one_wedge`,
 `crates/topo/tests/census_records_what_it_decides.rs`). At a vertex it takes
 all of both solids that the touches tie to the point, one verdict for every
@@ -27,7 +28,8 @@ loud, so a `Gap` over the overlap does not quiet it. What is missing is the
 contact's own finding, and a record for a later operation to carry.
 
 Pinned in `crates/editor-core/tests/intent_s5_c_quietable.rs`, the bridged
-halves of `a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own` and
+halves of `a_wedge_resting_beside_a_sunk_foot_is_a_contact_of_its_own` (the
+two ends of the wedge's edge) and
 `a_corner_resting_beside_a_sunk_block_is_a_contact_of_its_own`. With the
 two parts separate solids, each rest is a contact of its own.
 
