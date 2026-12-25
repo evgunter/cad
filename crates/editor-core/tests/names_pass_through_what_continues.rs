@@ -1493,6 +1493,7 @@ fn offered(
 /// that one is taken for the edge. Both are offered.
 #[test]
 fn a_divided_edge_refuses_past_a_gather_whatever_a_blend_named() {
+    let mut wrong = Vec::new();
     for meets in [false, true] {
         for chamfered in [false, true] {
             let mut run = Run::plate();
@@ -1533,16 +1534,19 @@ fn a_divided_edge_refuses_past_a_gather_whatever_a_blend_named() {
                 "{what}: {:?}",
                 ev.node_error(gather)
             );
-            for (at, name) in [(cut, &below), (gather, &edge)] {
-                assert_eq!(denotes(&run, &ev, at, name), None, "{what}, {at:?}");
-                assert_eq!(
-                    offered(&run, &ev, at, name),
-                    [(R, 5.0), (6.0, L)],
-                    "{what}, {at:?}"
-                );
+            for (at_the, at, name) in [("cut", cut, &below), ("gather", gather, &edge)] {
+                if let Some(taken) = denotes(&run, &ev, at, name) {
+                    wrong.push(format!("{what}: the {at_the} takes {:?}", span(&taken)));
+                    continue;
+                }
+                let offers = offered(&run, &ev, at, name);
+                if offers != [(R, 5.0), (6.0, L)] {
+                    wrong.push(format!("{what}: the {at_the} offers {offers:?}"));
+                }
             }
         }
     }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// **An edge in two stretches that a split's plane meets**: in a half where

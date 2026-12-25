@@ -36,12 +36,17 @@ writes the mark (`crates/editor-core/src/names/placed.rs`).
   host's own split re-pointed to it. It needs the re-pointing, since an id
   minted after the instance is in no document that the instance reads. A
   mirror and a draft mint no name of their own, so neither can (read, not
-  run).
+  run). A second recipe refuses with `NamingError::Unnamed { Face }`, on main
+  too: the part is the lower half at `x = 6`, and the host's split, re-pointed
+  to it, cuts at `x = 3` (a reviewer's run).
+- A piece picked out of a copy (`eval::wire::pick_of`) has the marks of the
+  instances inside the copy, and one read as a member of the copy's `⊔` has
+  not. So one entity has two names by the way it is read.
 
 **The work.** The instance's naming (`eval::wire::wire_instantiate_part`,
 `names::name_copy`) writes the mark, and so do the tables of the pieces of
 its product. Then what is in place for the interim goes: `names::Bare`,
-`names::continued_table`, `Doc::placed_part`, `Doc::spelled_below`,
+`names::continued_table`, `names::marked_through`, `Doc::placed_part`, `Doc::spelled_below`,
 `ReadIn::unmarked_without`. What reads a name at an instance follows:
 selections, mate sides, interface crossings, picks, paint keys, split,
 inline, a part's update, `ReadIn` and `spelled_at`, and the words. A

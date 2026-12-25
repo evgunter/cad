@@ -1295,7 +1295,8 @@ mod tests {
         };
         let edge = |leaf| StableName {
             kind: EntityKind::Edge,
-            ..chain(0, leaf)
+            node: RecipeNodeId::new(0, leaf),
+            path: vec![RoleSeg::SplitBody],
         };
         let (tied, single) = (edge(1), edge(2));
         let mut operand = NameTable::new();
@@ -1330,7 +1331,8 @@ mod tests {
         };
         let name = StableName {
             kind: EntityKind::Edge,
-            ..chain(0, 1)
+            node: RecipeNodeId::new(0, 1),
+            path: vec![RoleSeg::SplitBody],
         };
         let shortened = |to| {
             let mut operand = NameTable::new();
