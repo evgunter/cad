@@ -1130,14 +1130,23 @@ mod tests {
     const ALPHA: f64 = 0.5;
 
     fn frustum_wall(axis_sign: f64) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
-        let (mut body, face) = crate::boxes::tests::cone_wall(ALPHA, 0.0, 1.0, 0.5, 1.0);
+        frustum_wall_of(ALPHA, (0.5, 1.0), axis_sign)
+    }
+
+    /// [`frustum_wall`] at half-angle `alpha` between the heights `z`.
+    fn frustum_wall_of(
+        alpha: f64,
+        z: (f64, f64),
+        axis_sign: f64,
+    ) -> (crate::body::Body<f64>, crate::entity::FaceKey) {
+        let (mut body, face) = crate::boxes::tests::cone_wall(alpha, 0.0, 1.0, z.0, z.1);
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(
                 Point3::origin(),
                 Vec3::new(0.0, 0.0, axis_sign),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            half_angle: geom::HalfAngle::fixture(alpha),
         };
         body.lifting_rechart_refusals_for_tests(|body| {
             body.set_face_surfaces_describing(
@@ -1273,6 +1282,37 @@ mod tests {
             ),
             "in band off the wall"
         );
+    }
+
+    /// **A point the band holds on a face from across the apex plane
+    /// reads the face's own normal.** On a flat cone the two nappes stand
+    /// within the band of each other near the apex, so the certificate on
+    /// the face's own nappe holds for a point a fraction of the band past
+    /// the apex plane, clear of the axis. The normal there is the
+    /// certified nappe's, as at the point's mirror image on the face's
+    /// side; read off the sign of the point's own height it is the other
+    /// nappe's, 176 degrees round.
+    #[test]
+    fn past_a_flat_cones_apex_plane_the_normal_is_the_faces_own_nappes() {
+        let b = band();
+        let alpha = 88.0_f64.to_radians();
+        for axis_sign in [1.0, -1.0] {
+            let (body, face) = frustum_wall_of(alpha, (0.01, 0.02), axis_sign);
+            let (sin, cos) = alpha.sin_cos();
+            let want = Vec3::new(cos, 0.0, -sin);
+            let rho = 1.4 * b.escalate();
+            for h in [0.3 * b.zero(), -0.3 * b.zero()] {
+                let p = Point3::new(rho, 0.0, h);
+                let got = face_outward_normal_at(&body, face, p, b)
+                    .unwrap()
+                    .unwrap()
+                    .vec();
+                assert!(
+                    (got - want).norm() < 1e-14,
+                    "axis {axis_sign}, {h} off the apex plane: {got:?}, want {want:?}"
+                );
+            }
+        }
     }
 
     /// **A cone face whose corners reach its apex is certified on the
