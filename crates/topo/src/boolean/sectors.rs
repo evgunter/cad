@@ -236,6 +236,18 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     pub carried: Option<std::sync::Arc<BoundCarriers<T, PartnerFace>>>,
 }
 
+impl<T: Decide> BoolSector<T> {
+    /// Whether the glue's record puts this bound's edge on a face of the
+    /// other solid ([`BoundCurve::recorded`]).
+    pub(super) fn recorded(&self, which: Which) -> bool {
+        let edge = self.carried.as_deref().and_then(|c| match which {
+            Which::Start => c.start.as_ref(),
+            Which::End => c.end.as_ref(),
+        });
+        edge.is_some_and(|edge| !edge.recorded.is_empty())
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
@@ -3771,11 +3783,7 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
 /// at its pole, where the carrier has one tangent plane: a spindle's face,
 /// and a spline's where it has no normal, are refused before they have a
 /// sector ([`crate::sector_face::resolve`]).
-pub(super) fn recorded_on<T: Decide>(
-    s: &BoolSector<T>,
-    which: Which,
-    other: &BoolSector<T>,
-) -> bool {
+fn recorded_on<T: Decide>(s: &BoolSector<T>, which: Which, other: &BoolSector<T>) -> bool {
     let edge = s.carried.as_deref().and_then(|c| match which {
         Which::Start => c.start.as_ref(),
         Which::End => c.end.as_ref(),
@@ -4327,14 +4335,6 @@ pub(crate) enum LineSheet {
 /// it is no direction a construction draws inside the sector, so the
 /// wedge's far side along it does not enter. Refuses with why where a
 /// divider has no extent ([`crate::bound_side::NoReach`]).
-///
-/// **A bound whose edge the glue's record puts on a face of the other
-/// solid ([`BoundCurve::recorded`]) is laid in its own sector's plane**
-/// ([`crate::link::Dir::laid_in`]). The edge lies on its own face, so what
-/// its tangent stands off that plane is the tangent's error, and it could
-/// put the half-plane's ray on the wrong side of another half-plane near
-/// it. The tangent's error within the plane only turns the ray toward the
-/// line or from it, across no half-plane about the line.
 pub(crate) fn line_fans<T: Decide>(
     sectors: &[BoolSector<T>],
     sheets: &[LineSheet],
@@ -4347,38 +4347,34 @@ pub(crate) fn line_fans<T: Decide>(
         apex,
         rays,
     };
-    let bound = |s: &BoolSector<T>, which: Which| {
-        let (dir, reach) = match which {
-            Which::Start => (s.start, s.start_reach),
-            Which::End => (s.end, s.end_reach),
-        };
-        let ray = Dir::of_bound(dir, reach)?;
-        let edge = s.carried.as_deref().and_then(|c| match which {
-            Which::Start => c.start.as_ref(),
-            Which::End => c.end.as_ref(),
-        });
-        Ok(if edge.is_some_and(|edge| !edge.recorded.is_empty()) {
-            ray.laid_in(s.tangent().vec())
-        } else {
-            ray
-        })
-    };
     let mut out = Vec::with_capacity(sheets.len() + 1);
     for &sheet in sheets {
         match sheet {
             LineSheet::Start(i) => {
                 let s = &sectors[i];
                 let l = Dir::of_bound(s.start, s.start_reach)?;
-                out.push((i, fan(s, vec![l, bound(s, Which::End)?, l.opposite()])));
+                out.push((
+                    i,
+                    fan(s, vec![l, Dir::of_bound(s.end, s.end_reach)?, l.opposite()]),
+                ));
             }
             LineSheet::End(i) => {
                 let s = &sectors[i];
                 let l = Dir::of_bound(s.end, s.end_reach)?;
-                out.push((i, fan(s, vec![l.opposite(), bound(s, Which::Start)?, l])));
+                out.push((
+                    i,
+                    fan(
+                        s,
+                        vec![l.opposite(), Dir::of_bound(s.start, s.start_reach)?, l],
+                    ),
+                ));
             }
             LineSheet::Across(i) => {
                 let s = &sectors[i];
-                let (start, end) = (bound(s, Which::Start)?, bound(s, Which::End)?);
+                let (start, end) = (
+                    Dir::of_bound(s.start, s.start_reach)?,
+                    Dir::of_bound(s.end, s.end_reach)?,
+                );
                 out.push((i, fan(s, vec![line.opposite(), start, line])));
                 out.push((i, fan(s, vec![line, end, line.opposite()])));
             }

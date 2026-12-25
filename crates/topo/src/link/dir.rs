@@ -156,17 +156,6 @@ impl<T: Decide> Dir<T> {
         }
     }
 
-    /// **This ray laid in the plane of unit normal `m`**, at its extent: a
-    /// bound known to lie on a face, whose tangent's part along the face's
-    /// normal is an error of the tangent (`boolean::sectors::line_fans`).
-    /// It keeps no far vertex, that point not lying along it.
-    pub(crate) fn laid_in(self, m: Vec3<T>) -> Self {
-        Self {
-            leaves: self.leaves,
-            ..Self::at(UnitVec3::squared(self.v - m * self.v.dot(m)), self.extent)
-        }
-    }
-
     /// Where its rays leave.
     pub(super) fn leaves(self) -> Leaves<T> {
         self.leaves

@@ -19,23 +19,27 @@ end tangent carried over the edge's whole reach, which is many spans long.
 On the notch cuts of a loft that stands up to 29 ε off a face that the edge
 is certified within ε of.
 
-Where the glue's record puts the edge on a face of the corner, the line
-cone knows that error. It charges it to every reading of the edge
-(`link::Cone::recorded_off`), and lays the edge in its own face's plane
-where it bounds that face (`sectors::line_fans`). Nothing else does:
+Where the glue's record puts the edge on a face of the other solid, the
+reader of faces about a shared line reads the edge in its own face's plane
+(`boolean::recl::laid_in_faces`). Nothing else does:
 
-- the line cone, where no face of the other solid is recorded with the edge;
+- the same reader, where the record puts the edge on no face;
 - the sector pairs of a corner, which read a recorded edge `On` its own
   face (`boolean::sectors::side_read`), but order it against the other faces
   by its bare tangent (`sectors::within_signs`, `sectors::bound_read`);
-- the cone of a vertex (`sectors::fans`, read in `boolean::vtxfac`), whose
-  corners hold each edge's bare tangent as a bound. The line cone's did so
-  too, and answered wrongly by it on hand-built wedges where another face
-  stood about 12 ε off the recorded one and the tangents 29 ε off it.
+- the cone of a vertex (`sectors::fans`, read in `vtxfac::cone_classes`),
+  which asks no record: it measures a recorded edge off the wall that the
+  edge lies on, and holds each edge's bare tangent as a bound of its
+  corners. It decides no body. Its classes are published
+  (`BooleanNaming::edge_classes`), and `editor-core` names by them. The laying
+  above does not carry over in a few lines: an edge there bounds two corners
+  of the cone, so it would have to lie in both planes at once for the cone
+  to close.
 
 So a face that leaves the edge at an angle below that error could be put on
-the wrong side of it. Read off the code. No body is known that shows it: it
-takes two faces that part by tens of ε over an edge's length.
+the wrong side of it. The reader about a line did so on hand-built wedges
+before it read the edge in its plane, with another face about 12 ε off the
+wall and the tangents 29 ε off it.
 
 ## Done when
 

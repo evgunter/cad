@@ -122,11 +122,10 @@ meet 14. Halves that don't match were not run:
     tangent leaves the wall's tangent plane by 2.9e-8 over the edge's
     length, so the cone decides it off and the two are read as a
     contradiction. The round barrel's at 1.37e-12 is the same, 1.4e-11 off.
-    Each such edge is certified within ε of the wall. Answered: the cone
-    takes what the edge's tangent stands off a wall that the record puts it
-    on as the tangent's error, and charges it to every reading of that edge
-    (`link::Cone::recorded_off`), and lays the edge in its own face's plane
-    where it bounds that face (`sectors::line_fans`).
+    Each such edge is certified within ε of the wall. Answered: the site
+    takes what the tangent of an edge that the record puts on the partner's
+    wall stands off that wall as the tangent's error, and reads the edge in
+    its own face's plane (`recl::laid_in_faces`).
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
@@ -164,8 +163,8 @@ it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
 dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
-has it in. 13 is answered by PR 10458. 14 is answered by the line cone's
-charge. 15, 16 and 17 have no answer yet. The
+has it in. 13 is answered by PR 10458. 14 is answered by
+`recl::laid_in_faces`. 15, 16 and 17 have no answer yet. The
 answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
 answered.
 
