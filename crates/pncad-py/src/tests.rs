@@ -5965,10 +5965,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "pose_admits_tag",
-        literals: 6,
+        literals: 8,
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
-            holds: "the six words",
+            holds: "the eight words",
         }],
     },
     MintingItem {

@@ -369,6 +369,11 @@ fn a_cut_of_a_pair_that_makes_nothing_refuses_at_both_doors() {
     let doc = mated(cut(axis(stood, &at.back), plane(stood, &at.top))).expect("a pivot's axis");
     let text = editor_core::persist::save(&doc, Tol::witness()).expect("saves");
     assert!(editor_core::persist::load(&text, Tol::witness()).is_ok());
+    // A definition of no known form is refused by its name.
+    let retired = text.replace("\"Cut\"", "\"Meet\"");
+    let refused = editor_core::persist::load(&retired, Tol::witness());
+    let said = refused.expect_err("no such definition").to_string();
+    assert!(said.contains("Meet"), "{said}");
     let (head, body_text) = text.split_once('\n').expect("a header line");
     let mut file: serde_json::Value = serde_json::from_str(body_text).expect("json");
     assert_eq!(recut(&mut file), 1, "one cut in the file");
