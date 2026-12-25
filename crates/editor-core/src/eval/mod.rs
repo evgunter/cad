@@ -9533,7 +9533,7 @@ mod tag {
         /// that carries an index is a row of its family, which its number
         /// of indices says: fewer than the family's own.
         /// `ROWS` is the word before what the family's key cannot say of a
-        /// row with no member in it ([`rows_key`]).
+        /// row with no member in it ([`super::rows_key`]).
         index {
             READS = 1,
             LEFT_OUT = 2,
