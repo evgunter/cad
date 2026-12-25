@@ -7450,7 +7450,7 @@ mod tests {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
             radius: geom::Radius::fixture(1.0, Tol::witness()),
         };
-        body.set_face_surface(
+        body.set_face_surface_unvouched_for_tests(
             face,
             crate::construction::FaceSurface::New {
                 surface: wall,
