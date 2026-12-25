@@ -517,3 +517,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 10525**: the 53 star plates all certify on a4b166084d.
 - **BOXFINISH takes `stands::ladder`** (its comment on PR 11053, 13:03Z). Our ladders lane had not begun it.
 - **The door's first part is accepted** (`attempts/one-sided-door`, b922fd5c8d).
+
+2026-12-25, 14:59Z
+
+- **A red of main is ours**: PR 10503 turned the held-value pin red in slow rows (`work/green/main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows.md`, P1; bisected by an ATREST lane, some 17 rows of editor-core beside those in the row). The held text holds a deferred proof's place in its session's list. Dispatched to the pair-walk lane ahead of the one-sided door, `attempts/kept-deferred`; first whether a held index can be read after its session, which would be a fault and not a pin's.
+- **Rays at curved edges on main**: 35,385 certified boxes of whole rays aimed at rims, no member on the other side; one member's ray sets itself aside, being traced. P1.
+- **PR 11125** (the ladders' second group), draft, on PR 11053. Its gap (an operand whose pieces touch along a segment) is to be held by a row. The third group's plan is accepted; `finish::shell_side` and `side_of_a_loop_the_division_does_not_cross` are measured on main first.
+- **PR 11053**: one body beside a flat spline top stays open at every width under the stricter ladder, where main certifies it. Accepted, unless a document loses a leaf by it; the cure is the spline trim's, and goes to the curved-edge lane.
