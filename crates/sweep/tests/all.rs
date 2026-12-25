@@ -1562,6 +1562,8 @@ mod shell8_r1_probes;
 #[path = "shell8_r2_probes.rs"]
 mod shell8_r2_probes;
 
+#[path = "a_ball_on_a_round_lofts_axis_is_inside_it.rs"]
+mod a_ball_on_a_round_lofts_axis_is_inside_it;
 #[path = "a_lone_flipped_spline_face_is_refused_at_it.rs"]
 mod a_lone_flipped_spline_face_is_refused_at_it;
 #[path = "shell7_seam_corner.rs"]
