@@ -748,7 +748,9 @@ impl<T: Decide> Period<T> {
         self.stepped(from, to).0
     }
 
-    /// Where the step from `from` ends, and the step.
+    /// Where the step from `from` ends, and the step. Between the one copy
+    /// and the hull of both ways round, which holds it: either is true of
+    /// every member.
     fn stepped(self, from: T, to: T) -> (T, T) {
         use crate::k_stats::{Pick, respell};
         let at = self.near(to, from);

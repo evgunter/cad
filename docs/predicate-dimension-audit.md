@@ -1719,7 +1719,9 @@ Flagged, NOT fixed here (dispositions):
   **Kind: spelling.** Two copies a period apart name one point. An
   extent formed off a copy is not one value, so a run that straddles its
   start is the hull of both, and a window cut at an undecided copy holds
-  both (`curve_face::cross::located_place`).
+  both (`curve_face::cross::located_place`). A step is chosen between the one
+  copy and that hull, which holds it: not two spellings of one value, but
+  true of every member whichever is taken.
 
   **Carried as `k_stats::unlogged("F31", ..)`**, and the window end as
   `k_stats::respell(.., "F31")`, all at `Band::least()`. Their K samples

@@ -4104,10 +4104,9 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
     let (t0, t1) = curve.params();
     let starts_there =
         proven(&body.half_edges, data.record().he_plus, EntityId::HalfEdge).start == moved;
-    let Some(landed) = curve
-        .carrier()
-        .param_beside(onto, if starts_there { t0 } else { t1 })
-    else {
+    // A place on the seam, which spans under a turn: named about its middle,
+    // and no step from the end that moves, which can run past half a turn.
+    let Some(landed) = curve.carrier().param_near(onto, geom::mid_param(t0, t1)) else {
         return Err(ShellError::OpenFaceRimNotExpressible {
             face: designated,
             what: "a seam of the designated chart has no carrier stretch to the counterpart's \
