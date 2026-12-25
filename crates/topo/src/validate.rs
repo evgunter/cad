@@ -11740,8 +11740,7 @@ pub(crate) fn side_beside<N: geom_core::decision::Names, T: Decide>(
 ) -> Result<Sign, N::Escalation> {
     let off = n.dot(x.dir.get().cross(y.dir.get()));
     match (y.decide(x, names, off, band), x.decide(y, names, off, band)) {
-        (Ok(Sign::Zero), _) => Ok(Sign::Zero),
-        (_, Ok(Sign::Zero)) if !crate::ray_order::r2m("29") => Ok(Sign::Zero),
+        (Ok(Sign::Zero), _) | (_, Ok(Sign::Zero)) => Ok(Sign::Zero),
         (Ok(sign), Ok(_)) => Ok(sign),
         (Err(why), _) | (_, Err(why)) => Err(why),
     }

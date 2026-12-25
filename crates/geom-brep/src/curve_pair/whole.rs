@@ -89,11 +89,7 @@ fn window<'a, T: Decide>(
                 return None;
             }
             let away = other.carrier().clearance(carrier.eval(at + way * run));
-            let room = if crate::half_angle::r2m("28") {
-                away.map_or_else(|| -clear, |away| away - clear * T::from_f64(0.05))
-            } else {
-                away.map_or_else(|| -clear, |away| away - clear)
-            };
+            let room = away.map_or_else(|| -clear, |away| away - clear);
             if geom_core::k_stats::proved(
                 EdgePairPose::Clear,
                 Margin::of(room),
@@ -106,11 +102,6 @@ fn window<'a, T: Decide>(
         (!round).then_some(run)
     };
     let (back, on) = (out(-T::one()), out(T::one()));
-    let (back, on) = if crate::half_angle::r2m("27") && round {
-        (None, None)
-    } else {
-        (back, on)
-    };
     match (back, on) {
         (Some(back), Some(on)) => Span::new(carrier, (at - back, at + on)),
         _ => Span::new(carrier, (at - T::pi(), at + T::pi())).endless(),
@@ -126,6 +117,7 @@ mod tests {
     use geom_core::Band;
 
     use super::super::meet_rows::{circle, line};
+    use super::super::pose::Pose;
     use super::super::{MeetingKind, Span, meet};
     use super::{at_an_angle, carriers_meet};
 
@@ -195,6 +187,12 @@ mod tests {
             let [a, b] = [&round, &long].map(|c| Span::new(c, (-0.3, 0.3)));
             let turn = |c| Span::new(c, (-PI, PI)).endless();
             assert!(meet(&turn(&round), &turn(&long), band).is_err());
+            // What is read past the far one is of the arc, and no pose of the
+            // whole curves.
+            for (one, two) in [(&a, &b), (&b, &a)] {
+                let pose = super::super::pose::pose(one, two, band);
+                assert!(matches!(pose, Ok(Pose::Generic(_))), "{pose:?}");
+            }
             for met in [
                 carriers_meet((&a, 0.0), (&b, 0.0), band),
                 carriers_meet((&b, 0.0), (&a, 0.0), band),

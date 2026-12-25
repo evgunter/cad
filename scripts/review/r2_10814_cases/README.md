@@ -44,7 +44,8 @@ that it changed is. The runner's `K` lines now print `beside` for the four
 ways the two edges can run, and with `R2_BOX` say whether a member of the box
 denies what the box said.
 
-**The mutants** are in the kernel's sources on this branch, 38 of them, each
+**The mutants** are in the kernel's sources at this branch's commit `02cc420bc` (the
+probes on `029e32609`; the merge of `9e9046a68` after it took them out), 38 of them, each
 inert without `R2_MUTANT=<n>` (`ray_order::r2m`, `half_angle::r2m`): 1 to 11
 in `ray_order.rs`, 12 to 26 in `touch_arc.rs`, 27 and 28 in
 `curve_pair/whole.rs`, 29 in `validate.rs`, 30 to 32 in `half_angle.rs`, 33 in

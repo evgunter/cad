@@ -2405,7 +2405,9 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     ///
     /// Two that leave sixty degrees apart or more are ordered by their
     /// directions, which are far from a tie there, and two nearly opposite are
-    /// not ordered: what stands between them says that. Where one bends so
+    /// not ordered: what stands between them says that. Each of the two is
+    /// proved, and over a box that is neither both are tried
+    /// ([`Leave::Wide`]). Where one bends so
     /// tightly that it turns that far within the band, a touch is ruled out
     /// first ([`touch_arc::bend_slowly`]). Two that leave within sixty degrees
     /// are ordered by what they do as they run:
@@ -2424,28 +2426,48 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     /// leave further round by a bend too tight to order them.
     fn of(&self, x: Ray<T>, y: Ray<T>) -> Leave {
         let (dx, dy) = (x.side.dir().get(), y.side.dir().get());
-        let past = |read: CensusRead, by: T| {
-            let past = Margin::sign_of(by - T::from_f64(0.5));
-            geom_core::k_stats::proved(read, past, "the next reading of the pair is asked")
+        let shown = |read: CensusRead, by: T| {
+            let by = Margin::sign_of(by);
+            geom_core::k_stats::proved(read, by, "the next reading of the pair is asked")
         };
-        let near = past(CensusRead::RaysNear, dx.dot(dy));
+        let half = T::from_f64(0.5);
+        let cosine = dx.dot(dy);
+        let near = shown(CensusRead::RaysNear, cosine - half);
+        // By directions, of two that are not proved near. Far is proved too:
+        // over a box neither may be.
         let round = || {
             let turn = self.axis.normalize().dot(dx.cross(dy));
-            Leave::Round(if past(CensusRead::RaysRound, turn) {
-                Some(NonzeroSign::Positive)
-            } else if past(CensusRead::RaysRound, -turn) {
-                Some(NonzeroSign::Negative)
-            } else {
-                None
-            })
+            let sides = [
+                (NonzeroSign::Positive, turn),
+                (NonzeroSign::Negative, -turn),
+            ];
+            let past_sixty = shown(CensusRead::RaysNear, half - cosine);
+            let to = |least: T| {
+                let mut sides = sides.into_iter();
+                sides.find(|&(_, turn)| shown(CensusRead::RaysRound, turn - least))
+            };
+            if let Some((way, _)) = to(half) {
+                return if past_sixty {
+                    Leave::Round(Some(way))
+                } else {
+                    Leave::Wide(way)
+                };
+            }
+            if shown(CensusRead::RaysNear, -half - cosine) {
+                return Leave::Round(None);
+            }
+            match to(T::zero()) {
+                Some((way, _)) if past_sixty => Leave::Round(Some(way)),
+                _ => Leave::Open,
+            }
         };
         if let (Runs::Edge(ex, _), Runs::Edge(ey, _)) = (x.runs, y.runs)
             && ex == ey
         {
-            return if near || crate::ray_order::r2m("37") {
+            return if x.ahead == y.ahead {
                 Leave::Along
             } else {
-                round()
+                Leave::Round(None)
             };
         }
         // A sign that escalated, the first of them kept for the question.
@@ -2467,13 +2489,11 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
         let (Some(on_x), Some(on_y)) = (x.runs.course(self.body), y.runs.course(self.body)) else {
             return if near { Leave::Unread } else { Leave::Open };
         };
-        if !near && (crate::ray_order::r2m("38") || touch_arc::bend_slowly(&on_x, &on_y, self.band)) {
+        if !near && touch_arc::bend_slowly(&on_x, &on_y, self.band) {
             return round();
         }
         match touch_arc::about(&on_x, &on_y, self.band) {
-            touch_arc::About::Touch(parting)
-                if (x.ahead == y.ahead) == parting.alike() || crate::ray_order::r2m("34") =>
-            {
+            touch_arc::About::Touch(parting) if (x.ahead == y.ahead) == parting.alike() => {
                 let ways = [x.ahead, y.ahead];
                 match touch_arc::beside(&parting, [&on_x, &on_y], ways, self.axis, self.band) {
                     Ok(leave) => leave,
@@ -2481,9 +2501,8 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
                 }
             }
             // The two leave the touch opposite ways.
-            touch_arc::About::Touch(_) if crate::ray_order::r2m("35") => round(),
             touch_arc::About::Touch(_) => Leave::Round(None),
-            touch_arc::About::Undecided if !near && !crate::ray_order::r2m("36") => Leave::Open,
+            touch_arc::About::Undecided if !near => Leave::Open,
             _ if !near => round(),
             touch_arc::About::Tangents => by_tangents(),
             touch_arc::About::Along => Leave::Along,
@@ -27731,10 +27750,6 @@ pub(crate) mod arc_interiors {
 
     #[cfg(test)]
     mod arc_end_rows;
-    #[cfg(test)]
-    pub(crate) mod review_10814_r2_probe;
-    #[cfg(test)]
-    mod review_10814_r2_rows;
 
     /// The frame: a centre off the origin, the plane's normal and `u`
     /// off the axes, and `v = normal × u`.
