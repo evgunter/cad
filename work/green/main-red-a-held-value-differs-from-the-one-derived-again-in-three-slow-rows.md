@@ -32,7 +32,12 @@ merges of that day that touch held readings; ATTEMPTS owns both.
 **Done when** the merge that turned them is named, the held value and the
 derived one agree, and the three rows are green.
 
-## Evidence (2026-12-25, from PR 11087): 17 more rows, in editor-core
+## Evidence (2026-12-25, from PR 11087): 28 rows, in editor-core
+
+Twenty-eight slow rows fail so in editor-core on main, by the count of PR 11087's
+reviewer: the 17 named below, eight more in
+`a_finding_names_an_edit_it_checked`, three in `review_10773_a`. At least two
+more modules have some.
 
 Seventeen slow rows of `editor-core::all` panic at the same line on main at
 `79691bf32`, run locally at the default ε. On `a632d4f70`, which has main only

@@ -2336,6 +2336,25 @@ pub fn mate_fault_tag(fault: &MateFault) -> &'static str {
     node_error_tag(NodeErrorClass::of_mate(fault))
 }
 
+/// The stable tag for why no one mate says what two say. A mate the
+/// bundle's door refuses alone keeps the word [`mate_fault_tag`] gives that
+/// refusal.
+pub fn no_finer_mate_tag(refusal: &pncad::document::NoFinerMate) -> &'static str {
+    use pncad::document::NoFinerMate as N;
+    match refusal {
+        N::KindsDiffer { .. } => node_error_tag(NodeErrorClass::MateKindsDiffer),
+        N::Unoriented { .. } => node_error_tag(NodeErrorClass::MateUnoriented),
+        N::Reversed { .. } => node_error_tag(NodeErrorClass::MateReversed),
+        N::Unevaluated { .. } => node_error_tag(NodeErrorClass::MateSideUnevaluated),
+        N::Unread { .. } => "mate_unread",
+        N::NoFinerPose { .. } => "no_finer_pose",
+        N::Opposite => "mates_opposite",
+        N::NotSquare => "axis_not_square",
+        N::Misfit { .. } => "mates_misfit",
+        N::Undecided { .. } => "mates_undecided",
+    }
+}
+
 /// The stable tag for which freedom a value sets (`Coord`): a slide
 /// along, or a spin about, the chart's `x`, `y` or `z`; the slide along
 /// the mated direction; a slide along a read direction or a spin about

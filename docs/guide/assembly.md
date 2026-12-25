@@ -186,8 +186,21 @@ Mate(foot, seat)
 
 Flip a plane of the plate's inside the cut where its face looks at the
 block's, as `top` does here. If a side is later drafted, the block stays
-seated with its edge on the line. `doc.finer_mate(held, by)` writes the
-one mate from two that you would otherwise state apart.
+seated with its edge on the line.
+
+`doc.finer_mate(held, by)` writes the one mate from two that you would
+otherwise state apart, or raises `NoFinerMate` where no one mate says
+both. Its `variant` says why:
+
+- `mates_opposite`: the two face opposite ways. Write the other sense in
+  one of them.
+- `axis_not_square`: the axis is not square to the plane, so a pivot would
+  leave a turn that the plane mate does not. Write a frame through the
+  axis and a point off it.
+- `mates_misfit`: the two faces stand at another angle on the block than
+  on the plate, so no copy holds both.
+- The word that a mate refuses under alone, such as `mate_unoriented` for
+  one with no sense. `which` says which of the two it is.
 
 The line two planes meet in is their cut's:
 `RoleRead(PoseDef.cut(a, b), "line")`.

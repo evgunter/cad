@@ -1035,6 +1035,36 @@ pub(crate) fn mate_err(py: Python<'_>, fault: &d::MateFault, voice: &Voice) -> P
     super::value::with_carried(py, err, fault.carried_chain(), voice.here())
 }
 
+/// Raise `NoFinerMate`: why no one mate says what two say, spoken from
+/// `doc`.
+pub(crate) fn no_finer_mate_err(
+    py: Python<'_>,
+    refusal: &d::NoFinerMate,
+    doc: &d::ProfileDoc,
+) -> PyErr {
+    let text = |s: &str| PyString::new(py, s).unbind().into_any();
+    let word = |s: Option<&str>| s.map_or_else(|| py.None(), text);
+    let which = refusal.mate().map(d::Paired::name);
+    let error = refusal
+        .error()
+        .map(|kind| crate::tags::node_error_tag(kind.class()));
+    let side = refusal
+        .side()
+        .and_then(|side| Py::new(py, MateSide::from_kernel(side)).ok())
+        .map_or_else(|| py.None(), Py::into_any);
+    typed_err(
+        py,
+        ErrorClass::FinerMate,
+        d::Said(refusal, d::Speaker::of(doc)).sentence().to_string(),
+        &[
+            ("variant", text(crate::tags::no_finer_mate_tag(refusal))),
+            ("which", word(which)),
+            ("side", side),
+            ("error", word(error)),
+        ],
+    )
+}
+
 /// [`d::SolvedPoses::placement`]'s refusal, raised: the solve's own
 /// fault as `MateError`, spoken from `solved`, the document the solve
 /// recorded it over; a placement that did not evaluate for a reason

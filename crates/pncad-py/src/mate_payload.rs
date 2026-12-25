@@ -39,7 +39,7 @@
 //! `Unleverable`.
 
 use pncad::document::{
-    ConstraintId, DocumentId, FinerMate, LeverRefusal, MateFault, MateRef, MateSense, MateSide,
+    ConstraintId, DocumentId, FinerOrder, LeverRefusal, MateFault, MateRef, MateSense, MateSide,
     NoChartWhy, Orientation, ReachRefusal, RecipeNodeId, VarId, VarKind,
 };
 
@@ -76,7 +76,7 @@ pub struct MateFaultPayload<'a> {
     pub free: Option<u8>,
     /// **The one mate that says what [`Self::constraints`] say together**,
     /// by kind and the order they are taken in, where one does.
-    pub finer: Option<&'a FinerMate>,
+    pub finer: Option<&'a FinerOrder>,
     /// What a lever's unbounded face is, in its own words.
     pub what: Option<&'static str>,
     /// The document whose placement was asked for.

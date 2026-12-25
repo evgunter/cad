@@ -344,6 +344,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Identity => "IdentityError",
             ErrorClass::Workspace => "WorkspaceError",
             ErrorClass::Mate => "MateError",
+            ErrorClass::FinerMate => "NoFinerMate",
             ErrorClass::Product => "ProductError",
             ErrorClass::Split => "SplitError",
             ErrorClass::Inline => "InlineError",
@@ -385,6 +386,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Identity,
         ErrorClass::Workspace,
         ErrorClass::Mate,
+        ErrorClass::FinerMate,
         ErrorClass::Product,
         ErrorClass::Split,
         ErrorClass::Inline,
@@ -955,7 +957,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
-        finer: Some(pncad::document::FinerMate {
+        finer: Some(pncad::document::FinerOrder {
             kind: VarKind::Flag,
             order: vec![
                 (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
@@ -5886,10 +5888,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 35,
+        literals: 36,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
-            holds: "the 36 class names, against a SECOND exhaustive match, so a new \
+            holds: "the 37 class names, against a SECOND exhaustive match, so a new \
                     class stops the build",
         }],
     },

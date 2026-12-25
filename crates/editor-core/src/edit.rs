@@ -1449,6 +1449,32 @@ fn lower_operand<P: crate::program::ProfilePayload>(
     lower_read(doc, spoken, slot, read, expected, Reader::of(expected))
 }
 
+/// **A mate's side minted in `doc` with no bundle to hold it**, as the
+/// door writing the mate at `seat` mints it: what a reader of two mates no
+/// placement holds yet evaluates ([`crate::mate::finer_mate`]). `None`
+/// where the door would refuse the read.
+pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    seat: crate::OperandSlot,
+    side: &crate::pose::RoleRead<crate::Operand>,
+) -> Option<crate::pose::RoleRead<VarId>> {
+    let expected = match side.role {
+        Some(role) => {
+            crate::pose::role_kind(role.of(), role, seat.kind())?;
+            crate::SlotKind::Is(role.of())
+        }
+        None => seat.kind(),
+    };
+    // Whoever reads this drops the refusal, so the node it would name is
+    // no placement's.
+    let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
+    let read = lower_operand(doc, &spoken, SlotId::Operand(seat), &side.read, expected).ok()?;
+    Some(crate::pose::RoleRead {
+        read,
+        role: side.role,
+    })
+}
+
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
 /// or, for a selection's body, [`Reader::Observes`].
 fn lower_read<P: crate::program::ProfilePayload>(

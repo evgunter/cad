@@ -76,3 +76,13 @@ constraint 2's plane". Python reads `finer_kind` and `finer_order`, and
 
 Left: which freedom is fixed twice, two mates that contradict, and the
 assertion that the recourse advises.
+
+Of the two that contradict, `Doc.finer_mate` and the kernel's `finer_mate`
+measure the pair, and say that they face opposite ways, that an axis is not
+square to the plane, or that no copy holds both (`mate::NoFinerMate`). The
+refusal itself is the edit door's, which reads no geometry, so it states its
+condition ("where the axis is square to the plane") and does not check it.
+
+Owed as well: where the bundle leaves a freedom beside the one mate, the
+refusal says that a slide or a spin is left, and not which value to write for
+it (`Coord.slide()` beside a flag mate, `Coord.spin()` beside a pivot).

@@ -1332,7 +1332,9 @@ BOUND_AS = {
     # named by an overconstrained bundle's refusal, by its kind and the
     # order its mates are taken in.
     "finer_mate": "Doc.finer_mate",
-    "FinerMate": "MateFault.finer_kind",
+    "FinerOrder": "MateFault.finer_kind",
+    "NoFinerMate": "NoFinerMate",
+    "Paired": "NoFinerMate.which",
     # THE "PLACE PART" GESTURE: the identity bundle — `Doc.place` with
     # no constraints.
     "stand": "Doc.place",

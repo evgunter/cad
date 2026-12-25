@@ -73,7 +73,10 @@ fn carried<T: Decide>(
             point: motion.transform_point(point),
             dir: turn(dir)?,
         },
-        PoseValue::Flag(flag) => flag_at(carried_frame(flag.frame(), motion, b)?)?,
+        PoseValue::Flag(flag) => flag_along(
+            carried_frame(flag.frame(), motion, b)?,
+            turn(flag.line().dir())?,
+        )?,
         PoseValue::Frame(f) => PoseValue::Frame(carried_frame(f, motion, b)?),
     })
 }
@@ -91,6 +94,17 @@ fn carried_frame<T: Decide>(
         b,
     )
     .map_err(DirectionRefusal::node_error)
+}
+
+/// The flag the frame `at` gives, its line along `dir`
+/// ([`FlagLine::along`]).
+fn flag_along<T: Decide>(
+    at: RigidMotion<T>,
+    dir: UnitVec3<T>,
+) -> Result<PoseValue<T>, NodeErrorKind> {
+    FlagLine::along(at, dir)
+        .map(PoseValue::Flag)
+        .map_err(NodeErrorKind::Motion)
 }
 
 /// The flag the frame `at` gives ([`FlagLine::through`]).
@@ -599,10 +613,10 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let held = pose(cut)?;
             let frame = held.frame;
             let (held, cutter) = (held.value, pose(by)?.read_into(&frame, b)?);
-            let refused = PoseConstruction::Cut {
-                pose: held.kind(),
-                by: cutter.kind(),
+            let Some(which) = crate::pose::cut_of(held.kind(), cutter.kind()) else {
+                unreachable!("the door admits a pair that makes a cut alone")
             };
+            let refused = PoseConstruction::Cut { cut: which };
             let value = match (held, cutter) {
                 // The line runs along `na × nb`, so the direction in the cut
                 // plane on its left, `na × (na × nb)`, points against the
@@ -626,7 +640,7 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                     .map_err(|e| degenerate(e.error, refused))?
                     .standing_at(line.foot())
                     .map_err(NodeErrorKind::Motion)?;
-                    PoseValue::Flag(FlagLine::on_its_foot(at))
+                    PoseValue::Flag(FlagLine::on_its_foot(at, line.dir()))
                 }
                 (PoseValue::Plane { normal, offset }, PoseValue::Axis(line)) => PoseValue::Pivot {
                     point: crossing(&line, normal, offset, b)
@@ -647,7 +661,9 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
                             .map_err(NodeErrorKind::Motion)?,
                     )
                 }
-                _ => unreachable!("the door admits a pair of `cut_kind`'s alone at a cut"),
+                (held, cutter) => {
+                    unreachable!("no arithmetic for {} cut by {}", held.kind(), cutter.kind())
+                }
             };
             in_frame(frame, value)
         }
@@ -731,7 +747,7 @@ pub(crate) fn slide<T: Decide>(
             point: point + step,
             dir,
         },
-        PoseValue::Flag(flag) => flag_at(moved(flag.frame())?)?,
+        PoseValue::Flag(flag) => flag_along(moved(flag.frame())?, flag.line().dir())?,
         PoseValue::Frame(f) => PoseValue::Frame(moved(f)?),
         PoseValue::Direction { .. } => {
             unreachable!("the door admits no direction at a slide: it has no position")
@@ -779,9 +795,10 @@ pub(crate) fn spin<T: Decide>(
             point: point(p),
             dir: turn.turn(dir),
         },
-        PoseValue::Flag(flag) => {
-            flag_at(turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?)?
-        }
+        PoseValue::Flag(flag) => flag_along(
+            turn.compose(flag.frame()).map_err(NodeErrorKind::Motion)?,
+            turn.turn(flag.line().dir()),
+        )?,
         PoseValue::Frame(f) => PoseValue::Frame(turn.compose(f).map_err(NodeErrorKind::Motion)?),
     })
 }

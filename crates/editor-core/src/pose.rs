@@ -151,11 +151,16 @@ impl<T: Real> AxisLine<T> {
 /// runs along the line, `v` lies in the plane across it, towards the
 /// face, and `w` is the plane's normal. So the line runs with the face
 /// on its left, seen from the normal's side, as a face's boundary does.
-/// The field is private, so every origin is a foot: the one
+/// The fields are private, so every origin is a foot: the one
 /// [`Self::through`] projects, or one a cut has made ([`Self::on_its_foot`]).
+///
+/// The line's direction is held beside the frame, as it was minted. The
+/// frame's `u` is the same direction squared against the normal, which
+/// over a box is wider: a reader of the line alone takes none of that.
 #[derive(Debug, Clone, Copy)]
 pub struct FlagLine<T: Real> {
     at: RigidMotion<T>,
+    dir: UnitVec3<T>,
 }
 
 impl<T: Real> FlagLine<T> {
@@ -167,17 +172,31 @@ impl<T: Real> FlagLine<T> {
     /// [`geom_core::RigidMotionError::NonFinite`] where the line's foot
     /// is not finite.
     pub fn through(at: RigidMotion<T>) -> Result<Self, geom_core::RigidMotionError> {
-        let line = AxisLine::through(at.origin(), at.u());
+        Self::along(at, at.u())
+    }
+
+    /// **The flag `at` gives, its line along `dir`**, the direction `at`'s
+    /// `u` was squared from ([`FlagLine`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::through`].
+    pub(crate) fn along(
+        at: RigidMotion<T>,
+        dir: UnitVec3<T>,
+    ) -> Result<Self, geom_core::RigidMotionError> {
+        let foot = AxisLine::through(at.origin(), dir).foot();
         Ok(Self {
-            at: at.standing_at(line.foot())?,
+            at: at.standing_at(foot)?,
+            dir,
         })
     }
 
-    /// **The flag `at` gives where its origin is its line's foot
-    /// already**, as a cut's is: kept as it is, since at an enclosure a
-    /// second projection widens it.
-    pub(crate) fn on_its_foot(at: RigidMotion<T>) -> Self {
-        Self { at }
+    /// **The flag `at` gives, its line along `dir`, where its origin is
+    /// its line's foot already**, as a cut's is: kept as it is, since at an
+    /// enclosure a second projection widens it.
+    pub(crate) fn on_its_foot(at: RigidMotion<T>, dir: UnitVec3<T>) -> Self {
+        Self { at, dir }
     }
 
     /// The flag as a frame standing on its line's foot.
@@ -191,7 +210,7 @@ impl<T: Real> FlagLine<T> {
     pub fn line(&self) -> AxisLine<T> {
         AxisLine {
             foot: self.at.origin(),
-            dir: self.at.u(),
+            dir: self.dir,
         }
     }
 
@@ -225,7 +244,7 @@ impl<T: Real> FlagLine<T> {
             .at
             .with_signed_axes((0, true), (1, false))
             .unwrap_or_else(|| unreachable!("a frame's x and y are two axes"));
-        Self { at }
+        Self { at, dir: -self.dir }
     }
 }
 
@@ -432,7 +451,7 @@ pub enum PoseDef<R = crate::VarId, S = crate::VarId> {
     },
     /// **A pose cut by one that crosses it** (D10 `[variables.poses]`):
     /// `pose` held whole, and `by` read only for what `pose` leaves open.
-    /// The two kinds say what it is ([`cut_kind`]):
+    /// The two kinds say what it is ([`cut_of`]):
     ///
     /// - a plane cut by a plane is a **flag**: the line the two meet in,
     ///   and the side of it that lies behind the cutting plane, where the
@@ -1041,7 +1060,7 @@ pub enum PoseAdmits {
 impl PoseAdmits {
     /// The kinds admitted, in the order a reader lists them.
     #[must_use]
-    pub fn kinds(self) -> &'static [crate::VarKind] {
+    pub const fn kinds(self) -> &'static [crate::VarKind] {
         use crate::VarKind as K;
         match self {
             Self::Carrier => &[K::Face, K::Edge],
@@ -1049,17 +1068,9 @@ impl PoseAdmits {
             Self::Sensed => &[K::Direction, K::Axis, K::Plane, K::Pivot, K::Flag, K::Frame],
             Self::Slid => &[K::Point, K::Axis, K::Plane, K::Pivot, K::Flag, K::Frame],
             Self::Heading => &[K::Direction, K::Axis],
-            Self::Cut => &[K::Plane, K::Axis, K::Flag],
-            Self::Cutter => &[K::Plane, K::Axis],
-            Self::Any => &[
-                K::Point,
-                K::Direction,
-                K::Axis,
-                K::Plane,
-                K::Pivot,
-                K::Flag,
-                K::Frame,
-            ],
+            Self::Cut => &CUT,
+            Self::Cutter => &CUTTER,
+            Self::Any => &POSES,
         }
     }
 }
@@ -1518,19 +1529,102 @@ impl PoseDef<crate::Operand, crate::Formula> {
     }
 }
 
-/// **What a `pose` cut by a `by` is** ([`PoseDef::Cut`]), read off the
-/// two kinds: `None` where the pair determines no finer pose. The one
-/// table of cuts.
+/// **A cut, by the kinds it is of** ([`cut_of`]): every reader that says
+/// something of each matches on it, so a cut added to the table is said
+/// everywhere or does not build.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CutOf {
+    /// A plane cut by a plane, a flag.
+    PlaneByPlane,
+    /// A plane cut by an axis, a pivot.
+    PlaneByAxis,
+    /// An axis cut by a plane, a pivot.
+    AxisByPlane,
+    /// A flag cut by a plane, a frame.
+    FlagByPlane,
+}
+
+impl CutOf {
+    /// The kind of the finer pose it makes.
+    #[must_use]
+    pub const fn kind(self) -> crate::VarKind {
+        match self {
+            Self::PlaneByPlane => crate::VarKind::Flag,
+            Self::PlaneByAxis | Self::AxisByPlane => crate::VarKind::Pivot,
+            Self::FlagByPlane => crate::VarKind::Frame,
+        }
+    }
+}
+
+/// **Which cut a `pose` cut by a `by` is**, `None` where the pair
+/// determines no finer pose. The one table of cuts.
 #[must_use]
-pub fn cut_kind(pose: crate::VarKind, by: crate::VarKind) -> Option<crate::VarKind> {
+pub const fn cut_of(pose: crate::VarKind, by: crate::VarKind) -> Option<CutOf> {
     use crate::VarKind as K;
     match (pose, by) {
-        (K::Plane, K::Plane) => Some(K::Flag),
-        (K::Plane, K::Axis) | (K::Axis, K::Plane) => Some(K::Pivot),
-        (K::Flag, K::Plane) => Some(K::Frame),
+        (K::Plane, K::Plane) => Some(CutOf::PlaneByPlane),
+        (K::Plane, K::Axis) => Some(CutOf::PlaneByAxis),
+        (K::Axis, K::Plane) => Some(CutOf::AxisByPlane),
+        (K::Flag, K::Plane) => Some(CutOf::FlagByPlane),
         _ => None,
     }
 }
+
+/// **What a `pose` cut by a `by` is** ([`PoseDef::Cut`]), read off the
+/// two kinds: `None` where the pair determines no finer pose.
+#[must_use]
+pub const fn cut_kind(pose: crate::VarKind, by: crate::VarKind) -> Option<crate::VarKind> {
+    match cut_of(pose, by) {
+        Some(cut) => Some(cut.kind()),
+        None => None,
+    }
+}
+
+/// The `N` kinds of `among` that some cut cuts, or cuts by where
+/// `cutters`: [`PoseAdmits::Cut`]'s and [`PoseAdmits::Cutter`]'s, read off
+/// [`cut_of`]. A pair added to that table which changes how many there are
+/// does not build.
+const fn cut_admits<const N: usize>(cutters: bool) -> [crate::VarKind; N] {
+    let among = POSES;
+    let mut kinds = [crate::VarKind::Point; N];
+    let (mut n, mut i) = (0, 0);
+    while i < among.len() {
+        let mut j = 0;
+        while j < among.len() {
+            let cut = match cutters {
+                true => cut_of(among[j], among[i]),
+                false => cut_of(among[i], among[j]),
+            };
+            if cut.is_some() {
+                kinds[n] = among[i];
+                n += 1;
+                break;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    assert!(n == N);
+    kinds
+}
+
+/// Every kind of pose.
+const POSES: [crate::VarKind; 7] = {
+    use crate::VarKind as K;
+    [
+        K::Point,
+        K::Direction,
+        K::Axis,
+        K::Plane,
+        K::Pivot,
+        K::Flag,
+        K::Frame,
+    ]
+};
+
+/// What a cut cuts, and what it cuts by.
+const CUT: [crate::VarKind; 3] = cut_admits(false);
+const CUTTER: [crate::VarKind; 2] = cut_admits(true);
 
 /// **The kind a read through `role` reads, where `found` offers it and
 /// `admits` admits it**; `None` otherwise: the one rule both doors
@@ -1723,10 +1817,8 @@ pub enum PoseConstruction {
     Through,
     /// [`PoseDef::Cut`]: the two do not cross.
     Cut {
-        /// The kind cut.
-        pose: crate::VarKind,
-        /// The kind it is cut by.
-        by: crate::VarKind,
+        /// Which cut.
+        cut: CutOf,
     },
     /// A value's chart: a direction its least turn carries that the
     /// band cannot mint as a unit.
@@ -1766,20 +1858,20 @@ impl crate::Say for PoseConstruction {
                 "the frame through an axis and a point has no x direction: the point lies on \
                  the axis. Recourse: read a point off the axis"
             }
-            Self::Cut { pose, by } => match (pose, by) {
-                (crate::VarKind::Plane, crate::VarKind::Axis) => {
+            Self::Cut { cut } => match cut {
+                CutOf::PlaneByAxis => {
                     "the axis runs along the plane, so it cuts it at no one point. Recourse: cut \
                      the plane by an axis that crosses it"
                 }
-                (crate::VarKind::Axis, _) => {
+                CutOf::AxisByPlane => {
                     "the axis runs along the plane, so the plane cuts it at no one point. \
                      Recourse: cut the axis by a plane that crosses it"
                 }
-                (crate::VarKind::Flag, _) => {
+                CutOf::FlagByPlane => {
                     "the flag's line runs along the plane, so the plane cuts it at no one point. \
                      Recourse: cut the flag by a plane that crosses its line"
                 }
-                _ => {
+                CutOf::PlaneByPlane => {
                     "the planes are parallel, so neither cuts the other. Recourse: cut the plane \
                      by one that crosses it"
                 }

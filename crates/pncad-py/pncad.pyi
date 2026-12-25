@@ -777,6 +777,27 @@ class MateError(PncadError):
     variant: str
     fault: MateFault
 
+class NoFinerMate(PncadError):
+    """No one mate says what two say together (`Doc.finer_mate`).
+
+    `variant` is the stable tag. A mate that refuses alone keeps the word
+    of that refusal, and `which` says which of the two it is, `held` or
+    `by`: `mate_unoriented` (a plane or an axis mate with no sense, or a
+    flag mate with one), `mate_kinds_differ`, `mate_reversed`,
+    `mate_unread` (a side that reads what the document does not hold) and
+    `mate_side_unevaluated`, with the `side` and the `error` tag of its
+    own refusal. For the two together: `no_finer_pose` (they do not cross
+    on `side`, `error`), `mates_opposite` (write the other sense in one of
+    them), `axis_not_square` (a pivot leaves a turn that the plane mate
+    does not: write a frame through the axis and a point), `mates_misfit`
+    (no copy holds both) and `mates_undecided` (within the tolerance).
+    An attribute is `None` where the reason has none."""
+
+    variant: str
+    which: Optional[str]
+    side: Optional[MateSide]
+    error: Optional[str]
+
 class ProductError(PncadError):
     """The whole-document gather refused. A product is the body the
     document's product slot reads (`Doc.set_product`), gathered whole
@@ -4856,7 +4877,9 @@ class Doc:
         (`constraint_on_non_placement`) for a node that holds no bundle,
         and (`unknown_node`) for one this document does not hold."""
 
-    def finer_mate(self, held: Mate, by: Mate) -> Mate | None:
+    def finer_mate(
+        self, held: Mate, by: Mate, *, resolver: Optional[Workspace] = None
+    ) -> Mate | None:
         """The one mate that says what `held` and `by` say together, or
         `None` where their kinds make none in this order: a flag mate for
         two plane mates, a pivot mate for a plane and an axis mate, a
@@ -4866,8 +4889,9 @@ class Doc:
         frame mate, a `to` pose is flipped where its mate is opposed.
         Three plane mates are one frame mate, asked twice.
 
-        It reads the kinds alone: a pair that does not cross refuses
-        `pose_degenerate` where it evaluates."""
+        It evaluates the document and writes the mate only where every
+        place it leaves the copy holds both. `resolver=` reads an
+        instance's part. Raises NoFinerMate."""
 
     def constrain(self, placement: NodeId, mate: Mate) -> MateRef:
         """Add `mate` to `placement`'s bundle and answer the

@@ -30,3 +30,10 @@ in `definition`, `crates/editor-core/src/eval/wire/pose.rs`). What this row
 finds holds of it unchanged. It holds of the other three cuts too: whether an
 axis or a flag's line crosses a plane is the sine of their angle, decided the
 same way (`crossing`).
+
+**And the line it admits is off its own planes.** Measured by PR 11087's
+reviewer on two planes `2e-8` apart in angle: the foot of the cut's line stands
+ten times the tolerance off the first plane. The closed form divides by the
+square of the sine, so its rounding grows as the planes near parallel. The
+formula is main's, unchanged by that PR. Whoever chooses the lever here has
+this row too: where the cut is admitted, its foot is to lie on both planes.

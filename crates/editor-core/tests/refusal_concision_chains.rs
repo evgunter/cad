@@ -2172,8 +2172,7 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "PoseDegenerate",
             NodeErrorKind::PoseDegenerate {
                 construction: editor_core::pose::PoseConstruction::Cut {
-                    pose: editor_core::VarKind::Plane,
-                    by: editor_core::VarKind::Plane,
+                    cut: editor_core::pose::CutOf::PlaneByPlane,
                 },
             },
         ),

@@ -158,6 +158,9 @@ pub struct Written {
     pub kind: VarKind,
     /// The mate.
     pub mate: Mate<Formula>,
+    /// Whether an offset one of the two stood off by stays inside its
+    /// poses, where its row shows no number to edit.
+    pub hides_offset: bool,
 }
 
 impl OneMate {
@@ -198,9 +201,15 @@ impl OneMate {
                     VarKind::Flag => ", and leaves its slide along the line the faces cross in",
                     _ => "",
                 };
+                let hides = if one.hides_offset {
+                    ". The offset you set stays in it, but its row does not show it, so set it \
+                     before you replace them"
+                } else {
+                    ""
+                };
                 format!(
                     "one {} mate holds the copy where mates {a} and {b} together ask it to \
-                     be{leaves}",
+                     be{leaves}{hides}",
                     one.kind
                 )
             }
@@ -271,7 +280,8 @@ impl OneMate {
         } else if implies(b, a)? {
             Says::Row(pair[1])
         } else {
-            let one = together(doc, [a, b]).or_else(|| together(doc, [b, a]))?;
+            let read = (doc, ev, tol);
+            let one = together(read, [a, b]).or_else(|| together(read, [b, a]))?;
             Says::One(Box::new(one))
         };
         let offer = Self {
@@ -522,7 +532,10 @@ fn as_written(doc: &Doc<ProfileProgram>, side: &RoleRead<Operand>) -> RoleRead<O
 /// ([`finer_mate`]), each side as written. The offset the editor stood a
 /// plane mate off by is the pivot's own, along its axis, so the row it
 /// leaves still holds the number.
-fn together(doc: &Doc<ProfileProgram>, [held, by]: [&Asked; 2]) -> Option<Written> {
+fn together(
+    (doc, ev, tol): (&Doc<ProfileProgram>, &Evaluation<f64>, Tol),
+    [held, by]: [&Asked; 2],
+) -> Option<Written> {
     let mating = |asked: &Asked| {
         Mating::from(Mate {
             on: as_written(doc, &asked.mate.on),
@@ -540,7 +553,9 @@ fn together(doc: &Doc<ProfileProgram>, [held, by]: [&Asked; 2]) -> Option<Writte
         }
         _ => None,
     };
-    let mut mate = finer_mate(doc, &whole, &across)?.oriented(held.mate.orient());
+    let mut mate = finer_mate(doc, ev, (&whole, &across), tol)
+        .ok()??
+        .oriented(held.mate.orient());
     let kind = editor_core::mate::pin::side_kind(doc, &mate.on)?;
     if let Some((along, normal, by)) = stood_off {
         let by = match (along?, normal?) {
@@ -549,7 +564,15 @@ fn together(doc: &Doc<ProfileProgram>, [held, by]: [&Asked; 2]) -> Option<Writte
         };
         mate.to = RoleRead::plain(offset_side(mate.to.read, offset_role(kind)?, by));
     }
-    Some(Written { kind, mate })
+    let hides_offset = [&whole, &across]
+        .into_iter()
+        .filter_map(|mate| read_offset(&mate.to, PoseRole::Normal).1)
+        .any(|by| !by.is_zero());
+    Some(Written {
+        kind,
+        mate,
+        hides_offset,
+    })
 }
 
 /// The editor's offset taken off a plane mate's `to`.

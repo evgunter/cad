@@ -330,6 +330,30 @@ class TestAFlagAndAPivot(unittest.TestCase):
             self.assertEqual(self.box(copy), [(0.0, 0.0, 1.0), (1.0, 1.0, 2.0)])
         self.assertIsNone(self.doc.finer_mate(one, rest), "a frame leaves nothing")
 
+    def test_two_mates_that_no_one_mate_says_are_told_why(self):
+        """A mate the door would refuse is not completed, held or read for
+        the rest, and two that do not cross say so."""
+        plane = PoseDef.plane
+        top, bottom, front = (self.face(n) for n in ((0, 0, 1), (0, 0, -1), (0, -1, 0)))
+        on, to = plane(self.body, bottom), plane(self.base, top)
+        rest = Mate(on, to, sense=MateSense.Opposed)
+        unsensed = Mate(on, to)
+        level = Mate(plane(self.body, front), plane(self.base, front), sense=MateSense.Same)
+        for pair, which in (((unsensed, level), "held"), ((level, unsensed), "by")):
+            with self.assertRaises(pncad.NoFinerMate) as caught:
+                self.doc.finer_mate(*pair)
+            refused = caught.exception
+            self.assertEqual((refused.variant, refused.which), ("mate_unoriented", which))
+            self.assertIn("Recourse: write its sense", str(refused))
+        with self.assertRaises(pncad.NoFinerMate) as caught:
+            self.doc.finer_mate(rest, rest)
+        refused = caught.exception
+        self.assertEqual(
+            (refused.variant, refused.which, refused.side, refused.error),
+            ("no_finer_pose", None, pncad.MateSide.On, "pose_degenerate"),
+        )
+        self.assertIn("the planes are parallel", str(refused))
+
     def test_a_pivot_is_a_plane_cut_by_an_axis_or_an_axis_by_a_plane(self):
         top = self.face((0, 0, 1))
         upright = next(

@@ -626,6 +626,14 @@ fn two_pairs_of_faces_become_a_flag_and_a_third_a_frame() {
     let mut tool = scene.refused([(VarKind::Plane, true, rest), (VarKind::Plane, false, side)]);
     let one = scene.session.way_out(&tool).one.expect("offered");
     assert_eq!(one.label(), "replace mates 1 and 2 with one flag mate");
+    // An offset goes into the flag's cut, and its row has no number for it.
+    let hides = "its row does not show it";
+    assert!(!one.hover().contains(hides), "{}", one.hover());
+    let mut raised = tool.clone();
+    raised.set_offset(0, Some(len(0.003)));
+    assert!(!scene.offered(&mut raised), "refused too");
+    let raised = scene.session.way_out(&raised).one.expect("offered");
+    assert!(raised.hover().contains(hides), "{}", raised.hover());
     taken(&mut scene, &mut tool, &one);
     assert_eq!(scene.holds(), (vec![VarKind::Flag], 1));
     let foot = |scene: &Scene| {

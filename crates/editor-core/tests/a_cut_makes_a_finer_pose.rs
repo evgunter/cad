@@ -11,8 +11,10 @@ use crate::flag_and_pivot_mates::{
     BASE, Cells, Driven, HOLE, block, bolted, cell, close, copy_of, cut, empty, flag, on_plane, p,
     plane, pose, prism, stands, stood_base, v, values, written,
 };
-use editor_core::mate::{FinerMate, finer_mate, finer_pose};
-use editor_core::pose::{PoseConstruction, PoseDef, PoseFault, PoseRole, RoleRead, cut_kind};
+use editor_core::mate::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
+use editor_core::pose::{
+    PoseConstruction, PoseDef, PoseFault, PoseRole, RoleRead, cut_kind, cut_of,
+};
 use editor_core::{
     Coord, EditError, EvalOptions, Formula, Mate, MateFault, MateSense, Mating, Node,
     NodeErrorKind, Operand, Orientation, PoseValue, ProfileDoc, RecipeNodeId, Sensed, StableName,
@@ -314,7 +316,12 @@ fn a_cut_that_does_not_cross_refuses_with_the_bands_margin() {
         for (step, read) in steps.into_iter().zip(read) {
             match read {
                 Err(NodeErrorKind::PoseDegenerate { construction }) if step.abs() < 1.0 => {
-                    assert_eq!(*construction, PoseConstruction::Cut { pose, by });
+                    assert_eq!(
+                        *construction,
+                        PoseConstruction::Cut {
+                            cut: cut_of(pose, by).expect("a cut")
+                        }
+                    );
                     let said = construction.to_string();
                     assert!(said.contains(says), "{said}");
                 }
@@ -442,13 +449,20 @@ fn corner_mates(
     })
 }
 
+/// `held` and `by` said as one, read off the document evaluated.
+fn said_as_one(doc: &ProfileDoc, held: &Mating, by: &Mating) -> Result<Mating, NoFinerMate> {
+    let ev = fixture::run(doc, &EvalOptions::default());
+    finer_mate(doc, &ev, (held, by), Tol::witness())
+        .map(|one| one.expect("their kinds make a finer pose"))
+}
+
 /// `mates` said as one, each cut by the next.
 fn as_one(doc: &ProfileDoc, mates: &[Mate<Formula>]) -> Mate<Formula> {
     let mut mates = mates.iter().cloned().map(Mating::from);
     let first = mates.next().expect("a mate");
     mates
         .fold(first, |held, by| {
-            finer_mate(doc, &held, &by).expect("a finer mate")
+            said_as_one(doc, &held, &by).expect("they are said as one")
         })
         .oriented(Orientation::IDENTITY)
 }
@@ -490,7 +504,7 @@ fn three_pairs_of_faces_place_a_block_in_a_corner() {
     };
     let MateFault::Overconstrained {
         constraints,
-        finer: Some(FinerMate { kind, order }),
+        finer: Some(FinerOrder { kind, order }),
         ..
     } = &**fault
     else {
@@ -533,7 +547,9 @@ fn a_block_with_rounded_edges_is_placed_in_the_corner_by_the_same_faces() {
 
 /// **A drafted side lands along the line, and nothing refuses**: a wedge's
 /// foot rests on the tread, and the foot's edge, where its leaning side
-/// crosses it, lies in the riser, though the side does not.
+/// crosses it, lies in the riser, though the side does not. The flag mate
+/// is written by hand: no copy holds the two plane mates, so they are not
+/// said as one.
 #[test]
 fn a_drafted_side_lands_along_the_line() {
     let (doc, base, stood) = stood_base(empty("cut_drafted"));
@@ -552,7 +568,22 @@ fn a_drafted_side_lands_along_the_line() {
         fixture::opposed(plane(body, &foot), plane(stood, &tread)),
         fixture::opposed(plane(body, &side), plane(stood, &riser)),
     ];
-    let one = as_one(&doc, &mates);
+    let [a, b] = mates.map(Mating::from);
+    let refused = said_as_one(&doc, &a, &b).expect_err("two angles");
+    assert!(
+        matches!(
+            refused,
+            NoFinerMate::Misfit {
+                kind: VarKind::Flag
+            }
+        ),
+        "{refused:?}"
+    );
+    let turned = |face| fixture::flip(plane(stood, face));
+    let one = fixture::mate(
+        cut(plane(body, &foot), plane(body, &side)),
+        cut(turned(&tread), turned(&riser)),
+    );
     let doc = written(&doc, copy, vec![one], vec![(Coord::SLIDE, len(0.4))]).expect("a flag mate");
     let (at, to) = (stands(&doc, copy), stands(&doc, stood));
     let on_tread = (&to, [4.0, 1.0, 0.0], [0.0, 1.0, 0.0]);
@@ -617,6 +648,240 @@ fn an_axis_and_a_face_seat_a_bolt_and_leave_its_spin() {
             (across[0].dot(across[1]) - 0.7_f64.cos()).abs() < 1e-9,
             "{what}"
         );
+    }
+}
+
+/// **A pivot mate says an axis mate and a plane mate only where the axis is
+/// square to the plane**: over a wedge set on its twin by an edge that
+/// leans to the face, a pivot leaves a turn off the face, so the two are
+/// not said as one, whichever is held, and the reason names the angle.
+/// The refusal of the two written apart, which measures nothing, says
+/// where the pivot does.
+#[test]
+fn an_axis_leaning_to_the_plane_is_not_said_as_a_pivot() {
+    let outline = [(0.0, 0.0), (2.0, 0.0), (1.6, 1.5), (0.0, 1.5)];
+    let (doc, body) = prism(empty("cut_leaning"), &outline, 1.0);
+    let (doc, stood) = copy_of(doc, body);
+    let far = editor_core::Placed::unmated(vec![(Coord::slide(TargetAxis::X), len(9.0))]);
+    let (doc, _) = fixture::write_bundle(doc, stood, far.bundle());
+    let (doc, copy) = copy_of(doc, body);
+    let at = Cells::of(&doc, body);
+    let foot = at.face([0.0; 3], [0.0, -1.0, 0.0]);
+    let run = v([-0.4, 1.5, 0.0]) * (1.0 / 0.4_f64.hypot(1.5));
+    let lean = at.edge([2.0, 0.0, 0.0], [run.x, run.y, run.z]);
+    let level = fixture::same(plane(body, &foot), plane(stood, &foot));
+    let along = fixture::same(axis(body, &lean), axis(stood, &lean));
+    for pair in [[&level, &along], [&along, &level]] {
+        let [held, by] = pair.map(|m| Mating::from(m.clone()));
+        let refused = said_as_one(&doc, &held, &by).expect_err("a turn is left");
+        assert!(matches!(refused, NoFinerMate::NotSquare), "{refused:?}");
+        let said = refused.to_string();
+        assert!(said.contains("not square to the plane"), "{said}");
+    }
+    let refused = written(&doc, copy, vec![level, along], Vec::new()).expect_err("two mates");
+    let said = refused.to_string();
+    for want in [
+        "unless the axis is square to the plane, where it leaves a spin",
+        "where the axis is square to the plane, write one pivot mate",
+        "write the spin it leaves as a value",
+    ] {
+        assert!(said.contains(want), "{said}");
+    }
+}
+
+/// **Two mates whose senses contradict are not said as one**: a bolt's axis
+/// guessed the wrong way round asks it to face opposite to what its end
+/// does, and the refusal says so, whichever is held.
+#[test]
+fn a_bolt_asked_to_face_both_ways_is_told_so() {
+    let b = bolted("cut_contradicts");
+    let (bolt, plate) = (Cells::of(&b.doc, b.bolt), Cells::of(&b.doc, b.plate));
+    let down = [0.0, 0.0, -1.0];
+    let (end, under) = (bolt.face([0.0; 3], down), plate.face([0.0; 3], down));
+    let rim = bolt.edge([0.0; 3], [0.0, 0.0, 1.0]);
+    let hole = plate.edge(HOLE, [0.0, 0.0, 1.0]);
+    let wrong = fixture::same(axis(b.bolt, &rim), axis(b.stood, &hole));
+    let level = fixture::same(plane(b.bolt, &end), plane(b.stood, &under));
+    for pair in [[&wrong, &level], [&level, &wrong]] {
+        let [held, by] = pair.map(|m| Mating::from(m.clone()));
+        let refused = said_as_one(&b.doc, &held, &by).expect_err("two ways round");
+        assert!(matches!(refused, NoFinerMate::Opposite), "{refused:?}");
+        assert!(refused.to_string().contains("face opposite ways"));
+    }
+}
+
+/// **A mate the bundle's door refuses alone is refused as half of a pair,
+/// in the door's words**: one with no sense, a flag mate with one, one of
+/// two kinds, and one reading a side reversed, held or read for the rest.
+/// None is completed, which would seat the copy inside its plate.
+#[test]
+fn a_mate_refused_alone_is_refused_in_a_pair_in_the_same_words() {
+    let (doc, base, stood) = stood_base(empty("cut_unfit"));
+    let (doc, body, copy) = block(doc);
+    let at = Base::of(&doc, base);
+    let over = Cells::of(&doc, body);
+    let bottom = || plane(body, &over.face([0.0; 3], [0.0, 0.0, -1.0]));
+    let near = plane(body, &over.face([0.0; 3], [0.0, -1.0, 0.0]));
+    let level = fixture::same(near.clone(), plane(stood, &at.front));
+    let unsensed = |on: Operand, to: Operand| Mate {
+        on: on.into(),
+        to: to.into(),
+        sensed: None,
+    };
+    let top = || plane(stood, &at.top);
+    let flags = fixture::opposed(
+        cut(bottom(), near),
+        cut(fixture::flip(top()), plane(stood, &at.front)),
+    );
+    for (what, unfit, from) in [
+        ("no sense", unsensed(bottom(), top()), " holds no sense"),
+        ("a flag's sense", flags, " holds a sense"),
+        (
+            "two kinds",
+            fixture::same(bottom(), axis(stood, &at.low)),
+            " equates an",
+        ),
+        (
+            "a flipped side",
+            fixture::same(bottom(), fixture::flip(top())),
+            " reversed, by an odd count",
+        ),
+    ] {
+        let alone = written(&doc, copy, vec![unfit.clone()], Vec::new()).expect_err(what);
+        let EditError::MateRefused { fault, .. } = &alone else {
+            panic!("{what}: {alone:?}")
+        };
+        let door = fault.to_string();
+        let (_, words) = door.split_once(from).expect(what);
+        let (unfit, level) = (Mating::from(unfit), Mating::from(level.clone()));
+        for (which, held, by) in [(Paired::Held, &unfit, &level), (Paired::By, &level, &unfit)] {
+            let said = said_as_one(&doc, held, by).expect_err(what).to_string();
+            assert!(
+                said.starts_with(&format!("the `{}` mate", which.name())),
+                "{said}"
+            );
+            assert!(said.ends_with(words), "{what}: {said:?} beside {door:?}");
+        }
+    }
+}
+
+/// **The one mate keeps the orientation its held mate is written with**,
+/// where it holds one.
+#[test]
+fn a_pivot_keeps_the_held_mates_orientation() {
+    let b = bolted("cut_oriented");
+    let (bolt, plate) = (Cells::of(&b.doc, b.bolt), Cells::of(&b.doc, b.plate));
+    let down = [0.0, 0.0, -1.0];
+    let rim = bolt.edge([0.0; 3], [0.0, 0.0, 1.0]);
+    let hole = plate.edge(HOLE, [0.0, 0.0, 1.0]);
+    let level = fixture::same(
+        plane(b.bolt, &bolt.face([0.0; 3], down)),
+        plane(b.stood, &plate.face([0.0; 3], down)),
+    );
+    let coaxial = fixture::opposed(axis(b.bolt, &rim), axis(b.stood, &hole));
+    let turned = Orientation::all()[1];
+    let [mut held, by] = [level, coaxial].map(Mating::from);
+    held.sensed.as_mut().expect("sensed").orient = Some(turned);
+    let one = said_as_one(&b.doc, &held, &by).expect("a pivot");
+    assert_eq!(one.sensed, held.sensed);
+}
+
+/// **A cut by a plane of another body reads it where that body stands**:
+/// a block's corner on a top of one copy, a front and a riser of another
+/// stood its own way.
+#[test]
+fn a_cut_reads_a_plane_of_another_body_where_it_stands() {
+    let (doc, base, stood) = stood_base(empty("cut_across"));
+    let (doc, other) = copy_of(doc, base);
+    let placed = editor_core::Placed::unmated(vec![
+        (Coord::slide(TargetAxis::X), len(5.0)),
+        (Coord::spin(TargetAxis::Z), ang(1.0)),
+        (Coord::spin(TargetAxis::Y), ang(0.3)),
+    ]);
+    let (doc, _) = fixture::write_bundle(doc, other, placed.bundle());
+    let (doc, body, copy) = block(doc);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let own = |n| plane(body, &over.face([0.0; 3], n));
+    let on = cut(
+        cut(own([0.0, 0.0, -1.0]), own([0.0, -1.0, 0.0])),
+        own([-1.0, 0.0, 0.0]),
+    );
+    let to = cut(
+        cut(plane(stood, &at.top), plane(other, &at.front)),
+        plane(other, &at.riser),
+    );
+    let doc = written(&doc, copy, vec![fixture::mate(on, to)], Vec::new()).expect("a frame mate");
+    let corner = stands(&doc, copy).transform_point(Point3::origin());
+    for (of, q, n) in [
+        (stood, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]),
+        (other, [0.0; 3], [0.0, 1.0, 0.0]),
+        (other, [1.0, 1.0, 0.0], [1.0, 0.0, 0.0]),
+    ] {
+        let of = stands(&doc, of);
+        let off = (corner - of.transform_point(p(q))).dot(of.linear * v(n));
+        assert!(off.abs() < 1e-9, "{off} off {n:?}");
+    }
+}
+
+/// **A flip a mate read past before refuses inside a carried pose too**:
+/// of the plane a line is cut by, and of the axis a frame is built through.
+/// The copy would else turn the other way about it by a spin already
+/// written, with nothing said. A flip of the plane cut is the carried
+/// pose's own, as every other flip inside one is.
+#[test]
+fn a_flip_once_uncounted_refuses_inside_a_carried_pose() {
+    let (doc, base, stood) = stood_base(empty("cut_carried"));
+    let (doc, body, copy) = block(doc);
+    let (at, under) = (Base::of(&doc, base), Cells::of(&doc, base));
+    let corner = under.vertex([4.0, 0.0, 1.0]);
+    let edge = Cells::of(&doc, body).edge([0.0; 3], [1.0, 0.0, 0.0]);
+    let carried = |what: Operand| {
+        pose(PoseDef::Carried {
+            copy: Operand::output(stood, 0),
+            pose: what.into(),
+        })
+    };
+    let line = |a, b| {
+        let made = cut(
+            flipped(plane(base, &at.top), a),
+            flipped(plane(base, &at.front), b),
+        );
+        RoleRead::through(carried(made), PoseRole::Line)
+    };
+    let through = |turned, role| {
+        let made = pose(PoseDef::Through {
+            axis: flipped(axis(base, &at.back), turned).into(),
+            point: fixture::point_of(cell(base, &corner)).into(),
+        });
+        RoleRead::through(carried(made), role)
+    };
+    // The same of a line cut by a plane that is itself carried.
+    let beside = |b| {
+        let by = carried(flipped(plane(base, &at.front), b));
+        RoleRead::through(cut(plane(stood, &at.top), by), PoseRole::Line)
+    };
+    for (what, to, refuses) in [
+        ("neither", line(false, false), false),
+        ("the plane cut", line(true, false), false),
+        ("the plane it is cut by", line(false, true), true),
+        ("both", line(true, true), true),
+        ("a carried cutter", beside(false), false),
+        ("a carried cutter turned", beside(true), true),
+        ("the axis", through(false, PoseRole::Z), false),
+        ("the axis turned", through(true, PoseRole::Z), true),
+        ("its x", through(true, PoseRole::X), false),
+    ] {
+        let mate = Mate {
+            on: axis(body, &edge).into(),
+            to,
+            sensed: Some(Sensed::new(MateSense::Same)),
+        };
+        let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
+        let answer = written(&doc, copy, placed.mates, placed.values);
+        let reversed = matches!(&answer, Err(EditError::MateRefused { fault, .. })
+            if matches!(**fault, MateFault::Reversed { write: MateSense::Opposed, .. }));
+        assert!(reversed || answer.is_ok(), "{what}: {answer:?}");
+        assert_eq!(reversed, refuses, "{what}");
     }
 }
 
@@ -829,4 +1094,91 @@ fn a_cuts_line_is_the_axis_its_planes_meet_in() {
     };
     let reach = driven.boxed_over_members();
     assert!(reach < 2.0, "{reach} times what its members reach");
+}
+
+/// **A cut's line is enclosed over a box no wider than its two planes give
+/// it**, where the first of them turns with a variable: its direction is
+/// the one the cross of their normals mints, and none of what squaring the
+/// flag's frame against the normal adds. The widths it is held against are
+/// main's at `9d271fca7`, before cuts were one, where the line was a
+/// construction of its own (`PoseDef::Meet`): each copy's widest entry, over
+/// a box of half-width 0.01. The copies still evaluate at 0.2, as they did
+/// there.
+#[test]
+fn a_cuts_line_is_enclosed_as_closely_as_its_two_planes_give_it() {
+    use crate::flag_and_pivot_mates::named;
+    use editor_core::Dimension::{Angle, Length};
+    use geom_core::test_support::RawEnds as _;
+    let (doc, q) = named(empty("cut_line_box"), "q", Length, 0.0);
+    let (doc, s) = named(doc, "s", Length, 0.8);
+    let (doc, t) = named(doc, "t", Angle, 0.4);
+    let (doc, base) = prism(doc, &BASE, 1.0);
+    let (doc, stood) = copy_of(doc, base);
+    let placed = editor_core::Placed::unmated(vec![
+        (Coord::slide(TargetAxis::X), q.clone()),
+        (Coord::slide(TargetAxis::Y), q),
+        (Coord::spin(TargetAxis::X), ang(0.6)),
+        (Coord::spin(TargetAxis::Z), ang(0.37)),
+        (Coord::spin(TargetAxis::Y), ang(-0.8)),
+    ]);
+    let (doc, _) = fixture::write_bundle(doc, stood, placed.bundle());
+    let (doc, body, first) = block(doc);
+    let (doc, second) = copy_of(doc, body);
+    let (doc, third) = copy_of(doc, body);
+    let (at, over) = (Base::of(&doc, base), Cells::of(&doc, body));
+    let top = || plane(stood, &at.top);
+    let front = || plane(stood, &at.front);
+    let turned = || spun(top(), axis(stood, &at.end), t.clone());
+    let moved = |what: Operand| {
+        pose(PoseDef::Slide {
+            pose: what.into(),
+            along: RoleRead::through(front(), PoseRole::Normal),
+            by: s.clone(),
+        })
+    };
+    let leaning = || spun(front(), axis(stood, &at.low), ang(0.2));
+    let line = |a, b| RoleRead::through(cut(a, b), PoseRole::Line);
+    let edge = || axis(body, &over.edge([0.0; 3], [1.0, 0.0, 0.0]));
+    let own = |n| plane(body, &over.face([0.0; 3], n));
+    let end = || spun(plane(stood, &at.riser), axis(stood, &at.end), t.clone());
+    let mates = [
+        fixture::same(RoleRead::plain(edge()), line(turned(), moved(front()))),
+        fixture::same(RoleRead::plain(edge()), line(moved(leaning()), end())),
+        fixture::mate(
+            cut(own([0.0, 0.0, -1.0]), own([0.0, -1.0, 0.0])),
+            cut(turned(), moved(front())),
+        ),
+    ];
+    let copies = [first, second, third];
+    let doc = mates
+        .into_iter()
+        .zip(copies)
+        .fold(doc, |doc, (mate, copy)| {
+            let placed = editor_core::Placed::of(&doc, vec![mate], Vec::new());
+            written(&doc, copy, placed.mates, placed.values).expect("the door admits it")
+        });
+    let driven = Driven { doc, copies };
+    let widest = |half: f64| {
+        let varying = editor_core::BoxAxis::Varying {
+            lo: -half,
+            hi: half,
+        };
+        let axes = ["q", "s", "t"].map(|name| (driven.var(name), varying));
+        let boxed = EvalOptions {
+            param_box: Some(std::sync::Arc::new(editor_core::ParamBox::from_axes(
+                std::collections::BTreeMap::from(axes),
+            ))),
+            ..EvalOptions::default()
+        };
+        driven.held(&boxed).map(|at| {
+            let wide = at.iter().map(|b| b.hi() - b.lo());
+            wide.fold(0.0, f64::max) / half
+        })
+    };
+    let main = [302.19, 184.2, 432.75];
+    for (now, main) in widest(0.01).into_iter().zip(main) {
+        assert!(now <= main * 1.001, "{now} beside main's {main}");
+    }
+    let wide = widest(0.2);
+    assert!(wide.iter().all(|w| w.is_finite()), "{wide:?}");
 }

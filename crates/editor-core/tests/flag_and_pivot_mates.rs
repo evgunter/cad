@@ -13,7 +13,9 @@
 
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
-use editor_core::pose::{PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead};
+use editor_core::pose::{
+    CutOf, PoseConstruction, PoseDef, PoseRead, PoseReadFault, PoseRole, RoleRead,
+};
 use editor_core::{
     BodyRead, Coord, DocEdit, EditError, EvalOptions, Formula, LoopProgram, Mate, MateFault,
     MateSense, Mating, NoChartWhy, Node, NodeErrorKind, Operand, OperandSlot, Orientation,
@@ -642,8 +644,7 @@ fn a_flag_or_a_pivot_its_cells_do_not_give_refuses() {
                 },
                 PoseDegenerate {
                     construction: PoseConstruction::Cut {
-                        pose: VarKind::Plane,
-                        by: VarKind::Plane,
+                        cut: CutOf::PlaneByPlane,
                     }
                 },
             ]
@@ -1224,12 +1225,12 @@ impl Driven<4> {
 }
 
 impl<const N: usize> Driven<N> {
-    fn var(&self, name: &str) -> VarId {
+    pub(crate) fn var(&self, name: &str) -> VarId {
         self.doc.var_named(name).expect("declared")
     }
 
     /// The placements over a box, at the symbolic lane.
-    fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
+    pub(crate) fn held(&self, over: &EvalOptions) -> [[geom_core::Interval; 12]; N] {
         let dials = editor_core::drive::SymbolicDials::default();
         let run = || {
             lane::<N, geom_core::Sym<geom_core::Interval>>(&self.doc, self.copies, over)

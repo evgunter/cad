@@ -45,5 +45,9 @@ footing", and `[variables.poses]`).
   second pair taken as it is picked, the row that lists every pair, the last
   pair's removal, the angle said where the two bodies' differ, and the
   README.
+- A flag or a frame made from a mate with an offset keeps the number inside its
+  cut, where the row neither shows it nor edits it. The button says so on hover.
+  Owed: the row shows it. (PR 11086 gives a flag's row a name of its own: see
+  whether that shows the number.)
 - `finer_mate` holds the mate it is given first, so the picks' order is the
   caller's to pass.

@@ -2319,7 +2319,7 @@ fn an_overconstraint_names_each_constraint_and_what_the_bundle_leaves() {
         let shown = MateFault::Overconstrained {
             placement,
             constraints: vec![id(3), id(5)],
-            finer: Some(editor_core::mate::FinerMate {
+            finer: Some(editor_core::mate::FinerOrder {
                 kind,
                 order: order.to_vec(),
             }),

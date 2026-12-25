@@ -125,11 +125,23 @@ faces in one plane with an edge of each on one line.
   by a plane reads which side the second faces. There it says which side of
   the line is kept, which is another flag; the line then runs the other
   way, so an axis mate that reads it counts the flip.
-- **Which mate says what several say** is `mate::finer_mate`, read off
-  their kinds. An overconstrained bundle's refusal names it, and the
-  placement editor offers it. Its held mate places the copy exactly. The
-  others are read only for what is left, so a side whose angle differs
-  comes to the line and not level.
+- **A flip inside a carried pose is that pose's own**, so it refuses no
+  mate, except a flip of the plane that a line is cut by, or of the axis
+  that a frame is built through. Those were not counted at first, and
+  counted silently they would turn a copy the other way by the spin that
+  its document already holds.
+- **Which mate says what two say** is `mate::finer_mate`. It evaluates
+  both, and writes the one mate only where every place it leaves the copy
+  holds both. Else it says why: one of the two would refuse alone, they
+  face opposite ways, they stand to each other otherwise on the copy than
+  on the target, or an axis is not square to its plane, where a pivot
+  leaves a turn that the two fix.
+- **An overconstrained bundle's refusal names the one mate** by kinds
+  alone, since an edit door reads no geometry, and says where it holds.
+  The placement editor offers it once it has measured it.
+- **A cut written by hand holds its first pose exactly** and reads the
+  others only for what is left, so a side whose angle differs comes to the
+  line and not level.
 - A mate declares no contact. Whether two copies touch is the census's
   to find (A5).
 

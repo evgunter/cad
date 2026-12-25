@@ -424,6 +424,12 @@ pub enum ErrorClass {
     /// that must answer with a pose or not at all, never by
     /// `solve_document`, which records the fault per node instead.
     Mate,
+    /// Two mates that no one mate says together. The Python class keeps
+    /// the Rust type's own name, [`NoFinerMate`](pncad::document::NoFinerMate).
+    ///
+    /// Apart from [`Self::Mate`], whose subject is a constraint the
+    /// document holds: these two are held by nothing yet.
+    FinerMate,
     /// A whole-document gather refused. The Python class is
     /// `ProductError`.
     Product,
@@ -602,6 +608,7 @@ impl ErrorClass {
             Self::Identity => "IdentityError",
             Self::Workspace => "WorkspaceError",
             Self::Mate => "MateError",
+            Self::FinerMate => "NoFinerMate",
             Self::Product => "ProductError",
             Self::Split => "SplitError",
             Self::Inline => "InlineError",
