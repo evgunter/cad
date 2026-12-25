@@ -212,19 +212,18 @@ fn bent<T: Decide>(a: T, b: T, k: T, w: T) -> T {
     (a + k.powi(2) * b) * w.powi(2) * T::from_f64(0.5)
 }
 
-/// Whether `x` is definitely positive, read exactly, an undecided one off
-/// the record ([`geom_core::k_stats::proved`]). Each `x` is one side of a
+/// Whether `x` is definitely positive, read exactly. Each `x` is one side of a
 /// sufficient condition, and one not shown positive says nothing: its piece
 /// is halved, or the window does not answer and the polish does. So it is
 /// decided as a bound ([`Margin::hull_bound`]): one condition is a true zero
 /// at a touch, which rounding leaves undecided over no box at all, and at
 /// `Sym` its proof expands both curves.
+///
+/// An undecided one is recorded, for [`Window::answers`] to keep where the
+/// window does not hold: a member may hold it, so the box is to be split, and
+/// with nothing left there its answer would read as another build's.
 fn positive<N: geom_core::decision::Names, T: Decide>(row: N, x: T) -> bool {
-    geom_core::k_stats::proved(
-        row,
-        Margin::of(x).hull_bound(),
-        "one side of a sufficient condition: not shown, the piece is halved or the polish answers",
-    )
+    super::super::told(row, Margin::of(x).hull_bound()) == Some(Sign::Positive)
 }
 
 /// Whether the width `x` is not decided empty: positive, or an

@@ -907,3 +907,44 @@ fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
         assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(short));
     }
 }
+
+/// **A window that does not hold leaves what it left open on the record**:
+/// two crossing arcs over a box of width, where the window about the crossing
+/// is answered Zero (`PairWindowRead::HoldsOnly`) on conditions that the box
+/// leaves undecided. A drive reads an escalation as the reason to split the
+/// box. With none there, a member whose window holds would make that Zero a
+/// turned answer, and the box would be refused for good. Red where an
+/// undecided condition is kept off the record.
+#[test]
+fn a_window_that_does_not_hold_leaves_what_was_open() {
+    use super::pose::PairWindowRead;
+    use geom_core::Sign;
+    use geom_core::k_stats::Bracket;
+    let over = |x: f64| Interval::from_bounds(x - 1e-4, x + 1e-4);
+    let c = Interval::from_f64;
+    let v = |x, y, z| Vec3::new(c(x), c(y), c(z));
+    let (r, s) = (over(1.25), over(0.75));
+    let o = Point3::new(over(0.3), c(0.0), c(0.0));
+    let aside = v(1.0, 0.0, 0.0);
+    let one = Curve3::circle(o, v(0.0, 0.0, 1.0), Size::fixture(r), aside);
+    let across = v(0.0, 0.8, 0.6);
+    let other = Curve3::circle(o + aside * (r + s), across, Size::fixture(s), -aside);
+    let span = (c(-0.5), c(1.0));
+    let bracket = Bracket::open();
+    let _ = meet(&Span::new(&one, span), &Span::new(&other, span), band());
+    let left = bracket.finish();
+    let holds = PairWindowRead::HoldsOnly.erased();
+    assert!(
+        left.verdicts
+            .iter()
+            .any(|v| v.predicate == holds && v.sign == Sign::Zero),
+        "no window was answered open"
+    );
+    let open = PairWindowRead::Recedes.erased();
+    assert!(
+        left.escalations
+            .iter()
+            .any(|e| e.source.predicate == Some(open)),
+        "nothing on the record says why"
+    );
+}

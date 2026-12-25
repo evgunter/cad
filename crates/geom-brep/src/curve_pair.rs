@@ -1911,14 +1911,23 @@ fn before<T: Decide>(s: T, t: T) -> bool {
     compare(MeetRead::Order, s, t) == Some(geom_core::Sign::Negative)
 }
 
-/// [`geom_core::k_stats::param_order`], `None` where an enclosure
-/// straddles.
+/// [`geom_core::k_stats::param_order`]'s question, `None` where an
+/// enclosure straddles ([`told`]).
 pub fn compare<N: geom_core::decision::Names, T: Decide>(
     name: N,
     s: T,
     t: T,
 ) -> Option<geom_core::Sign> {
-    geom_core::k_stats::param_order(name, s, t).ok()
+    told(name, geom_core::Margin::of(s - t))
+}
+
+/// A margin's sign read exactly ([`geom_core::k_stats::prove`]), `None`
+/// where it is not decided: its readers have a longer way for that.
+fn told<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
+    name: N,
+    margin: geom_core::Margin<T, A>,
+) -> Option<geom_core::Sign> {
+    geom_core::k_stats::prove(name, margin).ok()
 }
 
 impl From<geom::CarrierRefusal> for MeetFault {

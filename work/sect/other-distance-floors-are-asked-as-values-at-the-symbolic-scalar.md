@@ -84,8 +84,9 @@ the reading of the crossing that is found. The floor of the gap over its
 window (`EdgePairPose::Closest`) is a zero taken as read, since a refusal
 quotes its undecided reading. The conditions under which a piece of the
 window recedes (`PairWindowRead`) are bounds: at a touch one is a true zero
-that rounding leaves undecided over no box at all. An undecided one is off
-the record (`k_stats::proved`). The two arcs then take 1.0 s, in the build
+that rounding leaves undecided over no box at all. An undecided one stays on
+the record where its window does not hold, as before, since it is why a box
+is to be split. The two arcs then take 1.0 s, in the build
 that took 33 s with `spans_apart` alone marked.
 
 **Of the same shape, and marked with a zero taken as read**, none timed but
