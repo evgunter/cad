@@ -842,12 +842,14 @@ fn a_fillet_reaching_the_neighbouring_piece_refuses_today() {
 /// **A whole-body Boolean of a split side holding both crossed bars
 /// refuses where the tool reaches both**: the side below x = 0.25 holds
 /// one piece of each bar, an ordinary two-solid body with no `⊔` to
-/// distribute over, so the kernel's Boolean takes it whole. Against `t`
-/// every verb refuses `JoinDesync`; a cut by a tool through one piece alone
+/// distribute over, so the kernel's Boolean takes it whole. `t` reaches the
+/// two where they overlap, so its cut and its meet refuse naming them, and
+/// its union refuses `JoinDesync`; a cut by a tool through one piece alone
 /// builds piece by piece, as it does against a split side of `x` alone, or
 /// of a `⊔` whose bars are apart. Red where a section of `x`'s face is
-/// placed by a point asked of both pieces at once (`SectionLoopMixed`). The rule builds the cut and the meet piece by piece (the
-/// `∪` is pin 4's). Moves under
+/// placed by a point asked of both pieces at once (`SectionLoopMixed`). The
+/// rule builds the cut and the meet piece by piece (the `∪` is pin 4's).
+/// Moves under
 /// `work/bypiece/a-boolean-of-a-body-whose-solids-overlap-refuses.md`.
 #[test]
 fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
@@ -860,11 +862,15 @@ fn a_whole_body_boolean_of_a_side_holding_both_crossed_bars_refuses() {
         let (doc, side) = below(doc, asm);
         (doc, x, side)
     };
-    for op in ['−', '∪', '∩'] {
+    for (op, why) in [
+        ('−', "SolidsOverlap"),
+        ('∪', "JoinDesync"),
+        ('∩', "SolidsOverlap"),
+    ] {
         let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
         let (doc, t) = block_in(doc, x, T);
         let (doc, b) = boolean(doc, op, a, t);
-        assert_refused(&format!("side {op} t"), &doc, b, "JoinDesync");
+        assert_refused(&format!("side {op} t"), &doc, b, why);
     }
     let through_x = ((-1.8, -1.2), (-1.0, 1.0), -1.0, 3.0);
     let (doc, x, a) = side("crossed-side", (-2.0, 2.0));
