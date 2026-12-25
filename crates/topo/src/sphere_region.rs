@@ -293,7 +293,7 @@ pub(crate) fn sphere_face_region_as<A: ReadAs<T>, T: Decide>(
         .get_face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let admits = &[geom::CurveKind::Circle, geom::CurveKind::Nurbs];
-    let Some(edges) = region::boundary_as::<A, T>(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     // Read after the boundary, so a torn curve panics whatever the face's

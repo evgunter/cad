@@ -312,7 +312,7 @@ pub(crate) fn torus_face_region_as<A: ReadAs<T>, T: Decide>(
         geom::CurveKind::Spiric,
         geom::CurveKind::Nurbs,
     ];
-    let Some(edges) = region::boundary_as::<A, T>(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     Ok(Some(TorusFaceRegion::on(

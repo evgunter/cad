@@ -505,7 +505,7 @@ pub(crate) fn ruled_face_region_as<A: ReadAs<T>, T: Decide>(
         .map_err(|_| PointInSolidError::PendingFace { face })?;
     let stored = &*A::surface(stored);
     let surface = Ruled::of(stored).ok_or_else(corrupt)?;
-    let Some(edges) = region::boundary_as::<A, T>(body, face, &ADMITS)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, &ADMITS)? else {
         return Ok(None);
     };
     // Read for a cone alone: a wall's reach is its radius.
