@@ -333,3 +333,33 @@ fn a_touch_is_left_and_a_small_gap_is_parted() {
         assert!(parted::<f64>(&wall, &other), "{what} at {gap:e}");
     }
 }
+
+/// **A pin that pokes out of the wall on one side only is never inside it**,
+/// whichever side that is: by a thousandth of the wall's radius, at sixteen
+/// places round it.
+///
+/// Mutant, red: any one piece of the turn left unread.
+#[test]
+fn a_pin_that_pokes_out_on_one_side_is_not_inside() {
+    let (wall, _) = beside(0.0);
+    let [u, v, _] = wall.axes();
+    for i in 0..16 {
+        let t = TAU * (f64::from(i) + 0.5) / 16.0;
+        let (c, s) = (t.cos(), t.sin());
+        let out = Vec3::new(c / wall.semi.0, s / wall.semi.1, 0.0).normalize();
+        let r = 0.2;
+        for (gap, inside) in [(-1e-3, false), (1e-3, true)] {
+            let (x, y) = (
+                wall.semi.0 * c - out.x * (r + gap),
+                wall.semi.1 * s - out.y * (r + gap),
+            );
+            let foot = wall.up(u * x + v * y, 0.0);
+            let pin = Face {
+                at: (foot.x, foot.y),
+                semi: (r, r),
+                ..wall
+            };
+            assert_eq!(parted::<f64>(&wall, &pin), inside, "{t} by {gap}");
+        }
+    }
+}
