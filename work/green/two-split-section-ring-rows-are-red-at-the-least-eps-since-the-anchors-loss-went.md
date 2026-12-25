@@ -2,10 +2,12 @@
 id: two-split-section-ring-rows-are-red-at-the-least-eps-since-the-anchors-loss-went
 kind: issue
 title: Main red (slow set) at the least ε: two split_section_rings rows, one whose pinned Interval refusal no longer happens and one that refuses at the departure arm
-status: open
+status: closed
 opened: 2026-12-25
 priority: P2
 cost: E
+closed: 2026-12-25
+pr: 11020
 ---
 
 ## Finding
@@ -32,3 +34,11 @@ a chord's arc at the conic's own reading of its end
 The first row's loss is
 `work/conic/an-arc-held-sections-anchor-carries-its-frames-enclosure-at-interval.md`:
 if it is gone here, the pin goes, and that row says so.
+
+## Closed
+
+The cause is PR 10682, and it is a cure that left its pins behind: with
+`Period::run_end` put back to the start plus the run, the split refuses at
+`Interval`, and with it the split builds. The pins are gone. The second row
+then reaches a pose that the split's refusal hid, and that one is pinned, on
+the conic row above.
