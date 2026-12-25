@@ -216,6 +216,8 @@ mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
 mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_loop_past_an_open_wedge_is_out_at_a_dual.rs"]
+mod a_loop_past_an_open_wedge_is_out_at_a_dual;
 #[path = "a_lune_on_a_cap_reads_at_its_width.rs"]
 mod a_lune_on_a_cap_reads_at_its_width;
 #[path = "a_matched_wall_follows_its_sections.rs"]
@@ -1860,6 +1862,8 @@ mod a_pending_end_face_is_refused_as_scaffolding;
 mod a_pinned_lofts_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_rest_on_a_cut_in_piece_lands_on_it.rs"]
 mod a_rest_on_a_cut_in_piece_lands_on_it;
+#[path = "a_rest_with_an_arc_is_one_record.rs"]
+mod a_rest_with_an_arc_is_one_record;
 #[path = "a_rod_through_a_lofted_wall.rs"]
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]

@@ -825,14 +825,13 @@ fn a_family_with_a_member_cut_joins_as_what_is_drawn() {
 
 /// **Halves of a family a feature took one of join as what is drawn of
 /// them**: each bolt split, and the upper half of one split again, a press
-/// on each of the two others brings that one, and neither brings the third,
+/// on each upper half left brings that one, and neither brings the third,
 /// whose pieces stand for it.
 ///
 /// Red if the half taken is listed whole with its own pieces drawn over it.
 #[test]
 fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
-    use std::collections::BTreeSet;
-    use viewer::world::half_body;
+    use viewer::world::{Covers, half_body};
     let (mut session, plate, bolt) = plate_and_bolt("group-halves-cut");
     let copy = rested(&mut session, plate, bolt);
     let family = common::session_insert(
@@ -873,27 +872,20 @@ fn halves_of_a_family_with_one_taken_join_as_what_is_drawn() {
     let mut session = common::inline_without_door(doc, Tol::witness());
     session.pump();
     assert!(!session.run_standing().lacks(again), "the half is cut");
-    // Each asked for by itself, and the one that is cut again by neither.
-    let mut left = BTreeSet::new();
-    for body in [half_body(0, 0), half_body(2, 0)] {
-        did(
-            &mut session,
-            SessionOp::AddToProduct {
-                node: split,
-                body: Some(body),
-            },
-        );
-        left.insert(body);
-        let doc = session.committed_doc();
-        let (_, list, _) = group_of(&session);
-        let halves: BTreeSet<u32> = viewer::lists::entries(doc, list)
-            .iter()
-            .filter_map(|entry| viewer::lists::shows(doc, list, &entry.reads))
-            .filter(|shown| shown.node == split)
-            .flat_map(|shown| shown.covers.within(6))
-            .collect();
-        assert_eq!(halves, left);
+    let left = [half_body(0, 0), half_body(2, 0)];
+    for body in left {
+        let body = Some(body);
+        did(&mut session, SessionOp::AddToProduct { node: split, body });
     }
+    let doc = session.committed_doc();
+    let (_, list, _) = group_of(&session);
+    let halves: Vec<Covers> = viewer::lists::entries(doc, list)
+        .iter()
+        .filter_map(|entry| viewer::lists::shows(doc, list, &entry.reads))
+        .filter(|shown| shown.node == split)
+        .map(|shown| shown.covers)
+        .collect();
+    assert_eq!(halves, left.map(|body| Covers::Only([body].into())));
 }
 
 /// **One bolt of a pattern united with the plate leaves the others mated

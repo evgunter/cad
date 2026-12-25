@@ -66,7 +66,7 @@ pub(crate) use anchor::{PieceLines, derive_naming, validated_naming};
 pub use carry::{Carry, Citing};
 pub use class::NodeErrorClass;
 pub use counters::EvalCounters;
-pub(crate) use framed::{Frame, GraftIn};
+pub(crate) use framed::{DecidedPairs, Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use kept::RunOf;
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
@@ -1550,6 +1550,18 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// What its door could not read of the cells it made
+    /// ([`NodeValue::unread`]), a family's members' in member order.
+    pub(crate) fn unread(self) -> Vec<(u8, topo::ValidationError)> {
+        match self {
+            Self::Value(v) => v.unread.to_vec(),
+            Self::Family(f) => {
+                let members = f.members.members.iter();
+                members.flat_map(|(_, v)| v.unread.to_vec()).collect()
+            }
+        }
+    }
+
     /// Its verdict log ([`NodeValue::verdicts`]).
     #[must_use]
     pub fn verdicts(self) -> &'v Arc<VerdictLog> {
@@ -1627,6 +1639,13 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// value: one taken from a prior or a store brings the need it was
     /// made with. No key reads it. **Not persisted.**
     pub need: geom_core::WorkNeed,
+    /// **What the node's door could not read of the cells it made**
+    /// against its result's other solids (`docs/DESIGN.md`
+    /// `[topology.tiers]`), each with the output it is of: the at-rest
+    /// check reports them against that output
+    /// ([`crate::checks::at_rest`]). They are this node's, so no copy of
+    /// its body carries them. **Not persisted.**
+    pub(crate) unread: Arc<[(u8, topo::ValidationError)]>,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1726,6 +1745,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             outputs: out.outputs.into(),
             carry: out.carry,
             coincidences: out.coincidences,
+            unread: out.unread,
             family: None,
             verdicts: Arc::new(Vec::new()),
             escalations: Arc::new(Vec::new()),
@@ -1759,6 +1779,7 @@ impl NodeValue<f64> {
             outputs: vec![OutputNames::new(Arc::new(table), Arc::new(groups))].into(),
             carry: Carry::default(),
             coincidences: Arc::new([]),
+            unread: Arc::new([]),
             verdicts: Arc::new(verdicts),
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
@@ -6988,6 +7009,31 @@ impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
         self.0.read_body(var, index)
     }
 
+    /// **The pose variable `pose` in the coordinates of `body`**, bound
+    /// as a reader binds it ([`wire::pose::eval_posed`]) under `env`.
+    /// `None` where it refuses, or the two frames' relative motion does.
+    pub(crate) fn pose_beside(
+        &self,
+        (doc, env): (&crate::ProfileDoc, &crate::expr::VarEnv<T>),
+        pose: crate::VarId,
+        body: &Framed<T>,
+        tol: Tol,
+    ) -> Option<PoseValue<T>>
+    where
+        T: EvalScalar + crate::mate::SolveScalar,
+    {
+        for node in doc.port_reaches(pose) {
+            self.asked(node);
+        }
+        let view = wire::View::of_evaluation(&self.0);
+        let read = crate::pose::RoleRead::plain(pose);
+        let slot = crate::OperandSlot::Tool;
+        let band = geom_core::Band::linear(tol).ok()?;
+        wire::pose::eval_posed(doc, &view, slot, read, env, tol)
+            .and_then(|posed| posed.read_into(body.frame(), band))
+            .ok()
+    }
+
     /// [`traced_faces_of`], of a profile asked for ([`Self::asked`]): the
     /// bodies its faces are on are the profile's own reads, so asking for
     /// it asked for them.
@@ -9379,6 +9425,7 @@ where
                     outputs: out.outputs.into(),
                     carry: out.carry,
                     coincidences: out.coincidences,
+                    unread: out.unread,
                     motion: out.motion,
                     need: out.need,
                     family: None,
