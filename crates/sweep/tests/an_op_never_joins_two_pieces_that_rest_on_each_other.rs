@@ -1073,7 +1073,7 @@ fn a_wall_that_interlocks_with_a_near_one_and_shares_no_area_is_joined() {
         op(BooleanOp::Intersect, &finished(coin), &finished(side)),
     );
     let coin = about(
-        coin.body(),
+        &coin.into_body(),
         Vec3::new(1.0, 0.0, 0.0),
         0.7,
         3.0 * tol().eps(),
