@@ -48,7 +48,8 @@
 //! does. Where the answer selects a branch rather than refusing (a
 //! control row that abstains from the parameterization), a value whose
 //! members would not all take one branch refuses
-//! ([`SkinError::RowMotionUndecided`]).
+//! ([`SkinError::RowMotionUndecided`]), and so does a count of equal
+//! weights that selects the kind of wall ([`SkinError::WallFormUndecided`]).
 //!
 //! # The values are computed in the sections' scalar
 //!
@@ -470,6 +471,12 @@ pub enum SkinError {
         /// parameterization reads.
         row: usize,
     },
+    /// Which of a wall's sections have arcs of one angle is not the same for
+    /// every value they stand for, and it settles whether the wall
+    /// interpolates the sections' points or, past the limit of degree, their
+    /// weighted control points. Those are two surfaces, so the skin refuses
+    /// rather than take one for all.
+    WallFormUndecided,
     /// The parameterization a caller gave [`skin_on`] is not one per
     /// section, clamped `0 → 1` and strictly ascending.
     ParametersInvalid {
@@ -697,6 +704,12 @@ impl core::fmt::Display for SkinError {
                 "whether control row {row} moves between the sections is not decided over the \
                  values they stand for, so the skin's parameterization is not one for them \
                  all. Recourse: narrow the range, or {POINT_SCALAR_LEVER}"
+            ),
+            Self::WallFormUndecided => write!(
+                f,
+                "how many different angles the sections' arcs have along one wall is not decided \
+                 over the values they stand for, and the wall's form depends on it. Recourse: \
+                 narrow the range, or {POINT_SCALAR_LEVER}"
             ),
             Self::ParametersInvalid { params, sections } if params == sections => write!(
                 f,
@@ -1103,6 +1116,47 @@ fn firsts_with<T: SpanLocate>(
         .collect()
 }
 
+/// The sections of `firsts` that are the first with their weights.
+fn distinct(firsts: &[Option<usize>]) -> Vec<usize> {
+    let own = firsts.iter().enumerate();
+    own.filter(|&(k, &d)| d == Some(k))
+        .map(|(k, _)| k)
+        .collect()
+}
+
+/// **Whether a strip is held over one weight**: `within` says it of how many
+/// distinct weights its sections have. Past the limit the wall is another
+/// surface, so the answer has to be one for every value the weights stand
+/// for. They are counted twice, as many as there can be (two are one only
+/// where they are known to be) and as few (two are apart only where their
+/// brackets are), and where the two counts part the limit the strip refuses.
+///
+/// # Errors
+///
+/// [`SkinError::WallFormUndecided`].
+fn one_form<T: SpanLocate>(
+    sections: &[Spans<T>],
+    within: &dyn Fn(usize) -> bool,
+) -> Result<bool, SkinError> {
+    let count = |same: &dyn Fn(T, T) -> bool| distinct(&firsts_with(sections, same)).len();
+    if within(count(&|a, b| {
+        a.same_structure(b) || a.same_in_every_channel(b)
+    })) {
+        return Ok(true);
+    }
+    let may_be_one = |a: T, b: T| {
+        let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+        let (Some((a_lo, a_hi)), Some((b_lo, b_hi))) = (ends(a), ends(b)) else {
+            return true;
+        };
+        a_lo <= b_hi && b_lo <= a_hi
+    };
+    if within(count(&may_be_one)) {
+        return Err(SkinError::WallFormUndecided);
+    }
+    Ok(false)
+}
+
 /// The Bernstein product, at degrees far below the ceiling its door has.
 fn times<T: Real>(x: &[T], y: &[T]) -> Vec<T> {
     geom_core::spline::derivative::row_product(x, y).unwrap_or_else(|| {
@@ -1178,12 +1232,15 @@ fn joint_factor<T: Real>(weight: &[Vec<T>], lens: &[T]) -> Vec<[T; 2]> {
 /// they are one only where they are the same value in every channel
 /// ([`SpanLocate::same_in_every_channel`]), with no tolerance: sections
 /// whose weights agree here and part as a variable moves have no common
-/// form at the lower degree that holds their derivatives. The limit is read
-/// on the value channel, so every scalar builds the same kind of wall.
+/// form at the lower degree that holds their derivatives. The limit is
+/// another matter, since past it the wall is another surface: it is read on
+/// the value channel, and refused where that leaves it open ([`one_form`]),
+/// so every scalar builds the same kind of wall.
 ///
 /// # Errors
 ///
-/// [`SkinError::Structure`] where a curve rebuilt over the weight is refused.
+/// [`SkinError::Structure`] where a curve rebuilt over the weight is refused,
+/// and [`SkinError::WallFormUndecided`] ([`one_form`]).
 fn one_weight<T: SpanLocate>(
     strip: &[NurbsCurve3<T>],
     degrees: &[usize],
@@ -1200,13 +1257,6 @@ fn one_weight<T: SpanLocate>(
         .zip(degrees)
         .map(|(c, &d)| Spans::of(c, d))
         .collect();
-    let first_with = |same: &dyn Fn(T, T) -> bool| firsts_with(&sections, same);
-    let distinct = |firsts: &[Option<usize>]| -> Vec<usize> {
-        let own = firsts.iter().enumerate();
-        own.filter(|&(k, &d)| d == Some(k))
-            .map(|(k, _)| k)
-            .collect()
-    };
     let spans = last;
     // The degree the sections of one constant weight add over the common
     // weight: their points' own.
@@ -1216,16 +1266,13 @@ fn one_weight<T: SpanLocate>(
         .map(|s| s.coords[0][0].len() - 1)
         .max()
         .unwrap_or(0);
-    let count = distinct(&first_with(&|a, b| {
-        a.same_structure(b) || a.same_in_every_channel(b)
-    }))
-    .len();
-    let firsts = first_with(&|a, b| a.same_in_every_channel(b));
+    let firsts = firsts_with(&sections, &|a, b| a.same_in_every_channel(b));
     let own = distinct(&firsts);
     if own.is_empty() || (own.len() == 1 && spans == 1 && still == 0) {
         return Ok(Some(strip.to_vec()));
     }
-    if p * count + usize::from(spans > 1) + still > limit {
+    let within = |count: usize| p * count + usize::from(spans > 1) + still <= limit;
+    if !one_form(&sections, &within)? {
         return Ok(None);
     }
     let product = |span: usize, but: Option<usize>| {
@@ -3569,6 +3616,45 @@ mod one_weight_tests {
         assert_eq!(point, [Some(0), None, Some(2), Some(3)]);
         let wide = |w: f64| geom_core::Interval::from_bounds(w - 1e-3, w + 1e-3);
         assert_eq!(firsts(wide), point);
+    }
+
+    /// **The kind of wall is one for the whole box, or refused.** Four
+    /// sections of three angles are within the limit at a point. Over a box
+    /// the two equal ones are not known to be one, which would make four and
+    /// pass it: undecided. Four angles that are apart pass it at either, and
+    /// one symbol is one weight however wide. Red where the count with the
+    /// most distinct weights is taken for the answer: the box then holds
+    /// another surface than its members.
+    #[test]
+    fn a_kind_of_wall_that_hangs_on_an_unsure_count_refuses() {
+        use geom_core::{Interval, ParamSymbol, Sym, SymBudget, sym::with_session};
+        fn form<T: SpanLocate>(middles: [T; 4]) -> Result<bool, SkinError> {
+            let sections = middles.map(|w| Spans {
+                coords: vec![core::array::from_fn(|_| vec![T::zero(); 3])],
+                weights: Some(vec![vec![T::one(), w, T::one()]]),
+            });
+            one_form(&sections, &|count| 2 * count <= EXACT_WALL_DEGREE)
+        }
+        let (three, four) = ([0.8, 0.6, 0.8, 0.9], [0.8, 0.6, 0.7, 0.9]);
+        assert!(matches!(form(three), Ok(true)));
+        assert!(matches!(form(four), Ok(false)));
+        let wide = |w: f64| Interval::from_bounds(w - 1e-3, w + 1e-3);
+        let got = form(three.map(wide));
+        assert!(matches!(got, Err(SkinError::WallFormUndecided)), "{got:?}");
+        assert!(matches!(form(four.map(wide)), Ok(false)));
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 16,
+        };
+        let (got, _) = with_session(budget, || {
+            let [a, b, _, c] = [0u8, 1, 2, 3].map(|k| {
+                let w = three[usize::from(k)];
+                let (lo, hi) = (w - 1e-3, w + 1e-3);
+                Sym::param_over(ParamSymbol::new(0x5a0 + u64::from(k)), wide(w), lo, hi)
+            });
+            form([a, b, a, c])
+        });
+        assert!(matches!(got, Ok(true)), "one symbol is one weight: {got:?}");
     }
 
     /// **How a section is written moves no point of a wall**, at given

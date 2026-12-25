@@ -1862,6 +1862,7 @@ pub fn skin_error_tag(err: &SkinError) -> &'static str {
         SkinError::StationNotFinite { .. } => "station_not_finite",
         SkinError::Band(_) => "band",
         SkinError::RowMotionUndecided { .. } => "row_motion_undecided",
+        SkinError::WallFormUndecided => "wall_form_undecided",
         SkinError::ParametersInvalid { .. } => "parameters_invalid",
         SkinError::Fit(_) => "fit",
         SkinError::KnotAlgebra(_) => "knot_algebra",

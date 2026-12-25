@@ -221,7 +221,12 @@ within the certified bound of the sections' curves.
 **Whether two arcs have one angle is economy and not a decision.** Taking
 equal angles for different ones gives the same surface at a higher degree. So
 they are one only where their weights are the same value, with no tolerance,
-in the value and in every derivative or symbol beside it.
+in the value and in every derivative or symbol beside it. **Where the limit
+hangs on it, it is a decision**: past the limit the wall is another surface.
+So over a box that leaves open how many angles there are, and with it which
+side of the limit the loft is on, the loft refuses as undecided
+(`SkinError::WallFormUndecided`). A narrower box settles it, or one symbol for
+the angles that are one.
 
 *Not yet*:
 
