@@ -101,7 +101,11 @@ fn assert_clear(read: [(&'static str, Recorded); 2]) {
 fn assert_left_to_door_one(read: [(&'static str, Recorded); 2]) {
     for (one, left) in read {
         assert_eq!(one, "undecided", "{left:?}");
-        let ours = [CensusRead::CornerOffPlane, CensusRead::SideOverlap].map(|r| Some(r.erased()));
+        let ours = [
+            CensusRead::CornerOffPlane.erased(),
+            crate::separating::SeparatingRead::Apart.erased(),
+        ]
+        .map(Some);
         let of = |e: &geom_core::k_stats::Escalation| e.source.predicate;
         assert!(!left.escalations.is_empty());
         assert!(

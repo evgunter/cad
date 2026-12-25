@@ -407,8 +407,6 @@ geom_core::decisions! {
         OpposedSinkCorner,
         /// A corner of a face is off another face's plane.
         CornerOffPlane,
-        /// Two faces overlap along a direction square to a side.
-        SideOverlap,
         /// Two straight edges are parallel.
         EdgesParallel,
         /// Two parallel edges are on one line.
@@ -9140,14 +9138,13 @@ fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
 
 /// **Whether two faces are shown to stand clear of each other**: they share no
 /// point and come no nearer than the band, so they hold no contact and no
-/// overlap, however their carriers lie. The first of three that shows it:
+/// overlap, however their carriers lie. The first of two that shows it:
 ///
 /// - every corner of one is past the band on one side of the other's plane
 ///   ([`corners_clear`]), whatever they do beside each other;
-/// - a direction square to a side of either, in its plane, parts the two
-///   ([`sides_apart`]), whatever their planes do;
 /// - the separation reading ([`faces_apart`]), at the pad that the backstop
-///   reads it at, which reads a face with a curved edge too.
+///   reads it at, whatever their planes do. Two flat faces hand it the
+///   directions square to their sides ([`square_to_sides`]).
 ///
 /// Two that stand clear and that no direction parts (one in the other's
 /// notch or hole) are not shown so
@@ -9168,21 +9165,18 @@ fn stand_clear<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), Wanting> {
     let mut wanting = Wanting::default();
+    let mut axes = Vec::new();
     if let Some((a, b)) = planar {
-        let readings = [
-            &|| corners_clear(geo, a, b, band),
-            &|| corners_clear(geo, b, a, band),
-            &|| sides_apart(geo, a, b, band),
-        ] as [&dyn Fn() -> Result<(), Wanting>; 3];
-        for read in readings {
-            match read() {
+        for (x, y) in [(a, b), (b, a)] {
+            match corners_clear(geo, x, y, band) {
                 Ok(()) => return Ok(()),
                 Err(more) => wanting = wanting.then(more),
             }
         }
+        axes.extend(square_to_sides(geo, a, b));
     }
     let why = "two faces not shown apart are left as they were";
-    let apart = || faces_apart((body, fa), (body, fb), &[], sweep_pad(band), band);
+    let apart = || faces_apart((body, fa), (body, fb), &axes, sweep_pad(band), band);
     match Wanting::reading(why, apart) {
         (true, _) => Ok(()),
         (false, more) => Err(wanting.then(more)),
@@ -9230,35 +9224,6 @@ fn corners_clear<T: Decide>(
     let mut wanting = Wanting::default();
     if sides.into_iter().any(may_come_to) {
         corners.iter().for_each(|c| wanting.note(c));
-    }
-    Err(wanting)
-}
-
-/// **Whether a direction square to a side parts two flat polygons**, by more
-/// than the band ([`CensusRead::SideOverlap`],
-/// [`overlaps_square_to_sides`]). Any direction is a witness: each face lies
-/// in its corners' span along it.
-///
-/// # Errors
-///
-/// The undecided directions along which a smaller box may part the two, off
-/// the record.
-fn sides_apart<T: Decide>(
-    geo: &Geo<T>,
-    fa: &FaceGeo<T>,
-    fb: &FaceGeo<T>,
-    band: Band,
-) -> Result<(), Wanting> {
-    let why = "a direction that does not part two faces leaves them to the next";
-    let mut wanting = Wanting::default();
-    for overlap in overlaps_square_to_sides(geo, fa, fb).into_iter().flatten() {
-        let read = k_stats::one_sided(CensusRead::SideOverlap, Margin::of(overlap), band, why);
-        if read.shows() == Some(Sign::Negative) {
-            return Ok(());
-        }
-        if read.undecided().is_some_and(|read| read.edge_reach().below) {
-            wanting.note(&read);
-        }
     }
     Err(wanting)
 }
@@ -9797,45 +9762,43 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
 /// slab that thin. `false` for a face with a curved edge, whose vertices
 /// do not bound it, and wherever no direction decides it.
 fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band: Band) -> bool {
-    overlaps_square_to_sides(geo, fa, fb).is_some_and(|mut overlaps| {
-        overlaps.any(|overlap| {
-            matches!(
-                geom_core::k_stats::decide_reported(
-                    CensusRead::UnreadSlab,
-                    Margin::of(overlap),
-                    band
-                ),
-                Ok(geom_core::Decided {
-                    sign: Sign::Negative | Sign::Zero,
-                    ..
-                })
-            )
-        })
-    })
-}
-
-/// How far two flat faces overlap along each direction in `fa`'s plane square
-/// to a side of either: the width that their corners' spans share, negative
-/// by the gap between them. Whatever the two share lies in a slab that wide.
-/// `None` for a face with a curved edge, whose corners do not bound it.
-fn overlaps_square_to_sides<'g, T: Decide>(
-    geo: &'g Geo<T>,
-    fa: &'g FaceGeo<T>,
-    fb: &'g FaceGeo<T>,
-) -> Option<impl Iterator<Item = T> + 'g> {
-    let (pa, pb) = (geo.bounding_corners(fa)?, geo.bounding_corners(fb)?);
+    let corners = geo.bounding_corners(fa).zip(geo.bounding_corners(fb));
+    let Some((pa, pb)) = corners else {
+        return false;
+    };
     let span = |corners: &[Point3<T>], d: Vec3<T>| {
         let along = corners
             .iter()
             .map(|&p| Point3::new((p - fa.origin).dot(d), T::zero(), T::zero()));
         point_hull(along).map(|(lo, hi)| (lo.x, hi.x))
     };
+    square_to_sides(geo, fa, fb).any(|d| {
+        let (Some((la, ha)), Some((lb, hb))) = (span(&pa, d.get()), span(&pb, d.get())) else {
+            return false;
+        };
+        matches!(
+            geom_core::k_stats::decide_reported(
+                CensusRead::UnreadSlab,
+                Margin::of(ha.min(hb) - la.max(lb)),
+                band
+            ),
+            Ok(geom_core::Decided {
+                sign: Sign::Negative | Sign::Zero,
+                ..
+            })
+        )
+    })
+}
+
+/// The directions in `fa`'s plane that are square to a straight side of `fa`
+/// or `fb`, two flat faces.
+fn square_to_sides<'g, T: Decide>(
+    geo: &'g Geo<T>,
+    fa: &'g FaceGeo<T>,
+    fb: &'g FaceGeo<T>,
+) -> impl Iterator<Item = UnitVec3<T>> + 'g {
     let sides = geo.sides_of(fa.key).chain(geo.sides_of(fb.key));
-    Some(sides.filter_map(move |e| {
-        let d = fa.normal.cross(e.dir.get()).normalize();
-        let ((la, ha), (lb, hb)) = (span(&pa, d)?, span(&pb, d)?);
-        Some(ha.min(hb) - la.max(lb))
-    }))
+    sides.map(|e| UnitVec3::squared(fa.normal.cross(e.dir.get())))
 }
 
 /// **What an aligned pair's in-band finding leaves open**, where no door
