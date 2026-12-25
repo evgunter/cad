@@ -528,7 +528,7 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
     // read up to a line moves by under a flat 1e-11, whatever the run's ε,
     // and at 1e-6 one torus face's u starts 7.7e-10 before the seam and is
     // read from 0. Since BORDERS' PR 10527 it stops on the same face's
-    // other bound instead, read 2.8e-10 off, again under the flat slack
+    // other bound instead, read 2.8e-10 off, again past the flat slack
     // (`work/embedgate/the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
