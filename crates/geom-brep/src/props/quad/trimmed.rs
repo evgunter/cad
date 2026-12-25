@@ -7,6 +7,7 @@ use geom::NurbsCurve2;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, cross, dot};
 use geom_core::spline::algebra;
+use geom_core::spline::blossom::restrict_segment;
 use geom_core::spline::derivative::row_product;
 use geom_core::spline::{KnotVector, Knots, ParamRange, RingRefinement, constant_weight};
 use geom_core::{Band, Bounds, Decide, Point2};
@@ -20,7 +21,7 @@ use super::net::{
     normal_partials, range_spans, refused_vec, rv_add, widen,
 };
 use super::run::{
-    Accept, AreaRounds, FaceCutBounds, HeldArea, LaneRun, RoundWindow, Run, face_extent,
+    Accept, AreaRounds, FaceCutBounds, HeldFace, LaneRun, RoundWindow, Run, face_extent,
 };
 use super::series;
 use crate::props::PropsError;
@@ -2166,21 +2167,36 @@ impl OuterRule<'_> {
         }
         let column = Column::under(&vbreaks, cell_of(&vbreaks, v));
         let ends = (chord.a.0.min(chord.b.0), chord.a.0.max(chord.b.0));
-        let spans = range_spans(kv_u.knots(), ends.0, ends.1);
+        let ubreaks: Vec<f64> = kv_u.breakpoints().collect();
+        let spans: Vec<SpanPart> = range_spans(kv_u.knots(), ends.0, ends.1)
+            .into_iter()
+            .map(|part| SpanPart {
+                span: cell_of(&ubreaks, geom::mid_param(part.0, part.1)),
+                part,
+            })
+            .collect();
+        let whole = (spans.first()?.span.0, spans.last()?.span.1);
         *spent += spans.len() * self.weight((kv_u.degree(), kv_v.degree()), 0);
-        let g = strip_rows([Some(poly.s), poly.sv], ends, &nc, &column, pt(v))?;
+        let g = strip_rows(
+            [Some(poly.s), poly.sv],
+            (whole, &spans),
+            &nc,
+            &column,
+            pt(v),
+        )?;
         let w = match quotient {
             None => vec![vec![Interval::one()]; spans.len()],
             Some(f) => {
-                let [w, ..] = f.q.w.rows_along_u(Collapse::At(f.v0), ends)?;
-                w
+                let [w, ..] = f.q.w.rows_along_u(Collapse::At(f.v0), whole)?;
+                w.iter().zip(&spans).map(|(w, s)| s.cut(w)).collect()
             }
         };
         if g.len() != spans.len() || w.len() != spans.len() {
             return None;
         }
         let mut total = Interval::zero();
-        for ((&(p, q), g), w) in spans.iter().zip(&g).zip(&w) {
+        for ((s, g), w) in spans.iter().zip(&g).zip(&w) {
+            let (p, q) = s.part;
             let mut panels = 0;
             let read = series::integral(g, w, &mut panels);
             *spent += panels * series::W_PANEL;
@@ -2215,16 +2231,38 @@ fn flux_uu_of([s, su, sv, suu, suv, suuu, suuv]: [RVec3; 7]) -> Interval {
         )
 }
 
-/// **`∫_{v₀}^{top} N ds` along `u`, as Bernstein rows**: on each `u` span
-/// between `ends`, the row over `ξ ∈ [0, 1]` of `∫ ⟨A, A_ξ×A_v⟩ ds`, which
-/// is the integral of `⟨A, A_u×A_v⟩` once more in `u`'s own measure
-/// (`A_ξ dξ = A_u du`). `[A, A_v]` are read at the exact inner rule's nodes,
-/// each as rows along `u`; `A_ξ`'s are `A`'s differences; and a product of
-/// rows is a row of positive weights, so a high degree loses no digits to
-/// cancellation here.
+/// A chord's part of one `u` span of the chart, and that span.
+struct SpanPart {
+    span: (f64, f64),
+    part: (f64, f64),
+}
+
+impl SpanPart {
+    /// A Bernstein row on the span, cut to the part; the row itself where
+    /// the part is the whole.
+    fn cut(&self, row: &[Interval]) -> Vec<Interval> {
+        restrict_segment(row, self.span, self.part)
+    }
+
+    /// The part's share of the span.
+    fn share(&self) -> Interval {
+        (pt(self.part.1) - pt(self.part.0)) / (pt(self.span.1) - pt(self.span.0))
+    }
+}
+
+/// **`∫_{v₀}^{top} N ds` along `u`, as Bernstein rows**: on each of `parts`,
+/// the row over `ξ ∈ [0, 1]` of `∫ ⟨A, A_ξ×A_v⟩ ds`, which is the integral of
+/// `⟨A, A_u×A_v⟩` once more in `u`'s own measure (`A_ξ dξ = A_u du`).
+/// `[A, A_v]` are read at the exact inner rule's nodes, each as rows along
+/// the `u` spans of `whole`; and a product of rows is a row of positive
+/// weights, so a high degree loses no digits to cancellation here.
+///
+/// `A_ξ`'s row is `A`'s differences **over the whole span, and only then cut
+/// to the part**, times the part's share of the span: so what a short chord
+/// reads is as small as it is short, its rounding with it.
 fn strip_rows(
     [s, sv]: [Option<&PatchGrid>; 2],
-    ends: (f64, f64),
+    (whole, parts): ((f64, f64), &[SpanPart]),
     wv: &[Interval],
     column: &Column,
     top: Interval,
@@ -2241,21 +2279,24 @@ fn strip_rows(
                 mid: locator,
                 t: &v_k,
             };
-            let a = s.rows_along_u(at, ends)?;
+            let a = s.rows_along_u(at, whole)?;
+            if a[0].len() != parts.len() {
+                return None;
+            }
             if out.is_empty() {
                 let p = a[0].first()?.len() - 1;
-                out = vec![vec![Interval::zero(); 3 * p]; a[0].len()];
+                out = vec![vec![Interval::zero(); 3 * p]; parts.len()];
             }
             // A chart with no `A_v` has no area, and its rows stay zero.
             let Some(sv) = sv else { continue };
-            let av = sv.rows_along_u(at, ends)?;
-            for (j, sum) in out.iter_mut().enumerate() {
-                let row = triple(
-                    [&a[0][j], &a[1][j], &a[2][j]],
-                    [&av[0][j], &av[1][j], &av[2][j]],
-                )?;
+            let av = sv.rows_along_u(at, whole)?;
+            for ((j, sum), part) in out.iter_mut().enumerate().zip(parts) {
+                let slope = [0, 1, 2].map(|c: usize| part.cut(&differences(&a[c][j])));
+                let of = |rows: &[Vec<Vec<Interval>>; 3]| [0, 1, 2].map(|c| part.cut(&rows[c][j]));
+                let row = triple(&of(&a), &slope, &of(&av))?;
+                let scale = sc * *wv_k * part.share();
                 for (x, r) in sum.iter_mut().zip(row) {
-                    *x = *x + sc * *wv_k * r;
+                    *x = *x + scale * r;
                 }
             }
         }
@@ -2263,17 +2304,23 @@ fn strip_rows(
     Some(out)
 }
 
-/// The Bernstein row of `⟨a, a′×b⟩`, three channels of rows each, `a′` the
-/// derivative of `a` on `[0, 1]`: of degree `3p − 1` for rows of degree `p`.
-fn triple(a: [&[Interval]; 3], b: [&[Interval]; 3]) -> Option<Vec<Interval>> {
+/// The Bernstein row of the derivative on `[0, 1]` of `row`'s polynomial.
+fn differences(row: &[Interval]) -> Vec<Interval> {
     #[allow(clippy::cast_precision_loss)]
-    let degree = pt((a[0].len() - 1) as f64);
-    let slope =
-        a.map(|a| -> Vec<Interval> { a.windows(2).map(|w| (w[1] - w[0]) * degree).collect() });
+    let degree = pt((row.len() - 1) as f64);
+    row.windows(2).map(|w| (w[1] - w[0]) * degree).collect()
+}
+
+/// The Bernstein row of `⟨a, d×b⟩`, three channels of rows each.
+fn triple(
+    a: &[Vec<Interval>; 3],
+    d: &[Vec<Interval>; 3],
+    b: &[Vec<Interval>; 3],
+) -> Option<Vec<Interval>> {
     let mut out: Option<Vec<Interval>> = None;
-    for (k, along) in a.into_iter().enumerate() {
+    for (k, along) in a.iter().enumerate() {
         let (i, j) = ((k + 1) % 3, (k + 2) % 3);
-        let (x, y) = (row_product(&slope[i], b[j])?, row_product(&slope[j], b[i])?);
+        let (x, y) = (row_product(&d[i], &b[j])?, row_product(&d[j], &b[i])?);
         let cross: Vec<Interval> = x.into_iter().zip(y).map(|(x, y)| x - y).collect();
         let term = row_product(along, &cross)?;
         out = Some(match out {
@@ -2288,7 +2335,7 @@ fn triple(a: [&[Interval]; 3], b: [&[Interval]; 3]) -> Option<Vec<Interval>> {
 /// by edge: each the same at every round, so a call reads them once.
 ///
 /// Where every one was read their sum is the face's, like its area, and a
-/// caller resuming the face hands it back ([`HeldArea`]).
+/// caller resuming the face hands it back ([`HeldFace`]).
 struct Along {
     read: Vec<Option<Interval>>,
     /// The straight chords that carry a `du` and are left to the rounds.
@@ -3304,7 +3351,7 @@ impl Winding {
 ///
 /// `held` is the face's area as an earlier call on it left it
 /// ([`LaneRun::held`]), `None` on the face's first call: the area is the
-/// face's state, not the window's ([`HeldArea`]).
+/// face's state, not the window's ([`HeldFace`]).
 ///
 /// # Errors
 ///
@@ -3317,7 +3364,7 @@ pub fn trimmed_patch_face_rounds<T: Decide>(
     loops: &[&[TrimChord]],
     band: Band,
     window: RoundWindow,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     // One or two net images bound a region (a disc, a lens); one or two
@@ -3373,7 +3420,7 @@ fn trimmed_rounds<T: Decide>(
     trim: &Trim,
     band: Band,
     window: RoundWindow,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
     let chords = &trim.chords[..];
@@ -3484,7 +3531,7 @@ fn trimmed_rounds<T: Decide>(
         v_reach,
         weight: w_trimmed_area(p_u, p_v),
     };
-    // **The AREA is the face's, not the call's** ([`HeldArea`]): read on
+    // **The AREA is the face's, not the call's** ([`HeldFace`]): read on
     // entering the call where the face holds none that settled, then the
     // same for every round of the call ([`climb_area`]).
     let mut held = held;
@@ -4110,7 +4157,7 @@ fn level_pieces(level: usize) -> Option<usize> {
 }
 
 /// **The face's area, refined against the decision it serves**
-/// ([`lever_met`]) and then held ([`HeldArea`]).
+/// ([`lever_met`]) and then held ([`HeldFace`]).
 ///
 /// **The decision is the convergence meter's.** A walk reads a face's
 /// area through its middle, the lever its flux width is metered over
@@ -4158,12 +4205,12 @@ fn level_pieces(level: usize) -> Option<usize> {
 fn climb_area(
     run: &mut Run<'_>,
     rule: &AreaRule<'_>,
-    held: Option<HeldArea>,
+    held: Option<HeldFace>,
     (rims, rims_work): (Option<Interval>, usize),
     (entering, entering_m): (&Polygon, usize),
     polygon: &dyn Fn(usize) -> Result<Polygon, PropsError>,
     band: Band,
-) -> Result<HeldArea, PropsError> {
+) -> Result<HeldFace, PropsError> {
     // What a caller resuming the face spends on its rims again: nothing
     // where it hands their sum back.
     let again = if rims.is_some() { 0 } else { rims_work };
@@ -4185,7 +4232,7 @@ fn climb_area(
                 // reading: where its polygon refuses, the face keeps the
                 // area it has.
                 (Err(_), Some(face)) => {
-                    let face = HeldArea {
+                    let face = HeldFace {
                         settled: true,
                         ..face
                     };
@@ -4204,13 +4251,14 @@ fn climb_area(
             spent,
         } = rule.read(run, poly, band, last.is_some_and(|face| face.off_density));
         let finer = level_pieces(level + 1).filter(|_| finer);
-        let face = HeldArea {
+        let face = HeldFace {
             area,
             perimeter: poly.perimeter,
             level,
             settled: finer.is_none(),
             off_density,
             rims,
+            entry: held.map_or(0, |face| face.entry),
         };
         let Some(pieces) = finer else {
             run.hold(face, again);
@@ -4596,7 +4644,7 @@ mod tests {
     /// bulged `General` top, one round: the call spends the round's cost
     /// and the area pass's cells at [`w_trimmed_area`] (at least 64 `u`
     /// cells under the top, each with its 64-cell column). The area
-    /// settles, so the face holds it ([`HeldArea`]) and the cost it
+    /// settles, so the face holds it ([`HeldFace`]) and the cost it
     /// states for the next round is that round's alone: a caller
     /// resuming the face hands the held area back and reads none.
     ///
@@ -7316,7 +7364,7 @@ mod tests {
     }
 
     /// `chords` on [`flat_unit`] as a walk reads them: no round accepted.
-    fn walked(chords: &[TrimChord], window: RoundWindow, held: Option<HeldArea>) -> LaneRun {
+    fn walked(chords: &[TrimChord], window: RoundWindow, held: Option<HeldFace>) -> LaneRun {
         let (kv, control) = flat_unit();
         let net = patch(&kv, &kv, &control, &[1.0; 4]);
         let band = Band::linear(Tol::witness()).unwrap();
@@ -7458,7 +7506,7 @@ mod tests {
                     run.spent
                 );
                 let now = run.held.expect("the trimmed lane holds its area");
-                if let Some(before) = held.filter(|before: &HeldArea| before.settled) {
+                if let Some(before) = held.filter(|before: &HeldFace| before.settled) {
                     assert_eq!(now.level, before.level, "{label}");
                 }
                 held = Some(now);
@@ -8036,7 +8084,7 @@ mod tests {
             v_reach: 1.0,
             weight: 1,
         };
-        let climb = |held: Option<HeldArea>,
+        let climb = |held: Option<HeldFace>,
                      polygon: &dyn Fn(usize) -> Result<Polygon, PropsError>| {
             let window = RoundWindow {
                 first: 0,
@@ -8067,7 +8115,7 @@ mod tests {
         assert!(whole.level > 0, "fixture: the area climbs: {whole:?}");
         let stopped = climb(None, &refusing).unwrap();
         assert!(stopped.level == 0 && stopped.settled, "{stopped:?}");
-        let unsettled = HeldArea {
+        let unsettled = HeldFace {
             settled: false,
             ..stopped
         };
@@ -8123,7 +8171,7 @@ mod tests {
             iso((0.0, 0.85), (0.0, 0.3)),
         ];
         let band = Band::linear(Tol::witness()).unwrap();
-        let call = |window: RoundWindow, held: Option<HeldArea>| {
+        let call = |window: RoundWindow, held: Option<HeldFace>| {
             trimmed_patch_face_rounds::<f64>(&net, &[&chords], band, window, held, &mut |_, _| {
                 Ok(false)
             })

@@ -13,7 +13,7 @@ use super::super::net::{RVec3, lines_collapsed_by};
 use super::super::run::LaneEnd;
 use super::tests::clamped;
 use super::{
-    Along, Chart, Chord, HeldArea, InnerRule, LaneRun, OuterRule, RoundWindow, TrimChord,
+    Along, Chart, Chord, HeldFace, InnerRule, LaneRun, OuterRule, RoundWindow, TrimChord,
     chord_polygon_flux, exact_inner, trim_cells, trimmed_patch_face_rounds,
 };
 use crate::props::bracket::pt;
@@ -300,7 +300,7 @@ fn face(
     wall: &Wall,
     [(u0, u1), (v0, v1)]: [(f64, f64); 2],
     top: f64,
-    (window, held): (RoundWindow, Option<HeldArea>),
+    (window, held): (RoundWindow, Option<HeldFace>),
     asked: f64,
 ) -> LaneRun {
     let [ku, kv] = &wall.knots();
@@ -403,4 +403,23 @@ fn a_try_that_fails_is_charged() {
     });
     assert_eq!((read.left, tried.left), (0, 1));
     assert!(tried.work >= read.work && read.work > 0);
+}
+
+/// **A short chord's reading is no wider than round 0 of the rule that it
+/// replaces**, times ten: its rounding is as small as it is short. Red where
+/// the wall's rows are cut to the chord and then differenced, whose rounding
+/// is a whole span's however short the chord.
+#[test]
+fn a_short_chords_reading_is_as_narrow_as_the_rounds() {
+    for (p, q) in [(2, 3), (4, 2)] {
+        let wall = Wall::of((p, q), [&[], &[]], |i| [1.0, 0.7, 1.3][i % 3]);
+        let chord = [[(0.4, 0.8), (0.40001, 0.8)]];
+        let (along, rounds) = (wall.flux(&chord, 1, false), wall.flux(&chord, 8, true));
+        assert!(
+            along.flux.width() <= 10.0 * rounds.flux.width(),
+            "({p}, {q}): {:e} against {:e}",
+            along.flux.width(),
+            rounds.flux.width()
+        );
+    }
 }

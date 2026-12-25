@@ -563,7 +563,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
-    held: Option<quad::HeldArea>,
+    held: Option<quad::HeldFace>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -649,7 +649,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1247,7 +1247,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2007,7 +2007,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {

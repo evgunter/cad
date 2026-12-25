@@ -25,9 +25,11 @@
 //! own rule.
 //!
 //! **What is left is the rounding of the rows**, which are sums of positive
-//! weights at every step but the differences. An order's difference is read
-//! by a power of the panel's length, which falls faster than its rounding
-//! grows.
+//! weights at every step but the differences. The order `k` of a degree `d`
+//! is read off a difference whose rounding is `2ᵏ·C(d, k)` of the row's, by
+//! the `k`-th power of the panel's half-length `r`: some `(1 + 2r)^d` of the
+//! row's rounding in all. So the panels start at a power of two no less than
+//! the degree, which holds that under `e`.
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_lo, max_bound};
@@ -99,7 +101,14 @@ pub(super) fn integral(g: &[Interval], w: &[Interval], read: &mut usize) -> Opti
     }
     let (g, w) = (TaylorRows::of(g), TaylorRows::of(w));
     // Dyadic, a few bits long: every step on `c` and `r` is exact.
-    let mut open = vec![(0.5f64, 0.5f64)];
+    let start = g.degree().next_power_of_two();
+    #[allow(clippy::cast_precision_loss)]
+    let r = 0.5 / start as f64;
+    #[allow(clippy::cast_precision_loss)]
+    let mut open: Vec<(f64, f64)> = (0..start)
+        .rev()
+        .map(|k| ((2 * k + 1) as f64 * r, r))
+        .collect();
     let settled = SETTLED * size(&g, &w);
     let mut total = Interval::zero();
     let mut left = PANELS;
@@ -225,6 +234,21 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    /// **A row's rounding is not multiplied by its degree's binomials**: rows
+    /// of degree 2 to 26, each coefficient a rounding wide, over a weight that
+    /// hardly moves, whose remainder asks no cut at the lower degrees. The
+    /// answer is a few of those roundings wide. Red where the panels start at
+    /// one: some `2^d` of them.
+    #[test]
+    fn a_rounded_row_is_read_to_a_few_of_its_roundings() {
+        let wide = |x: f64| Interval::from_bounds(x.next_down(), x.next_up());
+        for d in [2, 5, 8, 11, 14, 20, 26] {
+            let g: Vec<Interval> = (0..=d).map(|k| wide(1.5 + 1e-3 * f64::from(k))).collect();
+            let got = integral(&g, &row([1.0, 1.0 + 1e-9]), &mut 0).unwrap();
+            assert!(got.width() <= 4e-14, "degree {d}: {:e} wide", got.width());
         }
     }
 

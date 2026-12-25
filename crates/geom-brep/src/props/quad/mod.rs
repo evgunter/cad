@@ -97,7 +97,7 @@ pub use rotational::{LaneWork, lane_work_by};
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldArea,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldFace,
     KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };

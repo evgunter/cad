@@ -686,8 +686,7 @@ impl PatchGrid {
     }
 
     /// **The grid along `u` at one `v` collapse, as Bernstein rows**: each
-    /// channel's on the `u` spans between `lo` and `hi`, the first and last
-    /// cut there. `None` on a grid that has been differentiated in `u`, whose
+    /// channel's on the `u` spans between the breakpoints `lo` and `hi`. `None` on a grid that has been differentiated in `u`, whose
     /// spans no clamped vector may hold, and where the collapse is refused.
     pub(super) fn rows_along_u(
         &self,
