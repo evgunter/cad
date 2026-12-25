@@ -241,5 +241,5 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   ladder's other reader, shares that search and still records its route. Left
   as it is: `ladder_agreeing`, whose search for a point
   keeps what it left undecided, since that ladder checks the premise. A face
-  none of whose points certifies, with one undecided, still leaves that
-  escalation where a later face answers, so such a leaf splits. (BOXFINISH)
+  none of whose points certifies, with one undecided, is a rung set aside like
+  any other (`stands::Offered::Open`). (BOXFINISH)
