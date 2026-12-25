@@ -10,7 +10,6 @@
 //!   corners, `(1,1)`, `(2,1)`, `(2,2)` or `(1,2)`, the points tried first;
 //! - a round hole grows, and the vertices of its rim are read as on its
 //!   wall at a member and left undecided over the box.
-
 //!
 //! A pocket in the shape of the corner that a round leaves, two square sides
 //! and an arc, asks it of the plate's face over the pocket, which lies on the

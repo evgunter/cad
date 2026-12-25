@@ -162,6 +162,7 @@ use crate::containment::{ConicRows, SCHEDULE};
 use crate::entity::FaceKey;
 use crate::pieced_arc::ArcRows;
 use crate::ray_walk::{self, RayFault};
+use crate::read_as::{AsStored, ReadAs};
 use crate::region::{
     self, End, Fault, Leg, LegFamily, Legs, Path, Paths, QueryFoot, Region, RegionEdge,
     RegionRefusal, Round, circle_edge_hit, spline_edge_hit, targets,
@@ -274,11 +275,27 @@ pub(crate) fn sphere_face_region<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
 ) -> Result<Option<SphereFaceRegion<T>>, PointInSolidError> {
+    sphere_face_region_as::<AsStored, T>(body, face)
+}
+
+/// [`sphere_face_region`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`sphere_face_region`].
+///
+/// # Panics
+///
+/// As [`sphere_face_region`].
+pub(crate) fn sphere_face_region_as<A: ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Result<Option<SphereFaceRegion<A::At>>, PointInSolidError> {
     let f = body
         .get_face(face)
         .ok_or(PointInSolidError::CorruptFace { face })?;
     let admits = &[geom::CurveKind::Circle, geom::CurveKind::Nurbs];
-    let Some(edges) = region::boundary(body, face, admits)? else {
+    let Some(edges) = region::boundary::<A, T>(body, face, admits)? else {
         return Ok(None);
     };
     // Read after the boundary, so a torn curve panics whatever the face's
@@ -291,7 +308,7 @@ pub(crate) fn sphere_face_region<T: Decide>(
         return Err(PointInSolidError::CorruptFace { face });
     };
     Ok(Some(SphereFaceRegion::on(
-        Charted::record(f.surface, surface),
+        Charted::record(f.surface, &A::surface(surface)),
         f.sense,
         edges,
     )))
