@@ -26,11 +26,9 @@
 //!
 //! The two bodies MEET on two annular faces, each of the loop's caps
 //! flat on the bulb's rim it meets (finding 11).
-//! They are not joined, because the kernel does not yet finish the join
-//! (wall 3). The loop's descent passes THROUGH the bulb's cone wall
-//! with no hole cut in it, because the kernel does not yet finish the
-//! cut (wall 4) — which is, by luck, exactly how the classic picture is
-//! drawn, but it is a refusal and not a choice.
+//! The scene draws their union, ONE body. The loop's descent passes
+//! through the bulb's cone wall there, and the two walls are fused where
+//! they cross (finding 4).
 //!
 //! # Why the construction has this shape
 //!
@@ -108,19 +106,14 @@
 //!    the partial revolve the open rim's ends meet the cut faces, where
 //!    an open chain's curved link has no built end (`UnsupportedChain`
 //!    on the rim arc, wall 2).
-//! 4. **Neither join can finish** (walls 3, 4). Both are joined,
-//!    described and pass the result gate, and both stop at the
-//!    interior-loop guard, on one pair: the inner wall's neck→flare
-//!    blend against the loop's outer wall over the top, a torus each
-//!    ([`join_pinned`]). The two FACES are nowhere near each other, the
-//!    blend ending below the neck and the loop's wall starting on the
-//!    neck's rim. The guard reads the two whole tori, which cross
-//!    beside the neck, past both faces. Their section comes within
-//!    0.40 mm of touching itself there, at a saddle, and its march runs
-//!    out of its cell budget. So the bottle
-//!    cannot be one body, and the self-intersection — the neck piercing
-//!    the bulb, the one place a Klein bottle MUST cross itself in
-//!    3-space — cannot be trimmed.
+//! 4. **The bottle joins, and cuts where it crosses itself** (walls 3 and
+//!    4, both retired). The union of the bulb and the loop is one body,
+//!    and the bulb less the loop is trimmed where the neck pierces it, the
+//!    one place a Klein bottle MUST cross itself in 3-space
+//!    ([`joins_measure`]). Both met a near-touch of two whole tori, the
+//!    inner wall's neck→flare blend and the loop's outer wall over the
+//!    top, past both faces; the interior-loop guard reads the two faces
+//!    there.
 //! 5. **The loop is ONE exact body** (walls 5, 8 and 9, all retired). Its
 //!    spine is two arcs in one plane, and `path_sweep` turns the annulus
 //!    along them, so every wall is a torus of the authored radii and its
@@ -221,9 +214,7 @@ use pncad::profile::{End, SketchPlane};
 use pncad::sweep::blend::{BlendError, fillet_edges};
 use pncad::sweep::{PathLeg, Revolution, RevolveAxis, path_sweep, revolve};
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{
-    AtRestBody, Body, BooleanError, BooleanOp, EdgeKey, Operand, PairRefusalSite, Surface,
-};
+use pncad::topo::{AtRestBody, Body, EdgeKey, Surface};
 
 use crate::booleans::finished;
 use crate::scalar::Scalar;
@@ -262,12 +253,9 @@ pub const RLOOP: f64 = 1.20;
 const SWEEP_OVER: f64 = 1.5 * PI;
 /// The 90° arc, turning back onto the bottle's axis.
 const SWEEP_IN: f64 = 0.5 * PI;
-/// The stop's mesh tolerance.
-const DELTA: f64 = 1e-2;
-/// The loop's own, finer, so that it looks as smooth as it is: at the
-/// scene's, the facets that start on the neck's rim visibly lean off the
-/// neck, to which the wall is tangent.
-const LOOP_DELTA: f64 = 6e-4;
+/// The stop's mesh tolerance: fine enough that the bottle looks as smooth
+/// as it is, its loop's wall leaving the neck tangent to it.
+const DELTA: f64 = 2e-3;
 
 /// The meridian's derived geometry, in sketch coordinates
 /// `(radius, height)`. Structure selection is f64 (C6): these are the
@@ -565,45 +553,41 @@ pub fn bottle<S: Scalar>(tol: Tol) -> Bottle<S> {
     }
 }
 
-/// The two joins' one pinned refusal, walls 3 (`Union`) and 4
-/// (`Subtract`): the result is joined, described and gated, and the
-/// interior-loop guard cannot read the section of the bulb's inner
-/// neck→flare blend with a wall of the loop (findings entry 4). Shared
-/// with `verbs_gate_r1_probes`, so the two cannot drift.
-pub fn join_pinned<S: Scalar>(
-    e: &BooleanError,
-    op: BooleanOp,
-    bulb: &Body<S>,
-    top: &Body<S>,
-) -> bool {
-    let BooleanError::CurvedPairUnsupported {
-        op: Some(refused),
-        site: PairRefusalSite::InteriorLoopGuard,
-        operand: Operand::A,
-        face,
-        kind: SurfaceKind::Torus,
-        other_face,
-        other_kind: SurfaceKind::Torus,
-    } = e
-    else {
-        return false;
-    };
-    // The inner wall's blend is the torus with the wider tube; the bulb's
-    // other tori have tubes of `RF − WALL/2` and `RRIM ± WALL/2`.
-    let blend = matches!(
-        bulb.face_surface(*face),
-        Ok(Surface::Torus { ring, .. })
-            if (ring.minor_radius().f() - (RF + WALL / 2.0)).abs() < 1e-9
+/// **The bottle's two joins build**, `bulb ∪ top` and `bulb ∖ top`: each is
+/// valid at tier 3, and they differ by the loop's volume, which is the
+/// annulus's area times the spine's length (findings entries 4 and 5).
+/// Shared with `verbs_gate_r1_probes`.
+///
+/// # Panics
+///
+/// Where a join refuses, or does not hold what is said of it.
+pub fn joins_measure<S: Scalar>(bulb: &AtRestBody<S>, top: &AtRestBody<S>, tol: Tol) {
+    let measured = [
+        ("bulb ∪ loop", pncad::topo::union(bulb, top, tol)),
+        ("bulb ∖ loop", pncad::topo::subtract(bulb, top, tol)),
+    ]
+    .map(|(what, r)| {
+        let r = r.unwrap_or_else(|e| panic!("{what} refuses, where it built: {e:?}"));
+        let body = &r.body().unwrap_or_else(|| panic!("{what}: empty")).body;
+        pncad::topo::validate_geometric(body, tol)
+            .unwrap_or_else(|e| panic!("{what}: tier 3, got {e:?}"));
+        let m = pncad::topo::mass_properties(body, tol, crate::printed())
+            .expect("the volume integrates")
+            .enclosure;
+        let (v, pad) = (m.volume.f(), m.volume_pad.f());
+        println!(
+            "   {what}: {} faces, {v:.12} m^3 ± {pad:.1e}",
+            body.faces().count()
+        );
+        (v, pad)
+    });
+    let [(joined, a), (cut, b)] = measured;
+    let area = PI * ((R + WALL / 2.0).powi(2) - (R - WALL / 2.0).powi(2));
+    let pappus = area * RLOOP * 2.0 * PI;
+    assert!(
+        (joined - cut - pappus).abs() <= a + b + 1e-12,
+        "the union {joined} ± {a:e} less the cut {cut} ± {b:e} is the loop's {pappus}"
     );
-    // The loop's outer wall on its first turn, over the top: the one torus
-    // of the outer radius that is centred at the neck's rim.
-    let over = matches!(
-        top.face_surface(*other_face),
-        Ok(Surface::Torus { frame, ring })
-            if (ring.minor_radius().f() - (R + WALL / 2.0)).abs() < 1e-9
-                && (frame.origin().z.f() - ZTOP).abs() < 1e-9
-    );
-    *refused == op && blend && over
 }
 
 /// Every edge of `body` whose two faces are a cone and a cylinder
@@ -838,18 +822,20 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
                  full revolve of ONE meridian band; the loop over the top is ONE exact \
                  sweep of the annulus along its two arcs. The two MEET on annular \
                  faces, each cap flat on the bulb's rim, \
-                 and they cannot be joined: union and subtract both stop at the guard \
-                 against a section loop no edge meets, on two torus walls that stand apart \
-                 but whose whole tori cross near a tangency. The neck passes through the flare uncut \
-                 for that reason";
+                 and their union is ONE body, the neck's wall fused with the flare's where \
+                 it passes through";
+    let joined = pncad::topo::union(&bulb, &top, tol)
+        .unwrap_or_else(|e| panic!("the bottle's union refuses, where it built: {e:?}"));
+    let joined = joined.body().expect("the union is a body").body.clone();
+    assert_eq!(joined.solids().count(), 1, "the bottle is one solid");
     vec![TourStop {
         name: "klein",
-        caption: "Klein bottle — two bodies the kernel cannot join".to_string(),
+        caption: "Klein bottle — one body, through itself".to_string(),
         montage: true,
         story,
         ops: "revolve(Full) of a filleted meridian band + path_sweep of an annulus \
-              (two circles) along two tangent turns, 270° and 90°; \
-              NO boolean, NO shell — see klein::wall_probes",
+              (two circles) along two tangent turns, 270° and 90°; union of the two; \
+              NO shell — see klein::wall_probes",
         delta: DELTA,
         note: Some(format!(
             "tube diameter {:.2} m, wall {:.2} m; the wide rim's hole comes out at the \
@@ -885,12 +871,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // body wall and running down to the rim's hole. An opaque
             // render hides the half of the shape that makes it a
             // Klein bottle at any camera.
-            SceneBody::plain("klein_bulb", [0.38, 0.62, 0.72], bulb.into_body()).transparent(55),
-            // A colour of its own: the loop is the piece that runs
-            // INSIDE the bulb, and seeing where it enters is the point.
-            SceneBody::plain("klein_loop", [0.80, 0.34, 0.24], top.into_body())
-                .transparent(45)
-                .finer(LOOP_DELTA),
+            SceneBody::plain("klein_bottle", [0.38, 0.62, 0.72], joined.into_body())
+                .transparent(55),
         ],
     }]
 }
@@ -1010,29 +992,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "roll the partial revolve's corners as the full revolve's are rolled",
     );
 
-    // Wall 3: the bottle is ONE surface. Its two bodies meet on
-    // annular faces — the REST mate — and the union is built, then
-    // refused by the interior-loop guard.
-    crate::walls::join_wall(
-        "bottle",
-        3,
-        "join the loop to the bulb (annular mate)",
-        pncad::topo::union(&bulb_body, &top, tol),
-        |e| join_pinned(e, BooleanOp::Union, &bulb_body, &top),
-        "make the bottle a single body",
-    );
-
-    // Wall 4: the self-intersection. A Klein bottle immersed in
-    // 3-space MUST cross itself once; the honest picture cuts the
-    // flare where the neck goes through.
-    crate::walls::join_wall(
-        "bottle",
-        4,
-        "cut the flare where the descending neck passes through it",
-        pncad::topo::subtract(&bulb_body, &top, tol),
-        |e| join_pinned(e, BooleanOp::Subtract, &bulb_body, &top),
-        "trim the self-intersection instead of letting the walls interpenetrate",
-    );
+    // Walls 3 and 4 — RETIRED: the bottle joined into one body, and the
+    // bulb cut where the descending neck passes through it.
+    joins_measure(&bulb_body, &top, tol);
 
     // Wall 5 — RETIRED. The tour's gate holds the scene's loop to tier 3
     //      at each ε row the tour runs, so no probe repeats it.

@@ -1729,6 +1729,7 @@ pub(super) fn scan(
         a,
         b,
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1949,6 +1950,7 @@ pub(super) fn scan_b(
         a,
         b,
         &regioned(),
+        &[],
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -2100,13 +2102,13 @@ fn w2_asked_of_a_sphere_or_a_plane_face_is_a_defect() {
 /// The mutant that drops the count lifts such a face.
 #[test]
 fn at_most_one_loop_meets_the_singular_set() {
-    use crate::pcurves::LoopWinding;
-    let off = |zero| LoopWinding {
+    use crate::pcurves::ChartWinding;
+    let off = |zero| ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: false,
         zero,
     };
-    let on = LoopWinding {
+    let on = ChartWinding {
         r#loop: crate::LoopKey::default(),
         singular: true,
         zero: false,
