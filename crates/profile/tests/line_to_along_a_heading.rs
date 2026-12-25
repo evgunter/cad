@@ -10,11 +10,7 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::{Point2, Tol};
 use profile::path::program::{Pen, pen};
 use profile::path::{HasPos, NoAng, WithIncoming};
-use profile::{
-    ArcData, ArcSide, Open, PartialPath, PathError, PathErrorKind, ReplayErrorKind, Start, Step,
-    Sweep, Target, replay,
-};
-use test_utils::fuzz::Rng;
+use profile::{ArcSide, Open, PartialPath, PathError, PathErrorKind, Start, Sweep};
 
 test_utils::gated_to![
     "crates/profile/src/path.rs",

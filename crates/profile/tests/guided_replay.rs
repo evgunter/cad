@@ -978,6 +978,7 @@ fn a_guided_pass_reproduces_and_checks_an_arrival_carrier_emission() {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, tol())
         .unwrap()
+        .tangent()
         .line(2.0, tol())
         .unwrap()
         .line_to(Start, tol())

@@ -402,7 +402,7 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
         )
         .unwrap();
     prefixes.push(rendered(path.recorded()));
-    let path = path.fillet(0.2, t).unwrap();
+    let path = path.tangent().fillet(0.2, t).unwrap();
     prefixes.push(rendered(path.recorded()));
     let path = path.at(Point2::new(4.0, 3.0), t).unwrap();
     prefixes.push(rendered(path.recorded()));
@@ -1294,6 +1294,7 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
@@ -2237,7 +2238,7 @@ fn a_fused_arrival_arc_far_from_the_origin_is_its_run_out() {
                     t,
                 )
                 .and_then(|a| a.at(p(2.0, 6.0)).toward(-1.0, 0.0, t))
-                .and_then(|a| a.line(2.0, t))
+                .and_then(|a| a.tangent().line(2.0, t))
                 .and_then(|a| a.line_to(Start, t))
         };
         let label = format!("{scene} at ({ox}, {oy}), eps {eps:e}");

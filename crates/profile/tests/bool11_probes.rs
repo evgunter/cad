@@ -326,6 +326,7 @@ fn the_in_band_continuation_escalations_offer_only_a_conditional_tighten() {
         .line_to(Point2::new(2.0, 1.5 * eps), t)
         .expect_err("in band of the run's line");
     let short = started()
+        .tangent()
         .line(3.0 * eps, t)
         .expect_err("a leg in band of zero");
     for (want, recourse, err) in [

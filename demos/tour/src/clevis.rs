@@ -146,7 +146,8 @@ fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
             tol,
         )
         .expect("the ear's top, a half-circle about the pin")
-        .tangent().line_to(Start, tol)
+        .tangent()
+        .line_to(Start, tol)
         .expect("the ear's other side")
 }
 

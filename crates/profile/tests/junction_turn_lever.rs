@@ -331,7 +331,8 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
             && shown.contains("or, to continue straight, .tangent().line_to(p) or line(len)"),
         "the smooth joint's declarations are offered: {shown}"
     );
-    leg.line(1.0, tol)
+    leg.tangent()
+        .line(1.0, tol)
         .expect("the straight continuation it offers builds");
 
     // The seam: a closing metre arriving along the entry's first side.

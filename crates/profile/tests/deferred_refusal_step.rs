@@ -128,7 +128,7 @@ fn a_fillet_refused_at_its_arrival_is_filed_against_its_own_step() {
         .at(p(0.0, 0.0))
         .angle(0.0, t)
         .and_then(|x| x.line(1.0, t))
-        .and_then(|x| x.fillet(5.0, t))
+        .and_then(|x| x.tangent().fillet(5.0, t))
         .and_then(|x| x.angle(QUARTER, t))
         .and_then(|x| x.at(p(2.0, 0.5), t))
         .expect_err("the same fit refuses on the typed surface");

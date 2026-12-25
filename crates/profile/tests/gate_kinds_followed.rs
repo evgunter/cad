@@ -225,7 +225,7 @@ fn straight_run(d: f64) -> Door {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|p| p.line(2.0, t))
-            .and_then(|p| p.fillet(0.5, t))
+            .and_then(|p| p.tangent().fillet(0.5, t))
             .and_then(|p| p.toward(0.0, 1.0, t))
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
@@ -376,7 +376,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.line(3.0 * e, tol())),
+                    .and_then(|p| p.tangent().line(3.0 * e, tol())),
             )
         },
     },

@@ -1807,6 +1807,7 @@ fn radius_and_via_arrivals_complete_via_their_binders() {
         PartialPath<f64, profile::path::HasPos<profile::path::WithIncoming>, profile::path::NoAng>;
     let close_from = |arrival: ArrivalTip| {
         arrival
+            .tangent()
             .arc_fillet(
                 Radius {
                     r: 1.0,
@@ -1952,7 +1953,7 @@ fn ray_extension_is_tangent_fillet_bitwise() {
             .line_to(Point2::new(3.0, 0.0), Tol::witness())
             .unwrap();
         let opened = if extend {
-            leg.fillet(0.5, Tol::witness())
+            leg.tangent().fillet(0.5, Tol::witness())
         } else {
             leg.tangent().fillet(0.5, Tol::witness())
         };
@@ -2004,6 +2005,7 @@ fn straight_continuation_subdivides_a_run_and_validates() {
         .unwrap()
         // No director bound here: the leg departs along the directed
         // point's own tangent. This is the row under test.
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(4.0, 3.0), Tol::witness())
@@ -2077,7 +2079,7 @@ fn straight_continuation_gates_its_length() {
         .line(2.0, Tol::witness())
         .unwrap();
     assert!(matches!(
-        tip.line(-1.0, Tol::witness()),
+        tip.tangent().line(-1.0, Tol::witness()),
         Err(PathError::NonpositiveLeg { .. })
     ));
 }
@@ -2147,6 +2149,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
             .unwrap()
     };
     let undeclared = semicircle()
+        .tangent()
         .line(1.0, Tol::witness())
         .expect("the door cannot see the carrier, so it cannot refuse here")
         .line_to(Start, Tol::witness())
@@ -2501,7 +2504,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // directed point, not a closure; the leftover closer is
     // zero-length and refuses. (NonpositiveLeg via line_to's sugar, or
     // whatever typed refusal the door gives — the point is Err.)
-    let parked_on_start = at_m3().line(half(keel, right), t).unwrap();
+    let parked_on_start = at_m3().tangent().line(half(keel, right), t).unwrap();
     assert!(parked_on_start.line_to(Start, t).is_err());
 }
 

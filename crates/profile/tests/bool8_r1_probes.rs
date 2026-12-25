@@ -41,7 +41,7 @@ fn probe_inheritance_is_bitwise_across_many_legs_of_unequal_length() {
         .line(lens[0], Tol::witness())
         .unwrap();
     for l in &lens[1..] {
-        chain = chain.line(*l, Tol::witness()).unwrap();
+        chain = chain.tangent().line(*l, Tol::witness()).unwrap();
     }
     let lp = chain
         .line_to(Point2::new(-40.0, 3.0), Tol::witness())
@@ -86,7 +86,7 @@ fn probe_realized_displacements_do_round_even_though_the_direction_does_not() {
         .line(lens[0], Tol::witness())
         .unwrap();
     for l in &lens[1..] {
-        chain = chain.line(*l, Tol::witness()).unwrap();
+        chain = chain.tangent().line(*l, Tol::witness()).unwrap();
     }
     let lp = chain
         .line_to(Point2::new(-40.0, 3.0), Tol::witness())
@@ -244,7 +244,7 @@ fn probe_the_data_gate_accepts_awkward_subdivided_runs() {
                 .line(legs[0], Tol::witness())
                 .unwrap();
             for l in &legs[1..] {
-                chain = chain.line(*l, Tol::witness()).unwrap();
+                chain = chain.tangent().line(*l, Tol::witness()).unwrap();
             }
             // Close through a point well off the run so the closing
             // junctions turn definitely. Computed from the authored
@@ -359,6 +359,7 @@ fn probe_no_spelling_sneaks_an_authored_tangency_through() {
     assert!(
         matches!(
             base()
+                .tangent()
                 .line(2.0, t)
                 .unwrap()
                 .line_to(Point2::new(6.0, 0.0), t),
@@ -370,7 +371,13 @@ fn probe_no_spelling_sneaks_an_authored_tangency_through() {
     // the same ruling, and the laundering worry it was written against
     // is answered by (h) above, which is about an AUTHORED direction.
     assert!(
-        base().line(2.0, t).unwrap().tangent().line(1.0, t).is_ok(),
+        base()
+            .tangent()
+            .line(2.0, t)
+            .unwrap()
+            .tangent()
+            .line(1.0, t)
+            .is_ok(),
         "a declared identity after a continuation is a tangent joint"
     );
 }
@@ -482,7 +489,7 @@ fn probe_hunt_an_off_arc_continuation_the_gate_decides_from_values() {
                 t,
             );
             let Ok(arc) = arc else { continue };
-            let lp = match arc.line(len, t) {
+            let lp = match arc.tangent().line(len, t) {
                 Ok(c) => match c.line_to(Start, t).map(pinned_constructed) {
                     Ok(l) => l,
                     Err(_) => {
@@ -1019,7 +1026,7 @@ fn author_to_the_closer(ring: &[Point2<f64>], t: Tol) -> Option<PathError<f64>> 
     for i in 1..n - 1 {
         let len = dist(ring[i], ring[i + 1]);
         chain = if straight_at(i) {
-            chain.line(len, t).ok()?
+            chain.tangent().line(len, t).ok()?
         } else {
             let d = ring[i + 1] - ring[i];
             chain.toward(d.x, d.y, t).ok()?.line(len, t).ok()?

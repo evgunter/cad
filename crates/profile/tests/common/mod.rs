@@ -1279,6 +1279,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap()
+        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())

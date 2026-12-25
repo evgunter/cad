@@ -96,7 +96,7 @@ fn build(before: Before, x_arr: f64) -> Result<ClosedLoop<f64>, PathError<f64>> 
         .angle(0.0, t)?
         .line(2.0, t)?;
     match before {
-        Before::Nothing => leg.fillet(0.5, t)?,
+        Before::Nothing => leg.tangent().fillet(0.5, t)?,
         Before::Tangent => leg.tangent().fillet(0.5, t)?,
         Before::Cusp => leg.cusp().fillet(0.5, t)?,
     }

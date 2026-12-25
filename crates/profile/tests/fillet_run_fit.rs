@@ -57,7 +57,7 @@ fn straight(
     let t = Tol::witness();
     let leg = Open.at(Point2::new(0.0, 0.0)).angle(0.0, t)?.line(len, t)?;
     match before {
-        Before::Nothing => leg.fillet(r, t)?,
+        Before::Nothing => leg.tangent().fillet(r, t)?,
         Before::Tangent => leg.tangent().fillet(r, t)?,
     }
     .toward(0.0, 1.0, t)?
@@ -165,7 +165,7 @@ fn every_rounded_corner_of_the_grid_builds_without_a_run_and_validates() {
                 .at(Point2::new(r, 0.0))
                 .angle(0.0, t)
                 .and_then(|x| x.line(w - 2.0 * r, t))
-                .and_then(|x| x.fillet(r, t))
+                .and_then(|x| x.tangent().fillet(r, t))
                 .and_then(|x| x.toward(0.0, 1.0, t))
                 .and_then(|x| x.to(Point2::new(w, 1.0), t))
                 .and_then(|x| x.line_to(Point2::new(0.0, 1.0), t))
@@ -207,18 +207,19 @@ fn arc_extension_at_the_tip(a: f64, rf: f64) -> Result<ClosedLoop<f64>, PathErro
             t,
         )?
     };
-    tip.arc_fillet(
-        profile::Radius {
-            r: 2.0,
-            side: ArcSide::Left,
-        },
-        rf,
-        t,
-    )?
-    .toward(d.x, d.y, t)?
-    .at(anchor, t)?
-    .line(1.0, t)?
-    .line_to(Start, t)
+    tip.tangent()
+        .arc_fillet(
+            profile::Radius {
+                r: 2.0,
+                side: ArcSide::Left,
+            },
+            rf,
+            t,
+        )?
+        .toward(d.x, d.y, t)?
+        .at(anchor, t)?
+        .line(1.0, t)?
+        .line_to(Start, t)
 }
 
 /// **An arc extension's run is decided the same way.** Where the
@@ -266,7 +267,7 @@ fn a_run_out_below_the_band_is_a_zero_fit() {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|x| x.line(2.0, t))
-            .and_then(|x| x.fillet(0.5, t))
+            .and_then(|x| x.tangent().fillet(0.5, t))
             .and_then(|x| x.toward(0.0, 1.0, t))
             .and_then(|x| x.to(Point2::new(2.5, 0.5 + d), t))
             .and_then(|x| x.line_to(Point2::new(0.0, 2.0), t))

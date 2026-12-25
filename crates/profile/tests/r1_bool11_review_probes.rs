@@ -393,7 +393,7 @@ fn r1_try_close(ring: &[Point2<f64>], t: Tol) -> bool {
     for i in 1..n - 1 {
         let len = dist(ring[i], ring[i + 1]);
         let next = if straight_at(i) {
-            chain.line(len, t)
+            chain.tangent().line(len, t)
         } else {
             let d = ring[i + 1] - ring[i];
             match chain.toward(d.x, d.y, t) {

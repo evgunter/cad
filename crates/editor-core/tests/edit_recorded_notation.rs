@@ -828,6 +828,7 @@ fn the_derived_index_tracks_every_verb_including_fused_ones() {
         .expect("the fused step's fillet radius is a length");
 
     let path = path
+        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -902,7 +903,7 @@ fn a_fillet_binder_is_the_last_recorded_step() {
             t,
         )
         .expect("an arc leg");
-    let path = path.fillet(0.2, t).expect("a fillet binder");
+    let path = path.tangent().fillet(0.2, t).expect("a fillet binder");
     assert_eq!(path.recorded().len(), 4, "at, angle, arc_to, fillet");
     n.set_after(path.recorded(), StepArg::Radius, quantity::MM.def())
         .expect("a fillet radius is a length");
