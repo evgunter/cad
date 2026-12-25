@@ -16,9 +16,11 @@ every loop that winds round a point ε or farther from each of its edges.
 `topo::spline_trim::side` reads a spline face's side at such a point, and
 `topo::clear_point` searches for it. **The search is not proved to find one
 wherever there is one.** A face that it misses reads
-`ChartSideUnread::NotFound`, as a face that is too thin does, and today
-passes check 6 unread. With a ring it is refused a volume
-(`loops_bound_a_region`).
+`ChartSideUnread::NotFound`, as a face that is too thin does, and check 6
+refuses it (`SplineSideUnread`, `SplineSideWhy::NotFound`), sound as it may
+be. The refusal says that no point was found, and not that the face is thin,
+and that there is no way through yet. `side_rows`'
+`a_spot_that_the_search_misses_is_refused_as_not_found` pins one such face.
 
 ## The miss that is known
 

@@ -499,7 +499,10 @@ Not settled:
 - `spline_trim`'s `CHART_RUNGS`, `AREA_PIECES`, `TILE_READS` and the
   `take(COPIES + 3)` of `Tiling::of`: a larger cap can turn an answer into a
   refusal (`validate.rs` check 6 reads `if let Ok(side)`, so a spent ladder
-  exempts the face), and a tile is dropped with no word.
+  exempts the face), and a tile is dropped with no word. (Gone, 2026-12-25:
+  the side is read at a point, by none of the four, and the one cap of that
+  reading, `spline_trim::side`'s `PIECES`, refuses as
+  `SplineSideWhy::RanOut`.)
 - the caps of the symbolic tier
   (`work/sym/coefficient-ring-width-is-not-monotone-in-reach.md`).
 

@@ -230,11 +230,11 @@ fn a_window_off_the_face_refuses_as_outside() {
     let got = planted(&[square((3.5, 0.0), 0.5)]);
     assert!(
         matches!(
-            got.found[..],
+            &got.found[..],
             [unread, ValidationError::RingOutsideOuter { face, ring, .. }]
-                if unread == no_one_region(got.face)
-                    && face == got.face
-                    && ring == got.rings[0]
+                if *unread == no_one_region(got.face)
+                    && *face == got.face
+                    && *ring == got.rings[0]
         ),
         "{:?}",
         got.found
