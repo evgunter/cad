@@ -346,54 +346,6 @@ pub(super) fn on_kept(op: BooleanOp, operand: Operand, verdict: CarrierUse) -> b
     super::tables::surviving_copy(op, verdict) == Some(operand)
 }
 
-/// **A run holds each shell once**: no shell of `verdicts`, `operand`'s
-/// in `body`, that `op` keeps for lying inside `other` (a meet's of either
-/// operand, a cut's of its tool) lies in two of `other`'s solids. The
-/// operator acts on `other` piece by piece, so such a shell belongs to two
-/// pieces of the result, and one run keeps it once. A solid the shell's witnesses
-/// do not decide it outside of counts as one that holds it.
-///
-/// # Errors
-///
-/// [`BooleanError::SolidsOverlap`]: a shell two solids hold; the ladder's
-/// refusals.
-pub(super) fn held_once<T: Decide + crate::props::AtRestPolicy>(
-    op: BooleanOp,
-    (body, verdicts, operand): (&Body<T>, &[Verdict], Operand),
-    other: &Indexed<'_, T>,
-    band: Band,
-    tol: Tol,
-) -> Result<(), BooleanError> {
-    if super::finish::kept_side(op, operand) != SideCode::In || other.solids().nth(1).is_none() {
-        return Ok(());
-    }
-    let material = other.material().map_err(BooleanError::Containment)?;
-    for shell in kept_shells(op, operand, verdicts) {
-        let faces = &body
-            .get_shell(shell)
-            .ok_or(BooleanError::JoinDesync {
-                what: "a kept shell no longer resolves",
-            })?
-            .faces;
-        let mut holds = Vec::new();
-        for (solid, sel) in material.solids() {
-            let read = ladder(body, faces, band, |q| {
-                witnessed(point_in_solid_faces(sel, q, band, tol), |_| None)
-            })?;
-            if !matches!(read, Reading::Side(SideCode::Out)) {
-                holds.push(solid);
-            }
-        }
-        if let [first, second, ..] = holds[..] {
-            return Err(BooleanError::SolidsOverlap {
-                operand: operand.other(),
-                solids: [first, second],
-            });
-        }
-    }
-    Ok(())
-}
-
 /// A witness's reading as the ladder takes it; a refusal of the whole
 /// query is `inside_out`'s where it says the solid is inside-out and the
 /// containment door's otherwise.

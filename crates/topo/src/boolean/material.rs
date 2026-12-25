@@ -42,12 +42,12 @@ pub(super) type AsMaterial<T> = (<T as AtRestPolicy>::Finished, OperandRecords, 
 /// tool with their keys and each group's material grafted in beside them.
 /// The material's records are each group's, the standing solids' own, and
 /// `riding`, the tool's records between solids that stay apart, read onto
-/// the material's keys.
+/// the material's keys. A touch whose cell a union divided or consumed is read
+/// again on the material ([`Through::read_again`]).
 ///
 /// # Errors
 ///
-/// The carve's, the graft's and the finish's refusals; as
-/// [`Through::onto_material`].
+/// The carve's, the graft's and the finish's refusals.
 pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     tool: &T::Finished,
     standing: &[crate::SolidKey],
@@ -58,10 +58,10 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
 ) -> Result<AsMaterial<T>, BooleanError> {
     let unread = || BooleanError::JoinDesync { what: UNREAD };
     if standing.is_empty() && folded.len() == 1 {
-        let (material, mut through) = folded.pop().ok_or_else(unread)?;
+        let (material, through) = folded.pop().ok_or_else(unread)?;
         let fused = material.body();
-        let records = through.onto_material(riding, fused.contacts().carried(), &fused.body)?;
-        return Ok((fused.body.clone(), records, through));
+        debug_assert!(riding.is_empty(), "a record rides between two solids");
+        return Ok((fused.body.clone(), fused.contacts().carried(), through));
     }
     let mut body = crate::carve::solids_alone(tool, standing).map_err(|_| {
         BooleanError::ClassificationInvariant {
@@ -69,9 +69,16 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
         }
     })?;
     let (mut through, mut records) = Through::standing(&body, standing_records);
+    // Each of the tool's solids → the material's it is in.
+    let mut within: BTreeMap<crate::SolidKey, crate::SolidKey> =
+        standing.iter().map(|&s| (s, s)).collect();
     for (material, th) in folded {
         let fused: &Body<T> = &material.body().body;
         let keys = crate::graft_disjoint_all_keyed(&mut body, fused)?;
+        for member in &material.members {
+            let solids = member.solids().map(|(solid, _)| solid);
+            within.extend(solids.zip(keys.solids().iter().copied().cycle()));
+        }
         through.absorb(
             th,
             &keys,
@@ -79,7 +86,15 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
             &mut records,
         )?;
     }
-    let records = through.onto_material(riding, records, &body)?;
+    let (mut records, moved) = through.onto_material(riding, records, &body);
+    if !moved.is_empty() {
+        let of = |cell| Some(*within.get(&crate::census_cell_solid(tool, cell)?)?);
+        let between = moved.iter().filter_map(|row| {
+            let [x, y] = row.contact.cells().map(of);
+            Some(([x?, y?], row.record))
+        });
+        body = through.read_again::<T>(body, between.collect(), &mut records, tol)?;
+    }
     let held = records
         .records(&body, 0)
         .map_err(|_| BooleanError::JoinDesync { what: UNREAD })?;
@@ -554,8 +569,6 @@ impl<T: geom_core::Real> Through<T> {
                     }
                 }
             }
-            // A vertex the zip kept for two it fused is the tool's vertex
-            // either stood for.
             // The accumulation's cells that hold several of the tool's,
             // where its clone is the result arena.
             if naming.a_keys == OperandKeys::Direct {
@@ -565,6 +578,8 @@ impl<T: geom_core::Real> Through<T> {
                 many_edges.clear();
                 many_vertices.clear();
             }
+            // A vertex the zip kept for two it fused is the tool's vertex
+            // either stood for.
             for &(dead, by) in naming.vertex_merges.rows() {
                 let kept = naming.vertex_merges.survivor(by);
                 let dead_is = v2.get(&dead).or_else(|| vertices.get(&dead)).copied();
@@ -984,18 +999,15 @@ impl<T: geom_core::Real> Through<T> {
     /// between two of its solids the fold keeps apart: its cells read
     /// forward to the material's keys, the record cited as the tool's.
     /// The material's records are `carried`, its own list carried in;
-    /// these follow them, and [`Self::records`] learns their places.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::ToolSeatUnread`] for a record a cell of which is
-    /// no one cell of the material: the fold divided or consumed it.
+    /// these follow them, and [`Self::records`] learns their places. Beside
+    /// them, the records a cell of which is no one cell of the material: the
+    /// fold divided or consumed it.
     pub(super) fn onto_material(
         &mut self,
         riding: &OperandRecords,
         carried: OperandRecords,
         fused: &Body<T>,
-    ) -> Result<OperandRecords, BooleanError> {
+    ) -> (OperandRecords, Vec<super::CarriedRecord>) {
         fn forward<K: Copy + Ord>(
             map: &BTreeMap<K, K>,
             live: impl Fn(K) -> bool,
@@ -1008,42 +1020,80 @@ impl<T: geom_core::Real> Through<T> {
         let faces = forward(&self.faces, |f| fused.get_face(f).is_some());
         let edges = forward(&self.edges, |e| fused.get_edge(e).is_some());
         let vertices = forward(&self.vertices, |v| fused.get_vertex(v).is_some());
-        let unread = |record, cells| BooleanError::ToolSeatUnread { record, cells };
-        let face = |f| faces.get(&f).copied();
-        let edge = |e| edges.get(&e).copied();
-        let vertex = |v| vertices.get(&v).copied();
-        let mut out = carried;
-        let mut place = |record: u32| {
-            self.records.push(vec![record]);
-            u32::try_from(self.records.len() - 1)
-                .unwrap_or_else(|_| unreachable!("a record list's place fits its index"))
-        };
         let cell = |c| match c {
-            Cell::Vertex(v) => vertex(v).map(Cell::Vertex),
-            Cell::Edge(e) => edge(e).map(Cell::Edge),
-            Cell::Face(f) => face(f).map(Cell::Face),
+            Cell::Vertex(v) => vertices.get(&v).copied().map(Cell::Vertex),
+            Cell::Edge(e) => edges.get(&e).copied().map(Cell::Edge),
+            Cell::Face(f) => faces.get(&f).copied().map(Cell::Face),
         };
-        for c in riding.lower() {
-            let [x, y] = c.contact.cells();
-            let Some(contact) = cell(x)
-                .zip(cell(y))
-                .and_then(|(a, b)| super::Contact::of(a, b).ok())
-            else {
-                return Err(unread(c.record, [x, y]));
+        let (mut out, mut moved) = (carried, Vec::new());
+        for &row in riding.rows() {
+            let [x, y] = row.contact.cells().map(cell);
+            match x.zip(y).and_then(|(a, b)| super::Contact::of(a, b).ok()) {
+                Some(contact) => out.push(self.cited(contact, vec![row.record])),
+                None => moved.push(row),
+            }
+        }
+        (out, moved)
+    }
+
+    /// A record of the material that carries the tool's records `tool`.
+    fn cited(&mut self, contact: super::Contact, tool: Vec<u32>) -> super::CarriedRecord {
+        self.records.push(tool);
+        super::CarriedRecord {
+            contact,
+            record: super::reduce::index(self.records.len() - 1),
+        }
+    }
+
+    /// **The touches of `body` that no record states any more, read again**:
+    /// `moved` are the tool's records whose cell a union divided or consumed,
+    /// each by the two solids of `body` it is between. The at-rest census
+    /// reads where those two touch now, and each touch it records cites every
+    /// record that `moved` has between them. A touch between two solids that
+    /// `moved` does not name was on no record of the tool, and is on none
+    /// here.
+    ///
+    /// # Errors
+    ///
+    /// The finish's.
+    fn read_again<P: AtRestPolicy>(
+        &mut self,
+        body: Body<P>,
+        moved: Vec<([crate::SolidKey; 2], u32)>,
+        records: &mut OperandRecords,
+        tol: geom_core::Tol,
+    ) -> Result<Body<P>, BooleanError> {
+        let unread = |_| BooleanError::JoinDesync { what: UNREAD };
+        let held = records.records(&body, 0).map_err(unread)?;
+        let body = P::finish(crate::Built::of(body).recording(held), tol)
+            .map_err(BooleanError::result_refused)?;
+        let solids: BTreeMap<crate::SolidKey, u32> =
+            body.solids().map(|(solid, _)| solid).zip(0..).collect();
+        let read = crate::record_at_rest(
+            &body,
+            crate::FinishedBody::records(&body),
+            |records| P::census_at_rest(&body, records, tol),
+            &|solid| solids.get(&solid).copied(),
+        );
+        for row in read.records.rows() {
+            let [x, y] = row
+                .record
+                .cells()
+                .map(|cell| crate::census_cell_solid(&body, cell));
+            let (Some(x), Some(y)) = (x, y) else {
+                continue;
             };
-            out.push(super::CarriedRecord {
-                contact,
-                record: place(c.record),
-            });
+            let cites: Vec<u32> = moved
+                .iter()
+                .filter(|(pair, _)| *pair == [x, y] || *pair == [y, x])
+                .map(|&(_, record)| record)
+                .collect();
+            if !cites.is_empty() {
+                let row = self.cited(row.record, cites);
+                records.push(row);
+            }
         }
-        if let Some((c, ..)) = riding.face_face().next() {
-            unreachable!(
-                "face–face record {} rides between two solids the fold keeps apart, though a \
-                 face–face record between two solids is a verdict or refuses",
-                c.record
-            );
-        }
-        Ok(out)
+        Ok(crate::FinishedBody::into_body(body))
     }
 
     /// The tool's key of a B-clone face of the cut that the fold kept

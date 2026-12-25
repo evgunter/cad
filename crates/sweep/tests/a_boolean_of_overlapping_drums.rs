@@ -121,3 +121,48 @@ fn a_cut_by_drums_that_share_a_lens_drills_their_material() {
     assert_eq!(shells, [1], "one solid of one shell");
     assert!((volume - want).abs() < 1e-5, "{volume} against {want}");
 }
+
+/// **Round pieces that only touch are cut out as they stand**: balls that
+/// kiss, a ball and a rod, two rods that cross, each pair tangent at a point,
+/// inside a block. The at-rest census decides none of these, and their own
+/// meet refuses: a direction along which one ends where the other begins says
+/// that they hold nothing in common. Red where every pair not certified apart
+/// is united, which the union refuses.
+#[test]
+fn a_cut_by_round_pieces_that_kiss_leaves_a_cavity_each() {
+    let tol = Tol::witness();
+    let ball = |x: f64| {
+        let ball = sweep::test_support::ball_poled_z_at(0.4, Vec3::new(x, 0.0, 0.0), tol);
+        finished("a ball", ball, tol)
+    };
+    let of_a_ball = 4.0 / 3.0 * PI * 0.064;
+    let rod = drum(0.4, 0.9, Vec3::new(0.0, 0.0, 0.0));
+    let of_a_rod = PI * 0.16 * 1.8;
+    let across = topo::transform_rigid(
+        &cyl(0.4, 0.9),
+        &geom_core::test_support::rigid(&Affine3::translation(Vec3::new(0.8, 0.0, 0.0)), tol),
+    )
+    .unwrap();
+    let across = finished(
+        "a rod across",
+        spin(&across, Vec3::unit_x(), FRAC_PI_2),
+        tol,
+    );
+    let block = block([-2.0; 3], [2.0; 3]);
+    for (what, x, y, less) in [
+        ("two balls", ball(0.0), ball(0.8), 2.0 * of_a_ball),
+        (
+            "a ball and a rod",
+            ball(0.8),
+            rod.clone(),
+            of_a_ball + of_a_rod,
+        ),
+        ("two rods across", rod, across, 2.0 * of_a_rod),
+    ] {
+        for pieces in [[&x, &y], [&y, &x]] {
+            let (shells, volume) = built(what, BooleanOp::Subtract, &block, &assembled(&pieces));
+            assert_eq!(shells, [3], "{what}: two cavities");
+            assert!((volume - (64.0 - less)).abs() < 1e-5, "{what}: {volume}");
+        }
+    }
+}

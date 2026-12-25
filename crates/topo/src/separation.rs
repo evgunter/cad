@@ -651,6 +651,38 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidSeparation<'b, T> {
         self.index.get(a).map(|&i| self.solids[i].1.hull)
     }
 
+    /// **Whether solids `a` and `b` share no point past the band** along some
+    /// direction they could touch along ([`separating::part_no_deeper`]): each
+    /// planar face's normal, and for two faces whose boxes meet the
+    /// directions their curved carriers touch along
+    /// ([`separating::touching_axes`]). `true` proves that they hold no
+    /// material in common; `false` says nothing.
+    pub(crate) fn part_no_deeper(&self, a: SolidKey, b: SolidKey) -> bool {
+        use crate::separating::{self, Item};
+        let (Some(&ia), Some(&ib)) = (self.index.get(a), self.index.get(b)) else {
+            return false;
+        };
+        let (x, y) = (&self.solids[ia].1, &self.solids[ib].1);
+        let (body, band) = (self.body, self.band);
+        let items = |s: &SolidBoxes<T>| s.faces.iter().map(|&f| Item::Face(f)).collect::<Vec<_>>();
+        let frame = |f| body.face_surface(f).ok().and_then(geom::Surface::frame);
+        let faces = x.faces.iter().chain(&y.faces).map(|&f| (body, f));
+        let mut axes = separating::face_axes(faces, band);
+        for (b, &fx) in x.boxes.iter().zip(&x.faces) {
+            for k in y.tree.overlapping(SOLID_FACES, b) {
+                if let (Some(p), Some(q)) = (frame(fx), frame(y.faces[k])) {
+                    axes.extend(separating::touching_axes(p, q, band));
+                }
+            }
+        }
+        let from = x
+            .points
+            .as_ref()
+            .and_then(|points| points.first().copied())
+            .unwrap_or_else(Point3::origin);
+        separating::part_no_deeper((body, &items(x)), (body, &items(y)), &axes, from, band)
+    }
+
     /// Certifies that solids `a` and `b` cannot touch.
     ///
     /// `Ok(())` is the certificate. `Err(SolidsMeet)` is the typed

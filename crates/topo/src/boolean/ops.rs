@@ -126,8 +126,7 @@ use super::reduce::PendingRow;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
-    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, held_once, kept_shells,
-    shell_verdict,
+    ShellVerdict, check_mutual, debug_assert_contacts_undecisive, kept_shells, shell_verdict,
 };
 use super::voids;
 use super::zip::{Fusions, Seam, SeamCorrespondence, zip_seam, zip_split};
@@ -996,6 +995,8 @@ where
     };
     let (a, b) = (&*read.a, &*read.b);
     let inputs = &BooleanInputs::of(a, b);
+    one_run_reads::<F::Scalar>(op, (a, b), inputs, strategy, tol)
+        .map_err(PlacedBooleanError::Boolean)?;
     let result = match op {
         BooleanOp::Subtract => super::nary::cut_by_material(a, b, inputs, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
@@ -1007,6 +1008,36 @@ where
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
+}
+
+/// **Whether one run may read `a` and `b` whole for `op`**: whether no two
+/// solids of a cut's target, or of either operand of a meet, overlap within
+/// the other operand's reach ([`super::solid_pairs::refuse_overlaps`]). A
+/// cut's tool is its material, and a union fuses.
+///
+/// # Errors
+///
+/// [`BooleanError::SolidsOverlap`]; that reading's.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
+// no bracket of its own
+fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
+    op: BooleanOp,
+    (a, b): (&T::Finished, &T::Finished),
+    inputs: &BooleanInputs,
+    strategy: SweepStrategy,
+    tol: Tol,
+) -> Result<(), BooleanError> {
+    use super::solid_pairs::{refuse_overlaps, solid_boxes};
+    let several = |body: &T::Finished| body.solids().nth(1).is_some();
+    if op != BooleanOp::Union && several(a) {
+        let of_a = (Operand::A, a, &inputs.records_a);
+        refuse_overlaps::<T>(of_a, &solid_boxes(b, tol)?, strategy, tol)?;
+    }
+    if op == BooleanOp::Intersect && several(b) {
+        let of_b = (Operand::B, b, &inputs.records_b);
+        refuse_overlaps::<T>(of_b, &solid_boxes(a, tol)?, strategy, tol)?;
+    }
+    Ok(())
 }
 
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
@@ -9484,8 +9515,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
         [(&red.a, &a_sides), (&red.b, &b_sides)],
         [a_pristine, b_pristine],
     )?;
-    held_once(op, (&red.a, &a_sides, Operand::A), b_pristine, band, tol)?;
-    held_once(op, (&red.b, &b_sides, Operand::B), a_pristine, band, tol)?;
     let a_keep = kept_shells(op, Operand::A, &a_sides);
     let b_keep = kept_shells(op, Operand::B, &b_sides);
     deferred.answered(

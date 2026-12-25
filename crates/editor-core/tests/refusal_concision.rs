@@ -876,6 +876,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             BooleanError::SolidsOverlap {
                 operand: Operand::A,
                 solids: [topo::SolidKey::default(); 2],
+                unread: None,
+            },
+        ),
+        (
+            "SolidsOverlap (unread)",
+            BooleanError::SolidsOverlap {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                unread: Some(Box::new(BooleanError::TangencyUnsupported)),
             },
         ),
         (

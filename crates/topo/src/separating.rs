@@ -313,6 +313,58 @@ fn apart_along<T: Decide>(
     )
 }
 
+/// **Whether one of `x`'s and `y`'s items lies no higher than the other
+/// begins along one of `axes`**: the gap between their supports there is
+/// decided zero or positive, so the two share no point past the band, however
+/// they touch. What an item bounds has its supports, so two solids whose
+/// every face is an item hold no material in common.
+///
+/// Where [`apart`] widens each item by the sweep's pad and asks for a gap
+/// past it, this asks of the covers themselves: a touch is what it is for.
+pub(crate) fn part_no_deeper<T: geom_brep::ScalarLanes>(
+    (x, xs): (&Body<T>, &[Item<T>]),
+    (y, ys): (&Body<T>, &[Item<T>]),
+    axes: &[UnitVec3<T>],
+    from: Point3<T>,
+    band: Band,
+) -> bool {
+    axes.iter().any(|&dir| {
+        let of =
+            |body, items: &[Item<T>]| support_along(body, items.iter().copied(), from, dir, band);
+        let (Some((xl, xh)), Some((yl, yh))) = (of(x, xs), of(y, ys)) else {
+            return false;
+        };
+        matches!(
+            decide(
+                SeparatingRead::Gap,
+                Margin::of((yl - xh).max(xl - yh)),
+                band
+            ),
+            Ok(Sign::Zero | Sign::Positive)
+        )
+    })
+}
+
+/// **The directions two curved carriers touch along**, by their placements
+/// `x` and `y` ([`geom::Surface::frame`]): from one to the other, the same
+/// square to either's axis, and the common perpendicular of the two axes. Two
+/// spheres touch along the first, a sphere and a cylinder or two parallel
+/// cylinders along the second, two crossed cylinders along the last. One the
+/// band cannot orient is left out, which only drops a candidate.
+pub(crate) fn touching_axes<T: Decide>(
+    x: geom::Frame<T>,
+    y: geom::Frame<T>,
+    band: Band,
+) -> Vec<UnitVec3<T>> {
+    let d = y.origin() - x.origin();
+    let square = |v: Vec3<T>, axis: Vec3<T>| v - axis * v.dot(axis);
+    let (u, w) = (x.axis(), y.axis());
+    [d, square(d, u), square(d, w), u.cross(w)]
+        .into_iter()
+        .filter_map(|v| UnitVec3::new(v, SeparatingRead::Axis, band).ok())
+        .collect()
+}
+
 /// The span of `items` along `dir`, read from `from`: the ends of their
 /// covers' ranges there ([`Cover::range_along`]). `None` where an item has no
 /// cover, or there is no item.

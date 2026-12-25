@@ -270,6 +270,7 @@ pub(crate) mod sectors;
 mod shell_witness;
 mod site;
 mod slit;
+mod solid_pairs;
 pub use slit::EdgeInFaceGap;
 #[cfg(test)]
 mod standing_rows;
@@ -5141,15 +5142,21 @@ pub enum BooleanError {
     /// them**: the operation acts on an assembly piece by piece
     /// (`docs/DESIGN.md`, `[operations.operators]`), so material of the
     /// other operand inside both belongs to the result twice, once with
-    /// each piece, and one run keeps it once.
+    /// each piece, and one run keeps it once. So one run is not begun where
+    /// two solids of a cut's target, or of either operand of a meet, overlap
+    /// within the other operand's reach
+    /// (`crates/topo/README.md`, `[topo.one-run]`).
     ///
-    /// A limit: a meet whose operand's pieces overlap inside the other
-    /// operand's material, not built (row 2).
+    /// A limit: a cut or a meet of overlapping pieces as one, not built
+    /// (row 2). Where the two could not be told apart, `unread`'s own.
     SolidsOverlap {
         /// The operand whose solids overlap.
         operand: Operand,
-        /// Two of them that hold one shell of the other operand.
+        /// Two of them.
         solids: [crate::SolidKey; 2],
+        /// Where whether they overlap is not decided, the refusal of its last
+        /// reading, their own meet's: the first of the two is its operand A.
+        unread: Option<Box<BooleanError>>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -6618,6 +6625,9 @@ impl BooleanError {
             Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
+            Self::SolidsOverlap {
+                unread: Some(why), ..
+            } => why.refusal(),
             Self::ToolFuseRefused { why } => match why.as_ref() {
                 ToolFuseRefusal::Step(error) | ToolFuseRefusal::Class { error, .. } => {
                     error.refusal()
@@ -6700,7 +6710,7 @@ impl BooleanError {
             | Self::SlitFaceClosesMidSlit { .. }
             | Self::LineWedges { .. }
             | Self::TouchesItself { .. }
-            | Self::SolidsOverlap { .. }
+            | Self::SolidsOverlap { unread: None, .. }
             | Self::ToolSeatUnread { .. } => Ok(Refusal::Limit),
             Self::SeamUnspanned { spent, .. } => Ok(geom_brep::recourse::span_standing(*spent)),
             Self::Band(_)
@@ -7591,11 +7601,25 @@ impl BooleanError {
                  of them",
                 operand_word(*operand),
             ),
-            Self::SolidsOverlap { operand, .. } => write!(
+            Self::SolidsOverlap {
+                operand,
+                unread: None,
+                ..
+            } => write!(
                 f,
-                "two pieces of the {} solid overlap, and the result holds material of the \
-                 other operand once with each of them; the Boolean cannot yet build both. \
-                 Recourse: intersect each piece in turn, or unite the pieces first",
+                "two pieces of the {} solid overlap where the other reaches them, and the \
+                 result holds what each of them leaves, which one Boolean cannot build. \
+                 Recourse: act on each piece in turn, and assemble the results",
+                operand_word(*operand),
+            ),
+            Self::SolidsOverlap {
+                operand,
+                unread: Some(why),
+                ..
+            } => write!(
+                f,
+                "whether two pieces of the {} solid overlap where the other reaches them could \
+                 not be read: {why}",
                 operand_word(*operand),
             ),
             Self::ToolSeatUnread {

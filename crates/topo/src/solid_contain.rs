@@ -1823,10 +1823,9 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
     /// Trilean containment of `q`: `In` where any solid holds it, else
     /// `OnBoundary` where it is on any solid's boundary, else `Out`.
     ///
-    /// A solid that refuses `q` is passed over where another holds it.
-    /// One that reads `q` in band is passed over beside a solid whose
-    /// boundary holds `q` as well: `q` is then no deeper than the band in
-    /// the first, which is `OnBoundary` still.
+    /// A solid that refuses `q` is passed over where another holds it, and
+    /// there alone. Beside a solid whose boundary holds `q` it still may hold
+    /// `q` itself, however wide `q` is, so nothing is answered.
     ///
     /// # Errors
     ///
@@ -1848,7 +1847,9 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
                     side => side,
                 }
             }
-            (_, Some(near)) => self.place_reached(near, q, band, tol),
+            (_, Some(near)) => {
+                self.place_reached(near, q, |one| point_in_solid_faces(one, q, band, tol))
+            }
         }
     }
 
@@ -1884,7 +1885,8 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         Ok(SolidContainment::Out)
     }
 
-    /// [`Self::place`], asking only the solids a ray from `q` can reach:
+    /// [`Self::place`] of `q`, each solid read by `read`, asking only the
+    /// solids a ray from `q` can reach:
     /// each solid is bounded, so one that holds `q`, or holds it on its
     /// boundary, has a face on every ray from `q`, and one ray's faces
     /// name every solid that can answer.
@@ -1906,8 +1908,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
         &self,
         near: &crate::face_boxes::Near<T>,
         q: Point3<T>,
-        band: Band,
-        tol: Tol,
+        mut read: impl FnMut(&SolidFaces<'b, T>) -> Result<SolidContainment, PointInSolidError>,
     ) -> Result<SolidContainment, PointInSolidError> {
         let mut left: Vec<Undecided> = Vec::new();
         let ask = || {
@@ -1921,7 +1922,7 @@ impl<'b, T: Decide + crate::props::AtRestPolicy> BodyMaterial<'b, T> {
                 .collect();
             let asked = self.solids().filter(|(solid, _)| reached.contains(solid));
             held_by(asked.map(|(_, faces)| faces), |one| {
-                let (side, undecided) = undecided_in(|| point_in_solid_faces(one, q, band, tol));
+                let (side, undecided) = undecided_in(|| read(one));
                 // A solid that holds the point answers by itself.
                 if side == Ok(SolidContainment::In) {
                     left.clear();
@@ -1951,14 +1952,14 @@ fn held_by<'s, 'b: 's, T: Decide + crate::props::AtRestPolicy>(
     solids: impl Iterator<Item = &'s SolidFaces<'b, T>>,
     mut read: impl FnMut(&SolidFaces<'b, T>) -> Result<SolidContainment, PointInSolidError>,
 ) -> Result<SolidContainment, PointInSolidError> {
-    let (mut on, mut only_in_band) = (false, true);
+    let (mut on, mut undecided) = (false, false);
     // The rung after the solids says `OnBoundary` where one of them did and
-    // nothing refused past the band.
+    // each of the others was read.
     let rungs = solids.map(Some).chain([None]);
     // any-climb: pin — a_solid_that_holds_the_point_answers_past_one_that_refuses_it
     let climbed = climb(Answering::Any, rungs, |solid| {
         let Some(solid) = solid else {
-            return if on && only_in_band {
+            return if on && !undecided {
                 Rung::Answers(Ok(SolidContainment::OnBoundary))
             } else {
                 Rung::Passes
@@ -1972,7 +1973,7 @@ fn held_by<'s, 'b: 's, T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(SolidContainment::Out) => Rung::Passes,
             Err(e) => {
-                only_in_band &= e.in_band();
+                undecided = true;
                 Rung::refused(e, PointInSolidError::refusal, Err)
             }
         }
@@ -6577,8 +6578,8 @@ mod body_material_rows {
     }
 
     /// A solid that holds the point answers past one ahead of it that
-    /// reads the point in band; a boundary that holds it does too; and
-    /// with neither, the reading in band refuses.
+    /// reads the point in band. A boundary that holds it does not, nor does
+    /// one clear of it: the reading in band refuses.
     #[test]
     fn a_solid_that_holds_the_point_answers_past_one_that_refuses_it() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -6589,17 +6590,51 @@ mod body_material_rows {
             Ok(SolidContainment::In),
             "inside the second"
         );
+        for (what, second) in [("on the second", (near, 3.0)), ("clear of it", (2.0, 3.0))] {
+            for spans in [[first, second], [second, first]] {
+                assert!(
+                    matches!(
+                        reads(&spans, near),
+                        Err(PointInSolidError::Escalated { .. })
+                    ),
+                    "{what}: {spans:?}"
+                );
+            }
+        }
+    }
+
+    /// **A box of points on one solid's boundary and across another's wall is
+    /// undecided**: its members are inside the second on one side of the wall
+    /// and on the first's top on the other. Red where the boundary answers
+    /// past the wall's refusal.
+    #[test]
+    fn a_box_on_one_solids_boundary_across_anothers_wall_is_undecided() {
+        use geom_core::Interval;
+        let tol = Tol::witness();
+        let brick = crate::test_support_fixtures::brick::<Interval>;
+        let mut body = brick((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let other = brick((0.5, 2.0), (-1.0, 2.0), (-1.0, 2.0), tol);
+        crate::graft_disjoint_all_keyed(&mut body, &other).unwrap();
+        let at = |x: Interval| {
+            Point3::new(
+                x,
+                <Interval as geom_core::Real>::from_f64(0.5),
+                <Interval as geom_core::Real>::from_f64(1.0),
+            )
+        };
+        let read = |x| {
+            let band = Band::linear(tol).unwrap();
+            BodyMaterial::of(&body).unwrap().place(at(x), band, tol)
+        };
+        let wide = read(Interval::from_bounds(0.3, 0.7));
+        assert!(matches!(wide, Err(ref e) if e.in_band()), "{wide:?}");
         assert_eq!(
-            reads(&[first, (near, 3.0)], near),
-            Ok(SolidContainment::OnBoundary),
-            "on the second"
+            read(<Interval as geom_core::Real>::from_f64(0.3)),
+            Ok(SolidContainment::OnBoundary)
         );
-        assert!(
-            matches!(
-                reads(&[first, (2.0, 3.0)], near),
-                Err(PointInSolidError::Escalated { .. })
-            ),
-            "clear of the second"
+        assert_eq!(
+            read(<Interval as geom_core::Real>::from_f64(0.7)),
+            Ok(SolidContainment::In)
         );
     }
 }

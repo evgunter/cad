@@ -293,6 +293,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         BooleanError::SolidsOverlap {
             operand: op,
             solids: [crate::SolidKey::default(); 2],
+            unread: None,
         }
         .refusal(),
         Ok(Refusal::Limit),
