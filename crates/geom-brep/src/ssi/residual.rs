@@ -840,7 +840,7 @@ mod tests {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Point3, Vec3};
 
-    use super::ImplicitForm;
+    use super::{ImplicitForm, stored_height};
 
     fn torus(major: f64, minor: f64) -> Surface<f64> {
         Surface::Torus {
@@ -850,6 +850,39 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
             ring: geom::RingTorus::fixture(major, minor, geom_core::Tol::witness()),
+        }
+    }
+
+    /// **The planes across a lift hold the value of each**: a form read at a
+    /// foot beside its stored plane, run to that plane, holds at any place
+    /// the height over the one, over the other, and over a plane half way,
+    /// and turns no gradient. Red where the way is run to the other side, and
+    /// where it is not run at all.
+    #[test]
+    fn a_plane_across_its_lift_holds_every_plane_between() {
+        for (stored, foot) in super::polar_truth::poses(256, 1e2) {
+            let read = |foot| {
+                let frame = stored.with_origin(foot);
+                ImplicitForm::of(&Surface::Plane { frame }).unwrap()
+            };
+            let lift = stored_height(&stored, foot);
+            let across = read(foot).across(lift);
+            let half = Point3::new(
+                0.5 * (foot.x + stored.origin().x),
+                0.5 * (foot.y + stored.origin().y),
+                0.5 * (foot.z + stored.origin().z),
+            );
+            for p in [Point3::origin(), Point3::new(3.0, -1.5, 40.0), foot] {
+                let value = |form: &ImplicitForm| form.value(form.framed_point(p));
+                let all = value(&across);
+                for plane in [foot, half, stored.origin()] {
+                    let own = value(&read(plane));
+                    assert!(
+                        all.lo() <= own.hi() && own.lo() <= all.hi(),
+                        "{all:?} misses {own:?} of the plane at {plane:?}"
+                    );
+                }
+            }
         }
     }
 
