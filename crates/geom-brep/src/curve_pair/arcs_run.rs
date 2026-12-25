@@ -7,7 +7,8 @@
 //! place can then stand `δ/b` apart at the slow vertex, which is `δ·a/b` of
 //! length at the fast one. So a copy of the second arc over the first is
 //! bounded by its ends' nearest points ([`end_along`]), each off by about `δ`,
-//! and metered at the speeds between them.
+//! and metered at the speeds between them. Over a box each end is on every
+//! member's own copy.
 //!
 //! **The copies.** The second arc can overlap the first on up to two of its
 //! copies a turn apart, each with its own length. A run is one copy past the
@@ -24,14 +25,15 @@
 //! over a wide box its remainder would leave the joint open. Two joints are
 //! the turn's two, and leave none.
 
-use geom::{Nearest, StoresFoot};
+use geom::{Curve3, Nearest, StoresFoot};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Says, Value, ask, decide_reported, step, straddle,
 };
-use geom_core::{Allowance, Band, Decided, Indeterminate, Margin, MarginDiag, Real, Sign};
+use geom_core::period::Period;
+use geom_core::{Allowance, Band, Decided, Indeterminate, Margin, MarginDiag, Point3, Real, Sign};
 
-use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, foot, speeds_within};
+use super::pose::{Candidate, EdgePairPose, Root, Sense, conic_of, speeds_within};
 use super::{BandEdge, Hit, MeetFault, Meeting, Span, SpanEnd};
 
 /// Whether `found`, the meetings of two spans' ends, holds the joint at the
@@ -177,14 +179,18 @@ fn run_of<T: StoresFoot>(
     .map(|shares| shares.value.map(|Named(which, length)| (which, length)))
 }
 
-/// **Where the point of `of` at `t` lies along `on`**, near `near`, and how
-/// far along it could be off: its nearest point, a circle's in
-/// closed form and an ellipse's as the one foot admits it.
+/// **Where the point of `of` at `t` lies along `on`**, and how far along it
+/// could be off: its nearest point, a circle's angle and an ellipse's the one
+/// foot admits.
 ///
 /// Where no foot is admitted, over a box, it is the point's azimuth. The point
 /// is within the two carriers' gap `d` of `on`, so in `on`'s unit coordinates
 /// within `d/b` of the point meant, and the two angles are within `π·d/b`,
 /// metered at the greatest speed. A gap proven zero charges nothing.
+///
+/// A length is read off the place, so it is on every member's copy: the one
+/// beside `near` ([`geom_core::period::Period::beside`]), or over a box that
+/// does not say which that is, half a turn to either side.
 fn end_along<T: StoresFoot>(
     (on, of): (&Span<'_, T>, &Span<'_, T>),
     (t, near): (T, T),
@@ -192,19 +198,18 @@ fn end_along<T: StoresFoot>(
 ) -> Result<(T, Off<T>), MeetFault> {
     let q = of.carrier().eval(t);
     let k = conic_of(on.carrier())?;
-    let azimuth = k.azimuth(q).near(near);
-    match on.carrier().nearest(q, near) {
-        Nearest::At(t) => return Ok((t, Off::none())),
-        // The angle about a circle's centre is the nearest point's, however
-        // wide it is read.
-        Nearest::Every { .. } => return Ok((azimuth, Off::none())),
-        Nearest::Unread => {}
+    let azimuth = angle_beside(on.carrier(), q, near);
+    if !matches!(on.carrier().nearest(q, near), Nearest::Unread) {
+        return Ok((azimuth, Off::none()));
     }
     // A pose holds only a band: the session box stands for the run's `R`.
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     Ok(
         match on.carrier().seek_foot(q, azimuth, None, band, reach) {
-            Ok(foot) => foot.read_by(|t, along| (t, Off::by_reach(along.unwrap_or(0.0)))),
+            Ok(foot) => foot.read_by(|t, along| {
+                let off = Off::by_reach(along.unwrap_or(0.0));
+                (beside(on.carrier(), t, near), off)
+            }),
             Err(_) => {
                 let gap = k.pairing_gap(conic_of(of.carrier())?);
                 let charge = T::pi() * gap / k.speed_lo() * k.speed_hi();
@@ -212,6 +217,17 @@ fn end_along<T: StoresFoot>(
             }
         },
     )
+}
+
+/// `q`'s angle on a conic, on the copy beside `near`.
+fn angle_beside<T: StoresFoot>(on: &Curve3<T>, q: Point3<T>, near: T) -> T {
+    on.param_beside(q, near)
+        .unwrap_or_else(|| unreachable!("a conic's parameter is an angle"))
+}
+
+/// The parameter `t` on the copy beside `near`.
+fn beside<T: StoresFoot>(on: &Curve3<T>, t: T, near: T) -> T {
+    on.period().map_or(t, |turn| turn.beside(t, near))
 }
 
 /// **Where two arcs of one conic run along each other** (module docs),
@@ -244,7 +260,9 @@ pub(super) fn read<T: StoresFoot>(
     };
     let t = copies[which].middle();
     let point = on.carrier().eval(t);
-    let s = foot(other, point, band);
+    // The run is inside the other too, so within half a turn of its middle.
+    let (s0, s1) = other.params();
+    let (s, _) = end_along((other, on), (t, geom::mid_param(s0, s1)), band)?;
     let (ta, tb) = if on_b { (s, t) } else { (t, s) };
     let at = Candidate {
         point,
@@ -283,10 +301,15 @@ fn copies<T: StoresFoot>(
                 vec![Common { lo, hi: a1, off }]
             }
             [false, false] => {
-                // The middles name the copy nearest, and enter no length.
+                // The middles name a copy to begin from, and enter no length.
+                // Within one turn of the first's middle, it and the copies a
+                // turn to either side are all that can overlap: the next is a
+                // turn or more away, and the two spans reach half a turn each.
+                // Over a box that is asked, on a period of two turns.
                 let middle = b.carrier().eval(geom::mid_param(b0, b1));
-                let at = conic_of(a.carrier())?.azimuth(middle);
-                let at = at.near(geom::mid_param(a0, a1));
+                let from = geom::mid_param(a0, a1);
+                let at = conic_of(a.carrier())?.azimuth(middle).near(from);
+                let at = Period::new(T::tau() + T::tau()).beside(at, from);
                 let half = geom::mid_param(T::zero(), width);
                 let (lo, off_lo) = along(first, at - half)?;
                 let (hi, off_hi) = along(last, at + half)?;

@@ -681,19 +681,17 @@ fn closed<T: geom::StoresFoot>(
     }
 }
 
-/// **A point inside both spans by a run's `length`**, which the pose
-/// decided, so its place is not read again.
+/// **A point inside both spans by a run's `length`**, which is decided, so
+/// its place is not read again. Each parameter is on its span's own turn
+/// already: naming it anew could take a box as wide as the turn off it.
 fn inside<T: geom::StoresFoot>(
     (a, b): (&Span<'_, T>, &Span<'_, T>),
     at: Candidate<T>,
     length: geom_core::MarginDiag,
     band: Band,
 ) -> Meeting<T> {
-    let on = |span: &Span<'_, T>, t: T| Hit::On {
-        t: span.branch(t),
-        margin: length,
-    };
-    let sides = (at.point, on(a, at.ta), on(b, at.tb));
+    let on = |t: T| Hit::On { t, margin: length };
+    let sides = (at.point, on(at.ta), on(at.tb));
     tangent::meeting((a, b), at.root, sides, band)
 }
 

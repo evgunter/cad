@@ -808,3 +808,222 @@ fn a_joints_gap_is_not_taken_off_the_overlap_across_from_it() {
         }
     }
 }
+
+/// A pair on two circles of radius `0.5`, one `0.6 ε` off the other's centre:
+/// the two arcs by the first's angles, and what the parameter `s` moves, the
+/// second along the first or the whole pair about its axis.
+#[derive(Clone, Copy, Debug)]
+struct Moved {
+    a: (f64, f64),
+    b: (f64, f64),
+    turned: bool,
+    down: bool,
+}
+
+impl Moved {
+    fn meet<T: StoresFoot>(&self, s: T, band: Band) -> [Met<T>; 2] {
+        let (k, zero) = (T::from_f64, T::zero());
+        let (turn, slide) = if self.turned { (s, zero) } else { (zero, s) };
+        let (sin, cos) = turn.sin_cos();
+        let circle = |y: f64, down: bool| {
+            Curve3::circle(
+                Point3::new(zero, k(y), zero),
+                Vec3::new(zero, zero, k(if down { -1.0 } else { 1.0 })),
+                Size::fixture(k(0.5)),
+                Vec3::new(cos, sin, zero),
+            )
+        };
+        let (c, d) = (circle(0.0, false), circle(0.6 * band.zero(), self.down));
+        let (from, to) = (k(self.b.0) + slide, k(self.b.1) + slide);
+        let own = if self.down {
+            (zero - to, zero - from)
+        } else {
+            (from, to)
+        };
+        let (a, b) = (
+            Span::new(&c, (k(self.a.0), k(self.a.1))),
+            Span::new(&d, own),
+        );
+        both_ways(&a, &b, band).map(|(met, _)| met)
+    }
+
+    /// The middle of each stretch the arcs share at `s`, on each one's own
+    /// parameter.
+    fn middles(&self, s: f64) -> Vec<(f64, f64)> {
+        let slide = if self.turned { 0.0 } else { s };
+        [-TAU, 0.0, TAU]
+            .into_iter()
+            .filter_map(|turn| {
+                let lo = self.a.0.max(self.b.0 + slide + turn);
+                let hi = self.a.1.min(self.b.1 + slide + turn);
+                let (at, sign) = (0.5 * (lo + hi), if self.down { -1.0 } else { 1.0 });
+                (hi > lo).then_some((at, sign * (at - turn)))
+            })
+            .collect()
+    }
+}
+
+/// Whether each order finds a run, and where on each arc.
+fn runs_of<T: StoresFoot>(
+    met: [Met<T>; 2],
+    ends: impl Fn(T) -> (f64, f64),
+) -> [Option<Option<[(f64, f64); 2]>>; 2] {
+    let mut way = 0;
+    met.map(|met| {
+        way += 1;
+        met.ok().map(|met| {
+            met.points.iter().find_map(|m| {
+                let (Hit::On { t: one, .. }, Hit::On { t: two, .. }) = (m.on_a, m.on_b) else {
+                    return None;
+                };
+                let on = [ends(one), ends(two)];
+                Some(if way == 1 { on } else { [on[1], on[0]] })
+            })
+        })
+    })
+}
+
+/// What `pose` answers over `at ± w`, over `Sym` or `Interval`.
+fn boxed(pose: &Moved, (at, w): (f64, f64), sym: bool) -> [Option<Option<[(f64, f64); 2]>>; 2] {
+    use geom_core::test_support::RawEnds as _;
+    if sym {
+        over(at, w, |s| {
+            runs_of(pose.meet(s, band()), |t| {
+                let t = t.ends().unwrap();
+                (t.lo(), t.hi())
+            })
+        })
+    } else {
+        let s = Interval::from_bounds(at - w, at + w);
+        runs_of(pose.meet(s, band()), |t| (t.lo(), t.hi()))
+    }
+}
+
+/// **A wide box names no run that no member has.** Two arcs that stand apart
+/// at both ends, the pair turned by `± 0.3`: the second's far end is then read
+/// round the whole turn, and which copy a member has is not one for the box.
+/// The whole box refuses, no half of it says a run, and at `± 0.1` the forms
+/// answer none. The second pose meets end to end, slid by `± 0.5`. Red where
+/// an end is named by [`geom_core::period::Period::near`].
+#[test]
+fn a_wide_box_names_no_run_that_no_member_has() {
+    let apart = Moved {
+        a: (-0.5, 1.0),
+        b: (1.5, 5.7),
+        turned: true,
+        down: false,
+    };
+    let joined = Moved {
+        a: (-0.5, 3.8639),
+        b: (3.8639, 5.7852),
+        turned: false,
+        ..apart
+    };
+    for down in [false, true] {
+        let apart = Moved { down, ..apart };
+        for s in [-0.3, -0.1, 0.0, 0.2, 0.3] {
+            let member = apart.meet(s, band()).map(|m| m.unwrap().shares_a_run());
+            assert_eq!(member, [false; 2], "{s}");
+        }
+        for sym in [false, true] {
+            assert_eq!(boxed(&apart, (0.0, 0.3), sym), [None; 2], "sym {sym}");
+            for half in [-0.15, 0.15] {
+                for met in boxed(&apart, (half, 0.15), sym) {
+                    assert!(met.flatten().is_none(), "at {half}, sym {sym}: {met:?}");
+                }
+            }
+            let joined = Moved { down, ..joined };
+            assert_eq!(boxed(&joined, (0.0, 0.5), sym), [None; 2], "sym {sym}");
+        }
+        assert_eq!(boxed(&apart, (0.0, 0.1), true), [Some(None); 2]);
+    }
+}
+
+/// **Two arcs whose middles stand exactly half a turn apart are read alike at
+/// a point and over a box**: over a half circle, one that stands apart at both
+/// its ends is none, one that overlaps at both a run. The second's middle has
+/// two copies equally near the first's there, and either serves. Red where it
+/// is named about the first's middle on one turn, which over the box is half a
+/// turn to either side.
+#[test]
+fn arcs_with_opposite_middles_are_read_alike_over_a_box() {
+    for (by, run) in [(0.1, false), (-0.1, true)] {
+        for down in [false, true] {
+            for from in [0.0, -PI, 1.0] {
+                let pose = Moved {
+                    a: (from, from + PI),
+                    b: (from + PI + by, from + TAU - by),
+                    turned: false,
+                    down,
+                };
+                for band in bands() {
+                    for s in [-1e-3, 0.0, 1e-3] {
+                        let met = pose.meet(s, band).map(|m| m.unwrap().shares_a_run());
+                        assert_eq!(met, [run; 2], "{pose:?} at {s}");
+                    }
+                }
+                for sym in [false, true] {
+                    let met = boxed(&pose, (0.0, 1e-3), sym);
+                    let met = met.map(|m| m.map(|at| at.is_some()));
+                    assert_eq!(met, [Some(run); 2], "{pose:?}, sym {sym}");
+                }
+            }
+        }
+    }
+}
+
+/// **What a wide box says of two arcs is every member's answer, and the run
+/// it names is at every member's own place on both**: arcs drawn round the
+/// circle, the second slid or the pair turned by `± 0.1` to `± 0.7`, or by a
+/// hundredth of that, over intervals and over forms. Red where an end's copy
+/// is `near`'s, and where the place on the other arc is a chosen one or is
+/// named twice.
+#[test]
+fn what_a_wide_box_says_is_every_members_answer() {
+    let mut rng = fuzz::start("what_a_wide_box_says_is_every_members_answer");
+    // By scalar: runs, and boxes that answer none.
+    let mut said = [[0, 0]; 2];
+    for draw in 0..fuzz::scaled(600) {
+        let sym = draw % 6 == 0;
+        let a0 = [0.0, -0.5, 0.3, 0.5 * PI][rng.below(4)];
+        let a1 = a0 + rng.range(0.3, 6.1);
+        let gap = [1e-3, 0.05, 0.3, -0.05, -0.4, 1.0];
+        let (g, h) = (gap[rng.below(6)], gap[rng.below(6)]);
+        let b = (a1 + g, a0 + TAU - h);
+        if b.1 - b.0 < 0.1 || b.1 - b.0 > 6.2 {
+            continue;
+        }
+        let pose = Moved {
+            a: (a0, a1),
+            b,
+            turned: rng.below(2) == 0,
+            down: rng.below(2) == 0,
+        };
+        let w = rng.range(0.1, 0.7) * if rng.below(2) == 0 { 1.0 } else { 0.01 };
+        for met in boxed(&pose, (0.0, w), sym) {
+            let Some(run) = met else { continue };
+            said[usize::from(sym)][usize::from(run.is_none())] += 1;
+            for i in -4..=4 {
+                let s = w * f64::from(i) / 4.0;
+                let why = || {
+                    format!(
+                        "{pose:?} ± {w}, sym {sym}, at {s}: {run:?}; {}",
+                        fuzz::replay()
+                    )
+                };
+                for member in pose.meet(s, band()) {
+                    let member = member.unwrap_or_else(|r| panic!("{}: {r:?}", why()));
+                    assert_eq!(member.shares_a_run(), run.is_some(), "{}", why());
+                }
+                let Some([on_a, on_b]) = run else { continue };
+                let holds = |(lo, hi): (f64, f64), t: f64| lo - 1e-8 < t && t < hi + 1e-8;
+                let middles = pose.middles(s);
+                let held = middles
+                    .iter()
+                    .any(|&(ta, tb)| holds(on_a, ta) && holds(on_b, tb));
+                assert!(held, "{}: none of {middles:?}", why());
+            }
+        }
+    }
+    assert!(said.iter().flatten().all(|&n| n > 10), "{said:?}");
+}
