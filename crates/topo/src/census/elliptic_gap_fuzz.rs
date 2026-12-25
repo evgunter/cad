@@ -217,7 +217,8 @@ impl Face {
         })
     }
 
-    /// Whether this face's section at `z` crosses `other`'s.
+    /// Whether this face's section at `z` crosses `other`'s, both ends of the
+    /// step that it crosses in standing within `other`'s turn and run.
     fn astride(&self, other: &Self, z: f64) -> bool {
         let [u, v, _] = self.axes();
         let [p, q, _] = other.axes();
@@ -232,7 +233,7 @@ impl Face {
         seen.windows(2).any(|w| {
             let out = |((x, y), _): ((f64, f64), f64)| x.hypot(y) > 1.0;
             let within = |z: f64| other.run.0 <= z && z <= other.run.1;
-            out(w[0]) != out(w[1]) && other.holds(w[0].0) && within(w[0].1) && within(w[1].1)
+            out(w[0]) != out(w[1]) && w.iter().all(|&(on, z)| other.holds(on) && within(z))
         })
     }
 
