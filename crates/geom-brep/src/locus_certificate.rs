@@ -762,21 +762,32 @@ impl LocusCertificate<f64> {
     ///
     /// **Where it is not**, the search proved the plane it read, at `band`
     /// padded by the shift, and what that says of the stated plane at `band`
-    /// is shown limb by limb, the shift charged once, here:
+    /// is shown limb by limb:
     ///
-    /// - **Limbs 1 and 2.** No point's distance from the plane moves by more
-    ///   than `s`, and none from the wall at all. So the greatest distance of
-    ///   either limb, and `s`, are within `band`'s zero, or nothing is said.
-    /// - **Limb 3.** The tube is read once more, at the rung it was proved at,
-    ///   against every plane from the one read to the stated one at once
+    /// - **Limb 2** bounds the distance at every point of the curve, from the
+    ///   plane and from the wall. No point's distance from the plane moves by
+    ///   more than `s`, and none from the wall at all. So its bound and `s`
+    ///   together are within `band`'s zero, or nothing is said.
+    /// - **Limb 1** rests on that. What it holds against a plane is a floor
+    ///   of the distance at its samples ([`SsiCertificate::on_locus_max`]),
+    ///   which bounds nothing. The floor and `s` are held to `band` too,
+    ///   since the limb's verdict there is one of the certificate's.
+    /// - **Limb 3** is read once more, of the stated plane, at the rung and
+    ///   the pads that proved it
     ///   ([`certify::chart_tube_holds`](crate::ssi::certify::chart_tube_holds)):
     ///   the chain is one arc of the stated plane's section too. Its clearance
     ///   is of the plane's normal and the wall's partials, which the shift
-    ///   leaves, and it was past the wider band's escalation.
+    ///   leaves, and it was past the escalation of the band it was proved at,
+    ///   which is asked to be no less than `band`'s.
     ///
     /// So the verdicts at `band` are those the search recorded at the wider
     /// one, each a residual that is zero or a clearance that is not, and its
     /// record is the record of this proof.
+    ///
+    /// The search padded its band by the shift that it worked out for itself
+    /// (`Pivot::shift`), which let it decide on the plane it read. This is
+    /// where the shift is charged to the plane that is named, from the two
+    /// stored frames alone.
     ///
     /// `None` where any of it does not hold, and for a proof whose first side
     /// is no plane: the certificate then covers the plane that was read, and
@@ -816,11 +827,11 @@ impl LocusCertificate<f64> {
             let (Some(chart), [pcurve]) = (wall.spline_chart(), &images[..]) else {
                 return None;
             };
-            let across = ImplicitForm::of(read).ok()?.across(height);
+            let form = ImplicitForm::of(stated).ok()?;
             if !(within(limbs.on_locus_max)
                 && within(limbs.hull_sup)
                 && band.escalate() <= proved_at.escalate()
-                && chart_tube_holds(&self.net(), (chart, pcurve), &across, &limbs.tube, band))
+                && chart_tube_holds(&self.net(), (chart, pcurve), &form, &limbs.tube, band))
             {
                 return None;
             }
@@ -1116,7 +1127,10 @@ mod tests {
     use geom_core::spline::KnotVector;
     use geom_core::{Band, Interval, Point3, Real, Sym, Vec3};
 
-    use super::{Box3, Certified, Lane, LocusCertificate, Prover, counts, sides};
+    use super::{
+        Box3, Certified, ImplicitForm, Lane, LocusCertificate, Prover, chart_tube_holds, counts,
+        sides,
+    };
     use crate::certify::NurbsLane;
     use crate::edge_nurbs::{PlaneNurbsRefusal, Run};
     use crate::ssi::{SsiCertificate, SsiOperand, SsiTube};
@@ -2066,12 +2080,15 @@ mod tests {
 
     /// **A proof names a plane beside the one it read only where its tube
     /// holds that plane's section too, and its distances and the shift
-    /// together are within the band**: a plane half a band off is refused, and
-    /// one a tenth off, which the proof names, is refused with the tube's pads
-    /// cut under the shift, and with a distance between the ends that leaves
-    /// the shift no room. The plane that was read is named throughout. Red
-    /// where the tube is not read again, where it is read against the plane
-    /// that was read alone, and where the sum is not held to the band.
+    /// together are within the band**: a plane half a band off is named, and
+    /// one a tenth off is refused with the tube's pads cut under the shift,
+    /// and with a distance between the ends that leaves the shift no room. The
+    /// plane that was read is named throughout, at the band that is asked and
+    /// at no other; and none is at a band that escalates past the one it was
+    /// proved at. Red where the tube is not read again, where it is read of
+    /// the plane that was read, where the sum is not held to the band, where
+    /// the name keeps the search's band, and where the escalations are not
+    /// compared.
     #[test]
     fn a_proof_names_no_plane_whose_section_leaves_its_tube() {
         let (_, _, searched) = searched_cut(0.5, Point3::new(0.4, 0.5, 0.7));
@@ -2084,7 +2101,13 @@ mod tests {
             held.naming(&Surface::Plane { frame }, own).is_some()
         };
         let asked = |held| [0.0, 0.1, -0.1, 0.5, -0.5].map(|k| names(held, 0.5 + k * eps));
-        assert_eq!(asked(&searched), [true, true, true, false, false]);
+        assert_eq!(asked(&searched), [true; 5]);
+        let (plane, cut, _) = searched_cut(0.5, Point3::new(12.3, 0.5, -4.1));
+        let (wall, named) = (saddle(0.0), searched.naming(&plane, own).unwrap());
+        assert!(named.covers(&cut, (0.0, 1.0), [&plane, &wall], own));
+        assert!(!named.covers(&cut, (0.0, 1.0), [&plane, &wall], band()));
+        let wider = Band::new(eps, 2.0 * band().escalate()).unwrap();
+        assert!(searched.naming(&plane, wider).is_none());
         let proof = &*searched.0;
         let with = |change: &dyn Fn(&mut SsiCertificate)| {
             let mut by = proof.by.clone();
@@ -2112,6 +2135,47 @@ mod tests {
         for held in [&thin, &bowed, &off_station] {
             assert_eq!(asked(held), [true, false, false, false, false]);
         }
+    }
+
+    /// **The tube holds of a plane only where its chain holds one arc of the
+    /// section from end to end**: an image of three pieces, its middle one
+    /// `h` off the section, whose first and last hold the section's ends. The
+    /// section is a graph over every window. Padded by twice `h` the chain
+    /// holds it whole; padded by half of `h` the section leaves the chain
+    /// between the ends, and the tube does not hold. Red where a chain of
+    /// graphs is taken for one arc.
+    #[test]
+    fn a_tube_the_section_leaves_between_its_ends_does_not_hold() {
+        let wall = saddle(0.0);
+        let (plane, _, searched) = searched_cut(0.5, Point3::new(0.4, 0.5, 0.7));
+        let form = ImplicitForm::of(&plane).unwrap();
+        let SsiTube::Chart { nodes, layout, .. } = searched.limbs().unwrap().tube else {
+            panic!("a chart tube");
+        };
+        let h = 1e-3;
+        let kv = KnotVector::clamped(vec![0.0, 0.0, 0.25, 0.3, 0.7, 0.75, 1.0, 1.0], 1).unwrap();
+        let net = [
+            (0.0, 0.0),
+            (0.25, 0.0),
+            (0.3, h),
+            (0.7, h),
+            (0.75, 0.0),
+            (1.0, 0.0),
+        ]
+        .map(|(u, off)| geom_core::Point2::new(u, 0.5 + off));
+        let image = geom::NurbsCurve2::new(kv, net.to_vec(), vec![1.0; 6]).unwrap();
+        let holds = |pad: f64| {
+            let tube = SsiTube::Chart {
+                rung: pad,
+                pad_u: pad,
+                pad_v: pad,
+                nodes,
+                layout,
+            };
+            let chart = (wall.spline_chart().unwrap(), &image);
+            chart_tube_holds(&searched.net(), chart, &form, &tube, band())
+        };
+        assert_eq!([2.0 * h, 0.5 * h].map(holds), [true, false]);
     }
 
     /// **An edge past its loop's base turn reads a proof through images,

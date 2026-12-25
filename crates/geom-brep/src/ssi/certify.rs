@@ -5018,19 +5018,13 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     Ok(certificate((on_locus, hull_sup), three, extent))
 }
 
-/// **Whether limb 3 holds at the rung `tube` for every plane `form` encloses**
-/// ([`super::residual::ImplicitForm::across`]): the chain a chart certificate
-/// records, laid again over `pcurve` on `wall` at the recorded pads, is a
-/// graph and one arc between the carrier's ends, read on the chart's own
-/// cells and, where that does not show it, on the certificate's grid, as
-/// [`certify_branch`] reads it.
-///
-/// Every reading that the probe rests on is an enclosure of `φ` or of its
-/// partials, read off the form's origin and frame, and here each encloses the
-/// value of every one of the planes. So a sign or a zero-free slope it
-/// certifies is each plane's own, and the chain is one arc of each plane's
-/// section. The clearance is the gradient's, which is one normal's, so it is
-/// the certificate's own.
+/// **Whether limb 3 holds of `form`'s surface at the rung `tube`**: the chain
+/// a chart certificate records, laid again over `pcurve` on `wall` at the
+/// recorded pads, is a graph and one arc of that surface's section between
+/// the carrier's ends, read on the wall's own cells and, where that does not
+/// show it, on the certificate's grid, as [`certify_branch`] reads it. It
+/// takes the rung that is recorded and climbs to no other, and the pads hold
+/// what the chart's speeds are read for, so it asks for none.
 ///
 /// `false` for a tube that is no chart's, and for one that ends at a node: a
 /// node is one plane's, and the plane beside it has none there.
@@ -5060,11 +5054,11 @@ pub(crate) fn chart_tube_holds(
     };
     let (t0, t1) = carrier.domain();
     let at = |t: f64| Box3::point_of(carrier.eval(t));
-    let holds = |chart: &super::ChartedNurbs<'_, f64>| {
+    let holds = |boxes: &NurbsBoxes<'_, f64>| {
         let probed = one_rung(pieces.iter().enumerate(), |(k, p)| {
             probe_tube_chart(
                 p,
-                chart.boxes(),
+                boxes,
                 form,
                 (rung, (pad_u, pad_v), nodes, layout),
                 (piece_ends(&pieces, k, [at(t0), at(t1)], at), band),
@@ -5073,14 +5067,9 @@ pub(crate) fn chart_tube_holds(
         });
         matches!(probed, Ok(Some(rung)) if rung.proved())
     };
-    let Ok(own) = super::ChartedNurbs::read_again(wall) else {
-        return false;
-    };
-    holds(&own)
-        || own.certificate_grid().is_some_and(|grid| {
-            own.on_certificate_grid(Some(&grid))
-                .is_ok_and(|g| holds(&g))
-        })
+    holds(&NurbsBoxes::new(wall))
+        || crate::edge_nurbs::wall_grid(wall)
+            .is_some_and(|grid| holds(&NurbsBoxes::on_grid(wall, &grid)))
 }
 
 /// **Limb 3 over an image cut at its chart's seams**, one rung of it: the

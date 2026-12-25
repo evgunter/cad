@@ -1311,18 +1311,6 @@ impl Whole {
 fn listed(
     pose: SplineImplicitPose<f64>,
     partner: Bracketed<'_>,
-    read: Whole,
-    listing: Option<&Listing<'_>>,
-    band: Band,
-) -> Result<PairSection<f64>, SectionError> {
-    let stated = pose.partner.clone();
-    Ok(listed_as_read(pose, partner, read, listing, band)?.naming(&stated, band))
-}
-
-/// [`listed`], each carried proof of the surface that was read.
-fn listed_as_read(
-    pose: SplineImplicitPose<f64>,
-    partner: Bracketed<'_>,
     Whole { out, regions }: Whole,
     listing: Option<&Listing<'_>>,
     band: Band,
@@ -1531,7 +1519,10 @@ fn listed_as_read(
         })
         .collect();
     let node_sets = node_joined(&components, nodes.len(), [false, false]);
-    Ok(pose.section_listing(Components::Counted(components), verdicts, nodes, node_sets))
+    let stated = pose.partner.clone();
+    Ok(pose
+        .section_listing(Components::Counted(components), verdicts, nodes, node_sets)
+        .naming(&stated, band))
 }
 
 /// A listed branch's carrier to mint: the nodes its ends stand at, or

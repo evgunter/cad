@@ -1345,18 +1345,32 @@ two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
 **O5 — A certificate is read only for what it proves.** It is a fact
-about exact data, its *support*, and one about a curve is proved over a
-span of it. One that the kernel derived in this process is read wherever
-its support is bit for bit the same, and for any piece of that span,
-since what holds at every point of a curve holds at every point of a
-piece of it. So it may stand where proving the piece alone would stop at
-a limit of the kernel, and it never claims more than was proved. What is
-about the piece's own ends or size is asked of the piece. Everywhere
-else a certificate is derived again, by the routine that first made it
+about exact data, its *support*, and it never claims more than was
+proved. One that the kernel derived in this process is read wherever what
+it proved covers what is asked, and everywhere else a certificate is
+derived again, by the routine that first made it
 (`OffsetFitLane::recertify`). None is read from outside the process: a
 document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
+
+What covers what is decided from the stored numbers, and never by how
+near two supports are (`LocusCertificate::covers`). Today these do:
+
+- **The same support, bit for bit.**
+- **A piece of the span** that a curve was proved over, since what holds
+  at every point of a curve holds at every point of a piece of it. So a
+  proof may stand where proving the piece alone would stop at a limit of
+  the kernel. What is about the piece's own ends or size is asked of the
+  piece.
+- **A plane and its reverse, on a spline wall.** The two frames are one
+  set of points, and nothing that such a proof holds has a sign of the
+  normal.
+- **The plane as it is stated, where a search read it a rounding off.**
+  The search's proof is shown again of the stated plane, at the band that
+  was asked: the shift is added to the distances, and the tube is read of
+  the stated plane (`LocusCertificate::naming`). What is not shown is
+  proved again.
 
 - *Not yet*: an edge between a cone and another analytic surface does not
   read the proof its curve was found with
