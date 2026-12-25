@@ -3316,11 +3316,11 @@ mod tests {
     fn a_shell_classify_defect_names_the_file_at_the_import_door() {
         use geom_core::{DAMAGED_FILE_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MarginDiag};
 
-        let refusal = crate::ShellClassifyError::Escalated {
+        let refusal = crate::ShellClassifyError::ZeroVolume {
             shell: crate::ShellKey::default(),
-            source: geom_core::Indeterminate {
-                margin: MarginDiag::enclosure(-1.0, 1.0),
-                ..super::diag()
+            verdict: Classified {
+                margin: MarginDiag::value(0.0),
+                band: geom_core::Band::enclosure_sign(),
             },
         };
         assert_eq!(

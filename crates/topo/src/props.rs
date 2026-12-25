@@ -846,7 +846,6 @@ fn resolution_len(len: Length, tol: Tol) -> Result<f64, MassPropsError> {
 /// over three times their summed area (`[tolerance.measure]`: a
 /// resolution is read over the measured surface as a whole, so a face
 /// cut into tiles meets it exactly where the whole face does).
-// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing
 fn whole_width_len<T: AtRestPolicy>(runs: &[FaceRun<T>]) -> Result<f64, PropsError> {
     let whole = fold_runs(runs);
     let flux = certified_hi(

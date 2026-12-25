@@ -645,7 +645,10 @@ fn relation_step<U: Decide>(
 
 /// **What an undetermined claim would hold at**
 /// ([`MassPropsError::Undetermined`]), rounded so that the claim restated
-/// with it holds on the enclosure it was read from.
+/// with it holds on the enclosure it was read from. At a scalar whose sums
+/// are enclosures, a quadrature beside a closed sum is added in another
+/// order when the claim is asked again, so there it holds to the last bits
+/// of that sum.
 ///
 /// Two allowances stand between it and the least there is, and they add.
 /// It is within an eighth of the change ([`MassPropsError::Undetermined`]'s
@@ -803,6 +806,20 @@ mod tests {
     /// `reading` read against `claim` at `f64` and lifted to `Interval`,
     /// which answer alike off exact numbers.
     fn step(claim: Claim<f64>, reading: ClaimReading<f64>) -> Step {
+        let plain = at_both(claim, reading);
+        // The same ends held as a quadrature's beside half the volume.
+        let beside = |end: ClaimEnd<f64>| ClaimEnd::new(0.5, end.at - 0.5);
+        let held = claim.step(ClaimReading {
+            lo: beside(reading.lo),
+            hi: beside(reading.hi),
+            ..reading
+        });
+        assert_eq!(plain, held, "the end as a bound past a closed sum");
+        plain
+    }
+
+    /// `claim`'s step on `reading`, the same at `f64` and at `Interval`.
+    fn at_both(claim: Claim<f64>, reading: ClaimReading<f64>) -> Step {
         let at = Interval::from_f64;
         let lifted = claim.read_by(at).step(ClaimReading {
             lo: ClaimEnd::new(at(reading.lo.at), reading.lo.past),
@@ -812,14 +829,6 @@ mod tests {
         });
         let plain = claim.step(reading);
         assert_eq!(plain, lifted, "f64 and Interval");
-        // The same ends held as a quadrature's beside half the volume.
-        let beside = |end: ClaimEnd<f64>| ClaimEnd::new(0.5, end.at - 0.5);
-        let held = claim.step(ClaimReading {
-            lo: beside(reading.lo),
-            hi: beside(reading.hi),
-            ..reading
-        });
-        assert_eq!(plain, held, "the end as a bound past a closed sum");
         plain
     }
 
@@ -925,7 +934,8 @@ mod tests {
 
     /// **What a claim would hold at, it holds at**: typed back, the
     /// tolerance or the range decides the claim on the enclosure it was
-    /// read from, and the tolerance 1% short of it does not.
+    /// read from, and the tolerance 1% short of it does not. The ends are
+    /// read whole: split in two, they round past what was told.
     #[test]
     fn a_claim_holds_at_what_it_is_told_it_would() {
         let at = Interval::from_f64;
@@ -938,15 +948,15 @@ mod tests {
             let HoldsAt::Tolerance(t) = claim.read_by(at).holds_at((lo, hi), change) else {
                 panic!("a relation is told a tolerance")
             };
-            assert_eq!(step(again(0.1, t), read), Step::Settled(true), "{t:e}");
-            assert_ne!(step(again(0.1, 0.99 * t), read), Step::Settled(true));
+            assert_eq!(at_both(again(0.1, t), read), Step::Settled(true), "{t:e}");
+            assert_ne!(at_both(again(0.1, 0.99 * t), read), Step::Settled(true));
         }
         let HoldsAt::Range { lo: l, hi: h } =
             contains(0.1, 0.1).read_by(at).holds_at((lo, hi), change)
         else {
             panic!("a containment is told a range")
         };
-        assert_eq!(step(contains(l, h), read), Step::Settled(true));
+        assert_eq!(at_both(contains(l, h), read), Step::Settled(true));
     }
 
     /// **A budget under one reading, or not finite, is refused before
