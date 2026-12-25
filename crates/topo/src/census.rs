@@ -27360,7 +27360,9 @@ mod point_touch {
     /// On the arc of ±0.5 rad the ends stand `4.9ε` off, in the band's
     /// gap, held by no meeting and far past the band from the touch:
     /// they escalate (C5: an end the band reads in its gap owns no
-    /// meeting). At `3ε` the separation is undecided; at `0.5ε` the
+    /// meeting). At `3ε` the arc of ±1 rad leaves the separation undecided,
+    /// and that of ±0.5 rad is within `ε` of the plane throughout: it lies in
+    /// it (C5), a curve touch, refused typed. At `0.5ε` the
     /// circle lies in the plane through its centre (a curve touch,
     /// refused typed), or stands apart a metre off or `1.5kε` off.
     #[test]
@@ -27376,7 +27378,14 @@ mod point_touch {
                 0.5,
                 "escalated",
             ),
-            ("sagitta 3ε, touching", 3.0, None, 0.5, "escalated"),
+            ("sagitta 3ε, touching", 3.0, None, 1.0, "escalated"),
+            (
+                "sagitta 3ε, touching, on the plane to its ends",
+                3.0,
+                None,
+                0.5,
+                "unsupported",
+            ),
             (
                 "sagitta 0.5ε, through the centre",
                 0.5,

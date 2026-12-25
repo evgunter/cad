@@ -3060,8 +3060,8 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// `frontier`'s, where a stretch is not accounted for, the edge is in band
-/// of the carrier over its whole length and not along the curve, a
+/// `frontier`'s, where a stretch is not accounted for (the whole edge is one
+/// where it lies on the carrier and not along the curve), a
 /// crossing is read, which the cover rules out, or a touch is not placed in
 /// the face's trim. A landing's or a ball's escalation;
 /// [`BooleanError::ClassificationInvariant`] for a reading's fault.
@@ -3091,9 +3091,18 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let mut stretches = Vec::new();
     let meetings = match answer {
         Ok(Crossings {
-            pose: Pose::Lies(_) | Pose::Through(_),
+            pose: Pose::Through(_),
             ..
         }) => return Err(frontier()),
+        // One stretch from end to end, a short fragment's between a touch and
+        // an end beside it.
+        Ok(Crossings {
+            pose: Pose::Lies(_),
+            meetings,
+        }) => {
+            stretches.push(geom_brep::curve_face::ascending((t0, t1)));
+            meetings
+        }
         Ok(found) => &found.meetings,
         Err(refusal) => {
             for w in &refusal.windows {
@@ -13878,17 +13887,15 @@ mod end_rule_rows {
         )
     }
 
-    /// **Where a line passes over the face's edge on the run that joins its
-    /// crossing of the plane to its start, it meets the edge there** (C5's
-    /// crossing-side clause), whichever side of the edge the two stand on,
-    /// and with the crossing in the edge's own window too.
-    ///
-    /// Past the crossing no edge is read: the start has the crossing, by its
-    /// run or its chord
-    /// (`work/splice/a-short-span-within-the-band-from-end-to-end-is-answered-as-a-meeting-not-as-lying-on-the-surface.md`).
+    /// **Where a line passes over the face's edge on the stretch by which its
+    /// start is on the plane, it meets the edge there** (C5's crossing-side
+    /// clause), whichever side of the edge its crossing of the plane and its
+    /// start stand on: the edge before the crossing, past it, and in its
+    /// window, and the crossing the start's by its run or by its chord.
     ///
     /// Red, one orientation or the other, where the root's side of the edge
-    /// decides; red past the crossing where the whole stretch is read.
+    /// decides; red past the crossing where the stretch is read to its root, and
+    /// at the start itself where a chord's meeting is read against no edge.
     #[test]
     fn a_joined_run_over_the_faces_edge_meets_it_in_either_orientation() {
         let zero = Band::linear(Tol::witness()).unwrap().zero();
@@ -13928,15 +13935,16 @@ mod end_rule_rows {
                 -1.0,
                 true,
             ),
-            ("into it past the crossing", -100.0, -50.0, 0.5, 1.0, false),
-            ("out of it past the crossing", 100.0, 50.0, 0.5, -1.0, false),
+            ("into it past the crossing", -100.0, -50.0, 0.5, 1.0, true),
+            ("out of it past the crossing", 100.0, 50.0, 0.5, -1.0, true),
+            ("off the plane before it", -300.0, -290.0, 0.5, 1.0, false),
             (
                 "the start the crossing, outside",
                 -40.0,
                 -40.0,
                 0.0,
                 1.0,
-                false,
+                true,
             ),
             (
                 "the start the crossing, inside",
@@ -13944,7 +13952,7 @@ mod end_rule_rows {
                 40.0,
                 0.0,
                 -1.0,
-                false,
+                true,
             ),
         ] {
             let got = over_the_edge(from, root, high, toward);
@@ -13963,7 +13971,7 @@ mod end_rule_rows {
     /// **And at every scalar**: the row above's line, and the same line stated
     /// as a cubic, read at `f64`, at `Dual64` and at `Interval`. Each is split
     /// at the edge, into the face and out of it, and with the edge past the
-    /// crossing none is.
+    /// crossing as before it; a line off the plane before the edge is not.
     ///
     /// Red, at one scalar or more, where the run is read by a value that the
     /// scalar does not hold.
@@ -14015,8 +14023,9 @@ mod end_rule_rows {
         for (from, root, met) in [
             (180.0, -20.0, true),
             (-180.0, 20.0, true),
-            (100.0, 50.0, false),
-            (-100.0, -50.0, false),
+            (100.0, 50.0, true),
+            (-100.0, -50.0, true),
+            (300.0, 290.0, false),
         ] {
             let (run, length): (f64, f64) = (root - from, 0.3);
             let sin = 0.5 / run.abs();
@@ -14099,16 +14108,66 @@ mod end_rule_rows {
         );
     }
 
-    /// **A side met just past the root does not get in the root's way**: a line
+    /// **A circle that is on the plane from its start past its touch meets the
+    /// face's edge there**: a unit circle over a brick's top face, `0.3ε` off it
+    /// at its lowest, whose start stands `0.8√ε` to one side of that and which
+    /// passes over the edge at `x = 0` on the way to it, or past it, into the
+    /// face and out of it. With the edge where it is off the plane, or behind its
+    /// start, there is none.
+    ///
+    /// Red where a touch near an end is that end's with the arc about it read
+    /// against no edge (`NoInterior`).
+    #[test]
+    fn a_circle_on_the_plane_past_its_touch_meets_the_edge_it_passes_over() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let body =
+            crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol);
+        let top = crate::test_support_fixtures::face_facing(&body, 1.0);
+        let plane = body.face(top).unwrap().surface().unwrap().clone();
+        for (lowest, met) in [(0.3, true), (-0.3, true), (-8.0, false), (1.5, false)] {
+            for toward in [1.0, -1.0] {
+                let at = toward * lowest * zero.sqrt();
+                let circle = geom::Curve3::circle(
+                    Point3::new(at, 0.5, 2.0 + 0.3 * zero),
+                    -Vec3::unit_y() * toward,
+                    geom_core::Size::fixture(1.0),
+                    -Vec3::unit_z(),
+                );
+                let start = -(0.8 * zero.sqrt()).asin();
+                let got = wall_crossing(
+                    &body,
+                    top,
+                    crate::boolean::Operand::B,
+                    &plane,
+                    &circle,
+                    start,
+                    0.4,
+                    super::EdgeEnds::unnamed(),
+                    band,
+                    &super::door_escalates,
+                );
+                let right = match &got {
+                    Ok(SpanVerdict::NoInterior) => !met,
+                    Ok(read) => met && at_the_edge(read, zero),
+                    Err(_) => false,
+                };
+                assert!(right, "lowest at {lowest}√ε, heading {toward}: {got:?}");
+            }
+        }
+    }
+
+    /// **A side met past the root is met**: a line
     /// over a brick's top face at 0.3 rad to its side `x = 0`, outside it, whose
     /// crossing of the plane, `50ε` along from its start, stands `6ε` from the
-    /// side in the plane. It meets the side farther on, still within the band
-    /// of the plane, and the start has the crossing.
+    /// side in the plane. It meets the side some `20ε` farther on, still within
+    /// the band of the plane, and is split there.
     ///
-    /// Red where the line is read against the side on the run alone, which ends
-    /// in the band's gap of it.
+    /// Red where the line is read against the side as far as its crossing, which
+    /// is in the band's gap of it.
     #[test]
-    fn a_side_met_just_past_the_root_does_not_get_in_its_way() {
+    fn a_side_met_just_past_the_root_is_met() {
         let tol = Tol::witness();
         let band = Band::linear(tol).unwrap();
         let zero = band.zero();
@@ -14135,7 +14194,10 @@ mod end_rule_rows {
             band,
             &super::door_escalates,
         );
-        assert!(matches!(got, Ok(SpanVerdict::NoInterior)), "{got:?}");
+        assert!(
+            matches!(&got, Ok(read) if at_the_edge(read, zero)),
+            "{got:?}"
+        );
     }
 
     /// **An edge with both ends on a wall meets the face's side it passes over
