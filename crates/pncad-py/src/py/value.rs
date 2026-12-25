@@ -2117,26 +2117,24 @@ impl Evaluation {
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
-            return Ok(Vec::new());
-        };
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()

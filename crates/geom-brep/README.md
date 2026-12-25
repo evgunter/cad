@@ -453,7 +453,13 @@ a plane along a cone's side meets it in that line.
 - The tube of limb 3 cannot reach a node, since the angle there is zero.
   So the arc is carried up to a small box round the node, and that box
   is proved to hold the one node and no other tangency. How big the box
-  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`).
+  is, and how it is found, is today's means (`ssi/{node,crossing}.rs`):
+  between two analytic surfaces, the zero of the pair's tangency system
+  that the Krawczyk operator proves alone in the box, read for a cone or a
+  torus against a cone, a cylinder, a sphere or a torus. *Not yet*: no
+  section of a torus is marched to such a node, so one that crosses itself
+  refuses at the pose
+  (`work/ssiedge/no-march-ends-at-a-toruss-crossing-tangency.md`).
 - A cone's apex on another surface is a node or a touch by the same
   rule, read from the cone's own form. *Not yet*: a crossing tangency of
   a cone and a sphere refuses
@@ -1110,11 +1116,12 @@ span, and each vertex's one stored point.
   as a pad. A form may carry the boundary to the surface other than by
   its feet if it reads the strip of its own carrying and that carrying
   is never more oblique than 45° to the normal: the two then differ only
-  at second order. *Not yet* (the sphere's row joins when PR 10193 lands): the
+  at second order. *Not yet*: the
   plane (`work/nearpoint/a-planar-face-off-its-plane-reads-no-strip.md`),
   the cylinder (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`),
-  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`)
-  and the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`).
+  the cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
+  the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
+  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its
