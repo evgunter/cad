@@ -394,11 +394,11 @@ pub fn cone_band_cut_askew(k: f64, lean: f64, cuts: [f64; 2], tol: Tol) -> (Body
                     pair: SurfacePair::new(cone, plane),
                     selector: geom_brep::CurveSelector::Witness(on(c, x2)),
                 },
-                carrier: Curve3::Ellipse(geom::Ellipse::new(
+                carrier: geom_brep::StatedCurve::new(Curve3::Ellipse(geom::Ellipse::new(
                     frame(-outward),
                     geom_core::Size::fixture(0.5 * (x1 - x2) * n),
                     geom_core::Size::fixture(semi_v),
-                )),
+                ))),
                 param_start: 0.0,
                 param_end: core::f64::consts::TAU,
             };
