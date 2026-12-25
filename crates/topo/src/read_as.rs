@@ -14,7 +14,6 @@
 
 use geom::{Curve3, Surface};
 use geom_brep::SpanTurn;
-use geom_core::scalar_map::MapScalar;
 use geom_core::{Point3, Real, ValueView, Vec3};
 
 /// The scalar a reading of a body at `T` is taken at (module docs). A
@@ -93,6 +92,6 @@ impl<T: Real> ReadAs<T> for AsValue {
     }
 
     fn turn(x: SpanTurn<T>) -> SpanTurn<T::Value> {
-        MapScalar::projected(&x)
+        x.without_tangent()
     }
 }

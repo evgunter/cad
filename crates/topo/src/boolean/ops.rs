@@ -2869,7 +2869,7 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         },
         |p, band| {
             #[cfg(any(test, feature = "test-support"))]
-            PLACED.set(PLACED.get() + 1);
+            crate::contain::witnesses::note();
             witness_pair(
                 [
                     place_witness(a, fa.face, p, band),
@@ -2883,20 +2883,6 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
         Some(e) => Err(e),
         None => Ok(verdict),
     }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-std::thread_local! {
-    static PLACED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
-}
-
-/// How many points of a section the certificate asked to have placed on
-/// its pair's faces while `work` ran on this thread, and its value.
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
-    let before = PLACED.get();
-    let out = work();
-    (PLACED.get() - before, out)
 }
 
 /// Keeps `e` for [`pair_verdict`] to return, if it is the first refusal

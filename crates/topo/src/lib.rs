@@ -1779,7 +1779,7 @@ pub mod test_support {
     /// to clear them, while `work` ran on this thread: a row about such a
     /// placement states with it that one was asked for.
     pub fn witnesses_placed_during<R>(work: impl FnOnce() -> R) -> (usize, R) {
-        crate::boolean::witnesses_placed_during(work)
+        crate::contain::witnesses::during(work)
     }
 
     /// [`crate::point_in_solid`] over finished `body`, as a boolean asks its

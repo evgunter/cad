@@ -1099,6 +1099,29 @@ pub(crate) fn on_carrier_by_value<T: geom_brep::ScalarLanes>(
     unheld_by_value(body, face, held.point(), band)
 }
 
+/// **How many points of a pair's section were asked to be placed on its
+/// faces**, on one thread: a row about such a placement reads it.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) mod witnesses {
+    use core::cell::Cell;
+
+    std::thread_local! {
+        static PLACED: Cell<usize> = const { Cell::new(0) };
+    }
+
+    /// One more is asked.
+    pub(crate) fn note() {
+        PLACED.set(PLACED.get() + 1);
+    }
+
+    /// How many were asked while `work` ran, and its value.
+    pub(crate) fn during<R>(work: impl FnOnce() -> R) -> (usize, R) {
+        let before = PLACED.get();
+        let out = work();
+        (PLACED.get() - before, out)
+    }
+}
+
 /// The premise of a point held on `face`'s carrier
 /// ([`crate::held::Held::check`]), where debug assertions are on. That
 /// check passes a spline by as well; it is asked here first, so that no

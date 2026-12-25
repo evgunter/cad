@@ -66,7 +66,6 @@
 //! let _ = Period::new(7.0_f64).turn(TurnRows::exact(geom_core::LeastTurn::Conditioning), extent, Exact::new(1.0), band);
 //! ```
 
-use crate::MapScalar;
 use crate::NonzeroSign;
 use crate::decision::Names;
 use crate::k_stats::{decide, decide_nonzero_reported, decide_reported, straddle};
@@ -888,7 +887,7 @@ impl<T: Decide> Period<T> {
 /// **An extent along a periodic channel**, in its parameter units, never
 /// negative by construction (module docs, *The extent cannot be
 /// reversed*).
-#[derive(Clone, Copy, Debug, MapScalar)]
+#[derive(Clone, Copy, Debug)]
 pub struct Extent<T>(T);
 
 /// Why [`Extent::forward`] gave no extent.
@@ -904,6 +903,12 @@ pub enum NotForward<E = Indeterminate> {
 }
 
 impl<T: Real> Extent<T> {
+    /// The extent on the value channel, where its sign was decided.
+    #[must_use]
+    pub fn without_tangent(self) -> Extent<T::Value> {
+        Extent(self.0.without_tangent())
+    }
+
     /// The width of the hull of `values`: their greatest less their
     /// least, folded here so that no caller hands in a pair in the wrong
     /// order. `None` for no values. Poison propagates
@@ -1080,8 +1085,6 @@ pub enum Within {
     /// A whole turn.
     Whole,
 }
-
-impl crate::scalar_map::HoldsNoScalar for Within {}
 
 impl Turn {
     fn of(decided: Decided) -> Self {
