@@ -422,3 +422,166 @@ fn a_shell_of_two_solids_needs_the_larger() {
     let (first, last) = (shell([bowed, apart]), shell([apart, bowed]));
     assert_eq!([first, last], [(2, [2]); 2]);
 }
+
+/// What a cap stopped in a part, as a host's at-rest check says it.
+#[derive(Debug, PartialEq)]
+struct Stopped {
+    /// The refused node, its output as the finding holds it, and the
+    /// document of both.
+    node: RecipeNodeId,
+    read: editor_core::VarId,
+    of: editor_core::DocumentId,
+    factor: u32,
+    hops: usize,
+}
+
+/// What `doc`'s at-rest check carries over `ev`: the count of overlaps,
+/// each cap's stop, and every sentence.
+fn carried(doc: &ProfileDoc, ev: &Evaluation<f64>) -> (usize, Vec<Stopped>, Vec<String>) {
+    let report = editor_core::run_checks(
+        doc,
+        ev,
+        &editor_core::ChecksConfig::default(),
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the check runs");
+    let (mut overlaps, mut stopped, mut said) = (0, Vec::new(), Vec::new());
+    for finding in &report.findings {
+        match &finding.evidence {
+            CheckEvidence::CarriedInterference { .. } => overlaps += 1,
+            CheckEvidence::AtRest {
+                evidence: AtRestEvidence::Carried(row),
+            } => {
+                let AtRestEvidence::CapReached { node, capped } = row.finding else {
+                    panic!("{:?}", row.finding);
+                };
+                stopped.push(Stopped {
+                    node,
+                    read: row.read,
+                    of: row.route.of,
+                    factor: capped.factor().get(),
+                    hops: row.route.via.len(),
+                });
+            }
+            _ => continue,
+        }
+        said.push(finding.to_string());
+    }
+    (overlaps, stopped, said)
+}
+
+/// The stop of `node` of `of` at 1, `hops` documents below the host's part.
+fn stopped_at_1(of: &ProfileDoc, node: RecipeNodeId, hops: usize) -> Stopped {
+    Stopped {
+        node,
+        read: of.first_output(node).expect("a body"),
+        of: of.id(),
+        factor: 1,
+        hops,
+    }
+}
+
+/// A document of one instance of each of `parts`, apart along `x`.
+fn host_of(label: &str, parts: &[editor_core::DocRef]) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived(label, Tol::witness());
+    let doc = parts.iter().zip([0.0, 5.0]).fold(doc, |doc, (&part, x)| {
+        let mut placed = editor_core::stand();
+        for (coord, by) in &mut placed.values {
+            if *coord == editor_core::Coord::slide(editor_core::TargetAxis::X) {
+                *by = len(x * scale());
+            }
+        }
+        let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
+        insert(doc, Node::instantiate_part(part, world, placed.bundle())).0
+    });
+    crate::fixture::assemble_world_copies(doc)
+}
+
+/// **A cap's stop goes with its factor, two seams up**: a document that
+/// holds the part through another and by itself says it once at 1, as the
+/// part names it, and a run at 2 over that run reports what a fresh run at
+/// 2 does.
+///
+/// Mutants: the finding crossing with the product's read, with no words
+/// kept of the part's node, or as the document's between.
+#[test]
+fn a_caps_stop_two_seams_up_goes_with_its_factor() {
+    let tol = Tol::witness();
+    let (part, product, needs_2) = overlap_beside_the_product();
+    let part = crate::fixture::place(part, product).0;
+    let mut store = crate::fixture::resolver::PartStore::default();
+    let held = store.insert(part.clone(), tol);
+    let inner = store.insert(host_of("caps-inner", &[held]), tol);
+    let outer = host_of("caps-outer", &[inner, held]);
+    let resolved = crate::fixture::resolver::with_resolver(store);
+    let at = |factor| EvalOptions {
+        resolver: resolved.resolver.clone(),
+        ..times(factor)
+    };
+    let at_1 = run(&outer, None, &at(1));
+    let (overlaps, stopped, said) = carried(&outer, &at_1);
+    assert_eq!(
+        (overlaps, stopped),
+        (0, vec![stopped_at_1(&part, needs_2, 1)])
+    );
+    assert!(said[0].contains("its Shell "), "{said:?}");
+    let fresh = run(&outer, None, &at(2));
+    let over = run(&outer, Some(&at_1), &at(2));
+    let at_2 = carried(&outer, &fresh);
+    assert_eq!((at_2.0, &at_2.1), (1, &vec![]));
+    assert_eq!(at_2, carried(&outer, &over));
+}
+
+/// **A part refused at a cap inside a part is said at its instance**: the
+/// inner part has no product at 1, and the middle one holds it beside its
+/// own.
+///
+/// Mutant: a `cap_readings` that reads the caps of its own document's
+/// operations alone is silent.
+#[test]
+fn a_part_refused_at_a_cap_inside_a_part_is_said_at_its_instance() {
+    let tol = Tol::witness();
+    let (part, needs_2, _) = two_shells();
+    let mut store = crate::fixture::resolver::PartStore::default();
+    let part = store.insert(crate::fixture::place(part, needs_2).0, tol);
+    let middle = ProfileDoc::empty_derived("caps-middle", tol);
+    let (middle, profile) = insert(middle, rectangle(-1.0, 1.0, 1.0));
+    let (middle, block) = insert(
+        middle,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(scale()),
+            slide: editor_core::straight(),
+        },
+    );
+    let (middle, instance) = insert(middle, crate::fixture::mated_instance(part));
+    let (middle, _) = crate::fixture::into_new_space(middle, instance);
+    let middle = crate::fixture::place(middle, block).0;
+    let held = store.insert(middle.clone(), tol);
+    let doc = host_of("caps-refused-inside", &[held]);
+    let resolved = crate::fixture::resolver::with_resolver(store);
+    let opts = EvalOptions {
+        resolver: resolved.resolver,
+        ..times(1)
+    };
+    let (_, stopped, said) = carried(&doc, &run(&doc, None, &opts));
+    assert_eq!(
+        stopped,
+        vec![stopped_at_1(&middle, instance, 0)],
+        "{said:?}"
+    );
+}
+
+/// **A capped node that nothing reads is said too**, and the run that
+/// answers it puts nothing in its place: the part is the two shells, with
+/// no `⊔` beside its product.
+#[test]
+fn a_lone_capped_node_is_said_and_nothing_takes_its_place() {
+    let (part, needs_2, needs_1) = two_shells();
+    let (doc, _, at) = host(part, needs_1);
+    let (overlaps, stopped, _) = carried(&doc, &run(&doc, None, &at(1)));
+    assert_eq!((overlaps, stopped.len()), (0, 1));
+    assert_eq!(stopped[0].node, needs_2);
+    assert_eq!(carried(&doc, &run(&doc, None, &at(2))), (0, vec![], vec![]));
+}
