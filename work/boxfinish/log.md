@@ -6663,3 +6663,26 @@ differ in whose finality speaks. That is the lane's next PR.
   a run 51 of 213 wrong, as on main; its lane found the same on its own, and cures it there.
 - A head I had frozen anew (11024, 06:36Z) did not compile in editor-core's tests after its merge of main.
   The rule is that a head is compiled after its last merge before it is frozen, and I had not asked.
+
+### 2026-12-25 08:12Z — six decisions of the morning
+
+- **PR 10873's new cure** (the flush union): *a no needs no charge*. A reading less a charge that is never
+  negative stands past the edge only where the bare reading does, so a no may be read off the bare one,
+  where the touch is zero as an expression. No anchor is chosen, and the first review's losses go with it.
+  **Class: a charge takes a structural zero away, so ask first which of the two answers it is for.**
+- **PR 10984** (two arcs' run): its review found a length read off the angle between two middles. On an
+  ellipse a parameter's error at the slow vertex is `a/b` times as long at the fast one. **Class: a length
+  is read where it is metered.** Each copy of the overlap is read by itself now.
+- **PR 10925** (a run of knots): read both ways, at the true places and laid on each other, and it stands
+  where one of the two agrees with the edge beside it. 0 wrong of 874 drawn runs; main has 51 of 213.
+- **PR 11011** (a closed edge at a junction): the fix pass is read. Open and with its reviewer: a closed
+  edge whose vertex holds an undecided window that is listed at one end alone.
+- **The junction of walls round one axis** (dispatched 07:45Z): two surfaces of revolution about one axis
+  that touch along a circle meet nowhere else near it. It holds of the curve in the half plane `r ≥ 0`, so
+  where a carrier has a second sheet there (a cone's other nappe) the pair is read as today. Two open
+  questions to Ev bear on it: PR 10985 (a cone is one nappe) and PR 10986 (where a pair's fact is read).
+- **A pick never asks the identity test** (07:40Z, a small PR ahead of the ray's walk): a proven zero and
+  an open reading are both a tie, so proving the zero can change no pick, and it costs a full read.
+- **PR 11047** (two faces that stand clear) is up and in review. What it rests on, and has to say: at the
+  nominal one plane may be decided where the box says clear, and the records agree only because each
+  caller drops a clear candidate's.
