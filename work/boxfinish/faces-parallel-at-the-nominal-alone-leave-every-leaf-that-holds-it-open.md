@@ -2,12 +2,11 @@
 id: faces-parallel-at-the-nominal-alone-leave-every-leaf-that-holds-it-open
 kind: issue
 title: Two faces parallel at the nominal alone leave every leaf that holds it open: a boolean asks whether they are parallel before it asks anything they need it for
-status: dispatched
+status: parked
 opened: 2026-12-24
 priority: P1
 blocked_on: [7948]
 refs: [a-line-clear-of-a-plane-is-asked-whether-it-is-parallel-to-it, two-edges-parallel-at-the-nominal-alone-leave-the-leaf-open-in-the-census]
-branch: boxfinish/an-end-read-keeps-one-orders-record
 ---
 
 Found by the certification draws (`probe/leaf-draws` on
@@ -63,3 +62,20 @@ stop here. Six more, refused later for another reason, open here first.
 **Parked on PR 7948**, whose face-pair door replaces the ladder: a point known
 past the band is asked first, and says two planes. By reading, that closes
 this question. A second cure inside `plane_ladder` would be thrown away.
+
+## A turned flush union meets it at most angles (2026-12-25)
+
+Two flush blocks turned off the axes, a corner of the outer one sliding along its
+edge so that one wall leans. Turned by an angle that the document holds, over
+±1e-3 m on main `99853dd0702`, this question is the only reading left open:
+
+| angle | corners that stop here |
+|---|---|
+| 0.1, 0.2, 0.3, 1.3 rad | none, they certify in one leaf |
+| 0.45 rad | `(0, 0)` and `(0, 1)` |
+| 0.7, 0.9, 1.1 rad | all four |
+
+With a sine and cosine typed as numbers, 0.6 and 0.8, 0.5 and 0.5, and 0.625 and
+0.75 each stop all four corners here. The document is in
+`a-flush-union-turned-off-the-axes-certifies-over-no-box`. The same block with
+its far side whole sliding leans no wall and does not meet it.

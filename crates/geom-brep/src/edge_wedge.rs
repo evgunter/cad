@@ -709,7 +709,7 @@ impl<T: Decide> SideImage<T> {
         };
         let (t0, t1) = (*t0, *t1);
         let ta = carrier.param_near(a.point(), *near)?;
-        let tb = carrier.param_near(b.point(), ta)?;
+        let tb = carrier.param_beside(b.point(), ta)?;
         let (lo, hi) = (ta.min(tb), ta.max(tb));
         let (inner_lo, inner_hi) = (lo.max(t0), hi.min(t1));
         let turn = T::pi() + T::pi();
@@ -1612,10 +1612,8 @@ fn implicit_turn<T: Decide>(
             let off = band.zero_width().at::<T>();
             Some(length / (radius - off).max(T::zero()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (_, c_a) = half_angle.sin_cos();
+        Surface::Cone { frame, slope, .. } => {
+            let (_, c_a) = slope.sin_cos();
             let (_, w) = crate::implicit::axial_radial(at, frame.origin(), frame.axis());
             let off = band.zero_width().at::<T>();
             let apart = w.norm() - length - off / c_a;
@@ -3266,7 +3264,7 @@ mod tests {
         );
         let cone = Surface::Cone {
             frame,
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         };
         // The cone's normal turns `cos α` per radian of azimuth: a
         // quarter-metre of carrier three metres from the axis turns it by
@@ -4548,7 +4546,7 @@ mod cone_ruling_rows {
     fn cone() -> Surface<f64> {
         Surface::Cone {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         }
     }
 
@@ -4791,7 +4789,7 @@ mod a_crease_beside_its_ends {
         let apex = Point3::new(c(0.0), c(0.0), c(0.0));
         let cone = Surface::Cone {
             frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-            half_angle: geom::HalfAngle::fixture(c(0.5)),
+            slope: geom::ConeSlope::fixture_half_angle(c(0.5)),
         };
         let plane = Surface::Plane {
             frame: geom::Frame::new(apex, v(ca * ct, st, -sa * ct), v(sa, 0.0, ca)),
