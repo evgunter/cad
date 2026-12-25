@@ -334,7 +334,7 @@ use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, Pick, Says, SearchSite,
-    mark_search, read_candidate, steer_at,
+    Wanting, mark_search, read_candidate, steer_at,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -408,6 +408,8 @@ geom_core::decisions! {
         OpposedSink,
         /// A corner of an opposed overlap is past the band.
         OpposedSinkCorner,
+        /// A corner of a face is off another face's plane.
+        CornerOffPlane,
         /// Two straight edges are parallel.
         EdgesParallel,
         /// Two parallel edges are on one line.
@@ -4175,6 +4177,16 @@ impl<T: Real> Geo<T> {
         self.edges
             .iter()
             .filter(move |e| e.f_plus == f || e.f_minus == f)
+    }
+
+    /// The corners of `f` where they bound it: a polygon's, which lies in
+    /// their hull. `None` for a face with a curved edge.
+    fn bounding_corners(&self, f: &FaceGeo<T>) -> Option<Vec<Point3<T>>> {
+        if !f.polygon {
+            return None;
+        }
+        let corners = f.boundary.iter();
+        corners.map(|v| self.vmap.get(v).copied()).collect()
     }
 
     /// The faces whose boundary holds `v`.
@@ -9390,8 +9402,10 @@ pub(crate) fn area_unread_samples(a: FaceKey, b: FaceKey) -> Vec<(&'static str, 
 /// reading, `boolean::carrier_pair::carrier_pair_decided`), as the
 /// census's face-pair readers take it: one carrier decided, which way
 /// the senses lie and the margin that decided it; a reading Door 1
-/// could not decide; or neither (two carriers, or a pair Door 1 has no
-/// datum to read).
+/// could not decide; two carriers; a pair that Door 1 has no datum to
+/// read; or, in place of either of the two that decide nothing, two faces
+/// that stand clear of each other ([`stand_clear`]), which Door 1 does not
+/// ask.
 enum DoorOne {
     /// One carrier, a margin decided Zero.
     One {
@@ -9404,13 +9418,154 @@ enum DoorOne {
     Undecided(geom_brep::CarrierEqError),
     /// Decided two carriers.
     Neither,
+    /// The two faces stand clear, whatever their carriers are
+    /// ([`stand_clear`]).
+    Clear,
     /// The door has no reading of the pair.
     Unread,
 }
 
 /// [`DoorOne`] of the faces `fa`, `fb` of the body whose balls `balls`
-/// holds.
-fn door_one<T: geom_brep::ScalarLanes>(
+/// holds: Door 1's reading ([`door_one_read`]), and where it is undecided or
+/// has none, whether the two [`stand_clear`]. Where they do, what Door 1 left
+/// undecided goes with the answer. `planar` gives the two as flat faces where
+/// both are.
+///
+/// **Where a smaller box may show them clear, that speaks first**: what the
+/// proof went without goes on the record ahead of Door 1's own reading, which
+/// may lie in the band at every member and say that no split helps. Where
+/// none may, Door 1's stands alone.
+///
+/// *Not yet*: a gap that straddles an edge of the band with neither side
+/// clear is taken for one that a smaller box may show, so such a box is
+/// split for nothing
+/// (`work/boxfinish/a-separation-that-no-part-of-the-box-can-show-still-asks-for-a-split.md`).
+///
+/// **The nominal and a box may answer differently here.** Two faces side by
+/// side whose heights slide through one plane are on one carrier at the
+/// nominal, and clear over the box. Their records agree because each search
+/// that asks drops a clear pair's ([`read_candidate`]) and finds the nominal's
+/// clear as well: [`planar_face_pairs`] by the area that the two do not share,
+/// [`curved_same_side_pairs`] by their interiors, and [`flush_pairs`] by the
+/// run of edge that they do not. Where that reading refuses, the nominal's
+/// pair is unread and the two records differ.
+fn door_one<'g, T: geom_brep::ScalarLanes + 'g>(
+    balls: &mut FaceBalls<'_, T>,
+    geo: &'g Geo<T>,
+    (fa, fb): (FaceKey, FaceKey),
+    planar: impl FnOnce() -> Option<(&'g FaceGeo<T>, &'g FaceGeo<T>)>,
+) -> DoorOne {
+    let frame = k_stats::Bracket::open();
+    let one = door_one_read(balls, fa, fb);
+    let left = frame.finish();
+    if matches!(one, DoorOne::Undecided(_) | DoorOne::Unread) {
+        match stand_clear(balls.body(), geo, (fa, fb), planar(), balls.band()) {
+            Ok(()) => return DoorOne::Clear,
+            Err(wanting) if wanting.may_settle() => {
+                let _ = wanting.rests();
+            }
+            // discard: not-a-search — no smaller box shows the pair clear, so Door 1's own reading, relogged below, is the cause
+            Err(_) => {}
+        }
+    }
+    k_stats::relog(&left);
+    one
+}
+
+/// **Whether two faces are shown to stand clear of each other**: they share no
+/// point and come no nearer than the band, so they hold no contact and no
+/// overlap, however their carriers lie. The first of two that shows it:
+///
+/// - every corner of one is past the band on one side of the other's plane
+///   ([`corners_clear`]), whatever they do beside each other;
+/// - the separation reading ([`faces_apart`]), at the pad that the backstop
+///   reads it at, whatever their planes do. Two flat faces hand it the
+///   directions square to their sides ([`square_to_sides`]).
+///
+/// Two that stand clear and that no direction parts (one in the other's
+/// notch or hole) are not shown so
+/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+///
+/// It leaves nothing on the record: what rests on it is the caller's.
+///
+/// # Errors
+///
+/// What the proof went without, off the record. The pair is not shown clear,
+/// which is no answer; a smaller box may show it only where one of these
+/// [`Wanting::may_settle`].
+fn stand_clear<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (FaceKey, FaceKey),
+    planar: Option<(&FaceGeo<T>, &FaceGeo<T>)>,
+    band: Band,
+) -> Result<(), Wanting> {
+    let mut wanting = Wanting::default();
+    let mut axes = Vec::new();
+    if let Some((a, b)) = planar {
+        for (x, y) in [(a, b), (b, a)] {
+            match corners_clear(geo, x, y, band) {
+                Ok(()) => return Ok(()),
+                Err(more) => wanting = wanting.then(more),
+            }
+        }
+        axes.extend(square_to_sides(geo, a, b));
+    }
+    let why = "two faces not shown apart are left as they were";
+    let apart = || faces_apart((body, fa), (body, fb), &axes, sweep_pad(band), band);
+    match Wanting::reading(why, apart) {
+        (true, _) => Ok(()),
+        (false, more) => Err(wanting.then(more)),
+    }
+}
+
+/// **Whether every corner of `x`, a planar polygon, is past the band on one
+/// side of `y`'s plane** ([`CensusRead::CornerOffPlane`]). The height over a
+/// plane is linear along `x`, so the whole of it is, and `y` lies on the
+/// plane. A face with a curved edge, which its corners do not bound, is never
+/// shown so.
+///
+/// # Errors
+///
+/// The undecided corners, off the record, where every corner may yet come to
+/// one side. None where one is decided off that side, or is in the gap at
+/// every member: no smaller box shows the face clear then.
+fn corners_clear<T: Decide>(
+    geo: &Geo<T>,
+    x: &FaceGeo<T>,
+    y: &FaceGeo<T>,
+    band: Band,
+) -> Result<(), Wanting> {
+    let why = "a corner not past the band leaves the pair to the other readings";
+    let corner = |p: Point3<T>| {
+        let height = Margin::of(geom::plane_offset(y.origin, y.normal, p));
+        k_stats::one_sided(CensusRead::CornerOffPlane, height, band, why)
+    };
+    let Some(corners) = geo.bounding_corners(x).filter(|c| !c.is_empty()) else {
+        return Err(Wanting::default());
+    };
+    let corners: Vec<_> = corners.into_iter().map(corner).collect();
+    let sides = [Sign::Positive, Sign::Negative];
+    let all_on = |side| corners.iter().all(|c| c.shows() == Some(side));
+    if sides.into_iter().any(all_on) {
+        return Ok(());
+    }
+    let may_come_to = |side| {
+        corners.iter().all(|c| match c.undecided() {
+            Some(c) if side == Sign::Positive => c.edge_reach().above,
+            Some(c) => c.edge_reach().below,
+            None => c.shows() == Some(side),
+        })
+    };
+    let mut wanting = Wanting::default();
+    if sides.into_iter().any(may_come_to) {
+        corners.iter().for_each(|c| wanting.note(c));
+    }
+    Err(wanting)
+}
+
+/// Door 1's own reading of `fa` and `fb`.
+fn door_one_read<T: geom_brep::ScalarLanes>(
     balls: &mut FaceBalls<'_, T>,
     fa: FaceKey,
     fb: FaceKey,
@@ -9436,19 +9591,23 @@ fn door_one<T: geom_brep::ScalarLanes>(
 /// # Errors
 ///
 /// What any other pair is to such a search: clear where Door 1 decides two
-/// carriers or faces that face opposite ways, and unread where it does not
-/// decide or has no reading.
+/// carriers or faces that face opposite ways, or the two stand clear, and
+/// unread where it does not decide or has no reading.
 fn one_side<T: geom_brep::ScalarLanes>(
     balls: &mut FaceBalls<'_, T>,
+    geo: &Geo<T>,
     fa: FaceKey,
     fb: FaceKey,
 ) -> Result<MarginDiag, CandidateRead> {
-    match door_one(balls, fa, fb) {
+    let planar = || planar_face(geo, fa).zip(planar_face(geo, fb));
+    match door_one(balls, geo, (fa, fb), planar) {
         DoorOne::One {
             aligned: true,
             margin,
         } => Ok(margin),
-        DoorOne::One { aligned: false, .. } | DoorOne::Neither => Err(CandidateRead::Clear),
+        DoorOne::One { aligned: false, .. } | DoorOne::Neither | DoorOne::Clear => {
+            Err(CandidateRead::Clear)
+        }
         DoorOne::Undecided(_) | DoorOne::Unread => Err(CandidateRead::Unread),
     }
 }
@@ -9491,8 +9650,10 @@ fn one_side<T: geom_brep::ScalarLanes>(
 ///   solids as they read any others.
 ///
 /// - **In band**: Door 1 reads the carriers' coincidence in band, or
-///   escalates, and the pair is one the census cannot look at, its own
-///   one finding where its faces' cells escalate ([`Declared::absorb`]).
+///   escalates. Two faces that stand clear of each other are clear then,
+///   and nothing of it stays on the record ([`stand_clear`]). Any other
+///   pair is one the census cannot look at, its own one finding where its
+///   faces' cells escalate ([`Declared::absorb`]).
 ///   An opposed pair in band ([`Undecidable::ThinInBand`]) hides no
 ///   overlap thicker than the band: its two materials lie on either
 ///   side, and no corner of one sinks into the other's past the band
@@ -9546,7 +9707,8 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
             // Clear where the two carriers are decided two, or the faces are
             // decided to share no area.
             let mut read = || {
-                let (aligned, margin) = match door_one(&mut balls, fa.key, fb.key) {
+                let planar = || Some((fa, fb));
+                let (aligned, margin) = match door_one(&mut balls, geo, (fa.key, fb.key), planar) {
                     DoorOne::One { aligned, margin } => (aligned, margin),
                     DoorOne::Undecided(err) => {
                         let unread = |reason, read| UnreadPair {
@@ -9579,7 +9741,7 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                             }
                         };
                     }
-                    DoorOne::Neither => return CandidateRead::Clear,
+                    DoorOne::Neither | DoorOne::Clear => return CandidateRead::Clear,
                     DoorOne::Unread => return CandidateRead::Unread,
                 };
                 let read = |x: &FaceGeo<T>, y: &FaceGeo<T>, premise| {
@@ -9716,7 +9878,7 @@ fn curved_same_side_pairs<T: geom_brep::ScalarLanes>(
                     Some(Ok(_)) => true,
                     Some(Err(_)) => return CandidateRead::Unread,
                 };
-                let margin = match one_side(&mut balls, fa, fb) {
+                let margin = match one_side(&mut balls, geo, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };
@@ -9871,16 +10033,12 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
     use geom_core::k_stats::{AttemptEnd, Ended};
     let deepest = |x: &FaceGeo<T>, y: &FaceGeo<T>| -> Option<T> {
         let n = crate::face_normal::face_outward_normal(body, y.key)?.vec();
-        let mut depths = x
-            .boundary
-            .iter()
-            .map(|v| geo.vmap.get(v).map(|&p| -(p - y.origin).dot(n)));
-        let first = depths.next()??;
-        depths.try_fold(first, |deepest, depth| Some(deepest.max(depth?)))
+        let corners = geo.bounding_corners(x)?.into_iter();
+        let depths = corners.map(|p| -(p - y.origin).dot(n));
+        depths.reduce(|deepest, depth| deepest.max(depth))
     };
     let faces: Vec<T> = [(fa, fb), (fb, fa)]
         .into_iter()
-        .filter(|(x, _)| x.polygon)
         .filter_map(|(x, y)| deepest(x, y))
         .collect();
     if faces.is_empty() {
@@ -9940,27 +10098,18 @@ fn opposed_sink<T: geom_brep::ScalarLanes>(
 /// slab that thin. `false` for a face with a curved edge, whose vertices
 /// do not bound it, and wherever no direction decides it.
 fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band: Band) -> bool {
-    if !(fa.polygon && fb.polygon) {
-        return false;
-    }
-    let points = |f: &FaceGeo<T>| -> Option<Vec<Point3<T>>> {
-        f.boundary
-            .iter()
-            .map(|v| geo.vmap.get(v).copied())
-            .collect()
-    };
-    let (Some(pa), Some(pb)) = (points(fa), points(fb)) else {
+    let corners = geo.bounding_corners(fa).zip(geo.bounding_corners(fb));
+    let Some((pa, pb)) = corners else {
         return false;
     };
-    let span = |pts: &[Point3<T>], d: Vec3<T>| {
-        let along = pts
+    let span = |corners: &[Point3<T>], d: Vec3<T>| {
+        let along = corners
             .iter()
             .map(|&p| Point3::new((p - fa.origin).dot(d), T::zero(), T::zero()));
         point_hull(along).map(|(lo, hi)| (lo.x, hi.x))
     };
-    geo.sides_of(fa.key).chain(geo.sides_of(fb.key)).any(|e| {
-        let d = fa.normal.cross(e.dir.get()).normalize();
-        let (Some((la, ha)), Some((lb, hb))) = (span(&pa, d), span(&pb, d)) else {
+    square_to_sides(geo, fa, fb).any(|d| {
+        let (Some((la, ha)), Some((lb, hb))) = (span(&pa, d.get()), span(&pb, d.get())) else {
             return false;
         };
         matches!(
@@ -9975,6 +10124,17 @@ fn thin_overlap<T: Decide>(geo: &Geo<T>, fa: &FaceGeo<T>, fb: &FaceGeo<T>, band:
             })
         )
     })
+}
+
+/// The directions in `fa`'s plane that are square to a straight side of `fa`
+/// or `fb`, two flat faces.
+fn square_to_sides<'g, T: Decide>(
+    geo: &'g Geo<T>,
+    fa: &'g FaceGeo<T>,
+    fb: &'g FaceGeo<T>,
+) -> impl Iterator<Item = UnitVec3<T>> + 'g {
+    let sides = geo.sides_of(fa.key).chain(geo.sides_of(fb.key));
+    sides.map(|e| UnitVec3::squared(fa.normal.cross(e.dir.get())))
 }
 
 /// **What an aligned pair's in-band finding leaves open**, where no door
@@ -11481,6 +11641,8 @@ mod segment_fuzz;
 mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
+#[cfg(test)]
+mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
 #[cfg(test)]
@@ -17383,7 +17545,7 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                 continue;
             }
             let mut read = || {
-                let margin = match one_side(&mut balls, fa, fb) {
+                let margin = match one_side(&mut balls, geo, fa, fb) {
                     Ok(margin) => margin,
                     Err(read) => return read,
                 };
