@@ -21,7 +21,9 @@
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
     "crates/geom-brep/src/extent.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::{Curve3, Surface};
@@ -43,7 +45,7 @@ fn w3(v: Vec3<f64>) -> P3 {
 fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = *cone
     else {
@@ -51,12 +53,7 @@ fn cut_of(cone: &Surface<f64>, plane: &Surface<f64>) -> ConeCut {
     };
     let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
     let (origin, normal) = plane_of(plane);
-    ConeCut::new(
-        p3(apex),
-        w3(axis),
-        half_angle.get(),
-        (p3(origin), w3(normal)),
-    )
+    ConeCut::new(p3(apex), w3(axis), slope.get(), (p3(origin), w3(normal)))
 }
 
 /// A served pair's stored lines.
@@ -106,7 +103,7 @@ fn cone(axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
 fn cone_at(apex: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
