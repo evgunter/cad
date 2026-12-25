@@ -193,7 +193,11 @@ fn main() {
     for n in from..to {
         let f = drawn(n);
         let mut poses = vec![("alone", f.clone())];
-        if say(&f, z).iter().any(|s| s.1 == 2) {
+        // `P2_ONLY` names the folds to read with their far legs, so that two
+        // trees read the same ones.
+        let only = std::env::var("P2_ONLY").ok();
+        let named = only.as_ref().map(|v| v.split(',').any(|k| k == n.to_string()));
+        if named.unwrap_or_else(|| say(&f, z).iter().any(|s| s.1 == 2)) {
             // The same fold, and the line met again far off at a slight angle.
             for back in [3.0, 1.0, 0.3, 0.1, 3e-2, 1e-2, 3e-3, 1e-3, 3e-4, 1e-4, 3e-5, 1e-5] {
                 poses.push(("and back", Fold { back, ..f.clone() }));
