@@ -458,7 +458,8 @@ Not settled:
   count can store that candidate's carrier in place of the marched one. And
   `Banked::closed_loops` reads a refused arc's image as it does its march,
   above. By reading alone: no input is known. Whichever cap a candidate's
-  certificate comes to refuse on is in the same place.
+  certificate comes to refuse on is in the same place. *Classed since*
+  (unit 6): construction, and the refusal is the other half.
 - **The clearance walk's depth** (`Budgets::max_cell_depth`). It sets where a pair
   is probed, and a probe declined as `BoxDependent` ends an upper bound's walk
   that would have split on (`clearance.rs`, "The exhibit arm"). So another depth
@@ -475,11 +476,13 @@ Not settled:
 - **`pair_section/gap.rs` `GAP_CELLS` and `GAP_FINEST` under `torus_gap`.** Each
   refuses its own sweep, and there `GAP_CELLS` is a cap and `GAP_FINEST` a floor.
   Under `torus_gap`, one order stopped at either has the other swept, and a
-  tangency then reports the other sweep's margin.
+  tangency then reports the other sweep's margin. *Classed since* (unit 6):
+  both construction, and the refusal is the other half.
 - **`line_patch.rs` `CELL_DEPTH`.** On an undecided cell it is a cap, which refuses.
   In the narrowing of a found crossing it is construction: the cell reached holds
   the crossing, and its rectangle is placed against the trim. The band ends the
-  narrowing first, at about 40 of its 64.
+  narrowing first, at about 40 of its 64. *Split since* (unit 6): the narrowing
+  has `NARROW_DEPTH`, at the same 64, and `CELL_DEPTH` is a cap alone.
 - **`contact.rs` `DEPTH` and `READS`: a larger one turns an answer into a
   refusal**, since check 4 passes a spent one without a word:
   `work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`. What the
@@ -646,7 +649,7 @@ cap otherwise: the test is what more work could change (`geom-core`'s
 | `pair_section/gap.rs` | a cell whose reach is no more than a quarter of the band's zero, or `GAP_FINEST`, the grid the stations are numbered on | `GAP_CELLS` (`gap_cells`), asked after the floor, which leaves the bound open for good | the floor keeps its cell's margin (`GapRefusal::Undecided`); the cap is `GapRefusal::Spent`, and `Spent` on both poses, `SectionError::Spent` and `SsiError::SectionSpent` above. The three `*GapBudget` decisions are gone |
 | `curve_face/line_patch.rs` | a cell no wider than half the band's zero, `Unsettled::Floor` | `CELL_DEPTH` (`patch_halvings`) and `CELL_VISITS` (`patch_cells`) | `Unsettled::Spent`. A cell with a side in the band's gap keeps its margin at either stop. The patch's count of cells says the cap over floors already met: a reader may drop a stretch that is off the trim, and the cells left unread are why the rest is not read. A net with a control point that is no finite number is refused whole, as unreadable |
 | `line_patch.rs`, `CLOSE_DEPTH` | | | construction, as above |
-| `line_patch.rs`, `narrowed` | | | nothing: `CELL_DEPTH` is construction there ("Not settled", above) |
+| `line_patch.rs`, `narrowed` | | | nothing: its depth is construction, and `NARROW_DEPTH` since unit 6 |
 | `chart_singularity.rs` | a span no longer than half the band's zero, or `SAMPLED_DEPTH`, below every carrier's resolution | the bisections (`sampled_carrier_cuts`) | `Unread::Carrier` holds a `CarrierUnread`: `Spent` wherever bisections were wanted past the cap, since a sample not read can stand on the point, else `Floor`, or `NoSpeedBound`. STEP import tells a spent one as `BuildSpent` |
 | `edge_wedge.rs` | a span that its ends' own stored sines would not carry with nothing turned: no cut carries it. Asked only of a span that already stopped at a cap | `SPAN_HALVINGS` and `SPAN_STATIONS` | `WedgeRung::Span` as before, and `WedgeEscalation::ran_out` gives the cap where a cut could still carry the span. At the floor it is undecided at its margin and names no cap. A turn that was never bounded stays unread: no cut is known to bound it |
 | `whole_reading_refused` | the cell's own, asked first in each cell | `SsiError::CellBudget` | `SectionError::Spent`, with `section_search_cells`. `SectionError::refusal` aborted on it before (`Unaccounted`) |
@@ -807,8 +810,8 @@ header what it cannot see.
 - **The subject is the constant and not the loop.** Most bounds reach their loop
   as an argument: of the 282 rows of the list in the five crates that name an
   integer constant or a `Cap`, a search for loops sees 177.
-- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants. `geom-brep` is next
-  and `topo` after it. There, the phrase "**Part of the construction, and no
+- **Covered:** `geom-core`, `geom` and `sweep`, 98 constants, and `geom-brep`,
+  211 ("`geom-brep`", below). `topo` is next. There, the phrase "**Part of the construction, and no
   cap**" still stands in the docs, and nothing checks it. It stands in two docs
   of the covered crates as well, on numbers that the gate does not see:
   `question.rs` `BUDGET` (a struct) and `inversion.rs` `INVERT_FLOOR` (an `f64`).
@@ -824,6 +827,30 @@ header what it cannot see.
   (a floor), `FLOOR_READS` (a cap), and two of the three counts of `min_norm.rs`
   (construction: a direction; the third is never spent). `PIECE_BUDGET` is a cap in `curve_pair/span.rs`
   too: spent there, it widens the stretch that a refusal leaves undecided.
+
+### `geom-brep` (2026-12-25)
+
+211 constants, `NARROW_DEPTH` among them and eight that named a loop's bare
+number: 102 `unspendable`, 54 `construction`, 49 `cap` (37 of them still a bare
+integer), 5 `unsettled` and 1 `floor`.
+
+- **Classed otherwise than in this row above:** `IMAGE_ROUNDS`, `IMAGE_KNOTS`,
+  `GAP_CELLS` and `GAP_FINEST` were not settled, and are construction, since one
+  route goes on where they are spent and what it answers is stored or told.
+  They are `Cap`s still, so the type does not say that no factor may reach them.
+- **Split:** `line_patch.rs` `NARROW_DEPTH` from `CELL_DEPTH`, at the same value.
+- **`GAP_FINEST` is no floor as its doc said.** At 50 halvings a cell is still
+  some six ulps of the angle wide, so a further halving does read a new place.
+- **`unsettled`, on the row of check 4**
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`):
+  `contact.rs` `DEPTH`, `READS` and `PAIRINGS`, `edge_wedge.rs` `SPAN_HALVINGS`
+  and `SPAN_STATIONS`. `PAIRINGS` is new there: past it `contact_along` escalates,
+  and `contact_class` turns that into the same `WedgeRung::Span`.
+- **`SIDE_SIGN_HALVINGS` is a cap alone**: the second reader that the list gives
+  it, `stretch_clear`, is gone.
+- **The two bisections of a residual to its root** (`line_incidence.rs` and the
+  oracle's `exact.rs`) end on adjacent values, save about a root at zero, where
+  the count ends them and the middle reached is the root: construction.
 
 ## Unit 7 (built 2026-12-24)
 

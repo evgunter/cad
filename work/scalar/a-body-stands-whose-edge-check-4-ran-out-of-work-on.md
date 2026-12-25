@@ -25,7 +25,9 @@ answer, never which") rules out.
 
 The mark is stored too: unmarked, where more work may read a crease.
 `SPAN_HALVINGS` and `SPAN_STATIONS` (`crates/geom-brep/src/edge_wedge.rs`) reach
-the same arm, by reading alone.
+the same arm, by reading alone. So does `PAIRINGS`
+(`crates/geom-brep/src/contact.rs`): past it the cut escalates as
+`ContactRead::RowPairings`, which `contact_class` puts at `WedgeRung::Span`.
 
 ## Why P2
 

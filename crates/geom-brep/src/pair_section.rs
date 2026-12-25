@@ -3962,10 +3962,12 @@ struct TubeRead {
 
 /// How many times [`pad_and_reach`] halves each tube box for the pad:
 /// into `2³` parts.
+// work-bound: unspendable — every halving is made, and how wide the pad reads turns on how many
 const PAD_SPLITS: u32 = 3;
 
 /// The carrier points [`Tube::of`] reads each chain box's parts against,
 /// evenly over the box's span, its ends among them.
+// work-bound: unspendable — every point is read, and how wide the pad reads turns on how many
 const PAD_SAMPLES: usize = 9;
 
 /// `b` halved [`PAD_SPLITS`] times along its widest axis

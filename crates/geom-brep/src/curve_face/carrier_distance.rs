@@ -246,6 +246,7 @@ impl<T: Real> Run<T> {
 ///
 /// A cap: a run that spends it reads [`RunReading::Uncertified`], and the
 /// end rule and [`departure`] refuse on it.
+// work-bound: cap — the run reads `RunReading::Uncertified`, and the end rule refuses on it
 const RUN_BUDGET: Cap = Cap::new(
     &Counted {
         name: "run_pieces",
@@ -257,9 +258,9 @@ const RUN_BUDGET: Cap = Cap::new(
 /// The most pieces [`walk_pieces`] reads of a run against another curve's
 /// plane or wall ([`run_on_curve`]).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a run that spends it joins nothing, and the two meetings at its ends
+/// A run that spends it joins nothing, and the two meetings at its ends
 /// are then listed as two (`curve_pair::meet`).
+// work-bound: construction — the two meetings at the run's ends are listed as two, and not joined
 const JOIN_BUDGET: usize = 64;
 
 /// **What a run or an end read neither on nor off refuses on**

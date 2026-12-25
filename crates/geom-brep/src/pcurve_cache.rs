@@ -4930,6 +4930,7 @@ impl<'c, T: Decide + geom_core::Bounds + geom_core::CertifiedEnclosure> Limb2Net
 
 /// How many rounds the touch's reader halves its uncleared parts before
 /// it answers on the enclosure it has ([`touch_enclosure`]).
+// work-bound: cap — the enclosure reached is the answer, and it stands wider
 const TOUCH_ROUNDS: u32 = 12;
 
 /// The most parts the touch's reader cuts a net into before it answers on
@@ -4938,6 +4939,7 @@ const TOUCH_ROUNDS: u32 = 12;
 /// is a number of its own, and limb 2's work
 /// ([`crate::ssi::certify::SSI_HULL_WORK`]), which is part of the
 /// construction, is not scaled with it.
+// work-bound: cap — the enclosure reached is the answer, and it stands wider
 const TOUCH_WORK: usize = 4096;
 
 /// **The touch between samples: the pair's signed separation along a
@@ -5377,6 +5379,7 @@ mod limb2_quick {
     /// band is reached within a halving or two, while the conversion's
     /// cost grows as the degree's square and its rounding with the
     /// binomials it divides by.
+    // work-bound: unspendable — no loop: a degree
     pub(super) const ORDER: usize = 12;
 
     /// The first spans' level: quarter turns. A coarser span's remainder
@@ -5384,18 +5387,21 @@ mod limb2_quick {
     /// carries `π¹³/13! ≈ 0.04`), so its composite would only be thrown
     /// away; a finer start composes spans a quarter turn would have
     /// cleared.
+    // work-bound: unspendable — no loop: the level that the first spans are at
     const START: u32 = 2;
 
     /// The most spans one reading composes, memo hits included: a few
     /// rounds' worth of the rounds' own work (a round composes tens of
     /// spans), so a carrier the first reading cannot clear costs about
     /// that before the rounds decide.
+    // work-bound: construction — the rounds decide in the reading's place, and the bound recorded is theirs
     pub(super) const WORK: usize = 256;
 
     /// The deepest level a span is halved to. [`dyadic`]'s step is
     /// `τ/2ᵈ` with `2ᵈ` a `u32`, so a level-30 span's halves are still
     /// representable, and a span at this level (`τ/2³⁰ ≈ 5.9e-9` rad)
     /// that does not clear ends the reading.
+    // work-bound: construction — the rounds decide in the reading's place, and the bound recorded is theirs
     pub(super) const DEPTH: u32 = 30;
 
     /// One span's reading: its part, and its net's widths and box.
@@ -5674,6 +5680,7 @@ mod limb2_quick {
 /// round per level. A schedule of cuts, not a decision: any cuts give a
 /// sound bound.
 fn apex_grading((lo, hi): (f64, f64), at_apex: [bool; 2]) -> Vec<f64> {
+    // work-bound: unspendable — every level is cut, and how near the apex the last part comes turns on how many
     const LEVELS: i32 = 60;
     let length = hi - lo;
     [(at_apex[0], lo, 1.0), (at_apex[1], hi, -1.0)]
@@ -15544,6 +15551,7 @@ const TORUS_OFF: &str = "the carrier's points are not on the torus (its distance
                          at a sample is past the band)";
 
 /// The carrier parameters [`chart_incidence`] samples over one turn.
+// work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 const INCIDENCE_SAMPLES: u32 = 64;
 
 /// The exact distance of `p` from an analytic curved chart: the sphere's

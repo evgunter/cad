@@ -312,10 +312,12 @@ pub fn surfaces_part<T: Decide>(
 
 /// The most directions [`parted`] tries. It ends by itself in a few; this
 /// bounds a cycle that rounding makes.
+// work-bound: cap — the best floor found by then stands, and it can only be lower
 const TURNS: usize = 32;
 
 /// How often [`hull_clearance`] halves a span both ways. A quarter turn's
 /// eighth stands off its chord by half a hundredth of its radius.
+// work-bound: cap — the pieces' floors stand as they are, looser than halved ones, and can leave two nets undecided
 const HALVINGS: usize = 3;
 
 /// The share of a piece's size its clearance is good enough at.

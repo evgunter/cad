@@ -216,6 +216,7 @@ pub(crate) fn window_beside<T: Decide>(
 
 /// The copies of a closed channel a window over them may meet, more than
 /// which is no window an edge's span has.
+// work-bound: cap — a window that meets more has no turn, and its reader refuses
 const WINDOW_COPIES: i32 = 4;
 
 /// The first and the last copy of the domain of `chart`'s channel `axis`

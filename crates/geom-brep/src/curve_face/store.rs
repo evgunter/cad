@@ -432,14 +432,15 @@ impl<T: Decide> Stored<T> {
 }
 
 /// The word that names the mint scope of [`Stored::part_about`]'s trial.
+// work-bound: unspendable — no loop: the name of a mint scope
 const PART_TRIAL: u64 = 0x5041_5254_4142_4f55;
 
 /// How many points [`Stored::part_about`] asks at most each way: the first
 /// of them on a span a kilometre long is two nanometres from the crossing.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the farthest point asked that is decided off is the part's end, and the
+/// The farthest point asked that is decided off is the part's end, and the
 /// record of what is read on the part feels its length.
+// work-bound: construction — the farthest point asked that is decided off is the part's end
 const PART_HALVINGS: usize = 40;
 
 impl<T: StoresCrossing> Place<T> {

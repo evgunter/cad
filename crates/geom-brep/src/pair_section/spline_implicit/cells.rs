@@ -54,6 +54,7 @@ const FIRST_CELL_RUNGS: f64 = 1.0;
 /// cells no wider than [`FIRST_CELL_RUNGS`] rungs. The cleared halves
 /// are dropped as they are cut, so the cells kept lie along the arc: a
 /// window `2¹²` rungs long is read to the rung.
+// work-bound: cap — the cells stay wider, for later rounds to halve, and their pad reads wider
 const FIRST_CUTS: u32 = 12;
 
 /// How many carrier points a rung of the carrier's length is read
@@ -66,12 +67,14 @@ const SAMPLES: (usize, usize) = (17, 1025);
 
 /// The strides the walk to the carrier point nearest a box takes, widest
 /// first.
+// work-bound: unspendable — every stride is taken, and which carrier point the walk ends on turns on them
 const SAMPLE_STRIDES: [usize; 4] = [64, 16, 4, 1];
 
 /// **How many rounds make one cycle of [`apart`]'s halvings**: a cell is
 /// halved along the chart axis it is longer along, so two rounds halve
 /// it along both. The stall is read once a cycle: a round that halves
 /// along the arcs clears nothing, and says nothing.
+// work-bound: unspendable — no loop: how often the stall is read
 const CYCLE: u32 = 2;
 
 /// **The work bound of [`apart`]'s refinement, per cell of the section's
@@ -83,11 +86,13 @@ const CYCLE: u32 = 2;
 /// bound ends only a refinement that is still narrowing, and it grows
 /// with the section: a long arc of many cells is given the rounds a
 /// short one is.
+// work-bound: cap — refuses as `CarryRefusal::PadsMeet`
 const REFINE_PER_CELL: usize = 16;
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
 /// few cells narrows a round at a time for as long as one of a hundred
 /// and twenty-eight does at [`REFINE_PER_CELL`].
+// work-bound: cap — refuses as `CarryRefusal::PadsMeet`
 const REFINE_FLOOR: usize = 1 << 11;
 
 /// One cell of an arc: a chart rectangle inside a cut window of its

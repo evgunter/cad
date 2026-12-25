@@ -609,6 +609,7 @@ impl<T: Decide> ConicBranch<T> {
 /// weight `√2` cover `2¹⁶·2·acosh √2 > 10⁵` of `t`. A weight still not
 /// read at or under `√2` past them is not a finite window's
 /// ([`ConicArcError::SpansUnsettled`]).
+// work-bound: cap — refuses as `ConicArcError::SpansUnsettled`
 const MAX_HALVINGS: u32 = 16;
 
 /// **The least `k` whose `2^k` equal spans each weigh at most `√2`**, for

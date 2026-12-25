@@ -100,6 +100,7 @@ const POLE_SHARE: f64 = 1.0 / 1024.0;
 /// A chart whose neighbouring weights are ten times apart or more can run
 /// out of them, and its bound is then many times too large
 /// (`work/scalar/a-spline-with-weights-ten-times-apart-has-a-useless-volume-change.md`).
+// work-bound: cap — the parts left are charged as they stand, and the bound on the volume change stands looser
 const MOST_PARTS: usize = 2048;
 
 /// `x` as an interval.
