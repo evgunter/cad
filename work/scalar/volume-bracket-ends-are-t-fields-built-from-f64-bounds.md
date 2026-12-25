@@ -26,3 +26,14 @@ The unit says the fields become `f64`. Two things stand in the way, read in the 
 ## The question it needs
 
 Either the enclosure keeps `volume: T` and its pad as `f64` and every reader decides through `Margin::of(volume).less(±pad)` (the quotient read then needs its own door), or the bracket read on the volume is granted where the enclosure is built. The second is a `Bounds` scope question, so it is the scope rule's (`certification-interiors-are-closed-to-a-dual-by-a-marker-bound`).
+
+## Weighed, 2026-12-24
+
+A volume is the closed-form faces' sum at `T` beside the quadrature faces'
+enclosure, an `Interval` or none. No midpoint enters `T`. The sign is one
+decision, the sum against both ends of the enclosure, and a report's ends are
+`Option<Ends>`: none where the enclosure is refused. PRs 10110 and 10159 removed
+what stood in the way above: no reader needs the ends at `T`.
+
+Waits on the door that takes two ends of one quantity
+([the row](an-upper-bound-past-the-band-is-told-as-a-definite-refusal.md)).
