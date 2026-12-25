@@ -1,0 +1,19 @@
+(LEVER orchestrator) The review of PR 11091 (frozen head 37acf571c94) is in: APPROVE-WITH-FIXES, no MAJOR. Both bounds were derived again and held under about 236,000 reads a run at each ε. The whole report is `reviews/PR-11091.md` on `lever/briefs`. My rulings, to do in this PR:
+
+1. **The miss words a refusal, and is asked only where there is one** (minors 1 and 3, one cure). F79 says that the reading "words a refusal that is made either way", and the code asks it *before* the crossings, so that it ends a step by itself, off the log. Make the code what F79 says:
+   - `ray_to` and `arc_to` read the crossings first. Only where the piece makes no crossing of the carrier at all do they ask `plane_misses`, and `true` turns `NoSuchCrossing` into `NoTrace`. A crossing that exists is taken, whatever the box says; a crossing's own refusal stands.
+   - `trace_marks` draws first, and asks only where no ray gave a mark and none was refused.
+   - Then the profile at met 1750 and 1850 builds as before, and the user reads the sweep's true cause. "0 marks" stays what it is or becomes `NoTrace`; both are true, say which.
+   - Do it for every carrier that `plane_misses` reads, the sphere and the torus too, unless their question on the log is needed where it stands: then say why. If a carrier's crossings refuse, for a plane that misses it, with a text worse than "misses the face", tell me the case instead of working round it.
+   - A row reads the log: no reading or escalation of `PlaneMisses` on a trace that builds. A row holds the profile past the box.
+   If this order turns out wrong for a reason that I do not see, send me the reason before you build something else.
+2. **Which box** (minor 2): say at `plane_misses` in whose coordinates the box is taken, and why that is enough (a piece ends within `√2·E` of the sketch's own point). Correct whatever the PR's body says of it.
+3. **`D`'s size** (minor 4): take `a_plane_through_a_carriers_point_of_the_box_is_not_shown_to_miss_it` and `a_trace_far_across_the_box_from_a_moved_body` from `lever/plane-misses-review` (`08a9057d168`), by merging or by copying, in the tree's style and in the slow set where they cost 0.25 s or more. The third is yours to judge.
+4. **The three docs** (minor 5): `NoTrace`, `trace_marks`' errors, `SketchTraceError::Trace` say what is now claimed.
+5. **`|n·m|`** (note 1): drop the factor if the derivation gets shorter with it gone, as I expect: two planes that meet at `X` have `|(o − p)·n| ≤ |n × m|·|X − p|`. Then the quantity is no longer the least height, so rename and re-word it.
+6. **Style, taken**: `session_box_from` and `session_box_reach_from` name each other, and say why there are two, or become one; `stand_off`'s `Option` goes; the `cover-reader` comment in `eval/wire/trace.rs`; no number in the umbrella row's title; the doc of the row that skips gaps between ε and Kε says so, and it runs at `Interval` too, or says why not. If `steer_at`'s doc still does not describe this use after ruling 1, widen the doc.
+   **Not taken**: moving the family rows (their harness is where it is on purpose, and the `pub(crate)` is test code).
+7. **Sweep**: the reviewer found the `f64` box reach levering face charts in `editor-core/src/mate/value.rs` and `coset.rs`. Look at each reader of the session box for the same question, a claim over the box that ends a step, and file what you find on its owner's slate.
+8. The body: narrow "no case that built stopped building" to what was run, or run the cases past the grid and say so. Say what the 9 refusals are, if you know.
+
+Then the checks: `cargo check --workspace --all-features`, the changed rows with their modules at the three ε, slow ones included, the release job's command (`ci.yml`, "corrupt input"), the Python suite. Merge main in, push, report in at most 40 lines. The PR stays a draft; I mark it ready and merge it when CI has answered.
