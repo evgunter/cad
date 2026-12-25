@@ -139,10 +139,11 @@
 //! escalates.
 
 use crate::curves::one_foot::FootRead;
+use geom_core::SizedPass;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, ShownBy, Unanswered, Value, Wanting, answered,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
     decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
 use geom_core::solved::{Reach, decide_lengthened};
@@ -1467,14 +1468,9 @@ impl<T: Decide> Curve3<T> {
         let one_way = prove_one_sided(
             CarrierRead::OneWay,
             Margin::sign_of(speed * T::from_f64(0.25) - moves),
-            "a stretch not proved one way takes no foot",
+            "a proof: a stretch not proved one way takes no foot, and the kept piece's reading refuses",
         );
-        one_way
-            .prunes(
-                ShownBy::Positive,
-                "a proof: not shown, the kept piece's reading refuses, and no other foot answers",
-            )
-            .is_some()
+        one_way.prunes(SizedPass::Positive).is_some()
     }
 
     /// **Whether `q` lies on the carrier**, read at its foot seeded at
@@ -1767,10 +1763,9 @@ impl<T: Decide> Curve3<T> {
         let moves = prove_one_sided(
             CarrierRead::Speed,
             Margin::of(hi.get()),
-            "the walk needs a bound shown positive, and refuses on this reading where it has none",
+            "a proof: the walk needs a bound shown positive, and refuses on this reading without one",
         );
-        let runs = "not shown, the walk is refused, and rests on this reading";
-        if moves.prunes(ShownBy::Positive, runs).is_none() {
+        if moves.prunes(SizedPass::Positive).is_none() {
             // A bound that an enclosure leaves undecided is no limit at
             // every member, which the refusal alone would say.
             let _ = moves.rests();
@@ -1789,11 +1784,10 @@ impl<T: Decide> Curve3<T> {
                     row,
                     Margin::of(radius.map_or(floor, |radius| floor - radius)),
                     band,
-                    "a piece not shown clear is halved, or is where the walk stops",
+                    "a proof: a member's piece past the band has both its halves past it, and a \
+                     walk that stops at one not shown so rests on it",
                 );
-                let halved = "a proof: a piece past the band has both its halves past it, and a \
-                              walk that stops at one rests on it";
-                if clear.prunes(ShownBy::Positive, halved).is_some() {
+                if clear.prunes(SizedPass::Positive).is_some() {
                     return PieceStep::Settled;
                 }
                 let reach = one_sided(
@@ -1808,7 +1802,7 @@ impl<T: Decide> Curve3<T> {
                 // The walk stops on a reach within the band, and one that is not
                 // shown so is halved, which may clear it: a box that straddles
                 // holds members that stop where it goes on.
-                if (reach.answers_among(ShownBy::NonPositive, &mut parted)).is_some() {
+                if (reach.answers_among(SizedPass::NonPositive, &mut parted)).is_some() {
                     return PieceStep::Stop((p, clear));
                 }
                 PieceStep::HalveWanting(want)
@@ -1953,4 +1947,4 @@ mod rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod review_door_rows;
+mod members_rows;

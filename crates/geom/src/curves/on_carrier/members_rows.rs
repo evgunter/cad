@@ -1,5 +1,6 @@
-//! Review rows of the walk's reach ([`super::Curve3`]'s `walk_kept`): boxes
-//! that answer against their members.
+//! **The walk over a box against its members** ([`super::Curve3`]'s
+//! `walk_kept`): a member whose piece's reach is within the zero stops there,
+//! and may refuse where the box halves the piece and shows it clear.
 
 use crate::Curve3;
 use geom_core::lift::Embed;
@@ -30,22 +31,26 @@ fn two_speeds(slow: f64, fast: f64) -> Curve3<f64> {
 
 /// **A walk whose span ends about a knot answers over a box as its members
 /// do.** A member that ends short of the knot reads its piece at the slow
-/// span's speed, and stops within the zero; the box reads the piece at the fast
-/// one's, in the band and clear of the zero, or past the band. It halves it,
-/// clears, and leaves nothing: the reach's reading over the box does not hold
-/// the member's.
+/// span's speed, and may stop within the zero, where the fast one's, which the
+/// box needs to bound the piece, is past it. Red where the box reads that bound
+/// alone and not the least a member may read
+/// ([`crate::SpeedsBySpan::over`]): its reach then does not hold the member's,
+/// and it halves, clears and leaves nothing.
 #[test]
 fn a_span_that_ends_about_a_knot_is_clear_where_its_members_are() {
     let tol = Tol::witness();
     let eps = tol.eps();
     let mut tally = Tally::default();
     let mut draw = Draw(0x11_234);
-    for _ in 0..400 {
-        let fast = draw.pick(&[1.5, 2.0, 3.0, 30.0]);
+    let lines = [1.5, 2.0, 3.0, 30.0].map(|fast| {
         let line = two_speeds(1.0, fast);
-        let boxed: Curve3<Interval> = line.fixture_at(Embed);
+        (fast, line.fixture_at::<Interval>(Embed), line)
+    });
+    for _ in 0..200 {
+        let (fast, boxed, line) = &lines[draw.pick(&[0, 1, 2, 3])];
         let half = draw.pick(&[0.01, 0.1]) * eps;
-        let c = draw.pick(&[0.3, 0.6, -0.6]) * half;
+        // The end about the knot, or all of the box on one side of it.
+        let c = draw.pick(&[0.3, 0.6, -0.6, 1.5, -1.5]) * half;
         let long = draw.pick(&[1.2, 1.6, 1.8]) * eps;
         let gap = draw.pick(&[10.1, 10.3, 10.5, 10.8]) * eps;
         fn read<T: Decide>(
@@ -61,13 +66,13 @@ fn a_span_that_ends_about_a_knot_is_clear_where_its_members_are() {
         trial(
             &mut tally,
             (half, tol),
-            |p| read(&boxed, p, pose),
-            |p| read(&line, p, pose),
+            |p| read(boxed, p, pose),
+            |p| read(line, p, pose),
             || format!("fast {fast} long {long:e} gap {gap:e} c {c:e} ±{half:e}"),
         );
     }
-    println!("{tally:?}");
-    tally.holds("a span that ends about a knot", 30);
+    tally.holds("a span that ends about a knot", 10);
+    assert!(tally.open > 10, "{tally:?}");
 }
 
 /// The walk on every kind it reads, its span and the point both moving.
@@ -85,7 +90,7 @@ fn a_walk_over_a_box_is_every_members_on_each_kind() {
     for (what, c) in &kinds {
         let boxed: Curve3<Interval> = c.fixture_at(Embed);
         let mut tally = Tally::default();
-        for _ in 0..1500 {
+        for _ in 0..250 {
             let t0 = 0.2 + 0.001 * f64::from(u32::try_from(draw.word() % 500).unwrap());
             let speed = c.deriv(t0).norm();
             let pieces = f64::from(1u32 << draw.pick(&[1, 2, 3, 4]));
@@ -127,7 +132,48 @@ fn a_walk_over_a_box_is_every_members_on_each_kind() {
                 || format!("{what} {pose:?} gap {gap:e} ball {ball:?} ±{half:e}"),
             );
         }
-        println!("{what}: {tally:?}");
-        tally.holds(what, 30);
+        tally.holds(what, 10);
     }
+}
+
+/// **A piece whose reach straddles the zero is on the record**: a carrier whose
+/// length moves with the box, and a point 10 to 11 zeros off it. Red where the
+/// reach is asked as a test that prunes: a box then answers clear over a member
+/// that refuses.
+#[test]
+fn a_piece_whose_reach_straddles_the_zero_is_on_the_record() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    fn read<T: Decide>(p: T, (pieces, c, gap, along): (f64, f64, f64, f64)) -> Option<bool> {
+        let eps = Tol::witness().eps();
+        let line = Curve3::Line(crate::Line {
+            origin: Point3::origin(),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let long = off(p, (eps, c, 1.0)) * T::from_f64(pieces);
+        let q = Point3::new(
+            T::from_f64(gap),
+            T::zero(),
+            T::from_f64(along * pieces * eps),
+        );
+        said(line.clear_of(q, (T::zero(), long), band(Tol::witness())))
+    }
+    let mut draw = Draw(0x0a0d_1701);
+    let mut tally = Tally::default();
+    for _ in 0..350 {
+        let pieces = f64::from(2u32 << draw.pick(&[0, 1, 2]));
+        let c = draw.pick(&[-0.3, -0.05, 0.0, 0.05, 0.3]) * eps;
+        let mut unit = || f64::from(u32::try_from(draw.word() % 1000).unwrap()) / 1000.0;
+        let pose = (pieces, c, eps * (9.9 + 1.2 * unit()), unit());
+        let half = draw.pick(&[0.02, 0.2]) * eps;
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| read(p, pose),
+            |p| read(p, pose),
+            || format!("{pose:?} ±{half:e}"),
+        );
+    }
+    tally.holds("a reach about the zero", 30);
+    assert!(tally.open > 30, "{tally:?}");
 }

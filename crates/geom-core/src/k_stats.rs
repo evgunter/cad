@@ -3906,8 +3906,13 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 /// whichever way the test would have gone. So the test is a lane choice
 /// (DESIGN `[verdicts.consumers]`) and leaves no verdict and no escalation:
 /// a box halves a piece that the nominal value shows clear whole, and
-/// neither record may say so. `why` says what holds where the test shows
-/// nothing. Its K samples reach the sink under `name`.
+/// neither record may say so. Its K samples reach the sink under `name`.
+///
+/// **`why` is said once, here**: what holds where the test shows nothing. Of
+/// a test that [prunes](OneSided::prunes) it answers one question, **may a
+/// member that shows the test end otherwise than the box that does not, or
+/// refuse?** That the box's own answer is right is no answer to it. A reason
+/// that is a proof says so; one that is not names the draw beside it.
 ///
 /// **Three things the door cannot check, and the caller owes:**
 ///
@@ -3915,8 +3920,8 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
 ///   have shown, it asks [`OneSided::prunes`]. Where the test shown is an
 ///   answer, or a stop, of its own, it asks [`OneSided::answers`], which puts a
 ///   reading that parts the box's members on the record.
-/// - **"Not shown" is not "false".** [`OneSided::shows`] answers `None` for an
-///   undecided reading, and a site that builds on `None` as if the opposite
+/// - **"Not shown" is not "false".** Every question of it answers `None` for
+///   an undecided reading, and a site that builds on `None` as if the opposite
 ///   had been shown is silent here. It is a site for [`decide`].
 /// - **A search that stops on a test, and refuses or hands the reading on,
 ///   rests on it**, and says so with [`OneSided::rests`], which puts the reading
@@ -3943,44 +3948,14 @@ pub fn one_sided<T: Decide, A: MarginTerms, N: Names>(
     }
 }
 
-/// **The signs that a one-sided test is shown by**: some and not all, since
-/// a test that no sign shows, or that every sign does, asks nothing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ShownBy {
-    /// Past the band, above it.
-    Positive,
-    /// Past the band, below it.
-    Negative,
-    /// Within the band's zero.
-    Zero,
-    /// Past the band on either side; which one, the answer says.
-    NonZero,
-    /// Within the band's zero, or past the band above it.
-    NonNegative,
-    /// Within the band's zero, or past the band below it.
-    NonPositive,
-}
-
-impl ShownBy {
-    /// Whether `sign` shows the test.
-    #[must_use]
-    pub const fn holds(self, sign: Sign) -> bool {
-        match sign {
-            Sign::Positive => matches!(self, Self::Positive | Self::NonZero | Self::NonNegative),
-            Sign::Zero => matches!(self, Self::Zero | Self::NonNegative | Self::NonPositive),
-            Sign::Negative => matches!(self, Self::Negative | Self::NonZero | Self::NonPositive),
-        }
-    }
-
-    /// Whether some value that an undecided reading holds would be decided a
-    /// sign that shows the test, at the band's edges as [`Decide`] reads
-    /// them. A poisoned reading holds nothing, and may be any.
-    fn reached(self, open: &Indeterminate) -> bool {
-        let reach = open.edge_reach();
-        (reach.above && self.holds(Sign::Positive))
-            || (reach.below && self.holds(Sign::Negative))
-            || (open.may_be_zero() && self.holds(Sign::Zero))
-    }
+/// Whether some value that an undecided reading holds would be decided a
+/// sign that `by` admits, at the band's edges as [`Decide`] reads them. A
+/// poisoned reading holds nothing, and may be any.
+fn reaches(open: &Indeterminate, by: SizedPass) -> bool {
+    let reach = open.edge_reach();
+    (reach.above && by.admits(Sign::Positive))
+        || (reach.below && by.admits(Sign::Negative))
+        || (open.may_be_zero() && by.admits(Sign::Zero))
 }
 
 /// **A one-sided test's reading, off the record** ([`one_sided`]), until
@@ -4011,17 +3986,18 @@ impl OneSided {
     ///   road goes on.
     ///
     /// A piece dropped that its halves would be dropped for too is the case in
-    /// point. `why` says why the two agree. **A reason that is not a proof has a
-    /// draw beside it**, boxes whose ends sit where the test turns against their
-    /// members (`test_support::members`), and names it. Any other test asks
-    /// through [`Self::answers`].
+    /// point. [`one_sided`]'s `why` says why the two agree. **A reason that is
+    /// not a proof has a draw beside it**, boxes whose ends sit where the test
+    /// turns against their members (`test_support::members`), and names it. So
+    /// does a margin made of what an earlier reading chose (a piece, a window, a
+    /// speed): a member may have chosen another, and its margin is not in the
+    /// box's. Any other test asks through [`Self::answers`].
     ///
     /// A search that refuses for want of the test still rests on it
     /// ([`Self::rests`], [`Wanting`]).
     #[must_use]
-    pub fn prunes(&self, by: ShownBy, why: &'static str) -> Option<Sign> {
-        let _ = why;
-        self.shows().filter(|&sign| by.holds(sign))
+    pub fn prunes(&self, by: SizedPass) -> Option<Sign> {
+        self.shows().filter(|&sign| by.admits(sign))
     }
 
     /// **The sign that shows the test, where that is an answer or a stop of
@@ -4037,21 +4013,29 @@ impl OneSided {
     /// - A scalar that holds one number leaves nothing: it is its own one
     ///   member.
     ///
-    /// **What the caller owes under a bound**: a box decided a sign that shows
-    /// nothing may still hold a member that shows the test, and leaves
-    /// nothing, there being no undecided reading to leave. A floor on a
-    /// distance is read as [`Margin::lower_bound`], which is undecided wherever
-    /// it is not shown past, and holds every distance above it.
+    /// **What the caller owes: a margin that holds every member's.** A box
+    /// decided a sign that shows nothing may otherwise still hold a member that
+    /// shows the test, and leaves nothing, there being no undecided reading to
+    /// leave. Two margins do not hold them, and the door sees the first alone:
+    ///
+    /// - one with an `f64` bound in it. A floor on a distance is read as
+    ///   [`Margin::lower_bound`], which is undecided wherever it is not shown
+    ///   past, and holds every distance above it;
+    /// - one made of what an earlier reading chose, a piece's speed among them
+    ///   (`geom::SpeedsBySpan::over`), where a member may choose another. What
+    ///   the members may choose goes into the margin, or that earlier reading is
+    ///   what is asked here.
     ///
     /// `by` names the signs that answer, and not every sign the site acts on. A
     /// test shown one way that prunes and another that answers is asked twice of
-    /// one reading: [`Self::prunes`] by the first, then this by the second.
+    /// one reading: [`Self::prunes`] by the first, then this by the second. This
+    /// one takes the reading, since it is left once.
     #[must_use]
-    pub fn answers(self, by: ShownBy) -> Option<Sign> {
+    pub fn answers(self, by: SizedPass) -> Option<Sign> {
         if self.parts(by) {
             relog(&self.recorded);
         }
-        self.shows().filter(|&sign| by.holds(sign))
+        self.shows().filter(|&sign| by.admits(sign))
     }
 
     /// **[`Self::answers`] of a test that a search asks of each piece**: a
@@ -4059,33 +4043,25 @@ impl OneSided {
     /// for them all where it ends ([`Wanting::rests`]). A box may straddle the
     /// test at thousands of pieces, and one says that its members part.
     #[must_use]
-    pub fn answers_among(&self, by: ShownBy, parted: &mut Wanting) -> Option<Sign> {
+    pub fn answers_among(&self, by: SizedPass, parted: &mut Wanting) -> Option<Sign> {
         if self.parts(by) {
             parted.note(self);
         }
-        self.shows().filter(|&sign| by.holds(sign))
+        self.shows().filter(|&sign| by.admits(sign))
     }
 
     /// Whether the reading is undecided over a box that may hold a member which
     /// shows the test.
-    fn parts(&self, by: ShownBy) -> bool {
+    fn parts(&self, by: SizedPass) -> bool {
         self.over_a_box
             && self
                 .undecided()
-                .is_some_and(|open| self.under_a_bound || by.reached(&open))
+                .is_some_and(|open| self.under_a_bound || reaches(&open, by))
     }
 
     /// The sign the test shows, `None` where it is undecided.
-    #[must_use]
-    pub fn shows(&self) -> Option<Sign> {
+    fn shows(&self) -> Option<Sign> {
         self.read.ok().map(|decided| decided.sign)
-    }
-
-    /// Whether the test shows its margin past the band, the question most
-    /// searches ask. `false` is "not shown", and not "shown otherwise".
-    #[must_use]
-    pub fn shows_positive(&self) -> bool {
-        self.shows() == Some(Sign::Positive)
     }
 
     /// The undecided reading, where it is one: still off the record.

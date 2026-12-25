@@ -1298,10 +1298,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         };
         let curve = least_bend(bend, &piece);
         if !geom_core::k_stats::prove_one_sided(rows.side(), Margin::of(curve), ROUTE)
-            .prunes(
-                geom_core::k_stats::ShownBy::Positive,
-                "a proof: a refused piece keeps to the side shown, and with none it stays refused",
-            )
+            .prunes(geom_core::SizedPass::Positive)
             .is_some()
         {
             return None;

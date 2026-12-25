@@ -43,7 +43,8 @@
 use std::collections::VecDeque;
 
 use geom::NurbsSurface;
-use geom_core::k_stats::{ShownBy, Wanting, one_sided};
+use geom_core::SizedPass;
+use geom_core::k_stats::{Wanting, one_sided};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Sign};
 
 use crate::Escalation;
@@ -448,11 +449,10 @@ pub(crate) fn none_within<T: Decide<Value = T>>(
             SplineRegionRead::Ball,
             Margin::of(cell.floor(c).value() - r),
             band,
-            "a cell not shown past the ball is placed against the trim, or quartered",
+            "a proof: a member's cell past the ball has every part past it, and a refusal rests on \
+             what was not shown",
         );
-        let quartered = "a proof: a cell past the ball has every part past it, and a refusal \
-                         rests on what was not shown";
-        if past.prunes(ShownBy::Positive, quartered).is_some() {
+        if past.prunes(SizedPass::Positive).is_some() {
             continue;
         }
         wanting.note(&past);

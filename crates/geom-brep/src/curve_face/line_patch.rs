@@ -137,8 +137,9 @@
 
 use crate::curve_face::spline_face::SplineFaceRead;
 use geom::NurbsSurface;
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{OneSided, ShownBy, Wanting, decide, one_sided, prove_one_sided};
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::spline::pieces::{binomial_pairs, binomials};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
@@ -377,10 +378,9 @@ impl Read {
         proved: P,
         x: T,
     ) -> OneSided {
-        const WHY: &str = "a region whose sides are not shown is cut, or refused";
         match self {
-            Self::Past(band) => one_sided(name, Margin::of(x), band, WHY),
-            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), WHY),
+            Self::Past(band) => one_sided(name, Margin::of(x), band, CUT),
+            Self::Proved => prove_one_sided(proved, Margin::sign_of(x), CUT),
         }
     }
 }
@@ -395,7 +395,8 @@ const CUT: &str = "what is shown of a region is true of its parts, and a region 
 
 /// Why a found crossing's region is cut no further where its ends are not
 /// shown apart. What it claims is its rectangle before the cutting.
-const HELD: &str = "a proof: the region holds the one crossing at whatever size its cutting stops";
+const HELD: &str = "a member that cuts on has a smaller region about the same crossing; that it is \
+                    refused for none is drawn for in `a_boxs_crossings_are_every_members`";
 
 /// **What a region was not shown**, off the record until the region is
 /// refused ([`stretch`]).
@@ -432,7 +433,7 @@ fn one_side_as<N: geom_core::decision::Names, P: geom_core::decision::Names, T: 
     let mut side = None;
     for x in values {
         let at = read.side_as(name, proved, x);
-        let shown = at.prunes(ShownBy::NonZero, CUT);
+        let shown = at.prunes(SizedPass::NonZero);
         match shown {
             Some(s) if side.is_none_or(|k| k == s) => {
                 side = Some(s);
@@ -715,10 +716,10 @@ impl<T: Decide> Walk<T> {
                     SplineFaceRead::PastTheBand,
                     Margin::of(x.dot(n)),
                     self.band,
-                    "a region with no coefficient shown past the band is refused",
+                    "a proof: a region with no coefficient shown past the band is refused on it",
                 );
                 wanting.note(&at);
-                at.prunes(ShownBy::NonZero, CUT).is_some()
+                at.prunes(SizedPass::NonZero).is_some()
             });
             if !past {
                 pending.sides = pending.sides.then(wanting);
@@ -748,13 +749,9 @@ impl<T: Decide> Walk<T> {
                 for bu in [b_u.0, b_u.1] {
                     for bv in [b_v.0, b_v.1] {
                         let det = au * bv - av * bu;
-                        let side = prove_one_sided(
-                            LinePatchRead::Cone,
-                            Margin::sign_of(det),
-                            "a region not shown one-to-one is cut, or refused",
-                        );
+                        let side = prove_one_sided(LinePatchRead::Cone, Margin::sign_of(det), CUT);
                         wanting.note(&side);
-                        match side.prunes(ShownBy::NonZero, CUT) {
+                        match side.prunes(SizedPass::NonZero) {
                             Some(s) if sign.is_none_or(|k| k == s) => {
                                 sign = Some(s);
                             }
@@ -887,14 +884,9 @@ impl<T: Decide> Walk<T> {
         let read = Read::Past(self.band);
         loop {
             let (lo, hi) = self.advance(&region);
-            let wide = one_sided(
-                LinePatchRead::Narrow,
-                Margin::of(hi - lo),
-                self.band,
-                "a region cut no further holds the crossing still",
-            );
+            let wide = one_sided(LinePatchRead::Narrow, Margin::of(hi - lo), self.band, HELD);
             pending.route.note(&wide);
-            if wide.prunes(ShownBy::Positive, HELD).is_none() || region.depth() >= NARROW_DEPTH {
+            if wide.prunes(SizedPass::Positive).is_none() || region.depth() >= NARROW_DEPTH {
                 return Ok(region);
             }
             let mut next = None;
@@ -947,13 +939,10 @@ impl<T: Decide> Walk<T> {
     ) -> (Region<T>, Closing) {
         loop {
             let (lo, hi) = self.advance(&region);
-            let apart = prove_one_sided(
-                LinePatchRead::NarrowSpread,
-                Margin::sign_of(hi - lo),
-                "a region cut no further holds the crossing still",
-            );
+            let apart =
+                prove_one_sided(LinePatchRead::NarrowSpread, Margin::sign_of(hi - lo), HELD);
             wanting.note(&apart);
-            if apart.prunes(ShownBy::Positive, HELD).is_none() {
+            if apart.prunes(SizedPass::Positive).is_none() {
                 return (region, Closing::Spread);
             }
             if region.depth() >= CLOSE_DEPTH {
@@ -1138,7 +1127,7 @@ fn row_parity<T: Decide>(
                 h[1] / h[2],
             );
             wanting.note(&at);
-            at.prunes(ShownBy::NonZero, CUT)
+            at.prunes(SizedPass::NonZero)
         };
         if let (Some(first), Some(last)) = (row.first(), row.last()) {
             match (end(first), end(last)) {

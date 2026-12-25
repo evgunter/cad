@@ -73,8 +73,9 @@
 //! sphere, a cone or a torus. Anything else is [`EndRootRefusal::NoLane`].
 
 use geom::{Curve3, Surface};
+use geom_core::SizedPass;
 use geom_core::canonical_form::{FormTerm, Over, Powers};
-use geom_core::k_stats::{OneSided, ShownBy, Wanting, decide, one_sided, prove_one_sided};
+use geom_core::k_stats::{OneSided, Wanting, decide, one_sided, prove_one_sided};
 use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -165,7 +166,8 @@ impl Unfound {
 }
 
 /// What a halving not shown leaves true, at each of the three searches.
-const HALVED: &str = "the search halves on, and hands on only an end that was shown";
+const HALVED: &str = "the search halves on, and hands on only an end that was shown; a member may stop \
+                      at a wider one, which `Pivot::window` keeps";
 
 /// The halvings each of a window's two searches takes at most (against its
 /// tail, and for a clear far end): a double's mantissa, past which a
@@ -389,13 +391,14 @@ pub fn end_window<T: Decide>(
     // refusal is the door's, and rests on what every one of them went
     // without.
     let mut wanting = Wanting::default();
+    let mut parted = Wanting::default();
     let mut read = |p: usize| {
         Pivot {
             n: &n,
             charge: &charge[..p],
             p,
         }
-        .window(carrier, surface, &local, band, &mut wanting)
+        .window(carrier, surface, &local, band, (&mut wanting, &mut parted))
         .map(|found| (p, found))
     };
     let (p, found) = match read(m) {
@@ -420,6 +423,7 @@ pub fn end_window<T: Decide>(
         Ok(sign) => sign != Sign::Positive,
         Err(diag) => return Err(EndRootRefusal::Window(Some(diag.erased()))),
     };
+    let _ = parted.rests();
     Ok(EndWindow {
         at: if whole { t_other } else { found.at },
         whole,
@@ -441,10 +445,6 @@ struct Found<T> {
     clear: OneSided,
 }
 
-/// Why a window not shown at one size is asked at another.
-const WINDOW: &str = "a proof: every window shown holds the end's root alone, and one sought in \
-                      vain is refused for want of what it was not shown";
-
 /// The window read against the composite's term `p`, every term below it
 /// dropped and charged.
 struct Pivot<'a, T> {
@@ -455,14 +455,16 @@ struct Pivot<'a, T> {
 
 impl<T: Decide> Pivot<'_, T> {
     /// The window and its spread, each search's own tests off the record:
-    /// those it could not decide go to `wanting`.
+    /// those it could not decide go to `wanting`. Those that some members of a
+    /// box may show go to `parted` as well: such a member's window is the wider,
+    /// and what is left of the span past it is another question.
     fn window(
         &self,
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         local: &Local<T>,
         band: Band,
-        wanting: &mut Wanting,
+        (wanting, parted): (&mut Wanting, &mut Wanting),
     ) -> Result<Found<T>, Unfound> {
         let (n, p) = (self.n, self.p);
         let lead = n[p].abs() * T::from_f64(0.5);
@@ -474,7 +476,7 @@ impl<T: Decide> Pivot<'_, T> {
             let tail =
                 (p + 1..n.len()).fold(T::zero(), |acc, j| acc + n[j].abs() * pow(s_w, j - p));
             let read = prove_one_sided(EndRootRead::Tail, Margin::sign_of(lead - tail), HALVED);
-            if read.prunes(ShownBy::Positive, WINDOW).is_some() {
+            if read.answers_among(SizedPass::Positive, parted).is_some() {
                 held = true;
                 break;
             }
@@ -497,7 +499,7 @@ impl<T: Decide> Pivot<'_, T> {
         };
         for _ in 0..HALVINGS {
             let inside = spread(s_w);
-            if inside.prunes(ShownBy::Positive, WINDOW).is_none() {
+            if inside.answers_among(SizedPass::Positive, parted).is_none() {
                 wanting.note(&inside);
                 return Err(Unfound::Spread(Box::new(inside)));
             }
@@ -513,13 +515,13 @@ impl<T: Decide> Pivot<'_, T> {
                 band,
                 HALVED,
             );
-            if clear.prunes(ShownBy::NonZero, WINDOW).is_some() {
+            if clear.answers_among(SizedPass::NonZero, parted).is_some() {
                 // The spread, bracketed from above: the least `s` the
                 // excess is proven positive at.
                 let (mut lo, mut hi) = (T::zero(), s_w);
                 for _ in 0..Allowed::fixed(SPREAD_HALVINGS).limit() {
                     let mid = geom_core::mid_param(lo, hi);
-                    if spread(mid).prunes(ShownBy::Positive, WINDOW).is_some() {
+                    if spread(mid).prunes(SizedPass::Positive).is_some() {
                         hi = mid;
                     } else {
                         lo = mid;
@@ -1111,14 +1113,14 @@ mod rows {
         ));
     }
 
-    /// Review row: **a box whose window is shown at half the run answers over a
-    /// member whose window is the run, and which refuses**. A flare's arc on a
-    /// wall, a quarter turn and `past` long: the member's window ends at the
-    /// quarter turn, and what is left past it is in band. The box holds the
-    /// radius at which the whole run stops being shown, halves, and has the
-    /// other half of the arc left.
+    /// **A box whose window is shown at half the run answers over no member
+    /// whose window is the run**, and which may refuse. A flare's arc on a wall,
+    /// a quarter turn and `past` long: the member's window ends at the quarter
+    /// turn, and what is left past it is in band. The box holds the radius at
+    /// which the whole run stops being shown, halves, and has the other half of
+    /// the arc left. Red where the window's tests are asked as ones that prune.
     #[test]
-    fn review_a_window_shown_over_a_box_is_no_answer_for_a_member_shown_the_run() {
+    fn a_window_shown_over_a_box_is_no_answer_for_a_member_shown_the_run() {
         use geom_core::Interval;
         use geom_core::test_support::members::{Tally, trial};
         let b = band();
@@ -1161,13 +1163,16 @@ mod rows {
                             hi = mid;
                         }
                     }
-                    println!("out {out}: turns at {lo}, halved below: {}", halved(rho));
                     // The middle is on the side that halves.
                     let way = if halved(rho) { -1.0 } else { 1.0 };
                     for half in [0.1, 1.0, 10.0, 1e3] {
                         let half = half * b.zero();
-                        let mid = lo + way * half * 0.5;
-                        for past in [2.0, 5.0, 9.0] {
+                        // About the turn, and clear of it.
+                        let mids = [0.5, 1.5].map(|off| lo + way * half * off);
+                        for (mid, past) in mids
+                            .into_iter()
+                            .flat_map(|m| [2.0, 5.0, 9.0, 30.0].map(|p| (m, p)))
+                        {
                             let past = past * b.zero() / lo;
                             trial(
                                 &mut tally,
@@ -1182,7 +1187,7 @@ mod rows {
                 rho = next;
             }
         }
-        println!("{tally:?}");
-        tally.holds("a window over a box", 1);
+        tally.holds("a window over a box", 4);
+        assert!(tally.open >= 24, "{tally:?}");
     }
 }

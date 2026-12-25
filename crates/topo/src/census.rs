@@ -332,9 +332,10 @@ use crate::live::NAMES_ONLY_LIVE;
 use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
+use geom_core::SizedPass;
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, OneSided, Pick, Says,
-    SearchSite, ShownBy, Wanting, mark_search, read_candidate, steer_at,
+    SearchSite, Wanting, mark_search, read_candidate, steer_at,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -8743,9 +8744,9 @@ fn crossing_run<T: Decide>(
             CensusRead::EdgesBeside,
             Margin::of(past),
             band,
-            "the pair is refused on the readings held, whatever this one says",
+            "a proof: not shown, the pair is refused on the readings held",
         );
-        if beside.shows_positive() {
+        if beside.prunes(SizedPass::Positive).is_some() {
             return nowhere;
         }
     }
@@ -9819,7 +9820,8 @@ fn corners_clear<T: Decide>(
     y: &FaceGeo<T>,
     band: Band,
 ) -> Result<(), Wanting> {
-    let why = "a corner not past the band leaves the pair to the other readings";
+    let why = "a proof: two faces not shown apart are left to the other readings, on what was \
+               wanting";
     let corner = |p: Point3<T>| {
         let height = Margin::of(geom::plane_offset(y.origin, y.normal, p));
         k_stats::one_sided(CensusRead::CornerOffPlane, height, band, why)
@@ -9828,18 +9830,15 @@ fn corners_clear<T: Decide>(
         return Err(Wanting::default());
     };
     let corners: Vec<_> = corners.into_iter().map(corner).collect();
-    let sides = [ShownBy::Positive, ShownBy::Negative];
-    let on = |c: &OneSided, side| {
-        let left = "a proof: two faces not shown apart are left as they were, on what was wanting";
-        c.prunes(side, left).is_some()
-    };
+    let sides = [SizedPass::Positive, SizedPass::Negative];
+    let on = |c: &OneSided, side| c.prunes(side).is_some();
     let all_on = |side| corners.iter().all(|c| on(c, side));
     if sides.into_iter().any(all_on) {
         return Ok(());
     }
     let may_come_to = |side| {
         corners.iter().all(|c| match c.undecided() {
-            Some(c) if side == ShownBy::Positive => c.edge_reach().above,
+            Some(c) if side == SizedPass::Positive => c.edge_reach().above,
             Some(c) => c.edge_reach().below,
             None => on(c, side),
         })

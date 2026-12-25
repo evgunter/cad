@@ -2613,13 +2613,16 @@ impl ErrorTextReading {
 
 /// The pass set of a decision on a size the user may intend: one that
 /// passes on a nonzero sign, the only kind a smaller tolerance can
-/// decide passing (D4 ¶1 (i)).
+/// decide passing (D4 ¶1 (i)). And the signs that show a one-sided test
+/// ([`crate::k_stats::OneSided`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SizedPass {
     /// A definitely positive margin.
     Positive,
     /// A positive or zero margin.
     NonNegative,
+    /// A negative or zero margin.
+    NonPositive,
     /// A definitely positive or definitely negative margin: the decision
     /// passes on either side and refuses only at zero.
     NonZero,
@@ -2637,10 +2640,11 @@ pub enum SizedPass {
 
 impl SizedPass {
     /// Whether a verdict of `sign` passes this decision.
-    pub(crate) fn admits(self, sign: Sign) -> bool {
+    #[must_use]
+    pub fn admits(self, sign: Sign) -> bool {
         match sign {
             Sign::Zero => self.passes_zero(),
-            Sign::Positive => !matches!(self, Self::Negative | Self::Zero),
+            Sign::Positive => !matches!(self, Self::Negative | Self::NonPositive | Self::Zero),
             Sign::Negative => !matches!(self, Self::Positive | Self::NonNegative | Self::Zero),
         }
     }
@@ -2650,7 +2654,7 @@ impl SizedPass {
     pub fn passes_zero(self) -> bool {
         match self {
             Self::Positive | Self::NonZero | Self::Negative => false,
-            Self::NonNegative | Self::AnySign | Self::Zero => true,
+            Self::NonNegative | Self::NonPositive | Self::AnySign | Self::Zero => true,
         }
     }
 

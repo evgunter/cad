@@ -2678,7 +2678,7 @@ pub(in crate::boolean) mod tests {
             v != 0.0
                 && match passes {
                     SizedPass::Positive | SizedPass::NonNegative => v > 0.0,
-                    SizedPass::Negative => v < 0.0,
+                    SizedPass::Negative | SizedPass::NonPositive => v < 0.0,
                     SizedPass::NonZero | SizedPass::AnySign => true,
                     SizedPass::Zero => false,
                 }

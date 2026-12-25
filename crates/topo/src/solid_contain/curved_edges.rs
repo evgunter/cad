@@ -389,7 +389,7 @@ fn passes<T: geom::StoresFoot>(
     let clear = match carrier.clearance(seed) {
         Some(lower) => {
             let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
+            off.answers(geom_core::SizedPass::Positive).is_some()
         }
         None => step(
             why,

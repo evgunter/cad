@@ -33,7 +33,7 @@ use geom_core::decision::Escalation;
 use geom_core::ladder::{FreeOf, Uncarried, Undecided, argmin_decided};
 
 use crate::SurfaceKey;
-use geom_core::k_stats::{Answered, AttemptEnd, decide, decide_reported};
+use geom_core::k_stats::{Answered, AttemptEnd, Wanting, decide, decide_reported};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, Sign, SupSpeed, Vec3,
 };
@@ -1004,6 +1004,15 @@ fn nearer<T: geom::StoresFoot>(
     let reach = geom_core::tolerance::SESSION_BOX_EXTENT;
     let mut within = [a.1, b.1];
     let mut unshown = Unranked::Unshown;
+    // What the walks left open: a member may stop where the box went on, and
+    // refuse, so an answer leaves it.
+    let mut open = Wanting::default();
+    let answer = |sign, open: Wanting| {
+        if open.may_settle() {
+            let _ = open.rests();
+        }
+        Ok(sign)
+    };
     for _ in 0..NEARER_READS {
         let sign = decide(
             OffsetDeriveRead::SectionBranch,
@@ -1012,14 +1021,14 @@ fn nearer<T: geom::StoresFoot>(
         )
         .map_err(|e| Unranked::Read(e.erased()))?;
         let (near, far, other) = match sign {
-            Sign::Zero => return Ok(sign),
+            Sign::Zero => return answer(sign, open),
             Sign::Negative => (0, 1, b),
             Sign::Positive => (1, 0, a),
         };
         let (carrier, span) = &other.0;
         let gap = |t: T| (mid - carrier.eval(t)).norm();
         let hold = span.map(|(t0, t1)| (t0.min(t1), t0.max(t1)));
-        let read = geom_core::k_stats::step(
+        let (read, left) = Wanting::reading(
             "the branch is shown past the distance, or the refusal says what it rests on",
             || {
                 carrier.clear_by_or(mid, *span, within[near], band, |t| {
@@ -1028,10 +1037,10 @@ fn nearer<T: geom::StoresFoot>(
                         .map_or_else(|_| gap(t), |place| place.read_by(|t, _| gap(t)))
                 })
             },
-            |_| true,
         );
+        open = open.then(left);
         unshown = match read {
-            Ok((geom::Clearance::Clear, _)) => return Ok(sign),
+            Ok((geom::Clearance::Clear, _)) => return answer(sign, open),
             Ok((geom::Clearance::Near(read), closer)) => {
                 if let Some(closer) = closer {
                     within[far] = within[far].min(closer);
@@ -3779,7 +3788,7 @@ mod branches {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
-mod review_door_rows {
+mod nearer_rows {
     use super::nearer;
     use geom::Curve3;
     use geom_core::lift::Embed;
@@ -3789,9 +3798,8 @@ mod review_door_rows {
     /// **Which branch passes nearer over a box is every member's**: the farther
     /// one a straight spline whose length moves with the box, so that a piece's
     /// reach straddles the zero, 10 to 11 zeros past the distance it is held
-    /// to. A member stops there and refuses. The walk leaves the straddling
-    /// reach on the record (`OneSided::answers_among`), and [`nearer`]'s step
-    /// drops it with the rest.
+    /// to. A member stops there and refuses. Red where [`nearer`] drops the
+    /// reach that the walk leaves open.
     #[test]
     fn the_nearer_branch_over_a_box_is_every_members() {
         let tol = Tol::witness();
@@ -3835,7 +3843,7 @@ mod review_door_rows {
                 || format!("{pose:?} ±{half:e}"),
             );
         }
-        println!("{tally:?}");
         tally.holds("the nearer branch", 30);
+        assert!(tally.open > 0, "{tally:?}");
     }
 }

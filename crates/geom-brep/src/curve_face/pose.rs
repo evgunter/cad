@@ -35,9 +35,10 @@
 //!   any meeting.
 
 use geom::Conic;
+use geom_core::SizedPass;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    self, Answer, Answered, AttemptEnd, Says, ShownBy, decide, decide_nonzero, straddle,
+    self, Answer, Answered, AttemptEnd, Says, decide, decide_nonzero, straddle,
 };
 use geom_core::{
     Band, Decide, Indeterminate, Margin, MarginDiag, NonzeroSign, Point3, Real, Rounded, Sign,
@@ -512,9 +513,7 @@ pub(super) fn past_a_clearance<R>(
     read: impl FnOnce() -> R,
     says: impl FnOnce(&R) -> Answers,
 ) -> R {
-    let why = "not shown, `read` answers, and the reading is put back unless its answer holds of \
-               every member shown clear";
-    if clearance.prunes(ShownBy::Positive, why).is_some() {
+    if clearance.prunes(SizedPass::Positive).is_some() {
         // The reading just shown: its one verdict goes on the record.
         let _ = clearance.rests();
         return clear();
@@ -584,7 +583,8 @@ fn stands_off<T: Decide>(by: T, band: Band) -> geom_core::k_stats::OneSided {
         EdgeFacePose::Clearance,
         Margin::of(by),
         band,
-        "a run not shown clear is read by the arm's rungs, whichever way this went",
+        "a run not shown clear is read by the arm's rungs, and the reading is put back unless their \
+         answer holds of every member shown clear",
     )
 }
 
@@ -830,11 +830,8 @@ pub(super) fn shown_clear<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> bool {
-    culled(span, conic, surface, band).is_some_and(|clear| {
-        clear
-            .prunes(ShownBy::Positive, "a row's own question")
-            .is_some()
-    })
+    culled(span, conic, surface, band)
+        .is_some_and(|clear| clear.prunes(SizedPass::Positive).is_some())
 }
 
 // ------------------------------------------------------------- shared

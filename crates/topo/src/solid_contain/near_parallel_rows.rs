@@ -440,17 +440,38 @@ fn a_start_straddling_an_edge_it_may_meet_ends_the_ray_unsettled() {
     }
 }
 
-/// **A point's side over a box is every member's, where its first ray starts
-/// about the passage of an edge it runs nearly along**: its start from inside
-/// the band of the edge to past it, and before the passage, in it and after. A
-/// member's ray that starts in the passage ends unsettled where its box's may go
-/// on ([`edge_gap::start`]), since the gap is enclosed too widely there to be
-/// told from the band. Another of its rays then has to read the side: a member
-/// that none served would refuse inside a box that answers.
-///
-/// Drawn at 1,500 boxes on 2026-12-25, at ε 1e-9: 589 answered, the members'
-/// rays ended there 1,040 times, and no member refused, answered otherwise or
-/// left another record.
+/// A brick, a start a few bands from one of its edges, and the ray of the
+/// schedule that starts there: the edge anywhere along it, next to a vertex
+/// among them, and the brick as thick as it is long or a few bands thin, so
+/// that the start is near two edges.
+fn beside_a_bricks_edge(
+    draw: &mut geom_core::test_support::members::Draw,
+    k: usize,
+    eps: f64,
+) -> ([f64; 3], [f64; 3]) {
+    let far = [1.0, 0.7, draw.pick(&[0.4, 0.4, 60.0 * eps, 25.0 * eps])];
+    let axis = draw.pick(&[0usize, 1]);
+    let mut at: [f64; 3] = core::array::from_fn(|i| draw.pick(&[0.0, far[i]]));
+    at[axis] = far[axis] * draw.pick(&[0.2, 0.5, 0.37]);
+    if draw.pick(&[true, false]) {
+        at[axis] = draw.pick(&[-1.0, 0.0, 1.0, 1.0]) * draw.pick(&[2.0, 8.0, 14.0, 40.0]) * eps;
+    }
+    let d = SCHEDULE[k].normalize();
+    let e = [Vec3::unit_x(), Vec3::unit_y()][axis];
+    let n = d.cross(e).normalize()
+        * (draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.5, 4.0, 8.0, 9.9, 10.5, 13.0]));
+    let back = draw.pick(&[-1.0, 1.0]) * draw.pick(&[0.0, 9.5, 10.0, 10.5, 13.0]);
+    let q = Point3::new(at[0], at[1], at[2]) + (n + d * back) * eps;
+    (far, [q.x, q.y, q.z])
+}
+
+/// **A point's side over a box is every member's, where a ray of it starts
+/// about the passage of an edge**: an edge that the first ray runs nearly along,
+/// its start from inside the band of the edge to past it, and before the
+/// passage, in it and after; and an edge of a brick
+/// ([`beside_a_bricks_edge`]). A member's ray that starts in the passage ends
+/// unsettled ([`edge_gap::start`]), and another of its rays then has to read
+/// the side: a member that none served would refuse inside a box that answers.
 #[test]
 fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
     use geom_core::Interval;
@@ -459,6 +480,14 @@ fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
     let band = Band::linear(tol).unwrap();
     let eps = band.zero();
     let mut draw = Draw(0x0a0d_1801);
+    fn read<T: Decide + crate::props::AtRestPolicy>(
+        body: &Body<T>,
+        q: Point3<T>,
+    ) -> Option<SolidContainment> {
+        let tol = Tol::witness();
+        let sel = SolidFaces::of_body(body).ok()?;
+        point_in_solid_faces(&sel, q, Band::linear(tol).unwrap(), tol).ok()
+    }
     let mut tally = Tally::default();
     for _ in 0..300 {
         let mut lean =
@@ -473,14 +502,6 @@ fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
             + draw.pick(&[-1.0, -0.3, 0.0, 0.3, 1.0]) * width;
         let x = x + 1.5 - back;
         let half = draw.pick(&[0.3, 3.0]) * eps;
-        fn read<T: Decide + crate::props::AtRestPolicy>(
-            body: &Body<T>,
-            q: Point3<T>,
-        ) -> Option<SolidContainment> {
-            let tol = Tol::witness();
-            let sel = SolidFaces::of_body(body).ok()?;
-            point_in_solid_faces(&sel, q, Band::linear(tol).unwrap(), tol).ok()
-        }
         let at = |p| Point3::new(x + p, y, z);
         let member = ell(MIDDLE, turn, tol);
         let over = ell(MIDDLE.map(Interval::from_f64), turn, tol);
@@ -496,7 +517,33 @@ fn a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do() {
         );
     }
     // At 1e-6 the prism's planes are parallel to these rays, and few boxes answer.
-    tally.holds("a start about an edge's passage", 1);
+    tally.holds("a start about a nearly parallel edge's passage", 1);
+    let mut tally = Tally::default();
+    for _ in 0..600 {
+        let (far, q) = beside_a_bricks_edge(&mut draw, 0, eps);
+        let half = draw.pick(&[0.05, 0.3, 3.0]) * eps;
+        let along = SCHEDULE[0].normalize();
+        fn at<T: Decide>(q: [f64; 3], along: Vec3<f64>, p: T) -> Point3<T> {
+            let f = T::from_f64;
+            Point3::new(
+                f(q[0]) + f(along.x) * p,
+                f(q[1]) + f(along.y) * p,
+                f(q[2]) + f(along.z) * p,
+            )
+        }
+        let ends = far.map(|far| (0.0, far));
+        let member = crate::test_support_fixtures::brick::<f64>(ends[0], ends[1], ends[2], tol);
+        let over = crate::test_support_fixtures::brick::<Interval>(ends[0], ends[1], ends[2], tol);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| read(&over, at(q, along, p)),
+            |p| read(&member, at(q, along, p)),
+            || format!("brick {far:?} from {q:?} ±{half:e}"),
+        );
+    }
+    println!("{tally:?}");
+    tally.holds("a start about a brick's edge", 100);
 }
 
 /// One ray of the schedule cast from `q`, every face read: its side, or
@@ -528,13 +575,13 @@ fn one_ray<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     (read, !frame.finish().escalations.is_empty())
 }
 
-/// **Review: no ray answers over a box where the same ray of a member ends at
-/// an edge its start straddles.** Each ray is cast alone, over the box and at
+/// **No ray answers over a box where the same ray of a member ends at an edge
+/// its start straddles.** Each ray is cast alone, over the box and at
 /// members placed to a few units in the last place about where the passage's
 /// near end turns. So a member that ends there goes on to its next ray as the
 /// box does.
 #[test]
-fn review_the_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
+fn a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
     use geom_core::Interval;
     use geom_core::test_support::members::Draw;
     let tol = Tol::witness();
@@ -639,7 +686,5 @@ fn review_the_ray_that_a_straddling_start_ends_is_no_answer_over_the_box() {
             }
         }
     }
-    println!("{ends:#?}");
-    println!("answers that a member's ray does not give: {bad:#?}");
-    assert!(ends.keys().all(|k| !k.contains("Ok(")), "{ends:?}");
+    assert!(ends.keys().all(|k| !k.contains("Ok(")), "{ends:?}, {bad:?}");
 }

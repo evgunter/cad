@@ -59,7 +59,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{self, CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Margin, Point3, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -710,9 +710,9 @@ fn across_edges<T: Decide>(
     // Each reading stays on the record, undecided or not: what is proposed
     // rests on it.
     let shown = |name, margin: Margin<T>| {
-        let why = "a line not shown to meet the edge past the band proposes no point";
+        let why = "a proof: the reading is on the record, whichever way it goes";
         let test = k_stats::one_sided(name, margin, band, why);
-        let sign = test.shows();
+        let sign = test.prunes(SizedPass::AnySign);
         let _on_record = test.rests();
         sign
     };

@@ -216,8 +216,9 @@
 //!   faces' anchor to `q`, before it is read as one of those directions.
 
 pub(crate) use crate::rows::RayRows;
+use geom_core::SizedPass;
 use geom_core::UnitVec3;
-use geom_core::k_stats::{ShownBy, Undecided, Wanting, one_sided, undecided_in};
+use geom_core::k_stats::{Undecided, Wanting, one_sided, undecided_in};
 use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Real as _, Sign, Vec3};
 
@@ -3469,19 +3470,20 @@ fn edge_meets<N: geom_core::decision::Names, T: Decide>(
         // it is inside both.
         let short = pass.reach.into_iter().find_map(|[lo, hi]| {
             let read = |m, why| one_sided(rows.edge_span(), Margin::of(m), band, why);
-            let inside = read(lo, "an edge not shown inside its end waits there");
             let waits = "not shown, the edge waits, and refuses or lies past the count's turn; what \
                          a member meets is argued at `Waiting`, and drawn in `waiting_rows`";
-            if inside.prunes(ShownBy::Positive, waits).is_some() {
+            let inside = read(lo, waits);
+            if inside.prunes(SizedPass::Positive).is_some() {
                 return None;
             }
-            let past = read(hi, "an edge not shown past its end waits there");
+            let vertex = "a proof: past an end the ray is nearer the end's vertex, which is read, \
+                          and an edge not shown so waits there";
+            let past = read(hi, vertex);
             Some([inside, past])
         });
-        let vertex = "a proof: past an end the ray is nearer the end's vertex, which is read";
         if short
             .as_ref()
-            .is_some_and(|[_, past]| past.prunes(ShownBy::Negative, vertex).is_some())
+            .is_some_and(|[_, past]| past.prunes(SizedPass::Negative).is_some())
         {
             continue;
         }
@@ -3581,9 +3583,8 @@ impl<T: Decide> EdgeMeets<T> {
             }))?;
         let along = ray.line().param(at);
         let start = edge_gap::behind(ray, along, rows, band);
-        let waits = "a proof: behind the start it is no place of the ray's, and one not shown so \
-                     waits, and rests on this reading";
-        if start.prunes(ShownBy::Negative, waits).is_some() {
+        // Not shown behind it, the vertex waits, and rests on this reading.
+        if start.prunes(SizedPass::Negative).is_some() {
             return Ok(());
         }
         let distance = ray

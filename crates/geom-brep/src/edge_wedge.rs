@@ -1248,12 +1248,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
                     WedgeChartRead::Span,
                     Margin::levered(still(held[0]).max(still(held[1])), arm.below()),
                     band,
-                    "the span is refused either way: this picks which end is said",
+                    "a proof: the span is refused either way, and this picks which end is said",
                 )
-                .prunes(
-                    geom_core::k_stats::ShownBy::Positive,
-                    "a proof: the span is refused on one cause either way",
-                )
+                .prunes(geom_core::SizedPass::Positive)
                 .is_some();
             return Err(if carriable {
                 WedgeEscalation::spent(cause, out)

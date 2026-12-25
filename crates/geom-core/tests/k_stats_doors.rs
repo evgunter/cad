@@ -30,10 +30,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::NonzeroSign;
+use geom_core::SizedPass;
 use geom_core::Tol;
 use geom_core::k_stats::{
-    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, ShownBy, Verdict, Wanting, checking,
-    decide, decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
+    Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
+    decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
     decide_reported, gate_measured, one_sided, prove_one_sided, proved, step,
 };
 use geom_core::{
@@ -102,17 +103,19 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     let mid = f64::midpoint(b.zero(), b.escalate());
     let read = |m: f64| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own");
     let bracket = Bracket::open();
-    assert_eq!(read(1.0).shows(), Some(Sign::Positive));
-    assert_eq!(read(-1.0).shows(), Some(Sign::Negative));
-    assert_eq!(read(0.0).shows(), Some(Sign::Zero));
-    assert_eq!(read(mid).shows(), None);
+    assert_eq!(read(1.0).prunes(SizedPass::AnySign), Some(Sign::Positive));
+    assert_eq!(read(-1.0).prunes(SizedPass::AnySign), Some(Sign::Negative));
+    assert_eq!(read(0.0).prunes(SizedPass::AnySign), Some(Sign::Zero));
+    assert_eq!(read(mid).prunes(SizedPass::AnySign), None);
     assert_eq!(
-        [1.0, -1.0, 0.0, mid].map(|m| read(m).shows_positive()),
+        [1.0, -1.0, 0.0, mid].map(|m| read(m).prunes(SizedPass::Positive).is_some()),
         [true, false, false, false]
     );
     assert!(read(mid).undecided().is_some());
     // The band's gap is past the least band: proved, and still not logged.
-    let exact = |m: f64| prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").shows();
+    let exact = |m: f64| {
+        prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").prunes(SizedPass::AnySign)
+    };
     assert_eq!(exact(mid), Some(Sign::Positive));
     assert_eq!(exact(-mid), Some(Sign::Negative));
     assert_eq!(bracket.finish(), Recorded::default());
@@ -136,7 +139,7 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
 
 /// The sign that `answers` gives of `margin`, and how many escalations it
 /// leaves; it leaves no verdict.
-fn answered<T: geom_core::Decide>(margin: T, band: Band, by: ShownBy) -> (Option<Sign>, usize) {
+fn answered<T: geom_core::Decide>(margin: T, band: Band, by: SizedPass) -> (Option<Sign>, usize) {
     let bracket = Bracket::open();
     let got = one_sided(Asked::OneSided, Margin::of(margin), band, "a row's own").answers(by);
     let left = bracket.finish();
@@ -151,7 +154,7 @@ fn answered<T: geom_core::Decide>(margin: T, band: Band, by: ShownBy) -> (Option
 /// undecided reading is left, or none is, or an edge is read a float off.
 #[test]
 fn a_test_that_answers_leaves_what_parts_the_boxs_members() {
-    use ShownBy::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+    use SizedPass::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
     let b = band();
     let (zero, past) = (b.zero(), b.escalate());
     let mid = f64::midpoint(zero, past);
@@ -204,7 +207,7 @@ fn a_test_that_answers_among_many_leaves_one() {
         for &(lo, hi) in pieces {
             let m = Margin::of(Interval::from_bounds(lo, hi));
             let read = one_sided(Asked::OneSided, m, b, "a row's own");
-            let got = read.answers_among(ShownBy::Positive, &mut parted);
+            let got = read.answers_among(SizedPass::Positive, &mut parted);
             assert_eq!(got.is_some(), lo >= b.escalate());
         }
         let _ = parted.rests();
@@ -244,10 +247,10 @@ fn a_test_that_answers_leaves_a_reading_under_a_bound() {
         (got, bracket.finish().escalations.len())
     };
     assert_eq!(
-        answered(nano(13.1), b, ShownBy::Positive).0,
+        answered(nano(13.1), b, SizedPass::Positive).0,
         Some(Sign::Positive)
     );
-    for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonPositive] {
+    for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonPositive] {
         assert_eq!(
             less(13.09, 13.11, 4.0, by),
             (None, 1),
@@ -257,7 +260,7 @@ fn a_test_that_answers_leaves_a_reading_under_a_bound() {
     }
     // Decided, as ever.
     assert_eq!(
-        less(23.0, 24.0, 4.0, ShownBy::Positive),
+        less(23.0, 24.0, 4.0, SizedPass::Positive),
         (Some(Sign::Positive), 0)
     );
     // At one number the bound is its own.
@@ -268,7 +271,7 @@ fn a_test_that_answers_leaves_a_reading_under_a_bound() {
         b,
         "a row's own",
     );
-    assert_eq!(at.answers(ShownBy::Positive), None);
+    assert_eq!(at.answers(SizedPass::Positive), None);
     assert!(bracket.finish().escalations.is_empty());
 }
 
@@ -280,12 +283,12 @@ fn a_test_that_answers_at_a_point_leaves_nothing() {
     fn row<T: geom_core::Decide>() {
         let b = band();
         for m in [f64::midpoint(b.zero(), b.escalate()), f64::NAN] {
-            for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonZero] {
+            for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonZero] {
                 assert_eq!(answered(T::from_f64(m), b, by), (None, 0), "{by:?} of {m}");
             }
         }
         assert_eq!(
-            answered(T::from_f64(1.0), b, ShownBy::Positive),
+            answered(T::from_f64(1.0), b, SizedPass::Positive),
             (Some(Sign::Positive), 0)
         );
     }
@@ -295,9 +298,9 @@ fn a_test_that_answers_at_a_point_leaves_nothing() {
     // Over a box each leaves it.
     let b = band();
     let wide = Interval::from_bounds(0.0, 1.0);
-    assert_eq!(answered(wide, b, ShownBy::Positive), (None, 1));
+    assert_eq!(answered(wide, b, SizedPass::Positive), (None, 1));
     let dual = geom_core::Dual::<Interval>::constant(wide);
-    assert_eq!(answered(dual, b, ShownBy::Positive), (None, 1));
+    assert_eq!(answered(dual, b, SizedPass::Positive), (None, 1));
 }
 
 /// **At `Sym<Interval>`, which the documents are driven at, a test that
@@ -317,7 +320,7 @@ fn a_test_that_answers_reads_the_symbolic_box_as_the_box() {
     };
     let symbolic = |f: &dyn Fn() -> (Option<Sign>, usize)| with_session(budget, f).0;
     for (lo, hi) in [(mid, 1.0), (0.0, mid), (0.0, 1.0), (mid, mid), (1.0, 2.0)] {
-        for by in [ShownBy::Positive, ShownBy::Zero, ShownBy::NonPositive] {
+        for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonPositive] {
             let boxed = Interval::from_bounds(lo, hi);
             let want = answered(boxed, b, by);
             let param = || {
@@ -353,7 +356,7 @@ fn a_test_that_prunes_leaves_nothing() {
         let bracket = Bracket::open();
         let m = Margin::of(Interval::from_bounds(lo, hi));
         let read = one_sided(Asked::OneSided, m, b, "a row's own");
-        let got = read.prunes(ShownBy::Positive, "a row's own");
+        let got = read.prunes(SizedPass::Positive);
         assert_eq!(bracket.finish(), Recorded::default());
         got
     };
@@ -1328,8 +1331,8 @@ fn a_swings_reading_sets_no_count_of_records() {
 /// member is decided a sign that shows the test, and a shown box is shown so
 /// at every member.
 #[test]
-fn review_the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
-    use ShownBy::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+fn the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
+    use SizedPass::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
     let b = band();
     let mut ends = vec![
         0.0,
@@ -1366,5 +1369,5 @@ fn review_the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
             }
         }
     }
-    println!("left nothing, left one: {seen:?}");
+    assert!(seen.iter().all(|&n| n > 100), "{seen:?}");
 }
