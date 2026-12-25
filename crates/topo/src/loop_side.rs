@@ -28,7 +28,7 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
-use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
+use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, OneFact, Refusal, Rung};
 
 use crate::entity::VertexKey;
 
@@ -116,14 +116,17 @@ pub(crate) enum EveryVertex<B, E> {
 /// vertex and outside at another is [`EveryVertex::Outside`] at the
 /// outside one, whichever comes first. A vertex kept in band beside a
 /// decided reading is superseded, as [`ladder::climb_agreeing`] records
-/// it.
+/// it, for the caller's `why`: what decides, or refuses, a loop that
+/// crosses the region's boundary beside an undecided vertex.
 pub(crate) fn inside_at_every_vertex<B, E>(
+    why: OneFact,
     vertices: &[VertexKey],
     mut place: impl FnMut(VertexKey) -> Rung<Result<VertexPlaced<B>, E>, E>,
 ) -> EveryVertex<B, E> {
     let (mut no_answer, mut on) = (vertices.is_empty(), None);
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let read = ladder::climb_agreeing(
+        why,
         vertices.iter().copied(),
         |v| match place(v) {
             Rung::Answers(Ok(placed)) | Rung::Aborts(Ok(placed)) => match placed {
@@ -213,7 +216,7 @@ mod tests {
             .map(|r| {
                 let order: Vec<usize> = (r..sides.len()).chain(0..r).collect();
                 let walk: Vec<VertexKey> = order.iter().map(|&i| vs[i]).collect();
-                inside_at_every_vertex(&walk, |v| {
+                inside_at_every_vertex(OneFact::Cleared, &walk, |v| {
                     let i = vs.iter().position(|&w| w == v).expect("a vertex");
                     rung(sides[i])
                 })
@@ -234,7 +237,7 @@ mod tests {
                 "a crossing reads outside: {verdict:?}"
             );
         }
-        let crossing = inside_at_every_vertex(&vs, |v| rung(Some(v != vs[2])));
+        let crossing = inside_at_every_vertex(OneFact::Cleared, &vs, |v| rung(Some(v != vs[2])));
         assert_eq!(
             crossing,
             EveryVertex::Outside { at: vs[2] },
@@ -252,15 +255,16 @@ mod tests {
                 .all(|v| matches!(v, EveryVertex::OnBoundary { .. })),
             "on the boundary at every vertex"
         );
-        let silent =
-            inside_at_every_vertex(&vs, |v| if v == vs[1] { Rung::Passes } else { rung(None) });
+        let silent = inside_at_every_vertex(OneFact::Cleared, &vs, |v| {
+            if v == vs[1] { Rung::Passes } else { rung(None) }
+        });
         assert_eq!(
             silent,
             EveryVertex::NoAnswer,
             "a vertex without an answer is not on the boundary"
         );
         assert_eq!(
-            inside_at_every_vertex::<(), ()>(&[], |_| Rung::Passes),
+            inside_at_every_vertex::<(), ()>(OneFact::Cleared, &[], |_| Rung::Passes),
             EveryVertex::NoAnswer,
             "no vertex read"
         );
@@ -271,7 +275,7 @@ mod tests {
     #[test]
     fn an_aborting_vertex_does_not_hide_a_later_outside_one() {
         let vs = keys(2);
-        let got = inside_at_every_vertex(&vs, |v| {
+        let got = inside_at_every_vertex(OneFact::Cleared, &vs, |v| {
             if v == vs[0] {
                 Rung::Aborts(Err(()))
             } else {

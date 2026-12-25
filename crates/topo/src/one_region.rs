@@ -456,7 +456,10 @@ fn read_cycle<T: geom_brep::ScalarLanes>(
         .iter()
         .filter_map(|&h| body.get_half_edge(h).map(|h| h.start))
         .collect();
-    match inside_at_every_vertex(&vertices, |vertex| {
+    // A cycle that crosses another is check 9's to refuse, in the same
+    // battery (the docs above).
+    let why = geom_core::ladder::OneFact::CrossingRefused;
+    match inside_at_every_vertex(why, &vertices, |vertex| {
         let Some(q) = body
             .get_vertex(vertex)
             .and_then(|v| body.points.get(v.point))

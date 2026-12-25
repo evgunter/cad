@@ -13250,7 +13250,10 @@ fn ring_side<T: geom_brep::ScalarLanes>(
     let queries = body.loop_vertices(ring).unwrap_or_default();
     // A ring vertex lies in the face's plane (check 5), the walk's
     // in-plane precondition.
-    match crate::loop_side::inside_at_every_vertex(&queries, |rv| {
+    // The contact arms decided the two loops apart, so the ring crosses
+    // neither.
+    let why = geom_core::ladder::OneFact::Cleared;
+    match crate::loop_side::inside_at_every_vertex(why, &queries, |rv| {
         let Some(rp) = vertex_point(body, rv) else {
             return geom_core::ladder::Rung::Passes;
         };
@@ -15122,6 +15125,9 @@ fn shell_component<T: Real>(
 
 #[cfg(test)]
 mod gap_rows;
+
+#[cfg(test)]
+mod ring_member_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

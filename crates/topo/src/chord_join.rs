@@ -127,7 +127,7 @@ use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use geom::Conic;
 use geom_brep::EdgeCurveSpec;
 use geom_core::ladder::{Aborts, Refusal};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, OneFact, Rung, climb, climb_agreeing};
 use geom_core::{
     Band, BandError, Decide, Indeterminate, InfSpeed, Margin, Point3, Real, Sign, UnitVec3, Vec3,
 };
@@ -4586,6 +4586,9 @@ impl<T: Decide> IslandReading<T> {
         let mut passed = false;
         // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
         let reading = climb_agreeing(
+            // An island that crosses its face's outer loop is refused where
+            // the body is finished: check 9 reads every ring against it.
+            OneFact::CrossingRefused,
             references,
             |w| {
                 let read = paths_rung(self.carrier.paths((w, self.q), band), &mut read);

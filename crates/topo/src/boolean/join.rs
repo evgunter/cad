@@ -193,7 +193,7 @@ use crate::null::NullFacePair;
 use crate::validate::decide;
 use geom_core::Tol;
 use geom_core::k_stats::{AttemptEnd, Ended, checking, read_in_turn};
-use geom_core::ladder::{Climb, FreeOf, Rung, Undecided, argmin_decided, climb_agreeing};
+use geom_core::ladder::{Climb, FreeOf, OneFact, Rung, Undecided, argmin_decided, climb_agreeing};
 
 geom_core::decisions! {
     /// How the germs of a section are paired across a face.
@@ -5649,8 +5649,10 @@ fn seam_germ_side<T: geom_brep::ScalarLanes>(
         };
     let pairs = region_halves(body, face, l)?;
     let same = |a: &Result<SideCode, BooleanError>, b: &Result<SideCode, BooleanError>| matches!((a, b), (Ok(x), Ok(y)) if x == y);
+    // The two solids are split at every crossing of theirs, so the loop's
+    // regions cross the other's boundary nowhere.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    match climb_agreeing(pairs, chord, same) {
+    match climb_agreeing(OneFact::Cleared, pairs, chord, same) {
         Ok(Climb::Answered { answer, .. }) => answer.map(Some),
         // No chord decided: the loop is left to `loop_roles`, whose
         // refusal `SectionLoopUndecided` carries no reading, so the ranked

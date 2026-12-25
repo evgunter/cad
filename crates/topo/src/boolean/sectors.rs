@@ -84,7 +84,7 @@ use geom_brep::LeverBounds;
 #[cfg(test)]
 use geom_brep::enters_material;
 use geom_brep::{EntersMaterial, OutwardNormal, PlaneDesc};
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing, climb_every};
+use geom_core::ladder::{Answering, Climb, OneFact, Rung, climb, climb_agreeing, climb_every};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Lever, Margin, Point3, Sign, Vec3};
 
@@ -1286,6 +1286,8 @@ pub(super) fn tangent_lump<T: Decide>(
     // only where neither shows one.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
     let climbed = climb_agreeing(
+        // The relative curvature is one-signed off the locus (the docs above).
+        OneFact::OneSigned,
         bounds,
         |(dir, reach)| match tangent_relative_side(
             sector_surface,
