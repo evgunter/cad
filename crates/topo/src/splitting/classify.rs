@@ -1124,8 +1124,13 @@ mod tests {
                         && !boolean.contains("unreadable"),
                     "{label}: the Boolean's sized ending: {boolean}"
                 );
-                let census = crate::ValidationError::CensusEscalated { cause: diag }
-                    .render(geom_brep::recourse::Reading::AtRest);
+                let null = crate::EntityId::Face(crate::FaceKey::default());
+                let census = crate::ValidationError::CensusEscalated {
+                    a: null,
+                    b: null,
+                    cause: diag,
+                }
+                .render(geom_brep::recourse::Reading::AtRest);
                 assert!(
                     census.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE))
                         && !census.contains("defect"),

@@ -390,7 +390,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare .tangent()",
+        lever: "if smooth, continue smoothly (`tangent`)",
         offers: false,
         run: |e| {
             path(
@@ -502,7 +502,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a stretch near a circle",
         gate: Gate::PathStretchRound,
-        lever: "write `arc_to` for a circular arc",
+        lever: "write an arc (`arc_to`) for a circular one",
         offers: true,
         run: |e| {
             stretched_arc(

@@ -25,6 +25,11 @@ subtraction that takes it off again that refuses. Not bisected.
 row holds this test. To find out: which merge made the join meet a spline
 edge here, and whether the row should be pinned at the refusal.
 
+**Bracket.** It passes on main at `5240462bdac`, `f78e733a564` and
+`3335d8fe489` (PR 10779's merge, 2026-12-24 21:41Z), and the
+nightly's commit `977a256b551` is red. What moved it merged between those two.
+(REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)
+
 The two edges are a spline, stated by the marched section of the loft's wall, and
 a straight line that the merge drew (measured on PR 11065's head). They are two
 curves, so that PR, which joins two pieces of one stated curve, leaves the row

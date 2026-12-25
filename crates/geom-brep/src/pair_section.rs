@@ -5519,6 +5519,11 @@ fn decided_of(
 /// than twice the zero and `along` (`SectionSiteRead::SiteInSpanPast`). Past by
 /// less is a desync (`SectionSiteRead::SiteInSpanPastNear`), and the two
 /// meters disagreeing escalates on both bounds.
+///
+/// Inside and past are two questions and no two ends of one quantity, so
+/// they are not one decision over a gap between two bounds
+/// ([`Margin::less_between`]): past asks for twice the zero more than
+/// `along`, and its near side is read at the other meter.
 fn clear_of<T: Decide>(
     span: &crate::curve_pair::Span<'_, T>,
     t: T,

@@ -1196,7 +1196,7 @@ fn past<T: Decide>(
     up: bool,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    use geom_core::k_stats::{decide_reported, gate_rejection, param_order, straddle};
+    use geom_core::k_stats::{decide_reported, gate_rejection, param_order};
     let beyond = if up { station.t - at } else { at - station.t };
     let row = EdgeJoinRead::OneCarrierPast;
     let Some(reach) = station.reach else {
@@ -1204,21 +1204,13 @@ fn past<T: Decide>(
         return Ok(order == Sign::Positive);
     };
     let least = geom::carrier_speed::speed_inf_between(carrier, at, station.t);
-    let arc = || Margin::metered(beyond, least);
-    let nearest =
-        decide_reported(row, arc().less_reach(reach), band).map_err(Escalation::erased)?;
-    if nearest.sign == Sign::Positive {
-        return Ok(true);
+    let arc = Margin::metered(beyond, least).either_way(reach);
+    let read = decide_reported(row, arc, band).map_err(Escalation::erased)?;
+    match read.sign {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(gate_rejection(row, read, band, geom_core::SizedPass::NonZero).erased()),
     }
-    let farthest =
-        decide_reported(row, arc().plus_reach(reach), band).map_err(Escalation::erased)?;
-    Err(match (nearest.sign, farthest.sign) {
-        (_, Sign::Negative) => return Ok(false),
-        (Sign::Zero, Sign::Zero) => {
-            gate_rejection(row, farthest, band, geom_core::SizedPass::NonZero).erased()
-        }
-        _ => straddle(row, nearest, farthest, band).erased(),
-    })
 }
 
 /// Whether two edges are one carrier through their shared vertex

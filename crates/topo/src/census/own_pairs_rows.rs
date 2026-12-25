@@ -223,6 +223,7 @@ fn a_contact_between_two_copies_is_found_and_recorded() {
             &ContactRecords::default(),
             |records| census_and_certify(graft.body(), records, band(), tol(), f64::region_lane()),
             &|solid| of.get(&solid).copied(),
+            geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
         );
         assert!(
             !in_place.rows.is_empty() && in_place.findings.is_empty(),

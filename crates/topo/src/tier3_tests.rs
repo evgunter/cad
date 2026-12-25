@@ -4606,6 +4606,7 @@ fn the_gate_confirms_a_bodys_records_as_checks() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
+        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     assert!(
         recorded.findings.is_empty() && !recorded.records.is_empty(),
