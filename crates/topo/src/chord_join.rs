@@ -6327,8 +6327,6 @@ impl ChordJoiner {
                     path_ring_side(body, (&surface, carrier), (oldf, newf), ring, self.band)?
                 }
             };
-            #[cfg(feature = "sweep-testing")]
-            ring_readings::ask_both(body, (ring, side), newf, self.band);
             let home = match side {
                 // A pending ring waits on an earlier run, so on the edge of the
                 // face holding it, or of a hole in it. One on a hole's edge is
@@ -6377,7 +6375,9 @@ impl ChordJoiner {
                 let mut silent = Vec::new();
                 for (ring, side, partners) in left {
                     let held = match side {
-                        // question-mark: not-a-search — each ring's own reading, and every one is owed.
+                        // question-mark: not-a-search — each ring's own reading. One left open
+                        // refuses though a partner read after it might place the ring: a build is
+                        // lost there, and no answer.
                         RingSide::Undecided => ring_in_face(body, ring, newf, self.band)?,
                         RingSide::In | RingSide::Out | RingSide::OnRun => None,
                     };
@@ -6486,6 +6486,9 @@ impl ChordJoiner {
     /// segment still to be joined reaches any. That is a fact of the whole
     /// polygon, since its rings are all in the divided face and its other
     /// segments have been joined into them, so no later join changes it.
+    /// `later` leaves out a segment with its halves in two faces, and none of
+    /// these rings has one: a partner in another face went there at an earlier
+    /// run, and that run, which this ring did not wait on, placed this one.
     ///
     /// Then the middles of its straight segments are asked, all of them, and
     /// they must agree ([`loop_side::side_of_an_uncrossed_ring`]): the run
@@ -6645,8 +6648,9 @@ impl ChordJoiner {
 /// path from any point of the ring says anything. The other way about, the
 /// piece walled off being the small one, the old face keeps the poles and
 /// the seam, and a path has where to go. The path is asked first, for its
-/// price. The two must agree, and `sweep`'s
-/// `a_ring_on_a_round_face_reads_one_side_by_path_and_by_door` holds them to it.
+/// price. The two must agree
+/// (`sphere_island_rows::a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says`
+/// asks both).
 ///
 /// **Why one point speaks for the ring.** The run does not cross it. The
 /// reduction cut each edge of one operand where it meets the other's faces
@@ -6743,64 +6747,11 @@ fn ring_in_face<T: geom_brep::ScalarLanes>(
         JoinError::Escalated { diag, .. } => Some(*diag),
         _ => None,
     };
-    match loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, || middles, read, margin) {
+    match loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, middles, read, margin) {
         RingSaid::Side(side) => Ok(Some(side)),
         RingSaid::OnDivision => Ok(None),
         RingSaid::Crossed | RingSaid::Parted => Err(invariant(RING_CROSSED)),
         RingSaid::Open(e) | RingSaid::Refused(e) => Err(e),
-    }
-}
-
-/// Test support: a count of the rings that a path placed, by what
-/// [`ring_in_face`] says of each.
-#[cfg(feature = "sweep-testing")]
-pub(crate) mod ring_readings {
-    use super::{Band, Body, FaceKey, LoopKey, RingSide, ring_in_face};
-    use core::cell::Cell;
-
-    /// The rings that both readers placed.
-    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-    pub struct RingReadings {
-        /// On the one side.
-        pub alike: usize,
-        /// On two sides.
-        pub apart: usize,
-        /// By a path alone, where the door reads nothing or refuses.
-        pub path_alone: usize,
-    }
-
-    std::thread_local! {
-        static COUNT: Cell<Option<RingReadings>> = const { Cell::new(None) };
-    }
-
-    /// Asks both readers of every ring that a path places on this thread
-    /// while `run` runs, and counts them. `sweep-testing` only.
-    pub fn ring_readings_in<R>(run: impl FnOnce() -> R) -> (R, RingReadings) {
-        COUNT.set(Some(RingReadings::default()));
-        let out = run();
-        (out, COUNT.take().unwrap_or_default())
-    }
-
-    /// Counts `ring`, on a curved face, where a count is taken.
-    pub(super) fn ask_both<T: geom_brep::ScalarLanes>(
-        body: &Body<T>,
-        (ring, side): (LoopKey, RingSide),
-        newf: FaceKey,
-        band: Band,
-    ) {
-        let Some(mut count) = COUNT.get() else { return };
-        let planar = body
-            .face(newf)
-            .is_some_and(|f| matches!(f.expect_described(), geom::Surface::Plane { .. }));
-        if planar || !matches!(side, RingSide::In | RingSide::Out) {
-            return;
-        }
-        match ring_in_face(body, ring, newf, band) {
-            Ok(Some(held)) if held == (side == RingSide::In) => count.alike += 1,
-            Ok(Some(_)) => count.apart += 1,
-            Ok(None) | Err(_) => count.path_alone += 1,
-        }
-        COUNT.set(Some(count));
     }
 }
 
@@ -6875,7 +6826,7 @@ fn side_of_run<T: geom_brep::ScalarLanes>(
         Ok(Refusal::Margin(diag)) => Some(diag),
         _ => None,
     };
-    loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, || middles, place, margin)
+    loop_side::side_of_an_uncrossed_ring::<T, _, _>(vertices, middles, place, margin)
 }
 
 /// A ring whose own points stand on two sides of the run that divides its

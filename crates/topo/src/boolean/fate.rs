@@ -1380,7 +1380,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
             BooleanError::Escalated { diag, .. } => Some(*diag),
             _ => None,
         };
-        let inside = match side_of_an_uncrossed_ring::<T, _, _>(points, || middles, side, margin) {
+        let inside = match side_of_an_uncrossed_ring::<T, _, _>(points, middles, side, margin) {
             RingSaid::Side(inside) => inside,
             RingSaid::OnDivision | RingSaid::Parted => return Err(Limit::RingUnplaced.into()),
             RingSaid::Crossed => {

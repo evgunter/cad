@@ -178,24 +178,3 @@ fn a_ball_less_a_square_tube_is_one_solid_whatever_corners_its_sketch_starts_at(
         }
     }
 }
-
-/// **A ring on a round face reads one side by a path to the old face's
-/// outline and by whether the new face holds it**, wherever a path reads it,
-/// over the operations of the rows above.
-#[test]
-fn a_ring_on_a_round_face_reads_one_side_by_path_and_by_door() {
-    let ball = ball(1.0);
-    let ((), read) = topo::ring_readings_in(|| {
-        for (shape, at, from) in [
-            ((3, 0.2, 0.09563865969832686), (0.0, 0.7), (0, 2)),
-            ((4, 0.2, 0.6483421913143428), (-0.1, 0.7), (2, 0)),
-        ] {
-            let tube = bored(shape, at, from);
-            for which in [BooleanOp::Union, BooleanOp::Intersect, BooleanOp::Subtract] {
-                op(which, &tube, &ball);
-                op(which, &ball, &tube);
-            }
-        }
-    });
-    assert!(read.alike > 0 && read.apart == 0, "{read:?}");
-}

@@ -519,7 +519,8 @@ fn wall_off(
 }
 
 /// After the chord's `mef`, a bystander ring inside the island moves and
-/// one outside stays.
+/// one outside stays, and the new face says the same of each
+/// ([`super::ring_in_face`]) as the path that places it.
 #[test]
 fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
     let mut rng = pinned("a random sphere island re-homes", 0xfedcba9876543210);
@@ -548,6 +549,12 @@ fn a_bystander_of_a_random_sphere_island_is_re_homed_as_its_oracle_says() {
             let ring_in = empty_ring(&mut body, face, pin);
             let ring_out = empty_ring(&mut body, face, pout);
             let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, c);
+            for (ring, inside) in [(ring_in, true), (ring_out, false)] {
+                let held = super::ring_in_face(&body, ring, newf, band());
+                if !matches!(held, Ok(Some(held)) if held == inside) {
+                    failures.push(format!("r {r:e} corner {c}: held {held:?}, not {inside}"));
+                }
+            }
             let mut joiner = ChordJoiner::new(band());
             asked += 1;
             match joiner.rehome_rings(&mut body, (face, remainder), newf, &[], tol()) {

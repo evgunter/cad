@@ -29,7 +29,7 @@
 //! reading that takes no boundary for an answer.
 
 use core::cell::Cell;
-use core::iter::{once, once_with};
+use core::iter::once;
 
 use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::ladder::{self, Aborts, Climb, Disagree, Refusal, Rung};
@@ -226,7 +226,7 @@ pub(crate) enum RingSaid<E> {
 /// `margin` is the margin of a refused reading, where it has one.
 pub(crate) fn side_of_an_uncrossed_ring<T: geom_core::Decide, P, E>(
     vertices: impl IntoIterator<Item = P>,
-    middles: impl FnOnce() -> Vec<P>,
+    middles: impl IntoIterator<Item = P>,
     place: impl Fn(P) -> Rung<Result<bool, E>, E>,
     margin: impl Fn(&E) -> Option<Indeterminate>,
 ) -> RingSaid<E> {
@@ -259,8 +259,7 @@ pub(crate) fn side_of_an_uncrossed_ring<T: geom_core::Decide, P, E>(
         |(points, middles)| {
             let mut points = Some(points);
             let decided = Cell::new(false);
-            let on_edges =
-                once_with(|| if decided.get() { Vec::new() } else { middles() }).flatten();
+            let on_edges = middles.into_iter().take_while(|_| !decided.get());
             // any-climb: pin — a_rings_middles_must_agree_and_are_passed_over_only_in_band
             let read = ladder::climb_agreeing::<T, _, _, _>(
                 once(Asked::Vertices).chain(on_edges.map(Asked::Middle)),
@@ -352,7 +351,7 @@ mod tests {
             };
             let said = side_of_an_uncrossed_ring::<T, _, _>(
                 vertices.to_vec(),
-                || middles.to_vec(),
+                middles.to_vec(),
                 place,
                 |e: &Indeterminate| Some(*e),
             );
