@@ -471,14 +471,14 @@ fn downward([x, y]: [f64; 2], r: f64, turn: f64) -> Step<f64> {
 
 /// The bend that `sweep`'s refusal offers, once its trial has answered.
 fn bend_offered(session: &mut DocSession, sweep: RecipeNodeId) -> Option<viewer::recourse::Commit> {
-    use viewer::recourse::{BEND_HERE, Failure, Offer, offers};
+    use viewer::recourse::{Failure, Offer, offers};
     let offered = session.tried_out(|session| {
         let current = session.current().expect("landed");
         let ran = current.node(sweep).expect("the sweep's own failure");
         offers(Failure::Run(ran)).drawn
     });
     offered.into_iter().find_map(|offer| match offer {
-        Offer::Commit(commit) if commit.label.starts_with(BEND_HERE) => Some(*commit),
+        Offer::Commit(commit) if commit.label.starts_with("bend ") => Some(*commit),
         _ => None,
     })
 }
@@ -503,61 +503,115 @@ fn arcs(session: &DocSession, path: RecipeNodeId) -> Vec<(f64, f64)> {
         .collect()
 }
 
-/// **Two arcs, each at a corner, are bent one press after the other**: the
-/// first press says that a later leg is refused next, and the second
-/// clears the sweep.
+/// The steps of legs along `heading` (radians) from the origin, each of
+/// `arcs` a radius and a signed turn that leaves the leg before it at a
+/// corner of 20 degrees and is followed by a leg of 30 mm.
+fn cornered(arcs: &[(f64, f64)]) -> Vec<Step<f64>> {
+    let corner = PI / 9.0;
+    let mut steps = vec![start(), line_to(0.03, 0.0)];
+    let (mut from, mut heading) = ([0.03, 0.0], 0.0_f64);
+    for &(r, turn) in arcs {
+        let left = turn.signum();
+        heading += left * corner;
+        let chord = 2.0 * r * libm::sin(turn.abs() / 2.0);
+        let along = heading + turn / 2.0;
+        from = [
+            from[0] + chord * libm::cos(along),
+            from[1] + chord * libm::sin(along),
+        ];
+        steps.push(Step::ArcTo(ArcData::Bulge {
+            target: Target::Point(Point2::new(from[0], from[1])),
+            b: libm::tan(turn / 4.0),
+        }));
+        heading += turn;
+        steps.extend([Step::Tangent, Step::Line(0.03)]);
+        from = [
+            from[0] + 0.03 * libm::cos(heading),
+            from[1] + 0.03 * libm::sin(heading),
+        ];
+    }
+    steps
+}
+
+/// **One press bends every corner that an arc makes, each arc as it was
+/// drawn**, though each ends at a point that the bend before it moves the
+/// path away from. A radius too tight is given up for that arc alone; a
+/// corner that a turn makes stays, and so does an arc's that an expression
+/// drives, and the label says each.
 ///
-/// Red where a bend is offered only once every corner is clear.
+/// Red where a press reads a later arc after an earlier one has moved.
 #[test]
-fn two_corners_that_arcs_make_are_bent_one_after_the_other() {
-    use viewer::recourse::BEND_HERE;
+fn one_press_bends_every_corner_that_an_arc_makes() {
     let tol = Tol::witness();
     let mut session = session(tol);
-    let sixth = PI / 3.0;
-    let first = downward([0.03, 0.0], 0.03, sixth);
-    let Step::ArcTo(ArcData::Bulge {
-        target: Target::Point(end),
-        ..
-    }) = first
-    else {
-        unreachable!("an arc to a point")
-    };
-    // On from the first arc's end, and down again.
-    let steps = [
-        start(),
-        line_to(0.03, 0.0),
-        first,
-        Step::Tangent,
-        Step::Line(0.03),
-        downward(
-            [
-                end.x - 0.03 * libm::cos(sixth),
-                end.y - 0.03 * libm::sin(sixth),
-            ],
-            0.03,
-            sixth,
-        ),
-    ];
-    let path = drawn_path(&mut session, &steps);
+    let drawn = [(0.03, PI / 6.0), (0.0313, -PI / 5.0), (0.04, PI / 4.0)];
+    let path = drawn_path(&mut session, &cornered(&drawn));
     let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
     let sweep = swept(&mut session, profile, path);
-    let refused_after = |session: &DocSession| match &failure(session, sweep).kind {
-        NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) => *after,
-        other => panic!("a corner: {other:?}"),
+    let kept = |session: &DocSession, wanted: &[(f64, f64)]| {
+        let now = arcs(session, path);
+        assert_eq!(now.len(), wanted.len(), "{now:?}");
+        for (&(r, turn), &(radius, by)) in now.iter().zip(wanted) {
+            assert!((r - radius).abs() < 5.0e-6 * radius, "{now:?}");
+            assert!((turn - by).abs() < 5.0e-7 * PI, "{now:?}");
+        }
     };
-    assert_eq!(refused_after(&session), 0, "the premise");
-    let commit = bend_offered(&mut session, sweep).expect("this corner goes");
+    let clear = |session: &DocSession| {
+        let run = session.evaluation().expect("landed");
+        assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+    };
+    let commit = bend_offered(&mut session, sweep).expect("all three go");
+    assert_eq!(commit.label, "bend all three corners smoothly");
+    press(&mut session, commit.op);
+    clear(&session);
+    kept(&session, &drawn);
+
+    write(
+        &mut session,
+        path,
+        &cornered(&[(0.03, PI / 6.0), (0.004, PI / 4.0)]),
+    );
+    let commit = bend_offered(&mut session, sweep).expect("both go");
     assert_eq!(
         commit.label,
-        format!("{BEND_HERE}: a later leg is refused next")
+        "bend both corners smoothly, one at a radius of 0.02 m"
     );
     press(&mut session, commit.op);
-    assert_eq!(refused_after(&session), 2);
-    let commit = bend_offered(&mut session, sweep).expect("so does the next");
-    assert_eq!(commit.label, BEND_HERE);
+    clear(&session);
+    kept(&session, &[(0.03, PI / 6.0), (0.02, PI / 4.0)]);
+
+    // A turn of the author's own after the first arc.
+    let mut turned = cornered(&drawn[..1]);
+    turned.extend([Step::Turn(PI / 4.0), Step::Line(0.03)]);
+    write(&mut session, path, &turned);
+    let commit = bend_offered(&mut session, sweep).expect("the arc's goes");
+    assert_eq!(commit.label, "bend smoothly there: one corner stays");
     press(&mut session, commit.op);
-    let run = session.evaluation().expect("landed");
-    assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+    kept(&session, &drawn[..1]);
+    assert!(
+        matches!(
+            &failure(&session, sweep).kind,
+            NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after: 2, .. })
+        ),
+        "the turn's corner is what is left"
+    );
+    assert!(bend_offered(&mut session, sweep).is_none());
+
+    // The second of two arcs on an expression.
+    write(&mut session, path, &cornered(&drawn[..2]));
+    let driven = session.perform(SessionOp::SetSlotExpression {
+        node: path,
+        slot: SlotId::Profile {
+            loop_: 0,
+            step: 5,
+            arg: StepArg::Bulge,
+        },
+        text: "0.1 - 0.25".to_owned(),
+    });
+    assert!(driven.refusal.is_none(), "{:?}", driven.refusal);
+    session.pump();
+    let commit = bend_offered(&mut session, sweep).expect("the first goes");
+    assert_eq!(commit.label, "bend smoothly there: one corner stays");
 }
 
 /// **The bend offered at an arc's corner is the arc's**: its radius, its
