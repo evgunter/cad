@@ -31,6 +31,14 @@ in halves there, cut along a seam that no author wrote, and the names
 cited a half each, or kept a qualifier the wall had from the slot. PR 10527
 glues the halves, so a pick that resolved there is ambiguous after it.
 
+Two more poses tie here and not on main: `n4` `tube_90_0_axx_p0` and
+`tube_200_10_axx_p0`, a slotted stacked tube split lengthwise, whose two
+section faces lie between the same outer and inner walls. Main's outer wall
+is in halves there too, and where the collars' seams line up
+(`tube_0_0_axx_p0`) main ties the two as well. Nothing in the finished body
+differs between them but their place, so the change below would not part
+them.
+
 It is not a missed wall. Asked of the finished bodies (which face lies
 across each edge of the tied pieces), the only face that borders both
 pieces and took area from their parent is the one cited.
