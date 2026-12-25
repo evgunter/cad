@@ -1786,11 +1786,13 @@ mates allow.
 - **Where the mates fix one direction and leave the turn about it**, the
   placement writes an **orientation**: one of the 24 ways the source's
   axes lie along the target's, saying where the copy's mated direction
-  should point. The **least turn** carries that onto the mated direction, and every value
-  beside the mate is read through it. The **spin** is about the target's
-  own direction, whatever the contact's sense. A **slide** runs along
-  the mated direction, along a target axis as the least turn carries it,
-  or along a direction read off a body in the target space.
+  should point. The **least turn** carries that onto the mated direction,
+  and every value beside the mate is read through it. The **spin** is
+  about the target's own direction, whatever the contact's sense. A
+  **slide** runs along the mated direction, along a target axis as the
+  least turn carries it, or along a direction read off a body in the
+  target space. A flag mate fixes every turn, and its slide runs along
+  the target's line.
 - **Where none is fixed**, the rotation is a written chain of at most
   three spins, no two in a row about one axis. Turns do not commute, so
   the author writes the order.

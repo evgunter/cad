@@ -1669,7 +1669,9 @@ impl PoseReadFault {
                 "read an edge with the face on one side of it alone, or cut the face's plane by \
                  a plane through this one"
             }
-            Self::NotStraight { .. } => "read a straight edge of the face",
+            Self::NotStraight { .. } => {
+                "read a straight edge of the face, or cut the face's plane by another face's"
+            }
             Self::NotPlanar { .. }
             | Self::NoAxis { .. }
             | Self::NoCentre { .. }
