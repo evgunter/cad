@@ -5,6 +5,8 @@ title: The census decides an edge pair's crossing wrongly far out, where its ver
 status: closed
 opened: 2026-12-23
 closed: 2026-12-25
+pr: 11045
+branch: censusread/small-sine
 priority: P1
 cost: H
 ---
