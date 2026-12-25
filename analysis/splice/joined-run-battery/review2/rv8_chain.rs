@@ -56,9 +56,10 @@ fn rv8_chain() {
         ("two-diamonds", vec![plate.clone(), m(), one(dia(1.6, low)), one(dia(0.75, on))]),
         ("twice", vec![plate.clone(), one(rect((-0.5, 0.7), (1.0, 1.6), (0.5, 2.7))), one(rect((0.6, 1.3), (1.0, 1.6), (0.5, 2.7))), t((0.2, 0.4)), one(dia(0.75, low))]),
     ];
+    if let Ok(short) = std::env::var("RV_SHORT") { let _ = short; }
     let mut jobs = vec![];
     for (k, (_, of)) in scenes.iter().enumerate() { for sine in [1.0, 0.5, 0.25, 0.21, 0.19, 0.15, 0.1, 0.05, 0.02] { if std::env::var("RV_SINES").is_ok_and(|w| !w.split(',').any(|q| q.parse::<f64>() == Ok(sine))) { continue; } for lean in [1.0, -1.0] { if sine == 1.0 && lean < 0.0 { continue; }
-        for (j, order) in orders(of.len()).into_iter().enumerate() { if of.len() < 5 || j % every == 0 { jobs.push((k, sine, lean, order)); } } } } }
+        for (j, order) in orders(of.len()).into_iter().enumerate() { if of.len() < 5 || j % every == 0 { if std::env::var("RV_ORDER").is_ok_and(|w| w != format!("{} {lean} {order:?}", scenes[k].0)) { continue; } jobs.push((k, sine, lean, order)); } } } } }
     // `RV_LESS`: the last member is cut away, not joined.
     let less = std::env::var("RV_LESS").is_ok();
     let own: Vec<Vec<f64>> = scenes.iter().map(|(_, of)| of.iter().map(|m| volume(std::slice::from_ref(m))).collect()).collect();
@@ -67,7 +68,9 @@ fn rv8_chain() {
     std::thread::scope(|sc| for _ in 0..4 { sc.spawn(|| while let Some((k, sine, lean, order)) = jobs.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
         let (name, of) = &scenes[*k];
         let c: f64 = lean * f64::sqrt(1.0 - sine * sine) / sine;
-        let solid = |s: &Solid| { let mut b = Body::<f64>::new();
+        let zero = geom_core::Band::linear(tol).unwrap().zero();
+        let short = std::env::var("RV_SHORT").ok().map(|s| s.parse::<f64>().unwrap());
+        let solid = |s: &Solid| { let mut s = s.clone(); if let Some(len) = short && s.0.len() == 4 && s.0[0].1 == 0.8 { s.2 = 1.0 + len * sine * zero; } let s = &s; let mut b = Body::<f64>::new();
             fx::prism_ops(&mut b, &s.0, (s.1, s.2), |x, y, z| Point3::new(x, y + c * (z - 1.0), z), fx::FaceGeometry::Certified, tol);
             fx::describe_as_intersections(&mut b, tol); crate::finish(crate::Built::of(b), tol).map_err(|e| format!("fixture {e:?}")) };
         let member = |i: usize| -> Result<crate::AtRestBody<f64>, String> { let x = solid(&of[i].0)?; match &of[i].1 { None => Ok(x), Some(cut) => match crate::subtract(&x, &solid(cut)?, tol) { Ok(crate::BooleanResult::Body(g)) => Ok(g.body), o => Err(format!("fixture {:?}", o.err())) } } };
@@ -76,7 +79,7 @@ fn rv8_chain() {
             for (step, &i) in order.iter().enumerate().skip(1) { let tool = member(i)?; let got = if less && step + 1 == order.len() { crate::subtract(&at, &tool, tol) } else { crate::union(&at, &tool, tol) }; at = match got { Ok(crate::BooleanResult::Body(g)) => g.body, o => return Err(format!("step {step}: {:?}", o.err())) }; }
             crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6)).ok().and_then(|m| m.met().ok().map(|m| m.volume)).ok_or_else(|| "no volume".into())
         };
-        let said = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) { Err(_) => "PANIC".to_owned(), Ok(Ok(v)) => if { let owed = owed[*k] - if less { own[*k][*order.last().unwrap()] } else { 0.0 }; (v - owed).abs() < 2e-5 } { "right".into() } else { format!("WRONG {v} owed {}", owed[*k]) }, Ok(Err(e)) => format!("refused {}", e.chars().take(330).collect::<String>()) };
+        let said = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) { Err(_) => "PANIC".to_owned(), Ok(Ok(v)) => if { let owed = owed[*k] - if less { own[*k][*order.last().unwrap()] } else { 0.0 }; (v - owed).abs() < if short.is_some() { 2e-2 } else { 2e-5 } } { "right".into() } else { format!("WRONG {v} owed {}", owed[*k]) }, Ok(Err(e)) => format!("refused {}", e.chars().take(330).collect::<String>()) };
         println!("BAT {name} {sine} {lean} {order:?}: {said}");
     }); });
 }

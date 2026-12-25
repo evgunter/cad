@@ -1334,15 +1334,16 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
     }
 }
 
-/// **A record carried through a union does not refuse it for an edge that only
-/// touches a face, at a slight angle too**: a stepped plate whose riser leans
-/// at a sine of `0.15`, a wall `m` that carries the riser on, a bar `t` across
-/// both, and a diamond whose edge lies in the wall and stands with its foot on
-/// the side of the lower top. The members are the upright ones sheared, which
-/// moves no volume, so what they fill is known apart from the kernel.
+/// **A record carried through a union does not refuse it for an edge that goes
+/// through a face's plane at the face's side**: a wall `m` whose front leans at
+/// a sine of `0.15`, a diamond whose edge lies in that front, a bar `t` across
+/// it, and a stepped plate. The diamond's edge passes the plane of the wall's
+/// bottom where that bottom ends. The members are the upright ones sheared,
+/// which moves no volume, so what they fill is known apart from the kernel.
 ///
-/// Red, `CarryRefused`, where an edge that is not shown steep is read over its
-/// stretch at the plane, whose middle is in the band of the side its foot is on.
+/// Red, `CarryRefused`, where the edge's stretch on the plane, `13ε`, is longer
+/// than the band's escalation, and each of the two parts the side cuts it into,
+/// under `7ε`, is asked its length and is in band.
 #[test]
 fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
     let tol = Tol::witness();
