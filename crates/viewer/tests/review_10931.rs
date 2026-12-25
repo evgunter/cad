@@ -6,7 +6,7 @@ use crate::common;
 use common::session_insert;
 use pncad::document::{Doc, RecipeNodeId, ValuePayload};
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{ArcData, Step, Target};
+use pncad::profile::{ArcData, ArcSide, Step, Target};
 use viewer::recourse::{Failure, Offer, offers};
 use viewer::session::{DocSession, SessionOp};
 
@@ -301,6 +301,63 @@ fn what_one_press_makes_of_several() {
         0.02,
     );
     of("left 50 alone, that section", &[(l, 0.05, 40.0)], 0.02);
+    // Three, the middle one past help: does the third, which could be bent,
+    // go, and what becomes of the middle one's own shape?
+    of(
+        "left 50, left 4, right 30, section 15..25 left",
+        &[(l, 0.05, 40.0), (l, 0.004, 40.0), (-l, 0.03, -40.0)],
+        0.02,
+    );
+    of(
+        "left 50, left 4, left 50, section 15..25 left",
+        &[(l, 0.05, 40.0), (l, 0.004, 40.0), (l, 0.05, 40.0)],
+        0.02,
+    );
+    // An early one that is widened, a later one past help.
+    of(
+        "left 14 and left 12 and a tight smooth arc, section 5..15 left",
+        &[(l, 0.014, 40.0), (l, 0.012, 40.0)],
+        0.01,
+    );
+    // A smooth arc drawn too tight, after one that can be bent.
+    let (mut steps, ..) = chained(&[(l, 0.03, 40.0)]);
+    steps.extend([
+        Step::Tangent,
+        Step::ArcTo(ArcData::Sweep {
+            r: 0.003,
+            side: ArcSide::Left,
+            angle: 0.7,
+        }),
+    ]);
+    all_of("then a smooth arc of 3 mm", &steps, None, 0.0);
+    // The second one's bend leaves the straight after it no way to its
+    // typed point; the first alone could be bent.
+    let (mut steps, from, h) = chained(&[(l, 0.03, 40.0)]);
+    let (b, end) = arc(from, h + l, 0.03, 40.0);
+    let far = h + l + 40.0;
+    let to = [
+        end[0] + 0.1 * libm::cos(far.to_radians()),
+        end[1] + 0.1 * libm::sin(far.to_radians()),
+    ];
+    steps.extend([b, Step::ContinueTo(Target::Point(at(to[0], to[1])))]);
+    all_of("two arcs, then on to a typed point", &steps, None, 0.0);
+    // A straight written by its length and a turn, then the same.
+    let (mut steps, from, h) = chained(&[(l, 0.03, 40.0)]);
+    steps.push(line(from[0] + 0.05, from[1]));
+    let (b, end) = arc([from[0] + 0.05, from[1]], l, 0.03, 40.0);
+    let far = l + 40.0_f64;
+    let to = [
+        end[0] + 0.1 * libm::cos(far.to_radians()),
+        end[1] + 0.1 * libm::sin(far.to_radians()),
+    ];
+    steps.extend([b, Step::ContinueTo(Target::Point(at(to[0], to[1])))]);
+    println!("heading before the typed line {h}");
+    all_of(
+        "an arc, a typed line, an arc, on to a typed point",
+        &steps,
+        None,
+        0.0,
+    );
     // Two arcs and a turn.
     let (mut steps, ..) = chained(&[(l, 0.03, 40.0); 2]);
     steps.extend([Step::Turn(0.5), Step::Line(0.05)]);
