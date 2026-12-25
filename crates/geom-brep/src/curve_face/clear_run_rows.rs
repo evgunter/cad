@@ -330,6 +330,37 @@ fn a_box_and_its_members_say_alike_of_a_run_beside_a_face() {
     }
 }
 
+/// **A box of planes and its members answer and record alike of an arc**, or
+/// the box is open: the quarter circle against planes `y = depth` from below
+/// its circle to past its top, each known to a box. Red where a member whose
+/// circle crosses the plane off the quarter says other things than one whose
+/// circle misses it.
+#[test]
+fn a_box_and_its_members_say_alike_of_an_arc_beside_a_plane() {
+    let mut rng = test_utils::fuzz::start("arc-over-plane-box-and-member");
+    let mut answered = 0;
+    for _ in 0..test_utils::fuzz::scaled(1500) {
+        let near = [-1.0, 0.0, 1.0][rng.below(3)];
+        let depth = near + rng.range(-1.0, 1.0) * 10f64.powi(-(rng.below(9) as i32));
+        let half = 10f64.powf(rng.range(-9.0, -2.0));
+        let whole = a_quarter_over(at(depth - half, depth + half));
+        if !whole.closed() || whole.got.is_err() {
+            continue;
+        }
+        answered += 1;
+        for part in [-1.0, 0.0, 1.0] {
+            let member = a_quarter_over(depth + half * part);
+            assert_eq!(
+                (member.meetings(), &member.record, member.closed()),
+                (whole.meetings(), &whole.record, true),
+                "{depth} within {half}, at {part}\n{}",
+                test_utils::fuzz::replay()
+            );
+        }
+    }
+    assert!(answered > 100, "boxes answered: {answered}");
+}
+
 fn beside<T: crate::ScalarLanes>(pose: (T, T), wall: bool) -> Said<T> {
     if wall {
         beside_the_wall(pose)
