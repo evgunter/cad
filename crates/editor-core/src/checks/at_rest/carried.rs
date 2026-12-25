@@ -355,7 +355,8 @@ pub struct CarriedAtRestFinding {
     /// are two part rows, and two findings.
     pub pin: crate::ident::ContentPin,
     /// The body of `route.of` whose census found it, by its read there:
-    /// a `⊔`'s, in whatever space it is, or the product's.
+    /// a `⊔`'s, in whatever space it is, or the product's. The output of
+    /// the refused node, for [`AtRestEvidence::CapReached`].
     pub read: crate::VarId,
     /// The part's own finding, keyed in that body.
     pub finding: AtRestEvidence,
@@ -368,6 +369,14 @@ pub struct CarriedAtRestFinding {
 impl crate::spoken::Say for CarriedAtRestFinding {
     fn say(&self, f: &mut crate::Sentence, by: crate::spoken::Speaker<'_>) -> core::fmt::Result {
         let part = crate::spoken::Speaker::held(&self.held);
+        if let AtRestEvidence::CapReached { .. } = self.finding {
+            return say!(
+                f,
+                crate::spoken::Said(&self.route, by),
+                " may have more to report: its ",
+                crate::spoken::Said(&self.finding, part)
+            );
+        }
         say!(
             f,
             crate::spoken::Said(&self.route, by),

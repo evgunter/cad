@@ -86,6 +86,16 @@ pub enum AtRestEvidence {
     InsideArrival(ValidationError),
     /// A `⊔` the product does not read whose operands did not gather.
     NotGathered(crate::product::ProductRefusal),
+    /// A node of a part refused at a cap, so what the part would report
+    /// off it, or off what reads it, is not known. Only an instance holds
+    /// it, as [`Self::Carried`]: in the part itself the refusal stands on
+    /// the node.
+    CapReached {
+        /// The refused node.
+        node: RecipeNodeId,
+        /// The cap it reached ([`crate::NodeErrorKind::capped`]).
+        capped: geom_core::descent::Capped,
+    },
     /// A part's could-not-look finding, crossed with its route.
     Carried(Box<CarriedAtRestFinding>),
 }
@@ -105,6 +115,15 @@ impl crate::spoken::Say for AtRestEvidence {
                 "its operands do not gather: ",
                 crate::spoken::Said(refusal, by)
             ),
+            Self::CapReached { node, capped } => {
+                f.node(by.node(*node))?;
+                write!(
+                    f,
+                    " is refused: {}. {}",
+                    capped.ran_out(),
+                    crate::sentence::Recourse(capped.lever())
+                )
+            }
             Self::Carried(row) => say!(f, crate::spoken::Said(&**row, by)),
         }
     }
@@ -119,6 +138,7 @@ impl AtRestEvidence {
             Self::Malformed(_) => "the body it puts together does not pass validation",
             Self::InsideArrival(_) => "whether one of its bodies overlaps itself is undecided",
             Self::NotGathered(_) => "its operands do not gather",
+            Self::CapReached { .. } => "what reads a refused node is not checked",
             Self::Carried(row) => row.finding.unread(),
         }
     }
@@ -195,6 +215,32 @@ pub(crate) fn own_readings<'p, P: crate::program::ProfilePayload, T: LocalizeLan
             };
             Some((read, reading))
         })
+}
+
+/// **What a cap kept `evaluation` from looking at**: one finding for each
+/// node refused at a cap ([`AtRestEvidence::CapReached`]), in evaluation
+/// order. Every report that a part makes is read off the nodes that have a
+/// value, so a cap would otherwise turn a finding into silence, which a
+/// larger allowance would turn back.
+///
+/// A node that a refused one poisoned adds nothing, as the refusal is the
+/// one to answer. A node with no output is a mate, and its placer holds the
+/// refusal that it repeats.
+pub(crate) fn cap_readings<P: crate::program::ProfilePayload, T: Decide + topo::AtRestPolicy>(
+    doc: &Doc<P>,
+    evaluation: &Evaluation<T>,
+) -> Vec<CouldNotLook> {
+    let refused = evaluation.order.iter().filter_map(|&node| {
+        let Err(crate::NodeStanding::Failed { .. }) = evaluation.stand(node) else {
+            return None;
+        };
+        let capped = evaluation.node_error(node)?.kind.capped()?;
+        Some(CouldNotLook {
+            read: doc.first_output(node)?,
+            evidence: AtRestEvidence::CapReached { node, capped },
+        })
+    });
+    refused.collect()
 }
 
 /// **The at-rest check's reading of one gather**: the census's verdicts

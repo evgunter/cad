@@ -17,8 +17,8 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::testing::Store;
 use editor_core::test_support::{evaluate, evaluate_to_a_stop};
 use editor_core::{
-    AuthoredNode, Axis3, Bodies, CancelToken, EvalOptions, Evaluation, Formula, Frame, LoftSection,
-    Node, ProfileDoc, RecipeNodeId, StationMove,
+    AtRestEvidence, AuthoredNode, Axis3, Bodies, CancelToken, CheckEvidence, EvalOptions,
+    Evaluation, Formula, Frame, LoftSection, Node, ProfileDoc, RecipeNodeId, StationMove,
 };
 use geom_core::Tol;
 
@@ -277,15 +277,10 @@ fn an_instance_needs_what_its_parts_product_needed() {
     }
 }
 
-/// **An instance needs what its findings were read off as well**, and so
-/// carries the same ones from a run at its need: the part delivers the
-/// shell that needs 1, and beside it stands a `⊔` of the shell that needs 2
-/// and a block that overlaps it.
-///
-/// Mutant: an instance that reports what its product was built from
-/// reports 1, where the `⊔` has no value and the overlap is not found.
-#[test]
-fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
+/// A part whose product is the shell that needs 1, and beside it a `⊔` of
+/// the shell that needs 2 and a block that overlaps it: the document, its
+/// product and the shell that needs 2.
+fn overlap_beside_the_product() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (part, needs_2, needs_1) = two_shells();
     // Stood against the shell's operand, whose space the shell is in and
     // which has a value at 1.
@@ -297,7 +292,18 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
             members: Bodies::spelled(vec![needs_2.into(), over.into()]),
         },
     );
-    let (doc, instance, at) = host(part, needs_1);
+    (part, needs_1, needs_2)
+}
+
+/// **An instance needs what its findings were read off as well**, and so
+/// carries the same ones from a run at its need.
+///
+/// Mutant: an instance that reports what its product was built from
+/// reports 1, where the `⊔` has no value and the overlap is not found.
+#[test]
+fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
+    let (part, product, _) = overlap_beside_the_product();
+    let (doc, instance, at) = host(part, product);
     let findings = |ev: &Evaluation<f64>| {
         let findings = &ev.value(instance).expect("it answers").carry.findings;
         let overlaps = findings.interference.iter();
@@ -310,6 +316,73 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
     assert_eq!(findings(&held).0.len(), 1, "the overlap is found");
     assert_eq!(findings(&at_need), findings(&held), "at {need}");
     assert_eq!(need, 2);
+}
+
+/// **What a cap kept a part from looking at is said by every document
+/// that uses it**: below the need the overlap is not found, and the at-rest
+/// check of the host, and of a host of the host, says once that the part's
+/// shell reached its cap. At the need the overlap takes its place.
+///
+/// Mutants: with no finding for a refused node the hosts are silent at 1;
+/// with one for each node that has no value the `⊔` is a second; and with
+/// no route through the instance between, the outer host has none.
+#[test]
+fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
+    let (part, product, needs_2) = overlap_beside_the_product();
+    let (inner, _, at) = host(part.clone(), product);
+    let said = |doc: &ProfileDoc, opts: &EvalOptions| {
+        let ev = run(doc, None, opts);
+        let report = editor_core::run_checks(
+            doc,
+            &ev,
+            &editor_core::ChecksConfig::default(),
+            Tol::witness(),
+        );
+        let mut overlaps = 0;
+        let mut capped = Vec::new();
+        for finding in &report.expect("the check runs").findings {
+            match &finding.evidence {
+                CheckEvidence::CarriedInterference { .. } => overlaps += 1,
+                CheckEvidence::AtRest {
+                    evidence: AtRestEvidence::Carried(row),
+                } => {
+                    let AtRestEvidence::CapReached { node, capped: cap } = row.finding else {
+                        panic!("{:?}", row.finding);
+                    };
+                    assert_eq!(cap.factor().get(), 1);
+                    capped.push((node, row.route.via.len(), finding.to_string()));
+                }
+                _ => {}
+            }
+        }
+        (overlaps, capped)
+    };
+    assert_eq!(said(&inner, &at(2)), (1, vec![]));
+    let (overlaps, capped) = said(&inner, &at(1));
+    let [(node, 0, sentence)] = &capped[..] else {
+        panic!("{capped:?}");
+    };
+    assert_eq!((overlaps, *node), (0, needs_2));
+    assert!(sentence.contains("may have more to report"), "{sentence}");
+    assert!(sentence.contains("a work factor above 1"), "{sentence}");
+
+    let tol = Tol::witness();
+    let mut store = crate::fixture::resolver::PartStore::default();
+    store.insert(crate::fixture::place(part, product).0, tol);
+    let inner = store.insert(inner, tol);
+    let resolved = crate::fixture::resolver::with_resolver(store);
+    let outer = ProfileDoc::empty_derived("needing-part-outer-host", tol);
+    let (outer, _) = insert(outer, crate::fixture::mated_instance(inner));
+    let outer = crate::fixture::assemble_world_copies(outer);
+    let opts = EvalOptions {
+        resolver: resolved.resolver,
+        ..times(1)
+    };
+    let (overlaps, capped) = said(&outer, &opts);
+    assert!(
+        matches!(&capped[..], [(node, 1, _)] if (overlaps, *node) == (0, needs_2)),
+        "{capped:?}"
+    );
 }
 
 /// **A shell of a body of two solids needs the larger of their needs**,

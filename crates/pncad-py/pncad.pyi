@@ -7955,15 +7955,18 @@ class AtRestEvidence:
         `malformed` (the gathered body fails a check of its own
         structure or geometry), `inside_arrival` (a touch or overlap
         inside one arrival that nothing backs), `not_gathered` (a `⊔`
-        the product does not read whose operands did not gather) or
-        `carried` (a part's own, with its route)."""
+        the product does not read whose operands did not gather),
+        `cap_reached` (a node of a part refused at a cap, so what the part
+        would report off it is not known: a larger `work_factor=` may
+        answer) or `carried` (a part's own, with its route). A
+        `cap_reached` always arrives inside a `carried`."""
 
     @property
     def inner_variant(self) -> Optional[str]:
         """The validator finding's word on `no_lane`, `malformed` and
         `inside_arrival` (`ValidationError`'s vocabulary), the gather
         refusal's on `not_gathered` (`ProductError`'s); `None` on
-        `carried`."""
+        `cap_reached` and `carried`."""
 
     @property
     def carried(self) -> Optional[CarriedAtRestFinding]:

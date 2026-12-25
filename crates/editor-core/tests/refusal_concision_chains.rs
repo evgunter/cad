@@ -7591,7 +7591,7 @@ test_utils::f6_variants! {
 test_utils::f6_variants! {
     /// `AtRestEvidence`'s arms, for the `Check/AtRest(…)` rows.
     const AT_REST_EVIDENCE: AtRestEvidence = [
-        NoLane, Malformed, InsideArrival, NotGathered, Carried,
+        NoLane, Malformed, InsideArrival, NotGathered, CapReached, Carried,
     ];
 }
 
@@ -8024,6 +8024,25 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 }
                 .into(),
             )),
+        ),
+        (
+            "AtRest(CapReached)",
+            at_rest(AtRestEvidence::Carried(Box::new(
+                editor_core::CarriedAtRestFinding {
+                    route: route(),
+                    pin,
+                    read: read(1),
+                    finding: AtRestEvidence::CapReached {
+                        node: RecipeNodeId::new(0, tagged(5)),
+                        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+                            geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+                            1,
+                            1,
+                        ),
+                    },
+                    held: part_held(),
+                },
+            ))),
         ),
         (
             "AtRest(Carried)",

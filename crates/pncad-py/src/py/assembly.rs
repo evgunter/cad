@@ -270,7 +270,9 @@ impl AtRestEvidence {
     /// check of its own structure or geometry), `inside_arrival` (a
     /// touch or overlap inside one arrival nothing backs),
     /// `not_gathered` (a `⊔` the product does not read whose operands
-    /// did not gather) or `carried` (a part's own, with its route).
+    /// did not gather), `cap_reached` (a node of a part refused at a cap,
+    /// so what the part would report off it is not known) or `carried` (a
+    /// part's own, with its route).
     #[getter]
     fn variant(&self) -> &'static str {
         self.payload().variant
@@ -279,7 +281,7 @@ impl AtRestEvidence {
     /// The inner refusal's word: the validator's finding on `no_lane`,
     /// `malformed` and `inside_arrival` (`ValidationError`'s
     /// vocabulary), the gather's refusal on `not_gathered`
-    /// (`ProductError`'s); `None` on `carried`.
+    /// (`ProductError`'s); `None` on `cap_reached` and `carried`.
     #[getter]
     fn inner_variant(&self) -> Option<&'static str> {
         self.payload().inner_variant
@@ -399,7 +401,7 @@ pub(crate) struct CarriedAtRestFinding(d::CarriedAtRestFinding, SpokenFrom);
 impl CarriedAtRestFinding {
     /// The body of `of` whose census found it, by its read there: a
     /// `⊔`'s output, in whatever space it is, or what the product slot
-    /// reads. A variable of `of`, not of this document.
+    /// reads; on `cap_reached`, the refused node's output. A variable of `of`, not of this document.
     #[getter]
     fn census(&self) -> Var {
         Var(self.0.read, None)

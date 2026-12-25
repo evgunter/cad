@@ -1323,6 +1323,20 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
                 )
             }));
         }
+        at_rest.extend(
+            a::cap_readings(&**doc, &evaluation)
+                .into_iter()
+                .map(|finding| {
+                    PartRow::own(
+                        &**doc,
+                        doc_ref.id,
+                        a::Pinned {
+                            pin: doc_ref.pin,
+                            finding,
+                        },
+                    )
+                }),
+        );
         let a::CarriedFindings {
             interference: carried_interference,
             at_rest: carried_at_rest,

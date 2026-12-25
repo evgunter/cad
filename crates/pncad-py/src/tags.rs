@@ -2968,6 +2968,7 @@ pub fn at_rest_evidence_tag(evidence: &AtRestEvidence) -> &'static str {
         AtRestEvidence::Malformed(_) => "malformed",
         AtRestEvidence::InsideArrival(_) => "inside_arrival",
         AtRestEvidence::NotGathered(_) => "not_gathered",
+        AtRestEvidence::CapReached { .. } => "cap_reached",
         AtRestEvidence::Carried(_) => "carried",
     }
 }

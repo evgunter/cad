@@ -45,3 +45,11 @@ refused, for the dual's record.
 A row pins what a host says of the document in the table, or
 `crates/editor-core/ASSEMBLY.md` A5 says that a part's refusals outside its
 product are the part's alone.
+
+## Note from SCALAR (2026-12-25)
+
+The refusals that a *cap* made are said now: `checks::at_rest::cap_readings`
+hands each to the part's rows as `AtRestEvidence::CapReached`, which crosses
+the seam as the part's other could-not-look findings do. A refusal of the
+model's is still silent, and is this row's. It can take the same way: one more
+kind of evidence, from the same walk over the refused nodes.
