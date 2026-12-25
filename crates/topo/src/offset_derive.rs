@@ -1372,7 +1372,7 @@ const SPAN_STEPS: u32 = 8;
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
 /// ([`ValueAnswer::GeneralRung`]).
-fn section_marched<T: geom::StoresFoot>(
+fn section_marched<T: geom_brep::ScalarLanes>(
     march: Option<impl geom_brep::SsiLaneOf<T>>,
     (new, held): (&Surface<T>, &Surface<T>),
     (old, span): (&Curve3<T>, (T, T)),
@@ -1613,7 +1613,7 @@ pub(crate) struct SectionIso<T: Real> {
 /// is the general rung's march; without it a marched section is
 /// [`ValueAnswer::GeneralRung`].
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
+pub(crate) fn section_of<'w, 's, T: geom_brep::ScalarLanes, E, L: SectionLaneOf<T>>(
     lane: impl FnOnce() -> Result<L, E>,
     general: Option<impl geom_brep::SsiLaneOf<T>>,
     (a, slot_a): (&'s Surface<T>, WallSlot<'w, 's>),
@@ -1696,7 +1696,7 @@ pub(crate) fn section_of<'w, 's, T: geom::StoresFoot, E, L: SectionLaneOf<T>>(
 /// # Errors
 ///
 /// An escalated reading at `band`.
-pub fn section_near<T: geom::StoresFoot>(
+pub fn section_near<T: geom_brep::ScalarLanes>(
     lane: Option<impl crate::SectionLaneOf<T>>,
     (a, b): (&Surface<T>, &Surface<T>),
     seed: (&Curve3<T>, (T, T)),
