@@ -3141,3 +3141,9 @@ PR 10972's Python suite passes at its frozen head: 1,150 tests, 2 skipped.
 The lane goes on to `a-wall-islands-turn-is-read-where-a-movement-within-epsilon-turns-it-over` (P1, E), which came to main in a merge and which I had not placed. At one fuzz seed the reader of a loop's turn answers where a movement within ε turns the loop over. It says first whether the reader's proof or the test's movement is false. Brief `briefs/a-wall-islands-turn-at-one-draw.md`.
 
 PR 10977 at `1725a31951`: the five caps whose refusal a reader drops are `unsettled` on their row, which is P2, since the pair is already decided one carrier and a wrong pick moves a face under ε. Two cover bounds are `unsettled` on LEVER's `a-definite-sign-over-a-face-is-levered-past-its-displacement-arm`, which names their reader.
+
+## 2026-12-25 04:19Z: PR 10933 has main in it, and the three behind it start on its head
+
+Head `c4e7feaada2`; I read the merge. The workspace type-checks and all gates pass; the fast sets of `geom-core`, `geom-brep` and `topo` are running, and I merge on those. The lanes of PRs 10934, 10920 and 10923 were told to merge that commit into their branches now, and not after it lands. PR 10920 takes it without a conflict and may go in second.
+
+PR 10972's own runs are all green at its frozen head, so only its review is out. PR 10977 has main with PR 10959 in it (`e384d522a9`), and is not compiled yet.
