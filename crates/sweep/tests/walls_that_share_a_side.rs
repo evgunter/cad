@@ -54,7 +54,14 @@ fn loft(sections: [Square; 3], zs: [f64; 3]) -> AtRestBody<f64> {
 /// along `z`, each vertex with the bulge of the side it starts.
 fn outlines(sections: [[(Point2<f64>, f64); 4]; 3], zs: [f64; 3]) -> AtRestBody<f64> {
     let sections = sections.map(|s| vec![bulge_loop(s.to_vec())]);
-    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&zs), 2, tol()).expect("it lofts");
+    let lofted = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("it lofts");
     finished("the loft", lofted.body.into_body(), tol())
 }
 

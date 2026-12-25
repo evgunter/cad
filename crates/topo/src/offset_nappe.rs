@@ -48,7 +48,7 @@
 //! ([`ReplaceFaceError::NappeStraddles`]), never guessed.
 
 use geom::Surface;
-use geom_core::ladder::{Answering, Climb, Disagree, Rung, climb, climb_agreeing};
+use geom_core::ladder::{Answering, Climb, Differing, Disagree, Rung, climb, climb_differing};
 use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
@@ -219,27 +219,32 @@ pub fn group_nappe<T: Decide>(
     faces: &[FaceKey],
     band: Band,
 ) -> Result<Nappe, ReplaceFaceError<T>> {
-    // Every face's nappe, read as one ladder that checks its answers
-    // agree ([`climb_agreeing`]): a face read in band is kept, and
-    // refuses only where no other face decides; one that does not resolve
-    // or straddles the apex stops the read.
+    // Every face's nappe, and the group's only where every one is decided
+    // ([`climb_differing`]). That the faces agree is what is asked, so a
+    // face left undecided answers nothing for the others: its nearest corner
+    // may be in the band of the apex and the rest of it on the other side.
+    // One that does not resolve or straddles the apex stops the read, and
+    // two decided apart answer whatever another read.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let climbed = climb_agreeing(
+    let climbed = climb_differing(
         faces,
         |&face| match face_nappe(body, face, band) {
             Ok(here) => Rung::Answers(Ok((face, here))),
             Err(e) => Rung::refused(e, ReplaceFaceError::refusal, Err),
         },
-        |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x == y),
+        |a, b| matches!((a, b), (Ok((_, x)), Ok((_, y))) if x != y),
     );
     match climbed {
-        Ok(Climb::Answered { answer, .. }) => answer.map(|(_, nappe)| nappe),
-        Ok(Climb::Undecided(e)) => Err(e),
-        Ok(Climb::Passed) => Err(ReplaceFaceError::EmptyGroup),
+        Differing::Agreed(all) => match all.into_iter().next() {
+            Some(first) => first.map(|(_, nappe)| nappe),
+            None => Err(ReplaceFaceError::EmptyGroup),
+        },
+        Differing::Aborted(answer) => answer.map(|(_, nappe)| nappe),
+        Differing::Undecided(e) => Err(e),
         // `face_nappe` resolved this face and answered `Mirror` or
         // `Opening` against another member's other answer, and only a
         // cone has two.
-        Err(Disagree { other, .. }) => {
+        Differing::Differ(Disagree { other, .. }) => {
             let face = match other {
                 Ok((face, _)) => face,
                 Err(e) => return Err(e),
@@ -337,3 +342,7 @@ mod torn_hop_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "group_nappe_rows.rs"]
+mod group_nappe_rows;
