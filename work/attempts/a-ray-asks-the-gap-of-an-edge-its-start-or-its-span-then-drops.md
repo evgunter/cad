@@ -71,5 +71,6 @@ ray passes past its end is asked no gap; one passed in band of its end waits
 there, and is asked its gap where the count reaches it. The row
 `an_edge_passed_beyond_its_end_leaves_no_gap_undecided` (`topo`,
 `solid_contain/waiting_rows.rs`) holds the first over a box. The curved-edge
-lane drew 53 star plates over boxes: 30 are open on main for such a gap, and
-none at this PR's head before it took main.
+lane drove 53 star-holed plates of BOXFINISH's draw, one whole box each at
+ε = 1e-9: 53 of 53 certify on this PR with main merged in (a4b166084da). On
+main at da1eed6f35, 23 certify and 30 are open at `SolidPointRead::Edge`.
