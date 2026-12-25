@@ -135,7 +135,7 @@ fn a_curved_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
     let n: u64 = std::env::var("PROBE_N")
         .ok()
         .and_then(|x| x.parse().ok())
-        .unwrap_or(40);
+        .unwrap_or(120);
     let seed: u64 = std::env::var("PROBE_SEED")
         .ok()
         .and_then(|x| x.parse().ok())
@@ -200,6 +200,7 @@ fn a_curved_pairs_verdict_in_a_crowd_is_its_verdict_alone() {
         "unbuilt {} built {} | escalated {} interfering {} uncleared {} | beside another's escalation {} | differs {} silent {}",
         stat[0], stat[1], stat[2], stat[3], stat[4], stat[5], stat[6], stat[7]
     );
+    assert!(shown_always(), "shown");
     for b in &bad {
         println!("{b}");
     }
@@ -263,4 +264,7 @@ fn zz_mut_esc_none() {
 #[test]
 fn zz_mut_no_retain() {
     zz_under("no_retain");
+}
+fn shown_always() -> bool {
+    false
 }

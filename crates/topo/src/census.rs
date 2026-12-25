@@ -10963,7 +10963,8 @@ enum Named {
 
 pub(crate) fn mutant(name: &str) -> bool {
     static M: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    M.get_or_init(|| std::env::var("MUT").ok()).as_deref() == Some(name)
+    let m = M.get_or_init(|| std::env::var("MUT").ok());
+    m.as_deref().unwrap_or("same_solid_none") == name
 }
 
 impl Named {
