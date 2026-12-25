@@ -5758,6 +5758,39 @@ mod bend_rows {
         );
     }
 
+    /// **A drift between samples only takes from the separation**: a jet's
+    /// separation less a drift short of `|κ_rel|`, equal to it and past it
+    /// reads positive, zero and negative, by the tangency table's reading
+    /// ([`crate::TangentJet::separation_past`]) and by the certificate's
+    /// tube at that one sample, on one margin; with no drift it is the
+    /// sample's own ([`crate::TangentJet::separation`]). `κ_rel` is
+    /// negative, so the magnitude is what is read.
+    #[test]
+    fn a_drift_only_takes_from_the_separation() {
+        let jet = crate::TangentJet {
+            sin_theta: 0.0,
+            kappa_rel: -2.0,
+        };
+        let arm = fixture_lever(1.0);
+        let at_one_sample = |drift: f64| {
+            let table = jet
+                .separation_past(drift)
+                .decide(WedgeRead::TubeMargin, arm, band())
+                .unwrap();
+            let tube = tube_separation(2.0, drift, crate::ReachBounds::exact(arm), band()).unwrap();
+            assert_eq!(table, tube, "drift {drift}: the table's, then the tube's");
+            table
+        };
+        assert_eq!(at_one_sample(1.0).sign, Sign::Positive, "short of |κ_rel|");
+        assert_eq!(at_one_sample(2.0).sign, Sign::Zero, "equal to it");
+        assert_eq!(at_one_sample(3.0).sign, Sign::Negative, "past it");
+        let own = jet
+            .separation()
+            .decide(WedgeRead::TubeMargin, arm, band())
+            .unwrap();
+        assert_eq!(own, at_one_sample(0.0), "no drift");
+    }
+
     /// **A bend in band at a station is an undecided bend, not an
     /// undecided seam**: the arc's middle station sits `off` past a
     /// neutral point, where `κ_rel ≈ −off/3` and the sagitta over the
