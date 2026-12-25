@@ -2453,7 +2453,7 @@ impl<T: geom::StoresFoot> RayReader<'_, T> {
                 return Leave::Round(None);
             }
             match to(T::zero()) {
-                Some((way, _)) if past_sixty => Leave::Round(Some(way)),
+                Some((way, _)) if past_sixty => Leave::Half(way),
                 _ => Leave::Open,
             }
         };

@@ -49,10 +49,13 @@ pub(crate) enum Leave {
     /// both run.
     Along,
     /// Sixty degrees round from it or more, which is proved and is not what is
-    /// left where nearer is not. `Some` is the shorter way round, proved, and
-    /// `None` is within sixty degrees of the opposite way, where that says
-    /// nothing.
+    /// left where nearer is not. `Some` is the way round, to a hundred and fifty
+    /// degrees, and `None` is within sixty degrees of the opposite way, where
+    /// that says nothing.
     Round(Option<NonzeroSign>),
+    /// Sixty degrees to the half turn round this way, over a box that lies
+    /// either side of a hundred and fifty.
+    Half(NonzeroSign),
     /// Thirty to a hundred and fifty degrees round this way, over a box that
     /// lies either side of sixty: `Beside` or `Round`.
     Wide(NonzeroSign),
@@ -110,8 +113,10 @@ impl Leave {
             Self::Unread => vec![Apart::of(0, 3), Apart::of(9, TURN), ALONG[0], ALONG[1]],
             Self::Wide(Positive) => vec![Apart::of(0, 6)],
             Self::Wide(Negative) => vec![Apart::of(6, TURN)],
-            Self::Round(Some(Positive)) => vec![Apart::of(1, 7)],
-            Self::Round(Some(Negative)) => vec![Apart::of(5, 11)],
+            Self::Round(Some(Positive)) => vec![Apart::of(1, 6)],
+            Self::Round(Some(Negative)) => vec![Apart::of(6, 11)],
+            Self::Half(Positive) => vec![Apart::of(1, 7)],
+            Self::Half(Negative) => vec![Apart::of(5, 11)],
             Self::Round(None) => vec![Apart::of(3, 9)],
         }
     }
@@ -495,13 +500,11 @@ mod tests {
         };
         let (near, far) = (Leave::Beside(on), Leave::Round(Some(on)));
         let poses = [
-            ([far, far], [Some(false), None]),
-            (
-                [Leave::Round(None), Leave::Beside(back)],
-                [None, Some(true)],
-            ),
+            (Leave::Round(Some(back)), [Some(false), None]),
+            (Leave::Round(None), [None, Some(true)]),
         ];
-        for (rest, each) in poses {
+        for (second, each) in poses {
+            let rest = [second, Leave::Beside(back)];
             assert_eq!([said(near, rest), said(far, rest)], each);
             assert_eq!(said(Leave::Wide(on), rest), None);
         }
