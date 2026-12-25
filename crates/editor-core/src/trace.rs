@@ -1027,6 +1027,7 @@ fn reach<T: Decide>(
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod reach_rows {
     use super::*;
 
