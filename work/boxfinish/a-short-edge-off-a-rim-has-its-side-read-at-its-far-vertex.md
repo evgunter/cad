@@ -24,13 +24,14 @@ between them leave 14 `EntersRead::SectorOrder2` and 14 `BoundSideRead::WitnessS
 open. The same rod notched 0.2 deep leaves none of either: only the two
 `SectorRead::Straight` that both have. So no box over the near notch certifies.
 Which sector pass asks, and whether it asks before `leaves_a_rim` or where that one
-passes, was not traced.
+passes, was not traced. Over a box of the rod's length the near notch does not build
+at all: the rod's own subtraction refuses `ResultInvalid` on a pcurve
+(`EnvelopeRead::Envelope`, up to 1.5 ε), so the box needs that first.
 
 **The end of the same edge is not asked this any more**: `off_the_rim`
 (`crates/topo/src/boolean/reduce.rs`) asks of an end whether it is on the rim. The
-row that holds it, `a_notch_near_the_rim_reads_no_end_against_the_ball`
-(`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`), names this
-one.
+row that holds it is `a_cut_near_the_rim_is_off_the_other_wall`
+(`crates/sweep/tests/a_body_on_a_rods_cap_glues_as_its_rim_reads.rs`).
 
 **Closes when** the near notch leaves open what the deep one does, at `f64` and over
 a box of the rod's length.
