@@ -51,7 +51,8 @@ The refusal is honest: nothing is returned, and the seam is smooth. The
 question has an answer without that reading. A surface meets itself smoothly
 all along any edge in it, and one surface twice never determines the edge's
 place, so the rule's answer is that the pair does not carry it, and the edge
-rests on its chart image, which it already holds. An analytic edge of the
+rests on its chart image, which it already holds. PR 10966 gives that answer;
+the halves are to be read again once it is on main. An analytic edge of the
 same union, a circle about the torus's axis, is asked first and passes.
 
 ## Done when
