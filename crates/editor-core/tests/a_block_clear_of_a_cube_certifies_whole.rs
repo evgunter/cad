@@ -325,3 +325,19 @@ fn probe_a_split_would_decide() {
         }
     }
 }
+
+/// The halves of the boxes above, each driven alone.
+#[test]
+fn probe_the_halves_alone() {
+    for range in [(0.6, 0.7), (0.7, 0.8), (0.6, 0.65), (0.55, 0.6), (0.51, 0.52)] {
+        certified_of(&format!("half, beside up 5 x {range:?}"), &slid_beside(5.0, range), 8);
+    }
+    for (lo, hi) in [(20.5, 24.0), (20.1, 22.0)] {
+        let mut r = Recorder::new();
+        let both = assembled(&mut r, ([Some(5.0), None], (lo, hi)));
+        r.insert(Node::Union {
+            members: Bodies::spelled(vec![both.into()]),
+        });
+        certified_of(&format!("half, over {lo}..{hi}"), &r, 8);
+    }
+}
