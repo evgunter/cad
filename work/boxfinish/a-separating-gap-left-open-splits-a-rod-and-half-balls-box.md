@@ -36,18 +36,18 @@ ATTEMPTS' `attempts/pair-walk` (PR 10503) changes this file.
 rim, leaves nothing open at `f64`, nor over the box at `h` = 1e-10, 1e-8 and 1e-6. At 1e-3 it leaves
 `SeparatingRead::Gap` open twice, over the box alone.
 
-**PR 10503 does not close this.** Measured with its head `3c6d6e4bbba` merged onto PR 11083: the union,
-one leaf at `Sym<Interval>`. The reading is named `SeparatingRead::Apart` there, and nothing is open at
-`f64`.
+**What is open today.** Main at `a2fb4141477` or later, with
+`boxfinish/which-conic-is-read-is-no-part-of-the-record` merged: the union, one leaf at `Sym<Interval>`.
+The reading is `SeparatingRead::Apart` since PR 10503. Nothing is open at `f64`.
 
-| document | `h` | who asks | the pair |
-|---|---|---|---|
-| bell | 1e-3 | `reduce::examine_pair` | an edge and the rod's wall |
-| bell | 1e-3 | `ops::walk_pairs` | the rod's wall and a plane |
-| half ball | 1e-4 | `ops::walk_pairs` | the rod's wall and a plane |
-| half ball | 1e-2 | `ops::walk_pairs`, and `reduce::examine_pair` | the same, and an edge and the ball |
+| document | `h` | who asks | the pair | what the reading behind it answers |
+|---|---|---|---|---|
+| bell | 1e-3 | `reduce::examine_pair` | the flare's edge from the rim, and the rod's wall | a contact, recorded |
+| bell | 1e-3, 1e-4 | `ops::walk_pairs` | the rod's wall and the flare's flat face | cleared, and an event holds the pair |
+| half ball | 1e-2 | `reduce::examine_pair` | an edge of the rod and the ball | a contact, recorded |
+| half ball | 1e-2 | `ops::walk_pairs` | the rod's wall and the half ball's flat face | cleared, and an event holds the pair |
 
-At 1e-6 the bell leaves nothing open there.
+At 1e-6 the bell leaves nothing open.
 
 The half ball leaves 120 more readings open at each `h`, 1e-6 too: the rays that check the result, which
 `a-union-on-a-shared-rim-never-certifies-over-a-box` lists. So the table at the top, from before they
@@ -59,18 +59,16 @@ between the two anchors, which is the same direction, it does not: that axis is 
 rod's half-length, divided by its norm, and it reads `[0.999, 1.001]` at 1e-3. So a wide box reads the
 gap within 1.5e-3 either way. No direction parts the pair, one is undecided, and the question stays open.
 
-**A design, not built.** The narrow phase spares a reading that would find nothing, so the undecided gap
-matters only by what that reading comes to:
+**A design, not built: one question for the pair.** Both callers ask what the pair holds
+(`k_stats::read_candidate`), and the separating test is only its first reading. Shown apart, the pair is
+clear and is read no further. Not shown apart, it is read whole, and that answer is the pair's:
 
-- it answers that the pair is clear: a member that was parted answers the same;
-- it finds a point that the two share at every member: no member was parted;
-- it refuses, or leaves something open: a member that was parted would have gone on, so the gap stays.
+- **clear**: a member that was parted answers the same;
+- **it stands**: the two share a point at every member, so no member was parted;
+- **it does not answer, or leaves something open**: a member that was parted would have gone on, so the
+  separating test's own reading stays beside it.
 
-That is `curve_face::pose::Cull` with one more case. The first case also needs the records to agree, since
-a parted member never takes the pair's readings. PR 10503 gives that for a clear pair
-(`k_stats::read_candidate` drops all that it read), but it keeps a candidate whole where an escalation is
-in it. Both callers and `separating.rs` change there, so build on it.
-
-A narrower cure is to drop the anchors' axis where it is a direction already proposed
-(`SeparatingRead::SameAxis`). It would serve the wall and the plane, not the edge pairs, whose axis is
-oblique.
+So where the pair is answered, the record holds the answer and nothing of the test, decided or not. One
+door for both callers, in `separating.rs`. To check before it is built: an edge read as lying on a
+face's carrier with nothing recorded is clear, and yet it is held for later splits
+(`LyingIn`), which a parted member does not do.
