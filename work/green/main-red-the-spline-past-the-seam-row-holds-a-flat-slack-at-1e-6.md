@@ -2,10 +2,11 @@
 id: main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6
 kind: issue
 title: Main red at 1e-6: the row on a spline ending past the seam holds a flat 1e-11 slack, and reads 7.7e-10
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-25
 ---
 
 ## Finding
@@ -45,3 +46,9 @@ at ε 1e-9:
 So stating the slack in ε is not enough. The row needs a pose where a spline
 certainly ends past the seam, whatever the fit does (a planted carrier, as
 the unit row beside `past_line` has).
+
+## 2026-12-25 (GREEN, lane B, PR 11093)
+
+Born red: run locally at PR 10207's merge `99f141d9926`, which landed the row, it
+fails at 1e-6 the same way. Pinned red at 1e-6 at main's reading on EMBEDGATE's
+`the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6` (P2). This row closes.

@@ -54,7 +54,7 @@
 //! needs of it there, and the dual side adds the tangent of the equation
 //! that the caller says it solves.
 
-use geom_core::k_stats::{detached, prove, splice, splice_superseded};
+use geom_core::k_stats::{detached, prove, sealed, splice, splice_superseded};
 use geom_core::solved::{CandidateBound, Checked, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
@@ -573,15 +573,11 @@ fn held_end_proved<V: Decide<Value = V>>(
             if mutant("held-end-unproved") {
                 return Some(which);
             }
-            let (r, record) =
-                detached(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))));
-            if r == Ok(out) || r == Ok(Sign::Zero) {
-                splice(record);
-                Some(which)
-            } else {
-                splice_superseded(record);
-                None
-            }
+            let held_there =
+                |r: &Result<Sign, _>| matches!(r, Ok(s) if *s == out || *s == Sign::Zero);
+            let r = sealed(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))))
+                .splice_where(held_there);
+            held_there(&r).then_some(which)
         })?
     };
     at(lo, Sign::Negative, HeldEnd::Lo).or_else(|| at(hi, Sign::Positive, HeldEnd::Hi))

@@ -2,14 +2,14 @@
 //! about its shell's own point.** The volume a validation keeps is the one
 //! read from the body alone, bit for bit, where what the entered face is
 //! placed by is not what it was entered at: a sphere face against its
-//! chart's normal, off the world origin, and a torus face, whose side
-//! check 6 does not read.
+//! chart's normal, off the world origin, and torus faces, which check 6
+//! enters to count how often they claim their region.
 //!
 //! Each body's size is [`size`], a fixed count of ε, so a row marches and
 //! measures as many pieces at every ε.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_brep::props::quad::{LaneWork, lane_work_by};
+use geom_brep::props::quad::lane_work_by;
 use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{Profile, SketchPlane};
 use sweep::test_support::{ball_poled, finished, tube_frame};
@@ -86,8 +86,9 @@ fn a_hollowed_ends_sphere_face_measures_as_the_body_alone() {
     reads_as_alone("the hollowed rod", &hollowed, tol);
 }
 
-/// **A torus cut along its axis**: check 6 reads no side of its wall, and
-/// neither assembles it nor enters an edge of it; check 7 measures it.
+/// **A torus cut along its axis**: check 6 enters each torus face once, to
+/// count how often they claim their region, and check 7 measures them over
+/// those entries, entering none again.
 #[test]
 fn a_spiric_torus_wall_measures_as_the_body_alone() {
     let tol = Tol::witness();
@@ -108,13 +109,14 @@ fn a_spiric_torus_wall_measures_as_the_body_alone() {
     );
     let half = finished("the half-space", half, tol);
     let cut = moved(&body_of(intersect(&torus, &half, tol)), tol);
-    let (_, work) = lane_work_by(|| topo::geometric(&cut, tol).map(drop).unwrap());
-    let none = LaneWork {
-        assembled: 0,
-        entered: 0,
-    };
-    assert_eq!(work, none, "check 6 on a torus face");
-    let (_, work) = lane_work_by(|| topo::validate_geometric(&cut, tol).unwrap());
-    assert!(work.entered > 0, "the lane measures the wall");
+    let walls = cut
+        .faces()
+        .filter(|&(k, _)| matches!(cut.face_surface(k), Ok(geom::Surface::Torus { .. })))
+        .count();
+    assert!(walls > 1, "a region of {walls} is not counted");
+    let (_, sided) = lane_work_by(|| topo::geometric(&cut, tol).map(drop).unwrap());
+    assert_eq!(sided.assembled, walls, "check 6 on the torus faces");
+    let (_, whole) = lane_work_by(|| topo::validate_geometric(&cut, tol).unwrap());
+    assert_eq!(whole, sided, "check 7 enters no torus face again");
     reads_as_alone("the cut torus", &cut, tol);
 }

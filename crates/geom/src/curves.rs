@@ -355,6 +355,26 @@ impl<T: Real> Curve3<T> {
             .map(|e| Self::Ellipse(e.seamed_across(theta)))
     }
 
+    /// An [`Curve3::Ellipse`]'s [seam across](Ellipse::seam_across)
+    /// `theta`, in its two choices; `None` for every other kind.
+    #[must_use]
+    pub fn seam_across(&self, theta: T) -> Option<(Self, bool)>
+    where
+        T: geom_core::Decide,
+    {
+        self.as_ellipse().map(|e| {
+            let (axis, far) = e.seam_across(theta);
+            (Self::Ellipse(axis), far)
+        })
+    }
+
+    /// An [`Curve3::Ellipse`] [half turned](Ellipse::half_turned); `None`
+    /// for one held on its arc and for every other kind.
+    #[must_use]
+    pub fn half_turned(&self) -> Option<Self> {
+        self.as_ellipse()?.half_turned().map(Self::Ellipse)
+    }
+
     /// The ellipse, for an [`Curve3::Ellipse`]; `None` for every other
     /// kind.
     #[must_use]

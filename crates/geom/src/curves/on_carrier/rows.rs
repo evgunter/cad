@@ -655,6 +655,14 @@ fn a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound() {
              `Span::read` reads",
         ),
         (
+            "topo/src/touch_arc.rs",
+            2,
+            "a corner's parameter on an edge that it is on, and the place on the other \
+             carrier that an edge's end is measured to: both taken from the foot, which \
+             no reading certifies \
+             (`work/atrest/a-touchs-arc-is-read-from-feet-that-nothing-certifies.md`)",
+        ),
+        (
             "geom-brep/src/ssi/exhaust.rs",
             1,
             "a cell's own `seed()`, not a foot's",

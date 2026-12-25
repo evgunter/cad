@@ -10,7 +10,7 @@ use geom_core::{Band, Tol};
 
 use super::holdings::Held;
 use super::overlap::{
-    CarrierRegion, OverlapRefusal, RegionCell, RegionMeeting, RegionMeets, region_meeting,
+    CarrierRegion, HeldPart, OverlapRefusal, RegionCell, RegionMeeting, RegionMeets, region_meeting,
 };
 use super::{BooleanResult, MemberFace};
 use crate::body::Body;
@@ -87,6 +87,59 @@ fn overlaps(x: &[(f64, f64)], y: &[(f64, f64)]) -> Result<bool, OverlapRefusal> 
     let (bx, fx) = at_one(x, true);
     let (by, fy) = at_one(y, true);
     meets(CarrierRegion::face(&bx, fx), CarrierRegion::face(&by, fy)).at_least(RegionMeets::Area)
+}
+
+/// **The part of a region that a face holds is outlined where either's area
+/// lies along the other's boundary**, and two parts touch where their outlines
+/// do. The region is `[0,6] × [0,2]`, over a face that runs on past it on both
+/// sides of `x = 0` and stops at `x = 2`, one over the rest of it, and one that
+/// starts at `x = 3`.
+#[test]
+fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() {
+    let (body, region) = at_one(&rect((0.0, 6.0), (0.0, 2.0)), true);
+    let region = CarrierRegion::face(&body, region);
+    let of = |x, y| {
+        let (body, face) = at_one(&rect(x, y), true);
+        HeldPart::of(region, CarrierRegion::face(&body, face), band()).unwrap()
+    };
+    let (left, rest, clear) = (
+        of((-1.0, 2.0), (0.0, 3.0)),
+        of((2.0, 7.0), (0.0, 3.0)),
+        of((3.0, 5.0), (-1.0, 3.0)),
+    );
+    let covered = |part: &HeldPart<f64>| {
+        let own = body.edges().map(|(e, _)| part.along(e));
+        let length = |s: &super::HeldStretch<f64>| {
+            let [p0, _, p1] = s.points();
+            (p1 - p0).norm()
+        };
+        own.flatten().map(length).sum::<f64>()
+    };
+    // Both long sides under it, and the short one.
+    for (part, along) in [(&left, 6.0), (&rest, 10.0), (&clear, 4.0)] {
+        let got = covered(part);
+        assert!(
+            (got - along).abs() < 1e-9,
+            "{got} of the region's own edges, not {along}"
+        );
+    }
+    let whole = HeldPart::whole(region).unwrap();
+    assert!((covered(&whole) - 16.0).abs() < 1e-9);
+    let touch = |a: &HeldPart<f64>, b: &HeldPart<f64>| {
+        let there = a.touches(b, band()).unwrap();
+        assert_eq!(
+            there,
+            b.touches(a, band()).unwrap(),
+            "alike in either order"
+        );
+        there
+    };
+    assert!(touch(&left, &rest), "along x = 2");
+    assert!(!touch(&left, &clear), "a unit apart");
+    assert!(
+        touch(&[left, rest].into_iter().collect(), &clear),
+        "one of the two"
+    );
 }
 
 /// **The door says how two faces meet**: in area by each kind of witness,
@@ -873,7 +926,7 @@ pub(super) fn slow_edge(body: &mut Body<f64>, ends: [geom_core::Point3<f64>; 2],
             pair,
             selector: CurveSelector::Witness(slow.eval(0.5)),
         },
-        carrier: slow,
+        carrier: geom_brep::StatedCurve::new(slow),
         param_start: 0.0,
         param_end: 1.0,
     };
