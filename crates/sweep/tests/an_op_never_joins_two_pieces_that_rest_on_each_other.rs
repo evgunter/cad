@@ -47,7 +47,29 @@ fn op(
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
 ) -> Result<BooleanResult<f64>, BooleanError> {
-    topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol())
+    let out = topo::boolean_op_with(op, a, b, SweepStrategy::Realized, tol());
+    if let Err(
+        e @ (BooleanError::TouchesItself { operand, .. }
+        | BooleanError::JoinedRestUnread { operand, .. }),
+    ) = &out
+    {
+        let of = if operand.index() == 0 { a } else { b };
+        let own = topo::validate_pseudomanifold(of, of.records(), tol());
+        let own = own.err().unwrap_or_default();
+        let test = std::thread::current().name().unwrap_or("?").to_owned();
+        let kinds: Vec<String> = own
+            .iter()
+            .map(|v| {
+                format!("{v:?}")
+                    .split([' ', '('])
+                    .next()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        println!("OWN {test} | {:?} | {} | {kinds:?}", e.kind(), own.len());
+    }
+    out
 }
 
 fn volume(body: &AtRestBody<f64>) -> f64 {
