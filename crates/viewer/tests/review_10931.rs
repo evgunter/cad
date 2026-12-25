@@ -64,6 +64,18 @@ fn case(what: &str, steps: &[Step<f64>]) {
 }
 
 fn driven_case(what: &str, steps: &[Step<f64>], driven: Option<(pncad::document::SlotId, &str)>) {
+    all_of(what, steps, driven, 0.0);
+}
+
+/// `side`: how far the section's middle stands along the profile's x,
+/// the path's left.
+fn all_of(
+    what: &str,
+    steps: &[Step<f64>],
+    driven: Option<(pncad::document::SlotId, &str)>,
+    side: f64,
+) {
+    println!("==== {what}");
     let tol = Tol::witness();
     let mut s = common::inline_without_door(Doc::empty_derived("review-10931", tol), tol);
     let path = session_insert(
@@ -95,7 +107,12 @@ fn driven_case(what: &str, steps: &[Step<f64>], driven: Option<(pncad::document:
             .count()
     };
     println!("   slots an expression drives, drawn: {}", reads(&s));
-    let profile = common::rectangle_in(&mut s, 0.01, 0.01);
+    let profile = session_insert(
+        &mut s,
+        SessionOp::AddProfile {
+            loops: vec![common::rectangle_at([side, 0.0], 0.01, 0.01)],
+        },
+    );
     let sweep = session_insert(
         &mut s,
         SessionOp::AddSweep {
@@ -115,25 +132,30 @@ fn driven_case(what: &str, steps: &[Step<f64>], driven: Option<(pncad::document:
         legs(&s, path),
         said(&s)
     );
-    let offered = s.tried_out(|s| {
-        let current = s.current().expect("landed");
-        current
-            .node(sweep)
-            .map(|ran| offers(Failure::Run(ran)).drawn)
-    });
-    let op = offered.into_iter().flatten().find_map(|offer| match offer {
-        Offer::Commit(commit) if commit.label == BEND_HERE => Some(commit.op),
-        _ => None,
-    });
-    let Some(op) = op else {
-        println!("   NO OFFER");
-        return;
-    };
-    let out = s.perform(op);
-    assert!(out.refusal.is_none(), "{:?}", out.refusal);
-    s.pump();
-    println!("   slots an expression drives, pressed: {}", reads(&s));
-    println!("   pressed {:?}\n   sweep {:?}", legs(&s, path), said(&s));
+    for press in 1..=5 {
+        let offered = s.tried_out(|s| {
+            let current = s.current().expect("landed");
+            current
+                .node(sweep)
+                .map(|ran| offers(Failure::Run(ran)).drawn)
+        });
+        let commit = offered.into_iter().flatten().find_map(|offer| match offer {
+            Offer::Commit(commit) if commit.label.starts_with(BEND_HERE) => Some(*commit),
+            _ => None,
+        });
+        let Some(commit) = commit else {
+            println!("   {press}: NO OFFER");
+            return;
+        };
+        println!("   {press}: OFFER {:?}", commit.label);
+        let out = s.perform(commit.op);
+        assert!(out.refusal.is_none(), "{:?}", out.refusal);
+        s.pump();
+        println!("      now {:?}\n      sweep {:?}", legs(&s, path), said(&s));
+        if said(&s).is_none() {
+            return;
+        }
+    }
 }
 
 #[test]
@@ -173,4 +195,44 @@ fn what_the_offer_makes_of_a_drawn_arc() {
     let (b, _) = arc([end[0], end[1] + 0.03], 110.0, 0.03, 70.0);
     steps.extend([a, Step::Tangent, Step::Line(0.03), b]);
     case("two arcs at corners", &steps);
+    // Three arcs, each at a corner.
+    let mut steps = start();
+    let (mut from, mut h) = (leg, 0.0);
+    for _ in 0..3 {
+        let (a, end) = arc(from, h + 20.0, 0.03, 30.0);
+        h += 50.0;
+        from = [
+            end[0] + 0.03 * libm::cos(h.to_radians()),
+            end[1] + 0.03 * libm::sin(h.to_radians()),
+        ];
+        steps.extend([a, Step::Tangent, Step::Line(0.03)]);
+    }
+    case("three arcs at corners", &steps);
+    // A section to the right of the path: a left corner is clear of it, and
+    // a right one is not. The arc leaves by a right corner; the line after
+    // it turns left as drawn.
+    for (length, off) in [(0.04, 10.0), (0.04, 20.0), (0.1, 5.0)] {
+        let (a, end) = arc(leg, -20.0, 0.03, -30.0);
+        let on = (-50.0 + off).to_radians();
+        let to = [
+            end[0] + length * libm::cos(on),
+            end[1] + length * libm::sin(on),
+        ];
+        let mut steps = start();
+        steps.extend([a, line(to[0], to[1])]);
+        all_of(
+            &format!("to one side, then a clear line {length} {off}"),
+            &steps,
+            None,
+            -0.01,
+        );
+        // The premise: without the arc's own corner the line's is clear.
+        let mut straight = vec![Step::At(at(0.0, 0.0))];
+        straight.extend([
+            line(0.03, 0.0),
+            Step::Turn(off.to_radians()),
+            Step::Line(0.04),
+        ]);
+        all_of("premise: that left corner alone", &straight, None, -0.01);
+    }
 }
