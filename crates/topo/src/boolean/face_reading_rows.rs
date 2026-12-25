@@ -1322,8 +1322,8 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
         matches!(
             candidates,
             Candidates::Within(reach)
-                if radius * (hi - lo) <= reach.along()
-                    && reach.along() <= radius * (hi - lo) * (1.0 + 1e-9)
+                if radius * (hi - lo) <= geom_core::test_support::metres_of(reach.along())
+                    && geom_core::test_support::metres_of(reach.along()) <= radius * (hi - lo) * (1.0 + 1e-9)
         ),
         "stored with the circle's length over its bracket, {}, for its reach: {candidates:?}",
         radius * (hi - lo)
@@ -1476,8 +1476,8 @@ fn a_lines_closed_crossing_on_a_spline_charts_trim_edge_reads_the_edge() {
     assert!(
         matches!(
             candidates,
-            Candidates::Within(reach) if hi - lo <= reach.along()
-                && reach.along() <= (hi - lo).next_up()
+            Candidates::Within(reach) if hi - lo <= geom_core::test_support::metres_of(reach.along())
+                && geom_core::test_support::metres_of(reach.along()) <= (hi - lo).next_up()
         ),
         "stored with its bracket's length, rounded outward, for its reach, {}: {candidates:?}",
         hi - lo
