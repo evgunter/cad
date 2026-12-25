@@ -7079,7 +7079,7 @@ mod remap_error_reads {
 mod remap_keeps_a_parts_section {
     use super::{RemapError, StepMap, StrutMap, Unmapped, remap_name_keeping};
     use crate::EntityKind;
-    use crate::names::{PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
+    use crate::names::{LoftRim, PieceRole, ProfileEdgeRef, RoleSeg, SectionCircle, StableName};
     use crate::node::{RecipeNodeId, SectionId};
 
     fn wall(node: RecipeNodeId, sections: [SectionId; 2]) -> StableName {
@@ -7091,7 +7091,10 @@ mod remap_keeps_a_parts_section {
             kind: EntityKind::Face,
             node,
             path: vec![RoleSeg::LoftWall(
-                sections.into_iter().map(|s| (s, edge.clone())).collect(),
+                sections
+                    .into_iter()
+                    .map(|s| (s, LoftRim::Side(edge.clone())))
+                    .collect(),
             )],
         }
     }

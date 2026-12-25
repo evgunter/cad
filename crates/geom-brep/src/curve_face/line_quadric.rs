@@ -193,7 +193,7 @@ pub(super) fn line_method<T: Decide>(
     use super::cross::Walked;
     use super::pose::Formed;
     match (form, surface.clone()) {
-        (Formed::LineQuadratic { roots }, _) => Ok(Walked::found(roots.to_vec())),
+        (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
         (Formed::LineCone { parallel: true }, _) => Ok(Walked::whole(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
@@ -211,7 +211,7 @@ pub(super) fn line_method<T: Decide>(
                 origin: apex,
                 dir: axis,
             };
-            let mut walked = Walked::found(Vec::new());
+            let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
             {
                 if held {

@@ -787,14 +787,14 @@ mod kernel {
         /// `MatchError`'s arms, for the `Skin/Match/` rows.
         pub(super) const MATCH_ERROR: MatchError = [
             LoopCounts, VertexCounts, VertexWithoutStrut, EndCount, NoSuchLoop, NoSuchEnd,
-            EndNotWithin, EndUndecided, EndsShared, EndsUndecided, StrutsCross,
+            EndNotWithin, EndUndecided, StrutTwice, WallsUndecided, EndsUndecided, StrutsCross,
         ];
     }
 
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, Match, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -823,7 +823,7 @@ mod kernel {
             SectionRim, SectionNotFinite, PlacementNotFinite, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
-            StackingEscalated, NotFinished,
+            StackingEscalated, NotFinished, CornerRimFlat,
         ];
     }
 
@@ -1196,6 +1196,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 }
                 E::Match(source) => levels.push(level("MatchError", source)),
                 E::TooFewSections { .. }
+                | E::StrutsShareASlab { .. }
+                | E::CornerRimDegree { .. }
                 | E::PlacementCount { .. }
                 | E::NotCompatible { .. }
                 | E::DomainNotUnit { .. }
@@ -4083,12 +4085,19 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 side: 3,
             },
         ),
+        tried("Match/StrutTwice", M::StrutTwice { struts: [1, 2] }),
         tried(
-            "Match/EndsShared",
-            M::EndsShared {
-                struts: [1, 2],
-                section: 2,
+            "Match/WallsUndecided",
+            M::WallsUndecided {
                 loop_index: 0,
+                one_point: None,
+            },
+        ),
+        tried(
+            "Match/WallsUndecided(one vertex)",
+            M::WallsUndecided {
+                loop_index: 0,
+                one_point: Some(1),
             },
         ),
         tried(
@@ -4097,6 +4106,22 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
                 struts: [1, 2],
                 section: 2,
                 loop_index: 0,
+            },
+        ),
+        (
+            "StrutsShareASlab",
+            E::StrutsShareASlab {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
+            },
+        ),
+        (
+            "CornerRimDegree",
+            E::CornerRimDegree {
+                loop_index: 1,
+                wall: 12,
+                section: 10,
             },
         ),
         (
@@ -4277,6 +4302,14 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
                 moving: 11,
+            },
+        ),
+        (
+            "CornerRimFlat",
+            E::CornerRimFlat {
+                loop_index: 1,
+                wall: 12,
+                slab: 10,
             },
         ),
         (
