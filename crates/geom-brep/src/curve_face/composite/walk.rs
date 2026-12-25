@@ -36,9 +36,11 @@
 //! place are read as real numbers (DESIGN `[simple.conditioned]`) only
 //! where their lever is within the session box, at a rounded scalar
 //! (`f64`, a dual's value channel; an enclosure's proved sign holds its
-//! own rounding). The slope's verdict past its lever ([`slope_lever`]) is
-//! a window (`CompositeRead::Posed`); so is every crossing where the
-//! numbers the residual is formed from pass the box themselves
+//! own rounding). A piece whose slope is not one-signed, or not posed at its
+//! least coefficient, on its own rows or its knot span's ([`way`]), is cut
+//! while its greatest coefficient is posed ([`slope_levers`]), and is a
+//! window where that one is not either (`CompositeRead::Posed`); so is every
+//! crossing where the numbers the residual is formed from pass the box themselves
 //! ([`lever_length`]). A crossing whose place's lever (`L` over a lower
 //! bound on its sine, [`root_lever`]) is within the box is **steep**: its
 //! residual's sign proved at both ends (`CompositeRead::BracketSide`)
@@ -110,6 +112,7 @@ use geom::{NurbsCurve3, Surface};
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{decide, prove};
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign};
 
 use super::CompositeRefusal;
@@ -120,6 +123,13 @@ use crate::pcurve_cache::spline_incidence::{Control, refined};
 use crate::piece::Side;
 use crate::roots::{Unsettled, touch_or_tangency};
 use geom_core::ladder::{Answering, Rung, climb};
+
+/// What the walk of a span counts: [`PIECE_BUDGET`] past
+/// those it starts from is its cap.
+const RING_PIECES: Counted = Counted {
+    name: "ring_pieces",
+    unit: "pieces of a spline's span",
+};
 
 geom_core::decisions! {
     /// What a spline edge's crossings of an analytic face read of the
@@ -172,6 +182,10 @@ const FLOOR_SHARE: f64 = 1.0 / 1_099_511_627_776.0;
 /// stretch longer, a window over an end's run, or a lever larger (posed shallow
 /// the sooner). A crossing's own bracket is closed by the residual's
 /// bisection ([`closed`]), which halves to adjacent scalars.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a joined bracket's candidate is the middle it reached, and the span's end
+/// where none read on.
 const BISECTIONS: u32 = 64;
 
 /// The most steps a shallow bracket's undecided end takes outward within
@@ -461,7 +475,11 @@ fn read<T: crate::ScalarLanes>(
     // piece is settled on its own closed interval, so the meetings
     // outside the windows are exactly the ones found.
     let mut windows: Vec<((T, T), MeetFault)> = Vec::new();
-    let mut budget = Budget::new(PIECE_BUDGET.saturating_add(pieces.len()));
+    let cap = Allowed::fixed(Cap::new(
+        &RING_PIECES,
+        PIECE_BUDGET.saturating_add(pieces.len()),
+    ));
+    let mut budget = Budget::new(cap.limit());
     let walked = bisect_within(pieces, &mut budget, |piece: Piece<T>| {
         // Whether the piece before is open at this piece's start. One this
         // piece does not read stays open, and is a window where the next
@@ -474,19 +492,33 @@ fn read<T: crate::ScalarLanes>(
             if clear(&piece, &read) {
                 return Ok(Step::Settled);
             }
-            // The monotone verdict, off the piece's own rows, and only where
-            // its pose holds; off the knot span it is a part of where it is
-            // too short for its own ([`way`]).
-            match slope_row(&piece.num, &piece.den).filter(|row| one_signed(row).is_some()) {
-                Some(slope) if posed(slope_lever(&piece, &slope)) => {}
-                Some(_) => {
-                    return Err(Unsettled::Meter {
-                        row: CompositeRead::Posed.erased(),
-                    }
-                    .into());
+            let Some(slope) = slope_row(&piece.num, &piece.den) else {
+                return cut(piece, floor, &read).map(Step::Halve);
+            };
+            // No cut brings a row back into the range: its degree is every
+            // part's.
+            if !finite(&slope) {
+                return Err(CompositeRefusal::Unread(PAST_THE_RANGE));
+            }
+            // Which way the piece goes is read off its own rows, where they
+            // are one-signed and posed at their least coefficient, or off the
+            // knot span it is a part of, where it is too short for its own
+            // ([`way`]). Otherwise it is cut while one coefficient is posed;
+            // where none is, no part of it has a sign to read, and it
+            // refuses, by the cut's own name where it lies within the band.
+            // Which sign rounding gives a coefficient it swamps decides
+            // nothing.
+            let [least, most] = slope_levers(&piece, &slope);
+            let own = one_signed(&slope).is_some() && posed(least);
+            if !own && way(&piece).is_none() {
+                let parts = cut(piece, floor, &read)?;
+                if posed(most) {
+                    return Ok(Step::Halve(parts));
                 }
-                None if way(&piece).is_some() => {}
-                None => return cut(piece, floor, &read).map(Step::Halve),
+                return Err(Unsettled::Meter {
+                    row: CompositeRead::Posed.erased(),
+                }
+                .into());
             }
             let is_shallow = |left: Sign, part: &Piece<T>| -> Result<bool, CompositeRefusal> {
                 // Where `L` itself passes the box, a sign decided past the
@@ -524,10 +556,12 @@ fn read<T: crate::ScalarLanes>(
                     let Some(goes) = way(&piece) else {
                         return cut(piece, floor, &read).map(Step::Halve);
                     };
-                    // No row reds without this check of the way, nor
-                    // without `lead`'s below: a carrier with a crease at
-                    // the knot is refused before, and on every other pose
-                    // driven the end's own reading refuses the run after.
+                    // This check of the way, and `lead`'s below, part the
+                    // run from a carrier that turns back at a corner: at a
+                    // smooth knot both pieces' slopes are proved strictly
+                    // on the one slope there, and cannot differ. A corner
+                    // near the meeting is refused as a crease as well; one
+                    // a shallow run away from it is refused here alone.
                     if pending && open.as_ref().is_some_and(|o| o.side == goes.flip()) {
                         let Some(mut run) = open.take() else {
                             unreachable!("a pending run is open")
@@ -688,7 +722,9 @@ fn read<T: crate::ScalarLanes>(
         }
     });
     match walked {
-        Err(geom_core::bisect::Exhausted) => return Err(Unsettled::Exhausted.into()),
+        Err(geom_core::bisect::Exhausted) => {
+            return Err(Unsettled::Spent(cap.ran_out(cap.limit())).into());
+        }
         Ok(Some(refusal)) => return Err(refusal),
         Ok(None) => {}
     }
@@ -814,9 +850,7 @@ fn pieces<T: Decide>(
         if !positive(&rows[3]) {
             return Err(unread("a weight of the carrier is not shown positive"));
         }
-        // The slope row `N′D − ND′` is the widest product the walk
-        // forms, of degree `2d − 1` on a composite of degree `d`: past the
-        // exact binomials no product weight is a constant.
+        // `None` where a row passes the range ([`PAST_THE_RANGE`]).
         let composed = |a: T, b: T, shadow: (f64, f64), rows: [Vec<T>; 4]| {
             let shadows = rows
                 .each_ref()
@@ -828,10 +862,7 @@ fn pieces<T: Decide>(
             );
             let geom_core::spline::canonical_rows::PieceRows { num, den, terms } = form
                 .piece_rows([&rows[0], &rows[1], &rows[2]], &rows[3], pose)
-                .filter(|rows| {
-                    2 * rows.num.len().saturating_sub(1)
-                        <= geom_core::spline::derivative::QUOTIENT_MAX_DEGREE + 1
-                })?;
+                .filter(|rows| finite(rows.num.iter().chain(&rows.den).chain([&rows.terms])))?;
             Some(Piece {
                 a,
                 b,
@@ -843,9 +874,7 @@ fn pieces<T: Decide>(
                 whole: None,
             })
         };
-        let mut piece = composed(a, b, shadow, rows).ok_or(unread(
-            "the composite's degree passes the exact binomials' degree",
-        ))?;
+        let mut piece = composed(a, b, shadow, rows).ok_or(unread(PAST_THE_RANGE))?;
         if v0 < s0 || v1 > s1 {
             piece.whole = composed(k0, k1, (v0, v1), whole).map(Arc::new);
         }
@@ -902,8 +931,21 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     }
 }
 
+/// Why a composite is not read where a coefficient of its rows, or of its
+/// slope's, is no finite number: a high degree's binomials, or their
+/// products with the coefficients, pass the scalar's range.
+const PAST_THE_RANGE: &str =
+    "the composite's rows pass the range of the numbers at the carrier's degree";
+
+/// Whether every value is finite. An overflowed coefficient is no bound on
+/// its row at a point scalar: it reads as definitely past any band, on a
+/// side its real value may not be on, so no verdict is read off one.
+fn finite<'a, T: Decide + 'a>(values: impl IntoIterator<Item = &'a T>) -> bool {
+    values.into_iter().all(|&v| geom_core::is_finite_length(v))
+}
+
 /// Whether every coefficient ratio of the piece is decided past the band
-/// on one side.
+/// on one side. The rows are finite ([`pieces`]).
 fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
     let mut side = None;
     for (&n, &d) in piece.num.iter().zip(&piece.den) {
@@ -917,8 +959,12 @@ fn clear<T: Decide>(piece: &Piece<T>, read: &impl Fn(T) -> Reading) -> bool {
 
 /// The sign every coefficient of the slope row `row` (`N′D − ND′`) is
 /// proved to hold (`CompositeRead::Slope`): `None` where one is not
-/// proved strictly signed, or they differ, or there is none.
+/// proved strictly signed, or they differ, or there is none, or one is not
+/// [`finite`].
 fn one_signed<T: Decide>(row: &[T]) -> Option<Sign> {
+    if !finite(row) {
+        return None;
+    }
     let mut sign = None;
     for &v in row {
         let s = slope_sign(v)?;
@@ -943,7 +989,7 @@ fn slope_sign<T: Decide>(v: T) -> Option<Sign> {
 /// keep, read off the knot span the piece is a part of ([`Piece::known`])
 /// and cut to it. The slope row of a piece an ulp long, formed from its own
 /// rows, is their rounding alone. `None` where no one sign is proved, or
-/// the verdict's lever ([`slope_lever`]) is past the session box.
+/// the verdict's lever ([`slope_levers`]) is past the session box.
 fn way<T: crate::ScalarLanes>(piece: &Piece<T>) -> Option<Sign> {
     let known = piece.known();
     let row = slope_row(&known.num, &known.den)?;
@@ -956,7 +1002,7 @@ fn way<T: crate::ScalarLanes>(piece: &Piece<T>) -> Option<Sign> {
     } else {
         row
     };
-    one_signed(&row).filter(|_| posed(slope_lever(known, &row)))
+    one_signed(&row).filter(|_| posed(slope_levers(known, &row)[0]))
 }
 
 /// A row over a piece, over the shares `(sa, sb)` of it.
@@ -990,8 +1036,7 @@ fn derivative<T: Decide>(row: &[T]) -> Vec<T> {
 }
 
 /// `N′D − ND′`, whose sign is `f′`'s (`D > 0`), as one Bernstein row:
-/// `None` past the exact binomials' degree, which [`pieces`] refuses
-/// before any piece is read.
+/// `None` on an empty row, which no piece holds.
 fn slope_row<T: Decide>(num: &[T], den: &[T]) -> Option<Vec<T>> {
     use geom_core::spline::derivative::row_product as product;
     let left = product(&derivative(num), den)?;
@@ -1133,7 +1178,7 @@ fn cut<T: Decide>(
 ///   (the form and the residual read the band apart by their rounding, so
 ///   where the form first reads past the band the residual can still read
 ///   inside it). The piece's slope is posed one-signed across `outer`
-///   ([`slope_lever`]), so the bracket holds one meeting.
+///   ([`slope_levers`]), so the bracket holds one meeting.
 /// - **joined** (shallow, `joined` naming an end of `[lo, hi]` that is a
 ///   span end): that end read within the band, its side not decided, and
 ///   the other decided past it. Band-decided sides cannot show that the
@@ -1289,7 +1334,7 @@ impl geom_core::scalar_map::HoldsNoScalar for Closing {}
 /// run has at least the box of; `R` replaces the box here once a `Tol`
 /// reaches the walk. The one comparison the walk's poses read: a
 /// crossing's place ([`root_lever`]) and its slope's verdict
-/// ([`slope_lever`]).
+/// ([`slope_levers`]).
 fn posed<T: crate::ScalarLanes>(lever: T) -> bool {
     // An enclosure's proved sign holds its own rounding: the pose
     // governs only rounded signs.
@@ -1395,11 +1440,18 @@ fn root_lever<T: Decide>(
 /// the slope's least coefficient `m`: the lever
 /// `(ADMISSION_FLOOR ÷ diagonal) · box · 2n · M · max|D| ÷ m` within the
 /// box ([`posed`]). The lever does not read ε: no band enters a sign.
-fn slope_lever<T: Decide>(piece: &Piece<T>, slope: &[T]) -> T {
-    let least = slope.iter().map(|v| v.abs()).fold(slope[0].abs(), T::min);
+///
+/// The second is the same lever over the row's **greatest** coefficient:
+/// within the box, the row's rounding leaves that one its sign, and a cut
+/// parts it from the ones it swamps.
+fn slope_levers<T: Decide>(piece: &Piece<T>, slope: &[T]) -> [T; 2] {
+    let first = slope[0].abs();
+    let least = slope.iter().map(|v| v.abs()).fold(first, T::min);
+    let greatest = slope.iter().map(|v| v.abs()).fold(first, T::max);
     let most = piece.den.iter().map(|v| v.abs()).fold(T::zero(), T::max);
     let n = T::integer(piece.num.len().saturating_sub(1));
-    budget_at_the_box::<T>() * T::integer(2_usize) * n * piece.terms * most / least
+    let rounding = budget_at_the_box::<T>() * T::integer(2_usize) * n * piece.terms * most;
+    [rounding / least, rounding / greatest]
 }
 
 /// **The posed reading's rounding budget on a number of the box's size**:
@@ -1421,7 +1473,7 @@ fn budget_at_the_box<T: Decide>() -> T {
 /// grown rounding stays under that distance: `(ADMISSION_FLOOR ÷
 /// diagonal) · box · L · growth ÷ |metres|` within the box ([`posed`],
 /// [`budget_at_the_box`]). As the slope's
-/// ([`slope_lever`]), it does not read ε.
+/// ([`slope_levers`]), it does not read ε.
 fn continued_lever<T: Decide>(length: T, growth: T, metres: T) -> T {
     budget_at_the_box::<T>() * length * growth / metres.abs()
 }

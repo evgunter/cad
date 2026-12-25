@@ -238,7 +238,7 @@ fn injective<T: Scalar>(
 
 /// A hand-built sheet tier 3's local battery refuses, with a first
 /// finding whose text holds `finding`, on fixture facts
-/// ([`topo::Geometric::fixture`]: the runs tier 3 would keep, no class,
+/// ([`topo::Geometric::fixture`]: none of tier 3's, no class and
 /// no pole): construction state that is no body, which is all it can be
 /// asked on. Red the day tier 3 passes it or refuses it another way.
 fn sheet<'b, T: Scalar>(body: &'b Body<T>, finding: &str) -> topo::Geometric<'b, T> {
@@ -576,8 +576,14 @@ fn carvetail<T: Scalar>() -> sweep::Lofted<T, Body<T>> {
         ]),
     ];
     let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-    sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-        .expect("the carvetail lofts")
+    sweep::test_support::loft_body_construction::<T>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        1,
+        tol(),
+    )
+    .expect("the carvetail lofts")
 }
 
 /// The [`carvetail`] body's fixture facts ([`sheet`]): tier 3 refuses
@@ -1037,9 +1043,15 @@ fn an_embedded_triangle_loft_holds() {
         };
         let sections = [tri(1.0, 0.0), tri(0.6, 0.3)];
         let places = [0.0, 1.0].map(|z| plane_at(&SketchPlane::xy_at(Point3::new(0.0, 0.0, z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 1, tol())
-            .expect("the triangles loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the triangles loft")
+        .body
     }
     holds_at_both("the triangle loft", loft::<f64>(), loft::<Interval>());
 }
@@ -1105,9 +1117,15 @@ fn a_declared_wedge_0_kiss_holds_by_the_second_order_arm() {
 fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let loft = |top: SketchPlane<f64>| {
         let sections = [vec![lune()], vec![lune()]];
-        sweep::loft_body::<f64>(&sections, &[SketchPlane::xy(), top], 1, tol())
-            .expect("the lune lofts")
-            .body
+        sweep::loft_body::<f64>(
+            &sections,
+            &[SketchPlane::xy(), top],
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .expect("the lune lofts")
+        .body
     };
     let up = SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0));
     let turned = SketchPlane::from_frame(geom_core::test_support::rigid(
@@ -1127,6 +1145,7 @@ fn a_lofted_wedge_0_kiss_holds_by_the_quadric_between_its_walls() {
     let interval = sweep::test_support::loft_body_construction::<Interval>(
         &[lifted(&[lune()]), lifted(&[lune()])],
         &[SketchPlane::xy(), up].map(|p| plane_at(&p)),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     );
@@ -3955,8 +3974,7 @@ fn a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds() {
         (body, wall, flap)
     }
     // The sheet and its flap are construction state tier 3 refuses, so
-    // the pair is asked on fixture facts: the runs tier 3 would keep,
-    // and no class. Its seed face is still pending, and tier 3's first
+    // the pair is asked on fixture facts, which hold no class. Its seed face is still pending, and tier 3's first
     // word on a body with a pending face is the session box's: the face
     // has no surface described yet (`NotDescribed`).
     let (body, wall, flap) = pierced::<f64>();
@@ -4378,8 +4396,8 @@ fn flapped<T: Scalar>(
 /// pair the certificate splits beside the shared vertex).
 fn a_flap_crosses(what: &str, v: [f64; 3], target: usize, strut: usize, far: [[f64; 3]; 2]) {
     // The flap on its struts is construction state tier 3 refuses
-    // (scaffold edges at rest), so the pair is asked on fixture facts:
-    // the runs tier 3 would keep, no class.
+    // (scaffold edges at rest), so the pair is asked on fixture facts,
+    // which hold no class.
     let (body, face, flap) = flapped::<f64>(v, target, strut, far);
     let report = injective_on(
         &sheet(&body, "ScaffoldAtRest"),
@@ -5225,8 +5243,8 @@ fn a_flap_through_a_wall_at_its_rulings_vertex_never_holds() {
         (body, wall, flap)
     }
     // The flap on its struts is construction state tier 3 refuses
-    // (scaffold edges at rest), so the pair is asked on fixture facts:
-    // the runs tier 3 would keep, no class.
+    // (scaffold edges at rest), so the pair is asked on fixture facts,
+    // which hold no class.
     let (body, wall, flap) = flapped::<f64>();
     let report = injective_on(
         &sheet(&body, "ScaffoldAtRest"),
@@ -7404,9 +7422,15 @@ fn a_twisted_loft_holds_along_its_seams_at_both_scalars() {
         top.rotate_left(1);
         let sections = lift_sections::<T>(&[quad(PRISM_SQUARE), quad(PRISM_TRAPEZOID), quad(top)]);
         let places = lift_places::<T>(&stacked_at(&[0.0, 1.0, 2.0]), tol());
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .expect("the twisted sections loft")
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .expect("the twisted sections loft")
+        .body
     }
     /// Each seam's receipt and depth, every one holding, nothing
     /// refused, well under the depth budget.
@@ -11933,11 +11957,11 @@ fn a_ball_through_a_split_cylinders_wall_and_cut_cap_at_its_section_crosses() {
 /// side kept. Every cut through the wall alone states one closed
 /// ellipse. A cut out through a cap states one arc, or two where the
 /// wall's wrap edge cuts it. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so two arcs minted from one
-/// statement are that statement (101), never a half or a quarter turn;
-/// the other 10 are two statements of one locus, each arc's section held
-/// at its own anchor, and every point of one lies on the other to a few
-/// `u` of its size (`work/conic/one-plane-and-wall-read-at-two-reaches-store-two-statements-of-one-locus.md`).
+/// ([`geom::Ellipse::seamed_across`]), and the split reads a wall's
+/// section once, before it divides the wall, so the two arcs of each of
+/// the 111 are one statement. Red where a chord reads the section again
+/// over the wall as an earlier chord left it: some pairs are then two
+/// statements of one locus, each held at its own anchor.
 /// No split refuses. The counts are pinned as measured, so the row goes
 /// red when the split's statements move, whichever way.
 #[test]
@@ -12017,7 +12041,7 @@ fn a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_
     }
     assert_eq!(
         (one, wall, cap, rest),
-        ([864, 177], 0, [101, 0, 0, 10], 0),
+        ([864, 177], 0, [111, 0, 0, 0], 0),
         "one ellipse [through the wall alone, through a cap]; two arcs through the wall alone; \
          two arcs through a cap [one seam, a half turn, a quarter turn, other]; the rest"
     );
@@ -12081,60 +12105,6 @@ fn a_section_seam_is_chosen_without_refusing_at_interval() {
         );
     }
     assert!(refused.is_empty(), "every leg splits: {refused:#?}");
-}
-
-/// **Tier 3's kept runs are the reading against each piece's whole
-/// cover, bit for bit, at every slot** of bodies whose edges lie on
-/// every pieced kind: a lens wall's splines and a torus cut off its
-/// axis's spiric ovals, at both scalars
-/// ([`topo::Geometric::edge_runs_beside_their_reference`]). A kept run
-/// past its reference levers a pair further than the covers support.
-#[test]
-fn tier_3s_kept_runs_are_the_runs_read_cover_by_cover() {
-    fn slots<T: Scalar + geom_core::PlaneUnitTarget>() -> BTreeSet<String> {
-        let bodies: [(&str, Body<T>); 2] = [
-            ("a lens-walled cap", lens_walled::<T>()),
-            (
-                "a torus cut off its axis",
-                torus_cut_off_its_axis::<T>().into_body(),
-            ),
-        ];
-        let mut kinds = BTreeSet::new();
-        for (what, body) in &bodies {
-            for (n, (kind, kept, reference)) in geometric(body)
-                .edge_runs_beside_their_reference()
-                .into_iter()
-                .enumerate()
-            {
-                // Each end's `f64` bits, and whether it certifies.
-                let bits = |x: T| {
-                    (
-                        x.lo().to_bits(),
-                        x.hi().to_bits(),
-                        geom_core::CertifiedEnclosure::certified_bracket(x).is_some(),
-                    )
-                };
-                assert_eq!(
-                    bits(kept.length()),
-                    bits(reference.length()),
-                    "{what}, slot {n} on a {kind:?}: kept [{}, {}] against [{}, {}]",
-                    kept.length().lo(),
-                    kept.length().hi(),
-                    reference.length().lo(),
-                    reference.length().hi(),
-                );
-                kinds.insert(format!("{kind:?}"));
-            }
-        }
-        kinds
-    }
-    let pieced = ["Nurbs", "Spiric"];
-    for kinds in [slots::<f64>(), slots::<Interval>()] {
-        assert!(
-            pieced.iter().all(|kind| kinds.contains(*kind)),
-            "a slot on each pieced kind is read: {kinds:?}"
-        );
-    }
 }
 
 // --------------------- a cone's line corner: its section arc at a rim
@@ -12758,11 +12728,16 @@ fn moved_vase(k: f64, raise: f64) -> Body<f64> {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, k * z + raise)))
         .collect::<Vec<_>>();
-    let mut body =
-        sweep::loft_body::<f64>(&[circle(1.0), circle(1.3), circle(1.0)], &places, 2, tol())
-            .expect("the vase lofts")
-            .body
-            .into_body();
+    let mut body = sweep::loft_body::<f64>(
+        &[circle(1.0), circle(1.3), circle(1.0)],
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the vase lofts")
+    .body
+    .into_body();
     let (cap, d) = body
         .faces()
         .find_map(|(f, _)| match body.face_surface(f) {

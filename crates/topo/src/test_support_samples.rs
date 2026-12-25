@@ -1220,6 +1220,10 @@ fn props_errors() -> Vec<PropsError> {
         PropsError::QuadratureUnsupported {
             what: "a NURBS face",
         },
+        PropsError::WallCostly(geom_brep::patch_bound::TooCostly {
+            degrees: (29, 29),
+            spans: (2, 1),
+        }),
     ]
 }
 
@@ -1865,6 +1869,14 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             face,
             r#loop: loop_,
         },
+        ValidationError::LoopTurnUncertified {
+            face,
+            r#loop: loop_,
+        },
+        ValidationError::LoopEnclosesNothing {
+            face,
+            r#loop: loop_,
+        },
         ValidationError::CurvedSenseInverted { face },
         ValidationError::SeamRegionOvercovered { face, times: 2 },
         ValidationError::SeamRegionCoverUnresolved { face },
@@ -2130,6 +2142,39 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                     r#loop: loop_,
                     parts: [crate::Cell::Edge(edge); 2],
                     why: crate::SelfMeetingUnread::Escalated(cause),
+                },
+            ),
+            (
+                "LoopTurnUndecided/Together",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Together([crate::LoopTurnEdge::Edge(edge); 2]),
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Thin",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Thin,
+                        gap: cause,
+                    },
+                },
+            ),
+            (
+                "LoopTurnUndecided/Crosses",
+                ValidationError::LoopTurnUndecided {
+                    face,
+                    r#loop: loop_,
+                    unread: crate::LoopTurnUnread {
+                        why: crate::LoopTurnWhy::Crosses,
+                        gap: cause,
+                    },
                 },
             ),
             (
@@ -2411,6 +2456,10 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         crate::merge_faces::MergeCoplanarError::PoisonedSurfaceDescription { face },
         crate::merge_faces::MergeCoplanarError::UnsupportedConfiguration { edge },
         crate::merge_faces::MergeCoplanarError::PeriodClosure { edge },
+        crate::merge_faces::MergeCoplanarError::NeighbourNetsUndecided {
+            faces: [face, face],
+            why: geom_brep::one_net::NetsUndecided::NoBasis,
+        },
         crate::merge_faces::MergeCoplanarError::Band {
             error: band_errors()[0],
         },
@@ -3078,7 +3127,9 @@ pub(crate) mod doors {
             euler.push(E::RestJoinUndecided { edge, diag });
             euler.push(E::SplitSmoothEscalated { edge, diag });
             euler.push(E::SplitSmoothBendEscalated { edge, diag });
-            euler.push(E::SplitSmoothUnspanned { edge, diag });
+            for spent in [None, Some(geom_brep::SpanCap::Halvings.ran_out())] {
+                euler.push(E::SplitSmoothUnspanned { edge, diag, spent });
+            }
             euler.push(E::SplitParamEscalated { edge, diag });
         }
         euler.extend(

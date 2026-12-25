@@ -296,7 +296,7 @@ fn an_unnamed_entity_names_the_lookup_and_no_hit_test() {
 
 test_utils::f6_variants! {
     /// `NodeStanding`'s census — see [`NODE_PICK_ERROR`].
-    const NODE_STANDING: NodeStanding = [NotInDocument, Members, Failed, Poisoned];
+    const NODE_STANDING: NodeStanding = [NotInDocument, NotAsked, Members, Failed, Poisoned];
 }
 
 /// The standing names itself — the node, its state, where the repair
@@ -309,6 +309,14 @@ fn node_standing_display_names_its_content_and_no_door() {
         (
             NodeStanding::NotInDocument { node },
             vec!["node 000000000006", "not a node of the document"],
+        ),
+        (
+            NodeStanding::NotAsked { node },
+            vec![
+                "node 000000000006",
+                "not asked for",
+                "evaluate the whole document",
+            ],
         ),
         (
             NodeStanding::Members { node },
@@ -1049,6 +1057,7 @@ test_utils::f6_variants! {
         MetadataUnversioned,
         StepIds,
         SectionIds,
+        StrutIds,
         MintLogOrder,
         NameReadNotMinted,
         AppearanceReadNotABody,
@@ -1595,6 +1604,18 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
             vec![
                 "Loft 000000000005 holds the loft section 000000000003",
                 "as a second section in the document",
+            ],
+        ),
+        (
+            SnapshotError::StrutIds {
+                node: held(5, "Loft"),
+                fault: editor_core::StrutIdBreak::Repeated {
+                    strut: editor_core::StrutId::new(0, tagged(3)),
+                },
+            },
+            vec![
+                "Loft 000000000005 holds the loft strut 000000000003",
+                "as a second strut in the document",
             ],
         ),
         (
@@ -2911,6 +2932,7 @@ test_utils::f6_variants! {
         StrandedAppearance,
         StrandedRead,
         StrandedAxis,
+        StrandedStrut,
         StrandedSpace,
         ProductOutsideWorld,
         ValueDropped,
@@ -3020,9 +3042,27 @@ fn maintenance_display_says_what_the_edit_did() {
                 },
             },
             vec![
-                "Revolve 000000000005's axis runs along a leg that this edit took from \
+                "Revolve 000000000005's axis runs along the leg, which this edit took from \
                  Profile 000000000007",
                 "refuses until its axis is another line",
+            ],
+        ),
+        (
+            Maintenance::StrandedStrut {
+                node: held(5, "Loft"),
+                strut: 1,
+                section: 0,
+                of: held(7, "Profile"),
+                piece: editor_core::DrawnPiece {
+                    step: editor_core::StepId::new(0, 8),
+                    role: profile::PieceRole::Leg,
+                    member: Vec::new(),
+                },
+            },
+            vec![
+                "Loft 000000000005's strut 2 ends on section 1 at the leg, which this edit took from \
+                 Profile 000000000007",
+                "refuses until its match is written again",
             ],
         ),
         (

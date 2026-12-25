@@ -419,15 +419,21 @@ fn surely<N: geom_core::decision::Names, T: Decide>(
 /// Whether a polish step that moves its point `moved` metres is taken:
 /// while it moves less than `16·slack`, sixteen times the most the
 /// polished point can lie from where it started, so a step that runs off
-/// along the carrier is dropped. A polished parameter is read, never
-/// trusted, so the bound can lose a meeting's foot but never invent one.
+/// along the carrier is dropped, and the polish tries its other step
+/// (`polish::pair_held`). The pair it ends at is read there, so a place
+/// far from a meeting invents none. **It can lose one where it lands in
+/// the ring of another already found**, which takes it unread
+/// (`Found::read_with`), and there this bound is what holds the place near
+/// the pieces it was polished from
+/// (`work/cpair/a-polished-pair-in-a-found-meetings-ring-is-dropped-unread.md`).
 ///
 /// A heuristic's choice ([`geom_core::k_stats::choose`], ledger row F35),
 /// not a `<`, because an enclosure that straddles it is neither taken nor
-/// dropped by a `<`. **At a tie the step is dropped**: sound for the
-/// reason above. A dropped step leaves the point unpolished, and the
-/// window read at it (module docs) prunes only where its premise is proved,
-/// so an unproved premise escalates the Off rather than losing a meeting.
+/// dropped by a `<`. **At a tie the step is dropped**, which moves the
+/// place no further. A point both steps are dropped at is left where it
+/// stands, and the window read at it (module docs) prunes only where its
+/// premise is proved, so an unproved premise escalates the Off rather than
+/// losing a meeting.
 fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
     match choose(
         PairWalkRead::PolishStep,
@@ -1359,10 +1365,7 @@ fn return_in<T: geom::StoresFoot>(
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
             _ => AttemptEnd::Unsettled,
         },
-    )
-    // A refusal on no margin leaves nothing on the record: it is typed, as
-    // the walk's spent budget is, and refuses the pair's meeting.
-    .map_err(|refused| refused.refusal)?;
+    )?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
             let kept = super::Hit::End(end);

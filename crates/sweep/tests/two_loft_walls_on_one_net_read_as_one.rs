@@ -5,12 +5,15 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)]
 
-use geom_brep::ScalarLanes;
+use geom_brep::{CertifyError, PcurveCheck, RowRefusal, ScalarLanes};
 use geom_core::{Band, Dual64, Interval, Point2, Point3, RigidMotion, Sym, Tol, UnitVec3, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
 use sweep::test_support::{finished, stacked_at};
 use topo::boolean::{PairUnread, PairVerdict, carrier_pair_decided};
-use topo::{AtRestBody, Body, BooleanError, BooleanResult, FaceKey, Reflection};
+use topo::{
+    AtRestBody, Body, BooleanError, BooleanResult, EdgeSubject, EulerOpError, FaceKey, JoinError,
+    Reflection,
+};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -28,7 +31,13 @@ fn lofted(section: impl Fn(f64) -> Quad) -> Body<f64> {
             vec![ProfileLoop::polygon(corners)]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     built.unwrap().body.into_body()
 }
 
@@ -89,9 +98,11 @@ fn answers<T: ScalarLanes + topo::AtRestPolicy>(a: &Body<T>, b: &Body<T>) -> Vec
 
 /// **A wall two lofts share, built apart**: opposed, on one surface where
 /// the walls stand within ε of each other, undecided in band, and on no one
-/// record past it, every point of each then being past the band from the
-/// other, whichever corner the second loft starts at; and the fifteen other pairs
-/// have no one record, those that share an edge with the wall among them.
+/// record at 12 band widths. The move is along `x`, and the wall leans at its
+/// corners, so they stand 10.7ε off the other wall and the side edges'
+/// midpoints 12ε. Whichever corner the second loft starts at; and the fifteen
+/// other pairs have no one record, those that share an edge with the wall
+/// among them.
 #[test]
 fn a_wall_two_lofts_share_reads_one_within_the_band() {
     let a = barrel();
@@ -103,7 +114,7 @@ fn a_wall_two_lofts_share_reads_one_within_the_band() {
             (0.99, "one, opposed"),
             (1.01, "undecided"),
             (9.9, "undecided"),
-            (10.1, "none"),
+            (12.0, "none"),
         ] {
             let b = beside(first, widths * tol().eps());
             let mut expected = vec!["none"; 15];
@@ -138,7 +149,13 @@ fn split_barrel() -> Body<f64> {
             vec![ProfileLoop::polygon(q.map(|(x, y)| Point2::new(x, y)))]
         })
         .collect();
-    let built = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0]), 2, tol());
+    let built = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    );
     built.unwrap().body.into_body()
 }
 
@@ -225,9 +242,15 @@ fn answers_at<T: ScalarLanes + topo::AtRestPolicy>() -> Vec<&'static str> {
             })
             .collect();
         let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(c(0.0), c(0.0), c(z))));
-        sweep::test_support::loft_body_construction::<T>(&sections, &places, 2, tol())
-            .unwrap()
-            .body
+        sweep::test_support::loft_body_construction::<T>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .unwrap()
+        .body
     };
     let a = built(|w| [(-w, -w), (w, -w), (w, w), (-w, w)]);
     let b = built(|w| {
@@ -268,9 +291,10 @@ fn volume(body: &AtRestBody<f64>) -> f64 {
 
 /// **Two lofts that share a wall, by the glue's record.** The difference is
 /// the first loft whole and the intersection nothing, in either order. The
-/// union refuses at the wall's own edges, which run together in both
-/// solids and are splines. Red where the union builds: hold it to the sum of
-/// the two volumes then.
+/// union refuses at the join: the edge it mints is stated by a row over its
+/// two walls, and the row does not lie on the edge on one of them
+/// (`work/splice/a-loft-cut-in-two-does-not-unite-again.md`, 16). Red where
+/// the union builds: hold it to the sum of the two volumes then.
 #[test]
 fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
     let a = finished("the barrel", barrel(), tol());
@@ -289,8 +313,20 @@ fn lofts_sharing_a_wall_subtract_and_do_not_overlap() {
             "nothing is in both: {both:?}"
         );
         let united = topo::union(x, y, tol());
+        let Err(BooleanError::Join(join)) = &united else {
+            panic!("the union refuses at the join: {united:?}");
+        };
         assert!(
-            matches!(united, Err(BooleanError::GermEdgeCarrierUnsupported { .. })),
+            matches!(
+                join.error(),
+                JoinError::Euler(EulerOpError::DescriptionUncertified {
+                    edge: EdgeSubject::Minted,
+                    error: CertifyError::Row {
+                        refusal: RowRefusal::Image(Some(PcurveCheck::MapResidual)),
+                        ..
+                    },
+                })
+            ),
             "{united:?}"
         );
     }

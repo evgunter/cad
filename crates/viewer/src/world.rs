@@ -130,6 +130,17 @@ pub struct ReadBody {
     pub piece: Option<pncad::document::Pick>,
 }
 
+impl ReadBody {
+    /// The whole value of `node`.
+    pub(crate) fn whole(node: RecipeNodeId) -> Self {
+        Self {
+            node,
+            covers: Covers::all(),
+            piece: None,
+        }
+    }
+}
+
 /// **What `var`, read as a body by `reader` with the indices `at`,
 /// shows** ([`ReadBody`]). A read of a split's port shows that half; an
 /// indexed read (`xs[i]`) the members its indices name, over every member
@@ -300,10 +311,23 @@ pub(crate) fn takes(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<(RecipeN
 /// not in the result. The one step of every walk that asks what a list or
 /// the product holds ([`crate::lists`]).
 pub fn made_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    reads(doc, id, |seat| !is_tool(seat))
+}
+
+/// **What the subtract `id` cuts away**, one step down: its tools; empty for
+/// any other node. The other half of [`made_of`].
+pub(crate) fn cut_by(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<ReadBody> {
+    if matches!(doc.node(id), Some(Node::Subtract { .. })) {
+        reads(doc, id, is_tool)
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether `seat` is a subtract's tool.
+fn is_tool(seat: pncad::document::OperandSlot) -> bool {
     use pncad::document::OperandSlot;
-    reads(doc, id, |seat| {
-        !matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
-    })
+    matches!(seat, OperandSlot::Cut(_) | OperandSlot::Cuts)
 }
 
 /// The bodies `id` reads at the seats that `of` admits.

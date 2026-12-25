@@ -72,7 +72,7 @@ pub use ::profile::{lift, path};
 pub use ::profile::{
     ArcCarrierScalar, ArcData, ArcForm, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge, Center,
     ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow,
-    Deferral, DirectionBoundBy, EllipseLeg, FormLowered, FormTarget, HalfTurnRadius, LegFit,
+    Deferral, DirectionBoundBy, EllipseLeg, End, FormLowered, FormTarget, HalfTurnRadius, LegFit,
     LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind,
     PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, ReadAs, Recourse, Refused, ReplayError,
     ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start,
@@ -84,8 +84,8 @@ pub use ::profile::{
 // matrix (one impl per admissible (state, mode) pair) and the states a
 // spec that leaves binders free completes through.
 pub use ::profile::path::{
-    ArrivalSpec, LegEndIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
-    TangentIncoming, ViaArrival, ViaArrivalStart,
+    ArrivalSpec, DirectedIncoming, DirectedLeg, LegEndIncoming, PointIncoming, RadiusArrival,
+    RadiusArrivalAt, RadiusArrivalDir, TangentIncoming, ViaArrival, ViaArrivalStart,
 };
 // `arc_onto`'s pending states: the target bound, its one director
 // pending.

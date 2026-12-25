@@ -658,7 +658,7 @@ fn a_complete_loop_verb_is_admitted_only_at_the_entry() {
 /// form its row takes.** The combo used to judge `arc_to` by one fixed
 /// starting spec — `Radius`, which no `arc_to` row admits — so it was
 /// greyed at every tip. At a leg end (a `tangent_arc_to`'s end, the
-/// middle of a `B`) it is offered and starts endpoint-full; over a
+/// middle of a `B`) it is offered and starts self-aiming; over a
 /// bound direction it starts endpoint-free; and either way the chain
 /// it lands in replays without a lattice refusal at that step.
 #[test]

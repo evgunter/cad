@@ -224,6 +224,7 @@ pub fn fresh_arc(mode: ArcMode) -> ArcData<f64> {
             side: ArcSide::Left,
             len: 0.01,
         },
+        ArcMode::End => ArcData::End { target },
     }
 }
 
@@ -786,7 +787,8 @@ fn step_targets(step: &ProgramStep<Formula>) -> Vec<&ProgramTarget<Formula>> {
         match spec {
             ProgramArcData::Bulge { target, .. }
             | ProgramArcData::Via { target, .. }
-            | ProgramArcData::Center { target, .. } => Some(target),
+            | ProgramArcData::Center { target, .. }
+            | ProgramArcData::End { target } => Some(target),
             ProgramArcData::Radius { .. }
             | ProgramArcData::Sweep { .. }
             | ProgramArcData::ArcLen { .. } => None,
@@ -947,6 +949,157 @@ pub fn declare_cusp(
         base,
         loops,
         ids,
+    })
+}
+
+/// **The two steps of a path's bend after `steps`**, which end at the end
+/// of a leg: on along that leg's heading, and an arc of [`PATH_BEND`]
+/// through a quarter turn to the left, placed as a picked arc is
+/// ([`placed_step`]).
+#[must_use]
+pub fn bend(
+    steps: &[Step<f64>],
+    within: Option<[[f64; 2]; 2]>,
+    notation: Notation,
+    tol: Tol,
+) -> [Step<f64>; 2] {
+    let smooth = [steps, &[Step::Tangent]].concat();
+    let arc = (Verb::ArcTo, Some(TipState::DirectedIncoming), ReadAs::Path);
+    let around: (&[_], &[_]) = (&smooth, &[]);
+    [
+        Step::Tangent,
+        placed_step(arc, None, around, within, notation, tol),
+    ]
+}
+
+/// **The edit that bends a path where an arc of it leaves a leg at a
+/// corner**: the committed path of `sweep` with a bend ([`bend`]) in place
+/// of the arc that is drawn as the leg after leg `after`. It turns to the
+/// arc's side, at the arc's radius where that is the larger, in the units
+/// the path is written in, else `notation`'s. `None` where
+/// the leg after is no arc written straight after a leg, or a step before
+/// it has no plain numbers.
+pub fn bend_at_corner(
+    doc: &Doc<ProfileProgram>,
+    evaluation: &Evaluation<f64>,
+    (sweep, after): (RecipeNodeId, usize),
+    notation: Notation,
+    tol: Tol,
+) -> Option<crate::session::SessionOp> {
+    let Node::Sweep { path, .. } = doc.node(sweep)? else {
+        return None;
+    };
+    let (path, _) = doc.defined_by(*path)?;
+    let ValuePayload::Path(chain) = &evaluation.value(path)?.payload else {
+        return None;
+    };
+    let pncad::profile::ConstructedSegment::Arc { arc: drawn, .. } =
+        chain.legs().nth(after + 1)?.segment
+    else {
+        return None;
+    };
+    let base = written_steps_of(doc, path)?;
+    let held = held_rows(&base).pop()?;
+    let rows = crate::props::slot_rows(doc, path);
+    let steps = (held.iter().enumerate())
+        .map(|(step, held)| {
+            let reading = |arg| {
+                let slot = SlotId::Profile {
+                    loop_: 0,
+                    step: u32::try_from(step).ok()?,
+                    arg,
+                };
+                let value = rows.iter().find(|row| row.slot == slot)?.value.as_ref();
+                value.ok()?.one().map(|value| value.as_f64())
+            };
+            held.step(&reading, tol)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let own = (profile_plane(), ReadAs::Path);
+    let (picture, _) = self::drawn(own, std::slice::from_ref(&steps), tol, CORNER_CHORD);
+    let at = *picture.ok()?.loops.first()?.legs()?.get(after + 1)?;
+    let straight_after_a_leg = tip_state_at(&steps, at, tol) == Some(TipState::DirectedPoint);
+    if steps[at].verb() != Verb::ArcTo || !straight_after_a_leg {
+        return None;
+    }
+    let unit = |arg| authored_unit(&held, arg, notation);
+    let written_in = Notation {
+        length: (unit(StepArg::TargetX).and_then(UnitDef::as_length)).unwrap_or(notation.length),
+        angle: (unit(StepArg::AngleVal).and_then(UnitDef::as_angle)).unwrap_or(notation.angle),
+    };
+    let [on, mut arc] = bend(&steps[..at], None, written_in, tol);
+    if let Step::ArcTo(ArcData::Sweep { r, side, .. }) = &mut arc {
+        let grid = Site::of(&steps[..at], &[], None, tol).grids(written_in)[0];
+        *r = r.max(grid.size(drawn.radius));
+        *side = if drawn.sweep < 0.0 {
+            ArcSide::Right
+        } else {
+            ArcSide::Left
+        };
+    }
+    let bent = [on, arc]
+        .map(|step| HeldStep::fresh(step, written_in, &unit))
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .ok()?;
+    let LoopProgram::Chain(bent) = HeldStep::program(&bent).ok()? else {
+        return None;
+    };
+    let mut loops = base.loops.clone();
+    let mut ids = base.kept_in_place();
+    let LoopProgram::Chain(written) = loops.first_mut()? else {
+        return None;
+    };
+    written.splice(at..=at, bent);
+    ids.first_mut()?.splice(at..=at, [None, None]);
+    Some(crate::session::SessionOp::EditSteps {
+        node: path,
+        base,
+        loops,
+        ids,
+    })
+}
+
+/// The chord [`bend_at_corner`] draws a path at: which step drew a leg
+/// does not depend on how finely its arcs are drawn.
+const CORNER_CHORD: f64 = 1.0e-3;
+
+/// **The unit the author of `steps` writes `arg`'s quantity in**: the
+/// unit most of their arguments of that quantity read in
+/// ([`crate::props::rendering_unit`]), the working `notation`'s on a tie
+/// or where none has the quantity. A literal zero does not count, since
+/// it reads the same in every unit.
+pub(crate) fn authored_unit<'a>(
+    steps: impl IntoIterator<Item = &'a HeldStep>,
+    arg: StepArg,
+    notation: Notation,
+) -> Option<UnitDef> {
+    let dimension = arg.dimension();
+    let working = crate::props::rendering_unit(dimension, None, notation)?;
+    let mut counts: Vec<(UnitDef, usize)> = Vec::new();
+    for (each, formula) in steps.into_iter().flat_map(HeldStep::args) {
+        if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
+            continue;
+        }
+        let Some(unit) = crate::props::rendering_unit(dimension, formula.display_unit(), notation)
+        else {
+            continue;
+        };
+        match counts.iter_mut().find(|(seen, _)| *seen == unit) {
+            Some((_, count)) => *count += 1,
+            None => counts.push((unit, 1)),
+        }
+    }
+    let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
+    let leading: Vec<UnitDef> = counts
+        .into_iter()
+        .filter(|(_, count)| *count == most)
+        .map(|(unit, _)| unit)
+        .collect();
+    Some(match leading.as_slice() {
+        [one] => *one,
+        _ => working,
     })
 }
 
@@ -3206,11 +3359,21 @@ pub fn replayable_prefix(steps: &[Step<f64>], tol: Tol) -> usize {
 }
 
 /// **A verb on hover**: what it does ([`Verb::meaning_as`]), then which
-/// tips it follows ([`verb_follows`]) — one line each, the same two
-/// lines wherever a verb is offered.
+/// tips it follows ([`verb_follows`]) — one line each, the same
+/// lines wherever a verb is offered. A path's tangent arc says between
+/// them what an edit of an earlier leg does to it.
 pub fn verb_hover(verb: Verb, read: ReadAs) -> String {
-    format!("{}\n{}", verb.meaning_as(read), verb_follows(verb))
+    let moves = match (verb, read) {
+        (Verb::TangentArcTo, ReadAs::Path) => TANGENT_ARC_STAYS,
+        _ => "",
+    };
+    format!("{}{moves}\n{}", verb.meaning_as(read), verb_follows(verb))
 }
+
+/// What a tangent arc's end being a point of its own means in a path,
+/// whose other steps go along with an earlier leg.
+const TANGENT_ARC_STAYS: &str = "\nIts end stays where it is when an earlier leg moves, so its \
+     bend changes. \"Add bend\" makes one that keeps its radius and its turn.";
 
 /// **A verb the tip refuses, on hover**: the refusal
 /// ([`not_here`]), then the verb's own two lines
@@ -3468,7 +3631,7 @@ impl Leg {
     /// The way it turns, where its form writes that.
     fn turns(self) -> Option<ArcSide> {
         let left = match self {
-            Self::To(_) | Self::Arc(ArcData::Via { .. }) => return None,
+            Self::To(_) | Self::Arc(ArcData::Via { .. } | ArcData::End { .. }) => return None,
             Self::Arc(
                 ArcData::Radius { side, .. }
                 | ArcData::Sweep { side, .. }
@@ -3492,7 +3655,8 @@ fn winding_to(side: ArcSide) -> ArcSweep {
 }
 
 /// `spec` turned to `side`, in the way its form writes it; an arc through
-/// a point turns as the point says.
+/// a point turns as the point says, and one known by its end as its end
+/// does.
 fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
     let left = side == ArcSide::Left;
     match spec {
@@ -3501,7 +3665,7 @@ fn turned(spec: &mut ArcData<f64>, side: ArcSide) {
         | ArcData::ArcLen { side: at, .. } => *at = side,
         ArcData::Bulge { b, .. } => *b = if left { b.abs() } else { -b.abs() },
         ArcData::Center { winding, .. } => *winding = winding_to(side),
-        ArcData::Via { .. } => {}
+        ArcData::Via { .. } | ArcData::End { .. } => {}
     }
 }
 
@@ -4259,6 +4423,9 @@ impl Site {
             } => {
                 *c = self.landing(grid, middle(point(nth, at)));
                 *winding = around;
+            }
+            ArcData::End { target: at } => {
+                point(nth, at);
             }
         };
         let corner = grid.size(placing.share * self.corner());
@@ -5481,6 +5648,80 @@ mod tests {
         )
         .expect("the form moved");
         assert_eq!(format!("{:?}", ends(&moded)), format!("{:?}", ends(&was)));
+    }
+
+    /// **A fresh arc's end is placed off what is drawn**, in every mode
+    /// that writes one: it does not stand at the numbers the form starts
+    /// from.
+    #[test]
+    fn a_fresh_arcs_end_is_placed_whatever_its_mode() {
+        let tol = Tol::witness();
+        let corner = [Step::At(Point2::new(0.0, 0.0)), line_to(0.013, 0.0)];
+        let headed = [corner[0], corner[1], Step::Toward { dx: 1.0, dy: 1.0 }];
+        for &mode in pncad::profile::ArcMode::ALL {
+            let fresh = super::fresh_arc(mode);
+            let Some(start) = fresh.target() else {
+                continue;
+            };
+            let before: &[Step<f64>] = if mode == pncad::profile::ArcMode::End {
+                &headed
+            } else {
+                &corner
+            };
+            let placed = super::placed(
+                (Step::ArcTo(fresh), super::ReadAs::Loops),
+                None,
+                (before, &[]),
+                None,
+                Notation::DEFAULT,
+                tol,
+            );
+            let Step::ArcTo(arc) = placed else {
+                panic!("an arc stays an arc");
+            };
+            let end = arc.target().expect("the mode writes an end");
+            assert_ne!(format!("{end:?}"), format!("{start:?}"), "{mode:?}");
+        }
+    }
+
+    /// **A held arc onto a trace says which crossing it runs to**, in
+    /// every mode that writes an end.
+    #[test]
+    fn a_held_arc_says_the_trace_its_end_reads() {
+        use pncad::document::{
+            Doc, LoopProgram, ProgramArcData, ProgramStep, ProgramTarget, TraceCrossing,
+            TracePassage,
+        };
+        let doc = Doc::empty_derived("a held arc's words", Tol::witness());
+        for &mode in pncad::profile::ArcMode::ALL {
+            let fresh = super::fresh_arc(mode);
+            let LoopProgram::Chain(mut steps) =
+                LoopProgram::from_recorded(&[Step::ArcTo(fresh)]).expect("finite numbers")
+            else {
+                panic!("an arc is a chain's step");
+            };
+            let [ProgramStep::ArcTo(spec)] = steps.as_mut_slice() else {
+                panic!("one arc");
+            };
+            let written = match spec {
+                ProgramArcData::Bulge { target, .. }
+                | ProgramArcData::Via { target, .. }
+                | ProgramArcData::Center { target, .. }
+                | ProgramArcData::End { target } => {
+                    *target = ProgramTarget::OnTrace {
+                        face: 3,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    };
+                    true
+                }
+                ProgramArcData::Radius { .. }
+                | ProgramArcData::Sweep { .. }
+                | ProgramArcData::ArcLen { .. } => false,
+            };
+            let said =
+                super::HeldStep(LoopProgram::Chain(steps)).words(&doc, &[], Notation::CANONICAL);
+            assert_eq!(said.contains("traced face 3"), written, "{mode:?}: {said}");
+        }
     }
 
     /// **Every verb the lattice admits at a row is placed so the loop

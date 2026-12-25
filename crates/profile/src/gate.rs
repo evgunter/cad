@@ -241,6 +241,8 @@ gates! {
     PathLegLength => Sized(LEG_LENGTH_LEVER), "whether an authored leg has any length";
     /// A stored line's miss of its own segment's end, `‖a + length·director − b‖`, read back outside the log by the door that built it (`seg::read_back_line`).
     PathLineReach => Sized(COINCIDENCE_RECOURSE), "whether a stored line's stride reaches its segment's end";
+    /// How far short of a full turn a fillet's trimmed run is on an arc side with a point of its own, in metres of arc.
+    PathFilletRunFull => Sized(COINCIDENCE_RECOURSE), "whether an arc side's trimmed run is short of a full turn";
     /// A rectangle's width or height metered against zero.
     PathRectangleSide => Sized(COINCIDENCE_RECOURSE), "whether a rectangle's side is zero or negative";
     /// The lever arm the seam arrival's own turn and side gates are metered through.
@@ -260,6 +262,8 @@ gates! {
     PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
     /// Each semi-axis an ellipse leg's stretch gives it, against zero.
     PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
+    /// Whether a point lies inside a loop: the question the containment rays are tried in turn for ([`geom_core::k_stats::read_in_turn_with`]), a yes `Positive`; it has no margin of its own, and an escalation under it carries the first undecided ray's.
+    PointInLoop => Lever(COINCIDENCE_RECOURSE), "whether a point lies inside a loop";
     /// How far along a containment ray a crossing falls.
     RayAdvance => Sized(COINCIDENCE_RECOURSE), "whether a crossing lies ahead on a containment ray";
     /// Which side of a containment ray a point falls on.

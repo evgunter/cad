@@ -1400,6 +1400,8 @@ pub enum EulerOpError {
         edge: EdgeKey,
         /// The reading's diagnostic.
         diag: geom_core::Indeterminate,
+        /// The cap of the kernel's that ran out, where one did.
+        spent: Option<geom_core::work::RanOut>,
     },
     /// [`Body::split_edge`](crate::construction::Construct::split_edge) of a smooth edge (a tangency or a pair): a
     /// station of the must-carry rule over a child reads the two faces
@@ -1809,16 +1811,11 @@ impl EulerOpError {
                 at.map(|at| undecided_ending(diag, crate::split::SMOOTH_PIECE_LEVER, at)),
             )
             .to_string(),
-            Self::SplitSmoothUnspanned { diag, .. } => geom_brep::recourse::undecided_at(
+            Self::SplitSmoothUnspanned { diag, spent, .. } => geom_brep::recourse::undecided_at(
                 diag,
                 "whether a piece of a split smooth edge stays smooth between the points it is \
                  read at",
-                at.map(|at| {
-                    geom_brep::recourse::not_yet(
-                        geom_brep::recourse::RefusedArm::Undecided(diag),
-                        at,
-                    )
-                }),
+                at.map(|at| geom_brep::recourse::span_ending(diag, *spent, at)),
             )
             .to_string(),
             Self::SplitSmoothBendEscalated { diag, .. } => geom_brep::recourse::undecided_at(
@@ -2213,6 +2210,7 @@ pub(crate) fn every_euler_op_error_once()
                 predicate: Some(geom_brep::WedgeChartRead::Span.erased()),
                 terminal_sliver: false,
             },
+            spent: None,
         },
         EulerOpError::SplitSmoothRefuted {
             edge: ek,
@@ -6493,6 +6491,33 @@ mod tests {
         found.remove(
             at.unwrap_or_else(|| panic!("the new edge's wedge escalates at {third:?}: {found:?}")),
         );
+        // The plane face's loop turns no way that a reading can tell, in
+        // either body, and each is refused for its own reason. The pillow's
+        // is its two edges, which lie along one segment. The split's holds
+        // the circle as well, which that plane sees edge-on, so no two of
+        // its edges are the whole of why: there is no room beside it.
+        let turn_unread = |findings: &mut Vec<crate::ValidationError>| {
+            let unread = |e: &crate::ValidationError| {
+                matches!(e, crate::ValidationError::LoopTurnUndecided { .. })
+            };
+            let at = findings
+                .iter()
+                .position(unread)
+                .expect("the turn is not read");
+            match findings.remove(at) {
+                crate::ValidationError::LoopTurnUndecided { face, unread, .. } => {
+                    assert_eq!(face, plane_face);
+                    unread.why
+                }
+                _ => unreachable!("the finding at its own place"),
+            }
+        };
+        let pillows = turn_unread(&mut expected);
+        assert!(
+            matches!(pillows, crate::LoopTurnWhy::Together(_)),
+            "{pillows:?}"
+        );
+        assert_eq!(turn_unread(&mut found), crate::LoopTurnWhy::Thin);
         assert_eq!(found, expected);
     }
 

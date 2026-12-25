@@ -49,13 +49,10 @@ geom_core::decisions! {
         /// from outside the body, on a shell whose every face's
         /// sense agrees with its traversal: check 6 refuses a face
         /// where the two disagree, before any role is read, and a
-        /// face whose side it cannot read is the premise's gap
-        /// (each arm's exemptions:
-        /// `ValidationError::LoopRoleInverted`'s and
-        /// `ValidationError::CurvedSenseInverted`'s, the spline
-        /// reading's including a chart that may fold over the
-        /// loops' window,
-        /// `crate::spline_trim::ChartSideUnread::Fold`). So where
+        /// curved face whose side it cannot read is the premise's
+        /// gap (`ValidationError::CurvedSenseInverted`'s
+        /// exemptions, the spline reading's including loops that bound no
+        /// one region, `crate::spline_trim::ChartSideUnread::NoOneRegion`). So where
         /// one ray reads and another reads differently is a
         /// tie-break the band forbids the instrument to represent
         /// (`[verdicts]`). One verdict is no tie-break:
@@ -97,6 +94,9 @@ geom_core::decisions! {
         Vertex,
         /// The ray meets an edge.
         Edge,
+        /// The two ends of a ray's enclosed distance from a line edge
+        /// disagree.
+        EdgeStraddle,
         /// The ray meets an edge within its span.
         EdgeSpan,
         /// Which way the boundary winds about the ray.

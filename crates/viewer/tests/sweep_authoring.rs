@@ -15,10 +15,10 @@ use crate::common;
 use common::session_insert;
 use pncad::document::{
     Coord, Doc, Formula, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, RecipeNodeId, SlotId,
-    StepArg, TargetAxis,
+    StepArg, TargetAxis, ValuePayload,
 };
 use pncad::geom_core::{Point2, Tol};
-use pncad::profile::{Step, Target};
+use pncad::profile::{ArcData, ArcSide, Step, Target};
 use viewer::props::SlotValue;
 use viewer::seats::{Seat, SeatError};
 use viewer::session::{DocSession, Refusal, Selection, SessionOp};
@@ -419,7 +419,13 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
         let path = drawn_path(&mut session, &tight);
         let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
         let sweep = swept(&mut session, profile, path);
-        for (heading, reach) in [(0.0, "0.005 m"), (FRAC_PI_2, "0.01 m")] {
+        // The eighth turn's reach is 10.60660171… mm, told rounded up: a radius
+        // typed above what the sentence says is above the reach.
+        for (heading, reach) in [
+            (0.0, "0.005 m"),
+            (FRAC_PI_2, "0.01 m"),
+            (FRAC_PI_2 / 2.0, "0.0106066018 m"),
+        ] {
             set(&mut session, sweep, SlotId::Heading, heading);
             let kind = &failure(&session, sweep).kind;
             assert!(
@@ -438,6 +444,86 @@ fn a_bend_too_tight_for_the_section_names_its_radius_and_the_reach() {
             );
         }
     }
+}
+
+/// **A path's tangent arc says that its end stays**, and names the button
+/// that makes a bend which goes along; a profile's says neither.
+#[test]
+fn a_tangent_arc_says_in_a_path_that_its_end_stays() {
+    use pncad::profile::{ReadAs, Verb};
+    let hover = |read| sketch::verb_hover(Verb::TangentArcTo, read);
+    let path = hover(ReadAs::Path);
+    assert!(
+        path.contains("stays where it is") && path.contains("\"Add bend\""),
+        "{path}"
+    );
+    assert!(!hover(ReadAs::Loops).contains("Add bend"));
+}
+
+/// **The bend offered at an arc's corner is the arc's**: to the side it
+/// bends, at its radius, here 50 mm to the right, where a new bend is
+/// 20 mm to the left. A corner turned by a step of its own before the arc
+/// is that step's, and offers none.
+#[test]
+fn a_bend_offered_at_a_corner_keeps_the_arcs_side_and_radius() {
+    use viewer::recourse::{BEND_HERE, Failure, Offer, offers};
+    let tol = Tol::witness();
+    let mut session = session(tol);
+    let quarter = -libm::tan(FRAC_PI_2 / 4.0);
+    // It leaves 45 degrees to the right of the leg before it.
+    let arc = Step::ArcTo(ArcData::Bulge {
+        target: Target::Point(Point2::new(0.03, -0.05 * core::f64::consts::SQRT_2)),
+        b: quarter,
+    });
+    let path = drawn_path(&mut session, &[start(), line_to(0.03, 0.0), arc]);
+    let profile = common::rectangle_in(&mut session, SECTION[0], SECTION[1]);
+    let sweep = swept(&mut session, profile, path);
+    let bend = |session: &mut DocSession| {
+        let offered = session.tried_out(|session| {
+            let current = session.current().expect("landed");
+            let ran = current.node(sweep).expect("the sweep's own failure");
+            offers(Failure::Run(ran)).drawn
+        });
+        offered.into_iter().find_map(|offer| match offer {
+            Offer::Commit(commit) if commit.label == BEND_HERE => Some(commit.op),
+            _ => None,
+        })
+    };
+    let op = bend(&mut session).expect("the bend clears it");
+    let pressed = session.perform(op);
+    assert!(pressed.refusal.is_none(), "{:?}", pressed.refusal);
+    session.pump();
+    let run = session.evaluation().expect("landed");
+    assert!(run.value(sweep).is_some(), "{:?}", run.node_error(sweep));
+    let Some(ValuePayload::Path(chain)) = run.value(path).map(|value| &value.payload) else {
+        panic!("the path has a value")
+    };
+    let drawn = chain.legs().nth(1).expect("the bend").segment;
+    let pncad::profile::ConstructedSegment::Arc { arc, .. } = drawn else {
+        panic!("an arc: {drawn:?}")
+    };
+    assert!(common::near(arc.radius, 0.05), "{}", arc.radius);
+    assert!(common::near(arc.sweep, -FRAC_PI_2), "{}", arc.sweep);
+
+    let turned = [
+        start(),
+        line_to(0.03, 0.0),
+        Step::Turn(-FRAC_PI_2 / 2.0),
+        Step::ArcTo(ArcData::Sweep {
+            r: 0.05,
+            side: ArcSide::Right,
+            angle: FRAC_PI_2,
+        }),
+    ];
+    write(&mut session, path, &turned);
+    assert!(
+        matches!(
+            &failure(&session, sweep).kind,
+            NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after: 0, .. })
+        ),
+        "the premise"
+    );
+    assert!(bend(&mut session).is_none(), "the turn's corner");
 }
 
 /// **The doors take a profile for the profile and a path for the path**,
@@ -849,6 +935,125 @@ mod driven {
         click(&mut d, "arc");
         built(&d, sweep, "the third leg an arc");
         assert_eq!(arcs(&d).len(), 1, "{}", d.dump());
+    }
+
+    fn undo(d: &mut Driver) {
+        d.key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        d.settle().expect("settles");
+    }
+
+    /// The steps of the document's one path.
+    fn steps(d: &Driver) -> usize {
+        let path = the_one(d, |node| matches!(node, Node::Path(_)));
+        match d.session().doc().node(path) {
+            Some(Node::Path(program)) => program.loops[0].authored_steps(),
+            _ => unreachable!("the path"),
+        }
+    }
+
+    /// **A pipe is Add step, Add bend, Add step, Sweep**, for a rectangle
+    /// and a circle. One undo takes the whole bend back; the first leg
+    /// turned, and then longer, keeps the bend's radius and its turn; and a
+    /// bend straight after a bend goes on round, the pipe with it.
+    ///
+    /// Red where the bend is two edits, or its arc ends at a point of its
+    /// own.
+    #[test]
+    fn a_pipe_is_bent_by_its_own_button() {
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            let mut d = empty("a-bend-of-its-own");
+            new_path(&mut d, 0);
+            assert!(!live(&mut d, "Add bend"), "no leg to go on from yet");
+            click(&mut d, "Add step");
+            let before = steps(&d);
+            click(&mut d, "Add bend");
+            assert_eq!(steps(&d), before + 2, "{}", d.dump());
+            undo(&mut d);
+            assert_eq!(steps(&d), before, "one undo: {}", d.dump());
+            click(&mut d, "Add bend");
+            click(&mut d, "Add step");
+            let sweep = swept_by_presses(&mut d, shape);
+            built(&d, sweep, shape);
+            let quarter = |d: &Driver, what: &str| {
+                let [(radius, turn)] = arcs(d)[..] else {
+                    panic!("one bend: {}", d.dump())
+                };
+                assert!((radius - 0.02).abs() < 1.0e-12, "{what}: {radius}");
+                assert!(
+                    (turn - core::f64::consts::FRAC_PI_2).abs() < 1.0e-9,
+                    "{what}: {turn}"
+                );
+            };
+            quarter(&d, "as pressed");
+            click(&mut d, "Path 1");
+            nth(&mut d, "0 m", 2);
+            type_in(&mut d, "0.01");
+            built(&d, sweep, "the first leg turned");
+            quarter(&d, "the first leg turned");
+            nth(&mut d, "0.01 m", 1);
+            type_in(&mut d, "0.03");
+            built(&d, sweep, "the first leg longer");
+            quarter(&d, "the first leg longer");
+            click(&mut d, "Add bend");
+            built(&d, sweep, "a second bend");
+            click(&mut d, "Add bend");
+            built(&d, sweep, "a bend straight after a bend");
+            assert_eq!(arcs(&d).len(), 3, "{}", d.dump());
+        }
+    }
+
+    /// **The bend's radius has the keyboard, and one too tight for the
+    /// section is refused by its leg, radius and reach.**
+    #[test]
+    fn a_bends_radius_is_typed_where_the_press_leaves_the_keyboard() {
+        let mut d = empty("a-bend-too-tight");
+        new_path(&mut d, 1);
+        click(&mut d, "Add bend");
+        type_in(&mut d, "0.002");
+        let [(radius, _)] = arcs(&d)[..] else {
+            panic!("one bend: {}", d.dump())
+        };
+        assert!((radius - 0.002).abs() < 1.0e-12, "{radius}");
+        swept_by_presses(&mut d, "Add circle loop");
+        assert!(
+            d.dump().contains("the arc of leg 2 bends too tightly"),
+            "{}",
+            d.dump()
+        );
+        assert!(!d.shows(viewer::recourse::BEND_HERE), "{}", d.dump());
+    }
+
+    /// **A corner that an arc makes offers the bend**: an arc picked
+    /// straight after a leg stops the sweep, one press puts a bend there,
+    /// and one undo puts the arc back.
+    ///
+    /// Red where the press leaves the sweep refused, or takes more than one
+    /// undo.
+    #[test]
+    fn a_corner_an_arc_makes_is_bent_by_one_press() {
+        for shape in ["Add rectangle loop", "Add circle loop"] {
+            let mut d = empty("a-corner-an-arc-makes");
+            new_path(&mut d, 2);
+            click(&mut d, "line of length");
+            click(&mut d, "arc");
+            let sweep = swept_by_presses(&mut d, shape);
+            let failed = |d: &Driver| {
+                let run = d.session().evaluation().expect("landed");
+                run.value(sweep).is_none()
+            };
+            assert!(failed(&d), "the premise: {}", d.dump());
+            let before = steps(&d);
+            click(&mut d, viewer::recourse::BEND_HERE);
+            built(&d, sweep, shape);
+            assert_eq!(steps(&d), before + 1, "{}", d.dump());
+            click(&mut d, "Path 1");
+            for written in ["0.02 m", "0.5 pi rad"] {
+                assert!(d.shows(written), "{written}: {}", d.dump());
+            }
+            undo(&mut d);
+            assert!(failed(&d) && steps(&d) == before, "{}", d.dump());
+        }
     }
 
     /// **A number that does not evaluate keeps the legs before it, and is

@@ -72,7 +72,7 @@
 //! way, on `TargetKind::ALL` projected from the same declaration as the
 //! variants, and its census is below the mode one. A verb-keyed check
 //! is blind to it for the verbs' reason and a mode-keyed check is blind
-//! to it for a second: three of the six modes carry a target and three
+//! to it for a second: some modes carry a target and the others
 //! carry none, so a form can go missing from every arc spelling with
 //! every mode still present.
 //!
@@ -169,6 +169,9 @@ fn mode_witness(mode: ArcMode) -> ProgramArcData<Formula> {
             r: len(2.5),
             side: profile::ArcSide::Right,
             len: len(0.7),
+        },
+        ArcMode::End => ProgramArcData::End {
+            target: point(3.0, 2.5),
         },
     }
 }
@@ -438,7 +441,8 @@ fn spec_target<S: std::fmt::Debug>(spec: &ProgramArcData<S>) -> Option<&ProgramT
     match spec {
         ProgramArcData::Bulge { target, .. }
         | ProgramArcData::Via { target, .. }
-        | ProgramArcData::Center { target, .. } => Some(target),
+        | ProgramArcData::Center { target, .. }
+        | ProgramArcData::End { target } => Some(target),
         ProgramArcData::Radius { .. }
         | ProgramArcData::Sweep { .. }
         | ProgramArcData::ArcLen { .. } => None,
@@ -1356,7 +1360,10 @@ fn field_named(step: &profile::Step<f64>, arg: StepArg) -> Option<f64> {
         (D::Sweep { angle, .. }, A::SweepVal) => Some(*angle),
         (D::ArcLen { len, .. }, A::ArcLenVal) => Some(*len),
         (
-            D::Bulge { target: t, .. } | D::Via { target: t, .. } | D::Center { target: t, .. },
+            D::Bulge { target: t, .. }
+            | D::Via { target: t, .. }
+            | D::Center { target: t, .. }
+            | D::End { target: t },
             A::TargetX | A::TargetY,
         ) => target(t, role == A::TargetX),
         _ => None,
@@ -1618,6 +1625,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "ArcLen",
     "Bulge",
     "Center",
+    "End",
     "Radius",
     "Sweep",
     "Via",
