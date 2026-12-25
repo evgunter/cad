@@ -2026,3 +2026,156 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
         "the traced loop's re-resolve logged into the node's frame"
     );
 }
+
+/// **A traced piece builds wherever the same piece typed by value does**,
+/// on a body its map has moved: the body stands `900` along the world's
+/// `x`, its axis that way, and a sketch leant `1/met` over its wall meets
+/// it `met` back, at the world's `900 − met`. Past `√3` boxes of the
+/// sketch's origin the plane is shown to miss a carrier it meets inside
+/// the space's box, and what keeps that from refusing a body is that no
+/// piece that far from its sketch's own origin sweeps.
+///
+/// *Breaks if* the box read about the sketch's point is shorter than a
+/// sketch's own reach.
+#[test]
+fn a_trace_far_across_the_box_from_a_moved_body() {
+    let (doc, seat) = cylinder(RADIUS, None);
+    let across = editor_core::test_support::frame_on(
+        &doc,
+        &Operand::output(seat, 0),
+        &editor_core::test_support::axes_at([900.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]),
+        Tol::witness(),
+    );
+    let (doc, disc) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(RADIUS),
+            }],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame: across,
+                faces: Vec::new(),
+            }),
+        }),
+    );
+    let (doc, pin) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: disc.into(),
+            distance: len(HEIGHT),
+            slide: editor_core::straight(),
+        },
+    );
+    let wall = face(&eval(&doc), pin, SurfaceKind::Cylinder);
+    for met in [100.0, 900.0, 990.0, 1500.0, 1700.0, 1750.0, 1850.0] {
+        for back in [0.0, 950.0] {
+            // The plane falls 1 over `met`, from its point `back` along it.
+            let (s, c) = (1.0_f64 / met).atan().sin_cos();
+            let up = 1.0 - back / met;
+            let at = editor_core::test_support::axes_at(
+                [0.0, RADIUS + up, -back],
+                [0.0, -s, -c],
+                [1.0, 0.0, 0.0],
+            );
+            let pen = (met - back) - 10.0;
+            let traced = line_onto([pen, 0.0], TracePassage::Enter);
+            let mut typed = traced.clone();
+            typed[1] = ProgramStep::LineTo(ProgramTarget::Point(len2([(met - back) / c, 0.0])));
+            typed.remove(2);
+            let builds = [traced, typed].map(|steps| {
+                let (doc, profile) = drawn_on(doc.clone(), pin, &at, wall.clone(), steps);
+                let (doc, swept) = fixture::insert(
+                    doc,
+                    Node::Extrude {
+                        profile: profile.into(),
+                        distance: len(0.125),
+                        slide: editor_core::straight(),
+                    },
+                );
+                eval(&doc).node_error(swept).is_none()
+            });
+            assert_eq!(builds[0], builds[1], "met {met} from {back}: traced, typed");
+            assert_eq!(builds[1], met - back < 1e3, "met {met} from {back}: typed");
+        }
+    }
+}
+
+/// **An arc runs onto a wall its plane leans a few ε along, and grazes
+/// it only where the plane stands at the wall's height**; and a display's
+/// window past the session box has no trace to mark, where the plane
+/// meets the carrier there alone.
+#[test]
+fn an_arc_at_a_few_eps_of_lean_grazes_only_at_the_walls_height() {
+    use geom_core::{Point2, Point3, RigidMotion, Vec3};
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    for met in [1500.0, 2000.0, 5000.0] {
+        let (s, c) = (1.0_f64 / met).atan().sin_cos();
+        let face = editor_core::trace::TracedFace {
+            surface: Ok(geom::Surface::Plane {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 1.0),
+                    Vec3::new(s, 0.0, c),
+                    Vec3::new(c, 0.0, -s),
+                ),
+            }),
+            sense: true,
+            nappe: Ok(None),
+            cover: Ok(geom::cover::Cover::points(vec![
+                Point3::new(-1.0, -1.0, 1.0),
+                Point3::new(1.0, 1.0, 1.0),
+            ])
+            .unwrap()),
+            sketch_to_body: RigidMotion::identity(),
+            body_to_sketch: RigidMotion::identity(),
+        };
+        let got = editor_core::trace::trace_marks(&face, Point2::new(met, 0.0), 1.0, 4, band);
+        let want = if met < 1700.0 {
+            Ok((4, 0))
+        } else {
+            Err(TraceStepFault::NoTrace)
+        };
+        assert_eq!(
+            got.map(|m| (m.marks.len(), m.refused)),
+            want,
+            "window at {met}"
+        );
+    }
+
+    let (doc, cylinder) = cylinder(RADIUS, None);
+    let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
+    let eps = Tol::witness().eps();
+    for k in [2.5, 4.0, 5.0, 10.0, 15.0] {
+        let (s, c) = (k * eps).sin_cos();
+        for off in [0.0, 0.25, RADIUS - 20.0 * eps, RADIUS] {
+            for turned in [1.0, -1.0] {
+                let at = editor_core::test_support::axes_at(
+                    [off, 0.0, 0.5],
+                    [0.0, 1.0, 0.0],
+                    [-s * turned, 0.0, c * turned],
+                );
+                for (pen, centre) in [([2.0, 0.0], [1.0, 0.0]), ([1.0, 1.0], [1.0, 0.0])] {
+                    let (doc, profile) = drawn_on(
+                        doc.clone(),
+                        cylinder,
+                        &at,
+                        wall.clone(),
+                        arc_from(pen, centre),
+                    );
+                    let ev = eval(&doc);
+                    let what = format!("lean {k}ε off {off} turned {turned} pen {pen:?}");
+                    if off < RADIUS {
+                        assert!(ev.node_error(profile).is_none(), "{what}");
+                    } else {
+                        assert_eq!(
+                            trace_refusal(&ev, profile).fault,
+                            TraceStepFault::Carrier(TraceFault::Grazing),
+                            "{what}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
