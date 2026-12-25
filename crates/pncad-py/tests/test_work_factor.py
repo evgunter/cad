@@ -15,6 +15,7 @@ from pncad import (
     Doc,
     EvaluationError,
     Formula,
+    LoftMatch,
     Node,
     Open,
     ReachedCap,
@@ -41,7 +42,7 @@ def lofted(half, turn):
     first = doc.insert(Node.profile(square(half)))
     second = doc.insert(Node.profile(square(half, turn)))
     up = [StationMove.slide("z", Formula.length_in(half, m))]
-    return doc, doc.insert(Node.loft(first, [(second, up)], Formula.count(1)))
+    return doc, doc.insert(Node.loft(first, [(second, up)], LoftMatch.in_order(), Formula.count(1)))
 
 
 def shelled(half, turn, thickness):
