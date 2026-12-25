@@ -517,3 +517,61 @@ fn what_an_edit_does_not_reach_is_never_marked() {
         );
     }
 }
+
+/// **A value typed at a draft whose last change is still worked out leaves
+/// the draft's rows where they are**: the panel under the pointer does not
+/// lose them and get them back.
+///
+/// *Red if* a draft changed since its run began has no proposal until the
+/// run has what it reads.
+#[test]
+fn a_draft_changed_while_it_is_worked_out_keeps_its_rows() {
+    let mut bench = Bench::at_rest();
+    for at in ["Add", "New frame"] {
+        bench.driver.click(at, 0).expect("clicked");
+        bench.driver.settle().expect("settles");
+    }
+    let rows = |bench: &Bench| {
+        let screen = bench.driver.screen();
+        screen
+            .iter()
+            .filter(|run| run.text.starts_with("slide along"))
+            .count()
+    };
+    assert_eq!(rows(&bench), 3, "the premise");
+    let edited = bench.driver.app.tools.edited_node().expect("the frame");
+    bench.paced.hold(Some(edited));
+    // Nothing here waits for the app to settle, which it does not while the
+    // run is held. The first field is the offset of a mate with nothing
+    // picked, which changes no document.
+    let modifiers = egui::Modifiers::NONE;
+    for value in ["4 m", "5 m", "6 m"] {
+        let field = (bench.driver.screen().iter())
+            .filter(|run| run.visible().is_some())
+            .find_map(|run| run.at("0 m"));
+        let pos = field.unwrap_or_else(|| panic!("a field: {}", bench.driver.dump()));
+        bench.driver.step(vec![egui::Event::PointerMoved(pos)]);
+        for pressed in [true, false] {
+            let button = egui::PointerButton::Primary;
+            bench.driver.step(vec![egui::Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers,
+            }]);
+        }
+        bench.driver.step(vec![egui::Event::Text(value.to_owned())]);
+        bench.driver.step(vec![egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]);
+        if value != "4 m" {
+            bench.until_held();
+        }
+        let shown = (rows(&bench), bench.says(value));
+        assert_eq!(shown, (3, true), "{value}: {}", bench.driver.dump());
+    }
+}

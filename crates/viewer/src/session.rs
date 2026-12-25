@@ -1043,12 +1043,14 @@ struct Derived {
     /// Shared with whoever draws it, so an answer settling into it leaves
     /// a reader's copy as it was.
     landed: Option<Arc<LandedRun>>,
-    /// **The last whole run**, which is `landed`'s but while that goes on:
-    /// what the runs taken beside the seam start from ([`DocSession::memo`]).
+    /// **The last whole run**, which is `landed`'s but while that goes on,
+    /// with the document that it answers: what the runs taken beside the
+    /// seam start from ([`DocSession::memo`]), and what a draft is derived
+    /// against that the landed run cannot answer yet.
     /// They run on the window's thread, and over the seam's own store
     /// ([`crate::evalseam::EvalRequest::kept`]) they would wait there for a
     /// node that the seam's run is at.
-    whole: Option<Arc<Evaluation<f64>>>,
+    whole: Option<(Arc<Doc<ProfileProgram>>, Arc<Evaluation<f64>>)>,
     /// **The `range?` run**, and the field it was taken for: layer-3
     /// state, never persisted, and its one home.
     ///
@@ -2672,7 +2674,8 @@ impl DocSession {
     /// one that is still on its way has nothing to say of the nodes it has
     /// not got to, and each of them would be worked out in the frame.
     fn memo(&self) -> Option<Arc<Evaluation<f64>>> {
-        self.derived.whole.clone()
+        let (_, evaluation) = self.derived.whole.as_ref()?;
+        Some(Arc::clone(evaluation))
     }
 
     /// **The evaluation that a pick on `node` is read in**: the landed
@@ -3793,7 +3796,7 @@ impl DocSession {
             });
         }
         self.on_its_way = None;
-        self.derived.whole = Some(evaluation);
+        self.derived.whole = Some((Arc::clone(&doc), evaluation));
         self.derived.landed = Some(Arc::new(landed));
         // **The second prune** (DI5): whether a free-move gesture's copy
         // still evaluates is asked here, of the evaluation and the
@@ -4033,7 +4036,7 @@ impl DocSession {
         let (evaluation, reach) = match run {
             // The shown document's own, whole, lands by [`Self::land`].
             Ok(evaluation) => {
-                self.derived.whole = Some(Arc::clone(&evaluation));
+                self.derived.whole = Some((Arc::clone(&doc), Arc::clone(&evaluation)));
                 (evaluation, Reach::OvertakenWhole)
             }
             Err(run) => {
@@ -8511,7 +8514,10 @@ impl DocSession {
     /// `tool` holds, so the panel's frames, the picture and the offer
     /// derive one draft state once; with the landed document it was
     /// derived against. While the run goes on and has no result yet for a
-    /// node that the draft reads, it is the one last derived of the draft.
+    /// node that the draft reads, it is the one last derived of the draft, and
+    /// of a draft changed since then the one derived against the last whole
+    /// run: what the panel lists does not go while the change before is
+    /// worked out.
     /// `None` before any run lands, and where there is no such one.
     pub fn placement_proposal(
         &self,
@@ -8525,7 +8531,17 @@ impl DocSession {
             && (self.draft_reads(tool, doc, run.generation).iter())
                 .any(|&node| run.owed(node).is_some());
         let proposed = match waits {
-            true => self.proposals.last(|kept| *kept == inputs)?,
+            true => match self.proposals.last(|kept| *kept == inputs) {
+                Some(proposed) => proposed,
+                None => {
+                    let (doc, ev) = self.derived.whole.as_ref()?;
+                    // One made since then is not in it to be read.
+                    (tool.door()).filter(|door| doc.node(door.placement).is_some())?;
+                    self.proposals.get_or(landed, &inputs, || {
+                        Arc::new(tool.proposal(doc, ev, self.tol))
+                    })
+                }
+            },
             false => self.proposals.get_or(landed, &inputs, || {
                 Arc::new(tool.proposal(doc, ev, self.tol))
             }),
@@ -8959,7 +8975,7 @@ impl DocSession {
             let mut copies: Vec<_> = doc.placements().into_iter().filter(settled).collect();
             let prior = match settled(&placement) {
                 true => prior,
-                false => self.derived.whole.as_deref(),
+                false => (self.derived.whole.as_ref()).map(|(_, evaluation)| &**evaluation),
             };
             copies.push(placement);
             let evaluation = self.read_run(doc, prior, &copies);
