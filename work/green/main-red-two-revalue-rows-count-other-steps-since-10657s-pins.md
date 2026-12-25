@@ -70,11 +70,12 @@ steps past it]:
 | `a2fb4141477` (**PR 10503**, the next) | red: it compares under `Apart` | [6058, 3924, 7000, 0] | the same |
 | `63afd60f145` (PR 11044) | red, the same | [6058, 3888, 7113, 0] | [3986, 7098, 2838, 2868] |
 
-**What PR 10503 did is the better answer.** Before it, the two builds of the
-apart move parted on a pair of faces that only a box had handed on. Now a clear
-pair leaves nothing on the record, so the two run in step to their end: 6,058
-choices compared where 2,524 were, no step past a parting, and none laundered,
-drifted, escalated or turned. So `revalue_boss_union` is to be pinned under
+**What PR 10503 did is the better answer.** The two builds of the apart move
+now run in step to their end: 6,058 choices compared where 2,524 were, no step
+past a parting, and none laundered, drifted, escalated or turned. (By that PR's
+rule a pair of faces read clear leaves nothing on the record, so they would have
+parted at such a pair. That is by reading. The step that they parted at was not
+looked at.) So `revalue_boss_union` is to be pinned under
 `Move::Apart`, and the row that holds the document up to its parting has no
 parting left to hold.
 
