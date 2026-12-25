@@ -2,8 +2,10 @@
 id: a-tangent-pairs-walk-leaves-every-cut-it-tried-open-on-the-record
 kind: issue
 title: The subdivision about a tangency leaves each cut it tried open on the record, so a rod with a bell certifies over no box
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11011
 priority: P1
 cost: M
 ---
@@ -54,7 +56,7 @@ tests that only a positive answer uses, and each leaves an undecided one open th
 **Closes when** the document leaves no `SubSide` and no `SubClear` open, and a reader that refuses on a
 walk's window still puts what the walk left undecided to rest.
 
-## Closed (2026-12-25, PR @@PR@@)
+## Closed (2026-12-25, PR 11011)
 
 The walk leaves nothing of an answer on the record, decided readings among them. A refused window holds
 what was left undecided on the way to it, from the first cut to its own piece, and that comes to rest
