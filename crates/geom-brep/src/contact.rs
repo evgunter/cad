@@ -526,6 +526,14 @@ impl<T: Real> Bern<T> {
         self.split_at(x).1.0[0]
     }
 
+    /// Its value at `x = i/n`, `0 < i < n`: each step is a mean of two
+    /// coefficients by weights that hold neither, so over a box it is no wider
+    /// than they are, as a half is ([`Self::halves`]).
+    fn node(&self, i: usize, n: usize) -> T {
+        let [far, near] = [i, n - i].map(|k| T::integer(k) / T::integer(n));
+        self.split_by(|a, b| a * near + b * far).1.0[0]
+    }
+
     /// The form over `[a, b]` of its `[0, 1]`, on that stretch's own
     /// `[0, 1]`: coefficient `k` is the blossom at `n − k` times `a` and `k`
     /// times `b`, so a stretch of no length is the value there.
@@ -901,7 +909,7 @@ impl<T: Real> Piece<T> {
             Bern::constant(match node {
                 Node::End(End::Start) => form.0[0],
                 Node::End(End::Finish) => form.0[form.degree()],
-                Node::Inside(i, n) => form.at(inside(i, n)),
+                Node::Inside(i, n) => form.node(i, n),
             })
         };
         let values = |forms: &[Bern<T>]| forms.iter().map(value).collect();
@@ -2205,9 +2213,16 @@ fn opens_from_ends<T: Decide>(
             closed.unwrap_or(order.len())
         };
         let (reach_start, reach_finish) = (reach(End::Start), n - reach(End::Finish));
-        // Whether some piece is short, and past one that closes from both
-        // ends.
-        let lost = bad.iter().any(|&k| k > reach_start && k + 1 < reach_finish);
+        // Whether some piece is short at an end of its own, which no halving
+        // mends, and past one that closes from both ends of the edge.
+        let short_at_an_end = |k: usize| {
+            [End::Start, End::Finish]
+                .into_iter()
+                .any(|end| !clear(&read[k].piece.point(Node::End(end))))
+        };
+        let lost = bad
+            .iter()
+            .any(|&k| k > reach_start && k + 1 < reach_finish && short_at_an_end(k));
         // A piece is halved where it is short, or where it may only seem to
         // close in the way of one that is.
         let (falls_start, falls_finish) = (falls(End::Start), falls(End::Finish));
@@ -5058,7 +5073,8 @@ mod tests {
                             let bracket = geom_core::k_stats::Bracket::open();
                             let got = opens(&forms, cosine, ends, unit_arms());
                             let log = bracket.finish();
-                            assert!(log.verdicts.is_empty(), "{what}: {log:?}");
+                            let clean = log.verdicts.is_empty() && log.escalations.is_empty();
+                            assert!(got.is_err() || clean, "{what}: {log:?}");
                             assert_eq!(got.is_err(), !log.escalations.is_empty(), "{what}");
                             got.is_ok()
                         };
@@ -5554,35 +5570,24 @@ mod tests {
         });
     }
 
-    /// **The cause quotes the reading that left the crossing open**, whichever sign the
-    /// faces cross with. Two unit cylinders at right angles, along their
-    /// ellipse from `5e-9` short of a node: the sine at that end is in band.
-    /// At an end of the edge that refutes no crease; over a cover with no
-    /// ends it leaves the crossing open.
-    /// Swapping the faces turns the crossing's sign and nothing else, and
-    /// either way the cause offers a tolerance, but at the least ε, which
-    /// has none finer to offer. Red where the cause quotes the first
-    /// attempt whatever it ended on: with the crossing negative that is the
-    /// positive sign's rejection, about -1.7e-4, which offers none.
+    /// **The cause quotes the reading that left the crossing open**, whichever
+    /// sign the faces cross with: a piece whose sine rises from `5ε` at one
+    /// end far past the band. Turning the sine over turns the crossing's sign
+    /// and nothing else, and either way the cause offers a tolerance, but at
+    /// the least ε, which has none finer to offer. Red where the cause quotes
+    /// the first attempt whatever it ended on: with the crossing negative that
+    /// is the positive sign's rejection, which offers none.
     #[test]
     fn the_cause_quotes_the_reading_left_open_at_either_sign() {
-        let x = cylinder::<f64>([0.0; 3], [1.0, 0.0, 0.0], 1.0);
-        let z = cylinder::<f64>([0.0; 3], [0.0, 0.0, 1.0], 1.0);
-        let carrier = Curve3::<f64>::ellipse(
-            p([0.0; 3]),
-            v([1.0, 0.0, -1.0]),
-            geom_core::Size::fixture(2.0_f64.sqrt()),
-            geom_core::Size::fixture(1.0),
-            v([1.0, 0.0, 1.0]),
-        )
-        .unwrap();
-        let q = core::f64::consts::FRAC_PI_2;
-        let span = (q - 1.0, q - 5.0 * band().zero());
-        for faces in [[&x, &z], [&z, &x]] {
-            let (read, _) = logged(faces, &carrier, span, Some(1.0));
-            assert!(crossing(&read), "an end of the edge: {read:?}");
-            let (got, log) = logged(faces, &carrier, span, Some(1.0));
-            let cause = got.expect_err("the end's sine is in band");
+        for sign in [1.0, -1.0] {
+            let cover = cover_of(&scaled::<f64>(&[&[5.0 * sign, 400.0 * sign]]));
+            let bracket = geom_core::k_stats::Bracket::open();
+            let got = classify(&cover[0], unit_arms(), None, band());
+            let log: Vec<_> = bracket.finish().escalations;
+            let PieceRead::Undecided(Open { cause, .. }) = got else {
+                panic!("the end's sine is in band: {got:?}")
+            };
+            let log: Vec<_> = log.iter().map(|e| e.source).collect();
             assert_eq!(format!("{log:?}"), format!("{:?}", [cause]));
             assert_eq!(cause.margin.rejected_sign(), None, "{cause:?}");
             let finer = geom_core::Tol::witness().eps() > test_utils::least_eps();

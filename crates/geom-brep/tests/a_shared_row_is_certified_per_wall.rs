@@ -948,51 +948,21 @@ fn tangent_at(ys: f64, lean: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
     (Pair::of(floor, upright), line, images)
 }
 
-/// **A crossing angle that vanishes between the samples refuses; one
-/// that vanishes at an end is read one order down there.** The upright
-/// meets the floor along `x = 1` and leans `(y − y*)²` toward it, so the
-/// walls are tangent at `y*` alone: between the transversality samples
-/// (`y* = 0.19`), on a sample (`y* = ½`), or at either end, where the
-/// sine closes at its second order and the row, an open cell (C7),
-/// certifies as one crossing; with `lean = 0` the upright folds back over the floor and
-/// its ruling at `y*` is a second branch crossing the rim. The cover of
-/// the row reads every one: where its least margin is definitely zero it
-/// refuses `NotTransverse`, where a piece cannot be read zero-free it
-/// escalates, or, where the band is wide enough that the pieces about
-/// the tangency read touching, refuses the crossing as turning there
-/// (`ContactTurns`, which refuses it whichever way the rest would); else
-/// a sample on the tangency refuses there first.
+/// **A crossing angle that vanishes at a point of the row refutes no
+/// crossing** (C7). The upright meets the floor along `x = 1` and leans
+/// `(y − y*)²` toward it, so the walls are tangent at `y*` alone: between the
+/// transversality samples (`y* = 0.19`), on a sample (`y* = ½`), or at either
+/// end. They part past the band to one side of the row and nowhere to the
+/// other, so the row is one crossing. With `lean = 0` the upright folds back
+/// over the floor, and its ruling at `y*` is a second branch crossing the
+/// rim: that the faces close there between the edge's ends is a body at
+/// rest's to refuse, and not the description's.
 #[test]
-fn a_shared_row_whose_walls_touch_off_its_samples_refuses() {
-    for (ys, lean, escalates) in [(0.19, 0.0, true), (0.19, 2.0, true), (0.5, 0.0, false)] {
+fn a_shared_row_whose_walls_touch_at_a_point_of_it_crosses() {
+    for (ys, lean) in [(0.19, 0.0), (0.19, 2.0), (0.5, 0.0), (0.0, 0.0), (1.0, 0.0)] {
         let (pair, line, images) = tangent_at(ys, lean);
         let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
-        let read = match got {
-            Err(CertifyError::Escalated {
-                check: geom_brep::CertCheck::Transversality,
-                ..
-            }) => Some(true),
-            Err(CertifyError::NotTransverse { .. }) => Some(false),
-            // A band wide enough that the pieces about the tangency read
-            // touching refuses the crossing as turning there, whichever
-            // way the rest would: at ε = 1e-6 it is, at the default ε
-            // and below it is not, and each row reads its own outcome.
-            Err(CertifyError::ContactTurns { .. }) if eps() >= 1e-7 => Some(escalates),
-            _ => None,
-        };
-        assert_eq!(
-            read,
-            Some(escalates),
-            "y* = {ys}, lean {lean}: walls touching on the row refuse their crossing: {got:?}"
-        );
-    }
-    for ys in [0.0, 1.0] {
-        let (pair, line, images) = tangent_at(ys, 0.0);
-        let got = pair.certify(shared(&pair, images), &line, (0.0, 1.0));
-        assert!(
-            got.is_ok(),
-            "y* = {ys}: the end read one order down: {got:?}"
-        );
+        assert!(got.is_ok(), "y* = {ys}, lean {lean}: {got:?}");
     }
 }
 
@@ -1170,7 +1140,7 @@ fn swapping_at(ys: f64, s: f64) -> (Pair, Curve3<f64>, [Pcurve<f64>; 2]) {
 /// one ulp of the chart coordinate is now `s·2⁻⁵²`, wide enough that the
 /// margin one ulp inside an end clears the band. `s` is the least power
 /// of two whose ulp is `1000 ε`. (Tangent at the row's start or end, the
-/// sine closes there and is read one order down, C7:
+/// walls lean to one side alone, C7:
 /// [`a_shared_row_reads_one_verdict_wherever_its_charts_sit`].)
 #[test]
 fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
@@ -1194,8 +1164,8 @@ fn rr_a_tangency_the_ulp_nudge_skips_refuses() {
 /// the least power of two whose ulp is `1000 ε`: tangent inside the row,
 /// at a halving join (`y* = 3/16`) or between joins (`y* = 0.3`), the
 /// walls swap sides and the cover reads the turn, definitely; tangent at
-/// an end, the crossing's sine closes there and is read one order down
-/// (C7), so the row certifies as one crossing; tangent off the row (`y* = −1`, `y* = 2`), the
+/// an end, they lean to one side alone (C7), so the row certifies as one
+/// crossing; tangent off the row (`y* = −1`, `y* = 2`), the
 /// walls cross along all of it and the row certifies.
 #[test]
 fn a_shared_row_reads_one_verdict_wherever_its_charts_sit() {
@@ -1361,20 +1331,18 @@ fn tangent_along_a_sub_span() -> Result<EdgeCurve<f64>, CertifyError> {
     pair.certify(shared(&pair, images), &carrier, params)
 }
 
-/// **Walls tangent along a whole sub-span refuse, their contact
-/// turning.** The cylinder and a flange that turns straight down on one
-/// of its 24 sub-arcs, where the two walls are tangent along the rim; no
-/// certification sample falls on that sub-arc. The contact reader reads
-/// the arc row piece by piece, the walls crossing on the sub-arcs beside
-/// it and touching on it, so the row's contact turns and the edge
-/// refuses as no one class.
+/// **Walls tangent along a sub-span of a row that they cross along cross
+/// along the row** (C7). The cylinder and a flange that turns straight down
+/// on one of its 24 sub-arcs, where the two walls are tangent along the rim;
+/// no certification sample falls on that sub-arc. They part to one side on
+/// the sub-arcs beside it and to neither on it.
 #[test]
-fn a_shared_row_tangent_along_a_sub_span_refuses_as_turning() {
+fn a_shared_row_tangent_along_a_sub_span_crosses() {
     let got = tangent_along_a_sub_span();
+    let read = got.map(|e| e.certificate().max_residual);
     assert!(
-        matches!(got, Err(CertifyError::ContactTurns { .. })),
-        "walls tangent along t ∈ [0.2, 0.25] turn their contact: {:?}",
-        got.map(|e| e.certificate().max_residual)
+        read.is_ok(),
+        "walls tangent along t ∈ [0.2, 0.25]: {read:?}"
     );
 }
 
@@ -1682,10 +1650,10 @@ fn rr2_a_tangency_on_a_c1_knot_refuses() {
 
 /// RR2: a tangency exactly on a crease of the upright (degree 1 along the
 /// row, interior knot at `k`): its lean is piecewise linear and zero at
-/// `k`, crossing (`swap`) or touching (`!swap`). The upright's tangent
-/// plane from either side lies in the floor's at `k`: it must not certify.
+/// `k`. Where the walls swap sides there (`swap`) the row is no one crossing
+/// and must not certify, at any `s`; where they do not, it is one (C7).
 #[test]
-fn rr2_a_tangency_on_a_crease_refuses() {
+fn rr2_a_tangency_on_a_crease_refuses_where_the_walls_swap() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     let mut bad = Vec::new();
     for s in [0.0, 1024.0, far] {
@@ -1705,23 +1673,20 @@ fn rr2_a_tangency_on_a_crease_refuses() {
                 let got = pair.certify(shared(&pair, images), &line, (s, s + 1.0));
                 let v = verdict(&got);
                 eprintln!("crease {name} k={k} s={s}: {v}");
-                if v == "Ok" {
+                if (v == "Ok") == (name == "swap") {
                     bad.push((name, k, s));
                 }
             }
         }
     }
-    assert!(bad.is_empty(), "tangent on a crease certifies: {bad:?}");
+    assert!(bad.is_empty(), "tangent on a crease: {bad:?}");
 }
 
 /// RR2: tangent just past an end of the row (by δ), the walls swapping
-/// sides off the row: the closest crossing on the row is δ-shallow. The
-/// row is an open cell (C7): its end is read one order down, where the
-/// sine's value is conceded within the band and its first order decides
-/// the crossing's sign, so the row certifies as one crossing, as it does
-/// with the tangency on the end itself.
+/// sides off the row: they part to one side alone on it (C7), so the row
+/// certifies as one crossing, as it does with the tangency on the end itself.
 #[test]
-fn rr2_a_tangency_a_hair_past_an_end_is_read_one_order_down() {
+fn rr2_a_tangency_a_hair_past_an_end_certifies() {
     let far = 2f64.powi(52 + (1000.0 * eps()).log2().ceil() as i32);
     let mut bad = Vec::new();
     for s in [0.0, far] {
