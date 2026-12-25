@@ -674,8 +674,7 @@ fn off_the_plane<T: Decide>(
 
 /// **Whether a conic's run stands clear of a plane** ([`off_the_surface`]):
 /// how far the lower or the higher of its heights over the plane stands from
-/// it, by the run's own cover ([`geom::cover::Cover::range_along`], a conic
-/// arc's own range). The rest of the turn is no part of it: a circle that grazes
+/// it, by the run's own cover ([`span_over`]). The rest of the turn is no part of it: a circle that grazes
 /// the plane or crosses it off the run leaves the run clear. `None` for a line,
 /// whose run the arm reads by its two ends.
 fn arc_off_the_plane<T: Decide>(
@@ -686,12 +685,8 @@ fn arc_off_the_plane<T: Decide>(
     let &geom::Surface::Plane { frame, .. } = surface else {
         return None;
     };
-    let (t0, t1) = span.params();
     span.carrier().conic()?;
-    let (low, high) = span
-        .carrier()
-        .cover_over(geom::cover::ParamWindow::new(t0, t1))?
-        .range_along(frame.origin(), frame.axis());
+    let (low, high) = span_over(span, (frame.origin(), frame.axis()))?;
     Some(stands_off(low.max(-high), band))
 }
 
@@ -1864,6 +1859,21 @@ fn span_in_plane<T: Decide>(
     let (ball, radius) = cover.ball();
     let at = ball - u * (ball - through).dot(u);
     Some(((at - origin).dot(n), radius))
+}
+
+/// The least and the greatest height of the span over the plane `(origin, n)`
+/// that its cover holds: on a conic's arc, the arc's own. `None` where the span
+/// has no cover.
+fn span_over<T: Decide>(
+    span: &Span<'_, T>,
+    (origin, n): (Point3<T>, geom_core::Vec3<T>),
+) -> Option<(T, T)> {
+    let (t0, t1) = span.params();
+    let cover = span
+        .carrier()
+        .cover_over(geom::cover::ParamWindow::new(t0, t1))
+        .ok()?;
+    Some(cover.range_along(origin, n))
 }
 
 // -------------------------------------------------------------- line
