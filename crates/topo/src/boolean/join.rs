@@ -4768,7 +4768,9 @@ fn ring_run_turn<T: crate::props::AtRestPolicy>(
         Sign::Negative => Ok(RunTurn::Encloses { ccw: false }),
         // No path's reading is a zero: one that lands in the zero band
         // says nothing, and where none says anything the winding refuses.
-        Sign::Zero => Err(desync("a path to a ring run reads the run as on no side of it")),
+        Sign::Zero => Err(desync(
+            "a path to a ring run reads the run as on no side of it",
+        )),
     }
 }
 
