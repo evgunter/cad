@@ -37,6 +37,8 @@ use std::time::Instant;
 use editor_core::ProfileDoc;
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
+use geom_core::decision::Decision as _;
+use geom_core::period::PeriodRow;
 use geom_core::sym::profile::{start_profile, take_profile};
 use geom_core::sym::report::DecisionShape;
 use geom_core::{SymRules, Tol};
@@ -475,7 +477,11 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
     // dial may move. With the decision read shut the plate renders
     // sixteen, eight a hole: check 7's reading of a rim's meridian on its
     // wall (`props_meridian_on_surface`), a numeric zero the decision read
-    // proves. No set with it open renders one.
+    // proves. Under every set it renders the ties of what a period picks
+    // (`geom_core::period::PeriodRow`, ledger row F31), which the holes'
+    // finish asks of each rim against the seams, half a turn off: which copy
+    // of the angle is nearer, and whose distance is quoted. They are no zero
+    // to prove, answer nothing, and are on no node's record.
     let is_report = |l: &str| l.trim_start().starts_with("Plain/Report");
     let plain_lines = |ledger: &str| {
         ledger
@@ -508,9 +514,11 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
         start_profile();
         let (shapes, _, _) = replay(&doc, &nominal, rules, tol);
         let p = take_profile();
+        let blocked = crate::m10_8_harness::over_band_set(&shapes);
+        let picks = |e: &crate::m10_8_harness::OverBand| PeriodRow::of(e.predicate).is_some();
         println!(
             "  {name} blocked:\n{}",
-            crate::m10_8_harness::render_over_band(&crate::m10_8_harness::over_band_set(&shapes))
+            crate::m10_8_harness::render_over_band(&blocked)
         );
         let largest = p.ops.values().map(|o| o.max_terms_out).max().unwrap_or(0);
         let ledger = p.walk_ledger();
@@ -521,10 +529,15 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
             lines.join("\n    ")
         );
         assert_eq!(
-            report_calls(&ledger).filter(|&n| n > 0),
-            (!rules.decision_read).then_some(16),
-            "{name}: the blocked residuals the plain walk renders on the plate are the holes' \
-             rim meridians, where the decision read is shut"
+            report_calls(&ledger),
+            Some(if rules.decision_read { 112 } else { 128 }),
+            "{name}: the residuals rendered beside a decision left open on the plate are the ties \
+             of the periods' picks, and, where the decision read is shut, the holes' rim meridians"
+        );
+        assert!(
+            !blocked.is_empty() && blocked.iter().all(picks),
+            "{name}: nothing but a period's pick is left open: {}",
+            crate::m10_8_harness::render_over_band(&blocked)
         );
         match &seen {
             None => seen = Some((name, lines)),
