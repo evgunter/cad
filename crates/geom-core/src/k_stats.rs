@@ -3557,23 +3557,49 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
     one_sided(name, margin, Band::least(), why)
 }
 
-/// **Whether `margin` is proved positive** ([`prove`]), for a question of
+/// **Whether `margin` is shown positive on `band`**, for an answer that
+/// rests on it where it is shown and goes on to another reading where it is
+/// not: an edge shown clear of a ray is passed over, and any other is
+/// crossed. The sign is on the record where it is shown, and nothing else
+/// ever is. A margin read zero, one read negative and one left undecided are
+/// one answer here, "not shown", and `why` says what is asked then.
+///
+/// So at [`crate::Sym`] the margin is asked for no proof
+/// ([`Decide::pick_within`]): the identity test shows a zero, and never a
+/// positive sign.
+///
+/// A test that only prunes a search, on whose outcome no answer rests, is
+/// [`one_sided`]. A site to which a zero or a negative sign says more than
+/// "not shown" is one for [`decide`].
+pub fn shown<T: Decide, A: MarginTerms, N: Names>(
+    name: N,
+    margin: Margin<T, A>,
+    band: Band,
+    why: &'static str,
+) -> bool {
+    let _ = why;
+    let frame = Bracket::open();
+    let read = classify_as(name.predicate(), || margin.pick_within(band), |e| e);
+    let recorded = frame.finish();
+    let shown = matches!(read, Ok(decided) if decided.sign == Sign::Positive);
+    if shown {
+        relog(&recorded);
+    }
+    shown
+}
+
+/// **Whether `margin` is proved positive** ([`shown`], at the least band, as
+/// [`prove`] reads a proof's inequality), for a question of
 /// two ways that is asked one way and then the other: which way two curves
-/// run, which side of an arc a point is on. The sign shown is on the record,
-/// since the answer is read off it, and an undecided one is not: "not
-/// proved" either way is the caller's to say, and `why` says what is asked
-/// then. A test that only prunes a search is [`prove_one_sided`].
+/// run, which side of an arc a point is on. "Not proved" either way is the
+/// caller's to say, and `why` says what is asked then. A test that only
+/// prunes a search is [`prove_one_sided`].
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
     why: &'static str,
 ) -> bool {
-    let read = prove_one_sided(name, margin, why);
-    let shown = read.shows_positive();
-    if read.undecided().is_none() {
-        let _ = read.rests();
-    }
-    shown
+    shown(name, margin, Band::least(), why)
 }
 
 /// **Appends a recording's channels to this thread's open frame**, for

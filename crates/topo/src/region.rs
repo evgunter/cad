@@ -786,10 +786,10 @@ fn decided_clear(clear: impl FnOnce() -> bool) -> bool {
     clear
 }
 
-/// Whether `value` is decided to be `sign` on `row`, an undecided reading
-/// superseded ([`decided_clear`]).
-fn decided_as<N: geom_core::Names, V: Decide>(value: V, sign: Sign, row: N, band: Band) -> bool {
-    decided_clear(|| matches!(decide(row, Margin::of(value), band), Ok(read) if read == sign))
+/// Whether `value` is decided zero on `row`, an undecided reading superseded
+/// ([`decided_clear`]).
+fn decided_zero<N: geom_core::Names, V: Decide>(value: V, row: N, band: Band) -> bool {
+    decided_clear(|| matches!(decide(row, Margin::of(value), band), Ok(Sign::Zero)))
 }
 
 /// **Whether an edge `apart` metres or farther from a leg is decided clear of
@@ -820,7 +820,8 @@ fn past_twice_the_band<N: geom_core::Names, V: Decide>(apart: V, row: N, band: B
     let Ok(padded) = band.padded(band.escalate()) else {
         return false;
     };
-    decided_as(apart, Sign::Positive, row, padded)
+    let apart = Margin::of(apart);
+    geom_core::k_stats::shown(row, apart, padded, "the edge's crossing is read")
 }
 
 /// **Whether a point, every point within `reach` of it alike, is decided
@@ -1967,7 +1968,7 @@ impl<T: Decide> Places<T> {
             }
             Self::Line(line) => line.distance(y),
         };
-        decided_as(off, Sign::Zero, at, band)
+        decided_zero(off, at, band)
     }
 
     /// **How far the region `cover` stands from the leg along this course**,
@@ -2194,9 +2195,39 @@ impl<T: Decide> Course<T> for Line<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod beside_rows {
-    use geom_core::{Band, Decide, Interval, Real};
+    use geom_core::k_stats::Bracket;
+    use geom_core::{Band, Decide, Interval, Real, Sign};
 
-    use super::one_side_along;
+    use super::{one_side_along, past_twice_the_band};
+
+    /// **An edge shown clear of a leg is on the record, and one that is not
+    /// leaves nothing** ([`past_twice_the_band`]). So a point shows an edge
+    /// clear on its record where a box about it that does not shows none,
+    /// and the two part; and where the point reads the edge at no distance,
+    /// or behind, and the box reads nothing, the two records are one. Red
+    /// where the sign is left off the record where it is shown, or put there
+    /// where it is not the one asked for.
+    #[test]
+    fn an_edge_is_on_the_record_where_it_is_shown_clear() {
+        fn read<T: Decide>(apart: T) -> (bool, Vec<Sign>) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            let bracket = Bracket::open();
+            let name = crate::sphere_region::SphereRegionRead::Component;
+            let clear = past_twice_the_band(apart, name, band);
+            let left = bracket.finish();
+            assert!(left.escalations.is_empty(), "{left:?}");
+            (clear, left.verdicts.iter().map(|v| v.sign).collect())
+        }
+        let about = |m: f64, wide: f64| read(Interval::from_bounds(m - wide, m + wide));
+        let clear = (true, vec![Sign::Positive]);
+        assert_eq!(read(1.0), clear);
+        assert_eq!(about(1.0, 0.5), clear);
+        assert_eq!(about(1.0, 1.0), (false, Vec::new()));
+        for m in [0.0, -1.0] {
+            assert_eq!(read(m), (false, Vec::new()), "{m} at a point");
+            assert_eq!(about(m, 1.0), (false, Vec::new()), "{m} over a box");
+        }
+    }
 
     /// **An edge is beside a leg only where no point of it along the leg
     /// comes within the band of the leg's plane, or past it.** Each row is

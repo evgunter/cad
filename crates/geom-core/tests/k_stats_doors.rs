@@ -34,7 +34,7 @@ use geom_core::Tol;
 use geom_core::k_stats::{
     Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
     decide_flagged, decide_magnitude, decide_negative, decide_nonzero, decide_positive,
-    decide_reported, gate_measured, one_sided, prove_one_sided, proved, step,
+    decide_reported, gate_measured, one_sided, prove_one_sided, proved, shown, step,
 };
 use geom_core::{
     Band, Decided, ErrorTextReading, Indeterminate, Interval, Margin, MarginDiag, Sign,
@@ -232,24 +232,41 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
     assert!(point.undecided().is_some() && !point.may_settle());
 }
 
-/// **A question asked one way and then the other leaves the signs it was
-/// shown**, and no escalation where neither way is.
+/// **What is asked whether it is shown positive is on the record where it
+/// is, and leaves nothing where it is not**, whether the margin reads zero,
+/// negative or undecided: on the band ([`shown`]) and as a proof's
+/// inequality ([`proved`]). Red where a sign that is not the one asked for is
+/// logged, or an undecided margin escalates.
 #[test]
-fn a_question_of_two_ways_leaves_the_signs_shown() {
-    let run = |lo: f64, hi: f64| {
+fn a_sign_asked_for_is_on_the_record_where_it_is_shown_and_nowhere_else() {
+    let b = band();
+    let run = |ask: &dyn Fn(Margin<Interval>) -> bool, (lo, hi): (f64, f64)| {
         let bracket = Bracket::open();
-        let m = Margin::of(Interval::from_bounds(lo, hi));
-        let shown = proved(Asked::OneSided, m, "the other way is asked");
-        let left = bracket.finish();
-        assert!(left.escalations.is_empty());
-        (
-            shown,
-            left.verdicts.iter().map(|v| v.sign).collect::<Vec<_>>(),
-        )
+        let answer = checking(|| ask(Margin::of(Interval::from_bounds(lo, hi))));
+        (answer, bracket.finish())
     };
-    assert_eq!(run(1.0, 2.0), (true, vec![Sign::Positive]));
-    assert_eq!(run(-2.0, -1.0), (false, vec![Sign::Negative]));
-    assert_eq!(run(-1.0, 1.0), (false, Vec::new()));
+    let on_the_band = |m| shown(Asked::OneSided, m, b, "a row's own");
+    let as_a_proof = |m| proved(Asked::OneSided, m, "a row's own");
+    let positive = Recorded {
+        verdicts: vec![Verdict {
+            predicate: Asked::OneSided.erased(),
+            sign: Sign::Positive,
+            role: Role::Check,
+        }],
+        ..Recorded::default()
+    };
+    let within = 0.5 * b.zero();
+    for (ask, tiny) in [
+        (&on_the_band as &dyn Fn(_) -> _, false),
+        (&as_a_proof, true),
+    ] {
+        assert_eq!(run(ask, (1.0, 2.0)), (true, positive.clone()));
+        for m in [(-2.0, -1.0), (0.0, 0.0), (-1.0, 1.0)] {
+            assert_eq!(run(ask, m), (false, Recorded::default()), "{m:?}");
+        }
+        // Inside the band's zero: positive to a proof alone.
+        assert_eq!(run(ask, (within, within)).0, tiny);
+    }
 }
 
 /// **A step the answer does not rest on leaves neither channel**; one it
