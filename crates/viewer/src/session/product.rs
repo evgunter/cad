@@ -476,7 +476,7 @@ pub(super) struct Bench {
     doc: Arc<Doc<ProfileProgram>>,
     standing: RunStanding,
     evaluation: Option<Arc<Evaluation<f64>>>,
-    /// What a takeover evaluates over ([`DocSession::kept`]).
+    /// What is evaluated here is evaluated over them ([`DocSession::kept`]).
     kept: KeptResults<f64>,
     /// The kind of the run's gather refusal, where it refused.
     gather: Option<ProductErrorKind>,
@@ -973,9 +973,10 @@ impl Bench {
         Ok(staged)
     }
 
-    /// `op` staged and evaluated from the landed run: the document, its run,
-    /// and the failures there and before it, each node's own, the product's,
-    /// and the bodies nothing uses. `None` where it does not land.
+    /// `op` staged and evaluated over the document's kept results: the
+    /// document, its run, and the failures there and in the landed run, each
+    /// node's own, the product's, and the bodies nothing uses. `None` where it
+    /// does not land.
     ///
     /// # Errors
     ///
@@ -988,8 +989,8 @@ impl Bench {
         };
         let doc = staged.recorded.doc;
         let judged = (&self.options, press.cancel);
-        let after =
-            super::run_as_committed(&doc, Some(ran), judged, self.tol)?.map_err(super::stopped)?;
+        super::savable(&doc, self.tol)?;
+        let after = super::try_out(&doc, &self.kept, judged, self.tol).map_err(super::stopped)?;
         let was = Faults::landed(&self.doc, ran, self.gather);
         let now = Faults::of(&doc, &after, self.tol);
         let raised = now.raised_since(&was);
@@ -1255,7 +1256,7 @@ impl DocSession {
         Bench {
             standing: self.run_standing(),
             evaluation: self.memo(),
-            kept: self.kept.clone(),
+            kept: self.trying.clone(),
             gather: run.and_then(|run| Some(run.product_fault()?.kind())),
             options: self.eval_options(),
             tol: self.tol,
@@ -1500,7 +1501,7 @@ impl DocSession {
     /// **Whether one press of `op` answers the failure `answers`**: it
     /// lands, that failure is gone, and it raises no other. Judged on a
     /// scratch document: `op` staged on the committed one, that
-    /// evaluated from the landed run, and the failures of the two
+    /// evaluated over the document's kept results, and the failures of the two
     /// compared: each node's own, the product's, and the bodies nothing
     /// uses. Tried once per moment, and it does not while the run is not
     /// the committed document's.
