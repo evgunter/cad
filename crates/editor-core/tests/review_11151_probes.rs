@@ -4,7 +4,7 @@
 
 use crate::fixture::{self, insert, len};
 use editor_core::{
-    Bodies, BodyRead, CheckEvidence, Evaluation, Node, Operand, Overlap, ProfileDoc, RecipeNodeId,
+    Bodies, BodyRead, CheckEvidence, Evaluation, Node, Operand, ProfileDoc, RecipeNodeId,
     StableName, names::EntityKey, names::Entry,
 };
 use geom_core::{Interval, Point3, Tol};
@@ -176,12 +176,16 @@ where
     };
     for c in fixture::at_rest(doc, ev).unwrap_or_else(|e| panic!("checks: {e}")) {
         match &c.evidence {
-            CheckEvidence::Interference { finding } => match &finding.overlap {
-                Overlap::Added { added, reached } if c.subject == own => {
-                    out.added.push(format!("{:?} / {:?}", added.face, reached.face));
+            // Read by its spelling, so that this file runs at a commit that
+            // has no such overlap too.
+            CheckEvidence::Interference { finding } => {
+                let spelled = format!("{:?}", finding.overlap);
+                if c.subject == own && spelled.starts_with("Added") {
+                    out.added.push(spelled);
+                } else {
+                    out.elsewhere += 1;
                 }
-                _ => out.elsewhere += 1,
-            },
+            }
             CheckEvidence::AtRest { evidence } if c.subject == own => {
                 out.undecided.push(format!("{evidence:?}"));
             }
@@ -213,8 +217,14 @@ fn beside(what: &str, rings: Vec<Vec<Pt>>, z: Pt, round: bool) -> Said {
     let (d, q) = prism(d, Some(l), rings, z);
     let (d, asm) = assemble(d, &[l, q]);
     let e = own_upright(&d, asm, l, (1., 1.));
+    // `fillet(p) ⊔ q`, whose own findings are what the rule asks for.
+    let (dd, fp) = blend(d.clone(), l, upright(&d, l, (1., 1.), (0., 1.)), 0.5, round);
+    let (dd, direct) = assemble(dd, &[fp, q]);
     let (d, f) = blend(d, asm, e, 0.5, round);
-    say(&format!("{what} round {round}"), &d, f)
+    let got = say(&format!("{what} round {round}"), &d, f);
+    let rule = said_at(&dd, &crate::blocks::run(&dd), direct);
+    println!("   blended first {}", rule.word());
+    got
 }
 
 /// Every scene printed: what the blend of the L says of one other piece.
@@ -311,6 +321,8 @@ struct Turned {
     axes: [[f64; 3]; 3],
     mid: [f64; 3],
     half: [f64; 3],
+    /// A round bar of radius `half[0]` about its own z, not a box.
+    bar: bool,
 }
 
 impl Turned {
@@ -328,11 +340,17 @@ impl Turned {
         };
         let axes = mul(mul(z(a), x(b)), z(c));
         let (lo, hi) = if small { (0.01, 0.08) } else { (0.02, 0.9) };
-        Self { axes, mid, half: core::array::from_fn(|_| rng.within(lo, hi)) }
+        Self { axes, mid, half: core::array::from_fn(|_| rng.within(lo, hi)), bar: false }
     }
 
     /// How far outside `p` stands (≤ 0 inside), a bound from below.
     fn off(&self, p: [f64; 3]) -> f64 {
+        if self.bar {
+            let c: [f64; 3] = core::array::from_fn(|j| {
+                (0..3).map(|i| (p[i] - self.mid[i]) * self.axes[j][i]).sum()
+            });
+            return (c[0].hypot(c[1]) - self.half[0]).max(c[2].abs() - self.half[2]);
+        }
         (0..3)
             .map(|j| {
                 let along: f64 = (0..3).map(|i| (p[i] - self.mid[i]) * self.axes[j][i]).sum();
@@ -343,6 +361,11 @@ impl Turned {
 
     fn insert(&self, doc: ProfileDoc, on: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
         let [hx, hy, hz] = self.half;
+        if self.bar {
+            let translation = core::array::from_fn(|i| self.mid[i] - self.axes[2][i] * hz);
+            let at = editor_core::Frame { columns: self.axes, translation };
+            return round_prism(doc, on, hx, &at, 2.0 * hz);
+        }
         let (doc, p) = insert(doc, Node::Profile(fixture::desc(vec![bx((-hx, hx), (-hy, hy))])));
         let (doc, b) = insert(
             doc,
@@ -363,6 +386,9 @@ impl Turned {
 enum Host {
     Ell,
     Notch,
+    /// A post of radius 0.5 standing on a plate whose top is at 1, its foot
+    /// rounded.
+    Post,
 }
 
 /// How far `p` stands outside the material the blend adds (≤ 0 in it).
@@ -384,7 +410,34 @@ fn off_fill(host: Host, round: bool, r: f64, p: [f64; 3]) -> f64 {
             let far = r - (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             [-q[0], -q[1], -q[2], far, x - 2., y - 2., z - 2.].into_iter().fold(f64::MIN, f64::max)
         }
+        Host::Post => {
+            let (out, up) = (x.hypot(y) - 0.5, z - 1.);
+            let far = r - (r - out).max(0.).hypot((r - up).max(0.));
+            [-out, -up, far].into_iter().fold(f64::MIN, f64::max)
+        }
     }
+}
+
+/// A round bar of radius `r` and length `l` standing on `at`'s own xy.
+fn round_prism(
+    doc: ProfileDoc,
+    on: RecipeNodeId,
+    r: f64,
+    at: &editor_core::Frame,
+    l: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, r, 2, 0.0).expect("a circle");
+    let (doc, c) = insert(doc, Node::Profile(editor_core::ProfileProgram {
+        loops: vec![circle],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let (doc, b) = insert(doc, Node::Extrude {
+        profile: c.into(),
+        distance: len(l),
+        slide: editor_core::straight(),
+    });
+    fixture::against(doc, on, b, at)
 }
 
 fn hosted(name: &str, host: Host) -> (ProfileDoc, RecipeNodeId) {
@@ -397,6 +450,14 @@ fn hosted(name: &str, host: Host) -> (ProfileDoc, RecipeNodeId) {
                 from: BodyRead::plain(cube),
                 tool: Bodies::spelled(vec![tool.into()]),
             })
+        }
+        Host::Post => {
+            let (d, plate) = prism(doc(name), None, vec![bx((-2., 2.), (-2., 2.))], (0., 1.));
+            let (d, post) = round_prism(d, plate, 0.5, &editor_core::Frame {
+                columns: [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
+                translation: [0., 0., 0.5],
+            }, 2.0);
+            insert(d, Node::Union { members: Bodies::spelled(vec![BodyRead::plain(plate), post.into()]) })
         }
     }
 }
@@ -413,6 +474,13 @@ fn creases(doc: &ProfileDoc, of: RecipeNodeId, host: Host) -> Vec<StableName> {
             assert_eq!(found.len(), 3, "{found:?}");
             found
         }
+        Host::Post => {
+            let found = edges(doc, of, |p| {
+                (p.z - 1.).abs() < 1e-12 && (p.x.hypot(p.y) - 0.5).abs() < 1e-12
+            });
+            assert!(!found.is_empty());
+            found
+        }
     }
 }
 
@@ -424,17 +492,26 @@ fn random_boxes_are_said_as_sampled_points_say() {
     let n: u64 = std::env::var("PROBE_N").ok().and_then(|s| s.parse().ok()).unwrap_or(6);
     let seed: u64 = std::env::var("PROBE_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(1);
     let mut bad = Vec::new();
-    for (host, round) in [(Host::Ell, true), (Host::Ell, false), (Host::Notch, true)] {
+    for (host, round, bar) in [
+        (Host::Ell, true, false), (Host::Ell, false, false), (Host::Notch, true, false),
+        (Host::Post, true, false), (Host::Ell, false, true), (Host::Ell, true, true),
+        (Host::Post, true, true),
+    ] {
         // Certain, undecided, silent, by what the samples say: in, near, clear.
         let mut tally = [[0u32; 4]; 3];
         for k in 0..n {
             let mut rng = Rng(seed * 1_000_003 + k * 7919 + 17);
             for _ in 0..4 { rng.unit(); }
-            let r = 0.5;
-            let mid = core::array::from_fn(|i| {
+            let r = if host == Host::Post { 0.3 } else { 0.5 };
+            let turn = rng.within(0., 6.28);
+            let from = rng.within(0.45, 0.9);
+            let mid = core::array::from_fn(|i| if host == Host::Post {
+                [from * turn.cos(), from * turn.sin(), rng.within(0.95, 1.4)][i]
+            } else {
                 if host == Host::Ell && i == 2 { rng.within(-0.3, 1.3) } else { rng.within(0.95, 1.5) }
             });
-            let q = Turned::random(&mut rng, mid, k % 3 == 0, k % 4 == 3);
+            let mut q = Turned::random(&mut rng, mid, k % 3 == 0, k % 4 == 3);
+            q.bar = bar;
             let side = 60;
             let (zlo, zhi) = if host == Host::Ell { (0., 1.) } else { (1., 2.) };
             // The least, over the fill's points, of the lesser depth.
@@ -442,7 +519,12 @@ fn random_boxes_are_said_as_sampled_points_say() {
             for i in 0..side { for j in 0..side { for l in 0..side {
                 let u = |c: usize| (c as f64 + 0.5) / side as f64;
                 let span = if host == Host::Ell { r } else { 1.0 };
-                let p = [1. + u(i) * span, 1. + u(j) * span, zlo + u(l) * (zhi - zlo)];
+                let p = if host == Host::Post {
+                    let (t, rho) = (u(l) * std::f64::consts::TAU, 0.5 + 0.3 * u(i));
+                    [rho * t.cos(), rho * t.sin(), 1. + 0.3 * u(j)]
+                } else {
+                    [1. + u(i) * span, 1. + u(j) * span, zlo + u(l) * (zhi - zlo)]
+                };
                 let f = off_fill(host, round, r, p);
                 if f > 0.0 { continue; }
                 let o = q.off(p);
@@ -454,17 +536,33 @@ fn random_boxes_are_said_as_sampled_points_say() {
             let (d, qn) = q.insert(d, p);
             let (d, asm) = assemble(d, &[p, qn]);
             let e = creases(&d, asm, host);
+            let own = creases(&d, p, host);
+            let (d, fp) = blend(d, p, own, r, round);
+            let (d, direct) = assemble(d, &[fp, qn]);
             let (d, f) = blend(d, asm, e, r, round);
-            let got = said_at(&d, &crate::blocks::run(&d), f);
+            let ev = crate::blocks::run(&d);
+            let got = said_at(&d, &ev, f);
+            if got.refused.is_none() {
+                let shape = |id| {
+                    let b = body_of(&ev, id);
+                    let held = b.holding().finished(Tol::witness()).expect("finishes");
+                    let v = topo::test_support::pinned_volume("v", &held, Tol::witness()).volume;
+                    let b = b.body();
+                    ([b.solids().count(), b.shells().count(), b.faces().count(), b.edges().count(), b.vertices().count()], v)
+                };
+                let (one, two) = (shape(f), shape(direct));
+                assert_eq!(one.0, two.0, "{host:?} {k}: the body is `fillet(p) ⊔ q`");
+                assert!((one.1 - two.1).abs() < 1e-9, "{host:?} {k}: {one:?} {two:?}");
+            }
             let how = if got.refused.is_some() { 3 } else if !got.added.is_empty() { 0 }
                 else if !got.undecided.is_empty() { 1 } else { 2 };
             tally[what][how] += 1;
             if (what == 0 && how >= 2) || (what == 2 && how != 2) || how == 3 {
-                bad.push(format!("{host:?} round {round} k {k} sampled {what} deep {deep:.4} near {near:.4}: {} mid {:?} half {:?}\n    {:?}",
+                bad.push(format!("{host:?} round {round} bar {bar} k {k} sampled {what} deep {deep:.4} near {near:.4}: {} mid {:?} half {:?}\n    {:?}",
                     got.word(), q.mid, q.half, got.undecided.iter().map(|u| u.chars().take(200).collect::<String>()).collect::<Vec<_>>()));
             }
         }
-        println!("PROBE {host:?} round {round}: [certain undecided silent refused] in {:?} near {:?} clear {:?}", tally[0], tally[1], tally[2]);
+        println!("PROBE {host:?} round {round} bar {bar}: [certain undecided silent refused] in {:?} near {:?} clear {:?}", tally[0], tally[1], tally[2]);
     }
     assert!(bad.is_empty(), "{} of them:\n{}", bad.len(), bad.join("\n"));
 }
@@ -494,6 +592,13 @@ fn survey_of_material_taken_off() {
             assert_eq!(e.len(), 1);
             let (d, f) = blend(d, asm, e, 0.2, round);
             say(&format!("taken: {what} round {round}"), &d, f);
+            let own = edges(&d, p, |v| {
+                (v.y - 0.5).abs() < 1e-12 && (v.z - 1.).abs() < 1e-12 && v.x.abs() > 1.9
+            });
+            let (d, fp) = blend(d, p, own, 0.2, round);
+            let (d, direct) = assemble(d, &[fp, q]);
+            let rule = said_at(&d, &crate::blocks::run(&d), direct);
+            println!("   blended first {}", rule.word());
         }
     }
 }
@@ -540,5 +645,25 @@ fn what_a_reader_is_told() {
         if let CheckEvidence::Interference { finding } = &c.evidence {
             assert!(finding.is_loud() && !finding.refusable());
         }
+    }
+}
+
+/// A box with a cavity that holds the whole fill of the L's corner and the
+/// corner's own two legs' ends: nothing overlaps but what the walls cross.
+#[test]
+fn a_cavity_round_the_fill_overlaps_nothing() {
+    for round in [true, false] {
+        let (d, l) = prism(doc("cavity"), None, vec![ell_at((0., 0.))], (0., 1.));
+        let (d, out) = prism(d, Some(l), vec![bx((-2., 4.), (-2., 4.))], (-2., 3.));
+        let (d, hole) = prism(d, Some(l), vec![bx((-1., 3.), (-1., 3.))], (-1., 2.));
+        let (d, q) = insert(d, Node::Subtract {
+            from: BodyRead::plain(out),
+            tool: Bodies::spelled(vec![hole.into()]),
+        });
+        let (d, asm) = assemble(d, &[l, q]);
+        let e = upright(&d, asm, (1., 1.), (0., 1.));
+        let (d, f) = blend(d, asm, e, 0.5, round);
+        let got = say(&format!("in a cavity round {round}"), &d, f);
+        assert_eq!((got.added.len(), got.undecided.len()), (0, 0), "{got:?}");
     }
 }
