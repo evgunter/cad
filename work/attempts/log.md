@@ -481,3 +481,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 11:26Z
 
 - **PR 10503 merged** (a2fb414147): the Boolean's pair walk leaves no route on the record. Its last hosted run, on its merge with main, had main's reds alone; its row is `docs/opus-first-log/rows/PR-10503.md`. PR 10525 takes main now and is next.
+
+2026-12-25, 12:24Z
+
+- **PR 11018's review** (28d7d49cc8; `attempts/review-curved-edge-sign`, efc7b87203; single, full, 89 min, 157,642 subagent tokens; 2 MAJOR, 1 MINOR, 2 NOTE): **not mergeable**. Boxes certify over members that read an edge otherwise (21 members at whole rays over ten bodies, none under the old record); the side of the solid was right in each. The orchestrator reads one cause for both: the point's clearance is a one-sided test whose longer road gives another ANSWER, and a box across the band's outer edge forgets the test. The expected cure keeps a straddling reading on the record. The lane answers three questions first, one of them whether straight edges have it on main.
+- **All callers of the one-sided door are audited for that** (the row `a-one-sided-tests-other-road-may-answer-otherwise-…`, P1, the pair-walk lane), since the door leaves that duty to the caller.
+- **The loft wall's cell** (`attempts/loft-wall-cell`): go given. At `Interval` no point on or near a loft's wall is placed, a wall at rest included. In the draw 286 of 840 boxes answer clean, with no member that answers otherwise or refuses. It gains `Off` alone; `In` waits for the walk's record.
