@@ -3716,6 +3716,7 @@ where
 /// at ([`wall_grid`]). A **structure** choice (never a decision), the
 /// surface-side twin of `ssi::certify`'s `SSI_CERT_SPANS` for the
 /// carrier.
+// work-bound: unspendable — every cell is read, and how wide the tube reads the wall turns on how many
 pub const PXN_WALL_SPANS: usize = 16;
 
 /// The grid points [`wall_grid`] inserts along one of the wall's
@@ -3765,6 +3766,7 @@ pub(crate) fn wall_grid<T: geom_core::CertifiedBounds>(wall: &NurbsSurface<T>) -
 /// A **superset** of the certificate's [`CERT_SAMPLES`] schedule
 /// (`CERT_SAMPLES − 1` divides `PXN_FIT_SAMPLES − 1`), so the sweep sees
 /// every certificate sample and more.
+// work-bound: unspendable — every sample is read, and what a dip between them can hide turns on how many
 pub const PXN_FIT_SAMPLES: u32 = 33;
 
 /// `|n̂ × m̂|` — the sine of the angle between the plane's exact unit

@@ -236,10 +236,13 @@ open**: a chain of straight and curved legs that a sweep carries a
 profile along. **New path** inserts one with its start written, which
 is of no account: a sweep reads its legs and its turns, and not where it
 is drawn. So **Add step** is the first thing to press. Pressed again, it
-goes on along the heading by a length, and after `continue smoothly` by a
-quarter turn of radius 20 mm, which clears a default profile. None of
-these ends at a point of its own, so an edit of an earlier leg carries
-the later ones along. A path turns a corner only where its author does,
+goes on along the heading by a length. **Add bend**, beside it, goes on
+smoothly into a quarter turn of radius 20 mm, which clears a default
+profile: two steps, `continue smoothly` and an arc, in one edit. It is
+live wherever the path ends at the end of a leg, a bend's own included.
+None of these ends at a point of its own, so an edit of an earlier leg
+carries the later ones along. `tangent arc to` does end at one, and says
+so. A path turns a corner only where its author does,
 since a section about its own origin is refused there. It is unfinished
 until a step ends a leg. A step or an end that would close it
 is greyed.
@@ -250,8 +253,12 @@ either order, by its outline or in the graph. The path starts at the
 profile's own origin, square to it, and its left is the profile's `x`.
 **heading**, the sweep's one value, turns that. A section has to lie
 outside every corner: where one is refused, the reason names the steps
-that would clear it, as the editor's menu does, and the path is edited where it stands, as a
-profile is.
+that would clear it, as the editor's menu does, and the path is edited
+where it stands, as a profile is. Where an arc written straight after a
+leg makes the corner, the refusal offers **bend smoothly there**: the arc
+goes on smoothly instead, with its own radius, side and turn, written to six figures. Where that
+radius is too tight for the section, the bend's is 20 mm, and the button
+says so. Where a later leg is refused next, it says that too.
 
 **Extrude** inserts its node at a default depth and selects it, so its
 values are edited in its rows. It starts straight, its `slide x` and
