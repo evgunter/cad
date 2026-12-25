@@ -146,7 +146,7 @@ pub enum EndRootRefusal {
 /// door refuses on it: where a later pivot answers, nothing rests on it.
 enum Unfound {
     /// The first `EndRootRead::Spread` test past the window's halving.
-    Spread(OneSided),
+    Spread(Box<OneSided>),
     /// The halvings ran out, and what they went without.
     Window(Wanting),
 }
@@ -485,7 +485,7 @@ impl<T: Decide> Pivot<'_, T> {
         for _ in 0..HALVINGS {
             let inside = spread(s_w);
             if !inside.shows_positive() {
-                return Err(Unfound::Spread(inside));
+                return Err(Unfound::Spread(Box::new(inside)));
             }
             let at = if halved {
                 local.param(s_w)
