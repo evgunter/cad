@@ -44,9 +44,3 @@ ones.
 
 Such a face then reaches the chart-region door, which refuses it by name
 (`RestOfSurface`, PR 11121) and does not read it as its hole.
-
-Three sound bodies whose torus faces, turned, are refused by the closed form
-alone and not by the count (ε 1e-6, a donut (1.5, 0.5) less a half space
-`x ≥ off` turned by `th` about the donut's axis and tilted first): `th` 0.669,
-`tilt` 0, `off` 1.686; 3.678, 0, 1.625; and 0.669, −0.132, 1.611. Once the
-closed form says nothing of a loop of arcs, the count has to refuse them.
