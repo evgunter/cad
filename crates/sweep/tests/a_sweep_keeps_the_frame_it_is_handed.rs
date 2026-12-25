@@ -1223,9 +1223,10 @@ fn a_slab_along_a_boxed_vector_normal_to_a_tilted_plane_stores_exact_walls() {
 ///
 /// At ε 1e-6, and at no smaller ε that the suites run, it is also the
 /// guard on what a line's end against a plane is decided by
-/// (`geom_brep`'s `within_band`): a strut's height over its wall is proved
-/// zero, and its magnitude is not, so the box is refused where the
-/// magnitude is what is decided.
+/// (`geom_brep`'s `within_band`), and a corner and an edge against their
+/// face's plane, which the body's finish asks (`distance_from_plane`):
+/// a strut's height over its wall is proved zero, and its magnitude is not,
+/// so the box is refused where the magnitude is what is decided.
 #[test]
 fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_more() {
     let (lo, hi) = (0.95, 1.05);
@@ -1258,6 +1259,8 @@ fn a_leaning_vector_over_a_boxed_rise_on_a_tilted_plane_stores_its_tilt_and_no_m
                 assert_encloses(&format!("{what} strut"), strut, &pick(2), (0.0, 0.0));
             }
         }
+        topo::take::<S>(&std::sync::Arc::new(slab.body), tol())
+            .unwrap_or_else(|e| panic!("every corner and edge stands on its faces: {e:?}"));
     });
 }
 
