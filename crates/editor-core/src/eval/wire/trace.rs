@@ -43,7 +43,7 @@ impl<T: crate::mate::SolveScalar> OnFrame<T> {
     /// The chart's refusal of the carriage.
     pub(crate) fn carrying(
         self,
-        reach: Result<f64, crate::mate::LeverRefusal>,
+        reach: Result<crate::mate::reach::Reached, crate::mate::LeverRefusal>,
         tol: Tol,
     ) -> Result<DrawnFrame<T>, NodeErrorKind> {
         match self {
@@ -98,7 +98,7 @@ impl<T: crate::mate::SolveScalar> DrawnFrame<T> {
     /// The chart's refusal of the carriage.
     pub(crate) fn carry(
         &self,
-        reach: Result<f64, crate::mate::LeverRefusal>,
+        reach: Result<crate::mate::reach::Reached, crate::mate::LeverRefusal>,
         tol: Tol,
     ) -> Result<Frame<T>, NodeErrorKind> {
         match self {

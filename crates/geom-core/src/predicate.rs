@@ -1278,6 +1278,8 @@ impl Allowance {
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
+mod arm_ends;
+pub use arm_ends::{ArmEnds, BoundEnds};
 mod held;
 pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
 
@@ -1328,7 +1330,8 @@ mod sealed {
 }
 
 /// What a [`Margin`]'s second parameter may be: `()`, a margin read in
-/// `T` alone, an [`Allowance`], a [`HullBound`], or the terms of one made
+/// `T` alone, an [`Allowance`], the two ends of a bound ([`BoundEnds`]),
+/// a [`HullBound`], or the terms of one made
 /// from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]). Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 

@@ -296,7 +296,7 @@ use crate::decision::Names;
 use crate::linalg::{
     Affine3, Angle, Mat3, Point3, Reflection, Turns, UnitVec2, UnitVec3, UnitVec3Error, Vec2, Vec3,
 };
-use crate::predicate::{Band, Decide, Indeterminate, Lever, Margin, Sign};
+use crate::predicate::{ArmEnds, Band, Decide, Indeterminate, Lever, Margin, Sign};
 use crate::real::Real;
 use crate::spline::SpanLocate;
 use crate::tolerance::{RoundingReach, Tol};
@@ -2526,7 +2526,11 @@ impl<T: Decide> RigidMotion<T> {
     ///   the turn's answer is not determined at ε by its inputs.
     ///
     /// `arm` is a bound on what the turn carries, so both decisions take it
-    /// as an `f64` ([`Margin::levered_at`], [`Margin::less`]). It comes from
+    /// as an `f64`, and over a box as the least and the longest of its
+    /// members' ([`ArmEnds`]; an arm that is one number converts). A pair is
+    /// clear of the pole, or ill conditioned, at the least arm; opposed, or
+    /// well conditioned, at the longest; and undecided otherwise
+    /// ([`Margin::levered_between`], [`Margin::less_between`]). It comes from
     /// the lever's sources ([`Lever`]): a read of the consumed extent, a
     /// curvature arm, or the session box where no geometry is in hand.
     ///
@@ -2547,12 +2551,20 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<f64>,
+        arm: impl Into<ArmEnds>,
         site: impl Names,
         band: Band,
         tol: Tol,
     ) -> Result<Self, TurnError> {
-        Self::least_turn_minted(a, b, about, arm, site, band, Some(tol.rounding_reach()))
+        Self::least_turn_minted(
+            a,
+            b,
+            about,
+            arm.into(),
+            site,
+            band,
+            Some(tol.rounding_reach()),
+        )
     }
 
     /// **The least turn as a selection**: [`Self::least_turn`]'s one body
@@ -2585,11 +2597,11 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<f64>,
+        arm: impl Into<ArmEnds>,
         site: impl Names,
         band: Band,
     ) -> Result<Self, TurnError> {
-        Self::least_turn_minted(a, b, about, arm, site, band, None)
+        Self::least_turn_minted(a, b, about, arm.into(), site, band, None)
     }
 
     /// The one body of [`Self::least_turn`] and
@@ -2600,7 +2612,7 @@ impl<T: Decide> RigidMotion<T> {
         a: UnitVec3<T>,
         b: UnitVec3<T>,
         about: Point3<T>,
-        arm: Lever<f64>,
+        arm: ArmEnds,
         site: N,
         band: Band,
         reach: Option<RoundingReach>,
@@ -2622,7 +2634,7 @@ impl<T: Decide> RigidMotion<T> {
         // passes the reach definitely, the pair is ill-conditioned whatever
         // the pole verdict, and a tighter ε (which only shrinks the reach)
         // never builds it, so that refusal is the one reported.
-        let pole = match crate::k_stats::decide(site, Margin::levered_at(chord, arm), band) {
+        let pole = match crate::k_stats::decide(site, Margin::levered_between(chord, arm), band) {
             Ok(Sign::Positive) => Ok(()),
             Ok(Sign::Zero | Sign::Negative) => return Err(TurnError::Opposed),
             Err(source) => Err(N::erase(source)),
@@ -2631,17 +2643,19 @@ impl<T: Decide> RigidMotion<T> {
             pole.map_err(TurnError::Undecided)?;
             return anchored(Self::least_turn_spelled(a, b, d, k));
         };
-        // The reach is the run's constant, and the arm a bound: one that
-        // the margin spends.
-        let twice_arm = 2.0 * arm.length();
+        // The reach is the run's constant, and the arm a bound that the
+        // margin spends: the longest holds every member well conditioned,
+        // and only the least holds every member ill conditioned.
+        let twice = |arm: Lever<f64>| 2.0 * arm.length();
+        let (least, longest) = (twice(arm.least()), twice(arm.longest()));
         let conditioning = crate::k_stats::decide(
             LeastTurn::Conditioning,
-            Margin::sign_of(reach.at::<T>() * chord).less(twice_arm),
+            Margin::sign_of(reach.at::<T>() * chord).less_between(least, longest),
             Band::enclosure_sign(),
         );
         if let Ok(Sign::Negative) = conditioning {
             return Err(TurnError::IllConditioned {
-                lever: chord.middle().map_or(f64::NAN, |c| twice_arm / c),
+                lever: chord.middle().map_or(f64::NAN, |c| least / c),
                 reach: reach.get(),
             });
         }
@@ -2695,7 +2709,7 @@ impl<T: Decide> RigidMotion<T> {
     pub fn turned_onto(
         self,
         direction: UnitVec3<T>,
-        arm: Lever<f64>,
+        arm: impl Into<ArmEnds>,
         site: impl Names,
         band: Band,
         tol: Tol,
@@ -4839,6 +4853,99 @@ mod crossing_and_turn_rows {
             matches!(got, Err(TurnError::ConditioningUndecided(_))),
             "an enclosure straddling the reach escalates: {got:?}"
         );
+    }
+
+    /// **A pole read over a box is not passed at an arm that is only the
+    /// longest member's**: the tilt is one number at every member, and a
+    /// member at the least arm is opposed where the longest is clear. The
+    /// box is undecided, and not finally; at the longest arm alone it turns.
+    #[test]
+    fn a_pole_over_a_box_is_not_passed_at_the_longest_members_arm() {
+        use crate::sym::{ParamSymbol, Sym, SymBudget, with_session};
+        let b = band();
+        let (long, short) = (100.0 * ARM, ARM);
+        let tilt = 3.0 * b.escalate() / long;
+        let member = RigidMotion::least_turn(
+            UnitVec3::exact_x(),
+            at_chord(tilt),
+            Point3::origin(),
+            crate::test_support::fixture_lever(short),
+            SITE,
+            b,
+            Tol::witness(),
+        );
+        assert_eq!(member.err(), Some(TurnError::Opposed), "the short member");
+        let budget = SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let ((), _) = with_session(budget, || {
+            type S = Sym<Interval>;
+            let x = S::param_over(
+                ParamSymbol::new(test_utils::symbol_id("pole_over_a_box")),
+                Interval::from_bounds(0.0, 1.0),
+                0.0,
+                1.0,
+            );
+            let zero = S::from_f64(0.0);
+            let across = (x + S::from_f64(tilt)) - x;
+            let along = S::from_f64(tilt * tilt / 2.0 - 1.0);
+            let turned = |arm: ArmEnds| {
+                RigidMotion::least_turn(
+                    UnitVec3::by_construction(Vec3::new(S::from_f64(1.0), zero, zero)),
+                    UnitVec3::by_construction(Vec3::new(along, across, zero)),
+                    Point3::new(zero, zero, zero),
+                    arm,
+                    SITE,
+                    b,
+                    Tol::witness(),
+                )
+            };
+            let lever = |arm: f64| crate::test_support::fixture_lever(arm);
+            assert!(turned(lever(long).into()).is_ok(), "the longest member");
+            let got = turned(ArmEnds::new(lever(short), lever(long)));
+            let Err(TurnError::Undecided(refusal)) = got else {
+                panic!(
+                    "the box decides a pole its members part on: {:?}",
+                    got.map(|_| ())
+                )
+            };
+            assert!(!refusal.terminal_sliver, "a smaller box may decide it");
+        });
+    }
+
+    /// **A box is ill conditioned only where its least arm is**, and well
+    /// conditioned only where its longest is: between them it is undecided,
+    /// where the longest arm alone would refuse a member that turns. Red
+    /// where the refusal is read at the longest arm.
+    #[test]
+    fn conditioning_over_a_box_is_refused_at_its_least_arm() {
+        let b = band();
+        let reach = Tol::witness().rounding_reach().get();
+        let chord = 0.5;
+        // The arm at which the two are level.
+        let level = reach * chord / 2.0;
+        let turned = |least: f64, longest: f64| {
+            let lever = |arm: f64| crate::test_support::fixture_lever(arm);
+            RigidMotion::least_turn(
+                UnitVec3::exact_x(),
+                at_chord(chord),
+                Point3::origin(),
+                ArmEnds::new(lever(least), lever(longest)),
+                SITE,
+                b,
+                Tol::witness(),
+            )
+        };
+        assert!(turned(0.25 * level, 0.5 * level).is_ok());
+        assert!(matches!(
+            turned(2.0 * level, 4.0 * level),
+            Err(TurnError::IllConditioned { .. })
+        ));
+        assert!(matches!(
+            turned(0.5 * level, 2.0 * level),
+            Err(TurnError::ConditioningUndecided(_))
+        ));
     }
 
     /// **At the dual scalar a pair one direction only in value keeps its

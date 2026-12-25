@@ -57,6 +57,7 @@ use geom_core::predicate::{Band, Margin, Sign};
 use geom_core::{Angle, RigidMotion};
 
 use super::coset::{Arm, Coset, Subgroup, after_turn};
+use super::reach::Reached;
 use super::solve::SolveScalar;
 use super::{Coord, MateFault, MateRef, NoChartWhy, Orientation, TargetAxis};
 use crate::NodeErrorKind;
@@ -337,7 +338,7 @@ fn past_rounding_reach<T: SolveScalar>(
     copy_d: UnitVec3<T>,
     d: UnitVec3<T>,
     orient: Orientation,
-    lever: geom_core::Lever<f64>,
+    lever: geom_core::ArmEnds,
     band: Band,
     tol: geom_core::Tol,
 ) -> Option<super::LeverRefusal> {
@@ -353,7 +354,7 @@ fn past_rounding_reach<T: SolveScalar>(
         Err(geom_core::TurnError::ConditioningUndecided(_)) => {
             let chord = (from.get() + d.get()).norm().quoted();
             Some(super::LeverRefusal::PastRoundingReach {
-                lever: 2.0 * lever.length() / chord,
+                lever: 2.0 * lever.longest().length() / chord,
                 reach: tol.rounding_reach().get(),
             })
         }
@@ -564,10 +565,11 @@ impl<T: SolveScalar> Chart<T> {
         seat: Seat<T>,
         against: bool,
         orient: Orientation,
-        lever: geom_core::Lever<f64>,
+        lever: impl Into<geom_core::ArmEnds>,
         band: Band,
         tol: Mint,
     ) -> Result<Self, ChartRefusal> {
+        let lever = lever.into();
         let degenerate = || {
             ChartRefusal::Kind(Box::new(NodeErrorKind::PoseDegenerate {
                 construction: crate::pose::PoseConstruction::Chart,
@@ -1795,7 +1797,7 @@ impl<T: SolveScalar> FaceChart<T> {
     /// there is no verdict to lever, as [`DatumChart::decided`] has none.
     fn decided(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<Option<Chart<T>>, NodeErrorKind> {
@@ -1909,7 +1911,7 @@ impl<T: SolveScalar> FaceChart<T> {
     /// overflow.
     pub(crate) fn mint(
         self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<MintedChart<T>, NodeErrorKind> {
@@ -1940,7 +1942,7 @@ impl<T: SolveScalar> MintedChart<T> {
     /// As [`FaceChart::mint`], less a motion's.
     pub(crate) fn carries(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<(), NodeErrorKind> {
@@ -1957,14 +1959,13 @@ impl<T: SolveScalar> MintedChart<T> {
 pub(crate) fn selection_reach<T: SolveScalar>(
     to: &PoseValue<T>,
     slides: impl IntoIterator<Item = T>,
-) -> f64 {
+) -> Reached {
     let foot = super::solve::pose_origin(to) - Point3::origin();
     let origin = slides
         .into_iter()
         .fold(foot.norm_squared(), |sum, s| sum + s.powi(2))
-        .sqrt()
-        .upper();
-    geom_core::tolerance::session_box_reach_from(origin)
+        .sqrt();
+    Reached::of(origin).map(geom_core::tolerance::session_box_reach_from)
 }
 
 /// **A datum's chart, undecided** (D10 `[placement.datums]`): the mate
@@ -2021,7 +2022,7 @@ impl<T: SolveScalar> DatumChart<T> {
     /// the band cannot mint.
     fn decided(
         &self,
-        reach: Result<f64, super::LeverRefusal>,
+        reach: Result<Reached, super::LeverRefusal>,
         times: f64,
         band: Band,
         tol: geom_core::Tol,
@@ -2038,7 +2039,7 @@ impl<T: SolveScalar> DatumChart<T> {
             &self.values,
         )
         .map_err(unleverable)?;
-        let arm = Arm::of(times * once.get(), 0.0).map_err(unleverable)?;
+        let arm = once.times(times).map_err(unleverable)?;
         if arm.decides_over(band).is_err() {
             return Ok(());
         }
@@ -2066,7 +2067,7 @@ impl<T: SolveScalar> DatumChart<T> {
 #[derive(Debug, Clone)]
 pub(crate) struct Pending<T: geom_core::Real> {
     chart: std::sync::Arc<DatumChart<T>>,
-    at: Option<f64>,
+    at: Option<Reached>,
     origin: Point3<T>,
     times: f64,
 }
@@ -2084,7 +2085,7 @@ impl<T: SolveScalar> Pending<T> {
     /// As [`DatumChart::decided`].
     pub(crate) fn carries(
         &self,
-        reach: impl FnOnce(Point3<T>) -> Result<f64, super::LeverRefusal>,
+        reach: impl FnOnce(Point3<T>) -> Result<Reached, super::LeverRefusal>,
         band: Band,
         tol: geom_core::Tol,
     ) -> Result<(), NodeErrorKind> {
@@ -2119,8 +2120,8 @@ impl<T: SolveScalar> Pending<T> {
 /// distance. How a reader that measures about its own point hands a
 /// datum's chart its reach about the datum's origin
 /// ([`Pending::carries`]).
-pub(crate) fn reach_past<T: SolveScalar>(reach: f64, at: Point3<T>, o: Point3<T>) -> f64 {
-    reach + (at - o).norm().upper()
+pub(crate) fn reach_past<T: SolveScalar>(reach: Reached, at: Point3<T>, o: Point3<T>) -> Reached {
+    reach + Reached::of((at - o).norm())
 }
 
 /// **The charts in `charts`, each once**: of the holdings of one chart
@@ -2195,7 +2196,7 @@ impl<T: SolveScalar> DatumFrame<T> {
     pub(crate) fn read(&self, at_origin: bool) -> Vec<Pending<T>> {
         let own = self.own.iter().map(|chart| Pending {
             chart: std::sync::Arc::clone(chart),
-            at: at_origin.then_some(0.0),
+            at: at_origin.then_some(Reached::NOWHERE),
             origin: self.frame.origin(),
             times: 1.0,
         });
