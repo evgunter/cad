@@ -356,6 +356,38 @@ fn cut_row(saws: &[f64]) -> (ProfileDoc, RecipeNodeId) {
     (doc, cut)
 }
 
+/// **A member that a list leaves out is none of its arrivals**: of a row
+/// whose member 1 is cut in two, the list less that member has no finding,
+/// and the list less another has the one. Red if the count reads the
+/// family whole.
+#[test]
+fn a_member_left_out_is_not_counted() {
+    let (doc, cut) = cut_row(&[3.0]);
+    let found = |doc: &ProfileDoc| {
+        let findings = checks(doc, &ChecksConfig::default()).findings;
+        let of_pieces = |found: &&CheckFinding| found.check == CheckId::Connectedness;
+        findings.iter().filter(of_pieces).count()
+    };
+    assert_eq!(found(&doc), 1, "the premise");
+    let each = doc
+        .placements()
+        .into_iter()
+        .find(|&at| {
+            fixture::on_world(&doc, at)
+                && matches!(doc.node(at), Some(Node::Place { source, .. })
+                    if doc.operation_of(source.read) == Some(cut))
+        })
+        .expect("the row placed");
+    for (key, findings) in [(1, 0), (0, 1), (2, 1)] {
+        let key = vec![vec![editor_core::Formula::count(key)]];
+        let members = editor_core::Bodies::Spelled(vec![editor_core::Spell::less(each, key)]);
+        let (doc, list) = insert(doc.clone(), Node::Assemble { members });
+        let product = Some(editor_core::Operand::Node(list));
+        let (doc, _) = fixture::step(doc, editor_core::DocEdit::SetProduct { product });
+        assert_eq!(found(&doc), findings, "{:?}", doc.node(list));
+    }
+}
+
 /// **One member of a family no binder yields carries no assertion**: no
 /// read names it, and the one claim over the family would fail at the
 /// others, so the finding refuses nothing at `Error` and says no
