@@ -150,7 +150,7 @@ pub use eval::{
     EvalOptions, Evaluation, Failure, FailureLever, FamilyBodies, FamilyPlace, FamilyResult,
     Framed, Halted, Held, NaryAt, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
     NodeStanding, NodeValue, NotNamed, NotStanding, Owed, PartFault, PathPlace, PathSweepRefusal,
-    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, Site, SiteEntry, SiteName, SiteOn,
+    Piece, Pieces, PoseValue, PriorRun, ProfilePieces, RunWatch, Site, SiteEntry, SiteName, SiteOn,
     SiteOperand, SplitSide, Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenLoop,
     WrittenLoops, WrittenPlace, WrittenUnits, evaluate, evaluate_seen, failure_notation,
 };

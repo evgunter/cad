@@ -1676,8 +1676,8 @@ fn carrier_extent(kind: pncad::profile::SegmentKind<f64>) -> Option<[[f64; 2]; 2
 /// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
-/// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
+/// number a person typed. Where there is no extent (a profile that draws
+/// nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -3419,26 +3419,31 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::extrude_revolve_admission`]).
+    /// would produce something ([`Self::extrude_revolve_admission`]), and
+    /// Extrude once the size that its depth is read off is to hand.
     fn extrude_revolve_buttons(&mut self, ui: &mut egui::Ui) {
         let admitted = self.extrude_revolve_admission();
         let notation = *self.notation;
-        // Of the document as it stands, so none while its run is awaited.
-        let extent = (admitted.as_ref().ok())
-            .filter(|_| !self.session.busy())
-            .and_then(|profile| self.session.evaluation()?.value(*profile))
-            .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
-        let mut refused: Option<(FormKind, DimensionError)> = None;
+        let mut refused: Option<(FormKind, String)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
-        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
+        let sized = (admitted.as_ref().ok())
+            .and_then(|&profile| self.session.profile_unread(profile))
+            .map(NoLines::said);
+        let unready = waits.or(sized.as_deref());
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), unready, None)
             && let Ok(profile) = admitted
         {
-            match extrude_distance(extent, notation.length) {
+            let depth = (self.session.read_profile(profile, profile_extent))
+                .map_err(NoLines::said)
+                .and_then(|extent| {
+                    extrude_distance(extent, notation.length).map_err(|error| error.to_string())
+                });
+            match depth {
                 Ok(distance) => {
                     pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
-                Err(error) => refused = Some((FormKind::Extrude, error)),
+                Err(why) => refused = Some((FormKind::Extrude, why)),
             }
         }
         let goes = self.leaving_loses(Way::Open(ToolKind::RevolveAxis));

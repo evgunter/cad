@@ -4954,3 +4954,19 @@ shows only under some orders).
   side, 10 to 20% slower. With placements in the document it was twice as slow,
   from a search done once for each node before the first one started. Measure a
   scheduler on a document whose nodes read each other.
+
+**2026-12-24 23:37Z. A pane asks for the results that it reads, by naming their nodes** (PR
+10755, one full review and a second reading of its fixes).
+
+- **One thing a person sees**: an extrude pressed while its profile is worked out
+  is as deep as the profile asks, where it was a centimetre with nothing said
+  (closed here).
+- **A state on the way can already say how the run ends.** The review's red row
+  read the last word off a run that was still settling. The seam says now which
+  word is the last, and the run does not.
+- **Pay for the looks and not for the steps.** The first head copied the run at
+  every step, 1,200 copies for 600 nodes. Now whoever looks takes the copy, one a
+  frame at most, and a row counts them.
+- **A question asked at every frame is counted, not timed.** The button compared
+  the whole profile in each frame. The row counts the comparisons over the app's
+  own frames: none at rest, one for a run.
