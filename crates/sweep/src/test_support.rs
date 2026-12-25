@@ -125,7 +125,7 @@
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
+use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
@@ -334,10 +334,15 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }

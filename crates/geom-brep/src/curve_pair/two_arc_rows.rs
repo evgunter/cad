@@ -7,10 +7,10 @@ use core::f64::consts::{PI, TAU};
 
 use geom::{Curve3, StoresFoot};
 use geom_core::sym::{ParamSymbol, with_session_retry};
-use geom_core::{Band, Interval, Point3, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
+use geom_core::{Band, Interval, Point3, Sign, Size, Sym, SymBudget, SymRetry, SymRules, Vec3};
 use test_utils::fuzz;
 
-use super::{Meetings, Span, meet};
+use super::{Meetings, PairWindowRead, Span, meet};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -90,6 +90,44 @@ fn a_foot_a_box_leaves_undecided_never_parts_the_lanes_in_silence() {
     assert!(silent.is_empty(), "parted in silence: {silent:#?}");
 }
 
+/// **The two halves of a circle are read over a box of its radius as at its
+/// middle**: a radius of 0.25 m, and 0.25 ± 0.24 m, either way round, and the
+/// second half drawn from the other side, which turns its axis over. They
+/// run alike or opposite by their axes, and the radius is a length either
+/// has. Red where the sense is read off the axis times the radius twice,
+/// normalized: over the box the radius is then divided by itself, and the
+/// cosine's low end is in the band.
+#[test]
+fn two_halves_of_a_circle_are_read_over_a_wide_box_of_its_radius() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    fn halves<T: StoresFoot>(r: T, down: bool) -> (Option<(bool, usize)>, bool) {
+        let (c, d) = (rim(r, 0.0, false), rim(r, 0.0, down));
+        let at = |(lo, hi): (f64, f64)| (T::from_f64(lo), T::from_f64(hi));
+        let second = if down { (-TAU, -PI) } else { (PI, TAU) };
+        let (a, b) = (Span::new(&c, at((0.0, PI))), Span::new(&d, at(second)));
+        let bracket = geom_core::k_stats::Bracket::open();
+        let met = [meet(&a, &b, band()), meet(&b, &a, band())];
+        let open = !bracket.finish().escalations.is_empty();
+        let [ab, ba] = met.map(|m| m.ok().map(|m| (m.shares_a_run(), m.points.len())));
+        assert_eq!(ab, ba, "the two orders");
+        (ab, open)
+    }
+    for down in [false, true] {
+        let point = halves::<f64>(0.25, down);
+        assert_eq!(point, (Some((false, 2)), false), "f64, turned over: {down}");
+        let (lo, hi) = (0.01, 0.49);
+        let over = || {
+            let r = Interval::from_bounds(lo, hi);
+            halves::<Sym<Interval>>(Sym::param_over(ParamSymbol::new(1), r, lo, hi), down)
+        };
+        let over = with_session_retry(budget, SymRules::shipped(), SymRetry::kept_atom(), over).0;
+        assert_eq!(over, point, "over the box, turned over: {down}");
+    }
+}
+
 /// **Two arcs of one circle are a run where they overlap and none where they
 /// do not**: half and whole turns, arcs past half a turn, two shared
 /// stretches, an end opposite the other's middle, either sense and either
@@ -147,4 +185,48 @@ fn two_arcs_of_one_circle_are_a_run_where_they_overlap() {
         *(if want { &mut runs } else { &mut none }) += 1;
     }
     assert!(runs > 0 && none > 0, "{runs} runs and {none} without");
+}
+
+/// **Two arcs that cross each other's plane leave nothing open.** Half a
+/// meridian of a unit ball runs into the ball's rim at its end. Each circle
+/// reaches a metre to either side of the other's plane, two decided ends, so
+/// "is it all on one side" is answered, and with no. Red where the two ends
+/// are recorded as a straddle of the band. Over an enclosure, red too where
+/// the window about the crossing keeps the readings that a halved piece
+/// settled, or says that it does not hold.
+#[test]
+fn arcs_across_each_others_plane_leave_nothing_open() {
+    fn hold<T: StoresFoot>(lane: &str) {
+        let k = T::from_f64;
+        let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
+        let unit = || Size::fixture(k(1.0));
+        let at = Point3::new(k(0.0), k(0.0), k(0.0));
+        let rim = Curve3::circle(at, v(0.0, 0.0, 1.0), unit(), v(1.0, 0.0, 0.0));
+        let meridian = Curve3::circle(at, v(0.0, -1.0, 0.0), unit(), v(1.0, 0.0, 0.0));
+        let whole = Span::new(&rim, (k(0.0), k(TAU)));
+        let quarter = Span::new(&meridian, (k(0.0), k(PI / 2.0)));
+        for (what, a, b) in [
+            ("rim first", &whole, &quarter),
+            ("rim last", &quarter, &whole),
+        ] {
+            let bracket = geom_core::k_stats::Bracket::open();
+            let met = meet(a, b, band()).unwrap_or_else(|e| panic!("{what}, {lane}: {e:?}"));
+            let record = bracket.finish();
+            let open = record.escalations;
+            let held: Vec<_> = (record.verdicts.iter())
+                .filter(|v| v.predicate == PairWindowRead::HoldsOnly.erased())
+                .map(|v| v.sign)
+                .collect();
+            assert!(!held.is_empty(), "{what}, {lane}: the window is asked");
+            assert!(
+                held.iter().all(|&sign| sign == Sign::Positive),
+                "{what}, {lane}: it holds nothing but the found end: {held:?}"
+            );
+            assert!(met.shared.is_none(), "{what}, {lane}: no run");
+            assert!(!met.points.is_empty(), "{what}, {lane}: they meet");
+            assert!(open.is_empty(), "{what}, {lane}: {open:?}");
+        }
+    }
+    hold::<f64>("f64");
+    hold::<Interval>("Interval");
 }

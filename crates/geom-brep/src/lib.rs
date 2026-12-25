@@ -233,12 +233,12 @@ pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MAX_SUB_ARC, PlaneNurbsIncidence, PlaneNurbsLimbs, PlaneNurbsRefusal,
-    Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3, arc_rim_candidates,
-    arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic, nurbs_pair_limbs,
-    pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick, sub_arc_angle_at_fraction,
-    sub_arc_at, sub_arc_count, sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part,
-    sub_arc_tan_quarter,
+    CarrierDomainRefusal, MAX_SUB_ARC, MeasuredLine, PlaneNurbsIncidence, PlaneNurbsLimbs,
+    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
+    arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within, is_analytic,
+    nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs, probe_pick,
+    sub_arc_angle_at_fraction, sub_arc_at, sub_arc_count, sub_arc_fraction_at_angle, sub_arc_joint,
+    sub_arc_joint_part, sub_arc_tan_quarter,
 };
 pub use edge_wedge::{
     Bend, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict, WedgeWalk, edge_wedge_over,
@@ -268,7 +268,7 @@ pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};
 pub use half_angle::HalfAngleRead;
 pub use implicit::{
     CircleSphereHarmonic, ConicForm, ConicTorusForm, SurfaceSide, circle_sphere_harmonic,
-    cone_elevation, conic_cone_form, conic_cone_residual, conic_cylinder_form,
+    cone_elevation, cone_gradient, conic_cone_form, conic_cone_residual, conic_cylinder_form,
     conic_quadric_residual, conic_sphere_form, conic_torus_form, graph_acceleration,
     implicit_gradient, implicit_graph_acceleration, implicit_hessian, implicit_hessian_form,
     implicit_max_normal_curvature, implicit_outward_normal, implicit_residual,
