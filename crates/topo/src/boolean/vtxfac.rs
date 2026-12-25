@@ -1301,7 +1301,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             let lump = super::sectors::junction_lump(
                 declared
                     .junction(piercing, s.face, pierced_op, contact.face)
-                    .and_then(|glued| glued.rim),
+                    .and_then(super::JunctionCert::rim),
                 p,
                 (pierced_body, contact.face),
                 piercing,
@@ -1638,7 +1638,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .sections
                 .carried((body_a, cells.0.0), (body_b, cells.0.1))
             {
-                let in_plane = match &section.components()[k].carrier() {
+                let in_plane = match section.components()[k].carrier().curve() {
                     geom::Curve3::Ellipse(e) => e
                         .axis()
                         .normalize()

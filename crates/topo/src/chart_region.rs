@@ -2602,7 +2602,7 @@ fn shares_a_point_along<T: geom_brep::ScalarLanes + CertifiedBounds>(
             let (lo, hi) = cover.range_along(from, d);
             Some(lo.middle()?.abs().max(hi.middle()?.abs()))
         };
-        Some(across(both.u)?.hypot(across(both.v)?))
+        Some(libm::hypot(across(both.u)?, across(both.v)?))
     };
     let (Some(at), Some(size_a), Some(size_b)) = (
         place(from - both.origin),
