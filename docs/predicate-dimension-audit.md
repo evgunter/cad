@@ -3564,7 +3564,7 @@ Notes (verified honest, kept for the design conversation):
   reads more. A piece left wide gives a wider bound. A first envelope that
   refuses is read again whole, and one that answers is spliced.
 
-  **Carried as `k_stats::Sealed::dropped("F79")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F79")`.**
 
 - **F80** (added with `k_stats::Sealed`) `topo/src/cell_region.rs`
   `lies_within`: whether an edge's carrier, over its span, lies within the
@@ -3574,7 +3574,7 @@ Notes (verified honest, kept for the design conversation):
   every member. Anything else gives the caller no bound, as an edge that was
   never read does; logged, the two would part.
 
-  **Carried as `k_stats::Sealed::dropped("F80")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F80")`.**
 
 - **F81** (added with `k_stats::Sealed`) `topo/src/spline_stops.rs`: the error
   of a trim's joint, read again (`edge_error`), and whether the chart closes (`ChartPeriods::of`), each as the trim's own reading decided it.
@@ -3583,7 +3583,7 @@ Notes (verified honest, kept for the design conversation):
   member, and a row that gives none leaves the band. The closures pick
   between copies of a chart point a period apart, which are one point.
 
-  **Carried as `k_stats::Sealed::dropped("F81")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F81")`.**
 
 - **F82** (added with `k_stats::Sealed`) `geom-brep/src/locus.rs`
   `carriers_crossed`: whether a pair that the tangent lane reads no locus for
@@ -3593,7 +3593,7 @@ Notes (verified honest, kept for the design conversation):
   has. Any other reading answers that there is no locus, the same as for a
   pair with no closed form.
 
-  **Carried as `k_stats::Sealed::dropped("F82")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F82")`.**
 
 - **F83** (added with `k_stats::Sealed`) runs that no kernel answer comes from:
   the evaluation's `f64` runs beside a box (`editor-core/src/eval/mod.rs`),
@@ -3605,7 +3605,7 @@ Notes (verified honest, kept for the design conversation):
   **Kind: aside.** A run belongs here where nothing that a leaf hands on,
   certifies or refuses by reads it.
 
-  **Carried as `k_stats::Sealed::dropped("F83")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F83")`.**
 
 - **F84** (added with `k_stats::Sealed`) a reading that is not taken, another
   taken in its place: a magnitude whose identity is proved
@@ -3618,7 +3618,7 @@ Notes (verified honest, kept for the design conversation):
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record. The one left was undecided, or does not bear on it.
 
-  **Carried as `k_stats::Sealed::dropped("F84")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 
 - **F85** (added with `k_stats::Sealed`) a run whose answer is recorded once,
   under its own name, by `k_stats::answered`: the critical gap
@@ -3628,7 +3628,7 @@ Notes (verified honest, kept for the design conversation):
   **Kind: answer.** Each step decides only what it proves, and how many
   there are is the scalar's. A run that refuses is spliced whole.
 
-  **Carried as `k_stats::Sealed::dropped("F85")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F85")`.**
 
 - **F86** (added with `k_stats::Sealed`) how a contact's cover is cut, and what
   its pieces read, `geom-brep/src/contact.rs`: a piece's reading and its
@@ -3640,7 +3640,7 @@ Notes (verified honest, kept for the design conversation):
   caller's frame, in their own order (`record`), and one left undecided is
   the refusal.
 
-  **Carried as `k_stats::Sealed::dropped("F86")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F86")`.**
 
 - **F87** (added with `k_stats::trial`'s row) `sweep/src/blend/build.rs`
   `what_builds`: the sizes, orders and splits of a refused blend that are
@@ -3658,4 +3658,4 @@ Notes (verified honest, kept for the design conversation):
 
   **Kind: search.** It words a refusal that is made already.
 
-  **Carried as `k_stats::Sealed::dropped("F88")`.**
+  **Carried as `k_stats::Sealed::dropped_under("F88")`.**

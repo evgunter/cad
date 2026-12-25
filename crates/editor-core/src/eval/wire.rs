@@ -2185,7 +2185,7 @@ pub(crate) fn prepare_profile(
             // is read for its picture only.
             let one = match wrong {
                 None => one(),
-                Some(_) => geom_core::k_stats::sealed(one).dropped("F83"),
+                Some(_) => geom_core::k_stats::sealed(one).dropped_under("F83"),
             };
             if let Err(short) = &one {
                 let first = if short.is_unfinished() {
@@ -2317,7 +2317,7 @@ impl StepsRefused {
                 })
                 .collect()
         })
-        .dropped("F83");
+        .dropped_under("F83");
         Self {
             kind,
             stop: None,
@@ -2373,7 +2373,7 @@ impl StepsRefused {
                 Some(Some(at_f64(carried.map())?))
             }
         })
-        .dropped("F83");
+        .dropped_under("F83");
         let written = frame.map(|frame| super::WrittenLoops {
             frame,
             loops,

@@ -36,7 +36,7 @@
 #    reviewer's to read. `profile`'s crate-local `gate::check_unlogged`
 #    is held the same way. A `detached` run whose recording is let go in
 #    the statement that takes it (`LETGO`: `let (x, _) = detached(…)`,
-#    `detached(…).0`) is red whatever its reason: `k_stats::Sealed::dropped`
+#    `detached(…).0`) is red whatever its reason: `k_stats::Sealed::dropped_under`
 #    drops one under the ledger row that argues it. Not seen: a pair bound
 #    whole whose recording is never read, or read on one branch only.
 #
@@ -169,7 +169,7 @@ with open(os.environ["NOW"], encoding="utf-8") as fh:
     for rec in fh:
         p = rec.split()
         if len(p) == 4 and p[0] == "LETGO":
-            print(f"LETGO {p[1]}:{p[2]}: a held run's recording is let go where it is taken: drop it through k_stats::sealed(..).dropped(\"F..\"), under the ledger row that argues it")
+            print(f"LETGO {p[1]}:{p[2]}: a held run's recording is let go where it is taken: drop it through k_stats::sealed(..).dropped_under(\"F..\"), under the ledger row that argues it")
         if len(p) != 4 or p[0] != "NAMED":
             continue
         path, line, item = p[1], int(p[2]), p[3]

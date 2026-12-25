@@ -3748,7 +3748,7 @@ impl<R> Sealed<R> {
 
     /// The answer, its recording dropped, samples and all: the ledger row
     /// argues why nobody has to see it.
-    pub fn dropped(self, ledger_row: &'static str) -> R {
+    pub fn dropped_under(self, ledger_row: &'static str) -> R {
         let _ = ledger_row;
         self.out
     }
@@ -3762,7 +3762,7 @@ impl<R> Sealed<R> {
 /// decisions are not the node's: one frame for every record a node
 /// carries, so a record added to the node later is framed here, or
 /// missed in one place only. The row argues why nobody has to see it, as
-/// [`Sealed::dropped`]'s does.
+/// [`Sealed::dropped_under`]'s does.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, home: a symbolic trial's run, kept or dropped as the trial decides"

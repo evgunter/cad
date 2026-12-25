@@ -401,7 +401,7 @@ pub fn carriers_crossed<T: Decide>(
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
     let (pending, _) =
-        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped("F82");
+        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
     let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
     match pending? {
         Pending::PlaneCylinder { frame, .. } => {
@@ -783,7 +783,7 @@ fn definite_over_in_band(
         refuted.splice()
     } else {
         geom_core::k_stats::splice(axis_log);
-        refuted.dropped("F84")
+        refuted.dropped_under("F84")
     };
     match refuted {
         Some((apart, predicate, decided)) => TangentLocusError::NotTangent {

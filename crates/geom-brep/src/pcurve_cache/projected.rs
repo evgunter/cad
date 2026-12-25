@@ -2313,12 +2313,12 @@ fn choose_quarters<T: Decide>(image: &mut ProjectedImage<T>, k: usize, t0: T, t1
     let reading = image.positivity();
     let read = move |x: T| {
         geom_core::k_stats::sealed(|| reading.positive(ProjectedRead::Sector, Held::read(x), band))
-            .dropped("F79")
+            .dropped_under("F79")
             .unwrap_or(false)
     };
     let clear = |x: T| {
         geom_core::k_stats::sealed(|| positive_as(ProjectedRead::Sector, Margin::of(x), band))
-            .dropped("F79")
+            .dropped_under("F79")
             .unwrap_or(false)
     };
     for m in 0..4 {
@@ -2784,7 +2784,7 @@ fn outside<T: Decide>((a, b): (T, T), edge: Option<(T, T)>, band: Band) -> bool 
     };
     let clear = |x: T| {
         geom_core::k_stats::sealed(|| positive_as(ProjectedRead::Outside, Margin::of(x), band))
-            .dropped("F79")
+            .dropped_under("F79")
             .unwrap_or(false)
     };
     clear(t0 - b) || clear(a - t1)
@@ -4597,7 +4597,7 @@ fn met_floors<T: Decide>(
                 let lower = geom_core::k_stats::sealed(|| {
                     positive_as(ProjectedRead::FloorPick, Margin::of(r - rho), band)
                 })
-                .dropped("F79")
+                .dropped_under("F79")
                 .unwrap_or(false);
                 (
                     r.min(rho),
@@ -4710,7 +4710,7 @@ fn line_off_cone_sup<T: Decide>(
                     .map_err(Escalation::erased)?,
             )
         })
-        .dropped("F79")
+        .dropped_under("F79")
         .unwrap_or(true)
     };
     let cuts = u32::try_from(INCIDENCE_CUTS).unwrap_or(u32::MAX);
@@ -5414,7 +5414,7 @@ pub(super) fn run_projected_checks<T: Decide>(
                 read.ok()
             } else {
                 sym.discard();
-                read.dropped("F79").ok()
+                read.dropped_under("F79").ok()
             }
         });
     let envelope = match first {

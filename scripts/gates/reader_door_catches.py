@@ -40,7 +40,7 @@ carries its `#[expect(clippy::disallowed_methods, reason = "reader door,
 alone does not hold a new call there). Ladders answering past a kept
 rung are `any-climb-pins`'. One `LETGO <file> <line> detached` line is
 printed beside it where the run's recording is let go in the same statement,
-bound to a `_` name or left behind by `.0`: `k_stats::Sealed::dropped` is
+bound to a `_` name or left behind by `.0`: `k_stats::Sealed::dropped_under` is
 the door for that, and names the ledger row that argues it.
 """
 import re

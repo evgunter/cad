@@ -2923,7 +2923,7 @@ pub(super) fn first_road<R: PartialEq>(
         let _answer = got.splice();
         return true;
     }
-    let _abandoned = got.dropped("F84");
+    let _abandoned = got.dropped_under("F84");
     false
 }
 
@@ -3310,7 +3310,7 @@ fn conic_conic<T: geom::StoresFoot>(
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
-            let _not_asked = one.dropped("F84");
+            let _not_asked = one.dropped_under("F84");
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, T::zero(), arm);
@@ -3332,7 +3332,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
-        let _not_asked = one.dropped("F84");
+        let _not_asked = one.dropped_under("F84");
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3354,7 +3354,7 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let Some(slant) = slant else {
         // Not in one plane, so not one curve.
-        let _not_asked = one.dropped("F84");
+        let _not_asked = one.dropped_under("F84");
         for read in swings {
             read.map_err(geom_core::decision::Escalation::erased)?;
         }

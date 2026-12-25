@@ -161,7 +161,7 @@ pub(crate) fn read<T: Decide + Bounds + CertifiedEnclosure>(
             if answer.look().is_err() {
                 answer.splice()
             } else {
-                answer.dropped("F85")
+                answer.dropped_under("F85")
             }
         }
     }?;
@@ -400,15 +400,15 @@ fn line_on_plane<T: Decide + Bounds + CertifiedEnclosure>(
             BandRefusal::Gap(cause)
         }
     };
-    let (cause, by, other) = match rests_on([start.look().clone(), stop.look().clone()]) {
+    let (cause, by, other) = match rests_on([*start.look(), *stop.look()]) {
         RestsOn::Answer(reading) => {
-            let _ends = (start.dropped("F85"), stop.dropped("F85"));
+            let _ends = (start.dropped_under("F85"), stop.dropped_under("F85"));
             return Ok(reading);
         }
         RestsOn::Start(cause) => (cause, start, stop),
         RestsOn::Stop(cause) => (cause, stop, start),
     };
-    let _ends = (by.splice(), other.dropped("F85"));
+    let _ends = (by.splice(), other.dropped_under("F85"));
     Err(refuse(cause))
 }
 

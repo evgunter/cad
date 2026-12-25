@@ -826,7 +826,7 @@ pub(crate) fn critical_gap<N: Names, T: Decide>(
     if answer.look().is_err() {
         return answer.splice();
     }
-    let answer = answer.dropped("F85");
+    let answer = answer.dropped_under("F85");
     if let Ok(gap) = &answer {
         geom_core::k_stats::answered(
             rows.gap(),

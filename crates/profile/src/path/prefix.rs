@@ -280,7 +280,7 @@ impl Short {
     pub fn of(refused: ReplayError<f64>, steps: &[Step<f64>], tol: Tol) -> Self {
         let drawable =
             geom_core::k_stats::sealed(|| drawable_prefix(steps, refused.raised_at(), tol))
-                .dropped("F83");
+                .dropped_under("F83");
         // Each prefix is drawn as whichever it is, and what stops it is
         // said of what the chain was read as.
         let read = refused.vocabulary();
