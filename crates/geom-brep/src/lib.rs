@@ -319,7 +319,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal, EdgeArmCut};
+pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
 pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,

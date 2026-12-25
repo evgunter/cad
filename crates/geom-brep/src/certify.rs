@@ -3697,8 +3697,10 @@ type SplineDoor<T> = fn(
 /// face's arm over an edge: the chart's cells at the cut asked, built once,
 /// and how a coordinate at `T` is read where the arm is read
 /// ([`crate::ChartArmCells::arm`]).
-pub type ArmReader<T> =
-    fn(&geom::NurbsSurface<T>, crate::EdgeArmCut) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
+pub type ArmReader<T> = fn(
+    &geom::NurbsSurface<T>,
+    crate::CellResolution,
+) -> Result<ArmCells<T>, crate::ChartArmRefusal>;
 
 /// `x`'s certified bracket's two ends, NaN at both where it has none: for
 /// a key, and for a reader that refuses on NaN. A reader that can refuse
@@ -3770,7 +3772,7 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> NurbsLane<T> {
     /// `T` as its bracket's ends.
     fn certified_chart_arm_cells(
         chart: &geom::NurbsSurface<T>,
-        cut: crate::EdgeArmCut,
+        cut: crate::CellResolution,
     ) -> Result<ArmCells<T>, crate::ChartArmRefusal> {
         Ok((
             crate::ChartArmCells::beside_edge(

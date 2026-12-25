@@ -914,6 +914,8 @@ pub struct ChartArmCells {
     /// Whether each cell is a whole span cell of `net`, which a reading
     /// may cut finer ([`FinerCells`]).
     spans: bool,
+    /// [`Self::finer`].
+    finer: Option<CellResolution>,
 }
 
 impl core::fmt::Debug for ChartArmCells {
@@ -924,6 +926,7 @@ impl core::fmt::Debug for ChartArmCells {
             crease_u: _,
             crease_v: _,
             spans: _,
+            finer: _,
         } = self;
         f.debug_struct("ChartArmCells")
             .field("cells", &cells.len())
@@ -944,24 +947,28 @@ impl ChartArmCells {
         let cut = if net.constant_weight().is_some() {
             ArmCells::Refined
         } else {
-            ArmCells::Spans
+            ArmCells::OwnCount
         };
         let cells = chart_arm_cells(net, cut).ok_or(ChartArmRefusal::PatchBound)?;
         Ok(Self::on(net, cells))
     }
 
-    /// The chart's cells at its knot spans alone
-    /// ([`crate::patch_bound::patch_cells_across_creases`]), each bounding
-    /// its own span, so an arm read over them bounds [`Self::of`]'s from
-    /// below: what an edge's contact reads beside every edge of a chart,
-    /// bounded once per chart ([`chart_arm_cells`]).
+    /// The chart's cells at the patch bound's own count for it
+    /// ([`crate::patch_bound::patch_cells_across_creases`]): an integral
+    /// chart's span cells whole, a rational chart's at
+    /// [`CellResolution::Sixteenths`]. Each bounds its own part of the chart,
+    /// so an arm read over them bounds [`Self::of`]'s from below. They are
+    /// the finest an edge's contact reads ([`Self::beside_edge`]), bounded
+    /// once per chart ([`chart_arm_cells`]).
     ///
     /// # Errors
     ///
     /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
     /// chart.
-    pub fn spans(net: &geom::surfaces::NurbsSurface<Interval>) -> Result<Self, ChartArmRefusal> {
-        let cells = chart_arm_cells(net, ArmCells::Spans).ok_or(ChartArmRefusal::PatchBound)?;
+    pub fn at_own_count(
+        net: &geom::surfaces::NurbsSurface<Interval>,
+    ) -> Result<Self, ChartArmRefusal> {
+        let cells = chart_arm_cells(net, ArmCells::OwnCount).ok_or(ChartArmRefusal::PatchBound)?;
         Ok(Self {
             // A rational chart's cells are cut already.
             spans: net.constant_weight().is_some(),
@@ -969,33 +976,37 @@ impl ChartArmCells {
         })
     }
 
-    /// The chart's cells as an edge's crossing reads its arm off them
-    /// ([`EdgeArmCut`]).
+    /// **The chart's cells as an edge's contact reads its arm off them**, at
+    /// `cut`, and whether a finer cut bounds it more tightly
+    /// ([`Self::finer`]). The one place that says which cuts a chart has: an
+    /// integral chart one, its own count's, whatever is asked; a rational
+    /// chart any, and past each its own count's.
     ///
     /// # Errors
     ///
-    /// [`ChartArmRefusal::PatchBound`] where the patch bound refuses the
-    /// chart.
+    /// As [`Self::at_own_count`].
     pub fn beside_edge(
         net: &geom::surfaces::NurbsSurface<Interval>,
-        cut: EdgeArmCut,
+        cut: CellResolution,
     ) -> Result<Self, ChartArmRefusal> {
-        if cut == EdgeArmCut::Finest || net.constant_weight().is_some() {
-            return Self::spans(net);
+        if net.constant_weight().is_some() || cut == CellResolution::Sixteenths {
+            return Self::at_own_count(net);
         }
-        let chart = chart_key(net);
-        let held: Option<Vec<_>> =
-            crate::patch_bound::quotient_span_cells(net)
-                .ok()
-                .and_then(|cells| {
-                    cells
-                        .iter()
-                        .map(|&(at, ..)| span_cell_cells(net, &chart, CellResolution::Span, at))
-                        .collect()
-                });
-        let cells = held.ok_or(ChartArmRefusal::PatchBound)?;
-        let cells = cells.iter().flat_map(|c| c.iter().cloned()).collect();
-        Ok(Self::on(net, std::rc::Rc::new(cells)))
+        let held = crate::patch_bound::quotient_span_cells(net)
+            .ok()
+            .and_then(|cells| cells_at(net, &chart_key(net), cut, &cells))
+            .ok_or(ChartArmRefusal::PatchBound)?;
+        let cells = held.iter().flat_map(|c| c.iter().cloned()).collect();
+        Ok(Self {
+            finer: Some(CellResolution::Sixteenths),
+            ..Self::on(net, std::rc::Rc::new(cells))
+        })
+    }
+
+    /// The cut that bounds the chart more tightly than these cells, where
+    /// there is one ([`Self::beside_edge`]).
+    pub(crate) fn finer(&self) -> Option<CellResolution> {
+        self.finer
     }
 
     fn on(
@@ -1008,6 +1019,7 @@ impl ChartArmCells {
             net: net.clone(),
             cells,
             spans: false,
+            finer: None,
         }
     }
 
@@ -1217,20 +1229,6 @@ impl FinerCells {
     }
 }
 
-/// **How finely a rational chart is cut where an edge's crossing reads its
-/// arm** ([`ChartArmCells::beside_edge`]). Either cut's cells enclose the
-/// whole chart, so the arm read off either bounds the chart's from below. The
-/// finer cells enclose it more tightly, for many times the cost. An integral
-/// chart is read off its span cells at both.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EdgeArmCut {
-    /// One cell per span cell ([`span_cell_cells`]'s, which the turn bound
-    /// reads too).
-    SpanCells,
-    /// [`ChartArmCells::spans`]' cells.
-    Finest,
-}
-
 /// **Why [`chart_arm`] read no arm.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChartArmRefusal {
@@ -1299,15 +1297,16 @@ pub enum CellResolution {
     Quarters,
     /// Eight pieces per span direction.
     Eighths,
+    /// Sixteen, the patch bound's own count for a rational chart
+    /// ([`crate::patch_bound::RATIONAL_CERT_SPLITS`]).
+    Sixteenths,
 }
 
 impl CellResolution {
     /// **The ladder a reader climbs**, coarsest first: each rung's cells
     /// cost more than the last's and enclose the chart more tightly, so
     /// a reading the coarser cells carry never pays for the finer. It
-    /// stops short of [`chart_arm`]'s
-    /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces, whose cells
-    /// cost a validation seconds on a sweep's wall for spans the eighths
+    /// stops short of [`Self::Sixteenths`], whose cells cost a validation seconds on a sweep's wall for spans the eighths
     /// do not already carry.
     pub const LADDER: [Self; 3] = [Self::Span, Self::Quarters, Self::Eighths];
 
@@ -1317,6 +1316,7 @@ impl CellResolution {
             Self::Span => 1,
             Self::Quarters => 4,
             Self::Eighths => 8,
+            Self::Sixteenths => crate::patch_bound::RATIONAL_CERT_SPLITS,
         }
     }
 }
@@ -1362,7 +1362,7 @@ enum ArmCells {
     /// As [`crate::patch_bound::cells_across_creases`]: an integral
     /// chart's spans whole, and a rational chart's in
     /// [`crate::patch_bound::RATIONAL_CERT_SPLITS`] pieces a direction.
-    Spans,
+    OwnCount,
     /// Every span in that many pieces a direction.
     Refined,
 }
@@ -1421,7 +1421,7 @@ fn chart_arm_cells(net: &geom::surfaces::NurbsSurface<Interval>, cut: ArmCells) 
     key.push(u64::from(cut == ArmCells::Refined));
     crate::memo::read(&ARM_CELLS, key, || {
         match cut {
-            ArmCells::Spans => crate::patch_bound::cells_across_creases(net),
+            ArmCells::OwnCount => crate::patch_bound::cells_across_creases(net),
             ArmCells::Refined => {
                 crate::patch_bound::cells_refined(net, crate::patch_bound::RATIONAL_CERT_SPLITS)
             }
@@ -1451,6 +1451,19 @@ fn span_cell_cells(
             .ok()
             .map(std::rc::Rc::new)
     })
+}
+
+/// The cells of each of `at`'s span cells at `resolution`
+/// ([`span_cell_cells`]), `None` where the patch bound refuses one.
+fn cells_at<'a>(
+    net: &geom::surfaces::NurbsSurface<Interval>,
+    chart: &[u64],
+    resolution: CellResolution,
+    at: impl IntoIterator<Item = &'a crate::patch_bound::SpanCell>,
+) -> Option<Vec<std::rc::Rc<Vec<PatchCell>>>> {
+    at.into_iter()
+        .map(|&(at, ..)| span_cell_cells(net, chart, resolution, at))
+        .collect()
 }
 
 /// **How far the chart's unit normal turns over a chain of `windows`**
@@ -1527,10 +1540,8 @@ pub(crate) fn window_normal_turn(
             let meets = |u: (f64, f64), v: (f64, f64)| {
                 u.0 <= u_hi && u.1 >= u_lo && v.0 <= v_hi && v.1 >= v_lo
             };
-            let mut cells = Vec::new();
-            for &(at, ..) in span_cells.iter().filter(|&&(_, u, v)| meets(u, v)) {
-                cells.push(span_cell_cells(net, &chart, resolution, at)?);
-            }
+            let met = span_cells.iter().filter(|&&(_, u, v)| meets(u, v));
+            let cells = cells_at(net, &chart, resolution, met)?;
             // The largest principal curvature's magnitude, and the
             // largest speeds along each chart direction, over the cells.
             let (mut bend, mut s_u, mut s_v) = (0.0, 0.0, 0.0);
@@ -2346,7 +2357,7 @@ mod tests {
             }
         }
         let at = [0.5, 0.5, 0.0].map(|x| geom_core::Bounds::ends(x).unwrap());
-        let arm = ChartArmCells::spans(&moving)
+        let arm = ChartArmCells::at_own_count(&moving)
             .and_then(|cells| cells.arm_outward(at, 0.0, geom_core::Bounds::ends(20.0).unwrap()))
             .expect("the moving trough has an arm");
         assert!(
@@ -2409,7 +2420,7 @@ mod tests {
             let before = crate::memo::counts(&ARM_CELLS);
             let one = chart(middle, 0.2);
             ChartArmCells::of(&one).unwrap();
-            ChartArmCells::spans(&one).unwrap();
+            ChartArmCells::at_own_count(&one).unwrap();
             assert_eq!(derived(before).1, cuts, "{what}: its cuts");
             ChartArmCells::of(&chart(middle, 0.2_f64.next_up())).unwrap();
             assert_eq!(derived(before).1, cuts + 1, "{what}: another chart");
@@ -2485,7 +2496,7 @@ mod tests {
             shell.weights().to_vec(),
         )
         .unwrap();
-        let cells = ChartArmCells::spans(&moving).unwrap();
+        let cells = ChartArmCells::at_own_count(&moving).unwrap();
         assert_eq!(cells.cells.len(), 1, "one span, one cell");
         let cell = &cells.cells[0];
         for p in [[-0.5, 0.0, 0.0], [0.0, 0.5, 0.0]] {
