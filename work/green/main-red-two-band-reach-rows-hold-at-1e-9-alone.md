@@ -24,3 +24,6 @@ offsets in ε. A PR's CI runs the ε = 1e-6 rows that its diff selects, so a
 PR that selects these is red through no fault of its own.
 
 **Done** when both pass at the three ε, or say why one ε has no answer.
+
+2026-12-25, later: with main merged again, the second row passes at 1e-6.
+The first is what is left.
