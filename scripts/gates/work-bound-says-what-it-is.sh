@@ -48,7 +48,7 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 MARKERS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/site_markers.py"
-COVERED="geom-core geom sweep topo"
+COVERED="geom-core geom geom-brep sweep topo"
 CLASSES_RE='^(cap|construction|floor|unspendable|unsettled)$'
 
 # What someone who has never heard of this gate reads, so it stands by
@@ -282,7 +282,7 @@ selftest_caps_counted() {
   plant_caps "$tmp"
   out=$("$0" --root "$tmp" 2>&1) || true
   rm -rf "$tmp"
-  if ! grep -qF 'still a bare integer: geom-core 0, geom 2, sweep 0, topo 0' <<<"$out"; then
+  if ! grep -qF 'still a bare integer: geom-core 0, geom 2, geom-brep 0, sweep 0, topo 0' <<<"$out"; then
     printf 'SELFTEST FAILED: %s does not count the two bare caps of three\n%s\n' "$(gate_name)" "$out" >&2
     exit 1
   fi
