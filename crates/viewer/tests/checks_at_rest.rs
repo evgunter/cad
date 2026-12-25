@@ -13,7 +13,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use pncad::document::{CheckId, Doc, Node, ProfileProgram};
+use pncad::document::{CheckId, Doc, Node, ProfileProgram, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
     CheckDone, CheckRequest, CheckService, DoorDone, DoorRequest, DoorService, FitSubject,
@@ -307,7 +307,15 @@ fn a_door_stopped_by_a_request_that_is_cancelled_is_asked_again() {
     session.pump();
     assert_eq!(asked(&door).len(), 1, "once");
 
-    for op in [SessionOp::Reevaluate, SessionOp::CancelEvaluation] {
+    let extrude = (session.committed_doc().ids().into_iter())
+        .find(|&id| matches!(session.committed_doc().node(id), Some(Node::Extrude { .. })))
+        .expect("a boss on a disc");
+    let deeper = SessionOp::SetSlotExpression {
+        node: extrude,
+        slot: SlotId::Distance,
+        text: "7 mm".to_owned(),
+    };
+    for op in [deeper, SessionOp::CancelEvaluation] {
         let outcome = session.perform(op);
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     }

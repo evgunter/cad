@@ -661,7 +661,8 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
 
     /// The run at its end: whole, its appearance told by `appearance`, or
     /// stopped, over what `prior` left. A run stopped once nothing was
-    /// owed any more is whole.
+    /// owed any more is whole. One over its budget never is: that is said of
+    /// the document, and so not by what a memo happened to hold.
     pub(super) fn ends(
         mut self,
         prior: Option<Left<'_, T>>,
@@ -674,7 +675,7 @@ impl<T: topo::AtRestPolicy + Decide> Underway<T> {
         }
         let run = &*self.0;
         let owes = (run.of.upstream.keys()).any(|id| !run.nodes.contains_key(id));
-        if run.halted.is_some() && owes {
+        if run.halted.is_some() && (owes || run.of.exhausted.is_some()) {
             let run = self.progress();
             // What waited for a step of another run waits no more.
             run.running.clear();

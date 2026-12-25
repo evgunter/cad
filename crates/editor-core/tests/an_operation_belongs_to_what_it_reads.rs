@@ -282,7 +282,8 @@ impl PartResolver for Lacks {
 /// is kept, or (it panics) if what it was charged without the one below is.
 #[test]
 fn a_part_that_lacks_a_part_is_built_again() {
-    [true, false].map(lacks_a_part);
+    lacks_a_part(true);
+    lacks_a_part(false);
 }
 
 /// The row above, where the outer part `stands` without the inner.

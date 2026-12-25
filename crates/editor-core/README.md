@@ -253,12 +253,13 @@ served from it and adds to it (`src/eval/resident.rs`, over the slots of
   the document's order and at one seat as at many (`src/eval/crew.rs`), so a
   window never waits for a body that an edit did not reach. A run that is
   canceled, given up or over its budget hands it out too, since it costs
-  nothing. So does a run over a prior.
-- **What is kept is a fixed number of states**, and nothing is weighed: what
-  the last few committed runs used, and one version more of each node, so
-  that a drag leaves nothing behind it. So an undo runs nothing, nor does the
-  one after it. The rule, and how many, is written once
-  (`src/eval/kept.rs`).
+  nothing. So does a run over a prior. A stopped run that finds all it needs
+  held is whole. One over its budget is not: that is said of the document,
+  whatever was held.
+- **What is kept is the last three committed runs' states** (two in a
+  browser's page), **and one version more of each node**, and nothing is
+  weighed. So a drag leaves nothing behind it, and an undo runs nothing, nor
+  does the one after it. The rule is written once (`src/eval/kept.rs`).
 - **A refusal is kept as an answer is**, but for a family's own: its members
   are kept each, and what refuses the family is asked again.
 - **What can serve no other run is not kept**: that a part was not found, or
