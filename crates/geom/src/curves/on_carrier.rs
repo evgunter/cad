@@ -68,9 +68,11 @@
 //! the zero of itself near the point (a hairpin narrower than the zero)
 //! reads `On` on either branch, so a reader of the branch's own geometry
 //! (a tangent) rests on the carrier's branches being apart, not on `On`.
-//! No reader rests on which of two candidate feet was kept, and their
-//! comparison is a heuristic's, decided outside the log
-//! (`FootRead::Nearer`).
+//! Which of two candidate feet was kept is compared outside the log
+//! (`FootRead::Nearer`, ledger row F32). *Not yet* true of every member of
+//! a box: the kept foot's parameter and reach say nothing of the other
+//! branch, where a member may have its own
+//! (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 //!
 //! **On the carrier** is decided on the foot's gap, zero in the band
 //! (`CarrierRead::Gap`). **Off the carrier** is decided only on a lower
@@ -90,8 +92,9 @@
 //!   short of the oval's side of the plane's trace;
 //! - a spline: the certified piece walk ([`geom_core::bisect`]) over the
 //!   whole domain. A piece is cleared when its middle point's distance
-//!   less its reach (its half-span times the carrier's greatest speed,
-//!   [`crate::carrier_speed`]) decides positive (`CarrierRead::PieceClear`).
+//!   less its reach (its half-span times the greatest speed over the
+//!   knot spans it meets, [`crate::carrier_speed`]) decides positive
+//!   (`CarrierRead::PieceClear`).
 //!   The point is off only where every piece clears, so the walk stops
 //!   at the first piece that does not clear with its reach within the
 //!   band (`CarrierRead::Piece`): no later piece can make it off. A
@@ -125,8 +128,8 @@ use crate::curves::one_foot::FootRead;
 use geom_core::bisect::{Budget, PIECE_BUDGET, Step, bisect_within};
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered, choose,
-    decide_reported, one_sided, prove_one_sided, read_in_turn_with, straddle,
+    Answer, Answered, AttemptEnd, Ended, Pick, Says, Unanswered, Value, Wanting, answered,
+    decide_reported, one_sided, prove_one_sided, read_in_turn_with, steer, straddle,
 };
 use geom_core::solved::decide_lengthened;
 use geom_core::spline::SpanLocate as _;
@@ -250,9 +253,8 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// parameter. It is handed out without the reach an admitted foot
     /// carries, so no reader decides along on it (a reader that does
     /// reads [`OnCarrier::On`]'s `t` with its `reach`). Where two
-    /// candidates tie, which one is kept is a heuristic's choice
-    /// (`FootRead::Nearer`), and the two can lie on different branches of
-    /// a spline. The point's parameter is [`OnCarrier::On`]'s or
+    /// candidates tie, either may be kept (`FootRead::Nearer`), and the two
+    /// can lie on different branches of a spline. The point's parameter is [`OnCarrier::On`]'s or
     /// [`Self::nearest`]'s. A closed carrier's is not reduced to any
     /// branch.
     pub fn seed(&self) -> T {
@@ -269,11 +271,12 @@ impl<'c, T: Decide> Foot<'c, T> {
     }
 
     /// **Of two feet of one point on one carrier, the one whose gap is
-    /// decided smaller**, `self` at a tie: the heuristic's choice between
-    /// sound places that the foot's own search makes (ledger row F32), for
-    /// a reader holding feet found over several intervals (`geom-brep`'s
-    /// site reading over its tube pieces). No reader rests on which is
-    /// kept: the kept foot is read as any foot is ([`Self::on_carrier`]).
+    /// decided smaller**, `self` at a tie: the choice that the foot's own
+    /// search makes (ledger row F32), for a reader holding feet found over
+    /// several intervals (`geom-brep`'s site reading over its tube pieces).
+    /// *Not yet* true of every member of a box that ties: the kept foot's
+    /// place and reach miss the other's
+    /// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
     #[must_use]
     pub fn least(self, other: Self) -> Self {
         if smaller(other.gap, self.gap) {
@@ -815,7 +818,9 @@ pub struct PieceRead<T> {
 impl<T: Decide> Curve3<T> {
     /// **The point-against-span piece walk**: `(t0, t1)` halved depth
     /// first ([`geom_core::bisect`]), each piece read against `q` as
-    /// [`PieceRead`], with `hi` a bound on the carrier's speed. A point's
+    /// [`PieceRead`], with `hi` a bound on the carrier's speed; on a
+    /// clamped spline a piece's reach is read at the lesser of `hi` and
+    /// the bound over the knot spans it meets. A point's
     /// distance from an interval of a line or a circle is closed-form
     /// ([`Self::distance_within`]); the walk is for what that does not
     /// answer, a kind with no closed form or a question other than the
@@ -849,8 +854,14 @@ impl<T: Decide> Curve3<T> {
         most: usize,
         mut visit: impl FnMut(PieceRead<T>) -> PieceStep<R>,
     ) -> Result<Option<R>, geom_core::bisect::Exhausted> {
+        let spans = match self {
+            Curve3::Nurbs(n) => Some(n.speeds_by_span()),
+            _ => None,
+        };
         bisect_within([(t0, t1)], &mut Budget::new(most), |(a, b)| {
             let mid = crate::mid_param(a, b);
+            let own = spans.as_ref().and_then(|spans| spans.over((a, b)));
+            let hi = own.map_or(hi, |own| SupSpeed::new(hi.get().min(own)));
             let read = PieceRead {
                 span: (a, b),
                 mid,
@@ -1823,33 +1834,41 @@ fn circle_clearance<T: Decide>(c: &crate::Circle<T>, q: Point3<T>) -> T {
 /// the point's angle is undefined, every parameter of the circle being
 /// equally near. It is chosen, not solved, and certifies nothing
 /// (`Foot::nearest` is `None` there).
+///
+/// Whatever is chosen, the gap read there is the point's distance to every
+/// parameter, so what is decided on the gap is decided the same. The point
+/// reads on the carrier there only where the circle's radius is within
+/// the band, and any parameter then names the same point.
+///
+/// **At a dual the gap's rate is the distance's only where the point moves
+/// along the axis.** Across it the distance has no derivative there, and the
+/// rate read is that of the chosen parameter, another at another choice
+/// (`rows::at_a_dual_a_chosen_parameters_rate_across_the_axis_is_the_choices`).
+/// So a reader takes the gap's value and never its rate, as each reader of a
+/// foot's gap does: it decides on it.
 fn at_a_point<T: Decide>(t: T) -> T {
     match t.middle() {
-        Some(middle) if t.point_value().is_none() => {
-            // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — at_a_point: an
-            //   undefined angle's chosen parameter at an enclosure scalar, a place OnCarrier::On
-            //   hands on as its t
-            T::from_computed(middle)
-        }
+        Some(middle) if t.point_value().is_none() => T::from_place(middle),
         _ => t,
     }
 }
 
-/// Whether `a` is decided larger than `b` by more than the band's zero, a
-/// heuristic's choice as [`smaller`] is: two gaps within the zero are one
-/// distance, however they round.
+/// Whether `a` is decided larger than `b` by more than the band's zero, off
+/// the log as [`smaller`] is: two gaps within the zero are one distance,
+/// however they round.
 fn farther<T: Decide>(a: T, b: T, band: Band) -> bool {
-    choose(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
+    steer(FootRead::Nearer, Margin::of(a - b).less(band.zero()), "F32") == Pick::Positive
 }
 
-/// Whether `a` is decided smaller than `b`: a heuristic's choice
-/// ([`geom_core::k_stats::choose`], ledger row F32). **At a tie the
-/// candidate already held is kept** (`a` is not smaller): sound because
-/// the pick can lie on another branch of a spline, and no reader rests on
-/// which, since a foot's parameter is read only where something
-/// certifies it ([`OnCarrier::On`], [`Foot::nearest`]).
+/// Whether `a` is decided smaller than `b`, off the log
+/// ([`geom_core::k_stats::steer`], ledger row F32). **At a tie the
+/// candidate already held is kept** (`a` is not smaller). The two can lie
+/// on two branches of a spline, and what a reader takes from the one kept
+/// ([`OnCarrier::On`]'s parameter and reach) is *not yet* true of a member
+/// that keeps the other
+/// (`work/boxfinish/a-tie-between-two-feet-hands-on-one-branchs-parameter-with-a-reach-that-misses-the-other.md`).
 fn smaller<T: Decide>(a: T, b: T) -> bool {
-    match choose(FootRead::Nearer, Margin::of(b - a), "F32") {
+    match steer(FootRead::Nearer, Margin::of(b - a), "F32") {
         Pick::Positive => true,
         Pick::Negative | Pick::Tie => false,
     }

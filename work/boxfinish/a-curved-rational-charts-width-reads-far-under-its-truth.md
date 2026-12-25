@@ -2,11 +2,12 @@
 id: a-curved-rational-charts-width-reads-far-under-its-truth
 kind: issue
 title: A curved rational chart's width reads far under its truth, so check 6 reads its side only at a band far under its width
-status: open
+status: closed
 opened: 2026-12-21
 priority: P2
 cost: H
 refs: [a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it, 9698]
+closed: 2026-12-24
 ---
 
 Filed by BOXFINISH's `boxfinish/collapsed-side-lever` (PR 9698) from its
@@ -54,3 +55,12 @@ question: it is cost against reach, and the corpus shows the reach. Over
 the `sweep` fast set at the default ε and at `1e-6`, no former
 `NoLever` read ends `Thin` or `Undecided`. Measure a corpus with
 rational walls before building it.
+
+## Closed (2026-12-24)
+
+No width is read any more. The side is read at a point that stands ε or
+farther from every edge in space (`topo::spline_trim::side`), and no bound
+on the chart's metric enters. On this row's `curved()` patch, weights from
+`0.05` to `8`, a strip 3ε wide at its widest reads its side and one 1.5ε
+wide does not (`side_rows`' `a_strip_on_a_curved_rational_sheet_is_read`),
+where a face under about 300 times the band read none.

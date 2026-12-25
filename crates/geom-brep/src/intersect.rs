@@ -134,9 +134,7 @@ use geom_core::Decide;
 mod conic_arc;
 mod section_bounds;
 use conic_arc::ConeTilt;
-pub use conic_arc::{
-    ConicArcError, ConicBranch, OpenConic, OpenConicSection, SPAN_WEIGHT_MAX, WindowEnd,
-};
+pub use conic_arc::{ConicArcError, ConicBranch, OpenConic, OpenConicSection, WindowEnd};
 use geom_core::k_stats::Magnitude;
 pub use section_bounds::{SectionBounds, Unstated, tube_bounds};
 

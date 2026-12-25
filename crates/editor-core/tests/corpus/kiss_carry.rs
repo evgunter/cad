@@ -50,6 +50,7 @@ pub fn document() -> CorpusDoc {
     let a = r.insert(Node::Extrude {
         profile: a_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // Block b: [1,2]² × [1,2], placed against a 1 up. Profile (1,1)(2,1)(2,2)(1,2) → vertex 0
     // is (1,1), the kiss corner on the BOTTOM cap.
@@ -62,6 +63,7 @@ pub fn document() -> CorpusDoc {
     let b = r.insert(Node::Extrude {
         profile: b_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let b_on_a = r.against(a, b, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
     // The kiss union: the v-v kiss at (1,1,1) is DISCOVERED by the op
@@ -81,6 +83,7 @@ pub fn document() -> CorpusDoc {
     let c = r.insert(Node::Extrude {
         profile: c_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
 
     let c_on_a = r.against(a, c, &editor_core::Frame::translation([0.0, 0.0, 1.5]));

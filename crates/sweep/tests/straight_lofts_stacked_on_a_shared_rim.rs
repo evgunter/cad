@@ -7,7 +7,7 @@ use geom_core::{Point2, RigidMotion, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{finished, stacked_at};
 use topo::test_support::pinned_volume;
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{AtRestBody, BooleanDecision, BooleanError, BooleanResult, LeverArm};
 
 type Op = fn(&AtRestBody<f64>, &AtRestBody<f64>, Tol) -> Result<BooleanResult<f64>, BooleanError>;
 
@@ -23,7 +23,14 @@ fn loft(halves: [f64; 3], zs: [f64; 3]) -> AtRestBody<f64> {
         let at = |(x, y): (f64, f64)| (Point2::new(h * x, h * y), 0.0);
         vec![bulge_loop(corners.map(at).to_vec())]
     });
-    let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&zs), 2, tol()).expect("it lofts");
+    let lofted = sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("it lofts");
     finished("the loft", lofted.body.into_body(), tol())
 }
 
@@ -107,6 +114,38 @@ fn two_square_lofts_stacked_almost_smoothly_unite() {
     let volume = |what, b| pinned_volume(what, b, tol()).volume;
     let (l, h) = (volume("low", &low), volume("high", &high));
     stacked("almost smooth", (&low, l), (&high, h));
+}
+
+/// The walls run on into one another smoothly but for `d` of the upper
+/// loft's middle half-width, a rounding in one order and a hundredth of ε
+/// in the other. The corner edges of the two then meet at the rim's
+/// vertices at an angle no reading tells from none. The union is not
+/// refused at a meeting there (`CurvedPierceEscalated`): it comes as far as
+/// the seam the two walls share, which reads smooth, and is refused there
+/// for want of a second order between two splines
+/// (`work/splice/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
+#[test]
+fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
+    let low = loft([1.0, 1.2, 1.0], [0.0, 0.5, 1.0]);
+    for (d, low_first) in [(1e-16, true), (1e-2 * tol().eps(), false)] {
+        let high = loft([1.0, 0.8 + d, 1.0], [1.0, 1.5, 2.0]);
+        let (a, b) = if low_first {
+            (&low, &high)
+        } else {
+            (&high, &low)
+        };
+        let got = topo::union(a, b, tol());
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::Escalated {
+                    decision: BooleanDecision::LeverArm(LeverArm::Seam),
+                    ..
+                })
+            ),
+            "at {d:e}, low first {low_first}: {got:?}"
+        );
+    }
 }
 
 /// The upper loft's section at the rim is wider by 100 ε, so no wall's row
