@@ -132,8 +132,7 @@ fn holder(at: &Construction) -> Option<Option<RecipeNodeId>> {
 /// where neither has been moved from the other: in the copy itself for a
 /// pose read off that, in the copy's source for one read before the
 /// placement. `None` for a pose that is a cell's construction, which the
-/// first rung reads, and for a cell in one member of a family, which its
-/// name alone does not name.
+/// first rung reads.
 fn beside(
     doc: &ProfileDoc,
     (cell, at): (&NamedCell, &Construction),
@@ -160,14 +159,13 @@ fn beside(
     let body = if off.is_some_and(|off| doc.operation_of(off) == Some(copy)) {
         copied
     } else {
-        // A piece of a copy is named in the piece, and not in what is
-        // copied.
+        // A copy holds its source's cells by their names. A piece of a copy
+        // is named in the piece, which no cell of the `⊔` copied is, so a
+        // cell read in one is not found there and is not read.
         let Some(Node::Place { source, .. }) = doc.node(copy) else {
             return None;
         };
-        let source = doc.through_sources(source.read).read;
-        let whole = doc.pick(copied).is_none() && doc.yielding(source).is_none();
-        whole.then_some(source)?
+        doc.through_sources(source.read).read
     };
     Some(Beside {
         body,

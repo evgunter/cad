@@ -977,3 +977,8 @@ pub(crate) fn meet_by_construction<P: crate::program::ProfilePayload>(
         (plane(*x).as_ref() == Some(&held) || plane(*y).as_ref() == Some(&held)).then_some(*about)
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "stated_rows.rs"]
+mod stated_rows;

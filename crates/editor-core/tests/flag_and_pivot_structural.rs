@@ -5,8 +5,10 @@
 //! what is judged is what the at-rest census decided of its copies and
 //! what the coincidence door makes of each.
 //!
-//! The base is stood in the world by typed slides and spins, so no row
-//! proves by where the parts happen to stand.
+//! In most rows the base is turned in the world by typed spins, so that no
+//! pair is one by where the parts happen to stand. The bolts' and a few
+//! others' bases stand square, and say so by their pairs that a number lays
+//! level.
 
 #![allow(
     clippy::unwrap_used,
@@ -20,6 +22,7 @@ use crate::fixture::{self, ang, len};
 use crate::flag_and_pivot_mates::{
     BASE, Cells, block, copy_of, cut, empty, flag, named, pivot, pivot_at, plane, prism, stood_base,
 };
+use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
     Bodies, BodyRead, Coord, EvalOptions, Formula, LoopProgram, MateSense, Node, Operand,
     ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, TargetAxis,
@@ -239,8 +242,8 @@ fn a_wall_against_a_fence_is_one_with_it() {
 /// seat. A quarter turn in one part and 90 degrees typed in the other are
 /// one at today's value alone, and so are 90 degrees typed in each, and two
 /// leans typed to agree. One variable that is 90 degrees today and turns
-/// both corners alike leans the two walls apart at any other value. With the typed angle moved there is no flush pair
-/// to report.
+/// both corners alike leans the two walls apart at any other value. With
+/// the typed angle moved there is no flush pair to report.
 #[test]
 fn a_wall_at_an_angle_that_is_ninety_today_is_a_finding() {
     let seat = |doc: ProfileDoc, base: Formula, foot: Formula| {
@@ -297,9 +300,9 @@ fn drafted(
     )
 }
 
-/// **A drafted wall through a mated flag's edge gives no flush pair**, and
-/// at no draft but by today's value, a finding. The seat holds in each,
-/// and a draft of another wall leaves the flush pair the mate's.
+/// **A wall drafted by a twentieth of a radian through a mated flag's edge
+/// gives no flush pair**, and the same draft of the wall across from it
+/// leaves the flush pair the mate's. The seat holds in both.
 #[test]
 fn a_drafted_wall_is_no_part_of_the_seat() {
     let (doc, base, stood) = stood_base(empty("structural_draft"));
@@ -413,7 +416,10 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     );
     let section = |to| at_rest(&seated(&halved, copy, on.clone(), to, -1.0));
     assert_eq!(section(across), [SEAT, FLUSH], "the section");
-    // Read off the section's edge, the forms outgrow the door's budget.
+    // Read off the section's edge, the forms outgrow the door's budget, a
+    // defect with a row
+    // (`work/coincide/a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued.md`):
+    // once that is mended this reads as the section above.
     assert_eq!(section(to), [SEAT, FLUSH_BY_VALUE], "on the section's edge");
 
     let corner = Cells::of(&doc, raw).edge([4.0, 0.0, 0.0], UP);
@@ -422,8 +428,9 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let (doc, stand) = stood(doc, base);
     let [on, to] = front_flags(&doc, base, stand, body);
     let doc = seated(&doc, copy, on, to, 0.3);
-    // The census could not look at the seat
-    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`).
+    // The seat has no row, a defect with one of its own
+    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
+    // once that is mended this reads `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
     assert_eq!(rows, [FLUSH], "a rounded corner");
 }
@@ -434,8 +441,9 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
 /// block are level at the front, the back and the top. A block whose front
 /// is drawn between typed corners has a back that runs along that edge at
 /// today's values alone, so two copies of it are not level there by the
-/// mate, though each back is drawn level; and two blocks each typed a half high are not level at the top. The two
-/// blocks' ends meet by the slides' numbers in each.
+/// mate, though each back is drawn level; and two blocks each typed a half
+/// high are not level at the top. The two blocks' ends meet by the slides'
+/// numbers in each.
 #[test]
 fn two_blocks_on_one_flag_are_one_wall() {
     let row = |doc: ProfileDoc, bodies: [RecipeNodeId; 2]| {
@@ -578,51 +586,63 @@ fn beside(
 }
 
 /// **A shaft is on the axis its head is mated by only where the part builds
-/// it there**: a pin made of two discs, each centre typed, is mated by its
-/// head's outer rim. The head is seated by the mate; the shaft stands in
-/// the hole at today's numbers, and its fit is a finding though shaft and
-/// hole read one radius.
+/// it there**: a pin made of a head and a shaft is mated by its head's lower
+/// rim, and shaft and hole read one radius. With one centre for the two and
+/// the shaft square to the head, the mate fits the shaft. A centre typed for
+/// each, or a lean typed that is nothing today, leaves the fit a finding.
+/// The head is seated by the mate in each.
 #[test]
 fn a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding() {
     let length = editor_core::Dimension::Length;
     let (doc, r) = named(empty("structural_stepped"), "r", length, 0.5);
     let (doc, plate) = plate(doc, &r);
-    let shaft = LoopProgram::Circle {
-        centre: [len(0.0), len(0.0)],
-        radius: r,
+    let one = || Formula::zero(length);
+    let disc = |doc, centre: Formula, radius: Formula, deep: f64| {
+        let centre = [centre, one()];
+        extruded(doc, vec![LoopProgram::Circle { centre, radius }], len(deep))
     };
-    let (doc, shaft) = extruded(doc, vec![shaft], len(2.0));
-    let (doc, head) = crate::flag_and_pivot_mates::rod(doc, 0.9, 0.4);
-    let (doc, head) = beside(doc, shaft, head, 1.8);
-    let members = vec![
-        BodyRead::plain(Operand::output(shaft, 0)),
-        BodyRead::plain(head),
-    ];
-    let members = Bodies::spelled(members);
-    let (doc, pin) = fixture::insert(doc, Node::Union { members });
-    let (doc, stood) = copy_of(doc, plate);
-    let (doc, copy) = copy_of(doc, pin);
-    // The head's own rim, and not the seam where the shaft leaves it.
-    let cells = Cells::of(&doc, pin);
-    let outer = editor_core::all_edges(&cells.ev, pin)
-        .into_iter()
-        .find(|name| {
-            let at = editor_core::edge_frame(&cells.ev, pin, name).expect("a frame");
-            let own = matches!(name.path[..], [editor_core::RoleSeg::From { .. }]);
-            own && (at.origin.z - 1.8).abs() < 1e-9 && at.axis.z.abs() > 0.5
-        })
-        .expect("the head's lower rim");
-    let mouth = rim(&doc, plate, [2.0, 1.5, 1.0], UP);
-    let rows = bolted_up(
-        doc,
-        [copy, stood],
-        [pivot(pin, &outer), pivot(stood, &mouth)],
-        0.2,
-    );
-    assert_eq!(
-        rows,
-        ["SameOpposite MarginIdentity", "SameOpposite unproven"]
-    );
+    let fitted = |centre: Formula, lean: Option<f64>| {
+        // The head from its lower rim up, and the shaft down from there.
+        let (doc, head) = disc(doc.clone(), centre, len(0.9), 0.4);
+        let (doc, shaft) = disc(doc, one(), r.clone(), 2.0);
+        let space = (doc.operand_space(&Operand::output(head, 0))).expect("a space");
+        let turned = Formula::turn_over(2).expect("a half turn");
+        let values = match lean {
+            None => turned,
+            Some(lean) => Formula::add(turned, ang(lean)).expect("an angle"),
+        };
+        let values = editor_core::Placed::unmated(vec![(Coord::spin(TargetAxis::X), values)]);
+        let read = BodyRead::plain(Operand::output(shaft, 0));
+        let hung = Node::place(read, Operand::Var(space), values.bundle());
+        let (doc, hung) = fixture::insert(doc, hung);
+        let members = [head, hung].map(|at| BodyRead::plain(Operand::output(at, 0)));
+        let members = Bodies::spelled(members.to_vec());
+        let (doc, pin) = fixture::insert(doc, Node::Union { members });
+        let (doc, stood) = copy_of(doc, plate);
+        let (doc, copy) = copy_of(doc, pin);
+        // The head's own rim, and not the seam where the shaft leaves it.
+        let cells = Cells::of(&doc, pin);
+        let outer = editor_core::all_edges(&cells.ev, pin)
+            .into_iter()
+            .find(|name| {
+                let at = editor_core::edge_frame(&cells.ev, pin, name).expect("a frame");
+                let own = matches!(name.path[..], [editor_core::RoleSeg::From { .. }]);
+                own && at.origin.z.abs() < 1e-9 && at.axis.z.abs() > 0.5
+            })
+            .expect("the head's lower rim");
+        let mouth = rim(&doc, plate, [2.0, 1.5, 1.0], UP);
+        bolted_up(
+            doc,
+            [copy, stood],
+            [pivot(pin, &outer), pivot(stood, &mouth)],
+            0.2,
+        )
+    };
+    let (seat, fit) = ("SameOpposite MarginIdentity", "SameOpposite CarrierVerdict");
+    let left = "SameOpposite unproven";
+    assert_eq!(fitted(one(), None), [fit, seat]);
+    assert_eq!(fitted(len(0.0), None), [seat, left], "two centres");
+    assert_eq!(fitted(one(), Some(0.0)), [seat, left], "a lean");
 }
 
 /// **A bolt pivot-mated to its hole is seated and fitted by the mate**:
@@ -656,26 +676,37 @@ fn a_bolt_pivot_mated_to_its_hole_is_seated_and_fitted_by_it() {
     let left = "SameOpposite unproven";
     assert_eq!(fitted(&r, flat(), 0.7), [fit, seat]);
     assert_eq!(fitted(&len(0.5), flat(), 0.2), [seat, left], "two radii");
-    let typed = [grip.clone(), len(0.0)];
-    assert_eq!(fitted(&r, typed, 0.2), [fit, left], "two heights");
+    for typed in [[grip.clone(), len(0.0)], [len(0.0), grip.clone()]] {
+        assert_eq!(fitted(&r, typed, 0.2), [fit, left], "two heights");
+    }
 }
 
-/// **A pivot mate states the plane across its axis and nothing of the
-/// spin**: a pin's end is flush in a hole's mouth, and a box is seated by
-/// its corner, with its walls level with the plate's at the spin's number
-/// alone.
+/// **A pivot mate states the plane across its axis at its point, and nothing
+/// of the spin**: a pin's end is flush in a hole's mouth, and the pin's
+/// other end, as far from it as the plate is thick, is flush by those two
+/// numbers alone. A box is seated by its corner, with its walls level with
+/// the plate's at the spin's number alone.
 #[test]
 fn a_pivot_mate_states_its_seat_and_nothing_of_the_spin() {
     let (doc, plate) = plate(empty("structural_pin"), &len(0.5));
     let (doc, pin) = crate::flag_and_pivot_mates::rod(doc, 0.5, 0.4);
     let (doc, stood) = stood(doc, plate);
-    let (doc, copy) = copy_of(doc, pin);
-    let mate = fixture::same(
-        pivot(pin, &rim(&doc, pin, [0.0; 3], UP)),
-        pivot(stood, &rim(&doc, plate, [2.0, 1.5, 1.0], UP)),
-    );
-    let (doc, _) = fixture::mated(doc, copy, mate, &[(Coord::SPIN, ang(0.2))]);
-    assert_eq!(at_rest(&doc), [FLUSH], "a pin's end in a hole's mouth");
+    let pinned = |doc: ProfileDoc, pin, at: [f64; 3]| {
+        let (doc, copy) = copy_of(doc, pin);
+        let mate = fixture::same(
+            pivot(pin, &rim(&doc, pin, [0.0; 3], UP)),
+            pivot(stood, &rim(&doc, plate, at, UP)),
+        );
+        let (doc, _) = fixture::mated(doc, copy, mate, &[(Coord::SPIN, ang(0.2))]);
+        (doc, copy)
+    };
+    let (short, _) = pinned(doc.clone(), pin, [2.0, 1.5, 1.0]);
+    assert_eq!(at_rest(&short), [FLUSH], "a pin's end in a hole's mouth");
+    let (doc, long) = crate::flag_and_pivot_mates::rod(doc, 0.5, 1.0);
+    let (doc, copy) = pinned(doc, long, [2.0, 1.5, 0.0]);
+    let mut ends = level(&doc, [stood, copy]);
+    ends.sort_unstable();
+    assert_eq!(ends, [false, true], "a pin as long as the hole is deep");
 
     let seat = "SameOpposite MarginIdentity";
     let (doc, base) = square_box(empty("structural_corner"), [4.0, 3.0, 1.0]);
@@ -738,9 +769,14 @@ fn two_parts_seated_flush_by_a_flag_carry_no_finding() {
 /// The two copies `a` and `b` unioned: each pair of faces the union read
 /// on one carrier, with what the door makes of it.
 fn glued(doc: &ProfileDoc, a: RecipeNodeId, b: RecipeNodeId) -> Vec<String> {
-    use topo::DecisionSite::{CarrierLadder, PlaneLadder};
     let members = [a, b].map(|at| BodyRead::plain(Operand::output(at, 0)));
-    let members = Bodies::spelled(members.to_vec());
+    glued_of(doc, members.to_vec())
+}
+
+/// [`glued`], of any two reads.
+fn glued_of(doc: &ProfileDoc, members: Vec<BodyRead<Formula>>) -> Vec<String> {
+    use topo::DecisionSite::{CarrierLadder, PlaneLadder};
+    let members = Bodies::spelled(members);
     let (doc, union) = fixture::insert(doc.clone(), Node::Union { members });
     let ev = fixture::run(&doc, &EvalOptions::default());
     let failed = crate::corpus::failures(&ev);
@@ -762,4 +798,241 @@ fn a_union_of_a_flush_seat_glues_the_mates_faces() {
     let [on, to] = front_flags(&doc, base, stood, body);
     let doc = seated(&doc, copy, on, to, 0.3);
     assert_eq!(glued(&doc, stood, copy), [SEAT, FLUSH]);
+}
+
+/// `pose` read through `role`.
+fn role(pose: &Operand, role: PoseRole) -> RoleRead<Operand> {
+    RoleRead::through(pose.clone(), role)
+}
+
+/// Whether each pair of flat faces that `a` and `b` hold on one plane is
+/// proven, in the order of their names: the pairs need not touch.
+fn level(doc: &ProfileDoc, [a, b]: [RecipeNodeId; 2]) -> Vec<bool> {
+    let ev = fixture::run(doc, &EvalOptions::default());
+    assert_eq!(crate::corpus::failures(&ev), Vec::<String>::new());
+    let faces = |at| {
+        let flat = editor_core::all_faces(&ev, at).into_iter().filter(|name| {
+            editor_core::face_carrier_kind(&ev, at, name) == Ok(geom::SurfaceKind::Plane)
+        });
+        let framed = flat.map(|name| {
+            let frame = editor_core::face_frame(&ev, at, &name).expect("a frame");
+            let normal = frame.axis * frame.sense.signed(1.0);
+            (at, name, frame.origin, normal)
+        });
+        framed.collect::<Vec<_>>()
+    };
+    let mut rows = Vec::new();
+    for (at, name, p, n) in faces(a) {
+        for (to, other, q, m) in faces(b) {
+            if n.cross(m).norm() > 1e-9 || (p - q).dot(m).abs() > 1e-9 {
+                continue;
+            }
+            let cell = |at, name: &StableName| editor_core::NamedCell::Entity {
+                input: doc.output(at, 0).expect("a copy's body"),
+                name: name.clone(),
+            };
+            let margin = geom_core::MarginDiag::value(0.0);
+            rows.push(editor_core::NamedCoincidence {
+                cells: vec![cell(at, &name), cell(to, &other)],
+                relation: if n.dot(m) > 0.0 {
+                    topo::Relation::SameOriented
+                } else {
+                    topo::Relation::SameOpposite
+                },
+                site: topo::DecisionSite::CensusAtRest,
+                margin,
+                discharge: topo::Discharge::of(margin),
+                origin: editor_core::coincide::RowOrigin::Node,
+            });
+        }
+    }
+    let proofs = proofs(doc, a, &rows);
+    (proofs.iter())
+        .map(|proof| matches!(proof, editor_core::Proof::Structural(_)))
+        .collect()
+}
+
+/// `body` seated by its bottom's front flag on `to`, slid by `by` from
+/// where the flag's line passes nearest the world's origin.
+fn footed(
+    doc: ProfileDoc,
+    body: RecipeNodeId,
+    to: &Operand,
+    by: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let cells = Cells::of(&doc, body);
+    let on = flag(
+        body,
+        &cells.face([0.0; 3], DOWN),
+        &cells.edge([0.0; 3], ALONG),
+    );
+    let (doc, copy) = copy_of(doc, body);
+    (seated(&doc, copy, on, to.clone(), by), copy)
+}
+
+/// **A flag whose plane alone is mated is not the whole flag.** Two bases
+/// are level at the top by a mate of the first flag's plane, and in front by
+/// a number. A foot stands on each base's flag, and one more on the second
+/// flag's plane alone, so that both planes are mated beside both flags. The
+/// two feet are level at the bottom by the mates and in front by the number.
+#[test]
+fn a_flags_plane_mated_alone_makes_no_two_flags_one() {
+    let (doc, base) = square_box(empty("structural_plinths"), [6.0, 4.0, 1.0]);
+    let (doc, foot) = square_box(doc, [2.0, 0.5, 0.5]);
+    let (doc, wide) = square_box(doc, [3.0, 0.7, 0.4]);
+    let cells = Cells::of(&doc, base);
+    let top = cells.face([0.0, 0.0, 1.0], UP);
+    let front = cells.edge([0.0, 0.0, 1.0], ALONG);
+    let (doc, first) = copy_of(doc, base);
+    let (doc, second) = copy_of(doc, base);
+    let [one, other] = [first, second].map(|at| flag(at, &top, &front));
+    let slides = |x: f64, y: f64| {
+        [(TargetAxis::X, x), (TargetAxis::Y, y)].map(|(axis, by)| (Coord::slide(axis), len(by)))
+    };
+    let level_tops = fixture::same(plane(base, &top), role(&one, PoseRole::Plane));
+    let (doc, _) = fixture::mated(doc, second, level_tops, &slides(6.0, 0.0));
+    let (doc, a) = footed(doc, wide, &one, 1.0);
+    let (doc, b) = footed(doc, foot, &other, 5.0);
+    let (doc, loose) = copy_of(doc, foot);
+    let bottom = Cells::of(&doc, foot).face([0.0; 3], DOWN);
+    let rest = fixture::opposed(plane(foot, &bottom), role(&other, PoseRole::Plane));
+    let (doc, _) = fixture::mated(doc, loose, rest, &slides(9.0, 2.0));
+    let mut pairs = level(&doc, [a, b]);
+    pairs.sort_unstable();
+    assert_eq!(pairs, [false, true], "the fronts and the bottoms");
+}
+
+/// **A pivot's axis and its point, each mated alone, are two poses**: two
+/// pins on one pivot, opposed, with a pin more on the axis and one on the
+/// point of each. The axes are opposite and the points are not, so an axis
+/// taken for a point would be its own opposite.
+#[test]
+fn a_pivots_axis_and_point_mated_alone_are_two_poses() {
+    let (doc, pin) = crate::flag_and_pivot_mates::rod(empty("structural_roles"), 0.5, 1.0);
+    let (low, high) = (rim(&doc, pin, [0.0; 3], UP), rim(&doc, pin, UP, UP));
+    let (doc, stood) = copy_of(doc, pin);
+    let (doc, copy) = copy_of(doc, pin);
+    let turned = |mut mate: editor_core::Mate<Formula>| {
+        use editor_core::{Orientation, SignedAxis};
+        let over = Orientation::new(SignedAxis::PlusX, SignedAxis::MinusZ).expect("two axes");
+        mate.sensed.as_mut().expect("a sense").orient = over;
+        mate
+    };
+    let first = pivot(stood, &high);
+    let mate = fixture::sensed(pivot(pin, &high), first.clone(), MateSense::Opposed);
+    let spin = || (Coord::SPIN, ang(0.0));
+    let (mut doc, _) = fixture::mated(doc, copy, turned(mate), &[spin()]);
+    for (to, far) in [(first, 20.0), (pivot(copy, &high), 30.0)] {
+        let axis = fixture::axis(crate::flag_and_pivot_mates::cell(pin, &high));
+        let along = fixture::same(axis, role(&to, PoseRole::Axis));
+        let along = if far > 25.0 { turned(along) } else { along };
+        let (next, on_axis) = copy_of(doc, pin);
+        let values = [(Coord::Slide(None), len(far)), spin()];
+        let (next, _) = fixture::mated(next, on_axis, along, &values);
+        let (next, on_point) = copy_of(next, pin);
+        let at = editor_core::Mate {
+            on: fixture::point_of(crate::flag_and_pivot_mates::cell(pin, &low)).into(),
+            to: role(&to, PoseRole::Point),
+            sensed: None,
+        };
+        doc = fixture::mated(next, on_point, at, &[]).0;
+    }
+    assert_eq!(level(&doc, [stood, copy]), [true], "the ends at the pivot");
+}
+
+/// **One part's flag, read in two copies of it, is two flags**: two feet of
+/// one block stand on two bases that numbers alone lay level, so nothing of
+/// the two is one by the mates.
+#[test]
+fn one_flag_read_in_two_copies_is_two_flags() {
+    let (doc, base) = square_box(empty("structural_two_bases"), [6.0, 4.0, 1.0]);
+    let (doc, foot) = square_box(doc, [2.0, 1.5, 0.5]);
+    let cells = Cells::of(&doc, base);
+    let top = cells.face([0.0, 0.0, 1.0], UP);
+    let front = cells.edge([0.0, 0.0, 1.0], ALONG);
+    let (doc, first) = copy_of(doc, base);
+    let (doc, second) = copy_of(doc, base);
+    let axes = [TargetAxis::X, TargetAxis::Y, TargetAxis::Z];
+    let slides = axes.into_iter().zip([7.0, 0.0, 0.0]);
+    let slides = slides.map(|(axis, by)| (Coord::slide(axis), len(by)));
+    let slid = editor_core::Placed::unmated(slides.collect());
+    let (doc, _) = fixture::write_bundle(doc, second, slid.bundle());
+    let (doc, a) = footed(doc, foot, &flag(first, &top, &front), 1.0);
+    let (doc, b) = footed(doc, foot, &flag(second, &top, &front), 5.0);
+    let pairs = level(&doc, [a, b]);
+    assert_eq!(pairs, [false; 4], "bottoms, tops, fronts and backs");
+}
+
+/// **A copy of one member of a row is seated by that member's flag**, though
+/// the flag is read off the row and not off a body of its own: the member's
+/// cells are named by it, so each is read beside the flag. By the flag of the
+/// next member, which a typed step of nothing lays level with it in front,
+/// it is seated and its walls are a finding.
+#[test]
+fn a_member_of_a_row_is_seated_by_its_own_flag() {
+    let (doc, base, stood) = stood_base(empty("structural_member"));
+    let (doc, raw) = square_box(doc, [2.0, 1.5, 0.5]);
+    let (under, over) = (Cells::of(&doc, base), Cells::of(&doc, raw));
+    let (bottom, low) = (over.face([0.0; 3], DOWN), over.edge([0.0; 3], ALONG));
+    let top = under.face([0.0, 0.0, 1.0], UP);
+    let front = under.edge([0.0, 0.0, 1.0], ALONG);
+    let step = |axis, by: f64| {
+        move |k: editor_core::VarId| {
+            let by = Formula::mul(fixture::scalar_of(k), len(by)).expect("a length");
+            vec![(Coord::slide(axis), by)]
+        }
+    };
+    let seat = |of: i64| {
+        let (doc, k) = fixture::index(doc.clone(), "row", 3);
+        let along = step(TargetAxis::X, 3.0)(k);
+        let level = step(TargetAxis::Y, 0.0)(k);
+        let (doc, row) = fixture::family_of(doc, raw, [along, level].concat());
+        let (doc, copy) = fixture::member(doc, row, 1);
+        let read = |name: &StableName| {
+            let member = BodyRead::indexed(row, vec![Formula::count(of)]);
+            Operand::select(member, vec![name.clone()])
+        };
+        let on = crate::flag_and_pivot_mates::pose(editor_core::pose::PoseDef::Flag {
+            face: read(&bottom),
+            edge: read(&low),
+        });
+        glued(
+            &seated(&doc, copy, on, flag(stood, &top, &front), 0.3),
+            stood,
+            copy,
+        )
+    };
+    let rest = "SameOpposite MarginIdentity";
+    assert_eq!(seat(1), [rest, FLUSH], "its own flag");
+    assert_eq!(seat(2), [rest, FLUSH_BY_VALUE], "the next one's");
+}
+
+/// **A piece of a mated copy is seated by the copy's flag, and its walls are
+/// a finding**: the piece's cells have the names of the part gathered, by
+/// which the gathered whole that the flag is read off holds none. Read in the
+/// whole copy, the same walls are the mate's.
+#[test]
+fn a_piece_of_a_mated_copy_is_seated_and_its_walls_are_a_finding() {
+    let (doc, base, stood) = stood_base(empty("structural_piece"));
+    let (doc, near) = square_box(doc, [2.0, 1.5, 0.5]);
+    let (doc, far) = square_box(doc, [0.5, 0.5, 0.5]);
+    let space = (doc.operand_space(&Operand::output(near, 0))).expect("a space");
+    let aside = editor_core::Placed::unmated(vec![(Coord::slide(TargetAxis::X), len(9.0))]);
+    let read = |at| BodyRead::plain(Operand::output(at, 0));
+    let (doc, far) = fixture::insert(
+        doc,
+        Node::place(read(far), Operand::Var(space), aside.bundle()),
+    );
+    let members = Bodies::spelled(vec![read(near), read(far)]);
+    let (doc, both) = fixture::insert(doc, Node::Assemble { members });
+    let (doc, copy) = copy_of(doc, both);
+    let [on, to] = front_flags(&doc, base, stood, both);
+    let doc = seated(&doc, copy, on, to, 0.3);
+    let piece = BodyRead::plain(Operand::Pick {
+        placement: Box::new(Operand::output(copy, 0)),
+        of: vec![doc.output(near, 0).expect("the part's body")],
+    });
+    assert_eq!(glued(&doc, stood, copy), [SEAT, FLUSH], "the whole copy");
+    let members = vec![read(stood), piece];
+    assert_eq!(glued_of(&doc, members), [SEAT, FLUSH_BY_VALUE], "the piece");
 }
