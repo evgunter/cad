@@ -2020,6 +2020,7 @@ fn decide_joint_by<T: Decide>(
             _ => None,
         };
         let step = JointStep {
+            chart,
             net,
             exit: prev,
             entry,
@@ -2369,6 +2370,8 @@ pub(crate) fn branches_astride_as<N: geom_core::decision::Names, T: Decide>(
 /// A free channel is held at the exit's value: its share is not asked, and
 /// its gap does not enter the length measured.
 struct JointStep<'c, T: Real> {
+    chart: DescribedChart<'c, T>,
+    /// The chart's net.
     net: &'c geom::NurbsSurface<T>,
     exit: geom_core::Point2<T>,
     entry: geom_core::Point2<T>,
@@ -2381,6 +2384,7 @@ struct JointStep<'c, T: Real> {
 
 /// How many parts a step is measured in ([`JointStep::reach`]): its ends
 /// alone would miss a step that comes back to where it began.
+// work-bound: unspendable — every part is measured, and which gaps are shown turns on how many
 const STEP_PARTS: u32 = 4;
 
 impl<T: Decide> JointStep<'_, T> {
@@ -2468,8 +2472,10 @@ impl<T: Decide> JointStep<'_, T> {
                         return T::zero().without_tangent();
                     }
                     // Both channels' roundings move an end of the step.
-                    let sups = sup_u.greatest().get() + sup_v.greatest().get();
-                    (self.reach() - rounding * T::from_f64(sups)).without_tangent()
+                    let moved = [chart_u_arm(self.chart), v_meter(self.chart)]
+                        .into_iter()
+                        .fold(T::zero(), |moved, sup| moved + sup.to_meters(rounding));
+                    (self.reach() - moved).without_tangent()
                 },
                 band,
             );

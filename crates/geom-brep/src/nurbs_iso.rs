@@ -322,6 +322,7 @@ impl<T: Real> std::error::Error for IsoRowError<T> {}
 
 /// How many parts of a row its points are measured at
 /// ([`iso_boundary_row`]).
+// work-bound: unspendable — every part is measured, and which rows are shown apart turns on how many
 const ROW_PARTS: u32 = 4;
 
 /// **The boundary row of a chart at a fixed parameter, selected by the
@@ -385,8 +386,6 @@ pub fn iso_boundary_row<T: Decide>(
         }
     };
     let is_end = |end: T| -> Result<bool, IsoRowError<T>> {
-        // span-end-gap: sup — metered at the chart's sup stretch, so a Zero is within the band in
-        // arc and reads as the domain's end soundly
         let within = Held::read((at - end).abs()) * Held::bound(stretch.greatest().get());
         let decided = decide_measured(
             IsoRow::AtDomainEnd,
