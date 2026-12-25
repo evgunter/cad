@@ -11230,8 +11230,7 @@ impl refusal_routes::CoincidenceQuestion for crate::rim_wedge::RimWedgeRead {
             | Self::CoverOrder
             | Self::CoverTurn
             | Self::RimTraversal
-            | Self::RimAxisSense
-            | Self::CoverOnLocus => Coincide::Rim,
+            | Self::RimAxisSense => Coincide::Rim,
         }
     }
 }

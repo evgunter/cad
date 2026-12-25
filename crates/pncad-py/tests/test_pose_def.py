@@ -14,10 +14,14 @@ import unittest
 
 import pncad
 from pncad import (
+    Coord,
     Doc,
     EditError,
     EvaluationError,
     Formula,
+    Mate,
+    MateSense,
+    MateValue,
     Node,
     PoseDef,
     RoleRead,
@@ -26,6 +30,7 @@ from pncad import (
     evaluate,
     deg,
     m,
+    solve_document,
 )
 
 from placing import own_frame
@@ -161,10 +166,10 @@ class TestTheConstructors(unittest.TestCase):
             doc.insert(Node.split(body, PoseDef.flip(PoseDef.flip(PoseDef.point(body, corner)))))
         self.assertEqual(caught.exception.variant, "slot_var_kind")
 
-    def test_a_role_word_is_one_of_the_nine(self):
+    def test_a_role_word_is_one_a_kind_offers(self):
         doc = Doc()
         with self.assertRaises(ValueError):
-            RoleRead(cube(doc), "line")
+            RoleRead(cube(doc), "edge")
 
     def test_a_frames_plane_slid_along_its_axis_splits(self):
         """The cube's own frame's xy plane slid half a metre along its
@@ -218,6 +223,104 @@ class TestTheConstructors(unittest.TestCase):
         frame = own_frame(doc, cube(doc))
         with self.assertRaises((ValueError, TypeError, pncad.EditError)):
             PoseDef.slide(RoleRead(frame, "origin"), RoleRead(frame, "x"), Formula.literal(0.5))
+
+
+class TestAFlagAndAPivot(unittest.TestCase):
+    """Two cubes, one placed in the world and one mated to it."""
+
+    def setUp(self):
+        self.doc = Doc()
+        self.body = cube(self.doc)
+        self.base = self.doc.place(self.body, self.doc.world)
+        self.ev = evaluate(self.doc)
+
+    def face(self, normal):
+        """The cube's face whose outward normal is `normal`."""
+        for f in self.ev.all_faces(self.body):
+            frame = self.ev.face_frame(self.body, f)
+            axis = frame.axis if frame.sense else tuple(-c for c in frame.axis)
+            if all(abs(a - n) < 1e-12 for a, n in zip(axis, normal, strict=True)):
+                return f
+        raise AssertionError(normal)
+
+    def along(self, *at):
+        """The edge along x at the height and depth `(y, z)`."""
+        for e in self.ev.all_edges(self.body):
+            frame = self.ev.edge_frame(self.body, e)
+            origin = tuple(c.meters for c in frame.origin)
+            if abs(abs(frame.axis[0]) - 1) < 1e-12 and all(
+                abs(c - w) < 1e-12 for c, w in zip(origin[1:], at, strict=True)
+            ):
+                return e
+        raise AssertionError(at)
+
+    def corner(self, *at):
+        for v in self.ev.all_vertices(self.body):
+            point = self.ev.vertex_position(self.body, v)
+            if all(abs(c.meters - w) < 1e-12 for c, w in zip(point, at, strict=True)):
+                return v
+        raise AssertionError(at)
+
+    def box(self, copy):
+        """The least and greatest corner of `copy`."""
+        ev = evaluate(self.doc)
+        points = [
+            tuple(c.meters for c in ev.vertex_position(copy, v)) for v in ev.all_vertices(copy)
+        ]
+        return [tuple(round(f(c), 9) + 0.0 for c in zip(*points, strict=True)) for f in (min, max)]
+
+    def test_a_flag_seats_a_cube_flush_on_a_cube(self):
+        """The bottom on the top with the two fronts level, slid 0.25
+        along the edge: written off the edges, and as each cube's plane
+        cut by its front."""
+        top, bottom, front = (self.face(n) for n in ((0, 0, 1), (0, 0, -1), (0, -1, 0)))
+        by_edge = Mate(
+            PoseDef.flag(self.body, bottom, self.along(0, 0)),
+            PoseDef.flip(PoseDef.flag(self.base, top, self.along(0, 1))),
+        )
+        by_plane = Mate(
+            PoseDef.cut(PoseDef.plane(self.body, bottom), PoseDef.plane(self.body, front)),
+            PoseDef.flip(
+                PoseDef.cut(PoseDef.plane(self.base, top), PoseDef.plane(self.base, front))
+            ),
+        )
+        for mate in (by_edge, by_plane):
+            copy = self.doc.place(
+                self.body, self.doc.world, [mate, MateValue(Coord.slide(), 0.25 * m)]
+            )
+            self.assertIsNone(solve_document(self.doc).fault(copy))
+            self.assertEqual(self.box(copy), [(0.25, 0.0, 1.0), (1.25, 1.0, 2.0)])
+
+    def test_a_pivot_puts_a_corner_on_a_corner_and_leaves_the_spin(self):
+        top = self.face((0, 0, 1))
+        near, far = self.corner(0, 0, 1), self.corner(1, 0, 1)
+        mate = Mate(
+            PoseDef.pivot_at(self.body, top, near),
+            PoseDef.pivot_at(self.base, top, far),
+            sense=MateSense.Same,
+        )
+        copy = self.doc.place(
+            self.body, self.doc.world, [mate, MateValue(Coord.spin(), 90 * deg)]
+        )
+        self.assertIsNone(solve_document(self.doc).fault(copy))
+        self.assertEqual(self.box(copy), [(0.0, 0.0, 0.0), (1.0, 1.0, 1.0)])
+
+    def test_a_read_the_cells_do_not_give_refuses_by_name(self):
+        """Read through a role by a split's tool: an edge of another
+        face, a straight edge's pivot, and two parallel planes."""
+        top, bottom = self.face((0, 0, 1)), self.face((0, 0, -1))
+        planes = (PoseDef.plane(self.body, f) for f in (top, bottom))
+        low = self.along(0, 0)
+        for slid, along, want in (
+            (PoseDef.flag(self.body, top, low), "line", ("pose_read", "not_of_the_face")),
+            (PoseDef.pivot(self.body, low), "axis", ("pose_read", "no_pivot")),
+            (PoseDef.cut(*planes), "line", ("pose_degenerate", "cut")),
+        ):
+            tool = PoseDef.slide(PoseDef.plane(self.body, top), RoleRead(slid, along), 0.5 * m)
+            cut = self.doc.insert(Node.split(self.body, tool))
+            with self.assertRaises(EvaluationError) as caught:
+                evaluate(self.doc).value(cut)
+            self.assertEqual((caught.exception.kind, caught.exception.inner_kind), want)
 
 
 if __name__ == "__main__":

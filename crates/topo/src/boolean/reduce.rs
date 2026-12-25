@@ -119,11 +119,8 @@ impl super::refusal_routes::CoincidenceQuestion for TouchSheetsRead {
 }
 
 geom_core::decisions! {
-    /// Where an edge's end at a declared junction stands against the
-    /// junction's rim.
+    /// Where an edge leaving a declared junction's rim stands against it.
     pub enum JunctionRead {
-        /// The junction is on the rim.
-        OnRim,
         /// Which side of the junction an edge leaves to.
         Side,
     }
@@ -142,7 +139,6 @@ impl super::refusal_routes::OneQuestion for crate::rim_wedge::TouchExtentRead {
 impl super::refusal_routes::OneQuestion for JunctionRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::OnRim => BooleanDecision::JunctionEndOnRim,
             Self::Side => BooleanDecision::JunctionEndSide,
         }
     }
@@ -2646,26 +2642,22 @@ fn held_at_corners<T: Decide>(
     };
     let edges = y.proven_face(face).edges();
     let point = |v| y.resolve_vertex_point(v, crate::live::Proven);
-    // The chord of a line edge of the face from its end `from` to its
-    // other end; `None` for a curved edge.
-    let chord = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
+    // How far a line edge of the face reaches from its end `from`, and
+    // which way it leaves it; `None` for a curved edge.
+    let leaves = |e: &crate::live::FaceEdge, from: VertexKey| -> Result<_, BooleanError> {
         let edge = y
             .edge(e.edge)
             .ok_or(BooleanError::ClassificationInvariant {
                 what: "an edge bounding a face does not resolve",
             })?;
-        let to = if e.ends[0] == from {
-            e.ends[1]
-        } else {
-            e.ends[0]
-        };
+        let out = if e.ends[0] == from { e.half } else { e.mate };
         let line = matches!(certified(edge)?.carrier(), geom::Curve3::Line(_));
         let base = point(from);
         // cover-reader: two-sided — a line edge's reach from a face's corner is the arm of the corner's convexity (geom_brep::sector_shape), read once on a line, where the cover is the reach itself: a looser cover lengthens the arm and reads the corner's turn definite sooner
         Ok(line
             .then(|| crate::cover::departure_reach(y, edge, base))
             .flatten()
-            .map(|reach| (geom_core::UnitVec3::chord(point(to) - base).0, reach)))
+            .zip(crate::straight_edge::heading(y, out)))
     };
     let mut read = None;
     for (corner, at, to) in ends {
@@ -2680,8 +2672,8 @@ fn held_at_corners<T: Decide>(
         // The interior sweeps counter-clockwise about the outward normal
         // from the chord out (CCW-first) to the chord back along the
         // edge in (CCW-last).
-        let (Some((own, own_reach)), Some((next, next_reach))) =
-            (chord(e_in, corner)?, chord(e_out, corner)?)
+        let (Some((own_reach, own)), Some((next_reach, next))) =
+            (leaves(e_in, corner)?, leaves(e_out, corner)?)
         else {
             continue;
         };
@@ -3365,6 +3357,13 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
         SpanEnd::Start => p0,
         SpanEnd::Stop => p1,
     };
+    let in_band = |decision, diag| BooleanError::CurvedPierceEscalated {
+        operand: x_is,
+        face,
+        edge: edge_key,
+        decision,
+        diag,
+    };
     let refused = |why| match why {
         // One end of a closed edge leaves the rim the other way from the
         // other, so turning the parts opens no window.
@@ -3382,13 +3381,10 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
             edge: edge_key,
             gap,
         },
-        JunctionEndUnsettled::InBand(decision, diag) => BooleanError::CurvedPierceEscalated {
-            operand: x_is,
-            face,
-            edge: edge_key,
-            decision,
-            diag,
-        },
+        JunctionEndUnsettled::OnRim(refusal) => circle_refusal(refusal, |diag| {
+            in_band(BooleanDecision::JunctionEndOnRim, diag)
+        }),
+        JunctionEndUnsettled::InBand(decision, diag) => in_band(decision, diag),
     };
     let mut held = None;
     for parent in [
@@ -3518,9 +3514,10 @@ const NEAR_PIECE: f64 = 1.25;
 /// spread off `face` only where nothing but the rim bounds `face` on the
 /// edge's side within the spread.
 ///
-/// - An edge of `face` on the rim's own circle
-///   ([`geom_brep::curve_face::end_root::is_the_circle`]) is the rim's:
-///   the side margin already charges the rim's offset.
+/// - An edge of `face` whose circle is decided the rim
+///   ([`crate::rim_wedge::circle_is_rim`], to second order the reading
+///   the glue found the rim by) is the rim's: the side margin already charges the rim's
+///   offset. One in band is not, and is read as any other edge.
 /// - An edge leaving the end (one of its ends decided at it,
 ///   `ReduceUnraisedRead::JunctionBoundaryAtEnd`) is read in two pieces, by its
 ///   carrier's top speed and bend. Out to arc `NEAR_PIECE·σ` it holds `face`'s own side of the rim, the
@@ -3558,7 +3555,6 @@ fn junction_end_boundary_clear<T: Decide>(
             band,
         ) == Ok(Sign::Positive)
     };
-    let rim_circle = (rim.center(), rim.axis().get(), rim.radius());
     // Every boundary member clear, an identity: any member not clear
     // answers `false`, whatever an earlier member read ([`climb`],
     // [`Answering::Any`]).
@@ -3572,8 +3568,9 @@ fn junction_end_boundary_clear<T: Decide>(
             crate::live::BoundaryMember::Isolated { point, .. } => Ok(past((point - p).norm())),
             crate::live::BoundaryMember::Edge { edge, .. } => certified(edge).map(|curve| {
                 let (carrier, span) = (curve.carrier(), curve.params());
-                geom_brep::curve_face::end_root::is_the_circle(carrier, rim_circle, band)
-                    || leaves_on_its_side(q, conormal, (carrier, span), spread, band)
+                carrier.as_circle().is_some_and(|&circle| {
+                    crate::rim_wedge::circle_is_rim(circle, rim, band) == Ok(true)
+                }) || leaves_on_its_side(q, conormal, (carrier, span), spread, band)
                     || super::carrier_touch::arc_clear_of_ball(carrier, span, p, spread, band)
                         == Some(true)
             }),
@@ -3732,7 +3729,7 @@ fn corner_within_pi<T: Decide>(
 }
 
 /// **Whether `p` lies on a junction's rim, inside the stretch it was
-/// glued over** (`JunctionRead::OnRim`, then the touch's own reading,
+/// glued over** ([`crate::rim_wedge::on_rim`], then the touch's own reading,
 /// [`crate::rim_wedge::Touch::holds`]): `Off` where `p` is decided off
 /// the rim or the touch, and `Opposed` where two stretches meeting at `p`
 /// are ridden opposite ways, which names no side and refuses the window.
@@ -3751,22 +3748,16 @@ fn corner_within_pi<T: Decide>(
 /// # Errors
 ///
 /// The first reading in band.
-fn junction_end_held<T: Decide>(
+fn junction_end_held<T: geom::StoresFoot>(
     rim: crate::rim_wedge::Rim<T>,
     touch: &crate::rim_wedge::Touch<T>,
     p: Point3<T>,
     band: Band,
 ) -> Result<crate::rim_wedge::OnTouch, JunctionEndUnsettled> {
-    let w = p - rim.center();
-    let axis = rim.axis().get();
-    let height = w.dot(axis);
-    let radial = (w - axis * height).norm() - rim.radius();
-    let off = (radial.powi(2) + height.powi(2)).sqrt();
-    match geom_core::k_stats::decide(JunctionRead::OnRim, Margin::of(off), band)
-        .map_err(JunctionEndUnsettled::asked)?
-    {
-        Sign::Zero => touch.holds(p, band).map_err(JunctionEndUnsettled::asked),
-        Sign::Positive | Sign::Negative => Ok(crate::rim_wedge::OnTouch::Off),
+    if crate::rim_wedge::on_rim(rim, p, band).map_err(JunctionEndUnsettled::OnRim)? {
+        touch.holds(p, band).map_err(JunctionEndUnsettled::asked)
+    } else {
+        Ok(crate::rim_wedge::OnTouch::Off)
     }
 }
 
@@ -3790,6 +3781,8 @@ struct JunctionEnd<'a, T: geom_core::Real> {
 enum JunctionEndUnsettled {
     /// What the reading does not cover ([`super::JunctionEndGap`]).
     Gap(super::JunctionEndGap),
+    /// Whether the end is on the rim's circle, refused.
+    OnRim(geom::CarrierRefusal),
     /// A reading in band, and the decision it escalates as.
     InBand(BooleanDecision, geom_core::Indeterminate),
 }
@@ -6008,7 +6001,7 @@ fn arc_chain_reaches<T: geom::StoresFoot>(
 /// A circle's on-carrier refusal ([`geom::Curve3::on_carrier`]): its
 /// escalation, by `escalated`. Only a spline walks, so on a circle an
 /// [`geom::PieceWalkRefusal`] is a misread carrier.
-fn circle_refusal(
+pub(super) fn circle_refusal(
     refusal: geom::CarrierRefusal,
     escalated: impl FnOnce(geom_core::Indeterminate) -> BooleanError,
 ) -> BooleanError {
@@ -6416,7 +6409,7 @@ mod spline_off_carrier_review_rows {
     fn a_sheet_on_the_cones_mirror_nappe_stays_unread() {
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let mirror = revolved(&[(1.0, -1.0, 1.0), (2.0, -2.0, 1.0)]);
         assert!(!spline_off_carrier(&mirror, &cone, band()));
@@ -6980,8 +6973,8 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
     nappe: Option<ConeNappe<T>>,
     band: Band,
 ) -> Result<Placed, BooleanError> {
-    if let Some((axis, half_angle, nappe)) = nappe {
-        let off = geom_brep::cone_elevation(axis, half_angle, Some(nappe), p);
+    if let Some((axis, slope, nappe)) = nappe {
+        let off = geom_brep::cone_elevation(axis, slope, Some(nappe), p);
         match decide(ConeNappeRead::Own, Margin::of(off), band) {
             Ok(Sign::Positive) => return Ok(Placed::OffNappe),
             Ok(Sign::Zero) => {}
@@ -7734,12 +7727,12 @@ fn crossing_decision<T: geom_core::Real>(
     }
 }
 
-/// A cone's axis line from its apex, its half-angle, and the nappe a face
+/// A cone's axis line from its apex, its slope, and the nappe a face
 /// of it lies on.
-pub(super) type ConeNappe<T> = (geom::Line<T>, T, geom_brep::Nappe);
+pub(super) type ConeNappe<T> = (geom::Line<T>, geom::ConeSlope<T>, geom_brep::Nappe);
 
 /// **The nappe a cone face lies on**, with the cone's apex, axis and
-/// half-angle, for telling a root of the double cone off it
+/// slope, for telling a root of the double cone off it
 /// ([`geom_brep::cone_elevation`]); `None` for any other kind, and for a
 /// face whose corners do not decide its nappe (corners on both sides of
 /// its apex), which leaves the question to its trim. A corner station in
@@ -7751,12 +7744,11 @@ pub(super) fn cone_nappe<T: Decide>(
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Option<ConeNappe<T>>, BooleanError> {
-    let (&geom::Surface::Cone { half_angle, .. }, Some(axis)) = (surface, surface.axis_line())
-    else {
+    let (&geom::Surface::Cone { slope, .. }, Some(axis)) = (surface, surface.axis_line()) else {
         return Ok(None);
     };
     match crate::offset_nappe::face_nappe_reading(y, face, band) {
-        Ok(nappe) => Ok(Some((axis, half_angle.get(), nappe))),
+        Ok(nappe) => Ok(Some((axis, slope, nappe))),
         Err(NappeRefusal::Straddles { .. }) => Ok(None),
         Err(NappeRefusal::Escalated(source)) => Err(BooleanError::Escalated {
             decision: BooleanDecision::CONTAINMENT_UNNAMED,
@@ -10866,7 +10858,7 @@ mod settle_in_face_rows {
         let half = core::f64::consts::FRAC_PI_4;
         let cone = geom::Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(half),
+            slope: geom::ConeSlope::fixture_half_angle(half),
         };
         let (y, face) = super::spline_face_rows::sheet_on(cone, (0.2, 1.4));
         let beside = 0.9 * Band::linear(Tol::witness()).unwrap().zero();
@@ -11954,7 +11946,7 @@ mod line_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let line = geom::Line {
             origin: Point3::new(in_the_gap(band), -1.0, 0.0),
@@ -12060,7 +12052,7 @@ mod conic_root_lane_tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
         };
         let rho = 1.0 + core::f64::consts::SQRT_2 * in_the_gap();
         assert_eq!(
@@ -12254,7 +12246,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture((rho / (apex - h)).atan()),
+            slope: geom::ConeSlope::fixture(rho / (apex - h)),
         };
         let window = geom_brep::curve_face::end_root::end_window(&circle, span, end, &cone, b);
         let read = junction_end_window(
@@ -12587,6 +12579,124 @@ mod junction_end_rows {
         assert!(matches!(first, Ok(None)), "off the rim: {first:?}");
     }
 
+    /// **An end in band of the rim refuses on whether it is on it**: the
+    /// drum's seam against a rim raised off its last vertex by half the
+    /// band's gap, whose reading is [`BooleanDecision::JunctionEndOnRim`],
+    /// not the side's, which is not reached.
+    #[test]
+    fn an_end_in_band_of_the_rim_refuses_on_whether_it_is_on_it() {
+        let tol = Tol::witness();
+        let b = band();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let (key, edge, carrier, span) = drum
+            .edges()
+            .find_map(|(k, e)| match drum.get_curve_geom(e.curve) {
+                Some(crate::null::CurveGeom::Certified(c))
+                    if matches!(c.carrier(), geom::Curve3::Line(_)) =>
+                {
+                    Some((k, e.clone(), c.carrier().clone(), c.params()))
+                }
+                _ => None,
+            })
+            .expect("the seam");
+        let wall = drum.face_of_half_edge(edge.he_plus).expect("the wall");
+        let raised = 1.0 + f64::midpoint(b.zero(), b.escalate());
+        let rim = rim(Point3::new(0.0, 0.0, raised), 1.0);
+        let whole = crate::rim_wedge::Stretch::Whole;
+        let mut declared = super::super::GluedPairs::<f64>::default();
+        declared.verified.junction.insert(
+            (wall, wall),
+            super::super::JunctionCert {
+                kinds: (geom::SurfaceKind::Cylinder, geom::SurfaceKind::Sphere),
+                rim: Some(rim),
+                touch: crate::rim_wedge::Touch::of(rim, whole, Sign::Negative),
+            },
+        );
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(rim.center(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let got = junction_window(
+            (&drum, Operand::A, key, &edge),
+            (&drum, wall),
+            &ball,
+            &carrier,
+            span,
+            SpanEnd::Stop,
+            &declared,
+            b,
+        );
+        assert!(
+            matches!(
+                got,
+                Err(BooleanError::CurvedPierceEscalated {
+                    decision: BooleanDecision::JunctionEndOnRim,
+                    ..
+                })
+            ),
+            "{got:?}"
+        );
+    }
+
+    /// **An edge of the face is the rim's only where its circle is decided
+    /// the rim**: a drum's top cap, whose one edge is the circle about
+    /// `(0, 0, 1)`, read about a point of it. It leaves the end along the
+    /// rim and comes round to it, so nothing else clears it. The cap is
+    /// clear of the end where that circle is the rim, or half a zero off
+    /// it; not where it is in band of it, and not where the rim is another
+    /// circle through the point.
+    #[test]
+    fn a_faces_circle_is_the_rims_only_where_it_is_decided_the_rim() {
+        let tol = Tol::witness();
+        let b = band();
+        let drum = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol);
+        let cap = drum
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| {
+                matches!(
+                    drum.proven_face(f).expect_described(),
+                    geom::Surface::Plane { frame } if frame.origin().z == 1.0
+                )
+            })
+            .expect("the top cap");
+        let seam = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(1.0, 0.0, 0.0),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        let clear = |rim| {
+            let q = JunctionEnd {
+                carrier: &seam,
+                span: (0.0, 1.0),
+                end: SpanEnd::Stop,
+                p: Point3::new(1.0, 0.0, 1.0),
+                surface: &ball,
+                rim,
+                normal: Vec3::unit_x(),
+                rides: Sign::Negative,
+            };
+            junction_end_boundary_clear(&drum, cap, &q, 0.02, b)
+        };
+        let raised = |by: f64| rim(Point3::new(0.0, 0.0, 1.0 + by), 1.0);
+        let in_band = f64::midpoint(b.zero(), b.escalate());
+        for (what, rim, want) in [
+            ("the rim", raised(0.0), true),
+            ("half a zero off the rim", raised(0.5 * b.zero()), true),
+            ("in band of the rim", raised(in_band), false),
+            (
+                "another circle through the end",
+                rim(Point3::new(0.5, 0.0, 1.0), 0.5),
+                false,
+            ),
+        ] {
+            assert_eq!(clear(rim).unwrap(), want, "{what}");
+        }
+    }
+
     /// **A closed circle through the rim leaves it on both sides**: the
     /// ice-cream sphere's small circle, over its whole turn. Past its first
     /// vertex it holds the sphere's own side; past its last, the same point,
@@ -12749,7 +12859,7 @@ mod junction_end_rows {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(89.0_f64.to_radians()),
+            slope: geom::ConeSlope::fixture_half_angle(89.0_f64.to_radians()),
         };
         let a = 89.0_f64.to_radians();
         let p = Point3::new(a.sin(), 0.0, a.cos());
@@ -12898,9 +13008,10 @@ mod junction_end_rows {
             "a millimetre above it"
         );
         let mid = 0.5 * (b.zero() + b.escalate());
+        let in_band = junction_end_held(r, &all, Point3::new(1.0 + mid, 0.0, 2.0), b);
         assert!(
-            junction_end_held(r, &all, Point3::new(1.0 + mid, 0.0, 2.0), b).is_err(),
-            "in band"
+            matches!(in_band, Err(JunctionEndUnsettled::OnRim(_))),
+            "in band: {in_band:?}"
         );
     }
 

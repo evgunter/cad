@@ -585,7 +585,7 @@ fn a_ring_undecided_by_its_boxs_width_is_no_sliver() {
     };
     let cone = Surface::Cone {
         frame,
-        half_angle: geom::HalfAngle::fixture(i(0.4, 0.4)),
+        slope: geom::ConeSlope::fixture_half_angle(i(0.4, 0.4)),
     };
     let turn = Period::new(Interval::tau());
     for (what, chart, v_turn, (v0, v1), good, wide) in [
