@@ -44,3 +44,8 @@ cone's apex.
 failing rims print `arm=None` with pieces reading
 `pos≈0.996, neg≈−1.0` at depth 8, and the end pieces
 `pos=0.0, mag=inf` (the norm's bound unbounded at the vertex).
+
+**The partial revolve's hinge is no apex in what it means to build.** Its
+unread wall is a flat fan, built an ulp off its plane:
+`a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`. The rows
+pinned through three sections and through a cubic solve are apexes.

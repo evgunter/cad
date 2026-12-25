@@ -154,6 +154,31 @@ impl Rect {
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
     }
 
+    /// The part `self` that `window` takes of the cell `of`, widened inside the
+    /// cell to a [`THIN`]th of the window where it is thinner. A window that
+    /// ends an ulp past a knot cuts the next cell that thin, and the difference
+    /// of two control points an ulp apart is rounding and no speed. The least
+    /// speed over a larger part is no greater, so an arm read over it holds on
+    /// `self`.
+    ///
+    /// Such a part lies at the cell's end, and grows from there. One as wide as
+    /// its window is left as it is, however small: beside an end of the chart
+    /// that is a point, a wider one would reach the point, where no arm is.
+    fn held_wide(self, window: Self, of: Self) -> Self {
+        let wide = |(lo, hi): (f64, f64), (w0, w1): (f64, f64), (r0, r1): (f64, f64)| {
+            let least = (w1 - w0) / THIN;
+            if hi - lo >= least {
+                return (lo, hi);
+            }
+            let lo = lo.min(r1 - least).max(r0);
+            (lo, hi.max(lo + least).min(r1))
+        };
+        Self {
+            u: wide(self.u, window.u, of.u),
+            v: wide(self.v, window.v, of.v),
+        }
+    }
+
     fn shifted(self, du: f64, dv: f64) -> Self {
         Self {
             u: (self.u.0 + du, self.u.1 + du),
@@ -161,6 +186,12 @@ impl Rect {
         }
     }
 }
+
+/// The share of a window that the part it takes of a cell is read over, at the
+/// least ([`Rect::held_wide`]): a choice, wide enough that a control point's
+/// rounding is no part of the difference of two, and a small share of what the
+/// window reads beside it.
+const THIN: f64 = 1024.0;
 
 /// Where [`Patch::split`] cuts a cell: its halving, a constant the type
 /// says, or a ratio of the cell's own differences, a place the cut
@@ -1527,7 +1558,9 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The window round `q` (about the origin) its reading is metered
     /// over: its arms, read off the cells at the window's place in the
-    /// chart, then its way out, then the copies (`copies`) or `q` alone.
+    /// chart, then its way out, then the copies (`copies`) or `q` alone. It is
+    /// the narrowest of [`Self::windows`] whose way out is past the band, which
+    /// is all that a window has to be, and it reads the fewest cells.
     /// `clear` is what a piece, and the way out, is decided clear at, and
     /// `chart` what the arms are gated at ([`ChartBands`]).
     fn read_window(&self, cells: &[Patch<S>], at: Rect, bands: (Band, Band), copies: bool) -> Side {
@@ -1560,30 +1593,30 @@ impl<S: Decide<Value = S>> Trim<S> {
         };
         let reach = (room(su, du), room(sv, dv));
         let mut pending = Pending::default();
-        for window in self.windows(q, reach) {
-            let Some(window) = window else {
-                return pending.stops(ChainSideStop::NoWindow);
-            };
+        // The narrowest first, since each reads the cells it overlaps.
+        for window in self.windows(q, reach).rev() {
+            // Off the chart, a wider one may reach it.
+            let Some(window) = window else { continue };
             let [ou, ov] = self.origin_value();
             let arms = pending.read(
                 || window_arms(cells, window.shifted(ou, ov), chart),
                 |arms| arms.as_ref().err().copied().flatten(),
             );
+            // A wider window's arms are no longer, but for rounding, which
+            // may leave this one none: so the next is still asked.
             let Ok(arms) = arms else { continue };
             // A path from `q` out of the window is at least the window's
             // way out long, so every piece's clearance is at most that:
-            // it is decided past the band once, here. A narrower window
-            // only shortens it, so past here a halving is for an arm
-            // alone.
-            match self.exits_clear(q, window, arms, clear) {
-                // This window's arms are decided, so no wider one's is asked.
+            // it is decided past the band once, here. A wider window has a
+            // longer way out, and is asked only where this one's is not.
+            let out = pending.read(
+                || self.exits_clear(q, window, arms, clear),
+                |out| out.err().and_then(|short| short.in_band),
+            );
+            match out {
                 Ok(()) => pending.past(),
-                // A wider window's arm in band may have left the room.
-                Err(None) => return pending.stops(ChainSideStop::NoWindow),
-                Err(Some(diag)) => {
-                    pending.past();
-                    return Side::Near(ChainSideUnread::InBand(diag));
-                }
+                Err(Short { fixed: true, .. }) => break,
+                Err(Short { fixed: false, .. }) => continue,
             }
             return if copies {
                 self.copies(at, arms, clear)
@@ -1608,7 +1641,19 @@ impl<S: Decide<Value = S>> Trim<S> {
 
     /// The windows about `q`, the widest `room` past it a side, each half
     /// the last's and clipped to the domain; `None` where one misses it.
-    fn windows(&self, q: Rect, room: (f64, f64)) -> impl Iterator<Item = Option<Rect>> + '_ {
+    ///
+    /// **They are read in two orders.** A query's reading takes the narrowest
+    /// that will do ([`Self::read_window`]), since a window costs the cells it
+    /// overlaps. The gap of two loops takes the widest that has arms
+    /// (`Trim::meter_about`, in [`loops`]), since it can show no way longer than
+    /// the window's way out. A ring's reading on an analytic chart
+    /// (`pcurves_rings`' `Ring::side`) takes its own widest first: arms in closed
+    /// form cost the same over any window.
+    fn windows(
+        &self,
+        q: Rect,
+        room: (f64, f64),
+    ) -> impl DoubleEndedIterator<Item = Option<Rect>> + '_ {
         (0..HALVINGS).map(move |halving| {
             let scale = f64::from(1u32 << halving);
             let (ru, rv) = (room.0 / scale, room.1 / scale);
@@ -1621,10 +1666,10 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
-    /// each side's room and the channel it runs along. A side on an open
-    /// channel's own domain end is no way out; one on a closed channel's
-    /// is.
-    fn ways_out(&self, q: Rect, window: Rect) -> impl Iterator<Item = (f64, Channel)> {
+    /// each side's room, the channel it runs along, and whether the side is
+    /// the domain's own end, which no wider window has further off. Such an
+    /// end is no way out on an open channel, and one on a closed channel.
+    fn ways_out(&self, q: Rect, window: Rect) -> impl Iterator<Item = (f64, Channel, bool)> {
         let periods = self.period_values();
         #[allow(clippy::float_cmp)] // the clip left the window on the domain's own side
         [
@@ -1634,23 +1679,27 @@ impl<S: Decide<Value = S>> Trim<S> {
             (window.v.1, self.domain.v.1, window.v.1 - q.v.1, Channel::V),
         ]
         .into_iter()
-        .filter(move |&(side, end, _, channel)| {
-            side != end || periods[usize::from(channel == Channel::V)].is_some()
+        .map(|(side, end, room, channel)| (room.max(0.0), channel, side == end))
+        .filter(move |&(_, channel, at_end)| {
+            !at_end || periods[usize::from(channel == Channel::V)].is_some()
         })
-        .map(|(_, _, room, channel)| (room.max(0.0), channel))
     }
 
     /// Whether every way from `q` out of `window` ([`Self::ways_out`]) is
     /// decided longer than the band along the chart, metered by its
-    /// channel's arm. `Err` with the in-band side, if any.
+    /// channel's arm. The ways that no wider window lengthens are read first,
+    /// so where one of them is short the answer says so.
     fn exits_clear<T: Decide>(
         &self,
         q: Rect,
         window: Rect,
         (au, av): (InfSpeed<T>, InfSpeed<T>),
         band: Band,
-    ) -> Result<(), Option<Indeterminate>> {
-        for (room, channel) in self.ways_out(q, window) {
+    ) -> Result<(), Short> {
+        let mut ways: Vec<_> = self.ways_out(q, window).collect();
+        ways.sort_by_key(|&(_, _, fixed)| !fixed);
+        for (room, channel, fixed) in ways {
+            let short = |in_band| Short { in_band, fixed };
             let arm = match channel {
                 Channel::U => au,
                 Channel::V => av,
@@ -1661,8 +1710,8 @@ impl<S: Decide<Value = S>> Trim<S> {
                 band,
             ) {
                 Ok(Sign::Positive) => {}
-                Ok(_) => return Err(None),
-                Err(diag) => return Err(Some(diag.erased())),
+                Ok(_) => return Err(short(None)),
+                Err(diag) => return Err(short(Some(diag.erased()))),
             }
         }
         Ok(())
@@ -1728,6 +1777,17 @@ impl<S: Decide<Value = S>> Trim<S> {
             band,
         )
     }
+}
+
+/// A way out of a query's window that is not decided past the band
+/// ([`Trim::exits_clear`]).
+#[derive(Clone, Copy, Debug)]
+struct Short {
+    /// Its length's decision, where that is in band.
+    in_band: Option<Indeterminate>,
+    /// Whether it ends at the domain's own end, so that no wider window's is
+    /// longer.
+    fixed: bool,
 }
 
 /// **What a chart point of a spline face is placed at**: two questions,
@@ -1950,7 +2010,9 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         let Some(part) = cell.rect.overlap(window) else {
             continue;
         };
-        let surface = cell.restricted(part).surface().ok_or(None)?;
+        #[cfg(test)]
+        probe::cell_read();
+        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
@@ -1968,6 +2030,28 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     least
         .map(|(u, v)| (InfSpeed::new(u), InfSpeed::new(v)))
         .ok_or(None)
+}
+
+/// Counts the cells [`window_arms`] restricts, for rows.
+#[cfg(test)]
+pub(crate) mod probe {
+    use std::cell::Cell;
+
+    std::thread_local! {
+        static CELLS: Cell<u64> = const { Cell::new(0) };
+    }
+
+    /// A cell restricted to a window, counted ([`cells_read_by`]).
+    pub(crate) fn cell_read() {
+        CELLS.with(|c| c.set(c.get() + 1));
+    }
+
+    /// What `f` returns, and the cells its windows restricted on this thread.
+    pub(crate) fn cells_read_by<R>(f: impl FnOnce() -> R) -> (R, u64) {
+        let before = CELLS.with(Cell::get);
+        let r = f();
+        (r, CELLS.with(Cell::get) - before)
+    }
 }
 
 #[cfg(test)]
