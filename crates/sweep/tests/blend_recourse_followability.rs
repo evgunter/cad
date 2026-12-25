@@ -945,10 +945,7 @@ fn the_assembly_recourse_names_four_doors_that_all_carve() {
         .expect("the profile validates");
     let mut merged = sweep::extrude(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         t,
     )
     .expect("the prism extrudes")
