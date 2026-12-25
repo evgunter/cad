@@ -214,7 +214,7 @@ fn an_undecided_distance_is_never_said_to_be_negative() {
             let ErrorTextReading::Enclosure { lo, hi } =
                 refused.margin.diagnostic_f64_for_error_text()
             else {
-                panic!("two ends: {refused:?}");
+                unreachable!("two ends: {refused:?}");
             };
             assert!(
                 (lo - nearest).abs() <= 1e-6 * escalate && lo >= 0.0,
