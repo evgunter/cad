@@ -4,6 +4,8 @@ kind: issue
 title: A window's condition at a touch is asked for a proof that the symbolic tier does not find, half a second each
 status: open
 opened: 2026-12-25
+priority: P2
+cost: M
 ---
 
 
