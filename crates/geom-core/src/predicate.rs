@@ -1040,6 +1040,19 @@ impl Lever<f64> {
     pub fn magnitude(self) -> Self {
         Self(self.0.abs())
     }
+
+    /// This arm, a bound, among [`Held`] numbers at `T`.
+    #[must_use]
+    pub fn held_bound<T: crate::real::Real>(self) -> Lever<Held<T>> {
+        Lever(Held::bound(self.0))
+    }
+}
+
+impl From<Lever<f64>> for ArmEnds {
+    /// One number for every member.
+    fn from(arm: Lever<f64>) -> Self {
+        Self::new(arm, arm)
+    }
 }
 
 impl<T: crate::real::Real> Lever<T> {
@@ -1098,10 +1111,13 @@ impl<T: crate::real::Real> Lever<T> {
         Self(length)
     }
 
-    /// The arm as a length.
+    /// This arm among [`Held`] numbers, **where it is a reading**; an `f64`
+    /// arm that is a bound goes in by [`Lever::held_bound`]. At `f64` the
+    /// types do not tell the two apart, and a bound taken here has its
+    /// refusal marked final.
     #[must_use]
-    pub fn length(self) -> T {
-        self.0
+    pub fn held_read(self) -> Lever<Held<T>> {
+        Lever(Held::read(self.0))
     }
 
     /// **This arm on the `Interval` lane**, its length carried through
@@ -1118,6 +1134,14 @@ impl<T: crate::real::Real> Lever<T> {
     {
         Lever(crate::Interval::from_certified(self.0))
     }
+}
+
+impl<T: Arithmetic> Lever<T> {
+    /// The arm as a length.
+    #[must_use]
+    pub fn length(self) -> T {
+        self.0
+    }
 
     /// The larger of two arms: a read of the union of their extents
     /// where both are read from one pivot. Read each from its own point
@@ -1125,7 +1149,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// Poison propagates ([`Real::max`](crate::real::Real::max)).
     #[must_use]
     pub fn max(self, other: Self) -> Self {
-        Self(crate::real::Real::max(self.0, other.0))
+        Self(Arithmetic::max(self.0, other.0))
     }
 
     /// The lesser of two arms: the shorter scale a reading is metered at
@@ -1134,7 +1158,7 @@ impl<T: crate::real::Real> Lever<T> {
     /// propagates.
     #[must_use]
     pub fn min(self, other: Self) -> Self {
-        Self(crate::real::Real::min(self.0, other.0))
+        Self(Arithmetic::min(self.0, other.0))
     }
 }
 
@@ -1181,6 +1205,9 @@ impl<T: crate::real::Real> Lever<T> {
 /// **A bound formed in `T`** (the hull of a form's coefficients over a
 /// stretch) is a margin whose second parameter is [`HullBound`]
 /// ([`Margin::hull_bound`]), decided by [`Decide::hull_bound_within`].
+///
+/// **A bound that meets several readings** before the decision does so in
+/// [`Held`], whose margins ([`Margin::held`]) carry whether one went in.
 #[derive(Debug, Clone, Copy)]
 pub struct Margin<T, A = ()> {
     reading: T,
@@ -1220,8 +1247,10 @@ enum Term {
 }
 
 /// **A margin's bound, on its way into the decision that reads it**
-/// ([`crate::Real::from_bound`]). Minted only here, by [`Allowance::apply`],
-/// [`TwoEnds`] and [`Margin::between_with_identity`], so a scalar's `from_bound` has no other caller.
+/// ([`crate::Real::from_bound`]). Minted only by [`Allowance::apply`],
+/// [`TwoEnds`], [`Margin::between_with_identity`] and [`Held::bound`],
+/// none of which hands out the scalar it forms, so a scalar's `from_bound`
+/// has no other caller.
 #[derive(Debug, Clone, Copy)]
 pub struct HeldBound(f64);
 
@@ -1301,11 +1330,17 @@ impl Allowance {
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
+mod arm_ends;
+pub use arm_ends::ArmEnds;
+mod held;
+pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
+
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
-/// [`Margin::less_between`]). A bound answers only on the side that it
-/// bounds, so the answer is the sign on which both ends agree. Where they
-/// do not agree the decision is undecided over the ends
+/// [`Margin::less_between`], [`Margin::levered_between`]). A bound answers
+/// only on the side that it bounds, so the answer is the sign on which both
+/// ends agree. Where they do not agree the decision is undecided over the
+/// ends
 /// ([`Indeterminate::over_ends`]).
 #[derive(Debug, Clone, Copy)]
 pub struct TwoEnds(EndTerm);
@@ -1318,6 +1353,8 @@ enum EndTerm {
     Bare { lo: f64, hi: f64 },
     /// The reading less a quantity between two `f64` bounds.
     Less { lo: f64, hi: f64 },
+    /// The reading levered at an arm between two `f64` bounds.
+    Scale { lo: f64, hi: f64 },
     /// [`EndTerm::Bare`]'s quantity with an identity attached: the reading
     /// is the ends' hull, whose node is the identity.
     Identity { lo: f64, hi: f64 },
@@ -1374,6 +1411,48 @@ impl TwoEnds {
                 _ => {}
             }
             let ends = seen(&lower).hull(seen(&upper));
+            let ends = ends.unwrap_or(MarginDiag::INVALID);
+            (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
+        })
+    }
+}
+
+impl TwoEnds {
+    /// [`EndTerm::Scale`]'s decision: a definite sign rests on the end
+    /// nearer zero, and a `Zero` on the farther. An arm that is one number
+    /// at every member is no bound: its margin is the reading's own there,
+    /// and so is what a refusal says of a smaller box.
+    fn scaled<T: Decide>(
+        reading: T,
+        (lo, hi): (f64, f64),
+        against: Against,
+    ) -> Result<Decided, Indeterminate> {
+        let end = |b: f64| (reading * T::from_bound(HeldBound(b))).sign_within(against);
+        // Ends the wrong way round bound nothing, and neither does one alone.
+        if lo.is_nan() || hi.is_nan() || lo > hi {
+            return end(f64::NAN);
+        }
+        if lo.to_bits() == hi.to_bits() {
+            return end(lo);
+        }
+        one_sample(|| {
+            let least = end(lo);
+            // A longer arm carries a definite sign farther.
+            if lo >= 0.0 && matches!(least, Ok(d) if d.sign != Sign::Zero) {
+                return (0, least);
+            }
+            let longest = end(hi);
+            match (&least, &longest) {
+                (Ok(a), Ok(b)) if a.sign == b.sign => {
+                    return if a.sign == Sign::Zero && lo.abs() > hi.abs() {
+                        (0, least)
+                    } else {
+                        (1, longest)
+                    };
+                }
+                _ => {}
+            }
+            let ends = seen(&least).hull(seen(&longest));
             let ends = ends.unwrap_or(MarginDiag::INVALID);
             (0, Err(Indeterminate::over_ends(ends, against, T::WITNESS)))
         })
@@ -1498,6 +1577,7 @@ mod sealed {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
+                EndTerm::Scale { lo, hi } => Self::scaled(reading, (lo, hi), against),
                 // A point scalar holds no hull, and no identity with it.
                 EndTerm::Identity { lo, hi } => match T::WITNESS {
                     crate::Witness::Exact => reading.sign_within(against),
@@ -1556,7 +1636,9 @@ impl<T: Decide> Margin<T, UpperBound> {
 
 /// What the second parameter of a [`Margin`] read for its sign may be:
 /// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
-/// [`TwoEnds`] of a bounded quantity, or an [`UpperBound`]. Sealed.
+/// [`TwoEnds`] of a bounded quantity, an [`UpperBound`], or the terms of
+/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]).
+/// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
 impl MarginTerms for () {}
@@ -4847,6 +4929,9 @@ impl Decide for f64 {
 
 #[cfg(test)]
 mod allowance_rows;
+
+#[cfg(test)]
+mod held_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
