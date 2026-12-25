@@ -122,7 +122,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     let start = super::edge_gap::start(ray, (lo, hi), rows, band);
-    if start == Start::Behind {
+    if matches!(start, Start::Behind) {
         return Folded::Nothing;
     }
     if found.len() > 1 {
@@ -137,7 +137,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         }
     }
     let at = geom::mid_param(lo, hi);
-    if start == Start::Straddles {
+    if matches!(start, Start::Straddles) {
         return Folded::AtStart;
     }
     let mut met: Option<Gap> = None;
