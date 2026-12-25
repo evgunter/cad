@@ -5115,9 +5115,9 @@ impl<T: Decide> Thin<T> {
 /// **A piece of no width holds no ring** ([`Thin`]), and is asked for first:
 /// every path to one of its edges arrives on the edge beside it too, and says
 /// nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
-/// ring farther from the edges of the one thin piece than it is wide is on the
-/// other piece. Where both are thin (a ball cut from pole to pole along its
-/// seam) either may be the one between the edges, and the other all the rest.
+/// ring farther from its edges than it is wide is on `oldf`, where `oldf` is not
+/// thin too. Where both are (a ball cut from pole to pole along its seam) either
+/// may be the one between the edges, and the other all the rest.
 ///
 /// A path with a reading in the zero band says nothing and the next path,
 /// vertex or edge is asked: one that starts on the run does, so a ring
@@ -5145,11 +5145,11 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?;
-    let clear = |piece: &Thin<T>| points.iter().any(|&p| piece.clear_of(p, band));
-    match [Thin::of(body, newf, band)?, Thin::of(body, oldf, band)?] {
-        [Some(piece), None] if clear(&piece) => return Ok(RingSide::Out),
-        [None, Some(piece)] if clear(&piece) => return Ok(RingSide::In),
-        _ => {}
+    if let Some(piece) = Thin::of(body, newf, band)?
+        && Thin::of(body, oldf, band)?.is_none()
+        && points.iter().any(|&p| piece.clear_of(p, band))
+    {
+        return Ok(RingSide::Out);
     }
     let islands = IslandReading::of_each_edge(body, newf, band)?;
     let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
