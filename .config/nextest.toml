@@ -3578,8 +3578,14 @@ failure-output = "immediate-final"
 #    1.3 s  topo boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records
 #    0.7 s  topo boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records
 #    0.8 s  topo boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records
+# A torus region's paths beside an edge that touches them or their mirror (PR
+# 10880's hosted run, alone):
+#    2.7  s  topo torus_region::off_leg_rows::faces_cut_by_a_plane_read_no_wrong_side
+#    0.39 s  topo torus_region::off_leg_rows::an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside
+#    0.27 s  topo torus_region::off_leg_rows::an_edge_ending_tangent_to_the_leg_still_counts
 default-filter = """
 not (
+  (binary_id(topo) & (test(=torus_region::off_leg_rows::faces_cut_by_a_plane_read_no_wrong_side) | test(=torus_region::off_leg_rows::an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside) | test(=torus_region::off_leg_rows::an_edge_ending_tangent_to_the_leg_still_counts))) |
   (binary_id(geom-brep) & (test(=contact::tests::two_copies_rows::two_copies_read_the_class_of_their_leave_directions) | test(=contact::two_walls_rows::a_class_at_a_box_is_the_f64_one_or_none) | test(=contact::two_walls_rows::a_class_of_two_walls_on_their_own_knots_holds_about_the_edge) | test(=contact::two_walls_rows::runs_of_breakpoints_read_alike_every_way) | test(=edge_wedge::tests::a_sine_against_the_stations_sign_is_not_carried_by_a_long_turn) | test(=props::curved::pole_side_rows::pole_side_records_what_every_member_records))) |
   (binary_id(profile) & test(=validate::point_in_loop_rows::point_in_loop_records_what_every_member_records)) |
   (binary_id(topo) & (test(=boolean::overlap::ladder_question_rows::any_corner_meets_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::partner_side_records_what_every_member_records) | test(=boolean::overlap::ladder_question_rows::rays_within_records_what_every_member_records) | test(=boolean::reduce::piece_held_rows::piece_held_records_what_every_member_records))) |
