@@ -166,7 +166,7 @@ fn torus(s: &Surface<f64>) -> Option<(f64, f64)> {
 
 struct Wall { face: FaceKey, surface: Surface<f64>, out: f64, tris: Vec<[V; 3]> }
 struct Joint { a: usize, b: usize, line: Vec<V>, convex: bool, flat: bool }
-pub struct Oracle { walls: Vec<Wall>, joints: Vec<Joint>, t: f64, fuzz: f64 }
+pub struct Oracle { walls: Vec<Wall>, joints: Vec<Joint>, sides: Vec<(FaceKey, bool, Vec<V>)>, t: f64, fuzz: f64 }
 pub enum Say { In, Out, Skip }
 
 impl Oracle {
@@ -184,11 +184,12 @@ impl Oracle {
             let (d0, d1) = (chart(&surface, sub(c, mul(n, e)))?.0, chart(&surface, add(c, mul(n, e)))?.0);
             walls.push(Wall { face: f, surface, out: (d1 - d0).signum(), tris });
         }
-        let mut joints = Vec::new();
+        let (mut joints, mut sides) = (Vec::new(), Vec::new());
         for (e, line) in &s.edges {
             let rec = body.get_edge(*e)?;
             let of = |he| { let l = body.get_half_edge(he).unwrap().parent_loop; body.get_loop(l).unwrap().face };
             let (fa, fb) = (of(rec.he_plus), of(rec.he_minus));
+            for (f, g) in [(fa, fb), (fb, fa)] { if f != g { sides.push((f, open.contains(&g), line.clone())); } }
             let (Some(a), Some(b)) = (walls.iter().position(|w| w.face == fa), walls.iter().position(|w| w.face == fb)) else { continue };
             if a == b { continue; }
             let k = line.len() / 2;
@@ -207,7 +208,25 @@ impl Oracle {
             let lean = dot(into_a, nb);
             joints.push(Joint { a, b, line: line.clone(), convex: lean < 0.0, flat: norm(cross(na, nb)) < 1e-4 });
         }
-        Some(Self { walls, joints, t, fuzz })
+        Some(Self { walls, joints, sides, t, fuzz })
+    }
+    /// Whether the nearest edge of wall `o` to `foot` is one that an opened
+    /// face has the other side of.
+    fn past_rim(&self, o: usize, foot: V) -> bool {
+        let (mut rim, mut other) = (f64::INFINITY, f64::INFINITY);
+        for (f, open, line) in &self.sides {
+            if *f != self.walls[o].face { continue; }
+            let d = dist_line(foot, line);
+            if *open { rim = rim.min(d); } else { other = other.min(d); }
+        }
+        rim <= other
+    }
+    /// Which walls take `p`: the wall, its depth and the foot.
+    pub fn why(&self, p: V) -> String {
+        self.walls.iter().enumerate().filter_map(|(i, w)| { let (d, f) = chart(&w.surface, p)?; let d = -d * w.out;
+            (d > -self.t && d < 2.0 * self.t).then(|| format!("[{i} {:?} d {:.4} foot {:.3?} on {} joints {:?}]", w.surface.kind(), d * 1e3, mul(f, 1e3),
+                w.tris.iter().any(|tr| norm(sub(near_tri(f, *tr), f)) < self.fuzz),
+                self.joints.iter().filter(|j| j.a == i || j.b == i).map(|j| (if j.a == i { j.b } else { j.a }, j.convex)).collect::<Vec<_>>())) }).collect::<Vec<_>>().join(" ")
     }
     pub fn say(&self, p: V) -> Say {
         let t = self.t;
@@ -228,7 +247,7 @@ impl Oracle {
                     owned = false;
                     // A curved neighbour's distance says nothing past its face,
                     // nor does a plane's from outside it.
-                    if (dd < 0.0 || !matches!(self.walls[o].surface, Surface::Plane { .. })) && !on(o, of) { unsure = true; }
+                    if (dd < 0.0 || !matches!(self.walls[o].surface, Surface::Plane { .. }) || !self.past_rim(o, of)) && !on(o, of) { unsure = true; }
                 }
             }
             if owned { return Say::In; }
@@ -477,6 +496,10 @@ pub fn check(b: &AtRestBody<f64>, res: &AtRestBody<f64>, open: &[FaceKey], t: f6
         let inside = w > 0.5;
         if !(-0.2..1.2).contains(&w) { out.twice += 1; }
         match o.say(p) { Say::Skip => out.skipped += 1, Say::In => { out.tried += 1; if !inside { out.wrong.push((p, true)); } } Say::Out => { out.tried += 1; if inside { out.wrong.push((p, false)); } } }
+    }
+    if std::env::var("WHY").is_ok() {
+        for (p, w) in out.wrong.iter().take(6) { println!("WHY {:?} {w} {}", mul(*p, 1e3), o.why(*p)); }
+        for f in open { println!("WHY opened {f:?} {:?}", b.face_surface(*f)); }
     }
     out
 }
