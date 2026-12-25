@@ -7220,8 +7220,9 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
                     .then(|| {
                         let boundary: Vec<&[_]> =
                             region.boundary.iter().map(Vec::as_slice).collect();
-                        let held: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
-                        geom_brep::props::seam_loops(surface, &boundary, &held, band).ok()
+                        let loops: Vec<&[_]> = region.loops.iter().map(Vec::as_slice).collect();
+                        geom_brep::props::seam_loops(surface, &boundary, &loops, &region.tips, band)
+                            .ok()
                     })
                     .flatten();
                 let cover = loops
@@ -7409,12 +7410,18 @@ fn seam_refusals<T: AtRestPolicy>(
 }
 
 /// **A face's seam region**: the faces on its surface entity it reaches
-/// across shared edges, every loop of each, and the region's boundary,
-/// the members' half-edges whose mates lie outside it, chained into
-/// cycles ([`seam_region`]).
+/// across shared edges, every loop of each as its chart image
+/// ([`image_with_tips`]), the tips those images drop, and the region's
+/// boundary, the members' half-edges whose mates lie outside it, chained
+/// into cycles ([`seam_region`]).
 pub(crate) struct SeamRegion<T: Real> {
     pub(crate) members: Vec<FaceKey>,
+    /// The members' loops that bound area
+    /// ([`geom_brep::chart_image::bounds_area`]).
     pub(crate) loops: Vec<Vec<geom_brep::props::LoopEdge<T>>>,
+    /// The stored point of every tip the chart images drop: the datum of
+    /// the region's side, as it is of a face's.
+    pub(crate) tips: Vec<Point3<T>>,
     /// Each member's sense bit and the run of `loops` that is its own,
     /// in `members` order.
     pub(crate) claims: Vec<(bool, core::ops::Range<usize>)>,
@@ -7451,7 +7458,7 @@ pub(crate) fn seam_region<T: Decide>(
     };
     let carrier = face(start)?.surface;
     let mut members = vec![start];
-    let mut loops = Vec::new();
+    let (mut loops, mut tips) = (Vec::new(), Vec::new());
     let mut claims = Vec::new();
     let mut half_edges = Vec::new();
     let mut i = 0;
@@ -7469,7 +7476,7 @@ pub(crate) fn seam_region<T: Decide>(
         };
         for (lp, _) in area.cycles() {
             let hes = lp.cycle_loop().cycle();
-            let Ok(edges) = run_edges(body, &hes) else {
+            let Ok(((image, _), dropped)) = image_with_tips(body, &hes) else {
                 return Ok(None);
             };
             for &h in &hes {
@@ -7478,7 +7485,10 @@ pub(crate) fn seam_region<T: Decide>(
                     members.push(other);
                 }
             }
-            loops.push(edges);
+            if geom_brep::chart_image::bounds_area(&image) {
+                loops.push(image);
+            }
+            tips.extend(dropped);
             half_edges.extend(hes);
         }
         claims.push((view.sense().same_sense(), first..loops.len()));
@@ -7516,6 +7526,7 @@ pub(crate) fn seam_region<T: Decide>(
     Ok(Some(SeamRegion {
         members,
         loops,
+        tips,
         claims,
         boundary,
         pinched,
