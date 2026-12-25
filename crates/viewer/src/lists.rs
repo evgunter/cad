@@ -24,7 +24,7 @@ use pncad::document::{
     RecipeNodeId, Recording, Spell, VarId,
 };
 
-use crate::world::{Covers, ReadBody};
+use crate::world::{Covers, MemberAt, ReadBody};
 
 /// An entry as the document holds it.
 pub type Stored = Spell<VarId>;
@@ -318,10 +318,9 @@ pub fn members_shown(
         .map(|(_, covers)| covers)
         .collect();
     let shows = |member: &u32| {
-        let bodies = bodies_of_member(doc, family.node, *member);
+        let bodies = family.bodies_of(doc, MemberAt(*member));
         bodies
             .into_iter()
-            .filter(|&body| family.covers.covers(body))
             .any(|body| shown.iter().any(|covers| covers.covers(body)))
     };
     Some((count, (0..count).filter(shows).collect()))
@@ -637,9 +636,7 @@ fn less_met(
     met: &[ReadBody],
 ) -> Option<Written> {
     let went = |member: u32| {
-        let of_it = bodies_of_member(doc, shown.node, member).into_iter();
-        let bodies: BTreeSet<u32> = of_it.filter(|&body| shown.covers.covers(body)).collect();
-        let covers = Covers::Only(bodies);
+        let covers = Covers::Only(shown.bodies_of(doc, MemberAt(member)));
         covers != Covers::Only(BTreeSet::new())
             && read_all(
                 doc,

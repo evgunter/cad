@@ -37,7 +37,7 @@ use pncad::document::{
 
 use pncad::prelude::{RoleSeg, StableName};
 
-use crate::world::{Covers, ReadBody, RunStanding};
+use crate::world::{Covers, MemberAt, ReadBody, RunStanding};
 
 /// What the control that takes a body on its own out of the product says.
 pub(crate) const TAKE_OUT_OF_THE_PRODUCT: &str = "Take out of the product";
@@ -627,14 +627,16 @@ impl AsNow {
                 .operation_of(body)
                 .filter(|_| read.is_indexed())
                 .and_then(|family| crate::world::members_read(doc, list, family, &read.at))
-                .and_then(|members| members.first().copied());
+                .and_then(|members| members.first().copied().map(MemberAt));
             let piece =
                 Some(doc.through_sources(read.read).read).filter(|&read| doc.pick(read).is_some());
             // Whether a feature reads any body the entry shows: a member
             // it leaves out is another entry's.
             let shown = crate::lists::shows(doc, list, &entry.reads);
             let taken = takers.iter().any(|(_, only)| match (only, &shown) {
-                (Some(only), Some(shown)) => only.iter().any(|&body| shown.covers.covers(body)),
+                (Some(only), Some(shown)) => only
+                    .iter()
+                    .any(|&member| !shown.bodies_of(doc, member).is_empty()),
                 (None, _) | (Some(_), None) => true,
             });
             // Another version of the body clicked, which takes its place.
@@ -1095,7 +1097,7 @@ fn listed_as(
             drawn.insert(at);
         }
         // Each version, by what it has become.
-        let versions: Vec<(Option<BTreeSet<u32>>, BTreeSet<VarId>)> = takers
+        let versions: Vec<(Option<BTreeSet<MemberAt>>, BTreeSet<VarId>)> = takers
             .into_iter()
             .map(|(taker, only)| {
                 let now = doc
@@ -1205,7 +1207,7 @@ fn takers(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     var: VarId,
-) -> Vec<(RecipeNodeId, Option<BTreeSet<u32>>)> {
+) -> Vec<(RecipeNodeId, Option<BTreeSet<MemberAt>>)> {
     let Some((node, port)) = doc.defined_by(var) else {
         return Vec::new();
     };
@@ -1230,7 +1232,9 @@ fn takers(
                     }
                     covers => {
                         let some = family.filter(|_| covers != Covers::all());
-                        let members = some.map(|count| covers.within(count));
+                        // Of a family that is no split's, each body is a member.
+                        let members = some
+                            .map(|count| covers.within(count).into_iter().map(MemberAt).collect());
                         Some((id, members))
                     }
                 })
@@ -1306,6 +1310,7 @@ pub(crate) fn members_taken(
         .into_iter()
         .filter_map(|(_, only)| only)
         .flatten()
+        .map(|MemberAt(member)| member)
         .collect()
 }
 

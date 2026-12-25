@@ -1187,6 +1187,102 @@ fn a_member_that_two_entries_of_a_group_show_is_held_once() {
     assert!(near(got, 3.0 * volume(A)), "{got}");
 }
 
+/// The entry of a list that reads the upper half of one member of a split
+/// of each, or of all of them but one.
+enum Upper {
+    One(i64),
+    All,
+    AllBut(i64),
+}
+
+/// A group that lists the upper halves `entries` of three split boxes, the
+/// upper half of member `cut` then split again, and one of the halves left
+/// added to the product: what the group's list shows of the first split,
+/// and how many bodies of the second.
+fn a_half_cut_again(entries: &[Upper], cut: i64, press: u32) -> (Vec<BTreeSet<u32>>, usize) {
+    use viewer::world::{Covers, half_body};
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: across.into(),
+        plane: common::cut_across(&session, a, A[2] / 2.0),
+    });
+    let split = session_insert(&mut session, split);
+    session.pump();
+    let upper = Operand::output(split, 0);
+    let one = |at| BodyRead::indexed(upper.clone(), vec![Formula::count(at)]);
+    let all = || BodyRead::plain(upper.clone());
+    let entries = entries.iter().map(|entry| match *entry {
+        Upper::One(at) => Spell::One(one(at)),
+        Upper::All => Spell::all(all()),
+        Upper::AllBut(at) => Spell::less(all(), vec![vec![Formula::count(at)]]),
+    });
+    let entries = Bodies::Spelled(entries.collect());
+    let (doc, list) = listing(session.committed_doc(), entries);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+    let tool = common::cut_across(&session, a, 0.75 * A[2]);
+    let viewer::session::ToolPlane::Read(tool) = tool else {
+        panic!("a plane read")
+    };
+    let target = one(cut);
+    let (doc, again) = common::inserted(&doc, Node::Split { target, tool }, tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let add = SessionOp::AddToProduct {
+        node: split,
+        body: Some(half_body(press, 0)),
+    };
+    let added = session.perform(add);
+    assert!(added.refusal.is_none(), "{:?}", added.refusal);
+    session.pump();
+    let got = product_volume(&session, "each half once");
+    assert!(near(got, 1.5 * volume(A)), "{got}");
+    let doc = session.committed_doc();
+    let shown = viewer::lists::entries(doc, list);
+    let shown = shown
+        .iter()
+        .map(|entry| viewer::lists::shows(doc, list, &entry.reads).expect("a body"));
+    let (first, second): (Vec<_>, Vec<_>) = shown.partition(|read| read.node == split);
+    assert!(second.iter().all(|read| read.node == again), "{second:?}");
+    let first = first.into_iter().map(|read| match read.covers {
+        Covers::Only(bodies) => bodies,
+        covers => panic!("halves are named each: {covers:?}"),
+    });
+    (first.collect(), second.len())
+}
+
+/// **A half that a group lists on its own stays listed, and once**, when a
+/// later member's half is cut again: member 2's place is the index of
+/// member 1's upper half, so a reader that mixes the two takes one for the
+/// other.
+///
+/// Red if the half listed on its own is dropped, or if the half cut is not
+/// left out of what its family shows, which has the press refuse.
+#[test]
+fn a_half_listed_on_its_own_stays_when_a_later_one_is_cut() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::One(1), Upper::AllBut(1)], 2, 0);
+    let one = |member| BTreeSet::from([half_body(member, 0)]);
+    assert_eq!(got, (vec![one(1), one(0)], 2));
+}
+
+/// **A half cut again leaves its group's list for its pieces**, where the
+/// list has the halves of every member: member 1's place is the index of a
+/// lower half, which no entry shows.
+///
+/// Red if the cut half stays in the list and its pieces stay out.
+#[test]
+fn a_half_cut_again_goes_from_a_list_of_every_members() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::All], 1, 0);
+    let left = [0, 2].map(|member| half_body(member, 0));
+    assert_eq!(got, (vec![left.into()], 2));
+}
+
 /// **A feature that reads a family less a member reads the others**: the
 /// one it leaves out is drawn, outside the product, and the family added to
 /// the product joins as that one alone. Red if the picture or the door

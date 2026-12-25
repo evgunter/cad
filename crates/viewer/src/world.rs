@@ -146,7 +146,25 @@ pub struct ReadBody {
     pub piece: Option<pncad::document::Pick>,
 }
 
+/// **A member of a family, by its place in it.** A split of each member
+/// has two bodies for each, so a member's place is no body's index, and has
+/// a type of its own. [`ReadBody::bodies_of`] leads from the one to the
+/// other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct MemberAt(pub(crate) u32);
+
 impl ReadBody {
+    /// The bodies of the family's member `member` that this shows.
+    pub(crate) fn bodies_of(
+        &self,
+        doc: &Doc<ProfileProgram>,
+        MemberAt(member): MemberAt,
+    ) -> BTreeSet<u32> {
+        let of_it = crate::lists::bodies_of_member(doc, self.node, member);
+        let shown = of_it.into_iter().filter(|&body| self.covers.covers(body));
+        shown.collect()
+    }
+
     /// The whole value of `node`.
     pub(crate) fn whole(node: RecipeNodeId) -> Self {
         Self {
@@ -253,11 +271,11 @@ pub(crate) fn halves_covered(
     covers: &Covers,
     port: u8,
     of: Option<u32>,
-) -> Option<Option<BTreeSet<u32>>> {
+) -> Option<Option<BTreeSet<MemberAt>>> {
     let count = of.unwrap_or(1);
     let bodies = covers.within(count * 2).into_iter().map(half_at);
     let at_port = bodies.filter(|&(_, at)| at == port);
-    let members: BTreeSet<u32> = at_port.map(|(member, _)| member).collect();
+    let members: BTreeSet<MemberAt> = at_port.map(|(member, _)| MemberAt(member)).collect();
     let every = members.len() == usize::try_from(count).unwrap_or(usize::MAX);
     match members.is_empty() {
         true => None,
