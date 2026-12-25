@@ -404,29 +404,6 @@ fn review_a_pocket_rim_reaching_a_block_in_its_corner() {
     }
 }
 
-/// Two Ls, each crease filled, whose fills run into each other: the second
-/// L is the first turned half a turn about the point (1.2, 1.2), so that its
-/// crease stands at (1.4, 1.4) facing the first's.
-#[test]
-fn review_two_fills_that_meet() {
-    let l2: Vec<(f64, f64)> = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0), (1.0, 2.0), (0.0, 2.0)]
-        .iter()
-        .map(|&(x, y)| (2.4 - x, 2.4 - y))
-        .collect();
-    let (doc, l, qs) = scene("review-fills-meet", &[Piece::Prism(l2, (0.0, 1.0))]);
-    let (doc, asm) = assemble(doc, &[l, qs[0]]);
-    eprintln!("before: {:?}", says(&doc, asm));
-    let e1 = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
-    let e2 = edge_named(&doc, asm, [1.4, 1.4, 0.0], [1.4, 1.4, 1.0]);
-    for (which, edges) in [("first", vec![e1.clone()]), ("both", vec![e1, e2])] {
-        let (d, f) = insert(
-            doc.clone(),
-            Node::Fillet { radius: len(0.5), selection: Operand::select(asm, edges) },
-        );
-        eprintln!("{which}: {:?}", says(&d, f));
-    }
-}
-
 /// The name of `node`'s face whose every vertex satisfies `on`.
 fn face_named(doc: &ProfileDoc, node: RecipeNodeId, on: impl Fn(Point3<f64>) -> bool) -> StableName {
     let ev = crate::blocks::run(doc);
@@ -667,6 +644,7 @@ fn review_random_blocks_against_sampled_points() {
 /// Pieces flush on the L's legs, in the fill.
 #[test]
 fn review_pieces_flush_on_the_legs() {
+    let mut failures = Vec::new();
     let through = (0.0, 1.0);
     for (what, ring, z) in [
         ("flush on both legs", square(1.0, 1.2), through),
@@ -680,13 +658,18 @@ fn review_pieces_flush_on_the_legs() {
         eprintln!("{what}: the ⊔: {:?}", says(&doc, asm));
         let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
         let (doc, f) = fillet(doc, asm, corner, 0.5);
-        eprintln!("{what}: fillet: refusal {:?}", refusal(&crate::blocks::run(&doc), f));
+        let refused = refusal(&crate::blocks::run(&doc), f);
+        eprintln!("{what}: fillet: refusal {refused:?}");
+        if let Some(why) = refused {
+            failures.push(format!("{what}: the fillet of the assembly refuses ({why}), where the L filleted alone and then assembled builds"));
+        }
         eprintln!("{what}: fillet: {:?}", says(&doc, f));
         let (r, fl) = fillet(base.clone(), l, edge_named(&base, l, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]), 0.5);
         let (r, asm2) = assemble(r, &[fl, qs[0]]);
         eprintln!("{what}: reference: refusal {:?}", refusal(&crate::blocks::run(&r), asm2));
         eprintln!("{what}: reference: {:?}", says(&r, asm2));
     }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
 
 /// A blend that takes material off, beside a piece that touches the edge it
@@ -731,10 +714,11 @@ fn review_convex_blends_beside_touching_pieces() {
                 failures.push(format!("{what}, chamfer {chamfer}: refused {refused:?}"));
             } else if !s.own.is_empty() {
                 failures.push(format!("{what}, chamfer {chamfer}: a blend that takes material off says an overlap of its own"));
-            } else if s.interference != reference.interference {
+            } else if s.interference + before.interference != reference.interference {
+                // The reference document holds the first ⊔ too, with its findings.
                 failures.push(format!(
-                    "{what}, chamfer {chamfer}: {} overlap(s), the reference {}",
-                    s.interference, reference.interference
+                    "{what}, chamfer {chamfer}: {} overlap(s), the reference {} less the first ⊔'s {}",
+                    s.interference, reference.interference, before.interference
                 ));
             }
         }
@@ -745,4 +729,30 @@ fn review_convex_blends_beside_touching_pieces() {
 /// The square `[lo, hi]²` (the suite's own, where it has one).
 fn square(lo: f64, hi: f64) -> Vec<(f64, f64)> {
     vec![(lo, lo), (hi, lo), (hi, hi), (lo, hi)]
+}
+
+/// A block whose corner lies exactly on the fill's arc, at `(1.2, 1.1)`, 0.5
+/// from `(1.5, 1.5)`: standing on the far side of the arc it only touches the
+/// fill, and standing on the near side it lies in it.
+#[test]
+fn review_a_piece_that_only_touches_the_arc() {
+    let mut failures = Vec::new();
+    for (what, ring, overlaps) in [
+        ("touching from beyond the arc", boxy((1.2, 1.5), (1.1, 1.4)), false),
+        ("in the fill, a corner on the arc", boxy((1.05, 1.2), (1.02, 1.1)), true),
+    ] {
+        let got = both_ways("review-touch", &[Piece::Prism(ring, (0.2, 0.8))], 0.5, false);
+        show(what, &got);
+        let (f, a) = got;
+        if f.own.len() != usize::from(overlaps) || f.own_interval != usize::from(overlaps) {
+            failures.push(format!(
+                "{what}: {} overlap(s) of its own ({} at Interval), {} undecided; the reference says {}",
+                f.own.len(),
+                f.own_interval,
+                f.unread.len(),
+                a.interference
+            ));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
 }
