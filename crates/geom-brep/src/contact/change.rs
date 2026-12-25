@@ -152,7 +152,7 @@ fn place<T: Decide>(
                     num,
                 },
                 past: if runs_back { sign } else { other },
-                faces: directions.at(share(num)),
+                faces: directions.at(step(&directions.sine, share(num))),
             };
             Some((there, runs_back))
         })
