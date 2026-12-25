@@ -1,0 +1,191 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 57b8341c7..6d2b4cf85 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -429,3 +429,9 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++/// Review scratch: whether the planted fault `name` is switched on.
++pub(crate) fn r1m(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("R1M").ok()).as_deref() == Some(name)
++}
+diff --git a/crates/geom-brep/src/pair_section/winds.rs b/crates/geom-brep/src/pair_section/winds.rs
+index f314fbc07..7fcb30ad6 100644
+--- a/crates/geom-brep/src/pair_section/winds.rs
++++ b/crates/geom-brep/src/pair_section/winds.rs
+@@ -303,11 +303,11 @@ impl Channel {
+             return false;
+         };
+         !parts.is_empty()
+-            && parts.iter().all(|b| {
++            && parts.iter().filter(|_| !crate::r1m("wind_always")).all(|b| {
+                 let [p, q] = in_plane(&frame, Vec3::new(b.x, b.y, b.z));
+                 (p * lift(x) + q * lift(y))
+                     .ends()
+-                    .is_some_and(|s| s.lo() > 0.0)
++                    .is_some_and(|s| if crate::r1m("wind_hi") { s.hi() > 0.0 } else { s.lo() > 0.0 })
+             })
+     }
+ }
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index 6d73b7622..e3277bd9a 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -2835,7 +2835,7 @@ fn refine<T: Decide>(
+                 let m = geom::mid_param(a, b);
+                 // A span graded toward an end is short enough beside its
+                 // parameters that the halvings run out of values first.
+-                if !(a < m && m < b) {
++                if !(a < m && m < b) && !crate::r1m("proj_go") {
+                     return Step::Stop(match verdict {
+                         Ok(channel) => Refine::Refused(channel.unwrap_or(SectorChannel::Azimuth)),
+                         Err(cause) => Refine::Escalated(cause),
+diff --git a/crates/geom-brep/src/ssi/certify.rs b/crates/geom-brep/src/ssi/certify.rs
+index 54b11d291..662e32ebc 100644
+--- a/crates/geom-brep/src/ssi/certify.rs
++++ b/crates/geom-brep/src/ssi/certify.rs
+@@ -1913,7 +1913,8 @@ impl SpanRows {
+         let cartesian =
+             |channel: &[Interval]| dehomogenize(&restrict_segment(channel, self.span, part), &w);
+         let (x, y, z) = (cartesian(x)?, cartesian(y)?, cartesian(z)?);
+-        let mut points = x.iter().zip(&y).zip(&z).map(|((x, y), z)| Box3 {
++        let keep = if crate::r1m("box_droplast") { x.len() - 1 } else { x.len() };
++        let mut points = x.iter().zip(&y).zip(&z).take(keep).map(|((x, y), z)| Box3 {
+             x: *x,
+             y: *y,
+             z: *z,
+@@ -2119,7 +2120,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
+             let rows = SpanRows { span, rows };
+             // The span's own piece: the window's hull takes in the control
+             // points of the spans beside it, a quintic's two on each side.
+-            let raw = rows.part(span).unwrap_or(raw);
++            let raw = if crate::r1m("box_window") { raw } else { rows.part(span).unwrap_or(raw) };
+             out.links.push(out.link(raw, span, out.spans.len()));
+             out.spans.push(rows);
+         }
+@@ -2134,6 +2135,9 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
+     /// is stored on. A link whose parts
+     /// do not read stays whole.
+     fn shortened(mut self, nodes: CubeHalves) -> Self {
++        if crate::r1m("short_off") {
++            return self;
++        }
+         let whole = self.links.iter().map(|l| l.raw).reduce(Box3::hull);
+         let longest = NARROW_LINK * whole.map_or(f64::NAN, Box3::width);
+         let last = self.links.len().saturating_sub(1);
+@@ -2144,7 +2148,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
+                 // A NaN width or share reads no part.
+                 let parts = (1..=NARROW_PARTS)
+                     .find(|n| width <= longest * f64::from(*n))
+-                    .filter(|_| !cube);
++                    .filter(|_| !cube || crate::r1m("short_cube"));
+                 parts
+                     .and_then(|n| self.parts(link, n))
+                     .unwrap_or_else(|| vec![*link])
+diff --git a/crates/geom-brep/src/ssi/ends.rs b/crates/geom-brep/src/ssi/ends.rs
+index 23b75ff3c..9fcffff58 100644
+--- a/crates/geom-brep/src/ssi/ends.rs
++++ b/crates/geom-brep/src/ssi/ends.rs
+@@ -1128,7 +1128,8 @@ pub(crate) fn node_grades(
+         // node to the node, of the arc's, or the spline's own end span's
+         // where that is less: its breaks halve toward the end, and a
+         // hull over spans that double holds points far apart in scale.
+-        let floor = own.map_or(last / length, |t| (last / length).min(off(t) / (t1 - t0)));
++        let last = if crate::r1m("grade_short") { last * 1e3 } else { last };
++        let floor = own.filter(|_| !crate::r1m("grade_noown")).map_or(last / length, |t| (last / length).min(off(t) / (t1 - t0)));
+         let near = NODE_FINE_CHORDS * floor;
+         let mut share = coarse;
+         for _ in 0..most {
+@@ -1149,7 +1150,7 @@ pub(crate) fn node_grades(
+     add.retain(|t| !breaks.contains(t));
+     nearest.dedup();
+     for t in nearest {
+-        add.extend(core::iter::repeat_n(t, degree.saturating_sub(3)));
++        add.extend(core::iter::repeat_n(t, if crate::r1m("grade_once") { 0 } else { degree.saturating_sub(3) }));
+     }
+     add.retain(|&t| t0 < t && t < t1);
+     add.sort_by(f64::total_cmp);
+diff --git a/crates/geom-brep/src/ssi/fit.rs b/crates/geom-brep/src/ssi/fit.rs
+index 4505a7e73..f3cc80350 100644
+--- a/crates/geom-brep/src/ssi/fit.rs
++++ b/crates/geom-brep/src/ssi/fit.rs
+@@ -128,7 +128,7 @@ impl Followed {
+     /// [`Followed::of`], from the samples' points.
+     fn through_samples(points: Vec<Point3<f64>>, end: BranchEnd) -> Result<Self, SsiError> {
+         let closed = end == BranchEnd::Closed;
+-        let place = place_of(&points);
++        let place = if crate::r1m("fit_noplace") { Vec3::new(0.0, 0.0, 0.0) } else { place_of(&points) };
+         let points: Vec<_> = points.into_iter().map(|p| p - place).collect();
+         let chords = NurbsCurve3::<f64>::chord_parameters(&points)?;
+         let first = dense(&points, &chords, closed)?;
+@@ -225,7 +225,7 @@ impl Followed {
+         for (i, span) in breaks.windows(2).enumerate() {
+             finer.push(span[0]);
+             let mid = geom::mid_param(span[0], span[1]);
+-            let placed = self.within.0 <= mid && mid <= self.within.1;
++            let placed = crate::r1m("fit_nowithin") || self.within.0 <= mid && mid <= self.within.1;
+             if chosen(i) && placed && span[0] < mid && mid < span[1] {
+                 finer.push(mid);
+             }
+@@ -286,7 +286,7 @@ impl Followed {
+         let mut halved_for = vec![f64::INFINITY; breaks.len() - 1];
+         loop {
+             let fitted = self.through(SSI_FIT_DEGREE, &breaks)?;
+-            let misses: Vec<f64> = self.misses(&fitted.net).collect();
++            let misses: Vec<f64> = self.misses(&fitted.net).map(|m| if crate::r1m("fit_loose") { m / 256.0 } else if crate::r1m("fit_never") { 0.0 } else { m }).collect();
+             let of_spans: Vec<(f64, bool)> = breaks
+                 .windows(2)
+                 .zip(&halved_for)
+@@ -294,10 +294,10 @@ impl Followed {
+                     let from = self.samples.partition_point(|s| s.t < span[0]);
+                     let to = self.samples.partition_point(|s| s.t < span[1]);
+                     let miss = misses[from..to].iter().copied().fold(0.0, f64::max);
+-                    let falls = miss > eps || miss <= MISS_FALL * before;
++                    let falls = miss > eps || miss <= MISS_FALL * before || crate::r1m("fit_nofall");
+                     let end = self.cut[0] && span[0] <= 0.0 || self.cut[1] && span[1] >= 1.0;
+                     let halve = to - from > 1
+-                        && (end && span[1] - span[0] > CUT_SPAN || miss > FIT_MISS * eps && falls);
++                        && (end && !crate::r1m("fit_nocut") && span[1] - span[0] > CUT_SPAN || miss > FIT_MISS * eps && falls);
+                     (miss, halve)
+                 })
+                 .collect();
+diff --git a/crates/geom-brep/src/ssi/refine.rs b/crates/geom-brep/src/ssi/refine.rs
+index 8d7c7be77..653209fcd 100644
+--- a/crates/geom-brep/src/ssi/refine.rs
++++ b/crates/geom-brep/src/ssi/refine.rs
+@@ -363,6 +363,9 @@ fn undecided_tube(error: &SsiError) -> bool {
+ /// `breaks` with every span that holds two gaps or more between samples
+ /// halved, `None` where none does.
+ fn halved_on_samples(followed: &fit::Followed, breaks: &[f64]) -> Option<Vec<f64>> {
++    if crate::r1m("ref_nolimb3") {
++        return None;
++    }
+     let finer = followed.halved(breaks, |i| {
+         followed.gaps(breaks[i], breaks[i + 1]).len() >= 2
+     });
+@@ -440,7 +443,7 @@ where
+     let breaks = followed.halved(breaks, |i| {
+         short[i]
+             .clone()
+-            .is_some_and(|gaps| gaps.is_empty() || settled[gaps].contains(&true))
++            .is_some_and(|gaps| crate::r1m("ref_unsettled") || gaps.is_empty() || settled[gaps].contains(&true))
+     });
+     let round = Halved {
+         finer,
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index caac659af..7cda78696 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -28689,7 +28689,8 @@ fn graph_pieces<'a>(
+     // The carrier stands off each face's image by up to the band, which the
+     // edge's rows were certified within, so an image's box can miss points
+     // of the edge that lie on the face's curve in it.
+-    let off = Interval::from_bounds(-band.zero(), band.zero());
++    let k = std::env::var("R1M").map_or(1.0, |v| match v.as_str() { "inj_off" => 0.0, "inj_wide" => 1e6, _ => 1.0 });
++    let off = Interval::from_bounds(-k * band.zero(), k * band.zero());
+     let reach = |p: &Presented<'_>| {
+         let b = p.whole();
+         Point3::new(b.x + off, b.y + off, b.z + off)

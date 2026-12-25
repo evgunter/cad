@@ -1,0 +1,22 @@
+P	1000	Twist(0.16287037100729407)	Torus(1.2210912377874215, 0.21596402009011983)
+O	1000	union	OK	8.98	8	18	12	3740	4.9601620906837862e0,6.037e-11,met,2.06	4.9601620906837862e0,6.037e-11,met,2.10	4.9601620906837862e0,6.037e-11,met,2.31
+O	1000	inter	OK	10.63	4	6	4	3736	1.6393694524779628e-1,9.236e-11,met,1.21	1.6393694524779628e-1,9.236e-11,met,1.20	1.6393694524779628e-1,9.236e-11,met,1.21
+O	1000	aminb	OK	10.77	8	18	12	3740	3.8359696462122241e0,6.036e-11,met,1.19	3.8359696462122241e0,6.036e-11,met,1.25	3.8359696462122241e0,6.036e-11,met,1.26
+O	1000	bmina	OK	10.11	4	6	4	3736	9.6025549922376430e-1,8.793e-11,met,1.20	9.6025549922376430e-1,8.793e-11,met,1.35	9.6025549922376430e-1,8.793e-11,met,1.21
+P	1001	Twist(0.09739954986510341)	Torus(1.122995222106763, 0.426765967272593)
+O	1001	union	OK	6.55	8	22	14	4972	7.9548188722430071e0,1.250e-5,met,1.47	7.9548192125897863e0,9.850e-7,met,2.15	7.9548192338637795e0,6.260e-8,met,5.16
+O	1001	inter	OK	6.67	3	3	2	2484	8.2433332895427217e-2,2.153e-7,met,2.89	8.2433327676346493e-2,1.421e-8,met,8.23	8.2433327676346493e-2,1.421e-8,wall,8.46
+O	1001	aminb	OK	7.35	7	15	10	2488	3.9175545609242097e0,3.075e-6,met,2.10	3.9175546838425301e0,2.147e-7,met,3.34	3.9175546915250923e0,1.425e-8,met,10.63
+O	1001	bmina	OK	7.32	4	10	6	4968	3.9548329694676876e0,6.473e-6,met,2.22	3.9548313255144620e0,4.628e-7,met,3.97	3.9548312227662574e0,2.929e-8,met,10.74
+P	1002	Twist(0.08830279462060552)	Torus(0.8272568797748504, 0.447465881364284)
+O	1002	union	ERR	13.92	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	inter	ERR	12.90	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	aminb	ERR	20.99	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	bmina	ERR	17.70	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+P	1003	Twist(0.06465876684504099)	Torus(0.911407131467527, 0.472335958595291)
+O	1003	union	ERR	8.53	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	inter	ERR	7.34	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	aminb	ERR	7.65	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	bmina	ERR	6.50	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+P	1004	Twist(0.1383112568984332)	Torus(1.0552934353716712, 0.2531931213375775)
+O	1004	union	OK	23.46	8	21	14	4410	4.9014254176288024e0,4.028e-6,met,4.45	4.9014252759854759e0,2.930e-7,met,9.11	4.9014252689025781e0,7.585e-8,wall,18.96

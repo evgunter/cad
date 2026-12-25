@@ -1,0 +1,92 @@
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /root/.local/share/cad-work/r1/probe-head/target/release/r1probe.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+Breakpoint 1 at 0x2ab9be9: refine.rs:228. (3 locations)
+Breakpoint 2 at 0x2ab9d8e: refine.rs:234. (3 locations)
+Breakpoint 3 at 0x2ab9f8a: refine.rs:239. (6 locations)
+Breakpoint 4 at 0x2abbe76: refine.rs:254. (3 locations)
+Breakpoint 5 at 0x2aba05e: refine.rs:264. (3 locations)
+Function "topo::ops::check::run_checks" not defined.
+Breakpoint 6 (topo::ops::check::run_checks) pending.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+P	35	Barrel	Torus(1.225550011186796, 0.5808940513039358)
+[New Thread 0x7ffff7bff6c0 (LWP 7365)]
+[New Thread 0x7ffff79fe6c0 (LWP 7366)]
+[New Thread 0x7ffff77fd6c0 (LWP 7367)]
+[New Thread 0x7ffff75fc6c0 (LWP 7368)]
+T 2.90 branch
+T 2.90 round
+T 2.90 fitted
+T 2.91 fitted
+T 3.29 branch
+T 3.29 round
+T 3.29 fitted
+T 3.29 fitted
+T 3.73 branch
+T 3.73 round
+T 3.73 fitted
+T 3.73 fitted
+T 6.60 limb3-refused
+T 6.60 round
+T 6.60 fitted
+T 6.60 fitted
+O	35	union	OK	11.19	8	19	12	196	1.3906344859272396e1,1.132e-2,met,0.28	1.3906173840724778e1,8.226e-4,met,0.53	1.3906162616153248e1,6.023e-5,met,0.89
+T 15.75 branch
+T 15.75 round
+T 15.75 fitted
+T 15.75 fitted
+T 16.03 branch
+T 16.03 round
+T 16.03 fitted
+T 16.03 fitted
+T 16.43 branch
+T 16.43 round
+T 16.43 fitted
+T 16.43 fitted
+T 19.31 limb3-refused
+T 19.31 round
+T 19.31 fitted
+T 19.31 fitted
+O	35	inter	OK	11.01	4	6	4	193	4.8926619372899355e-2,2.382e-4,met,0.60	4.8928981911657510e-2,1.961e-5,met,1.26	4.8929138104666432e-2,4.256e-6,wall,5.76
+T 34.39 branch
+T 34.39 round
+T 34.39 fitted
+T 34.39 fitted
+T 34.67 branch
+T 34.67 round
+T 34.67 fitted
+T 34.67 fitted
+T 35.05 branch
+T 35.05 round
+T 35.05 fitted
+T 35.05 fitted
+T 37.85 limb3-refused
+T 37.85 round
+T 37.85 fitted
+T 37.85 fitted
+O	35	aminb	OK	10.83	7	15	10	196	5.7431181369134343e0,3.180e-3,met,0.35	5.7430739205518835e0,2.235e-4,met,0.62	5.7430710497422472e0,1.852e-5,met,1.31
+T 47.52 branch
+T 47.52 round
+T 47.52 fitted
+T 47.52 fitted
+T 47.82 branch
+T 47.82 round
+T 47.82 fitted
+T 47.82 fitted
+T 48.22 branch
+T 48.22 round
+T 48.22 fitted
+T 48.22 fitted
+T 51.11 limb3-refused
+T 51.11 round
+T 51.11 fitted
+T 51.11 fitted
+O	35	bmina	OK	11.26	5	10	6	193	8.1148784026300884e0,1.325e-2,met,0.25	8.1141777932856751e0,2.609e-4,met,0.62	8.1141628737172606e0,2.165e-5,met,1.27
+[Thread 0x7ffff75fc6c0 (LWP 7368) exited]
+[Thread 0x7ffff7bff6c0 (LWP 7365) exited]
+[Thread 0x7ffff7e98640 (LWP 7362) exited]
+[Thread 0x7ffff79fe6c0 (LWP 7366) exited]
+[Thread 0x7ffff77fd6c0 (LWP 7367) exited]
+[New process 7362]
+[Inferior 1 (process 7362) exited normally]

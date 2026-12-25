@@ -1,0 +1,122 @@
+P	20	Twist(0.11863821903893962)	Cone(0.5700865594070768, 0.0, 0.8994365622433793)
+O	20	union	ERR	0.35	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	20	inter	ERR	0.36	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	20	aminb	ERR	0.36	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	20	bmina	ERR	0.38	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	21	Twist(0.11135462194742085)	Torus(0.952913553362382, 0.22657958077359636)
+O	21	union	ERR	5.59	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.6720527380305534e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSid
+O	21	inter	ERR	5.49	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.6720527380305534e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSid
+O	21	aminb	ERR	5.35	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.6720527380305534e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSid
+O	21	bmina	ERR	5.51	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.6720527380305534e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSid
+P	22	Ball(0.6723012038899685)	Ball(0.39138237237278045)
+R	22	0.000000000000000e0	NaN	1.272858936897157e0	2.511264130668940e-1
+O	22	union	OK	0.02	2	3	5	0	1.5239845731347661e0,0.000e0,met,0.00	1.5239845731347661e0,0.000e0,met,0.00	1.5239845731347661e0,0.000e0,met,0.00
+O	22	inter	OK	0.02	2	1	1	0	7.7682928513240719e-7,0.000e0,met,0.00	7.7682928513240719e-7,0.000e0,met,0.00	7.7682928513240719e-7,0.000e0,met,0.00
+O	22	aminb	OK	0.02	2	2	3	0	1.2728581600678719e0,0.000e0,met,0.00	1.2728581600678719e0,0.000e0,met,0.00	1.2728581600678719e0,0.000e0,met,0.00
+O	22	bmina	OK	0.02	2	2	3	0	2.5112563623760892e-1,0.000e0,met,0.00	2.5112563623760892e-1,0.000e0,met,0.00	2.5112563623760892e-1,0.000e0,met,0.00
+P	23	Rod(0.23176369367269534, 1.847492452386778)	Ball(0.39030858180838457)
+R	23	0.000000000000000e0	NaN	6.235242499301474e-1	2.490651192438510e-1
+O	23	union	OK	0.46	5	10	8	100	8.7258862119479608e-1,7.485e-9,met,0.04	8.7258862119479608e-1,7.485e-9,met,0.04	8.7258862119479608e-1,7.485e-9,met,0.03
+O	23	inter	OK	0.38	2	1	1	50	7.4797438025209998e-7,7.433e-9,met,0.02	7.4797438025209998e-7,7.433e-9,met,0.02	7.4795656127777657e-7,3.246e-9,met,0.05
+O	23	aminb	OK	0.36	5	9	6	100	6.2352350195094497e-1,7.485e-9,met,0.03	6.2352350195094497e-1,7.485e-9,met,0.03	6.2352350195094497e-1,7.485e-9,met,0.03
+O	23	bmina	OK	0.37	2	2	3	50	2.4906437126947081e-1,8.085e-9,met,0.03	2.4906437126947081e-1,8.085e-9,met,0.02	2.4906437126947081e-1,8.085e-9,met,0.02
+P	24	Rod(0.17521187827937035, 1.5483715622177079)	Rod(0.7411270040854021, 1.6279630992046656)
+R	24	0.000000000000000e0	NaN	2.986634966244512e-1	5.618361771651450e0
+O	24	union	OK	0.01	8	12	8	0	5.9170252682759026e0,0.000e0,met,0.00	5.9170252682759026e0,0.000e0,met,0.00	5.9170252682759026e0,0.000e0,met,0.00
+O	24	inter	EMPTY	0.00
+O	24	aminb	OK	0.00	4	6	4	0	2.9866349662445130e-1,0.000e0,met,0.00	2.9866349662445130e-1,0.000e0,met,0.00	2.9866349662445130e-1,0.000e0,met,0.00
+O	24	bmina	OK	0.00	4	6	4	0	5.6183617716514513e0,0.000e0,met,0.00	5.6183617716514513e0,0.000e0,met,0.00	5.6183617716514513e0,0.000e0,met,0.00
+P	25	Cone(1.1162628026155468, 0.21867471574333494, 0.6730261773800267)	Ball(0.3154789887899244)
+R	25	0.000000000000000e0	NaN	2.167881469943760e0	1.315224619043190e-1
+O	25	union	OK	0.01	4	4	4	0	2.2994039318480808e0,0.000e0,met,0.00	2.2994039318480808e0,0.000e0,met,0.00	2.2994039318480808e0,0.000e0,met,0.00
+O	25	inter	EMPTY	0.00
+O	25	aminb	OK	0.01	3	3	2	0	2.1678814699437616e0,0.000e0,met,0.00	2.1678814699437616e0,0.000e0,met,0.00	2.1678814699437616e0,0.000e0,met,0.00
+O	25	bmina	OK	0.00	1	1	2	0	1.3152246190431902e-1,0.000e0,met,0.00	1.3152246190431902e-1,0.000e0,met,0.00	1.3152246190431902e-1,0.000e0,met,0.00
+P	26	Cone(0.8827719347991734, 0.3268659261528633, 1.1798812665805531)	Rod(0.15915809037827028, 1.1395694601742308)
+R	26	0.000000000000000e0	NaN	2.902785198624542e0	1.813752857570862e-1
+O	26	union	OK	0.01	7	9	6	0	3.0841604843816284e0,0.000e0,met,0.00	3.0841604843816284e0,0.000e0,met,0.00	3.0841604843816284e0,0.000e0,met,0.00
+O	26	inter	EMPTY	0.00
+O	26	aminb	OK	0.01	3	3	2	0	2.9027851986245419e0,0.000e0,met,0.00	2.9027851986245419e0,0.000e0,met,0.00	2.9027851986245419e0,0.000e0,met,0.01
+O	26	bmina	OK	0.00	4	6	4	0	1.8137528575708628e-1,0.000e0,met,0.00	1.8137528575708628e-1,0.000e0,met,0.00	1.8137528575708628e-1,0.000e0,met,0.00
+P	27	Cone(1.022290093254238, 0.1364466059774302, 0.533804828940031)	Cone(1.0305199502254747, 0.0, 0.8879124828354332)
+R	27	0.000000000000000e0	NaN	1.345156143671643e0	1.974883962291348e0
+O	27	union	OK	0.02	5	5	4	0	3.3200401059629914e0,0.000e0,met,0.00	3.3200401059629914e0,0.000e0,met,0.00	3.3200401059629914e0,0.000e0,met,0.00
+O	27	inter	EMPTY	0.00
+O	27	aminb	OK	0.01	3	3	2	0	1.3451561436716426e0,0.000e0,met,0.00	1.3451561436716426e0,0.000e0,met,0.00	1.3451561436716426e0,0.000e0,met,0.00
+O	27	bmina	OK	0.00	2	2	2	0	1.9748839622913488e0,0.000e0,met,0.00	1.9748839622913488e0,0.000e0,met,0.00	1.9748839622913488e0,0.000e0,met,0.00
+P	28	Torus(0.8760445334123705, 0.5047308897941966)	Ball(0.7002556157650032)
+O	28	union	ERR	1.82	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(2v1), b_kind: Sphere, why: Carry(March(CellBudget { budget: 200000 })) }
+O	28	inter	ERR	1.75	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(2v1), b_kind: Sphere, why: Carry(March(CellBudget { budget: 200000 })) }
+O	28	aminb	ERR	1.73	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(2v1), b_kind: Sphere, why: Carry(March(CellBudget { budget: 200000 })) }
+O	28	bmina	ERR	1.80	GermSectionUnbuilt { a_face: FaceKey(2v1), a_kind: Sphere, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	29	Torus(1.2379706689262067, 0.3945305140931418)	Rod(0.166958496695668, 1.0086082010851702)
+O	29	union	ERR	2.69	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	29	inter	ERR	2.57	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	29	aminb	ERR	2.74	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Carry(March(CellBudget { budget: 200000 })) }
+O	29	bmina	ERR	2.64	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	30	Torus(1.087948493735481, 0.2511108088165982)	Cone(0.8822645853220676, 0.0, 1.1395569231544735)
+O	30	union	ERR	7.17	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Cone }
+O	30	inter	ERR	7.89	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Cone }
+O	30	aminb	ERR	7.15	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Cone }
+O	30	bmina	ERR	9.50	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(2v1), kind: Cone, other_face: FaceKey(3v1), other_kind: Torus }
+P	31	Torus(1.1901214271529645, 0.47410884143144244)	Torus(1.1693367952303717, 0.3149973729174083)
+O	31	union	ERR	3.61	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	31	inter	ERR	3.90	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	31	aminb	ERR	3.12	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	31	bmina	ERR	2.69	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(4v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	32	Barrel	Ball(0.7200579798095714)
+R	32	0.000000000000000e0	NaN	5.792000000000000e0	1.563835300822371e0
+O	32	union	OK	0.27	7	13	10	4	7.3558353008223714e0,2.080e-14,met,0.03	7.3558353008223714e0,2.080e-14,met,0.03	7.3558353008223714e0,2.080e-14,met,0.03
+O	32	inter	EMPTY	0.15
+O	32	aminb	OK	0.17	6	12	8	4	5.7920000000000007e0,2.080e-14,met,0.03	5.7920000000000007e0,2.080e-14,met,0.03	5.7920000000000007e0,2.080e-14,met,0.03
+O	32	bmina	OK	0.12	1	1	2	0	1.5638353008223713e0,0.000e0,met,0.00	1.5638353008223713e0,0.000e0,met,0.00	1.5638353008223713e0,0.000e0,met,0.00
+P	33	Barrel	Rod(0.15471525284016827, 1.1567438515208435)
+R	33	5.354029831499460e-2	1.2e-13	5.792000000000000e0	1.739735922214480e-1
+O	33	union	ERR	8.07	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v5), kind: Nurbs }))
+O	33	inter	ERR	10.81	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v5), kind: Nurbs }))
+O	33	aminb	ERR	9.18	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v5), kind: Nurbs }))
+O	33	bmina	ERR	8.59	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v5), kind: Nurbs }))
+P	34	Barrel	Cone(0.6240069265529258, 0.3652711200609676, 1.0018291525354002)
+R	34	0.000000000000000e0	NaN	5.792000000000000e0	1.575220864834856e0
+O	34	union	ERR	1.05	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.81178274239335e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	34	inter	ERR	1.17	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.81178274239335e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	34	aminb	ERR	1.04	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.81178274239335e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	34	bmina	ERR	0.98	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(5.81178274239335e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+P	35	Barrel	Torus(1.225550011186796, 0.5808940513039358)
+O	35	union	OK	29.26	8	19	12	196	1.3906344859272396e1,1.132e-2,met,0.59	1.3906173840724778e1,8.226e-4,met,1.03	1.3906162616153248e1,6.023e-5,met,1.46
+O	35	inter	OK	31.60	4	6	4	193	4.8926619372899355e-2,2.382e-4,met,1.19	4.8928981911657510e-2,1.961e-5,met,2.95	4.8929138104666432e-2,4.256e-6,wall,14.17
+O	35	aminb	OK	30.91	7	15	10	196	5.7431181369134343e0,3.180e-3,met,0.56	5.7430739205518835e0,2.235e-4,met,1.00	5.7430710497422472e0,1.852e-5,met,3.27
+O	35	bmina	OK	30.82	5	10	6	193	8.1148784026300884e0,1.325e-2,met,0.64	8.1141777932856751e0,2.609e-4,met,1.09	8.1141628737172606e0,2.165e-5,met,2.28
+P	36	Round(1.4410736924877843)	Ball(0.8311796468275279)
+R	36	2.335282178207710e0	7.1e-14	4.527266525601140e0	2.405322476262979e0
+O	36	union	OK	1.72	8	14	10	4	4.5973301795189991e0,2.000e-3,met,0.11	4.5973010242113403e0,2.781e-4,met,0.30	4.5973064715225425e0,1.738e-5,met,0.61
+O	36	inter	OK	2.44	3	3	4	0	2.3352821782077080e0,0.000e0,met,0.00	2.3352821782077080e0,0.000e0,met,0.00	2.3352821782077080e0,0.000e0,met,0.00
+O	36	aminb	OK	1.55	7	15	12	4	2.1920077032560195e0,2.000e-3,met,0.08	2.1919785479483607e0,2.781e-4,met,0.21	2.1919839952595632e0,1.738e-5,met,0.40
+O	36	bmina	OK	1.71	4	2	2	0	7.0040298055272024e-2,0.000e0,met,0.00	7.0040298055272024e-2,0.000e0,met,0.00	7.0040298055272024e-2,0.000e0,met,0.00
+P	37	Round(1.5870745311925807)	Rod(0.3727751972314789, 1.5431183094108487)
+R	37	0.000000000000000e0	NaN	4.985941687894076e0	1.347327300840818e0
+O	37	union	ERR	2.61	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	37	inter	ERR	2.61	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	37	aminb	ERR	2.39	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+O	37	bmina	ERR	2.82	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face meets a face of the other solid in a closed loop interior to both faces, which no edge event and no vertex probe can see; the loop is certified, and cutting it in is not built" }
+P	38	Round(0.9970291637226356)	Cone(0.9336623624635934, 0.0, 0.9463419268500286)
+R	38	8.696206763750245e-1	2.0e-13	3.132259496165807e0	1.727771871014461e0
+O	38	union	ERR	26.19	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	inter	ERR	26.52	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	aminb	ERR	27.30	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	bmina	ERR	26.95	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+P	39	Round(1.350221506512922)	Torus(1.1332337212491213, 0.3922663023988416)
+O	39	union	OK	0.18	8	16	10	4	7.6838707628802920e0,1.874e-3,met,0.08	7.6838434456628306e0,2.606e-4,met,0.24	7.6838485495494355e0,1.629e-5,met,0.46
+O	39	inter	EMPTY	0.13
+O	39	aminb	OK	0.17	6	12	8	4	4.2418678489771127e0,1.874e-3,met,0.08	4.2418405317596521e0,2.606e-4,met,0.20	4.2418456356462562e0,1.629e-5,met,0.46
+O	39	bmina	OK	0.15	2	4	2	0	3.4420029139031794e0,0.000e0,met,0.01	3.4420029139031794e0,0.000e0,met,0.01	3.4420029139031794e0,0.000e0,met,0.00
+P	40	Twist(0.10864202335964185)	Ball(1.1236586284672752)
+O	40	union	OK	1.14	8	20	14	29	8.9629194874417024e0,9.709e-3,met,0.26	8.9627122579433660e0,5.908e-4,met,0.36	8.9626998549722003e0,3.710e-5,met,0.80
+O	40	inter	OK	1.35	4	8	6	25	9.7989597956755825e-1,2.668e-3,met,0.45	9.8007933907687750e-1,1.666e-4,met,0.65	9.8009080657435410e-1,1.061e-5,met,1.25
+O	40	aminb	OK	0.77	8	20	14	29	3.0199428228628045e0,2.368e-3,met,0.22	3.0198931987417450e0,1.478e-4,met,0.40	3.0198900971795646e0,9.432e-6,met,1.20
+O	40	bmina	OK	0.84	4	8	6	25	4.9629017775270929e0,2.886e-3,met,0.28	4.9627290760124394e0,1.802e-4,met,0.55	4.9627182863649661e0,1.146e-5,met,1.42
+P	41	Twist(0.1679517251487676)	Rod(0.56566141422416, 1.2733646029619559)
+O	41	union	OK	1.81	12	30	20	27	6.0162965103806307e0,1.321e-3,met,0.46	6.0162446128532343e0,3.321e-4,met,0.55	6.0162283515008133e0,2.258e-5,met,1.00
+O	41	inter	OK	0.98	5	9	6	15	5.4369731254558973e-1,1.260e-3,met,0.15	5.4370101793078840e-1,7.955e-5,met,0.27	5.4370124324451385e-1,6.542e-6,met,0.75
+O	41	aminb	OK	1.47	9	21	14	19	3.4562734941137854e0,1.472e-3,met,0.31	3.4562132861294721e0,3.672e-4,met,0.35	3.4561944179758881e0,2.473e-5,met,0.62
+O	41	bmina	OK	1.00	8	18	12	23	2.0163338893516287e0,1.081e-3,met,0.21	2.0163331045552648e0,2.718e-4,met,0.31	2.0163328641357947e0,1.877e-5,met,0.51

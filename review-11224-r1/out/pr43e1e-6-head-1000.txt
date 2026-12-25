@@ -1,0 +1,42 @@
+P	1000	Barrel	Torus(1.1514814840291763, 0.6227424064559217)
+O	1000	union	OK	4.69	8	22	14	337	1.3502811344995749e1,1.157e-2,met,0.61	1.3502534054599636e1,7.300e-4,met,1.03	1.3502516706893360e1,4.669e-5,met,2.21
+O	1000	inter	OK	4.68	5	9	6	196	1.1040977020277440e0,7.787e-4,met,1.18	1.1041037726497980e0,4.993e-5,met,2.02	1.1041041519455079e0,4.503e-6,met,5.62
+O	1000	aminb	OK	4.70	7	15	10	198	4.6879698267334708e0,2.921e-3,met,0.97	4.6879004499252312e0,1.831e-4,met,1.60	4.6878961127779695e0,1.261e-5,met,3.20
+O	1000	bmina	OK	5.08	6	16	10	335	7.7108113355987777e0,1.157e-2,met,0.46	7.7105340548147216e0,7.300e-4,met,0.97	7.7105167071109113e0,4.667e-5,met,2.23
+P	1001	Barrel	Torus(0.8895981994604136, 0.41566157089396255)
+O	1001	union	OK	6.76	8	24	16	483	8.1384294508282711e0,6.970e-3,met,0.33	8.1384261141150294e0,4.648e-4,met,0.55	8.1384259004987065e0,2.979e-5,met,1.11
+O	1001	inter	OK	6.16	3	3	2	115	6.8748763765452348e-1,8.073e-4,met,0.44	6.8748886619369465e-1,5.112e-5,met,1.05	6.8748894307071540e-1,3.973e-6,met,2.15
+O	1001	aminb	OK	6.51	7	15	10	119	5.1045162835012370e0,3.018e-3,met,0.45	5.1045113797105204e0,1.900e-4,met,0.77	5.1045110722891156e0,1.280e-5,met,1.15
+O	1001	bmina	OK	6.62	4	12	8	474	2.3464295919094376e0,1.944e-3,met,0.39	2.3464261193884108e0,1.243e-4,met,0.77	2.3464259014481592e0,8.267e-6,met,1.68
+P	1002	Barrel	Torus(0.853211178482422, 0.20941442104438532)
+O	1002	union	OK	10.54	8	18	12	262	6.3448014075152352e0,5.188e-3,met,0.41	6.3447817764987136e0,3.382e-4,met,0.83	6.3447805459726210e0,2.127e-5,met,1.77
+O	1002	inter	OK	8.79	4	6	4	258	1.8580230719876792e-1,3.058e-4,met,0.77	1.8580274744990569e-1,1.923e-5,met,1.94	1.8580277497342637e-1,1.320e-6,met,5.76
+O	1002	aminb	OK	7.53	8	18	12	262	5.6062181667776931e0,5.188e-3,met,0.46	5.6061985357611706e0,3.382e-4,met,0.83	5.6061973052350780e0,2.127e-5,met,1.47
+O	1002	bmina	OK	7.15	4	6	4	258	5.5278234074162247e-1,1.208e-3,met,0.51	5.5278058135671759e-1,7.655e-5,met,1.01	5.5278047126889529e-1,4.902e-6,met,2.36
+P	1003	Barrel	Torus(0.758635067380164, 0.2340809076761605)
+O	1003	union	OK	0.05	8	16	10	4	6.6125303329585217e0,2.239e-14,met,0.03	6.6125303329585217e0,2.239e-14,met,0.03	6.6125303329585217e0,2.239e-14,met,0.03
+O	1003	inter	EMPTY	0.00
+O	1003	aminb	OK	0.05	6	12	8	4	5.7920000000000025e0,2.239e-14,met,0.03	5.7920000000000025e0,2.239e-14,met,0.03	5.7920000000000025e0,2.239e-14,met,0.03
+O	1003	bmina	OK	0.00	2	4	2	0	8.2053033295851874e-1,0.000e0,met,0.00	8.2053033295851874e-1,0.000e0,met,0.01	8.2053033295851874e-1,0.000e0,met,0.00
+P	1004	Barrel	Torus(1.0532450275937328, 0.438645037245491)
+O	1004	union	ERR	4.54	Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs }))
+O	1004	inter	ERR	4.37	Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs }))
+O	1004	aminb	ERR	4.21	Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs }))
+O	1004	bmina	ERR	3.49	Join(BooleanJoin(RingIslandUnread { face: FaceKey(13v3), kind: Nurbs }))
+P	1005	Barrel	Torus(1.148013690062918, 0.6877058815501077)
+O	1005	union	ERR	0.00	CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(4v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+O	1005	inter	ERR	0.00	CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(4v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+O	1005	aminb	ERR	0.00	CurvedPierceUnsupported { operand: A, face: FaceKey(3v1), edge: EdgeKey(4v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+O	1005	bmina	ERR	0.16	CurvedPierceUnsupported { operand: B, face: FaceKey(3v1), edge: EdgeKey(4v1), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, trim: None }
+P	1006	Barrel	Torus(1.0941629184573713, 0.17276381783757214)
+O	1006	union	ERR	16.05	Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -17.022093866360017, hi: 0.3358964221674013, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 
+O	1006	inter	ERR	24.60	Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -17.022093866360017, hi: 0.3358964221674013, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 
+O	1006	aminb	ERR	23.12	Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -17.022093866360017, hi: 0.3358964221674013, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 
+O	1006	bmina	ERR	24.03	Escalated { decision: Coincidence(Section, Moot), diag: Indeterminate { margin: MarginDiag(Enclosure { lo: -17.022093866360017, hi: 0.3358964221674013, tag: None, zero: ZeroWord(0), open: false, at_a_point: false }), terminal_sliver: false, band: Band { zero: 
+P	1007	Barrel	Torus(0.9226747276864931, 0.3167327270658706)
+O	1007	union	ERR	6.41	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.730494133350227e-8, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1007	inter	ERR	4.75	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.730494133350227e-8, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1007	aminb	ERR	5.58	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.730494133350227e-8, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1007	bmina	ERR	5.47	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.730494133350227e-8, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+P	1008	Barrel	Torus(0.9674880187102994, 0.3115960009588663)
+O	1008	union	OK	10.83	9	27	18	433	7.4361535442951734e0,1.214e-2,met,0.96	7.4357463517224156e0,8.242e-4,met,1.98	7.4357188733510284e0,1.544e-5,met,8.86

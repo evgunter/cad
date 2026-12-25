@@ -1,0 +1,50 @@
+P	1000	Twist(0.16287037100729407)	Cone(1.1079397774186583, 0.0, 0.4147853032579665)
+O	1000	union	ERR	0.94	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1000	inter	ERR	0.97	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1000	aminb	ERR	0.86	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1000	bmina	ERR	0.85	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	1001	Twist(0.09739954986510341)	Cone(0.9934944257912233, 0.41684586473695684, 0.4669325536845257)
+O	1001	union	ERR	0.39	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1001	inter	ERR	0.58	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1001	aminb	ERR	0.53	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1001	bmina	ERR	0.46	GermSectionOpenConic { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(2v1), b_kind: Plane, conic: Hyperbola }
+P	1002	Twist(0.08830279462060552)	Cone(0.6484663597373255, 0.43237701732245304, 0.7100714258041735)
+O	1002	union	ERR	0.90	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.8935028696290874e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1002	inter	ERR	0.83	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.8935028696290874e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1002	aminb	ERR	0.84	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.8935028696290874e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+O	1002	bmina	ERR	0.86	CurvedSectorSideUnsupported { verdict: Zero(Classified { margin: MarginDiag(Value(1.8935028696290874e-7, None, ZeroWord(0))), band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 } }) }
+P	1003	Twist(0.06465876684504099)	Cone(0.7466416533787816, 0.13644112675167744, 0.5690923292382031)
+O	1003	union	OK	2.40	10	18	12	57	4.2912220734840281e0,1.043e-4,met,0.17	4.2912220734840281e0,1.043e-4,met,0.13	4.2912184808929066e0,2.723e-5,met,0.24
+O	1003	inter	OK	2.33	5	9	6	53	5.1684685500136041e-1,9.959e-5,met,0.18	5.1684685500136041e-1,9.959e-5,met,0.18	5.1684681970633528e-1,6.540e-6,met,0.41
+O	1003	aminb	OK	2.28	9	21	14	57	3.4831556498281837e0,1.043e-4,met,0.13	3.4831556498281837e0,1.043e-4,met,0.13	3.4831520572370618e0,2.723e-5,met,0.22
+O	1003	bmina	OK	2.88	6	6	4	53	2.9121956865448423e-1,9.959e-5,met,0.24	2.9121956865448423e-1,9.959e-5,met,0.31	2.9121960573244643e-1,1.641e-6,met,0.69
+P	1004	Twist(0.1383112568984332)	Cone(0.9145090079336164, 0.0, 0.7343402199847973)
+O	1004	union	OK	0.97	8	18	12	18	5.1803818236571777e0,1.644e-3,met,0.23	5.1799676430800714e0,4.140e-4,met,0.30	5.1798380522349206e0,2.576e-5,met,0.53
+O	1004	inter	OK	0.69	3	5	4	14	1.0638953510813724e-1,6.474e-4,met,0.15	1.0639114221587542e-1,4.063e-5,met,0.30	1.0639124383839738e-1,2.543e-6,met,0.54
+O	1004	aminb	OK	0.64	7	17	12	18	3.8941125238181562e0,1.644e-3,met,0.17	3.8936983432410504e0,4.140e-4,met,0.23	3.8935687523958999e0,2.576e-5,met,0.34
+O	1004	bmina	OK	0.50	4	6	4	14	1.1798797647308836e0,6.474e-4,met,0.18	1.1798784818538126e0,1.631e-4,met,0.23	1.1798780763366845e0,1.015e-5,met,0.46
+P	1005	Twist(0.16200342251572955)	Cone(1.1985063423545683, 0.0, 0.7888021750361478)
+O	1005	union	OK	0.67	8	17	12	10	6.2226661600724889e0,1.117e-3,met,0.15	6.2228852436684221e0,2.791e-4,met,0.18	6.2229536910414076e0,1.760e-5,met,0.31
+O	1005	inter	OK	0.72	4	6	4	7	1.4998130941821938e-1,5.723e-4,met,0.28	1.5000166418987401e-1,3.585e-5,met,0.35	1.5000293783775168e-1,2.354e-6,met,0.88
+O	1005	aminb	OK	1.06	7	15	10	10	3.8496134421518158e0,1.117e-3,met,0.26	3.8498325257477490e0,2.791e-4,met,0.26	3.8499009731207345e0,1.760e-5,met,0.44
+O	1005	bmina	OK	0.94	5	8	6	7	2.2230385999727873e0,5.687e-4,met,0.30	2.2230469274573355e0,1.422e-4,met,0.44	2.2230495223309434e0,9.017e-6,met,0.47
+P	1006	Twist(0.14854072961434284)	Cone(0.5122824813710412, 0.37801619856518864, 0.8757838011400965)
+O	1006	union	ERR	0.90	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+O	1006	inter	ERR	0.89	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+O	1006	aminb	ERR	0.99	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+O	1006	bmina	ERR	1.08	Join(BooleanJoin(RingIslandUnread { face: FaceKey(9v1), kind: Nurbs }))
+P	1007	Twist(0.10566868192162326)	Cone(0.8006526298987546, 0.0, 0.8450977577921457)
+O	1007	union	ERR	0.95	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1007	inter	ERR	0.77	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1007	aminb	ERR	1.01	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1007	bmina	ERR	0.68	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	1008	Twist(0.11687200467757489)	Cone(0.7676598376483497, 0.10007265880263086, 1.012426932901143)
+O	1008	union	ERR	1.92	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	inter	ERR	1.34	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	aminb	ERR	1.46	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	bmina	ERR	1.43	GermSectionOpenConic { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(2v1), b_kind: Plane, conic: Hyperbola }
+P	1009	Twist(0.16102031014210016)	Cone(0.6471600842468692, 0.0, 0.8085131558621578)
+O	1009	union	ERR	0.05	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	inter	ERR	0.05	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	aminb	ERR	0.07	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	bmina	ERR	0.07	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(2v1), b_kind: Plane, conic: Hyperbola }

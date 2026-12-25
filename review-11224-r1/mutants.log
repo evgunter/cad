@@ -1,0 +1,19 @@
+none eps=- rc=0 161s: test result: ok. 160 passed; 0 failed; 0 ignored; 0 measured; 3450 fil RED: 
+fit_loose eps=- rc=101 197s: test result: FAILED. 59 passed; 2 failed; 0 ignored; 0 measured; 3549  RED: ssi::fit::tests::a_fit_does_not_follow_its_samples_rounding ssi::fit::tests::a_fit_is_within_its_aim_on_a_few_spans result: 
+fit_never eps=- rc=101 217s: test result: FAILED. 59 passed; 2 failed; 0 ignored; 0 measured; 3549  RED: ssi::fit::tests::a_fit_does_not_follow_its_samples_rounding ssi::fit::tests::a_fit_is_within_its_aim_on_a_few_spans result: 
+fit_nofall eps=- rc=101 164s: test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3549  RED: ssi::fit::tests::a_fit_does_not_follow_its_samples_rounding result: 
+fit_nocut eps=- rc=101 158s: test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3549  RED: ssi::fit::tests::a_span_at_a_cut_end_is_short result: 
+fit_noplace eps=- rc=0 126s: test result: ok. 61 passed; 0 failed; 0 ignored; 0 measured; 3549 filt RED: 
+fit_nowithin eps=- rc=101 111s: test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3549  RED: ssi::fit::tests::no_break_stands_beside_a_node result: 
+grade_once eps=- rc=101 116s: test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3549  RED: ssi::ends::tests::a_grading_repeats_the_knot_nearest_the_node_alone result: 
+grade_short eps=- rc=101 160s: test result: FAILED. 59 passed; 2 failed; 0 ignored; 0 measured; 3549  RED: ssi::ends::tests::a_grading_repeats_the_knot_nearest_the_node_alone ssi::fit::tests::a_carrier_is_graded_down_to_the_last_sample_at_a_node result: 
+grade_noown eps=- rc=101 160s: test result: FAILED. 60 passed; 1 failed; 0 ignored; 0 measured; 3549  RED: ssi::ends::tests::a_grading_repeats_the_knot_nearest_the_node_alone result: 
+ref_nolimb3 eps=- rc=101 248s: test result: FAILED. 121 passed; 1 failed; 0 ignored; 0 measured; 3488 RED: ssi::refine::tests::an_undecided_tube_halves_the_spans_on_their_samples result: 
+ref_unsettled eps=- rc=124 600s:  RED: 
+box_window eps=- rc=101 552s: test result: FAILED. 121 passed; 1 failed; 0 ignored; 0 measured; 3488 RED: ssi::certify::tests::a_link_is_as_long_as_its_own_span result: 
+box_droplast eps=- rc=101 147s: test result: FAILED. 114 passed; 8 failed; 0 ignored; 0 measured; 3488 RED: pair_section::wiring::a_halved_cover_is_the_chain_its_readers_bank ssi::certify::tests::a_link_no_wider_than_its_rung_is_not_halved ssi::certify::tests::a_links_halves_enclose_the_carrier_over_their_spans ssi::certify::tests::a_pair_that_never_becomes_a_graph_refuses_naming_the_covers_stop ssi::certify::tests::a_rung_lost_on_one_link_halves_no_other ssi::certify::tests::a_tube_whose_enclosures_are_refused_answers_no_rung ssi::certify::tests::the_refine_grid_box_axes_have_no_cliff_at_any_knot_offset ssi::certify::tests::the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar result: 
+short_off eps=- rc=0 124s: test result: ok. 122 passed; 0 failed; 0 ignored; 0 measured; 3488 fil RED: 
+short_cube eps=- rc=0 224s: test result: ok. 122 passed; 0 failed; 0 ignored; 0 measured; 3488 fil RED: 
+wind_always eps=- rc=101 207s: test result: FAILED. 46 passed; 1 failed; 0 ignored; 0 measured; 3563  RED: pair_section::winds::tests::a_piece_is_read_by_its_parts_on_one_side_of_the_axis result: 
+wind_hi eps=- rc=0 202s: test result: ok. 47 passed; 0 failed; 0 ignored; 0 measured; 3563 filt RED: 
+proj_go eps=- rc=0 2s: test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 3593 filt RED: 

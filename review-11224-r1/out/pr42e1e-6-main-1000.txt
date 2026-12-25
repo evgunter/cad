@@ -1,0 +1,60 @@
+P	1000	Barrel	Cone(1.026728398034039, 0.1208922727701675, 0.4147853032579665)
+R	1000	7.526029297975838e-1	1.4e-13	5.792000000000000e0	1.036309631115468e0
+O	1000	union	ERR	0.28	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1000	inter	ERR	0.30	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1000	aminb	ERR	0.43	GermSectionOpenConic { a_face: FaceKey(1v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1000	bmina	ERR	0.22	GermSectionOpenConic { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	1001	Barrel	Cone(0.7211978993704825, 0.2789081310904914, 1.1242191193987585)
+R	1001	8.331417929621737e-1	1.9e-13	5.792000000000000e0	1.881443615102983e0
+O	1001	union	OK	3.68	11	27	18	188	6.8405481408603910e0,1.021e-2,met,0.64	6.8403056951198655e0,2.039e-4,met,1.97	6.8403020686438678e0,1.802e-5,met,5.42
+O	1001	inter	OK	3.88	5	9	6	148	8.3314550883596128e-1,2.522e-3,met,0.84	8.3314202563139750e-1,1.780e-4,met,1.45	8.3314179689735235e-1,8.776e-6,met,9.66
+O	1001	aminb	OK	2.96	9	21	14	152	4.9589420699172049e0,3.154e-3,met,0.85	4.9588634576284454e0,2.200e-4,met,1.72	4.9588585396424980e0,1.902e-5,met,4.89
+O	1001	bmina	OK	3.72	7	15	10	184	1.0483441699745490e0,2.703e-3,met,0.71	1.0483044771385457e0,1.903e-4,met,1.70	1.0483018692453638e0,8.544e-6,met,10.79
+P	1002	Barrel	Cone(0.6787463748961591, 0.0, 1.094938996159222)
+R	1002	9.227157189291009e-2	2.5e-13	5.792000000000000e0	1.056485603079159e0
+O	1002	union	ERR	1.56	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1002	inter	ERR	1.66	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1002	aminb	ERR	1.89	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1002	bmina	ERR	1.37	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+P	1003	Barrel	Cone(0.5684075786101913, 0.3864159948100404, 0.48329400400383415)
+R	1003	6.321757293699540e-1	5.0e-14	5.792000000000000e0	7.004951891238651e-1
+O	1003	union	OK	0.27	8	15	10	4	5.8603194597539110e0,1.850e-14,met,0.05	5.8603194597539110e0,1.850e-14,met,0.05	5.8603194597539110e0,1.850e-14,met,0.06
+O	1003	inter	OK	0.18	4	6	4	0	6.3217572936995436e-1,0.000e0,met,0.01	6.3217572936995436e-1,0.000e0,met,0.00	6.3217572936995436e-1,0.000e0,met,0.00
+O	1003	aminb	OK	0.21	9	18	12	4	5.1598242706300459e0,1.850e-14,met,0.03	5.1598242706300459e0,1.850e-14,met,0.03	5.1598242706300459e0,1.850e-14,met,0.03
+O	1003	bmina	OK	0.08	3	3	2	0	6.8319459753911224e-2,0.000e0,met,0.00	6.8319459753911224e-2,0.000e0,met,0.00	6.8319459753911224e-2,0.000e0,met,0.00
+P	1004	Barrel	Cone(0.9121191988593549, 0.16994302563489005, 0.7343402199847973)
+R	1004	2.358884672786290e-1	1.3e-13	5.792000000000000e0	1.562376393059752e0
+O	1004	union	OK	1.36	9	21	14	100	7.1192229220405707e0,6.389e-3,met,0.47	7.1185337996927345e0,4.983e-4,met,0.55	7.1184907932361225e0,3.187e-5,met,1.25
+O	1004	inter	OK	0.85	5	9	6	96	2.3586719074891596e-1,9.688e-4,met,0.45	2.3588713790433202e-1,6.994e-5,met,0.76	2.3588838434777074e-1,4.474e-6,met,2.27
+O	1004	aminb	OK	1.36	9	21	14	100	5.5568465289808167e0,6.389e-3,met,0.50	5.5561574066329813e0,4.983e-4,met,0.47	5.5561144001763685e0,3.187e-5,met,1.13
+O	1004	bmina	OK	0.66	5	9	6	96	1.3265730843732690e0,3.513e-3,met,0.24	1.3264892551554206e0,6.994e-5,met,0.46	1.3264880087119819e0,4.474e-6,met,1.90
+P	1005	Barrel	Cone(1.0226826384067378, 0.13760655328766883, 0.7888021750361478)
+R	1005	3.973672621894015e-1	1.2e-13	5.792000000000000e0	1.991633771823362e0
+O	1005	union	OK	4.03	11	27	18	227	7.3862624032081543e0,4.643e-3,met,0.43	7.3862660259380393e0,3.352e-4,met,0.58	7.3862664763883288e0,2.523e-5,met,1.25
+O	1005	inter	OK	3.30	6	12	8	223	3.9735429105386871e-1,7.805e-4,met,0.53	3.9736645246205510e-1,5.714e-5,met,0.85	3.9736721107485823e-1,5.130e-6,met,2.73
+O	1005	aminb	OK	5.01	10	24	16	227	5.3946286313847880e0,4.643e-3,met,0.37	5.3946322541146747e0,3.352e-4,met,0.76	5.3946327045649625e0,2.523e-5,met,1.87
+O	1005	bmina	OK	3.44	7	15	10	223	1.5943185363088521e0,2.891e-3,met,0.46	1.5942697481796093e0,2.087e-4,met,1.12	1.5942667124625618e0,1.596e-5,met,2.05
+P	1006	Barrel	Cone(0.9598567382002665, 0.0, 0.8095725388747717)
+R	1006	1.263869321982927e0	1.9e-13	5.792000000000000e0	1.562166131486074e0
+O	1006	union	OK	1.82	9	20	14	95	6.0905518615538163e0,2.313e-3,met,0.23	6.0903127450594861e0,1.738e-4,met,0.24	6.0902978058070127e0,1.131e-5,met,0.60
+O	1006	inter	OK	2.01	5	9	6	91	1.2638607266582236e0,9.843e-4,met,0.19	1.2638687818125061e0,7.396e-5,met,0.22	1.2638692872706114e0,4.841e-6,met,0.54
+O	1006	aminb	OK	1.46	8	21	14	95	4.5283857300677406e0,2.313e-3,met,0.16	4.5281944233859379e0,6.433e-4,met,0.19	4.5281346620740202e0,4.390e-5,met,0.34
+O	1006	bmina	OK	1.42	6	8	6	91	2.9846526536344536e-1,1.818e-3,met,0.25	2.9829944155624316e-1,3.449e-5,met,0.52	2.9829697469923894e-1,2.482e-6,met,2.20
+P	1007	Barrel	Cone(0.7597871823009086, 0.1490559356380694, 0.8450977577921457)
+R	1007	1.052458005665180e0	1.9e-13	5.792000000000000e0	1.261536315259876e0
+O	1007	union	ERR	1.23	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1007	inter	ERR	0.85	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1007	aminb	ERR	1.05	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1007	bmina	ERR	1.00	GermSectionOpenConic { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	1008	Barrel	Cone(0.8120693551620161, 0.2626767234435329, 0.4001660772631563)
+R	1008	6.543005043666539e-1	1.1e-13	5.792000000000000e0	7.893008017967467e-1
+O	1008	union	ERR	0.45	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	inter	ERR	0.43	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	aminb	ERR	0.46	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(3v1), b_kind: Cone, conic: Hyperbola }
+O	1008	bmina	ERR	0.48	GermSectionOpenConic { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(1v1), b_kind: Plane, conic: Hyperbola }
+P	1009	Barrel	Cone(1.0180947806631342, 0.0, 0.5170544943183149)
+R	1009	2.940213351231274e-1	1.2e-13	5.792000000000000e0	1.122461239725616e0
+O	1009	union	ERR	1.16	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	inter	ERR	1.75	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	aminb	ERR	0.97	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Plane, b_face: FaceKey(2v1), b_kind: Cone, conic: Hyperbola }
+O	1009	bmina	ERR	1.30	GermSectionOpenConic { a_face: FaceKey(2v1), a_kind: Cone, b_face: FaceKey(2v1), b_kind: Plane, conic: Hyperbola }

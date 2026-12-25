@@ -1,0 +1,81 @@
+P	0	Ball(1.0949797273922783)	Ball(0.6883751973436589)
+R	0	1.366357205147581e0	2.2e-16	5.499292822263970e0	1.366357205147581e0
+O	0	union	ERR	0.00	Escalated { decision: Sphere(Nested), diag: Indeterminate { margin: MarginDiag(Value(9.99999993922529e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BooleanOpsRead::SphereSphereNested") } }
+O	0	inter	ERR	0.00	Escalated { decision: Sphere(Nested), diag: Indeterminate { margin: MarginDiag(Value(9.99999993922529e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BooleanOpsRead::SphereSphereNested") } }
+O	0	aminb	ERR	0.00	Escalated { decision: Sphere(Nested), diag: Indeterminate { margin: MarginDiag(Value(9.99999993922529e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BooleanOpsRead::SphereSphereNested") } }
+O	0	bmina	ERR	0.00	Escalated { decision: Sphere(Nested), diag: Indeterminate { margin: MarginDiag(Value(9.99999993922529e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BooleanOpsRead::SphereSphereNested") } }
+P	1	Rod(0.7130988402949984, 1.835607610027201)	Ball(0.4539973986645434)
+R	1	0.000000000000000e0	NaN	5.864880643540186e0	3.919662758012689e-1
+O	1	union	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.99999943962493e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CsDecision::NearReach
+O	1	inter	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.99999943962493e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CsDecision::NearReach
+O	1	aminb	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.99999943962493e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CsDecision::NearReach
+O	1	bmina	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.99999943962493e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::CsDecision::NearReach
+P	2	Rod(0.6191529849450466, 1.663730129976201)	Rod(0.31939805508821684, 1.6712152194956085)
+R	2	0.000000000000000e0	NaN	4.007363074311371e0	1.071215344178873e0
+O	2	union	OK	0.02	8	12	8	0	5.0785784184902445e0,0.000e0,met,0.00	5.0785784184902445e0,0.000e0,met,0.00	5.0785784184902445e0,0.000e0,met,0.00
+O	2	inter	EMPTY	0.00
+O	2	aminb	OK	0.01	4	6	4	0	4.0073630743113711e0,0.000e0,met,0.00	4.0073630743113711e0,0.000e0,met,0.00	4.0073630743113711e0,0.000e0,met,0.00
+O	2	bmina	OK	0.01	4	6	4	0	1.0712153441788732e0,0.000e0,met,0.00	1.0712153441788732e0,0.000e0,met,0.00	1.0712153441788732e0,0.000e0,met,0.00
+P	3	Cone(0.8183009137819838, 0.0, 0.850650910063758)	Ball(0.4584623616385297)
+R	3	4.036450871433721e-1	8.0e-17	1.192987949667916e0	4.036450871433722e-1
+O	3	union	ERR	4.13	FallbackExtentUnsupported { operand: A, face: FaceKey(2v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	3	inter	ERR	4.00	FallbackExtentUnsupported { operand: A, face: FaceKey(2v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	3	aminb	ERR	3.99	FallbackExtentUnsupported { operand: A, face: FaceKey(2v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	3	bmina	ERR	4.05	FallbackExtentUnsupported { operand: B, face: FaceKey(2v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+P	4	Cone(1.0794579892417275, 0.34279358496208956, 0.8666130305482236)	Rod(0.2242502740619086, 1.8215231247913601)
+R	4	2.637054200776660e-1	1.8e-13	2.999824130065880e0	5.755466394008364e-1
+O	4	union	ERR	0.19	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, 
+O	4	inter	ERR	0.24	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, 
+O	4	aminb	ERR	0.19	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(4v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, 
+O	4	bmina	ERR	0.23	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Cylinder, b_face: FaceKey(3v1), b_kind: Cone, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, 
+P	5	Cone(1.0681692523841602, 0.44120396174514775, 0.6753749596761638)	Cone(0.6847775608663761, 0.2730580133626843, 0.4230468028823595)
+R	5	6.159594740155728e-1	1.0e-13	2.555901860390156e0	6.472118120018516e-1
+O	5	union	ERR	0.14	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cone, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, spen
+O	5	inter	ERR	0.18	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cone, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, spen
+O	5	aminb	ERR	0.19	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cone, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, spen
+O	5	bmina	ERR	0.21	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cone, b_face: FaceKey(3v1), b_kind: Cone, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "ruling_cells", unit: "cells of the ruling's turn" }, size: 32769 }, factor: None }, spen
+P	6	Torus(1.0486279915419412, 0.4997957504089846)	Ball(1.0536622339784167)
+O	6	union	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.999992433443244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::TorusPairRead::Spher
+O	6	inter	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.999992433443244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::TorusPairRead::Spher
+O	6	aminb	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.999992433443244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::TorusPairRead::Spher
+O	6	bmina	ERR	0.00	Escalated { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(9.999992433443244e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("geom_brep::TorusPairRead::Spher
+P	7	Torus(0.7726796155807312, 0.39410694871285024)	Rod(0.5219021424698236, 1.988439087221355)
+O	7	union	ERR	3.38	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "section_search_cells", unit: "cells of the section's search" }, size: 200000 }, fac
+O	7	inter	ERR	3.23	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "section_search_cells", unit: "cells of the section's search" }, size: 200000 }, fac
+O	7	aminb	ERR	3.14	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Cylinder, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "section_search_cells", unit: "cells of the section's search" }, size: 200000 }, fac
+O	7	bmina	ERR	3.23	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Cylinder, b_face: FaceKey(4v1), b_kind: Torus, why: Refused(Spent(RanOut { allowed: Allowed { cap: Cap { of: Counted { name: "section_search_cells", unit: "cells of the section's search" }, size: 200000 }, fac
+P	8	Torus(1.1652228528109814, 0.5835019944647178)	Cone(1.1690656133545865, 0.0, 0.8975240676280527)
+O	8	union	ERR	7.16	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.9136118779101724e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } }
+O	8	inter	ERR	6.62	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.9136118779101724e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } }
+O	8	aminb	ERR	6.91	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.9136118779101724e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } }
+O	8	bmina	ERR	7.09	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(2.9136118779101724e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: Some("topo::BoundSideRead::SectorSideCurved") } }
+P	9	Torus(0.8330416003792678, 0.3482910154800179)	Torus(1.1708390038921284, 0.3020690075107801)
+O	9	union	ERR	5.42	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	9	inter	ERR	5.57	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	9	aminb	ERR	4.67	GermSectionUnbuilt { a_face: FaceKey(3v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+O	9	bmina	ERR	4.20	GermSectionUnbuilt { a_face: FaceKey(4v1), a_kind: Torus, b_face: FaceKey(3v1), b_kind: Torus, why: Carry(March(CellBudget { budget: 200000 })) }
+P	10	Barrel	Ball(0.7130011758762607)
+R	10	1.269815945598771e0	4.9e-14	5.792000000000000e0	1.518306137396293e0
+O	10	union	ERR	91.84	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: B, face: FaceKey(2v1), kind: Sphere, other_face: FaceKey(1v1), other_kind: Plane }
+O	10	inter	ERR	131.39	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: B, face: FaceKey(2v1), kind: Sphere, other_face: FaceKey(1v1), other_kind: Plane }
+O	10	aminb	ERR	93.82	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: B, face: FaceKey(2v1), kind: Sphere, other_face: FaceKey(1v1), other_kind: Plane }
+O	10	bmina	ERR	63.61	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(2v1), kind: Sphere, other_face: FaceKey(1v1), other_kind: Plane }
+P	11	Barrel	Rod(0.2709125704983338, 0.8437679634913622)
+R	11	0.000000000000000e0	NaN	5.792000000000000e0	3.890999851980259e-1
+O	11	union	ERR	0.30	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	11	inter	ERR	0.31	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	11	aminb	ERR	0.33	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	11	bmina	ERR	0.30	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+P	12	Barrel	Cone(0.7182750389801648, 0.17002979345772562, 1.1538798743275636)
+R	12	0.000000000000000e0	NaN	5.792000000000000e0	1.611822651684093e0
+O	12	union	ERR	0.33	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	12	inter	ERR	0.32	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	12	aminb	ERR	0.32	FallbackExtentUnsupported { operand: A, face: FaceKey(4v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+O	12	bmina	ERR	0.32	FallbackExtentUnsupported { operand: A, face: FaceKey(3v1), what: "a curved face and a face of the other solid have tangent or near-tangent carriers and no crossing layer saw an event; the section's component count is not certified there" }
+P	13	Barrel	Torus(0.9779551570450487, 0.5855823269899069)
+O	13	union	OK	73.23	9	27	18	1777	1.0547489939576131e1,7.584e-6,met,7.11	1.0547489939576131e1,7.584e-6,wall,6.50	1.0547489939576131e1,7.584e-6,wall,6.86
+O	13	inter	OK	79.48	7	15	10	1028	1.8640011562099763e0,4.904e-6,wall,7.88	1.8640011562099763e0,4.904e-6,wall,7.65	1.8640011562099763e0,4.904e-6,wall,8.31
+O	13	aminb	OK	71.55	8	18	12	1029	3.9279988660716225e0,3.800e-6,met,7.37	3.9279988660716225e0,3.800e-6,wall,6.52	3.9279988660716225e0,3.800e-6,wall,7.09
+O	13	bmina	OK	73.68	8	24	16	1776	4.7554896806623086e0,1.081e-5,met,9.27	4.7554896806623086e0,1.081e-5,wall,7.89	4.7554896806623086e0,1.081e-5,wall,7.88
+P	14	Round(0.8133410279072988)	Ball(1.118055923438193)
+R	14	2.525114303152104e0	1.2e-13	2.555186198136741e0	5.854356831905104e0

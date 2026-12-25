@@ -1,0 +1,15 @@
+[package]
+name = "r1probe"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+geom-core = { path = "../head/crates/geom-core", features=["test-support"] }
+geom = { path = "../head/crates/geom", features=["test-support"] }
+geom-brep = { path = "../head/crates/geom-brep" }
+profile = { path = "../head/crates/profile", features=["test-support"] }
+topo = { path = "../head/crates/topo", features=["test-support"] }
+sweep = { path = "../head/crates/sweep", features=["test-support"] }
+[profile.release]
+debug-assertions = true
+debug = "line-tables-only"

@@ -1,0 +1,5 @@
+P	38	Round(0.9970291637226356)	Cone(0.9336623624635934, 0.0, 0.9463419268500286)
+O	38	union	ERR	22.59	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	inter	ERR	20.07	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	aminb	ERR	20.35	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	38	bmina	ERR	21.66	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))

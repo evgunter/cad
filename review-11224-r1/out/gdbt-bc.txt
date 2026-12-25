@@ -1,0 +1,92 @@
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /root/.local/share/cad-work/r1/probe-head/target/release/r1probe.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+Breakpoint 1 at 0x2ab9be9: refine.rs:228. (3 locations)
+Breakpoint 2 at 0x2ab9d8e: refine.rs:234. (3 locations)
+Breakpoint 3 at 0x2ab9f8a: refine.rs:239. (6 locations)
+Breakpoint 4 at 0x2abbe76: refine.rs:254. (3 locations)
+Breakpoint 5 at 0x2aba05e: refine.rs:264. (3 locations)
+Function "topo::ops::check::run_checks" not defined.
+Breakpoint 6 (topo::ops::check::run_checks) pending.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+P	408	Barrel	Cone(1.0062264861823056, 0.43344455857105624, 1.1018612393635703)
+[New Thread 0x7ffff7bff6c0 (LWP 6936)]
+[New Thread 0x7ffff79fe6c0 (LWP 6937)]
+[New Thread 0x7ffff77fd6c0 (LWP 6938)]
+[New Thread 0x7ffff75fc6c0 (LWP 6939)]
+T 12.04 branch
+T 12.04 round
+T 12.04 fitted
+T 12.04 fitted
+T 13.00 branch
+T 13.00 round
+T 13.00 fitted
+T 13.01 fitted
+T 13.15 branch
+T 13.15 round
+T 13.15 fitted
+T 13.15 fitted
+T 22.56 branch
+T 22.56 round
+T 22.56 fitted
+T 22.56 fitted
+O	408	union	ERR	12.69	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.155100830792478e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSide
+T 24.09 branch
+T 24.09 round
+T 24.09 fitted
+T 24.09 fitted
+T 24.73 branch
+T 24.73 round
+T 24.73 fitted
+T 24.73 fitted
+T 24.81 branch
+T 24.81 round
+T 24.81 fitted
+T 24.81 fitted
+T 32.96 branch
+T 32.96 round
+T 32.97 fitted
+T 32.97 fitted
+O	408	inter	ERR	10.40	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.155100830792478e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSide
+T 34.63 branch
+T 34.63 round
+T 34.63 fitted
+T 34.64 fitted
+T 35.29 branch
+T 35.29 round
+T 35.29 fitted
+T 35.29 fitted
+T 35.37 branch
+T 35.37 round
+T 35.37 fitted
+T 35.38 fitted
+T 43.79 branch
+T 43.79 round
+T 43.79 fitted
+T 43.79 fitted
+O	408	aminb	ERR	10.82	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.155100830792478e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSide
+T 45.50 branch
+T 45.50 round
+T 45.50 fitted
+T 45.50 fitted
+T 45.56 branch
+T 45.56 round
+T 45.56 fitted
+T 45.56 fitted
+T 49.40 branch
+T 49.40 round
+T 49.40 fitted
+T 49.40 fitted
+T 49.51 branch
+T 49.51 round
+T 49.51 fitted
+T 49.51 fitted
+O	408	bmina	ERR	5.77	Escalated { decision: PierceCurvature, diag: Indeterminate { margin: MarginDiag(Value(5.155100830792478e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.999999999999999e-6 }, predicate: Some("topo::BoundSideRead::SectorSide
+[Thread 0x7ffff75fc6c0 (LWP 6939) exited]
+[Thread 0x7ffff77fd6c0 (LWP 6938) exited]
+[Thread 0x7ffff7e98640 (LWP 6933) exited]
+[Thread 0x7ffff79fe6c0 (LWP 6937) exited]
+[Thread 0x7ffff7bff6c0 (LWP 6936) exited]
+[New process 6933]
+[Inferior 1 (process 6933) exited normally]

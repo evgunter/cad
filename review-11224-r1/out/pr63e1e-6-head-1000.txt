@@ -1,0 +1,43 @@
+P	1000	Twist(0.16287037100729407)	Torus(1.2210912377874215, 0.21596402009011983)
+O	1000	union	OK	2.45	8	18	12	164	4.9601621386518069e0,7.950e-6,met,0.21	4.9601621386518069e0,7.950e-6,met,0.17	4.9601621386518069e0,7.950e-6,met,0.13
+O	1000	inter	OK	2.51	4	6	4	160	1.6393689832072267e-1,7.043e-6,met,0.10	1.6393689832072267e-1,7.043e-6,met,0.10	1.6393694477500909e-1,4.051e-7,met,0.20
+O	1000	aminb	OK	2.71	8	18	12	164	3.8359696941802448e0,7.950e-6,met,0.21	3.8359696941802448e0,7.950e-6,met,0.21	3.8359696941802448e0,7.950e-6,met,0.18
+O	1000	bmina	OK	2.78	4	6	4	160	9.6025554615083708e-1,7.029e-6,met,0.08	9.6025554615083708e-1,7.029e-6,met,0.07	9.6025554615083708e-1,7.029e-6,met,0.07
+P	1001	Twist(0.09739954986510341)	Torus(1.122995222106763, 0.426765967272593)
+O	1001	union	OK	5.18	8	22	14	316	7.9547961359665864e0,8.699e-4,met,0.17	7.9547961359665864e0,8.699e-4,met,0.17	7.9548177846942743e0,5.772e-5,met,0.36
+O	1001	inter	OK	5.98	3	3	2	156	8.2439018082645477e-2,1.984e-4,met,0.38	8.2433682480191339e-2,1.319e-5,met,0.71	8.2433348492912423e-2,1.604e-6,met,1.55
+O	1001	aminb	OK	5.78	7	15	10	160	3.9174234111292221e0,2.797e-3,met,0.17	3.9175463135695074e0,1.979e-4,met,0.45	3.9175541687574409e0,1.324e-5,met,1.00
+O	1001	bmina	OK	7.23	4	10	6	312	3.9552788536577275e0,1.609e-3,met,0.33	3.9549433644057665e0,4.205e-4,met,0.26	3.9548382308900685e0,2.709e-5,met,0.66
+P	1002	Twist(0.08830279462060552)	Torus(0.8272568797748504, 0.447465881364284)
+O	1002	union	ERR	14.23	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	inter	ERR	14.38	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	aminb	ERR	16.09	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: B, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+O	1002	bmina	ERR	15.39	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(2v1), other_kind: Plane }
+P	1003	Twist(0.06465876684504099)	Torus(0.911407131467527, 0.472335958595291)
+O	1003	union	ERR	5.98	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	inter	ERR	7.64	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	aminb	ERR	4.80	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+O	1003	bmina	ERR	5.09	Join(BooleanJoin(RingIslandUnread { face: FaceKey(7v1), kind: Nurbs }))
+P	1004	Twist(0.1383112568984332)	Torus(1.0552934353716712, 0.2531931213375775)
+O	1004	union	OK	9.18	8	21	14	267	4.9015802475339845e0,3.646e-3,met,0.39	4.9014349384134750e0,2.640e-4,met,0.71	4.9014258725193924e0,1.825e-5,met,1.37
+O	1004	inter	OK	8.96	6	12	8	264	4.3387328529442554e-1,9.899e-4,met,0.35	4.3390956564323058e-1,6.837e-5,met,0.80	4.3391183186254295e-1,5.666e-6,met,1.64
+O	1004	aminb	OK	10.28	8	21	14	267	3.5661943574609443e0,3.646e-3,met,0.42	3.5660490483404352e0,2.640e-4,met,0.64	3.5660399824463531e0,1.825e-5,met,1.30
+O	1004	bmina	OK	9.50	6	12	8	266	9.0239775663164012e-1,2.802e-3,met,0.66	9.0153188054560351e-1,1.914e-4,met,1.01	9.0147753145464138e-1,1.367e-5,met,1.87
+P	1005	Twist(0.16200342251572955)	Torus(1.2987197220182014, 0.2576027228579324)
+O	1005	union	OK	5.99	8	24	16	351	5.2604612686051766e0,6.547e-3,met,0.70	5.2596157790540436e0,4.379e-4,met,1.06	5.2595624916312866e0,2.900e-5,met,2.48
+O	1005	inter	OK	6.13	6	12	8	347	4.4131764835374243e-1,1.848e-3,met,0.82	4.4150095365240771e-1,1.182e-4,met,1.53	4.4151300679507050e-1,3.298e-6,met,7.26
+O	1005	aminb	OK	6.37	8	24	16	351	3.5592976935066800e0,6.547e-3,met,0.84	3.5584522040177968e0,4.379e-4,met,1.43	3.5583989165950403e0,2.900e-5,met,3.11
+O	1005	bmina	OK	7.41	6	12	8	347	1.2598773834248871e0,1.726e-3,met,0.88	1.2596645932094497e0,1.107e-4,met,1.57	1.2596512656856620e0,8.601e-6,met,4.16
+P	1006	Twist(0.14854072961434284)	Torus(0.7105278411751781, 0.2702738153426489)
+O	1006	union	ERR	13.60	CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(4v1), other_kind: Torus }
+O	1006	inter	ERR	11.79	CurvedPairUnsupported { op: Some(Intersect), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(4v1), other_kind: Torus }
+O	1006	aminb	ERR	12.60	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(3v1), kind: Nurbs, other_face: FaceKey(4v1), other_kind: Torus }
+O	1006	bmina	ERR	12.29	CurvedPairUnsupported { op: Some(Subtract), site: InteriorLoopGuard, operand: A, face: FaceKey(4v1), kind: Torus, other_face: FaceKey(3v1), other_kind: Nurbs }
+P	1007	Twist(0.10566868192162326)	Torus(0.9577022541989326, 0.20405945545580437)
+O	1007	union	ERR	0.00	CurvedPierceEscalated { operand: A, face: FaceKey(4v1), edge: EdgeKey(9v1), decision: TorusRoots, diag: Indeterminate { margin: MarginDiag(Value(3.639970411194504e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.99999999999
+O	1007	inter	ERR	0.01	CurvedPierceEscalated { operand: A, face: FaceKey(4v1), edge: EdgeKey(9v1), decision: TorusRoots, diag: Indeterminate { margin: MarginDiag(Value(3.639970411194504e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.99999999999
+O	1007	aminb	ERR	0.00	CurvedPierceEscalated { operand: A, face: FaceKey(4v1), edge: EdgeKey(9v1), decision: TorusRoots, diag: Indeterminate { margin: MarginDiag(Value(3.639970411194504e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.99999999999
+O	1007	bmina	ERR	1.40	CurvedPierceEscalated { operand: B, face: FaceKey(4v1), edge: EdgeKey(9v1), decision: TorusRoots, diag: Indeterminate { margin: MarginDiag(Value(3.639970411194504e-6, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-6, escalate: 9.99999999999
+P	1008	Twist(0.11687200467757489)	Torus(0.9294227179842997, 0.3338075479977903)
+O	1008	union	OK	5.84	8	21	14	352	5.6701387255701681e0,2.153e-3,met,0.30	5.6700969329273763e0,5.613e-4,met,0.46	5.6700837404169855e0,3.699e-5,met,0.63
+O	1008	inter	OK	5.84	5	9	6	348	3.7414422184537571e-1,4.838e-4,met,0.33	3.7414828166866498e-1,3.187e-5,met,0.74	3.7414853569200601e-1,3.280e-6,met,1.28

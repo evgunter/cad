@@ -1,0 +1,68 @@
+warning: Missing auto-load script at offset 0 in section .debug_gdb_scripts
+of file /root/.local/share/cad-work/r1/probe-head/target/release/r1probe.
+Use `info auto-load python-scripts [REGEXP]' to list them.
+Breakpoint 1 at 0x2ab9be9: refine.rs:228. (3 locations)
+Breakpoint 2 at 0x2ab9d8e: refine.rs:234. (3 locations)
+Breakpoint 3 at 0x2ab9f8a: refine.rs:239. (6 locations)
+Breakpoint 4 at 0x2abbe76: refine.rs:254. (3 locations)
+Breakpoint 5 at 0x2aba05e: refine.rs:264. (3 locations)
+Function "topo::ops::check::run_checks" not defined.
+Breakpoint 6 (topo::ops::check::run_checks) pending.
+[Thread debugging using libthread_db enabled]
+Using host libthread_db library "/lib/x86_64-linux-gnu/libthread_db.so.1".
+P	1002	Barrel	Torus(0.853211178482422, 0.20941442104438532)
+[New Thread 0x7ffff7bff6c0 (LWP 6273)]
+[New Thread 0x7ffff79fe6c0 (LWP 6274)]
+[New Thread 0x7ffff77fd6c0 (LWP 6275)]
+[New Thread 0x7ffff75fc6c0 (LWP 6276)]
+T 6.37 branch
+T 6.38 round
+T 6.38 fitted
+T 6.38 fitted
+T 6.50 branch
+T 6.52 round
+T 6.52 fitted
+T 6.52 fitted
+T 8.55 branch
+T 8.56 round
+T 8.56 fitted
+T 8.56 fitted
+O	1002	union	OK	5.22	8	18	12	522	6.3447804841334969e0,5.282e-6,met,4.14	6.3447804649028861e0,3.306e-7,met,12.29	6.3447804649028861e0,3.306e-7,wall,11.55
+T 39.68 branch
+T 39.68 round
+T 39.69 fitted
+T 39.69 fitted
+T 39.78 branch
+T 39.79 round
+T 39.79 fitted
+T 39.79 fitted
+T 41.67 branch
+T 41.67 round
+T 41.68 fitted
+T 41.68 fitted
+O	1002	inter	OK	4.80	4	6	4	518	1.8580277665795433e-1,2.989e-7,met,12.43	1.8580277665795433e-1,2.989e-7,wall,10.02	1.8580277665795433e-1,2.989e-7,wall,5.93
+T 72.69 branch
+T 72.69 round
+T 72.69 fitted
+T 72.69 fitted
+T 72.73 branch
+T 72.73 round
+T 72.73 fitted
+T 72.73 fitted
+T 73.68 branch
+T 73.69 round
+T 73.69 fitted
+T 73.69 fitted
+O	1002	aminb	OK	2.32	8	18	12	522	5.6061972433959539e0,5.282e-6,met,2.48	5.6061972241653431e0,3.306e-7,met,5.81	5.6061972241653431e0,3.306e-7,wall,6.15
+T 89.43 branch
+T 89.43 round
+T 89.43 fitted
+T 89.43 fitted
+T 89.47 branch
+T 89.48 round
+T 89.48 fitted
+T 89.48 fitted
+T 90.42 branch
+T 90.42 round
+T 90.43 fitted
+T 90.43 fitted
