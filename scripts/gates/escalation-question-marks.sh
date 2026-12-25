@@ -306,6 +306,12 @@ plant_rung_generic_closure() {
     > "$1/crates/planted/src/lib.rs"
 }
 
+plant_rung_types_named() {
+  mkdir -p "$1/crates/planted/src"
+  printf 'pub fn f(v: &[f64], band: f64) -> Climb {\n    climb::<T, _, _>(Answering::Any, v.iter(), |x: Pair<f64, f64>| -> Rung<bool, E> {\n        let a = holds(*x, band)?;\n        Rung::holds(Ok(a), (), refusal)\n    })\n}\n' \
+    > "$1/crates/planted/src/lib.rs"
+}
+
 plant_rung_new_entry_point() {
   printf 'pub fn climb_differing<I>(rungs: I, read: R) -> Climb {\n    loop {}\n}\n' >> "$1/crates/geom-core/src/ladder.rs"
   mkdir -p "$1/crates/planted/src"
@@ -527,6 +533,7 @@ gate_selftest() {
   gate_selftest_passes "a marked rung" plant_rung_marked
   gate_selftest_passes "a rung that reads both ends before either refuses" plant_rung_read_before_refusing
   gate_selftest_case "$want" plant_rung_generic_closure
+  gate_selftest_case "$want" plant_rung_types_named
   gate_selftest_case "$want" plant_rung_new_entry_point
   gate_selftest_case "$want" plant_rung_parameter_reader
   gate_selftest_case "declares no" plant_rung_no_entry_point
