@@ -157,13 +157,23 @@ class TestWorkFactor(unittest.TestCase):
         self.assertIsNone(refused.capped)
 
     def test_a_run_says_what_factor_its_answers_needed(self):
-        # Broken by a getter that reads the run's own factor (3), or that
-        # answers for the whole where a node is named.
+        # Broken by a getter that reads the run's own factor (3), that
+        # answers for the whole where a node is named, or that has no
+        # answer for a run that stopped.
         doc, needs_2, needs_1 = bowed()
         run = evaluate(doc, work_factor=3)
         self.assertEqual(run.needed_work_factor(), 2)
         self.assertEqual(run.needed_work_factor(needs_2), 2)
         self.assertEqual(run.needed_work_factor(needs_1), 1)
+        # A run that stops reports for the nodes that settled.
+        profile = doc.insert(Node.profile(square(0.5)))
+        doc.each(
+            2,
+            lambda k: doc.insert(Node.extrude(profile, doc.parse_formula("scalar(k + 1) * 1 m"))),
+        )
+        stopped = evaluate(doc, prior=run, member_budget=1)
+        self.assertIsNotNone(stopped.exhausted)
+        self.assertEqual(stopped.needed_work_factor(), 2)
         # A refused node has no need, and adds none to the whole.
         run = evaluate(doc)
         self.assertEqual(run.needed_work_factor(), 1)

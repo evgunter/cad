@@ -2015,7 +2015,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::from),
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
                 &mut cavity,
                 &moves,
@@ -2023,7 +2023,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::from),
+            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,

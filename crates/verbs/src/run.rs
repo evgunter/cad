@@ -45,8 +45,12 @@ pub struct VerbOut<T: topo::AtRestPolicy, R> {
     /// order and its operands' keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
     /// The least work factor at which the operation would have answered
-    /// ([`geom_core::WorkNeed`]): above 1 for a shell alone, the one verb that asks
-    /// a question the factor reaches.
+    /// ([`geom_core::WorkNeed`]).
+    ///
+    /// **The shell is the one verb that asks a question the factor
+    /// reaches**, the fit of a wall that has no exact offset. Every other
+    /// verb states [`geom_core::WorkNeed::ONE`] where it answers, and one
+    /// that comes to ask such a question joins its need there instead.
     pub need: geom_core::WorkNeed,
 }
 

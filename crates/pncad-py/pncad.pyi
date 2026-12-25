@@ -2542,6 +2542,9 @@ class Node:
         a literal in the node's `shell_thickness` slot, moved by
         `DocEdit.set_param`; a designation that has come to denote the
         wrong face is repaired by `DocEdit.rebind`.
+
+        A wall that has no exact offset is fitted, and `evaluate`'s
+        `work_factor=` multiplies the two caps of that fit.
         """
 
     @staticmethod
@@ -7077,14 +7080,22 @@ class Evaluation:
         The document records no factor, so this is what to open it at
         again.
 
-        With `node` it is that node's own, and none of what the node
-        reads: an instance's is what its part's product needed. A node
-        with no value raises `EvaluationError`, as `value` does.
+        It is of answers alone: a node that refused adds nothing, and
+        `EvaluationError.capped` says whether a larger factor may answer
+        it. So it depends on the run's own factor, since a larger one may
+        answer more, and on a `prior`, whose answers this run keeps
+        whatever factor they were made at.
 
-        It does not depend on the factor the run was given, nor on a
-        `prior`. It is of answers alone: a node that refused adds
-        nothing, and `EvaluationError.capped` says whether a larger
-        factor may answer it."""
+        With `node` it is that node's own, and none of what the node
+        reads. While the node has a value it depends on neither. An
+        instance's is what its part's whole run needed, since the
+        instance holds that run's findings too, so it depends on what the
+        part's run answered. A node with no value raises
+        `EvaluationError`, as `value` does.
+
+        Below the need some answer is refused, and that refusal may name
+        no factor: its `capped` is `None` where the search had stopped
+        narrowing in its last round."""
     @property
     def canceled(self) -> bool:
         """Whether this run was CANCELED. The kernel's other stop,
@@ -7223,10 +7234,10 @@ def evaluate(
     it answered is kept, and what it refused is asked again under this
     run's factor. The document does not record the factor, so a saved
     document that needed 4 needs it stated again:
-    `Evaluation.needed_work_factor` says what a run needed. A whole number out of
+    `Evaluation.needed_work_factor` says what a run needed. An operation
+    that the factor reaches says so (`Node.shell`). A whole number out of
     range, `0` and `-1` among them, raises `ValueError`, and anything
-    that is no whole number raises `TypeError`, `True` included. Today the caps it reaches are the two of the offset
-    surface's fit, which `shell` runs on a wall that has no exact offset.
+    that is no whole number raises `TypeError`, `True` included.
 
     THE GIL IS RELEASED for the kernel run, which is what makes the
     token reachable rather than decorative: the flag is set by another

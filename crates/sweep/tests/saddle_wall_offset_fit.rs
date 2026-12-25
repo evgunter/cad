@@ -146,3 +146,15 @@ fn a_larger_factor_answers_where_the_cap_stopped_and_moves_no_fit() {
     assert_eq!(at_1, moved(2));
     assert_eq!(at_1, moved(8));
 }
+#[test]
+fn probe_need() {
+    for bump in [0.01, 0.02, 0.05, 0.1, 0.2, 0.4] {
+        for d in [0.005, 0.02, 0.05] {
+            let (mut body, cap) = crate::common::approx::box_with_bumped_cap(bump);
+            let t = std::time::Instant::now();
+            let r = topo::replace_face_offset(&mut body, cap, d, Tol::witness(), times(4));
+            let s = match r { Ok(o) => format!("{:?}", o.need), Err(e) => format!("{e:?}").chars().take(140).collect() };
+            eprintln!("PROBE {bump} {d} {s} {:?}", t.elapsed());
+        }
+    }
+}

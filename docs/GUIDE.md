@@ -957,7 +957,8 @@ Two things differ from the Rust walk:
   larger `work_factor=`, which multiplies every such limit and never
   changes an answer. The document does not record the factor;
   `needed_work_factor()` is the least one that gives every answer the
-  run holds.
+  run holds. Below it a node refuses, and `capped` may then be unset, so
+  that the refusal names no factor.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.

@@ -15,7 +15,7 @@
 use crate::fixture::{Recorder, desc, insert, len, own_failure};
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::eval::testing::Store;
-use editor_core::test_support::evaluate;
+use editor_core::test_support::{evaluate, evaluate_to_a_stop};
 use editor_core::{
     AuthoredNode, Axis3, Bodies, CancelToken, EvalOptions, Evaluation, Formula, Frame, LoftSection,
     Node, ProfileDoc, RecipeNodeId, StationMove,
@@ -113,10 +113,12 @@ fn needs<const N: usize>(ev: &Evaluation<f64>, nodes: [RecipeNodeId; N]) -> (u32
 ///
 /// A run at 1 over the run at 3 is served the shell with the need that it
 /// was made with, though it could not have built it. And the run at 1 on its
-/// own, whose shell refused, reports what its answers needed: nothing.
+/// own, whose shell refused, reports what its answers needed: nothing. A
+/// run that stops reports for the nodes that settled.
 ///
 /// Mutants: a need read off the work budget, or rounded down, reports 1; a
-/// served value whose need is dropped reports 1 over the prior.
+/// served value whose need is dropped reports 1 over the prior; and so does
+/// a stopped run whose need is 1 always.
 #[test]
 fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
     let (doc, needs_2, needs_1) = two_shells();
@@ -145,6 +147,36 @@ fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
     let served = run(&doc, Some(&above), &times(1));
     assert_eq!(served.reused, served.order.len(), "every node is served");
     assert_eq!(needs(&served, [needs_2, needs_1]), (2, [2, 1]));
+
+    // Stopped by a listing it has no budget for, over the run at 3.
+    let (doc, k) = crate::fixture::index_of(doc, "k", Formula::count(2), None);
+    let thickness = Formula::mul(
+        Formula::count_to_scalar(Formula::var(k, editor_core::Dimension::Count)).unwrap(),
+        len(0.05 * scale()),
+    )
+    .unwrap();
+    let solid = doc.upstream(needs_1)[0];
+    let (doc, family) = insert(
+        doc,
+        Node::Shell {
+            thickness,
+            open: editor_core::Operand::select(solid, vec![]),
+        },
+    );
+    let doc = crate::fixture::yielded(doc, family);
+    let opts = EvalOptions {
+        member_budget: 1,
+        ..times(1)
+    };
+    let stopped = evaluate_to_a_stop(
+        &doc,
+        Some(&above),
+        &CancelToken::new(),
+        &opts,
+        Tol::witness(),
+    );
+    assert_eq!(stopped.reused(), above.order.len(), "all before the family");
+    assert_eq!(stopped.work_need().factor().get(), 2);
 }
 
 /// **A drive's node store serves a value with its need**, and a family
@@ -186,42 +218,113 @@ fn a_store_serves_a_familys_need() {
     }
 }
 
-/// What a host of one instance of `part` with the product `product`
-/// reports at 2, and then at 1 over that run, which is served it.
-fn instanced(part: ProfileDoc, product: RecipeNodeId) -> [(u32, [u32; 1]); 2] {
+/// A host of one instance of `part`, whose product is `product`: the
+/// document, the instance, and the options of a run at a factor.
+fn host(
+    part: ProfileDoc,
+    product: RecipeNodeId,
+) -> (ProfileDoc, RecipeNodeId, impl Fn(u32) -> EvalOptions) {
     let tol = Tol::witness();
     let mut store = crate::fixture::resolver::PartStore::default();
     let doc_ref = store.insert(crate::fixture::place(part, product).0, tol);
     let resolved = crate::fixture::resolver::with_resolver(store);
-    let at = |factor| EvalOptions {
-        resolver: resolved.resolver.clone(),
-        ..times(factor)
-    };
     let doc = ProfileDoc::empty_derived("needing-part-host", tol);
     let (doc, instance) = insert(doc, crate::fixture::mated_instance(doc_ref));
     let doc = crate::fixture::assemble_world_copies(doc);
-    let fresh = run(&doc, None, &at(2));
-    let served = run(&doc, Some(&fresh), &at(1));
-    assert_eq!(served.reused, served.order.len(), "every node is served");
-    [&fresh, &served].map(|ev| needs(ev, [instance]))
+    let at = move |factor| EvalOptions {
+        resolver: resolved.resolver.clone(),
+        ..times(factor)
+    };
+    (doc, instance, at)
 }
 
-/// **An instance needs what its part's product was built from needed**: 2
-/// where the product is a copy of the shell that needs it.
+/// **An instance needs what its part's run needed**: 2 where its product
+/// is a copy of the shell that needs it, from a run at 2 and from one at 1
+/// that is served it.
 ///
 /// Mutant: an instance that reports its own node's need alone reports 1.
 #[test]
 fn an_instance_needs_what_its_parts_product_needed() {
     let (part, needs_2, _) = two_shells();
-    assert_eq!(instanced(part, needs_2), [(2, [2]); 2]);
+    let (doc, instance, at) = host(part, needs_2);
+    let fresh = run(&doc, None, &at(2));
+    let served = run(&doc, Some(&fresh), &at(1));
+    assert_eq!(served.reused, served.order.len(), "every node is served");
+    for ev in [&fresh, &served] {
+        assert_eq!(needs(ev, [instance]), (2, [2]));
+    }
 }
 
-/// **What stands beside a part's product is none of an instance's need**:
-/// the part builds the shell that needs 2, and its product is the other.
+/// **An instance needs what its findings were read off as well**, and so
+/// carries the same ones from a run at its need: the part delivers the
+/// shell that needs 1, and beside it stands a `⊔` of the shell that needs 2
+/// and a block that overlaps it.
 ///
-/// Mutant: an instance that reports its part's whole run reports 2.
+/// Mutant: an instance that reports what its product was built from
+/// reports 1, where the `⊔` has no value and the overlap is not found.
 #[test]
-fn an_instance_needs_nothing_of_what_stands_beside_its_parts_product() {
-    let (part, _, needs_1) = two_shells();
-    assert_eq!(instanced(part, needs_1), [(1, [1]); 2]);
+fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
+    let (part, needs_2, needs_1) = two_shells();
+    // Stood against the shell's operand, whose space the shell is in and
+    // which has a value at 1.
+    let (bowed, block) = (part.upstream(needs_2)[0], part.upstream(needs_1)[0]);
+    let (part, over) = crate::fixture::slid(part, bowed, block, [0.0; 3]);
+    let (part, _) = insert(
+        part,
+        Node::Assemble {
+            members: Bodies::spelled(vec![needs_2.into(), over.into()]),
+        },
+    );
+    let (doc, instance, at) = host(part, needs_1);
+    let findings = |ev: &Evaluation<f64>| {
+        let findings = &ev.value(instance).expect("it answers").carry.findings;
+        let overlaps = findings.interference.iter();
+        let overlaps: Vec<String> = overlaps.map(|row| format!("{:?}", row.finding)).collect();
+        (overlaps, findings.at_rest.len())
+    };
+    let held = run(&doc, None, &at(3));
+    let (_, [need]) = needs(&held, [instance]);
+    let at_need = run(&doc, None, &at(need));
+    assert_eq!(findings(&held).0.len(), 1, "the overlap is found");
+    assert_eq!(findings(&at_need), findings(&held), "at {need}");
+    assert_eq!(need, 2);
+    if std::env::var("PROBE").is_ok() {
+        let at_1 = run(&doc, None, &at(1));
+        let over = run(&doc, Some(&at_1), &at(2));
+        eprintln!(
+            "PROBE at 1 {:?}",
+            (findings(&at_1).0.len(), needs(&at_1, [instance]))
+        );
+        eprintln!(
+            "PROBE at 2 over 1: {:?} reused {} of {} parts {}",
+            (findings(&over).0.len(), needs(&over, [instance])),
+            over.reused,
+            over.order.len(),
+            over.part_evaluations
+        );
+    }
+}
+
+/// **A shell of a body of two solids needs the larger of their needs**,
+/// whichever solid is moved first: the shell moves each solid by a door of
+/// its own.
+///
+/// Mutant: `need = moved.need` in the shell's walk over the solids keeps
+/// the last one's.
+#[test]
+fn a_shell_of_two_solids_needs_the_larger() {
+    let (r, bowed, block) = two_solids();
+    let (doc, apart) = crate::fixture::slid(r.doc, bowed, block, [0.0, 3.0 * scale(), 0.0]);
+    let shell = |members: [RecipeNodeId; 2]| {
+        let (doc, both) = insert(
+            doc.clone(),
+            Node::Union {
+                members: Bodies::spelled(members.map(Into::into).to_vec()),
+            },
+        );
+        let (doc, shell) = insert(doc, shell_of(both));
+        needs(&run(&doc, None, &times(2)), [shell])
+    };
+    let (first, last) = (shell([bowed, apart]), shell([apart, bowed]));
+    assert_eq!([first, last], [(2, [2]); 2]);
 }

@@ -551,8 +551,9 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
 
     /// **The least work factor at which every answer this evaluation
     /// holds would have been given** ([`EvalOptions::allowance`]): the
-    /// largest need of a node with a value ([`Stand::need`], which says
-    /// one node's), and 1 for almost every document. The document records
+    /// largest need of a node with a value ([`Stand::need`] is one
+    /// node's, and Python's `needed_work_factor` reads both), and 1 for
+    /// almost every document. The document records
     /// no factor, so one that needs more than 1 is refused at the default
     /// wherever it is opened next.
     ///
@@ -1390,7 +1391,7 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
 
     /// The least work factor at which it would have been answered
     /// ([`NodeValue::need`]; a family's, what its members needed
-    /// together).
+    /// together). The whole run's is [`Evaluation::work_need`].
     #[must_use]
     pub fn need(self) -> geom_core::WorkNeed {
         match self {
@@ -1479,10 +1480,10 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     pub motion: Option<geom_core::RigidMotion<T>>,
     /// **The least work factor at which the node's op would have
     /// answered** ([`geom_core::WorkNeed`]): the op's own, and none of
-    /// what it reads. An instance's is what its part's product needed,
-    /// every operation that product was built from. A function of the
-    /// node's inputs and not of the factor the run was given, so it rides
-    /// the value: one taken from a prior or a store brings the need it was
+    /// what it reads. An instance's is what its part's run needed, whose
+    /// findings it holds as well as its product. A function of what the op
+    /// answered and not of the factor the run was given, so it rides the
+    /// value: one taken from a prior or a store brings the need it was
     /// made with. No key reads it. **Not persisted.**
     pub need: geom_core::WorkNeed,
     /// **The family a member stands for**, in one member's view of its
@@ -3945,7 +3946,8 @@ impl NodeErrorKind {
                     refusal,
                 })
             }),
-            // The one operation whose questions read an allowance.
+            // The operation that an allowance reaches
+            // (`verbs::VerbOut::need`).
             Self::Shell(refusal) => Holds::Own(refusal.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())

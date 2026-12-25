@@ -2572,6 +2572,8 @@ impl Evaluation {
     ///
     /// It is of answers alone: a node that refused adds nothing, and says
     /// on `EvaluationError.capped` whether a larger factor may answer it.
+    /// So the whole's turns on the run's factor and its prior, and a node's
+    /// own on neither, but for an instance's (`NodeValue::need`).
     #[pyo3(signature = (node=None))]
     fn needed_work_factor(&self, py: Python<'_>, node: Option<&NodeId>) -> PyResult<u32> {
         let need = match (node, &self.ran) {

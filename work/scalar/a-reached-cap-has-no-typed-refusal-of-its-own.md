@@ -744,7 +744,11 @@ and `needed_work_factor()` in Python.
   the node. A question that takes the factor later states its need where it
   answers and joins it (`WorkNeed::and`) to what its door already returns.
 - **A node's need is its own operation's**, and none of what it reads. An
-  instance's is what its part's product was built from needed.
+  instance's is what its part's whole run needed, since the instance holds
+  that run's findings as well as its product. So it says too much for a node
+  that no finding was read off, and never too little. What a cap refused in the
+  part is still silent at the instance:
+  `work/scalar/a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off.md`.
 - **It is of answers alone**: a refused node adds nothing.
 - For the offset fit it is a function of the input: no round reads the
   allowance, and no grid loses samples, so the last grid is the largest.

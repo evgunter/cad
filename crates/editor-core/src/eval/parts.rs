@@ -141,8 +141,11 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// a dual descent binds the same part's run to, read off the
     /// record's row (DUAL-DESIGN DL3, [`Refusals`]).
     pub refused: Arc<Refusals>,
-    /// The least work factor at which the product would have been built
-    /// ([`needed_by_product`]).
+    /// **The least work factor at which the part's run would have held
+    /// every answer that it holds** ([`super::Evaluation::work_need`]),
+    /// beside its product as well as under it: the findings above are
+    /// read off the whole run. A node that no finding was read off counts
+    /// too, so this can say too much, and never too little.
     pub need: geom_core::WorkNeed,
     /// What the part's run left in the symbolic session
     /// ([`geom_core::sym::NodeRecord`]): an instance node that reads
@@ -1339,7 +1342,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         } = crate::checks::at_rest::whole_reading(doc, &product, tol);
         Ok(Ok(PartValue {
             sym: Arc::default(),
-            need: needed_by_product(doc, &evaluation),
+            need: evaluation.work_need(),
             interference: Arc::new(
                 seam.interference
                     .into_iter()
@@ -1409,32 +1412,6 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
             },
         }))
     }
-}
-
-/// **What the product of `doc` needed of the run's caps**: the largest
-/// need among the operation its slot reads and all that operation was
-/// built from. A node beside the product is none of what an instance
-/// holds, so what it needed is the part's own to report.
-fn needed_by_product<T: topo::AtRestPolicy + Decide>(
-    doc: &ProfileDoc,
-    evaluation: &super::Evaluation<T>,
-) -> geom_core::WorkNeed {
-    let mut stack: Vec<RecipeNodeId> = doc
-        .product()
-        .and_then(|var| doc.operation_of(var))
-        .into_iter()
-        .collect();
-    let mut seen = BTreeSet::new();
-    let mut need = geom_core::WorkNeed::ONE;
-    while let Some(id) = stack.pop() {
-        if seen.insert(id) {
-            if let Ok(stand) = evaluation.stand(id) {
-                need = need.and(stand.need());
-            }
-            stack.extend(doc.upstream(id));
-        }
-    }
-    need
 }
 
 /// **The parts an evaluation instantiates, already evaluated**: what

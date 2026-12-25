@@ -130,7 +130,7 @@ pub(crate) fn offset_surfaces_together_staged<T: Decide + crate::props::AtRestPo
         let joins =
             crate::replace_face::staged_join(&mut staged, join, tol, &|v| scope.holds_vertex(v))?;
         body.adopt(staged);
-        return Ok(joins.into());
+        return Ok(StagedMove::asking_nothing_of_the_factor(joins));
     }
     // The core's own group gates pass on a well-formed move set and are
     // the single-face verb's; they run again here, on charts known to

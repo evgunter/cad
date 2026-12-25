@@ -2331,9 +2331,11 @@ pub(crate) struct StagedMove {
     pub(crate) need: WorkNeed,
 }
 
-/// A move that asked no question the work factor reaches.
-impl From<Vec<crate::boolean::EdgeJoin>> for StagedMove {
-    fn from(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
+impl StagedMove {
+    /// A move that **asked no question the work factor reaches**, which
+    /// the caller claims by calling this: a door that comes to ask one
+    /// joins its need instead ([`WorkNeed::and`]).
+    pub(crate) fn asking_nothing_of_the_factor(joins: Vec<crate::boolean::EdgeJoin>) -> Self {
         Self {
             joins,
             need: WorkNeed::ONE,
