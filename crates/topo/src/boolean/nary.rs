@@ -1783,7 +1783,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<(T::Finished, OperandRecords, super::material::Through<T>)>, BooleanError> {
+) -> Result<Option<super::material::AsMaterial<T>>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
     let Some(parts) = tool_parts::<T>(a, b, records, sweep, tol)? else {
         return Ok(None);

@@ -31,6 +31,10 @@ use crate::entity::{EdgeKey, FaceKey, VertexKey};
 use crate::props::AtRestPolicy;
 use slotmap::Key;
 
+/// A cut's tool as its material: the body, its records in its own keys, and
+/// its read-back to the tool.
+pub(super) type AsMaterial<T> = (<T as AtRestPolicy>::Finished, OperandRecords, Through<T>);
+
 /// **The material of a cut's tool, as one body**: each fused group's
 /// material and every solid that stands as it is, its records, and its
 /// read-back to the tool. One group and nothing standing is that group's
@@ -51,7 +55,7 @@ pub(super) fn assembled<T: geom_core::Decide + AtRestPolicy>(
     mut folded: Vec<(ToolMaterial<T>, Through<T>)>,
     riding: &OperandRecords,
     tol: geom_core::Tol,
-) -> Result<(T::Finished, OperandRecords, Through<T>), BooleanError> {
+) -> Result<AsMaterial<T>, BooleanError> {
     let unread = || BooleanError::JoinDesync { what: UNREAD };
     if standing.is_empty() && folded.len() == 1 {
         let (material, mut through) = folded.pop().ok_or_else(unread)?;
@@ -260,6 +264,14 @@ struct LostPart<T: geom_core::Real> {
     /// Each of the material's edges along which it bordered what the union
     /// kept, with the region's own edge there.
     along: BTreeSet<(EdgeKey, EdgeKey)>,
+}
+
+/// One region a union lost, as a cut's discard row states it
+/// ([`Through::lost_in`]).
+struct LostRow<'a, T: geom_core::Real> {
+    part: &'a LostPart<T>,
+    bordered: Vec<super::LostStretch>,
+    chains: Vec<Vec<EdgeKey>>,
 }
 
 impl<T: geom_core::Real> Lost<T> {
@@ -622,7 +634,7 @@ impl<T: geom_core::Real> Through<T> {
             // between the cells its own two lie in.
             let of_backing = |b: Backing, cells: [Cell; 2]| -> Result<Vec<u32>, BooleanError> {
                 let Backing::Carried { input, record } = b else {
-                    let [x, y] = cells.map(|c| lies_in(result, c, (&faces, &edges, &vertices)));
+                    let [x, y] = cells.map(|c| lies_in(result, c, &faces, &edges, &vertices));
                     let found = tool_records.rows().iter().find(|r| {
                         let [a, b] = r.contact.cells();
                         (x.contains(&a) && y.contains(&b)) || (x.contains(&b) && y.contains(&a))
@@ -1214,7 +1226,12 @@ impl<T: geom_core::Real> Through<T> {
             }
         }
         let mut held_lost = Vec::with_capacity(lost.len());
-        for (part, bordered, boundary_chains) in lost {
+        for LostRow {
+            part,
+            bordered,
+            chains: boundary_chains,
+        } in lost
+        {
             let Some(&face) = part.faces.first() else {
                 return Err(unread());
             };
@@ -1407,11 +1424,7 @@ impl<T: geom_core::Real> Through<T> {
     /// the regions of one part share them, and what the cut itself lost
     /// across one died with it, so a reader that links by shared cells
     /// links both.
-    fn lost_in(
-        &self,
-        body: &Body<T>,
-        naming: &super::BooleanNaming,
-    ) -> Vec<(&LostPart<T>, Vec<super::LostStretch>, Vec<Vec<EdgeKey>>)> {
+    fn lost_in(&self, body: &Body<T>, naming: &super::BooleanNaming) -> Vec<LostRow<'_, T>> {
         let clone: BTreeMap<EdgeKey, EdgeKey> = naming
             .graft_edges
             .iter()
@@ -1441,7 +1454,11 @@ impl<T: geom_core::Real> Through<T> {
                         }
                     }
                 }
-                out.push((part, bordered, chains.clone()));
+                out.push(LostRow {
+                    part,
+                    bordered,
+                    chains: chains.clone(),
+                });
             }
         }
         out
@@ -1487,11 +1504,9 @@ fn last_holdings<T: AtRestPolicy>(material: &ToolMaterial<T>) -> &Holdings {
 fn lies_in<T: geom_core::Real>(
     result: &Body<T>,
     cell: Cell,
-    (faces, edges, vertices): (
-        &BTreeMap<FaceKey, FaceKey>,
-        &BTreeMap<EdgeKey, EdgeKey>,
-        &BTreeMap<VertexKey, VertexKey>,
-    ),
+    faces: &BTreeMap<FaceKey, FaceKey>,
+    edges: &BTreeMap<EdgeKey, EdgeKey>,
+    vertices: &BTreeMap<VertexKey, VertexKey>,
 ) -> BTreeSet<Cell> {
     let along = |e| tool_edge_of(e, |k| result.split_parent(k), edges).map(Cell::Edge);
     match cell {

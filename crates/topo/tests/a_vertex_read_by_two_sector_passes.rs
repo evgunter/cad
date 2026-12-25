@@ -2084,9 +2084,7 @@ fn a_cut_by_a_resting_tools_material_cites_the_tools_faces() {
         .body;
     // The lying pyramid touches the plate along one ray.
     assert_eq!(tool.solids().count(), 3, "the premise: three solids");
-    let err = subtract(&s.flush, &tool, t())
-        .err()
-        .expect("the cut refuses");
+    let err = subtract(&s.flush, &tool, t()).expect_err("the cut refuses");
     let BooleanError::PartnerAlongFace { operand, .. } = err else {
         panic!("the cut refuses PartnerAlongFace, got {err:?}");
     };

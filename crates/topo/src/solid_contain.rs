@@ -2059,7 +2059,7 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
         let mut solids = body.solids();
         match (solids.next(), solids.next()) {
             (Some((solid, _)), None) => Self::of(body, solid),
-            _ => panic!("the fixture holds one solid"),
+            _ => unreachable!("the fixture holds one solid"),
         }
     }
 
