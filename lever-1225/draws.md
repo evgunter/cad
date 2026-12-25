@@ -26,3 +26,5 @@ C, round 2: moved to A (the enclosure at the headroom), with four conditions. By
 
 Round 3 sent with all three second reports and `shallow-legs/round-3-prompt.md`. A holds B's first answer, B and C hold A's.
 A r2 harness 294,866 tokens 915 s; B r2 335,382, 1,086 s; C r2 257,353, 1,721 s.
+
+B, round 3: moved back to double-double, for traces too, with no reach; the enclosure at the headroom as a stage before it; new: the path is carried from the last written point. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 72, 'cache_creation_input_tokens': 1147533, 'cache_read_input_tokens': 7313886, 'output_tokens': 68959} 2026-12-25T20:23:00.368Z 2026-12-25T21:07:34.043Z
