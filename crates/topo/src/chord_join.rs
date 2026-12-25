@@ -122,6 +122,8 @@
 //! ([`crate::null`]), which has no curve to bound anything with. A tangent ruling has no
 //! self-loop: its two ends coincide along the ruling, which refuses.
 
+use std::borrow::Cow;
+
 use crate::loop_winding::LoopWindingRead;
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, Pcurve};
@@ -3227,11 +3229,11 @@ fn bool_planar_chord_spec<T: geom_brep::ScalarLanes>(
     // wall's copy in this body is a plain slot.
     let wall_slot = match wall {
         geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Cone { .. }
         | geom::Surface::Torus { .. } => crate::SurfaceSlot::plain(wall.clone()).ok(),
         geom::Surface::Plane { .. }
-        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
@@ -4345,6 +4347,93 @@ fn run_image_refusal(
     }
 }
 
+/// **A curved face's surface as the ring lane's paths read it**: the
+/// surface itself, but an elliptic cylinder by the round one it shrinks to
+/// ([`geom_brep::RoundWall::shrunk`]).
+///
+/// The paths run on arcs of circles, which an elliptic wall holds none of.
+/// The map keeps what the lane asks, incidence and the side of a curve that
+/// a point is on, and it turns nothing over, so the face's sense and a
+/// curve's left are the image's too. Every point, tangent and curve that a
+/// reading takes of the face goes through it. It lengthens no distance, so
+/// a reading that decides on the image decides on the wall; one in the zero
+/// band there says nothing, as a path's zero does everywhere in the lane.
+struct RingWall<'a, T: Real> {
+    /// What the paths run on: the face's own surface, or the image.
+    surface: Cow<'a, geom::Surface<T>>,
+    carrier: Carrier<T>,
+    shrunk: Option<geom_brep::RoundWall<T>>,
+}
+
+impl<'a, T: Decide> RingWall<'a, T> {
+    /// `None` for a surface the lane reads no path on ([`Carrier::of`]).
+    fn of(surface: &'a geom::Surface<T>) -> Option<Self> {
+        let shrunk = match surface {
+            geom::Surface::EllipticCylinder { .. } => geom_brep::RoundWall::shrunk(surface),
+            _ => None,
+        };
+        let surface = shrunk.map_or(Cow::Borrowed(surface), |wall| Cow::Owned(wall.cylinder()));
+        Some(Self {
+            carrier: Carrier::of(&surface)?,
+            surface,
+            shrunk,
+        })
+    }
+}
+
+impl<T: Decide> RingWall<'_, T> {
+    fn point(&self, p: Point3<T>) -> Point3<T> {
+        self.shrunk.map_or(p, |wall| wall.point(p))
+    }
+
+    fn points(&self, points: Vec<Point3<T>>) -> Vec<Point3<T>> {
+        match self.shrunk {
+            None => points,
+            Some(wall) => points.into_iter().map(|p| wall.point(p)).collect(),
+        }
+    }
+
+    fn vector(&self, v: Vec3<T>) -> Vec3<T> {
+        self.shrunk.map_or(v, |wall| wall.vector(v))
+    }
+
+    /// The loop arc of a spline curve of the face, by its evidence of
+    /// lying there: `None` on an elliptic wall, whose image the evidence
+    /// says nothing of.
+    fn spline_arc(&self, arc: Option<SplineArc<T>>) -> Option<LoopArc<T>> {
+        arc.filter(|_| self.shrunk.is_none()).map(LoopArc::Spline)
+    }
+
+    /// The loop arc of a closed-form curve of the face over `params`
+    /// ([`quadric_loop_arc`]): `None` on a spline wall, and of a curve
+    /// with no image ([`geom_brep::RoundWall::curve`]).
+    fn closed_form_arc(
+        &self,
+        curve: &geom::Curve3<T>,
+        params: (T, T),
+        band: Band,
+    ) -> Result<Option<LoopArc<T>>, Indeterminate> {
+        let Carrier::Quadric(quadric) = &self.carrier else {
+            return Ok(None);
+        };
+        match self.shrunk {
+            None => quadric_loop_arc(quadric, curve, params, band),
+            Some(wall) => match wall.curve(curve, band) {
+                Some(image) => quadric_loop_arc(quadric, &image, params, band),
+                None => Ok(None),
+            },
+        }
+    }
+
+    fn into_owned(self) -> RingWall<'static, T> {
+        RingWall {
+            surface: Cow::Owned(self.surface.into_owned()),
+            carrier: self.carrier,
+            shrunk: self.shrunk,
+        }
+    }
+}
+
 /// The loop arc of a closed-form edge on `quadric` over `params`; `None`
 /// on a carrier its loops do not carry: on a sphere a line, an ellipse
 /// or a spiric, on a cylinder or a cone a spiric, on a torus any but a
@@ -4382,7 +4471,7 @@ fn quadric_loop_arc<T: Decide>(
 fn run_loop_arcs<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    (surface, carrier): (&geom::Surface<T>, &Carrier<T>),
+    (surface, wall): (&geom::Surface<T>, &RingWall<'_, T>),
     run: &[HalfEdgeKey],
     band: Band,
 ) -> Result<Vec<LoopArc<T>>, JoinError> {
@@ -4397,13 +4486,11 @@ fn run_loop_arcs<T: Decide>(
         let Some(curve) = data.certified() else {
             continue;
         };
-        let arc = match (carrier, curve.carrier()) {
-            (_, geom::Curve3::Nurbs(_)) => SplineArc::of_edge(curve, own).map(LoopArc::Spline),
-            (Carrier::Wall(_), _) => None,
-            (Carrier::Quadric(quadric), _) => {
-                quadric_loop_arc(quadric, curve.carrier(), curve.params(), band)
-                    .map_err(|diag| JoinError::Escalated { face, diag })?
-            }
+        let arc = match curve.carrier() {
+            geom::Curve3::Nurbs(_) => wall.spline_arc(SplineArc::of_edge(curve, own)),
+            closed_form => wall
+                .closed_form_arc(closed_form, curve.params(), band)
+                .map_err(|diag| JoinError::Escalated { face, diag })?,
         };
         arcs.push(arc.ok_or_else(|| ring_island_unread(face, surface))?);
     }
@@ -4547,9 +4634,8 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
 /// paths arrive at, and the face's sense and the chord's direction of
 /// travel there, which state its left normal.
 pub(crate) struct IslandReading<T: Real> {
-    /// The face's surface, which `carrier` is of.
-    surface: geom::Surface<T>,
-    carrier: Carrier<T>,
+    /// What the paths run on; every field below is of it.
+    wall: RingWall<'static, T>,
     arcs: Vec<LoopArc<T>>,
     q: Point3<T>,
     sense: geom_brep::FaceSense,
@@ -4581,30 +4667,29 @@ impl<T: Decide> IslandReading<T> {
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
-        let (surface, carrier) = Self::carrier(body, face)?;
+        let (surface, wall) = Self::wall(body, face)?;
         let run = body.cycle_run(h1, h2).map_err(corrupt_he)?;
-        let mut arcs = run_loop_arcs(body, face, (surface, &carrier), &run, band)?;
+        let mut arcs = run_loop_arcs(body, face, (surface, &wall), &run, band)?;
         let (chord, q, travel) = match closing {
             Some(spec) => {
                 let (t0, t1) = (spec.param_start, spec.param_end);
-                let chord = match (&spec.carrier, &carrier) {
+                let chord = match &spec.carrier {
                     // The chord's locus, read in either sense: the arc
                     // its evidence was taken on.
-                    (geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_), _) => {
-                        arc.cloned().map(LoopArc::Spline)
+                    geom::Curve3::Nurbs(_) | geom::Curve3::Periodic(_) => {
+                        wall.spline_arc(arc.cloned())
                     }
-                    (_, Carrier::Quadric(quadric)) => {
-                        quadric_loop_arc(quadric, &spec.carrier, (t0, t1), band)
-                            .map_err(|diag| JoinError::Escalated { face, diag })?
-                    }
-                    (_, Carrier::Wall(_)) => None,
+                    closed_form => wall
+                        .closed_form_arc(closed_form, (t0, t1), band)
+                        .map_err(|diag| JoinError::Escalated { face, diag })?,
                 }
                 .ok_or_else(|| ring_island_unread(face, surface))?;
                 let travel = spec.carrier.deriv(geom::mid_param(t0, t1)) * (t1 - t0);
-                (chord, spec.carrier.mid_point(t0, t1), travel)
+                let q = spec.carrier.mid_point(t0, t1);
+                (chord, wall.point(q), wall.vector(travel))
             }
             None if !matches!(
-                carrier,
+                wall.carrier,
                 Carrier::Quadric(Quadric::Cylinder { .. } | Quadric::Cone { .. })
             ) =>
             {
@@ -4621,56 +4706,56 @@ impl<T: Decide> IslandReading<T> {
                         Proven,
                     ))
                 };
-                let (from, to) = (at(after)?, at(h1)?);
+                let (from, to) = (wall.point(at(after)?), wall.point(at(h1)?));
                 (LoopArc::segment(from, to), from.mid(to), to - from)
             }
         };
         arcs.push(chord);
-        Self::arriving(body, face, (carrier, arcs), (q, travel), band)
+        Self::arriving(body, face, (wall, arcs), (q, travel), band)
     }
 
-    /// `face`'s surface and the carrier the paths run on.
-    fn carrier(
+    /// `face`'s surface, and as the paths read it.
+    fn wall(
         body: &Body<T>,
         face: FaceKey,
-    ) -> Result<(&geom::Surface<T>, Carrier<T>), JoinError> {
+    ) -> Result<(&geom::Surface<T>, RingWall<'_, T>), JoinError> {
         let surface = body
             .face(face)
             .ok_or_else(|| corrupt_face(face))?
             .expect_described();
-        let carrier = Carrier::of(surface).ok_or_else(|| ring_island_unread(face, surface))?;
-        Ok((surface, carrier))
+        let wall = RingWall::of(surface).ok_or_else(|| ring_island_unread(face, surface))?;
+        Ok((surface, wall))
     }
 
     /// The reading of the closed curve `arcs`, the paths arriving at its
-    /// point `q`, where it travels along `travel`: the left normal there
+    /// point `q`, where it travels along `travel`, all as `wall` holds
+    /// them: the left normal there
     /// is `face`'s outward normal crossed with `travel`
     /// ([`CarrierPath::lean`]). An escalation where `q` is not decided
     /// off a cone's apex or a torus's axis.
     fn arriving(
         body: &Body<T>,
         face: FaceKey,
-        (carrier, arcs): (Carrier<T>, Vec<LoopArc<T>>),
+        (wall, arcs): (RingWall<'_, T>, Vec<LoopArc<T>>),
         (q, travel): (Point3<T>, Vec3<T>),
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
         let unread = || ring_island_unread(face, view.expect_described());
-        match &carrier {
+        match &wall.carrier {
             Carrier::Quadric(quadric) => match quadric.off_apex(q, band) {
                 Ok(true) => {}
                 Ok(false) => return Err(unread()),
                 Err(diag) => return Ok(Err(diag)),
             },
-            Carrier::Wall(wall) => {
-                if !wall.has_foot(q.map(Real::without_tangent)) {
+            Carrier::Wall(spline) => {
+                if !spline.has_foot(q.map(Real::without_tangent)) {
                     return Err(unread());
                 }
             }
         }
         Ok(Ok(Self {
-            surface: view.expect_described().clone(),
-            carrier,
+            wall: wall.into_owned(),
             arcs,
             q,
             sense: view.sense(),
@@ -4687,7 +4772,7 @@ impl<T: Decide> IslandReading<T> {
     ///
     /// # Errors
     ///
-    /// [`JoinError::RingIslandUnread`] on a face [`Carrier::of`] does not
+    /// [`JoinError::RingIslandUnread`] on a face [`RingWall::of`] does not
     /// read; [`JoinError::SectionInvariant`] where the outer loop is not
     /// one closed edge carrying a certified curve.
     pub(crate) fn of_closed_loop(
@@ -4696,7 +4781,7 @@ impl<T: Decide> IslandReading<T> {
         band: Band,
     ) -> Result<Result<Self, Indeterminate>, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face, what };
-        let (surface, carrier) = Self::carrier(body, face)?;
+        let (surface, wall) = Self::wall(body, face)?;
         let Some(&[he]) = outer_cycle(body, face)?.as_deref() else {
             return Err(invariant(
                 "a face a closed loop walls off is bounded by other than one closed edge",
@@ -4713,10 +4798,11 @@ impl<T: Decide> IslandReading<T> {
         } else {
             -T::one()
         };
-        let q = curve.carrier().mid_point(t0, t1);
+        let q = wall.point(curve.carrier().mid_point(t0, t1));
         let travel = curve.carrier().deriv(geom::mid_param(t0, t1)) * ((t1 - t0) * forward);
-        let arcs = run_loop_arcs(body, face, (surface, &carrier), &[he], band)?;
-        Self::arriving(body, face, (carrier, arcs), (q, travel), band)
+        let travel = wall.vector(travel);
+        let arcs = run_loop_arcs(body, face, (surface, &wall), &[he], band)?;
+        Self::arriving(body, face, (wall, arcs), (q, travel), band)
     }
 
     /// The winding read off the paths to `q` from every outer-loop point
@@ -4743,7 +4829,7 @@ impl<T: Decide> IslandReading<T> {
             offered = true;
             self.read(path, band)
         })?;
-        if matches!(wound, Ok(None)) && !offered && matches!(self.carrier, Carrier::Wall(_)) {
+        if matches!(wound, Ok(None)) && !offered && matches!(self.wall.carrier, Carrier::Wall(_)) {
             return Err(JoinError::RingIslandUnread {
                 face,
                 kind: geom::SurfaceKind::Nurbs,
@@ -4791,9 +4877,9 @@ impl<T: Decide> IslandReading<T> {
         let mut passed = false;
         // any-climb: pin — a_path_escalating_by_a_corner_hands_the_winding_to_the_next
         let reading = climb_agreeing(
-            references,
+            self.wall.points(references),
             |w| {
-                let read = paths_rung(self.carrier.paths((w, self.q), band), &mut read);
+                let read = paths_rung(self.wall.carrier.paths((w, self.q), band), &mut read);
                 passed |= matches!(read, Rung::Passes);
                 read
             },
@@ -4818,7 +4904,7 @@ impl<T: Decide> IslandReading<T> {
     where
         T: geom_brep::ScalarLanes,
     {
-        let lean = path.lean(&self.surface, (self.sense.same_sense(), self.travel), band)?;
+        let lean = path.lean(&self.wall.surface, (self.sense.same_sense(), self.travel), band)?;
         if lean == Sign::Zero {
             return Ok(None);
         }
@@ -4965,7 +5051,7 @@ impl PathRefusal {
 /// as a loop arc and never through a chart image.
 fn path_ring_side<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    (surface, carrier): (&geom::Surface<T>, &Carrier<T>),
+    (surface, wall): (&geom::Surface<T>, &RingWall<'_, T>),
     (oldf, newf): (FaceKey, FaceKey),
     ring: LoopKey,
     band: Band,
@@ -4974,14 +5060,14 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         face: newf,
         what: "ring re-homing on a curved face: the run is not a cycle",
     })?;
-    let arcs = run_loop_arcs(body, newf, (surface, carrier), &cycle, band)?;
+    let arcs = run_loop_arcs(body, newf, (surface, wall), &cycle, band)?;
     let run_edges = cycle
         .iter()
         .map(|&he| Ok(body.get_half_edge(he).ok_or_else(|| corrupt_he(he))?.edge))
         .collect::<Result<Vec<_>, JoinError>>()?;
-    let outside = outer_references(body, oldf, &run_edges)?;
-    let guides = edge_midpoints(body, &run_edges)?;
-    let points = loop_points(body, ring)?;
+    let outside = wall.points(outer_references(body, oldf, &run_edges)?);
+    let guides = wall.points(edge_midpoints(body, &run_edges)?);
+    let points = wall.points(loop_points(body, ring)?);
     let pairs = || {
         points
             .iter()
@@ -4990,9 +5076,11 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     let detours = pairs().flat_map(|ends| {
         guides
             .iter()
-            .flat_map(move |&guide| carrier.detours(ends, guide, band))
+            .flat_map(move |&guide| wall.carrier.detours(ends, guide, band))
     });
-    let offered = pairs().map(|ends| carrier.paths(ends, band)).chain(detours);
+    let offered = pairs()
+        .map(|ends| wall.carrier.paths(ends, band))
+        .chain(detours);
     match climb_paths(offered, |paths| {
         paths_rung(paths, |path| path.parity(&arcs, None, band))
     }) {
@@ -5660,18 +5748,18 @@ fn lone_ring<T: Real>(
 
 /// **How the side of a closed loop lying in a face is read**: a plane's
 /// by its planar winding, any other face's by the island paths on the
-/// carrier [`Carrier::of`] reads; `None` for a face neither reads.
+/// carrier [`RingWall::of`] reads; `None` for a face neither reads.
 enum LoopSide<T: Real> {
     /// A plane, its carrier's frame.
     Planar(geom::Frame<T>),
-    Paths(Carrier<T>),
+    Paths,
 }
 
 impl<T: Decide> LoopSide<T> {
     fn of(surface: &geom::Surface<T>) -> Option<Self> {
         match surface {
             geom::Surface::Plane { frame } => Some(Self::Planar(*frame)),
-            _ => Carrier::of(surface).map(Self::Paths),
+            _ => RingWall::of(surface).map(|_| Self::Paths),
         }
     }
 }
@@ -5744,7 +5832,7 @@ pub(crate) fn loop_holds_outer<T: Decide + crate::props::AtRestPolicy>(
             let normal = plane.axis();
             return Ok(winding(face_data.outer, normal)? != winding(outer, normal)?);
         }
-        LoopSide::Paths(_) => {}
+        LoopSide::Paths => {}
     }
     let references = loop_references(body, outer, &[])?;
     let island = IslandReading::of_closed_loop(body, face, band)?.map_err(escalated)?;
@@ -6248,12 +6336,12 @@ impl ChordJoiner {
         // cylinder, a sphere, a cone, a torus or a spline wall.
         enum Homing<T: geom_core::Real> {
             Plane(geom::Frame<T>),
-            Path(Carrier<T>),
+            Path(RingWall<'static, T>),
         }
         let homing = match &surface {
             geom::Surface::Plane { frame } => Homing::Plane(*frame),
             other => {
-                Homing::Path(Carrier::of(other).ok_or_else(|| ring_island_unread(newf, other))?)
+                Homing::Path(RingWall::of(other).ok_or_else(|| ring_island_unread(newf, other))?.into_owned())
             }
         };
         for ring in rings {
@@ -6262,8 +6350,8 @@ impl ChordJoiner {
             }
             let side = match &homing {
                 Homing::Plane(plane) => ring_side(body, ring, run, *plane, self.band)?,
-                Homing::Path(carrier) => {
-                    path_ring_side(body, (&surface, carrier), (oldf, newf), ring, self.band)?
+                Homing::Path(wall) => {
+                    path_ring_side(body, (&surface, wall), (oldf, newf), ring, self.band)?
                 }
             };
             match side {

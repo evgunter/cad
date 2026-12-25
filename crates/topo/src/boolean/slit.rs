@@ -2244,6 +2244,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
             | geom::Surface::Cylinder { .. }
             | geom::Surface::Cone { .. },
         )
+        | (geom::Curve3::Line(_), geom::Surface::EllipticCylinder { .. })
         | (geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..), geom::Surface::Torus { .. }) => {
             carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band)
         }
@@ -2274,7 +2275,8 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), chart, band) => Placed::Off,
             Some(_) => Placed::Unread(EdgeInFaceGap::SplineFace),
-            // A spindle sheet or a spheroid, which no arm above reads.
+            // A spindle sheet, a spheroid, or a conic on an elliptic
+            // cylinder, which no arm above reads.
             None => Placed::Unread(EdgeInFaceGap::CarrierUnread),
         }),
     }
@@ -3120,6 +3122,12 @@ fn bend_across<T: Decide>(
         geom::Surface::Plane { .. } => return Some(geom_core::Vec3::zero()),
         geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. } => {
             surface.axis_line()?.foot(p) - p
+        }
+        geom::Surface::EllipticCylinder { .. } => {
+            let out = geom_brep::implicit_gradient(surface, p);
+            let around = out.cross(t).normalize();
+            let bend = geom_brep::implicit_hessian_form(surface, p, around);
+            return Some(out * (-bend / out.dot(out)));
         }
         _ => return None,
     };

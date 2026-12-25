@@ -689,16 +689,23 @@ pub(in crate::boolean) fn index(k: usize) -> u32 {
 /// boolean's certificates is ratified — and because it is off, the
 /// refusal it earns is pair-scoped like every other kind's, naming
 /// `SurfaceKind::Approx` in the germ pair.
-pub(super) fn boolean_arm_exists<T: Decide>(surface: &geom::Surface<T>) -> bool {
-    matches!(
-        surface,
-        geom::Surface::Plane { .. }
-            | geom::Surface::Cylinder { .. }
-            | geom::Surface::Sphere { .. }
-            | geom::Surface::Torus { .. }
-            | geom::Surface::Cone { .. }
-            | geom::Surface::Nurbs(_)
-    )
+///
+/// **An elliptic cylinder is on it against a plane alone.** Its section
+/// with a plane is a section value and a straight edge meets it by
+/// certified roots; its section with a curved surface
+/// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
+/// and with another elliptic one
+/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
+/// is not built, so the pair refuses here and no later door is asked of
+/// it. The other side of such a pair is on the roster: the scan reads
+/// both operands' faces, and refuses from the elliptic one.
+pub(super) fn boolean_arm_exists(kind: geom::SurfaceKind, other: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind as K;
+    match kind {
+        K::Plane | K::Cylinder | K::Sphere | K::Torus | K::Cone | K::Nurbs => true,
+        K::EllipticCylinder => other == K::Plane,
+        K::Spheroid | K::Spindle | K::Approx => false,
+    }
 }
 
 /// One unsupported-kind face and the face of the other operand whose
@@ -801,21 +808,28 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
     a: &Body<T>,
     b: &Body<T>,
     band: Band,
-    supported: impl Fn(&geom::Surface<T>) -> bool,
+    supported: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
     covered: impl Fn(Operand, FaceKey, FaceKey) -> bool,
 ) -> Result<Option<UnsupportedPair>, BooleanError> {
     let pad = crate::boxes::sweep_pad(band);
     let axes = crate::separating::OperandAxes::new();
     for (operand, body, other) in [(Operand::A, a, b), (Operand::B, b, a)] {
         // Arena order both ways, and no box is built for an operand
-        // that carries no unsupported kind at all — the common case
-        // pays nothing for this gate.
+        // with no kind unsupported against one the other carries — the
+        // common case pays nothing for this gate.
+        let mut kinds: Vec<geom::SurfaceKind> = Vec::new();
+        for f in other.face_views() {
+            let kind = f.expect_described().kind();
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
+        }
         let mut offenders: Vec<(FaceKey, geom::SurfaceKind)> = Vec::new();
         for f in body.face_views() {
             let key = f.key();
-            let s = f.expect_described();
-            if !supported(s) {
-                offenders.push((key, s.kind()));
+            let kind = f.expect_described().kind();
+            if kinds.iter().any(|&other| !supported(kind, other)) {
+                offenders.push((key, kind));
             }
         }
         if offenders.is_empty() {
@@ -836,7 +850,8 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
             // cover-reader: refuses — the operand gate grants on non-overlap of an unsupported face's box: a bigger box refuses an operation unless the narrow phase parts the pair
             let boxed = crate::boxes::face_box(body, face, pad, band);
             for &(other_face, other_kind, ref other_box) in &others {
-                if boxed.overlaps(other_box)
+                if !supported(kind, other_kind)
+                    && boxed.overlaps(other_box)
                     && !covered(operand, face, other_face)
                     && !crate::census::faces_apart(
                         (body, face),
@@ -887,7 +902,7 @@ pub(super) fn gate_operand_pairs<T: crate::props::AtRestPolicy + Bounds>(
     b: &Body<T>,
     declared: &super::GluedPairs<T>,
     band: Band,
-    roster: impl Fn(&geom::Surface<T>) -> bool,
+    roster: impl Fn(geom::SurfaceKind, geom::SurfaceKind) -> bool,
 ) -> Result<(), BooleanError> {
     // A pair is covered by the certificate its consumer reads: the
     // declared descent through the carrier ladder, which runs on a pair
@@ -4221,7 +4236,9 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let line_touch_inside = |y: &Body<T>, on| {
         if matches!(
             surface,
-            geom::Surface::Cylinder { .. } | geom::Surface::Sphere { .. }
+            geom::Surface::Cylinder { .. }
+                | geom::Surface::EllipticCylinder { .. }
+                | geom::Surface::Sphere { .. }
         ) {
             return Ok(None);
         }
@@ -7275,7 +7292,7 @@ fn crossing_decision<T: geom_core::Real>(
 ) -> BooleanDecision {
     use geom_brep::curve_face::PoseRung;
     match (line, surface) {
-        (true, geom::Surface::Cylinder { .. }) => {
+        (true, geom::Surface::Cylinder { .. } | geom::Surface::EllipticCylinder { .. }) => {
             BooleanDecision::WallRoots(if rung == Some(PoseRung::AxisParallel) {
                 super::refusal_routes::WallRung::AxisParallel
             } else {

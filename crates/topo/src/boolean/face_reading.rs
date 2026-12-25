@@ -55,7 +55,7 @@ use geom_core::ladder::{Answering, Climb, Rung, climb};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{
-    MedialDistance, distance, foot, reach, reach_over,
+    MedialDistance, foot, reach, reach_over,
 };
 
 use super::BooleanDecision;

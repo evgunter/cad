@@ -8,7 +8,9 @@
 //! a sphere's or a cylinder's radius, a ring torus's `min(r, R − r)`, and
 //! no bound on a plane. A cone's shrinks to nothing at its apex, so its
 //! distance is read by a reader that knows its run ([`foot`],
-//! [`reach_over`]). Within ρ of the carrier the distance is smooth,
+//! [`reach_over`]). An elliptic cylinder's distance has no closed form, and
+//! is read by a reader that stays within its reach, the radius it bends at
+//! at its sharpest ([`foot`]). Within ρ of the carrier the distance is smooth,
 //! and its second derivative along any unit direction is at most
 //! `1/(ρ − |dist|)`.
 //!
@@ -99,7 +101,8 @@ pub enum MedialDistance<T> {
     Unbounded,
 }
 
-/// The carrier's reach; `None` for a kind with no distance here.
+/// The carrier's reach; `None` for a kind whose reach is no one length or
+/// is not written.
 pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
     match *surface {
         geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
@@ -110,12 +113,15 @@ pub fn reach<T: Real>(surface: &geom::Surface<T>) -> Option<MedialDistance<T>> {
                 .min(ring.major_radius() - ring.minor_radius()),
         )),
         geom::Surface::Plane { .. } => Some(MedialDistance::Unbounded),
+        // Its medial axis ends at the centre of its sharpest bend.
+        geom::Surface::EllipticCylinder { section, .. } => {
+            Some(MedialDistance::Bounded(section.sharpest()))
+        }
         // A sheet's medial axis reaches its apexes, and no distance to
         // it is written yet.
         // A point's distance from a spheroid is a quartic's root, and
         // neither it nor the reach is written yet.
         geom::Surface::Cone { .. }
-        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
@@ -438,6 +444,12 @@ enum ConvexLine<T: Real> {
         center: Point3<T>,
         radius: T,
     },
+    /// Off a convex section, so convex along any line.
+    Elliptic {
+        line: geom::Line<T>,
+        frame: geom::Frame<T>,
+        section: geom::SectionAxes<T>,
+    },
     Cone(ConeLine<T>),
 }
 
@@ -454,6 +466,11 @@ impl<T: Decide> ConvexLine<T> {
                     dir: frame.axis_unit(),
                 },
                 radius: radius.get(),
+            }),
+            geom::Surface::EllipticCylinder { frame, section } => Some(Self::Elliptic {
+                line,
+                frame,
+                section,
             }),
             geom::Surface::Sphere { frame, radius, .. } => Some(Self::Sphere {
                 line,
@@ -486,7 +503,7 @@ impl<T: Decide> ConvexLine<T> {
         open: Option<geom_core::Indeterminate>,
         band: Band,
     ) -> Between {
-        use super::line_quadric::{sphere_approach, wall_approach};
+        use super::line_quadric::{elliptic_quadratic, sphere_approach, wall_approach};
         match self {
             Self::Plane => as_the_ends(open),
             Self::Cylinder { line, axis, radius } => {
@@ -519,6 +536,39 @@ impl<T: Decide> ConvexLine<T> {
                     least: near.least - radius,
                     dist: |t| from(t).norm() - radius,
                     slope: None::<fn(T) -> T>,
+                    lowest: || None,
+                }
+                .read(open, band)
+            }
+            // Where the line's distance is least is no closed form, so the
+            // run is held up by its ends' tangents ([`Stretch::read`]). Its
+            // point nearest the wall's own quadratic's least, where that is
+            // off the wall, is a point off it.
+            Self::Elliptic {
+                line,
+                frame,
+                section,
+            } => {
+                let near = |t| crate::elliptic_wall::nearest(&frame, section, point(line, t));
+                let (centred, _) =
+                    elliptic_quadratic(line, (&frame, section), run.ascending());
+                let (lo, hi) = run.ascending();
+                let low = centred.shift.max(lo).min(hi);
+                if low.is_bounded()
+                    && matches!(
+                        run_point(near(low).0, band),
+                        Ok(Sign::Positive | Sign::Negative)
+                    )
+                {
+                    return Between::Leaves;
+                }
+                Stretch {
+                    run,
+                    root,
+                    free: T::from_f64(f64::NAN),
+                    least: T::zero(),
+                    dist: |t| near(t).0,
+                    slope: Some(|t| near(t).2.dot(line.dir.get())),
                     lowest: || None,
                 }
                 .read(open, band)
@@ -1378,7 +1428,7 @@ pub(super) fn between<T: Decide>(
 }
 
 /// [`foot`]'s distance and normal.
-fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
+fn height<T: Decide>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<T>)> {
     foot(surface, q).map(|(dist, _, normal)| (dist, normal))
 }
 
@@ -1387,14 +1437,24 @@ fn height<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Vec3<
 /// ([`reach_over`]): [`distance`]'s, and a cone's, whose implicit residual
 /// is its elevation, the distance itself ([`crate::cone_elevation`]). A
 /// cone's foot is on the nappe the point is nearer, whichever a face holds.
-/// `None` on a spindle's sheet and a spline.
-pub fn foot<T: Real>(surface: &geom::Surface<T>, q: Point3<T>) -> Option<(T, Point3<T>, Vec3<T>)> {
-    distance(surface, q).or_else(|| {
-        (surface.kind() == geom::SurfaceKind::Cone).then(|| {
+/// An elliptic cylinder's are found and not solved for
+/// ([`crate::elliptic_wall::nearest`]), which is why [`distance`], whose
+/// readers go past the reach, has none. `None` on a spheroid, a spindle's
+/// sheet and a spline.
+pub fn foot<T: Decide>(
+    surface: &geom::Surface<T>,
+    q: Point3<T>,
+) -> Option<(T, Point3<T>, Vec3<T>)> {
+    distance(surface, q).or_else(|| match *surface {
+        geom::Surface::Cone { .. } => {
             let dist = crate::implicit_residual(surface, q);
             let normal = crate::implicit_gradient(surface, q);
-            (dist, q - normal * dist, normal)
-        })
+            Some((dist, q - normal * dist, normal))
+        }
+        geom::Surface::EllipticCylinder { frame, section } => {
+            Some(crate::elliptic_wall::nearest(&frame, section, q))
+        }
+        _ => None,
     })
 }
 
@@ -1441,11 +1501,11 @@ fn cone_reach<T: Decide>(
 }
 
 /// **Which side of a surface a span leaves one of its ends to**
-/// ([`departure`]), by the surface's [`distance`]: along its normal, or
+/// ([`departure`]), by its distance from it ([`foot`]): along its normal, or
 /// against it, or on it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leaves {
-    /// Along the normal at the foot: `distance` positive.
+    /// Along the normal at the foot: the distance positive.
     Above,
     /// Against it.
     Below,
@@ -1456,7 +1516,7 @@ pub enum Leaves {
 /// Why [`departure`] read no side.
 #[derive(Clone, Copy, Debug)]
 pub enum DepartureRefusal<E> {
-    /// The surface has no [`distance`] here (a cone, a spline).
+    /// The surface has no one [`reach`] here (a cone, a spline).
     Unread,
     /// The crossing reading refused: its leading window's why
     /// ([`super::CrossRefusal::leading`]).
@@ -1478,7 +1538,7 @@ pub enum DepartureRefusal<E> {
 /// the span's from the far end of that run (or the end itself) to the
 /// next meeting along the span (or the other end). No meeting lies inside
 /// it, so the side is that of any point of it decided off the surface
-/// by its [`distance`] (`name`, the caller's reading): its far end where that
+/// by its distance ([`foot`]; `name`, the caller's reading): its far end where that
 /// is the span's end and no meeting, else its middle. A span the pose
 /// reads lying on the surface leaves [`Leaves::On`], and so does a
 /// stretch read within the band's zero where the run reading certifies
@@ -1618,7 +1678,7 @@ pub fn departure<N: geom_core::Names, T: crate::ScalarLanes>(
     samples.push(mid);
     let mut in_band = None;
     for t in samples {
-        let Some((dist, _, _)) = distance(&on, carrier.eval(t)) else {
+        let Some((dist, _, _)) = foot(&on, carrier.eval(t)) else {
             return Err(DepartureRefusal::Unread);
         };
         match decide(name, Margin::of(dist), band) {

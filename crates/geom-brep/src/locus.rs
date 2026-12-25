@@ -136,7 +136,8 @@ pub enum TangentLocusError {
 ///   along the plane's normal, and its line the ruling the plane touches;
 /// - **two walls on parallel axes, one elliptic**, read the axes row and then
 ///   where their coplanar sections meet: a touch of the two conics is the
-///   line, a crossing none;
+///   line, a crossing none, and a touch beside a crossing `Unread`, since
+///   it is a tangency that the contract below does not hold of;
 /// - **parallel cylinders** read [`crate::cylinder_cylinder_section`]'s
 ///   rows at `reach` as it does, in either order:
 ///   `CcDecision::Parallel`, then `CcDecision::ParallelGap`, the external margin
@@ -593,7 +594,12 @@ fn elliptic_walls_locus<T: geom::StoresFoot>(
         }
     }
     match (touch, crossed) {
-        (Some((origin, gap)), _) => Ok(TangentLocus::Line {
+        // Neither wall lies on one side of the other, which the lane's
+        // contract promises of every line that it states.
+        (Some(_), Some(_)) => {
+            unread("two walls that touch along one line and cross along others")
+        }
+        (Some((origin, gap)), None) => Ok(TangentLocus::Line {
             line: geom::Line {
                 origin,
                 dir: line1.dir,

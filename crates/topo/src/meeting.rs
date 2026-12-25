@@ -8,8 +8,9 @@ use geom::SurfaceKind;
 
 /// The wall kinds a plane face joins against, in the order
 /// [`meeting_recourse`] names them. A plane joins a plane too.
-pub(crate) const PLANE_WALLS: [SurfaceKind; 4] = [
+pub(crate) const PLANE_WALLS: [SurfaceKind; 5] = [
     SurfaceKind::Cylinder,
+    SurfaceKind::EllipticCylinder,
     SurfaceKind::Sphere,
     SurfaceKind::Cone,
     SurfaceKind::Torus,

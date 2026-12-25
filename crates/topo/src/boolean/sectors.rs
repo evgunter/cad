@@ -4079,7 +4079,7 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     in_band: InBandDeparture,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, distance};
+    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, Leaves, departure, foot};
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
     let read = SectorPairRead::FaceDeparture;
     let leaves = match departure(read, &span, edge.from, surface, band) {
@@ -4098,7 +4098,7 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = distance(surface, at) else {
+    let Some((_, _, along)) = foot(surface, at) else {
         return Ok(None);
     };
     let sense = decide(

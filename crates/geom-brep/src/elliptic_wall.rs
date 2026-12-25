@@ -86,6 +86,75 @@ impl<S: Real> Wall<S> {
     }
 }
 
+/// How many times [`nearest`] moves its wall point. Within the wall's
+/// reach each move takes the miss to about its cube, and three leave
+/// rounding; a move more or fewer costs no enclosure its truth, only its
+/// width.
+const NEAREST_MOVES: usize = 4;
+
+/// **A point's signed distance from the wall, positive outside, a point of
+/// the wall nearest it, and the wall's unit normal there.**
+///
+/// The nearest point is a root of a quartic and is not solved for. It is
+/// moved to from the wall point on the axis's own ray, each time along the
+/// circle that the section bends as there, to the foot on that circle.
+/// Whatever wall point `e` that ends at, `|q − e|` is no less than the
+/// distance and [`crate::implicit::elliptic_distance_floor`] no more, so at
+/// an enclosure the distance is their hull. At a point scalar it is `q − e`
+/// along the normal, which is the distance to rounding for a point within
+/// the wall's reach ([`SectionAxes::sharpest`]). Past it, inside, two wall
+/// points may be near one point, and this is the distance from one of them.
+///
+/// Poison on the axis, where no ray names a side.
+pub(crate) fn nearest<T: Decide>(
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+    q: Point3<T>,
+) -> (T, Point3<T>, Vec3<T>) {
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let from = q - frame.origin();
+    let (x, y) = (from.dot(frame.u_ref()), from.dot(frame.v_ref()));
+    // A wall point as its direction in the section's unit coordinates.
+    let unit = |(s, t): (T, T)| {
+        let len = (s.powi(2) + t.powi(2)).sqrt();
+        (s / len, t / len)
+    };
+    let normal = |(s, t): (T, T)| {
+        let (n, m) = (s / a, t / b);
+        let len = (n.powi(2) + m.powi(2)).sqrt();
+        ((n / len, m / len), len)
+    };
+    let mut at = unit((x / a, y / b));
+    for _ in 0..NEAREST_MOVES {
+        let ((n, m), len) = normal(at);
+        let bend = (a * b).powi(2) * len.powi(3);
+        // From the wall point to the point, along the normal and the
+        // tangent `(−m, n)`.
+        let (dx, dy) = (x - at.0 * a, y - at.1 * b);
+        let (out, along) = (dx * n + dy * m, dy * n - dx * m);
+        let step = bend * along / (bend + out);
+        at = unit((at.0 - m * step / a, at.1 + n * step / b));
+    }
+    let ((n, m), _) = normal(at);
+    let (dx, dy) = (x - at.0 * a, y - at.1 * b);
+    let foot = q - (frame.u_ref() * dx + frame.v_ref() * dy);
+    let wall = Surface::EllipticCylinder {
+        frame: *frame,
+        section,
+    };
+    let side = crate::implicit_residual(&wall, q);
+    let signed = |miss: T| side.select_le_zero(-miss, miss);
+    let floor = crate::implicit::elliptic_distance_floor(*frame, section, q);
+    let far = (dx.powi(2) + dy.powi(2)).sqrt();
+    let held = signed(floor).enclosure_hull(signed(far));
+    let dist = if held.is_poison() && !far.is_poison() {
+        dx * n + dy * m
+    } else {
+        held
+    };
+    (dist, foot, frame.u_ref() * n + frame.v_ref() * m)
+}
+
 /// **A range holding the signed distance of every point of `carrier` over
 /// `span` from the wall**: a line's, and a conic's over its whole turn,
 /// which holds the span's. `None` for a carrier with no closed form here
@@ -388,7 +457,8 @@ pub(crate) fn wall_reading<T: Decide>(
 /// **A cylinder's wall as the circular cylinder it is the stretch of**,
 /// and the map onto it: the identity on a circular one, and on an
 /// elliptic one the stretch of its section's shorter axis to the longer,
-/// so the circular wall's radius is the longer semi-axis.
+/// so the circular wall's radius is the longer semi-axis
+/// ([`Self::of`]; [`Self::shrunk`] is the same map to the shorter).
 ///
 /// An elliptic wall's image stands on the world's axes, in the
 /// coordinates of the wall's own frame: stretched where it stands, the
@@ -396,8 +466,8 @@ pub(crate) fn wall_reading<T: Decide>(
 ///
 /// The map keeps the chart: `(u, v)` names one point and its image. It
 /// keeps incidence, which side of a curve a point is on, rulings and plane
-/// sections, and neither distance nor angle. Its inverse shrinks, so **no
-/// distance is longer on the wall than on its image**, and may be shorter by
+/// sections, and neither distance nor angle. The inverse of [`Self::of`]
+/// shrinks, so **no distance is longer on the wall than on that image**, and may be shorter by
 /// the ratio of the semi-axes: a miss is mapped back before it is read
 /// ([`RoundWall::own_radial`]), and a coincidence is read on the wall itself.
 #[derive(Clone, Copy, Debug)]
@@ -422,6 +492,23 @@ pub(crate) struct Stretch<T: Real> {
 impl<T: Real> RoundWall<T> {
     /// `None` off a cylinder of either kind.
     pub fn of(surface: &Surface<T>) -> Option<Self> {
+        Self::at(surface, SectionAxes::greatest_radius)
+    }
+
+    /// **The image at the section's shorter semi-axis**, the wall's longer
+    /// one shrunk to it: no distance is longer on the image than on the
+    /// wall, so a reading decided off zero there is decided on the wall.
+    /// It may be shorter by the ratio of the semi-axes, so a zero there
+    /// says nothing of the wall. `None` off a cylinder of either kind.
+    pub fn shrunk(surface: &Surface<T>) -> Option<Self> {
+        Self::at(surface, SectionAxes::least_radius)
+    }
+
+    /// The image whose radius is the semi-axis that `size` picks.
+    fn at(
+        surface: &Surface<T>,
+        size: impl FnOnce(SectionAxes<T>) -> geom::Radius<T>,
+    ) -> Option<Self> {
         match *surface {
             Surface::Cylinder { frame, radius } => Some(Self {
                 frame,
@@ -430,7 +517,7 @@ impl<T: Real> RoundWall<T> {
                 size: radius,
             }),
             Surface::EllipticCylinder { frame, section } => {
-                let size = section.greatest_radius();
+                let size = size(section);
                 let radius = size.get();
                 Some(Self {
                     frame: Frame::of_motion(&geom_core::RigidMotion::world()),

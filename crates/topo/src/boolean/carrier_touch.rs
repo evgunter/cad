@@ -77,7 +77,7 @@ use geom_core::{Band, Bounds, Decide, Margin, Point3, Sign, SupSpeed};
 
 use super::BooleanError;
 use super::face_reading::{
-    MedialDistance, ball_off_face, cluster_off_face, distance, foot, reach, reach_over,
+    MedialDistance, ball_off_face, cluster_off_face, foot, reach, reach_over,
 };
 use super::stretch_reading::{Class, NO_NEAREST_POINT, RunOutcome, RunWalk};
 use crate::body::Body;
@@ -148,7 +148,7 @@ pub(super) fn off_face<T: geom_brep::ScalarLanes + Bounds>(
     // `escalate` keep the bound exact there; no row resolves either from
     // `ℓ`, the sup-speed reach overstating a piece's own.
     let ball = |(a, b): (T, T)| {
-        let (dist, foot, _) = distance(surface, carrier.eval((a + b) * half))?;
+        let (dist, foot, _) = foot(surface, carrier.eval((a + b) * half))?;
         Some((
             foot,
             geom_core::bisect::reach(speed, (a, b)) + dist.abs() + escalate,

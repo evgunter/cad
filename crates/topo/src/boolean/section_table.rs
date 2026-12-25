@@ -330,15 +330,19 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
 
     /// **The region a pair of `sa` and `sb` is read over** (C3, C5): the
     /// operation's, for a pair traced in ℝ³
-    /// ([`geom_brep::pair_section::traced_in_r3`]), and none otherwise.
+    /// ([`geom_brep::pair_section::traced_in_r3`]) or one whose closed form
+    /// is read over it ([`geom_brep::pair_section::reads_region`]: a plane
+    /// and an elliptic cylinder, which nothing traces), and none otherwise.
     pub(crate) fn region_for(
         &self,
         sa: &geom::Surface<T>,
         sb: &geom::Surface<T>,
     ) -> Option<ExtentBall<T>> {
-        geom_brep::pair_section::traced_in_r3(sa.kind(), sb.kind())
-            .then_some(self.region)
-            .flatten()
+        let kinds = (sa.kind(), sb.kind());
+        (geom_brep::pair_section::traced_in_r3(kinds.0, kinds.1)
+            || geom_brep::pair_section::reads_region(kinds.0, kinds.1))
+        .then_some(self.region)
+        .flatten()
     }
 
     /// **Whether a pair this table does not hold is a desync**: a glue

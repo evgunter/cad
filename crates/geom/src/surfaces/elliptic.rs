@@ -104,6 +104,13 @@ impl<T: Real> SectionAxes<T> {
         self.semi_u().min(self.semi_v())
     }
 
+    /// [`Self::least`], as decided: the witness of the semi-axis it is, told
+    /// by the value it reads.
+    #[must_use]
+    pub fn least_radius(self) -> Radius<T> {
+        self.u.lesser(self.v)
+    }
+
     /// **The section's radius of curvature at its sharpest**,
     /// `min(a, b)²/max(a, b)`, at the ends of the longer axis.
     #[must_use]
