@@ -151,8 +151,8 @@ geom_core::decisions! {
         Meets,
         /// The two run the same way along their one curve.
         Alike,
-        /// What is listed is known to be the whole of their meeting: of a run, and
-        /// of a refusal whether every meeting found has its place.
+        /// What is listed is known to be the whole of their meeting: of a run,
+        /// and of a refusal whether every meeting found has its place.
         Whole,
         /// A meeting is inside the first span, at its start or at its stop.
         OnFirst,
@@ -845,11 +845,11 @@ fn says_meetings<T: geom_core::Real>(points: &[Meeting<T>]) {
 /// share only points**: two conics' ends alone, and two lines' ends and then
 /// their witnesses. With one, a conic pair adds the middle of it, read off
 /// its length ([`arcs_run`]), and a line pair's witnesses are read as far as
-/// the first that finds it. The ends are read first: a witness that reads as an overlap's end may stand inside it,
-/// where the end's own meeting does not. The seam of a closed span is an
-/// end that does stand inside, so the order alone does not keep one meeting
-/// from standing for both ends of an overlap, and
-/// [`one_meeting_holds_one_end`] asks.
+/// the first that finds it. The ends are read first: a witness that reads as
+/// an overlap's end may stand inside it, where the end's own meeting does
+/// not. The seam of a closed span is an end that does stand inside, so the
+/// order alone does not keep one meeting from standing for both ends of an
+/// overlap, and [`one_meeting_holds_one_end`] asks.
 ///
 /// Where the pair's one plane is `Given` ([`plane`]), each root is settled
 /// by its place on each span ([`Found::read_placed`]). An end and a run's
