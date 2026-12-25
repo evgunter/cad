@@ -430,3 +430,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 10891**: its re-cut on PERF's near faces is read and accepted at 3694204d35, and its hosted run goes. The boundary pass before the rays is one for every selection, and records the side alone (F78 widened); a closure that is left undecided stays with the geometry it made.
 - **PR 10504's hosted run** at 0e0776bf5f: red in the three `sweep` rows of main, three rows over the time bar that main has since moved to the slow set, and `link::oracle_rows::a_least_keeps_its_values_bits_at_a_dual` at ε 1e-6, from PR 10940: its differences step 1e-6, which is inside that band. Being run on main alone.
+
+2026-12-25, 07:45Z
+
+- **PR 10504 merged** (3ce352c898): a ray within the band of an edge reads that edge, at every member of a box. Nine red rows in its hosted run, none its own; two that nobody held are filed (`work/scalar`, `work/germ`).
+- **PR 10503** is read at f0d34d3800 and accepted but for one line: a fragment with one piece held and another unread stood, with nothing on the record to say so. Its lane mends that, and takes main once more when PR 10891 is in too, so that there is one merge.
+- **PR 10902 (SECT) left a slow row without an end**: `the_lanes_record_alike_at_the_nominal_interval::vessel`, 99 s on its parent, over an hour after it. Found by the pair walk's lane; the row in `work/green` is P1.
+- PR 10940 merged with its hosted run skipped whole, and brought a row that is red at ε 1e-6.
