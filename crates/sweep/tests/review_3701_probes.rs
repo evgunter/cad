@@ -25,7 +25,7 @@ fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
         .line(xs[0], t)
         .unwrap();
     for &x in &xs[1..] {
-        b = b.continue_to(Point2::new(x, 0.0), t).unwrap();
+        b = b.tangent().line_to(Point2::new(x, 0.0), t).unwrap();
     }
     let txs: Vec<f64> = top.iter().copied().chain([0.0]).collect();
     let mut b = b
@@ -38,7 +38,7 @@ fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
         .line(w - txs[0], t)
         .unwrap();
     for &x in &txs[1..] {
-        b = b.continue_to(Point2::new(x, 2.0), t).unwrap();
+        b = b.tangent().line_to(Point2::new(x, 2.0), t).unwrap();
     }
     let lp: ProfileLoop<f64> = b.line_to(Start, t).unwrap().into();
     let v = Profile::new(SketchPlane::xy(), vec![lp])

@@ -570,7 +570,8 @@ impl SegmentQ {
             Curve3::Periodic(loop_) => {
                 let exact = super::bracket::exact_point;
                 let (a, b) = (exact(t0)?, exact(t1)?);
-                let view = loop_.clamped_view((a.min(b), a.max(b))).ok()?;
+                let span = if a <= b { (t0, t1) } else { (t1, t0) };
+                let view = loop_.clamped_view(span).ok()?;
                 return Self::of(
                     (&Curve3::Nurbs(std::sync::Arc::new(view)), (t0, t1)),
                     forward,

@@ -268,10 +268,10 @@ pub(super) fn translated_surface<T: Decide>(
         },
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => Surface::Cone {
             frame: carrier_frame.with_origin(shift(carrier_frame.origin())),
-            half_angle,
+            slope,
         },
         Surface::Sphere {
             frame: carrier_frame,
@@ -440,7 +440,7 @@ pub(super) fn cut_face_rounds<T: Decide + Bounds + CertifiedEnclosure>(
     band: Band,
     _tol: Tol,
     window: RoundWindow,
-    held: Option<quad::HeldArea>,
+    held: Option<quad::HeldFace>,
     centre: Option<Point3<Interval>>,
     resolution: Option<f64>,
 ) -> Result<LaneRun, PropsError> {
@@ -526,7 +526,7 @@ fn cut_face_lane<T: Decide + Bounds + CertifiedEnclosure>(
     sense: geom_brep::FaceSense,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -936,12 +936,10 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
                 centre,
             )?
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let edges: Vec<&[LoopEdge<T>]> = loops.iter().map(|(e, _)| e.as_slice()).collect();
             geom_brep::props::require_cone_cap(
-                (frame.origin(), frame.axis_unit(), half_angle.get()),
+                (frame.origin(), frame.axis_unit(), *slope),
                 &edges,
                 band,
             )?;
@@ -953,8 +951,7 @@ fn rim_face<T: Decide + geom_core::CertifiedBounds>(
             let apex = Point3::new(iv(apex.x), iv(apex.y), iv(apex.z));
             let axis = geom_core::Vec3::new(iv(axis.x), iv(axis.y), iv(axis.z));
             let axis = axis / (axis.x.sqr() + axis.y.sqr() + axis.z.sqr()).sqrt();
-            let (sin_a, _) =
-                geom_brep::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+            let (sin_a, _) = geom_brep::implicit::cone_sin_cos(*slope, Interval::from_certified);
             let face = cap_about(&loops, apex, apex - centre)?;
             return spiric::cone_cap_rounds::<T>(&face, (rv(axis), sin_a), band, window, accept);
         }
@@ -1140,7 +1137,7 @@ fn nurbs_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -1900,7 +1897,7 @@ fn trimmed_face<T: Decide + Bounds + CertifiedEnclosure>(
     payload: &geom::NurbsSurface<T>,
     loops: &[super::FlatLoop<T>],
     band: Band,
-    (window, held): (RoundWindow, Option<quad::HeldArea>),
+    (window, held): (RoundWindow, Option<quad::HeldFace>),
     centre: Option<Point3<Interval>>,
     accept: &mut Accept<'_>,
 ) -> Result<LaneRun, PropsError> {
@@ -2763,8 +2760,8 @@ mod tests {
             }
         }
 
-        /// A cone as its apex, axis and half-angle.
-        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, f64);
+        /// A cone as its apex, axis and slope.
+        type Cone = (Point3<f64>, geom_core::UnitVec3<f64>, geom::ConeSlope<f64>);
 
         /// The cone `x² + y² = z²` (apex at the origin, `α = π/4`) and a
         /// cap on it: the parabola the plane `z = x + 2` cuts, `P(t) =
@@ -2773,9 +2770,13 @@ mod tests {
         /// `(0, 2, 2)` to `(−2, 0, 2)`, and the generator back to
         /// `(−1, 0, 1)`.
         fn parabola_cap(mid: Point3<f64>) -> (Cone, Vec<LoopEdge<f64>>) {
-            use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
+            use core::f64::consts::{FRAC_PI_2, PI};
             let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-            let cone = (frame.origin(), frame.axis_unit(), FRAC_PI_4);
+            let cone = (
+                frame.origin(),
+                frame.axis_unit(),
+                geom::ConeSlope::fixture(1.0),
+            );
             let (a, b, c) = (
                 Point3::new(-1.0, 0.0, 1.0),
                 Point3::new(0.0, 2.0, 2.0),

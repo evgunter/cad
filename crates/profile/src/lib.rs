@@ -161,6 +161,10 @@ mod stride;
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
+// The pairs' question over a box against its members, in a module of its own
+// for the same reason.
+#[cfg(test)]
+mod pair_question_fuzz;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
@@ -195,12 +199,12 @@ pub use path::program::{
 pub use path::words::ReadAs;
 pub use path::{
     ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape,
-    Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
-    EllipseLeg, End, EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg,
-    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath,
-    PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, Radius, Recourse,
-    Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched, Sweep,
-    TurnLever, Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse,
+    Closer, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End,
+    EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit,
+    LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath, PathError,
+    PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule,
+    Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, StraightTarget, Stretched,
+    Sweep, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse,
     path_shape, rectangle,
 };
 pub use seg::ArcRead;
