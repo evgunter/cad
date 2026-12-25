@@ -3032,7 +3032,7 @@ fn side_of_all<T: Decide>(
         BooleanSiteRead::CoverSide,
         || {
             // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
-            match climb_agreeing(residuals, side_of, |one, other| one == other) {
+            match climb_agreeing::<T, _, _, _>(residuals, side_of, |one, other| one == other) {
                 Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
                 Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
                 Ok(Climb::Undecided(first)) => Err(Some(by_width.get().unwrap_or(first))),
