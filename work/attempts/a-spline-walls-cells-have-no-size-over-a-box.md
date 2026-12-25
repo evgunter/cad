@@ -5,6 +5,7 @@ title: over a box no point on or near a spline wall is placed, since the wall's 
 status: closed
 opened: 2026-12-25
 closed: 2026-12-25
+pr: 11172
 priority: P1
 cost: E
 ---
