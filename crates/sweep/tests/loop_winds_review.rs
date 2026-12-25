@@ -743,3 +743,219 @@ fn a4_cone_to_its_apex() {
     let cone = revolved(vec![(p(0.0, 0.0), 0.0), (p(1.0, 0.0), 0.0), (p(0.0, 1.0), 0.0)]);
     run("apex cone", &cone);
 }
+
+/// A whole ring in its matching cavity, every wall of both on one record,
+/// so that no face on another record is within reach: the only reader of
+/// the contact is the one-record arm. The tube's circle is split at
+/// `split` (turns), the seam stands at `turn` (turns) about the axis.
+mod ring_in_its_cavity {
+    use super::*;
+    use geom_core::{Point3, RigidMotion, Vec3};
+    use topo::construction::{Construct, Rechart, Redescription};
+    use topo::{Built, Cell, Cited, Cites, Contact, ContactRecords};
+
+    fn ring(split: f64, parts: usize, turn: f64) -> B {
+        let tau = std::f64::consts::TAU;
+        let bulge = (tau / parts as f64 / 4.0).tan();
+        let verts = (0..parts)
+            .map(|i| {
+                let t = tau * (split + i as f64 / parts as f64);
+                (p(2.0 + 0.5 * t.cos(), 0.5 * t.sin()), bulge)
+            })
+            .collect();
+        let ring = revolved(verts);
+        if turn == 0.0 {
+            return ring;
+        }
+        let by = RigidMotion::rotation_about_normalized_axis(
+            Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0), tau * turn,
+        ).unwrap();
+        finished("turned", topo::transform_rigid(&ring, &by).unwrap(), tol())
+    }
+    /// The middle of a wall face's arc of the tube, in turns: off its seam edge.
+    fn mid_of(body: &Body<f64>, f: FaceKey) -> f64 {
+        let turn = |q: Point3<f64>| {
+            (q.y.atan2(q.x.hypot(q.z) - 2.0) / std::f64::consts::TAU).rem_euclid(1.0)
+        };
+        let mut seams = Vec::new();
+        for (_, he) in body.half_edges() {
+            if body.get_loop(he.parent_loop).unwrap().face != f {
+                continue;
+            }
+            let c = body.stored_curve(he.edge).unwrap();
+            let (t0, t1) = c.params();
+            let at = |s: f64| c.carrier().eval(t0 + s * (t1 - t0));
+            let (a, m) = (turn(at(0.0)), turn(at(0.5)));
+            let d = (a - m).rem_euclid(1.0);
+            if d.min(1.0 - d) > 1e-6 {
+                seams.push(m);
+            }
+        }
+        assert_eq!(seams.len(), 2, "a seam each way: {seams:?}");
+        let d = (seams[0] - seams[1]).rem_euclid(1.0);
+        assert!(d.min(1.0 - d) < 1e-9);
+        seams[0]
+    }
+    fn names(f: &[topo::ValidationError]) -> String {
+        let mut n: BTreeMap<String, u32> = BTreeMap::new();
+        for f in f {
+            *n.entry(format!("{f:?}").split([' ', '{', '(']).next().unwrap().to_owned()).or_insert(0) += 1;
+        }
+        format!("{n:?}")
+    }
+    #[test]
+    fn h_ring() {
+        let band = Band::linear(tol()).unwrap();
+        let block = bx((-6.0, 6.0), (-4.0, 4.0), (-6.0, 6.0));
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        let mut shown = 0;
+        for (parts, other) in [(2, 2), (2, 3), (3, 2), (3, 3)] {
+            for split in [0.0, 0.25, 0.4] {
+                for split2 in [0.0, 0.1, 0.25, 0.5, 0.6, 0.75] {
+                    for (turn, turn2) in [(0.0, 0.0), (0.0, 0.3), (0.3, 0.0), (0.0, 0.5), (0.5, 0.0), (0.7, 0.2)] {
+                        let plug = ring(split, parts, turn);
+                        let Some(outer) = got(subtract(&block, &ring(split2, other, turn2), tol())) else {
+                            *tally.entry("no cavity".into()).or_insert(0) += 1;
+                            continue;
+                        };
+                        let mut both: Body<f64> = (*plug).clone();
+                        topo::graft_disjoint(&mut both, &outer).unwrap();
+                        let on: Vec<_> = both.faces().map(|(f, _)| f)
+                            .filter(|&f| matches!(both.face_surface(f), Ok(Surface::Torus { .. })))
+                            .collect();
+                        let (mine, theirs) = on.split_at(plug.faces().count());
+                        let key = both.get_face(mine[0]).unwrap().surface;
+                        let charts: Vec<_> = on[1..].iter()
+                            .map(|&f| Rechart::shared(key, f, both.get_face(f).unwrap().sense))
+                            .collect();
+                        let specs = match both.carried_redescriptions(&charts) {
+                            Ok(s) => Redescription::keeping_curves(s),
+                            Err(e) => {
+                                *tally.entry(format!("no carry {}", class_of(&e))).or_insert(0) += 1;
+                                continue;
+                            }
+                        };
+                        if let Err(e) = both.set_face_surfaces_describing(charts, &specs, tol()) {
+                            *tally.entry(format!("no rechart {}", class_of(&e))).or_insert(0) += 1;
+                            continue;
+                        }
+                        if let Err(e) = topo::mint_pcurves(&mut both, tol()) {
+                            *tally.entry(format!("no mint {}", class_of(&e))).or_insert(0) += 1;
+                            continue;
+                        }
+                        let mid = |f| mid_of(&both, f);
+                        let reach = 0.5 / parts as f64 + 0.5 / other as f64 - 1e-6;
+                        let (mut right, mut wrong, mut unread) = (0, Vec::new(), 0);
+                        for &a in mine {
+                            for &b in theirs {
+                                let d = (mid(a) - mid(b)).rem_euclid(1.0);
+                                let share = d.min(1.0 - d) < reach;
+                                match (share, chart_region_overlap(&both, a, &both, b, band)) {
+                                    (true, Ok(ChartOverlap::Empty)) => wrong.push((a, b)),
+                                    (true, Ok(_)) => right += 1,
+                                    (true, Err(_)) => unread += 1,
+                                    (false, Ok(ChartOverlap::PositiveArea)) => panic!("wrong area"),
+                                    (false, _) => {}
+                                }
+                            }
+                        }
+                        // A true record of a pair the door reads apart.
+                        let stated: Vec<String> = wrong.iter().take(1).map(|&(a, b)| {
+                            let c = Contact::new(&both, Cell::Face(a), Cell::Face(b)).unwrap();
+                            let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+                            topo::finish(Built::of(both.clone()).recording(rec), tol())
+                                .err().map_or("passes".into(), |f| names(&f))
+                        }).collect();
+                        let groups: BTreeMap<_, u32> = both.solids().map(|(s, _)| s).zip(0..).collect();
+                        let rec = topo::record_at_rest(
+                            &both, &ContactRecords::default(),
+                            |r| topo::validate_pseudomanifold(&both, r, tol()).err().unwrap_or_default(),
+                            &|s| groups.get(&s).copied(),
+                        );
+                        if shown < 2 {
+                            for f in rec.findings.iter().filter(|f| format!("{f:?}").starts_with("CensusUnd")) {
+                                println!("  UNDECIDABLE {f:?}");
+                            }
+                        }
+                        if shown < 2 || rec.findings.is_empty() && !wrong.is_empty() && shown < 8 {
+                            shown += 1;
+                            println!("  parts {parts}/{other} split {split}/{split2} turn {turn}/{turn2} wrong {}: left {:?}", wrong.len(),
+                                rec.findings.iter().map(|f| format!("{f:?}").chars().take(300).collect::<String>()).collect::<Vec<_>>());
+                        }
+                        let n = rec.records.face_face().count();
+                        *tally.entry(format!(
+                            "pairs sharing: right {right} wrong Empty {} unread {unread} | true record at finish {stated:?} | at rest: {n} face records, left {}",
+                            wrong.len(), if rec.findings.is_empty() { "NOTHING".into() } else { names(&rec.findings) },
+                        )).or_insert(0) += 1;
+                    }
+                }
+            }
+        }
+        for (k, n) in tally {
+            println!("  {n:3} {k}");
+        }
+    }
+    /// The union that fills the cavity: a block of six faces, or a refusal.
+    #[test]
+    fn h_glue() {
+        let block = bx((-6.0, 6.0), (-4.0, 4.0), (-6.0, 6.0));
+        let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+        for (parts, other) in [(2, 2), (2, 3), (3, 3)] {
+            for (split, split2) in [(0.0, 0.0), (0.0, 0.25), (0.25, 0.6), (0.4, 0.1)] {
+                for (turn, turn2) in [(0.0, 0.0), (0.0, 0.3), (0.3, 0.0), (0.7, 0.2)] {
+                    let plug = ring(split, parts, turn);
+                    let outer = got(subtract(&block, &ring(split2, other, turn2), tol())).unwrap();
+                    let said = match topo::union(&outer, &plug, tol()) {
+                        Ok(BooleanResult::Body(b)) => format!(
+                            "a body: {} solids {} faces, {} contacts",
+                            b.body.solids().count(), b.body.faces().count(), b.contacts().rows().len(),
+                        ),
+                        other => format!("{other:?}").chars().take(200).collect(),
+                    };
+                    *tally.entry(said).or_insert(0) += 1;
+                }
+            }
+        }
+        for (k, n) in tally {
+            println!("  {n:3} {k}");
+        }
+    }
+    fn class_of(e: &impl std::fmt::Debug) -> String {
+        format!("{e:?}").chars().take(90).collect()
+    }
+}
+
+/// The closed spline wall, cut at two generators, against itself cut at two
+/// others: which faces share is read off the cuts.
+#[test]
+fn b2_closed_spline_walls_cut_apart() {
+    let wall = topo::test_support::barrel(1.0, 0.0);
+    let band = Band::linear(tol()).unwrap();
+    let cuts = [(0.25, 0.75), (0.1, 0.6), (0.3, 0.5), (0.4, 0.9), (0.05, 0.45)];
+    let solids: Vec<_> = cuts.iter()
+        .map(|&c| topo::test_support::barrel_solid(&wall, c, tol()))
+        .collect();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    for (i, a) in solids.iter().enumerate() {
+        for (j, b) in solids.iter().enumerate() {
+            let of = |s: &Body<f64>| -> Vec<FaceKey> {
+                s.faces().map(|(f, _)| f)
+                    .filter(|&f| matches!(s.face_surface(f), Ok(Surface::Nurbs(_)))).collect()
+            };
+            let mut row = Vec::new();
+            for f in of(a) {
+                for g in of(b) {
+                    let r = glued_pair_overlap(a, f, b, g, CarrierPremise::Decided, band);
+                    row.push(class(&r));
+                }
+            }
+            *tally.entry(format!("same cuts {} {row:?}", i == j)).or_insert(0) += 1;
+            if row.iter().all(|r| r == "Empty") {
+                println!("  WRONG: {:?} {:?}", cuts[i], cuts[j]);
+            }
+        }
+    }
+    for (k, n) in tally {
+        println!("  {n:3} {k}");
+    }
+}
