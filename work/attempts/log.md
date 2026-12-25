@@ -592,3 +592,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11018**: the rule that a crossing near the edge's carrier counts for the edge holds in the lane's draws: at `f64` 24,458 refusals now answer rightly and no answer turns to a refusal or a wrong side, over 300,000 aimed rays; 118,940 boxes certify and no member differs. A control run, with the rule let loose, has to show that the draw can see a wrong count before the zeros are rested on. Then the final code, a frozen head and a second full review.
 - **Order in the strayed pair's session**: PR 11050's fix pass first, since main loses crossings today, then PR 10980, then topo's door.
+
+2026-12-25, 18:26Z
+
+- **Topo's F54 door**: the plan is approved. The door goes and topo calls `meet` as every other caller does, stacked on PR 10980, letter H, dual. The cost in leaves is measured first. An escalation is dropped only at the site where something shows the answer without it, and not by a list of those that stand. No leaf that certifies wrongly by the door is known: 20,000 line pairs and the large draw show none.
+- **PR 10980** is ready for its review, which waits for PR 11050's fix pass.
