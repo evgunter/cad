@@ -465,7 +465,15 @@ fn a_recorded_touch_with_heights_in_band_is_one_question_and_one_finding() {
     assert!(stands > 0, "the premise: the heights are left undecided");
     assert_eq!(count(SeparatingRead::Apart.erased()), 0, "{left:?}");
     let undecided = (found.iter())
-        .filter(|e| matches!(e, crate::ValidationError::CensusUndecidable { .. }))
+        .filter(|e| {
+            matches!(
+                e,
+                crate::ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(_),
+                    ..
+                }
+            )
+        })
         .count();
     assert_eq!(stands, undecided, "{found:?}");
 }

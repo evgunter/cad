@@ -19543,7 +19543,12 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
         }
         Some(Ok(crate::chart_region::ChartOverlap::PositiveArea)) => {}
         Some(Ok(crate::chart_region::ChartOverlap::Empty)) => errors.push(stale),
-        // Where the area does not read, as the face-pair arm has it
+        // Two boundaries that touch are declined and not refuted: whether the
+        // record stands is not the region door's to say of them.
+        Some(Err(cause @ crate::ChartRegionError::TouchingBoundary)) => {
+            errors.push(chart_region_finding(face_a, face_b, cause));
+        }
+        // Elsewhere, where the area does not read, as the face-pair arm has it
         // ([`opposed_area`]): two interiors read to meet nowhere share none.
         Some(Err(cause)) => {
             errors.push(
