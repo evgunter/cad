@@ -785,43 +785,35 @@ pub(crate) fn crests_toward<T: Decide>(
     Some(crests.into_iter().map(|c| (c.point, c.off_axis)).collect())
 }
 
-/// **Where a certified edge's height along `up` can be least but at its
-/// ends**.
+/// **Where a certified edge's height along a direction can be least but at
+/// its ends**.
 pub(crate) enum Trough<'a, T: Real> {
     /// Nowhere: the edge is straight.
     Ends,
-    /// At this point of its conic, on the edge or off it.
-    At(Point3<T>),
+    /// At the conic's own ([`conic_trough`]), on the edge or off it.
+    Conic(&'a dyn geom::Conic<T>),
     /// Anywhere on this spline, between these parameters.
     Spline(&'a geom::NurbsCurve3<T>, (T, T)),
 }
 
-/// The edge's [`Trough`] along `up`; `None` for an edge with no certified
-/// curve, or of a kind with no closed form.
-pub(crate) fn trough_along<T: Decide>(
-    body: &Body<T>,
-    e: EdgeKey,
-    up: Vec3<T>,
-) -> Option<Trough<'_, T>> {
+/// The edge's [`Trough`]; `None` for an edge with no certified curve, or of a
+/// kind with no closed form.
+pub(crate) fn trough_of<T: Decide>(body: &Body<T>, e: EdgeKey) -> Option<Trough<'_, T>> {
     let curve = body.edge(e)?.certified()?;
-    let conic = |centre: Point3<T>, (u, a): (Vec3<T>, T), (v, b): (Vec3<T>, T)| {
-        let (p, q) = (a * u.dot(up), b * v.dot(up));
-        let swing = (p.powi(2) + q.powi(2)).sqrt();
-        Trough::At(centre - (u * (a * p) + v * (b * q)) / swing)
-    };
-    Some(match curve.carrier() {
-        carrier if carrier.as_line().is_some() => Trough::Ends,
-        geom::Curve3::Circle(c) => {
-            let (frame, r) = (c.frame(), c.radius());
-            conic(frame.origin(), (frame.u_ref(), r), (frame.v_ref(), r))
-        }
-        geom::Curve3::Ellipse(c) => {
-            let ((u, v), (a, b)) = (c.plane_basis(), c.semi_axes());
-            conic(c.centre().coordinates(), (u, a), (v, b))
-        }
-        geom::Curve3::Nurbs(spline) => Trough::Spline(spline, curve.params()),
-        _ => return None,
-    })
+    let carrier = curve.carrier();
+    match (carrier.conic(), carrier) {
+        (Some(conic), _) => Some(Trough::Conic(conic)),
+        (None, line) if line.as_line().is_some() => Some(Trough::Ends),
+        (None, geom::Curve3::Nurbs(spline)) => Some(Trough::Spline(spline, curve.params())),
+        _ => None,
+    }
+}
+
+/// **The point of a whole conic least along `up`**; where its height has no
+/// swing, any of its points. Its angle's choice of a name goes on the log
+/// ([`geom::ConicPoly::crest`]), so it is asked where the point is read.
+pub(crate) fn conic_trough<T: Decide>(conic: &dyn geom::Conic<T>, up: Vec3<T>) -> Point3<T> {
+    conic.point_at(conic.height_along(Point3::origin(), -up).crest())
 }
 
 /// **Where `x`, a point of the face's surface, lies in the face**; `None`
