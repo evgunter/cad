@@ -470,10 +470,11 @@ fn a_fold_close_to_a_struts_end_is_refused() {
 }
 
 /// **The match that a refusal offers builds, through three sections too.**
-/// The first two fold as drawn. The refusal offers a vertex of the second
-/// for the first's vertex 0, "and the others in order round from there",
-/// and says nothing of the third: carried along with the second, or left as
-/// it was, the third folds against the second, where a third choice builds.
+/// Both pairs of these fold as drawn. The refusal names one pair, and
+/// offers a vertex of its second section for vertex 0 of its first, "and
+/// the others in order round from there", as if the third were not there:
+/// whether a section past the pair is carried round with it or left as it
+/// was, a pair still folds. Some match builds.
 #[test]
 fn a_match_offered_between_two_of_three_sections_builds() {
     let of = [
@@ -482,44 +483,35 @@ fn a_match_offered_between_two_of_three_sections_builds() {
         [[4.0, 1.0], [-2.0, 0.0], [-4.0, -3.0]],
     ];
     let sections = of.map(|p| section(&p));
-    let loft = |m: &LoftMatch<f64>| {
-        loft_body::<f64>(
-            &sections,
-            &stacked_at(&[0.0, 5.0, 10.0]),
-            m,
-            1,
-            Tol::witness(),
-        )
-    };
+    let places = stacked_at(&[0.0, 5.0, 10.0]);
+    let loft = |m: &LoftMatch<f64>| loft_body::<f64>(&sections, &places, m, 1, Tol::witness());
     let refusal = loft(&LoftMatch::InOrder)
         .map(|_| ())
-        .expect_err("the first two fold");
+        .expect_err("they fold");
     let LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-        sections: [0, 1],
+        sections: [_, far],
         join: Some(to),
         ..
     })) = refusal
     else {
         panic!("{refusal:?}")
     };
-    let with = |third: usize| {
-        LoftMatch::Struts(
-            (0..3)
-                .map(|k| Strut {
-                    loop_index: 0,
-                    ends: [0, to, third]
-                        .map(|s| StrutEnd::Vertex((k + s) % 3))
-                        .to_vec(),
-                })
-                .collect(),
-        )
+    let with = |shifts: [usize; 3]| {
+        let strut = |k: usize| Strut {
+            loop_index: 0,
+            ends: shifts.map(|s| StrutEnd::Vertex((k + s) % 3)).to_vec(),
+        };
+        loft(&LoftMatch::Struts((0..3).map(strut).collect()))
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     };
-    let read = [0, 1, 2].map(|third| loft(&with(third)).map(|_| ()).map_err(|e| kind(&e)));
+    let builds = (0..9).filter(|k| with([0, k / 3, k % 3]).is_ok()).count();
+    assert!(builds > 0, "some match builds");
+    let left = with([0, 1, 2].map(|i| if i == far { to } else { 0 }));
+    let carried = with([0, 1, 2].map(|i| if i >= far { to } else { 0 }));
     assert!(
-        read[0].is_ok() || read[to].is_ok(),
-        "{refusal}\nleft as it was: {:?}\ncarried: {:?}\nthe three: {read:?}",
-        read[0],
-        read[to]
+        left.is_ok() || carried.is_ok(),
+        "{refusal}\nleft as it was: {left:?}\ncarried: {carried:?}\n{builds} matches build"
     );
 }
 
