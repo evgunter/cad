@@ -3979,3 +3979,9 @@ build and takes ten seconds.
 - **The three red `revalue` rows are not PR 11066's.** They read the same on `3d0e66187bb`, the commit before its merge. `boss_union` now goes through the whole apart move with no parting and nothing laundered, so two of the three pins are behind a better answer. A bisection runs between PR 10902 and that commit; the result goes on GREEN's row.
 - **PR 11121**, the rest of a closed surface: the fixes are read and accepted (`48f0574ddc9`). It merges once it compiles on today's main. After it, PR 11092's torus census can go.
 - **Check 6:** a brick less an enclosed lemon, or apple, is refused when the void's sheet is turned (check 10, two outer shells), so the spindle row stays P2. No half of a cut ball refuses as built, and every turned one is named, at three ε. Open: whether the point reader can tell the two sides of a loop with one pole on it.
+
+### 2026-12-25 16:56Z: PR 11121 is merged; PR 11137's review is in (SCALAR orchestrator)
+
+- **PR 11121 is on main** (`dd5bc9d18eb`): the chart-region door refuses a face that is the rest of a closed surface as `RestOfSurface`. The P1 row is closed. PR 11092 no longer waits on anything but its own head, and the gate of PRs 11129 and 11161 may trust the door's "no area" on a closed surface.
+- **PR 11137** (regions ordered by the face's sense): APPROVE-WITH-FIXES, no silent wrong answer in 7,500 random thin pairs at each of three ε. Three lint reds, one false statement about thin outlines, small rows. Fix list `fix-regions-ordered-by-the-faces-sense.md` on `scalar/briefs`. 18 mutants still run.
+- **PR 11106:** the post on a tread that touches a riser refuses on main as on the head, in the same four `MayOverlap`, so nothing sound is lost. A post sunk into the riser goes to the wall's reading (`a-vf-record-defers-a-whole-curved-face-pair-at-the-backstop`), with the tangent one.
