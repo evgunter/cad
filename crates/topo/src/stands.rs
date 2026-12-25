@@ -1196,22 +1196,34 @@ mod rung_three_rows {
     }
 
     /// **A point a spline edge's pieces ran out on is undecided, and nothing
-    /// else says so.** Under the arc of a spline's cap, over a box that
-    /// reaches across it; the box's middle is inside.
+    /// else says so.** The edge runs to and fro over one segment, ten times
+    /// the band's top over the point: a thousand times outruns the halving's
+    /// budget, and ten does not.
     #[test]
     fn a_point_a_spline_edge_ran_out_on_is_undecided_with_no_escalation() {
-        fn read<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
-            y: T,
-        ) -> (Option<bool>, usize) {
-            let (body, face, ..) = crate::containment::spline_cap_rows::spline_cap::<T>();
-            let band = Band::linear(Tol::witness()).unwrap();
-            let q = Point3::new(T::from_f64(2.0), y, T::zero());
+        let band = Band::linear(Tol::witness()).unwrap();
+        let read = |spans: u32| {
+            let p = |x, y| Point3::new(x, y, 0.0);
+            let fro = (0..=spans).map(|i| {
+                let x = if i % 2 == 0 { -0.1 } else { 0.2 };
+                p(x, 10.0 * band.escalate())
+            });
+            let ctrl: Vec<_> = core::iter::once(p(-1.0, -1.0))
+                .chain(fro)
+                .chain([p(1.0, -1.0)])
+                .collect();
+            let last = (ctrl.len() - 1) as f64;
+            let places = (0..ctrl.len()).map(|i| i as f64 / last);
+            let knots = core::iter::once(0.0).chain(places).chain([1.0]).collect();
+            let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+            let (body, face, ..) = crate::containment::spline_cap_rows::cap_under(&knots, &ctrl);
             let log = geom_core::k_stats::Bracket::open();
-            let read = certified_in_face(&body, face, Vec3::unit_z(), q, band).unwrap();
+            let read =
+                certified_in_face(&body, face, Vec3::unit_z(), Point3::origin(), band).unwrap();
             (read, log.finish().escalations.len())
-        }
-        assert_eq!(read(2.2), (Some(true), 0));
-        let over = geom_core::Interval::from_bounds(2.1, 2.3);
-        assert_eq!(read(over), (None, 0));
+        };
+        assert_eq!(read(10).1, 0);
+        assert!(read(10).0.is_some(), "placed");
+        assert_eq!(read(1_000), (None, 0));
     }
 }

@@ -3879,57 +3879,53 @@ pub(crate) mod spline_cap_rows {
     /// with its chord, on a flat spline sheet that holds the cubic as
     /// an iso line. The control net's ball, about `(2, 1.5)` with
     /// radius `2.5`, holds every point the rows below ask.
-    pub(crate) fn spline_cap<T: Decide + crate::props::AtRestPolicy>()
-    -> (Body<T>, FaceKey, LoopKey, EdgeKey, geom::Curve3<T>) {
-        let tol = Tol::witness();
-        let f = T::from_f64;
+    fn spline_cap() -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
         let p = |x, y| Point3::new(x, y, 0.0);
-        let ctrl = [p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)];
-        let corners = [ctrl[0], ctrl[3]].map(|c| c.map(f));
-        let cubic = || {
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
-                .unwrap()
-        };
+        let cubic =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3);
+        cap_under(
+            &cubic.unwrap(),
+            &[p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
+        )
+    }
+
+    /// [`spline_cap`] over the spline of `knots`, on `[0, 1]`, and `ctrl`.
+    pub(crate) fn cap_under(
+        knots: &geom_core::spline::KnotVector,
+        ctrl: &[Point3<f64>],
+    ) -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
+        let tol = Tol::witness();
+        let (first, last) = (ctrl[0], ctrl[ctrl.len() - 1]);
         let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(cubic(), ctrl.to_vec(), vec![1.0; 4])
-                .unwrap()
-                .fixture_at(f),
+            geom::NurbsCurve3::new(knots.clone(), ctrl.to_vec(), vec![1.0; ctrl.len()]).unwrap(),
         ));
-        let mut body = Body::<T>::new();
+        let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(corners[0], geom_brep::FaceSense::ALONG)
+            .mvfs(first, geom_brep::FaceSense::ALONG)
             .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-                cubic(),
+                knots.clone(),
                 ctrl.iter()
                     .copied()
                     .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * 5.0))
                     .collect(),
-                vec![1.0; 8],
+                vec![1.0; 2 * ctrl.len()],
             )
-            .unwrap()
-            .fixture_at(f),
+            .unwrap(),
         )));
         let arc = body
             .mev(
                 MevSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                corners[1],
+                last,
                 EdgeCurveSpec {
-                    description: EdgeDescriptionSpec::iso(
-                        sheet,
-                        f(0.0),
-                        f(0.0),
-                        f(1.0),
-                        f(0.0),
-                        f(1.0),
-                    ),
+                    description: EdgeDescriptionSpec::iso(sheet, 0.0, 0.0, 1.0, 0.0, 1.0),
                     carrier: spline.clone(),
-                    param_start: f(0.0),
-                    param_end: f(1.0),
+                    param_start: 0.0,
+                    param_end: 1.0,
                 },
                 tol,
             )
@@ -3940,7 +3936,7 @@ pub(crate) mod spline_cap_rows {
                     he1: arc.he_minus,
                     he2: arc.he_plus,
                 },
-                EdgeCurveSpec::line_between(corners[1], corners[0]),
+                EdgeCurveSpec::line_between(last, first),
                 crate::euler::FaceSurface::Shared {
                     key: sheet,
                     sense: geom_brep::FaceSense::ALONG,
@@ -3962,7 +3958,7 @@ pub(crate) mod spline_cap_rows {
     #[test]
     fn a_spline_cap_is_read_inside_its_control_ball() {
         let band = Band::linear(Tol::witness()).unwrap();
-        let (body, face, outer, edge, spline) = spline_cap::<f64>();
+        let (body, face, outer, edge, spline) = spline_cap();
         let z = Vec3::unit_z();
         let on = spline.eval(0.3);
         for (name, q, walk, face_wise) in [
