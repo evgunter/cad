@@ -1191,6 +1191,8 @@ mod crossing_review_a;
 
 #[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
 mod a_block_clear_of_a_cube_certifies_whole;
+#[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
+mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
