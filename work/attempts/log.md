@@ -558,3 +558,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 16:48Z
 
 - **PR 11165** (`attempts/kept-deferred`): a UX lane cured the same red on main at 16:29Z, by leaving a deferred Zero's number out of its text. Ours stays as the stronger check, which tells apart two Zeros that defer different nodes; its long runs stop, and the one-sided door goes on. The two lanes did not know of each other: this program told ATREST's orchestrator alone that it had the row, and did not mark the row itself. **A red on main that a lane takes is claimed on main in its row, before the work.**
+
+2026-12-25, 17:23Z
+
+- **PR 11053's second review** (the fixes alone, 41 minutes, rows on `attempts/review-agreeing-door-2`): APPROVE-WITH-FIXES, no MAJOR, five MINOR. Flat ladders hold: 0 false certificates of 90,374 drawn, 6,501 under main's rule. Nested and repeated ladders still have three shapes that certify falsely at the ladder's door, none seen on a body; two are cured in the PR, the third (a ladder open alike in the box and its witness, and the next one answering) gets a P1 row. The hosted run was red on the time bar of three rows, and on main's three torus ring counts.
+- **The torus ring counts** fell by a third between 05:23Z and 11:56Z on 12-25, in which PRs 10504, 10891 and 10503 landed. The ladders lane traces it.
+- **PR 11165** is the stronger check alone now. **The check on a held reading, from PR 10503, makes slow rows many times slower** (test builds only): the pair-walk lane mends it in a PR of its own, before the nightly of 05:23Z.
