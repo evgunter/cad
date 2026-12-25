@@ -3636,3 +3636,22 @@ build and takes ten seconds.
   edge's vertex, tangent and all.
 - `from_computed` leaves the dual by type after this one, PR 11077 and the
   witness row.
+
+### 2026-12-25 10:59Z: PR 11066's review is in (SCALAR orchestrator)
+
+- **PR 11066** (a reading less a bound): approve with fixes. No answer changed
+  side over 120,000 posed points. A `geom` row was red at the frozen head, since
+  the record comparison counts decisions and does not say that a test failed: **a
+  comparison of two trees' records is no run of the tests**.
+- **A panic that is on main**: `replace_face::within_eps_along` hands
+  `k_stats::straddle` its two bounds the wrong way round, so the door's
+  `unreachable!` is what every pose that comes there gets. It wants a reach of
+  4.5ε or more, no row runs it, and no body is known to reach it. It is as old as
+  PR 9200, whose review did not raise it. PR 11066 mends it, and says how large a
+  reach its callers hand it.
+- A bound past ε gets a variant of its own in `ClassReading`. Telling it from a
+  measured gap by the margin's form goes wrong at an enclosure scalar, and lets a
+  bound outrank a cell where something was measured.
+- **PR 11080** is frozen at `52779fa9395`. Its lane filed a SHELL row on edges
+  that store the view of their loop, and measures whether an end that slides past
+  that view is refused.
