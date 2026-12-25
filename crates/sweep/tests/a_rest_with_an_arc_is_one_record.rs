@@ -3,82 +3,22 @@
 //! proves the area they share.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::arc_seats::{Outline, SEATS, at_height, bars, prism};
 use crate::common::operands::{slab as plate, three_arc_cylinder};
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{extruded, sketch_at};
-use topo::{Assembled, Body};
+use topo::Assembled;
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-/// An outline's corners, each with the bulge of the side leaving it.
-type Outline = &'static [(f64, f64, f64)];
-
-fn prism(outline: Outline, z0: f64) -> Body<f64> {
-    let corners = outline
-        .iter()
-        .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
-        .collect();
-    extruded(sketch_at(z0), vec![bulge_loop(corners)], 1.0, tol())
-}
-
-/// Two bars at rest across each other, by outline.
-const SEATS: [(&str, Outline, Outline); 3] = [
-    (
-        "far ends round, flush sides",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 1.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 0.0),
-        ],
-        &[
-            (0.0, 0.0, 0.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 1.0),
-            (0.0, 9.0, 0.0),
-        ],
-    ),
-    (
-        "near ends round, crossing",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 0.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 1.0),
-        ],
-        &[
-            (0.0, 0.0, 1.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 0.0),
-            (0.0, 9.0, 0.0),
-        ],
-    ),
-    (
-        "one round corner on a flush side",
-        &[
-            (0.0, 0.0, 0.0),
-            (10.0, 0.0, 0.0),
-            (10.0, 1.0, 0.0),
-            (0.0, 1.0, 0.0),
-        ],
-        &[
-            (0.5, 0.0, 0.0),
-            (1.0, 0.0, 0.0),
-            (1.0, 9.0, 0.0),
-            (0.0, 9.0, 0.0),
-            (0.0, 0.5, core::f64::consts::SQRT_2 - 1.0),
-        ],
-    ),
-];
-
 /// `done` reports nothing, and records the pair of faces at its seat alone.
 fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
     assert_eq!(done.findings, vec![], "{what}");
     assert_eq!(done.body.bar(), topo::Bar::Tier3Prime, "{what}");
-    let [x, y] = at_the_seat(&done.body)[..] else {
+    let [x, y] = at_height(&done.body, 1.0)[..] else {
         panic!("{what}: two faces at the seat")
     };
     let (x, y) = (topo::Cell::Face(x), topo::Cell::Face(y));
@@ -98,9 +38,7 @@ fn records_its_seat(what: &str, done: &topo::Censused<f64>) {
 #[test]
 fn two_bodies_at_rest_over_an_arc_hold_one_pair() {
     for (what, a, b) in SEATS {
-        let mut tool = prism(a, 0.0);
-        topo::graft_disjoint_all_keyed(&mut tool, &prism(b, 1.0)).unwrap();
-        let done = topo::finish_assembled(Assembled::of_solids(tool), tol()).unwrap();
+        let done = bars(a, b);
         // The one with no arc beside where two sides meet.
         if what == "far ends round, flush sides" {
             records_its_seat(what, &done);
@@ -135,8 +73,8 @@ fn a_join_of_a_round_boss_and_its_plate_records_the_pair_of_faces() {
 
 /// A recorded pair whose area does not read is refused with the region
 /// door's own refusal, and not as stale: not certified is not apart. The
-/// boss overhangs the plate's edge but for a lens too shallow to hold a
-/// point clear of both outlines.
+/// boss overhangs the plate's edge but for a lens five times the tolerance
+/// deep, too shallow to hold a point clear of both outlines.
 #[test]
 fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     let square: Outline = &[
@@ -153,7 +91,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
     ]);
     let boss = extruded(sketch_at(1.0), vec![round], 1.0, tol());
     topo::graft_disjoint(&mut body, &boss).unwrap();
-    let seat = at_the_seat(&body);
+    let seat = at_height(&body, 1.0);
     let [x, y] = seat[..] else {
         panic!("two faces at the seat: {seat:?}")
     };
@@ -173,7 +111,7 @@ fn a_recorded_pair_that_stays_unread_is_not_called_stale() {
                 ),
             } if [*a, *b] == [x, y] || [*a, *b] == [y, x]
         )),
-        "{refused:?}"
+        "a lens this shallow is read, so the row has no unread pair: {refused:?}"
     );
     assert!(
         !(refused.iter())
