@@ -1601,13 +1601,35 @@ when it goes, nothing is said, unless a person has moved the part since.
   for one member of a family that a list shows whole
   (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`):
   the list stays as it is, and no member that was not read is dropped.
-  - **The result takes the place of the first operand that the product
-    shows**, the body cut counted first; where the product shows none, of
-    the first operand that any list shows. The other operands' entries go,
-    since their material is in the result or is only the tool. So the
-    result is in the product once, and no press takes material out of the
-    product without showing the result there. The product shows what its
-    value holds, through a feature of a list as well.
+  - **Where the result goes.** It takes the place of one operand, in every
+    list that shows that body, and the other operands' entries go, since
+    their material is in the result or is only the tool.
+    - A cut stands where the body cut stood, however the product shows it.
+    - A union or an intersection stands in the place of an operand that the
+      product lists itself, before one that it shows only through a copy, a
+      cut or a piece; of several shown alike, of the first picked.
+    - Where the product shows none of them, the first that any list shows
+      gives its place. Where it is empty, each body that nothing reads
+      counts as shown.
+    - The product shows what its value holds, through a feature of a list as
+      well; what an intersection shares, or a cut takes away again, it does
+      not hold.
+    - In a list that shapes a cut of the product, the result goes on cutting
+      with all that it is made of. The press is refused where the cut is one
+      of a body that the result is made of.
+
+    So a press that takes a body out of the product shows the result in it.
+    *Not yet* in each place that the body goes from: of two bodies that the
+    product shows in copies only, one can go from a copy that the result
+    does not stand in
+    (`work/doors/a-union-of-bodies-in-two-lists-turns-on-the-pick-order.md`).
+  - **A list that shapes the product keeps its bodies**: one that a cut's
+    tool or an operand of an intersection reads, at any depth, a piece of a
+    copy included. The cut or the intersection would change where the body
+    was. So a press that takes a body out of it with no result in its place
+    is refused, and names the cut. A body that is only the tool of the press
+    stays there, and goes on cutting. A cut that the product does not show
+    stops nothing.
   - **A list that is itself an operand gives up the others that it shows**,
     and only where nothing else reads it. Where something does, the press
     is refused and names the reader, which would lose the body too.
