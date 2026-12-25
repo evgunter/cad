@@ -4,7 +4,7 @@ kind: issue
 title: The describer refuses a spline face's crease reading without its margin, so a seam whose turn is in the band says nothing of its size
 status: open
 opened: 2026-12-25
-priority: P3
+priority: P2
 cost: E
 ---
 
