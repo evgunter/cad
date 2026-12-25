@@ -419,7 +419,7 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     // Read off the section's edge, the forms outgrow the door's budget, a
     // defect with a row
     // (`work/coincide/a-corner-on-a-mated-edge-is-unproven-where-two-parts-are-glued.md`):
-    // once that is mended this reads as the section above.
+    // mending it turns this line red, to read as the section above.
     assert_eq!(section(to), [SEAT, FLUSH_BY_VALUE], "on the section's edge");
 
     let corner = Cells::of(&doc, raw).edge([4.0, 0.0, 0.0], UP);
@@ -430,7 +430,7 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let doc = seated(&doc, copy, on, to, 0.3);
     // The seat has no row, a defect with one of its own
     // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
-    // once that is mended this reads `[SEAT, FLUSH]`.
+    // mending it turns this line red, to read `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
     assert_eq!(rows, [FLUSH], "a rounded corner");
 }

@@ -387,6 +387,8 @@ fn scene(seed: u64, more: usize) -> Scene {
 }
 
 /// `doc` with every free number moved by up to `by`, each by its own amount.
+/// A number typed in a profile or a slot is a free variable of its own, so it
+/// moves too; the constants of an identity bundle do not.
 fn moved(doc: &ProfileDoc, seed: u64, by: f64) -> ProfileDoc {
     let rng = &mut Rng(seed);
     let free: Vec<_> = (doc.vars().iter())
@@ -480,13 +482,9 @@ struct Placed<'a> {
 
 impl<'a> Placed<'a> {
     fn of(doc: &'a ProfileDoc) -> Self {
-        let (cancel, opts) = (crate::CancelToken::new(), EvalOptions::default());
-        let poses = crate::mate::solve_document(doc, &opts, &cancel, Tol::witness());
-        Self {
-            doc,
-            ev: evaluated(doc),
-            poses,
-        }
+        let ev = evaluated(doc);
+        let poses = crate::SolvedPoses::of(doc, &ev);
+        Self { doc, ev, poses }
     }
 
     /// The pose `key` is, where it stands: `None` where a copy it is read in
@@ -587,8 +585,8 @@ fn look(seed: u64, met: &mut Met) {
 }
 
 /// The documents made. They show each fault this was tried against, the
-/// contradiction at 59 alone. More seeds look further.
-const SEEDS: core::ops::Range<u64> = 57..61;
+/// contradiction at 59 and 75. More seeds look further.
+const SEEDS: core::ops::Range<u64> = 57..87;
 
 /// **Every statement holds wherever the numbers move the copies**, and no
 /// document's statements contradict each other.
@@ -612,5 +610,7 @@ fn every_statement_holds_at_any_numbers() {
         met.joined,
     );
     assert!(met.wrong.is_empty(), "{}", met.wrong.join("\n"));
-    assert!(met.seen > 0 && met.joined > 0, "{met:?}");
+    // None is passed over for a pose that was not placed.
+    assert_eq!(met.seen, 2 * met.statements, "{met:?}");
+    assert!(met.statements > 0 && met.joined > 0, "{met:?}");
 }

@@ -410,6 +410,16 @@ impl Stated {
     ///   sense, in which a pose and its opposite differ, or is a point, which
     ///   no statement calls opposite.
     ///
+    /// A key names a plane without its sense: a split's two section faces are
+    /// read off its tool's one plane and face opposite ways, so in a copy that
+    /// holds both halves one key is read off two opposite faces. The
+    /// arrangement stands, since it lays poses on keys, each key read one
+    /// way, and nothing here asks which way the cell faces. What such a
+    /// statement may get wrong is the sense between two faces that are one
+    /// plane, as it says. The first rung holds that sense to the one the row
+    /// decided ([`super::stated_by_the_mates`]), so at worst a true pair is
+    /// left a finding.
+    ///
     /// The mates that complete a cut are those of the document it was cut
     /// from, with the edit made ([`Completed`]), so they are one document's.
     fn union(&mut self, statement: &Statement) {
