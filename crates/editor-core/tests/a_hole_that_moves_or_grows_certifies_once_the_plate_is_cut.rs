@@ -1,11 +1,15 @@
-//! **A plate with a hole that slides certifies once it is cut across.**
+//! **A plate with a hole that moves or grows certifies once it is cut
+//! across.**
 //!
-//! The cut asks which side of the plate the slab's cut face lies on, and
-//! reads it at a point inside that face, whose vertices and edges all lie
-//! on the plate. Both holes slide under a centroid of three of the plate's
-//! corners, `(1,1)`, `(2,1)`, `(2,2)` or `(1,2)`: a point looked for among
-//! those is another one at another member, and the record that names it
-//! refuses the leaf as a flip, though no body differs.
+//! The cut asks which side of the plate the slab's cut face lies on
+//! (`topo`'s `shell_witness::complex_side`). It reads the face's vertices
+//! and edges, which lie on the plate, and then a point inside it. Which of
+//! them was read, and which left undecided, is the route to the side and
+//! differs from member to member, though no body does:
+//! - a square hole slides under the centroid of three of the plate's
+//!   corners, `(1,1)`, `(2,1)`, `(2,2)` or `(1,2)`, the points tried first;
+//! - a round hole grows, and the vertices of its rim are read as on its
+//!   wall at a member and left undecided over the box.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -80,19 +84,28 @@ fn cut_plate(hole: LoopProgram<Formula>) -> ProfileDoc {
 }
 
 #[test]
-fn a_hole_that_slides_under_a_corners_centroid_certifies_whole() {
+fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut() {
     let square_hole = LoopProgram::polygon_expr([
         [slid(1.0), len(1.0)],
         [slid(2.0), len(1.0)],
         [slid(2.0), len(2.0)],
         [slid(1.0), len(2.0)],
     ]);
-    // Its rim passes `(1, 2)` at `s = 0`, with a slope across the slide.
-    let round_hole = LoopProgram::Circle {
-        centre: [slid(1.3), len(1.6)],
-        radius: len(0.5),
+    let round = |x, r| LoopProgram::Circle {
+        centre: [x, len(1.5)],
+        radius: r,
     };
-    for (what, hole) in [("square", square_hole), ("round", round_hole)] {
+    for (what, hole) in [
+        ("a square hole that slides", square_hole),
+        ("a round hole that grows", round(len(1.0), slid(0.4))),
+        (
+            "a round hole that moves and grows",
+            LoopProgram::Circle {
+                centre: [slid(1.0), slid(1.5)],
+                radius: slid(0.4),
+            },
+        ),
+    ] {
         let doc = cut_plate(hole);
         let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
         let verdict = drive(
@@ -113,7 +126,7 @@ fn a_hole_that_slides_under_a_corners_centroid_certifies_whole() {
             .collect();
         assert!(
             reasons.is_empty() && verdict.receipt().certified == 1,
-            "the {what} hole: {:?}, refused {reasons:?}",
+            "{what}: {:?}, refused {reasons:?}",
             verdict.receipt()
         );
     }

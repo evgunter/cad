@@ -580,28 +580,22 @@ fn a_moving_caps_turn_is_as_narrow_as_a_members() {
 }
 
 /// **A moving cap's aim is stepped in by its members' step**
-/// (`stands::planar_interior_point`): across the cap it stands where every
+/// (`side_reader::loop_aim`): across the cap it stands where every
 /// member's does, to `1e-12`, and along the normal it is as wide as the
 /// box. The step is half the least clearance of the cap's other edges,
 /// `0.19` at every height, read between points that each carry the
 /// cap's height.
 ///
 /// **Red where the step reads `solid_contain::edge_clearance` with no
-/// normal** (`None` for `Some(normal)` in `stands::edge_aim`): a clearance then
+/// normal** (`None` for `Some(normal)` in `loop_aim`): a clearance then
 /// carries the height's width along the normal, and at a twentieth of
 /// the height the aim's `x` is `[0.191, 0.216]`.
 #[test]
 fn a_moving_caps_aim_is_stepped_by_its_members_step() {
-    fn aim<T: geom_brep::ScalarLanes>(body: &Body<T>, face: FaceKey, normal: Vec3<T>) -> Point3<T> {
-        let band = Band::linear(Tol::witness()).expect("a valid band");
-        crate::stands::planar_interior_point(body, face, normal, band)
-            .expect("the cap walks")
-            .expect("a brick's cap aims")
-    }
     let at = |top: f64| {
         let body = member(top);
         let (face, normal) = top_cap(&body, |z| z);
-        aim(&body, face, normal)
+        loop_aim(&body, face, normal).expect("a brick's cap aims")
     };
     let (low, high) = (at(0.55), at(1.45));
     assert!(
@@ -611,7 +605,7 @@ fn a_moving_caps_aim_is_stepped_by_its_members_step() {
     for half in HALVES {
         let aim = over_lined(half, |body, _| {
             let (face, normal) = top_cap(body, geom_core::test_support::RawEnds::lo);
-            aim(body, face, normal)
+            loop_aim(body, face, normal).expect("a brick's cap aims")
         });
         for (axis, got, want, width) in [
             ("x", aim.x, low.x, 1e-12),

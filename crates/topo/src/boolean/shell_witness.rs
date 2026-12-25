@@ -83,6 +83,7 @@
 //! boundary, its midpoint sides the shell. Any other such shell refuses
 //! typed.
 
+use geom_core::k_stats;
 use geom_core::{Band, Decide, Tol};
 use std::collections::BTreeSet;
 
@@ -94,16 +95,32 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, point_in_solid, point_in_solid_faces,
 };
-use crate::stands::{LadderRefusal, StandsRead, Stood, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
-/// What the ladder read off a complex: the first decisive witness's
-/// side, `In` or `Out`, or the tally of a complex none decided.
-pub(super) type Reading = crate::stands::Reading<SideCode>;
+geom_core::decisions! {
+    /// Where a cell complex of one operand stands against the other.
+    pub enum ShellWitnessRead {
+        /// Which side of the other operand's boundary the complex lies on,
+        /// or that it lies on it.
+        Side,
+    }
+}
 
-impl Stood for SideCode {
-    fn record(&self) {
-        geom_core::k_stats::answered(StandsRead::FaceSide, self.plane_side());
+/// What the ladder read off a complex ([`complex_side`]).
+#[derive(Debug)]
+pub(super) enum Reading {
+    /// A witness's side, `In` or `Out`; or `On`, where each was decided to
+    /// lie on the other's boundary.
+    Side(SideCode),
+    /// No witness read a side, and one was refused.
+    Undecided(Box<crate::stands::Tally>),
+}
+
+/// The side of a complex, stated whole by its sign.
+impl k_stats::Answer for SideCode {
+    fn says(self) -> k_stats::Says {
+        self.plane_side().says()
     }
 }
 
@@ -117,7 +134,20 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// The side of `other` the cell complex `faces` of `body` lies on,
-/// read off its first decisive witness ([`crate::stands::ladder`]).
+/// read off its first decisive witness ([`crate::stands::ladder`]), or `On`
+/// where every witness is decided to lie on its boundary.
+///
+/// **It is one question** ([`k_stats::asked`]), and the record holds its
+/// answer and none of the witnesses read on the way: not one passed as on
+/// the boundary, nor one left undecided, nor a point tried for a face's
+/// interior. That is the ladder's premise. The complex crosses no part of
+/// the boundary, so every point of it off the boundary is on the one side,
+/// and a member of a box that reads its side off another witness reads the
+/// same side. That a complex lies `On` the boundary rests on every witness,
+/// so it is an answer only where each is decided; with one undecided, a
+/// member may decide it, and the question stands unanswered with its
+/// escalation.
+///
 /// `other` is the operand `other_operand` as its caller handed it in,
 /// read as given ([`crate::solid_contain::operand_faces`]) and selected
 /// once an operation ([`Indexed::faces`]), whose every witness reads the
@@ -137,7 +167,11 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
     tol: Tol,
 ) -> Result<Reading, BooleanError> {
-    ladder(body, faces, band, |q| {
+    enum Unsided {
+        Undecided(Box<crate::stands::Tally>),
+        Refused(BooleanError),
+    }
+    let probe = |q| {
         let read = other
             .faces()
             .and_then(|sel| point_in_solid_faces(sel, q, band, tol));
@@ -155,7 +189,19 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
                 Witness::InBand(e) => Witness::InBand(e),
             },
         )
-    })
+    };
+    let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
+        match ladder(body, faces, band, probe).map_err(Unsided::Refused)? {
+            crate::stands::Reading::Side(side) => Ok(side),
+            crate::stands::Reading::Undecided(t) if t.kept.is_empty() => Ok(SideCode::On),
+            crate::stands::Reading::Undecided(t) => Err(Unsided::Undecided(t)),
+        }
+    });
+    match read {
+        Ok(side) => Ok(Reading::Side(side)),
+        Err(Unsided::Undecided(t)) => Ok(Reading::Undecided(t)),
+        Err(Unsided::Refused(e)) => Err(e),
+    }
 }
 
 /// **The refusal for an operand read inside-out at `q`**:
@@ -261,6 +307,9 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
         })?
         .faces;
     let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
+        Reading::Side(SideCode::On) => {
+            return on_verdict((shell, operand), faces, other, coincident);
+        }
         Reading::Side(s) => return Ok(ShellVerdict::Side(s)),
         Reading::Undecided(t) => t,
     };
@@ -273,7 +322,9 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
             in_band: t.in_band,
             first_in_band: Some(e),
         }),
-        Ranked::Neither => on_verdict((shell, operand), faces, other, coincident),
+        Ranked::Neither => {
+            unreachable!("a complex none refused a witness of has a side, or lies on")
+        }
     }
 }
 
@@ -604,3 +655,7 @@ mod tally_rows {
         ));
     }
 }
+
+#[cfg(test)]
+#[path = "complex_side_rows.rs"]
+mod complex_side_rows;
