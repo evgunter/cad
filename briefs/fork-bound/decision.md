@@ -20,3 +20,7 @@ Three designers, four rounds, agreed (2026-12-24). The reports are beside this f
 A unit re-words only as much of it as is true once that unit lands.
 
 **Four units.** 1: the two ends of a bound (points 1 and 2, and the envelope's verdict). 2: `Held`, the reach and the arms (3 and 4). 3: check 4's envelope (5), after 1 and 2. 4: the volume (6), after 1.
+
+## Correction to point 4 (2026-12-25, the orchestrator)
+
+PR 10934's review showed that `Margin::levered_at(chord, arm)` over a box claims "not opposed" at the longest member's arm, where a shorter member is `Opposed`. The principle above already decides it: a reading times a bound is a bound, and answers only on the side that it bounds. So the arm has two ends. "Opposed" is shown at the longest, "not opposed" at the shortest, and between them the read is undecided. The other uses of `levered_at` are gone through for the same.
