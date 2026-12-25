@@ -54,6 +54,10 @@ failure-output = "immediate-final"
 #   21.4 s  geom-brep m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point
 #    6.8 s  geom-brep implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point
 #    3.4 s  geom-brep implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door
+# The seam of two rolled bands to its node (this box, opt 1, each alone):
+#    8.3 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_seam_certifies_up_to_its_node
+#    1.5 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_carrier_through_the_node_refuses
+#    2.9 s  geom-brep a_seam_of_two_bands_ends_at_its_node::a_seam_ends_at_its_node_only_within_eps
 # The march's in-box rows that read a wall too large for its coordinates and a far quadric pair (same run):
 #   43.1 s  geom-brep m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting
 #    0.5 s  geom-brep m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget
@@ -69,6 +73,19 @@ failure-output = "immediate-final"
 #  190   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_at_its_walls_knot_holds_its_halves
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
+# Whole rings and stacked collars, united or cut so that a seam of theirs opens
+# (this box, opt 0, beside two others):
+#   22.1 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_mug_unites_with_a_whole_ring_for_its_handle
+#   0.97 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_rings_names_hold_in_both_orders_at_another_radius_and_wherever_its_seam_stands
+#   37.8 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_band_drilled_across_its_seam_is_one_face
+#   152.0 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_ring_a_bead_over_its_seam_and_a_block_name_alike_in_every_order
+#   183   s  editor-core::all a_ring_through_a_wall_unites_and_names::a_ring_cut_flat_off_its_seam_is_one_face_and_a_cap
+#   247   s  editor-core::all a_ring_through_a_wall_unites_and_names::a_ring_cut_flat_across_its_seam_is_cut_again
+#   10.3 s  editor-core::all a_ring_through_a_wall_unites_and_names::stacked_collars_cut_across_their_joint_name_their_rim
+#   0.36 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces
+#    3.3 s  editor-core::all a_ring_through_a_wall_unites_and_names::two_collars_and_a_block_unite_in_every_order
+#   10.6 s  editor-core::all a_ring_through_a_wall_unites_and_names::an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order
+#    1.0 s  editor-core::all a_ring_through_a_wall_unites_and_names::a_cones_opened_seam_is_named_as_the_collars_own
 # The contradiction instrument over the session block's bodies: most of it is
 # the replay of their decisions, a loft's clearances among them (a 4-core
 # cloud box, opt 0, alone):
@@ -5112,6 +5129,7 @@ not (
   (binary_id(sweep::all) & test(=rest_nested_strut::a_horn_and_a_sector_at_a_fillets_joint_are_parted_in_every_pose)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose)) |
   (binary_id(geom-brep::all) & (test(=m5_pr7_ssi::the_seven_rows_read_whole_through_pair_section_certify_where_the_pair_is) | test(=nurbs_nurbs_section::the_seven_rows_read_through_the_spline_pair_doors_certify_where_the_pair_is) | test(=m5_pr7_ssi::the_seven_in_box_rows_near_the_least_eps_certify_read_about_their_own_point) | test(=m5_pr7_ssi::a_wall_too_large_for_its_coordinates_refuses_at_its_accounting) | test(=m5_pr7_ssi::a_far_quadric_pair_outside_the_box_refuses_by_its_step_budget) | test(=m5_pr7_ssi::a_plane_grazing_a_far_wall_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_plane_across_the_folded_strip_certifies_read_about_its_own_point) | test(=implicit_chart_section::a_far_planes_origin_is_re_posed_with_its_wall_at_every_door))) |
+  (binary_id(geom-brep::all) & (test(=a_seam_of_two_bands_ends_at_its_node::a_seam_certifies_up_to_its_node) | test(=a_seam_of_two_bands_ends_at_its_node::a_carrier_through_the_node_refuses) | test(=a_seam_of_two_bands_ends_at_its_node::a_seam_ends_at_its_node_only_within_eps))) |
   (binary_id(topo::all) & (test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_plane_and_wall_derive_their_section_about_their_own_point) | test(=the_offset_door_reads_a_far_spline_pair_about_its_own_point::a_far_wall_pair_derives_its_section_about_its_own_point))) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_thin_slabs_end_faces_are_read_whole_in_every_pose_at_interval)) |
   (binary_id(sweep::all) & test(=a_thin_slabs_end_face_is_read_whole::a_slab_extruded_turned_at_the_bands_edge_refuses_at_its_finish)) |
@@ -5175,6 +5193,7 @@ not (
   (binary_id(editor-core::all) & test(=a_block_clear_of_a_cube_certifies_whole::an_end_that_slides_out_of_the_gap_certifies_whole)) |
   (binary_id(topo) & test(=finish::tests::a_gate_asked_for_inside_its_own_run_ends_with_one_answer)) |
   (binary_id(editor-core::all) & (test(=crossing_review_a::a_flat_side_across_a_curved_wall_is_no_caution_under_any_verb) | test(=review_10277_b_scenes::generic_cuts_of_extruded_rounds_are_quiet) | test(=review_10277_b_scenes::a_real_coincidence_is_said_and_a_slide_takes_it_away) | test(=review_10277_b_scenes::a_side_near_a_joint_and_near_a_tangent_plane) | test(=review_10277_b_scenes::generic_cuts_of_a_block_by_rounds_are_quiet) | test(=review_10277_b_scenes::generic_cuts_of_revolved_bodies_are_quiet) | test(=review_10277_b_scenes::the_persons_cuts_are_quiet_and_save_as_documents) | test(=review_10277_b_scenes::a_second_cut_through_a_minted_vertex_says_so))) |
+  (binary_id(editor-core::all) & (test(=a_ring_through_a_wall_unites_and_names::a_mug_unites_with_a_whole_ring_for_its_handle) | test(=a_ring_through_a_wall_unites_and_names::a_rings_names_hold_in_both_orders_at_another_radius_and_wherever_its_seam_stands) | test(=a_ring_through_a_wall_unites_and_names::a_band_drilled_across_its_seam_is_one_face) | test(=a_ring_through_a_wall_unites_and_names::a_ring_a_bead_over_its_seam_and_a_block_name_alike_in_every_order) | test(=a_ring_through_a_wall_unites_and_names::a_ring_cut_flat_off_its_seam_is_one_face_and_a_cap) | test(=a_ring_through_a_wall_unites_and_names::a_ring_cut_flat_across_its_seam_is_cut_again) | test(=a_ring_through_a_wall_unites_and_names::a_cap_cut_level_names_the_end_of_its_joined_edge) | test(=a_ring_through_a_wall_unites_and_names::a_slotted_stack_is_split_on_a_slant) | test(=a_ring_through_a_wall_unites_and_names::a_seam_whose_other_piece_is_glued_away_is_named_as_a_piece) | test(=a_ring_through_a_wall_unites_and_names::stacked_collars_cut_across_their_joint_name_their_rim) | test(=a_ring_through_a_wall_unites_and_names::a_split_and_a_subtract_leave_a_cut_open_collar_the_same_faces) | test(=a_ring_through_a_wall_unites_and_names::two_collars_and_a_block_unite_in_every_order) | test(=a_ring_through_a_wall_unites_and_names::an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order) | test(=a_ring_through_a_wall_unites_and_names::a_cones_opened_seam_is_named_as_the_collars_own))) |
   (binary_id(editor-core::all) & (test(=a_space_other_than_the_world_is_checked::a_parts_finding_is_reported_once_whichever_nodes_read_its_instance) | test(=a_space_other_than_the_world_is_checked::a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands) | test(=a_host_reports_as_many_findings_as_its_part::a_parts_one_finding_is_reported_once_by_every_shape) | test(=a_host_reports_as_many_findings_as_its_part::a_part_of_two_equal_findings_has_two_in_every_host))) |
   (binary_id(editor-core::all) & (test(=a_cut_is_no_coincidence_with_itself::a_ring_across_a_blocks_side_has_no_caution) | test(=a_cut_is_no_coincidence_with_itself::equal_rods_crossing_keep_the_identities_at_their_nodes) | test(=a_cut_is_no_coincidence_with_itself::a_slot_into_a_rounded_wall_has_no_caution)))
 )

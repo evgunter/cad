@@ -4590,6 +4590,10 @@ impl Real for Probe {
         }
     }
 
+    fn sphere_offset(at: [Self; 3], o: [Self; 3], r: Self) -> Self {
+        Self(f64::sphere_offset(at.map(|x| x.0), o.map(|x| x.0), r.0))
+    }
+
     fn tube_stand(
         rho: Self,
         at: [Self; 3],
