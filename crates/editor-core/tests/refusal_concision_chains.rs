@@ -685,7 +685,7 @@ test_utils::f6_variants! {
 
 test_utils::f6_variants! {
     /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
-    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, EllipseLeg, Corner, Build];
+    const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, EllipseLeg, Corner, Bend, Build];
 }
 
 test_utils::f6_variants! {
@@ -920,10 +920,11 @@ mod kernel {
         /// `JoinError`'s arms, for the rows of each engine that wraps it:
         /// `Split/Join/` and `Boolean/Join/`.
         pub(super) const JOIN_ERROR: JoinError = [
-            OrderEscalated, Escalated, DegenerateSection, RingHoming,
-            RingHomingAmbiguous, UnpairedLooseEnds, SingleSiteSectionLoop,
+            Escalated, DegenerateSection, RingHoming,
+            RingHomingAmbiguous, UnpairedLooseEnds, UnpairedCrossings, PartedCrossings,
+            SingleSiteSectionLoop,
             SectionLoopMixed, SectionLoopUndecided, CutInvariant, Corrupt, LineageRow,
-            Band, Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
+            Euler, SectionEndEscalated, SectionUnresolved, Section, OpenConicChord,
             SectionInvariant, LoopTurn, SectionUnwalked, SectionUnarmed, RunImageNotYet,
             SingularTurn, RunImageIncidence, RingIslandUnread, DegeneratePath,
             RunEdgeCarrierUnsupported,
@@ -1788,6 +1789,15 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             "PathSweep/Corner",
             NodeErrorKind::PathSweep(PathSweepRefusal::Corner {
                 after: 0,
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
+            "PathSweep/Bend",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
+                leg: 1,
+                radius: geom_core::Told::about(&0.0025, geom_core::Dimension::Length, 3),
+                reach: geom_core::Told::about(&0.005, geom_core::Dimension::Length, 3),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
         ),
@@ -2771,13 +2781,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
     // in its own words and recourse, so both chains are rendered.
     let join_arms = || {
         [
-            (
-                "OrderEscalated",
-                J::OrderEscalated {
-                    decision: topo::OrderDecision::Points,
-                    diag: diag(),
-                },
-            ),
             ("Escalated", J::Escalated { face, diag: diag() }),
             ("DegenerateSection", J::DegenerateSection { face }),
             (
@@ -2809,6 +2812,15 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             ),
             ("UnpairedLooseEnds", J::UnpairedLooseEnds { count: 3 }),
             (
+                "UnpairedCrossings",
+                J::UnpairedCrossings {
+                    face,
+                    crossings: 3,
+                    unpaired: 1,
+                },
+            ),
+            ("PartedCrossings", J::PartedCrossings { faces: [face; 2] }),
+            (
                 "SingleSiteSectionLoop",
                 J::SingleSiteSectionLoop { count: 2 },
             ),
@@ -2819,7 +2831,6 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 "Corrupt",
                 J::Corrupt(topo::Unresolved::Walk(EntityId::Edge(edge))),
             ),
-            ("Band", J::Band(band_error())),
             ("Euler", J::Euler(euler())),
             (
                 "LineageRow",
@@ -4436,6 +4447,17 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             E::UnbuiltEnd(UnbuiltEnd::CurvedEndFace { vertex }),
         ),
         (
+            "UnbuiltEnd(ObliqueEndFace)",
+            E::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace {
+                vertex,
+                margin: decided(
+                    sweep::blend::BlendDecision::CapTransverse.erased(),
+                    1e-3,
+                    Sign::Positive,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FootInsideAFace)",
             E::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { vertex }),
         ),
@@ -5467,6 +5489,17 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 corners: vec![CornerRefusal {
                     at: Point2::new(-1.234_567, 0.987_654),
                     reason: CornerReason::OutsideAnchors(CornerWindow::BehindIncomingRay),
+                }],
+                radius_lever_of: None,
+            },
+        ),
+        (
+            "NoCornerOfPair(the incoming side's own point)",
+            P::NoCornerOfPair {
+                radius: gl(0.312_345_678),
+                corners: vec![CornerRefusal {
+                    at: Point2::new(-1.234_567, 0.987_654),
+                    reason: CornerReason::PointOffTrimmedRun,
                 }],
                 radius_lever_of: None,
             },
@@ -7880,6 +7913,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                     finding: Box::new(editor_core::CarriedInterference {
                         route: route(),
                         pin,
+                        read: read(1),
                         finding: bounded(),
                         doc: editor_core::PinnedDoc::forged(std::sync::Arc::clone(&part)),
                     }),
@@ -7913,6 +7947,7 @@ fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {
                 editor_core::CarriedAtRestFinding {
                     route: route(),
                     pin,
+                    read: read(1),
                     finding: AtRestEvidence::NoLane(undecided()),
                     held: part_held(),
                 },

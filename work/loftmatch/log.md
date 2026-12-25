@@ -58,6 +58,10 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - **Beside LATHE.** PR 10406 (one wall per lofted arc, decided yes; what
   surface the wall is, held for a measurement) edits the same skin. Noted
   on LATHE's log.
+
+- 2026-12-24 — **Unit 2 built** (`loftmatch/klein-corner`): a partial
+  revolve's open rim is cut off in the revolve's cut faces, and Klein wall 2
+  retires.
 - 2026-12-24 — **The mixed seam is with Ev** as PR 10571. Two designers agree
   after one round: an edge ends where the way its faces meet changes, flat is
   told from a fold or a pinch before the cut, and the last two refuse. The
