@@ -23,3 +23,7 @@ came between the two. **Read, not run:** of the merges between them, PR 10193
 that the slow set was run for sphere rows and not for `editor-core`.
 
 Met by PR 11078, which times the lane-parity rows.
+
+PR 10193's merge is shown, by runs on both of its sides, to have turned
+another slow row at the same read:
+`main-red-a-cubes-corner-spheres-area-is-no-number-at-interval-so-its-fillet-refuses`.
