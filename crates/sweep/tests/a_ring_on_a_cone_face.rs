@@ -395,7 +395,7 @@ fn the_rings_volume_brackets_its_closed_form_at_the_certified_scalar() {
             .expect("the measured body")
             .met()
             .expect("the measured body")
-            .volume;
+            .volume_bracket();
         assert!(
             v.lo() <= want + OVERLAP_ACCURACY
                 && want - OVERLAP_ACCURACY <= v.hi()
@@ -517,7 +517,7 @@ fn the_rings_volume_brackets_its_closed_form_through_point_maps() {
             .expect("the measured body")
             .met()
             .expect("the measured body")
-            .volume;
+            .volume_bracket();
         assert!(
             v.lo() <= want + OVERLAP_ACCURACY
                 && want - OVERLAP_ACCURACY <= v.hi()
