@@ -59,8 +59,14 @@ fn build(
     v_degree: usize,
 ) -> Lofted<f64> {
     let tol = Tol::witness();
-    loft_body::<f64>(sections, &places(ms, tol), v_degree, tol)
-        .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
+    loft_body::<f64>(
+        sections,
+        &places(ms, tol),
+        &sweep::LoftMatch::InOrder,
+        v_degree,
+        tol,
+    )
+    .unwrap_or_else(|e| panic!("{what}: the loft builds, got {e}"))
 }
 
 /// `(V, E, F)` of the body.
@@ -509,6 +515,7 @@ fn a_collapsed_side_inside_an_edge_is_refused_at_rest() {
     let mut lofted = sweep::test_support::loft_body_construction::<f64>(
         &vec![square(); 2],
         &places(&ms, tol),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

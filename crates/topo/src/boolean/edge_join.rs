@@ -1781,7 +1781,7 @@ fn carried_far<T: Decide>(
         return None;
     }
     let past = if backward { tw - far } else { far - tw };
-    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
+    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(far)
 }
 
@@ -1819,7 +1819,7 @@ fn carried_by_bits<T: Decide>(
         return None;
     };
     let past = if backward { tw - gx } else { gx - tw };
-    let pick = geom_core::k_stats::choose(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
+    let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
 }
 

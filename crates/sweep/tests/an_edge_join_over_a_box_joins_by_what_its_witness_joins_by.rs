@@ -33,10 +33,7 @@ fn cylinder<T: Decide + AtRestPolicy>(h: T, tol: Tol) -> Arc<T::Finished> {
     let profile = Profile::new(SketchPlane::<T>::xy(), vec![rim])
         .validate(tol)
         .unwrap();
-    let extrusion = Extrusion::Distance {
-        depth: h,
-        side: ExtrudeSide::Along,
-    };
+    let extrusion = Extrusion::straight(h, ExtrudeSide::Along);
     let leaf = extrude(&profile, extrusion, tol).unwrap().body;
     topo::take::<T>(&Arc::new(leaf), tol).unwrap()
 }

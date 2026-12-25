@@ -53,6 +53,7 @@ fn loose_block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     let up = Frame::translation([0.0, 0.0, z]);

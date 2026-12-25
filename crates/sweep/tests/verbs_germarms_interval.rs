@@ -41,16 +41,9 @@ fn pipe() -> AtRestBody<Interval> {
     let lp = profile::circle(p2(0.0, 0.0), iv(1.0), tol).unwrap();
     let plane = SketchPlane::xy_at(p3(0.0, 0.0, -2.0));
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
-    let pipe = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: iv(4.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let pipe = extrude(&vp, Extrusion::straight(iv(4.0), ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     finished("the pipe", pipe, tol)
 }
 

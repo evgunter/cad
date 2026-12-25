@@ -66,16 +66,9 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, lo: f64, h: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), loops)
         .validate(tol())
         .unwrap();
-    let body = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let body = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     if lo == 0.0 {
         return body.into_body();
     }

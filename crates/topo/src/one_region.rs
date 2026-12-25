@@ -219,7 +219,7 @@ fn loops_finding<T: Decide>(
             | P::SplineTrimUnread { .. },
         )
         | L::Chain(_) => return None,
-        L::Way(i) => (None, unread(keys[i])),
+        L::Way(i, _) => (None, unread(keys[i])),
         L::WoundAlike(i) => (
             None,
             ValidationError::RingWoundWithFace {
@@ -1218,6 +1218,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
+        let no_side = crate::spline_trim::ChartSideUnread::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,
@@ -1263,8 +1264,8 @@ mod tests {
                 unread(two),
                 Some([outer, two]),
             ),
-            (L::Way(0), unread(outer), None),
-            (L::Way(2), unread(two), None),
+            (L::Way(0, no_side), unread(outer), None),
+            (L::Way(2, no_side), unread(two), None),
             (
                 L::WoundAlike(1),
                 V::RingWoundWithFace { face, ring: one },
