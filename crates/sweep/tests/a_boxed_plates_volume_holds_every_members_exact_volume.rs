@@ -82,13 +82,17 @@ fn exact(r: f64, d: f64) -> f64 {
 /// A box's outcome: the role read, or the step and the kind it refuses at.
 const OUTER: &str = "Outer";
 const RIM: &str = "extrude: SliverRim";
-const FACE: &str = "volume: Face";
+/// The extrude's finish refuses the body: at 1e-9 the hole's two arcs are
+/// not read as running one way
+/// (`work/boxfinish/which-way-two-arcs-of-one-circle-run-divides-a-boxed-radius-by-itself.md`),
+/// and at the least ε a face's volume is not read.
+const UNFINISHED: &str = "extrude: NotFinished";
 
 /// Each box, `(r, d)`, with its outcome at ε = 1e-9, 1e-6 and 1e-12.
 type Row = ((f64, f64), (f64, f64), [&'static str; 3]);
 const BOXES: [Row; 6] = [
     ((0.09, 0.41), (0.34, 0.66), [OUTER, OUTER, OUTER]),
-    ((0.01, 0.49), (0.26, 0.74), [OUTER, RIM, FACE]),
+    ((0.01, 0.49), (0.26, 0.74), [UNFINISHED, RIM, UNFINISHED]),
     ((0.17, 0.25), (0.34, 0.42), [OUTER, OUTER, OUTER]),
     ((0.90, 0.98), (0.5, 0.6), [OUTER, OUTER, OUTER]),
     ((0.0005, 0.02), (0.5, 0.6), [RIM, RIM, OUTER]),
@@ -101,7 +105,7 @@ const BOXES: [Row; 6] = [
 
 /// Every box is held to its own outcome, and every one that certifies to
 /// the exact range. A box that refuses (a hole whose radius nears zero:
-/// its rim's sign at the extrude, or a wall's premise at the volume)
+/// its rim's sign at the extrude, or a reading of the extrude's finish)
 /// reads no volume to hold.
 ///
 /// Red where the enclosure is narrowed to half its width, or moved by
