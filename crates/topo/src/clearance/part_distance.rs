@@ -4305,7 +4305,7 @@ pub(super) mod rows {
                 "cone",
                 Surface::Cone {
                     frame: frame(),
-                    half_angle: geom::HalfAngle::fixture(0.4),
+                    slope: geom::ConeSlope::fixture_half_angle(0.4),
                 },
             ),
             (

@@ -2,8 +2,10 @@
 id: main-red-a-held-section-is-compared-with-its-proved-again-mark
 kind: issue
 title: Main red: a test-build Boolean panics "a held value differs from the one derived again" on a section whose certificate the pin has proved again
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
+pr: 11105
 priority: P1
 cost: E
 ---
@@ -28,3 +30,9 @@ first parent already), and this comparison with `beb1a32e1` (PR 10503).
 
 **Owed.** The mark is left out of the certificate's `Debug`, and a row runs
 this pose.
+
+## Closed (PR 11105, 2026-12-25)
+
+The mark's text is the same set and unset, held by
+`a_certificates_text_does_not_hold_the_pins_mark`. The pose above builds; it
+has no row of its own.

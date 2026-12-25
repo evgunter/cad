@@ -13,4 +13,4 @@ Red on main at `7bb6d206eb`, at the default ε (`probe.yml` run 51742202802, `sl
 
 The same run has `bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order` and `pinned_corners_at_the_loft_door::an_elbow_reads_alike_from_every_spelling` red, which have rows (`work/oneround/main-red-a-rim-near-a-node-answers-differently-by-operand-order-since-pr-9446`, `work/embedsmooth/the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`).
 
-The bossed barrel's shave was red in that run too, and PR 11095 mends it.
+The bossed barrel's shave was red in that run too, and has its own row, `main-red-a-barrel-bossed-at-its-rim-refuses-its-spline-join`.
