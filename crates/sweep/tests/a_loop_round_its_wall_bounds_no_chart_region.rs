@@ -67,10 +67,17 @@ fn frustum() -> AtRestBody<f64> {
     finished("a frustum", band, tol())
 }
 
-/// The block against `round`'s wall about `−y`, over `z ∈ [0.45, 0.55]`,
-/// clear of every cut corner.
-fn pad(round: &AtRestBody<f64>) -> AtRestBody<f64> {
-    less(&block((-0.2, 0.2), (-3.0, -0.5), (0.45, 0.55)), round)
+/// The block against the drum's wall about `−y`, over
+/// `z ∈ [0.45, 0.55]`, clear of every cut corner.
+fn pad() -> AtRestBody<f64> {
+    less(&block((-0.2, 0.2), (-3.0, -0.5), (0.45, 0.55)), &drum())
+}
+
+/// The block against the frustum's wall over the quadrant `x > 0`,
+/// `y < 0`, in the same slab: its sides run through the axis, so they cut
+/// the cone in rulings.
+fn cone_pad() -> AtRestBody<f64> {
+    less(&block((0.0, 4.0), (-4.0, 0.0), (0.45, 0.55)), &frustum())
 }
 
 fn walls(body: &Body<f64>) -> Vec<FaceKey> {
@@ -80,18 +87,18 @@ fn walls(body: &Body<f64>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// The wall of a pad on `round` against each wall of `rod`, cut from it.
+/// The wall of `pad` against each wall of `rod`.
 fn overlaps(
     rod: &AtRestBody<f64>,
-    round: &AtRestBody<f64>,
+    pad: &AtRestBody<f64>,
 ) -> Vec<Result<ChartOverlap, ChartRegionError>> {
-    let (pad, band) = (pad(round), Band::linear(tol()).unwrap());
-    let [hollow] = walls(&pad)[..] else {
+    let band = Band::linear(tol()).unwrap();
+    let [hollow] = walls(pad)[..] else {
         panic!("the pad has one hollow");
     };
     walls(rod)
         .into_iter()
-        .map(|wall| glued_pair_overlap(rod, wall, &pad, hollow, CarrierPremise::Decided, band))
+        .map(|wall| glued_pair_overlap(rod, wall, pad, hollow, CarrierPremise::Decided, band))
         .collect()
 }
 
@@ -104,17 +111,17 @@ fn a_pair_on_a_stepped_wall_with_no_seam_refuses_by_its_loop() {
     // an area with the pad, so the contact is there.
     let halves = finished("a rod", rod(Point2::new(0.0, 0.0), 1.0, 0.0, 1.0), tol());
     for apart in [false, true] {
-        let read = overlaps(&stepped(&halves, apart), &drum());
+        let read = overlaps(&stepped(&halves, apart), &pad());
         assert!(
             read.contains(&Ok(ChartOverlap::PositiveArea)),
             "two halves, steps apart {apart}: {read:?}"
         );
-        refuses_by_its_loop(&stepped(&drum(), apart), &drum());
+        refuses_by_its_loop(&stepped(&drum(), apart), &pad());
     }
 }
 
-fn refuses_by_its_loop(rod: &AtRestBody<f64>, round: &AtRestBody<f64>) {
-    let read = overlaps(rod, round);
+fn refuses_by_its_loop(rod: &AtRestBody<f64>, pad: &AtRestBody<f64>) {
+    let read = overlaps(rod, pad);
     assert!(
         matches!(read[..], [Err(ChartRegionError::LoopWinds { .. })]),
         "{read:?}"
@@ -125,7 +132,7 @@ fn refuses_by_its_loop(rod: &AtRestBody<f64>, round: &AtRestBody<f64>) {
 #[test]
 fn a_pair_on_a_stepped_cone_with_no_seam_refuses_by_its_loop() {
     for apart in [false, true] {
-        refuses_by_its_loop(&stepped(&frustum(), apart), &frustum());
+        refuses_by_its_loop(&stepped(&frustum(), apart), &cone_pad());
     }
 }
 
@@ -133,8 +140,8 @@ fn a_pair_on_a_stepped_cone_with_no_seam_refuses_by_its_loop() {
 /// a level rim's has none, and the face is then called a sliver.
 #[test]
 fn a_pair_on_a_wall_with_level_rims_refuses_by_its_loop() {
-    refuses_by_its_loop(&drum(), &drum());
-    refuses_by_its_loop(&frustum(), &frustum());
+    refuses_by_its_loop(&drum(), &pad());
+    refuses_by_its_loop(&frustum(), &cone_pad());
 }
 
 /// Red if the finish calls a record of that contact stale, which says the
@@ -142,7 +149,7 @@ fn a_pair_on_a_wall_with_level_rims_refuses_by_its_loop() {
 #[test]
 fn a_true_record_on_that_wall_is_unread_and_not_stale() {
     let mut both: Body<f64> = (*stepped(&drum(), false)).clone();
-    topo::graft_disjoint(&mut both, &pad(&drum())).unwrap();
+    topo::graft_disjoint(&mut both, &pad()).unwrap();
     let [wall, hollow] = walls(&both)[..] else {
         panic!("the rod's wall and the pad's hollow");
     };
