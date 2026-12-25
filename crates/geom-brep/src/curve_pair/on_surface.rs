@@ -53,7 +53,7 @@ use std::borrow::Cow;
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{Pick, decide, decide_positive, steer};
-use geom_core::solved::{Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -197,7 +197,7 @@ impl<T: Decide> Section<T> {
     fn of_its_own<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1295,7 +1295,7 @@ impl<T: Decide> SurfaceCurve<T> {
     pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1314,7 +1314,7 @@ impl<T: Decide> SurfaceCurve<T> {
         &self,
         section: Section<T>,
         y: Point3<T>,
-        reach: Option<T>,
+        reach: Option<Reach>,
         row: N,
         band: Band,
     ) -> Result<Sign, Unreached> {
@@ -1438,7 +1438,9 @@ pub struct Reached<V: Real> {
 }
 
 /// **How far from its point a meeting could stand** ([`Reached`]), by what
-/// it is measured along.
+/// it is measured along: a length at the scalar while a construction still
+/// works on it (another run added, its image on a leg), and a
+/// [`Reach`] where a reading takes it ([`Reach::of`]).
 #[derive(Clone, Copy, Debug)]
 pub enum MeetingReach<V: Real> {
     /// Metres along the curve met, the point on it, either way: a curve
@@ -1975,7 +1977,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             return Ok(Sign::Zero);
         };
         match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
-            Ok(Sign::Zero) => own.of_its_own(point, Some(reach + off), row, band),
+            Ok(Sign::Zero) => own.of_its_own(point, Some(Reach::of(reach + off)), row, band),
             Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
             Err(why) => Err(Unreached::InBand(why.erased())),
         }
@@ -2083,9 +2085,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
             let edges = self.own_section(curve);
             let mut out = Vec::new();
             for m in meetings {
-                let section_at = |point, reach| match &square {
-                    Some(square) => curve.section_side_as(square.section, point, reach, row, band),
-                    None => edges.of_its_own(point, reach, row, band),
+                let section_at = |point, reach: Option<T>| match &square {
+                    Some(square) => {
+                        let reach = reach.map(Reach::of);
+                        curve.section_side_as(square.section, point, reach, row, band)
+                    }
+                    None => edges.of_its_own(point, reach.map(Reach::of), row, band),
                 };
                 // A joined end's meeting is at the end's own point, which is
                 // the span's; any other is read at its point for every point
@@ -2178,7 +2183,8 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                     geom::carrier_speed::length_hi(read_carrier, touch.reach.0, touch.reach.1);
                 let side = match &square {
                     Some(square) => {
-                        curve.section_side_as(square.section, touch.point, Some(reach), row, band)
+                        let reach = Some(Reach::of(reach));
+                        curve.section_side_as(square.section, touch.point, reach, row, band)
                     }
                     None => self.touch_side(curve, (touch.point, reach), row, band),
                 };
@@ -2264,10 +2270,12 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 let d = (t - end).abs();
                 d.min((turn - d).abs())
             };
-            let clear = round(t0).min(round(t1)) - T::pi() * reach / arm.get();
+            let clear = round(t0).min(round(t1));
+            // The parameter the reach moves, metered as the clearance is.
+            let moved = Reach::of(sup.to_meters(T::pi() * reach / arm.get()));
             decide_positive(
                 OnSurfaceRead::EndClear,
-                Margin::metered_sup(clear, sup),
+                Margin::metered_sup(clear, sup).less_reach(moved),
                 band,
             )
             .map_err(|e| MeetRefusal::Place(e.erased()))?;
@@ -3226,6 +3234,48 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// **A reach is taken from the end's clearance in metres, as the
+    /// clearance is**: on a circle of radius 3, a point 150 nm round from the
+    /// end of an arc, whose reach of 45 nm moves its turn by up to π times
+    /// that and leaves less than the band. Red where the reach's turn is not
+    /// metered, a third of its length here.
+    #[test]
+    fn a_reach_is_metered_as_its_edges_clearance_is() {
+        let circle = Curve3::circle(Point3::origin(), z(), geom_core::Size::fixture(3.0), x());
+        let edge = OnSurface::edge(key(), &circle, (-6.0, 0.0));
+        let place = |reach| {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            edge.place(circle.eval(-5e-8), Some(reach), band)
+        };
+        assert!(matches!(place(4.5e-8), Err(MeetRefusal::Place(_))));
+        assert!(matches!(place(1e-8), Ok(Some(_))));
+    }
+
+    /// **A point in band of an edge's end for its reach is refused, and not
+    /// finally** (E6): over a box, a point 50 nm round a unit circle from
+    /// the end of an arc, whose reach of 13 nm moves its turn by up to π
+    /// times that, into the band. A smaller box has a smaller reach. Red
+    /// where the reach is entered as a value.
+    #[test]
+    fn a_point_in_band_of_an_edges_end_for_its_reach_is_not_final() {
+        use geom_core::Interval;
+        let iv = <Interval as geom_core::Real>::from_f64;
+        let circle = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(iv(1.0)),
+            Vec3::unit_x(),
+        );
+        let edge = OnSurface::edge(key(), &circle, (iv(-6.0), iv(0.0)));
+        let y = circle.eval(iv(-5e-8));
+        assert!(matches!(edge.place(y, None, b()), Ok(Some(_))));
+        let got = edge.place(y, Some(iv(1.3e-8)), Band::new(1e-9, 1e-8).unwrap());
+        assert!(
+            matches!(&got, Err(MeetRefusal::Place(d)) if d.in_band() && !d.terminal_sliver),
+            "{got:?}"
+        );
     }
 
     /// **A meeting past the edge's span is none** ([`OnSurface::meet`]'s

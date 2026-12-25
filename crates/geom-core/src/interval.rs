@@ -1781,6 +1781,11 @@ impl crate::spline::SpanLocate for Interval {
 /// subdivision — the violating sub-box shrinks away — while a NaI
 /// `Invalid` never cures.
 impl Decide for Interval {
+    /// The certified upper end, which no member passes.
+    fn reach_over(self) -> crate::solved::Reach {
+        crate::solved::Reach::metres(self.enclosure_probe().map_or(f64::NAN, |(_, hi)| hi))
+    }
+
     fn enclosure_probe(self) -> Option<(f64, f64)> {
         use crate::real::CertifiedEnclosure as _;
         self.certified_bracket().map(crate::Ends::pair)
