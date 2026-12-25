@@ -90,6 +90,7 @@ from pncad import (
     ConstraintId,
     NamePat,
     MeridianEnd,
+    LoftMatch,
     Node,
     Pose2Def,
     PoseDef,
@@ -116,6 +117,9 @@ from pncad import (
     Severity,
     Chain,
     Orientation,
+    ArcSide,
+    PathOpen,
+    Radius,
     Start,
     Stretched,
     AuthoredStep,
@@ -289,7 +293,7 @@ stations: list[tuple[NodeId, list[StationMove]]] = [
 stations.append(
     (square(), [StationMove.slide("z", 3 * m), StationMove.spin("z", 15 * deg)])
 )
-skinned = doc.insert(Node.loft(first_section, stations, Formula.count(2)))
+skinned = doc.insert(Node.loft(first_section, stations, LoftMatch.in_order(), Formula.count(2)))
 station: StationMove = stations[0][1][0]
 station_kind: str = station.kind
 station_axis: str = station.axis
@@ -512,6 +516,14 @@ ended: PathDirectedPoint = (
 )
 ended_shut: ClosedLoop = ended.tangent().arc_to(End(Start))
 ended_declared: ClosedLoop = ended.tangent().arc_to(End(Start.arrives_tangent()))
+_directed = Open.at((0 * m, 0 * m)).angle(0 * deg)
+rounded_end: PathOpen = _directed.arc_fillet(End((1 * m, 1 * m)), 0.1 * m)
+rounded_radius: PathOpen = _directed.arc_fillet(Radius(1 * m, ArcSide.Left), 0.1 * m)
+rounded_arrival: PathDirectedPoint = _directed.arc_fillet_arc(
+    End((1 * m, 1 * m)),
+    0.1 * m,
+    Center((-1 * m, 0.5 * m), ArcSweep.Ccw, (-1 * m, 2.5 * m)),
+)
 
 # LIB-PYPU: the group boolean and its placement vocabulary. Lengths
 # and angles are typed; the count is a plain int (the structural-slot
@@ -1188,7 +1200,7 @@ q9_solid: NodeId = plate
 Node.extrude(q9_solid, 1 * m)
 Node.revolve(q9_solid, Pose2Def.moved("y"), 90 * deg)
 Node.fillet(q9_solid, 1 * mm, [])
-Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], 2)
+Node.loft(q9_solid, [(q9_solid, [StationMove.slide("z", 1 * m)])], LoftMatch.in_order(), 2)
 DocEdit.set_param(q9_solid, "distance", 1 * m)
 held: Var | None = doc.slot(q9_solid, "distance")
 if held is not None:
