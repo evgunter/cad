@@ -36,3 +36,15 @@ contact.
 not clear proves that no cell holding it is ever certified, at any depth. The
 look reads the middles of cells, which stand off the surface. Their feet on it
 would be such points.
+
+## 2026-12-25: both rows are red at ε 1e-6, pinned there (GREEN)
+
+Since PR 10835 added them (a hosted probe on its merge `10a73c176ad`, and on main):
+
+- `an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not`: at 9 µm into the
+  material it is told the floor, where the row wants the cap. 9 µm lies inside the band's
+  escalation at that ε (1e-5).
+- `two_boss_feet_meter_each_other_and_say_which_stop_they_met`: at the exact touch the clearance
+  escalates (`FaceClearance`, margin -4.1e-6 in the band 1e-6 to 1e-5) and is told neither stop.
+
+Both are pinned at those stops at 1e-6, so they go red the day either reads otherwise there.
