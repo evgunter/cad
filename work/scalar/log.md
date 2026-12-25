@@ -2979,3 +2979,11 @@ A reviewer that reads and builds nothing ran as an agent in this session: 13 min
 
 - **PR 10877** (a stop says which it was, `topo`) merged at 02:20Z, `8b738377bc7`. On its head `topo` 6,577, `mesh` with `editor-core` 4,110, `sweep` 3,117 and `pncad` passed; with main merged in it type-checks and three gates pass. Its lane still runs the slow rows and two other ε. With it the three parts of units 5 and 6 are on main. The row stays open: the bounds' gate, the factor's reach through the ruling sweep, `spline_region.rs` (a design), unit 8.
 - **PR 10940** (`Link::lowest_on` hands out its least as a found value; M, single, full) froze at `4fd74e3c7a6`, stacked on PR 10905. Its reviewer runs as an agent in this session, with a build of its own. Two places in the diff read against its doc's "a root's own tangent never reaches the least"; the brief asks about them.
+
+## 2026-12-25 02:23Z: PR 10923's review is in
+
+APPROVE-WITH-FIXES at `7c28d94db99`; 16 mutants over up to 551 rows, 600 random nets with the stored end bit for bit. Fix brief `briefs/fix-check-4s-envelope-is-a-bound.md` (`565829090fd`).
+
+- **A floor less a bound still refused as a definite miss.** Check 4's own divisors subtract an upper bound and were decided on both sides: a pair translated as one shape, with no miss at any member, answers `ResidualExceeded` from a box of 0.6. A held margin gets the mirror of `upper_bound()`.
+- **PR 10933 took a true miss's verdict away.** A fitted row's distance from its placed copy is measured at a point, and is no bound; it went through the envelope's door and came out undecided. Two slow rows had caught it, and neither lane's fast sets run them. PR 10933's lane has it, with the question put to every other number that enters by that door.
+- **Lesson.** A unit that makes a door one-sided lists what goes through it, and says of each whether it is a bound. The rows that hold a definite refusal are mostly slow: run the slow rows of the crate whose door moved, and not only those of the files edited.
