@@ -7,7 +7,7 @@ opened: 2026-12-08
 priority: P1
 cost: X
 points: 40
-blocked_on: [continue-to-and-the-bare-leg-end-rows-retire, tangent-arc-to-retires-into-arc-to-end]
+blocked_on: [continue-to-and-the-bare-leg-end-rows-retire]
 refs: [a-plain-fillet-might-give-way-to-fused-fillet-verbs, collinear-pieces-at-a-smooth-joint-may-merge-at-lowering, a-close-to-start-lists-a-leg-it-never-draws]
 ---
 

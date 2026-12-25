@@ -1859,6 +1859,7 @@ pub(crate) struct Seat {
 /// is sound of any frame: a box holds the wall over the window whichever
 /// orthonormal frame it is taken in, and the frame decides its width
 /// alone. What sharing costs is the wall's turn over half a step.
+// work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const STATIONS: u32 = 16;
 
 /// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
@@ -3348,6 +3349,7 @@ fn hull_jet(
 /// `8e-9`, inside the band at `ε = 1e-9`); two pieces read it exactly
 /// (`tests::a_block_is_read_on_its_pieces` re-takes the two-piece
 /// reading; the one-piece `5.3e-9` is this measurement's alone).
+// work-bound: unspendable — every piece is read, and how wide a block's derivative box is turns on how many
 const BLOCK_PIECE_SPLITS: usize = 2;
 
 /// A span's knot vector held as points.

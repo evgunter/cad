@@ -147,8 +147,8 @@ struct Tally {
     drifted: usize,
     /// Those whose DAG reached an opaque value.
     opaque: usize,
-    /// Those the `p0` build's numeric channel left indeterminate over a real
-    /// margin: where a session that discharges as it decides could prove
+    /// Those of a decision that the `p0` build's numeric channel left
+    /// indeterminate over a real margin ([`Decision::answered`]): where a session that discharges as it decides could prove
     /// `Zero` ([`session`]).
     escalated: usize,
     /// Predicates whose re-valued margin is not the `p1` build's.
@@ -650,7 +650,7 @@ fn tally<'a>(
         found.compared += 1;
         // A NaN margin is a domain violation, which no session
         // discharges.
-        if a.sign.is_none() && !a.value.is_some_and(f64::is_nan) {
+        if !a.answered && !a.value.is_some_and(f64::is_nan) {
             found.escalated += 1;
         }
         *found.seen.entry(a.predicate).or_default() += 1;
@@ -1010,7 +1010,7 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3898, 7298, 2674, 2648],
+        [3898, 7298, 2674, 2477],
         (
             PerRow {
                 at_1e6: 2727,
@@ -1067,7 +1067,7 @@ fn revalue_plate_param_apart_to_its_parting() {
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2480, 3926, 3014, 4696],
+        [2480, 3926, 3014, 3915],
         (
             PerRow {
                 at_1e6: 1668,
@@ -1221,22 +1221,38 @@ fn revalue_loft_prism() {
     );
 }
 
-/// Apart, a pinned red: a point-in-solid plane test the union of the
-/// family decides reads a margin of exactly 0 at the nominal, so the
-/// builds part there and the row compares in step at every ε
-/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
+/// Apart: a point asked of a fin stands exactly on the plane of one of its
+/// faces at the nominal, and no choice rests on it, since a boolean asks a
+/// point only of the faces near it and records its side alone.
+///
+/// What is left unread stands past a tie, an exact zero at the nominal that
+/// the move turns: two stored points of one coordinate, whose order then
+/// falls to the next (F73), and a point that three questions ask of a
+/// polygon, whose first ray runs exactly along an edge. The build that
+/// moved answers on another ray, and the same readings off it stand a
+/// rounding apart at the default ε.
 #[test]
 fn revalue_heat_sink_fins() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "heat_sink_fins under the apart move",
-        &[
-            "heat_sink_fins: the row compared under another move than its pin",
-            "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
-            "left: Some(InStep)\n right: Some(Apart)",
-        ],
-        || holds("heat_sink_fins", Move::Apart, 1353, Owes::default()),
+    let left = |at_1e6, at_1e9, at_least| PerRow {
+        at_1e6,
+        at_1e9,
+        at_least,
+    };
+    holds(
+        "heat_sink_fins",
+        Move::Apart,
+        1000,
+        Owes {
+            left: &[
+                ("F73", left(19, 19, 19), PerRow::default()),
+                (
+                    "topo::SolidPointRead::Read",
+                    left(3, 21, 3),
+                    PerRow::default(),
+                ),
+            ],
+            ..Owes::default()
+        },
     );
 }
 

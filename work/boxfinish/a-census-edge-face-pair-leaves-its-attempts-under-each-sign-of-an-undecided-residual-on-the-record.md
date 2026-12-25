@@ -2,12 +2,14 @@
 id: a-census-edge-face-pair-leaves-its-attempts-under-each-sign-of-an-undecided-residual-on-the-record
 kind: issue
 title: The census's edge-face pair leaves the attempts it makes under each sign of an undecided residual on the node's record, at plain Interval
-status: dispatched
+status: closed
 opened: 2026-12-13
 priority: P1
 cost: M
 branch: boxfinish/the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
 parent: the-census-leaves-an-undecided-height-on-the-record-of-a-pair-that-holds-nothing
+closed: 2026-12-24
+pr: 10922
 ---
 
 
@@ -26,3 +28,8 @@ Found by BOXFINISH's gather-taker-census lane (`boxfinish/gather-taker-census`),
 **Owed.** The reader records its answer once (the sign it settled on, or the reading under every sign agreeing), and the attempts stay off the record. A row: the document above at plain `Interval` holding the witness's census entries.
 
 - 2026-12-24 — P2, cost M, where it had no band: it breaks a rule of `docs/ERROR-DESIGN.md` (E6) on the record that error propagation reads. No drive meets it today.
+
+- 2026-12-24 — Closed by the parent unit: the attempts under each sign are
+  one question of the reader door (`pair_under_signs`,
+  `crates/topo/src/census.rs`). The document above was not run again; the
+  rows are pairs and a driven document of another pose.
