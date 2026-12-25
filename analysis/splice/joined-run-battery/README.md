@@ -35,7 +35,7 @@ A result is `right` within 3e-4 m³ of the volume that chords along the
 edge give, and for a bar within 1e-5 m³ of the volume that clipping the two
 convex bodies by half-spaces gives.
 
-## The rim and the seam at ε 1e-9, against main `729711c149`
+## The rim and the seam at ε 1e-9, against main `9b37f8498b`
 
 `past the root` is branch `splice/past-the-root`, which reads the end's whole
 stretch and not only the run to its root (measured at `13351fe46`, against
@@ -68,7 +68,7 @@ The rest refuse on both, some at another reading.
 - The 6 that the rim battery gives up against `past the root` have the rim
   past the crossing.
 
-## The bars, against main `729711c149`
+## The bars, against main `9b37f8498b`
 
 | ε | `BARS_NEAR` | `BARS_SEED` | right on both | refused on main, right now | right on main, refused now |
 |---|---|---|---|---|---|
