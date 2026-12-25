@@ -809,27 +809,26 @@ mod rows {
 
     /// **A cell in band of an end is one that may stand there.** The band
     /// takes three cuts as one, each in the zero band of the next: the two
-    /// sides of a slot in one plate, and past it the side of the other, which
-    /// is in band of the first.
+    /// sides of a notch in one plate and its corner between them, just past
+    /// the line. The side of the other plate stands at the last of the three,
+    /// which is in band of the first.
     ///
     /// Mutant: an in-band cell read as elsewhere, red.
     #[test]
     fn a_boundary_in_band_of_an_end_may_stand_there() {
         let step = 0.9 * Tol::witness().eps();
-        let slotted = [
-            (-2.0, -2.0),
-            (2.0, -2.0),
-            (2.0, 2.0),
-            // The slot's sides meet a tenth below the line, `step` apart on
-            // it, and are clear of the band by the plate's side.
-            (1.0 + 21.0 * step, 2.0),
-            (1.0, -0.1),
-            (1.0, 2.0),
-            (-2.0, 2.0),
+        let notched = [
+            (-4.0, -2.0),
+            (4.0, -2.0),
+            (4.0, 2.0),
+            (3.0 + 2.0 * step, 2.0),
+            (1.0 + step, -step),
+            (-1.0, 2.0),
+            (-4.0, 2.0),
         ];
         let by = 1.0 + 2.0 * step;
         let square = [(-1.0, -1.0), (by, -1.0), (by, 1.0), (-1.0, 1.0)];
-        let [ends, _] = ends_on([&slotted, &square], (-1.0, by));
+        let [ends, _] = ends_on([&notched, &square], (-1.0, by));
         let ends = ends.expect("read");
         let [start, last] = &ends[..] else {
             panic!("{} ends", ends.len())
