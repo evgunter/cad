@@ -60,8 +60,7 @@
 //! through the axis or beside it, at any stand-off. That roster is what
 //! "axial" means here: expressible in one axial frame. It is closed
 //! under the door's own output (an offset moves each kind within
-//! itself), so a body the door built passes its gate again — `shell`'s
-//! rim lift is exactly that. Passing the gate is not building: a second
+//! itself), so a body the door built passes its gate again. Passing the gate is not building: a second
 //! run meets the same corner and edge solves as the first, and an
 //! offset large enough to change the body's topology is not seen by
 //! them — [`meeting_lines_hold`] reads the one such change this door
@@ -140,8 +139,8 @@
 //! certifies, and an arc whose tube cannot certify it refuses as
 //! [`ReplaceFaceError::TogetherConicArc`]. The kind is the
 //! section's, whatever the old carrier's was: a cavity's cap offset off
-//! the axis turns a meridian circle into a spiric, and the lift that
-//! puts it back turns the spiric into a circle. The old carrier
+//! the axis turns a meridian circle into a spiric, and a run that puts
+//! it back turns the spiric into a circle. The old carrier
 //! supplies only which of the two torus curves the rim is (its
 //! midpoint's side of the cap's trace of the axis) and the sense (its
 //! plane normal against the section's).
@@ -169,7 +168,7 @@
 //!
 //! **A door builds the operand, and `shell` reaches the refusal:** the
 //! two-root tie of [`ReplaceFaceError::TogetherAxialCorner`] ([`tie`];
-//! the opened tangent dome's lift, `shell_curved_mouth`); the
+//! the opened tangent dome, `shell_curved_mouth`); the
 //! meridian-pair arm's parallel-caps refusal (the half-turn lune) and
 //! its tangent-or-miss refusal (the narrow 20° lune, whose moved caps'
 //! meeting line stands `t/sin 10° ≈ 0.288` from the axis, past the
@@ -254,11 +253,11 @@
 //! stretch stands clear of the moved apex's height, and its corners are
 //! on its branch).
 //!
-//! **The lift's rows**, the door run on a cavity it built: the klein
-//! elbow opened at both caps and at one (`verbs_shell`), the lune
-//! opened at one cap and, past the lifts, at both (`torax_axial`) —
-//! the second of those moves a rim corner onto the axis, the pole arm
-//! answering the cap pair that meets there. The extruded-point
+//! **A chart that holds still beside ones that move**: `shell`'s opened
+//! face. The klein elbow opened at both caps and at one (`verbs_shell`),
+//! the lune opened at one cap and at both (`torax_axial`) — in the second
+//! the corner stays on the axis, the pole arm answering the cap pair that
+//! meets there. The extruded-point
 //! re-author's moved stations are door-built by the bored hex prism
 //! (`verbs_shell`).
 //!
@@ -668,13 +667,15 @@ pub fn offset_charts_together<T: Decide + crate::props::AtRestPolicy>(
 ) -> Result<crate::replace_face::OffsetOutcome, ReplaceFaceError<T>> {
     let source = crate::SourceGeometry::of(body);
     let joins = offset_charts_together_staged(body, moves, band, tol, true)?;
-    Ok(crate::replace_face::OffsetOutcome::of(source, joins))
+    Ok(crate::replace_face::OffsetOutcome::of(
+        source,
+        crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins),
+    ))
 }
 
 /// [`offset_charts_together`], ending with the join where `join` is set. Unset, the
 /// result is construction state a later step must join: the shell's
-/// cavity and lift offsets, which key their naming rows by the moved
-/// body's cells.
+/// cavity, whose naming rows are keyed by the moved body's cells.
 pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     moves: &[ChartMove<T>],
@@ -923,7 +924,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.carrier_as_read();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -936,7 +937,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         let carrier = if held {
             old_carrier.clone()
         } else {
-            mint_carrier(
+            geom_brep::StatedCurve::new(mint_carrier(
                 edge,
                 &old_carrier,
                 (t0_old, t1_old),
@@ -945,7 +946,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 cone_sections.get(&edge),
                 &frame,
                 band,
-            )?
+            )?)
         };
 
         // Both endpoints are READ onto the new carrier and metered. Two
@@ -955,7 +956,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // A hyperbola's arc was minted between the moved corners, so its
         // own domain's ends are the ends, each metered against its
         // moved corner.
-        let arc_ends = match (&carrier, cone_and_cap(ca, cb)) {
+        let arc_ends = match (carrier.curve(), cone_and_cap(ca, cb)) {
             (Curve3::Nurbs(net), Some(_)) if !held => Some(net.knot_values().domain()),
             _ => None,
         };
@@ -1090,8 +1091,8 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         // **A chart asked to move nothing keeps its chart.** Re-minting
         // it would put a fresh key in the arena describing the same
         // surface — which is not a no-op to anything reading keys, and
-        // this door is called with a mixed set (the rim LIFT moves ONE
-        // chart of a body whose others must hold still).
+        // this door is called with a mixed set (`shell` holds a face it
+        // opens still while the others move).
         if !chart_moves(c.distance, band)? {
             continue;
         }
@@ -1248,7 +1249,7 @@ type Cap<'c, T> = (
 #[allow(clippy::type_complexity)] // the stage's own rows, read once
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, dropped: a cutter's support, read once per cap and cached for every pair that asks: the run is not the pair's, so it is dropped"
+    reason = "reader door, whole: a cutter's support, read once per cap and held for every pair that asks; the caller splices each run, superseded where no outcome rests on it"
 )]
 fn meeting_pairs<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -1446,8 +1447,7 @@ impl<T: Decide> Reach<T> {
 /// share one axis LINE, and every plane is normal to it or parallel to
 /// it, through it or beside it — "axial" is "expressible in one axial
 /// frame", not "a body of revolution". A box with a coaxial bore, a
-/// flatted shaft and a hollow the door itself built are all axial, so
-/// a lift reads the same verdict the cavity did.
+/// flatted shaft and a hollow the door itself built are all axial.
 ///
 /// `shell` reads this per SOLID to pick that solid's branch, so a solid
 /// outside it keeps exactly the posture it had.
@@ -1690,9 +1690,8 @@ const AXIS_PARALLEL: (OffsetAxialRead, OffsetAxialRead) = (
 /// either way: an offset keeps a coaxial surface coaxial, a plane
 /// normal to the axis normal to it, and a plane parallel to the axis
 /// parallel to it — at whatever stand-off the offset leaves it. So the
-/// roster is closed under the door's own output, and a lift (the door
-/// run on a cavity it built) is classified by the same predicates as
-/// the cavity's operand.
+/// roster is closed under the door's own output, and a body the door
+/// built is classified by the same predicates as its operand.
 fn classify<T: Decide>(
     face: FaceKey,
     surface: &Surface<T>,
@@ -1758,14 +1757,14 @@ fn classify<T: Decide>(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             if !sine(parallel(axis), apex, ALIGNMENT)? || !on_axis(apex)? {
                 return Err(not_axial("a cone that is not coaxial with the body"));
             }
-            let (sin_a, cos_a) = half_angle.sin_cos();
+            let (sin_a, cos_a) = slope.sin_cos();
             Constraint::Generator {
                 h_apex: frame.station(apex),
                 sin_a,
@@ -2034,8 +2033,8 @@ fn solve_corner<T: Decide>(
         if let (Profile::Circle { .. }, &[cap0, cap1]) = (&only, &meridians[..]) {
             // The meridian-pair arm. `None` says the moved caps meet ON
             // the axis, so the corner is its pole — the one it already
-            // was, or the one a lift putting both caps back through the
-            // axis moves it onto — and the pole arm below answers it.
+            // was, or the one a move putting both caps back through the
+            // axis brings it to — and the pole arm below answers it.
             match cap_pair_corner(
                 vertex,
                 at.len(),
@@ -2387,7 +2386,7 @@ enum CapsMeet<T: Real> {
 ///
 /// Answers [`CapsMeet::OnAxis`] when they meet there (`ρ_L = 0`):
 /// the corner is then an axis pole — one it already stood on, or one a
-/// lift that puts both caps back through the axis moves it onto — and
+/// move that puts both caps back through the axis brings it to — and
 /// the pole arm answers it.
 #[allow(clippy::too_many_arguments)]
 fn cap_pair_corner<T: Decide>(
@@ -2900,9 +2899,26 @@ fn rim_section_refused<T: Decide>(
             "a rim whose moved cap the kernel reads both off the torus wall's axis and \
              through it",
         ),
-        _ => refuse(
+        geom_brep::SectionError::Escalated(_)
+        | geom_brep::SectionError::ApexStandOff(_)
+        | geom_brep::SectionError::WrongLane { .. }
+        | geom_brep::SectionError::DegenerateOperand { .. }
+        | geom_brep::SectionError::ConeAtTheBand { .. }
+        | geom_brep::SectionError::NoRegion { .. }
+        | geom_brep::SectionError::CoincidentSurfaces
+        | geom_brep::SectionError::Carrier(_)
+        | geom_brep::SectionError::Size { .. }
+        | geom_brep::SectionError::Spiric(_)
+        | geom_brep::SectionError::Pinched { .. }
+        | geom_brep::SectionError::Unordered { .. }
+        | geom_brep::SectionError::NoMarch { .. }
+        | geom_brep::SectionError::Unaccounted { .. } => refuse(
             "a rim whose moved wall is no longer a ring torus or a sphere a cap can be cut \
              against",
+        ),
+        geom_brep::SectionError::Spent(cap) => unreachable!(
+            "{edge:?}: a cap's section with a sphere or a torus is a closed form, which spends \
+             no counted work, and {cap}"
         ),
     }
 }
@@ -3054,8 +3070,7 @@ fn mint_carrier<T: Decide>(
     // to the axis: the moved pair's own SECTION. ----
     //
     // The cap's stand-off is whatever the offset left it — zero on a
-    // partial revolve's meridian cap at rest, or on a cavity cap
-    // lifted back onto it, nonzero once a cap is offset off the axis
+    // partial revolve's meridian cap that holds still, nonzero once a cap is offset off the axis
     // — and the section names the kind: a plane cuts a sphere in a
     // circle, great or small, and a torus in its two meridian circles
     // through the axis or its two spiric ovals beside it. The old
@@ -3441,8 +3456,27 @@ fn cone_cap_section<T: Decide>(
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
-            geom_brep::SectionError::Escalated(source) => ReplaceFaceError::Escalated { source },
-            _ => ReplaceFaceError::TogetherAxialEdge {
+            geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
+                source: margin.reading(),
+            },
+            geom_brep::SectionError::Spent(cap) => unreachable!(
+                "{edge:?}: a plane's section with a cone is a closed form, which spends no \
+                 counted work, and {cap}"
+            ),
+            geom_brep::SectionError::ApexStandOff(_)
+            | geom_brep::SectionError::WrongLane { .. }
+            | geom_brep::SectionError::DegenerateOperand { .. }
+            | geom_brep::SectionError::ConeAtTheBand { .. }
+            | geom_brep::SectionError::RoutesToGeneralRung { .. }
+            | geom_brep::SectionError::NoRegion { .. }
+            | geom_brep::SectionError::CoincidentSurfaces
+            | geom_brep::SectionError::Carrier(_)
+            | geom_brep::SectionError::Size { .. }
+            | geom_brep::SectionError::Spiric(_)
+            | geom_brep::SectionError::Pinched { .. }
+            | geom_brep::SectionError::Unordered { .. }
+            | geom_brep::SectionError::NoMarch { .. }
+            | geom_brep::SectionError::Unaccounted { .. } => ReplaceFaceError::TogetherAxialEdge {
                 edge,
                 what: "an edge between a cone wall and an axis-parallel cap whose moved \
                            cone the section refuses as an operand",
@@ -3905,7 +3939,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
         // double-cone reading is symmetric in it).
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let apex = carrier_frame.origin();
@@ -3914,7 +3948,7 @@ fn surface_residual<T: Real>(surface: &Surface<T>, p: Point3<T>, frame: &Frame<T
                     origin: apex,
                     dir: frame.axis.dir,
                 },
-                half_angle.get(),
+                *slope,
                 None,
                 p,
             )

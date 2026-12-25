@@ -33,7 +33,7 @@ crossing no deeper than the band), and what no reading presents:
 
 | row | verdict | time (gate profile, ε 1e-9) |
 |---|---|---|
-| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_past_a_graze_runs_out_of_pairs_and_a_hundred_thousandth_is_embedded` (a valid sliver beside an apex) | `Budget{Pairs}` at 10⁻⁶, every pose | 1,817 s (main 2,568 s) |
+| sweep `self_intersection_proves_injectivity::a_cone_cut_a_millionth_and_a_hundred_thousandth_past_a_graze_is_embedded` (a valid sliver beside an apex) | `Budget{Pairs}` at 10⁻⁶, every pose | 1,817 s (main 2,568 s) |
 | topo `tongue_rows::…::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded` (a corner within the band) | refused | 424 / 427 s |
 | topo `tongue_rows::…::the_control_tongue_is_never_told_it_crosses` (valid, uncertified) | refused | 76 to 78 s |
 | sweep `self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose` (valid; was `…_is_never_told_it_crosses`) | holds in every pose since `embed/flat-cone-routed` (2026-12-20): the root certifies once the rate is read in the carrier's frame, so the routed cells are never made; at 100ε since main's contact reader refuses the 25ε revolve turned at Interval | 0.95 s at 100ε (1.2 s at 25ε; was 80 s) |
@@ -51,3 +51,14 @@ certifies late (9056's `A ∖ B`) from a touch that never resolves (the
 graze, the far corner), so that the walk could stop on that rather than
 on depth? Typing such a pair stuck is
 `work/embedcone/a-pair-no-halving-can-sign-is-typed-stuck-before-the-pair-budget.md`'s.
+
+## What it costs a PR (BYPIECE, 2026-12-25)
+
+A PR whose diff selects these rows waits on them in its gate. In PR 10999's
+slow-set job (29 minutes of tests, 218 rows), four rows took 10 to 19
+minutes each and decided its length:
+`tongue_rows::*::a_far_corner_back_within_the_band_is_refused_and_one_past_it_is_embedded`
+(1,123 s at f64, 984 s at Interval) and
+`near_run_bodies::*::a_part_within_the_band_of_the_other_face_refuses_by_name`
+(635 s and 628 s). The next longest took 214 s. That is past the
+25 minutes that a PR on topo may take.

@@ -47,7 +47,7 @@ fn parabola(h: f64, lift: f64) -> Curve3<f64> {
 
 /// The quarter of the circle of radius `r` about the origin from
 /// `(r, 0)` to `(0, r)`, as the rational quadratic.
-fn quarter(r: f64) -> Curve3<f64> {
+pub(crate) fn quarter(r: f64) -> Curve3<f64> {
     spline(
         vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         2,
@@ -109,15 +109,14 @@ fn a_polynomial_arcs_bulge_is_its_closed_form_area() {
     }
 }
 
-/// **A rational arc's bulge is enclosed, and decided at a certifying
-/// scalar**: the quarter circle of radius 2 over `(t0, t1)` cuts
-/// `R²(Δ − sin Δ)/2` off its chord, `Δ` the angle between its ends. The
-/// enclosure holds twice that at the first piece count, under `1e-5` m²
-/// wide, and at the second, under `1e-9`; the run it closes with its chord winds with the arc's
-/// traversal at `f64`, and has no winding at a dual, which holds no
-/// certified lane.
+/// **A rational arc's bulge is enclosed, and decided at every scalar**: the
+/// quarter circle of radius 2 over `(t0, t1)` cuts `R²(Δ − sin Δ)/2` off its
+/// chord, `Δ` the angle between its ends. The enclosure holds twice that at
+/// 16 pieces, under `1e-5` m² wide, and at 128, under `1e-9`; the run it
+/// closes with its chord winds with the arc's traversal at `f64`, and at a
+/// dual, which holds no certified lane and is read on its values.
 #[test]
-fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
+fn a_rational_arc_is_enclosed_and_winds() {
     let r = 2.0;
     let carrier = quarter(r);
     assert_eq!(segment_kind(&carrier), SegmentKind::Enclosed);
@@ -137,13 +136,13 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
             let (c, span) = lifted(&carrier, (t0, t1));
             let edge = SegmentQ::of((&c, span), forward).expect("the enclosure builds");
             let term = |pieces| edge.term(pieces).unwrap().expect("a spline has a term");
-            let SegmentTerm { bulge, length } = term(ENCLOSURE_PIECES[0]);
+            let SegmentTerm { bulge, length } = term(16);
             // The finer count is read one way round: it is the cost.
-            let finer = forward.then(|| (1, term(ENCLOSURE_PIECES[1]).bulge.z, 1e-9));
-            for (count, got, width) in [(0, bulge.z, 1e-5)].into_iter().chain(finer) {
+            let finer = forward.then(|| (128, term(128).bulge.z, 1e-9));
+            for (pieces, got, width) in [(16, bulge.z, 1e-5)].into_iter().chain(finer) {
                 assert!(
                     got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < width,
-                    "{t0}..{t1} forward {forward}, count {count}: [{}, {}] against {want}",
+                    "{t0}..{t1} forward {forward}, {pieces} pieces: [{}, {}] against {want}",
                     got.lo(),
                     got.hi()
                 );
@@ -177,8 +176,8 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
     );
     assert_eq!(
         wound,
-        LoopWinding::Unsupported(Unwound::Uncertified),
-        "a dual holds no certified lane"
+        LoopWinding::Wound(Ok(NonzeroSign::Positive)),
+        "at a dual"
     );
 }
 
@@ -202,7 +201,7 @@ fn a_degree_past_the_exact_rule_is_read_by_its_enclosure() {
     let (c, span) = lifted(&carrier, (0.0, 1.0));
     let bulge = SegmentQ::of((&c, span), true)
         .expect("the enclosure builds")
-        .term(ENCLOSURE_PIECES[0])
+        .term(16)
         .unwrap()
         .expect("a spline has a term")
         .bulge;
@@ -417,9 +416,8 @@ fn a_quiet_span_of_a_fast_carrier_is_not_wound_zero() {
 /// rest, runs past the fast start. Its lever is within a quarter of an
 /// inscribed polygon's length, where the carrier's speed sup times the
 /// span is hundreds to thousands of times it; and at `ε = 10⁻⁶` the run
-/// it closes with its chord, about 5 mm wide, winds clockwise at the
-/// first piece count, where the loose lever escalated at the finest or
-/// read no area.
+/// it closes with its chord, about 5 mm wide, winds clockwise, where the
+/// loose lever would escalate at the finest count or read no area.
 #[test]
 fn a_wide_weight_arc_past_a_fast_start_is_decided() {
     let span = (0.12, 0.9);
@@ -429,7 +427,7 @@ fn a_wide_weight_arc_past_a_fast_start_is_decided() {
         let (c, lifted_span) = lifted(&carrier, span);
         let lever = SegmentQ::of((&c, lifted_span), true)
             .expect("the enclosure builds")
-            .term(ENCLOSURE_PIECES[0])
+            .term(16)
             .unwrap()
             .expect("a spline has a term")
             .length;
@@ -460,34 +458,79 @@ fn weight_lens(delta: f64) -> [Curve3<f64>; 2] {
     [quarter(2.0), fatter]
 }
 
-/// **The refinement reads past its first count on a spline**: a lens
-/// between two rational arcs a millionth apart in their middle weight is
-/// about `5·10⁻⁷` m across, which the first count's enclosure of its area
-/// straddles zero on. The second reads the turn at `ε = 10⁻⁹`, one way
-/// round and the other.
+/// **A turn is read at the coarsest count that settles it, and no count
+/// is taken that was not needed**: a lens between two rational arcs a
+/// hundredth apart in their middle weight, about 5 mm across, is settled
+/// at 4 pieces. Of one a millionth apart, about `5·10⁻⁷` m across,
+/// each enclosure of its area up to 16 pieces straddles zero, and 128 read
+/// the turn at `ε = 10⁻⁹`, one way round and the other.
 #[test]
-fn a_thin_rational_lens_is_decided_at_a_finer_count() {
+fn a_lens_is_read_at_the_coarsest_count_that_settles_it() {
     let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
-    let [out, back] = &weight_lens(1e-6);
-    let (span, p, q) = ((0.0, 1.0), out.eval(0.0), out.eval(1.0));
-    let ways = [
-        ([(p, out, true), (q, back, false)], NonzeroSign::Negative),
-        ([(p, back, true), (q, out, false)], NonzeroSign::Positive),
-    ];
-    for (steps, want) in ways {
-        let steps = steps.map(|(p, c, fwd)| (p, Some(((c, span), fwd))));
-        let coarse = Region::of(step_sides(&steps, p, false), 0, Vec3::unit_z())
-            .unwrap()
-            .enclosure()
-            .expect("a rational arc is read by its enclosure");
-        assert!(
-            coarse.0.lo() < 0.0 && 0.0 < coarse.0.hi(),
-            "the premise, a first count that does not decide: {coarse:?}"
-        );
-        assert_eq!(
-            wind_steps(&steps, p, false, Vec3::unit_z(), band),
-            LoopWinding::Wound(Ok(want))
-        );
+    for (delta, counts) in [(1e-2, &[1, 4][..]), (1e-6, &[1, 4, 16, 128])] {
+        let [out, back] = &weight_lens(delta);
+        let (span, p, q) = ((0.0, 1.0), out.eval(0.0), out.eval(1.0));
+        let ways = [
+            ([(p, out, true), (q, back, false)], NonzeroSign::Negative),
+            ([(p, back, true), (q, out, false)], NonzeroSign::Positive),
+        ];
+        for (steps, want) in ways {
+            let steps = steps.map(|(p, c, fwd)| (p, Some(((c, span), fwd))));
+            let region = Region::of(step_sides(&steps, p, false), 0, Vec3::unit_z()).unwrap();
+            assert_eq!(region.turn(band), Ok(want), "{delta}");
+            assert_eq!(region.pieces_read(), counts, "{delta} {want:?}");
+        }
+    }
+}
+
+/// **The area and the length are the loop's from vertex to vertex**: a
+/// quarter disc whose two vertices stand off its arc's ends, the arc a
+/// circle's, in closed form, and a rational spline's, by its enclosure, run either
+/// way. Red where the gaps at an arc's ends are left out of the sum.
+#[test]
+fn a_curved_edges_area_is_joined_to_its_vertices() {
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
+    );
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    let at = |[x, y]: [f64; 2]| Point3::new(x, y, 0.0);
+    let (a, b) = ([1.03, -0.02], [-0.04, 1.01]);
+    // The arc's own, and what the vertex at each end adds to it.
+    let twice = half_pi - a[1] - b[0];
+    let legs = f64::hypot(a[0], a[1]) + f64::hypot(b[0], b[1]);
+    let gaps = f64::hypot(0.03, 0.02) + f64::hypot(0.04, 0.01);
+    let length = half_pi + legs + gaps;
+    for (carrier, span) in [(circle, (0.0, half_pi)), (quarter(1.0), (0.0, 1.0))] {
+        for (from, to, forward, way) in [(a, b, true, 1.0), (b, a, false, -1.0)] {
+            let steps = [
+                (at(from), Some(((&carrier, span), forward))),
+                (at(to), None),
+            ];
+            let centre = at([0.0; 2]);
+            let region = Region::of(step_sides(&steps, centre, true), 0, Vec3::unit_z()).unwrap();
+            let read = region.measure().map_or_else(
+                || region.enclosure(16).unwrap(),
+                |(area, length)| {
+                    (
+                        Interval::from_certified(area),
+                        Interval::from_certified(length),
+                    )
+                },
+            );
+            // An enclosed length is a bound from above.
+            let slack = if region.measure().is_some() {
+                1e-12
+            } else {
+                0.01
+            };
+            for (got, want, over) in [(read.0, way * twice, 1e-12), (read.1, length, slack)] {
+                let held = got.lo() - over <= want && want <= got.hi() + 1e-12;
+                assert!(held, "{carrier:?}: {got:?} for {want}");
+            }
+        }
     }
 }
 
@@ -518,7 +561,7 @@ fn wavy(degree: usize, interior: &[f64], scale: f64, offset: f64) -> Curve3<f64>
 /// the origin and at 1 cm and 100 m a thousand sizes off it. The closed
 /// bulge along the normal is the Richardson limit of two inscribed
 /// polygons' to `10⁻⁹` of the scale squared, negated for the reversed
-/// traversal to the bit; the enclosure at the first count holds it and is
+/// traversal to the bit; the enclosure at 16 pieces holds it and is
 /// under `10⁻⁵` of the scale squared wide; and neither length term is
 /// under the polygon's.
 fn closed_form_and_enclosure_agree_with_a_polygon(degree: usize, interior: &[f64]) {
@@ -547,7 +590,7 @@ fn closed_form_and_enclosure_agree_with_a_polygon(degree: usize, interior: &[f64
                 length: bound,
             } = SegmentQ::of((&c, lifted_span), true)
                 .expect("the enclosure builds")
-                .term(ENCLOSURE_PIECES[0])
+                .term(16)
                 .unwrap()
                 .expect("a spline has a term");
             let (lo, hi) = (enclosed.z.lo(), enclosed.z.hi());

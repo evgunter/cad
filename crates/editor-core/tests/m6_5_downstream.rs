@@ -88,6 +88,7 @@ fn block(doc: &ProfileDoc, x: (f64, f64), y: (f64, f64), dz: f64) -> (ProfileDoc
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -307,7 +308,8 @@ fn a_boolean_over_a_filleted_body_composes_downstream_of_the_fillet() {
         Err(NodeStanding::NotInDocument { .. }) => {
             panic!("the union node has no result")
         }
-        Ok(_) | Err(_) => {}
+        Err(standing) => panic!("the union must stand on its own value: {standing:?}"),
+        Ok(_) => {}
     }
     // And the naming side, which was ready first: the operand's table
     // is full, so the boolean emitter has everything it needs.

@@ -108,6 +108,38 @@ impl FaceUncovered {
         &self.boundary
     }
 
+    /// **This refusal's standing, by its cause**
+    /// ([`geom_core::ladder::Refusal`]), as [`EdgeUncovered::refusal`] is
+    /// an edge's.
+    /// - A face with no surface yet is a body mid-construction (row 1(a)):
+    ///   an abort.
+    /// - A carrier refused for anything but its locus's being unbounded
+    ///   (a net or a datum that is not finite) is a stored-data fault
+    ///   (row 4): an abort.
+    /// - An unbounded carrier (a plane, a cylinder, a cone) refuses only
+    ///   for its boundary: an abort where any entity of it aborts, since a
+    ///   ladder must never read past what may be a fault, and else a
+    ///   limit. With no entity left unread the face has no outline, and
+    ///   stands as [`crate::live::LONE_LOOP_REFUSAL`] says.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`], as above.
+    pub(crate) fn refusal(&self) -> geom_brep::recourse::Standing {
+        use geom_core::ladder::{Aborts, Refusal};
+        match &self.carrier {
+            CarrierUnread::Uncovered(why) if why.unbounded_only() => {}
+            CarrierUnread::Uncovered(_) | CarrierUnread::Pending => return Err(Aborts),
+        }
+        if self.boundary.is_empty() {
+            return Ok(crate::live::LONE_LOOP_REFUSAL);
+        }
+        for unknown in &self.boundary {
+            unknown.refusal()?;
+        }
+        Ok(Refusal::Limit)
+    }
+
     /// The refusal of a face whose carrier refused and whose arm read no
     /// boundary.
     pub fn of_carrier(carrier: Uncovered) -> Self {
@@ -132,6 +164,23 @@ impl FaceUncovered {
         Self {
             carrier: CarrierUnread::Uncovered(carrier),
             boundary,
+        }
+    }
+}
+
+impl BoundaryUnknown {
+    /// **This entity's standing, by its cause**: an edge's own
+    /// ([`EdgeUncovered::refusal`]), and a lone vertex whose point is not
+    /// a finite number a stored-data fault (row 4).
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a stored-data fault and an edge
+    /// that aborts.
+    fn refusal(&self) -> geom_brep::recourse::Standing {
+        match self {
+            Self::Edge(_, why) => why.refusal(),
+            Self::Vertex(_) => Err(geom_core::ladder::Aborts),
         }
     }
 }
@@ -181,17 +230,9 @@ fn and_proven<T: Real>(cover: FaceCovered<T>, constraint: Option<Cover<T>>) -> F
     reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a cover's constraint: spliced where it reads, superseded where it narrows nothing"
 )]
 fn constraint<X, E>(read: impl FnOnce() -> Result<X, E>) -> Option<X> {
-    let (read, log) = geom_core::k_stats::detached(read);
-    match read {
-        Ok(x) => {
-            geom_core::k_stats::splice(log);
-            Some(x)
-        }
-        Err(_) => {
-            geom_core::k_stats::splice_superseded(log);
-            None
-        }
-    }
+    geom_core::k_stats::sealed(read)
+        .splice_where(Result::is_ok)
+        .ok()
 }
 
 /// **The nearest a face stands from `site`**: a lower bound on the
@@ -495,7 +536,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
                 .and_then(|h| Cover::wall(frame, radius.get(), h));
             and_proven(base, wall)
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let apex = if lifts && bounded && !cone_hull_may_miss_apex(body, face, surface, band) {
                 Apex::Off
             } else {
@@ -505,7 +546,7 @@ fn face_cover_in<T: geom_brep::ScalarLanes>(
             let frustum = hull
                 .as_ref()
                 .ok()
-                .and_then(|h| Cover::cone(frame, half_angle.get(), h));
+                .and_then(|h| Cover::cone(frame, *slope, h));
             and_proven(hull, frustum)
         }
         Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
@@ -672,6 +713,24 @@ fn crest_on_face<T: geom_brep::ScalarLanes>(
         Some(true) => Ok(()),
         _ => Err(()),
     })
+    .is_some()
+}
+
+/// **Whether `x`, a point of the face's surface, is decided inside the
+/// face**, off its boundary; `false` where nothing decides it.
+pub(crate) fn inside_face<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    x: Point3<T>,
+    band: Band,
+) -> bool {
+    use crate::contain::{CurvedPlacement, FaceContainment};
+    constraint(
+        || match crate::contain::placement_unheld(body, face, x, band) {
+            Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), ..)) => Ok(()),
+            _ => Err(()),
+        },
+    )
     .is_some()
 }
 
@@ -1793,14 +1852,11 @@ impl<T: SpanLocate> TurnWindow<T> {
 }
 
 impl<T: Real> TurnWindow<T> {
-    /// The whole turn off the stored `lines` ([`turn_window`]).
+    /// The whole turn off the stored `lines` ([`turn_window`]). Where it
+    /// starts is a place: a window a turn wide holds every angle from any.
     fn whole(lines: &[f64]) -> Self {
         let (lo, hi) = turn_window(lines);
-        // from_f64: owed(bounds-re-enter-t-through-from-computed-with-no-row) — a bound:
-        //   TurnWindow::whole's turn: its low end the middle of the widest gap between the face's
-        //   stored lines (turn_window), its high end a turn and an ulp past it; a window a turn wide
-        //   holds every angle whatever its start, so the turn is a superset at every valuation
-        Self::Whole(ParamWindow::new(T::from_f64(lo), T::from_f64(hi)))
+        Self::Whole(ParamWindow::new(T::from_place(lo), T::from_place(hi)))
     }
 }
 
@@ -2165,6 +2221,7 @@ pub(crate) fn chart_boundary<T: Decide>(
 /// How many equal pieces [`chart_boundary`] cuts a step into
 /// ([`piece_cut`]), to read where along the locus each crosses it, and
 /// [`StepRead::spanned`] an image it reads by its boxes.
+// work-bound: unspendable — every piece is read, and how loose the reading is turns on how many
 const PIECES: u32 = 16;
 
 /// **A periodic face's chart window** ([`periodic_chart_window`]) on
@@ -2205,6 +2262,20 @@ pub(crate) fn bounded_chart_window<T: Decide>(
         .chain(rings)
         .collect::<Option<Vec<_>>>()?;
     latitude_window(body, face, loops, channels, allowance)
+}
+
+/// **The normals of a face on a torus**, as the points of the unit sphere
+/// about its frame's origin at the same chart points: its chart window's
+/// patch of that sphere. The face is read where its stored rows put it
+/// ([`RowAllowance::as_stored`]). `None` where it has no window.
+pub(crate) fn torus_face_normals<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    frame: &geom::Frame<T>,
+) -> Option<Cover<T>> {
+    let window = bounded_chart_window(body, face, RowAllowance::as_stored())?;
+    let (u, v) = (window.u?.turn.window(), window.v?.window());
+    Cover::patch(frame, (T::zero(), T::one()), u, v)
 }
 
 /// **A face's latitude window**, on a carrier whose latitudes end at two
@@ -2343,6 +2414,41 @@ pub(crate) fn face_ends<T: Decide + geom_brep::ScalarLanes>(
         }
         _ => None,
     }
+}
+
+/// **What the interior-loop guard reads of `face` against another implicit
+/// face** ([`geom_brep::ImplicitFace`]), `cover` its cover: where it ends
+/// ([`face_ends`]), and the rectangle of its surface's chart that holds it,
+/// its angles by its chart window where it has one and otherwise a whole
+/// turn. A sphere's window that reaches a pole holds the face only with its
+/// cap outset, so there too the turn is whole. `None` on a plane, and where
+/// [`face_ends`] is.
+pub(crate) fn implicit_face<T: Decide + geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    cover: &FaceCovered<T>,
+    band: Band,
+) -> Option<geom_brep::ImplicitFace<T>> {
+    use geom_brep::{FaceChart, FaceEnds, ImplicitFace};
+    let ends = face_ends(body, face, cover, band)?;
+    let chart = match ends {
+        FaceEnds::Plane(_) => return None,
+        FaceEnds::Ring { holds, .. } => FaceChart {
+            turn: holds.turn,
+            along: holds.tube,
+        },
+        FaceEnds::Axial(along) => {
+            let turn = bounded_chart_window(body, face, band_allowance(band))
+                .filter(|window| !window.poles.contains(&true))
+                .and_then(|window| window.u)
+                .map_or((T::zero(), T::tau()), |u| {
+                    let window = u.turn.window();
+                    (window.lo, window.hi)
+                });
+            FaceChart { turn, along }
+        }
+    };
+    Some(ImplicitFace { ends, chart })
 }
 
 /// **The periodic chart window, folded** over a face's loops
@@ -2492,16 +2598,16 @@ pub(crate) fn holds_points<T: Decide>(cover: &Cover<T>, points: &[Point3<T>], ba
         let scale = (p - Point3::origin()).norm() + far;
         // bare-rounding: re-pose — a hand charge of rounding, owed a re-posing.
         let near = geom_core::running::distance_toward_zero(near, scale);
-        let (read, log) = geom_core::k_stats::detached(|| {
+        let read = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 CoverRead::HoldsPoint,
                 geom_core::Margin::of(near),
                 band,
             )
-        });
+        })
         // This verdict is the answer's only record: a splice that dropped
         // it would let two runs answer differently unseen.
-        geom_core::k_stats::splice_superseded(log);
+        .superseded();
         !matches!(
             read,
             Ok(geom_core::Decided {
@@ -2536,6 +2642,28 @@ pub(crate) fn arc_cover<T: SpanLocate>(
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_err(EdgeUncovered::Carrier)
+}
+
+/// **How near the arc of `carrier` over `span` comes to `q`, from
+/// below**, as one number: a line's and a circle's own closed form
+/// ([`geom::Curve3::distance_within`]), and any other kind's cover's
+/// nearest ([`arc_cover`]). `None` where the arc has no cover.
+///
+/// A circle's cover is as tight but near an end of a very short arc, or
+/// of one a very short gap from a whole turn, where it reads zero past
+/// the end (`work/boxes/a-conic-arcs-cover-loses-a-point-past-the-end-of-a-very-short-arc.md`).
+///
+/// `containment::arc_distance_floor` asks another question, whether every
+/// piece of the arc clears a test, and reads the cover first for all kinds.
+pub(crate) fn arc_nearest<T: Decide>(
+    carrier: &geom::Curve3<T>,
+    span: (T, T),
+    q: Point3<T>,
+) -> Option<T> {
+    carrier.distance_within(q, span).or_else(|| {
+        let cover = arc_cover(carrier, span).ok()?;
+        Some(cover.nearest_from(&Site::Point(q)))
+    })
 }
 
 /// [`arc_cover`] of an edge that keeps its own
@@ -2730,6 +2858,35 @@ pub(crate) fn edge_cover_linked<T: SpanLocate>(
     edge_cover_of(e.certified(), ends)
 }
 
+/// [`edge_cover`], read as `A` takes the body.
+///
+/// # Errors
+///
+/// As [`edge_cover_of`].
+///
+/// # Panics
+///
+/// As [`edge_cover`].
+pub(crate) fn edge_cover_as<A: crate::read_as::ReadAs<T, At: Decide>, T: Decide>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Result<Cover<A::At>, EdgeUncovered> {
+    let view = body.proven_edge(edge);
+    let record = view.record();
+    let ends = (
+        A::point(edge_end_point(body, edge, record.he_plus, "he_plus")),
+        A::point(edge_end_point(body, edge, record.he_minus, "he_minus")),
+    );
+    let curve = view.certified().ok_or(EdgeUncovered::Scaffold)?;
+    let span = match curve.cover_span() {
+        CoverSpan::Whole => CoverSpan::Whole,
+        CoverSpan::Window(ParamWindow { lo, hi }) => {
+            ParamWindow::new(A::scalar(lo), A::scalar(hi)).into()
+        }
+    };
+    edge_cover_over(&*A::curve(curve.carrier()), span, ends)
+}
+
 /// **Why an edge has no cover** ([`edge_cover_of`]). A reader states its
 /// own direction on it: a pruning reader takes the box that overlaps
 /// everything, a granting reader refuses.
@@ -2755,7 +2912,7 @@ impl EdgeUncovered {
     ///
     /// [`geom_core::ladder::Aborts`] for a stored-data fault and a mixed
     /// carrier refusal.
-    pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub(crate) fn refusal(&self) -> geom_brep::recourse::Standing {
         match self.certified() {
             None => Ok(geom_core::ladder::Refusal::Limit),
             Some(why) => why.refusal(),
@@ -2833,6 +2990,106 @@ impl<T: Copy> ChartWindow<T> {
 mod cover_reach_rows;
 
 #[cfg(test)]
+mod face_uncovered_standing_rows {
+    use super::{BoundaryUnknown, EdgeUncovered, FaceUncovered};
+    use crate::{ChartRegionError, EdgeKey, VertexKey};
+    use geom::cover::{Entity, Uncovered, Unknown};
+    use geom::{CurveKind, SurfaceKind};
+    use geom_brep::recourse::Standing;
+    use geom_core::ladder::{Aborts, Refusal};
+
+    /// **A face with no cover stands by its cause**
+    /// ([`FaceUncovered::refusal`]), and the chart region's refusal as it
+    /// does: a reading not built and a face with no outline are limits, a
+    /// face not described yet and a stored-data fault aborts, and a
+    /// boundary that mixes the two an abort whichever comes first.
+    #[test]
+    fn a_face_with_no_cover_stands_by_its_cause() {
+        let surface =
+            |kind, what| FaceUncovered::of_carrier(Uncovered::new(Entity::Surface(kind), what));
+        let on_plane = |boundary| {
+            FaceUncovered::with_boundary(
+                Uncovered::new(Entity::Surface(SurfaceKind::Plane), Unknown::Unbounded),
+                boundary,
+            )
+        };
+        let edge = |why| BoundaryUnknown::Edge(EdgeKey::default(), why);
+        let scaffold = || edge(EdgeUncovered::Scaffold);
+        let ends = || edge(EdgeUncovered::Ends);
+        let net = edge(EdgeUncovered::Carrier(Uncovered::new(
+            Entity::Curve(CurveKind::Nurbs),
+            Unknown::PoisonedNet,
+        )));
+        let vertex = BoundaryUnknown::Vertex(VertexKey::default());
+        let (limit, abort): (Standing, Standing) = (Ok(Refusal::Limit), Err(Aborts));
+        for (what, why, standing) in [
+            (
+                "two edges not built",
+                on_plane(vec![scaffold(), scaffold()]),
+                limit,
+            ),
+            (
+                "no outline",
+                surface(SurfaceKind::Plane, Unknown::Unbounded),
+                limit,
+            ),
+            ("not described", FaceUncovered::pending(), abort),
+            (
+                "a poisoned net",
+                surface(SurfaceKind::Nurbs, Unknown::PoisonedNet),
+                abort,
+            ),
+            (
+                "a datum not finite",
+                surface(SurfaceKind::Torus, Unknown::NonFinite),
+                abort,
+            ),
+            ("an edge's poisoned net", on_plane(vec![net]), abort),
+            ("a lone vertex not finite", on_plane(vec![vertex]), abort),
+            (
+                "not built, then a fault",
+                on_plane(vec![scaffold(), ends()]),
+                abort,
+            ),
+            (
+                "a fault, then not built",
+                on_plane(vec![ends(), scaffold()]),
+                abort,
+            ),
+        ] {
+            assert_eq!(why.refusal(), standing, "{what}");
+            assert_eq!(
+                ChartRegionError::FaceUncovered(why).refusal(),
+                standing,
+                "{what}, in the chart region"
+            );
+        }
+    }
+
+    /// **At rest a face with no cover is a defect whatever its cause**,
+    /// one not built among them, which tier 2 refuses in a finished body:
+    /// the session box's finding aborts on every cause it names, and none
+    /// ends as a reading not built.
+    #[test]
+    fn a_finished_face_with_no_cover_aborts_whatever_its_cause() {
+        let mut read = 0;
+        for (name, finding) in crate::test_support_samples::validation_error_samples() {
+            if !name.starts_with("SessionBoxUncovered(") {
+                continue;
+            }
+            read += 1;
+            assert_eq!(finding.refusal(), Err(Aborts), "{name}");
+            let words = finding.render(geom_brep::recourse::Reading::AtRest);
+            assert!(
+                !words.contains(geom_core::NOT_YET_ENDING),
+                "{name}: {words}"
+            );
+        }
+        assert!(read > 0, "the samples hold the session box's finding");
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod chart_window_slack_rows {
     use super::{
@@ -2879,12 +3136,10 @@ mod chart_window_slack_rows {
     /// (a parallel run in `u`, a meridian run in `v`), and its channels:
     /// every number `at(value, tangent)`.
     fn wall<T: Real>(at: impl Fn(f64, f64) -> T) -> (WindowLoop<T>, ChartChannels<T>) {
-        // Each channel swings a little, so no amplitude is the zero whose
-        // root has no tangent.
         let free = |c: T, l: T| Channel::Free {
             c,
-            a: at(0.05, 0.3),
-            b: at(0.02, -0.1),
+            a: T::zero(),
+            b: T::zero(),
             l,
         };
         let parallel = Pcurve::Harmonic {
@@ -2986,7 +3241,7 @@ mod chart_window_slack_rows {
                     ends: None,
                 };
                 let w = window
-                    .finish(channels, RowAllowance::measured(at(envelope)))
+                    .finish(channels, RowAllowance::measured(envelope))
                     .expect("inside the guard");
                 assert!(w.v.is_none(), "{}: a cylinder reads no v", $lane);
                 let u = w.u.expect("a cylinder reads its u").turn.window();
@@ -3448,12 +3703,12 @@ pub(crate) mod face_support_rows {
                 pair: SurfacePair::new(sheet, plane),
                 selector: CurveSelector::Witness(on(u0 + FRAC_PI_2)),
             },
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 c,
                 Vec3::unit_z(),
                 geom_core::Size::fixture(rho),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: u0,
             param_end: u0 + PI,
         };

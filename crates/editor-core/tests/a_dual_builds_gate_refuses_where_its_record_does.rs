@@ -51,6 +51,7 @@ fn copies_apart(name: &'static str, x: [f64; 2], op: Option<u8>) -> (&'static st
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let at = |x: f64| Frame::translation([x, 0.0, 0.0]);
@@ -99,7 +100,9 @@ fn standing<T: topo::AtRestPolicy + Decide>(ev: &Evaluation<T>, id: RecipeNodeId
             format!("refused {:?}", e.kind)
         }
         Err(NodeStanding::Poisoned { .. }) => "poisoned".to_owned(),
-        Err(NodeStanding::NotInDocument { .. }) => "absent".to_owned(),
+        Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            "absent".to_owned()
+        }
         Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
     }
 }

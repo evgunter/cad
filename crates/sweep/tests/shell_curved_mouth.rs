@@ -51,7 +51,7 @@ fn cap_volume(rho: f64, h: f64) -> f64 {
 
 /// **A spherical cap opens to a seamed band.** The revolve wears the cap
 /// as one face whose seam runs from the wall's junction to the pole, its
-/// tip; the cavity's counterpart, lifted back onto the sphere, is a
+/// tip; the cavity's counterpart, on the same sphere, is a
 /// smaller cap over the same pole. The rim is the band between the
 /// wall's junction and the cavity's, and it keeps the operand's own face
 /// and seam: the cap survives ring-free, its seam cut short at the
@@ -242,7 +242,7 @@ fn split_cap(r: f64, h: f64, deg: f64) -> (Body<f64>, Vec<FaceKey>, f64, f64) {
     };
     let chart = |carrier: geom::Curve3<f64>| geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::chart(surface),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: s0,
         param_end: s1,
     };
@@ -404,9 +404,8 @@ fn vertex_at(body: &Body<f64>, rho: f64, y: f64) -> Option<topo::VertexKey> {
 /// one; each cone face reaches its apex at a corner, and lies on the
 /// nappe its other corners stand on. Sealed, the cavity's apex is the
 /// moved apex, slid `t / sin α` along the axis into the material.
-/// Opened through the cone, the cavity's counterpart cone is lifted
-/// back onto the designated one by the nappe-turned distance
-/// (`shell::lift_to`'s cone arm), and the cone, one face whose seam ends
+/// Opened through the cone, the cavity's counterpart cone is the
+/// designated one, and the cone, one face whose seam ends
 /// at the apex, is kept as a seamed band: the cavity wall's corner lands on
 /// the operand's cone at radius `r − t`, and the apex dies. Opened
 /// through the flat cap instead, the cavity runs out through it. Each
@@ -514,7 +513,7 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
         let lifted = apex + dir * a * slope;
         assert!(
             vertex_at(cup, a, lifted).is_some(),
-            "{what}: the cavity wall's corner is lifted onto the designated cone at r - t"
+            "{what}: the cavity wall's corner is on the designated cone at r - t"
         );
         let tip = vertex_at(&body, 0.0, apex).expect("the operand's apex");
         assert!(cup.get_vertex(tip).is_none(), "{what}: the apex dies");
@@ -681,7 +680,7 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
 }
 
 /// **Two distinct roots the same distance from the corner still
-/// refuse.** Opening the tangent dome lifts the cavity's sphere back to
+/// refuse.** Opening the tangent dome leaves the cavity's sphere at
 /// radius `r`, which CROSSES the cavity's cylinder at `r − t` at two
 /// stations `h ± √(r² − (r − t)²)`, symmetric about the old corner at
 /// the equator: a transversal pair, past the tangency arm, whose two
@@ -691,14 +690,14 @@ fn opening_a_tangent_dome_refuses_two_equidistant_roots() {
     let body = domed_vessel(0.5, 0.6);
     let dome = faces_on(&body, geom::SurfaceKind::Sphere);
     match open(&body, &dome, 0.05) {
-        Err(ShellError::Lift { error, .. }) => match *error {
+        Err(ShellError::Face { error, .. }) => match *error {
             topo::ReplaceFaceError::TogetherAxialCorner { what, .. } => assert!(
                 what.contains("same distance"),
                 "the refusal names the tie, got {what}"
             ),
             other => panic!("expected the corner solve's tie, got {other:?}"),
         },
-        other => panic!("expected the lift's refusal, got {other:?}"),
+        other => panic!("expected the offset's refusal, got {other:?}"),
     }
 }
 
@@ -835,7 +834,7 @@ fn annulus(r1: f64, r2: f64, h: f64) -> f64 {
 /// **A tube's wall wraps its period between two boundaries, and opens to
 /// two seamed bands.** Each cylinder wall of the full-revolve tube is one
 /// face walking its seam from one cap's circle to the other's; its cavity
-/// counterpart, lifted back, lies across the middle of it. The rim is a
+/// counterpart lies across the middle of it. The rim is a
 /// band at each end, between the wall's circle and its cavity twin: the
 /// designated face keeps the band at its seam's start under its key, and
 /// the band at the end is a new face on the same cylinder, recorded as the
@@ -980,7 +979,7 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
 /// **A void's band wall opens to two bands of its twin.** The tube shelled
 /// sealed at `0.08` has a void `[0.38, 0.42] × [0.08, 0.32]` whose walls
 /// are bands. Designated at `t = 0.02`, the void's face dies and its
-/// dilated twin's wall, lifted back onto it, survives as the two bands;
+/// dilated twin's wall, on the same cylinder, survives as the two bands;
 /// the void's wall becomes a cup opening into the gap. Volume: the outer
 /// thin wall plus that cup, the dilated void with its wall pulled back to
 /// the designated radius, less the void.
@@ -1106,7 +1105,10 @@ fn split_tube(ri: f64, ro: f64, h: f64) -> Body<f64> {
         topo::construction::MefSite::Chords { he1, he2 },
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::line(p1, geom::stated_direction((p2 - p1) / (p2 - p1).norm())),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                p1,
+                geom::stated_direction((p2 - p1) / (p2 - p1).norm()),
+            )),
             param_start: 0.0,
             param_end: (p2 - p1).norm(),
         },
@@ -1123,10 +1125,10 @@ fn split_tube(ri: f64, ro: f64, h: f64) -> Body<f64> {
         seam,
         geom_brep::EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(surface),
-            carrier: geom::Curve3::line(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
                 ends.0,
                 geom::stated_direction((ends.1 - ends.0) / (ends.1 - ends.0).norm()),
-            ),
+            )),
             param_start: 0.0,
             param_end: (ends.1 - ends.0).norm(),
         },

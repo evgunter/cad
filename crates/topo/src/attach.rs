@@ -76,6 +76,7 @@ use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDo
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
+use crate::wedge_reach::{Describing, FacePoints};
 use geom_core::Tol;
 use slotmap::SecondaryMap;
 
@@ -1178,7 +1179,7 @@ impl<T: Decide> Body<T> {
     /// `edge`'s two endpoint points, `he_plus` forward order — the
     /// points every attach door certifies a description against.
     /// `edge` is one the caller resolved.
-    fn edge_endpoints(&self, edge: EdgeKey) -> (Point3<T>, Point3<T>) {
+    pub(crate) fn edge_endpoints(&self, edge: EdgeKey) -> (Point3<T>, Point3<T>) {
         let [(_, start), (_, end)] = self.edge_ends(edge);
         (start, end)
     }
@@ -1249,37 +1250,7 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.set_edge_curve_certifying(crate::policy_lane::Origin::Callers, edge, curve, tol)
-    }
-
-    /// **The kernel's restatement of a stored edge**: `edge` re-described
-    /// as `description` on its own stored carrier and interval
-    /// ([`Body::restatement`]), through [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s gate,
-    /// certified as `site`'s. No caller states the carrier, so a span
-    /// refusal is the stored edge's.
-    ///
-    /// # Errors
-    ///
-    /// [`BadArgument::Stale`](crate::euler::BadArgument::Stale) if `edge`
-    /// does not resolve; [`EulerOpError::NoCarrierCurve`] on an edge
-    /// with no certified curve; then [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
-    ///
-    /// # Panics
-    ///
-    /// On a kernel bug: a stored edge whose own span or winding reads
-    /// certainly refused at the run's band.
-    pub(crate) fn restate_edge(
-        &mut self,
-        site: crate::policy_lane::KernelSite,
-        edge: EdgeKey,
-        description: EdgeDescriptionSpec<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        let spec = self.restatement(edge, description, Arg("edge"))?;
-        self.set_edge_curve_certifying(crate::policy_lane::Origin::Kernels(site), edge, spec, tol)
+        Describing::of(self).set_edge_curve(edge, curve, tol)
     }
 
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
@@ -1299,42 +1270,12 @@ impl<T: Decide> Body<T> {
     where
         T: crate::props::AtRestPolicy,
     {
-        self.restate_edge(
+        Describing::of(self).restate_edge(
             crate::policy_lane::KernelSite::StoredRestatement,
             edge,
             description,
             tol,
         )
-    }
-
-    /// **A transverse edge described as its faces' `Intersection`**: a
-    /// draft that kept the edge's own carrier restates it
-    /// ([`Body::restate_edge`] at `site`); a chord is a spec of the
-    /// caller's ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)).
-    ///
-    /// # Errors
-    ///
-    /// [`Body::restate_edge`]'s or [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve)'s.
-    ///
-    /// # Panics
-    ///
-    /// As [`Body::restate_edge`], on a kept draft.
-    pub(crate) fn describe_intersection(
-        &mut self,
-        site: crate::policy_lane::KernelSite,
-        edge: EdgeKey,
-        drafted: geom_brep::DraftedIntersection<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        match drafted {
-            geom_brep::DraftedIntersection::Kept(description) => {
-                self.restate_edge(site, edge, description, tol)
-            }
-            geom_brep::DraftedIntersection::Chord(spec) => self.set_edge_curve(edge, spec, tol),
-        }
     }
 
     /// `edge`'s stored carrier and interval, verbatim, under
@@ -1353,44 +1294,6 @@ impl<T: Decide> Body<T> {
         arg: Arg,
     ) -> Result<EdgeCurveSpec<T>, EulerOpError> {
         Ok(self.stored_curve_as(edge, arg)?.restated_as(description))
-    }
-
-    /// [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) certifying `curve` as `origin`'s.
-    fn set_edge_curve_certifying(
-        &mut self,
-        origin: crate::policy_lane::Origin,
-        edge: EdgeKey,
-        curve: EdgeCurveSpec<T>,
-        tol: Tol,
-    ) -> Result<CurveKey, EulerOpError>
-    where
-        T: crate::props::AtRestPolicy,
-    {
-        require_key(&self.edges, edge, EntityId::Edge, Arg("edge"))?;
-        let (p_start, p_end) = self.edge_endpoints(edge);
-        self.check_description_adjacent(edge, &curve.description)?;
-
-        let faces = crate::edge_faces(self, edge);
-        let certified = self.certify_edge_spec(
-            origin,
-            EdgeSubject::Keyed(edge),
-            Some(edge),
-            &[],
-            curve,
-            p_start,
-            p_end,
-            faces,
-            tol,
-        )?;
-        let rows = self.description_rows(&[(edge, &certified)], |_| Ok(Vec::new()), tol)?;
-
-        // ---- Mutation (infallible from here on). ----
-        let new = self.replace_edge_curve(edge, certified);
-        crate::pcurves::apply_site_rows(self, rows, None);
-
-        #[cfg(debug_assertions)]
-        self.assert_tier1_postcondition("set_edge_curve");
-        Ok(new)
     }
 
     /// The door [`Construct::describe_at_rest`](crate::construction::Construct::describe_at_rest) forwards to;
@@ -1413,26 +1316,24 @@ impl<T: Decide> Body<T> {
         let rest = crate::rest_locus([s_plus, s_minus]);
         let spec = match (&restated.description, rest) {
             (&EdgeDescriptionSpec::Scaffold(mc), geom_brep::RestLocus::Pair(pair)) => {
-                let description = self
-                    .reask_on(
-                        pair,
-                        [sides.plus.face, sides.minus.face],
-                        &restated.carrier,
-                        (restated.param_start, restated.param_end),
-                        Some(mc),
-                        band,
-                    )
-                    .map_err(|refusal| match refusal {
-                        geom_brep::PairRefusal::Mixed(stations) => {
-                            EulerOpError::RestJoinMixed { edge, stations }
-                        }
-                        geom_brep::PairRefusal::InBand(escalation) => {
-                            EulerOpError::RestJoinUndecided {
-                                edge,
-                                diag: escalation.diag(),
-                            }
-                        }
-                    })?;
+                let description = Self::reask_on(
+                    &FacePoints::of(self),
+                    pair,
+                    [sides.plus.face, sides.minus.face],
+                    &restated.carrier,
+                    (restated.param_start, restated.param_end),
+                    Some(mc),
+                    band,
+                )
+                .map_err(|refusal| match refusal {
+                    geom_brep::PairRefusal::Mixed(stations) => {
+                        EulerOpError::RestJoinMixed { edge, stations }
+                    }
+                    geom_brep::PairRefusal::InBand(escalation) => EulerOpError::RestJoinUndecided {
+                        edge,
+                        diag: escalation.diag(),
+                    },
+                })?;
                 EdgeCurveSpec {
                     description,
                     ..restated
@@ -1440,7 +1341,7 @@ impl<T: Decide> Body<T> {
             }
             (_, rest) => restated.at_rest(rest),
         };
-        self.restate_edge(
+        Describing::of(self).restate_edge(
             crate::policy_lane::KernelSite::AtRest,
             edge,
             spec.description,
@@ -1449,8 +1350,8 @@ impl<T: Decide> Body<T> {
         Ok(())
     }
 
-    /// **The must-carry rule asked again over a pair of this body's
-    /// surfaces** ([`geom_brep::reask_pair`]), over `carrier` on
+    /// **The must-carry rule asked again over a pair of the surfaces of
+    /// `points`' body** ([`geom_brep::reask_pair`]), over `carrier` on
     /// `interval` between `faces`, which lever its wedge
     /// ([`fn@crate::wedge_reach`]), `declared` riding an under-determined
     /// answer: the one
@@ -1465,7 +1366,7 @@ impl<T: Decide> Body<T> {
     ///
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_on(
-        &self,
+        points: &FacePoints<'_, T>,
         pair: geom_brep::SurfacePair,
         faces: [FaceKey; 2],
         carrier: &geom::Curve3<T>,
@@ -1476,10 +1377,11 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        let body = points.body();
         // A certified description names described surfaces only: the
         // certification door refuses a pending key.
         let surface = |k: SurfaceKey| {
-            let Some(Ok(s)) = self.surfaces.get(k).map(SurfaceSlot::described) else {
+            let Some(Ok(s)) = body.surfaces.get(k).map(SurfaceSlot::described) else {
                 unreachable!("{k:?} is a described surface a description this body holds names")
             };
             (k, s)
@@ -1489,7 +1391,7 @@ impl<T: Decide> Body<T> {
             [surface(ka), surface(kb)],
             carrier,
             interval,
-            crate::wedge_reach(self, faces, carrier, interval, band).bounds(),
+            points.wedge_reach(faces, carrier, interval, band).bounds(),
             declared,
             band,
         )
@@ -1507,7 +1409,7 @@ impl<T: Decide> Body<T> {
     ///
     /// [`geom_brep::PairRefusal`] on an in-band or mixed verdict.
     pub(crate) fn reask_chart_on(
-        &self,
+        points: &FacePoints<'_, T>,
         edge: EdgeKey,
         carrier: &geom::Curve3<T>,
         interval: (T, T),
@@ -1516,15 +1418,16 @@ impl<T: Decide> Body<T> {
     where
         T: geom_brep::ScalarLanes,
     {
+        let body = points.body();
         let sides = crate::readback::edge_sides_of(
-            self,
+            body,
             edge,
-            crate::live::proven(&self.edges, edge, EntityId::Edge),
+            crate::live::proven(&body.edges, edge, EntityId::Edge),
         );
         let (ka, kb) = sides.surfaces();
         // A pending face has no implicit form for the must-carry rule to
         // read, so the image is kept, as beside a spline chart.
-        let surface = |k: SurfaceKey| match self.surfaces.get(k) {
+        let surface = |k: SurfaceKey| match body.surfaces.get(k) {
             Some(slot) => slot.described().ok().map(|s| (k, s)),
             None => unreachable!("{k:?} is the surface of a face this body holds"),
         };
@@ -1532,7 +1435,7 @@ impl<T: Decide> Body<T> {
             return Ok(None);
         };
         let (fa, fb) = sides.faces();
-        let reach_read = crate::wedge_reach(self, [fa, fb], carrier, interval, band);
+        let reach_read = points.wedge_reach([fa, fb], carrier, interval, band);
         let reach = reach_read.bounds();
         geom_brep::reask_chart([a, b], carrier, interval, reach, band)
     }
@@ -1571,8 +1474,9 @@ impl<T: Decide> Body<T> {
                 Some((edge, description))
             })
             .collect();
+        let mut pass = Describing::of(self);
         for (edge, description) in parted {
-            self.restate_edge(
+            pass.restate_edge(
                 crate::policy_lane::KernelSite::PartedWrap,
                 edge,
                 description,
@@ -3903,12 +3807,12 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(Point3::new(-1.0, 0.0, 0.0)),
             },
-            carrier: geom::Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::circle(
                 Point3::origin(),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: core::f64::consts::TAU,
         }
@@ -5316,7 +5220,10 @@ mod tests {
             .unwrap();
         let ruling = |description| EdgeCurveSpec {
             description,
-            carrier: geom::Curve3::line(p0, geom_core::UnitVec3::exact_z()),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::line(
+                p0,
+                geom_core::UnitVec3::exact_z(),
+            )),
             param_start: 0.0,
             param_end: 1.0,
         };

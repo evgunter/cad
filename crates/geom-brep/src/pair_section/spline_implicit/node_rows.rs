@@ -239,7 +239,7 @@ fn a_node_lists_its_lines_side_and_four_arcs() {
         let wall_above = on_cross(mid) * node.normal.z > 0.0;
         assert_eq!(
             node.above,
-            if wall_above { wall } else { wall.other() },
+            Some(if wall_above { wall } else { wall.other() }),
             "flipped {flipped}, plane first {plane_first}: the side in sector 0, along the \
              node's normal"
         );
@@ -898,7 +898,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                     pair: SurfacePair::new(k_a, k_b),
                     selector: CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
                 },
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: 0.0,
                 param_end: 1.0,
             },
@@ -927,7 +927,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(short.mid_point(0.0, 1.0)),
             },
-            carrier: short.clone(),
+            carrier: crate::StatedCurve::new(short.clone()),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -1051,7 +1051,7 @@ fn chord_at_rest(
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -1070,19 +1070,26 @@ fn chord_at_rest(
 /// to its node on the sphere of radius 100 resting there, over its whole
 /// span, the half that ends at the node and the tenth that does; against
 /// the plane at walls a hundredth, one and a hundred units across. The
-/// wall's image of the arc is built on the arc's own knots, graded toward
-/// the node as the trace graded them, so its end span lies in the node's
-/// box as the trace's did, and the tenth's tube ends in the node's box at
-/// the node's end and at no other.
+/// surfaces cross at an angle that falls to nothing at the node, so the
+/// tenth's sample nearest it has a margin of 3e-4 of the wall, and the
+/// smallest wall is `5e4 ε` across where that is more than a hundredth,
+/// which holds that margin past the band: at ε 1e-6 the wall is 0.05 across
+/// and the margin 1.56 times the band's edge. The wall's image of the arc is
+/// built on the arc's own knots, graded toward the node as the trace graded
+/// them, so its end span lies in the node's box as the trace's did, and the
+/// tenth's tube ends in the node's box at the node's end and at no other.
 ///
-/// Red against: the image built on a uniform chain
-/// (`carrier_image::chain` reading every carrier as a closed form),
-/// whose end span is far wider than the node's box: every chord refuses
-/// `TubeStraddles`.
+/// Red against: the chord's tube reading no node at its ends (`node_ends`
+/// giving none in `ssi::certify`), whose crossing bound at the node's end
+/// then falls into the band. The image built on a uniform chain
+/// (`carrier_image::chain` reading every carrier as a closed form) turns
+/// the row red at ε 1e-6 alone, in the trace: a chord's own image is
+/// refined until it fits, and certifies from that chain too.
 #[test]
 fn a_carried_node_arcs_chord_certifies_at_rest() {
     let mut poses: Vec<(String, f64, Surface<f64>, Surface<f64>)> = Vec::new();
-    for s in [0.01, 1.0, 100.0] {
+    let small = 0.01_f64.max(5e4 * Tol::witness().eps());
+    for s in [small, 1.0, 100.0] {
         for (what, wall) in scaled(s) {
             poses.push((format!("{what} at {s}"), s, level(0.0), wall));
         }
@@ -1121,15 +1128,16 @@ fn a_carried_node_arcs_chord_certifies_at_rest() {
             let Surface::Nurbs(net) = wall else {
                 unreachable!("the poses' walls are splines")
             };
-            let tube = crate::edge_nurbs::residual_nurbs_limbs(
+            let tube = crate::edge_nurbs::spline_door(
                 &arc.carrier,
                 toward(0.1),
-                partner,
-                net,
-                geom_core::test_support::fixture_lever(*s),
+                crate::edge_nurbs::SplinePair::Residual { partner, wall: net },
+                *s,
                 band(),
+                &|_| Ok(0.0),
             )
             .unwrap_or_else(|e| panic!("{what}, arc {k}: the limbs hold: {e:?}"))
+            .1
             .tube;
             let SsiTube::Chart { nodes, .. } = tube else {
                 panic!("{what}, arc {k}: proved on the wall's chart: {tube:?}");
@@ -1410,6 +1418,28 @@ fn beside_a_side(
     (read, (ball, wall, r), (windows, arcs))
 }
 
+/// `carrier` over `span` is the whole lobe on `x > 0` of the figure eight
+/// [`beside_a_side`]'s ball (radius `r`) and wall meet in: each sample
+/// within ε of both, and the farthest at the lobe's tip, where `y` is
+/// zero, at `z = r/50.5`.
+fn is_the_figures_lobe(carrier: &geom::Curve3<f64>, (t0, t1): (f64, f64), r: f64) {
+    let eps = band().zero();
+    let mut far = 0.0_f64;
+    for k in 0..=4000 {
+        let q = carrier.eval(t0 + (t1 - t0) * f64::from(k) / 4000.0);
+        let on_ball = (q.distance(pt(0.0, 0.0, r)) - r).abs();
+        let on_wall = (q.z - (0.505 * q.x * q.x + 0.495 * q.y * q.y) / r).abs();
+        assert!(on_ball <= eps && on_wall <= eps, "off the pair at {q:?}");
+        far = far.max(q.x / r);
+    }
+    let z = 1.0_f64 / 50.5;
+    let tip = (z + 49.5 * z * z).sqrt();
+    assert!(
+        (far - tip).abs() <= 1e-6,
+        "the lobe's tip: {far}, not {tip}"
+    );
+}
+
 /// **A node nearer a side than its arcs' end spans is read, and its loop
 /// carried back to it** ([`beside_a_side`]): no box about the node that
 /// holds the loop's whole end span fits inside the wall, and the pair is
@@ -1420,6 +1450,11 @@ fn beside_a_side(
 /// whose margin is read, 189 where ε is 1e-8 of the ball's radius. Red
 /// where ε is 1e-10 of it against `φ` at a point read in intervals alone:
 /// the loop's start is then not placed.
+///
+/// The answer is the closed form's ([`is_the_figures_lobe`]): over the
+/// ball's radius the locus is `x² = z + 49.5z²`, `y² = z − 50.5z²`, a
+/// figure eight about the node. Its lobe on `x > 0` lies whole inside the
+/// wall, and the side cuts the other in two arcs.
 #[test]
 fn a_nearly_osculating_node_against_a_side_is_carried_to() {
     for share in [1e-8, 1e-9, 5e-10, 3e-10, 1e-10] {
@@ -1448,6 +1483,7 @@ fn a_nearly_osculating_node_against_a_side_is_carried_to() {
         };
         let rest = chord_at_rest(&loop_.carrier, loop_.span, (&ball, &wall), 0.2 * r);
         assert!(rest.is_ok(), "at {share:e} the loop: {:?}", rest.err());
+        is_the_figures_lobe(&loop_.carrier, loop_.span, r);
         for arc in sides {
             let (t0, t1) = arc.span;
             let tip = if arc.shape.nodes()[0].is_some() {
@@ -1684,7 +1720,7 @@ fn flat() -> (NurbsSurface<f64>, SectionNode<f64>) {
         point: pt(0.5, 0.5, 0.0),
         normal: Vec3::unit_z(),
         lines: [Vec3::unit_x(), Vec3::unit_y()],
-        above: PairSide::First,
+        above: Some(PairSide::First),
     };
     (net, node)
 }
@@ -1796,7 +1832,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
     }
     let got = super::witness(
         &b,
-        net,
+        (net, crate::ssi::pose::Anchor::WORLD),
         super::Bracketed {
             surface: &plane,
             form: &form,

@@ -39,15 +39,19 @@
 //!   direction it runs no farther than [`INVERT_FLOOR`] of the radius or
 //!   is no wider in the chart than feet are told apart
 //!   ([`INVERT_SAME_FOOT`]), or it is [`INVERT_DEPTH`] deep. There it is
-//!   answered by Newton alone: a foot
-//!   reached within the cell stands for whatever feet the cell holds,
-//!   which lie that near it. Nothing proves it is the only one.
+//!   answered by Newton alone, proved to hold one foot or not: a foot
+//!   reached in the cell, or outside it by no more than feet are told
+//!   apart, stands for whatever feet the cell holds, which lie that near
+//!   it. Nothing proves it is the only one. The margin is what a foot on
+//!   the cell's edge needs: Newton's parameter is rounded, and can fall
+//!   just past the edge of the one cell that holds the foot.
 //!
 //! **What an answer establishes.** The cells that survive the discard
 //! and touch one another in the chart are a **patch**: one stretch of the
 //! surface within the radius of the point. With
 //! [`SurfaceInversion::unsettled`] empty, every foot within the radius
-//! that lies in a proved cell is among the feet, each floor cell has its
+//! that lies in a cell proved above the floor is among the feet, each
+//! floor cell has its
 //! foot or lies in a patch one was read in, and every patch a floor cell
 //! lies in holds a foot. So no stretch of the surface within the radius
 //! goes unanswered, and an empty answer means no foot is within the
@@ -73,12 +77,21 @@ use crate::surfaces::{NurbsSurface, SurfaceProjection, SurfaceProjectionRun, Sur
 /// The most halvings of a knot-span cell, both directions together
 /// (D9). Each cut goes across the direction the cell runs farther
 /// along.
+///
+/// A cell that deep is answered by Newton alone, as one at
+/// [`INVERT_FLOOR`] is.
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — the cell is answered by Newton alone
 pub const INVERT_DEPTH: u32 = 64;
 
 /// The most cells one inversion keeps (D9): the blocks and cells that
 /// survive the discard. A radius wide enough to hold more of the surface
 /// than this many resolve is refused
 /// ([`SurfaceInversionRefusal::Budget`]).
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`).
+// work-bound: construction — a section's branch is marched in place of the carrier whose image has no entry; everywhere else it refuses as `SurfaceInversionRefusal::Budget`
 pub const INVERT_MAX_CELLS: usize = 1 << 16;
 
 /// The share of a chart direction's width within which two feet are one
@@ -88,6 +101,10 @@ pub const INVERT_SAME_FOOT: f64 = 1e-9;
 
 /// The share of the radius a cell that is not proved is cut down to in
 /// space before Newton alone answers it (module docs, D9).
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a cell cut finer may be proved, so the share can move which feet are
+/// found, and a wall's image is entered at one of them.
 pub const INVERT_FLOOR: f64 = 1.0 / 1024.0;
 
 /// Every foot of a point on a surface within a radius
@@ -152,7 +169,7 @@ impl core::fmt::Display for SurfaceInversionRefusal {
 impl core::error::Error for SurfaceInversionRefusal {}
 
 /// A homogeneous control point, `(w·x, w·y, w·z, w)`, enclosed.
-type Hom = [Interval; 4];
+pub(super) type Hom = [Interval; 4];
 
 fn point(x: f64) -> Interval {
     Interval::from_bounds(x, x)
@@ -162,16 +179,16 @@ fn point(x: f64) -> Interval {
 /// ends, and whether each end is a side (module docs): an end of the
 /// chart, or a knot the surface is only continuous across.
 #[derive(Clone, Copy)]
-struct KnotCell {
-    span: usize,
-    a: f64,
-    b: f64,
+pub(super) struct KnotCell {
+    pub(super) span: usize,
+    pub(super) a: f64,
+    pub(super) b: f64,
     side: (bool, bool),
 }
 
 /// One direction's nonempty spans. A knot that does not certify bounds
 /// its span at no finite place, so the span is held rather than dropped.
-fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
+pub(super) fn knot_cells<T: CertifiedBounds>(knots: &geom_core::spline::Knots<T>) -> Vec<KnotCell> {
     let degree = knots.degree();
     let runs: Vec<(Interval, usize)> = knots
         .runs()
@@ -255,7 +272,7 @@ fn bounding(points: impl Iterator<Item = [Interval; 3]>) -> Option<([f64; 3], [f
 /// `net[k][l]`, restricted along `u` and then along `v`
 /// ([`geom_core::spline::SpanRow::restrict`]). `None` where the blossom
 /// door refuses.
-fn restricted<T: Real>(
+pub(super) fn restricted<T: Real>(
     win: SurfaceWindow<'_, T>,
     lifted: &[Hom],
     u: (f64, f64),
@@ -577,13 +594,10 @@ impl<T: CertifiedBounds> NurbsSurface<T> {
             let cuts_v = cv.a < mv && mv < cv.b && cv.b - cv.a > same.1 && run_v > small;
             let floor = depth >= INVERT_DEPTH || !(cuts_u || cuts_v);
             if what == Proved::One || floor {
-                // A proved cell's foot lies in it; a floor cell's within
-                // what the chart tells apart of it.
-                let slack = if what == Proved::One {
-                    (0.0, 0.0)
-                } else {
-                    same
-                };
+                // At the floor a foot lies within what the chart tells
+                // apart of its cell. Above it a proved cell's lies in it,
+                // and one just past an edge can be the next cell's.
+                let slack = if floor { same } else { (0.0, 0.0) };
                 let within =
                     |x: f64, (a, b): (f64, f64), slack: f64| a - slack <= x && x <= b + slack;
                 let landed = foot(self.project_from_seed(p, mu, mv)).filter(|foot| {

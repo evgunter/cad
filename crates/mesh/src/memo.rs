@@ -605,21 +605,23 @@ pub(crate) enum Placement<'m> {
 impl Placement<'_> {
     /// **Each triangle's corners as shared mesh ids**, `None` for a point
     /// of the patch's own (`crate::join::census`).
-    pub(crate) fn corners(&self, mut each: impl FnMut([Option<u32>; 3])) {
+    pub(crate) fn corners(&self) -> Vec<[Option<u32>; 3]> {
         match self {
-            Self::Lane(patch) => {
-                for t in &patch.triangles {
-                    each(t.map(PatchVertex::shared));
-                }
-            }
-            Self::Memo { stored, boundary } => {
-                for t in &stored.triangles {
-                    each(t.map(|v| match v {
+            Self::Lane(patch) => patch
+                .triangles
+                .iter()
+                .map(|t| t.map(PatchVertex::shared))
+                .collect(),
+            Self::Memo { stored, boundary } => stored
+                .triangles
+                .iter()
+                .map(|t| {
+                    t.map(|v| match v {
                         StoredVertex::Boundary(i) => Some(boundary[i as usize]),
                         StoredVertex::Local(_) => None,
-                    }));
-                }
-            }
+                    })
+                })
+                .collect(),
         }
     }
 
@@ -2019,7 +2021,7 @@ mod tests {
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+            slope: geom::ConeSlope::fixture(0.5_f64),
         };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {

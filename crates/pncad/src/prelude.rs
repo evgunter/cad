@@ -195,7 +195,7 @@ pub use ::profile::{
 // program form) and the
 // §2c spec modes the one `arc_to(spec)` leg and the fused fillet
 // family dispatch through (`Bulge`/`Via`/`Center`/`Radius`/`Sweep`/
-// `ArcLen` + the `ArcSide` bit), with the states an arc arrival can
+// `ArcLen`/`End` + the `ArcSide` bit), with the states an arc arrival can
 // leave the chain in.
 // `ClosedLoop` and `circle_split` belong to this group because a
 // closing verb RETURNS a `ClosedLoop`, so a prelude user could hold
@@ -206,10 +206,9 @@ pub use ::profile::{
 // half of the closed-carrier vocabulary a crate away; `ellipse` and
 // `rectangle` are the other complete-loop forms, beside them.
 pub use ::profile::{
-    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, ContinueTarget, CornerReason,
-    CornerRefusal, CornerWindow, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
-    PathNoCornerReason, Radius, Start, Sweep, TangentArcTarget, Via, circle, circle_split, ellipse,
-    rectangle,
+    ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ClosedLoop, CornerReason, CornerRefusal,
+    CornerWindow, End, LineTarget, OntoTarget, Open, OpenPath, PartialPath, PathError,
+    PathNoCornerReason, Radius, Start, Sweep, Via, circle, circle_split, ellipse, rectangle,
 };
 // **The profile refusals' own payload vocabulary**, carried beside
 // the refusals for the reason the blend four ride in group 3: a
@@ -433,9 +432,10 @@ pub use sweep::blend::{
 // caller can match which cavity refused. `OneWall` is
 // `Lofted::one_wall_junctions`' reason, why a wall–wall junction is
 // stated on one wall, so a caller reading that record can match it.
+// `Seam` is the element of `Lofted::seam_edges` and `joint_edges`.
 pub use sweep::{
     BandWall, Cavity, CavityOrigin, ExtrudeError, ExtrudeSide, Extruded, Extrusion, LoftError,
-    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, SideWall,
+    Lofted, OneWall, Revolution, RevolveAxis, RevolveError, Revolved, RevolvedKind, Seam, SideWall,
     TubeError, TubeWindow, extrude, loft_body, revolve, sweep_body, tube_along_arc,
     tube_along_arc_hollow,
 };
@@ -606,7 +606,7 @@ pub use topo::{
 // All four cross to Python as well, and this list is what made that
 // spellable. `ValidationError.findings` carries one word per failure —
 // the arm, plus `CensusContact` as `contact_kind`, `CensusSubject` as
-// `subject_kind` with the entity's kind beside it, `StaleDeclaration`
+// `subject_kind` with the entity's and the pair's kinds beside it, `StaleDeclaration`
 // as `stale_kind` and `RingContact` as `ring_contact_kind` — so the
 // asymmetry these entries were written under, a Rust caller matching
 // the arm while a Python caller read the sentence, is closed for every
@@ -625,7 +625,9 @@ pub use topo::{
 // the vocabulary its variants carry, `Budget` what it may spend, a
 // `Question` the two stated together (`Settle::within`), and `Stop` why
 // it stopped.
-// `VolumeEnclosure` is a certificate's bracket. `MassMeasurement` is
+// `Mass` is a volume and an area: `MassProperties` holds one of its
+// closed-form faces and one of its quadrature's. `VolumeEnclosure` is a
+// certificate's bracket. `MassMeasurement` is
 // what a measurement answers (a finished body's `AtRestBody::measure`
 // continues its finish's certificate to one), and
 // `SettleVerdict` what `Stop::Settled` says a deciding predicate
@@ -637,7 +639,7 @@ pub use topo::{
 // `Unmet` what `MassMeasurement::met` answers where the number went
 // unmet.
 pub use topo::{
-    Budget, HoldsAt, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
+    Budget, HoldsAt, Mass, MassMeasurement, MassProperties, MassPropsError, Question, Settle,
     SettleVerdict, ShellRole, Stop, Unmet, VolumeEnclosure, mass_properties,
 };
 
@@ -778,13 +780,13 @@ pub use editor_core::{NameTextError, StableName};
 // module docs carry the worked examples).
 pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
-    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError,
-    MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole, PieceRun, Pose,
-    ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side, SplitHalf,
-    StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices, attribute,
-    denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame, face_name,
-    select, select_where, vertex_position,
+    CurveKind, CurveKindSet, Denotation, EntityKind, GeomPred, GlueClass, InterrogateError, Lean,
+    LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef, NameTable, OpGroup, PieceRole,
+    PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError, RimSupport, RolePath, RoleSeg,
+    RunLine, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense, Side,
+    SplitHalf, StepId, SurfaceKindSet, TagPat, all_bodies, all_edges, all_faces, all_vertices,
+    attribute, denotation, edge_carrier_kind, edge_frame, edge_name, face_carrier_kind, face_frame,
+    face_name, select, select_where, vertex_position,
 };
 // The KERNEL query seat (`topo::query`): the same selection
 // vocabulary as a pure function of a `Body`, for the caller who holds

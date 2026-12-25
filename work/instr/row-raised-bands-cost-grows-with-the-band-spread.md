@@ -73,3 +73,5 @@ If a real body needs it, the snap comes back as a cost lever on the band
 schedule: would aligning these bands' columns to the patch count save triangles?
 The retired code is at the parent of the retiring commit
 (`NurbsCellGrid::band_schedule`'s fixpoint, `NurbsFaceBound::step_v_at`).
+
+- 2026-12-24 — A real body paid the trim's half of this: a wall cut an ulp past a cell of its bound (`how-near-a-bound-cell-a-wall-is-cut-sets-its-whole-lattice`). A strip that the trim leaves at either end of the schedule no longer enters the metric while it is under the clearance of a row (`nurbs_cert::is_trim_strip`). A thin span between two others, this row's own case, still does.

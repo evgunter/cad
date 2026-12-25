@@ -32,7 +32,14 @@ fn crest(p: Vec3<f64>, n: Vec3<f64>) -> topo::AtRestBody<f64> {
             at(-0.3, side, 0.0),
         ])]
     };
-    let lofted = sweep::loft_body(&zs.map(section), &stacked_at(&zs), 2, tol()).expect("it lofts");
+    let lofted = sweep::loft_body(
+        &zs.map(section),
+        &stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("it lofts");
     // The block's up is `−n`, and its loft runs along the partner's face.
     let up = -n;
     let across = if n.z.abs() > 1e-3 {
@@ -141,7 +148,7 @@ fn verdicts(kind: Partner, short: f64) -> Vec<String> {
     let a = finished("the partner", a, tol());
     let b = crest(p, n);
     let is = |body: &Body<f64>, face, kind| body.face_surface(face).unwrap().kind() == kind;
-    topo::test_support::no_event_section_report(&a, &b, tol())
+    topo::test_support::no_event_section_report(&a, &b, &[], tol())
         .expect("the section pass reads every pair")
         .into_iter()
         .filter(|(fa, fb, _)| is(&a, *fa, kind.surface()) && is(&b, *fb, SurfaceKind::Nurbs))
@@ -218,10 +225,7 @@ fn post(y: f64) -> topo::AtRestBody<f64> {
     let profile = profile::Profile::new(profile::SketchPlane::<f64>::xy(), circle)
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     finished(
         "the post",
         sweep::extrude(&profile, along, tol()).unwrap().body,
@@ -239,7 +243,14 @@ fn plug(from: f64, radius: impl Fn(f64) -> f64) -> topo::AtRestBody<f64> {
             (Point2::new(r, 0.0), 1.0),
         ])]
     };
-    let lofted = sweep::loft_body(&zs.map(section), &stacked_at(&zs), 2, tol()).unwrap();
+    let lofted = sweep::loft_body(
+        &zs.map(section),
+        &stacked_at(&zs),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .unwrap();
     finished("the plug", lofted.body, tol())
 }
 
@@ -253,7 +264,7 @@ fn volume(body: &topo::AtRestBody<f64>) -> f64 {
 /// Whether every pair of `a`'s walls on a surface of `kind` and a lofted
 /// one clears.
 fn walls_clear(a: &topo::AtRestBody<f64>, kind: SurfaceKind, b: &topo::AtRestBody<f64>) -> bool {
-    topo::test_support::no_event_section_report(a, b, tol())
+    topo::test_support::no_event_section_report(a, b, &[], tol())
         .unwrap()
         .iter()
         .filter(|(f, g, _)| {
@@ -306,7 +317,14 @@ fn a_loop_or_a_touch_on_the_rim_is_refused_by_the_rim() {
                 at(-0.3, side, 0.0),
             ])]
         };
-        let lofted = sweep::loft_body(&zs.map(section), &stacked_at(&zs), 2, tol()).unwrap();
+        let lofted = sweep::loft_body(
+            &zs.map(section),
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .unwrap();
         finished("the touching block", lofted.body, tol())
     };
     for (what, post, wall) in [
@@ -351,7 +369,14 @@ fn a_hole_tangent_at_a_half_balls_rim_clears_and_one_two_eps_past_it_does_not() 
             };
             vec![ring(1.0, 1.0), ring(r, -1.0)]
         };
-        let lofted = sweep::loft_body(&zs.map(section), &stacked_at(&zs), 2, tol()).unwrap();
+        let lofted = sweep::loft_body(
+            &zs.map(section),
+            &stacked_at(&zs),
+            &sweep::LoftMatch::InOrder,
+            2,
+            tol(),
+        )
+        .unwrap();
         let plate = finished("the plate", lofted.body, tol());
         assert_eq!(
             walls_clear(half, SurfaceKind::Sphere, &plate),

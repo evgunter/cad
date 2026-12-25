@@ -56,6 +56,7 @@ fn prism<T: AtRestPolicy>() -> Body<T> {
     sweep::loft_body::<T>(
         &sweep::test_support::lift_sections::<T>(&[square(), square(), square()]),
         &sweep::test_support::lift_places::<T>(&places, geom_core::Tol::witness()),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -129,7 +130,7 @@ fn describe<T: AtRestPolicy>(body: &mut Body<T>, edge: EdgeKey, s1: SurfaceKey, 
                     carrier.eval((t0 + t1) * T::from_f64(0.5)),
                 ),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start: t0,
             param_end: t1,
         },
@@ -255,15 +256,8 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
         T::NAME
     );
     // The check-4 certificate IS the hull bound (`envelope`, with its
-    // statement above), compared as the bits of its enclosure's ends:
-    // `f64`'s are the value's, `Interval`'s its bracket's.
-    let bits = |e: T| {
-        (
-            geom_core::test_support::RawEnds::lo(e).to_bits(),
-            geom_core::test_support::RawEnds::hi(e).to_bits(),
-        )
-    };
-    let parent_hull = bits(parent.certificate().envelope);
+    // statement above), compared as its bits.
+    let parent_hull = parent.certificate().envelope.to_bits();
     let (t0, t1) = parent.params();
     let t = (t0 + t1) * T::from_f64(0.5);
     let created = body
@@ -288,7 +282,7 @@ fn split_carries<T: AtRestPolicy + geom_core::CertifiedBounds>(
             assert_eq!(
                 (
                     cache.certificate().statement,
-                    bits(cache.certificate().envelope)
+                    cache.certificate().envelope.to_bits()
                 ),
                 (
                     geom_brep::EnvelopeStatement::MapResidualComposite,

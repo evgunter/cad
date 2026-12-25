@@ -113,6 +113,7 @@
 //! the same class, under its own kind.
 
 use geom::{NurbsSurface, Surface};
+use geom_core::interval::max_bound;
 use geom_core::{Band, LengthOutOfFormat, NoDirection, Point3, RigidMotion, Vec3};
 
 use crate::interpret::{FileBand, Read};
@@ -150,11 +151,8 @@ pub(crate) enum Recognition {
     IllConditioned {
         /// The kind whose estimator declined.
         kind: PromotedKind,
-        /// The length the estimator could not answer on (meters): for
-        /// a margin read at the file's band, the one that fell inside
-        /// ε_in; for the cone's quarter-turn decline, the samples'
-        /// separation along the axis, too short against their radial
-        /// run for any half-angle ([`estimate_cone`]).
+        /// The length the estimator could not answer on (meters): the
+        /// margin that fell inside ε_in.
         margin: f64,
     },
 }
@@ -207,7 +205,9 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
         };
     }
     let curved: [(PromotedKind, Estimator); 3] = [
-        (PromotedKind::Cone, estimate_cone),
+        (PromotedKind::Cone, |patch, file| {
+            Ok(estimate_cone(patch, file))
+        }),
         (PromotedKind::Sphere, estimate_sphere),
         (PromotedKind::Torus, estimate_torus),
     ];
@@ -243,7 +243,7 @@ pub(crate) fn recognize(patch: &NurbsSurface<f64>, file: FileBand) -> Recognitio
 ///
 /// `Err(margin)` is the estimator declining at the band, as the
 /// cylinder's is: the sphere's, at a radius the file's band does not
-/// read positive; the cone's, at a slope no half-angle holds.
+/// read positive. The cone's never declines.
 type Estimator = fn(&NurbsSurface<f64>, FileBand) -> Result<Option<Surface<f64>>, f64>;
 
 /// The curved-kind certificate (module docs): `candidate` and its
@@ -575,14 +575,13 @@ fn curvature_at(patch: &NurbsSurface<f64>, fu: f64, fv: f64) -> Option<Curvature
 /// heights whichever parameter is the azimuth.
 const DIAGONAL: [f64; 3] = [1.0 / 8.0, 1.0 / 2.0, 7.0 / 8.0];
 
-/// **A recognized carrier's frame, minted decided**: `axis`, an
-/// estimator's direction already, squared as the frame door squares it,
-/// and the part of `u_ref` square to it decided at the least band under
-/// `site` ([`RigidMotion::from_aim_and_reference`]). It is
-/// [`geom::Frame::new`]'s arithmetic step for step, so an input already
-/// unit and square keeps its bits. A seam along the axis (no part square
-/// to it, or one under the format) is a typed refusal there, which
-/// declines the candidate here (`None`), where the undecided square
+/// **A recognized carrier's frame, minted decided**: `axis`'s length,
+/// an estimator's direction already, and the part of `u_ref` square to it
+/// decided at the least band under `site`, then the frame
+/// [`geom::Frame::new`] builds from the two, bit for bit
+/// ([`RigidMotion::from_axis_and_reference`]). A seam along the axis (no
+/// part square to it, or one under the format) is a typed refusal there,
+/// which declines the candidate here (`None`), where the undecided square
 /// would have poisoned the frame.
 fn decided_frame(
     origin: Point3<f64>,
@@ -590,15 +589,9 @@ fn decided_frame(
     u_ref: Vec3<f64>,
     site: Frame,
 ) -> Option<geom::Frame<f64>> {
-    RigidMotion::from_aim_and_reference(
-        origin,
-        geom_core::UnitVec3::squared(axis),
-        u_ref,
-        site,
-        Band::least(),
-    )
-    .ok()
-    .map(|m| geom::Frame::of_motion(&m))
+    RigidMotion::from_axis_and_reference(origin, axis, u_ref, site, Band::least())
+        .ok()
+        .map(|m| geom::Frame::of_motion(&m))
 }
 
 /// The unit direction of `p − centre` with its component along `axis`
@@ -644,26 +637,9 @@ fn seam_reference(
 /// `Δρ/Δh` and the apex where `ρ` reaches zero, the axis oriented so the
 /// slope is positive (the patch on the opening nappe).
 ///
-/// A slope whose angle is no half-angle ([`geom::HalfAngle::new`]: one
-/// so steep its arctangent rounds to a quarter turn) is no cone the
-/// kernel can pose: the estimator declines with the length that vanished,
-/// the two samples' separation along the axis, `|h₂ − h₀|`, which the
-/// slope `Δρ/Δh` divides by and which is too short against their radial
-/// run `Δρ` for `atan` to land under `RIGHT`.
-fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Result<Option<Surface<f64>>, f64> {
-    let Some((frame, slope, rise)) = cone_pose(patch, file) else {
-        return Ok(None);
-    };
-    match geom::HalfAngle::new(geom_core::Real::atan(slope)) {
-        Ok(half_angle) => Ok(Some(Surface::Cone { frame, half_angle })),
-        Err(_) => Err(rise),
-    }
-}
-
-/// [`estimate_cone`]'s frame, its slope `tan α` and the two samples'
-/// separation along the axis `|h₂ − h₀|`, before the half-angle is
-/// minted.
-fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f64>, f64, f64)> {
+/// `None` where the samples give no axis, or no slope a cone holds
+/// ([`geom::ConeSlope::new`]).
+fn estimate_cone(patch: &NurbsSurface<f64>, file: FileBand) -> Option<Surface<f64>> {
     let s0 = curvature_at(patch, DIAGONAL[0], DIAGONAL[0])?;
     let s2 = curvature_at(patch, DIAGONAL[2], DIAGONAL[2])?;
     let base = s0.centre();
@@ -675,7 +651,6 @@ fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f
     };
     let (h0, rho0) = read(s0.point, axis);
     let (h2, rho2) = read(s2.point, axis);
-    let rise = (h2 - h0).abs();
     let (mut h0, mut slope) = (h0, (rho2 - rho0) / (h2 - h0));
     if slope < 0.0 {
         axis = -axis;
@@ -694,20 +669,22 @@ fn cone_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame<f
             let h = (*p - base).dot(axis);
             (lo.min(h), hi.max(h))
         });
-    if !(slope.is_finite() && slope > 0.0)
-        || file.read(Reading::RecognizedConditioning, slope * (reach.1 - reach.0)) == Read::Zero
+    let slope = geom::ConeSlope::new(slope).ok()?;
+    if file.read(
+        Reading::RecognizedConditioning,
+        slope.get() * (reach.1 - reach.0),
+    ) == Read::Zero
     {
         return None;
     }
-    let apex = base + axis * (h0 - rho0 / slope);
+    let apex = base + axis * (h0 - rho0 / slope.get());
     let axis = plus_zero(axis);
     let apex = plus_zero_point(apex);
     let u_ref = plus_zero(seam_reference(patch, apex, axis)?);
-    Some((
-        decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
+    Some(Surface::Cone {
+        frame: decided_frame(apex, axis, u_ref, Frame::RecognizedRevolution)?,
         slope,
-        rise,
-    ))
+    })
 }
 
 /// A healed net, and each side it made one point with how far that moved
@@ -745,7 +722,7 @@ pub(crate) fn heal_collapsed_sides(
     let spread = |row: &[usize], from: Point3<f64>| {
         row.iter()
             .filter_map(|&i| control.get(i))
-            .fold(0.0_f64, |m, p| m.max((*p - from).norm()))
+            .fold(0.0_f64, |m, p| max_bound(m, (*p - from).norm()))
     };
     // Each side to heal or to heal against: its row, and whether the file
     // states it one point exactly.
@@ -822,7 +799,7 @@ pub(crate) fn heal_collapsed_sides(
             let by = row
                 .iter()
                 .map(|&i| (control[i] - healed.control()[i]).norm())
-                .fold(0.0_f64, f64::max);
+                .fold(0.0_f64, max_bound);
             (*side, by)
         })
         .filter(|&(side, by)| by > 0.0 || sides.iter().any(|&(s, _, exact)| s == side && !exact))
@@ -868,7 +845,7 @@ fn sphere_pose(patch: &NurbsSurface<f64>, file: FileBand) -> Option<(geom::Frame
         .control()
         .iter()
         .map(|p| (*p - s.point).norm())
-        .fold(0.0_f64, f64::max);
+        .fold(0.0_f64, max_bound);
     let sagitta = radius - (radius.powi(2) - half.powi(2)).max(0.0).sqrt();
     if !sagitta.is_finite() || file.read(Reading::RecognizedConditioning, sagitta) == Read::Zero {
         return None;
@@ -1928,14 +1905,9 @@ mod review_probes {
             }
             let (surface, _) = promoted(&cone, eps_in, "the exact cone frustum");
             match surface {
-                Surface::Cone {
-                    frame, half_angle, ..
-                } => {
+                Surface::Cone { frame, slope, .. } => {
                     let (apex, axis) = (frame.origin(), frame.axis());
-                    assert!(
-                        (half_angle.get() - core::f64::consts::FRAC_PI_4).abs() < 1e-12,
-                        "half-angle {half_angle:?}"
-                    );
+                    assert!((slope.get() - 1.0).abs() < 1e-12, "slope {slope:?}");
                     assert!(
                         (apex - Point3::new(0.0, -1.0, 0.0)).norm() < 1e-12,
                         "apex {apex:?}"
@@ -2092,14 +2064,11 @@ mod review_probes {
         let band = crate::interpret::FileBand::test(1e-6);
         let shallow = frustum(1e-9, 1.0, 2.0, Vec3::zero());
         assert!(
-            matches!(estimate_cone(&shallow, band), Ok(None)),
+            estimate_cone(&shallow, band).is_none(),
             "a cone indistinguishable from its cylinder"
         );
         assert!(
-            matches!(
-                estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band),
-                Ok(Some(_))
-            ),
+            estimate_cone(&frustum(1e-3, 1.0, 2.0, Vec3::zero()), band).is_some(),
             "a cone"
         );
         let arc = |radius: f64, angle: f64| {
@@ -2486,15 +2455,14 @@ mod decided_frame_rows {
     /// **A recognized carrier's frame is the frame door's, bit for bit,
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
-    /// square ([`geom::Frame::new`]) does, so an input already unit and
-    /// square keeps its bits; a seam along the axis (an exact multiple of
+    /// square ([`geom::Frame::new`]) does; a seam along the axis (an exact multiple of
     /// it in its stored numbers, so its residual is zero: a tilted axis
     /// normalizes to other bits, off which a multiple has a part square
     /// to it of its own rounding, which the least band admits, filed as
     /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
     /// where the square poisons the frame, is `None`. Red with the axis
-    /// kept as given rather than squared (the row's draws include axes
-    /// whose square moves a bit, counted), and red with the undecided
+    /// squared before a door that squares it again (the row's draws
+    /// include axes the second square moves a bit of, counted), and red with the undecided
     /// square in its place (the degenerate seam then mints a poisoned
     /// frame).
     #[test]
@@ -2510,15 +2478,15 @@ mod decided_frame_rows {
             let decided = decided_frame(origin, axis, seam, Frame::RecognizedRevolution)
                 .unwrap_or_else(|| panic!("draw {k}: a seam off the axis mints"));
             assert_eq!(bits(&decided), bits(&squared), "draw {k}");
-            let unsquared = RigidMotion::from_aim_and_reference(
+            let twice = RigidMotion::from_aim_and_reference(
                 origin,
-                geom_core::UnitVec3::checked(axis),
+                geom_core::UnitVec3::squared(axis),
                 seam,
                 Frame::RecognizedRevolution,
                 Band::least(),
             )
             .unwrap();
-            moved += usize::from(bits(&geom::Frame::of_motion(&unsquared)) != bits(&squared));
+            moved += usize::from(bits(&geom::Frame::of_motion(&twice)) != bits(&squared));
         }
         assert!(moved > 0, "the row's draws tell the two spellings apart");
         for axis in [Vec3::unit_z(), -Vec3::unit_x()] {

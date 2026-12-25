@@ -128,6 +128,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
+        slide: editor_core::straight(),
     });
 
     let bore = |r: &mut Recorder, x: f64, radius: &'static str| {
@@ -142,6 +143,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: thickness.clone(),
+            slide: editor_core::straight(),
         })
     };
     let bore_a = bore(&mut r, BORE_A_X, "bore_a");
@@ -451,7 +453,8 @@ fn collinear_walls() -> ProfileDoc {
                 Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
                 len(0.0),
             ])),
-            ProgramStep::ContinueTo(ProgramTarget::Point([w(), len(0.0)])),
+            ProgramStep::Tangent,
+            ProgramStep::LineTo(ProgramTarget::Point([w(), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)])),
             ProgramStep::LineTo(ProgramTarget::Start),
@@ -462,6 +465,7 @@ fn collinear_walls() -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0e-3),
+        slide: editor_core::straight(),
     });
     r.doc
 }

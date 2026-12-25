@@ -337,8 +337,14 @@ fn a_stored_fits_refusal_is_the_lanes_gap_under_either_label() {
         "one fit, one refusal"
     );
     assert!(
-        matches!(as_stated, PcurveCertifyError::NoGeneralLane { .. }),
-        "the lane's gap: {as_stated:?}"
+        matches!(
+            as_stated,
+            PcurveCertifyError::Escalated {
+                check: geom_brep::PcurveCheck::GeneralLane,
+                ..
+            }
+        ),
+        "undecided at the lane: {as_stated:?}"
     );
 }
 
@@ -551,7 +557,7 @@ fn a_described_fit_is_refused_at_the_description_door() {
     let (carrier, t0, t1) = super::half_edge_carrier(&body, diagonal).unwrap();
     let spec = geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::chart_image(surface, row.pcurve().clone()),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };

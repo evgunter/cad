@@ -71,13 +71,14 @@ pub(crate) use emit_union::{
     try_member_cells,
 };
 pub use geompred::{
-    Cmp, CurveKind, CurveKindSet, GeomPred, SelectRefusal, SelectionRead, SurfaceKindSet,
+    Cmp, CurveKind, CurveKindSet, GeomPred, Lean, LeanSet, LeanUnread, SelectRefusal,
+    SelectionRead, SurfaceKindSet,
 };
 pub use groups::FragmentGroups;
 pub use interrogate::{
     BoundaryEdge, Denotation, InterrogateError, boundary_corners, denotation, edge_carrier_kind,
-    edge_frame, entity_measure, entity_pose, face_carrier_kind, face_frame, family_entity,
-    member_entity, member_table, vertex_position,
+    edge_facing, edge_frame, entity_measure, entity_pose, entity_pose_beside, face_carrier_kind,
+    face_frame, family_entity, member_entity, member_table, vertex_position,
 };
 pub(crate) use nest::HoldMut;
 pub use nest::NameTextError;
@@ -86,12 +87,13 @@ pub use role::Level;
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) use role::read_edge;
 pub use role::{
-    CapEnd, EntityKind, FaceName, MemberAt, MeridianEnd, NameRef, NotAFaceName, PieceRole,
-    PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RolePath, RoleSeg, RunLine,
-    SectionCircle, Sense, SplitHalf, StableName, band, band_rim, carried, meridian_vertex,
+    CapEnd, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
+    NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
+    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
+    band_rim, carried, meridian_vertex,
 };
 pub(crate) use role::{
-    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg,
+    Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,
 };
 pub(crate) use role::{FOLD_A, FOLD_B};
 pub use role::{VerbatimEdge, verbatim_edge};

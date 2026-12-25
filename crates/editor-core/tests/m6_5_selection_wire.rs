@@ -38,6 +38,7 @@ fn the_selection_reaches_the_wire_canonical() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let steps: Vec<editor_core::MintId> = (0..4)

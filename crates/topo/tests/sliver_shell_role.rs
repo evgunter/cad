@@ -474,8 +474,8 @@ fn a_thin_wall_refuses_on_a_pair_below_k_eps_and_builds_above_it() {
                     .err()
                     .unwrap_or_default();
                 let on_k_eps = |e: &ValidationError| {
-                    matches!(e, ValidationError::CensusEscalated { cause }
-                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle | topo::CensusRead::EdgeEdgeOverlapCharged))
+                    matches!(e, ValidationError::CensusEscalated { cause, .. }
+                        if matches!(cause.decided(), Some(topo::CensusRead::EdgesParallel | topo::CensusRead::EdgesLineGap | topo::CensusRead::EdgesOverlap | topo::CensusRead::EdgesGap | topo::CensusRead::EdgesGapStraddle | topo::CensusRead::EdgesSpan | topo::CensusRead::EdgesSpanStraddle))
                             && cause.margin.diagnostic_f64_for_error_text().value()
                                 .is_some_and(|m| (m.abs() - k_eps).abs() < 1e-9 * k_eps))
                 };

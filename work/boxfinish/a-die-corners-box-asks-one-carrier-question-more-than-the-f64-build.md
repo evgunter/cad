@@ -18,9 +18,24 @@ ERROR-DESIGN E6 calls a record that differs with nothing decided the
 other way a kernel defect, and refuses the leaf as `Parted`. So the pip is
 never certified over the die's width or depth.
 
-**Not traced:** which reader asks it. A reader that asks a second
-question where an enclosure did not settle the first would do it, as
-would one that asks as many edges as its window meets.
+**Traced, 2026-12-24** (a main where the record holds 3153 decisions and
+the box's 3154, parting at entry 1350): what is extra is a
+`topo::SeparatingRead::Gap`, read `Negative`. The `CarrierRead::On` is only the
+next entry, one place late, so this row's title names the wrong question. The
+asker is `boolean/ops.rs`'s `walk_pairs`, whose broad phase takes every pair of
+faces whose boxes overlap: over the box it reads the gap of five pairs, and at
+`f64` of four. Boxes that touch at the nominal would do it, since a boxed
+corner widens one of them (inferred; which pair it is was not read). The box
+test's outcome is marked for this, "so two runs whose pruning differs part
+there", and decides nothing.
 
 **Done** when the two records are equal, or the reader that asks records
 one answer for both.
+
+- 2026-12-24 — **On the pair walk's branch (PR 10503) none of these leaves
+  parts** (ATTEMPTS). `die_pips`, one variable at ±1e-6, one leaf: variables 1
+  and 3 certify, 0 and 2 stop undecided at the subtract, and 0 the same at
+  ±1e-4. The entry this row names was not traced, so what a leaf does once 0
+  and 2 decide is not known. The document's one leaf that parts is variable 15
+  at ±1e-3, for another reason:
+  `an-azimuth-over-a-box-that-reaches-zero-length-reads-angle-zero-and-says-nothing`.

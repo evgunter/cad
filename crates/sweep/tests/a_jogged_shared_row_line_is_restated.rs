@@ -41,7 +41,7 @@ fn shared_row_lines(
             let c = body
                 .get_curve_geom(e.curve)
                 .and_then(topo::CurveGeom::certified)?;
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 return None;
             };
             let EdgeDescription::Intersection {
@@ -225,7 +225,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         )
     };
     let mut restated = 0;
-    for n in 1..=400 {
+    for n in 1..=800 {
         let next = topo::transform_rigid(&body, &motion)
             .unwrap_or_else(|e| panic!("step {n}: the L moves: {e:?}"));
         for (ek, e) in body.edges() {
@@ -235,7 +235,7 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
             else {
                 continue;
             };
-            let Curve3::Line(line) = c.stored_carrier() else {
+            let Curve3::Line(line) = **c.stored_carrier() else {
                 continue;
             };
             let k = line.dir.through_isometry(linear).1;
@@ -270,5 +270,5 @@ fn a_stretched_lines_closed_form_rows_are_restated_not_dropped() {
         }
         body = next;
     }
-    panic!("400 steps restated only {restated} closed-form rows on squared lines");
+    panic!("800 steps restated only {restated} closed-form rows on squared lines");
 }

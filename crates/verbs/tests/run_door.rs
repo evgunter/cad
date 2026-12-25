@@ -14,7 +14,7 @@
 use std::fmt::Write as _;
 use sweep::ExtrudeSide;
 
-use geom_core::{Affine3, Vec3};
+use geom_core::{Affine3, Vec2, Vec3};
 use sweep::blend::build::{chamfer_edges, fillet_edges};
 use sweep::{Extrusion, Revolution};
 use topo::{
@@ -193,6 +193,7 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         naming,
         verdicts: _,
         holdings: _,
+        lost,
     } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
@@ -200,6 +201,15 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         format!("{naming:?}"),
         "the birth record is carried across, not rebuilt"
     );
+    assert!(!naming.discards.is_empty(), "the premise: it lost a face");
+    for row in &naming.discards {
+        let region = lost.of(row);
+        assert_eq!(
+            region.region().cell(),
+            topo::RegionCell::Face(row.face),
+            "the region of each discard is carried"
+        );
+    }
 }
 
 /// **The typed empty success crosses as itself** (F8: ∅ is a value,
@@ -374,6 +384,28 @@ fn the_split_dispatch_is_the_split_door() {
     );
 }
 
+/// **A loft whose spline walls the plane cuts splits through the verb**,
+/// both sides bodies and the door's own.
+#[test]
+fn the_split_dispatch_cuts_a_lofts_spline_walls() {
+    let loft = finished(
+        "the loft prism",
+        sweep::test_support::loft_prism(tol()),
+        tol(),
+    );
+    let plane = z_plane(0.5);
+
+    let door = split(&loft, &plane, tol()).unwrap();
+    let via = Split { plane }.run_split(&loft, tol()).unwrap();
+    let (SplitPart::Body(_), SplitPart::Body(_)) = (&via.above, &via.below) else {
+        panic!("both sides of the cut loft are bodies: {via:?}");
+    };
+    assert_eq!(
+        dump_sides(&door.above, &door.below),
+        dump_sides(&via.above, &via.below)
+    );
+}
+
 /// Bitwise vertex lookup: how many vertices of `body` sit exactly at
 /// `(x, y, z)`.
 fn vertices_at(body: &Body<f64>, x: f64, y: f64, z: f64) -> usize {
@@ -483,16 +515,13 @@ fn the_extrude_dispatch_is_the_extrude_door() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap();
     let via = Extrude {
         distance: 1.0,
-        side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())
     .unwrap();
@@ -552,16 +581,13 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::Distance {
-            depth: 0.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(0.0, ExtrudeSide::Along),
         tol(),
     )
     .unwrap_err();
     let via = Extrude {
         distance: 0.0,
-        side: ExtrudeSide::Along,
+        slide: Vec2::new(0.0, 0.0),
     }
     .run_profile(&profile, tol())
     .unwrap_err();

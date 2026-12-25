@@ -225,8 +225,10 @@ fn a_boxs_crossing_answer_is_every_members() {
     }
 }
 
-/// A stretch from `from` over `length` of an edge at `place`, and a side
-/// starting `g.0` past the stretch's start and ending `g.1` past its end.
+/// A span from `from` over `length` of a line at `place`, its direction
+/// given ([`span_along`]) and its coordinates read from its start, and a
+/// side starting `g.0` past the span's start and ending `g.1` past its
+/// end.
 #[derive(Clone, Copy, Debug)]
 struct Lap {
     place: f64,
@@ -251,14 +253,12 @@ fn read_lap<T: Over>(l: &Lap, h: [f64; 4], band: Band) -> Read {
 fn lap<T: Decide>(l: &Lap, from: T, length: T, g: (T, T), band: Band) -> Option<Option<(T, T)>> {
     let f = T::from_f64;
     let at = |s: T| Point3::new(f(l.place) + s, f(0.0), f(0.0));
-    let edge = segment((at(f(0.0)), at(f(1.0))));
-    let s = Stretch {
-        edge: &edge,
-        along: Along { from, length },
-    };
+    let unit = UnitVec3::squared(Vec3::new(f(1.0), f(0.0), f(0.0)));
+    let s = span_along(at(from), unit, length);
     let (b0, b1) = (at(from + g.0), at(from + length + g.1));
     let side = segment(if l.turned { (b1, b0) } else { (b0, b1) });
-    collinear_overlap(&s, &side, band, &mut Vec::new()).map(|o| o.map(|(span, _)| span))
+    collinear_overlap(&s, &side, band, &mut Vec::<Indeterminate>::new())
+        .map(|o| o.map(|(span, _)| span))
 }
 
 fn draw_lap(r: &mut test_utils::fuzz::Rng, eps: f64) -> Lap {
@@ -296,7 +296,7 @@ fn draw_lap(r: &mut test_utils::fuzz::Rng, eps: f64) -> Lap {
 }
 
 /// **A box's overlap is every member's**: read by where a side starts and
-/// ends against a stretch, equal ends, whole of either and of both, spans
+/// ends against a span, equal ends, whole of either and of both, spans
 /// of no length and sides run backwards among them.
 #[test]
 fn a_boxs_overlap_answer_is_every_members() {
@@ -353,7 +353,7 @@ fn a_boxs_overlap_answer_is_every_members() {
                 None => false,
                 Some(None) => max > 3.01 * eps,
                 Some(Some(((a, b), (c, d)))) => {
-                    let (lo, hi) = (l.from + l.g.0.max(0.0), l.from + l.length + l.g.1.min(0.0));
+                    let (lo, hi) = (l.g.0.max(0.0), l.length + l.g.1.min(0.0));
                     min < (K - 2.01) * eps
                         || lo < a - 1.01 * eps
                         || lo > b + 1.01 * eps

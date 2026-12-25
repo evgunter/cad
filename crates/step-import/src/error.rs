@@ -33,9 +33,9 @@ pub enum AdoptionCandidate {
     /// A wrap edge: the edge both of whose uses bound one face, across
     /// which that face's periodic chart closes (D1).
     Wrap,
-    /// A NURBS wall's own `u ∈ {0, 1}` boundary iso-curve (M7-3): the
-    /// loft/sweep wall–wall seam class, offered when the parsed
-    /// carrier bitwise-matches an adjacent wall's boundary column.
+    /// A NURBS wall's own iso-curve: a boundary column or row of it that
+    /// the printed carrier lies along at the file's band, or the row of it
+    /// that an adjacent plane holds.
     IsoCurve,
     /// A conventional mapped-curve self-description (the locus the
     /// surfaces under-determine).
@@ -57,6 +57,21 @@ impl fmt::Display for AdoptionCandidate {
 /// What [`BuildQuestion::Meeting`] asks.
 pub(crate) const BUILD_SUBJECT: &str =
     "where an edge's surfaces meet, read while building its carrier or its ends";
+
+/// What [`BuildQuestion::SectionExit`] asks.
+pub(crate) const SECTION_EXIT_SUBJECT: &str = "whether the march of the section of an edge's surfaces has gone past the \
+     edge's own end";
+
+/// **Whether a section's march has left the edge's own ball, read at the
+/// run's band**. Where a step of the march lands is the march's own, no size
+/// of the geometry, and it moves with the band: another tolerance usually
+/// decides it, and no tolerance is known to, a smaller one included. So it
+/// ends in that and in no value.
+const SECTION_EXIT_READING: LeverOnly = LeverOnly {
+    lever: "import at another tolerance: where the march's steps land beside the edge's end \
+            moves with it, so most decide this and neither a smaller nor a larger one is sure \
+            to (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`)",
+};
 
 /// **Where an edge's surfaces meet, read at the run's band**, the build's
 /// sized decision of it: a reading of the run's ε that the band does not
@@ -118,18 +133,33 @@ pub enum BuildQuestion {
     /// Whether the surfaces of an edge the file's band reads tangent
     /// touch along it: only their touching answers it.
     Tangency,
+    /// Whether the march of the section of the edge's surfaces has left the
+    /// ball it is marched in, which ends at the edge's own ends: another
+    /// tolerance may answer it, and none is sure to.
+    SectionExit,
     /// Whether an edge's surfaces cross along the circle it is an arc of:
     /// only their crossing there answers it.
     Crossing,
 }
 
 impl BuildQuestion {
-    /// What it asks, and the decision it ends as.
-    const fn told(self) -> (&'static str, SizedDecision) {
+    /// What it asks.
+    const fn subject(self) -> &'static str {
         match self {
-            Self::Meeting => (BUILD_SUBJECT, BUILD_READING),
-            Self::Tangency => (TANGENCY_SUBJECT, TANGENCY_READING),
-            Self::Crossing => (CROSSING_SUBJECT, CROSSING_READING),
+            Self::Meeting => BUILD_SUBJECT,
+            Self::Tangency => TANGENCY_SUBJECT,
+            Self::Crossing => CROSSING_SUBJECT,
+            Self::SectionExit => SECTION_EXIT_SUBJECT,
+        }
+    }
+
+    /// How its undecided reading `arm` ends, read at the door `at`.
+    fn recourse(self, arm: RefusedArm<'_>, at: geom_brep::recourse::ReadAt) -> String {
+        match self {
+            Self::Meeting => BUILD_READING.recourse(arm, at),
+            Self::Tangency => TANGENCY_READING.recourse(arm, at),
+            Self::Crossing => CROSSING_READING.recourse(arm, at),
+            Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
 }
@@ -207,6 +237,8 @@ pub enum BuiltEntity {
     Edge,
     /// A `VERTEX_POINT`.
     Vertex,
+    /// An `ADVANCED_FACE`.
+    Face,
 }
 
 impl core::fmt::Display for BuiltEntity {
@@ -214,6 +246,7 @@ impl core::fmt::Display for BuiltEntity {
         f.write_str(match self {
             Self::Edge => "edge",
             Self::Vertex => "vertex",
+            Self::Face => "face",
         })
     }
 }
@@ -260,9 +293,8 @@ pub enum StepImportError {
     },
     /// An entity type outside the imported subset appears where the
     /// reader must interpret it. The subset is what the kernel's own
-    /// writer emits — since M7-3 that includes both
-    /// `B_SPLINE_SURFACE_WITH_KNOTS` arms (the old named M7 frontier,
-    /// retired by the S9 flip exactly as this doc predicted) — plus
+    /// writer emits, both `B_SPLINE_SURFACE_WITH_KNOTS` arms
+    /// (polynomial and rational) included, plus
     /// the knots-implied `QUASI_UNIFORM_CURVE`/`_SURFACE` sub-types,
     /// whose clamped knot vectors are synthesized closed-form (D7
     /// stage 1). Other spline sub-types (`UNIFORM_CURVE`, Bézier
@@ -376,7 +408,7 @@ pub enum StepImportError {
     /// It is **not** a "this edge is not that shape" answer. The
     /// recognizers state their negatives some other way — a wall that
     /// is not a described NURBS, a column the parsed carrier does not
-    /// match bitwise, a rim whose metered deviation exceeds the
+    /// lie along at the file's band, a rim whose metered deviation exceeds the
     /// ambient tolerance — and each of those returns a candidate list
     /// or a residual, never this.
     WallColumnStructure {
@@ -581,6 +613,23 @@ pub enum StepImportError {
         question: BuildQuestion,
         /// The escalated reading.
         source: Indeterminate,
+        /// The file's ε_in, the import door the refusal is read at.
+        file: FileCoincidence,
+    },
+    /// **A cap of the kernel's was reached before a construction of the
+    /// build's was read**: the kernel constructs what `what` names, and
+    /// how much work it spends reading it decided that there is no
+    /// answer. Neither a lane not written ([`Self::NotYetSupported`]) nor
+    /// a reading in the band ([`Self::BuildEscalated`]).
+    BuildSpent {
+        /// Which kind of entity `id` is.
+        entity: BuiltEntity,
+        /// The entity's instance.
+        id: u64,
+        /// What was being read.
+        what: String,
+        /// The cap that ran out.
+        out: geom_core::work::RanOut,
         /// The file's ε_in, the import door the refusal is read at.
         file: FileCoincidence,
     },
@@ -800,26 +849,36 @@ impl StepImportError {
                 source,
                 file,
             } => {
-                let (subject, decision) = question.told();
                 let ending =
-                    door(file).map(|at| decision.recourse(RefusedArm::Undecided(source), at));
+                    door(file).map(|at| question.recourse(RefusedArm::Undecided(source), at));
                 write!(
                     f,
                     "step import: {entity} #{id}: {}",
-                    geom_brep::recourse::undecided_at(source, subject, ending)
+                    geom_brep::recourse::undecided_at(source, question.subject(), ending)
                 )
+            }
+            Self::BuildSpent {
+                entity,
+                id,
+                what,
+                out,
+                file,
+            } => {
+                write!(
+                    f,
+                    "step import: {entity} #{id}: {what} was not read whole: {out} with the \
+                     reading unfinished"
+                )?;
+                if door(file).is_some() {
+                    write!(f, ". {}", geom_core::KERNEL_LIMIT_RECOURSE)?;
+                }
+                Ok(())
             }
             Self::TierInvalid {
                 solid,
                 errors,
                 file,
             } => {
-                // Both forms of each verdict: the Debug shape names
-                // the failing CHECK and its entity keys structurally
-                // (greppable, and what a caller matching on
-                // `errors` sees); the Display prose says what the
-                // check means and carries the margins the measured
-                // checks report.
                 // The gate's findings are over a body built from the file
                 // alone, so each ends at the file's door (D4 ¶1 (iv)).
                 let verdicts: Vec<String> = errors

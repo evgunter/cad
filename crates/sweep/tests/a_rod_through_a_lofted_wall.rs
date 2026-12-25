@@ -54,8 +54,14 @@ impl Loft {
                 vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
             })
             .collect();
-        let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, t)
-            .expect("the loft builds");
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the loft builds");
         finished("the loft", lofted.body.into_body(), t)
     }
 
@@ -556,7 +562,7 @@ fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
     let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
         .filter(|&edge| {
             matches!(
-                certified(&body, edge).stored_carrier(),
+                **certified(&body, edge).stored_carrier(),
                 geom::Curve3::Periodic(_)
             )
         })

@@ -120,8 +120,7 @@ pub(super) fn nappe_offset<T: Decide>(apex: &ConeApex<T>, like: Vec3<T>, q: Poin
         dir: a,
     }
     .height_and_distance(q);
-    let (sin, cos) = apex.half_angle.sin_cos();
-    geom_brep::implicit::cone_offset(rho, z, sin, cos)
+    geom_brep::implicit::cone_offset(rho, z, apex.slope)
 }
 
 /// **A bound's side of a sector's face** at the base vertex: a plane's
@@ -397,8 +396,7 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
                 Coaxial::Other => return Ok(Meeting::Rays(Vec::new())),
                 Coaxial::Apart(axes) => axes,
             };
-            let m =
-                geom_brep::cone_cone_apex_meeting(axes, (pa.half_angle.get(), pb.half_angle.get()));
+            let m = geom_brep::cone_cone_apex_meeting(axes, (pa.slope, pb.slope));
             // `disc` levered by the arm reads the two rulings' half-angle
             // apart, `√disc`, against `√(ε/arm)`: rulings closer than that
             // read as a tangency and refuse, more than the band itself
@@ -414,7 +412,8 @@ pub(super) fn fan_meeting<T: geom_brep::ScalarLanes>(
 
 /// **Whether two cones share their apex**: the apexes' gap
 /// (a length) decided in the band under the caller's `reading`: the
-/// faces' section (`FanRead::ShareApex`) or the germs' join. The one home
+/// faces' section (`FanRead::ShareApex`, and `GermJoinRead::ConesShareApex`
+/// where a germ rides it) or the germs' join. The one home
 /// of the question, which the section certificate's cone pair and both
 /// of the join's cone-pair readings ask. It lives beside the fan arms
 /// because a shared apex is what makes two cone faces' sectors fans of
@@ -446,7 +445,8 @@ pub(super) enum Coaxial<T: geom_core::Real> {
 /// **The one-cone ladder** for two fans at one apex, each read by its
 /// nappe's axis ([`ConeApex::nappe_axis`], the caller's): coaxial
 /// (`FanRead::Coaxial`, `‖a₁ × a₂‖` levered by `arm`), then on one nappe
-/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`).
+/// (`FanNappeRead::Nappe`, `a₁·a₂`), then of one aperture (`FanRead::OneCone`,
+/// the half-angles' difference by its sine, levered by `arm`).
 /// The one home of the reading, which [`meeting`] and [`nappe_classes`]
 /// both ask.
 ///
@@ -469,7 +469,7 @@ pub(super) fn one_cone<T: Decide>(
         == Sign::Positive;
     let one_angle = decide(
         FanRead::OneCone,
-        Margin::levered(pa.half_angle.get() - pb.half_angle.get(), arm),
+        Margin::levered(pa.slope.sine_from(pb.slope), arm),
         band,
     )? == Sign::Zero;
     Ok(if one_nappe && one_angle {
@@ -881,7 +881,9 @@ mod rows {
     /// too ([`geom_brep::apex_ruling_miss`]).
     fn on_both(rays: &[Vec3<f64>], [one, two]: [(Vec3<f64>, f64); 2]) -> bool {
         rays.iter().all(|&d| {
-            geom_brep::apex_ruling_miss(d, one, two)
+            let slope =
+                |(a, half): (Vec3<f64>, f64)| (a, geom::ConeSlope::fixture_half_angle(half));
+            geom_brep::apex_ruling_miss(d, slope(one), slope(two))
                 .iter()
                 .all(|miss| miss.abs() <= 4.0 * f64::EPSILON)
         })

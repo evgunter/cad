@@ -57,6 +57,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
+mod arcs_run;
 mod beside;
 mod kind;
 pub mod on_surface;
@@ -64,8 +65,9 @@ pub mod plane;
 mod polish;
 pub mod pose;
 pub mod span;
-mod tangent;
+pub(crate) mod tangent;
 mod walk;
+mod whole;
 
 pub use beside::{BesideRead, apart_past_ends};
 pub use kind::{Flank, MeetingKind, Parting};
@@ -74,13 +76,17 @@ pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
 pub use polish::PolishRead;
 pub use pose::EdgePairPose;
 pub use pose::PairWindowRead;
-pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
+pub use pose::{
+    Candidate, Pose, PoseRefusal, Root, RunShown, Sense, WindowBound, WindowSpans, pose,
+};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootPlace, RootUnplaced, Span, SpanEnd,
-    SpanRefusal, place_nearest,
+    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
+    SpanEnd, SpanRefusal, place_nearest,
 };
+pub use tangent::placed;
 pub use walk::PairWalkRead;
+pub use whole::{at_an_angle, carriers_meet};
 
 use geom::CurveKind;
 use geom_core::decision::Escalation;
@@ -122,6 +128,9 @@ geom_core::decisions! {
         EndOff,
         /// Two meetings are one.
         Same,
+        /// A point is in the ring of a meeting already found, asked of
+        /// every such meeting together.
+        Ringed,
         /// The gap where a window was opened is zero.
         Window,
         /// A window at a contact holds it.
@@ -195,8 +204,8 @@ pub fn method(a: CurveKind, b: CurveKind) -> Method {
 /// from how it was found. At a touch it is the tangent with the touch held,
 /// and where the equations have none it is not real; nothing refuses for it
 /// (`tangent`'s module docs). An end met names no parameter: where one end
-/// meets the other's the point is that end's, and moves with it. A witness
-/// of a shared run solves nothing, and its place moves as the spans' ends it
+/// meets the other's the point is that end's, and moves with it. The point
+/// named in a shared run solves nothing, and its place moves as the spans' ends it
 /// was taken between do.
 #[derive(Clone, Copy, Debug)]
 pub struct Meeting<T: geom_core::Real> {
@@ -214,6 +223,12 @@ pub struct Meeting<T: geom_core::Real> {
 }
 
 impl<T: geom_core::Real> Meeting<T> {
+    /// Whether it lies strictly inside both spans, at neither's end.
+    #[must_use]
+    pub(crate) fn inside_both(&self) -> bool {
+        matches!((self.on_a, self.on_b), (Hit::On { .. }, Hit::On { .. }))
+    }
+
     /// The meeting with the two spans' roles swapped.
     #[must_use]
     pub fn swapped(self) -> Self {
@@ -235,8 +250,12 @@ pub struct Meetings<T: geom_core::Real> {
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
     /// spans of one spline sharing parameters. The spans' meeting is then
     /// the shared run of that curve. `points` are the ends that meet, where
-    /// the whole spans are one curve, and then the run's witnesses that read
-    /// on both spans. Where the spans share no run of the curve
+    /// the whole spans are one curve, and then one point of the run, inside
+    /// both spans: a place the reader picked, which says that there is a
+    /// run and not where. Over a box each of its parameters can be boxed as
+    /// wide as a turn, which holds every member's and places none. Two arcs
+    /// that together pass a full turn share two runs, and one is named.
+    /// Where the spans share no run of the curve
     /// ([`Self::shares_a_run`]) they are the ends that meet, or none.
     pub shared: Option<Sense>,
     /// The meetings at a point, each read on both spans and each the one
@@ -502,11 +521,18 @@ pub struct MeetRefusal<T: geom_core::Real> {
     /// Why.
     pub fault: MeetFault,
     /// Meetings decided before the refusal: a subset of the spans'
-    /// meetings, never the complete set.
+    /// meetings, never the complete set. Each is where it says it is
+    /// (`Found::placed`).
     pub found: Vec<Meeting<T>>,
+    /// **Whether the spans also meet at a point no reading places**: a
+    /// meeting inside both of them, there whatever the refusal, whose point
+    /// another reading could put past the band (`Found::placed`). It is in
+    /// no list, so that nothing reads a place of it. A reader that asks
+    /// only whether the spans meet reads this beside [`Self::found`].
+    pub unplaced: bool,
     /// As [`Meetings::shared`]: `Some` where the pose read one curve over
-    /// both spans, or the walk two spans of one spline, so `found` holds
-    /// the run's witnesses. A run along two lines' overlap is decided, and
+    /// both spans, or the walk two spans of one spline, whose run's
+    /// points `found` then holds. A run of a closed form that is found
     /// never refuses.
     pub shared: Option<Sense>,
     /// As [`Meetings::beside`]: the meetings beside the run decided before
@@ -514,11 +540,21 @@ pub struct MeetRefusal<T: geom_core::Real> {
     pub beside: Box<[Meeting<T>]>,
 }
 
+impl<T: geom_core::Real> MeetRefusal<T> {
+    /// Whether a meeting `is` names was found before the refusal, or one
+    /// inside both spans whose place is not held ([`Self::unplaced`]), which
+    /// is a meeting at neither span's end.
+    pub fn meets(&self, is: impl Fn(&Meeting<T>) -> bool) -> bool {
+        self.unplaced || self.found.iter().any(is)
+    }
+}
+
 impl<T: geom_core::Real> From<MeetFault> for MeetRefusal<T> {
     fn from(fault: MeetFault) -> Self {
         Self {
             fault,
             found: Vec::new(),
+            unplaced: false,
             shared: None,
             beside: Box::default(),
         }
@@ -548,7 +584,10 @@ pub fn meet<T: geom::StoresFoot>(
 /// divides the roots they found out of its equation ([`pose::closed`]);
 /// a pair read as one curve meets along its shared run, which takes the
 /// ends' meetings with it. **With no run, spans of one curve share only
-/// points**, the ends' meetings and then the witnesses'. The ends are read
+/// points**: two conics' ends alone, and two lines' ends and then their
+/// witnesses. With one, a conic pair adds the middle of it, read off its
+/// length ([`arcs_run`]), and a line pair's witnesses are read as far as the
+/// first that finds it. The ends are read
 /// first: a witness that reads as an overlap's end may stand inside it,
 /// where the end's own meeting does not. The seam of a closed span is an
 /// end that does stand inside, so the order alone does not keep one meeting
@@ -557,7 +596,7 @@ pub fn meet<T: geom::StoresFoot>(
 ///
 /// Where the pair's one plane is `Given` ([`plane`]), each root is settled
 /// by its place on each span ([`Found::read_placed`]). An end and a run's
-/// witness are roots of nothing, and are read as points either way.
+/// point are roots of nothing, and are read as points either way.
 fn closed<T: geom::StoresFoot>(
     arm: Arm,
     (a, b): (&Span<'_, T>, &Span<'_, T>),
@@ -571,26 +610,17 @@ fn closed<T: geom::StoresFoot>(
     }
     let known: Vec<_> = found.points.iter().map(|m| candidate(a, b, m)).collect();
     let read = (&known[..], &ends[..]);
-    let pose = pose::closed(arm, (a, b), planes, read, band).map_err(|fault| MeetRefusal {
-        fault,
-        found: found.points.clone(),
-        shared: None,
-        beside: Box::default(),
-    })?;
+    let pose = match pose::closed(arm, (a, b), planes, read, band) {
+        Ok(pose) => pose,
+        Err(fault) => return Err(found.refused((a, b), fault, band)),
+    };
     let root = |found: &mut Found<T>, c| match planes {
         Coplanarity::Read => posed(found, a, b, c, band),
         Coplanarity::Given => found.read_placed(a, b, c, band),
     };
     match pose {
         Pose::Run { sense, at, margin } => {
-            // Inside both spans by the length the pose decided, so its
-            // place is not read again.
-            let on = |span: &Span<'_, T>, t: T| Hit::On {
-                t: span.branch(t),
-                margin,
-            };
-            let sides = (at.point, on(a, at.ta), on(b, at.tb));
-            let middle = tangent::meeting((a, b), at.root, sides, band);
+            let middle = inside((a, b), at, margin, band);
             found.points.push(middle);
             Ok(Meetings {
                 shared: Some(sense),
@@ -599,24 +629,52 @@ fn closed<T: geom::StoresFoot>(
                 undecided: first_unanswered(&found.held, &found.points, band),
             })
         }
-        Pose::Coincident { sense, witnesses } => {
-            // The witnesses are read past the ends that meet, whose rings
-            // answer for a point beside one. An end left undecided refuses
-            // where no run is found; a run is one whatever that end is, and
-            // says that it is left ([`Meetings::undecided`]).
+        Pose::Coincident { sense, shown } => {
+            // An end left undecided refuses where no run is found, and is
+            // said beside one ([`Meetings::undecided`]).
             let ends = core::mem::take(&mut found.held);
-            for c in witnesses {
-                found.read(a, b, c, band);
+            let along = |found: Found<T>| Meetings {
+                shared: Some(sense),
+                undecided: first_unanswered(&ends, &found.points, band),
+                points: found.points,
+                beside: Box::default(),
+            };
+            match shown {
+                RunShown::ByLength => match arcs_run::read((a, b), sense, &found.points, band) {
+                    Ok(Some((at, length))) => {
+                        found.points.push(inside((a, b), at, length, band));
+                        return Ok(along(found));
+                    }
+                    Ok(None) => {}
+                    Err(fault) => {
+                        return Err(MeetRefusal {
+                            shared: Some(sense),
+                            ..found.refused((a, b), fault, band)
+                        });
+                    }
+                },
+                // A witness left undecided before the one that finds the run
+                // refuses nothing, and its reading stays on the log.
+                RunShown::ByWitness(witnesses) => {
+                    for c in witnesses {
+                        found.read(a, b, c, band);
+                        if a_run(Some(sense), &found.points) {
+                            return Ok(along(found));
+                        }
+                    }
+                }
             }
-            if !a_run(Some(sense), &found.points) {
-                found.held.extend(ends);
-                return found.finish(a, b, Some(sense), band);
-            }
-            let undecided = first_unanswered(&ends, &found.points, band);
-            let run = found.finish(a, b, Some(sense), band)?;
-            Ok(Meetings { undecided, ..run })
+            found.held.extend(ends);
+            found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
+            // A tangent pose whose root is a crossing is a touch of the
+            // other's plane ([`pose`], "What the touch of a plane is"). Two
+            // given in one plane pose none: neither is read against the
+            // other's.
+            if matches!(c.root, Root::Crossing) {
+                found.holds = Holds::PlaneTouch;
+            }
             root(&mut found, c);
             found.finish(a, b, None, band)
         }
@@ -628,6 +686,20 @@ fn closed<T: geom::StoresFoot>(
         }
         Pose::Apart => found.finish(a, b, None, band),
     }
+}
+
+/// **A point inside both spans by a run's `length`**, which is decided, so
+/// its place is not read again. Each parameter is on its span's own turn
+/// already: naming it anew could take a box as wide as the turn off it.
+fn inside<T: geom::StoresFoot>(
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    at: Candidate<T>,
+    length: geom_core::MarginDiag,
+    band: Band,
+) -> Meeting<T> {
+    let on = |t: T| Hit::On { t, margin: length };
+    let sides = (at.point, on(at.ta), on(at.tb));
+    tangent::meeting((a, b), at.root, sides, band)
 }
 
 /// **A posed candidate read**: the pose's closest pair, its window on the
@@ -823,13 +895,28 @@ pub(crate) fn ringed_by<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> bool {
-    match ring(found, point, band) {
-        Ring::Out => false,
-        Ring::In(_) => true,
-        Ring::Open(open) => {
-            let _ = open.stands();
-            true
-        }
+    // `ask`, since the meetings are used up as they are read.
+    let read = geom_core::k_stats::ask(
+        MeetRead::Ringed,
+        || {
+            Ok::<_, core::convert::Infallible>(geom_core::k_stats::Answered::<bool, ()>::bare(
+                match ring(found, point, band) {
+                    Ring::Out => false,
+                    Ring::In(_) => true,
+                    // Its distances stand beside the answer, on no leaf that
+                    // certifies.
+                    Ring::Open(open) => {
+                        let _ = open.stands();
+                        true
+                    }
+                },
+            ))
+        },
+        |never| match *never {},
+    );
+    match read {
+        Ok(ringed) => ringed.answer,
+        Err(never) => match never {},
     }
 }
 
@@ -861,8 +948,7 @@ fn first_unanswered<T: Decide>(
 /// meeting among `points` lies inside both spans, by its place against all
 /// four ends or by the run's own length ([`Pose::Run`]).
 fn a_run<T: geom_core::Real>(shared: Option<Sense>, points: &[Meeting<T>]) -> bool {
-    let inside = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }));
-    shared.is_some() && points.iter().any(inside)
+    shared.is_some() && points.iter().any(Meeting::inside_both)
 }
 
 impl<T: geom_core::Real> Meetings<T> {
@@ -1025,6 +1111,26 @@ fn pair_both<T: Decide>(
 struct Found<T: geom_core::Real> {
     points: Vec<Meeting<T>>,
     held: Vec<(Point3<T>, MeetFault)>,
+    /// Which of the meetings are held to their places.
+    holds: Holds,
+}
+
+/// **Which meetings are held to their places** ([`Found::placed`]), by what
+/// read them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Holds {
+    /// A closed form's: none here. A coplanar touch was held as it was posed
+    /// (`pose`, "A touch's spread"), and a crossing is one point. A slanted
+    /// pair's meeting at no proved angle is not held, nor one that stands for
+    /// two crossings ([`Found::stands_for`])
+    /// (`work/onecopy/a-slanted-pairs-meeting-at-no-proved-angle-is-not-held.md`).
+    Posed,
+    /// The walk's: each at no proved angle ([`MeetingKind::Undecided`]),
+    /// which may be any point of a touch's arc.
+    Undecided,
+    /// A touch of the other's plane: a polished pair at an angle that can be
+    /// shallow, though the curves cross.
+    PlaneTouch,
 }
 
 impl<T: geom_core::Real> Default for Found<T> {
@@ -1032,6 +1138,7 @@ impl<T: geom_core::Real> Default for Found<T> {
         Self {
             points: Vec::new(),
             held: Vec::new(),
+            holds: Holds::Posed,
         }
     }
 }
@@ -1290,15 +1397,66 @@ impl<T: Decide> Found<T> {
         }
     }
 
+    /// **The meetings of `points` whose place is held**, and the first
+    /// refusal of the others' ([`walk::placed`]). The one hold, which every
+    /// way out of [`meet`] passes, of the meetings `holds` names. One not
+    /// held is there all the same ([`MeetRefusal::unplaced`]).
+    fn placed(
+        (a, b): (&Span<'_, T>, &Span<'_, T>),
+        holds: Holds,
+        points: Vec<Meeting<T>>,
+        band: Band,
+    ) -> (Vec<Meeting<T>>, Option<MeetFault>) {
+        let mut off = None;
+        let held = points
+            .into_iter()
+            .filter(|m| {
+                match holds {
+                    Holds::Posed => return true,
+                    Holds::Undecided if !matches!(m.kind, MeetingKind::Undecided) => return true,
+                    Holds::Undecided | Holds::PlaneTouch => {}
+                }
+                match walk::placed((a, b), m, band) {
+                    Ok(()) => true,
+                    Err(fault) => {
+                        off = off.or(Some(fault));
+                        false
+                    }
+                }
+            })
+            .collect();
+        (held, off)
+    }
+
+    /// `fault`, with the meetings found before it ([`Self::placed`]): a
+    /// refusal that no meeting's reading reached.
+    fn refused(
+        self,
+        spans: (&Span<'_, T>, &Span<'_, T>),
+        fault: MeetFault,
+        band: Band,
+    ) -> MeetRefusal<T> {
+        let (found, off) = Self::placed(spans, self.holds, self.points, band);
+        MeetRefusal {
+            fault,
+            found,
+            unplaced: off.is_some(),
+            shared: None,
+            beside: Box::default(),
+        }
+    }
+
     /// **The answer**: a refusal held at a point in no meeting's ring, or
     /// in one left open, refuses, carrying the meetings; and, but along a
-    /// shared run, two meetings in one stretch escalate (`stretches`). An
-    /// end left undecided beside a run is not held here: [`closed`] says it
-    /// on the answer.
+    /// shared run, two meetings in one stretch escalate (`stretches`); and
+    /// a meeting whose place is not held refuses ([`Self::placed`]). An end
+    /// left undecided beside a run is not held here: [`closed`] says it on
+    /// the answer.
     ///
-    /// **On one curve that is what reads a short overlap** (C5), but of two
-    /// lines, whose pose decides the run by the overlap's own length
-    /// ([`Pose::Run`]). No longer
+    /// **On one spline that is what reads a short overlap** (C5), and on one
+    /// line whose pose left the overlap's length undecided. Two lines
+    /// ([`Pose::Run`]) and two conics ([`arcs_run`]) are else read by that
+    /// length. No longer
     /// than the escalation, its two ends are one meeting. Where its middle
     /// reads inside both spans, which takes about twice that, it is a run.
     /// Between, it is two meetings, the point halfway in the gap of both. A
@@ -1316,7 +1474,11 @@ impl<T: Decide> Found<T> {
     where
         T: geom::StoresFoot,
     {
-        let Self { points: all, held } = self;
+        let Self {
+            points: all,
+            held,
+            holds,
+        } = self;
         let of = if shared.is_none() {
             joined_to_ends(a, b, &all, band)
         } else {
@@ -1339,7 +1501,8 @@ impl<T: Decide> Found<T> {
                 })
                 .err(),
         };
-        match fault {
+        let (points, off) = Self::placed((a, b), holds, points, band);
+        match fault.or(off) {
             None => Ok(Meetings {
                 shared,
                 points,
@@ -1349,6 +1512,7 @@ impl<T: Decide> Found<T> {
             Some(fault) => Err(MeetRefusal {
                 fault,
                 found: points,
+                unplaced: off.is_some(),
                 shared,
                 beside: Box::default(),
             }),
@@ -1626,19 +1790,49 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// `points` are all that were found, each with the one that stands for it
 /// ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
 /// halfway point is asked between the stretches' own edges.
+///
+/// Only neighbours are asked, so every two meetings of different stretches
+/// are put in a decided order: one that a box leaves open escalates
+/// (`MeetRead::Order`). Two of one stretch may stay in an open order, but not
+/// listed against a meeting of another that is decided to lie between them.
 fn stretches<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
+    let decided = |s: T, t: T| {
+        geom_core::k_stats::param_order(MeetRead::Order, s, t)
+            .map_err(|open| MeetFault::Escalated(open.erased()))
+    };
     let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
     for (m, &of) in points.iter().zip(of) {
         let t = a.at(m.on_a);
-        let at = order
-            .iter()
-            .position(|(o, _)| before(t, a.at(o.on_a)))
-            .unwrap_or(order.len());
+        let mut at = order.len();
+        for (k, &(o, stands)) in order.iter().enumerate() {
+            let s = a.at(o.on_a);
+            let read = if stands == of {
+                compare(MeetRead::Order, t, s)
+            } else {
+                // question-mark: not-a-search — a sort: every order is owed before any neighbours
+                // are asked.
+                Some(decided(t, s)?)
+            };
+            match read {
+                Some(geom_core::Sign::Negative) => at = at.min(k),
+                // `t` lies past this one and before the one at `at`, which is
+                // listed first.
+                Some(_) if at < k => {
+                    // question-mark: not-a-search — a sort: the open order that two were listed in.
+                    decided(a.at(order[at].0.on_a), s)?;
+                    return Err(MeetFault::Contradiction {
+                        readings: "three meetings read in no one order",
+                    });
+                }
+                // An open order is of two of one stretch.
+                Some(_) | None => {}
+            }
+        }
         order.insert(at, (m, of));
     }
     let mut between: Vec<_> = order
@@ -1750,9 +1944,13 @@ mod end_rule_rows;
 #[cfg(test)]
 pub(crate) mod far_graze_rows;
 #[cfg(test)]
+mod far_pass_rows;
+#[cfg(test)]
 mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
+#[cfg(test)]
+mod joint_rows;
 #[cfg(test)]
 mod kind_rows;
 #[cfg(test)]
@@ -1778,9 +1976,15 @@ mod order_rows;
 #[cfg(test)]
 mod parallel_margin_rows;
 #[cfg(test)]
+mod placed_rows;
+#[cfg(test)]
 mod plane_rows;
 #[cfg(test)]
+mod ringed_question_rows;
+#[cfg(test)]
 mod router_question_rows;
+#[cfg(test)]
+mod seam_rows;
 #[cfg(test)]
 mod section_side_oracle_rows;
 #[cfg(test)]
@@ -1797,3 +2001,5 @@ mod thin_far_rows;
 mod touch_spread_rows;
 #[cfg(test)]
 mod two_arc_rows;
+#[cfg(test)]
+mod two_projections_rows;

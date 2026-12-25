@@ -46,11 +46,11 @@ const POSES: [(&str, &str, usize, f64, f64); 7] = [
 /// (`geom::CarrierRead`, `curve_pair_span_*`), or the crossing reading
 /// (`curve_pair_*`).
 fn edge_face_lane(e: &ValidationError) -> bool {
-    matches!(e, ValidationError::CensusEscalated { cause }
+    matches!(e, ValidationError::CensusEscalated { cause, .. }
     if cause.decided::<geom::CarrierRead>().is_some() || cause.predicate.is_some_and(|p| {
         matches!(
             <topo::CensusRead as geom_core::decision::Decision>::of(p),
-            Some(topo::CensusRead::VertexFace | topo::CensusRead::EdgeFace | topo::CensusRead::EdgeFaceSide | topo::CensusRead::PierceLever | topo::CensusRead::PierceLeverStraddle | topo::CensusRead::PierceSpan | topo::CensusRead::PierceSpanStraddle | topo::CensusRead::PiercePlace | topo::CensusRead::PierceStraddle | topo::CensusRead::PierceHeight | topo::CensusRead::PierceHeightStraddle | topo::CensusRead::PierceCurveClear | topo::CensusRead::CrossChord | topo::CensusRead::CrossArcSpan | topo::CensusRead::CrossArcStraddle | topo::CensusRead::CurvedResidual | topo::CensusRead::WallSide)
+            Some(topo::CensusRead::VertexFace | topo::CensusRead::EdgeFace | topo::CensusRead::EdgeFaceSide | topo::CensusRead::PierceLever | topo::CensusRead::CrossChord | topo::CensusRead::CrossArcSpan | topo::CensusRead::CrossArcStraddle | topo::CensusRead::CurvedResidual | topo::CensusRead::WallSide)
         )
             || geom_brep::curve_pair::decided_by_curve_pair(p)
     }))

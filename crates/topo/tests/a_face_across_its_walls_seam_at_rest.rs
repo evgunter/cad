@@ -121,8 +121,11 @@ fn a_face_across_its_walls_seam_with_a_ring_has_its_volume() {
     for (axis, window) in [
         (ChartAxis::U, (0.96, 0.985)),
         (ChartAxis::U, (0.98, 1.03)),
+        (ChartAxis::U, (1.0, 1.05)),
+        (ChartAxis::U, (0.96, 1.0)),
         (ChartAxis::U, (1.1, 1.2)),
         (ChartAxis::V, (0.98, 1.03)),
+        (ChartAxis::V, (1.0, 1.05)),
         (ChartAxis::V, (1.1, 1.2)),
     ] {
         let body = barrel_solid_windowed(&wall, axis, (0.3, 0.95), (window, (0.3, 0.7)), tol());
@@ -237,8 +240,40 @@ fn a_split_across_the_seam_places_each_childs_row() {
     assert_eq!(validate_geometric(&body, tol()), Ok(()));
 }
 
+/// **A plane across a wall closed on itself refuses the split by name**,
+/// the seam on an edge or inside a face. The section is a loop about the
+/// wall, listed as one curve whose two ends meet at the seam, and an arc is
+/// paired inside one run of its parameter.
+///
+/// *Breaks if* a face's crossings are paired without asking that each arc
+/// that leaves one ends at the next.
+#[test]
+fn a_plane_across_a_wall_closed_on_itself_refuses_the_split_by_name() {
+    use topo::splitting::{SplitError, SplitReduceError, WallSectionFault};
+    let across = topo::test_support::split_plane(
+        geom_core::Point3::new(0.0, 0.0, 0.3),
+        geom_core::Vec3::unit_z(),
+        tol(),
+    );
+    for (a, b) in [(0.0, 0.5), (0.4, 0.95)] {
+        let body = topo::finish(topo::Built::of(tube(a, b)), tol()).unwrap();
+        let got = topo::split(&body, &across, tol());
+        assert!(
+            matches!(
+                got,
+                Err(SplitError::Reduce(SplitReduceError::WallSection {
+                    why: WallSectionFault::Unpaired,
+                    ..
+                }))
+            ),
+            "cut at {a} and {b}: {:?}",
+            got.err()
+        );
+    }
+}
+
 /// **A ring on a closed curved wall is read against its outline**: a window
-/// over the seam, inside the outline, leaves tier 3 nothing to say of the
+/// over the seam or with a side on it, inside the outline, leaves tier 3 nothing to say of the
 /// face's region, and one across the outline's generator past the seam is
 /// not shown apart from it, on a net that closes in `u` and on one that
 /// closes in `v`.
@@ -258,7 +293,9 @@ fn a_ring_on_a_closed_wall_is_shown_apart_or_refused() {
         (found, face, loops)
     };
     for axis in [ChartAxis::U, ChartAxis::V] {
-        assert_eq!(region(axis, (0.98, 1.03)).0, [], "{axis:?}");
+        for window in [(0.98, 1.03), (1.0, 1.1), (0.96, 1.0)] {
+            assert_eq!(region(axis, window).0, [], "{axis:?}, window {window:?}");
+        }
         let (found, face, loops) = region(axis, (1.2, 1.4));
         assert!(
             found.contains(&topo::ValidationError::LoopsNotShownApart { face, loops }),

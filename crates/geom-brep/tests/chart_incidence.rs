@@ -27,7 +27,7 @@ use geom_core::{Interval, Point3, Real, Tol, Vec3};
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -823,7 +823,7 @@ fn sphere_chart_edge(
     EdgeCurve::certify(
         EdgeCurveSpec {
             description: EdgeDescriptionSpec::chart(keys[0]),
-            carrier: carrier.clone(),
+            carrier: geom_brep::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -996,7 +996,7 @@ fn a_carrier_ends_its_incidence_at_the_edge_certificate_by_the_door() {
                     } else {
                         chart
                     },
-                    carrier: carrier.clone(),
+                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1489,19 +1489,21 @@ fn a_carrier_on_its_face_is_read_on_it_far_out_and_on_a_long_axis() {
 }
 
 /// **The certification reads a carrier as its mint read it** (N2): a
-/// stored row's check 4 re-derives the image on the chart's
-/// orthonormalised twin, and takes the stored chart's incidence read
-/// there rather than reading the carrier again on the twin, where a
-/// second read could round across the band's edge: a row its mint imaged
-/// on the face would be read in band at its own certification.
+/// stored row's check 4 re-derives the image on the stored chart, and
+/// takes the incidence read the certification already took there rather
+/// than reading the carrier a second time. A second read of an `Interval`
+/// chart, on a chart re-built from the stored one, reads wider, so a row
+/// its mint imaged on the face could be read in band at its own
+/// certification.
 ///
 /// The family is the far-anchor row's above: a rim `2ᵏ` m up a cylinder
 /// on a tilted axis, and a circle `2ᵏ` m along a tilted plane, `k` to
 /// 30, at `f64` and `Interval`. Wherever the mint images the carrier,
 /// `PcurveCache::certify` of that image over the full turn reads no
-/// incidence refusal. With check 4's twin re-reading the carrier
-/// instead, the `Interval` rim escalates `ChartIncidence` in `certify` at
-/// `2¹⁸` and `2¹⁹` at ε 1e-9, where the mint images it (measured).
+/// incidence refusal. With check 4 re-reading the carrier on the
+/// orthonormal re-build of the chart it once used, the `Interval` rim
+/// escalated `ChartIncidence` in `certify` at `2¹⁸` and `2¹⁹` at ε 1e-9,
+/// where the mint images it (measured then).
 #[test]
 fn a_stored_row_is_read_at_its_certification_as_its_mint_read_it() {
     use geom_brep::PcurveCache;
@@ -1641,7 +1643,7 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
         let edge = EdgeCurve::certify(
             EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(keys[0]),
-                carrier: carrier.clone(),
+                carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: t0,
                 param_end: t1,
             },
@@ -1694,6 +1696,63 @@ fn a_stored_chart_edge_on_a_moved_chart_ends_as_its_incidence_read() {
                         );
                     }
                 }
+            }
+        }
+    }
+}
+
+/// **A corner and an edge are each asked one question of a plane, at every
+/// scalar**: their distance from it, on the record alike in both lanes,
+/// `Zero` on the plane and within the band, and `Positive` off it on
+/// either side. A box can answer by the signed heights
+/// (`distance_from_plane`), and its record holds the one answer all the
+/// same. Red where a box's record holds a height beside the distance, or a
+/// height's side.
+#[test]
+fn a_distance_from_a_plane_is_one_decision_at_every_scalar() {
+    use geom_core::Sign;
+    let e = eps();
+    let n = Vec3::new(0.0, 0.6, 0.8);
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(Point3::new(0.3, -0.2, 0.7), n, Vec3::unit_x()),
+    };
+    let lift = Interval::from_f64;
+    let boxed = plane.fixture_at(geom_core::lift::Stated(&lift));
+    let on = Point3::new(1.3, -0.2 + 0.8, 0.7 - 0.6);
+    let log = |read: &dyn Fn() -> Result<(), PcurveCertifyError>| {
+        let scope = geom_core::k_stats::Bracket::open();
+        let read = read();
+        (read, scope.finish().verdicts)
+    };
+    for (height, sign) in [
+        (0.0, Sign::Zero),
+        (0.5 * e, Sign::Zero),
+        (-0.5 * e, Sign::Zero),
+        (1e-3, Sign::Positive),
+        (-1e-3, Sign::Positive),
+    ] {
+        let p = on + n * height;
+        let at = Point3::new(lift(p.x), lift(p.y), lift(p.z));
+        let line = Curve3::line(p, geom_core::UnitVec3::exact_x());
+        let over = line.fixture_at(geom_core::lift::Stated(lift));
+        let corner = [
+            log(&|| geom_brep::read_point_incidence(p, &plane, band())),
+            log(&|| geom_brep::read_point_incidence(at, &boxed, band())),
+        ];
+        let edge = [
+            log(&|| geom_brep::read_incidence(&line, 0.0, 1.0, &plane, band())),
+            log(&|| geom_brep::read_incidence(&over, lift(0.0), lift(1.0), &boxed, band())),
+        ];
+        for (what, [(point, point_log), (over, over_log)]) in [("corner", corner), ("edge", edge)] {
+            assert_eq!(point_log, over_log, "{what} at {height:e}: the two records");
+            let signs: Vec<_> = point_log.iter().map(|v| v.sign).collect();
+            assert_eq!(signs, [sign], "{what} at {height:e}: one decision");
+            for read in [point, over] {
+                assert_eq!(
+                    read.is_ok(),
+                    sign == Sign::Zero,
+                    "{what} at {height:e}: {read:?}"
+                );
             }
         }
     }

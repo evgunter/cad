@@ -70,13 +70,16 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
         ] {
             let s = held(on_arc).seamed_across(theta);
             let end = if on_arc { 1.0 } else { y_end };
-            let (s_seam, (s_sa, _)) = (s.conic().frame().u_ref(), s.conic().semi_axes());
+            let (s_seam, (s_sa, _)) = {
+                let c = s.0.conic().unwrap();
+                (c.frame().u_ref(), c.semi_axes())
+            };
             assert!(
                 s_seam.equals_exactly(axis * end) && s_sa == sa,
                 "on arc {on_arc}, θ = {theta}: {s_seam:?} {s_sa}"
             );
             for t in [0.0, 1.0, 2.5, -2.0] {
-                let p = s.carrier.eval(t);
+                let p = s.0.eval(t);
                 let back = held(on_arc).carrier.eval(held(on_arc).param(p));
                 assert!(
                     p.distance(back) < 1e-10,
@@ -94,7 +97,7 @@ fn every_arc_of_a_section_is_seamed_on_one_axis() {
     .unwrap()
     .seamed_across(core::f64::consts::FRAC_PI_2);
     assert_eq!(
-        (circle.conic().frame().u_ref() - Vec3::unit_x()).norm(),
+        (circle.0.conic().unwrap().frame().u_ref() - Vec3::unit_x()).norm(),
         0.0,
         "a circle keeps its seam"
     );
@@ -162,7 +165,7 @@ fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
                     ccw,
                 )
                 .unwrap();
-                let geom::Curve3::Ellipse(arc) = carrier else {
+                let geom::Curve3::Ellipse(arc) = *carrier else {
                     panic!("{what}: an ellipse stays one");
                 };
                 arc
@@ -183,5 +186,39 @@ fn chords_of_one_section_in_adjacent_quadrants_are_restatements() {
                 );
             }
         }
+    }
+}
+
+/// **Two chords that meet at a site name it by one parameter**, whichever
+/// way each runs, on a slender ellipse held on its arc: one runs into the
+/// site and the other out of it, and a chord run clockwise holds its
+/// carrier run back, at the negated parameter. The edge join takes the two
+/// for one curve by those bits, and on such an ellipse no walk along it
+/// could. Red where an arc's end is its start and a rounded span.
+#[test]
+fn two_chords_meeting_at_a_site_name_it_by_one_parameter() {
+    let conic = held(true);
+    let at = |t: f64| conic.carrier.eval(t);
+    for k in 0..200 {
+        let (p, w, q) = (
+            at(-0.009 + 1.1e-5 * f64::from(k)),
+            at(-0.0031),
+            at(0.0013 + 0.7e-5 * f64::from(k)),
+        );
+        let arc = |from: Point3<f64>, to: Point3<f64>, ccw| {
+            let curve = SectionCurve::Conic(conic.clone());
+            let (_, t0, t1) = chord_arc(curve, FaceKey::default(), from, Some(to), ccw).unwrap();
+            if ccw { (t0, t1) } else { (-t0, -t1) }
+        };
+        let named = [
+            arc(p, w, true).1,
+            arc(w, p, false).0,
+            arc(w, q, true).0,
+            arc(q, w, false).1,
+        ];
+        assert!(
+            named.iter().all(|t| t.to_bits() == named[0].to_bits()),
+            "{k}: {named:?}"
+        );
     }
 }

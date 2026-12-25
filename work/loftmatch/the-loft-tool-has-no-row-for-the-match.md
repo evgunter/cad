@@ -2,11 +2,13 @@
 id: the-loft-tool-has-no-row-for-the-match
 kind: issue
 title: the viewer's Loft tool has nowhere to state or show which point of one section joins which of the next
-status: parked
+status: closed
 opened: 2026-12-22
+closed: 2026-12-25
 priority: P1
 cost: M
-blocked_on: [a-loft-between-a-rectangle-and-a-circle-refuses]
+branch: loftmatch/match-row
+pr: 11021
 ---
 
 
@@ -22,3 +24,9 @@ Once a loft carries its match, the Loft tool needs a Match row.
 
 `crates/viewer` is shared with UX and its siblings; announce it on the
 UX log.
+
+## Closed
+
+PR 11021. The row offers "In order", "Wrap" and "Match points", and fills in
+the first of the first two that builds (`crates/viewer/README.md`, "A loft
+says how its sections match").

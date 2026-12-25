@@ -24,14 +24,19 @@ list of `GeomPred`s that must all hold:
   or surface it is. They always have an answer.
 - `PlaneDistance` compares a length, so it can be too close to call, and
   then it refuses.
+- `FaceLean` asks which way a face leans against a pull direction: with
+  it, against it (an undercut wall, and the cap at the far end), parallel
+  to it (a wall with no draft), or both ways in different parts. It takes
+  a set of these. It too can be too close to call.
 
 The distance is measured from a planar face *of the body itself*, given
-by name. So the rule still holds after the body moves. *Not yet:* asking
-for the convex edges
+by name, and a pull is the way such a face faces. So the rule still holds
+after the body moves. *Not yet:* asking for the convex edges
 (`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM.
@@ -50,7 +55,7 @@ let (next, profile) = insert(
     Node::Profile(ProfileProgram { loops: vec![square], ids: Vec::new(), on: None }),
 );
 doc = next;
-let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0) });
+let (next, cube) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(1.0), slide: straight() });
 doc = next;
 
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
@@ -108,6 +113,21 @@ assert_eq!(
     select(&ev, cube, &cap(CapEnd::End)),
 );
 
+// DECIDED: a mould's three questions, of the box pulled out the way its
+// top cap faces.
+let leaning = |leans: &[Lean]| {
+    let leans = LeanSet::of(leans.iter().copied());
+    let rule = GeomPred::FaceLean { pull: top[0].clone(), leans };
+    select_where(&ev, cube, &faces, &[rule], &params, tol).expect("nothing is in-band here")
+};
+// Which walls are still to draft?
+assert_eq!(leaning(&[Lean::Parallel]).len(), 4);
+// Which faces lean back anywhere? Every undercut would, and the cap at the
+// far end does. This box has no undercut, so it is the only one.
+assert_eq!(leaning(&[Lean::Against, Lean::Both]), vec![floor.clone()]);
+// What does the pull release? The top and the four walls.
+assert_eq!(leaning(&[Lean::With, Lean::Parallel]).len(), 5);
+
 // The comparand of a distance must BE a distance.
 assert!(matches!(
     select_where(
@@ -130,6 +150,7 @@ The rim of an extruded square's top face, with no coordinate written:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // A unit box, authored through the document layer (v4: the
@@ -153,6 +174,7 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
@@ -298,6 +320,7 @@ count and not a list.
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // v4: the profile payload is its PROGRAM — a chain
@@ -321,6 +344,7 @@ let (next, cube) = insert(
     Node::Extrude {
         profile: profile.into(),
         distance: Formula::literal(1.0, Dimension::Length).expect("a length"),
+        slide: straight(),
     },
 );
 doc = next;
@@ -373,7 +397,7 @@ A pair too close to call refuses (`docs/guide/fail-loud.md`, section 3).
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let mut insert = |doc: &Doc<ProfileProgram>, node| {
@@ -397,9 +421,9 @@ let footprint = |x0: f64, y0: f64, x1: f64, y1: f64| ProfileProgram {
 // relation is visible in the tree before anything is evaluated.
 let doc = Doc::<ProfileProgram>::empty_derived("select-example", tol);
 let (doc, pf1) = insert(&doc, Node::Profile(footprint(0.0, 0.0, 1.0, 1.0)));
-let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0) });
+let (doc, base) = insert(&doc, Node::Extrude { profile: pf1.into(), distance: len(1.0), slide: straight() });
 let (doc, pf2) = insert(&doc, Node::Profile(footprint(0.25, 0.25, 0.75, 0.75)));
-let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5) });
+let (doc, block) = insert(&doc, Node::Extrude { profile: pf2.into(), distance: len(0.5), slide: straight() });
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.
 let placed = Placed::unmated(vec![(Coord::slide(TargetAxis::Z), len(1.0))]);
