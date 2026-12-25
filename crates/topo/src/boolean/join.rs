@@ -7688,8 +7688,12 @@ mod folded_run_rows {
             .map(|(he, _)| he)
             .find(|&he| body.face_of_half_edge(he) != Some(on.face))
             .unwrap();
-        join.keeps_together(body, &[[inside, held]]).unwrap();
-        let parted = join.keeps_together(body, &[[inside, elsewhere]]);
+        let still = |halves| crate::chord_join::StillToJoin {
+            halves,
+            middle: None,
+        };
+        join.keeps_together(body, &[still([inside, held])]).unwrap();
+        let parted = join.keeps_together(body, &[still([inside, elsewhere])]);
         assert!(
             matches!(parted, Err(BooleanError::JoinDesync { what }) if what.contains("two faces")),
             "{parted:?}"

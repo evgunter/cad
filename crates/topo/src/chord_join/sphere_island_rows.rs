@@ -607,7 +607,10 @@ fn a_strut_on_a_spheres_run_goes_where_its_partner_is() {
             (ring, strut.he_minus)
         });
         let (newf, remainder) = wall_off(&mut body, (face, key), s, &island, 0);
-        let later = [struts.map(|(_, he)| he)];
+        let later = [super::StillToJoin {
+            halves: struts.map(|(_, he)| he),
+            middle: None,
+        }];
         let mut joiner = ChordJoiner::new(band());
         joiner
             .rehome_rings(&mut body, (face, remainder), newf, &later, tol())
