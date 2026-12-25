@@ -904,7 +904,7 @@ fn a_selection_keeps_its_verdict_while_no_run_answers_the_shown_document() {
 /// block's top, and the selection on it. A fillet takes the copy over;
 /// its door evaluated once and then rebound the mate, so its run is of
 /// the document before the rebind, in which the small block's placement
-/// fails. That run answers no name of the shown document (`Seed::answers`),
+/// fails. That run answers no name of the shown document,
 /// so before the landing names abstain: the tool keeps its pick and the
 /// selection's verdict stands, and after the landing both stand on the
 /// run that answers. Goes red if the door's run is asked of a document
@@ -1059,7 +1059,7 @@ fn assert_reads_the_halves(
         panic!("{what} reads a `⊔`: {read:?}")
     };
     let reads: Vec<_> = members
-        .rows()
+        .seated()
         .into_iter()
         .map(|(_, read)| read.read)
         .collect();

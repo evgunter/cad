@@ -2,8 +2,10 @@
 id: main-red-the-vessels-lane-parity-does-not-end-since-a-path-reads-each-edge-clear
 kind: issue
 title: Main red: the vessel's lane parity, 99 s before PR 10902, does not end in over an hour
-status: open
+status: dispatched
 opened: 2026-12-25
+priority: P1
+cost: M
 ---
 
 `the_lanes_record_alike_at_the_nominal_interval::vessel` (`editor-core`, slow set),
@@ -26,3 +28,8 @@ clearance. How many such questions are asked, or how long one takes, was not
 measured.
 
 **Done** when both rows end in the time they took before.
+
+**Taken by SECT** (2026-12-25), whose PR 10902 it is: `sect/clearance-ends`.
+The nightly of 2026-12-25 stops both rows at 1,800 s as well, and
+`a_zero_width_replay_of_the_slowest_witnesses_records_alike_interval::die_composed_tour`
+beside them, which the nightly before it did not.

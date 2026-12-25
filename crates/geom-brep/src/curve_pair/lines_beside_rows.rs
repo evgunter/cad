@@ -19,7 +19,9 @@ use crate::exact_q::Q;
 
 type V = [f64; 3];
 /// A segment's start and stop.
-type Seg = (V, V);
+pub(super) type Seg = (V, V);
+/// The same, as points.
+type Ends<T> = (Point3<T>, Point3<T>);
 
 const K: f64 = 10.0;
 /// Just above the least `K` a run admits.
@@ -48,32 +50,37 @@ enum Said {
     Refused,
 }
 
-/// The segment's line, its parameter metres from the start.
-fn carrier<T: geom_core::Decide>((p, q): Seg) -> (Curve3<T>, T) {
-    let at = |v: V| Point3::from_array(v).map(T::from_f64);
-    let along: Vec3<T> = at(q) - at(p);
-    (Curve3::line(at(p), UnitVec3::squared(along)), along.norm())
+/// The segment with its line, its parameter metres from the start.
+fn carrier<T: geom_core::Decide>((p, q): Ends<T>) -> (Curve3<T>, T) {
+    let along: Vec3<T> = q - p;
+    (Curve3::line(p, UnitVec3::squared(along)), along.norm())
 }
 
-/// `read` of the two segments' spans.
-fn on_spans<T: geom::StoresFoot, R>(
-    (a, b): (Seg, Seg),
+/// `read` of two segments' spans.
+pub(super) fn on_spans<T: geom::StoresFoot, R>(
+    (a, b): (Ends<T>, Ends<T>),
     read: impl FnOnce(&Span<'_, T>, &Span<'_, T>) -> R,
 ) -> R {
-    let ((ca, la), (cb, lb)) = (carrier::<T>(a), carrier::<T>(b));
+    let ((ca, la), (cb, lb)) = (carrier(a), carrier(b));
     read(
         &Span::new(&ca, (T::zero(), la)),
         &Span::new(&cb, (T::zero(), lb)),
     )
 }
 
+/// Two segments' ends, each a point at `T`.
+pub(super) fn at_points<T: geom_core::Real>((a, b): (Seg, Seg)) -> (Ends<T>, Ends<T>) {
+    let at = |v: V| Point3::from_array(v).map(T::from_f64);
+    ((at(a.0), at(a.1)), (at(b.0), at(b.1)))
+}
+
 /// [`meet`] of two segments at `f64`.
 fn met(pair: (Seg, Seg), band: Band) -> Result<Meetings<f64>, MeetRefusal<f64>> {
-    on_spans(pair, |a, b| meet(a, b, band))
+    on_spans(at_points(pair), |a, b| meet(a, b, band))
 }
 
 fn said<T: geom::StoresFoot>(a: Seg, b: Seg, band: Band) -> Said {
-    on_spans::<T, _>((a, b), |a, b| {
+    on_spans(at_points::<T>((a, b)), |a, b| {
         meet(a, b, band).map_or(Said::Refused, |m| word(&m))
     })
 }
@@ -286,7 +293,7 @@ fn the_pose_offers_a_corners_crossing() {
         ("T at an end", ([1.0, -0.5, 0.0], [1.0, 0.5, 0.0])),
         ("T inside", ([0.5, 0.0, 0.0], [0.5, 1.0, 0.0])),
     ] {
-        let got = on_spans::<f64, _>((a, b), |a, b| pose(a, b, band(1e-9))).unwrap();
+        let got = on_spans(at_points::<f64>((a, b)), |a, b| pose(a, b, band(1e-9))).unwrap();
         let Pose::Generic(cs) = &got else {
             panic!("{what}: {got:?}")
         };
@@ -392,7 +399,7 @@ fn an_offset_the_tilt_answers_past_is_off_the_log() {
         ([0.0, -5.0 * eps, 0.0], [1.0, 100.0 * eps, 0.0]),
     );
     let bracket = Bracket::open();
-    let got = on_spans::<f64, _>(pair, |a, b| pose(a, b, band(eps)));
+    let got = on_spans(at_points::<f64>(pair), |a, b| pose(a, b, band(eps)));
     let log = bracket.finish();
     assert!(
         matches!(&got, Ok(Pose::Generic(cs)) if cs.len() == 1),
@@ -604,7 +611,7 @@ fn frame(r: &mut fuzz::Rng) -> (V, V, V, V) {
 /// line, overlapping by about the band; leaving one point; or a junction,
 /// one line passing the other within about the zero of its end, at a place
 /// inside the first (a T) or as near an end of it (an L).
-fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
+pub(super) fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
     let (x, a, w, n) = frame(r);
     let (la, lb) = (r.log_uniform(1e-2, 3.0), r.log_uniform(1e-2, 3.0));
     let turned = |phi: f64| add(a.map(|c| c * phi.cos()), w, phi.sin());

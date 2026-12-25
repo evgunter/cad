@@ -82,6 +82,7 @@ mod tests {
         Bracket, CandidateRead, Mark, Recorded, SearchSite, detached, read_candidate,
         screen_candidate, splice, splice_superseded,
     };
+    use geom_core::ladder::{Refusal, climb_every};
     use geom_core::{Band, Margin, Tol};
 
     use super::Kept;
@@ -194,6 +195,69 @@ mod tests {
         assert_eq!(screened(Some(false), &stands), Some(CandidateRead::Stands));
         assert_eq!(screened(Some(false), &|| ()), Some(CandidateRead::Stands));
         assert_eq!(screened(Some(true), &|| ()), None, "clear leaves nothing");
+    }
+
+    /// **A candidate left unread with no margin stands beside the answer of
+    /// every question around it**, and one in band that a later item answers
+    /// past does not: `climb_every`'s record holds its answer and no item's
+    /// reading, so without the name an unread item is a decided no. Red where
+    /// a question drops the name, at one level or at two.
+    #[test]
+    fn an_unread_candidate_stands_past_the_questions_around_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let in_band = 0.5 * (band.zero() + band.escalate());
+        let every = |reads: &[Option<bool>]| {
+            climb_every(
+                SeparatingRead::Gap,
+                reads.iter().enumerate(),
+                |(at, &clear)| {
+                    screen_candidate(SEARCH, [0, at], || (clear, Ok(clear == Some(true))))
+                },
+                |e: &geom_core::Indeterminate| Ok(Refusal::Margin(*e)),
+            )
+            .unwrap()
+        };
+        let left = |work: &dyn Fn() -> bool| {
+            let bracket = Bracket::open();
+            let answer = work();
+            let record = bracket.finish();
+            assert_eq!(record.verdicts.len(), 1, "the answer, and no route");
+            (answer, names(&record), record.escalations.len())
+        };
+        let unread = vec![CandidateRead::Unread];
+        let one = || every(&[Some(true), None]);
+        assert_eq!(left(&one), (false, unread.clone(), 0), "one question");
+        let nested = || {
+            climb_every(
+                SeparatingRead::Gap,
+                [()],
+                |()| Ok::<_, geom_core::Indeterminate>(one()),
+                |e| Ok(Refusal::Margin(*e)),
+            )
+            .unwrap()
+        };
+        assert_eq!(left(&nested), (false, unread, 0), "one inside another");
+        assert_eq!(
+            left(&|| every(&[Some(true), Some(false)])),
+            (false, vec![], 0)
+        );
+        assert_eq!(left(&|| every(&[Some(true)])), (true, vec![], 0));
+        let past = || {
+            climb_every(
+                SeparatingRead::Gap,
+                [in_band, -1.0],
+                |gap| {
+                    screen_candidate(SEARCH, [0, 0], || {
+                        let read = decide(SeparatingRead::Gap, Margin::of(gap), band);
+                        let clear = read.map(|sign| sign == geom_core::Sign::Positive);
+                        (clear.ok(), clear)
+                    })
+                },
+                |e| Ok(Refusal::Margin(e.erased())),
+            )
+            .unwrap()
+        };
+        assert_eq!(left(&past), (false, vec![], 0), "answered past one in band");
     }
 
     /// **An escalation superseded with its first asker is left again for the

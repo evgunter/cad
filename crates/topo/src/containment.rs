@@ -151,6 +151,11 @@ use crate::validate::decide;
 geom_core::decisions! {
     /// Where a point lies against a planar loop.
     pub enum LoopRead {
+        /// A loop and the point asked of it lie in one plane, asked of every
+        /// datum together.
+        InPlane,
+        /// A point is on a polygon, asked of every edge together.
+        OnPolygon,
         /// The ray has a direction to be cast along.
         PolygonArm,
         /// Which side of the loop a point off its boundary lies on,
@@ -1279,7 +1284,7 @@ impl<T: Decide> CarrierLoop<T> {
     /// own line ([`on_straight_edge`]).
     fn on_straight_boundary(&self, q: Point3<T>, band: Band) -> Result<bool, Indeterminate> {
         let n = self.verts.len();
-        ray_walk::any_segment(n, |i| {
+        ray_walk::any_segment(LoopRead::OnPolygon, n, |i| {
             let LoopEdge::Straight(read) = self.edges[i] else {
                 unreachable!("every edge is straight")
             };
@@ -1919,10 +1924,25 @@ fn certify_plane<T: Decide>(
         data.extend(margins.into_iter().map(|m| (LoopRead::Plane, m, cause)));
     }
     data.push((LoopRead::Query, off(q), OffPlaneCause::Query));
-    match read_identity(data.iter().map(|&(name, m, _)| (name, m)), band) {
-        IdentityLadder::Zero(_) => Ok(()),
-        IdentityLadder::Apart { at, .. } => Err(off_plane(data[at].2)),
-        IdentityLadder::Undecided(cause) => Err(escalate(cause.erased())),
+    // Which datum is off the plane names the refusal and decides nothing, so
+    // no record states it.
+    let mut off_by = None;
+    let in_plane = geom_core::k_stats::ask(
+        LoopRead::InPlane,
+        || {
+            let read = read_identity(data.iter().map(|&(name, m, _)| (name, m)), band);
+            if let IdentityLadder::Apart { at, .. } = read {
+                off_by = Some(data[at].2);
+            }
+            read.holds()
+                .map(Answered::<bool, ()>::bare)
+                .map_err(|cause| escalate(cause.erased()))
+        },
+        |_| AttemptEnd::Unread,
+    )?;
+    match off_by {
+        Some(cause) if !in_plane.answer => Err(off_plane(cause)),
+        _ => Ok(()),
     }
 }
 
@@ -2287,7 +2307,8 @@ mod tests {
                     Ok(crate::contain::FaceContainment::OnEdge(_))
                 ));
                 assert!(
-                    ray_walk::on_boundary(&read.verts, q, &ROWS, band).is_err(),
+                    ray_walk::on_boundary(LoopRead::OnPolygon, &read.verts, q, &ROWS, band)
+                        .is_err(),
                     "the polygon's chords leave it open"
                 );
             }

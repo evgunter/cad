@@ -3363,7 +3363,7 @@ pub trait SsiLaneOf<T: Real>:
     /// **How far each box of a tube the march found reaches** along the
     /// direction `along.1` from the point `along.0`: certified bounds on
     /// `along.1·(q − along.0)` over the box's points `q`, to decide
-    /// against ([`geom_core::Margin::bound`]); NaN where they do not
+    /// against ([`geom_core::Margin::between`]); NaN where they do not
     /// certify.
     fn extents_along(self, along: (Point3<T>, Vec3<T>), boxes: &[TubeBox]) -> Vec<(f64, f64)>;
 }
@@ -3907,7 +3907,7 @@ fn pad_and_reach(
 ///
 /// A desync where no piece holds the witness, though the pieces tile
 /// the span; [`CarryRefusal::TubeUnread`] where every piece holding it
-/// reads some box unread.
+/// reads some box unread or has none.
 fn witness_reach(
     witness: Point3<geom_core::Interval>,
     holding: &[&[crate::ssi::enclose::Box3]],
@@ -3919,14 +3919,14 @@ fn witness_reach(
     };
     let reach = holding
         .iter()
+        .filter(|boxes| !boxes.is_empty())
         .map(|boxes| {
             boxes
                 .iter()
                 .map(|&b| farthest(b, witness))
-                .fold(
-                    0.0f64,
-                    |acc, r| if r.is_finite() { acc.max(r) } else { f64::NAN },
-                )
+                // `f64::max` drops a NaN, so an unread box reads infinite.
+                .map(|r| if r.is_finite() { r } else { f64::INFINITY })
+                .fold(0.0f64, f64::max)
         })
         .filter(|r| r.is_finite())
         .fold(f64::INFINITY, f64::min);

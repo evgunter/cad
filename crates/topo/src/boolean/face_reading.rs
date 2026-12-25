@@ -52,7 +52,7 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::Span;
 use geom_core::interval::certified_hi;
 use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{
@@ -74,6 +74,9 @@ use geom_brep::curve_face::BoundaryRefusal;
 geom_core::decisions! {
     /// Whether a touch is clear of a face's boundary.
     pub enum FaceReadingRead {
+        /// Every member of a face's boundary is clear of a ball, asked of
+        /// them together.
+        BallClear,
         /// A boundary edge is within the ball's reach.
         BallInReach,
         /// A run's box is apart from a boundary edge's.
@@ -991,23 +994,25 @@ fn ball_clear_at<T: Decide, S: Decide>(
     let f = y.proven_face(face);
     mark_search(BALL_BOUNDARY);
     // Every boundary member clear of the ball, an identity: any member not
-    // clear answers `false`, whatever an earlier member read ([`climb`],
-    // [`Answering::Any`]); a member in band is kept by its standing.
+    // clear answers `false`, whatever an earlier member read; a member in
+    // band is kept by its standing.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    let not_clear = climb(Answering::Any, f.boundary().enumerate(), |(k, member)| {
-        let clear_of_ball = read_member(k, || match member {
-            BoundaryMember::Isolated { point, .. } => {
-                Ok(Some(gap_clears((at(point) - foot).norm(), radius, band)))
-            }
-            BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
-        });
-        Rung::holds(clear_of_ball.map(|c| !c), (), BooleanError::refusal)
-    });
-    match not_clear {
-        Climb::Answered { answer, .. } => answer.map(|()| false),
-        Climb::Undecided(e) => Err(e),
-        Climb::Passed => Ok(true),
-    }
+    // The question holds the answer and not the member's name, but a member
+    // left unread keeps it there ([`k_stats::read_in_turn_with`]): its "not
+    // clear" is no reading.
+    climb_every(
+        FaceReadingRead::BallClear,
+        f.boundary().enumerate(),
+        |(k, member)| {
+            read_member(k, || match member {
+                BoundaryMember::Isolated { point, .. } => {
+                    Ok(Some(gap_clears((at(point) - foot).norm(), radius, band)))
+                }
+                BoundaryMember::Edge { edge, .. } => clear_of(edge.key()),
+            })
+        },
+        BooleanError::refusal,
+    )
 }
 
 /// **Whether the run `(lo, hi)` of `carrier`, everywhere within the band
