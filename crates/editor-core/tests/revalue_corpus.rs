@@ -1122,7 +1122,7 @@ rows! {
     // In step: moved apart, an `EntersRead::Enters` is exactly 0 at the
     // nominal and the builds part after it
     // (`revalue_plate_param_apart_to_its_parting`).
-    revalue_plate_param: "plate_param", InStep, 3650, [];
+    revalue_plate_param: "plate_param", InStep, 3640, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];
