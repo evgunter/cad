@@ -529,3 +529,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **The held-value red**: by reading, a deferred proof's number is process-wide and never reused, so a stale one reads unproven and never another's proof; release builds are not touched. The pin will compare what is deferred.
 - **Rays at curved edges on main, traced**: the refusing member's ray is some 5° off its edge, where eight alternating feet do not converge, so its two passages stand 10 ε apart. The search's cure in PR 11018 grows: the seed kept on the record, a search that converges, and an advance that covers the members. **It may change f64 answers** (the orchestrator's ruling), each one judged against the truth. A full review by another reviewer follows.
+
+2026-12-25, 15:39Z
+
+- **PR 11050** (the strayed pair), frozen at 036e4bcfc8, H, dual, a concurrent pair. The draw is on `analysis/opus-first/attempts-1224`. The reason for the tier: every pair with a spline or spiric edge goes through this search, and it changes when a meeting is taken as read. Both reviews run as agents on the orchestrator's machine, with one lock over their compiles.
+- **PR 10525**: the hosted run at 20781785c2 passed every test and was red on three rows' time bar. One draws less now, two go to the slow set; the run goes again.
