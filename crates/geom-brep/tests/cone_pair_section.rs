@@ -2065,7 +2065,7 @@ fn crossing_rod(theta: f64, r: f64) -> Surface<f64> {
 }
 
 /// **A crossing is never refused for its pick of ruling**
-/// (`RulingRead::CrossingRuling`). The closed form's two rulings meet in
+/// (`RulingRead::TangencyRuling`). The closed form's two rulings meet in
 /// two places, and a pair walked toward either is refused by an older
 /// reading while the pick is still far from its band: a partner whose
 /// ruling closes on the unit cone's (a rod, and a cone from 2 away), and

@@ -446,7 +446,7 @@ fn the_census_reads_a_corner_on_an_ellipse_edge_without_a_minted_margin() {
     let errors = topo::validate_pseudomanifold(&body, &ContactRecords::default(), tol())
         .expect_err("a corner on the section's edge is a contact");
     for e in &errors {
-        if let ValidationError::CensusEscalated { cause } = e {
+        if let ValidationError::CensusEscalated { cause, .. } = e {
             assert!(
                 !cause.margin.is_invalid(),
                 "a census escalation over a margin nothing metred: {e:?}"
