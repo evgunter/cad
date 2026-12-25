@@ -3377,6 +3377,7 @@ failure-output = "immediate-final"
 #   0.253 s  sweep::all band_ruled_cap_ring::a_one_edge_bore_inside_the_sliver_goes_with_it_at_any_seam_azimuth
 #   0.251 s  geom-brep::all pcurve_conic::cylinder_chart_pcurve_fits_and_replays_deterministically
 #   0.269 s  topo sphere_region::tests::a_faces_answer_depends_on_no_chart_frame
+#   0.297 s  topo sphere_region::tests::faces_of_circle_and_spline_arcs_read_no_wrong_side
 #   0.273 s  topo surface_stratum_rows::door_rows::no_station_beside_a_ruling_is_placed_on_the_wrong_side
 #   0.326 s  geom-brep curvature_arm::tests::a_crease_on_the_reachs_upper_end_or_under_infinity_refuses
 #   0.403 s  geom-brep curve_pair::meet_rows::a_crossing_before_an_end_is_met_though_the_carriers_cross_again
@@ -4145,6 +4146,7 @@ not (
   (binary_id(geom-brep) & test(=curvature_arm::tests::a_crease_on_the_reachs_upper_end_or_under_infinity_refuses)) |
   (binary_id(topo) & test(=surface_stratum_rows::door_rows::no_station_beside_a_ruling_is_placed_on_the_wrong_side)) |
   (binary_id(topo) & test(=sphere_region::tests::a_faces_answer_depends_on_no_chart_frame)) |
+  (binary_id(topo) & test(=sphere_region::tests::faces_of_circle_and_spline_arcs_read_no_wrong_side)) |
   (binary_id(editor-core::all) & test(=union_pinch_member_order::the_junction_where_three_wedges_meet_has_one_name_plate_first_or_last)) |
   (binary_id(sweep::all) & test(=shell10_r2_probes::r2_e2e_four_solids_hollowed_once_then_one_opened)) |
   (binary_id(editor-core::all) & test(=review_door_readers::review_a_counting_read_by_many_is_run_once)) |
