@@ -70,17 +70,16 @@ fn sliver_radius_is_typed() {
     }
 }
 
-/// **A cone wall whose angle to the axis rounds to a quarter turn is
-/// refused typed, at the half-angle's mint.** The top edge rises `δ`
-/// along the axis, which the band reads clear of zero, over a radial
-/// run of `4e16·δ`: oblique on the band, and `atan` of the slope is the
-/// `f64` nearest π/2, which is no half-angle. The refusal names the
-/// wall and one recourse.
+/// **A cone wall as wide as a plane is refused typed, at the slope's
+/// mint.** The top edge rises `δ` along the axis, which the band reads
+/// clear of zero, over a radial run of `4e16·δ`: oblique on the band, and
+/// flatter than any half-angle an `f64` states. The refusal names the
+/// wall, the slope and one recourse.
 ///
-/// Mutant: `classify_segment` minting through a clamp to one ulp under
-/// a quarter turn builds a cone here.
+/// Mutant: `classify_segment` clamping the slope into the mint's range
+/// builds a cone here.
 #[test]
-fn a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle() {
+fn a_cone_wall_as_wide_as_a_plane_has_no_slope() {
     let rise = 100.0 * eps();
     let run = 4e16 * rise;
     let lp = ProfileLoop::polygon([
@@ -92,20 +91,22 @@ fn a_cone_wall_a_quarter_turn_off_the_axis_has_no_half_angle() {
     let vp = validated(vec![lp]);
     let e = revolve(&vp, axis_y(), Revolution::Full, Tol::witness()).unwrap_err();
     match &e {
-        RevolveError::WallHalfAngle {
+        RevolveError::WallSlope {
             segment_index,
-            refusal: geom::HalfAngleRefusal::Right { angle },
+            refusal: geom::ConeSlopeRefusal::Flat { slope },
             ..
         } => {
             assert_eq!(*segment_index, 2);
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
-        other => panic!("a wall at a quarter turn has no half-angle: {other:?}"),
+        other => panic!("a wall as wide as a plane has no slope: {other:?}"),
     }
     let text = e.to_string();
     assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
     assert!(
-        text.starts_with("the cone swept by profile loop 0 segment 2 has no half-angle: "),
+        text.starts_with(
+            "the cone swept by profile loop 0 segment 2 has no slope a surface can hold: "
+        ),
         "{text}"
     );
 }

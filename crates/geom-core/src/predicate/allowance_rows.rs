@@ -688,6 +688,11 @@ fn a_bounds_refusal_is_terminal_only_where_every_smaller_bound_is_in_band() {
             "less: across the zero from it",
         ),
         (
+            verdict_of(Margin::of(at(5e-9)).less_unsettled(2e-9)),
+            false,
+            "a bound that can grow: in band at zero too, and past it at a larger one",
+        ),
+        (
             verdict_of(Margin::of(at(5e-9)).less_floored(2e-9)),
             true,
             "floored: in band at zero too",
@@ -976,15 +981,15 @@ fn a_reading_less_two_ends_decides_only_past_both() {
     let ((), _) = with_session(budget(), || rows::<Sym<Interval>>(Sym::from_f64));
 }
 
-/// **An upper bound held in `T` keeps a proof of its zero, and shows
+/// **An upper bound that was computed keeps a proof of its zero, and shows
 /// nothing past the band**: undecided from zero to its own upper end, and
 /// never final. A negative one bounds no magnitude.
 #[test]
-fn an_upper_bound_in_t_keeps_its_zero_and_shows_no_miss() {
+fn a_computed_upper_bound_keeps_its_zero_and_shows_no_miss() {
     fn read<T: Decide>(x: T) -> Result<Decided, Indeterminate> {
         k_stats::decide_reported(
             AllowanceAsked::AllowanceRows,
-            Margin::of(x).upper_bound(),
+            Margin::held(Held::read(x)).upper_bound(),
             band(),
         )
         .map_err(|e| e.erased())
@@ -1003,6 +1008,46 @@ fn an_upper_bound_in_t_keeps_its_zero_and_shows_no_miss() {
         let x = Sym::<f64>::from_f64(0.3);
         assert_eq!(word(read(x - x)), "Zero proven true");
     });
+}
+
+/// **A lower bound that was computed is positive or open**: one past the
+/// band is `Positive`, and any other is undecided over ends that reach up
+/// without end, and never final. A reading that no bound went into keeps
+/// every answer.
+#[test]
+fn a_computed_lower_bound_is_positive_or_open() {
+    fn read<T: Decide>(x: Held<T>) -> Result<Decided, Indeterminate> {
+        k_stats::decide_reported(
+            AllowanceAsked::AllowanceRows,
+            Margin::held(x).lower_bound(),
+            band(),
+        )
+        .map_err(|e| e.erased())
+    }
+    fn rows<T: Decide>(at: impl Fn(f64) -> T) {
+        assert_eq!(read(Held::<T>::bound(1.0)).unwrap().sign, Sign::Positive);
+        for x in [5e-9, 0.0, -5e-9, -1.0] {
+            let e = read(Held::<T>::bound(x)).unwrap_err();
+            assert_eq!(e.margin.ends(), Some((x, f64::INFINITY)), "{x:e}");
+            assert!(!e.terminal_sliver && !e.in_band(), "{e:?}");
+        }
+        assert!(
+            read(Held::<T>::bound(f64::NAN))
+                .unwrap_err()
+                .margin
+                .is_invalid()
+        );
+        for (x, want) in [
+            (1.0, Sign::Positive),
+            (0.0, Sign::Zero),
+            (-1.0, Sign::Negative),
+        ] {
+            assert_eq!(read(Held::read(at(x))).unwrap().sign, want, "a reading {x}");
+        }
+        assert!(read(Held::read(at(5e-9))).is_err());
+    }
+    rows::<f64>(|x| x);
+    rows::<Interval>(Interval::from_f64);
 }
 
 /// **A floor shows a miss past the band and nothing short of it**: a zero
@@ -1046,10 +1091,10 @@ fn a_measured_distance_answers_where_its_bound_does_not() {
             let (read, run) = k_stats::detached(|| {
                 k_stats::decide_measured(
                     AllowanceAsked::AllowanceRows,
-                    Margin::of(at(bound)).upper_bound(),
+                    Margin::held(Held::read(at(bound))).upper_bound(),
                     || {
                         asked = true;
-                        at(point)
+                        at(point).without_tangent()
                     },
                     band(),
                 )

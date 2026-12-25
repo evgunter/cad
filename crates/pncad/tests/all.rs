@@ -472,6 +472,7 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeet => "turn_feet",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+        BlendDecision::EdgeRun => "edge_run",
     }
 }
 
@@ -9122,6 +9123,27 @@ mod pattern_presets_are_recognised_as_themselves {
         };
         assert_eq!(pncad::pattern::recognise(&doc, row), Some(want));
         assert_eq!(pncad::pattern::recognise(&doc, body), None);
+    }
+
+    /// A slide written `pitch·index` is the row that one written
+    /// `index·pitch` is: `recognise` reads the product in either order.
+    #[test]
+    fn a_row_whose_step_is_written_before_its_index_is_recognised_as_a_row() {
+        use pncad::document::{AuthoredNode, Coord, Node, Placed};
+        let (doc, body, space) = with_index("k");
+        let k = pncad::pattern::scalar_of(&VarName::from_static("k"));
+        let slid = Formula::mul(super::len(3.0), k).expect("a length times a scalar");
+        let row: AuthoredNode = Node::place(
+            BodyRead::plain(Operand::Node(body)),
+            space,
+            Placed::unmated(vec![(Coord::slide(TargetAxis::X), slid)]).bundle(),
+        );
+        let (doc, row) = super::insert(doc, row);
+        let want = Recognised::Linear {
+            index: index_of(&doc, "k"),
+            steps: vec![(RowDirection::Axis(TargetAxis::X), super::len(3.0))],
+        };
+        assert_eq!(pncad::pattern::recognise(&doc, row), Some(want));
     }
 
     /// A row along the cap's axis, read off the box: one slide along the
