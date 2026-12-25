@@ -223,7 +223,7 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 ///
 /// **The invariant, in one line:** a body tier 3 ADMITS while a
 /// target-level reading of it is REFUSED must have had its sign
-/// decided — `volume_lo > 0`. Nothing else is asserted about which
+/// decided — its volume's low end above zero. Nothing else is asserted about which
 /// bodies land where, because that is the fixture's property and not
 /// the kernel's.
 ///
