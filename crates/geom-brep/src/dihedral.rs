@@ -106,7 +106,9 @@
 //! normal is its chart's `S_u × S_v`, read only where the chart has
 //! one ([`crate::regular_jet`], [`crate::chart_normal_at`]): within the
 //! band of an irregular point or of a line the normal is not continuous
-//! across, the seam escalates [`SeamEscalation::Crease`].
+//! across, the seam escalates [`SeamEscalation::Crease`]. A closed
+//! chart's own seam is such a line only where the chart turns a corner
+//! there ([`crate::dihedral_side`]'s module docs).
 //!
 //! Its curvature arm is bracketed, not read. Its upper end is the reach,
 //! the fold's own ceiling. Its lower end is a certified lower bound on
@@ -1246,7 +1248,8 @@ pub enum SeamFace<'a, T: Real> {
     Spline {
         /// The face's chart.
         chart: &'a geom::NurbsSurface<T>,
-        /// The point's parameters on it.
+        /// The point's parameters on it, in the chart's cover: past a
+        /// closed chart's seam it is read a period back.
         uv: (T, T),
         /// What `uv` carries where it was read off a fit
         /// ([`crate::FitAllowance::of_image`] of the image it was read
@@ -1424,7 +1427,11 @@ fn seam_face_reading<'a, T: Decide>(
                 bracketed: false,
             });
         }
-        SeamFace::Spline { chart, uv, row, .. } => (chart, uv, row),
+        SeamFace::Spline { chart, uv, row, .. } => (
+            chart,
+            crate::chart_cover::named_in_domain(chart, uv, band),
+            row,
+        ),
     };
     // Where the chart's normal is defined is the chart's own question,
     // read over its control net's reach as the sector walk reads it; the
@@ -5208,6 +5215,97 @@ mod seam_rows {
                 matches!(got, Err(SeamEscalation::Crease(_))),
                 "{what}: {got:?}"
             );
+        }
+    }
+
+    /// **A seam point on a closed chart's own seam reads its one normal
+    /// where the chart is smooth there**: a full circle in nine rational
+    /// points about `(0, 1)`, tangent to the floor at its seam and square to
+    /// the wall `y = 0`. A closed chart that comes back to its seam at a
+    /// corner escalates.
+    #[test]
+    fn a_point_on_a_closed_charts_seam_reads_where_the_seam_is_smooth() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let knots = vec![
+            0.0, 0.0, 0.0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1.0, 1.0, 1.0,
+        ];
+        let square = [
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0, 1.0),
+            (1.0, 2.0),
+            (0.0, 2.0),
+            (-1.0, 2.0),
+            (-1.0, 1.0),
+            (-1.0, 0.0),
+            (0.0, 0.0),
+        ];
+        let round = ruled(
+            KnotVector::clamped(knots, 2).unwrap(),
+            &square,
+            &[1.0, h, 1.0, h, 1.0, h, 1.0, h, 1.0],
+        );
+        let drop = integral(quadratic(), &[(0.0, 0.0), (1.0, 1.0), (0.0, 0.0)]);
+        let (floor, wall) = (floor(), integral(linear(), &[(0.0, 0.0), (0.0, 1.0)]));
+        // The circle's knot creases are a quarter turn off.
+        let near = |a, b| seam_over(a, b, 0.5);
+        for v in [0.0, 1.0] {
+            assert_eq!(
+                near(at(&round, v), at(&floor, 0.0)),
+                Ok(DihedralClass::Smooth),
+                "against the floor at {v}"
+            );
+            assert_eq!(
+                near(at(&round, v), at(&wall, 0.0)),
+                Ok(DihedralClass::Transverse),
+                "against the wall at {v}"
+            );
+            let got = near(at(&drop, v), at(&floor, 0.0));
+            assert!(matches!(got, Err(SeamEscalation::Crease(_))), "{v}: {got:?}");
+        }
+    }
+
+    /// **A seam point past a closed chart's seam reads the chart a period
+    /// back**, and not the last span's extension: at every eighth of a
+    /// rounded loop the point a turn on reads the class the point itself
+    /// does against the plane tangent there, which is smooth, and against
+    /// the plane square to it.
+    #[test]
+    fn a_point_past_a_closed_charts_seam_reads_as_its_copy_in_the_domain() {
+        let loop_ = integral(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0, 1.0], 2).unwrap(),
+            &[
+                (0.0, 0.0),
+                (1.0, 0.0),
+                (1.0, 2.0),
+                (-1.0, 2.0),
+                (-1.0, 0.0),
+                (0.0, 0.0),
+            ],
+        );
+        for k in 1..8 {
+            let v = f64::from(k) / 8.0;
+            let jet = loop_.ders(0.5, v);
+            let n = jet.du.cross(jet.dv);
+            let plane = |n: Vec3<f64>| Surface::Plane {
+                frame: geom::Frame::new(jet.point, n.normalize(), Vec3::new(1.0, 0.0, 0.0)),
+            };
+            for turn in [-1.0, 0.0, 1.0] {
+                for (n, want) in [
+                    (n, DihedralClass::Smooth),
+                    (jet.dv, DihedralClass::Transverse),
+                ] {
+                    let got = classify_seam(
+                        [at(&loop_, v + turn), SeamFace::Analytic(&plane(n))],
+                        jet.point,
+                        None,
+                        crate::ReachBounds::exact(fixture_lever(1.0)),
+                        Some(NurbsLane::certified()),
+                        band(),
+                    );
+                    assert_eq!(got, Ok(want), "{v} a turn {turn} on");
+                }
+            }
         }
     }
 
