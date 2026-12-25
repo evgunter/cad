@@ -665,15 +665,17 @@ const OUT_OF_THE_NOTCH: (f64, f64) = (0.0085, 0.011);
 /// The other leg comes to a point, the slab's far end is cut aslant, and it
 /// stands out past the angle to the side, so that no corner of either solid
 /// passes a wall's plane or a reach of the other on the way: there a reading
-/// of the solids' own turns, and rightly. Where the end stands level with the
-/// angle's point the two are the slide's own distance from level apart, and
-/// that reading is in band while the distance is under `Kε`. So a leaf that
-/// is left open holds such a slide and is no wider than those slides are, or
-/// than the drive's leaves let it be, and every other leaf certifies, on both
-/// sides of the reach.
+/// of the solids' own turns, and rightly. The whole slide certifies in one
+/// leaf, on both sides of the reach. Where the slab's end stands level with
+/// the angle's point, a containment ray's gap to the line of some edge is in
+/// band; that edge is shown off the ray by where along it the ray passes, so
+/// its gap is not asked. Members about that slide are built here one by one.
 ///
 /// Red with such a pair named as one that stands: the leaves past the reach
-/// are refused as a turn, though nothing touches there in either run.
+/// are refused as a turn, though nothing touches there in either run. Red
+/// too where a ray asks an edge its gap before where along it the ray
+/// passes (`topo::SolidPointRead::Edge`): a leaf about the level slide is
+/// then left open.
 #[test]
 fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     let pointed = vec![
@@ -685,45 +687,45 @@ fn a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach() {
     ];
     let slab = vec![(0.0, 0.0), (0.012, 0.0), (0.012, 0.0196), (0.0, 0.034)];
     let parts = [(pointed, 0.01, [0.0; 3]), (slab, 0.01, [0.022, 0.0, 0.01])];
-    let (at, reach) = (-0.0095, 0.0085);
-    let (doc, _) = slid(&parts, TargetAxis::Y, at, (0.0, reach));
+    let (from, width) = (-0.0095, 0.0085);
+    let (doc, _) = slid(&parts, TargetAxis::Y, from, (0.0, width));
     let config = DriveConfig {
         max_leaves: 16,
         ..DriveConfig::default()
     };
     // The slide that brings the slab's far corner (y 34 mm) level with the
     // angle's point (y 30 mm).
-    let level = 0.03 - (0.034 + at);
+    let level = 0.03 - (0.034 + from);
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     let stop = editor_core::Stop::default();
     let tol = Tol::witness();
     let verdict = drive(&doc, &analyzed, &config, &stop, tol).expect("it builds");
     let said = verdict.serialize();
-    // Each leaf's ends, as slides from level.
-    let ends = |leaf: &editor_core::analysis::ParamBox| {
-        let (_, lo, hi) = leaf.varying().next().expect("one variable is driven");
-        (lo - level, hi - level)
-    };
-    let in_band = geom_core::Band::linear(tol).expect("a band").escalate();
-    // The narrowest leaf that so many leaves reach: one halved each time.
-    let halved = reach / f64::from(1_u32 << (config.max_leaves - 1));
-    let widest = (2.0 * in_band).max(halved) * (1.0 + 1e-6);
-    for leaf in verdict.refused() {
-        use editor_core::drive::RefusalReason as R;
-        let open = matches!(leaf.reason, R::Budget { .. } | R::SliverTerminal { .. });
-        assert!(open, "a leaf is refused as decided: {said}");
-        let (lo, hi) = ends(&leaf.box_);
+    let receipt = verdict.receipt();
+    assert_eq!((receipt.certified, receipt.refused), (1, 0), "{said}");
+
+    // Members about the level slide: in the zero band, in the band's gap
+    // and past it.
+    let band = geom_core::Band::linear(tol).expect("a band");
+    let (zero, past) = (band.zero(), 1.2 * band.escalate());
+    let near = [0.5 * zero, zero, 3.0 * zero, past];
+    let about = near.into_iter().flat_map(|k| [level - k, level + k]);
+    for at in about.chain([level, 0.0, 0.5 * width, width]) {
+        let (member, _) = slid(&parts, TargetAxis::Y, from + at, (0.0, width));
+        let ev = crate::blocks::run(&member);
+        // The key is of what was decided, which a refusal need not change.
         assert!(
-            lo <= in_band && hi >= -in_band && hi - lo <= widest,
-            "a leaf [{lo:e}, {hi:e}] from level is open: {said}"
+            ev.stands().all(|(id, _)| ev.node_error(id).is_none()),
+            "the member at slide offset {at} refuses"
+        );
+        assert_eq!(
+            editor_core::drive::certifying_vector(&member, &ev)
+                .expect("the evaluation is of the document")
+                .key(),
+            verdict.witness_vector().key(),
+            "the member at slide offset {at} builds another part"
         );
     }
-    let certified: Vec<_> = verdict.certified().iter().map(|l| ends(&l.box_)).collect();
-    assert!(
-        certified.iter().any(|&(_, hi)| hi <= 0.0) && certified.iter().any(|&(lo, _)| lo >= 0.0),
-        "both sides of the reach certify: {said}"
-    );
-    assert!(said.contains("containment false"), "{said}");
 }
 
 /// **Two blocks resting on each other certify over the slide that carries
