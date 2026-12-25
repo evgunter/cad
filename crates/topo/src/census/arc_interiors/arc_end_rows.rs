@@ -1477,8 +1477,8 @@ fn a_shared_run_settles_no_angle() {
 
 /// **An end that is not proved in the arc leaves the pair unread**: a line and a
 /// unit circle that touch where both start, the circle stopping within a box of
-/// places. Where all are in the arc and clear of the band the two part, and
-/// where some are past its end nothing is said. Red where an end not proved out
+/// places. Where it is one place, in the arc and past the band, the two part, and
+/// where some are past the arc's end nothing is said. Red where an end not proved out
 /// is taken for one within.
 #[test]
 fn an_end_that_may_be_past_the_arc_is_unread() {
@@ -1509,7 +1509,7 @@ fn an_end_that_may_be_past_the_arc_is_unread() {
         touch_arc::beside(&parting, [&line, &round], [true; 2], axis, band())
     };
     assert_eq!(
-        read((14.0, 16.0)).unwrap(),
+        read((15.0, 15.0)).unwrap(),
         Leave::Beside(NonzeroSign::Positive)
     );
     assert!(matches!(read((14.0, 26.0)), Err(None)));

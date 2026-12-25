@@ -419,9 +419,10 @@ mod tests {
     }
 
     /// **A pair that lies either side of sixty degrees is tried as each.** By
-    /// degrees from the first ray, in the first the last stands thirty-five
-    /// short of it or a little past sixty, and in the second the second a
-    /// hundred and forty short. Red where either is taken for one of the two.
+    /// degrees from the first ray, the last stands thirty-five short of it in
+    /// the first pose, and no order has it further. In the second, the second
+    /// stands a hundred and forty short, and the two readings answer apart. Red
+    /// where either is taken for one of the two.
     #[test]
     fn a_pair_either_side_of_sixty_is_tried_as_each() {
         let (on, back) = (NonzeroSign::Positive, NonzeroSign::Negative);
@@ -438,7 +439,10 @@ mod tests {
         };
         let round = |way| Leave::Round(Some(way));
         let (none, on_it, short) = (Leave::Round(None), Leave::Beside(on), Leave::Beside(back));
-        assert_eq!(said((0, 3), [on_it, none, none, short, round(on)]), None);
+        assert_eq!(
+            said((0, 3), [on_it, none, none, short, round(on)]),
+            Some(false)
+        );
         assert_eq!(
             said((0, 1), [round(back), short, round(on), round(on), on_it]),
             None
