@@ -318,34 +318,29 @@ fn partners_own_distance<T: Decide>() {
     );
 }
 
-/// **A parity reference is read at the probe's extent widened by the
-/// distance between their points.** The reference `x̂` on the sector
-/// `z = 0`, its apex `0.9·zero` off the point, and a second sector of that
-/// apex `30°` off it; the probe leaves the point, in front of both. The
-/// reference's rise off the second sector is half the extent it is read
-/// over, charged nothing, the two leaving one apex. With the probe
-/// `2.8·zero + 0.45·zero` long that rise clears `K·zero` over the probe's
-/// extent as it stands and not over that less the distance: the arc reads
-/// nothing. A tie longer and it reads `Out`. Red where the probe's extent
-/// is carried to the reference as it stands.
+/// **A parity reference is read as far as the two sheets run, however long
+/// the probe.** The reference `x̂` on the sector `z = 0`, and a second sector
+/// of its apex `30°` off it; the probe leaves the point, in front of both.
+/// The reference's rise off the second sector is half the extent it is read
+/// over. With rays `2.7·zero` long that is in band, and with rays `3·zero`
+/// long it clears `K·zero`, for a probe of either length. Red where it is
+/// read over the probe's extent.
 #[test]
-fn a_reference_is_read_at_the_probes_extent_less_the_distance_between_them() {
+fn a_reference_is_read_over_the_sheets_reach_and_not_the_probes() {
     references_extent::<f64>();
     references_extent::<Interval>();
 }
 
 /// Two corners' faces, the first `z = 0` holding the ray `x̂`, the second
-/// `30°` off it, each a zero-band long and leaving its own point: the
+/// `30°` off it, their rays `r` long and each leaving its own point: the
 /// parity reference `x̂` rises half the extent it is read over off the
 /// second face.
-fn two_faces<T: Decide>([first, second]: [Vec3<f64>; 2]) -> Vec<Fan<T>> {
+fn two_faces<T: Decide>([first, second]: [Vec3<f64>; 2], r: f64) -> Vec<Fan<T>> {
     let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
     let fan = |at: Vec3<f64>, outward: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>| Fan {
         outward: lift(outward),
         apex: Point3::origin() + lift(at),
-        rays: [a, b]
-            .map(|r| Dir::row(lift(r.normalize() * ZERO)))
-            .to_vec(),
+        rays: [a, b].map(|d| Dir::row(lift(d.normalize() * r))).to_vec(),
     };
     vec![
         fan(first, v(0.0, 0.0, 1.0), v(1.0, -0.1, 0.0), v(1.0, 0.1, 0.0)),
@@ -366,41 +361,40 @@ fn past_two_faces<T: Decide>(
     cone.reads_given_departed(q, &[], (&[], &[1]), rd.into())
 }
 
-fn references_extent<T: Decide>() {
-    let g = 0.9 * ZERO;
-    let at = v(0.0, g, 0.0);
-    let cone = gathered::<T>(Point3::origin(), two_faces([at, at]));
-    let read = |l: f64| past_two_faces(&cone, l, ConeReading::ByApexes(band()));
-    let short = read(2.8 * ZERO + 0.5 * g);
-    assert!(
-        matches!(
-            short,
-            Err(Unread::Arc {
-                sector: Some(1),
-                ..
-            })
-        ),
-        "the reference's rise at the widened extent is in band: {short:?}"
-    );
-    assert_eq!(
-        read(2.8 * ZERO + 2.5 * g).ok(),
-        Some(Material::Out),
-        "a longer probe's reference reads"
-    );
+/// Whether the second face's plane refused the reference.
+fn refused_by_the_second<T>(read: &Result<Material, Unread<T>>) -> bool {
+    matches!(
+        read,
+        Err(Unread::Arc {
+            sector: Some(1),
+            ..
+        })
+    )
 }
 
-/// **A point between two partners on opposite sides, an edge a few
-/// zero-bands long, refuses.** The two faces above leave points `0.9·zero`
-/// either side of the cone's, `2g` apart, so the reference's rise off the
-/// second is charged `2g`, and it is read over the probe's extent `l` less
-/// `g`: decided where `(l − g)/2 ≥ K·zero + 2g`. Charged twice the tie with
-/// the extent as it stands (the first reading below), `l/2 ≥ K·zero + 2g`
-/// decides it, over an extent the reference is not known to have. Between
-/// the two, `l = 2(K·zero + 2g) + g/2`, it refuses; an edge longer by the
-/// distance `g` decides it. Red where the probe's extent is carried to the
-/// reference as it stands.
+fn references_extent<T: Decide>() {
+    let at = v(0.0, 0.9 * ZERO, 0.0);
+    for l in [10.0 * ZERO, 1.0] {
+        let read = |r: f64| {
+            let cone = gathered::<T>(Point3::origin(), two_faces([at, at], r));
+            past_two_faces(&cone, l, ConeReading::ByApexes(band()))
+        };
+        let short = read(2.7 * ZERO);
+        assert!(refused_by_the_second(&short), "probe {l}: {short:?}");
+        assert_eq!(read(3.0 * ZERO).ok(), Some(Material::Out), "probe {l}");
+    }
+}
+
+/// **Two sheets of points apart are read over their reach less the distance
+/// between them.** The two faces above leave points `0.9·zero` either side of
+/// the cone's, `2g` apart, so the reference's rise off the second is charged
+/// `2g`, and a sheet's reach `r` is known at the other's point to `r − 2g`:
+/// decided where `(r − 2g)/2 ≥ K·zero + 2g`. With the reach as it stands (the
+/// first reading below), `r/2 ≥ K·zero + 2g` decides it. Between the two it
+/// refuses. Red where a sheet's reach is used at the other's point as it
+/// stands.
 #[test]
-fn a_point_between_two_partners_refuses_an_edge_short_by_the_distance() {
+fn two_sheets_of_points_apart_are_read_over_their_reach_less_the_distance() {
     between_two_partners::<f64>();
     between_two_partners::<Interval>();
 }
@@ -408,29 +402,23 @@ fn a_point_between_two_partners_refuses_an_edge_short_by_the_distance() {
 fn between_two_partners<T: Decide>() {
     let g = 0.9 * ZERO;
     let apart = [v(0.0, g, 0.0), v(0.0, -g, 0.0)];
-    let cone = gathered::<T>(Point3::origin(), two_faces(apart));
-    let l = 2.0 * (1.4 * ZERO + 2.0 * g) + 0.5 * g;
-    let unmoved = at_the_point_of(Point3::origin(), two_faces::<T>(apart));
+    let r = 2.0 * (1.4 * ZERO + 2.0 * g) + g;
+    let unmoved = at_the_point_of(Point3::origin(), two_faces::<T>(apart, r));
     assert_eq!(
-        past_two_faces(&unmoved, l, Reading::tied(band(), T::from_f64(g))).ok(),
+        past_two_faces(&unmoved, 1.0, Reading::tied(band(), T::from_f64(g))).ok(),
         Some(Material::Out),
-        "over twice the tie, the reference at the probe's own extent"
+        "over twice the tie, each reach as it stands"
     );
-    let refused = past_two_faces(&cone, l, ConeReading::ByApexes(band()));
-    assert!(
-        matches!(
-            refused,
-            Err(Unread::Arc {
-                sector: Some(1),
-                ..
-            })
-        ),
-        "the reference's rise off the other partner's face: {refused:?}"
-    );
+    let read = |r: f64| {
+        let cone = gathered::<T>(Point3::origin(), two_faces(apart, r));
+        past_two_faces(&cone, 1.0, ConeReading::ByApexes(band()))
+    };
+    let refused = read(r);
+    assert!(refused_by_the_second(&refused), "{refused:?}");
     assert_eq!(
-        past_two_faces(&cone, l + g, ConeReading::ByApexes(band())).ok(),
+        read(r + 2.0 * g).ok(),
         Some(Material::Out),
-        "an edge longer by the distance"
+        "sheets longer by the distance"
     );
 }
 
