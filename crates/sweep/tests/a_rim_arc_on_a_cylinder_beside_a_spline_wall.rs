@@ -13,8 +13,9 @@
 //! the seam's meeting with the rim at its start, whose stretch is the
 //! start's, and the run past it, placed once, lies off the wall's face
 //! (C5's curve × face clause, `crates/geom-brep/README.md`). It stops
-//! further on, describing an edge it minted between the cylinder's top
-//! disc and a tube wall. At ε 1e-6 the union stops before the rim, on a
+//! further on, at the rim itself: the tube leaves the cylinder along its
+//! ruling, so the two walls meet smoothly there, and no reader has the
+//! second order of a smooth seam beside a spline wall. At ε 1e-6 the union stops before the rim, on a
 //! sector side's curvature charge read in band.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -89,35 +90,30 @@ fn tube(end: Point3<f64>) -> AtRestBody<f64> {
 /// Past the tube's seams on the rim, the stretch of each seam's start is
 /// the start's and the run past it lies off the cylinder's wall, so no
 /// seam escalates against the rim (the stop before, `CurvedPierceEscalated`
-/// on the seam `6v1` against the wall `3v1`, `Crossing(OnEdge)`). The
-/// union stops describing the edge `11v3` it minted on the cylinder's top
-/// disc and a tube wall, whose certificate's transversality tube reads
-/// an enclosure holding zero and reaching past the band
-/// (about `[−2.7e-5, 5.1e-7]` at the default ε), which proves no bound
-/// and so escalates as the tube's failure to read the crossing
-/// (`geom_brep::ssi::certify::tube_enclosure_undecided`, PR 8922), not as
-/// a decided sliver (`TubeStraddles`) as it did before that PR. Its cost:
-/// `work/ssiedge/a-plane-nurbs-description-that-refuses-tube-straddles-spends-ten-minutes.md`.
+/// on the seam `6v1` against the wall `3v1`, `Crossing(OnEdge)`).
+///
+/// The tube's two walls end where the cylinder's two do, so the rim's arcs
+/// are the cylinder wall's and a tube wall's, and the walls run on smoothly
+/// across them. The union stops describing the first: a smooth seam is read
+/// one order down, and that reading has no arm on a spline wall, so the
+/// margin is no number
+/// (`work/splice/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
 /// The same holds with every reduction taking its vertex pairs and their
-/// records in reverse (`test_support::with_vertex_pairs_reversed`), where
-/// that edge is minted `9v3`.
+/// records in reverse (`test_support::with_vertex_pairs_reversed`).
 ///
 /// At ε 1e-6 the union stops before the rim, in both orders: a bound's
 /// side charged for the other sector's curvature
 /// (`topo::BoundSideRead::SectorSideCurved`) reads the valid margin `1.397e-6`,
 /// inside the band `[1e-6, 1e-5]`, and escalates `PierceCurvature`;
 /// asserted, margin and band. At the default ε and at 1e-12 the union
-/// passes that charge and stops at the description above.
+/// passes that charge and stops at the smooth rim.
 #[test]
 fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
     let union = || topo::union(&cylinder(), &tube(Point3::new(1.5, 0.0, 3.0)), tol());
     let (reversed, _) = topo::test_support::with_vertex_pairs_reversed(union);
-    let runs = [
-        ("as read", "EdgeKey(11v3)", union()),
-        ("reversed", "EdgeKey(9v3)", reversed),
-    ];
+    let runs = [("as read", union()), ("reversed", reversed)];
     if test_utils::kernel_limit::at_row(tol().eps(), &[1e-6]) {
-        for (order, _, got) in runs {
+        for (order, got) in runs {
             let in_band = crate::common::escalation::in_band_on(
                 &got,
                 topo::BoundSideRead::SectorSideCurved.erased(),
@@ -131,7 +127,7 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
         }
         return;
     }
-    for (order, minted, got) in runs {
+    for (order, got) in runs {
         assert!(
             !matches!(
                 got,
@@ -140,33 +136,15 @@ fn a_rim_arc_beside_a_bent_spline_wall_is_taken_on_the_cylinder() {
             ),
             "{order}: the cap's rim arc is taken, and the seams on the rim read past: {got:?}"
         );
-        // The structure, not its text: the minted edge, the intersection
-        // describer, and the certificate's tube whose enclosure holds zero.
-        let straddles = |cause: &Option<Box<topo::EulerOpError>>| {
-            matches!(
-                cause.as_deref(),
-                Some(topo::EulerOpError::DescriptionUncertified {
-                    error: geom_brep::CertifyError::Escalated {
-                        check: geom_brep::CertCheck::TransversalityTube,
-                        cause,
-                        ..
-                    },
-                    ..
-                }) if geom_brep::ssi::certify::tube_enclosure_undecided(cause)
-            )
-        };
         assert!(
             matches!(
                 &got,
-                Err(BooleanError::EdgeUndescribed {
-                    edge,
-                    failure: topo::EdgeDescribeFailure::Intersection,
-                    cause,
-                    fitted: false,
-                }) if format!("{edge:?}") == minted && straddles(cause)
+                Err(BooleanError::Escalated {
+                    decision: topo::BooleanDecision::LeverArm(topo::LeverArm::Seam),
+                    diag,
+                }) if diag.margin.is_invalid()
             ),
-            "{order}: the union stops describing the edge {minted} it minted on the top \
-             disc and a tube wall: {got:?}"
+            "{order}: the union stops at the smooth rim, whose second order has no arm: {got:?}"
         );
     }
 }
