@@ -4622,6 +4622,11 @@ pub(crate) fn classify_mass_props(
                 NOT_YET_ENDING.into(),
                 Ok(Refusal::Limit),
             ),
+            P::WallCostly(costly) => reading(
+                "a rational spline face's degrees and knot spans take too long to measure",
+                format!("Recourse: {}", costly.recourse()).into(),
+                Ok(Refusal::Limit),
+            ),
             // An edge that does not lie on its own face's surface: a
             // premise no valid body violates, so it is the body's own
             // fault however the face came to need measuring.
