@@ -194,5 +194,5 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   record is spliced superseded, so the reading leaves no trace. A flush union
   over a corner's slide read Zero there at the nominal and nothing over the box
   (`a-flush-unions-record-parts-where-an-edges-end-moves-along-its-own-line`).
-  That pair's overlap is read narrower since, and no longer shows it. The answer
+  That pair's overlap is decided on its bare length since, and no longer shows it. The answer
   that an undecided overlap gives is still left out of the record. (BOXFINISH)

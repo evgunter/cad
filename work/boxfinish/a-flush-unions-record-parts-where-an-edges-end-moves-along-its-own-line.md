@@ -53,8 +53,10 @@ all four corners and the far side.
 
 ## Closed (2026-12-24)
 
-Two lines are asked whether they stand apart along each of the two, and what
-is read of their overlap on one line is read from both spans
-(`geom_brep::curve_pair`, the router). All five certify in one leaf at each of
-the three widths, and the row above holds the four corners and the far side.
+Two lines are asked whether they stand apart along each of the two, and a "no"
+rests on the bare reading where the charge for its rounding leaves it open
+(`geom_brep::curve_pair`, the router). A touch on the sliding edge is zero as an
+expression, and less a charge it is not, so it was decided on its width. All five
+certify in one leaf at each of the three widths, and the row above holds the four
+corners, the far side, and a block's one side sliding beside a still one.
 Turned blocks do not: `a-flush-union-turned-off-the-axes-certifies-over-no-box`.
