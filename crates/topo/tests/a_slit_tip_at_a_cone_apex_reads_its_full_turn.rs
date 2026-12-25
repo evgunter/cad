@@ -181,7 +181,7 @@ fn notched_cone_tipped(past: f64) -> Result<Body<f64>, topo::EulerOpError> {
                     Vec3::new(0.0, 0.0, 1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+                slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
             },
             sense: geom_brep::FaceSense::ALONG,
         },

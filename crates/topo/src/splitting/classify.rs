@@ -1384,7 +1384,7 @@ mod end_window_rows {
         let Place::Proposed(found) = place else {
             return false;
         };
-        let reach = found.along().metres();
+        let reach = found.along().metres().unwrap_or(0.0);
         let t = found.candidate();
         (root.0 - t).abs() * len <= reach && (root.1 - t).abs() * len <= reach
     }

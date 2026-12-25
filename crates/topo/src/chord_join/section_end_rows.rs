@@ -409,7 +409,7 @@ fn a_chord_carries_the_tables_reading_of_the_plane() {
             Vec3::new(0.0, 0.0, -1.0),
             Vec3::unit_x(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+        slope: geom::ConeSlope::fixture(0.5_f64),
     };
     let reach = geom_brep::Reach::fixture(Point3::new(0.0, 0.0, 1.0), 1.0);
     for (tilt, want) in [

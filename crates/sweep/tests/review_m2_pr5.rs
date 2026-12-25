@@ -294,15 +294,12 @@ fn survives_wire_four_segment_dome_one_band_structure() {
         kind_of(t.walls()[0][1].unwrap()),
         Surface::Cylinder { .. }
     ));
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = kind_of(t.walls()[0][2].unwrap())
-    else {
+    let Surface::Cone { frame, slope, .. } = kind_of(t.walls()[0][2].unwrap()) else {
         panic!("cone wall");
     };
     let apex = frame.origin();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((half_angle.get() - FRAC_PI_2 / 2.0).abs() < 1e-12);
+    assert!((slope.get() - 1.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }

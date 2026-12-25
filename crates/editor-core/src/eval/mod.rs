@@ -4078,9 +4078,9 @@ impl crate::spoken::Say for NodeErrorKind {
             }
             Self::PoseRead { pose, fault } => write!(
                 f,
-                "{} {pose} read off geometry found none: {fault}. Recourse: read it off \
-                 geometry whose carrier has one",
-                crate::sentence::article(&pose.to_string())
+                "{} {pose} read off geometry found none: {fault}. Recourse: {}",
+                crate::sentence::article(&pose.to_string()),
+                fault.recourse()
             ),
             Self::PoseDegenerate { construction } => say!(f, Said(&construction, by)),
             Self::PoseScalar { var: _, source } => say!(
@@ -5163,7 +5163,11 @@ impl Stop {
 
     /// `opts`, held to this stop's budget and allowance, and searching for no
     /// remedy ([`EvalOptions::remedies`]): the door reads its runs for its own
-    /// answer, and nobody is shown their refusals' levers.
+    /// answer, and a refused blend's size is said by the run that draws it.
+    ///
+    /// *Not yet* where only the door's run refuses the blend: a certified
+    /// clearance's sentence is read by a person, and names no size
+    /// (`work/ux/a-blend-refused-only-by-the-certifying-run-names-no-size.md`).
     #[must_use]
     pub fn options(&self, opts: EvalOptions) -> EvalOptions {
         EvalOptions {
@@ -9509,6 +9513,10 @@ mod tag {
             SLIDE = 11,
             SPIN = 12,
             FACE_CHART = 13,
+            FLAG = 14,
+            CUT = 15,
+            PIVOT = 16,
+            PIVOT_AT = 17,
         }
         /// The role a pose read reads through
         /// ([`crate::pose::PoseRole`]), a plain read's included.
@@ -9523,6 +9531,10 @@ mod tag {
             ZX = 8,
             NORMAL = 9,
             DIRECTION = 10,
+            PIVOT_AXIS = 11,
+            PIVOT_POINT = 12,
+            FLAG_PLANE = 13,
+            FLAG_LINE = 14,
         }
         /// A union's or an intersect's argument form: a family read
         /// whole, or reads spelled.
@@ -9692,13 +9704,13 @@ mod tag {
         /// vocabulary: a reader that has consumed a loop's declared
         /// step count is at a loop boundary or at the end of the list
         /// it counted, never at a word it must tell apart from the
-        /// verb vocabulary ([`super::verb_tag`]). Two words of this
-        /// group collide with that one — `LANE` and the `Cusp` verb
-        /// are both `41`, `LANE_SCALAR` and the `ContinueTo` verb are
-        /// both `42` — which is the class the counts cover, and it has
-        /// two members rather than the one it is easy to see. It is
-        /// single-vocabulary a second way too, independently of the
-        /// counts: a `Cusp` cannot end a loop, its tip being
+        /// verb vocabulary ([`super::verb_tag`]). Three words of this
+        /// group are live verb tags too, which is the class the counts
+        /// cover: `LANE` and `Cusp` (`41`), `CARRIER_RADIUS` and
+        /// `EllipseTo` (`45`), `WRITTEN` and `Ellipse` (`46`).
+        /// `LANE_SCALAR` shares its `42` with a retired verb alone. At
+        /// `LANE` the vocabulary is single a second way too,
+        /// independently of the counts: a `Cusp` cannot end a loop, its tip being
         /// directed-incoming with no closing verb accepting it, so the
         /// word after a `Cusp` is always a verb tag and never
         /// `LOOP_START`.
@@ -10703,13 +10715,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::Turn => 15,
         V::Line => 16,
         V::LineTo => 17,
-        // 42 rather than 18: within this vocabulary a number is never
-        // reassigned (retired numbers stay dead, above), so a verb the
-        // table gained after its first numbering takes a fresh number
-        // past every one in use — `Cusp`'s 41 was the previous one —
-        // rather than the gap, which would re-key every program using
-        // the verbs in between.
-        V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
         V::ArcOnto => 43,
@@ -10737,6 +10742,7 @@ const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
+    (42, "ContinueTo"),
 ];
 
 /// The tag numbers [`content_key`]'s node-kind match may not use:
@@ -10904,7 +10910,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -11053,7 +11059,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,

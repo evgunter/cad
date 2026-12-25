@@ -472,7 +472,7 @@ pub(super) fn band_chart<T: Decide>(
         (
             &Surface::Cone {
                 frame: cone_frame,
-                half_angle,
+                slope,
                 ..
             },
             _,
@@ -480,7 +480,7 @@ pub(super) fn band_chart<T: Decide>(
             let apex = cone_frame.origin();
             Surface::Cone {
                 frame: seamed(apex, cone_frame.axis_unit(), -run_middle(body, run, apex)?)?,
-                half_angle,
+                slope,
             }
         }
         (

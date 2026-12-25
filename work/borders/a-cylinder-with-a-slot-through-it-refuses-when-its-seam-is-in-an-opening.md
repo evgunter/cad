@@ -23,9 +23,20 @@ either opening the subtract refuses:
 (`JoinError::RingHomingAmbiguous`, `crates/topo/src/chord_join.rs`.) Moving
 the geometry is no recourse: the seam is no part of what the user drew.
 
-P0: a cut through a rod or a pipe is a normal verb on normal geometry. A
-rod extruded from a circle has a rim of two arcs and builds, so the refusal
-is met on revolved ones.
+P0: a cut through a pipe or a cup is a normal verb on normal geometry. A
+revolve puts its seam in its sketch plane, so what is drawn as a half
+section and turned refuses a slot through its walls along the plane that it
+was drawn in. Radius 1, height 2, bore 0.55, slot 0.4 wide, through both
+sides, by the default recipes, through Python and not in the window:
+
+| Made as | Slot along the sketch plane | Slot across it |
+|---|---|---|
+| Pipe, revolved | refuses, at every width from 0.1 to 1 and off centre too | builds |
+| Cup, revolved | refuses (one width tried) | not tried |
+| Rod, revolved, the seam in the slot's middle | builds | builds |
+| Stepped shaft, revolved, the same | builds | not tried |
+| Rod, revolved, the seam 4 degrees off the middle | refuses in one placement, builds at offsets the other way | |
+| Rod or pipe, extruded from circles | builds | builds |
 
 ## Measured
 

@@ -522,7 +522,7 @@ fn every_other_pair_is_read_elsewhere() {
     };
     let cone = |apex: Point3<f64>, axis: Vec3<f64>, half: f64| Surface::Cone {
         frame: frame(apex, axis),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     let k = cone(Point3::new(0.0, 0.0, -3.0), z, 0.5);
     let through = cone(Point3::new(0.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 0.0), 0.4);
@@ -1489,7 +1489,7 @@ fn a_torus_at_a_placement_that_is_no_number_escalates_against_every_kind() {
         },
         Surface::Cone {
             frame: at(o),
-            half_angle: geom::HalfAngle::fixture(0.5),
+            slope: geom::ConeSlope::fixture_half_angle(0.5),
         },
         Surface::Torus {
             frame: at(o),
