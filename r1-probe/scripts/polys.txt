@@ -1,0 +1,66 @@
+
+box b 0 40 0 30 0 30
+# a void, drafted: opened from inside, its walls lean into the gap
+frustum v1 5 5 5 5 0.2 0.2 0.2 0.2 12
+move v v1 0 0 1 0 20 15 9
+sub bv b v
+info bv
+frustum v2 5 5 5 5 -0.2 -0.2 -0.2 -0.2 12
+move vv v2 0 0 1 0 20 15 9
+sub bvv b vv
+open void_up bv 1 p 20 15 21 0 0 1
+open void_dn bv 1 p 20 15 9 0 0 1
+open void_nar bvv 1 p 20 15 21 0 0 1
+open void_and_top bv 1 p 20 15 21 0 0 1 p 0 0 30 0 0 1
+open void_side bv 1 f 6
+open void_side7 bv 1 f 7
+open void_two bv 1 f 6 f 7
+# three faces at a corner, and drafted
+box c 0 40 0 30 0 20
+open c3 c 2 p 0 0 0 1 0 0 p 0 0 0 0 1 0 p 0 0 0 0 0 1
+open c2 c 2 p 0 0 0 1 0 0 p 0 0 0 0 1 0
+frustum d 20 18 14 15 0.1 -0.05 0.2 0 20
+info d
+open d_top d 2 p 0 0 20 0 0 1
+open d_bot d 2 p 0 0 0 0 0 1
+open d_tb d 2 p 0 0 20 0 0 1 p 0 0 0 0 0 1
+open d_01 d 2 f 0 f 1
+open d_02 d 2 f 0 f 2
+open d_03 d 2 f 0 f 3
+open d_12 d 2 f 1 f 2
+open d_13 d 2 f 1 f 3
+open d_14 d 2 f 1 f 4
+open d_24 d 2 f 2 f 4
+open d_34 d 2 f 3 f 4
+open d_35 d 2 f 3 f 5
+open d_012 d 2 f 0 f 1 f 2
+open d_024 d 2 f 0 f 2 f 4
+open d_135 d 2 f 1 f 3 f 5
+open d_245 d 2 f 2 f 4 f 5
+# a hole and a pocket in the opened face, tapered
+frustum t1 4 4 4 4 0.2 0.2 0.2 0.2 30
+move t2 t1 0 0 1 0 -6 0 -5
+sub e d t2
+open e_top e 1.5 p 0 0 20 0 0 1
+move t3 t1 0 0 1 0.3 6 2 8
+sub g e t3
+open g_top g 1.5 p 0 0 20 0 0 1
+open g_both g 1.5 p 0 0 20 0 0 1 p 0 0 0 0 0 1
+frustum t4 6 6 6 6 -0.2 -0.2 -0.2 -0.2 25
+move t5 t4 0 0 1 0 -6 0 -2
+sub h d t5
+open h_top h 1.5 p 0 0 20 0 0 1
+# rods and cones cut in
+rev r1 0 0,0 4,0 7,40 0,40
+move r2 r1 1 0 0 1.5707963267948966 5 0 -3
+sub i d r2
+open i_top i 1.5 p 0 0 20 0 0 1
+open i_both i 1.5 p 0 0 20 0 0 1 p 0 0 0 0 0 1
+# pyramids whose sides meet at the apex
+pyr y 0 0 30 -15 -15 0 15 -15 0 15 15 0 -15 15 0
+open y_base y 2 p 0 0 0 0 0 1
+open y_s y 2 f 1
+open y_opp y 2 f 1 f 3
+open y_opp2 y 2 f 2 f 4
+open y_adj y 2 f 1 f 2
+open y_adj3 y 2 f 1 f 2 f 0

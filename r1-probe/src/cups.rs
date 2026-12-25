@@ -1,6 +1,6 @@
 //! Drafted cups, sharp and rounded, held to a pointwise definition, then used.
 use crate::*;
-fn uses(what: &str, cup: &AtRestBody<f64>, h: f64, t: f64) {
+pub fn uses(what: &str, cup: &AtRestBody<f64>, h: f64, t: f64) {
     let say = |k: &str, r: String| println!("   use {k}: {r}  [{what}]");
     let v = volume(cup);
     let clock = std::time::Instant::now();
@@ -28,7 +28,7 @@ fn uses(what: &str, cup: &AtRestBody<f64>, h: f64, t: f64) {
         let vol = |r: &Result<Result<topo::BooleanResult<f64>, _>, String>| -> Result<f64, String> {
             match r {
                 Ok(Ok(r)) => match r.body() { Some(b) => Ok(volume(&redo(&b.body))), None => Ok(0.0) },
-                Ok(Err(e)) => { let e: &topo::BooleanError<f64> = e; Err(e.to_string().chars().take(220).collect()) }
+                Ok(Err(e)) => { let e: &topo::BooleanError = e; Err(e.to_string().chars().take(220).collect()) }
                 Err(p) => Err(p.clone()),
             }
         };

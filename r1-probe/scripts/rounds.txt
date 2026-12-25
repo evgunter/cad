@@ -1,0 +1,46 @@
+
+rev dome 0 0,0 20,0,0.41421356237309503 0,20
+info dome
+rev ball 0 0,-20,1 0,20
+info ball
+rev torus 0 15,0,1 25,0,1
+info torus
+open torus_open torus 1 f 0
+rev bead 0 0,0 10,0,0.6 10,15 0,15
+info bead
+open bead1 bead 1 p 0 15 0 0 1 0
+open bead2 bead 1 p 0 15 0 0 1 0 p 0 0 0 0 1 0
+rev waist 0 0,0 14,0,-0.3 14,20 0,20
+open waist1 waist 1 p 0 20 0 0 1 0
+open waist2 waist 2.5 p 0 20 0 0 1 0 p 0 0 0 0 1 0
+rev half 3.141592653589793 0,0 12,0 16,20 0,20
+info half
+open half_top half 1 p 0 20 0 0 1 0
+open half_side half 1 p 0 0 0 0 0 1
+open half_both half 1 p 0 0 0 0 0 1 p 0 20 0 0 1 0
+open half_wall half 1 k Cone
+rev q 1.5707963267948966 0,0 20,0,0.41421356237309503 0,20
+info q
+open q0 q 2 f 0
+open q1 q 2 f 1
+open q2 q 2 f 2
+open q3 q 2 f 3
+open q01 q 2 f 0 f 1
+open q02 q 2 f 0 f 2
+open q03 q 2 f 0 f 3
+open q12 q 2 f 1 f 2
+open q13 q 2 f 1 f 3
+open q23 q 2 f 2 f 3
+rev ring 0 10,0 20,0 18,15 13,15
+open ring1 ring 1 p 0 15 0 0 1 0
+open ring2 ring 1 p 0 15 0 0 1 0 p 0 0 0 0 1 0
+rev groove 0 5,0 25,0 25,20 18,20 18,8 12,8 12,20 5,20
+info groove
+open gr1 groove 1.5 p 0 8 0 0 1 0
+open gr2 groove 1.5 p 0 20 0 0 1 0
+open gr3 groove 1.5 p 0 8 0 0 1 0 p 0 20 0 0 1 0
+rev vee 0 5,0 30,0 30,20 20,20 16,8 13,8 11,20 5,20
+info vee
+open ve1 vee 1.5 p 0 8 0 0 1 0
+open ve2 vee 1.5 p 0 20 0 0 1 0
+open ve3 vee 1.5 k Cone

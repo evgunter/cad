@@ -31,7 +31,7 @@ fn at2(o: &[(f64, f64)], i: usize) -> ([f64; 3], [f64; 3]) {
 /// checks membership between the flat ends against the 2D rings.
 fn section(what: &str, o: &[(f64, f64)], sides: &[usize], t: f64) -> Option<AtRestBody<f64>> {
     let h = 40.0;
-    let b = flatbar(o, h);
+    let b = match quiet(|| flatbar(o, h)) { Ok(b) => b, Err(e) => { println!("NOBODY {what} {}", e.chars().take(120).collect::<String>()); return None } };
     let mut f = vec![];
     for &i in sides { let (p, n) = at2(o, i); f.extend(on_plane(&b, p, n)); }
     let k = o.len();
@@ -59,7 +59,7 @@ fn needles() {
                 let at = [(-lean + x * t) * 1e-3, (10. + gap * t) * 1e-3, 0.02];
                 // A slim four-sided pyramid, apex at `at`, base 20 mm above.
                 let w = 0.004;
-                let base = [[at[0] - w * 0.1, 0.030, at[2] - w], [at[0] + 1.9 * w, 0.030, at[2] - w], [at[0] + 1.9 * w, 0.030, at[2] + w], [at[0] - w * 0.1, 0.030, at[2] + w]];
+                let base = [[at[0] - w * 0.1, 0.030, at[2] - w], [at[0] + 1.9 * w, 0.030, at[2]], [at[0] - w * 0.1, 0.030, at[2] + w]];
                 let what = format!("needle at {x}t gap {gap}t");
                 let mut turned = base; turned.reverse();
                 let n = quiet(|| topo::test_support::meeting::posed_pyramid(&base, at, &Pose::rest(), tol()))
@@ -118,7 +118,7 @@ pub fn main() {
             let m = (0.5 * (p.0 + c.0), 0.5 * (p.1 + c.1));
             for depth in [0.05, 0.15] {
                 let tip = (m.0 - depth * t, m.1);
-                for (dn, up) in [(-0.01, 0.10), (0.01, 0.2), (0.0, 0.05)] {
+                for (dn, up) in [(0.004, 0.2), (0.01, 0.2), (0.03, 0.25), (0.05, 0.4), (0.1, 0.5)] {
                     let x1 = 25.0;
                     let o = [
                         (-lean, 10.), (0., 0.), (60., 0.), (60., 30.), (x1, tip.1 + 0.5 * 14.0 + up * (x1 - tip.0)),
