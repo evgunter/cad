@@ -302,41 +302,42 @@ fn on_a_closed_surface_an_outline_that_shows_no_order_is_refused() {
 }
 
 /// **On a closed surface an outline whose order is undecided over a box is
-/// refused**: a strip one to five ε high shows its order at one end of the box
-/// and none at the other, so it may be the sliver or all but the sliver. A face
-/// that lies elsewhere is not called apart from it, under either sense, since
-/// all but the sliver holds that face. On an open surface, where the strip is
-/// the sliver, the same pair is apart. Red where the undecided reading is
-/// dropped on both.
+/// refused**: a triangle two to eight ε high shows its order at one end of the
+/// box and none at the other, so it may be the sliver or all but the sliver. A
+/// face that lies elsewhere is not called apart from it, under either sense,
+/// since all but the sliver holds that face. On an open surface, where the
+/// triangle is the sliver, the same pair is apart. Red where the undecided
+/// reading is dropped on both.
 #[test]
 fn on_a_closed_surface_an_order_undecided_over_a_box_is_refused() {
     let zero = band().zero();
-    let whole = Interval::from_f64;
-    let metre = || (InfSpeed::new(whole(1.0)), InfSpeed::new(whole(1.0)));
-    let build = |v: [Interval; 2], sense, sides| {
-        let at = |u: f64, v| Point2::new(whole(u), v);
+    let one = || InfSpeed::new(Interval::from_f64(1.0));
+    let build = |corners: &[(f64, Interval)], sense, sides| {
+        let corner = |&(u, v): &(f64, Interval)| Point2::new(Interval::from_f64(u), v);
         let uv = super::FaceUv {
-            outer: vec![at(0.0, v[0]), at(1.0, v[0]), at(1.0, v[1]), at(0.0, v[1])],
+            outer: corners.iter().map(corner).collect(),
             rings: Vec::new(),
-            first_row: Some(0),
+            first_row: None,
             sense,
         };
-        ScaledFace::build(FaceKey::default(), &uv, metre(), sides, band())
+        ScaledFace::build(FaceKey::default(), &uv, (one(), one()), sides, band())
     };
-    let strip = [whole(0.0), Interval::from_bounds(zero, 5.0 * zero)];
-    let elsewhere = [whole(1.0), whole(2.0)];
+    let at = |u: f64, v: f64| (u, Interval::from_f64(v));
+    let peak = (0.5, Interval::from_bounds(2.0 * zero, 8.0 * zero));
+    let thin = [at(0.0, 0.0), at(1.0, 0.0), peak];
+    let elsewhere = [at(0.0, 1.0), at(1.0, 1.0), at(1.0, 2.0), at(0.0, 2.0)];
     for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
         for sides in [LoopSides::Inside, LoopSides::InsideAndRest] {
-            let block = build(elsewhere, FaceSense::ALONG, sides).unwrap();
-            let read = build(strip, sense, sides)
-                .and_then(|strip| overlap_of_regions(&strip, &block, false, band()));
-            let at = format!("{sense:?}, {sides:?}: {read:?}");
+            let block = build(&elsewhere, FaceSense::ALONG, sides).unwrap();
+            let read = build(&thin, sense, sides)
+                .and_then(|thin| overlap_of_regions(&thin, &block, false, band()));
+            let what = format!("{sense:?}, {sides:?}: {read:?}");
             match sides {
-                LoopSides::Inside => assert_eq!(read, Ok(ChartOverlap::Empty), "{at}"),
+                LoopSides::Inside => assert_eq!(read, Ok(ChartOverlap::Empty), "{what}"),
                 LoopSides::InsideAndRest => assert!(
                     matches!(&read, Err(ChartRegionError::Escalated(diag))
                         if diag.predicate == Some(crate::LoopTurnRead::Area.erased())),
-                    "{at}"
+                    "{what}"
                 ),
             }
         }
