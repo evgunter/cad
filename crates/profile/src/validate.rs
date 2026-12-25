@@ -208,6 +208,7 @@ use crate::gate::{Escalation, Gate};
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Ended, Says, Wanting, ask, decide, prove, read_in_turn_with,
 };
+use geom_core::ladder::{Answering, Refusal, Rung, climb};
 use geom_core::{
     Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Ellipse2, Indeterminate,
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
@@ -2744,29 +2745,49 @@ fn meeting<T: Decide>(
     if any(CKind::Tangency) {
         return Ok(Meeting::Tangency);
     }
-    // How far the farthest touch stands from the shared corner nearest it:
-    // past the band exactly where some touch is no shared corner, and zero
-    // exactly where every one is. With no corner shared any touch is one.
-    let from_a_corner = |point: Point2<T>| {
-        ends.iter()
-            .map(|e| point.distance(e.point(s1)))
-            .reduce(|p, q| p.min(q))
+    let touches = contacts
+        .iter()
+        .filter(|c| c.kind == CKind::Touch)
+        .map(|c| c.point);
+    let corners: Vec<Point2<T>> = ends.iter().map(|e| e.point(s1)).collect();
+    let past = touches_past_corners(touches, &corners, band).map_err(PairRefusal::Escalated)?;
+    Ok(if past { Meeting::Touch } else { Meeting::Clear })
+}
+
+/// Whether some touch is at none of the shared `corners`: any one is, past
+/// a touch in band of its corner.
+///
+/// Each distance is a reading of its own, never the farthest touch's from
+/// its nearest corner as one margin: a touch that is a corner by
+/// construction reads zero whatever the box, and a `min` over the corners
+/// would leave only its enclosure.
+fn touches_past_corners<T: Decide>(
+    touches: impl IntoIterator<Item = Point2<T>>,
+    corners: &[Point2<T>],
+    band: Band,
+) -> Result<bool, Escalation> {
+    // An `Escalation` wraps exactly one margin's refusal, so it stands by
+    // that margin.
+    let kept = |e: Escalation| Refusal::Margin(*e.source()).rung(e);
+    let at_a_corner = |touch: Point2<T>| {
+        // any-climb: pin — a_touch_at_one_corner_answers_past_the_other_in_band
+        climb(Answering::Any, corners, |&corner| {
+            match seg::coincident(Gate::ContactAtSharedVertex, touch, corner, band) {
+                Ok(Sign::Zero) => Rung::Answers(()),
+                Ok(Sign::Positive | Sign::Negative) => Rung::Passes,
+                Err(e) => kept(e),
+            }
+        })
+        .into_reading()
     };
-    let mut farthest = None::<T>;
-    for touch in contacts.iter().filter(|c| c.kind == CKind::Touch) {
-        match from_a_corner(touch.point) {
-            Some(off) => farthest = Some(farthest.map_or(off, |far| far.max(off))),
-            None => return Ok(Meeting::Touch),
-        }
-    }
-    let Some(farthest) = farthest else {
-        return Ok(Meeting::Clear);
-    };
-    match decide(Gate::ContactAtSharedVertex, Margin::of(farthest), band) {
-        Ok(Sign::Positive) => Ok(Meeting::Touch),
-        Ok(Sign::Zero | Sign::Negative) => Ok(Meeting::Clear),
-        Err(e) => Err(PairRefusal::Escalated(e)),
-    }
+    // any-climb: pin — a_touch_past_the_corners_answers_past_one_in_band
+    climb(Answering::Any, touches, |touch| match at_a_corner(touch) {
+        Ok(None) => Rung::Answers(()),
+        Ok(Some(())) => Rung::Passes,
+        Err(e) => kept(e),
+    })
+    .into_reading()
+    .map(|past| past.is_some())
 }
 
 /// **The place opposite each segment of a loop of two or three**, read
@@ -3497,6 +3518,30 @@ mod pair_question_rows {
             got.is_ok() && left.escalations.len() == 1,
             "{got:?} {left:?}"
         );
+    }
+
+    /// Points on the x axis, in the default band's units (`ε`).
+    fn past_corners(touches: &[f64], corners: &[f64]) -> Option<bool> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |x: &f64| Point2::new(x * band.zero(), 0.0);
+        let corners: Vec<_> = corners.iter().map(at).collect();
+        touches_past_corners(touches.iter().map(at), &corners, band).ok()
+    }
+
+    /// Two corners 5ε apart, the touch on the second.
+    #[test]
+    fn a_touch_at_one_corner_answers_past_the_other_in_band() {
+        assert_eq!(past_corners(&[5.0], &[0.0]), None);
+        assert_eq!(past_corners(&[5.0], &[0.0, 5.0]), Some(false));
+    }
+
+    /// One touch 5ε off the one corner, the next far from it.
+    #[test]
+    fn a_touch_past_the_corners_answers_past_one_in_band() {
+        assert_eq!(past_corners(&[5.0], &[0.0]), None);
+        assert_eq!(past_corners(&[5.0, 1e6], &[0.0]), Some(true));
+        assert_eq!(past_corners(&[0.0], &[0.0]), Some(false));
+        assert_eq!(past_corners(&[0.0], &[]), Some(true));
     }
 
     /// **A refusal is final only where the screen was too.** Two lines 5ε

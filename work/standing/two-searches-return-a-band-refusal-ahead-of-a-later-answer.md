@@ -15,8 +15,8 @@ element that holds settles the answer, and an element in band returns
 its refusal before a later one is read. Neither is measured.
 
 - *Gone (PR 11024):* `crates/profile/src/validate.rs`, the `CKind::Touch`
-  arm. It reads one margin, how far the farthest touch stands from the
-  shared vertex nearest it.
+  arm. It climbs the touches, and each touch's corners, under
+  `Answering::Any` (`touches_past_corners`).
 - `crates/topo/src/containment.rs`, `carrier_walk`'s boundary pass under
   `Boundary::Verdict`: any edge that holds the point answers
   `OnBoundary`. An edge whose `contact` cannot be read refuses, though a
