@@ -1284,8 +1284,9 @@ pub struct SectionComponent<T: Real> {
     /// its reading's own width), not guaranteed within its zero; both the
     /// ends of the one marched branch the carry reads the component on
     /// (`PairSection::ended_by`), each within the branch's pad of its end
-    /// ([`PairSection::carry`]).
-    pub cut_ends: Option<[Point3<T>; 2]>,
+    /// ([`PairSection::carry`]). A found place, so at the value scalar: it
+    /// says which branch, and is stored nowhere.
+    pub cut_ends: Option<[Point3<T::Value>; 2]>,
 }
 
 impl<T: Real> SectionComponent<T> {
@@ -2212,7 +2213,8 @@ fn cylinder_sphere<T: Decide>(
                 let ruled = pose.ruled().unwrap_or_else(|| {
                     unreachable!("an off-axis stance's pose reads its ruled side")
                 });
-                let swept = ruling::sweep(&ruled, pose.sweep_ball(band), band)?;
+                let swept =
+                    ruling::sweep(&ruled.projected(), pose.sweep_ball(band).projected(), band)?;
                 debug_assert_eq!(
                     swept.loops,
                     if far.map(|f| f.sign) == Some(Sign::Positive) {
@@ -2236,7 +2238,7 @@ fn cylinder_sphere<T: Decide>(
                         None => Ok(SectionComponent::closed_form(
                             ComponentShape::Loop,
                             order(c.encircles, false),
-                            Some(c.witness),
+                            Some(c.witness.on(&ruled)),
                             ClassCarrier::General,
                         )),
                     })
@@ -2464,7 +2466,12 @@ impl PairSection<f64> {
         let component = |c: SectionComponent<f64>| -> Result<_, SectionError> {
             Ok(SectionComponent {
                 witness: c.witness.map(point),
-                cut_ends: c.cut_ends.map(|e| e.map(point)),
+                cut_ends: match c.cut_ends {
+                    None => None,
+                    Some(_) => unreachable!(
+                        "a spline section is no ruling sweep's, which alone lists cut ends"
+                    ),
+                },
                 carrier: match c.carrier {
                     ClassCarrier::Fitted(f) => ClassCarrier::Fitted(Box::new(match *f {
                         Ok(c) => Ok(carried(c)?),
@@ -2735,7 +2742,14 @@ impl<T: Decide> PairSection<T> {
         let mut owner: Vec<Option<usize>> = vec![None; branches.len()];
         for &i in &general {
             if let Some(ends) = listed[i].cut_ends {
-                let j = Self::ended_by(&branches, ends, listed[i].witness, band)?;
+                // Which branch is a selection off found places, read on the
+                // value channel.
+                let j = PairSection::<T::Value>::ended_by(
+                    &T::view::<Branches>(&branches),
+                    ends,
+                    listed[i].witness.map(|w| w.projected()),
+                    band,
+                )?;
                 if owner[j].is_some() {
                     return Err(CarryError::Desync(
                         "two listed components' cut ends end one branch",
@@ -4470,6 +4484,32 @@ pub struct CarriedComponent<T: Real> {
     /// certificate's place for it and the sites' order along the
     /// component follows from the pieces'.
     pub runs: Vec<TubeRun>,
+}
+
+/// **A march's branches as the carry matches them**, a geometry over a
+/// scalar ([`geom_core::OverScalar`]): what says which branch a point lies
+/// on. The projection holds no certificate, which no match reads.
+struct Branches;
+
+impl geom_core::OverScalar for Branches {
+    type At<S: Real> = Vec<CarriedComponent<S>>;
+
+    fn projected<S: Real>(x: &Vec<CarriedComponent<S>>) -> Vec<CarriedComponent<S::Value>> {
+        x.iter()
+            .map(|c| CarriedComponent {
+                carrier: c.carrier.projected(),
+                span: c.span.projected(),
+                shape: c.shape,
+                certificate: None,
+                winds: c.winds,
+                pad: c.pad,
+                reach: c.reach,
+                witness: c.witness.projected(),
+                boxes: c.boxes.clone(),
+                runs: c.runs.clone(),
+            })
+            .collect()
+    }
 }
 
 /// **One cell of a component and the pad a site in it reads**
