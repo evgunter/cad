@@ -364,6 +364,12 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
         // Each part, followed: the declaration for a director, a straight
         // leg by its length and an arc by its end.
         let declared = leg.clone().tangent();
+        if in_band {
+            declared
+                .clone()
+                .line_to(target(first, second), tol)
+                .expect_err("the same end, asked of the ray, is off it");
+        }
         declared.line(second, tol).expect("the straight leg");
         leg.tangent()
             .arc_to(End { p: arc_end }, tol)
@@ -388,14 +394,6 @@ fn a_near_zero_turn_on_a_long_leg_is_refused_with_a_recourse_that_fits() {
     };
     let shown = err.to_string();
     assert_names_its_factors("junction", turn, &shown, [sin_turn, 1.0, 1.0], 1e-9);
-    assert!(
-        shown.contains("if smooth, declare .tangent() in place of the director")
-            && shown.contains(".tangent().line_to(p)"),
-        "the smooth joint's declarations are offered: {shown}"
-    );
-    leg.tangent()
-        .line(1.0, tol)
-        .expect("the straight continuation it offers builds");
 
     // The seam: a closing metre arriving along the entry's first side.
     let tip = Open
