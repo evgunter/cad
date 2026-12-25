@@ -2409,8 +2409,7 @@ pub(super) fn material_sign<T: Decide + geom_core::CertifiedBounds>(
 /// # Errors
 ///
 /// [`PropsError::QuadratureUnsupported`] on any other kind, and for a member
-/// whose loops do not flatten; the lane's own refusals. Whatever refuses
-/// here of a member the closed form does not read refuses its flux too.
+/// whose loops do not flatten; the lane's own refusals.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the quad_lane module, reached
 // only through QuadLane::certified and never formed at a dual
 pub(super) fn torus_cover<T: Decide + geom_core::CertifiedBounds>(

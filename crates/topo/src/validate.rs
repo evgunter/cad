@@ -8462,9 +8462,10 @@ fn plus_v_by_sign<'b, T: crate::props::AtRestPolicy>(
 /// else reads. Covered once, nothing; members whose bits disagree,
 /// nothing, as that is check 4's lamina; a refused derivation, nothing,
 /// as check 6's every refused derivation is exempt (the posture at the
-/// check). The census parses no loop of its own (its loops are the pole
-/// read's, `crate::props::ReadRegion`'s), so its one refusal is an
-/// untiled count, an internal error no seam region of a body reaches.
+/// check). A sphere's census parses no loop of its own (its loops are the
+/// pole read's, `crate::props::ReadRegion`'s), so its one refusal is an
+/// untiled count, an internal error no seam region of a body reaches. A
+/// torus's refuses where the lane does, and check 7 reports it.
 fn census_finding(
     face: FaceKey,
     cover: Result<geom_brep::props::SeamCover, geom_brep::props::PropsError>,
@@ -9961,9 +9962,9 @@ pub(crate) fn tier3_local_checks_marked<
     // Every seam region of a sphere or a torus, read once: the cover
     // census here, and on a sphere the pole read below for a member whose
     // own boundary encodes no side. No loop of a torus's face encodes one,
-    // so the census is what reads its bits. Where a torus's census refuses,
-    // the lane does not take an edge, which the volume needs too: check 7
-    // reports it (`VolumeUncomputable`).
+    // so the census is what reads its bits. A torus's census that the lane
+    // refuses is check 7's, which reads it at the measurement's door
+    // (`VolumeUncomputable`).
     let lane = <T as crate::props::AtRestPolicy>::quad_lane();
     let mut regions = crate::props::read_seam_regions(body, body.faces.keys(), band, lane, None);
     // Each sphere, cone and spindle face's loops as this arm flattens

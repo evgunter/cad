@@ -7213,7 +7213,9 @@ pub(crate) fn read_seam_regions<T: AtRestPolicy>(
 
 /// A torus region's census ([`ReadRegion::cover`]): its members' bits alone
 /// where they settle it (`geom_brep::props::quad::torus_cover_by_count`),
-/// else their areas through `lane`.
+/// else their areas through `lane`. A refusal of the lane's is the door's
+/// ([`seam_refusals`]), and check 6 hands no member of such a region on, so
+/// that check 7 reads it again and reports it.
 fn torus_region_cover<T: AtRestPolicy>(
     body: &Body<T>,
     surface: &Surface<T>,
@@ -7279,6 +7281,10 @@ fn torus_region_cover<T: AtRestPolicy>(
 /// A region whose structure the walk cannot follow refuses its start face
 /// [`MassPropsError::Corrupt`], typed, where tier 1 would refuse the body.
 ///
+/// A torus's region has only its census, no face's own loops encoding a
+/// side: an over-cover, an undecided census, bits that disagree or a refusal
+/// of the lane's refuses every member.
+///
 /// The precedence rests on the member's own read and the region's pole
 /// read agreeing wherever both encode a side: both read the same loops'
 /// traversal against the same chart, so a member's bit that agrees with
@@ -7312,7 +7318,9 @@ fn seam_refusals<T: AtRestPolicy>(
                 Some(Ok(SeamCover::Over { times })) => PropsError::SeamRegionOvercovered { times },
                 Some(Ok(SeamCover::Unresolved)) => PropsError::SeamRegionCoverUnresolved,
                 Some(Ok(SeamCover::MixedSense)) => PropsError::SeamRegionSensesDisagree,
-                Some(Ok(SeamCover::Once) | Err(_)) | None => continue,
+                // The closed form may read every member and say nothing of it.
+                Some(Err(refusal)) => refusal,
+                Some(Ok(SeamCover::Once)) | None => continue,
             };
             for &face in &region.members {
                 let source = refusal.clone();
