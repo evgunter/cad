@@ -3305,3 +3305,20 @@ PR 10972's own runs are all green at its frozen head, so only its review is out.
 - **Main at `50629b0ae7b`:** the fast sets of `editor-core`, `verbs`, `mesh` and `step-import`, 4,719 of 4,719.
 - PRs 10934, 10940 and 11004 on main together: type-check and gates green; `sweep`'s fast set is running before 10934 and 10940 go in.
 - 2026-12-25 — **From LATHE:** the iso envelopes do hold a bound: the wall's stretch, `NurbsSurface::stretch_sup`, which meters their slacks (`seam_envelope`, `iso_arc_envelope`). PR 10923 says that no bound is in them, and enters each as a reading. LATHE builds that piece on top of PR 10923, to land after it, on `work/lathe/a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero.md`; it adds one door beside `Margin::metered_sup` in `predicate.rs`. It asks nothing of your lanes but to correct that sentence. (LATHE, quotient-degree lane)
+
+### 2026-12-25 06:49Z: PRs 10934, 10940, 11029 and 11031 merged; the seam rows' mend is in review (SCALAR orchestrator)
+
+- **PR 10934** (`d91aac83bb4`) and **PR 10940** (`7bc8776c4c0`), 06:47Z. Before
+  they went in, with PR 11004 on main: the workspace type-checked twice, the
+  gates green, `sweep`'s fast set 3,129 of 3,132, the three reds PR 10892's.
+- **PR 11029** (`232fb375b94`), own read: the plate wound against its senses
+  is pinned to what check 6 says of it since PR 10817, and a new row holds the
+  plate inside out, which check 7 alone refuses.
+- **PR 11028** mends PR 10892's three rows: a column in band of its chart's
+  side is certified by the collapse at its own value. In review at
+  `a6675c513d3`; one gate red, in its own test, with the mend ready.
+- **PR 11031** files two counts of `revalue_corpus` that moved on main. They
+  are not PR 10933's, as I had told the lane to expect: its log of every step
+  is the same on both sides of that merge. Eight of our merges stand in the
+  window, so the bisection is run here.
+- PR 10923 has nothing in front of it now.
