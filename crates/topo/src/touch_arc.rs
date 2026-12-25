@@ -13,10 +13,10 @@
 //! wherever the edges' own meetings give no touch that holds it.
 //!
 //! The overlap door's pieces ([`crate::boolean::region_meeting`]) ask
-//! [`reads`]: the touches that their pass found, then the carriers, and the
-//! corners at the point only where it is within no touch's arc. The census's
-//! corners ask [`about`] of each two edges that leave the point. The two faces
-//! may be of two bodies.
+//! [`reads`]: the touches that their pass found, which saves meeting the edges
+//! again, then the carriers, and the corners at the point only where it is
+//! within no touch's arc. The census's corners ask [`about`] of each two edges
+//! that leave the point. The two faces may be of two bodies.
 
 use geom_brep::curve_pair::{Flank, Meeting, MeetingKind, Parting, Span};
 use geom_core::k_stats::{decide, proved};
@@ -237,6 +237,8 @@ pub(crate) fn about<T: geom::StoresFoot>(a: &Course<T>, b: &Course<T>, band: Ban
 /// or both are in the zero, so the lesser gap answers and neither end has to
 /// be found first. An end is in the arc where its run from the point is proved
 /// shorter than the way out of it ([`Parting::ends`]); the two are clear there.
+/// The point is in it on both curves where it is on one: it is on both to within
+/// the zero, and the arc's ends on each are clear of the other.
 /// **An edge that runs on past that has parted**, and its own end is not asked:
 /// it may come back to the other carrier at their next meeting.
 ///
@@ -269,7 +271,7 @@ fn parts<T: geom::StoresFoot>(
         if shown(run - out) {
             continue;
         }
-        if !shown(out - run) || !shown(parting.inside_first_by(on.at, on.curve.period())) {
+        if !shown(out - run) {
             return Err(None);
         }
         let end = on.curve.eval(on.end(ahead));

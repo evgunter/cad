@@ -192,9 +192,6 @@ impl<const N: usize> Pairs<N> {
         let pairs: Vec<_> = (0..N)
             .flat_map(|i| (i + 1..N).map(move |j| (i, j)))
             .collect();
-        if pairs.iter().any(|&(i, j)| self.0[i][j] == Leave::Open) {
-            return None;
-        }
         let mut said = Said::Nothing;
         for code in 0..N.pow(N as u32) {
             let mut left = code;

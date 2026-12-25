@@ -31,6 +31,13 @@ beside a shallow crossing) it is most of the corners left unread: 5.5% of the
 readings at ε 1e-9, 2.4% at 1e-6 and 4.7% at 1.37e-12. The rest are
 `two-ellipses-half-an-eps-deep-in-each-other-read-past-the-zero`.
 
+**Two curves that all but osculate are the same.** Where a circle and an
+ellipse cross with one tangent, or nearly, and their curvatures are within a
+thousandth of each other, the two are in the band over a long stretch, with a
+crossing in it and no touch. The PR's second reviewer asked for 1,032 corner
+readings at such points: about half are unread, 356 of them where the tangents
+answered, and none is wrong.
+
 **A fix**: beside the refusal, `MeetRefusal` carries the stretch as a touch's
 `Parting` does, with its ends and the side that the two have at each, and says
 that what is between is in the band. The corner reader takes a side from it

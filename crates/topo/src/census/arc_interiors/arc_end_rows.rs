@@ -1,5 +1,5 @@
 //! **An edge that stops in a touch's arc, on curves of every closed kind**
-//! ([`Leaving::of`]): two pieces of one plane whose boundaries touch, one
+//! ([`RayReader::of`]): two pieces of one plane whose boundaries touch, one
 //! stopping before the touch, at it or past it, asked as the witness search,
 //! the reading of pieces, the overlap's closure and the vertex passes ask.
 //! What the two share is the touch's to say, so no answer moves with where
@@ -1330,7 +1330,7 @@ fn an_edge_runs_with_itself() {
         ahead,
     };
     let ray = |ahead: bool| turned(if ahead { u } else { -u }, ahead);
-    let leaving = Leaving {
+    let leaving = RayReader {
         body: &body,
         geo: &snapshot(&body),
         axis: Vec3::new(0.0, 0.0, 1.0),
@@ -1359,7 +1359,7 @@ fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, Con
         runs: Runs::Line(origin, UnitVec3::squared(dir)),
         ahead: true,
     });
-    let leaving = Leaving {
+    let leaving = RayReader {
         body: &body,
         geo: &snapshot(&body),
         axis: Vec3::new(zero, zero, T::one()),
@@ -1564,7 +1564,7 @@ fn directions_boxed_about_sixty_degrees_are_neither_near_nor_far() {
             ahead: true,
         }
     };
-    let leaving = Leaving {
+    let leaving = RayReader {
         body: &body,
         geo: &snapshot(&body),
         axis: Vec3::new(zero, zero, Interval::from_f64(1.0)),

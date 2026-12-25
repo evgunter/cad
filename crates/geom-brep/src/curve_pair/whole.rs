@@ -7,8 +7,9 @@
 //! touch itself is the two carriers', and [`meet`] of the spans need not name
 //! it: it lies past the end, or the end's own meeting stands for it. So a
 //! reader at an end first asks [`at_an_angle`], and where that is not proved
-//! it reads the touch off [`carriers_meet`], and places the end in its arc by
-//! [`super::Parting::ends`].
+//! it reads the touch off [`carriers_meet`]. The touch says whether its arc
+//! holds the point ([`super::Parting::inside_first_by`]), and where along each
+//! curve the arc ends ([`super::Parting::ends`]).
 
 use geom_core::{Band, Decide, Margin};
 

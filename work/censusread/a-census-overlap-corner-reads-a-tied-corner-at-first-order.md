@@ -22,7 +22,7 @@ row `the-splits-cone-corner-reads-a-tied-corner-at-first-order` is
 closed into this one).
 
 The census's overlap corner was the other. It reads the order of the corners'
-four edges now (PR 10814, `census.rs` `Leaving`), and a corner that is all
+four edges now (PR 10814, `census.rs` `RayReader`), and a corner that is all
 round but a horn holds what it should
 (`arc_end_rows::a_corner_that_is_all_but_a_horn_is_read_by_its_order`).
 

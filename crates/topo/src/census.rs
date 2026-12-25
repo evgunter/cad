@@ -2309,7 +2309,7 @@ fn verified_in_either_order(
 
 /// **One curve as it leaves a corner's point**: which way, levered at its
 /// reach, and what curve that is, for a reading that goes past the tangent
-/// ([`Leaving::of`]).
+/// ([`RayReader::of`]).
 #[derive(Clone, Copy)]
 struct Ray<T: Real> {
     /// The direction, levered at the curve's own reach.
@@ -2385,7 +2385,7 @@ impl<T: Real> Corner<T> {
 /// **How rays leave one point against each other**, read for one question
 /// ([`Self::of`]), with the first sign that escalated: it is the question's
 /// refusal where a pair that is not read matters.
-struct Leaving<'r, T: Real> {
+struct RayReader<'r, T: Real> {
     body: &'r Body<T>,
     geo: &'r Geo<T>,
     /// The normal that the order is about.
@@ -2395,7 +2395,7 @@ struct Leaving<'r, T: Real> {
     escalated: core::cell::Cell<Option<Indeterminate>>,
 }
 
-impl<T: geom::StoresFoot> Leaving<'_, T> {
+impl<T: geom::StoresFoot> RayReader<'_, T> {
     /// **How the ray `y` leaves the point against `x`.**
     ///
     /// Two that leave sixty degrees apart or more are ordered by their
@@ -2494,15 +2494,16 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
             return round();
         }
         match touch_arc::about(&on_x, &on_y, self.band) {
-            touch_arc::About::Touch(parting) if slow && (x.ahead == y.ahead) == parting.alike() => {
+            // They leave it alike: two slow ones that left it opposite ways
+            // would be within thirty degrees of that, and these are near.
+            touch_arc::About::Touch(parting) if slow => {
                 let ways = [x.ahead, y.ahead];
                 match touch_arc::beside(&parting, [&on_x, &on_y], ways, self.axis, self.band) {
                     Ok(leave) => leave,
                     Err(why) => why.map_or(Leave::Unread, unread),
                 }
             }
-            // Too tight for the order to hold what their directions are off by,
-            // which no slow two that leave a touch opposite ways and near are.
+            // Too tight for the order to hold what their directions are off by.
             touch_arc::About::Touch(_) => Leave::Open,
             touch_arc::About::Undecided if !near => Leave::Open,
             _ if !near => round(),
@@ -2561,7 +2562,7 @@ impl<T: geom::StoresFoot> Leaving<'_, T> {
     }
 }
 
-/// [`Leaving::of`]'s names for a sign of two tangents, and for its straddle.
+/// [`RayReader::of`]'s names for a sign of two tangents, and for its straddle.
 const OVERLAP_SIDE: (CensusRead, CensusRead) = (
     CensusRead::OverlapCornerAfterLeaving,
     CensusRead::OverlapCornerStraddle,
@@ -2939,7 +2940,7 @@ fn in_overlap_closure<T: geom_brep::ScalarLanes>(
                     runs: Runs::Line(q, line),
                     ahead,
                 };
-                let leaving = Leaving {
+                let leaving = RayReader {
                     body,
                     geo,
                     axis,
@@ -3107,7 +3108,7 @@ enum Angles {
     /// They are: a meeting there says that the two cross.
     Decided,
     /// They are not, and each pair that could touch is asked
-    /// ([`Leaving::of`]): a vertex or any other point, which may lie anywhere in
+    /// ([`RayReader::of`]): a vertex or any other point, which may lie anywhere in
     /// a touch's arc.
     Asked,
 }
@@ -3138,12 +3139,12 @@ impl From<TouchUnsaid> for ConesUnread {
 /// closures on one carrier, placed `at` on each: `x`'s cone and `y`'s
 /// ([`face_cone`], in the plane tangent there) share an open sector.
 /// A whole plane on either side does; two corners are read by
-/// [`Leaving::corners_meet`] about `axis`, `x`'s outward normal at `q`, `y`'s
+/// [`RayReader::corners_meet`] about `axis`, `x`'s outward normal at `q`, `y`'s
 /// read about it as `facing` says ([`Facing::read`]). On one carrier each face
 /// holds, near `q`, every direction strictly inside its cone, so a
 /// shared open sector is points of both interiors arbitrarily near `q`.
 /// Where no meeting says how the edges run by `q`, two of them that touch
-/// are read by their touch and not by their tangents ([`Leaving::of`]).
+/// are read by their touch and not by their tangents ([`RayReader::of`]).
 /// An escalation is pushed.
 #[allow(clippy::too_many_arguments)] // the two faces, the point and its frame, the run's state
 fn cones_meet<T: geom::StoresFoot>(
@@ -3163,7 +3164,7 @@ fn cones_meet<T: geom::StoresFoot>(
     match cones {
         (Ok(Cone::Full), _) | (_, Ok(Cone::Full)) => Ok(true),
         (Ok(Cone::Corner(cx)), Ok(Cone::Corner(cy))) => {
-            let leaving = Leaving {
+            let leaving = RayReader {
                 body,
                 geo,
                 axis,
@@ -16857,7 +16858,7 @@ enum PlanarProbe<'g, T: Real> {
 /// share interior**: some vertex of one lies strictly inside the other, two of
 /// their edges cross properly (two half-planes whose lines cross share a
 /// quadrant), or at a vertex of one on the other's boundary their cones
-/// share material ([`Leaving::corners_meet`]). Where the interiors meet, a point
+/// share material ([`RayReader::corners_meet`]). Where the interiors meet, a point
 /// of the meeting's boundary is one of the three, so `Ok(false)` is a
 /// certificate that they do not.
 ///
