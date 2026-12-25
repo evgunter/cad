@@ -5142,3 +5142,16 @@ the landing before it cost a frame.
   every frame, the dragged block has 11 pictures a second where it had 14: the
   next edit comes sooner, and gives the run up. `ux/a-drags-run-ends` is asked to
   measure that drag, since its rule should cure it.
+
+**2026-12-25 20:24Z. A profile on a face keeps the trace that it is
+sized by** (PR 11218, read by the orchestrator).
+
+- **What is kept in a form and read again whole at each landing is a reader of a
+  run, though it does not look like one.** After the row of a mate (PR 11216) the
+  lane went through every use of a run in `crates/viewer/src` for that pattern,
+  and found this one: the traced points went at the first part that landed, and a
+  profile added then was 1 cm long in place of 5, with nothing said. The other
+  tools reconcile against a whole run alone.
+- **A size that hangs on a body still being worked out closes the button**, and
+  the button says what it waits for: what PR 10755 settled for Extrude holds for
+  a traced profile now.
