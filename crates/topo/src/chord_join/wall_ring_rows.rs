@@ -264,16 +264,16 @@ fn tilted(h: f64, u: f64) -> f64 {
     h + TILT * u.cos()
 }
 
-/// The arc of [`tilted`]`(h, ·)` from azimuth `u0` to `u1` (either way
+/// The arc of height `h + tilt·cos u` from azimuth `u0` to `u1` (either way
 /// round), its parameter the azimuth, described as the cylinder cut by
 /// its plane.
 fn tilted_arc(
     body: &mut Body<f64>,
     cyl: SurfaceKey,
-    h: f64,
+    (h, tilt): (f64, f64),
     (u0, u1): (f64, f64),
 ) -> EdgeCurveSpec<f64> {
-    let (ellipse, normal) = crate::ring_path::tilted_section(h, TILT);
+    let (ellipse, normal) = crate::ring_path::tilted_section(h, tilt);
     let plane = body.add_surface(geom::Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, h), normal, Vec3::unit_y()),
     });
@@ -315,13 +315,13 @@ fn tilted_island() -> (Body<f64>, FaceKey, FaceKey) {
         at(0.5, tilted(0.7, 0.5)),
     ];
     let island = ring_at(&mut body, face, corners[0], &[]);
-    let low = tilted_arc(&mut body, cyl, 0.3, (0.5, 1.0));
+    let low = tilted_arc(&mut body, cyl, (0.3, TILT), (0.5, 1.0));
     let e0 = body
         .mev(MevSite::Lone { r#loop: island }, corners[1], low, tol())
         .unwrap();
     let fan = |he| MevSite::Fan { he1: he, he2: he };
     let e1 = body.mev_line(fan(e0.he_minus), corners[2], tol()).unwrap();
-    let high = tilted_arc(&mut body, cyl, 0.7, (1.0, 0.5));
+    let high = tilted_arc(&mut body, cyl, (0.7, TILT), (1.0, 0.5));
     let e2 = body.mev(fan(e1.he_minus), corners[3], high, tol()).unwrap();
     let after = body.get_half_edge(e2.he_plus).unwrap().next;
     let made = body
@@ -357,6 +357,36 @@ fn a_vertex_on_a_run_arcs_plane_off_the_arc_reads_its_side() {
         RingSide::In,
         "the ring vertex inside the island"
     );
+}
+
+/// **A bystander level with a lens's two corners is placed by a path to a
+/// point off the middle of its arcs** ([`OFF_THE_MIDDLE`]): the lens between
+/// two tilted arcs, one the other's mirror in the height 0.5, as the opening
+/// across a cross-drilled pipe stands to the hole. *Breaks if* only the
+/// middles are asked: they are the arcs' highest and lowest points, so every
+/// path to one from there runs along a tangent or through a corner.
+#[test]
+fn a_ring_vertex_level_with_a_lens_corners_reads_its_side() {
+    let mut body = Body::<f64>::new();
+    let frame = CylFrame::canonical(1.0);
+    let face = cyl_wall_sheet(&mut body, frame, (-1.2, 1.2), (0.0, 1.0), tol());
+    let cyl = body.get_face(face).unwrap().surface;
+    let bulge = TILT * 0.5_f64.cos();
+    let island = ring_at(&mut body, face, at(-0.5, 0.5), &[]);
+    let low = tilted_arc(&mut body, cyl, (0.5 + bulge, -TILT), (-0.5, 0.5));
+    let lone = MevSite::Lone { r#loop: island };
+    let there = body.mev(lone, at(0.5, 0.5), low, tol()).unwrap();
+    let high = tilted_arc(&mut body, cyl, (0.5 - bulge, TILT), (-0.5, 0.5));
+    let site = MefSite::Chords {
+        he1: there.he_plus,
+        he2: there.he_minus,
+    };
+    let made = body.mef(site, high, FaceSurface::Inherit, tol()).unwrap();
+    for (u, want) in [(1.0, RingSide::Out), (0.0, RingSide::In)] {
+        let ring = ring_at(&mut body, face, at(u, 0.5), &[]);
+        let side = wall_side(&body, (face, made.face), ring).unwrap();
+        assert_eq!(side, want, "the ring vertex at azimuth {u}");
+    }
 }
 
 /// **A run along the seam twice reads through it.** A full-turn sheet's

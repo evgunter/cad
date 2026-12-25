@@ -48,6 +48,11 @@ fn cone_pipe() -> Solid {
     turned(&[(0.75, 0.0), (1.2, 0.0), (0.9, 2.0), (0.45, 2.0)])
 }
 
+fn ball() -> Solid {
+    let half = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    at_rest(&revolved_about_y(half, Revolution::Full, tol()), tol())
+}
+
 fn rod() -> Solid {
     turned(&[(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)])
 }
@@ -209,15 +214,13 @@ fn holed_then_cut(wall: &Solid, hole: [f64; 2], cut: [f64; 2], turn: f64) -> f64
 
 /// **A tool's side on a wall's seam, or a hair from it, cuts as it does
 /// clear of it**: the side's copy of the seam walls off a piece of no width,
-/// which holds none of the wall's holes. *Breaks if* such a piece is asked by
-/// a path to its own edges: each lies on the other.
+/// which holds none of the wall's holes. A ball's whole face runs back along its
+/// seam as well, and is told from the piece by the rest of the seam. *Breaks
+/// if* such a piece is asked by a path to its own edges: each lies on the
+/// other.
 #[test]
 fn a_tools_side_on_the_seam_cuts_as_clear_of_it() {
-    let ball = [(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
-    let ball = at_rest(
-        &revolved_about_y(ball.to_vec(), Revolution::Full, tol()),
-        tol(),
-    );
+    let ball = ball();
     let (mid, top) = ([0.6, 1.1], [1.0, 3.0]);
     let slit = [1.3, 1.35];
     for (what, wall, hole, cut) in [
@@ -225,7 +228,9 @@ fn a_tools_side_on_the_seam_cuts_as_clear_of_it() {
         ("a pipe, open at the top", pipe(0.55), slit, top),
         ("a cup, through the middle", cup(), slit, mid),
         ("a rod, through the middle", rod(), slit, mid),
-        ("a ball", ball, [-0.1, 0.1], [-0.3, 0.3]),
+        ("a ball", ball.clone(), [-0.1, 0.1], [-0.3, 0.3]),
+        ("a ball, low", ball.clone(), [0.5, 0.55], [-0.3, -0.15]),
+        ("a ball, high", ball, [-0.55, -0.5], [0.2, 0.35]),
     ] {
         let clear = holed_then_cut(&wall, hole, cut, 60.0);
         // Half of a billionth of the radius, as an angle.
@@ -235,6 +240,59 @@ fn a_tools_side_on_the_seam_cuts_as_clear_of_it() {
             assert!(
                 (got - clear).abs() < 1e-6,
                 "{what}, turned {turn:e}: {got} against {clear}"
+            );
+        }
+    }
+}
+
+/// The volumes of the halves of a pipe, drilled at azimuths 40 to 50, 127 to
+/// 147 and 175 to 185, on either side of the plane through its axis at
+/// azimuth 0, all turned on by `turn` degrees against the seam.
+fn drilled_then_split(turn: f64) -> [f64; 2] {
+    let what = format!("a split turned {turn:e}");
+    let reach = [0.3, 1.5];
+    let holes = [
+        sector([40.0 + turn, 50.0 + turn], [1.6, 1.7], reach),
+        sector([127.0 + turn, 147.0 + turn], [1.3, 1.35], reach),
+        sector([175.0 + turn, 185.0 + turn], [0.4, 0.5], reach),
+    ];
+    let wall = holes.iter().fold(pipe(0.55), |w, h| less(&what, &w, h));
+    let (s, c) = turn.to_radians().sin_cos();
+    let across = Vec3::new(s, 0.0, c);
+    let plane = topo::test_support::split_plane(Point3::origin(), across, tol());
+    let halves = topo::split(&wall, &plane, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    [halves.above, halves.below].map(|half| {
+        let topo::SplitPart::Body(half) = half else {
+            panic!("{what}: an empty half");
+        };
+        topo::validate_geometric(&half, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        topo::test_support::pinned_volume(&what, &half, tol()).volume
+    })
+}
+
+/// **A wedge from pole to pole of a drilled ball cuts alike** whether the
+/// seam is in what it takes, in what it leaves, or on its far side.
+#[test]
+fn a_wedge_over_both_poles_of_a_ball_cuts_alike() {
+    let cut = |turn| holed_then_cut(&ball(), [-0.1, 0.1], [-2.0, 2.0], turn);
+    let clear = cut(60.0);
+    for turn in [-10.0, 5.0, -20.0] {
+        let got = cut(turn);
+        assert!((got - clear).abs() < 1e-6, "turned {turn}: {got}");
+    }
+}
+
+/// **A drilled pipe splits along its seam as it does clear of it**: the
+/// chord along the seam walls off a piece of no width.
+#[test]
+fn a_drilled_pipe_splits_through_its_seam_as_clear_of_it() {
+    let clear = drilled_then_split(60.0);
+    for turn in [0.0, 180.0] {
+        let got = drilled_then_split(turn);
+        for (got, clear) in got.into_iter().zip(clear) {
+            assert!(
+                (got - clear).abs() < 1e-6,
+                "turned {turn:e}: {got} against {clear}"
             );
         }
     }

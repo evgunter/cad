@@ -4997,6 +4997,16 @@ impl<T: Decide> Leg<T> {
         let apart = decide(RingPathRead::OneCurve, Margin::of(gap), band);
         (apart != Ok(Sign::Positive)).then_some((gap, run))
     }
+
+    /// Whether `p` is decided to stand farther than `width` from the leg
+    /// (**`RingPathRead::ClearOfThePiece`**), its distance read from below
+    /// ([`crate::cover::arc_nearest`]).
+    fn clear_of(&self, p: Point3<T>, width: T, band: Band) -> bool {
+        crate::cover::arc_nearest(self.carrier.curve(), self.params, p).is_some_and(|near| {
+            let clear = Margin::of(near - width);
+            decide(RingPathRead::ClearOfThePiece, clear, band) == Ok(Sign::Positive)
+        })
+    }
 }
 
 /// **A face whose outer loop runs back along itself**: its edges fall into
@@ -5004,6 +5014,11 @@ impl<T: Decide> Leg<T> {
 /// chord minted on a copy of the edge beside it walls off such a piece, and
 /// so does one a hair from that edge, since the null edges at its ends have no
 /// length.
+///
+/// On a sphere such a loop may as well bound all the rest: a whole ball's face
+/// has one, its seam up and back. An edge the face has on both sides, clear of
+/// the others by more than the loop is wide, tells: a disc about its middle is
+/// the face's but for the edge, so the face is not what lies between.
 struct Thin<T: Real> {
     legs: Vec<Leg<T>>,
     /// How far any point of the loop's region can lie from its edges, where
@@ -5014,10 +5029,12 @@ struct Thin<T: Real> {
 
 impl<T: Decide> Thin<T> {
     /// `face`'s outer loop, where it is thin (**`RingPathRead::RunsBack`**:
-    /// its width is not decided past the band); `None` for any other loop,
-    /// and for one with no edge that has a length.
+    /// its width is not decided past the band) and no edge it runs over twice
+    /// stands clear of the others; `None` for any other loop, and for one with
+    /// no edge that has a length.
     fn of(body: &Body<T>, face: FaceKey, band: Band) -> Result<Option<Self>, JoinError> {
         let mut legs: Vec<Leg<T>> = Vec::new();
+        let mut edges: Vec<EdgeKey> = Vec::new();
         // The first leg along each curve, the farthest another lies from it,
         // and the runs along it.
         let mut curves: Vec<(usize, T, T)> = Vec::new();
@@ -5049,6 +5066,7 @@ impl<T: Decide> Thin<T> {
                 }
             }
             legs.push(leg);
+            edges.push(edge);
         }
         if legs.is_empty() {
             return Ok(None);
@@ -5056,20 +5074,25 @@ impl<T: Decide> Thin<T> {
         let width = curves
             .iter()
             .fold(T::zero(), |width, &(_, gap, run)| width + gap + run.abs());
-        let past = decide(RingPathRead::RunsBack, Margin::of(width), band);
-        Ok((past != Ok(Sign::Positive)).then_some(Self { legs, width }))
+        if decide(RingPathRead::RunsBack, Margin::of(width), band) == Ok(Sign::Positive) {
+            return Ok(None);
+        }
+        let on_both_sides = edges.iter().zip(&legs).any(|(&edge, leg)| {
+            let (t0, t1) = leg.params;
+            let middle = leg.carrier.curve().mid_point(t0, t1);
+            let others = || edges.iter().zip(&legs).filter(|&(&other, _)| other != edge);
+            edges.iter().filter(|&&other| other == edge).count() == 2
+                && others().all(|(_, other)| other.clear_of(middle, width, band))
+        });
+        Ok((!on_both_sides).then_some(Self { legs, width }))
     }
 
     /// Whether `p` is decided to stand farther from every edge than the loop
-    /// is wide (**`RingPathRead::ClearOfThePiece`**), each distance read from
-    /// below ([`crate::cover::arc_nearest`]).
+    /// is wide.
     fn clear_of(&self, p: Point3<T>, band: Band) -> bool {
-        self.legs.iter().all(|leg| {
-            crate::cover::arc_nearest(leg.carrier.curve(), leg.params, p).is_some_and(|near| {
-                let clear = Margin::of(near - self.width);
-                decide(RingPathRead::ClearOfThePiece, clear, band) == Ok(Sign::Positive)
-            })
-        })
+        self.legs
+            .iter()
+            .all(|leg| leg.clear_of(p, self.width, band))
     }
 }
 
@@ -5092,10 +5115,9 @@ impl<T: Decide> Thin<T> {
 /// **A piece of no width holds no ring** ([`Thin`]), and is asked for first:
 /// every path to one of its edges arrives on the edge beside it too, and says
 /// nothing. A tool's side on a wall's seam walls one off, or a hair from it. A
-/// ring farther from its edges than it is wide is on `oldf`, but where `oldf`'s
-/// outer loop is thin as well (a ball cut from pole to pole along its seam):
-/// then either piece may be the one between the edges, and the other all the
-/// rest.
+/// ring farther from the edges of the one thin piece than it is wide is on the
+/// other piece. Where both are thin (a ball cut from pole to pole along its
+/// seam) either may be the one between the edges, and the other all the rest.
 ///
 /// A path with a reading in the zero band says nothing and the next path,
 /// vertex or edge is asked: one that starts on the run does, so a ring
@@ -5123,11 +5145,11 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?;
-    if let Some(piece) = Thin::of(body, newf, band)?
-        && Thin::of(body, oldf, band)?.is_none()
-        && points.iter().any(|&p| piece.clear_of(p, band))
-    {
-        return Ok(RingSide::Out);
+    let clear = |piece: &Thin<T>| points.iter().any(|&p| piece.clear_of(p, band));
+    match [Thin::of(body, newf, band)?, Thin::of(body, oldf, band)?] {
+        [Some(piece), None] if clear(&piece) => return Ok(RingSide::Out),
+        [None, Some(piece)] if clear(&piece) => return Ok(RingSide::In),
+        _ => {}
     }
     let islands = IslandReading::of_each_edge(body, newf, band)?;
     let run = body.get_face(newf).ok_or_else(|| corrupt_face(newf))?.outer;
