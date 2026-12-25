@@ -41,7 +41,9 @@ sides share an edge of the tool. The kernel tells the naming so
 
 The three orders that build name it for the L alone, which is the fault of
 `an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them`:
-one cure may serve both.
+one cure may serve both. It shows in the same tool: a block that holds more of
+the L (-0.2..1.2 × -0.2..1.2 × 0.4..1.6, say) builds in the same three orders,
+and those give more than one set of names.
 
 ## Done when
 
