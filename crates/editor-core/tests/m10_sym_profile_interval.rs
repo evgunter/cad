@@ -37,8 +37,6 @@ use std::time::Instant;
 use editor_core::ProfileDoc;
 use editor_core::analysis::{AnalysisPolicy, BoxAxis, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
-use geom_core::decision::Decision as _;
-use geom_core::period::PeriodRow;
 use geom_core::sym::profile::{start_profile, take_profile};
 use geom_core::sym::report::DecisionShape;
 use geom_core::{SymRules, Tol};
@@ -477,11 +475,9 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
     // dial may move. With the decision read shut the plate renders
     // sixteen, eight a hole: check 7's reading of a rim's meridian on its
     // wall (`props_meridian_on_surface`), a numeric zero the decision read
-    // proves. Under every set it renders the ties of what a period picks
-    // (`geom_core::period::PeriodRow`, ledger row F31), which the holes'
-    // finish asks of each rim against the seams, half a turn off: which copy
-    // of the angle is nearer, and whose distance is quoted. They are no zero
-    // to prove, answer nothing, and are on no node's record.
+    // proves. Under every set it renders the two ties of a period's picks
+    // that the holes' finish leaves open (`m10_8_harness::period_tie`), which
+    // are no zero to prove.
     let is_report = |l: &str| l.trim_start().starts_with("Plain/Report");
     let plain_lines = |ledger: &str| {
         ledger
@@ -515,7 +511,6 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
         let (shapes, _, _) = replay(&doc, &nominal, rules, tol);
         let p = take_profile();
         let blocked = crate::m10_8_harness::over_band_set(&shapes);
-        let picks = |e: &crate::m10_8_harness::OverBand| PeriodRow::of(e.predicate).is_some();
         println!(
             "  {name} blocked:\n{}",
             crate::m10_8_harness::render_over_band(&blocked)
@@ -535,8 +530,11 @@ fn the_plains_ledger_lines_are_the_same_under_every_dial_set() {
              of the periods' picks, and, where the decision read is shut, the holes' rim meridians"
         );
         assert!(
-            !blocked.is_empty() && blocked.iter().all(picks),
-            "{name}: nothing but a period's pick is left open: {}",
+            !blocked.is_empty()
+                && blocked
+                    .iter()
+                    .all(|e| crate::m10_8_harness::period_tie(e.predicate)),
+            "{name}: nothing but the two ties of a period's picks is left open: {}",
             crate::m10_8_harness::render_over_band(&blocked)
         );
         match &seen {

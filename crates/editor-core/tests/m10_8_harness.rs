@@ -346,6 +346,32 @@ pub(crate) fn bound(
     (lo, hi, Some(over_band_set(&shapes)))
 }
 
+/// **Whether `p` is one of the two picks a period leaves tied over a box,
+/// by name**: a round hole's finish reads its rim against a point half a
+/// turn off, and there two copies of one angle stand alike.
+///
+/// Neither tie steers an answer, whichever way it goes, and neither is on a
+/// node's record (ledger row F31).
+///
+/// - `NearMark` picks which copy of a parameter to read
+///   ([`geom_core::Period::near`]). In doubt is only the one half a period
+///   from the span's middle. On a span shorter than a period it is outside
+///   on either copy, and on a whole one it is the span's end, whose two
+///   copies are one point.
+/// - `NearerEnd` picks whose distance a refusal quotes beside the margin
+///   ([`geom_core::Period::start_is_nearer`]), and at the tie the two
+///   distances are one.
+///
+/// Any other of a period's picks left open is not covered.
+pub(crate) fn period_tie(p: geom_core::Predicate) -> bool {
+    use geom_core::decision::Decision as _;
+    use geom_core::period::PeriodRow;
+    matches!(
+        PeriodRow::of(p),
+        Some(PeriodRow::NearMark | PeriodRow::NearerEnd)
+    )
+}
+
 /// One line per over-band predicate, for the evidence rows.
 pub(crate) fn render_over_band(set: &[OverBand]) -> String {
     set.iter()

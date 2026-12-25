@@ -43,12 +43,10 @@ use std::collections::BTreeMap;
 
 use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use geom_brep::CertifyRead;
-use geom_core::decision::Decision as _;
-use geom_core::period::PeriodRow;
 use geom_core::{SymRules, Tol};
 
 use crate::m10_8_arc_family_interval::replay;
-use crate::m10_8_harness::{certifies_whole, over_band_set};
+use crate::m10_8_harness::{certifies_whole, over_band_set, period_tie};
 
 /// **The shipped set carries the algebra, and the algebra is the only
 /// difference from M10-9's set.**
@@ -408,16 +406,12 @@ fn m10_10_the_plates_ceiling_is_the_flip() {
             // on the node. The whole box certifying below is what holds
             // both.
             //
-            // Nor is what a period picks (`geom_core::period::PeriodRow`, ledger row
-            // F31): the holes' finish reads each rim against the seams, half
-            // a turn off, and there which copy of the angle is nearer, and
-            // whose distance is quoted, is a tie. Neither answers anything,
-            // and neither is on a node's record.
+            // Nor are the two ties of a period's picks ([`period_tie`]).
             .filter(|e| {
                 e.over > 0
                     && e.predicate != geom_brep::WithinBandRead::Noise.erased()
                     && e.predicate != topo::SideAtInfinityRead::Winding.erased()
-                    && PeriodRow::of(e.predicate).is_none()
+                    && !period_tie(e.predicate)
             })
             .collect::<Vec<_>>()
     };
