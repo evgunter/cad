@@ -5944,6 +5944,10 @@ impl<T: Bounds> Bounds for Sym<T> {
     fn ends(self) -> Option<crate::Ends> {
         self.own_number().ends()
     }
+
+    fn on_value<H: crate::BracketHalf<Self::Value>>(half: H) -> H::Out {
+        T::on_value(crate::bracket_half::UnderTheTier(half))
+    }
 }
 
 /// Certification delegates: whether the computation was defined on the
