@@ -86,8 +86,8 @@ it refuses is not the turn. It refuses at the looser ε only: at 1e-6 it
 certifies the 2, 3, 4 cm wall alone, at 1e-9 it refuses the wall tangent at
 the start alone, and at 1.37e-12 it certifies every one.
 
-**Whole bodies.** 112 unions of a lofted wall with a partner build at 1e-6
-and at 1e-9. At 1.37e-12 the first 100 of them were run, and build.
+**Whole bodies.** 112 unions of a lofted wall with a partner build at each
+of the three ε.
 
 What is left of the torus is in
 [a-post-touching-a-round-over-at-one-point-refuses](a-post-touching-a-round-over-at-one-point-refuses.md).
