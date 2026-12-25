@@ -596,7 +596,7 @@ fn stands_off<T: Decide>(by: T, room: T, band: Band) -> geom_core::k_stats::OneS
 /// one, the distance five, how far that may fall four, and the two differences
 /// two: fifteen. It is under `Kε` = 1e-11 m at `ε` = 1e-12, the least `ε` the
 /// kernel runs.
-const DISTANCE_ROUNDING: f64 = {
+const BOUND_ROUNDING: f64 = {
     use geom_core::tolerance::SESSION_BOX_DIAGONAL;
     16.0 * (SESSION_BOX_DIAGONAL.next_up() - SESSION_BOX_DIAGONAL)
 };
@@ -645,7 +645,7 @@ pub(super) fn off_the_wall<T: Decide>(
 ) -> geom_core::k_stats::OneSided {
     let offset = WallOffset::of(line, wall, run);
     let by = offset.at_mid.abs() - offset.half_drift();
-    stands_off(by, T::from_f64(DISTANCE_ROUNDING), band)
+    stands_off(by, T::from_f64(BOUND_ROUNDING), band)
 }
 
 /// **Whether a spiric section stands clear of a plane** ([`off_the_surface`]): its
@@ -674,7 +674,7 @@ fn off_the_plane<T: Decide>(
     let u = frame.u_ref();
     let foot = frame.origin() + u * offset;
     let (height, levered) = height_and_tilt(span, (foot, u), (plane.origin(), plane.axis()))?;
-    let room = T::from_f64(DISTANCE_ROUNDING);
+    let room = T::from_f64(BOUND_ROUNDING);
     Some(stands_off(height.abs() - levered, room, band))
 }
 
