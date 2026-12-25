@@ -1550,6 +1550,53 @@ mod rest_of_a_torus {
         }
     }
 
+    /// Records on a donut that are false or true by construction, by the
+    /// finish: the tube against every face of a pad at rest, lifted or
+    /// elsewhere, and the hollows of two pads on one torus that do not touch.
+    #[test]
+    fn c10_which_false_records_the_finish_takes() {
+        let whole = one_face_donut();
+        let fin = |both: &Body<f64>, x: FaceKey, y: FaceKey| {
+            let c = Contact::new(both, Cell::Face(x), Cell::Face(y)).unwrap();
+            let rec = ContactRecords::from_iter(vec![Cited::new(c, Cites::decided(0))]);
+            match topo::finish(Built::of(both.clone()).recording(rec), tol()) {
+                Ok(_) => "FINISHES".to_owned(),
+                Err(e) => e.iter().map(|e| format!("{e:?}").chars().take(100).collect::<String>())
+                    .collect::<Vec<_>>().join(" + "),
+            }
+        };
+        let hole = (0.4, 1.3);
+        let tool = finished("notch", common::cavity::prism(&sector_poly(hole), 0.9_f64.sin() * R, 2.0), tol());
+        let cut = got(subtract(&whole, &tool, tol())).unwrap();
+        for (name, donut) in [("whole", &whole), ("notched", &cut)] {
+            for lift in [0.0, 1.0e-6, 1.0e-3, 1.0e-2, 0.1, 0.5] {
+                let up = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, lift)).unwrap();
+                let pad = topo::transform_rigid(&pad(&whole, (2.0, 2.2)), &up).unwrap();
+                let mut both: Body<f64> = (**donut).clone();
+                let had: std::collections::BTreeSet<_> = both.faces().map(|(f, _)| f).collect();
+                topo::graft_disjoint(&mut both, &pad).unwrap();
+                let tube = tori(&both)[0];
+                for (f, _) in both.faces().filter(|(f, _)| !had.contains(f)) {
+                    let kind = both.face_surface(f).unwrap().kind();
+                    println!("  {name} pad lifted {lift}: tube | pad's {kind:?} {f:?}: {}", fin(&both, tube, f));
+                }
+            }
+        }
+        // One torus, no touch: a pad in the notch against the notched tube,
+        // and two pads on the whole donut far apart, or side by side.
+        let mut both: Body<f64> = (*cut).clone();
+        topo::graft_disjoint(&mut both, &pad(&whole, (0.7, 0.9))).unwrap();
+        let on = tori(&both);
+        println!("  pad in the notch, over the hole: tube | hollow: {}", fin(&both, on[0], on[1]));
+        for u in [(4.0, 4.2), (2.21, 2.4)] {
+            let mut both: Body<f64> = (*whole).clone();
+            topo::graft_disjoint(&mut both, &pad(&whole, (2.0, 2.2))).unwrap();
+            topo::graft_disjoint(&mut both, &pad(&whole, u)).unwrap();
+            let on = tori(&both);
+            println!("  two pads, second over {u:?}: hollow | hollow: {}", fin(&both, on[1], on[2]));
+        }
+    }
+
     /// Which torus faces the operations hand out: random boxes, sectors,
     /// balls and donuts cut from, met with and joined to a donut.
     #[test]
