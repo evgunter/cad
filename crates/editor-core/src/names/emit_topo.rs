@@ -2523,7 +2523,9 @@ fn name_boolean_edges<T: Decide>(
         {
             at = from;
         }
-        let (side, space) = operand_key(naming, inv_edges, at);
+        // The key the kills lead back to can be one that died before the
+        // graft, which only the lineage's rows read back to B.
+        let (side, space) = operand_key(naming, lineage_inv, at);
         let (op, k) = side.of(a, b);
         let root = side.with(match space {
             KeySpace::Arena => chase_edge_to_table(body, op.table, &killed.arena, k),

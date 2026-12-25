@@ -854,3 +854,44 @@ fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
         }
     }
 }
+
+/// **A ring's cap and a block over part of it unite alike in both member
+/// orders**, wherever the ring's seam stood: the cap's rim is one spline
+/// edge, joined from pieces of the cap's. *Breaks if* a piece that was cut
+/// before the graft is read back to the other operand: the rim is then no
+/// edge of the cap's, and a spline has no other reading.
+#[test]
+fn a_rings_cap_and_a_block_name_alike_in_both_orders() {
+    for seam in [0.0, 60.0] {
+        let [cap_first, block_first] = [false, true].map(|flip| {
+            let doc = ProfileDoc::empty_derived("a_cap_and_a_block", Tol::witness());
+            let (doc, ring) = ring(doc, seam);
+            let (doc, cap) = less(doc, ring, [-3.0, -3.0, -1.0], [0.8, 3.0, 1.0]);
+            let (doc, slab) = block(doc, [0.0, -2.0, 0.02], [3.0, 2.0, 1.0]);
+            let mut members = vec![Operand::Node(cap), slab];
+            if flip {
+                members.reverse();
+            }
+            let members = Bodies::spelled(members.into_iter().map(Into::into).collect());
+            let (doc, union) = insert(doc, Node::Union { members });
+            let ev = run(&doc, union);
+            (names(&ev, union), volume(&ev, union))
+        });
+        for n in cap_first
+            .0
+            .keys()
+            .filter(|n| !block_first.0.contains_key(*n))
+        {
+            eprintln!("DBG only cap-first {n}");
+        }
+        for n in block_first
+            .0
+            .keys()
+            .filter(|n| !cap_first.0.contains_key(*n))
+        {
+            eprintln!("DBG only block-first {n}");
+        }
+        assert_eq!(cap_first.0, block_first.0, "seam at {seam}");
+        close(cap_first.1, block_first.1, "the two orders");
+    }
+}
