@@ -140,7 +140,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume,
+            .volume_bracket(),
             3.0 * 3.0 * 0.8 - PI * R * R * 0.5,
             "blind hole",
         );
@@ -158,7 +158,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume,
+            .volume_bracket(),
             PI * R * R * 0.5,
             "the plug",
         );
@@ -202,7 +202,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume,
+            .volume_bracket(),
             (2.0 - notch) * 0.4,
             "the meet across the reversed wall",
         );
@@ -328,7 +328,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             vol.lo() <= 7.2 - zone && 7.2 - zone <= vol.hi(),
             "enclosure [{}, {}] must contain {}",

@@ -648,6 +648,7 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
             )
         });
         let gated_bracket = gated.enclosure();
+        let gated_bracket_volume = gated_bracket.volume.expect("a certified volume");
         let mut continued = None;
         let refine = quad_rounds(|| {
             continued = Some(gated.measure(resolution()));
@@ -686,14 +687,15 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     "ROUND SPLIT {label}: only the exhausting pair may stop short: {measured:?}"
                 );
                 let bracket = continued.enclosure.enclosure();
+                let bracket_volume = bracket.volume.expect("a certified volume");
                 // In either order the continuation resumes: the gate
                 // stops each face where the sign settles, so the
                 // continuation runs the exhausting wall on to its
                 // budget.
                 {
                     let (before, after) = (
-                        gated_bracket.volume_hi - gated_bracket.volume_lo,
-                        bracket.volume_hi - bracket.volume_lo,
+                        gated_bracket_volume.hi() - gated_bracket_volume.lo(),
+                        bracket_volume.hi() - bracket_volume.lo(),
                     );
                     assert!(
                         after < before,
@@ -704,24 +706,24 @@ fn a_multi_solid_certificate_split_across_rounds_continues_to_the_measurement() 
                     // Both are sound brackets of the one volume, so
                     // they meet.
                     assert!(
-                        bracket.volume_lo.max(gated_bracket.volume_lo)
-                            <= bracket.volume_hi.min(gated_bracket.volume_hi),
+                        bracket_volume.lo().max(gated_bracket_volume.lo())
+                            <= bracket_volume.hi().min(gated_bracket_volume.hi()),
                         "CONTINUATION BRACKET {label}: [{}, {}] and the certificate's \
                          [{}, {}] are disjoint, so one of them does not hold the volume",
-                        bracket.volume_lo,
-                        bracket.volume_hi,
-                        gated_bracket.volume_lo,
-                        gated_bracket.volume_hi,
+                        bracket_volume.lo(),
+                        bracket_volume.hi(),
+                        gated_bracket_volume.lo(),
+                        gated_bracket_volume.hi(),
                     );
                     // And the narrower one holds the closed form: two
                     // arc prisms, translation leaving each volume alone.
                     let truth = arc_prism_volume(FINE * unit) + arc_prism_volume(EXHAUSTING * unit);
                     assert!(
-                        bracket.volume_lo <= truth && truth <= bracket.volume_hi,
+                        bracket_volume.lo() <= truth && truth <= bracket_volume.hi(),
                         "CONTINUATION BRACKET {label}: the closed-form volume {truth} lies \
                          outside the bracket [{}, {}]",
-                        bracket.volume_lo,
-                        bracket.volume_hi,
+                        bracket_volume.lo(),
+                        bracket_volume.hi(),
                     );
                 }
             }
