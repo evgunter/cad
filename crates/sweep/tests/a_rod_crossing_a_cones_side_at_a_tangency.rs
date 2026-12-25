@@ -21,8 +21,9 @@
 //! ([`meet_volume`], the midpoint rule over the partner's shadow, its
 //! error read as the gap to the same rule at half the rings), and the
 //! ops' volumes follow by inclusion–exclusion. A body that builds passes
-//! tier 3 and, with the op's own records, tier 3′, measures within its pad and four times that error of the
-//! oracle, and answers `point_in_solid` as the operands' depths do. The
+//! tier 3 and, with the op's own records, tier 3′ (undecided where the
+//! partner less `K` is two solids touching at the node), measures within
+//! its pad and four times that error of the oracle, and answers `point_in_solid` as the operands' depths do. The
 //! points are off the common tangent plane about the node, in each of the
 //! four parts round it (in `K` alone, the partner alone, both, neither),
 //! each operand's depth `10⁻³` or more clear of zero ([`about_node`]);
@@ -610,6 +611,12 @@ fn every_order(what: &str, pose: &Pose, want: &dyn Fn(&str, &str) -> Want, tol: 
     in_orders(what, pose, &["K first", "K second"], want, tol);
 }
 
+/// Whether a result is more than one solid: a partner that the cone cuts in
+/// two at the node, each part touching the other there.
+fn parts_touch_at_the_node(body: &topo::Body<f64>) -> bool {
+    body.solids().count() > 1
+}
+
 /// [`every_order`] over the orders `orders` names alone (`"K first"`,
 /// `"K second"`).
 fn in_orders(
@@ -676,8 +683,22 @@ fn in_orders(
                     topo::validate_geometric(body, tol)
                         .unwrap_or_else(|e| panic!("{label}: tier 3: {e:?}"));
                     let contacts = res.body().expect("material").contacts();
-                    topo::validate_pseudomanifold(body, contacts, tol)
-                        .unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
+                    let rest = topo::validate_pseudomanifold(body, contacts, tol);
+                    if parts_touch_at_the_node(body) {
+                        // Two solids that touch at a curved face, which the
+                        // census does not read
+                        // (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
+                        let errors = rest.expect_err("two curved parts touch at the node");
+                        assert!(
+                            errors.iter().all(|e| matches!(
+                                e,
+                                topo::ValidationError::CensusUndecidable { .. }
+                            )),
+                            "{label}: tier 3′: {errors:?}"
+                        );
+                    } else {
+                        rest.unwrap_or_else(|e| panic!("{label}: tier 3′: {e:?}"));
+                    }
                     let (v, pad) = measure(&label, body);
                     println!(
                         "[oracle] {label}: V = {v} ± {pad:e}, the chords give {v_want} ± \
@@ -811,8 +832,8 @@ fn a_rod_near_the_generator_builds_in_every_order() {
 /// **`K` less the rod only touches itself at the node, and passes with the
 /// op's own records** (tier 3′). Two slivers of it meet there, one each way
 /// between the two walls' curves, whose direction no wall's tangent plane
-/// tells: the two walls are tangent. Every other op is held to the same in
-/// [`in_orders`].
+/// tells: the two walls are tangent. [`in_orders`] holds the other
+/// ops to tier 3′.
 ///
 /// Red where a sliver's edges are read off their own faces by their splines'
 /// end slopes, some `4e-6` off (a false `BoundaryCrossesItself`), and where a
