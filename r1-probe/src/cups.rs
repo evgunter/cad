@@ -51,12 +51,14 @@ pub fn main() {
         ([0.1, 0.1, 0.1, 0.1], 20., 4., 3.9), ([-0.2, -0.2, 0.2, 0.2], 20., 4., 3.0),
         ([0.5, 0.5, 0.5, 0.5], 12., 6., 2.), ([-0.5, -0.5, -0.5, -0.5], 12., 6., 2.), ([-0.5, 0.5, -0.5, 0.5], 12., 6., 2.),
     ];
-    for (k, h, r, t) in cases {
+    let only: Option<usize> = std::env::args().nth(3).and_then(|s| s.parse().ok());
+    for (i, (k, h, r, t)) in cases.into_iter().enumerate() {
+        if only.is_some_and(|o| i % 4 != o) { continue }
         let what = format!("cup {k:?} h{h} r{r}");
         let Some(b) = frustum(w, k, h) else { println!("NOBODY {what}"); continue };
         let b = if r > 0. { match fillet_some(&b, r, |a, b| (a[2] - b[2]).abs() > h / 2.) { Some(b) => b, None => { println!("NOBODY {what}"); continue } } } else { b };
         let f = on_plane(&b, [0., 0., h], [0., 0., 1.]);
-        let o = |p: [f64; 3]| in_cup(p, w, k, h, r, t);
+        let o = |p: [f64; 3]| in_cup(p, w, k.map(|x| -x), h, r, t); // `frustum` leans in for k > 0
         if let Some(c) = audit(&what, &b, &f, t, None, Some(&o)) { if mode == "use" { uses(&what, &c, h, t); } }
     }
 }

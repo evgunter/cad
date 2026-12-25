@@ -23,3 +23,6 @@ step-import = { path = "../crates/step-import" }
 [profile.release]
 debug-assertions = true
 debug = 0
+[profile.release.package.r1-probe]
+opt-level = 1
+incremental = true

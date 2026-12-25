@@ -1,0 +1,59 @@
+
+box b 0 60 0 40 0 20
+rev c5 0 0,-30 5,-30 5,30 0,30
+move c c5 1 0 0 1.5707963267948966 20 20 0
+rev c3 0 0,-30 3,-30 3,30 0,30
+move c2 c3 1 0 0 1.5707963267948966 45 20 0
+sub bh b c
+sub bhh bh c2
+open bh_top bh 2 p 0 0 20 0 0 1
+open bh_both bh 2 p 0 0 20 0 0 1 p 0 0 0 0 0 1
+open bhh_top bhh 2 p 0 0 20 0 0 1
+open bh_side bh 2 p 0 0 0 1 0 0
+open bh_side2 bh 2 p 0 0 0 1 0 0 p 0 0 0 0 1 0
+open bh_top_side bh 2 p 0 0 20 0 0 1 p 0 0 0 0 1 0
+box k 10 30 10 30 12 40
+sub bp b k
+open bp_top bp 2 p 0 0 20 0 0 1
+open bp_topfloor bp 2 p 0 0 20 0 0 1 p 0 0 12 0 0 1
+open bp_floor bp 2 p 0 0 12 0 0 1
+open bp_side bp 2 p 60 0 0 1 0 0
+open bp_corner bp 2 p 60 0 0 1 0 0 p 0 0 0 0 1 0 p 0 0 20 0 0 1
+box u 25 40 15 28 20 32
+uni bb b u
+open bb_top bb 2 p 0 0 20 0 0 1
+open bb_boss bb 2 p 0 0 32 0 0 1
+open bb_two bb 2 p 0 0 20 0 0 1 p 0 0 32 0 0 1
+open bb_side bb 2 p 25 0 0 1 0 0
+# a boss that leans over the ledge it stands on
+frustum lean 6 6 6 6 -0.3 -0.3 -0.3 -0.3 15
+move lb lean 0 0 1 0.2 30 20 19
+uni bl b lb
+open bl_ledge bl 1.5 p 0 0 20 0 0 1
+open bl_top bl 1.5 p 0 0 34 0 0 1
+open bl_both bl 1.5 p 0 0 20 0 0 1 p 0 0 34 0 0 1
+# undercut pocket
+frustum up 8 8 6 6 0.3 0.3 0.3 0.3 14
+move upk up 0 0 1 0.2 30 20 10
+sub bu b upk
+open bu_top bu 1.5 p 0 0 20 0 0 1
+open bu_floor bu 1.5 p 0 0 10 0 0 1
+frustum dn 8 8 6 6 -0.3 -0.3 -0.3 -0.3 14
+move dnk dn 0 0 1 0.2 30 20 10
+sub bd b dnk
+open bd_top bd 1.5 p 0 0 20 0 0 1
+open bd_floor bd 1.5 p 0 0 10 0 0 1
+# a rounded pocket rim and a chamfered look
+fillet bdf bd 3 at 10
+open bdf_top bdf 1.5 p 0 0 20 0 0 1
+fillet bbf bb 3 upright 0
+open bbf_top bbf 2 p 0 0 20 0 0 1
+open bbf_boss bbf 2 p 0 0 32 0 0 1
+open bbf_two bbf 2 p 0 0 20 0 0 1 p 0 0 32 0 0 1
+# touching bosses and a boss at the edge
+box w1 0 10 0 40 20 30
+uni bs b w1
+open bs_ledge bs 2 p 0 0 20 0 0 1
+open bs_top bs 2 p 0 0 30 0 0 1
+open bs_step bs 2 p 0 0 20 0 0 1 p 10 0 0 1 0 0
+open bs_all bs 2 p 0 0 20 0 0 1 p 10 0 0 1 0 0 p 0 0 30 0 0 1

@@ -1,0 +1,11 @@
+frustum hrd 5000 4500 3500 3750 0.1 -0.05 0.2 0 5000
+open hrd0 hrd 500 p 0 0 5000 0 0 1
+fillet hrf hrd 1000 upright 0
+open hrf0 hrf 500 p 0 0 5000 0 0 1
+fillet hrg hrd 1000 notat 5000
+open hrg0 hrg 500 p 0 0 5000 0 0 1
+box hrb 0 10000 0 7500 0 5000
+fillet hre hrb 1000 all 0
+open hre0 hre 500 p 5000 3750 5000 0 0 1
+rev hrr 0 0,0 3000,0 4000,5000 0,5000
+open hrr0 hrr 500 p 0 5000 0 0 1 0

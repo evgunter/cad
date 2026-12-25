@@ -1,0 +1,30 @@
+
+# t near a radius and half width
+rev cyl 0 0,0 6,0 6,20 0,20
+open c1 cyl 5.9 p 0 20 0 0 1 0
+open c2 cyl 5.999999 p 0 20 0 0 1 0
+open c3 cyl 6 p 0 20 0 0 1 0
+open c4 cyl 6.1 p 0 20 0 0 1 0
+open c5 cyl 5.9 p 0 20 0 0 1 0 p 0 0 0 0 1 0
+rev con 0 0,0 6,0 9,20 0,20
+open k1 con 5 p 0 20 0 0 1 0
+open k2 con 5.9 p 0 20 0 0 1 0
+open k3 con 6.5 p 0 20 0 0 1 0
+open k4 con 6.5 p 0 20 0 0 1 0 p 0 0 0 0 1 0
+open k5 con 5.5 p 0 20 0 0 1 0 p 0 0 0 0 1 0
+open k6 con 6.2 p 0 0 0 0 1 0
+rev nar 0 0,0 9,0 6,20 0,20
+open n1 nar 5 p 0 20 0 0 1 0
+open n2 nar 5.9 p 0 20 0 0 1 0
+open n3 nar 6.2 p 0 20 0 0 1 0
+open n4 nar 6.5 p 0 20 0 0 1 0
+frustum d 10 10 14 15 0.1 -0.05 0.2 0 40
+open d9 d 8 p 0 0 40 0 0 1
+open d95 d 9.5 p 0 0 40 0 0 1
+open d10 d 9 p 0 0 40 0 0 1 p 0 0 0 0 0 1
+fillet f d 4 upright 0
+open f39 f 3.9 p 0 0 40 0 0 1
+open f3999 f 3.99999 p 0 0 40 0 0 1
+open f4 f 4 p 0 0 40 0 0 1
+open f5 f 5 p 0 0 40 0 0 1
+open f80 f 8 p 0 0 40 0 0 1 p 0 0 0 0 0 1

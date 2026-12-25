@@ -1,0 +1,11 @@
+frustum sd 0.5 0.45 0.35 0.375 0.1 -0.05 0.2 0 0.5
+open sd0 sd 0.025 p 0 0 0.5 0 0 1
+fillet sf sd 0.1 upright 0
+open sf0 sf 0.025 p 0 0 0.5 0 0 1
+fillet sg sd 0.1 notat 0.5
+open sg0 sg 0.025 p 0 0 0.5 0 0 1
+box sb 0 1 0 0.75 0 0.5
+fillet se sb 0.1 all 0
+open se0 se 0.025 p 0.5 0.375 0.5 0 0 1
+rev sr 0 0,0 0.3,0 0.4,0.5 0,0.5
+open sr0 sr 0.025 p 0 0.5 0 0 1 0

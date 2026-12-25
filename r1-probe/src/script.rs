@@ -46,6 +46,13 @@ pub fn main() {
                 }
             },
             "sub" => boolean(0), "uni" => boolean(1), "int" => boolean(2),
+            // wind <any> <body> then `x,y,z` points: the winding number of the body's mesh at each
+            "wind" => {
+                let Some(b) = m.get(rest[0]) else { println!("{}", missing()); continue };
+                let tri = meshed(b, 0.005).unwrap();
+                for q in pts(&rest[1..]) { let q = [q.0, q.1, q.2]; println!("   wind {} at {q:?}: {:.4} dist {:.4}", rest[0], tri.winding(q), tri.dist(q)); }
+                continue;
+            }
             // open <name> <body> <t> then `p x y z nx ny nz` or `f i` or `k Kind`, repeated
             "open" => {
                 let Some(b) = m.get(rest[0]) else { println!("{}", missing()); continue };

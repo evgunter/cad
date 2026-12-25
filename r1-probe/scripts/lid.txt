@@ -1,0 +1,44 @@
+bar cup 40 0,0 30,0 40,10 -10,10
+# a separate lid 0.2 mm over the mouth, over the whole of it; opened at t = 2 the ends rise 1.41 mm
+box lid -20 50 10.2 20 -10 50
+uni cl cup lid
+info cl
+open clo cl 2 p 0 10 0 0 1 0
+wind _ clo -9,10.6,20 39,10.6,20 -9,10.6,5
+# a block over one side only
+box blk -12 -6 10.3 20 10 30
+uni cb cup blk
+open cbo cb 2 p 0 10 0 0 1 0
+wind _ cbo -9,10.6,20
+# the same block, far enough
+box blk2 -12 -6 11.6 20 10 30
+uni cb2 cup blk2
+open cb2o cb2 2 p 0 10 0 0 1 0
+# the block resting on the mouth
+box blk3 -12 -6 10 20 10 30
+uni cb3 cup blk3
+info cb3
+open cb3o cb3 2 p 0 10 0 0 1 0
+wind _ cb3o -9,10.6,20
+# a flared round cup, and a lid over it
+rev fl 0 0,0 12,0 20,15 0,15
+box ld -25 25 15.3 20 -25 25
+uni fll fl ld
+open fllo fll 2 p 0 15 0 0 1 0
+wind _ fllo 19.6,15.5,0 0,15.5,19.6
+# one solid
+box a1 0 30 0 8 -12 1
+box a2 0 30 0 34 -12 -5
+box a3 -16 30 20 34 -12 34
+uni cc cup a1
+uni cc cc a2
+uni cc cc a3
+box s1 -12 -6 10.3 30 10 30
+uni cs cc s1
+info cs
+open cso cs 2 p 0 10 0 0 1 0
+wind _ cso -9,10.6,20
+pyr py -9 10.2 20 -15 30 12 5 30 20 -15 30 28
+uni cp cc py
+open cpo cp 2 p 0 10 0 0 1 0
+wind _ cpo -9,10.4,20
