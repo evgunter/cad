@@ -2271,11 +2271,11 @@ fn triple(a: [&[Interval]; 3], b: [&[Interval]; 3]) -> Option<Vec<Interval>> {
     let slope =
         a.map(|a| -> Vec<Interval> { a.windows(2).map(|w| (w[1] - w[0]) * degree).collect() });
     let mut out: Option<Vec<Interval>> = None;
-    for k in 0..3 {
+    for (k, along) in a.into_iter().enumerate() {
         let (i, j) = ((k + 1) % 3, (k + 2) % 3);
         let (x, y) = (row_product(&slope[i], b[j])?, row_product(&slope[j], b[i])?);
         let cross: Vec<Interval> = x.into_iter().zip(y).map(|(x, y)| x - y).collect();
-        let term = row_product(a[k], &cross)?;
+        let term = row_product(along, &cross)?;
         out = Some(match out {
             None => term,
             Some(sum) => sum.into_iter().zip(term).map(|(s, t)| s + t).collect(),
