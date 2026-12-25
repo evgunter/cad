@@ -386,7 +386,7 @@ impl ShapeFault {
 /// both joints of a loop of two arcs whose closing
 /// `arc_to(End { .. })` leaves the first along its own tangent. Every other joint is a
 /// corner at generic values: no verb reads an incoming arc's circle
-/// but that closer, and an undeclared `line_to` computes its
+/// but that closer, and a `line_to` from a point computes its
 /// direction, so two pieces on one carrier there is a coincidence of
 /// values.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1015,10 +1015,15 @@ fn walk_step(
             S::DirectedPoint
         }
         (_, StepForm::LineTo(target) | StepForm::ContinueTo(target)) => {
+            // At a leg end `line_to` aims itself, and only `continue_to`
+            // departs along the incoming ray undeclared.
+            let along = match (state, step) {
+                (S::DirectedPoint, StepForm::LineTo(_)) => false,
+                _ => walk.along(state),
+            };
             walk.resolve();
             walk.classified_close(target, Seg::Straight)
                 .map_err(order)?;
-            let along = matches!(step, StepForm::ContinueTo(_));
             walk.leg(i, Seg::Straight, along);
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)

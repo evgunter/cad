@@ -4035,8 +4035,9 @@ pub fn placed_step(
 ///   the open end of a chain, a quarter turn left off the leg it ends
 ///   and as long (along `+x` off a lone `at`), so legs picked one after
 ///   another draw a square — the last of them closing on the start,
-///   [`Target::Start`], where it lands there. A `continue_to` runs on
-///   along the heading, the one ray it may land on.
+///   [`Target::Start`], where it lands there. A `continue_to`,
+///   and a `line_to` after a direction, runs on along the heading, the
+///   one ray it may land on.
 /// - A chain's first `at`, and a complete loop: on the origin, or the
 ///   middle of `within` (the profile's drawn extent).
 /// - A length, a radius, a corner: the leg it sits on, or the loop's or
@@ -4493,7 +4494,11 @@ impl Site {
         let size = grid.size(placing.share * self.size());
         let left = placing.side > 0.0;
         let side = if left { ArcSide::Left } else { ArcSide::Right };
-        let ahead = matches!(step, Step::ContinueTo(_));
+        let ahead = match step {
+            Step::ContinueTo(_) => true,
+            Step::LineTo(_) => self.bound,
+            _ => false,
+        };
         let target = self.target(placing, ahead);
         // The end's coordinates, for what is placed against it.
         let point = |nth: usize, at: &mut Target<f64>| {
@@ -5660,6 +5665,97 @@ mod tests {
             "whole and valid: {:?}",
             drawn.hold().map(|h| h.to_string())
         );
+    }
+
+    /// **A `line to` picked at the open end of a chain draws after a
+    /// direction**, wherever that points: a side that leaves an arc
+    /// smoothly, off the arc's level end and off a slanted one, and a leg
+    /// along a written angle.
+    #[test]
+    fn a_line_to_picked_at_an_open_end_after_a_direction_draws() {
+        let tol = Tol::witness();
+        let arc = |to: (f64, f64)| {
+            vec![
+                Step::At(Point2::new(0.0, 0.0)),
+                line_to(0.03, 0.0),
+                Step::Tangent,
+                Step::ArcTo(ArcData::End {
+                    target: Target::Point(Point2::new(to.0, to.1)),
+                }),
+                Step::Tangent,
+            ]
+        };
+        for mut steps in [
+            arc((0.03, 0.015)),
+            arc((0.04, 0.007)),
+            vec![Step::At(Point2::new(0.0, 0.0)), Step::Angle(0.7)],
+        ] {
+            let at = steps.len();
+            let state = super::tip_state_at(&steps, at, tol);
+            for (read, notation) in [
+                (super::ReadAs::Loops, Notation::CANONICAL),
+                (super::ReadAs::Loops, Notation::DEFAULT),
+                (super::ReadAs::Path, Notation::CANONICAL),
+                (super::ReadAs::Path, Notation::DEFAULT),
+            ] {
+                steps.truncate(at);
+                steps.push(super::placed_step(
+                    (Verb::LineTo, state, read),
+                    None,
+                    (&steps, &[]),
+                    None,
+                    notation,
+                    tol,
+                ));
+                assert_eq!(
+                    super::tip_state_at(&steps, at + 1, tol),
+                    Some(TipState::DirectedPoint),
+                    "{read:?}: {steps:?}"
+                );
+            }
+        }
+    }
+
+    /// **A `line to` put in mid-chain after a direction stays on its
+    /// ray**, read as loops and as a path, and the loop around it still
+    /// draws whole: after a joint declared tangent, and after a written
+    /// angle. With no direction before it, it is bent off the leg it
+    /// splits (the last row).
+    #[test]
+    fn a_line_to_put_in_after_a_direction_stays_on_its_ray() {
+        let tol = Tol::witness();
+        let at = Step::At(Point2::new(0.0, 0.0));
+        let start = Step::LineTo(Target::Start);
+        let smooth = [at, line_to(0.01, 0.0), Step::Tangent];
+        let side = [Step::Line(0.02), line_to(0.03, 0.03), start];
+        let angled = [at, Step::Angle(0.0)];
+        let bare = [at, line_to(0.01, 0.0)];
+        let corner = [line_to(0.03, 0.03), start];
+        type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
+        let rows: [Row<'_>; 3] = [
+            (&smooth, &side, true),
+            (&angled, &corner, true),
+            (&bare, &corner, false),
+        ];
+        for (before, after, on_the_ray) in rows {
+            let state = super::tip_state_at(before, before.len(), tol);
+            for read in [super::ReadAs::Loops, super::ReadAs::Path] {
+                let step = super::placed_step(
+                    (Verb::LineTo, state, read),
+                    None,
+                    (before, after),
+                    None,
+                    Notation::DEFAULT,
+                    tol,
+                );
+                let Step::LineTo(Target::Point(to)) = step else {
+                    panic!("{read:?}, a line to a point: {step:?}")
+                };
+                assert_eq!(to.y == 0.0, on_the_ray, "{read:?}, {before:?}: {step:?}");
+                let whole = [before, &[step], after].concat();
+                assert!(super::stands_clean(&whole, tol), "{read:?}: {whole:?}");
+            }
+        }
     }
 
     /// **A step whose verb is changed keeps every number both verbs

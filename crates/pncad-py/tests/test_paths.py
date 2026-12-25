@@ -114,6 +114,32 @@ class TestTheLatticeWalks(unittest.TestCase):
         )
         self.assertEqual(loop.vertex_count, 3)
 
+    def test_a_line_to_after_a_direction_runs_along_it(self):
+        """A slot: each side leaves its arc along the tangent and names
+        where it ends, and the close arrives there. A target off the ray
+        refuses at the call, and so does one a turn away."""
+        arc_end = (
+            Open.at(ORIGIN)
+            .angle(0 * deg)
+            .line_to((3 * m, 0 * m))
+            .tangent()
+            .arc_to(End((3 * m, 2 * m)))
+            .tangent()
+        )
+        slot = arc_end.line_to((0 * m, 2 * m)).tangent().arc_to(End(Start.arrives_tangent()))
+        self.assertEqual(slot.vertex_count, 4)
+        with self.assertRaises(pncad.PathError) as raised:
+            arc_end.line_to((0 * m, 2.5 * m))
+        self.assertEqual(raised.exception.variant, "continuation_target_off_ray")
+        square = (
+            Open.at(ORIGIN)
+            .line_to((2 * m, 0 * m))
+            .line_to((2 * m, 2 * m))
+            .line_to((0 * m, 2 * m))
+            .toward(0.0, -1.0)
+        )
+        self.assertEqual(square.line_to(Start).vertex_count, 4)
+
     def test_the_cusp_verb_authors_the_reverse_tangent_joint(self):
         """Evaluating clean, with nothing decided from values, is the
         assertion that the CONSTRUCTION crossed, not merely that a loop

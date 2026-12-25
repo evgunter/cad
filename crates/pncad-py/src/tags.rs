@@ -211,6 +211,7 @@ pub fn path_error_tag(err: &PathError<f64>) -> &'static str {
         PathErrorKind::StretchEndOffEllipse => "stretch_end_off_ellipse",
         PathErrorKind::StretchNearCircle => "stretch_near_circle",
         PathErrorKind::DegenerateEllipseChord => "degenerate_ellipse_chord",
+        PathErrorKind::ClosesWithNothingDrawn => "closes_with_nothing_drawn",
         PathErrorKind::ArcMissesAuthoredPoint => "arc_misses_authored_point",
         PathErrorKind::ArcMissBelowSceneResolution => "arc_miss_below_scene_resolution",
         PathErrorKind::FarEndAnchorWithoutFillet => "far_end_anchor_without_fillet",
