@@ -16,8 +16,13 @@ in as a crack.
 
 **Why the op cannot say so today.** The census's findings are beside the finished
 body (`Censused::findings`, `crates/topo/src/finish.rs`), and not in it. An operand
-is the finished body: its records and its `Bar`. `Bar::Tier3` says that something was
-not read, and not which pair, and a body with nothing to record has it as well.
+is the finished body: its records and its `Bar`. The bar cannot say it either.
+`Bar::Tier3` says that something was not read, and not which pair, and a body with
+nothing to record has it as well; `Bar::Tier3Prime` is over the body's records, and a
+contact that was never recorded does not lower it. Measured on the assembly of a plate
+and a round boss less a slot across the seat: the operand is `Tier3` with 5 findings,
+and the result is `Tier3Prime` with 2 records and no pair of faces, which
+`validate_pseudomanifold` refuses. So no guard may ask the bar.
 
 **What reaches it (measured).** Two bars at rest across each other whose outlines
 hold an arc: far ends round with flush sides, near ends round, or one round corner on

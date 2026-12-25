@@ -2546,8 +2546,10 @@ impl<'b, T: geom_brep::ScalarLanes> InsideBoth<'b, T> {
 /// a place the schedule chose ([`witness_place`]).
 ///
 /// `false` proves nothing. The pair's carriers were decided one by Door 1,
-/// as [`CarrierPremise::Decided`] says, and [`carrier_agreement`] is asked
-/// here as the region walk asks it.
+/// as [`CarrierPremise::Decided`] says. [`carrier_agreement`] is asked all
+/// the same, as the region walk asks it: a point is placed on A's plane, and
+/// it is this reading, over all that the two faces' covers reach, that puts
+/// it on B's too, which [`InsideBoth`] takes as given.
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn shares_a_point_along<T: geom_brep::ScalarLanes + CertifiedBounds>(
     body_a: &Body<T>,

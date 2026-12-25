@@ -11,9 +11,10 @@
 //! keeps line edges and drops curved ones, so only a wholly
 //! line-bounded planar face has its whole boundary in front of the
 //! exact vertex/line sweeps. Arm 1 skips exactly that pair, and one the
-//! planar face-pair arm decided meets over an area, and keeps the rest, because neither other lane will take them: the
-//! conformal arm groups CURVED faces by carrier key, and the confirm
-//! pass examines DECLARED pairs only.
+//! planar face-pair arm decided meets over an area, and keeps the rest,
+//! because neither other lane will take them: the conformal arm groups
+//! CURVED faces by carrier key, and the confirm pass examines DECLARED
+//! pairs only.
 //!
 //! These rows need a real arc-bounded planar face, so they live here
 //! rather than in `topo`'s own suite. The fixture is the extruded
