@@ -1,0 +1,363 @@
+//! **A strut is where the picture showed it** (`viewer::loftmatch`): a
+//! point clicked on a section where the loft tool stands it is the point
+//! the loft built from the stored match passes through, whichever way the
+//! section's loops are drawn, whatever carries the first section, and
+//! however the later one stands.
+
+#![allow(clippy::expect_used, clippy::panic)]
+
+use pncad::document::{
+    Axis3, Dimension, Doc, DrawnOn, Formula, LoftMatch, LoftSection, LoopProgram, Node, Operand,
+    ProfileProgram, RecipeNodeId, StationMove,
+};
+use pncad::geom_core::{Point2, Point3};
+use pncad::profile::{ArcData, Step, Target};
+use viewer::display::DisplayView;
+use viewer::input::ViewportSize;
+use viewer::loftmatch::{MatchChoice, MatchDraft, Side, place, under};
+use viewer::session::{DocSession, SessionOp};
+use viewer::test_support::{inserted, len};
+
+/// A D on `s` metres: a flat side from its lower to its upper corner by
+/// way of two sides, closed by an arc; `turned` draws it the other way.
+fn d_shape(s: f64, turned: bool) -> LoopProgram<Formula> {
+    let arc = |target, b| Step::ArcTo(ArcData::Bulge { target, b });
+    let p = |x: f64, y: f64| Point2::new(s * x, s * y);
+    let steps = if turned {
+        vec![
+            Step::At(p(-1.0, -1.0)),
+            arc(Target::Point(p(-1.0, 1.0)), -0.5),
+            Step::LineTo(Target::Point(p(1.0, 1.0))),
+            Step::LineTo(Target::Point(p(1.0, -1.0))),
+            Step::LineTo(Target::Start),
+        ]
+    } else {
+        vec![
+            Step::At(p(-1.0, -1.0)),
+            Step::LineTo(Target::Point(p(1.0, -1.0))),
+            Step::LineTo(Target::Point(p(1.0, 1.0))),
+            Step::LineTo(Target::Point(p(-1.0, 1.0))),
+            arc(Target::Start, 0.5),
+        ]
+    };
+    crate::common::shape(&steps)
+}
+
+/// A loft of two holed Ds in order, the first on the world or on a turned
+/// datum, the second slid and spun: the document, its profiles, the loft.
+fn holed(on_datum: bool) -> (Doc<ProfileProgram>, [RecipeNodeId; 2], RecipeNodeId) {
+    let tol = pncad::tolerance::witness();
+    let mut doc = Doc::<ProfileProgram>::empty_derived("loft-match-places", tol);
+    let turn = |a: f64| Formula::literal(a, Dimension::Angle).expect("an angle");
+    let mut on = None;
+    if on_datum {
+        use pncad::document::{Coord, Placed, TargetAxis, VarId};
+        let values = vec![
+            (Coord::Spin(Some(TargetAxis::X)), turn(0.5)),
+            (Coord::Spin(Some(TargetAxis::Y)), turn(-0.8)),
+            (Coord::Spin(Some(TargetAxis::Z)), turn(0.0)),
+            (Coord::slide(TargetAxis::X), len(0.01)),
+            (Coord::slide(TargetAxis::Y), len(0.02)),
+            (Coord::slide(TargetAxis::Z), len(-0.03)),
+        ];
+        let bundle = Placed::of(&doc, Vec::new(), values).bundle();
+        let (with, datum) = inserted(&doc, Node::datum(Operand::Var(VarId::WORLD), bundle), tol);
+        doc = with;
+        on = Some(DrawnOn {
+            frame: Operand::Var(doc.output(datum, 0).expect("its frame")),
+            faces: Vec::new(),
+        });
+    }
+    let hole = |r| crate::common::circle_at([0.0, 0.0], r);
+    let profile = |loops, on| {
+        Node::Profile(ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on,
+        })
+    };
+    let (doc, a) = inserted(
+        &doc,
+        profile(vec![d_shape(0.02, false), hole(0.006)], on),
+        tol,
+    );
+    let (doc, b) = inserted(
+        &doc,
+        profile(vec![d_shape(0.015, true), hole(0.004)], None),
+        tol,
+    );
+    let station = vec![
+        StationMove::Slide {
+            along: Axis3::Z,
+            by: len(0.02),
+        },
+        StationMove::Spin {
+            about: Axis3::X,
+            by: turn(0.1),
+        },
+        StationMove::Slide {
+            along: Axis3::X,
+            by: len(0.003),
+        },
+    ];
+    let (doc, loft) = inserted(
+        &doc,
+        Node::Loft {
+            first: a.into(),
+            first_id: None,
+            then: vec![LoftSection {
+                id: None,
+                profile: b.into(),
+                station,
+            }],
+            matching: LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+        },
+        tol,
+    );
+    (doc, [a, b], loft)
+}
+
+/// The point `at` of the way along `side` as it is flattened, by length.
+fn part_way(side: &Side, at: f64) -> Point3<f64> {
+    let long: f64 = side.points.windows(2).map(|p| (p[1] - p[0]).norm()).sum();
+    let mut left = long * at;
+    for pair in side.points.windows(2) {
+        let leg = (pair[1] - pair[0]).norm();
+        if left <= leg {
+            return pair[0] + (pair[1] - pair[0]) * (left / leg);
+        }
+        left -= leg;
+    }
+    *side.points.last().expect("a side has points")
+}
+
+/// Side `k` of the first section's fellow on the second: the Ds are one
+/// shape walked one way round from different starts, so they are lined up
+/// by their arcs, and the holes are drawn alike.
+fn like(sections: &[Vec<Side>], k: usize) -> &Side {
+    let arc = |section: &[Side]| {
+        (section.iter())
+            .position(|side| side.points.len() > 2)
+            .expect("an arc")
+    };
+    let step = arc(&sections[1]) + 4 - arc(&sections[0]);
+    &sections[1][if k < 4 { (k + step) % 4 } else { k }]
+}
+
+/// *Red if* the tool stands a section where evaluation does not, counts a
+/// fraction from the other end of a side of a loop walked backwards, takes
+/// a hole's point for the outline's, or measures a part of an arc by
+/// anything but its length.
+#[test]
+fn a_clicked_point_is_where_the_built_strut_ends() {
+    for on_datum in [false, true] {
+        let (doc, profiles, loft) = holed(on_datum);
+        let mut session = DocSession::inline(doc, pncad::tolerance::witness());
+        session.pump();
+        let planes = editor_core::eval::loft_section_planes(session.committed_doc(), loft)
+            .expect("both sections stand");
+        let (doc, evaluation) = session.landed_pair().expect("landed");
+        let sections = viewer::sketch::loft_sections(
+            doc,
+            evaluation,
+            &profiles,
+            &planes,
+            &DisplayView::none(),
+            1e-6,
+        )
+        .expect("both sections are drawn");
+        assert_eq!(
+            sections.iter().map(Vec::len).collect::<Vec<_>>(),
+            [6, 6],
+            "a D of four sides and a hole of two"
+        );
+        assert_ne!(
+            sections[0][0].reversed, sections[1][0].reversed,
+            "one D is walked against the way it is drawn"
+        );
+
+        let mut bounds = [[f64::INFINITY; 3], [f64::NEG_INFINITY; 3]];
+        for point in sections.iter().flatten().flat_map(|side| &side.points) {
+            for (k, x) in point.to_array().into_iter().enumerate() {
+                bounds[0][k] = bounds[0][k].min(x);
+                bounds[1][k] = bounds[1][k].max(x);
+            }
+        }
+        let [[min_x, min_y, min_z], [max_x, max_y, max_z]] = bounds;
+        let viewport = ViewportSize {
+            width_px: 2400.0,
+            height_px: 1800.0,
+        };
+        let camera = viewer::camera::Camera::framing(
+            Some(bvh::Aabb {
+                min_x,
+                min_y,
+                min_z,
+                max_x,
+                max_y,
+                max_z,
+            }),
+            viewport.aspect().expect("an aspect"),
+        )
+        .expect("framed");
+        let projector = camera
+            .projector(viewport.aspect().expect("an aspect"))
+            .expect("projects");
+        let click = |section: usize, at: Point3<f64>| {
+            let ndc = projector.project(at).expect("finite").expect("in front");
+            let cursor = viewport.cursor_of([ndc[0], ndc[1]]).expect("a pixel");
+            let point = under(&sections, |k| k == section, &camera, viewport, cursor)
+                .expect("a point is under the click");
+            assert_eq!(point.section, section);
+            point.end
+        };
+
+        // The D's own corners and the hole's joints, each to the like one,
+        // and a point part way along every kind of side.
+        let mut draft = MatchDraft::default();
+        draft.choose(MatchChoice::Points);
+        let mut shown = Vec::new();
+        for (k, side) in sections[0].iter().enumerate() {
+            for at in [0.0, 0.25] {
+                let here = part_way(side, at);
+                let there = part_way(like(&sections, k), at);
+                let end = click(0, here);
+                let placed = place(doc, &sections[0], &end).expect("drawn");
+                assert!(
+                    (placed - here).norm() < 2e-4,
+                    "{on_datum} {k} {at}: {placed:?} {here:?}"
+                );
+                draft.point(0, end, 2);
+                shown.push(placed);
+                let end = click(1, there);
+                let placed = place(doc, &sections[1], &end).expect("drawn");
+                assert!(
+                    (placed - there).norm() < 2e-4,
+                    "{on_datum} {k} {at}: {placed:?} {there:?}"
+                );
+                draft.point(1, end, 2);
+                shown.push(placed);
+            }
+        }
+        let matching = draft.stated(None).expect("whole");
+        let outcome = session.perform(SessionOp::SetLoftMatch {
+            node: loft,
+            matching,
+        });
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+        session.pump();
+        let run = session.evaluation().expect("a run");
+        // failure-read: admitted — the message of a loft that should build.
+        let failed = run.node_error(loft).map(|error| error.kind.to_string());
+        assert_eq!(failed, None, "{on_datum}");
+        let index = crate::common::index_of(&session, crate::common::asm::delta());
+        let built = index.body_points(loft, 0, &DisplayView::none());
+        for at in shown {
+            let nearest = (built.iter())
+                .map(|&p| (p - at).norm())
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                nearest < 2e-6,
+                "{on_datum}: a strut shown at {at:?} is {nearest} off"
+            );
+        }
+    }
+}
+
+/// **An end on a piece that its step no longer draws is told apart from
+/// one that is there**: a circle written in fewer pieces keeps its step,
+/// and a strut on a piece past the last has no point in the picture.
+///
+/// *Red if* the strut's row says such an end as it says one that stands.
+#[test]
+fn an_end_on_a_piece_its_step_dropped_is_not_said_as_one_that_stands() {
+    use pncad::document::{DrawnPiece, LoftStrutEnd};
+    use pncad::select::PieceRole;
+    let tol = pncad::tolerance::witness();
+    let doc = Doc::<ProfileProgram>::empty_derived("loft-match-dropped", tol);
+    let four = LoopProgram::circle_split(0.0, 0.0, 0.01, 4, 0.0).expect("four pieces");
+    let (doc, ring) = inserted(
+        &doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![four],
+            ids: Vec::new(),
+            on: None,
+        }),
+        tol,
+    );
+    let Some(Node::Profile(program)) = doc.node(ring) else {
+        panic!("a profile")
+    };
+    let end = |piece| LoftStrutEnd::Vertex {
+        piece: DrawnPiece {
+            step: program.ids[0][0],
+            role: PieceRole::Piece(piece),
+            member: Vec::new(),
+        },
+    };
+    let said = |piece| viewer::loftmatch::end_said(&doc, &end(piece), ring);
+    assert_eq!(said(3), "start of piece 3 of step 0");
+    assert!(
+        said(5).contains("no longer") || said(5).contains("not draw"),
+        "piece 5 of four is said as if it stood: {}",
+        said(5)
+    );
+}
+
+/// **A corner in view is picked however close the camera is**: zoomed in
+/// on a corner, the side's other end is behind the eye.
+///
+/// *Red if* a side partly out of view is passed over whole.
+#[test]
+fn a_corner_in_view_is_picked_with_the_rest_of_its_side_behind_the_eye() {
+    let (doc, profiles, loft) = holed(false);
+    let mut session = DocSession::inline(doc, pncad::tolerance::witness());
+    session.pump();
+    let planes = editor_core::eval::loft_section_planes(session.committed_doc(), loft)
+        .expect("both sections stand");
+    let (doc, evaluation) = session.landed_pair().expect("landed");
+    let sections = viewer::sketch::loft_sections(
+        doc,
+        evaluation,
+        &profiles,
+        &planes,
+        &DisplayView::none(),
+        1e-5,
+    )
+    .expect("both sections are drawn");
+    let viewport = ViewportSize {
+        width_px: 1200.0,
+        height_px: 900.0,
+    };
+    let mut missed = Vec::new();
+    // Four millimetres in view, of sides forty long.
+    let near = 2e-3;
+    for (k, side) in sections[0].iter().enumerate() {
+        let Point3 { x, y, z } = side.points[0];
+        let extent = bvh::Aabb {
+            min_x: x - near,
+            min_y: y - near,
+            min_z: z - near,
+            max_x: x + near,
+            max_y: y + near,
+            max_z: z + near,
+        };
+        let aspect = viewport.aspect().expect("an aspect");
+        let camera = viewer::camera::Camera::framing(Some(extent), aspect).expect("framed");
+        let ndc = (camera.project(side.points[0], aspect))
+            .expect("finite")
+            .expect("in front of the eye");
+        let cursor = viewport.cursor_of([ndc[0], ndc[1]]).expect("a pixel");
+        let picked = under(&sections, |_| true, &camera, viewport, cursor);
+        if picked.is_none_or(|point| {
+            Some(point.end.piece()) != side.vertex.as_ref() || point.section != 0
+        }) {
+            missed.push(k);
+        }
+    }
+    assert!(
+        missed.is_empty(),
+        "in the middle of the view, and not picked: {missed:?}"
+    );
+}

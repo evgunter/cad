@@ -3522,6 +3522,9 @@ mod loft_match {
         }
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
+        if profiles.len() > 2 {
+            driver.click("Fit", 0).expect("the whole graph in view");
+        }
         let made = driver.session().doc().ids();
         driver.app.tools.open(crate::tools::ToolKind::Loft);
         for at in 0..made.len() {
@@ -3796,5 +3799,230 @@ mod loft_match {
         click(&mut driver, crate::pane::loft::COMMIT_MATCH);
         assert_eq!(written(&driver), LoftMatch::InOrder);
         assert!(builds(&driver), "{}", driver.dump());
+    }
+
+    /// The ids of the struts written, in list order.
+    fn strut_ids(driver: &Driver) -> Vec<Option<pncad::document::StrutId>> {
+        (written(driver).struts().iter())
+            .map(|strut| strut.id)
+            .collect()
+    }
+
+    /// Two rectangles lofted by a strut a corner and one half way along the
+    /// first side of each, committed, and the tool open on the loft again.
+    fn five_struts_reopened() -> Driver {
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        click(&mut driver, "Match points");
+        for [x, y] in [[-1.0, -1.0], [0.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+        }
+        click(&mut driver, "Commit loft");
+        assert!(builds(&driver), "{}", driver.dump());
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        driver
+    }
+
+    /// **A strut whose end is moved is the same strut, and the edit is one
+    /// undo step.**
+    ///
+    /// *Red if* a moved end mints its strut again, so that what names a
+    /// wall by it is stranded, or the edit takes two undos.
+    #[test]
+    fn a_strut_moved_on_a_loft_there_is_keeps_its_id() {
+        let mut driver = five_struts_reopened();
+        let (was, ids) = (written(&driver), strut_ids(&driver));
+        let steps = driver.session().history().len();
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_ne!(written(&driver), was, "the end moved");
+        assert_eq!(strut_ids(&driver), ids);
+        assert_eq!(driver.session().history().len(), steps + 1);
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        assert_eq!(written(&driver), was, "one undo");
+    }
+
+    /// **Pressing a strut's row changes no match**, so leaving the tool
+    /// then loses nothing.
+    #[test]
+    fn pressing_a_struts_row_is_no_change_of_the_match() {
+        let mut driver = five_struts_reopened();
+        let lost = |driver: &Driver| {
+            let doc = driver.session().committed_doc();
+            let tool = driver.app.tools.loft().expect("open");
+            tool.match_made(pncad::document::Speaker::of(doc)).is_some()
+        };
+        assert!(!lost(&driver), "just opened");
+        click(&mut driver, "strut 2");
+        assert!(!lost(&driver), "no point was picked");
+    }
+
+    /// **A loft refused before its match is read is not said to match**: an
+    /// ellipse has no wall yet, whatever joins what.
+    #[test]
+    fn a_section_the_loft_refuses_outright_is_not_said_to_match() {
+        let oval = LoopProgram::ellipse([0.0, 0.0], [1.0, 0.0], 0.01, 0.006).expect("an ellipse");
+        let (mut driver, _) = picking(&[rectangle(0.04, 0.03), oval]);
+        click(&mut driver, "In order");
+        let shown = driver.dump();
+        assert!(shown.contains("ellipse"), "the kernel's account: {shown}");
+        assert!(!shown.contains("the sections match"), "{shown}");
+    }
+
+    /// **A match filled in is of the document as it stands**: the second
+    /// section turned into a circle by a redo, and the commit pressed before
+    /// anything has settled, writes no loft that refuses its match.
+    #[test]
+    fn a_redo_under_a_filled_in_match_is_not_committed_unseen() {
+        let (mut driver, made) = picking(&[rectangle(0.04, 0.03), rectangle(0.02, 0.02)]);
+        driver.app.tools.close();
+        driver.select(made[1]).expect("selected");
+        driver.settle().expect("settles");
+        click(&mut driver, "Remove loop");
+        click(&mut driver, "Add circle loop");
+        let circled = driver.session().doc().clone();
+        for _ in 0..2 {
+            driver
+                .key(egui::Key::Z, egui::Modifiers::COMMAND)
+                .expect("undone");
+            driver.settle().expect("settles");
+        }
+        driver.app.tools.open(crate::tools::ToolKind::Loft);
+        pick(&mut driver, "Profile", 0);
+        pick(&mut driver, "Profile", 1);
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "filled in\n{}", driver.dump());
+        driver
+            .app
+            .perform_batch(vec![SessionOp::Redo, SessionOp::Redo]);
+        driver.step(Vec::new());
+        assert_eq!(driver.session().doc().node(made[1]), circled.node(made[1]));
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(driver.disabled_at(on), "unseen\n{}", driver.dump());
+        driver.settle().expect("settles");
+        assert_eq!(driver.session().doc().ids(), made, "{}", driver.dump());
+    }
+
+    /// **The tool open on a loft follows it through an undo**, and holds the
+    /// loft's sections whatever is clicked in the graph.
+    ///
+    /// *Red if* a match an undo took away is still offered to commit, or a
+    /// pick adds a section to a loft there is.
+    #[test]
+    fn an_open_match_follows_its_loft() {
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        driver
+            .key(egui::Key::Z, egui::Modifiers::COMMAND)
+            .expect("undone");
+        driver.settle().expect("settles");
+        let of = |driver: &Driver| {
+            let doc = driver.session().doc();
+            crate::loftmatch::MatchDraft::of(doc, loft(driver)).expect("a loft")
+        };
+        assert_eq!(*drafted(&driver), of(&driver), "the match undone to");
+        pick(&mut driver, "Profile", 0);
+        let held = driver.app.tools.loft().expect("open").picks().len();
+        assert_eq!(held, 2, "the loft's own sections");
+    }
+
+    /// **A section deleted under the tool takes its points and no other's.**
+    #[test]
+    fn a_section_deleted_takes_its_points_with_it() {
+        let shape = || rectangle(0.04, 0.03);
+        let (mut driver, made) = picking(&[shape(), rectangle(0.02, 0.02), shape()]);
+        click(&mut driver, "Match points");
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        point(&mut driver, [-0.01, -0.01], UP);
+        point(&mut driver, [-0.02, -0.015], 2.0 * UP);
+        let was = drafted(&driver).struts()[0].ends().to_vec();
+        assert!(was.iter().all(Option::is_some), "{}", driver.dump());
+        driver
+            .app
+            .perform_batch(vec![SessionOp::DeleteNode { node: made[1] }]);
+        driver.settle().expect("settles");
+        assert_eq!(
+            drafted(&driver).struts()[0].ends(),
+            [was[0].clone(), was[2].clone()]
+        );
+    }
+
+    /// **Two struts that are one line across a slab are the match's to
+    /// answer**, so they are not committed.
+    #[test]
+    fn struts_that_share_a_slab_withhold_the_commit() {
+        let (mut driver, _) = picking(&[
+            rectangle(0.04, 0.03),
+            rectangle(0.02, 0.02),
+            rectangle(0.04, 0.03),
+        ]);
+        click(&mut driver, "Match points");
+        let corners = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]];
+        for [x, y] in corners {
+            point(&mut driver, [0.02 * x, 0.015 * y], 0.0);
+            point(&mut driver, [0.01 * x, 0.01 * y], UP);
+            point(&mut driver, [0.02 * x, 0.015 * y], 2.0 * UP);
+        }
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(!driver.disabled_at(on), "{}", driver.dump());
+        // From the first corners again, to part way along the last's side.
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        point(&mut driver, [-0.01, -0.01], UP);
+        point(&mut driver, [0.0, -0.015], 2.0 * UP);
+        let on = driver.find("Commit loft", 0).expect("the commit");
+        assert!(driver.disabled_at(on), "{}", driver.dump());
+    }
+    /// **A fraction kept reads what it read**, and a match committed as it
+    /// was is no step.
+    ///
+    /// *Red if* moving one strut writes another's formula as a number, or
+    /// an edit that changes nothing is one to undo.
+    #[test]
+    fn a_fraction_kept_keeps_its_formula() {
+        use pncad::document::SlotId;
+        let mut driver = five_struts_reopened();
+        click(&mut driver, "Cancel");
+        let slot = SlotId::StrutFraction {
+            strut: 1,
+            section: 1,
+        };
+        let node = loft(&driver);
+        driver
+            .app
+            .perform_batch(vec![SessionOp::SetSlotExpression {
+                node,
+                slot,
+                text: "0.2 + 0.3".to_owned(),
+            }]);
+        driver.settle().expect("settles");
+        let reads = |driver: &Driver| {
+            let doc = driver.session().doc();
+            doc.unparse(&doc.slot_expansion(node, slot).expect("a slot"))
+        };
+        let was = reads(&driver);
+        assert!(was.contains('+'), "{was}");
+        let steps = driver.session().history().len();
+
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(driver.session().history().len(), steps, "no change");
+
+        click(&mut driver, crate::pane::loft::EDIT_MATCH);
+        click(&mut driver, "strut 1");
+        point(&mut driver, [-0.01, -0.015], 0.0);
+        click(&mut driver, "strut 1");
+        point(&mut driver, [-0.02, -0.015], 0.0);
+        click(&mut driver, "strut 2");
+        point(&mut driver, [0.01, -0.015], 0.0);
+        click(&mut driver, crate::pane::loft::COMMIT_MATCH);
+        assert_eq!(driver.session().history().len(), steps + 1);
+        assert_eq!(reads(&driver), was);
     }
 }
