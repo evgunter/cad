@@ -3,7 +3,8 @@
 //! placed anywhere, stored either way, and past a half turn.
 
 use geom::{Curve3, Surface};
-use geom_core::{Band, NonzeroSign, Point3, Size, Vec3};
+use geom_core::tolerance::ROUNDING_BUDGET_UNITS;
+use geom_core::{Band, NonzeroSign, Point3, Size, UNIT_ROUNDOFF, Vec3};
 use test_utils::fuzz;
 
 use super::super::{EdgeRun, EdgeSide, EdgeSideRefusal, FaceAt, edge_side};
@@ -157,10 +158,33 @@ struct Tally {
     unread: usize,
 }
 
+/// The longest length that a reading of the pair takes: a radius, or how
+/// far an end of either edge stands from the origin.
+fn longest(edges: [&Edge; 2]) -> f64 {
+    let of = |e: &Edge| {
+        let radius = match &e.carrier {
+            Curve3::Circle(c) => c.radius(),
+            Curve3::Ellipse(c) => c.semi_axes().0.max(c.semi_axes().1),
+            _ => 0.0,
+        };
+        let (near, far) = e.outward();
+        [near, far]
+            .map(|t| (e.carrier.eval(t) - Point3::origin()).norm())
+            .into_iter()
+            .fold(radius, f64::max)
+    };
+    of(edges[0]).max(of(edges[1]))
+}
+
 /// **An answer held to the true stand-off.** A `Clear`'s known point
 /// stands at least its floor from the other edge, on the part's side; no
 /// sample of the part stands off the other way past the zero; a
 /// `Together`'s every sample is within the zero of the other edge.
+///
+/// The floor is the number decided less what is left along the edge
+/// between the foot found and the true one, so it is short of the band's
+/// far edge by a posed reading's rounding budget at most
+/// (`crates/geom-core/README.md`, Float rounding).
 fn check(
     a: &Edge,
     b: &Edge,
@@ -210,7 +234,8 @@ fn check(
             }
             let (stands, signed) = stand_off(known, against, &fine[1 - read], n);
             let floor = clear.known().floor();
-            if floor < 10.0 * zero || stands < floor * (1.0 - 1e-6) - 2e-13 {
+            let budget = ROUNDING_BUDGET_UNITS * UNIT_ROUNDOFF * longest(edges);
+            if floor < 10.0 * zero - budget || stands < floor * (1.0 - 1e-6) - 2e-13 {
                 return Err(format!(
                     "{name}: the known point stands {stands:e} off, floor {floor:e}"
                 ));
@@ -305,6 +330,56 @@ fn apart_at_a_straight_angle_does_not_order_the_directions() {
         let answer = read(&on, &back);
         assert!(matches!(answer, Ok(EdgeSide::Apart)), "{tilt}: {answer:?}");
     }
+}
+
+/// **Two near arcs of 393 m, decided apart a rounding past the band's far
+/// edge**: the floor handed out is under the number decided by what is left
+/// along the edge at the foot, and so under the far edge, and is not above
+/// the true stand-off.
+#[test]
+fn a_known_points_floor_is_under_the_number_decided_on_a_large_circle() {
+    let corner = Corner {
+        p: Point3::new(
+            -0.136_013_630_218_351_44,
+            0.438_995_589_383_157_75,
+            -0.303_875_734_474_893,
+        ),
+        u: Vec3::new(
+            0.316_119_016_987_935_54,
+            0.609_407_981_345_773_7,
+            0.727_111_187_763_364_3,
+        ),
+        v: Vec3::new(
+            -0.306_596_477_870_109_1,
+            0.790_910_638_644_823_5,
+            -0.529_583_762_436_199_5,
+        ),
+    };
+    let arc = |tilt: f64, k: f64, turn: f64| arc_at(corner.turned(tilt, true), k, turn / k, false);
+    let a = arc(
+        5.518_201_743_391_568e-10,
+        0.002_541_936_256_348_263,
+        0.001_196_393_736_894_574_7,
+    );
+    let b = arc(
+        0.0,
+        0.002_541_936_263_439_888_2,
+        0.001_389_407_680_975_162_6,
+    );
+    let (zero, n) = (1e-12, corner.n());
+    let floor = plane(corner.p, n);
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let at = FaceAt {
+        surface: &floor,
+        normal: n,
+    };
+    let Ok(EdgeSide::Clear(clear)) = edge_side(&a, &b, at, band) else {
+        panic!("the arcs are told apart");
+    };
+    let known = clear.known().floor();
+    assert!(known < band.escalate(), "{known:e}");
+    let mut tally = Tally::default();
+    check(&a, &b, (&floor, n), zero, "arcs of 393 m", &mut tally).unwrap();
 }
 
 /// **Random pairs anywhere in space, stored either way, at three bands**:
