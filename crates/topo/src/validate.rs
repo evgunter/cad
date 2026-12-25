@@ -4088,9 +4088,6 @@ pub(crate) fn classify_certify(
         CertifyError::StatedImageMissed { .. } => {
             "the chart image it states does not follow its carrier"
         }
-        CertifyError::StatedImageUnsettled => {
-            geom_core::undecided!("whether the chart image it states follows it")
-        }
         CertifyError::PendingSurface { .. } => geom_brep::PENDING_SURFACE,
         CertifyError::ChartImageUnavailable { .. }
         | CertifyError::UnresolvedSurface { .. }
@@ -4321,7 +4318,6 @@ pub(crate) fn classify_certify(
             | CertifyError::SessionBoxUncovered { .. }
             | CertifyError::ChartImageUnavailable { .. }
             | CertifyError::StatedImageMissed { .. }
-            | CertifyError::StatedImageUnsettled
             | CertifyError::ImageSpent { .. }
             | CertifyError::NoGeneralLane { .. }
             | CertifyError::Incidence(_)

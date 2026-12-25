@@ -649,33 +649,25 @@ fn chart_image<T: Real>(
 /// **The bound's verdict**: `Zero` certifies, and the bound is the
 /// certificate's envelope. Otherwise the miss is read at a grid over the
 /// span and its maximum decided: past the band, a located miss, the
-/// largest the grid saw; else a bound past the band is
-/// [`PcurveCertifyError::ResidualExceeded`] at [`PcurveCheck::Envelope`]
-/// (nothing located, a sum of upper bounds), and one in band
-/// [`PcurveCertifyError::Escalated`] there. A bound that reads negative
-/// is no sum of magnitudes over a positive floor: the image's structure,
-/// read wrong.
+/// largest the grid saw; else the bound shows none, and is
+/// [`PcurveCertifyError::Escalated`] at [`PcurveCheck::Envelope`].
 ///
 /// `frequency` is the residual's highest frequency, which sets the grid;
 /// `miss` is the meter `|C(t) − S(P(t))|` at a point.
 pub(super) fn verdict<T: Decide>(
     bound: T,
     frequency: usize,
-    (span, kind): (EdgeSpan<T>, PcurveKind),
+    span: EdgeSpan<T>,
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<T, PcurveCertifyError> {
-    let refused = match geom_core::k_stats::decide(ClosedBoundRead::Bound, Margin::of(bound), band)
-    {
-        Ok(Sign::Zero) => return Ok(bound),
-        Ok(Sign::Negative) => {
-            return Err(unheld(
-                kind,
-                "the residual's bound reads negative, which no sum of magnitudes over a \
-                 positive floor does",
-            ));
-        }
-        refused => refused,
+    let undecided = match geom_core::k_stats::decide(
+        ClosedBoundRead::Bound,
+        Margin::of(bound).upper_bound(),
+        band,
+    ) {
+        Ok(_zero) => return Ok(bound),
+        Err(cause) => cause,
     };
     let (lo, hi) = span.outer;
     #[allow(
@@ -713,16 +705,10 @@ pub(super) fn verdict<T: Decide>(
     {
         return Err(PcurveCertifyError::MissLocated { margin });
     }
-    Err(match refused {
-        Err(cause) => PcurveCertifyError::Escalated {
-            check: PcurveCheck::Envelope,
-            sample: 0,
-            cause: cause.erased(),
-        },
-        Ok(_) => PcurveCertifyError::ResidualExceeded {
-            check: PcurveCheck::Envelope,
-            sample: 0,
-        },
+    Err(PcurveCertifyError::Escalated {
+        check: PcurveCheck::Envelope,
+        sample: 0,
+        cause: undecided.erased(),
     })
 }
 
@@ -785,14 +771,7 @@ pub(super) fn certify<T: Decide>(
         let p = image.eval(t);
         carrier.eval(t).distance(surface.eval(p.x, p.y))
     };
-    let kind = PcurveKind::of(image);
-    let bound = verdict(
-        residual.bound(),
-        residual.frequency(),
-        (span, kind),
-        band,
-        miss,
-    )?;
+    let bound = verdict(residual.bound(), residual.frequency(), span, band, miss)?;
     Ok(super::PcurveCertificate::closed(
         0,
         T::zero(),

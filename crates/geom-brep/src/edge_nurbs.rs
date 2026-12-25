@@ -95,6 +95,7 @@ use crate::ssi::certify::SectionLimbRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3};
 use geom::{NurbsSurface, Surface};
 use geom_core::decision::Escalation;
+use geom_core::k_stats::{Miss, decide_miss};
 use geom_core::solved::NetLift;
 use geom_core::spline::{KnotVector, SpanLocate, SplineError};
 use geom_core::{
@@ -2560,10 +2561,10 @@ pub(crate) fn limb2<T: Decide>(
         }
         (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's
-        // zero (`Hull::past`), so the measured miss never decides Zero
-        // and the upper bound is never reached.
+        // zero (`Hull::past`), so it shows a miss or lies in the band, and
+        // the upper bound is never reached.
         (_, Offset::Miss { floor, .. }) => measured_miss::<T>(kind, floor, band).and_then(|()| {
-            unreachable!("a break's floor past the band's zero is never decided Zero")
+            unreachable!("a break's floor past the band's zero never leaves the miss unshown")
         }),
     }
 }
@@ -2729,21 +2730,19 @@ pub(crate) fn end_undecided<T: Decide>(
 }
 
 /// Limb 2's measured miss at a break: a certified floor on the
-/// carrier's distance from the operand, decided zero against the band.
+/// carrier's distance from the operand, asked whether it shows a miss.
 fn measured_miss<T: Decide>(
     operand: geom::SurfaceKind,
     floor: f64,
     band: Band,
 ) -> Result<(), AnalyticRung3Refusal> {
-    match crate::dihedral::decide_reported(
+    match decide_miss(
         SectionLimbRead::HullValue,
-        geom_core::Margin::<T>::bound(floor),
+        geom_core::Margin::<T>::floor(floor),
         band,
     ) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        }) => Ok(()),
-        Ok(Decided { margin, .. }) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
+        Ok(Miss::NotShown) => Ok(()),
+        Ok(Miss::Shown(margin)) => Err(AnalyticRung3Refusal::Limb { operand, margin }),
         Err(cause) => Err(AnalyticRung3Refusal::Escalated {
             operand: Some(operand),
             limb: Rung3Limb::HullValue,
@@ -2764,26 +2763,20 @@ fn upper_bound<T: Decide>(
     stop: BoundStop,
     band: Band,
 ) -> Result<MarginDiag, AnalyticRung3Refusal> {
-    let limit = |margin| AnalyticRung3Refusal::KernelLimit {
+    crate::dihedral::decide_reported(
+        SectionLimbRead::HullSup,
+        geom_core::Margin::<T>::at_most(bound),
+        band,
+    )
+    .map(|zero| zero.margin)
+    .map_err(|cause| AnalyticRung3Refusal::KernelLimit {
         operand,
         bound,
-        margin,
+        margin: cause.source().margin,
         stop,
         width: size.width,
         extent: size.extent,
-    };
-    match crate::dihedral::decide_reported(
-        SectionLimbRead::HullSup,
-        geom_core::Margin::<T>::bound(bound),
-        band,
-    ) {
-        Ok(Decided {
-            sign: Sign::Zero,
-            margin,
-        }) => Ok(margin),
-        Ok(Decided { margin, .. }) => Err(limit(margin)),
-        Err(cause) => Err(limit(cause.source().margin)),
-    }
+    })
 }
 
 /// The piece of the carrier the tube reads: the carrier over `[lo, hi]`

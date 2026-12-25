@@ -205,7 +205,11 @@ fn ended(got: &Result<(), CertifyError>) -> Ended {
     match got {
         Ok(()) => Ended::Certified,
         Err(CertifyError::StatedImageMissed { .. }) => Ended::Missed,
-        Err(CertifyError::StatedImageUnsettled) => Ended::Unsettled,
+        Err(CertifyError::Escalated {
+            check: CertCheck::StatedImage,
+            cause,
+            ..
+        }) if cause.edge_reach().above => Ended::Unsettled,
         Err(CertifyError::Escalated {
             check: CertCheck::StatedImage,
             ..
@@ -321,7 +325,7 @@ fn a_harmonic_bump_narrowed_toward_the_band_ends_by_its_height_interval() {
 /// line by at most `k·(1 − cos 0.05) ≈ k/800`, but its coefficients'
 /// bound reads `2k`. With `2k` past the band and `k/800` inside the zero,
 /// the reading shows neither a miss nor none
-/// ([`CertifyError::StatedImageUnsettled`]), and ends in the lever.
+/// (undecided from zero to the bound), and ends in the lever.
 #[test]
 fn a_bound_past_the_band_with_no_miss_located_is_the_lever() {
     let k = 100.0 * band().zero();
