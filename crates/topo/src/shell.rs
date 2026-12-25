@@ -6142,7 +6142,11 @@ const ARC_SPLIT_BUDGET: usize = 1024;
 pub(crate) fn boxes_apart<T: Decide>(a: &MovedWall<T>, b: &MovedWall<T>, band: Band) -> bool {
     let apart = |gap: T| {
         matches!(
-            decide(ShellRead::MovedWallsApart, Margin::of(gap), band),
+            decide(
+                ShellRead::MovedWallsApart,
+                Margin::of(gap).zero_as_read(),
+                band
+            ),
             Ok(Sign::Positive)
         )
     };

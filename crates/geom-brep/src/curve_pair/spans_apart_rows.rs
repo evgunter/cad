@@ -864,9 +864,10 @@ fn each_kind_of_direction_parts_a_pair_the_other_does_not() {
 /// **A pair that meets asks for no proof of what does not part it**, at a
 /// symbolic scalar: two arcs that cross, on circles whose radii and places
 /// are parameters. The stage's bounds, the windows' conditions and the
-/// pair's floor are each read for a positive sign alone, so each is decided
-/// as a bound. Red where any of the three is decided as a value: with the
-/// frame turned by two parameters more, the first alone took over a minute.
+/// pair's floor are each read for a positive sign alone, so the first two are
+/// decided as bounds and the floor with its zero as read. Red where any
+/// of the three is decided as a value: with the frame turned by two
+/// parameters more, the first alone took over a minute.
 #[test]
 fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
     use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
@@ -891,14 +892,17 @@ fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
     })
     .0;
     assert_eq!(met.unwrap().points.len(), 1);
-    for row in [
-        EdgePairPose::SpanClear.erased(),
-        EdgePairPose::Closest.erased(),
-        super::pose::PairWindowRead::Recedes.erased(),
+    for (row, asks) in [
+        (EdgePairPose::SpanClear.erased(), Asks::HullBound),
+        (EdgePairPose::Closest.erased(), Asks::ZeroAsRead),
+        (
+            super::pose::PairWindowRead::Recedes.erased(),
+            Asks::HullBound,
+        ),
     ] {
         let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
         assert!(!of.is_empty(), "{row:?}: not asked");
-        assert!(of.iter().all(|d| d.asks == Asks::HullBound), "{row:?}");
+        assert!(of.iter().all(|d| d.asks == asks), "{row:?}");
         let short = |d: &&revalue::Decision| d.sign != Some(Sign::Positive);
         assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(short));
     }

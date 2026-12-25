@@ -3653,10 +3653,8 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), a gap that
-  refutes nothing (`locus.rs` `definite_over_in_band`), and a cover's distance
-  from a point asked as a bound, where the bound is undecided and it is asked
-  as a value (`topo/src/cover.rs` `holds_points`).
+  conics that is parted or not in one plane (`conic_conic`), and a gap that
+  refutes nothing (`locus.rs` `definite_over_in_band`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record. The one left was undecided, or does not bear on it. That rests on

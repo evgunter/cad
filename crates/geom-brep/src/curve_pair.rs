@@ -1291,11 +1291,12 @@ impl<T: Decide> Found<T> {
                 return;
             }
         };
-        // A floor, whose positive sign alone answers: any other goes on to
-        // the pair's own reading, so no proof of its zero is asked.
+        // Its zero and its negative sign are one answer, that the window may
+        // hold a meeting, so no proof of a zero is asked. An undecided floor
+        // is asked in full: a refusal quotes it ([`window_off`]).
         let floor = geom_core::k_stats::decide_reported(
             EdgePairPose::Closest,
-            geom_core::Margin::of(bound.floor).hull_bound(),
+            geom_core::Margin::of(bound.floor).zero_as_read(),
             band,
         );
         if matches!(
@@ -1910,23 +1911,14 @@ fn before<T: Decide>(s: T, t: T) -> bool {
     compare(MeetRead::Order, s, t) == Some(geom_core::Sign::Negative)
 }
 
-/// [`geom_core::k_stats::param_order`]'s question, `None` where an
-/// enclosure straddles ([`told`]).
+/// [`geom_core::k_stats::param_order`], `None` where an enclosure
+/// straddles.
 pub fn compare<N: geom_core::decision::Names, T: Decide>(
     name: N,
     s: T,
     t: T,
 ) -> Option<geom_core::Sign> {
-    told(name, geom_core::Margin::of(s - t))
-}
-
-/// A margin's sign read exactly ([`geom_core::k_stats::prove`]), `None`
-/// where it is not decided: its readers have a longer way for that.
-fn told<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
-    name: N,
-    margin: geom_core::Margin<T, A>,
-) -> Option<geom_core::Sign> {
-    geom_core::k_stats::prove(name, margin).ok()
+    geom_core::k_stats::param_order(name, s, t).ok()
 }
 
 impl From<geom::CarrierRefusal> for MeetFault {

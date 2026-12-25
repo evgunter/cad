@@ -744,9 +744,9 @@ pub(crate) fn uncovered<T: Decide>(edge: &RegionEdge<T>) -> RegionEdge<T> {
 /// and the offset is read over all of it, so the stretch is taken from
 /// outside.
 ///
-/// An offset is exact, so it bounds itself, and a zero of it says nothing
-/// here: it is decided as a bound ([`Margin::hull_bound`]), and at `Sym` no
-/// proof of the zero is asked.
+/// An offset is exact, so it bounds itself: either definite sign of it is
+/// used, and a zero says nothing here. It is decided as a bound
+/// ([`Margin::hull_bound`]), and at `Sym` no proof of the zero is asked.
 fn one_side_along<N: geom_core::Names, T: Decide>(
     offset: [T; 2],
     place: [T; 2],

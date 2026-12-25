@@ -1383,6 +1383,11 @@ impl Allowance {
 #[derive(Debug, Clone, Copy)]
 pub struct HullBound(());
 
+/// **The mark of a margin whose zero is taken as its number reads it**
+/// ([`Margin::zero_as_read`]): a proof that it is zero would change nothing.
+#[derive(Debug, Clone, Copy)]
+pub struct ZeroAsRead(());
+
 mod arm_ends;
 pub use arm_ends::{ArmEnds, SupSpeedEnds};
 mod held;
@@ -1619,7 +1624,7 @@ impl<T, A: MissTerms> Margin<T, A> {
 mod sealed {
     use super::{
         Against, Allowance, Decide, Decided, EndTerm, HullBound, Indeterminate, MarginDiag, Sign,
-        TwoEnds, UpperBound, one_sample, seen,
+        TwoEnds, UpperBound, ZeroAsRead, one_sample, seen,
     };
 
     /// The decision of a reading under its terms, private to this module.
@@ -1661,6 +1666,16 @@ mod sealed {
             against: Against,
         ) -> Result<Decided, Indeterminate> {
             reading.hull_bound_within(against)
+        }
+    }
+
+    impl Sealed for ZeroAsRead {
+        fn sign_of<T: Decide>(
+            self,
+            reading: T,
+            against: Against,
+        ) -> Result<Decided, Indeterminate> {
+            reading.zero_as_read_within(against)
         }
     }
 
@@ -1734,7 +1749,8 @@ impl<T: Decide> Margin<T, UpperBound> {
 }
 
 /// What the second parameter of a [`Margin`] read for its sign may be:
-/// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
+/// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], a
+/// [`ZeroAsRead`], the
 /// [`TwoEnds`] of a bounded quantity, or the terms of a margin made from
 /// [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`UpperBound`],
 /// [`HeldLowerBound`]).
@@ -1746,6 +1762,8 @@ impl MarginTerms for () {}
 impl MarginTerms for Allowance {}
 
 impl MarginTerms for HullBound {}
+
+impl MarginTerms for ZeroAsRead {}
 
 impl MarginTerms for TwoEnds {}
 
@@ -1942,7 +1960,14 @@ impl<T: crate::real::Real> Margin<T> {
     ///
     /// **What the caller owes**: that the reading is a bound of its form
     /// over the whole stretch, on the side its verdict uses. An exact
-    /// value is one on both sides. The mark
+    /// value is one on both sides.
+    ///
+    /// **When not to use it**: over a box this leaves undecided some margins
+    /// that [`Decide::sign_within`] decides. So it is not for a margin whose
+    /// zero is itself an answer, nor for one whose undecided reading is
+    /// handed on or stays on a node's record, where a drive takes it as the
+    /// reason to split the box. Such a margin, where only the proof of its
+    /// zero is unwanted, is [`Margin::zero_as_read`]. The mark
     /// gives up the proof of a `Zero` and the contradiction instrument's
     /// question, so its sites are a list
     /// (`scripts/gates/hull-bound-allowlist.sh`).
@@ -1950,6 +1975,26 @@ impl<T: crate::real::Real> Margin<T> {
         Margin {
             reading: self.reading,
             terms: HullBound(()),
+        }
+    }
+
+    /// **This margin, a zero of its number taken as it is read**, with no
+    /// proof asked of it: for a floor, or a value, that the caller reads for
+    /// one definite sign, a zero and the other sign being one answer to it.
+    /// A zero that rounding leaves undecided is asked in full, so this saves
+    /// nothing on a margin read exactly.
+    /// Decided by [`Decide::zero_as_read_within`]. Everything but that zero is
+    /// decided as an unmarked margin is, an undecided one in full, so the
+    /// answer and what the record holds are the same as without the mark, but
+    /// that the zero is told as asked for no proof.
+    ///
+    /// **What the caller owes**: that nothing it does tells a proven zero from
+    /// one read. A margin that the reader may leave undecided at no cost, its
+    /// record dropped with it, is a [`Margin::hull_bound`], which asks less.
+    pub fn zero_as_read(self) -> Margin<T, ZeroAsRead> {
+        Margin {
+            reading: self.reading,
+            terms: ZeroAsRead(()),
         }
     }
 
@@ -5007,6 +5052,20 @@ pub trait Decide: SpanLocate {
     ///
     /// [`Decide::sign_within`]'s.
     fn hull_bound_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
+        // The trait's own default: a scalar with no expression has one read.
+        self.sign_within(against)
+    }
+
+    /// **The sign of a value whose zero is taken as its number reads it**
+    /// ([`ZeroAsRead`]): [`Decide::sign_within`]'s in everything else, with no
+    /// identity test asked of a zero that the number reads over the whole box.
+    /// The two differ at [`crate::Sym`] alone, and in the cost and the
+    /// `proven` mark of that zero alone.
+    ///
+    /// # Errors
+    ///
+    /// [`Decide::sign_within`]'s.
+    fn zero_as_read_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         // The trait's own default: a scalar with no expression has one read.
         self.sign_within(against)
     }

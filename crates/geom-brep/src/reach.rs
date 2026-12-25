@@ -219,8 +219,8 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// `None` where neither bounds the reach.
     ///
     /// Only a definite `FoldBinds` is used, and any other reading reads the
-    /// cover, so it is decided as a bound ([`Margin::hull_bound`]; the
-    /// difference is exact, and bounds itself).
+    /// cover, so at `Sym` no proof of a zero is asked
+    /// ([`Margin::zero_as_read`]).
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -241,7 +241,7 @@ impl<T: Decide> ReachBounds<'_, T> {
         let binds = geom_core::k_stats::sealed(|| {
             geom_core::k_stats::decide_reported(
                 ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()).hull_bound(),
+                Margin::of(self.points.length() - cap.length()).zero_as_read(),
                 band,
             )
         })
@@ -571,11 +571,11 @@ mod reach_rows {
         assert_eq!(above.1.get(), 0, "no cover is read for a definite sign");
     }
 
-    /// **A fold's arm is weighed as a bound**: short of the points' reach it
+    /// **A fold's arm is weighed with no proof of a zero**: short of the points' reach it
     /// is the reach, and at it the cover is read, with no proof asked that
     /// the two are one. Red where the arm is weighed as a value.
     #[test]
-    fn a_folds_arm_is_weighed_as_a_bound() {
+    fn a_folds_arm_is_weighed_with_no_proof_of_a_zero() {
         use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
         use geom_core::{Interval, Real as _, Sym};
         let budget = SymBudget {
@@ -602,7 +602,7 @@ mod reach_rows {
         let read: Vec<_> = of
             .map(|d| (d.sign == Some(Sign::Positive), d.asks))
             .collect();
-        assert_eq!(read, [(true, Asks::HullBound), (false, Asks::HullBound)]);
+        assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
     }
 
     /// **The greater of two folds holds each of them**: two caps give the

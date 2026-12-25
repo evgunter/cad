@@ -527,9 +527,7 @@ pub(crate) fn inward<T: Decide>(normal: Vec3<T>, t: Vec3<T>) -> Vec3<T> {
 /// face however thin the face is; the others are hints the certifier
 /// may refuse. A meeting not finite (a parallel line) or not decided
 /// beyond the band proposes nothing, an edge's own carrier at `s = 0` among
-/// them: `s` is exact, its zero says nothing, and it is decided as a bound
-/// ([`geom_core::Margin::hull_bound`]), so that at `Sym` no proof of that
-/// zero is asked. Spiric and spline carriers yield
+/// them. Spiric and spline carriers yield
 /// no meetings, so a face whose nearest boundary along every such line
 /// is one of them offers none; so does an edge with no certified
 /// carrier, or with no direction at its midpoint.
@@ -566,9 +564,8 @@ fn across_edges<T: Decide>(
     for &line @ geom::Line { origin: m, dir: w } in &inward_lines {
         for c in &carriers {
             for s in line_meetings(c, normal, line) {
-                let ahead = geom_core::Margin::of(s).hull_bound();
                 if geom_core::is_finite_length(s)
-                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, ahead, band)
+                    && crate::validate::definitely_positive(StandsRead::AcrossMeeting, s, band)
                 {
                     out.push(m + w.get() * (s * half));
                 }
@@ -955,33 +952,58 @@ mod rung_three_rows {
         );
     }
 
-    /// **No proof is asked of where an edge's own carrier meets the line
-    /// through its middle**: each side of a square's top face meets it at
-    /// zero, which proposes nothing. Red where the meeting is decided as a
-    /// value.
+    /// **What a meeting leaves on the record does not depend on the box's
+    /// width**: a disc's inward line from its edge's middle meets the disc's
+    /// own rim at zero, which proposes nothing, and again across it. Over a
+    /// box of width the zero is proved, since an escalation left there would
+    /// have a drive split the box; over none its number says it, and no proof
+    /// is asked. Red where the meeting is decided as a bound, and where its
+    /// zero is asked for a proof.
     #[test]
-    fn a_meeting_is_decided_as_a_bound() {
-        use geom_core::sym::{Asks, SymBudget, revalue, with_session};
-        type S = geom_core::Sym<geom_core::Interval>;
-        let tol = Tol::witness();
-        let band = Band::linear(tol).unwrap();
+    fn a_meeting_leaves_one_record_at_every_width() {
+        use geom_core::k_stats::Bracket;
+        use geom_core::sym::{ParamSymbol, SymBudget, profile, with_session};
+        use geom_core::{Interval, Sign};
+        type S = geom_core::Sym<Interval>;
         let budget = SymBudget {
-            max_terms: 64,
-            max_degree: 16,
+            max_terms: 256,
+            max_degree: 32,
         };
-        let ((met, decisions), _) = with_session(budget, || {
-            let square = [(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)];
-            let prism = prism_z::<S>(&square, 0.0, 1.0, tol);
-            let normal = face_plane(&prism.body, prism.top_face).unwrap().normal;
-            revalue::record(|| across_edges(&prism.body, prism.top_face, normal, band).unwrap())
-        });
-        assert_eq!(met.len(), 4, "each side meets the one across from it");
-        let row = StandsRead::AcrossMeeting.erased();
-        let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
-        let ahead = |d: &&&revalue::Decision| d.sign == Some(geom_core::Sign::Positive);
-        assert_eq!(of.iter().filter(ahead).count(), 4);
-        assert!(of.len() > 4, "no side was read against its own carrier");
-        assert!(of.iter().all(|d| d.asks == Asks::HullBound));
+        for half in [0.0, 1e-4, 1e-2] {
+            let ((signs, escalations, walks), _) = with_session(budget, || {
+                let p = |id, x: f64| {
+                    let (lo, hi) = (x - half, x + half);
+                    S::param_over(ParamSymbol::new(id), Interval::from_bounds(lo, hi), lo, hi)
+                };
+                let c = geom_core::test_support::fixture::<S>;
+                let up = Vec3::new(c(0.0), c(0.0), c(1.0));
+                let centre = Point3::new(p(2, 1.0), c(1.0), c(1.0));
+                let aside = Vec3::new(c(1.0), c(0.0), c(0.0));
+                let rim =
+                    geom::Curve3::circle(centre, up, geom_core::Size::fixture(p(1, 0.25)), aside);
+                let line = geom::Line {
+                    origin: rim.eval(c(0.0)),
+                    dir: UnitVec3::squared(inward(up, rim.deriv(c(0.0)))),
+                };
+                let band = Band::linear(Tol::witness()).unwrap();
+                let meetings = line_meetings(&rim, up, line);
+                profile::start_profile();
+                let bracket = Bracket::open();
+                for s in meetings {
+                    let row = StandsRead::AcrossMeeting;
+                    let _ = crate::validate::definitely_positive(row, s, band);
+                }
+                let left = bracket.finish();
+                let signs: Vec<_> = left.verdicts.iter().map(|v| v.sign).collect();
+                let walks = profile::take_profile().walk_ledger();
+                (signs, left.escalations.len(), walks)
+            });
+            let mut signs = signs;
+            signs.sort_by_key(|s| *s == Sign::Positive);
+            assert_eq!(signs, [Sign::Zero, Sign::Positive], "half width {half}");
+            assert_eq!(escalations, 0, "half width {half}");
+            assert_eq!(walks.is_empty(), half == 0.0, "half width {half}: {walks}");
+        }
     }
 
     /// **A face whose vertex candidate certifies keeps it**: the top
