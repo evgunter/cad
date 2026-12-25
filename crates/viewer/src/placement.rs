@@ -2156,13 +2156,17 @@ impl SeatReads {
                     };
                     part.pairs(role, out);
                 }
-                let kind = match built {
-                    Built::Flag | Built::Cut => VarKind::Flag,
-                    Built::PivotAt => VarKind::Pivot,
-                    _ => return,
+                let [first, second] = &mut out[from..] else {
+                    return;
                 };
-                if let [first, second] = &mut out[from..] {
-                    second.beside(kind, first);
+                match built {
+                    Built::Flag => second.beside(VarKind::Flag, first),
+                    Built::PivotAt => second.beside(VarKind::Pivot, first),
+                    // Two faces, each read as its plane.
+                    Built::Cut if [&first.gives, &second.gives] == [&Some(Gives::Plane); 2] => {
+                        second.beside(VarKind::Flag, first);
+                    }
+                    _ => {}
                 }
             }
             Self::Entities(_, SeatOn::Read(_) | SeatOn::Unsaid, _)

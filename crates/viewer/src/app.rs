@@ -30037,6 +30037,69 @@ mod properties_pane_tests {
             );
         }
 
+        /// **A flag's line and a pivot's axis are drawn before the click that
+        /// gives them**: beside a held face, a hovered edge draws the line
+        /// with its arrow the way the flag's line runs, the face on its left,
+        /// a second face hovered the line it cuts the first in, and a hovered
+        /// corner the face's normal through it, with a dot there. Clicked, the
+        /// same is drawn as held. A pivot offers its own face's corners alone.
+        ///
+        /// *Red if* the second pick draws what it gives alone (an edge's own
+        /// direction, a second plane's circle, a bare point).
+        #[test]
+        fn a_flags_line_and_a_pivots_axis_are_drawn_before_their_click() {
+            const MID: f64 = CLEARANCE_SIDE / 2.0;
+            let near = |a: f64, b: f64| (a - b).abs() < CLEARANCE_SIDE * 1.0e-4;
+            let on_the_front = |line: &[[f64; 3]]| {
+                let [a, b, ..] = line else {
+                    panic!("a line: {line:?}");
+                };
+                assert!(
+                    [a, b]
+                        .iter()
+                        .all(|end| near(end[1], 0.0) && near(end[2], CLEARANCE_HEIGHT)),
+                    "along the top's front edge: {line:?}"
+                );
+                assert!(a[0] < b[0], "seen from above, the top is on its left");
+            };
+            for over in [RIGHT_FRONT, [RIGHT + MID, 0.0, CLEARANCE_HEIGHT / 2.0]] {
+                let mut driven = siding(VarKind::Flag);
+                click_on(&mut driven, RIGHT_TOP);
+                on_the_front(&drawn_over(&mut driven, over, EdgeLane::OfferedSecond));
+                click_on(&mut driven, over);
+                on_the_front(&in_lane(&driven, EdgeLane::GivenSecond));
+            }
+
+            let mut driven = siding(VarKind::Pivot);
+            click_on(&mut driven, RIGHT_TOP);
+            driven.select(Selection::None);
+            driven.quiet();
+            let asked = in_lane(&driven, EdgeLane::Candidate);
+            let foot = [RIGHT_CORNER[0], RIGHT_CORNER[1], 0.0];
+            let at = |corner: [f64; 3]| {
+                asked
+                    .iter()
+                    .any(|end| (0..3).all(|axis| near(end[axis], corner[axis])))
+            };
+            assert!(at(RIGHT_CORNER) && !at(foot), "the top's own: {asked:?}");
+            let line = drawn_over(&mut driven, RIGHT_CORNER, EdgeLane::OfferedSecond);
+            let [a, b, ..] = line.as_slice() else {
+                panic!("an axis: {line:?}");
+            };
+            assert!(
+                [a, b]
+                    .iter()
+                    .all(|end| near(end[0], RIGHT_CORNER[0]) && near(end[1], 0.0))
+                    && a[2] < b[2],
+                "the face's normal through the corner: {line:?}"
+            );
+            let dot = &line[line.len() - 2..];
+            assert!(
+                dot.iter().all(|end| near(end[2], RIGHT_CORNER[2])),
+                "and a dot on the corner: {line:?}"
+            );
+        }
+
         /// **Hovering a flat face under a plane mate draws a circle round it,
         /// in its plane, and its normal standing out of the part.**
         ///

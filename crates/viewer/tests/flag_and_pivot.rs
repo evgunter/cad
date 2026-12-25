@@ -533,9 +533,8 @@ fn a_kind_change_reads_the_same_picks() {
     assert_eq!(scene.one_mate().1, [Coord::SPIN]);
 }
 
-/// **What neither kind reads is refused where it is picked, by name, and
-/// writes nothing**: an edge of another face, a straight edge for a pivot,
-/// and a round face for a flag.
+/// **What neither kind reads is said by name and writes nothing**: an edge
+/// of another face, two parallel faces, and a straight edge for a pivot.
 #[test]
 fn what_a_flag_or_a_pivot_does_not_read_holds_the_draft() {
     let mut scene = Scene::blocks();
@@ -552,6 +551,19 @@ fn what_a_flag_or_a_pivot_does_not_read_holds_the_draft() {
     assert!(!scene.offered(&mut tool), "the edge is not of the face");
     let said = tool.pending().expect("held").to_string();
     assert!(said.contains("the edge does not bound the face"), "{said}");
+
+    let mut tool = scene.picked(
+        VarKind::Flag,
+        vec![
+            scene.face(RIGHT, DOWN),
+            scene.face(RIGHT, UP),
+            scene.face(LEFT, UP),
+            scene.front_edge(LEFT, TOP),
+        ],
+    );
+    assert!(!scene.offered(&mut tool), "no line in two parallel faces");
+    let said = tool.pending().expect("held").to_string();
+    assert!(said.contains("the planes are parallel"), "{said}");
 
     let picks = vec![scene.front_edge(RIGHT, 0.0), scene.front_edge(LEFT, TOP)];
     let mut tool = scene.picked(VarKind::Pivot, picks);

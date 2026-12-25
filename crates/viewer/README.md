@@ -1596,6 +1596,21 @@ decisions are:
 - **A new row with an empty seat is not part of the placement yet**, and
   stops nothing. A row that was loaded and lost its pick holds the
   draft, because leaving it out would delete the mate.
+- **A flag is a flat face and a line in it, a pivot an axis and a point
+  on it**, each picked on each part. The line is an edge of the face, or a
+  second flat face, which is how "this side level with that side" is
+  said: of two faces, the first is the one that rests. A third face starts
+  the side again, since a line goes with its face. A rim, a cone or a
+  ring is a pivot by itself; otherwise it is a flat face and then one of
+  its corners, and only those corners are offered. What is drawn is the
+  pose that the two make, by the kernel's own read
+  (`pncad::select::entity_pose_beside`): the line the way it runs, or the
+  axis with its point.
+- **Two faces picked to meet open opposed, whatever the kind.** The
+  outward normals of a part's bottom and a plate's top are read opposite
+  ways, so mated as read the part stands inside the plate, and no check
+  refuses that. A plane and a flag open opposed, and a pivot where each side was
+  read off a face; one read off rims opens as an axis does.
 - **A new row opens in the sense that agrees with a mate before it**,
   whatever their kinds and whichever side was picked first. The mates
   that stay are asked in turn, then the landed ones being removed, and
