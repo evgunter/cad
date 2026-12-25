@@ -196,6 +196,12 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     Ok(known)
 }
 
+/// A wall with its face's edges' images on it ([`images`]).
+type WallImages<'a, T> = (
+    &'a Surface<T>,
+    &'a [(HalfEdgeKey, geom_brep::ChartImage<T>)],
+);
+
 /// The sides of two charts handed in whole ([`whole_sides`]).
 struct WholeSides<T: AtRestPolicy> {
     rows: Vec<geom_brep::KnownRow<T>>,
@@ -208,7 +214,7 @@ struct WholeSides<T: AtRestPolicy> {
 /// over its whole length** ([`whole_side`]), once each. `walls` is `F`'s
 /// wall and `G`'s, each with its face's [`images`].
 fn whole_sides<T: Decide + AtRestPolicy>(
-    walls: [(&Surface<T>, &[(HalfEdgeKey, geom_brep::ChartImage<T>)]); 2],
+    walls: [WallImages<'_, T>; 2],
     band: Band,
 ) -> WholeSides<T> {
     let mut whole = WholeSides {
