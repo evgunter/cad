@@ -427,8 +427,12 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // (a micron, say) is definitely-outside only at the default ε and
     // silently *inside* limb 1 at ε = 1e-6, where the row would then be
     // asserting the kernel is wrong for being right.
-    let n = carrier.control().len() / 2;
-    let bad = displaced(&carrier, n, definitely_positive());
+    //
+    // The whole carrier is moved, so every sample is off by all of it. One
+    // control point's weight at the sample nearest it is what the knots
+    // make it, and with few of them can be a hundredth.
+    let up = Vec3::new(0.0, 0.0, definitely_positive());
+    let bad = carrier.map_points(|p| p + up);
     match certify_against(&bad) {
         Err(SsiError::CertificateLimb { limb, margin }) => {
             assert_eq!(limb, SsiLimb::OnLocus, "LIMB-1: margin = {margin}");
