@@ -3624,8 +3624,14 @@ mod tests {
         };
         let mid = (band.zero() + band.escalate()) / 2.0;
         let arms = [
-            (mid, "an in-band arm"),
-            (0.5 * band.zero(), "a zero-band arm"),
+            (mid, "an in-band arm", LinkRead::Material.erased()),
+            // The band reads the wedge zero, which is an answer of its own
+            // and no reading of the flank: its refusal is the wedge's.
+            (
+                0.5 * band.zero(),
+                "a zero-band arm",
+                LinkRead::Wedge.erased(),
+            ),
         ];
 
         // Planar flanks: two unit prisms side by side on the plane x = 1.
@@ -3662,7 +3668,7 @@ mod tests {
             .any(|p| (p.a, p.b) == (fa, fb) && p.class() == GlueClass::Tangent),
             "the glue door glues the planar flanks under no Tangent"
         );
-        for (arm, label) in arms {
+        for (arm, label, asked) in arms {
             for (class, read) in [
                 (None, DeclarationRead::Moot),
                 (
@@ -3690,14 +3696,9 @@ mod tests {
                 );
                 assert!(
                     log.escalations.iter().any(|e| {
-                        let name = e.source.predicate;
-                        e.source.margin == diag.margin
-                            && [LinkRead::Material, LinkRead::Wedge]
-                                .iter()
-                                .any(|&read| name == Some(read.erased()))
+                        e.source.margin == diag.margin && e.source.predicate == Some(asked)
                     }),
-                    "{label}: the refusal is on the frame's escalation log, the question's \
-                     in band and the wedge's own where the band read it zero"
+                    "{label}: the refusal is on the frame's escalation log"
                 );
                 let text = err.render(geom_brep::recourse::Reading::Build);
                 let lever = "make the edges at the corner where the two faces meet span clearly \
@@ -3743,7 +3744,7 @@ mod tests {
             glued.pairs.is_empty(),
             "no pair is glued over faces with no cover: {glued:?}"
         );
-        for (arm, label) in arms {
+        for (arm, label, _) in arms {
             let err = run((&ca, fca), (&cb, fcb), arm, None).expect_err("the tie refuses");
             let BooleanError::Escalated { decision, .. } = &err else {
                 panic!("{label}: an escalation: {err:?}");
