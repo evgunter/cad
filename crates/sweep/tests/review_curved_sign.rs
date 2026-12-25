@@ -17,7 +17,7 @@ use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol, Vec3};
 use sweep::test_support::{finished, prism, prism_on, revolved_about_y_at, sketch_from_axes};
 use topo::Body;
 
-const BODIES: [&str; 10] = [
+const BODIES: [&str; 11] = [
     "cylinder",
     "rounded block",
     "concave wall",
@@ -28,6 +28,7 @@ const BODIES: [&str; 10] = [
     "half disc",
     "cylinder cut at 70°",
     "cylinder cut at 40°",
+    "bore",
 ];
 
 /// The body `which`, its height and its radius scaled by `h` and `r`.
@@ -104,6 +105,7 @@ where
             let cut = topo::subtract(&rod, &tool, tol).expect("the cut");
             topo::FinishedBody::into_body(cut.body().expect("a body").body.clone())
         }
+        10 => revolved_about_y_at(vec![v(c(0.3), z, 0.0), v(r, z, 0.0), v(r, h, 0.0), v(c(0.3), h, 0.0)], full, tol),
         5 => revolved_about_y_at(vec![v(z, z, 0.0), v(r, z, 0.3), v(z, h, 0.0)], full, tol),
         _ => revolved_about_y_at(
             vec![
@@ -279,6 +281,10 @@ fn a_box_of_rays_beside_a_curved_edge_holds_its_members() {
                             };
                             let verdict = verdict.to_owned();
                             *tally.entry(verdict.clone()).or_insert(0) += 1;
+                            if clean {
+                                let ap = member.verdicts.iter().zip(&of_box.verdicts).find(|(a, b)| a != b);
+                                *tally.entry(format!("ZZG {verdict} | {} | member {:?} | box {:?} | open {:?}", member.says.chars().take(60).collect::<String>(), ap.map(|p| p.0), ap.map(|p| p.1), member.open.first())).or_insert(0) += 1;
+                            }
                             if clean || verdict.starts_with("WRONG") {
                                 bad.push(format!(
                                     "{verdict} {} how {how} [{:.3},{:.3}]ε at {:.3}ε fixed {:.3} n {n:?} p {q:?}: box {said} {} verdicts, member {} {} verdicts open {:?} first apart {:?}",
@@ -298,11 +304,202 @@ fn a_box_of_rays_beside_a_curved_edge_holds_its_members() {
     });
     let mut wrong = 0;
     for (name, tally, bad) in &lines {
-        println!("{name}: {tally:?}");
+        println!("ZZC {name}: certified {:?} answered {:?} boxes {:?}", tally.get("  CERTIFIES"), tally.get("answered"), tally.get("boxes"));
+        for (k, n) in tally.iter() { if k.starts_with("ZZG") { println!("{k} # {n} {name}"); } }
         for b in bad.iter().take(4) {
             println!("   {b}");
         }
         wrong += bad.len();
     }
     assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
+}
+
+#[test]
+fn zz_shallow() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let (draws, seed) = (env("REVIEW_DRAWS", 1200), env("REVIEW_SEED", 5) as u64);
+    let lines: Vec<(String, BTreeMap<String, usize>, Vec<String>)> = std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..BODIES.len())
+            .map(|which| {
+                s.spawn(move || {
+                    let mut x =
+                        seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (which as u64 * 7919 + 13);
+                    let mut rnd = move || {
+                        x ^= x << 13;
+                        x ^= x >> 7;
+                        x ^= x << 17;
+                        (x >> 11) as f64 / (1u64 << 53) as f64
+                    };
+                    let iv = <Interval as Real>::from_f64;
+                    let (mut tally, mut bad) = (BTreeMap::new(), Vec::new());
+                    let name = BODIES[which].to_owned();
+                    let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
+                    let Some(boxed) = body::<Interval>(which, iv(1.0), iv(1.0), tol) else {
+                        return (format!("{name} refused at Interval"), tally, bad);
+                    };
+                    for _ in 0..draws {
+                        let fraction = if rnd() < 0.4 { 0.03 * rnd() * rnd() } else { rnd() };
+                        let frames = topo::test_support::edge_frames(&at, &[fraction], band);
+                        let f = &frames[(rnd() * frames.len() as f64) as usize];
+                        let part = |x: f64| (0.15 + 0.65 * x) * eps;
+                        let (mut a, mut b) = (part(rnd()), part(rnd()));
+                        if rnd() < 0.5 { a = -a; }
+                        if rnd() < 0.5 { b = -b; }
+                        let mut far = || (8.0 + 5.0 * rnd()) * eps * if rnd() < 0.5 { -1.0 } else { 1.0 };
+                        let (s1, s2) = (far(), far());
+                        let half = eps * 10f64.powf(-0.5 - 1.7 * rnd());
+                        let (lo, hi, fixed) = (-half, half, 0.0f64);
+                        let tau = f.normal.cross(f.into);
+                        let n = (tau + f.normal * (a / s1) + f.into * (b / s2)).normalize();
+                        let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
+                        let q = f.point + f.normal * a + f.into * b;
+                        let qi = Point3::new(iv(q.x), iv(q.y), iv(q.z));
+                        let w = Interval::from_bounds(lo, hi);
+                        let how = (rnd() * 2.0) as usize;
+                        let moved;
+                        let (b, aim) = match how {
+                            0 => (&boxed, qi + k(f.into) * w),
+                            1 => (&boxed, qi + k(f.normal) * w),
+                            _ => {
+                                let (h, r) = if how == 2 {
+                                    (iv(1.0) + w, iv(1.0))
+                                } else {
+                                    (iv(1.0), iv(1.0) + w)
+                                };
+                                let Some(b) = body::<Interval>(which, h, r, tol) else {
+                                    *tally.entry(format!("no body {how}")).or_insert(0) += 1;
+                                    continue;
+                                };
+                                moved = b;
+                                (&moved, qi)
+                            }
+                        };
+                        topo::zzh::HIT.with(|h| h.set([0, 0]));
+                        let of_box = read(b, f.face, aim, n, band);
+                        let hit = topo::zzh::HIT.with(|h| h.get());
+                        *tally.entry("boxes".into()).or_insert(0) += 1;
+                        let Some(said) = of_box.side else { continue };
+                        *tally.entry("answered".into()).or_insert(0) += 1;
+                        if !of_box.open.is_empty() {
+                            *tally
+                                .entry(format!("answered beside {}", of_box.open[0]))
+                                .or_insert(0) += 1;
+                        }
+                        let clean = of_box.open.is_empty();
+                        let witness = {
+                            let o = 0.5 * (lo + hi);
+                            let d = if how == 0 { f.into } else { f.normal };
+                            read(&at, f.face, q + d * o, n, band)
+                        };
+                        if !clean
+                            || witness.side != Some(said)
+                            || witness.verdicts != of_box.verdicts
+                            || !witness.open.is_empty()
+                        {
+                            *tally.entry("  refused or parts from its witness".into()).or_insert(0) += 1;
+                            continue;
+                        }
+                        *tally.entry("  CERTIFIES".into()).or_insert(0) += 1;
+                        if hit[1] > 0 { *tally.entry("  CERTIFIES met".into()).or_insert(0) += 1; }
+                        if hit[0] > 0 { *tally.entry("  CERTIFIES met, seed straddling".into()).or_insert(0) += 1; }
+                        for g in [0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
+                            let o = lo + g * (hi - lo);
+                            let member = match how {
+                                0 => read(&at, f.face, q + f.into * o, n, band),
+                                1 => read(&at, f.face, q + f.normal * o, n, band),
+                                _ => {
+                                    let (h, r) =
+                                        if how == 2 { (1.0 + o, 1.0) } else { (1.0, 1.0 + o) };
+                                    let b = body::<f64>(which, h, r, tol).expect("a member");
+                                    read(&b, f.face, q, n, band)
+                                }
+                            };
+                            let verdict = if member.side == Some(!said) {
+                                "WRONG SIDE"
+                            } else if member.side.is_none() && clean {
+                                "REFUSES beside a clean box"
+                            } else if member.side.is_none() {
+                                "refuses beside an open box"
+                            } else if clean
+                                && (member.verdicts != of_box.verdicts || !member.open.is_empty())
+                            {
+                                "PARTS on record"
+                            } else {
+                                continue;
+                            };
+                            let verdict = verdict.to_owned();
+                            *tally.entry(verdict.clone()).or_insert(0) += 1;
+                            if clean {
+                                let ap = member.verdicts.iter().zip(&of_box.verdicts).find(|(a, b)| a != b);
+                                *tally.entry(format!("ZZG {verdict} | {} | member {:?} | box {:?} | open {:?}", member.says.chars().take(60).collect::<String>(), ap.map(|p| p.0), ap.map(|p| p.1), member.open.first())).or_insert(0) += 1;
+                            }
+                            if clean || verdict.starts_with("WRONG") {
+                                bad.push(format!(
+                                    "{verdict} {} how {how} [{:.3},{:.3}]ε at {:.3}ε fixed {:.3} n {n:?} p {q:?}: box {said} {} verdicts, member {} {} verdicts open {:?} first apart {:?}",
+                                    f.label, lo / eps, hi / eps, o / eps, fixed / eps,
+                                    of_box.verdicts.len(), member.says.chars().take(400).collect::<String>(),
+                                    member.verdicts.len(), member.open,
+                                    member.verdicts.iter().zip(&of_box.verdicts).find(|(a, b)| a != b)
+                                ));
+                            }
+                        }
+                    }
+                    (name, tally, bad)
+                })
+            })
+            .collect();
+        jobs.into_iter().map(|j| j.join().unwrap()).collect()
+    });
+    let mut wrong = 0;
+    for (name, tally, bad) in &lines {
+        println!("ZZC {name}: certified {:?} answered {:?} boxes {:?}", tally.get("  CERTIFIES"), tally.get("answered"), tally.get("boxes"));
+        for (k, n) in tally.iter() { if k.starts_with("ZZG") { println!("{k} # {n} {name}"); } }
+        for b in bad.iter().take(4) {
+            println!("   {b}");
+        }
+        wrong += bad.len();
+    }
+    assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
+}
+
+#[test]
+fn zz_pose() {
+    let tol = Tol::witness(); let band = Band::linear(tol).unwrap(); let eps = tol.eps();
+    let iv = <Interval as Real>::from_f64;
+    let at = body::<f64>(9, 1.0, 1.0, tol).unwrap(); let boxed = body::<Interval>(9, iv(1.0), iv(1.0), tol).unwrap();
+    let q = Point3::new(-0.11422507577557063, 0.48677780592672665, 2.09584621826423);
+    let n = Vec3::new(0.7145154842653529, 0.15763552375452464, -0.6816294186694738);
+    let mut frames = Vec::new();
+    for k in 0..2000 { for f in topo::test_support::edge_frames(&at, &[f64::from(k) / 2000.0], band) { if f.label.contains("EdgeKey(11v1)") && f.label.contains("[Plane") { frames.push(f); } } }
+    let f = frames.iter().min_by(|a, b| (a.point - q).norm().total_cmp(&(b.point - q).norm())).unwrap();
+    println!("ZZ frame {} {:?} into {:?}", f.label, (f.point - q).norm(), f.into);
+    let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
+    let half = 0.007 * eps;
+    println!("ZZ BOX"); let r = read(&boxed, f.face, Point3::new(iv(q.x), iv(q.y), iv(q.z)) + k(f.into) * Interval::from_bounds(-half, half), n, band);
+    println!("ZZ -> {}", r.says.chars().take(80).collect::<String>());
+    for g in [-1.0, -0.9, -0.5, 0.0, 0.5, 1.0] { println!("ZZ MEMBER {g}"); let r = read(&at, f.face, q + f.into * (g * half), n, band); println!("ZZ -> {}", r.says.chars().take(80).collect::<String>()); }
+}
+
+/// The same pose by the whole reading: the point's own rays, every one.
+#[test]
+fn zz_whole_review_curved_sign() {
+    let tol = Tol::witness(); let band = Band::linear(tol).unwrap(); let eps = tol.eps();
+    let iv = <Interval as Real>::from_f64;
+    let at = body::<f64>(9, 1.0, 1.0, tol).unwrap(); let boxed = body::<Interval>(9, iv(1.0), iv(1.0), tol).unwrap();
+    let q = Point3::new(-0.11422507577557063, 0.48677780592672665, 2.09584621826423);
+    let n = Vec3::new(0.7145154842653529, 0.15763552375452464, -0.6816294186694738);
+    let into = Vec3::new(0.13577813745161477, -0.9841666204911799, -0.11393138505758799);
+    let k = |v: Vec3<f64>| Vec3::new(iv(v.x), iv(v.y), iv(v.z));
+    let half = 0.007 * eps;
+    fn say<T: geom_core::Decide + topo::AtRestPolicy>(b: &Body<T>, q: Point3<T>, band: Band, tol: Tol) -> String {
+        let f = Bracket::open(); let r = topo::point_in_solid(b, q, band, tol); let l = f.finish();
+        format!("{} | {} verdicts, {} open", format!("{r:?}").chars().take(90).collect::<String>(), l.verdicts.len(), l.escalations.len())
+    }
+    for back in [-0.3, -1e-2, -1e-6, -20.0 * eps, 0.0, 20.0 * eps, 1e-6, 1e-2, 0.3] {
+        let c = q + n * back;
+        println!("ZW {back:e} box    {}", say(&boxed, Point3::new(iv(c.x), iv(c.y), iv(c.z)) + k(into) * Interval::from_bounds(-half, half), band, tol));
+        for g in [0.0, -1.0, -0.9, 1.0] { println!("ZW {back:e} {g:4} {}", say(&at, c + into * (g * half), band, tol)); }
+    }
 }

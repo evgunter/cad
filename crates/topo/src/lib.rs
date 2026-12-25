@@ -2192,3 +2192,11 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// zz
+pub mod zzh {
+    std::thread_local! {
+        /// zz: a met passage whose seed straddles the outer edge, and one met at all
+        pub static HIT: core::cell::Cell<[usize; 2]> = const { core::cell::Cell::new([0, 0]) };
+    }
+}

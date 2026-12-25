@@ -402,33 +402,86 @@ fn passes<T: geom::StoresFoot>(
     // One not shown clear is carried on, and what is read at the ray's
     // closest approach holds wherever the point it came from lies.
     let why = "a point not shown clear is read where the ray passes nearest";
+    let keep = std::env::var("ZZK").is_ok();
+    #[expect(clippy::disallowed_methods, reason = "zz")]
     let clear = match carrier.clearance(seed) {
-        Some(lower) => {
-            let off = one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why);
-            off.shows_positive()
+        Some(lower) if keep => {
+            let (read, run) = geom_core::k_stats::detached(|| geom_core::k_stats::decide_past(geom::CarrierRead::Clear, Margin::of(lower), band));
+            match read {
+                Ok(side) => { gone(run, why); matches!(side, BandSide::Past) }
+                Err(_) => { geom_core::k_stats::splice(run); false }
+            }
         }
-        None => step(
-            why,
-            || {
-                let read = carrier.foot(seed, near, band).on_carrier(band);
-                matches!(read, Ok(geom::OnCarrier::Off))
-            },
-            |_| true,
-        ),
+        Some(lower) => one_sided(geom::CarrierRead::Clear, Margin::of(lower), band, why).shows_positive(),
+        None => {
+            let (read, run) = geom_core::k_stats::detached(|| carrier.foot(seed, near, band).on_carrier(band));
+            let off = matches!(read, Ok(geom::OnCarrier::Off));
+            let within = || geom_core::k_stats::detached(|| Reach::under(geom::CarrierRead::Gap, carrier.foot(seed, near, band).gap(), band)).0.within();
+            if !keep || off || matches!(read, Ok(geom::OnCarrier::On { .. })) || within() { gone(run, why); } else { geom_core::k_stats::splice(run); }
+            off
+        }
     };
+    let zz = std::env::var("ZZT").is_ok();
+    if zz { eprintln!("ZZT clearance {:?} clear {clear} start {near:?}", carrier.clearance(seed)); }
     if clear {
         return Passes::Clear;
     }
     let ray = ray.line();
     let mut r = seed;
+    if std::env::var("ZZN").is_ok() {
+        let mid = |x: T| x.middle().map_or(x, T::from_place);
+        let of = |x: T| x.middle().unwrap_or(f64::NAN);
+        // a place on the edge, the ray's foot of it, and their distance
+        let reads = |t: T| { let r = ray.foot(carrier.eval(t)).map(mid); (r, of((carrier.eval(t) - r).norm())) };
+        near = mid(span.span().foot(seed.map(mid), near, band).seed());
+        let (mut at, mut gap) = reads(near);
+        for _ in 0..FEET {
+            let (p, tau, d) = (carrier.eval(near).map(mid), carrier.deriv(near), ray.dir.get());
+            let w = p - at;
+            let (a, b) = (tau.dot(tau), tau.dot(d));
+            let step = mid((b * d.dot(w) - tau.dot(w)) / (a - b * b));
+            let mut moved = false;
+            if of(step).is_finite() {
+                let next = mid(near + step);
+                let next = mid(span.span().foot(reads(next).0, next, band).seed());
+                let (r, g) = reads(next);
+                if g <= gap { near = next; at = r; gap = g; moved = true; }
+            }
+            if !moved {
+                let next = mid(span.span().foot(at, near, band).seed());
+                let (r, g) = reads(next);
+                if g > gap { break; }
+                near = next; at = r; gap = g;
+            }
+        }
+        r = ray.foot(carrier.eval(near));
+    } else {
     for _ in 0..FEET {
         near = span.span().foot(r, near, band).seed();
         r = ray.foot(carrier.eval(near));
     }
-    let s = ray.param(r);
+    }
+    let s = if std::env::var("ZZW").is_ok() {
+        let top = |x: T| x.structure_ends().map_or(f64::INFINITY, geom_core::Ends::hi);
+        let stood = |t: T, at: Point3<T>| top((carrier.eval(t) - at).norm());
+        // the feet taken over the box: near square to the edge they narrow it
+        let (mut fed, mut on) = (span.middle(), seed);
+        for _ in 0..FEET {
+            fed = span.span().foot(on, fed, band).seed();
+            on = ray.foot(carrier.eval(fed));
+        }
+        if stood(fed, on) < stood(near, r) { near = fed; r = on; }
+        // where each member's own nearest place lies: one step more, over the box
+        let (p, tau, d) = (carrier.eval(near), carrier.deriv(near), ray.dir.get());
+        let (a, b) = (tau.dot(tau), tau.dot(d));
+        let step = (T::zero() - tau.dot(p - r)) / (a - b * b);
+        let s = ray.param(r) + b * step;
+        if s.structure_ends().is_some() { s } else { ray.param(r) }
+    } else { ray.param(r) };
     use geom_brep::curve_pair::{Reading, SpanRefusal};
     let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));
     let settled = run.recorded().escalations.is_empty();
+    if zz { eprintln!("ZZT read {read:?} record {:?}", run.recorded()); }
     // The gap at the foot, an upper bound on the point's distance, where it
     // shows the edge met: its verdict is then the whole record.
     let met = || {

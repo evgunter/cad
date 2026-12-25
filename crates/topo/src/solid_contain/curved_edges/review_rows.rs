@@ -387,3 +387,74 @@ fn a_box_read_clear_of_an_ellipse_holds_no_member_that_meets_it() {
     );
     assert!(bad.is_empty(), "{:#?}", &bad[..bad.len().min(6)]);
 }
+
+/// Boxes of seeds, by what the clearance at the seed says over the box.
+#[test]
+fn zz_seeds() {
+    let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+    for (kind, name) in KINDS.iter().enumerate() {
+        if matches!(kind, 11) { continue; }
+        let (at, boxed) = (edge::<f64>(kind), edge::<Interval>(kind));
+        let (t0, t1) = span_of(kind);
+        let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
+        let coarse = matches!(kind, 9 | 10);
+        for i in 0..(if coarse { 3 } else { 8 }) { let t = t0 + (t1 - t0) * (f64::from(i) + 1.0) / if coarse { 4.0 } else { 9.0 }; let tau = at.carrier().deriv(t).normalize();
+          for k in 0..(if coarse { 4 } else { 8 }) { let turn = f64::from(k) * TAU / if coarse { 4.0 } else { 8.0 }; let w = if tau.cross(Vec3::unit_z()).norm() > 0.1 { Vec3::unit_z() } else { Vec3::unit_x() }; let v = w.cross(tau).normalize(); let u = v * turn.cos() + tau.cross(v) * turn.sin(); let across = tau.cross(u);
+            for lean in [0.0f64, 0.8, 0.98] { for off in [0.7, 5.0] { for seed in [3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 25.0, 40.0] { for half in [0.05, 0.5, 1.3, 3.0] {
+                let pose = Pose { base: at.carrier().eval(t), u, d: (across * (1.0 - lean * lean).sqrt() + tau * lean).normalize(), tau };
+                let iv = |x: f64| Interval::from_bounds(x, x);
+                let adv = Interval::from_bounds((seed - half) * ZERO, (seed + half) * ZERO);
+                let of_box = read(&boxed, &pose, [iv(off * ZERO), adv, iv(0.0)], band);
+                if !of_box.1.escalations.is_empty() { continue; }
+                // the members' own distance at their seeds, square to the edge
+                let far = |s: f64| (off * off + (1.0 - lean * lean) * s * s).sqrt();
+                let place = if far(seed + half) < 9.0 { "wholly within" } else if far(seed - half) > 11.0 { "wholly past" } else { "about the edge" };
+                let mut kinds = std::collections::BTreeSet::new();
+                for g in 0..=8 { let s = seed - half + f64::from(g) * half / 4.0; kinds.insert(format!("{:?}", fold(read(&at, &pose, [off * ZERO, s * ZERO, 0.0], band).0))); }
+                let one = |r: &(Said, Recorded)| (fold(r.0), r.1.clone());
+                let cert = if one(&of_box) == one(&read(&at, &pose, [off * ZERO, seed * ZERO, 0.0], band)) { "CERTIFIES" } else { "parts" };
+                let row = tally.entry(format!("{cert} {place}: box {:?} members {kinds:?}", fold(of_box.0))).or_insert((0, String::new()));
+                row.0 += 1;
+                if row.1.is_empty() { row.1 = format!("t {t:.3} turn {k} lean {lean} off {off} seed {seed} half {half}"); }
+            }}}}
+        }}
+        println!("ZZS == {name}");
+        for (k, (n, e)) in &tally { println!("ZZS    {n:5} {k}   e.g. {e}"); }
+    }
+}
+
+/// Boxes that move the distance across the band's outer edge, the seed's own
+/// clearance short of it at every member: what certifies past a member that
+/// answers otherwise.
+#[test]
+fn zz_off() {
+    let band = Band::new(ZERO, 10.0 * ZERO).unwrap();
+    for (kind, name) in KINDS.iter().enumerate() {
+        if matches!(kind, 11) { continue; }
+        let (at, boxed) = (edge::<f64>(kind), edge::<Interval>(kind));
+        let (t0, t1) = span_of(kind);
+        let mut tally: BTreeMap<String, (usize, String)> = BTreeMap::new();
+        let coarse = matches!(kind, 9 | 10);
+        for i in 0..(if coarse { 3 } else { 8 }) { let t = t0 + (t1 - t0) * (f64::from(i) + 1.0) / if coarse { 4.0 } else { 9.0 }; let tau = at.carrier().deriv(t).normalize();
+          for k in 0..(if coarse { 4 } else { 16 }) { let turn = f64::from(k) * TAU / if coarse { 4.0 } else { 16.0 }; let w = if tau.cross(Vec3::unit_z()).norm() > 0.1 { Vec3::unit_z() } else { Vec3::unit_x() }; let v = w.cross(tau).normalize(); let u = v * turn.cos() + tau.cross(v) * turn.sin(); let across = tau.cross(u);
+            for lean in [0.0f64, 0.8, 0.98] { for off in [8.0, 9.5, 10.3, 11.0, 12.0, 14.0, 20.0, 60.0] { for seed in [0.0, 3.0, 9.0, 18.0, 40.0] { for half in [0.5, 1.3, 3.0, 10.0] {
+                let pose = Pose { base: at.carrier().eval(t), u, d: (across * (1.0 - lean * lean).sqrt() + tau * lean).normalize(), tau };
+                let iv = |x: f64| Interval::from_bounds(x, x);
+                let args = [Interval::from_bounds((off - half) * ZERO, (off + half) * ZERO), iv(seed * ZERO), iv(0.0)];
+                let of_box = read(&boxed, &pose, args, band);
+                let one = |r: &(Said, Recorded)| (fold(r.0), r.1.clone());
+                let witness = read(&at, &pose, [off * ZERO, seed * ZERO, 0.0], band);
+                if !of_box.1.escalations.is_empty() || one(&of_box) != one(&witness) { continue; }
+                let on = pose.base; let seed_box = Point3::new(iv(on.x), iv(on.y), iv(on.z)) + Vec3::new(iv(u.x), iv(u.y), iv(u.z)) * args[0] + Vec3::new(iv(pose.d.x), iv(pose.d.y), iv(pose.d.z)) * args[1];
+                let short = match boxed.carrier().clearance(seed_box) { Some(c) => { use geom_core::Bounds; let e = c.ends().unwrap(); if e.hi() < 10.0 * ZERO { "seed bound short" } else if e.lo() >= 10.0 * ZERO { "seed bound past" } else { "seed bound straddles" } } None => "spline" };
+                let mut kinds = std::collections::BTreeSet::new();
+                for g in 0..=8 { let o = off - half + f64::from(g) * half / 4.0; kinds.insert(format!("{:?}", fold(read(&at, &pose, [o * ZERO, seed * ZERO, 0.0], band).0))); }
+                let row = tally.entry(format!("{short}: CERTIFIES {:?} members {kinds:?}", fold(of_box.0))).or_insert((0, String::new()));
+                row.0 += 1;
+                if row.1.is_empty() { row.1 = format!("t {t:.3} turn {k} lean {lean} off {off} seed {seed} half {half}"); }
+            }}}}
+        }}
+        println!("ZZO == {name}");
+        for (k, (n, e)) in &tally { println!("ZZO    {n:5} {k}   e.g. {e}"); }
+    }
+}
