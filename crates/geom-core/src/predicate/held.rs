@@ -3,7 +3,7 @@
 
 use super::{
     Against, Decide, Decided, HeldBound, HullBound, Indeterminate, Lever, Margin, MarginTerms,
-    sealed,
+    UpperBound, sealed,
 };
 use crate::real::Real;
 use core::ops::{Add, Div, Mul, Neg, Sub};
@@ -323,6 +323,19 @@ impl sealed::Sealed for HeldHullBound {
 
 impl MarginTerms for HeldHullBound {}
 
+/// [`HeldTerms`] of a margin that bounds a magnitude from above
+/// ([`Margin::upper_bound`]).
+#[derive(Debug, Clone, Copy)]
+pub struct HeldUpperBound(HeldTerms, UpperBound);
+
+impl sealed::Sealed for HeldUpperBound {
+    fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
+        self.0.settle(self.1.sign_of(reading, against))
+    }
+}
+
+impl MarginTerms for HeldUpperBound {}
+
 impl<T: Real> Margin<T> {
     /// Door: [`Margin::of`] a [`Held`] length.
     pub fn held(x: Held<T>) -> Margin<T::Value, HeldTerms> {
@@ -345,6 +358,16 @@ impl<T: Real> Margin<T, HeldTerms> {
         Margin {
             reading: self.reading,
             terms: HeldHullBound(self.terms, HullBound(())),
+        }
+    }
+
+    /// [`Margin::upper_bound`] of a margin made from [`Held`] numbers, on
+    /// the same terms: a sum of bounds on a distance shows it within the
+    /// band and never past it.
+    pub fn upper_bound(self) -> Margin<T, HeldUpperBound> {
+        Margin {
+            reading: self.reading,
+            terms: HeldUpperBound(self.terms, UpperBound(())),
         }
     }
 }

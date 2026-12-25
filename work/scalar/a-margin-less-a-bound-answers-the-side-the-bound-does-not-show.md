@@ -39,13 +39,6 @@ a slower reading or an open answer, but it is on the record.
 
 - `geom_brep::contact::bound_or_identity`: a contact form's bound from
   above.
-- `topo::one_record`, `CellOnRecord` of two splines: how far a cell can be
-  from the kept record by the triangle inequality, a sum in `T` in one
-  reading and with a certificate's `limb_sup` added by `Margin::less` in the
-  other. Past the band either is `ClassReading::Definite`.
-- `topo::one_record`, `OverRegion`: how far two descriptions part at most
-  over a face (`region_bound`, `geom_brep::one_net::surfaces_part`). Past
-  the band it is `ClassReading::Definite`, "stands definitely off".
 
 **The subtracted number is a position or a chosen width**, and both sides
 are answers.

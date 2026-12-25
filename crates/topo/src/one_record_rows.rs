@@ -149,12 +149,13 @@ mod refusal_side {
             ClassReading::Definite(margin) => margin,
             ClassReading::Unread(why) => panic!("unread {why:?}"),
         };
-        margin
-            .diagnostic_f64_for_error_text()
-            .value()
-            .unwrap()
-            .abs()
-            / eps()
+        let most = match margin.diagnostic_f64_for_error_text() {
+            geom_core::ErrorTextReading::Value(at) => at.abs(),
+            // A bound's two ends: how far off the cell can be.
+            geom_core::ErrorTextReading::Enclosure { lo, hi } => lo.abs().max(hi.abs()),
+            geom_core::ErrorTextReading::Invalid => panic!("a poisoned margin"),
+        };
+        most / eps()
     }
 
     /// One face `face` read against `kept` through the mint: the class
@@ -737,8 +738,12 @@ mod refusal_side {
         let definite = curved(cylinder(o, z, 1.0 + 20.0 * eps())).unwrap_err();
         println!("curved definite: {definite}");
         assert!(
-            matches!(definite.reading, ClassReading::Definite(_)),
-            "{definite}"
+            matches!(definite.reading, ClassReading::Definite(_))
+                && matches!(
+                    definite.cell,
+                    crate::EntityId::Vertex(_) | crate::EntityId::Edge(_)
+                ),
+            "a cell measured off it, and not the face's bound: {definite}"
         );
         let unread = curved(plane_y(-1.0, -1.0)).unwrap_err();
         println!("two kinds: {unread}");
@@ -852,11 +857,14 @@ mod refusal_side {
                 && refusal.cell == crate::entity::EntityId::Face(face),
             "the description's bound, in band, naming the face: {refusal}"
         );
-        let (definite, _) = read(30.0 * eps());
-        let refusal = definite.expect_err("30ε apart");
+        let (past, face) = read(30.0 * eps());
+        let refusal = past.expect_err("30ε apart");
+        println!("cylinder sheet 30ε: {refusal}");
         assert!(
-            matches!(refusal.reading, ClassReading::Definite(_)),
-            "{refusal}"
+            matches!(refusal.reading, ClassReading::InBand(diag) if !diag.in_band())
+                && refusal.cell == crate::entity::EntityId::Face(face),
+            "the bound past the band shows no cell off, and the sheet turns its side to the \
+             shift, so none is measured off: {refusal}"
         );
     }
 
@@ -894,15 +902,17 @@ mod refusal_side {
 
     /// **Two splines: the face by the nets' gap.** A wall whose edges lie
     /// on its own net, offered a record `d` off it: held within ε, in band
-    /// past it, and definitely off past the band, the face named. Red where
-    /// the nets' gap is dropped or read at the wrong band.
+    /// past it, and past the band not shown to be on it, the face named:
+    /// the gap is the most that the two part, so it never shows them apart.
+    /// Red where the nets' gap is dropped, read at the wrong band, or
+    /// answered on its far side.
     #[test]
     fn a_wall_on_a_net_is_read_by_the_nets_gap() {
         for (d, want) in [
             (0.0, "held"),
             (0.99, "held"),
             (1.01, "in band"),
-            (10.1, "off"),
+            (10.1, "not shown"),
         ] {
             let (body, wall, kept) = wall_on_nets(0.0, d * eps());
             let read = match offered(&body, wall, kept) {
@@ -914,7 +924,8 @@ mod refusal_side {
                     assert!((off(&refusal) - d).abs() < 1e-6, "{refusal}");
                     assert_eq!(refusal.cell, crate::EntityId::Face(wall), "{refusal}");
                     match refusal.reading {
-                        ClassReading::InBand(_) => "in band",
+                        ClassReading::InBand(diag) if diag.in_band() => "in band",
+                        ClassReading::InBand(_) => "not shown",
                         ClassReading::Definite(_) => "off",
                         ClassReading::Unread(why) => panic!("{why:?}"),
                     }
@@ -963,6 +974,27 @@ mod refusal_side {
         let refusal = offered(&body, wall, kept).expect_err("the vertex may stand 1.2ε off");
         assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
         assert!((off(&refusal) - 1.2).abs() < 1e-6, "{refusal}");
+    }
+
+    /// **A cell's bound past the band is undecided, never off**: the nets
+    /// stand 0.6ε apart and one vertex is moved 30ε off the ends that meet
+    /// it, so the triangle's sum says how far from the record it can be and
+    /// not how far it is. Red where the bound's far side is an answer.
+    #[test]
+    fn a_vertex_whose_bound_is_past_the_band_is_not_said_to_be_off() {
+        let (mut body, wall, kept) = wall_on_nets(0.0, 0.6 * eps());
+        let v = body.face(wall).unwrap().boundary().next().unwrap().vertex();
+        let point = body.get_vertex(v).unwrap().point;
+        body.points.get_mut(point).unwrap().y += 30.0 * eps();
+        let refusal = offered(&body, wall, kept).expect_err("nothing shows the vertex on it");
+        assert_eq!(refusal.cell, crate::EntityId::Vertex(v), "{refusal}");
+        assert!(
+            matches!(refusal.reading, ClassReading::InBand(diag) if !diag.in_band()),
+            "{refusal}"
+        );
+        assert!((off(&refusal) - 30.6).abs() < 1e-6, "{refusal}");
+        let said = refusal.to_string();
+        assert!(said.contains("is not shown to stand on it"), "{said}");
     }
 
     /// Every edge of `wall` with the key `of` gives for each its

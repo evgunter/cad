@@ -1,7 +1,7 @@
 ---
 id: a-torus-class-is-bounded-over-both-whole-tori-not-the-moving-faces-region
 kind: issue
-title: A torus class is bounded over both whole tori, not over the moving face's region: a face under 2 eps off reads Definite at 2e-8
+title: A torus class is bounded over both whole tori, not over the moving face's region: a face under 2 eps off is refused at 2e-8
 status: open
 opened: 2026-12-11
 priority: P2
@@ -22,7 +22,9 @@ Found by ONEROUND on 2026-12-05 (PR 8330, since retired) and measured on `origin
 - **Main's class reading** of the short tube's torus face against the candidate's record (`one_record::mint_across`, the candidate listed first): `ClassUnheld { cell: Face(..), reading: Definite(2.0e-8) }`, for both torus faces of the short tube.
 - The probe is on `oneround/one-record-on-main-probes`.
 
-Pinned by `a_torus_class_is_read_over_both_tori::a_short_torus_face_under_two_eps_off_is_ruled_out_definitely` (sweep), through the test door `topo::test_support::class_reading` (minimal, added for it). The pin names this row and goes red when the reading changes.
+Pinned by `a_torus_class_is_read_over_both_tori::a_short_torus_face_under_two_eps_off_is_refused_past_the_band` (sweep), through the test door `topo::test_support::class_reading` (minimal, added for it). The pin names this row and goes red when the reading changes.
+
+**The bound is not an answer that the face is off.** Past the band it reads undecided (`ClassReading::InBand`, whose margin runs from zero to `2.0e-8`), and the text says that the face is not shown to stand on the record. The class still refuses, on the same bound.
 
 ## Fix
 

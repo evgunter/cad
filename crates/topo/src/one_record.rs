@@ -15,7 +15,7 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign, Tol};
+use geom_core::{Band, Decide, Held, Indeterminate, Margin, MarginDiag, Real, Sign, Tol};
 
 use crate::SurfaceKey;
 use crate::body::Body;
@@ -199,8 +199,10 @@ pub(crate) struct Wearer {
 /// and the disposition row with it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ClassReading {
-    /// The cell stands in the band of the record: neither on it nor
-    /// definitely off.
+    /// The cell is neither shown on the record nor shown off it: it
+    /// stands in the band of it, or its only reading is a bound from above
+    /// that passes the band ([`Indeterminate::in_band`] tells the two
+    /// apart).
     InBand(Indeterminate),
     /// The cell stands definitely off the record, though every link of
     /// the class read Zero.
@@ -278,8 +280,11 @@ impl core::fmt::Display for ClassUnheld {
             reading,
         } = self;
         let against = match reading {
-            ClassReading::InBand(diag) => {
+            ClassReading::InBand(diag) if diag.in_band() => {
                 format!("stands in band of it (margin {:e})", diag.margin)
+            }
+            ClassReading::InBand(diag) => {
+                format!("is not shown to stand on it (margin {:e})", diag.margin)
             }
             ClassReading::Definite(margin) => {
                 format!("stands definitely off it (margin {margin:e})")
@@ -362,11 +367,8 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::steer(
-                OneRecordRead::WorstCell,
-                geom_core::Margin::of(a.2 - b.2),
-                "F50",
-            ) == geom_core::k_stats::Pick::Positive)
+            && geom_core::k_stats::steer(OneRecordRead::WorstCell, Margin::of(a.2 - b.2), "F50")
+                == geom_core::k_stats::Pick::Positive)
 }
 
 /// **The worst cell of `faces`, all wearing one record, against the
@@ -484,7 +486,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
             (None, None) if let Some(gap) = spline_gap(own, kept, agree) => {
                 let cell = EntityId::Face(f);
                 match gap {
-                    Some(gap) => worst.read_as(OneRecordRead::OverRegion, cell, gap),
+                    Some(gap) => worst.read_bound(OneRecordRead::OverRegion, cell, gap),
                     None => return unread(cell, ClassUnread::NoBound(own.kind())),
                 }
                 seen.extend(face.boundary().map(|member| member.vertex()));
@@ -495,7 +497,7 @@ fn worst_cell<T: geom_brep::ScalarLanes>(
                     Ok(bound) => bound,
                     Err(why) => return unread(EntityId::Face(f), why),
                 };
-                worst.read_as(OneRecordRead::OverRegion, EntityId::Face(f), bound);
+                worst.read_bound(OneRecordRead::OverRegion, EntityId::Face(f), bound);
                 None
             }
             _ => {
@@ -720,11 +722,16 @@ impl<T: geom_brep::ScalarLanes> geom_core::CertifyHalf<T> for SplineCells<'_, T>
                 } else {
                     return unread(EntityId::Edge(edge), ClassUnread::EdgeUnread);
                 };
+                // A sum of distances, by the triangle inequality, and a
+                // certificate's largest residual is over all that it reads
+                // and not over this surface alone. So both are bounds from
+                // above, which show a cell on the record and never off it.
                 let mut within = |cell, more: T| {
-                    let margin = geom_core::Margin::of(gap + more + was);
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more + was);
-                    let margin = geom_core::Margin::of(gap + more).less(-limb);
-                    worst.read(OneRecordRead::CellOnRecord, cell, margin, gap + more);
+                    let far = gap + more;
+                    worst.read_bound(OneRecordRead::CellOnRecord, cell, far + was);
+                    let stored = Held::bound_read(far) + Held::bound(limb);
+                    let margin = Margin::held(stored).upper_bound();
+                    worst.read(OneRecordRead::CellOnRecord, cell, margin, far);
                 };
                 within(EntityId::Edge(edge), T::zero());
                 let (ends, (t0, t1)) = (crate::query::edge_ends(body, edge), curve.params());
@@ -764,18 +771,24 @@ impl<T: Decide> Worst<T> {
 
     /// Decides `margin` as `name` at the band, keeping it unless Zero.
     fn read_as<N: geom_core::decision::Names>(&mut self, name: N, cell: EntityId, margin: T) {
-        self.read(name, cell, geom_core::Margin::of(margin), margin);
+        self.read(name, cell, Margin::of(margin), margin);
+    }
+
+    /// [`Self::read_as`] where `most` bounds the cell's distance from above:
+    /// past the band it is undecided.
+    fn read_bound<N: geom_core::decision::Names>(&mut self, name: N, cell: EntityId, most: T) {
+        let margin = Margin::held(Held::bound_read(most)).upper_bound();
+        self.read(name, cell, margin, most);
     }
 
     /// [`Self::read_as`] on a margin that may carry a bound, `size` its
     /// reading for choosing which cell to name.
-    fn read<N: geom_core::decision::Names, A: geom_core::predicate::MarginTerms>(
-        &mut self,
-        name: N,
-        cell: EntityId,
-        margin: geom_core::Margin<T, A>,
-        size: T,
-    ) {
+    fn read<N, V, A>(&mut self, name: N, cell: EntityId, margin: Margin<V, A>, size: T)
+    where
+        N: geom_core::decision::Names,
+        V: Decide,
+        A: geom_core::predicate::MarginTerms,
+    {
         let reading = match geom_core::k_stats::decide_reported(name, margin, self.band) {
             Ok(decided) if decided.sign == Sign::Zero => return,
             Ok(decided) => ClassReading::Definite(decided.margin),

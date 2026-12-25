@@ -1289,7 +1289,7 @@ pub struct HullBound(());
 mod arm_ends;
 pub use arm_ends::ArmEnds;
 mod held;
-pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms};
+pub use held::{Arithmetic, Held, HeldHullBound, HeldTerms, HeldUpperBound};
 
 /// **The two ends of one quantity, of which a decision holds bounds**
 /// ([`Margin::at_most`], [`Margin::at_least`], [`Margin::between`],
@@ -1601,7 +1601,7 @@ impl<T: Decide> Margin<T, UpperBound> {
 /// What the second parameter of a [`Margin`] read for its sign may be:
 /// `()`, a margin read in `T` alone, an [`Allowance`], a [`HullBound`], the
 /// [`TwoEnds`] of a bounded quantity, an [`UpperBound`], or the terms of
-/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`]).
+/// one made from [`Held`] numbers ([`HeldTerms`], [`HeldHullBound`], [`HeldUpperBound`]).
 /// Sealed.
 pub trait MarginTerms: sealed::Sealed {}
 
