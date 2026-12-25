@@ -1885,6 +1885,14 @@ pub fn match_error_tag(err: &MatchError) -> &'static str {
         MatchError::WallsUndecided { .. } => "walls_undecided",
         MatchError::EndsUndecided { .. } => "strut_ends_undecided",
         MatchError::StrutsCross { .. } => "struts_cross",
+        MatchError::NotParallel { .. } => "wrap_not_parallel",
+        MatchError::ParallelUndecided { .. } => "wrap_parallel_undecided",
+        MatchError::NotConvex { .. } => "wrap_not_convex",
+        MatchError::ConvexUndecided { .. } => "wrap_convex_undecided",
+        MatchError::FacingUndecided { .. } => "wrap_facing_undecided",
+        MatchError::StationUndecided { .. } => "wrap_station_undecided",
+        MatchError::HolesCross { .. } => "wrap_holes_cross",
+        MatchError::HolesUndecided { .. } => "wrap_holes_undecided",
     }
 }
 
@@ -3664,20 +3672,22 @@ pub fn validation_error_tag(err: &ValidationError) -> &'static str {
     }
 }
 
-/// The stable tag for WHAT a census refusal is about — one entity, or
-/// the candidate face pair.
+/// The stable tag for WHAT a census refusal is about: one entity, one
+/// read to decide a pair, or the candidate face pair.
 ///
-/// Two arms and two different recourses, which is why the word is
-/// worth a caller's branch: an `entity` subject is one carrier outside
-/// the certifiable inventory, and the repair is that carrier's —
-/// simplify it, or certify it through a supported lane. A `face_pair`
-/// is a candidate CONTACT, and the repair is that pair's, not either
-/// face's: move the geometry so the two faces separate. The pair is
-/// unordered as a subject, so a caller resolving a refusal against its
-/// own records matches the pair either way round.
+/// The word says which repair a caller makes. An `entity` subject is
+/// one carrier outside the certifiable inventory, and the repair is
+/// that carrier's: simplify it, or certify it through a supported lane.
+/// A `cell_of_pair` is one carrier too, read to decide the pair that
+/// the finding also names (`pair_kinds`). A `face_pair` is a candidate
+/// CONTACT, and the repair is that pair's, not either face's: move the
+/// geometry so the two faces separate. The pair is unordered as a
+/// subject, so a caller resolving a refusal against its own records
+/// matches the pair either way round.
 pub fn census_subject_tag(subject: &CensusSubject) -> &'static str {
     match subject {
         CensusSubject::Entity(_) => "entity",
+        CensusSubject::CellOfPair { .. } => "cell_of_pair",
         CensusSubject::FacePair(_, _) => "face_pair",
     }
 }

@@ -44,7 +44,7 @@ pub(super) fn vertex_pass_answers(
     let mut declared = Declared::index(&geo, &Default::default());
     declared.confirmed.extend([(fa, fb), (fb, fa)]);
     let at = (v, point_of(body, v));
-    let mut errors = Vec::new();
+    let mut errors = PairFindings::stand_in();
     let _ = match on {
         FaceContainment::OnVertex(w) => {
             let other = (w, point_of(body, w));
@@ -62,7 +62,7 @@ pub(super) fn vertex_pass_answers(
         },
         FaceContainment::In | FaceContainment::Out => unreachable!("on an edge or a vertex"),
     };
-    match errors[..] {
+    match errors.found()[..] {
         [] => Some(true),
         [ValidationError::UnrecordedContact { .. }] => Some(false),
         _ => None,
@@ -214,7 +214,15 @@ fn answers(first: Side, second: Side, end: End) -> [[Option<bool>; 4]; 2] {
         [
             face_interiors_meet(&body, &geo, x, y, Facing::Same, band()).ok(),
             arc_interiors_meet(&body, &geo, x, y, Facing::Same, band()).ok(),
-            in_overlap_closure(&body, &geo, (x, y), cells, spot, band(), &mut Vec::new()),
+            in_overlap_closure(
+                &body,
+                &geo,
+                (x, y),
+                cells,
+                spot,
+                band(),
+                &mut PairFindings::stand_in(),
+            ),
             vertex_pass_answers(&body, (x, y), vertex, on),
         ]
     })
@@ -341,7 +349,7 @@ fn a_middle_beside_a_split_in_the_arc_answers_as_the_touch() {
                 let geo = snapshot(&body);
                 let probe = FaceContainment::OnEdge(arc_of(&body, fb));
                 let q = Curve3::circle(c + v * up, n, size(r), u).eval(mid);
-                let mut read = Vec::new();
+                let mut read = PairFindings::stand_in();
                 let on = (fb, probe);
                 let said = meets_at(&body, &geo, on, (fa, Facing::Same), q, band(), &mut read);
                 let what = format!("inside {share}, split {split}, middle {middle}");
@@ -421,7 +429,7 @@ fn a_crescent_is_shared_at_its_touch() {
                 axis,
                 Facing::Opposite,
                 band(),
-                &mut Vec::new(),
+                &mut PairFindings::stand_in(),
             );
             assert_eq!(read, Ok(true), "{small:?}, {x:e}");
         }
@@ -537,7 +545,7 @@ fn a_horn_at_a_touch_is_read_between_its_bounds() {
                 let axis = crate::face_normal::face_outward_normal(&body, pair[0].0)
                     .unwrap()
                     .vec();
-                let (at, mut errors) = ((touch, Angles::Asked), Vec::new());
+                let (at, mut errors) = ((touch, Angles::Asked), PairFindings::stand_in());
                 let read = cones_meet(
                     &body,
                     &geo,
@@ -585,7 +593,7 @@ fn a_joint_of_two_arcs_that_a_line_touches_is_read_by_the_bound_it_follows() {
     let geo = snapshot(&body);
     let cells = (EntityId::Vertex(joint), EntityId::Face(fa));
     for pair in [(fa, fb), (fb, fa)] {
-        let (spot, mut errors) = (Spot::Corner(q), Vec::new());
+        let (spot, mut errors) = (Spot::Corner(q), PairFindings::stand_in());
         let read = in_overlap_closure(&body, &geo, pair, cells, spot, band(), &mut errors);
         assert_eq!(read, Some(false), "{errors:?}");
         let on = FaceContainment::OnEdge(line.edge(&body, fa));
@@ -665,7 +673,8 @@ fn a_line_contact_enters_no_arc_that_touches_its_line() {
                 let q = small.point(x);
                 let end = EntityId::Vertex(vertex_at(&body, piece, q));
                 for pair in [(wall, piece), (piece, wall)] {
-                    let (cells, mut errors) = ((end, EntityId::Face(wall)), Vec::new());
+                    let (cells, mut errors) =
+                        ((end, EntityId::Face(wall)), PairFindings::stand_in());
                     let spot = Spot::Corner(q);
                     let read =
                         in_overlap_closure(&body, &geo, pair, cells, spot, band(), &mut errors);
@@ -708,7 +717,7 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
         axis,
         Facing::Opposite,
         band(),
-        &mut Vec::new(),
+        &mut PairFindings::stand_in(),
     );
     assert_eq!(read, Err(ConesUnread::Undecided));
     // Nor are the corners asked in their place, as the overlap's pieces ask.
@@ -733,7 +742,7 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
         axis,
         Facing::Same,
         band(),
-        &mut Vec::new(),
+        &mut PairFindings::stand_in(),
     );
     assert_eq!(read, Ok(true), "one in the other");
     // One that leaves the other way asks nothing of the two carriers.
@@ -749,7 +758,7 @@ fn a_corner_on_two_carriers_in_the_gap_is_unread() {
         axis,
         Facing::Same,
         band(),
-        &mut Vec::new(),
+        &mut PairFindings::stand_in(),
     );
     assert_eq!(read, Ok(false), "back to back");
 }
@@ -962,7 +971,7 @@ fn cones<T: geom::StoresFoot>(
     let geo = snapshot(body);
     [[x, y], [y, x]].map(|pair| {
         let axis = crate::face_normal::face_outward_normal(body, pair[0].0).unwrap();
-        let (at, errors) = ((q, Angles::Asked), &mut Vec::new());
+        let (at, errors) = ((q, Angles::Asked), &mut PairFindings::stand_in());
         cones_meet(
             body,
             &geo,
@@ -1020,6 +1029,44 @@ fn two_faces_that_abut_in_a_touchs_arc_share_what_is_past_the_band() {
                 assert_eq!(said.ok(), want, "{gap} ε apart, {long:?}: {said:?}");
             }
         }
+    }
+}
+
+/// **A corner that a sign in the band leaves unread is reported on the pair
+/// asked**: the two faces of [`abutting`], their arcs `5ε` apart where they
+/// end. Red where the escalation names other cells, or is not reported.
+#[test]
+fn a_corner_left_unread_by_a_sign_names_its_pair() {
+    let (c, _, _, v) = frame();
+    let q = c + v;
+    let mut body = Body::<f64>::new();
+    let pair = abutting().map(|[from, to]| {
+        let long = abut_at(5.0);
+        Shape::Corner(from, to).add(&mut body, q, long)
+    });
+    let geo = snapshot(&body);
+    for [x, y] in [pair, [pair[1], pair[0]]] {
+        let axis = crate::face_normal::face_outward_normal(&body, x.0).unwrap();
+        let (fx, fy) = (EntityId::Face(x.0), EntityId::Face(y.0));
+        let (at, mut errors) = ((q, Angles::Asked), PairFindings::of(fx, fy));
+        let read = cones_meet(
+            &body,
+            &geo,
+            [x, y],
+            at,
+            axis.vec(),
+            Facing::Same,
+            band(),
+            &mut errors,
+        );
+        assert_eq!(read, Err(ConesUnread::Escalated));
+        assert!(
+            matches!(
+                errors.found(),
+                [ValidationError::CensusEscalated { a, b, .. }] if (*a, *b) == (fx, fy)
+            ),
+            "{errors:?}"
+        );
     }
 }
 
@@ -1222,8 +1269,10 @@ fn a_line_contact_beside_a_horns_tip_enters_it() {
             };
             let geo = snapshot(&body);
             for pair in [(wall, horn), (horn, wall)] {
-                let (cells, mut errors) =
-                    ((EntityId::Vertex(tip), EntityId::Face(wall)), Vec::new());
+                let (cells, mut errors) = (
+                    (EntityId::Vertex(tip), EntityId::Face(wall)),
+                    PairFindings::stand_in(),
+                );
                 let spot = Spot::Corner(q);
                 let read = in_overlap_closure(&body, &geo, pair, cells, spot, band(), &mut errors);
                 assert_eq!(read, Some(want), "{off} ε off: {errors:?}");
@@ -1430,7 +1479,7 @@ fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, Con
         escalated: core::cell::Cell::default(),
     };
     let (x, y) = (Corner { from: a, to: b }, Corner { from: c, to: d });
-    leaving.corners_meet(x, y, &mut Vec::new())
+    leaving.corners_meet(x, y, &mut Vec::<Indeterminate>::new())
 }
 
 /// **Corners of boxed directions answer as every member does**, or not at all:
@@ -1559,7 +1608,7 @@ fn a_shared_run_settles_no_angle() {
             edges: (edges[0], edges[1]),
             kind,
         };
-        let (axis, errors) = (axis.vec(), &mut Vec::new());
+        let (axis, errors) = (axis.vec(), &mut PairFindings::stand_in());
         materials_meet(&body, &geo, pair, spot, axis, Facing::Same, band(), errors)
     };
     assert_eq!(read(MeetingKind::Along), Ok(true));
