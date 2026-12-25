@@ -1183,6 +1183,8 @@ mod review_gather_records;
 #[path = "crossing_review_a.rs"]
 mod crossing_review_a;
 
+#[path = "a_block_clear_of_a_cube_certifies_whole.rs"]
+mod a_block_clear_of_a_cube_certifies_whole;
 #[path = "review_10701_b.rs"]
 mod review_10701_b;
 #[path = "review_10701_b_time.rs"]
