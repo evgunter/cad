@@ -4114,7 +4114,7 @@ failure-output = "immediate-final"
 # A lofted arc as one wall: the sampling, the volumes and the cuts against the
 # definition, STEP and names (hosted runner, opt 1, beside others):
 #    0.49 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::a_loft_past_the_limit_still_builds
-#    1.3 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::a_stack_at_degree_one_is_the_definitions_slabs
+#    1.3 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::each_slab_is_written_from_its_own_sections
 #    10 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::every_wall_is_the_interpolant_of_its_sections_points
 #    32 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::every_body_has_the_volume_of_its_definition
 #    35 s  sweep::all a_lofted_arc_is_one_wall_through_its_points::a_loft_of_one_arc_circles_is_cut_across_its_rim
@@ -4128,7 +4128,7 @@ failure-output = "immediate-final"
 #    0.64 s  geom-brep pcurve_cache::weighted_row_rows::a_row_off_its_arc_pays_its_miss
 default-filter = """
 not (
-  (binary_id(sweep::all) & (test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_past_the_limit_still_builds) | test(=a_lofted_arc_is_one_wall_through_its_points::a_stack_at_degree_one_is_the_definitions_slabs) | test(=a_lofted_arc_is_one_wall_through_its_points::every_wall_is_the_interpolant_of_its_sections_points) | test(=a_lofted_arc_is_one_wall_through_its_points::every_body_has_the_volume_of_its_definition) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_of_one_arc_circles_is_cut_across_its_rim) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_ending_on_a_line_beside_arcs_is_cut_across_its_rim) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_of_three_angles_is_cut_across_its_rim))) |
+  (binary_id(sweep::all) & (test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_past_the_limit_still_builds) | test(=a_lofted_arc_is_one_wall_through_its_points::each_slab_is_written_from_its_own_sections) | test(=a_lofted_arc_is_one_wall_through_its_points::every_wall_is_the_interpolant_of_its_sections_points) | test(=a_lofted_arc_is_one_wall_through_its_points::every_body_has_the_volume_of_its_definition) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_of_one_arc_circles_is_cut_across_its_rim) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_ending_on_a_line_beside_arcs_is_cut_across_its_rim) | test(=a_lofted_arc_is_one_wall_through_its_points::a_loft_of_three_angles_is_cut_across_its_rim))) |
   (binary_id(step-import::all) & (test(=a_lofted_arc_wall_round_trips::a_wall_of_three_angles_comes_back) | test(=a_lofted_arc_wall_round_trips::a_closed_wall_comes_back))) |
   (binary_id(editor-core::all) & test(=loft_section_ids::a_cut_half_turn_names_its_pieces_after_the_whole)) |
   (binary_id(mesh::all) & test(=lofted_circle::wall_and_cap_share_the_vertex_where_a_walls_joint_meets_the_rim)) |

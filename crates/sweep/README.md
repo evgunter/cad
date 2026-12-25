@@ -243,19 +243,14 @@ in the value and in every derivative or symbol beside it.
   is not smooth by its knots. An arc has none, however wide: it is written
   with one more degree in place of the joints between its rational pieces.
   So a lofted circle is as many walls as its author drew arcs. *Not yet*:
-  three kinds of segment are still cut at every such joint
+  two kinds of segment are still cut at every such joint
   (`skin::body_walls`), since as one wall they would lose a body that builds
   today:
   - one whose wall is past the limit of degree, above;
   - one whose two sections touch at a point between an arc's pieces. One
     wall would pinch to a point inside its chart, and the match has no strut
     there to cut it at
-    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`);
-  - one at v-degree 1 through three sections or more. Its surface is the
-    same one, ruled between the sections' points. But two slabs meet in a
-    crease, which can turn from convex to concave along an arc, and an edge
-    has to end there; the joints are the only places where the loft ends one
-    (`work/lathe/a-stack-of-slabs-is-still-cut-at-an-arcs-joints.md`).
+    (`work/lathe/a-loft-whose-sections-touch-inside-an-arc-is-cut-at-its-writing.md`).
 - **Along the loft**, at each interior section when the v-degree is 1:
   one wall per segment per *slab*, the stretch between two sections. At
   a higher degree one smooth wall spans them all.

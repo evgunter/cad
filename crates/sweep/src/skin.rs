@@ -2368,8 +2368,7 @@ fn section_degrees<T: Real>(curves: &[Vec<Vec<RimCurve<T>>>], l: usize, j: usize
 /// `stated` v knots where the parameters are stated shares
 /// ([`skin_with`]). `curves` are the section curves the strips were made
 /// compatible from, `[section][loop][segment]`. A wall past the exact
-/// form's limit keeps its joints in its knots ([`one_weight`]), and so does
-/// every wall at v-degree 1 through three sections or more ([`body_walls`]).
+/// form's limit keeps its joints in its knots ([`one_weight`]).
 fn skin_strips<T: SpanLocate>(
     validated: Vec<ValidatedProfile<T>>,
     struts: Struts<T>,
@@ -2379,7 +2378,13 @@ fn skin_strips<T: SpanLocate>(
     params: &[T],
     stated: Option<&Knots<T>>,
 ) -> Result<LoftGeometry<T>, SkinError> {
-    let stacked = v_degree == 1 && params.len() >= 3;
+    // At v-degree 1 the body's walls are the slabs, each of two sections and
+    // under the limit, so this one surface through all of them is held as far
+    // as the products' binomials are exact.
+    let limit = match v_degree {
+        1 => geom_core::spline::pieces::BINOMIAL_EXACT_MAX,
+        _ => EXACT_WALL_DEGREE,
+    };
     let walls = strips
         .iter()
         .enumerate()
@@ -2387,11 +2392,7 @@ fn skin_strips<T: SpanLocate>(
             lp.iter()
                 .enumerate()
                 .map(|(j, strip)| {
-                    let held = if stacked {
-                        None
-                    } else {
-                        one_weight(strip, &section_degrees(curves, l, j), EXACT_WALL_DEGREE)?
-                    };
+                    let held = one_weight(strip, &section_degrees(curves, l, j), limit)?;
                     skin_with(held.as_deref().unwrap_or(strip), v_degree, params, stated)
                         .map(Arc::new)
                 })
@@ -2548,7 +2549,7 @@ fn stated_knots<T: SpanLocate>(
 /// from, `[section][loop][segment]`. The v parameters are read off the
 /// compatible strips.
 ///
-/// **Four kinds of segment keep the compatible strips' own weights and
+/// **Three kinds of segment keep the compatible strips' own weights and
 /// joints**, and the loft cuts their walls at each joint:
 /// - one whose exact form passes [`EXACT_WALL_DEGREE`];
 /// - one with a joint pinned in a slab where it has a wall. There the two
@@ -2557,14 +2558,7 @@ fn stated_knots<T: SpanLocate>(
 ///   corner;
 /// - one of a loop to which some section gives one side and corners. The
 ///   side is that section's whole turn, and the lamina lays a loop from two
-///   edges or sweeps it as one wall;
-/// - one at v-degree 1 through three sections or more. A slab there is
-///   ruled between two sections' points whatever their weights are, so it
-///   is the same surface; and the slabs meet at an interior section in a
-///   crease, which can turn from convex to concave along an arc as it does
-///   round a bend. An edge has to end where its crease turns, and the
-///   joints are the only places where the loft ends one
-///   (`work/loftmatch/the-loft-door-builds-bodies-with-a-mixed-dihedral-along-a-ruled-seam.md`).
+///   edges or sweeps it as one wall.
 ///
 /// # Errors
 ///
@@ -2600,11 +2594,34 @@ pub(crate) fn body_walls<T: SpanLocate>(
                 .enumerate()
                 .map(|(j, strip)| {
                     let slabs = strip.len() - 1;
-                    if v_degree == 1 && slabs >= 2 {
-                        return strip.windows(2).map(section_slab).collect();
-                    }
                     let touches = (0..columns[l][j].len())
                         .any(|i| (0..slabs).any(|s| joint(l, j, i, s) && !flat(l, j, s)));
+                    if v_degree == 1 && slabs >= 2 {
+                        let held = if touches || whole_turn {
+                            None
+                        } else {
+                            strip
+                                .windows(2)
+                                .enumerate()
+                                .map(|(s, held)| {
+                                    let raw = [&curves[s][l][j], &curves[s + 1][l][j]];
+                                    let degrees = &section_degrees(curves, l, j)[s..s + 2];
+                                    one_weight(&slab_rows(raw, held)?, degrees, EXACT_WALL_DEGREE)
+                                })
+                                .collect::<Result<Option<Vec<_>>, _>>()?
+                        };
+                        return match held {
+                            Some(slabs) => slabs
+                                .into_iter()
+                                .map(|rows| {
+                                    let sides: Vec<_> =
+                                        rows.into_iter().map(RimCurve::Side).collect();
+                                    section_slab(&sides)
+                                })
+                                .collect(),
+                            None => strip.windows(2).map(section_slab).collect(),
+                        };
+                    }
                     let rows = strip_rows(strip)?;
                     let held = if touches || whole_turn {
                         None
@@ -2618,6 +2635,43 @@ pub(crate) fn body_walls<T: SpanLocate>(
         })
         .collect::<Result<_, _>>()?;
     Ok((walls, params))
+}
+
+/// **A slab's two rows, made compatible with each other alone**: `raw` what
+/// its sections give the wall, `held` the same two in the strip that every
+/// section shares, whose end points are the corners as the door wrote them
+/// ([`pin_strips`]). So a joint or an angle that only another section has
+/// costs the slab nothing.
+fn slab_rows<T: SpanLocate>(
+    raw: [&RimCurve<T>; 2],
+    held: &[RimCurve<T>],
+) -> Result<Vec<NurbsCurve3<T>>, SkinError> {
+    let rims = raw
+        .into_iter()
+        .zip(held)
+        .map(|(rim, held)| {
+            let Some(c) = rim.side() else {
+                return Ok(held.clone());
+            };
+            let mut control = c.control().to_vec();
+            let n = control.len() - 1;
+            control[0] = held.point(0);
+            control[n] = held.point(held.last());
+            NurbsCurve3::new(c.knot_values().clone(), control, c.weights().to_vec())
+                .map(RimCurve::Side)
+                .map_err(built)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let sides: Vec<NurbsCurve3<T>> = rims.iter().filter_map(RimCurve::side).cloned().collect();
+    let mut sides = make_compatible(&sides)?.into_iter();
+    let rims: Vec<RimCurve<T>> = rims
+        .into_iter()
+        .map(|rim| match rim {
+            RimCurve::Side(own) => RimCurve::Side(sides.next().unwrap_or(own)),
+            corner @ RimCurve::Corner(_) => corner,
+        })
+        .collect();
+    strip_rows(&rims)
 }
 
 /// The ruled wall between two sections' rims of one compatible strip,

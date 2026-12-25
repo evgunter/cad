@@ -2,10 +2,11 @@
 id: a-stack-of-slabs-is-still-cut-at-an-arcs-joints
 kind: issue
 title: A loft or sweep at v-degree 1 through three sections or more still cuts an arc at its joints
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-25
 ---
 
 
