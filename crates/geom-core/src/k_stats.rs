@@ -2742,9 +2742,16 @@ pub fn steer<T: Decide, A: MarginTerms>(
     pick_off_the_record(name, margin, ledger_row, Band::least())
 }
 
-/// [`steer`] on a band the caller names, for an order that is read on
-/// another than the least (`geom-brep`'s `chart_singularity` order of two
-/// distances, F53, on [`Band::enclosure_sign`]).
+/// [`steer`] on a band the caller names. Two uses:
+///
+/// - an order that is read on another band than the least (`geom-brep`'s
+///   `chart_singularity` order of two distances, F53, on
+///   [`Band::enclosure_sign`]);
+/// - which of two true wordings an answer already settled is given in,
+///   where one of them claims more, and claims it only past the caller's
+///   band (`topo`'s `plane_misses`, F90: a step that takes no crossing is
+///   refused either way, and says that there is no trace only where a miss
+///   is shown).
 pub fn steer_at<T: Decide, A: MarginTerms>(
     name: impl Names,
     margin: Margin<T, A>,
@@ -4038,6 +4045,11 @@ pub fn prove_one_sided<T: Decide, A: MarginTerms, N: Names>(
 /// since the answer is read off it, and an undecided one is not: "not
 /// proved" either way is the caller's to say, and `why` says what is asked
 /// then. A test that only prunes a search is [`prove_one_sided`].
+///
+/// A zero and a negative sign are on the record too. A question that is
+/// answered the second way has shown its first way negative, and that sign
+/// is all that says so: without it both answers leave one record, a positive
+/// sign, and a leaf where the answer has turned reads as the witness did.
 pub fn proved<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
@@ -4813,7 +4825,7 @@ impl Real for Probe {
         Self(x)
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         Self(x)
     }
 

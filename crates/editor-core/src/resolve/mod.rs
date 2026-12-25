@@ -1869,7 +1869,7 @@ impl<U: Decide + topo::AtRestPolicy> PriorCtx for Prior<'_, U> {
             body: body.clone(),
             patch: MeshPatchKey {
                 node,
-                entity: carrier.in_value(entity),
+                entity: carrier.in_value(self.ctx.eval, entity),
             },
         })
     }
@@ -1934,7 +1934,7 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
         Some((carrier, Entry::Unique(entity))) => {
             return Resolution::Resolved(Resolved {
                 node: carrier.node,
-                entity: carrier.in_value(*entity),
+                entity: carrier.in_value(new.eval, *entity),
             });
         }
         Some((carrier, Entry::Tied(ents))) => {
@@ -2751,11 +2751,20 @@ struct Carrier<'a> {
 }
 
 impl Carrier<'_> {
-    /// `entity` of this table as the node's value holds it: a split's
-    /// half at its port, every other output's body as it stands.
-    fn in_value(self, entity: EntityRef) -> EntityRef {
+    /// `entity` of this table, one of `eval`'s, as the node's value holds
+    /// it: at its body's output-body index
+    /// ([`Evaluation::output_index`]).
+    fn in_value<T: topo::AtRestPolicy + Decide>(
+        self,
+        eval: &Evaluation<T>,
+        entity: EntityRef,
+    ) -> EntityRef {
+        let body = eval
+            .output_var(self.node, self.port)
+            .and_then(|var| eval.output_index(var, entity.body))
+            .unwrap_or_else(|| unreachable!("{:?} has a table, so it evaluated", self.node));
         EntityRef {
-            body: entity.body + u32::from(self.port),
+            body,
             key: entity.key,
         }
     }

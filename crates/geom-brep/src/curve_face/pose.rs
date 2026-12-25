@@ -14,7 +14,7 @@
 //!
 //! - **`Lies` is the within-band reader's** ([`crate::within_band`]),
 //!   reached through the scalar's value channel
-//!   ([`crate::ScalarLanes::within_band`]). A rung that reads the span on
+//!   ([`crate::ValueLanes::within_band`]). A rung that reads the span on
 //!   the surface hands it to the reader, and an arm with no rung that
 //!   excludes `Lies` (a definite discriminant, a definite swing, a
 //!   definite second harmonic) asks the reader before it answers

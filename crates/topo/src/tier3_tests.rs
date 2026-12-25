@@ -4083,24 +4083,37 @@ mod line_conic_review {
     }
 
     /// The row's own seat: the shelf's `y = 0.30` underside edge crosses
-    /// the cap's rim twice, coplanar. Bare and with the (cap, underside)
-    /// patch, the overlap cell on the cap is a hard finding.
+    /// the cap's rim twice, coplanar. Bare, the seat is a hard finding;
+    /// with the (cap, underside) patch, the round wall in reach is.
     #[test]
     fn a_shelf_edge_crossing_the_rim_in_plane_never_validates_clean() {
         let (body, cap, under) = post_and_box((0.0, 0.9), (0.0, 0.30), (0.5, 0.54));
-        for records in [ContactRecords::default(), patch(cap, under)] {
-            let errors = validate(&body, &records);
-            assert!(
-                errors.iter().any(|e| matches!(
-                    e,
-                    ValidationError::UnrecordedContact {
-                        contact: crate::CensusContact::EdgeFaceOverlap { face, .. },
-                        ..
-                    } if *face == cap
-                )),
-                "the shelf edge's cell in the cap stays hard: {errors:?}"
-            );
-        }
+        let bare = validate(&body, &ContactRecords::default());
+        assert!(
+            bare.iter().any(|e| matches!(
+                e,
+                ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } if [finding.pair.a, finding.pair.b].contains(&cap)
+                    && [finding.pair.a, finding.pair.b].contains(&under)
+            )),
+            "the shelf rests on the cap: {bare:?}"
+        );
+        // The record answers for the seat, and not for the round wall.
+        let recorded = validate(&body, &patch(cap, under));
+        let round = |f| !matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+        assert!(
+            recorded.iter().any(|e| matches!(
+                e,
+                ValidationError::CensusUndecidable {
+                    a: crate::EntityId::Face(a),
+                    b: crate::EntityId::Face(b),
+                    ..
+                } if (round(*a) && *b == under) || (*a == under && round(*b))
+            )),
+            "the wall against the shelf stays hard: {recorded:?}"
+        );
     }
 
     /// The tangent case: the box's `y = 0.45` underside edge touches the
