@@ -105,24 +105,10 @@ impl On {
             sense: FaceSense::ALONG,
         };
         let on = body.set_face_surface(seed.face, surface).unwrap();
-        let cut = |body: &mut Body<f64>, carrier: Curve3<f64>, (t0, t1): (f64, f64)| {
-            let [a, b, c] = [0.0, 1.0, 2.0].map(|t| carrier.eval(t));
-            let frame = Frame::new(a, (b - a).cross(c - a).normalize(), (b - a).normalize());
-            let plane = body.add_surface(Surface::Plane { frame });
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::Intersection {
-                    pair: SurfacePair::new(on, plane),
-                    selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
-                },
-                carrier: geom_brep::StatedCurve::new(carrier),
-                param_start: t0,
-                param_end: t1,
-            }
-        };
         // What the sections stand apart in the middle, over the climb there.
         let climb = width / (self.radius() * (1.0 - HALF.cos()));
         let (tilted, end) = self.section(climb);
-        let tilted = cut(&mut body, tilted, (-end, end));
+        let tilted = cut(&mut body, on, tilted, (-end, end));
         let lone = MevSite::Lone {
             r#loop: seed.r#loop,
         };
@@ -133,7 +119,7 @@ impl On {
             Size::fixture(self.radius()),
             Vec3::new(HALF.cos(), HALF.sin(), 0.0),
         );
-        let back = cut(&mut body, back, (0.0, 2.0 * HALF));
+        let back = cut(&mut body, on, back, (0.0, 2.0 * HALF));
         let ends = MefSite::Chords {
             he1: out.he_minus,
             he2: out.he_plus,
@@ -145,6 +131,27 @@ impl On {
         body.mef(ends, back, shared, tol).unwrap();
         crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
         body
+    }
+}
+
+/// `carrier` over a span as the section of the surface `on` by its plane.
+fn cut(
+    body: &mut Body<f64>,
+    on: crate::SurfaceKey,
+    carrier: Curve3<f64>,
+    (t0, t1): (f64, f64),
+) -> EdgeCurveSpec<f64> {
+    let [a, b, c] = [0.0, 1.0, 2.0].map(|t| carrier.eval(t));
+    let frame = Frame::new(a, (b - a).cross(c - a).normalize(), (b - a).normalize());
+    let plane = body.add_surface(Surface::Plane { frame });
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Intersection {
+            pair: SurfacePair::new(on, plane),
+            selector: geom_brep::CurveSelector::Witness(carrier.mid_point(t0, t1)),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier),
+        param_start: t0,
+        param_end: t1,
     }
 }
 
@@ -212,20 +219,49 @@ fn a_lens_is_read_on_each_analytic_chart() {
     }
 }
 
-/// **A cylinder or a cone face whose side is not read refuses as that**: a
-/// lens 1.5ε across has no point clear of its edges. A sphere's is read
-/// off the poles, whatever its width.
+/// **An analytic face whose side is not read refuses, once**: a lens 1.5ε
+/// across has no point clear of its edges. A cylinder's face is refused as
+/// that. A cone's is named by the chart-singularity arm, which does not tell
+/// whether its apex is in it. A sphere's is read off the poles, whatever its
+/// width.
 ///
-/// *Breaks if* an unread analytic side passes, or is refused as inverted.
+/// *Breaks if* an unread analytic side passes, is refused as inverted, or is
+/// refused beside the finding that says why.
 #[test]
 fn check_6_refuses_an_analytic_side_that_it_does_not_read() {
     let thin = 1.5 * Tol::witness().get().eps;
-    for on in [On::Cylinder, On::Cone] {
-        let body = on.lens(thin);
+    let body = On::Cylinder.lens(thin);
+    assert!(
+        both_faces_refuse(&body, |why| matches!(why, CurvedSideWhy::NotFound(_))),
+        "{:?}",
+        check_6(&body)
+    );
+    let body = On::Cone.lens(thin);
+    let said = read(&body);
+    let unread = |side: &Result<Sign, ChartSideUnread>| {
+        matches!(
+            side,
+            Err(ChartSideUnread::Refused(CurvedSideWhy::NotFound(_)))
+        )
+    };
+    assert!(said.iter().all(unread), "{said:?}");
+    let found = crate::validate_geometric(&body, Tol::witness()).unwrap_err();
+    for at in faces(&body) {
+        let on_it: Vec<_> = found
+            .iter()
+            .filter(|e| match e {
+                ValidationError::ChartSingularityUndecided { face, .. }
+                | ValidationError::CurvedSideUnread { face, .. }
+                | ValidationError::CurvedSenseInverted { face } => *face == at,
+                _ => false,
+            })
+            .collect();
         assert!(
-            both_faces_refuse(&body, |why| matches!(why, CurvedSideWhy::NotFound(_))),
-            "{on:?}: {:?}",
-            crate::validate_geometric(&body, Tol::witness())
+            matches!(
+                on_it[..],
+                [ValidationError::ChartSingularityUndecided { .. }]
+            ),
+            "{on_it:?}"
         );
     }
     let found = check_6(&On::Sphere.lens(thin));
@@ -430,7 +466,7 @@ fn band_between_two_caps() -> Body<f64> {
         let centre = Point3::origin() + middle * 0.4_f64.cos();
         let out = (Point3::new(0.0, 0.0, up) - centre).normalize();
         let circle = Curve3::circle(centre, -middle, Size::fixture(0.4_f64.sin()), out);
-        let circle = arc(circle, (0.0, core::f64::consts::TAU), key);
+        let circle = cut(&mut body, key, circle, (0.0, core::f64::consts::TAU));
         let site = MefSite::Lone { r#loop };
         let shared = FaceSurface::Shared { key, sense };
         body.mef(site, circle, shared, tol).unwrap();
