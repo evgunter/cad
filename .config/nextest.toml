@@ -70,16 +70,17 @@ failure-output = "immediate-final"
 #   23.5 s  sweep::all a_cut_loft_unites_again::a_cut_barrels_halves_hold_its_volume_and_their_union_refuses
 #   22.8 s  sweep::all a_cut_loft_unites_again::a_cut_half_against_a_brick_flush_with_its_cut
 # A brick whose edges meet the part of a loft's wall that a cut took away, both
-# orders (this box, opt 0, alone):
-#   188   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_through_a_square_lofts_lost_corner_meets_no_face
-#   353   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_grazing_a_round_lofts_lost_seam_meets_no_face
-#   438   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there
-#    13   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_lying_in_a_wall_still_there_refuses
-#   532   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face
-#   161   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_beside_the_trim_has_its_outcome
-#    57   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_ending_on_the_trim_or_along_it_refuses
-#    41   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget
-#   TBRICK s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::a_brick_just_inside_the_band_off_a_round_lofts_cut_is_invalid
+# orders, each volume read and each body's points placed (this box, opt 0, four
+# at a time):
+#   609   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_through_a_square_lofts_lost_corner_meets_no_face
+#   676   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_grazing_a_round_lofts_lost_seam_meets_no_face
+#  1050   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there
+#     9   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_lying_in_a_wall_still_there_refuses
+#  1348   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face
+#   369   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_beside_the_trim_has_its_outcome
+#    41   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_ending_on_the_trim_or_along_it_refuses
+#    35   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::an_edge_along_a_trim_close_by_spends_the_budget
+#    84   s  sweep::all a_brick_through_what_a_cut_took_from_a_loft::a_brick_just_inside_the_band_off_a_round_lofts_cut_is_invalid
 # A walk asked for one face of its chart (this box, opt 0, beside other runs):
 #    3.8 s  geom-brep curve_face::spline_face::off_the_face_rows::an_unprovable_meeting_off_the_face_is_none_of_its
 #    0.67 s  geom-brep curve_face::spline_face::off_the_face_rows::a_lying_span_on_the_face_or_beside_its_rim_refuses
