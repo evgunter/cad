@@ -3378,3 +3378,15 @@ build and takes ten seconds.
   written, about kinds or sizes that later came through its door. Two were
   found by the reviews' question "who swallows the refusal", and one by asking
   whether the premise in a comment still holds. Both stay in the briefs.
+
+### 2026-12-25 07:56Z: PR 11028's review is in (SCALAR orchestrator)
+
+- APPROVE-WITH-FIXES: the bound holds everywhere it was sampled, and a body with
+  such a seam answers its closed forms through every door tried. The fix pass is
+  small, since the PR mends a red of ours: the collapse's own refusal is kept in
+  band, and the texts say which distances hold. A column between half the band's
+  zero and the zero inside a side is still refused; that is a P2 row, since
+  putting the collapse first could move the bits of every boundary row.
+- For the briefs: a row over a banded choice tries the stretch next to the
+  threshold too. A4 tried a quarter of the zero and three distances past it, and
+  the gap was between them.
