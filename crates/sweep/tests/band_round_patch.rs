@@ -22,7 +22,7 @@ test_utils::gated_to!["crates/sweep/src/blend/"];
 use core::f64::consts::{FRAC_PI_4, PI};
 
 use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point3, Vec3};
-use sweep::blend::{BlendError, UnbuiltEnd};
+use sweep::blend::{BlendError, Blended, UnbuiltEnd};
 use sweep::test_support::{assert_naming_totality, at_rest, sketch_from_axes};
 use topo::{Body, EdgeKey, validate_geometric};
 
@@ -332,6 +332,27 @@ fn a_nearly_tangent_corner_takes_a_patch() {
     }
 }
 
+/// A cube of half-side `h` about `at`.
+fn cube([x, y, z]: [f64; 3], h: f64) -> topo::AtRestBody<f64> {
+    let square = vec![
+        (x - h, y - h, 0.0),
+        (x + h, y - h, 0.0),
+        (x + h, y + h, 0.0),
+        (x - h, y + h, 0.0),
+    ];
+    at_rest(&prism::<f64>(&square, at_height(z - h), 2.0 * h), tol())
+}
+
+/// Whether a blend refused for what its reach met.
+fn met(got: &Result<Blended<f64>, BlendError>) -> bool {
+    matches!(
+        got,
+        Err(BlendError::FaceClearance { .. }
+            | BlendError::FaceClearanceUncertified { .. }
+            | BlendError::WhollyInside { .. })
+    )
+}
+
 /// **A void near the patch is met before anything is carved**: one in what
 /// the ball leaves at the corner refuses, and one that it covers, a
 /// centimetre in, is carried through. The outlines' walls curve toward
@@ -356,15 +377,8 @@ fn a_void_at_a_patch_is_read() {
         let o = outline(name);
         for ([x, y, z], clear) in [(gone, false), (stays, true)] {
             let (plate, _) = whole(&o, 1.0);
-            let cube = vec![
-                (x - H, y - H, 0.0),
-                (x + H, y - H, 0.0),
-                (x + H, y + H, 0.0),
-                (x - H, y + H, 0.0),
-            ];
-            let cube = prism::<f64>(&cube, at_height(z - H), 2.0 * H);
             let hollow =
-                topo::boolean::subtract(&at_rest(&plate, tol()), &at_rest(&cube, tol()), tol())
+                topo::boolean::subtract(&at_rest(&plate, tol()), &cube([x, y, z], H), tol())
                     .unwrap();
             let body = at_rest(&hollow.body().expect("a body").body, tol());
             assert_eq!(
@@ -384,15 +398,7 @@ fn a_void_at_a_patch_is_read() {
                 continue;
             }
             let got = Fillet.apply::<f64>(&body, &edges, r);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::FaceClearance { .. }
-                        | BlendError::FaceClearanceUncertified { .. }
-                        | BlendError::WhollyInside { .. })
-                ),
-                "{name}: {got:?}"
-            );
+            assert!(met(&got), "{name}: {got:?}");
         }
     }
 }
@@ -443,5 +449,49 @@ fn a_mixed_corner_with_a_round_rim_says_so() {
         Fillet
             .apply::<f64>(&body, &odds, 0.1)
             .unwrap_or_else(|e| panic!("{what}, the uprights alone: {e}"));
+    }
+}
+
+/// **A patch between walls that curve hard past it**: a horn, whose tip
+/// lies between a circle of radius 1 and one of 0.4 that bites into it, cut
+/// off flat half a turn on. From the patch's centre the outer wall's foot
+/// stands behind the tip, and the chord to the tip runs through the bite.
+/// So a void in what goes just beside that foot, and one between the walls,
+/// are each read there or nowhere, and both refuse; the plate without them
+/// builds.
+#[test]
+fn a_void_at_a_horns_tip_is_read() {
+    let r = 0.45;
+    // The circles stand about the origin and about (0.65, 0).
+    let x: f64 = (1.0 - 0.16 + 0.65 * 0.65) / 1.3;
+    let y = (1.0 - x * x).sqrt();
+    let cut = 200.0_f64;
+    let o = vec![
+        (x, y, arc(cut - y.atan2(x).to_degrees())),
+        (cut.to_radians().cos(), cut.to_radians().sin(), 0.0),
+        (1.3 - x, -y, -arc(180.0)),
+    ];
+    let (plate, _) = whole(&o, 1.0);
+    let plate = at_rest(&plate, tol());
+    let asked = |body: &Body<f64>| {
+        let mut edges = edges_where(body, |p| (p.z - 1.0).abs() < 1e-9);
+        edges.extend(uprights(body, |p| p.x > 0.9));
+        assert_eq!(edges.len(), 4, "FIXTURE: the top and the tip");
+        edges
+    };
+    let out = Fillet
+        .apply::<f64>(&plate, &asked(&plate), r)
+        .expect("the plate alone");
+    validate_geometric(&out.body, tol()).expect("the plate at rest");
+    assert_eq!(out.naming.corners.len(), 1, "a patch at the tip");
+
+    for (what, at, h) in [
+        ("beside the foot", [0.1181, 0.9893, 0.5576], 0.0015),
+        ("between the walls", [0.58, 0.575, 0.695], 0.01),
+    ] {
+        let hollow = topo::boolean::subtract(&plate, &cube(at, h), tol()).unwrap();
+        let body = at_rest(&hollow.body().expect("a body").body, tol());
+        let got = Fillet.apply::<f64>(&body, &asked(&body), r);
+        assert!(met(&got), "{what}: {got:?}");
     }
 }

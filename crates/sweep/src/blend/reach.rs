@@ -1603,11 +1603,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             let n = normal_at(body, f, pv)?;
             let cap = half_space(pv, n, q);
             core.push(cap.clone());
-            // Its plane at the vertex is not the wall where the wall is
-            // round (a corner with a round rim), so nothing is exact there.
-            if patch.is_some() {
-                exact &= matches!(surface_of(body, f)?, Surface::Plane { .. });
-            }
+            // At a round wall (a corner with a round rim) the plane is the
+            // wall's tangent at the vertex. Where the wall bends into the
+            // solid the core runs past it, over no material, and where it
+            // bends away the core stops short of it. So what the core holds
+            // of the material is the band's either way.
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
                 // (`BlendDecision::CornerIndependence`, levered at the size), so
