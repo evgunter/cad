@@ -1429,7 +1429,7 @@ fn describe_section_rim<T: Decide + topo::AtRestPolicy>(
     let [(kb, below), (ka, above)] = walls;
     let line = |v: T| geom_brep::Pcurve::iso_row(v, (T::zero(), T::one()), (t0, t1));
     let alone = |image| EdgeDescriptionSpec::chart_image(kb, image).declared_by(declared);
-    let (shared, alone) = match spec.carrier {
+    let (shared, alone) = match *spec.carrier {
         Curve3::Circle(..) => match geom_brep::pick_arc_rim(
             &spec.carrier,
             (t0, t1 - t0),
@@ -2004,7 +2004,7 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         strut,
                         EdgeCurveSpec {
                             description,
-                            carrier: carrier.clone(),
+                            carrier: geom_brep::StatedCurve::new(carrier.clone()),
                             param_start: T::zero(),
                             param_end: T::one(),
                         },

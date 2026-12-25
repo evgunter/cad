@@ -12433,10 +12433,10 @@ mod tests {
                     pair: SurfacePair::new(sphere, rim_plane),
                     selector: geom_brep::CurveSelector::Witness(Point3::new(-rad(z), 0.0, z)),
                 },
-                carrier: Curve3::Circle(geom::Circle::new(
+                carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
                     held(-normal),
                     geom_core::Size::fixture(rad(z)),
-                )),
+                ))),
                 param_start: 0.0,
                 param_end: core::f64::consts::TAU,
             };

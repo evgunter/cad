@@ -37,7 +37,8 @@ fn cylinder<T: Decide + crate::props::AtRestPolicy>(radius: T, top: T, tol: Tol)
             geom_core::Size::fixture(radius),
             x,
         );
-        EdgeCurveSpec::arc_of_circle(circle, T::zero(), T::tau()).unwrap()
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), T::zero(), T::tau())
+            .unwrap()
     };
     let cap = |at: T, normal: Vec3<T>| FaceSurface::New {
         surface: Surface::Plane {
