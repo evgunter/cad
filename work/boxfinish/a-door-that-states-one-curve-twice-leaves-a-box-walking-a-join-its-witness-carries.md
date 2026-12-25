@@ -40,11 +40,13 @@ other row goes red.
 **What to build.** Each door states a curve once:
 
 - the split, by
-  `a-split-reads-one-walls-section-once-for-each-face-of-the-wall`, which should cure
-  the slivers (inferred: their two arcs each came from a face's own reading);
+  `a-split-reads-one-walls-section-once-for-each-face-of-the-wall`, which should
+  cure the slivers (inferred: their two arcs each came from a face's own
+  reading);
 - the Boolean's two section chords, by one reading for the pair of surfaces, as
   its carried chords have (`boolean::section_table`);
 - the offset doors and the blend, by one image for each statement that they
   move, as a rigid motion has (`geom_brep::Restated`).
 
 **Done** when `carried_by_bits` is deleted and no pose refuses that built with it.
+The eight turned slivers say when that is: all of them split at `f64` without it.
