@@ -642,8 +642,9 @@ fn a_press_after_its_trial_runs_nothing() {
         let kept = KeptResults::default();
         whole(&doc, &kept, RunOf::Committed);
         whole(&edited, &kept, RunOf::Committed);
-        assert_eq!(whole(&edited, &kept, RunOf::Trial).recomputed, 0);
-        assert_eq!(whole(&tried, &kept, RunOf::Trial).recomputed, 3);
+        let trying = kept.trying();
+        assert_eq!(whole(&edited, &trying, RunOf::Trial).recomputed, 0);
+        assert_eq!(whole(&tried, &trying, RunOf::Trial).recomputed, 3);
         for doc in then {
             assert_eq!(whole(doc, &kept, RunOf::Committed).recomputed, 0);
         }
