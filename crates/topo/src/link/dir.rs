@@ -213,10 +213,10 @@ impl<T: Decide> Dir<T> {
 
     /// **A Boolean sector's bound leaving the vertex along `dir`**, as its
     /// support stands behind it (`boolean::sectors::BoolSector`): a line
-    /// edge's chord at its exact reach, its far vertex held; a curved edge's tangent at its reach from the vertex, from
-    /// below and from above; a divider over the extent the walk drew it
-    /// in (`star::walk::Divider`). Refuses with why for a divider that has
-    /// none ([`crate::bound_side::NoReach`]).
+    /// edge at its exact reach, its far vertex held; a curved edge at its
+    /// reach from the vertex, from below and from above; a divider over the
+    /// extent the walk drew it in (`star::walk::Divider`). Refuses with why
+    /// for a divider that has none ([`crate::bound_side::NoReach`]).
     pub(crate) fn of_bound(
         dir: Vec3<T>,
         support: crate::bound_side::BoundSupport<T>,

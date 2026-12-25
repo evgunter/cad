@@ -12935,9 +12935,8 @@ fn gaps_apart<T: Decide>(
 type Side<T> = (geom_core::Point3<T>, geom_core::Point3<T>, UnitVec3<T>);
 
 /// Two straight edges `[a0, a1]` and `[b0, b1]` in one plane, along `ea` and
-/// `eb`. First the
-/// gap between their projections on either one's axis ([`gaps_apart`],
-/// [`geom_core::one_line`]): projections apart past the band hold every
+/// `eb`. First the gap between their projections on either one's axis
+/// ([`gaps_apart`], [`geom_core::one_line`]): projections apart past the band hold every
 /// pair of points apart by as much, whatever the ends' sides would read.
 /// The four points are the body's stored vertex positions
 /// ([`edge_endpoints`]). Then the four
