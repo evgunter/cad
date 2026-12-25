@@ -536,6 +536,34 @@ fn an_unread_cut_leaves_no_no_and_a_yes_stands_past_it() {
     }
 }
 
+/// **A piece inside both answers past one in band**: a block standing on half
+/// a disc's chord, five zeros off it. The disc's arc lies out of the block and
+/// its chord is in band of the block's side, and the block's other sides, read
+/// after them, are inside the disc.
+#[test]
+fn a_piece_inside_answers_past_one_in_band() {
+    let still = |x: f64| (x, 0.0, 0.0);
+    let half = Shape::Half([still(0.0); 2], true);
+    let read = |low: f64| {
+        let block = Shape::Block([still(-0.25), still(low)], [still(0.25), still(0.5)]);
+        let (body, [a, b]) = faces(0.0, &[half, block], Facing::Same).unwrap();
+        let bracket = k_stats::Bracket::open();
+        let chord = body.proven_face(a).edge_set().into_iter().last().unwrap();
+        let mid = body.proven_edge(chord).certified().unwrap().mid_point();
+        let at = (a, FaceContainment::OnEdge(chord));
+        let mut found = PairFindings::stand_in();
+        let geo = snapshot(&body);
+        let facing = (b, Facing::Same);
+        let first = meets_at(&body, &geo, at, facing, mid, band(), &mut found);
+        drop(bracket.finish());
+        let whole = arc_interiors_meet(&body, &geo, a, b, Facing::Same, band());
+        (first.map(|met| met.is_some()), whole)
+    };
+    let gap = f64::midpoint(band().zero(), band().escalate());
+    assert_eq!(read(gap), (Err(InteriorsUnread::Undecided), Ok(true)));
+    assert_eq!(read(0.1), (Ok(false), Ok(true)), "clear of the chord");
+}
+
 #[test]
 fn two_faces_on_one_plane_record_what_every_member_records() {
     fn read<T: AtRestPolicy>(p: T, (shapes, facing): &Pair) -> Option<bool> {
