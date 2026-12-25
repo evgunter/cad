@@ -275,14 +275,26 @@ pub(crate) fn axis_foot_in_range<const N: usize>(points: [[f64; 3]; N], r: f64) 
     points.iter().flatten().all(|&x| ok(x)) && ok(r)
 }
 
-/// Whether [`crate::exact::cone_foot`] answers for these inputs: every
-/// nonzero coordinate as [`axis_foot_in_range`] keeps them, and a half
-/// angle within a right angle and no smaller.
+/// Whether [`crate::exact::cone_foot`] answers for these inputs (`at`,
+/// `by`, `apex` and `k`): every nonzero coordinate and a positive slope
+/// as [`axis_foot_in_range`] keeps them, and the longest product, two of
+/// the slope, two of the points and four of `k`, with its last bit above
+/// the least subnormal.
 #[must_use]
-pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], half_angle: f64) -> bool {
-    axis_foot_in_range(points, half_angle)
-        && half_angle > 0.0
-        && half_angle <= core::f64::consts::FRAC_PI_2
+pub(crate) fn cone_foot_in_range(points: [[f64; 3]; 4], slope: f64) -> bool {
+    if !(axis_foot_in_range(points, slope) && slope > 0.0) {
+        return false;
+    }
+    // The exponent of the last bit of the least nonzero of `xs`.
+    let last_bit = |xs: &[f64]| {
+        xs.iter()
+            .filter_map(|&x| crate::exact::exponent(x))
+            .min()
+            .map_or(0, |e| e - 52)
+    };
+    let [at, by, apex, k] = points;
+    let offset = last_bit(&[at, by, apex].concat());
+    2 * last_bit(&[slope]) + 2 * offset + 4 * last_bit(&k) >= -1074
 }
 
 /// **The plain formulas for a depressed quartic's `Δ` and
@@ -343,15 +355,15 @@ pub struct ConeFoot<T> {
 
 /// **The plain formulas for [`Real::cone_foot`]**: `w = (at − apex) + by`
 /// rounded, split along and across the axis, and
-/// `ρ·cos α − |h|·sin α` differenced as written: the reading a scalar
-/// falls back to where its posed one does not apply.
+/// `(ρ − s·|h|)/√(1 + s²)` differenced as written, `s` the cone's slope: the
+/// reading a scalar falls back to where its posed one does not apply.
 #[must_use]
 pub fn plain_cone_foot<T: Real>(
     at: [T; 3],
     by: [T; 3],
     apex: [T; 3],
     k: [T; 3],
-    half_angle: T,
+    slope: T,
 ) -> ConeFoot<T> {
     let w: [T; 3] = core::array::from_fn(|i| (at[i] - apex[i]) + by[i]);
     let big_k = k[0] * k[0] + k[1] * k[1] + k[2] * k[2];
@@ -362,11 +374,32 @@ pub fn plain_cone_foot<T: Real>(
     // length, never a negative one's root.
     let rho = (radial[0].powi(2) + radial[1].powi(2) + radial[2].powi(2)).sqrt();
     let height = dot / big_k.sqrt();
-    let (sin_a, cos_a) = half_angle.sin_cos();
     ConeFoot {
         radial,
         height,
-        offset: rho * cos_a - height.abs() * sin_a,
+        offset: (rho - height.abs() * slope) / (T::one() + slope.powi(2)).sqrt(),
+    }
+}
+
+/// **The plain formulas for [`Real::slope_sin_cos`]**: `k/√(1 + k²)` and
+/// `√(1/(1 + k²))`, what a scalar that records the structure records.
+#[must_use]
+pub fn plain_slope_sin_cos<T: Real>(slope: T) -> (T, T) {
+    let square = T::one() + slope.powi(2);
+    (slope / square.sqrt(), (T::one() / square).sqrt())
+}
+
+/// **[`Real::slope_sin_cos`] past the double-double's range**, each to an
+/// ulp: a slope past `2^500` has the sine one, and `1/|k|` for its cosine
+/// to `1/2k²` of itself; one under `2^-500` is its own sine, and has the
+/// cosine one. NaN answers NaN.
+pub(crate) fn slope_limit(k: f64) -> (f64, f64) {
+    if k.is_nan() {
+        (k, k)
+    } else if k.abs() > 1.0 {
+        (1f64.copysign(k), k.abs().recip())
+    } else {
+        (k, 1.0)
     }
 }
 
@@ -1032,30 +1065,50 @@ pub trait Real:
     /// **The offset of the point `at + by` from the axis of the cone at
     /// `apex` along `k`, its height from the apex, and its standing off
     /// the cone, posed so their digits are their own** ([`ConeFoot`]):
-    /// [`Real::axis_foot`]'s contract for a cone of half angle
-    /// `half_angle`, in `(0, π/2]`. The cone's radius at the point's
-    /// height is `|h|·tan α`, a rounding of the cone's own size, so its
-    /// standing is not [`Real::axis_foot`]'s for any stored radius: it is
-    /// read as `(ρ²·cos²α − h²·sin²α)/(ρ·cos α + |h|·sin α)`, the
-    /// numerator exact but for `sin(α/2)`, which is carried to about twice
-    /// an `f64`'s digits ([`crate::exact::cone_foot`]).
+    /// [`Real::axis_foot`]'s contract for a cone of the slope `slope`,
+    /// positive: its radius per unit of height from the apex. The cone's
+    /// radius at the point's height is `|h|·s`, a rounding of the cone's
+    /// own size, so its standing is not [`Real::axis_foot`]'s for any
+    /// stored radius: it is read as
+    /// `(ρ² − s²·h²)/((ρ + s·|h|)·√(1 + s²))`, the numerator exact
+    /// ([`crate::exact::cone_foot`]).
     ///
-    /// **At a value scalar** the offset's components and the height are
-    /// each within a few `u` of themselves, and the standing within a few
-    /// `u` of itself plus `2⁻¹⁰⁰·(ρ + |h|·sin α)`, at every half angle up
-    /// to a right one, where every nonzero input is within `2^±100`; past
-    /// that the plain formulas ([`plain_cone_foot`]). **At an enclosure** stated at
-    /// points, the same expansions enclosed; anywhere else, the plain
-    /// enclosure, which is sound. The other scalars, and the lack of a
-    /// default, as [`Real::axis_foot`].
+    /// **At a value scalar** the offset's components, the height and the
+    /// standing are each within a few `u` of themselves, where every
+    /// nonzero input is within `2^±100` and no product of the numerator's
+    /// falls below the normal range; past that the plain formulas
+    /// ([`plain_cone_foot`]). **At an enclosure** stated at points, the
+    /// same expansions enclosed; anywhere else, the plain enclosure,
+    /// which is sound. The other scalars, and the lack of a default, as
+    /// [`Real::axis_foot`].
     #[must_use]
     fn cone_foot(
         at: [Self; 3],
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> ConeFoot<Self>;
+
+    /// **The sine and cosine of the angle whose tangent is `self`**,
+    /// `k/√(1 + k²)` and `1/√(1 + k²)`, posed so each is its own nearest
+    /// reading. A cone's section, chart and residual multiply them by
+    /// heights as long as its apex is far, so a rounding spent here is
+    /// spent at that length.
+    ///
+    /// **At a value scalar** each is within an ulp of itself at every
+    /// number: the double-double quotient rounded once
+    /// ([`crate::exact::slope_sin_cos`]) where `|k|` is within `2^±500`,
+    /// and past that the limit it has already rounded to. **At an
+    /// enclosure** the sine rises with `k` and the cosine falls with
+    /// `|k|`, so each is read at the ends of `k` alone, and at the least
+    /// of `|k|`: at a point it lies between the `f64`s beside its value,
+    /// and over a box it is the hull of its values there, each end within
+    /// an ulp. A dual's value is its scalar's and its derivative the
+    /// angle's, `cos³` and `−sin·cos²`. A recording scalar and the lack of
+    /// a default, as [`Real::axis_foot`].
+    #[must_use]
+    fn slope_sin_cos(self) -> (Self, Self);
 
     /// **The standing of the point `at` off the sphere of radius `r` about
     /// `o`, `|at − o| − r`, posed so its digits are its own**: positive
@@ -3531,21 +3584,21 @@ impl Real for f64 {
         by: [Self; 3],
         apex: [Self; 3],
         k: [Self; 3],
-        half_angle: Self,
+        slope: Self,
     ) -> ConeFoot<Self> {
         let points = [at, by, apex, k];
-        cone_foot_in_range(points, half_angle)
-            .then(|| {
-                crate::exact::cone_foot(
-                    points,
-                    (half_angle, half_angle),
-                    &crate::exact::Expansion::estimate,
-                    &|_| 0.0,
-                )
-            })
+        cone_foot_in_range(points, slope)
+            .then(|| crate::exact::cone_foot(points, slope, &crate::exact::Expansion::estimate))
             .flatten()
             .filter(|foot| foot.offset.is_finite() && foot.radial.iter().all(|x| x.is_finite()))
-            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, half_angle))
+            .unwrap_or_else(|| plain_cone_foot(at, by, apex, k, slope))
+    }
+
+    /// The double-double pair, each rounded once, where the slope is
+    /// within `2^±500`; its limit elsewhere (the trait's docs).
+    fn slope_sin_cos(self) -> (Self, Self) {
+        crate::exact::slope_sin_cos(self)
+            .map_or_else(|| slope_limit(self), |(sin, cos)| (sin.hi(), cos.hi()))
     }
 
     /// The exact expansion rounded once, where every nonzero input is

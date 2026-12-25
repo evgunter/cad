@@ -6,6 +6,7 @@ status: closed
 opened: 2026-12-25
 priority: P0
 closed: 2026-12-25
+pr: 11058
 ---
 
 
@@ -78,7 +79,7 @@ No pair of either cause that shares nothing read `PositiveArea`.
   on" (`CurvedUnread::Unreadable`, `crates/topo/src/link.rs`). Whoever
   builds that reading takes this net away.
 
-## Closed
+## Closed by PR 11058 (2026-12-25)
 
 A loop that winds refuses as `ChartRegionError::LoopWinds`, read from the
 lift before any polygon is. The seam gate asks every channel the chart

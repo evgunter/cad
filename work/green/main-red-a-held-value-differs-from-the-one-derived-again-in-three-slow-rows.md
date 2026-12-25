@@ -1,0 +1,49 @@
+---
+id: main-red-a-held-value-differs-from-the-one-derived-again-in-three-slow-rows
+kind: issue
+title: main red: a held value differs from the one derived again, in two sweep slow rows and one viewer row
+status: open
+opened: 2026-12-25
+priority: P1
+---
+
+
+Three slow rows panic at `replay_or_derive`'s agreement pin
+(`crates/geom-core/src/k_stats.rs:4301`): "a held value differs from the one
+derived again".
+
+- `sweep` `blend_recourse_followability::the_reorder_leg_builds_where_the_boolean_serves_the_band`
+- `sweep` `verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly`
+- `viewer` (`--features app`) `drive::pattern_member_pick::a_row_of_holes_is_no_part_in_pieces`,
+  whose worker thread panics there
+
+**Main has it.** The two `sweep` rows fail alike on main at `7f737785e56`,
+run locally at the default ε. The viewer row was seen on PR 11049's hosted
+run 51782324560 only, at the same line, and was not run on main.
+
+The pin runs in test builds alone. In a release build the held value is used
+as it stands, so **a reader there may get an answer that deriving it would
+not give**, which is why this is P1.
+
+**Not bisected.** By reading, PR 10503 (`attempts/pair-walk`, merged
+2026-12-25 11:26Z) and PR 10891 (`attempts/ladder-sites`, 08:59Z) are the
+merges of that day that touch held readings; ATTEMPTS owns both.
+
+**Done when** the merge that turned them is named, the held value and the
+derived one agree, and the three rows are green.
+
+## A fourth row, and one of the two suspects is out (2026-12-25 13:07Z, SCALAR)
+
+- `sweep`
+  `a_face_entered_for_its_side_measures_as_the_body_alone::a_hollowed_ends_sphere_face_measures_as_the_body_alone`
+  panics at the same pin on main at `661f2375e24`, at ε 1e-9. It takes 17 s,
+  so it is the cheapest of the four to bisect with. On PR 11092's branch, where
+  it was read, the backtrace ends in `SectionTable::carried`, from
+  `join::germ_section`, inside `subtract`.
+- That branch was green on it with main at `da1eed6f350`, which holds PR 10891,
+  and red with main at `30b71e616c8`. So for this row the merge is one of the
+  eight between them: PRs 11012, 11082, **10503**, 11079, 11083, 11089, 11006
+  and 11090. PR 10503 is the one that rewrote `section_table.rs` and
+  `k_stats.rs`. Not bisected further.
+- Not seen before: slow rows that cut a donut with a Boolean fail at the same
+  line (three on that branch).

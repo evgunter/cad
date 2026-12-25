@@ -474,13 +474,13 @@ fn recharted(s: &Surface<f64>) -> Surface<f64> {
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
             ..
         } => {
             let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
             Surface::Cone {
                 frame: geom::Frame::new(apex, axis, y),
-                half_angle,
+                slope,
             }
         }
         Surface::Torus {
@@ -523,7 +523,7 @@ fn sphere_cone_and_torus_cross_instance_pairs_stay_refused() {
             "cone",
             Surface::Cone {
                 frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(0.5),
+                slope: geom::ConeSlope::fixture_half_angle(0.5),
             },
         ),
         (
