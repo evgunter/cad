@@ -63,7 +63,7 @@ fn on_base(
     };
     let members = editor_core::Bodies::Spelled(vec![
         editor_core::Spell::One(read(base)),
-        editor_core::Spell::All(read(family)),
+        editor_core::Spell::all(read(family)),
     ]);
     insert(doc, Node::Union { members })
 }
