@@ -56,6 +56,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use pncad::document::coincide::KeptProofs;
 use pncad::document::pose::{PoseRole, RoleRead};
 use pncad::document::{
     CheckId, ChecksError, ChecksReport, ContentPin, Dimension, DimensionError, Doc, DocEdit,
@@ -608,6 +609,10 @@ pub struct DocSession {
     /// here, at rest, and the next request cancels it
     /// ([`DocSession::request_eval`]).
     door: Box<dyn DoorService>,
+    /// **The door's answers, kept from landing to landing**, with all each
+    /// was read off ([`pncad::document::coincide::KeptProofs`]): handed to
+    /// the check seam and to the door's, which share the one store.
+    kept_proofs: KeptProofs,
     /// **The certify seam**: a landing that holds a clearance
     /// requirement has it answered here, at rest, at the certifying
     /// scalar, and the next request cancels it
@@ -1172,6 +1177,18 @@ impl<'a> Current<'a> {
         pncad::document::Speaker::of(self.doc()).within(&*self.run.evaluation)
     }
 
+    /// [`crate::sketch::bends_at_corner`] of this run.
+    pub(crate) fn bends_at(self, corner: (RecipeNodeId, usize)) -> Vec<crate::sketch::CornerBend> {
+        crate::sketch::bends_at_corner(
+            self.doc(),
+            &self.run.evaluation,
+            corner,
+            self.session.notation(),
+            self.session.tol(),
+        )
+        .unwrap_or_default()
+    }
+
     /// The run's standing ([`DocSession::run_standing`]).
     pub fn run_standing(self) -> &'a crate::world::RunStanding {
         &self.run.standing
@@ -1689,6 +1706,7 @@ impl DocSession {
             eval,
             checker: Box::new(InlineChecker::new()),
             door: Box::new(InlineProver::new()),
+            kept_proofs: KeptProofs::default(),
             certifier: Box::new(InlineCertifier::new()),
             ranger: Box::new(InlineRanger::new()),
             range_runs: 0,
@@ -3281,6 +3299,7 @@ impl DocSession {
             generation: run.generation,
             doc: Arc::clone(&run.doc),
             job,
+            kept: self.kept_proofs.clone(),
         });
     }
 
@@ -3342,6 +3361,7 @@ impl DocSession {
             doc: Arc::clone(&doc),
             evaluation: Arc::clone(&evaluation),
             tol: self.tol,
+            kept: self.kept_proofs.clone(),
         });
         // **A clearance is certified at rest**: at `f64` it reads the
         // third state, so the landing owes the certifying scalar's
@@ -4408,13 +4428,7 @@ impl DocSession {
     /// A count written to an index redefines its count
     /// ([`props::index_count_edit`]).
     fn set_variable(&mut self, var: VarId, value: SlotValue) -> OpOutcome {
-        if let SlotValue::Count(count) = value
-            && let Some(edit) =
-                props::index_count_edit(self.committed_doc(), var, Formula::count(count))
-        {
-            return self.commit_written(edit);
-        }
-        self.commit_written(props::variable_edit(var, value))
+        self.commit_written(value_edit(self.committed_doc(), var, value))
     }
 
     /// The notation door: rewrite a declared variable's display unit,
@@ -5409,6 +5423,9 @@ impl DocSession {
         // document's search stepping.
         self.ranger.stop();
         self.derived = Derived::none();
+        // No undo goes back to the outgoing document. A worker that still
+        // proves it holds the old store, which goes with it.
+        self.kept_proofs = KeptProofs::default();
         self.display.clear();
         // A landing's report names the outgoing document's nodes, which
         // the incoming one cannot speak (`DisplayState::clear`).
@@ -9056,6 +9073,16 @@ fn family_binder(doc: &Doc<ProfileProgram>, read: &Operand) -> Option<(VarId, Ve
     Some((binder, doc.binder_indices(binder)))
 }
 
+/// The edit that gives `var` the value `value`: an index's count is
+/// redefined, and a free variable's value written.
+fn value_edit(doc: &Doc<ProfileProgram>, var: VarId, value: SlotValue) -> DocEdit<ProfileProgram> {
+    let count = match value {
+        SlotValue::Count(count) => props::index_count_edit(doc, var, Formula::count(count)),
+        _ => None,
+    };
+    count.unwrap_or_else(|| props::variable_edit(var, value))
+}
+
 /// **The binder a pattern of `read` repeats in** ([`combine::KeyBinder`]): over
 /// the keys of the family that `read` reads, and over none for one body.
 pub(crate) fn keys_of(
@@ -10210,7 +10237,8 @@ pub enum Backing {
 ///
 /// The `_` arms, one reason each: `tol` is `Tol(())`, a ZST with
 /// no content to print; `eval`, `checker`, `door`, `certifier` and `ranger` are `dyn`
-/// services and implement no `Debug`; and `display` is not derived from
+/// services and implement no `Debug`; `kept_proofs` is every row's cut of
+/// the document; and `display` is not derived from
 /// the document, is as large as the document's hidden and moved sets, and has its own [`DocSession::display`] door to be
 /// dumped through.
 ///
@@ -10229,6 +10257,7 @@ impl core::fmt::Debug for DocSession {
             eval: _,
             checker: _,
             door: _,
+            kept_proofs: _,
             certifier: _,
             ranger: _,
             range_runs,
