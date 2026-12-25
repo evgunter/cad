@@ -2,8 +2,8 @@
 //! the divergence-theorem contributions of a face on a chart of
 //! revolution whose trim loops are curved, and the loop windings and
 //! ring readings the face rests on. The chart table
-//! ([`RotationalChartQ`]) holds the cylinder, the sphere and the ring
-//! torus.
+//! ([`RotationalChartQ`]) holds the cylinder, the elliptic cylinder, which
+//! is a circular one stretched (`wall.rs`), the sphere and the ring torus.
 //!
 //! # Formulation
 //!
@@ -231,6 +231,7 @@ use super::run::{
     Accept, AreaRounds, EDGE_INIT_PIECES, FaceCutBounds, KERNEL_QUESTION_WORK, LaneRun,
     RoundWindow, Run, face_extent,
 };
+use super::wall::WallQ;
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure, exact_point, mid, pt};
 use crate::props::rational_rim::{
@@ -341,6 +342,13 @@ const MOST_SPAN_PIECES: usize = 1024;
 /// the tube angle turns through at most [`PIECE_TURN`] as well: a
 /// meridian's azimuth stands still while its level sweeps the tube.
 ///
+/// On an elliptic wall the area's integrand holds the section's speed `w`,
+/// whose nearest singular point stands `artanh(b/a)` off the real azimuths
+/// at the section's sharp ends, and at any azimuth no nearer than `w/a`,
+/// `a` the longer semi-axis. A piece fits there only where the turn
+/// is at most [`PIECE_TURN`] of that, so a piece is as small against the
+/// singular point as one is against the axis; at `a = b` the two are one.
+///
 /// **No piece a round reads turns through more than [`PIECE_TURN`]**,
 /// its pieces only halving round by round, unless its span is still not
 /// read so at [`MOST_SPAN_PIECES`], where the rounds read it as they can
@@ -352,6 +360,11 @@ fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
             && match chart {
                 RotationalChartQ::Torus { major, .. } => {
                     tube_jets(major, at).rate.0[0].mag() * h <= PIECE_TURN
+                }
+                RotationalChartQ::EllipticCylinder { semi } => {
+                    let wall = WallQ::Elliptic(semi);
+                    (pt(at.du.0[0].mag()) * wall.reach() / wall.speed_at(at).0[0]).mag() * h
+                        <= PIECE_TURN
                 }
                 _ => true,
             }
@@ -380,6 +393,7 @@ fn span_schedule(p: &ProjectedEdgeQ, chart: RotationalChartQ) -> Schedule {
 fn piece_reach(chart: RotationalChartQ) -> f64 {
     let radius = match chart {
         RotationalChartQ::Cylinder { radius } | RotationalChartQ::Sphere { radius, .. } => radius,
+        RotationalChartQ::EllipticCylinder { semi } => WallQ::Elliptic(semi).reach(),
         RotationalChartQ::Torus { major, minor, .. } => major + minor,
     };
     certified_hi(radius) * PIECE_TURN
@@ -540,6 +554,14 @@ pub enum RotationalChartQ {
         /// `r`.
         radius: Interval,
     },
+    /// An elliptic cylinder of semi-axes `a`, `b`, `u` the eccentric
+    /// anomaly: `F = a·b·(v − v_a)`, `G = w·(v − v_a)`, `w(u)` the section's
+    /// speed. Its projected edges' frame points stand on the wall's round
+    /// image, where `u` is the azimuth (`wall.rs`).
+    EllipticCylinder {
+        /// `a` and `b`, along the frame's `u_ref` and `v_ref`.
+        semi: [Interval; 2],
+    },
     /// A sphere of radius `r`, `v` the latitude: `F = r³·sin v`,
     /// `G = r²·sin v`, and the poles' terms off the face's winding and
     /// its sense (module docs, the sphere).
@@ -572,6 +594,7 @@ impl RotationalChartQ {
     fn azimuth_lever(self, level: Interval) -> Interval {
         match self {
             Self::Cylinder { radius } => radius,
+            Self::EllipticCylinder { semi } => WallQ::Elliptic(semi).reach(),
             Self::Sphere { radius, .. } => radius * trig_of(level).0.abs_enclosure(),
             Self::Torus { major, minor, .. } => major + minor * trig_of(level).0,
         }
@@ -580,7 +603,7 @@ impl RotationalChartQ {
     /// The metres one unit of level moves a point of the chart.
     fn level_lever(self) -> Interval {
         match self {
-            Self::Cylinder { .. } => Interval::one(),
+            Self::Cylinder { .. } | Self::EllipticCylinder { .. } => Interval::one(),
             Self::Sphere { radius, .. } => radius,
             Self::Torus { minor, .. } => minor,
         }
@@ -593,10 +616,12 @@ impl RotationalChartQ {
 
     /// The flux density about the chart origin per unit of metric area,
     /// from above: the radius on the cylinder and the sphere, whose
-    /// normal is radial, and on the torus `|R·cos v + r| ≤ R + r`.
+    /// normal is radial, on an elliptic cylinder the longer semi-axis, and
+    /// on the torus `|R·cos v + r| ≤ R + r`.
     fn flux_density(self) -> Interval {
         match self {
             Self::Cylinder { radius } | Self::Sphere { radius, .. } => radius,
+            Self::EllipticCylinder { semi } => WallQ::Elliptic(semi).reach(),
             Self::Torus { major, minor, .. } => major + minor,
         }
     }
@@ -612,6 +637,12 @@ impl RotationalChartQ {
             Self::Cylinder { radius } => {
                 chart_speed(radius, Interval::one(), at.du.0[0], at.height().0[1])
             }
+            Self::EllipticCylinder { semi } => chart_speed(
+                WallQ::Elliptic(semi).speed_at(at).0[0],
+                Interval::one(),
+                at.du.0[0],
+                at.height().0[1],
+            ),
             Self::Sphere { radius, .. } => {
                 let (p, d) = (at.p.map(|j| j.0[0]), at.dp.map(|j| j.0[0]));
                 let cross = (p[1] * d[2] - p[2] * d[1]).abs_enclosure()
@@ -643,28 +674,6 @@ impl RotationalChartQ {
 fn residual(area: Interval, density: Interval) -> [f64; 2] {
     let area = area.mag();
     [(pt(area) * density).mag(), area]
-}
-
-/// The cylinder's `[F, G] = [r²·(v − v_a), r·(v − v_a)]` at a level.
-fn cylinder_forms(radius: Interval, level: Interval, anchor: f64) -> [Interval; 2] {
-    let g = radius * (level - pt(anchor));
-    [radius * g, g]
-}
-
-/// The cylinder's `[F, G]` as jets at a projected image's frame height
-/// `z = p_z/w` under its deck map's level `v_off + v_sign·z`.
-fn cylinder_projected_forms(
-    radius: Interval,
-    p: &ProjectedEdgeQ,
-    at: &FrameJets,
-    anchor: f64,
-) -> [Jet; 2] {
-    let g = at
-        .height()
-        .scale(pt(p.v_sign))
-        .add(Jet::cst(p.v_off - pt(anchor)))
-        .scale(radius);
-    [g.scale(radius), g]
 }
 
 /// The sphere's `G = r²·sin v` at a level.
@@ -756,17 +765,17 @@ fn tube_jets<const K: usize>(major: Interval, at: &FrameJets<K>) -> TubeJets<K> 
 /// chart table reads it: the azimuth's rate `u′`, and the carrier's
 /// homogeneous point `p`, its derivative `p′`, its weight `w` and the
 /// weight's derivative `w′` (a conic's or a line's weight is `1`).
-struct FrameJets<const K: usize = ORDER> {
-    du: Jet<K>,
-    p: [Jet<K>; 3],
-    dp: [Jet<K>; 3],
-    w: Jet<K>,
-    dw: Jet<K>,
+pub(super) struct FrameJets<const K: usize = ORDER> {
+    pub(super) du: Jet<K>,
+    pub(super) p: [Jet<K>; 3],
+    pub(super) dp: [Jet<K>; 3],
+    pub(super) w: Jet<K>,
+    pub(super) dw: Jet<K>,
 }
 
 impl<const K: usize> FrameJets<K> {
     /// The frame height `z = p_z/w`.
-    fn height(&self) -> Jet<K> {
+    pub(super) fn height(&self) -> Jet<K> {
         self.p[2].mul(self.w.recip())
     }
 }
@@ -858,7 +867,9 @@ impl UnplacedFaceQ {
     pub fn placed(self, outward: bool, at: ChartPlaceQ) -> RotationalFaceQ {
         let Self(face) = self;
         let chart = match face.chart {
-            RotationalChartQ::Cylinder { radius } => RotationalChartQ::Cylinder { radius },
+            RotationalChartQ::Cylinder { .. } | RotationalChartQ::EllipticCylinder { .. } => {
+                face.chart
+            }
             RotationalChartQ::Sphere { radius, .. } => RotationalChartQ::Sphere { radius, outward },
             RotationalChartQ::Torus { major, minor, .. } => RotationalChartQ::Torus {
                 major,
@@ -910,17 +921,17 @@ impl EnteredFaceQ {
 }
 
 impl RotationalChartQ {
-    /// What [`rotational_material_sign`] reads of the chart: its radius,
-    /// and whether it is a sphere's.
+    /// What [`rotational_material_sign`] reads of the chart: a sphere's
+    /// radius, and `None` on a cylinder's wall.
     ///
     /// # Errors
     ///
     /// [`PropsError::QuadratureUnsupported`] on the torus, whose loops
     /// that reader does not read. A caller asks before it assembles.
-    pub fn side_radius(self) -> Result<(Interval, bool), PropsError> {
+    pub fn side_radius(self) -> Result<Option<Interval>, PropsError> {
         match self {
-            Self::Cylinder { radius } => Ok((radius, false)),
-            Self::Sphere { radius, .. } => Ok((radius, true)),
+            Self::Cylinder { .. } | Self::EllipticCylinder { .. } => Ok(None),
+            Self::Sphere { radius, .. } => Ok(Some(radius)),
             Self::Torus { .. } => Err(PropsError::QuadratureUnsupported {
                 what: "a torus face's side read by the rotational lane — its loops wind \
                        a chart closed in both channels",
@@ -1496,7 +1507,7 @@ struct EdgeEntry {
 #[derive(Clone, Copy, Debug)]
 enum RoundZero {
     /// [`cylinder_edge_terms`]' `[−∫F du, −∫G du]` about `anchor`.
-    Cylinder { radius: Interval, anchor: f64 },
+    Cylinder { wall: WallQ, anchor: f64 },
     /// [`sphere_edge_area`]'s `−∫G du`, read in the first slot.
     Sphere { radius: Interval },
 }
@@ -1507,13 +1518,9 @@ impl RoundZero {
         // An identity check, asserted only: no enclosure rests on it.
         let bits = |x: Interval| (certified_lo(x).to_bits(), certified_hi(x).to_bits());
         match (self, other) {
-            (
-                Self::Cylinder { radius, anchor },
-                Self::Cylinder {
-                    radius: r,
-                    anchor: a,
-                },
-            ) => bits(radius) == bits(r) && anchor.to_bits() == a.to_bits(),
+            (Self::Cylinder { wall, anchor }, Self::Cylinder { wall: w, anchor: a }) => {
+                wall.same(w) && anchor.to_bits() == a.to_bits()
+            }
             (Self::Sphere { radius }, Self::Sphere { radius: r }) => bits(radius) == bits(r),
             _ => false,
         }
@@ -1537,12 +1544,14 @@ fn round_zero_reading(face: &RotationalFaceQ, first: usize) -> Option<RoundZero>
     if first != 0 {
         return None;
     }
-    match face.chart {
-        RotationalChartQ::Cylinder { radius } => level_anchor(&face.loops)
+    if let Some(wall) = WallQ::of(face.chart) {
+        return level_anchor(&face.loops)
             .ok()
-            .map(|anchor| RoundZero::Cylinder { radius, anchor }),
+            .map(|anchor| RoundZero::Cylinder { wall, anchor });
+    }
+    match face.chart {
         RotationalChartQ::Sphere { radius, .. } => Some(RoundZero::Sphere { radius }),
-        RotationalChartQ::Torus { .. } => None,
+        _ => None,
     }
 }
 
@@ -1552,8 +1561,8 @@ fn round_zero_reading(face: &RotationalFaceQ, first: usize) -> Option<RoundZero>
 fn round_zero_integrand(zero: RoundZero, p: &ProjectedEdgeQ, at: &FrameJets) -> [Jet; 2] {
     let neg = -Interval::one();
     match zero {
-        RoundZero::Cylinder { radius, anchor } => {
-            let [f, g] = cylinder_projected_forms(radius, p, at, anchor);
+        RoundZero::Cylinder { wall, anchor } => {
+            let [f, g] = wall.projected_forms(p, at, anchor);
             [f.mul(at.du).scale(neg), g.mul(at.du).scale(neg)]
         }
         RoundZero::Sphere { radius } => [
@@ -1572,10 +1581,20 @@ fn edge_entry(
 ) -> Result<EdgeEntry, PropsError> {
     Ok(match e {
         EdgeTermQ::Harmonic(h) => {
-            if !matches!(chart, RotationalChartQ::Cylinder { .. }) && !iso_harmonic_shape(h) {
-                return Err(PropsError::QuadratureUnsupported {
-                    what: "a harmonic sphere or torus image that is neither a rim nor a meridian",
-                });
+            let unread = match chart {
+                RotationalChartQ::Cylinder { .. } => None,
+                // The area reads the section's speed along the edge, which a
+                // plane section's image gives as a projected conic.
+                RotationalChartQ::EllipticCylinder { .. } => (!h.u.is_flat(false))
+                    .then_some("a harmonic elliptic cylinder image that is no ruling"),
+                RotationalChartQ::Sphere { .. } | RotationalChartQ::Torus { .. } => {
+                    (!iso_harmonic_shape(h)).then_some(
+                        "a harmonic sphere or torus image that is neither a rim nor a meridian",
+                    )
+                }
+            };
+            if let Some(what) = unread {
+                return Err(PropsError::QuadratureUnsupported { what });
             }
             EdgeEntry {
                 length: harmonic_metric_length(h, chart),
@@ -1643,30 +1662,40 @@ fn edge_entry(
 
 /// One cylinder edge's `[−∫F du, −∫G du]` at `round`, traversal and
 /// pads folded in, and the part of its flux width a later round removes.
+/// On an elliptic wall the area is no multiple of the flux, and may have
+/// width to lose where the flux has none (a rim's flux is exact in any
+/// piece), so the part is the greater of the flux's and the area's own at
+/// the flux density's sup.
 fn cylinder_edge_terms(
     e: &EdgeTermQ,
     entry: &EdgeEntry,
-    radius: Interval,
+    wall: WallQ,
     anchor: f64,
     round: usize,
 ) -> ([Interval; 2], f64) {
-    let chart = RotationalChartQ::Cylinder { radius };
     let (terms, removable) = match e {
         EdgeTermQ::Harmonic(h) => {
             let (level, rem) = harmonic_edge_integral(h, anchor, round_pieces(round));
             (
-                [radius.sqr() * level, radius * level],
-                rem * radius.sqr().mag(),
+                // An elliptic wall's harmonic edges are its rulings, whose
+                // integral is zero, so the greatest speed stands for the
+                // speed at each.
+                [wall.flux() * level, wall.reach() * level],
+                rem * wall.flux().mag(),
             )
         }
         EdgeTermQ::Projected(p) => {
-            let (terms, [rf, _]) =
-                projected_at(p, entry, round, RoundZero::Cylinder { radius, anchor });
-            (terms, rf)
+            let (terms, [rf, rg]) =
+                projected_at(p, entry, round, RoundZero::Cylinder { wall, anchor });
+            let removable = match wall {
+                WallQ::Round(_) => rf,
+                WallQ::Elliptic(_) => rf.max(rg * wall.reach().mag()),
+            };
+            (terms, removable)
         }
         EdgeTermQ::Spiric(_) => ([Interval::refused(); 2], f64::INFINITY),
     };
-    let pad = chart.residual(pt(entry.length) * edge_env(e));
+    let pad = residual(pt(entry.length) * edge_env(e), wall.reach());
     (
         [0, 1].map(|k| terms[k] + Interval::from_bounds(-pad[k], pad[k])),
         removable,
@@ -2007,16 +2036,32 @@ fn cylinder_connectors(
     face: &RotationalFaceQ,
     chain: (&[Vec<EdgeEntry>], &[Vec<[f64; 2]>]),
     band: Band,
-    radius: Interval,
+    wall: WallQ,
     anchor: f64,
 ) -> Vec<[Interval; 2]> {
     connector_terms(
         face,
         chain,
         band,
-        |_, _, v| cylinder_forms(radius, v, anchor),
-        [radius, Interval::one()],
+        |_, _, v| wall.forms(v, anchor),
+        [wall.reach(), Interval::one()],
     )
+}
+
+/// A cylinder's wall as [`entered_rounds`] reads it: about the loops' own
+/// anchor level.
+fn wall_reading(
+    face: &RotationalFaceQ,
+    chain: (&[Vec<EdgeEntry>], &[Vec<[f64; 2]>]),
+    band: Band,
+    wall: WallQ,
+) -> Result<Reading, PropsError> {
+    let anchor = level_anchor(&face.loops)?;
+    Ok(Reading::Cylinder {
+        wall,
+        anchor,
+        connectors: cylinder_connectors(face, chain, band, wall, anchor),
+    })
 }
 
 /// The sphere's connectors, `[−∮G du]` closing each loop's image chain
@@ -2128,12 +2173,10 @@ fn entered_rounds<T: Decide>(
     }
     let reading = match chart {
         RotationalChartQ::Cylinder { radius } => {
-            let anchor = level_anchor(&face.loops)?;
-            Reading::Cylinder {
-                radius,
-                anchor,
-                connectors: cylinder_connectors(face, (entries, &counts), band, radius, anchor),
-            }
+            wall_reading(face, (entries, &counts), band, WallQ::Round(radius))?
+        }
+        RotationalChartQ::EllipticCylinder { semi } => {
+            wall_reading(face, (entries, &counts), band, WallQ::Elliptic(semi))?
         }
         RotationalChartQ::Sphere { radius, outward } => Reading::Sphere {
             radius,
@@ -2185,12 +2228,12 @@ fn entered_rounds<T: Decide>(
         // −∮G du.
         let (flux, signed, area, areas) = match &reading {
             Reading::Cylinder {
-                radius,
+                wall,
                 anchor,
                 connectors,
             } => {
                 let per_loop = loop_terms(face, entries, connectors, &mut removable, |e, entry| {
-                    cylinder_edge_terms(e, entry, *radius, *anchor, round)
+                    cylinder_edge_terms(e, entry, *wall, *anchor, round)
                 });
                 let flux = per_loop.iter().fold(term, |f, l| f + l[0]);
                 let signed = per_loop.iter().fold(Interval::zero(), |a, l| a + l[1]);
@@ -2303,7 +2346,7 @@ fn entered_rounds<T: Decide>(
 /// `Encoded(Positive)` says the face is the region left of its loops
 /// under the chart's outward normal, as a `sense: true` face claims.
 ///
-/// - **Cylinder**: the sign of the face's signed chart area
+/// - **Cylinder**, of either kind: the sign of the face's signed chart area
 ///   `A₀ = −Σ_loops ∮ G du` (module docs), whose traversal carries the
 ///   side, metered as its mean width (`FaceRead::AreaSide`).
 /// - **Sphere**: a loop bounds a region on each side, and the datum is
@@ -2358,11 +2401,19 @@ pub fn rotational_material_sign<T: Decide>(
     }
 }
 
+/// The area form a face's side is read from: a cylinder's wall about its
+/// anchor level, or a sphere's of its radius.
+#[derive(Clone, Copy)]
+enum SideForm {
+    Wall(WallQ, f64),
+    Sphere(Interval),
+}
+
 /// [`rotational_material_sign`] once the edges are entered.
 fn side_of<T: Decide>(
     face: &RotationalFaceQ,
     entries: &[Vec<EdgeEntry>],
-    (radius, sphere): (Interval, bool),
+    sphere: Option<Interval>,
     held: [bool; 2],
     band: Band,
 ) -> Result<crate::props::MaterialSign, PropsError> {
@@ -2374,7 +2425,7 @@ fn side_of<T: Decide>(
         // (DESIGN `[topology.tiers]`: signed by the face's sense, which
         // the caller holds; this reader has no boundary to read), or a
         // cylinder face bounding nothing.
-        return if sphere {
+        return if sphere.is_some() {
             Ok(MaterialSign::Unencoded)
         } else {
             Err(PropsError::DegenerateFace)
@@ -2405,18 +2456,20 @@ fn side_of<T: Decide>(
     let total = entries
         .iter()
         .fold(Interval::zero(), |l, e| l + loop_length(e));
-    let anchor = if sphere {
-        0.0
-    } else {
-        level_anchor(&face.loops)?
-    };
-    let connectors: Vec<[Interval; 2]> = if sphere {
-        sphere_connectors(face, (entries, &counts), band, radius)
-            .into_iter()
-            .map(|[g]| [Interval::zero(), g])
-            .collect()
-    } else {
-        cylinder_connectors(face, (entries, &counts), band, radius, anchor)
+    let (reading, connectors) = match (sphere, WallQ::of(face.chart)) {
+        (None, Some(wall)) => {
+            let anchor = level_anchor(&face.loops)?;
+            let connectors = cylinder_connectors(face, (entries, &counts), band, wall, anchor);
+            (SideForm::Wall(wall, anchor), connectors)
+        }
+        (Some(radius), _) => (
+            SideForm::Sphere(radius),
+            sphere_connectors(face, (entries, &counts), band, radius)
+                .into_iter()
+                .map(|[g]| [Interval::zero(), g])
+                .collect::<Vec<[Interval; 2]>>(),
+        ),
+        (None, None) => unreachable!("a chart with a side is a sphere or a cylinder's wall"),
     };
     let cost = |round: usize| face_cost(face, entries, &[], round);
     let mut run = Run::enter(SIDE_ROUNDS, &cost);
@@ -2424,14 +2477,19 @@ fn side_of<T: Decide>(
     loop {
         let mut removable = 0.0_f64;
         // `A₀`, each loop's `−∮ G du` at this round, connectors included.
-        let whole = loop_terms(face, entries, &connectors, &mut removable, |e, entry| {
-            if sphere {
-                let (g, rem) = sphere_edge_area(e, entry, radius, round);
-                ([Interval::zero(), g], rem)
-            } else {
-                cylinder_edge_terms(e, entry, radius, anchor, round)
-            }
-        })
+        let whole = loop_terms(
+            face,
+            entries,
+            &connectors,
+            &mut removable,
+            |e, entry| match reading {
+                SideForm::Sphere(radius) => {
+                    let (g, rem) = sphere_edge_area(e, entry, radius, round);
+                    ([Interval::zero(), g], rem)
+                }
+                SideForm::Wall(wall, anchor) => cylinder_edge_terms(e, entry, wall, anchor, round),
+            },
+        )
         .iter()
         .fold(Interval::zero(), |a, l| a + l[1]);
         let stop = run.stop(
@@ -2442,18 +2500,18 @@ fn side_of<T: Decide>(
             },
             removable,
         );
-        let reading = match mean_width_side(FaceRead::AreaSide, (whole, total), band) {
+        let side = match mean_width_side(FaceRead::AreaSide, (whole, total), band) {
             Ok(Sign::Zero) => Err(PropsError::DegenerateFace),
             Ok(side) => Ok(MaterialSign::Encoded(if both { side.flip() } else { side })),
             Err(e) => Err(e),
         };
-        match reading {
+        match side {
             Err(PropsError::Escalated { cause, .. })
                 if stop == super::run::LaneStop::Refinable && super::run::refinable(&cause) =>
             {
                 round += 1;
             }
-            reading => return reading,
+            side => return side,
         }
     }
 }
@@ -2463,7 +2521,7 @@ fn side_of<T: Decide>(
 enum Reading {
     /// The cylinder, about the anchor level ([`level_anchor`]).
     Cylinder {
-        radius: Interval,
+        wall: WallQ,
         anchor: f64,
         connectors: Vec<[Interval; 2]>,
     },
@@ -3304,7 +3362,7 @@ mod tests {
             let anchor = level_anchor(&loops).unwrap();
             let a_s = loops.iter().flatten().fold(Interval::zero(), |a, e| {
                 let entry = edge_entry(e, chart, None).unwrap();
-                a + cylinder_edge_terms(e, &entry, pt(1.0), anchor, 0).0[0]
+                a + cylinder_edge_terms(e, &entry, WallQ::Round(pt(1.0)), anchor, 0).0[0]
             });
             let bounds = FaceCutBounds {
                 flux: a_s,

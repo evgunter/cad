@@ -10,7 +10,8 @@
 //! Five engines; each one's docs carry its rule and its honesty pads:
 //!
 //! - [`rotational`]: [`rotational_cut_face_rounds`], a face on a chart
-//!   of revolution (the cylinder, the sphere, the torus) with a curved
+//!   of revolution (the cylinder, the sphere, the torus, and the elliptic
+//!   cylinder, a cylinder stretched) with a curved
 //!   trim, by the Green form
 //!   on its harmonic pcurves (on the transcendental-free trig enclosures,
 //!   `props::trig`) and its projected ones (on the curved rims' Taylor
@@ -76,6 +77,7 @@ mod rotational;
 mod run;
 pub use run::QuadRead;
 mod trimmed;
+mod wall;
 
 pub use area::boundary_chord_perimeter_lo;
 

@@ -672,6 +672,51 @@ impl<T: Real> RoundWall<T> {
         }
     }
 
+    /// **The most that a unit of a radial miss on the image is on the wall
+    /// itself**, over the points of the hull of `points`, their images off
+    /// the axis: at a point of radial direction `(cos θ, sin θ)` it is
+    /// `√((cos θ/k_u)² + (sin θ/k_v)²)`, `k` the factors the section grew by.
+    ///
+    /// A point's foot on the image is along its radius, and that foot's own
+    /// point is the wall's on the ray from the axis, so a miss read on the
+    /// image over a stretch of a curve, times this over the stretch, bounds
+    /// the curve's distance from the wall there. It is `1` where the stretch
+    /// meets the longer semi-axis and falls to the ratio of the semi-axes at
+    /// the shorter: along the flat side of a slender section, where most of
+    /// its curves lie, a miss on the image is that much shorter on the wall.
+    ///
+    /// It is read off the hull's box: the least offset along each axis over
+    /// the greatest radius is the least that each component of a direction
+    /// is, and only the shrunk one enters.
+    pub fn own_share(&self, points: impl IntoIterator<Item = Vec3<T>>) -> T {
+        let Some(Stretch { along, .. }) = self.stretch else {
+            return T::one();
+        };
+        let mut hull: Option<[T; 5]> = None;
+        for w in points {
+            let far = w.x.powi(2) + w.y.powi(2);
+            hull = Some(
+                hull.map_or([w.x, w.x, w.y, w.y, far], |[x0, x1, y0, y1, r]| {
+                    [
+                        x0.min(w.x),
+                        x1.max(w.x),
+                        y0.min(w.y),
+                        y1.max(w.y),
+                        r.max(far),
+                    ]
+                }),
+            );
+        }
+        let Some([x0, x1, y0, y1, far]) = hull else {
+            return T::one();
+        };
+        let least = |lo: T, hi: T| lo.max(-hi).max(T::zero()).powi(2) / far;
+        let lost = |k: T| T::one() - T::one() / k.powi(2);
+        (T::one() - lost(along.0) * least(x0, x1) - lost(along.1) * least(y0, y1))
+            .max(T::zero())
+            .sqrt()
+    }
+
     /// **The image of a point's foot on the wall**, `w` the point's image
     /// off the axis: to first order in the point's distance from the wall,
     /// and `w` itself on a round wall, where the foot is along it.
@@ -717,8 +762,9 @@ impl<T: Decide> RoundWall<T> {
     /// ([`crate::plane_cylinder_section`]): the circle where its plane
     /// reads square to the axis (`SectionPoseRead::PlaneCylinderRim`), else
     /// the ellipse, whose principal axes the tilt gives and no difference of
-    /// semi-axes. `None` for a curve this map has no image for (a spline, a
-    /// spiric), or a section whose image refuses.
+    /// semi-axes. A spline goes to the spline of its controls' images, the
+    /// map being affine. `None` for a curve this map has no image for (a
+    /// spiric, a periodic spline), or a section whose image refuses.
     ///
     /// The curve is one of the wall, as an edge of its face is at rest; off
     /// it the image is of no meaning.
@@ -731,6 +777,11 @@ impl<T: Decide> RoundWall<T> {
             // A ruling keeps its own speed.
             let dir = geom_core::UnitVec3::held(self.vector(line.dir.get()));
             return Some(Curve3::line(self.point(line.origin), dir));
+        }
+        if let Curve3::Nurbs(net) = curve {
+            return Some(Curve3::Nurbs(std::sync::Arc::new(
+                net.map_points(|p| self.point(p)),
+            )));
         }
         let (a, b) = curve.conic()?.semi_diameters();
         let (a, b) = (self.vector(a), self.vector(b));
