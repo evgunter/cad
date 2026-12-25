@@ -908,7 +908,7 @@ fn a_seam_crossing_a_real_edge_leaves_the_fit_quietable() {
 /// where their joint lies in the top: the touches are the overlap's, but
 /// the census leaves the half above the top undecided against it, and
 /// that half bounds no overlap
-/// (`work/atrest/an-undecided-half-wall-off-the-overlap-keeps-a-fit-loud.md`).
+/// (`work/atrest/an-undecided-pair-off-the-overlap-keeps-a-fit-loud.md`).
 /// A fix turns that verdict to `true`.
 #[test]
 fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
@@ -1339,7 +1339,7 @@ fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
 /// With the rims apart nothing coincides, and what keeps it loud is an
 /// undecided pair one of whose faces, the tube's outer wall, bounds no
 /// overlap
-/// (`work/atrest/an-undecided-half-wall-off-the-overlap-keeps-a-fit-loud.md`),
+/// (`work/atrest/an-undecided-pair-off-the-overlap-keeps-a-fit-loud.md`),
 /// at any turn. A fix turns a verdict to `true`.
 #[test]
 fn a_disc_sunk_in_a_chamfered_top_is_loud_today() {
