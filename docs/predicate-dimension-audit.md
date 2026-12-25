@@ -613,6 +613,7 @@ which is what actually moves the number.
 | boolean/join.rs (`along_sign`) | bool_join_line_travel | a DIFFERENCE of two partners' foot parameters on a straight germ's line, each the germ's unit direction · the chord to the partner: which partner the germ reaches first | m | OK |
 | boolean/join.rs (`ring_run_turn`, through `Body::planar_run_winding`) | LoopTurnRead::Clearance / Winding / Area / Gap, recorded as `LoopTurnRead::Turn` | a clearance less ε, an angle less a half turn, an area less what a movement by ε changes; the gap between two edges | m / rad / m² (sign alone), m | OK (F4) |
 | boolean/fate.rs (`chord`, through `Body::planar_run_winding`; `circular`, through `Body::closed_curve_winding`) | LoopTurnRead, as above | the same reading of the ring a kept edge closes, its own curve the closing one | as above | OK (F4) |
+| boolean/join.rs (`flat_run_turn`, `ring_run_turn`) | GermJoinUnraisedRead::RunExtent | the answer's second part, no comparand: which ends of a run that folds back its segment ends at | sign alone | OK |
 | boolean/join.rs (`on_one_segment`) | GermJoinUnraisedRead::RunCornerOnChord | a run's point's distance from the segment between two others of its points, its chord's ends first, asked only where the run's turn is not read | m | OK |
 | boolean/ops.rs:1194–1480 | bool_sphere_* | radius/gap differences; sin × radius | m | OK |
 | geom-brep/plane_eq.rs | plane_eq_parallel | sin(n̂1,n̂2) × arm | m | OK |
