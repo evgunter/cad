@@ -71,6 +71,34 @@ fn stands_down(what: &str, tol: Tol) -> bool {
     away
 }
 
+/// Whether an edge's certifier stopped on a reading in the band.
+fn uncertified_in_band(e: &topo::EulerOpError) -> bool {
+    matches!(
+        e,
+        topo::EulerOpError::DescriptionUncertified {
+            error: geom_brep::CertifyError::Escalated { .. },
+            ..
+        }
+    )
+}
+
+/// Whether a Boolean stopped on a reading in the band, its own or that of an
+/// edge it makes.
+fn cut_in_band(e: &topo::BooleanError) -> bool {
+    e.escalated().is_some()
+        || matches!(e, topo::BooleanError::Join(j)
+            if matches!(j.error(), topo::JoinError::Euler(e) if uncertified_in_band(e)))
+}
+
+/// Whether a move did.
+fn move_in_band(e: &ReplaceFaceError<f64>) -> bool {
+    match e {
+        ReplaceFaceError::Escalated { .. } => true,
+        ReplaceFaceError::Op { error, .. } => uncertified_in_band(error),
+        _ => false,
+    }
+}
+
 /// The body a Boolean leaves. `None` where the pose cannot be made at this
 /// ε, the Boolean having stopped on a reading in the band ([`stands_down`]).
 fn left(
@@ -79,7 +107,7 @@ fn left(
     tol: Tol,
 ) -> Option<AtRestBody<f64>> {
     let got = match got {
-        Err(e) if e.escalated().is_some() && stands_down(what, tol) => return None,
+        Err(e) if cut_in_band(&e) && stands_down(what, tol) => return None,
         got => got.unwrap_or_else(|e| panic!("{what}: {e:?}")),
     };
     let body = (*got.body().expect("something is left").body).clone();
@@ -127,7 +155,7 @@ fn is_the_cut_or_in_band(
     pose: &str,
     tol: Tol,
 ) {
-    if matches!(got, Err(ReplaceFaceError::Escalated { .. })) && stands_down(pose, tol) {
+    if got.as_ref().is_err_and(move_in_band) && stands_down(pose, tol) {
         return;
     }
     let got = got.unwrap_or_else(|e| panic!("{pose}: {e:?}"));
