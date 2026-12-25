@@ -36,7 +36,7 @@
 # [sweep.frame]), and a rational quarter arc's parameter is not its arc
 # length, so the cubic through them fits the circular motion about 2.7x
 # worse than stations at their chord lengths did (3.84e-6). The
-# certified enclosure's PAD below is 1.34e-5 mm³ -- its HALF-width,
+# certified enclosure's PAD below is 1.35e-5 mm³ -- its HALF-width,
 # 1.1e-14 relative, more than EIGHT orders tighter than that gap -- so
 # nothing here is being absorbed by a loose pad.
 #
@@ -74,8 +74,8 @@ KERNEL_SHELLS=1
 KERNEL_FACES=6
 KERNEL_EDGES=12
 KERNEL_VERTICES=8
-KERNEL_VOLUME_MM3=1178109327.166216
-KERNEL_VOLUME_PAD_MM3=1.5913196686293915E-5
+KERNEL_VOLUME_MM3=1178109327.1662161
+KERNEL_VOLUME_PAD_MM3=1.354472090042691E-5
 EXPECT_SOLIDS=1
 EXPECT_SHELLS=1
 EXPECT_FACES=6
