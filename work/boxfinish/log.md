@@ -6575,3 +6575,11 @@ place there, so the touch that F1 turned into a crossing is a touch again, along
 arcs. One exception stays: inside a run of several knots of one curve within ε the walls' spans are
 still laid on each other. The reviewer is asked whether that can give a WRONG class and not only none.
 The least ε loses a sliding touch over a box of ±1e-9 (P3 row filed).
+
+### 2026-12-25 06:33Z — Three rows brought up to what is true; #53's lane goes on
+
+- `an-edge-far-from-the-cut-asks-…` was cured by PR 10738 before anyone took it up: closed, measured.
+- `an-undecided-contact-piece-…` landed with PR 10275 and had stayed in `review`: closed.
+- `faces-parallel-at-the-nominal-alone-…` is parked on PR 7948 by its own text, and said `dispatched`.
+- The lane takes the same question's last open home, a line against a wall and a spiric against a plane
+  (P2, small), and then the picks inside unlogged scopes (P1).
