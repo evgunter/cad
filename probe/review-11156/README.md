@@ -25,3 +25,9 @@
 - `new_refusals.py <a.m>...`: what `<a.m>` builds and `<a.h>` refuses.
 - `REVIEW_VOL=<tag>` prints volumes; `REVIEW_FULL=<end of tag>` the body with
   the operand faces each face holds; `holdings_share.py` checks those by area.
+- Last look, PR 11263 (6c1454f54e) against main 8cbdcbd95a, seeds: `bored 1000
+  1600`, `wlong 10000 12500`, `chain 8000 8700`, `wedge 20000 20700`, `seamtube
+  0 64`, `pegs 1000 1400` one seed at a time under 1.5 s.
+  - `wlong` 11609 and 12181, `/ls Intersect`: a face holds an operand face it
+    shares no area with (`REVIEW_FULL=11609/ls`, `holdings_share.py`).
+  - `wlong` 11121 and 11804, `/ls Subtract`: refuse `SlitFaceGlued`, `TipUnread`.
