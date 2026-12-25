@@ -74,8 +74,9 @@ fn document() -> ProfileDoc {
         .doc
 }
 
-/// `doc` driven over `var` at `± half` about its value, in one leaf.
-fn driven(doc: &ProfileDoc, var: VarId, half: f64) -> ParamBoxVerdict {
+/// `doc` driven over `var` at `± half` about its value, in no more than
+/// `max_leaves`.
+fn driven(doc: &ProfileDoc, var: VarId, half: f64, max_leaves: usize) -> ParamBoxVerdict {
     let doc = with(
         doc,
         DocEdit::SetVarDistribution {
@@ -90,7 +91,7 @@ fn driven(doc: &ProfileDoc, var: VarId, half: f64) -> ParamBoxVerdict {
         &doc,
         &analyzed_box(&doc, &AnalysisPolicy::default()),
         &DriveConfig {
-            max_leaves: 1,
+            max_leaves,
             ..DriveConfig::default()
         },
         &Stop::default(),
@@ -119,7 +120,7 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
         interferences(&doc, slide, pin_in_bore::HOUSING_H - HALF) > 0,
         "the premise: the head sinks into the housing at the low member"
     );
-    let apart = driven(&doc, slide, HALF);
+    let apart = driven(&doc, slide, HALF, 1);
     let receipt = apart.receipt();
     assert_eq!(
         (receipt.certified, receipt.refused),
@@ -138,7 +139,7 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
         matches!(doc.node(*node), Some(Node::Assemble { .. })),
         "the gather is what cannot be decided: {reason:?}"
     );
-    let together = driven(&doc, place, HALF);
+    let together = driven(&doc, place, HALF, 1);
     let receipt = together.receipt();
     assert_eq!(
         (receipt.certified, receipt.refused),
@@ -149,9 +150,9 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
 }
 
 /// **The press fit's bore, its radius over a hundred-thousandth of itself,
-/// is certified in one leaf.** The pin's shank and the bore wall read the
-/// one radius, so every member is the same fit, its head at rest on the
-/// housing's top. The gather's census asks whether those two faces are
+/// is certified whole**, in one leaf at ε 1e-9 and above. The pin's shank
+/// and the bore wall read the one radius, so every member is the same fit,
+/// its head at rest on the housing's top. The gather's census asks whether those two faces are
 /// apart along an axis that tilts as the radius moves, and no member is.
 ///
 /// Red where a closed rim's cover is its window of a whole turn and not
@@ -160,11 +161,14 @@ fn a_box_over_which_the_head_lifts_off_is_refused_and_one_that_moves_both_certif
 fn a_press_fits_bore_certifies_over_its_radius() {
     let doc = document();
     let bore = doc.var_named(pin_in_bore::BORE).expect("the bore's radius");
-    let fit = driven(&doc, bore, 1.0e-5 * pin_in_bore::BORE_R);
+    // Ten gaps that no member opens are read as wide as the square of the
+    // box: some 5e-10 m over the whole of it, which the least ε leaves open.
+    let leaves = if Tol::witness().eps() >= 1e-9 { 1 } else { 8 };
+    let fit = driven(&doc, bore, 1.0e-5 * pin_in_bore::BORE_R, leaves);
     let receipt = fit.receipt();
     assert_eq!(
         (receipt.certified, receipt.refused),
-        (1, 0),
+        (leaves, 0),
         "every member is the same fit: {receipt:?} {:?}",
         fit.refused().first().map(|l| &l.reason)
     );
