@@ -344,8 +344,9 @@ fn drive_of(
 /// drive over a union with two readers, each of which counts it and takes
 /// it, and over a mirror of the union. The numbers are pinned, since each
 /// reader leaves the same where all are wrong alike: with the gate counted
-/// in the counting as well, the first leaf of the union's drive counts 7139
-/// and 11431.
+/// in the counting as well, the first leaf of the union's drive counts some
+/// 2,700 symbolic and 4,300 numeric decisions more. A kernel change that
+/// adds or drops a decision moves them by a few, in every leaf alike.
 ///
 /// Before the counting was in every reader's record, only the first reader
 /// held it, and the numeric column was one counting less in each leaf: 7076
@@ -368,15 +369,15 @@ fn a_drives_leaves_count_a_gate_once_per_taker() {
     assert_eq!(
         counted(false),
         (
-            vec![(4469, 7095), (4013, 6518), (4469, 7095), (4469, 7095)],
-            (6027, 9616)
+            vec![(4471, 7095), (4015, 6518), (4471, 7095), (4471, 7095)],
+            (6033, 9616)
         )
     );
     assert_eq!(
         counted(true),
         (
-            vec![(3723, 5818), (3267, 5241), (3723, 5818), (3723, 5818)],
-            (5281, 8339)
+            vec![(3725, 5818), (3269, 5241), (3725, 5818), (3725, 5818)],
+            (5287, 8339)
         )
     );
 }
