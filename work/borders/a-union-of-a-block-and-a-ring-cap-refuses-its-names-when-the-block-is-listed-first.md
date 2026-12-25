@@ -26,6 +26,15 @@ no parameter for a point, so whether the edge holds a point ...".
 So a document that built refuses, and the result turns on the member order,
 against `docs/DESIGN.md` `[operations.operators]`.
 
+## Why
+
+The rim is one spline edge that the output joined from pieces of the cap's. With
+the block first, the cap is grafted, and one piece had been cut before the
+graft. `root_of` in `crates/editor-core/src/names/emit_topo.rs` followed the
+kills back to that piece's dead key and looked it up among the grafted live
+edges only, so it read as the block's. The join then lay along no set of the
+cap's edges, and the next reading asks the spline for a point.
+
 ## Why it was missed
 
 PR 10527 compared 1,328 poses with main and lost none, but all but 40 of its
@@ -35,8 +44,8 @@ scenes list a union's members in one order.
 
 - The cap and the block unite in both orders, with the ring's seam at 0 and at
   60, and each order gives the same names.
-- The vertex at (0.8, 1.024, 0.02) is the `Crossing` of the cap's rim and the
-  block's foot that it was before PR 10527. It is an `EdgeCrossing` of three
-  seams with it, cap first.
+- The vertex at (0.8, 1.024, 0.02), a `Crossing` before PR 10527 and an
+  `EdgeCrossing` of three seams since, is
+  `work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`'s.
 - The comparison over the poses of PR 10527 runs every union in every member
   order, and loses none.
