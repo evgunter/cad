@@ -2,12 +2,13 @@
 id: a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam
 kind: issue
 title: Borders reads a Direct operand's own split lineage up to a live sibling edge and credits a piece with the sibling's discard seam
-status: dispatched
+status: closed
 opened: 2026-10-26
+closed: 2026-12-24
+pr: 10872
 priority: P2
 cost: M
 refs: [borders-records-a-join-twice-and-reads-lineage-three-ways]
-branch: borders/lost-regions-by-extent
 ---
 
 
@@ -93,3 +94,12 @@ that order the right answer. So whether the fix lands alone is that
 row's design question to decide.
 
 **Rides `borders-records-a-join-twice-and-reads-lineage-three-ways`** (its "Decided, and the unit"), 2026-12-24.
+
+## Closed (2026-12-24, PR 10872)
+
+On a plane, a stretch that descent proposes is read against the piece's edge
+along that edge, at every ancestor (`borders::runs_beside`), so a live sibling's
+seam borders nothing of the other sibling's. The silhouette row
+(`emit_union_borders::the_silhouette_letters_name_through_an_intersect_of_an_intersect`)
+runs its fourth order, and all four agree. On another carrier the lineage's word
+is still taken (`off-a-plane-lost-regions-are-linked-by-the-cells-they-share`).

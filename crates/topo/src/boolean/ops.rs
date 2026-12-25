@@ -113,6 +113,7 @@ use geom_core::decision::Escalation;
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::SphereQuestion;
 use super::combine::{GraftMap, graft_solids_disjoint};
@@ -254,6 +255,10 @@ pub struct BooleanBody<T: AtRestPolicy> {
     /// operand A at place 0 and B at place 1, read from the naming's
     /// records ([`Holdings::of_records`]).
     pub holdings: Holdings,
+    /// The region each discard row of [`Self::naming`] lost, read by its
+    /// row ([`super::LostRegions::of`]). An n-ary run's pairwise judgement
+    /// keeps none ([`super::NaryJudgement`]).
+    pub lost: super::LostRegions<T>,
 }
 
 impl<T: AtRestPolicy> BooleanBody<T> {
@@ -619,22 +624,26 @@ impl<T: Real> Settler<'_, T> {
     }
 
     /// The live cells `vertex`'s point lies in, one per cone of the
-    /// result's boundary there: `vertex` and each copy the zip's splits
-    /// per cone made of it, through splits of those copies (its
-    /// [`crate::lineage::Descent`] over the splits, finite since the
-    /// copies form a tree), each settled ([`Self::settle`]), in key
-    /// order. A vertex no split
-    /// touched settles on one cell. An edge that ended at `vertex`
-    /// before the split ends at one of these after it.
+    /// result's boundary there: `vertex`, each vertex it fused into and
+    /// each copy the splits per cone made of any of them, through the
+    /// fusions and splits of those (its [`crate::lineage::Descent`] over
+    /// both), each settled ([`Self::settle`]), each once and in key order.
+    /// Fusions and splits interleave: a zip fuses one operand's vertex into
+    /// the other's, which a later parting splits. A vertex that neither it
+    /// nor its fusions had split settles on one cell. An edge that ended at
+    /// `vertex` before the split ends at one of these after it.
     ///
     /// # Errors
     ///
     /// [`SettleError`], as [`Self::settle`].
     pub fn settle_cones(&self, vertex: VertexKey) -> Result<Vec<Cell>, SettleError> {
-        crate::lineage::Descent::of(vertex, self.splits.rows())
+        let fused = self.fusions.rows().iter().map(|&(dead, kept)| (kept, dead));
+        let rows: Vec<_> = self.splits.rows().iter().copied().chain(fused).collect();
+        let cells: BTreeSet<Cell> = crate::lineage::Descent::of(vertex, &rows)
             .cells()
             .map(|v| self.settle(v))
-            .collect()
+            .collect::<Result<_, _>>()?;
+        Ok(cells.into_iter().collect())
     }
 }
 
@@ -989,7 +998,7 @@ where
     };
     let result = match result {
         Some(result) => result,
-        None => boolean_op_given(op, a, b, inputs, (None, None), strategy, tol)
+        None => boolean_op_given(op, a, b, inputs, None, strategy, tol)
             .map_err(PlacedBooleanError::Boolean)?,
     };
     Ok((result, read))
@@ -998,8 +1007,6 @@ where
 /// [`boolean_op_with`], its coincidences `given` where they are a fold
 /// step's of the n-ary door ([`super::nary`]): `Some` makes those pairs
 /// the operation's only coincidences, and it decides none of its own.
-/// The operation puts its operand clones as its cuts left them in
-/// `clones`, where given ([`Glue::clones`]).
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
@@ -1007,16 +1014,13 @@ pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &T::Finished,
     b: &T::Finished,
     inputs: &BooleanInputs,
-    (given, clones): (Option<&[super::GluedPair<T>]>, Option<super::CloneSlot<T>>),
+    given: Option<&[super::GluedPair<T>]>,
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<BooleanResult<T>, BooleanError> {
     #[cfg(feature = "door-tier3-meter")]
     let door_from = std::time::Instant::now();
-    let glue = Glue {
-        clones,
-        ..Glue::of(inputs, given)
-    };
+    let glue = Glue::of(inputs, given);
     let mut result = boolean_door(op, a, b, &glue, strategy, tol);
     // The one place a result leaves the door: its naming is final here,
     // past every rewrite (a sphere cut-in's, after its re-entry), so its
@@ -1497,6 +1501,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         band,
         tol,
     )?;
+    let lines = divided_body(&parted, &body);
     // Each parted edge now bounds a face of each operand, as a seam does.
     seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
     let (contacts, remerge) = merge_after_parting(
@@ -1535,6 +1540,13 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut vertex_merges,
         &mut discards,
     )?;
+    let mut clones = [Some(fin.clone_a), Some(fin.clone_b)];
+    let clone_of = |operand: Operand| {
+        clones[operand.index()]
+            .take()
+            .unwrap_or_else(|| unreachable!("each operand's clone is asked for once"))
+    };
+    let lost = super::LostRegions::new(op, &discards, clone_of, lines);
     let naming = BooleanNaming {
         a_keys: OperandKeys::Direct,
         b_keys: OperandKeys::Grafted,
@@ -1562,10 +1574,9 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         edge_joins,
         killed_lineage,
     };
-    decls.keep_clone(Operand::A, || fin.clone_a);
-    decls.keep_clone(Operand::B, || fin.clone_b);
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
+        lost,
         body,
         kind: BooleanResultKind::Seamed,
         naming,
@@ -1619,12 +1630,40 @@ fn name_parted(
         discards.push(super::DiscardRow {
             operand,
             face,
-            bordered: vec![p.ends],
+            region: super::RegionCell::Line(p.kept),
+            bordered: vec![super::LostStretch {
+                edge: p.kept,
+                ends: p.ends,
+            }],
             bordered_through: Vec::new(),
             boundary_chains: Vec::new(),
         });
     }
     Ok(())
+}
+
+/// `body` as the partings left it, where one of them divided a face: the
+/// body the lines it divided them along stand in ([`super::LostRegion`]).
+fn divided_body<T: Real>(parted: &[super::slit::Parted], body: &Body<T>) -> Option<Arc<Body<T>>> {
+    parted
+        .iter()
+        .any(|p| p.divided.is_some())
+        .then(|| Arc::new(body.clone()))
+}
+
+/// The regions of `discards`, a containment fallback's, in the reduction's
+/// clones as its cuts left them and in `parted` ([`divided_body`]).
+fn fallback_lost<T: Decide + AtRestPolicy>(
+    op: BooleanOp,
+    red: &BooleanReduction<T>,
+    discards: &[super::DiscardRow],
+    parted: Option<Arc<Body<T>>>,
+) -> super::LostRegions<T> {
+    let clone_of = |operand| match operand {
+        Operand::A => red.a.clone(),
+        Operand::B => red.b.clone(),
+    };
+    super::LostRegions::new(op, discards, clone_of, parted)
 }
 
 /// **The output stage's merge and join, again after the parting**
@@ -9632,6 +9671,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 band,
                 tol,
             )?;
+            let lines = divided_body(&parted, &body);
             let mut seam_edges = SeamEdges::default();
             seam_edges.extend(parted.iter().flat_map(|p| [p.kept, p.minted]));
             let (contacts, remerge) = merge_after_parting(
@@ -9684,6 +9724,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut vertex_merges,
                 &mut discards,
             )?;
+            let lost = fallback_lost(op, red, &discards, lines);
             let naming = BooleanNaming {
                 a_keys: OperandKeys::Direct,
                 b_keys: OperandKeys::Grafted,
@@ -9710,13 +9751,9 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 discards,
                 ..BooleanNaming::default()
             };
-            for (operand, clone) in [(Operand::A, &red.a), (Operand::B, &red.b)] {
-                if naming.discards.iter().any(|d| d.operand == operand) {
-                    decls.keep_clone(operand, || clone.clone());
-                }
-            }
             Ok(BooleanResult::Body(BooleanBody {
                 holdings: Holdings::unread(),
+                lost,
                 body,
                 kind,
                 naming,
@@ -10076,13 +10113,10 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
             ..BooleanNaming::default()
         },
     };
-    for (operand, clone) in [(Operand::A, &red.a), (Operand::B, &red.b)] {
-        if naming.discards.iter().any(|d| d.operand == operand) {
-            decls.keep_clone(operand, || clone.clone());
-        }
-    }
+    let lost = fallback_lost(op, red, &naming.discards, None);
     Ok(BooleanResult::Body(BooleanBody {
         holdings: Holdings::unread(),
+        lost,
         body,
         kind,
         naming,
