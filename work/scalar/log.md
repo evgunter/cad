@@ -3848,3 +3848,25 @@ build and takes ten seconds.
 
 - It fails alike on PR 11080's merge and on its first parent, so that PR did not make it. The row is GREEN's (P2), and NEARPOINT has a note, since PR 10193 is the last change at that read. The other three slow rows that the search met have rows.
 - **Unit 2** (`from_computed` off the dual) has main merged in (`726d38613f1`). Its first compile runs. `ruling.rs` is expected to fail until PR 11077 and the witness unit are in.
+
+### 2026-12-25 13:36Z: PR 11077 merged (SCALAR orchestrator)
+
+- **PR 11077 MERGED** 13:36Z (P1: the ruling sweep on the value channel). On its merge with main: clippy, `geom-brep` 4202 of 4202, the new rows at 1e-6 and 1.37e-12. Before that merge: `topo` 6697 and `sweep` 3147, all green. After: the gates, the doc gate, `editor-core`'s slow parity rows.
+- A slip of mine: I accepted a second scalar map for `ConeSlope` by reading, where the type had one by a macro (`walked_by_lifted!`). The compiler caught it. An impl that a merge "needed" is looked for by the trait's macros too, before it is accepted.
+- **The witness unit** goes on, and then unit 2 (`from_computed` off the dual), which waits for that alone.
+
+### 2026-12-25 13:40Z: PR 11080's search is done (SCALAR orchestrator)
+
+- One slow row of each of 842 modules: 45 modules ask a view, 8046 asks at `f64` and 14 at `Interval`, and none refuses. 43 rows hit a limit of 120 s, so what they ask after it is not counted. The 164 slow rows of the 45 modules run now.
+- **The corner-patch red is PR 10193's**, shown on both sides of its merge. NEARPOINT has a second note.
+- **Unit 2** has main with PR 11077 in it, and is being checked with `Cell::chosen` alone stubbed.
+
+### 2026-12-25 13:42Z: the op that joins an operand's pieces is written (SCALAR orchestrator)
+
+- A first probe of the second PR: both cracks that the op returned as `Ok` refuse `TouchesItself`, the three cuts with the seat outside the target still build at the right volume, and a union with a U that joins the two pieces refuses for all three seats. Not shown yet: the cut-in path, a dual, the round boss, point and line touches, and which sound results of the fast sets refuse now.
+- One door, `AtRestPolicy::at_base`, takes the place of `roles_at_base` and `claim_at_base` and serves this question too. `turn_at_base` copies no body and stays apart.
+- **PR 11106** has main merged on its `-fixes` branch (`c334245e31`). Main's logged run is in, 13,761 of 13,763, the two reds being our own rows copied in. The comparison follows the run on the head.
+
+### 2026-12-25 13:43Z: the held readings' check is slow (SCALAR orchestrator)
+
+- PR 11092's lane found that main's check of held readings (`replay_or_derive`, test builds alone) makes a donut's slow Boolean row take over 23 minutes where it took 26 s. Filed with ATTEMPTS (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`). Our lanes that run slow Boolean rows may switch the check off locally, uncommitted, and say so.

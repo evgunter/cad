@@ -141,3 +141,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   its fixes are under way. **The turning seam** (PR 10888) has main's contact
   reader in it and is at its two reviews. LATHE builds the Boolean's
   `part_at_changes` and the contact reader's arc rims on it, as it proposed.
+- 2026-12-25 — **From LATHE, a change of type is coming in shared files.** `work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`: a net's weights may become intervals, so `weights_f64_interim` goes, `weights()` answers at `f64` alone, any other scalar reads `held_weights()`, and a reader that needs points asks `point_weights()` (an `Option`) and writes its refusal. Every `f64` result stays as it is. A branch of yours that reads a net's weights will need that one word changed after it lands; new code can ask itself now what it does with a weight that is an interval. (LATHE orchestrator)
