@@ -154,6 +154,15 @@ impl Rect {
         (u.0 <= u.1 && v.0 <= v.1).then_some(Self { u, v })
     }
 
+    /// The least box that holds both.
+    fn hull(self, other: Self) -> Self {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        Self {
+            u: hull(self.u, other.u),
+            v: hull(self.v, other.v),
+        }
+    }
+
     /// The part `self` that `window` takes of the cell `of`, widened inside the
     /// cell to a [`THIN`]th of the window where it is thinner. A window that
     /// ends an ulp past a knot cuts the next cell that thin, and the difference
@@ -676,6 +685,11 @@ impl<S: Decide<Value = S>> Piece<S> {
     /// Where the piece starts at every member: its first node's box.
     pub(crate) fn start_box(&self) -> Option<Rect> {
         Self::segment(self.first(), self.first()).bbox()
+    }
+
+    /// [`Self::start_box`] of the last node.
+    fn end_box(&self) -> Option<Rect> {
+        Self::segment(self.last(), self.last()).bbox()
     }
 
     /// **The hull of the nodes out of homogeneous form**, which holds the
@@ -1693,31 +1707,34 @@ impl<S: Decide<Value = S>> Trim<S> {
         window: Rect,
         band: Band,
     ) -> Result<(InfSpeed<S>, InfSpeed<S>), Option<Indeterminate>> {
-        let [ou, ov] = self.origin_value();
-        let [pu, pv] = self.period_values();
-        let (us, vs) = (
-            laps_onto(window.u, self.domain.u, pu),
-            laps_onto(window.v, self.domain.v, pv),
-        );
         let mut least: Option<(InfSpeed<S>, InfSpeed<S>)> = None;
-        for &du in &us {
-            for &dv in &vs {
-                // The whole window, moved: a part that its end cuts thin is
-                // read wider by its share of it ([`Rect::held_wide`]).
-                let moved = window.shifted(du, dv);
-                if moved.overlap(self.domain).is_none() {
-                    continue;
-                }
-                let (u, v) = window_arms(cells, moved.shifted(ou, ov), band)?;
-                least = Some(least.map_or((u, v), |(lu, lv)| {
-                    (
-                        InfSpeed::new(lu.get().min(u.get())),
-                        InfSpeed::new(lv.get().min(v.get())),
-                    )
-                }));
-            }
+        for moved in self.laps_of(window) {
+            let (u, v) = window_arms(cells, moved, band)?;
+            least = Some(least.map_or((u, v), |(lu, lv)| {
+                (
+                    InfSpeed::new(lu.get().min(u.get())),
+                    InfSpeed::new(lv.get().min(v.get())),
+                )
+            }));
         }
         least.ok_or(None)
+    }
+
+    /// `window`, about the origin, where the chart holds it: moved by each
+    /// whole number of periods that brings some of it into the domain. It is
+    /// the whole window each time, since a part that its end cuts thin is
+    /// read wider by its share of it ([`Rect::held_wide`]).
+    fn laps_of(&self, window: Rect) -> impl Iterator<Item = Rect> {
+        let [ou, ov] = self.origin_value();
+        let [pu, pv] = self.period_values();
+        let us = laps_onto(window.u, self.domain.u, pu);
+        let vs = laps_onto(window.v, self.domain.v, pv);
+        let domain = self.domain;
+        (us.into_iter())
+            .flat_map(move |du| vs.clone().into_iter().map(move |dv| (du, dv)))
+            .map(move |(du, dv)| window.shifted(du, dv))
+            .filter(move |moved| moved.overlap(domain).is_some())
+            .map(move |moved| moved.shifted(ou, ov))
     }
 
     /// The ways from `q` out of `window`, a window of [`Self::windows`]:
@@ -2055,13 +2072,8 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
     band: Band,
 ) -> Result<(InfSpeed<T>, InfSpeed<T>), Option<Indeterminate>> {
     let mut least: Option<(T, T)> = None;
-    for cell in cells {
-        let Some(part) = cell.rect.overlap(window) else {
-            continue;
-        };
-        #[cfg(test)]
-        probe::cell_read();
-        let surface = (cell.restricted(part.held_wide(window, cell.rect)).surface()).ok_or(None)?;
+    for surface in window_surfaces(cells, window) {
+        let surface = surface.ok_or(None)?;
         let floor = |x: T| {
             x.structure_ends()
                 .map(geom_core::Ends::pair)
@@ -2081,7 +2093,21 @@ pub(crate) fn window_arms<T: Decide<Value = T>>(
         .ok_or(None)
 }
 
-/// Counts the cells [`window_arms`] restricts, for rows.
+/// Each cell that `window` overlaps, restricted to it
+/// ([`Rect::held_wide`]); `None` for one that is not a surface.
+fn window_surfaces<T: Decide<Value = T>>(
+    cells: &[Patch<T>],
+    window: Rect,
+) -> impl Iterator<Item = Option<Surface<T>>> {
+    cells.iter().filter_map(move |cell| {
+        let part = cell.rect.overlap(window)?;
+        #[cfg(test)]
+        probe::cell_read();
+        Some(cell.restricted(part.held_wide(window, cell.rect)).surface())
+    })
+}
+
+/// Counts the cells [`window_surfaces`] restricts, for rows.
 #[cfg(test)]
 pub(crate) mod probe {
     use std::cell::Cell;

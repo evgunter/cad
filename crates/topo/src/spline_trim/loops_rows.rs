@@ -341,6 +341,77 @@ fn a_gap_on_an_uneven_sheet_is_read_at_its_own_places_speed() {
     }
 }
 
+/// **A gap is called in the band only where it is shown in it**: 5 ε off
+/// each side of the outline is in the band on the uneven sheet and the even
+/// one. On the uneven one's slow side a gap of 20 ε has a lower bound in
+/// the band, and is not called so.
+///
+/// *Breaks if* a lower bound in the band is read as the gap.
+#[test]
+fn a_gap_is_in_the_band_only_where_both_its_bounds_are() {
+    let sheets = [
+        grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0]),
+        grid([-6.0, 0.0, 6.0], [-6.0, 0.0, 6.0]),
+    ];
+    let off = |chart: &NurbsSurface<f64>, gap: f64, side: usize| {
+        let at = [[0.9, 0.5], [0.1, 0.5], [0.5, 0.9], [0.5, 0.1]][side];
+        let d = chart.ders(at[0], at[1]);
+        let (u, v) = (gap * eps() / d.du.norm(), gap * eps() / d.dv.norm());
+        let c = [
+            [0.8 - u, 0.5],
+            [0.2 + u, 0.5],
+            [0.5, 0.8 - v],
+            [0.5, 0.2 + v],
+        ][side];
+        read_on(chart.clone(), &[outline(), hole(square(c, 0.1))])
+    };
+    for (k, chart) in sheets.iter().enumerate() {
+        for side in 0..4 {
+            let read = off(chart, 5.0, side);
+            let in_band = matches!(read, Err(LoopsUnread::InBand(..)));
+            assert!(in_band, "sheet {k}, side {side}: {read:?}");
+        }
+    }
+    let slow = off(&sheets[0], 20.0, 1);
+    assert_eq!(slow, Err(LoopsUnread::Near([0, 1])));
+}
+
+/// **The upper bound on a way holds, and is near it**: between points a
+/// thousandth of the sheet apart, in eight directions about places over the
+/// uneven sheet raised in the middle, it is no less than their distance in
+/// space and at most a fifth more.
+///
+/// *Breaks if* the greatest speeds are not the greatest over the window, or
+/// the skew is left out.
+#[test]
+fn an_upper_bound_on_a_way_is_no_less_than_the_chord() {
+    let raised = grid([-6.0, -4.0, 6.0], [-6.0, 3.0, 6.0])
+        .map_points_indexed(|k, p| Point3::new(p.x, p.y, if k == 4 { 8.0 } else { 0.0 }));
+    let (trim, cells, _) = trimmed_on(raised.clone(), &[outline()]);
+    for i in 0..25u32 {
+        let at = [i % 5, i / 5].map(|k| 0.1 + 0.2 * f64::from(k));
+        for turn in 0..8 {
+            let (s, c) = (f64::from(turn) * core::f64::consts::FRAC_PI_4).sin_cos();
+            let to = [at[0] + 1e-3 * c, at[1] + 1e-3 * s];
+            let about = Rect::point(at[0], at[1]).hull(Rect::point(to[0], to[1]));
+            let most = trim.way_at_most(&cells, about).unwrap();
+            let chord = raised
+                .eval(at[0], at[1])
+                .distance(raised.eval(to[0], to[1]));
+            assert!(chord <= most, "{at:?} to {to:?}: {chord} past {most}");
+            // The box holds both of its diagonals, and the longer is bounded.
+            let other = raised
+                .eval(at[0], to[1])
+                .distance(raised.eval(to[0], at[1]));
+            let longer = chord.max(other);
+            assert!(
+                most <= 1.2 * longer,
+                "{at:?} to {to:?}: {most} for {longer}"
+            );
+        }
+    }
+}
+
 /// **A pair of loops that touch at a corner is halved to the end of its
 /// coordinates**, a thousand deep at the chart's origin, on any stack.
 ///
