@@ -263,6 +263,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                     meets.clear.insert(e);
                 }
             }
+            if std::env::var("ZZT").is_ok() && !found.is_empty() { eprintln!("ZZT fold {} {}", found.len(), match fold(&found, ray, band, rows) { Folded::Nothing => "nothing".to_string(), Folded::AtStart => "start".into(), Folded::Grazes(_) => "grazes".into(), Folded::SetAside(d) => format!("aside {d:?}"), Folded::Meets { .. } => "meets".into() }); }
             let (at, (lo, hi), gap) = match fold(&found, ray, band, rows) {
                 Folded::Nothing => continue,
                 Folded::AtStart => return Err(RayFault::Unsettled),
@@ -481,6 +482,7 @@ fn passes<T: geom::StoresFoot>(
     use geom_brep::curve_pair::{Reading, SpanRefusal};
     let (read, run) = geom_core::k_stats::detached(|| span.span().read(r, near, band));
     let settled = run.recorded().escalations.is_empty();
+    if zz { eprintln!("ZZT s {s:?} seed at {:?}", ray.param(seed)); }
     if zz { eprintln!("ZZT read {read:?} record {:?}", run.recorded()); }
     // The gap at the foot, an upper bound on the point's distance, where it
     // shows the edge met: its verdict is then the whole record.

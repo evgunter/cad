@@ -4501,6 +4501,7 @@ fn near_passage<N: geom_core::decision::Names, T: Decide>(
     rows: RayRows<N>,
 ) -> bool {
     let read = geom_core::k_stats::decide_past(rows.represents(), Margin::of(off), band);
+    if std::env::var("ZZT").is_ok() { eprintln!("ZZT near off {off:?}"); }
     Reach::of(read.map_err(N::erase)).within()
 }
 
