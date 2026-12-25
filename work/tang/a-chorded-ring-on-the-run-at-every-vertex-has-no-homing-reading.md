@@ -20,10 +20,13 @@ the run too, with no partner, still refuses, and so does one on a spline
 wall, whose point-in-face door cannot say yet
 (`the-spline-placement-read-certifies-no-second-in-trim-foot`).
 
-A body does reach it: a plug in a square frame's hole, its corners on the
-hole's sides, over a plate
-(`a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_unites_with_the_plate_they_stand_on`).
-The lines below that say none does are of their dates.
+Two of its lines are of their dates. A body does reach it: a plug in a
+square frame's hole, its corners on the hole's sides, flush with a plate's
+top (`a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with`).
+And a polygon of struts that are all pending no longer refuses at its last
+join where the middle of a straight segment of it says its side
+(`ChordJoiner::home_by_segments`); the curved case is
+`boxfinish/a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing`.
 
 ## What it was filed as
 

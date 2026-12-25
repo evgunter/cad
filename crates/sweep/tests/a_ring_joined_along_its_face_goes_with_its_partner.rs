@@ -1,7 +1,8 @@
 //! **A ring whose every corner stands on the run that divides its face goes
 //! to one piece of it**, by the middles of its own edges, or where those lie
-//! on the run as well, by the segments still to be joined to it
-//! (`topo`'s `ChordJoiner::rehome_rings`).
+//! on the run as well, by the segments still to be joined to it: where they
+//! end, and where nothing they reach is placed, their own middles (`topo`'s
+//! `ChordJoiner::rehome_rings`).
 //!
 //! Each solid is held to one volume and one count of cells whichever operand
 //! is written first and whichever way the lump was united.
@@ -25,13 +26,48 @@ fn upright(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     finished("a prism", body, tol())
 }
 
-/// **A plug with its corners inside the sides of a frame's hole, on a
-/// plate.** The plug's outline on the plate's top is a ring with every corner
-/// on the hole's outline.
+/// `op` of `a` and `b` builds one shape with the join's segments taken in its
+/// own order, and from each of them round, both ways, of `volume` where given: the count of its segments.
+fn one_body_in_every_order(
+    op: topo::BooleanOp,
+    (a, b): (&AtRestBody<f64>, &AtRestBody<f64>),
+    volume: Option<f64>,
+) -> usize {
+    let built = || match topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol()) {
+        Ok(BooleanResult::Body(built)) => built,
+        other => panic!("{op:?}: {other:?}"),
+    };
+    let own = built();
+    if let Some(volume) = volume {
+        let v = fixtures::pinned_volume("the solid", &own.body, tol()).volume;
+        assert!((v - volume).abs() < 1e-9, "{op:?}: {v} {volume}");
+    }
+    let first = shape(&own);
+    let sites = fixtures::boolean_segment_sites(op, a, b, tol()).unwrap();
+    let n = sites.map_or(0, |(_, sites)| sites.len());
+    for turned in 0..n {
+        let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
+        let back = forward.iter().rev().copied().collect();
+        for order in [forward, back] {
+            join_segments_in_order(Some(order.clone()));
+            let got = shape(&built());
+            join_segments_in_order(None);
+            assert_eq!(got, first, "{op:?} {order:?}");
+        }
+    }
+    n
+}
+
+/// **A plug with its corners inside the sides of a frame's hole, flush with
+/// the top of the plate they are sunk in.** On that plane the plug's outline
+/// has every corner on the hole's. Where the hole is joined first the plug is
+/// four lone struts, all on the run; where the plug is, it is a finished ring
+/// whose every corner is.
 ///
-/// Red where a ring's own edges are not asked.
+/// Red where the middles of the plug's segments still to be joined are not
+/// asked, and where those of its own edges are not.
 #[test]
-fn a_plug_in_a_frames_hole_unites_with_the_plate_they_stand_on() {
+fn a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with() {
     let square = |half: f64| [(half, 0.0), (0.0, half), (-half, 0.0), (0.0, -half)];
     let frame = topo::subtract(
         &upright(&square(2.0), (1.0, 2.0)),
@@ -45,20 +81,20 @@ fn a_plug_in_a_frames_hole_unites_with_the_plate_they_stand_on() {
     let plug = upright(&[(c, c), (-c, c), (-c, -c), (c, -c)], (1.0, 2.0));
     let plate = upright(
         &[(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)],
-        (0.0, 1.0),
+        (0.5, 2.0),
     );
-    let volume = 36.0 + 8.0 - 4.5 + 2.25;
-    let mut first = None;
     for lump in [
         united(&frame.body, &plug).body,
         united(&plug, &frame.body).body,
     ] {
-        for (a, b) in [(&lump, &plate), (&plate, &lump)] {
-            let built = united(a, b);
-            let v = fixtures::pinned_volume("the solid", &built.body, tol()).volume;
-            assert!((v - volume).abs() < 1e-9, "{v} {volume}");
-            let got = shape(&built);
-            assert_eq!(&got, first.get_or_insert_with(|| shape(&built)));
+        for pair in [(&lump, &plate), (&plate, &lump)] {
+            for (op, volume) in [
+                (topo::BooleanOp::Union, 54.0),
+                (topo::BooleanOp::Intersect, 8.0 - 4.5 + 2.25),
+            ] {
+                let n = one_body_in_every_order(op, pair, Some(volume));
+                assert!(n >= 8, "the hole's outline and the plug's are joined: {n}");
+            }
         }
     }
 }
@@ -98,19 +134,8 @@ fn a_ring_along_a_run_goes_with_the_segments_still_to_be_joined_to_it() {
         &[(-1.0, -0.5), (5.0, -0.5), (5.0, 1.0), (-1.0, 1.0)],
         (-1.0, 5.0),
     );
-    let (_, sites) = fixtures::boolean_segment_sites(topo::BooleanOp::Union, &lump, &slab, tol())
-        .unwrap()
-        .unwrap();
-    let n = sites.len();
-    let first = shape(&united(&lump, &slab));
-    for turned in 0..n {
-        let forward: Vec<usize> = (0..n).map(|i| (i + turned) % n).collect();
-        let back = forward.iter().rev().copied().collect();
-        for order in [forward, back] {
-            join_segments_in_order(Some(order.clone()));
-            let built = united(&lump, &slab);
-            join_segments_in_order(None);
-            assert_eq!(shape(&built), first, "{order:?}");
-        }
-    }
+    assert_eq!(
+        one_body_in_every_order(topo::BooleanOp::Union, (&lump, &slab), None),
+        15
+    );
 }
