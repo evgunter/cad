@@ -6,11 +6,18 @@
 //! are the wrong way round.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom::{Curve3, Surface};
-use geom_brep::{EdgeCurveSpec, FaceSense};
+use std::f64::consts::PI;
+use std::sync::Arc;
+
+use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, Pcurve};
+use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Reflection, Size, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface, MefSite, MevSite};
-use topo::{Body, ChartOverlap, ChartRegionError, FaceKey, HalfEdgeKey, chart_region_overlap};
+use topo::{
+    Body, ChartOverlap, ChartRegionError, ChartRegionRead, FaceKey, HalfEdgeKey, SurfaceKey,
+    chart_region_overlap,
+};
 
 type Read = Result<ChartOverlap, ChartRegionError>;
 
@@ -58,8 +65,77 @@ fn arc(
 /// An interval of a chart parameter.
 type Span = (f64, f64);
 
-/// The edges of a [`closed`] surface, or of a cylinder, along its chart's rows
-/// and columns.
+/// The spans of the spline ring's channels, a turn each: an octagon's, so that
+/// no cell of it turns far enough to have no stretch.
+const SPANS: usize = 8;
+
+fn round_knots() -> KnotVector {
+    let inner = (1..SPANS).map(|i| i as f64 / SPANS as f64);
+    let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+    KnotVector::clamped(knots, 2).unwrap()
+}
+
+/// An octagon's corners, from the middle of an edge round to it again: the
+/// control points of a round of radius 1 that closes smoothly.
+fn octagon() -> Vec<(f64, f64)> {
+    let half = PI / SPANS as f64;
+    let corner = |i: usize| {
+        let (s, c) = (half * (2 * i + 1) as f64).sin_cos();
+        (c / half.cos(), s / half.cos())
+    };
+    let middle = [(1.0, 0.0)];
+    middle
+        .into_iter()
+        .chain((0..SPANS).map(corner))
+        .chain(middle)
+        .collect()
+}
+
+/// The control points of the spline ring, by columns: an octagon round z of
+/// octagons about a circle of radius 4.
+fn ring_net() -> Vec<Vec<Point3<f64>>> {
+    let point =
+        |(x, y): (f64, f64), (c, z): (f64, f64)| Point3::new(x * (4.0 + c), y * (4.0 + c), z);
+    octagon()
+        .into_iter()
+        .map(|round| {
+            octagon()
+                .into_iter()
+                .map(|tube| point(round, tube))
+                .collect()
+        })
+        .collect()
+}
+
+fn round_curve(control: Vec<Point3<f64>>) -> NurbsCurve3<f64> {
+    let weights = vec![1.0; control.len()];
+    NurbsCurve3::new(round_knots(), control, weights).unwrap()
+}
+
+/// The edge along the ring's iso-curve of `control`, from `a` to `b`, stated
+/// by its `image` in the chart. Run backwards it is the reversed net's.
+fn iso(
+    mut control: Vec<Point3<f64>>,
+    (a, b): Span,
+    key: SurfaceKey,
+    image: impl Fn(Span, Span) -> Pcurve<f64>,
+) -> EdgeCurveSpec<f64> {
+    let (start, end) = if a < b {
+        (a, b)
+    } else {
+        control.reverse();
+        (1.0 - a, 1.0 - b)
+    };
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, image((a, b), (start, end))),
+        carrier: Curve3::Nurbs(Arc::new(round_curve(control))),
+        param_start: start,
+        param_end: end,
+    }
+}
+
+/// The edges of a [`closed`] surface, of the spline ring or of a cylinder, along
+/// its chart's rows and columns.
 struct Net {
     surface: Surface<f64>,
     out: f64,
@@ -84,15 +160,35 @@ impl Net {
         }
     }
 
+    /// The spline ring, closed in both channels over `[0, 1]`.
+    fn spline() -> Self {
+        let control: Vec<_> = ring_net().into_iter().flatten().collect();
+        let weights = vec![1.0; control.len()];
+        let net = NurbsSurface::new(round_knots(), round_knots(), control, weights).unwrap();
+        Self {
+            surface: Surface::Nurbs(Arc::new(net)),
+            out: 0.0,
+        }
+    }
+
     fn is_cylinder(&self) -> bool {
         matches!(self.surface, Surface::Cylinder { .. })
+    }
+
+    fn is_spline(&self) -> bool {
+        matches!(self.surface, Surface::Nurbs(_))
     }
 
     fn at(&self, u: f64, v: f64) -> Point3<f64> {
         self.surface.eval(u, v)
     }
 
-    fn row(&self, v: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+    fn row(&self, key: SurfaceKey, v: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+        if self.is_spline() {
+            let columns = ring_net().into_iter();
+            let control = columns.map(|column| round_curve(column).eval(v)).collect();
+            return iso(control, (a, b), key, |s, t| Pcurve::iso_row(v, s, t));
+        }
         let (height, radius) = if self.is_cylinder() {
             (v, RADIUS)
         } else {
@@ -102,9 +198,17 @@ impl Net {
         arc(centre, Vec3::unit_z(), radius, Vec3::unit_x(), a, b)
     }
 
-    fn column(&self, u: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
+    fn column(&self, key: SurfaceKey, u: f64, a: f64, b: f64) -> EdgeCurveSpec<f64> {
         if self.is_cylinder() {
             return EdgeCurveSpec::line_between(self.at(u, a), self.at(u, b));
+        }
+        if self.is_spline() {
+            let net = ring_net();
+            let row = |j: usize| net.iter().map(|column| column[j]).collect();
+            let control = (0..net[0].len())
+                .map(|j| round_curve(row(j)).eval(u))
+                .collect();
+            return iso(control, (a, b), key, |s, t| Pcurve::iso_column(u, s, t));
         }
         let r = Vec3::new(u.cos(), u.sin(), 0.0);
         let centre = Point3::origin() + r * self.out;
@@ -126,13 +230,6 @@ fn cut_along(
     corners: &[(f64, f64)],
     sense: FaceSense,
 ) -> (Body<f64>, FaceKey, FaceKey, Vec<HalfEdgeKey>) {
-    let edge = |(u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
-        if v0 == v1 {
-            net.row(v0, u0, u1)
-        } else {
-            net.column(u0, v0, v1)
-        }
-    };
     let mut body = Body::<f64>::new();
     let start = corners[0];
     let seed = body.mvfs(net.at(start.0, start.1), sense).unwrap();
@@ -140,7 +237,14 @@ fn cut_along(
         surface: net.surface.clone(),
         sense,
     };
-    body.set_face_surface(seed.face, on).unwrap();
+    let key = body.set_face_surface(seed.face, on).unwrap();
+    let edge = |(u0, v0): (f64, f64), (u1, v1): (f64, f64)| {
+        if v0 == v1 {
+            net.row(key, v0, u0, u1)
+        } else {
+            net.column(key, u0, v0, v1)
+        }
+    };
     let mut site = MevSite::Lone {
         r#loop: seed.r#loop,
     };
@@ -200,20 +304,21 @@ fn holed(
 ) -> (Body<f64>, FaceKey) {
     let net = Net::new(out);
     let (mut body, _, face, corner) = cut_open(&net, hole.0, hole.1, FaceSense::ALONG);
+    let key = body.get_face(face).unwrap().surface;
     let (from, level) = (hole.0.1, hole.1.1);
     let mut step = |he, (x, y), curve| body.mev(after(he), net.at(x, y), curve, tol()).unwrap();
-    let strut = step(corner, (u.1, level), net.row(level, from, u.1));
-    let up = step(strut.he_minus, (u.1, v.1), net.column(u.1, level, v.1));
-    let back = step(up.he_minus, (u.0, v.1), net.row(v.1, u.1, u.0));
-    let down = step(back.he_minus, (u.0, v.0), net.column(u.0, v.1, v.0));
-    let along = step(down.he_minus, (u.1, v.0), net.row(v.0, u.0, u.1));
+    let strut = step(corner, (u.1, level), net.row(key, level, from, u.1));
+    let up = step(strut.he_minus, (u.1, v.1), net.column(key, u.1, level, v.1));
+    let back = step(up.he_minus, (u.0, v.1), net.row(key, v.1, u.1, u.0));
+    let down = step(back.he_minus, (u.0, v.0), net.column(key, u.0, v.1, v.0));
+    let along = step(down.he_minus, (u.1, v.0), net.row(key, v.0, u.0, u.1));
     let chord = MefSite::Chords {
         he1: along.he_minus,
         he2: strut.he_minus,
     };
     body.mef(
         chord,
-        net.column(u.1, v.0, level),
+        net.column(key, u.1, v.0, level),
         FaceSurface::Inherit,
         tol(),
     )
@@ -309,6 +414,42 @@ fn the_rest_round_a_patch_is_refused_and_the_patch_reads() {
     }
 }
 
+/// **A spline closed both ways has a rest too**, refused elsewhere, inside
+/// the hole and across its edge, where the patch reads. Red where a spline is
+/// taken for open.
+#[test]
+fn the_rest_of_a_spline_closed_both_ways_is_refused() {
+    let net = Net::spline();
+    let square = |a: f64, b: f64| ((a / 32.0, b / 32.0), (a / 32.0, b / 32.0));
+    for sense in [FaceSense::ALONG, FaceSense::AGAINST] {
+        let build = |at| {
+            let (body, a, b) = cut_of(&net, at, sense);
+            if sense == FaceSense::ALONG {
+                (body, a, b)
+            } else {
+                (body, b, a)
+            }
+        };
+        let (a, patch, rest) = build(square(6.0, 14.0));
+        for (pose, at, want) in [
+            ("elsewhere", square(18.0, 26.0), ChartOverlap::Empty),
+            ("inside", square(9.0, 11.0), ChartOverlap::PositiveArea),
+            ("across", square(10.0, 18.0), ChartOverlap::PositiveArea),
+        ] {
+            let (b, other, round) = build(at);
+            assert_eq!(
+                read((&a, patch), (&b, other)),
+                Ok(want),
+                "{sense:?}, {pose}"
+            );
+            for y in [other, round] {
+                let got = read((&a, rest), (&b, y));
+                assert!(is_the_rest(&got), "{sense:?}, {pose}: {got:?}");
+            }
+        }
+    }
+}
+
 /// **Two rests round one loop refuse too**, though they share an area: a
 /// notched donut in its own mould. Both polygons were turned round alike,
 /// so the pair read `PositiveArea`, rightly, before the rest was refused.
@@ -323,8 +464,8 @@ fn two_rests_round_one_loop_refuse_though_they_share_an_area() {
 /// **Which loop of a face is stored as outer is a choice on a closed
 /// surface**, and a patch with a hole whose outer loop is the hole's is
 /// refused as the rest is: that loop's polygon is what the face leaves out.
-/// Stored the other way round the same face is not the rest, and reads right
-/// or refuses for its ring.
+/// Stored the other way round the same face is not the rest, and refuses for
+/// its ring: the door certifies no area against a face in it or beside it.
 #[test]
 fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
     let around = ((1.1, 3.0), (-0.2, 1.4));
@@ -333,12 +474,13 @@ fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
         let (inside, i, _) = cut(out, INSIDE, FaceSense::ALONG);
         let (on, o, _) = cut(out, on_the_face, FaceSense::ALONG);
         let (body, face) = holed(out, HOLE, around, false);
-        for (other, wrong) in [
-            ((&inside, i), ChartOverlap::PositiveArea),
-            ((&on, o), ChartOverlap::Empty),
-        ] {
+        for other in [(&inside, i), (&on, o)] {
             let got = read((&body, face), other);
-            assert!(!is_the_rest(&got) && got != Ok(wrong), "{got:?}");
+            assert!(
+                matches!(&got, Err(ChartRegionError::Escalated(diag))
+                    if diag.predicate == Some(ChartRegionRead::Area.erased())),
+                "{got:?}"
+            );
         }
         let (body, face) = holed(out, HOLE, around, true);
         for other in [(&inside, i), (&on, o)] {
@@ -415,7 +557,7 @@ fn a_strip_too_thin_to_tell_its_sides_is_refused_on_a_closed_surface() {
     let over = on(across);
     assert!(
         matches!(&over, Err(ChartRegionError::Escalated(diag))
-            if diag.predicate == Some(topo::ChartRegionRead::Area.erased())),
+            if diag.predicate == Some(ChartRegionRead::Area.erased())),
         "{over:?}"
     );
 }

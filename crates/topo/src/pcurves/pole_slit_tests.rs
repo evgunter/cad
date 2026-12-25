@@ -1243,18 +1243,16 @@ fn a_sphere_patch_anywhere_in_latitude_reads_in_the_charts_region() {
             );
         }
         for (f, _) in body.faces() {
-            let o = crate::glued_pair_overlap(
-                &body,
-                f,
-                &body,
-                f,
-                crate::CarrierPremise::Decided(crate::Facing::Opposite),
-                band,
-            );
-            assert!(
-                matches!(o, Ok(crate::ChartOverlap::PositiveArea)),
-                "{label}, {f:?}: {o:?}"
-            );
+            let premise = crate::CarrierPremise::Decided(crate::Facing::Same);
+            let o = crate::glued_pair_overlap(&body, f, &body, f, premise, band);
+            // The other face is the rest of the sphere, which the region door
+            // does not read.
+            let want = if f == seed.face {
+                Ok(crate::ChartOverlap::PositiveArea)
+            } else {
+                Err(crate::ChartRegionError::RestOfSurface { face: f })
+            };
+            assert_eq!(o, want, "{label}, {f:?}");
         }
     }
 }

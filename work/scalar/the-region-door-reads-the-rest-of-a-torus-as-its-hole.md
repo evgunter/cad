@@ -50,5 +50,10 @@ The door compares the turn of a face's outer loop with the face's sense
 wherever the surface is closed: a torus, a spline closed both ways, a sphere
 and a spindle's sheet. A loop that runs against it says that the face is the
 rest, and the pair refuses `ChartRegionError::RestOfSurface`. The rest is not
-read: that would take the polygon as a hole. Rows:
+read: that would take the polygon as a hole
+(`work/charttail/the-rest-of-a-closed-surface-is-refused-and-not-read.md`). On a
+spline the reading asked after the refusal still takes the trim for the face,
+behind a work cap
+(`work/sectarms/a-point-query-on-a-spline-chart-closed-both-ways-stops-on-its-work-cap.md`).
+Rows:
 `crates/topo/tests/the_rest_of_a_closed_surface_is_no_chart_region.rs`.

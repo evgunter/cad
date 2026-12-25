@@ -153,8 +153,9 @@
 //! On a **closed surface** (a torus, a spline closed both ways, a sphere, a
 //! spindle's sheet) a loop that closes in the chart parts the surface into
 //! what its polygon bounds and the rest, and a face may be either: its
-//! sense says which. A face that is the rest is sound, and its polygon is what it
-//! leaves out, so the pair refuses [`ChartRegionError::RestOfSurface`].
+//! sense says which. A face that lies outside its outer loop's polygon is sound,
+//! whether it is all the rest or ends at rings, and the pair refuses
+//! [`ChartRegionError::RestOfSurface`].
 //!
 //! # Determinism and decision honesty (D9, Q1)
 //!
@@ -433,10 +434,11 @@ pub enum ChartRegionError {
         /// The face.
         face: FaceKey,
     },
-    /// A face is the rest of a closed surface, round what its outer loop
-    /// bounds in the chart: the loop runs against the face's
-    /// sense, so its polygon is what the face leaves out. A limit: no
-    /// reading of a region without that polygon is built.
+    /// A face on a closed surface lies outside what its outer loop bounds in
+    /// the chart: the loop runs against the face's sense, so its polygon is
+    /// what the face leaves out. The face is the rest of the surface, or as
+    /// much of it as its rings leave. A limit: no reading of a region without
+    /// that polygon is built.
     RestOfSurface {
         /// The face.
         face: FaceKey,
@@ -736,8 +738,8 @@ impl ChartRegionError {
             ),
             Self::RestOfSurface { face } => write!(
                 f,
-                "chart-region: face {face} is the rest of a closed surface, round what \
-                 its outer loop bounds, which no reading of a region is built for yet"
+                "chart-region: face {face}, on a closed surface, lies outside what its \
+                 outer loop bounds, which no reading of a region is built for yet"
             ),
             Self::LoopWinds { face, r#loop } => write!(
                 f,
@@ -6793,6 +6795,24 @@ mod inf_arms {
         ))
     }
 
+    /// A triangular ring of triangular section as a degree-1 net on
+    /// `[0, 1]²`, closed in both channels.
+    fn closed_both_ways() -> Surface<f64> {
+        let third = 1.0 / 3.0;
+        let round = KnotVector::clamped(vec![0.0, 0.0, third, 2.0 * third, 1.0, 1.0], 1).unwrap();
+        let ring = [(1.0, 0.0), (-0.5, 0.8), (-0.5, -0.8), (1.0, 0.0)];
+        let control: Vec<_> = ring
+            .iter()
+            .flat_map(|&(x, y)| ring.map(|(c, z)| Point3::new(x * (4.0 + c), y * (4.0 + c), z)))
+            .collect();
+        let weights = vec![1.0; control.len()];
+        let knots =
+            || geom_core::spline::Knots::from(round.clone()).fixture_at(geom_core::Real::from_f64);
+        Surface::Nurbs(Arc::new(
+            NurbsSurface::new(knots(), knots(), control, weights).unwrap(),
+        ))
+    }
+
     /// A triangular tube as a degree-1 net on `[0, 1]²`, closed in `u`
     /// where `round_u` and in `v` otherwise, open in the other channel.
     fn closed_net(round_u: bool) -> Surface<f64> {
@@ -6840,17 +6860,21 @@ mod inf_arms {
             frame,
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
+        // Each kind, the channels it closes in, and whether that leaves it no
+        // end: a closed surface.
         let kinds = [
-            ("plane", xy_plane(), [None, None]),
+            ("plane", xy_plane(), [None, None], false),
             (
                 "cylinder",
                 cylinder,
                 [Some((tau, SeamChannel::AboutAxis)), None],
+                false,
             ),
             (
                 "cone",
                 cone(0.5),
                 [Some((tau, SeamChannel::AboutAxis)), None],
+                false,
             ),
             // The second channel of these two is an angle that does not
             // wrap: a window past its ends is the arm gate's to refuse.
@@ -6858,11 +6882,13 @@ mod inf_arms {
                 "sphere",
                 sphere(2.0),
                 [Some((tau, SeamChannel::AboutAxis)), None],
+                true,
             ),
             (
                 "spindle",
                 spindle,
                 [Some((tau, SeamChannel::AboutAxis)), None],
+                true,
             ),
             (
                 "torus",
@@ -6871,20 +6897,29 @@ mod inf_arms {
                     Some((tau, SeamChannel::AboutAxis)),
                     Some((tau, SeamChannel::RoundTube)),
                 ],
+                true,
             ),
             (
                 "a net closed in u",
                 closed_net(true),
                 [Some((1.0, SeamChannel::Spline)), None],
+                false,
             ),
             (
                 "a net closed in v",
                 closed_net(false),
                 [None, Some((1.0, SeamChannel::Spline))],
+                false,
             ),
-            ("an open net", flat_chart(2.0, 3.0), [None, None]),
+            (
+                "a net closed both ways",
+                closed_both_ways(),
+                [Some((1.0, SeamChannel::Spline)); 2],
+                true,
+            ),
+            ("an open net", flat_chart(2.0, 3.0), [None, None], false),
         ];
-        for (name, surface, periods) in kinds {
+        for (name, surface, periods, closed_surface) in kinds {
             for (channel, closed) in periods.into_iter().enumerate() {
                 let p = closed.map_or(tau, |(period, _)| period);
                 let over = |lo: f64, hi: f64| {
@@ -6895,7 +6930,6 @@ mod inf_arms {
                     };
                     uv(r, vec![])
                 };
-                let closed_surface = ["sphere", "spindle", "torus"].contains(&name);
                 let (here, next) = (over(0.1 * p, 0.4 * p), over(1.1 * p, 1.4 * p));
                 for (a, b) in [(&here, &next), (&next, &here)] {
                     let read = seam_gate(&surface, a, b, band());

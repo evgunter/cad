@@ -5349,7 +5349,7 @@ fn classify_chart_region(
              the contact",
         ),
         ChartRegionError::RestOfSurface { .. } => (
-            "a face is the rest of a closed surface, round what its boundary bounds, \
+            "a face on a closed surface lies outside what its outer boundary bounds, \
              which the check cannot yet read as a region",
             NOT_YET_ENDING,
         ),
