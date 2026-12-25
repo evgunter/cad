@@ -21,28 +21,28 @@ use geom_core::{Interval, Tol};
 use std::collections::BTreeMap;
 use topo::{Backing, Cell};
 
-type P = [f64; 3];
+pub(crate) type P = [f64; 3];
 /// A block's low and high corners.
-type Box3 = (P, P);
+pub(crate) type Box3 = (P, P);
 
 // ---- Building.
 
-fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn stand(doc: ProfileDoc, body: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
     let read = fixture::body_read(&doc, body.into());
     insert(doc, fixture::stood(BodyRead::plain(read)))
 }
 
-fn assemble(doc: ProfileDoc, of: Vec<Operand>) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn assemble(doc: ProfileDoc, of: Vec<Operand>) -> (ProfileDoc, RecipeNodeId) {
     let members = Bodies::spelled(of.into_iter().map(BodyRead::plain).collect());
     insert(doc, Node::Assemble { members })
 }
 
-fn port(node: RecipeNodeId, port: u8) -> Operand {
+pub(crate) fn port(node: RecipeNodeId, port: u8) -> Operand {
     Operand::Output { node, port }
 }
 
 /// `boxes` stood in the world, the first from z 0.
-fn stood(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>) {
+pub(crate) fn stood(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let (a, b) = boxes[0];
     assert_eq!(a[2], 0.0, "the first block stands on z 0");
@@ -58,14 +58,14 @@ fn stood(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>) {
 }
 
 /// [`stood`], and their `⊔`.
-fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
+pub(crate) fn assembled(name: &str, boxes: &[Box3]) -> (ProfileDoc, Vec<RecipeNodeId>, RecipeNodeId) {
     let (doc, ids) = stood(name, boxes);
     let (doc, asm) = assemble(doc, ids.iter().map(|&i| i.into()).collect());
     (doc, ids, asm)
 }
 
 /// `of` split by the plane through `o` along `n`, in `frame`'s space.
-fn split(
+pub(crate) fn split(
     doc: ProfileDoc,
     of: Operand,
     frame: RecipeNodeId,
@@ -78,14 +78,14 @@ fn split(
 }
 
 /// `of` hollowed to walls `t` thick, sealed.
-fn shell(doc: ProfileDoc, of: RecipeNodeId, t: f64) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn shell(doc: ProfileDoc, of: RecipeNodeId, t: f64) -> (ProfileDoc, RecipeNodeId) {
     let open = Operand::select(of, Vec::new());
     let thickness = len(t);
     insert(doc, Node::Shell { thickness, open })
 }
 
 /// A prism over `ring`, 1 tall from z 0 on its own xy.
-fn prism(doc: ProfileDoc, ring: Vec<(f64, f64)>) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn prism(doc: ProfileDoc, ring: Vec<(f64, f64)>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(doc, Node::Profile(fixture::desc(vec![ring])));
     insert(
         doc,
@@ -102,9 +102,9 @@ fn prism(doc: ProfileDoc, ring: Vec<(f64, f64)>) -> (ProfileDoc, RecipeNodeId) {
 /// One output: its solids, and its records between two solids by the kinds
 /// of their cells.
 #[derive(Debug, Default, PartialEq, Clone)]
-struct Held {
-    solids: usize,
-    records: BTreeMap<String, usize>,
+pub(crate) struct Held {
+    pub(crate) solids: usize,
+    pub(crate) records: BTreeMap<String, usize>,
 }
 
 impl Held {
@@ -128,7 +128,7 @@ impl Held {
     }
 }
 
-fn held<T: geom_core::Decide + topo::AtRestPolicy>(
+pub(crate) fn held<T: geom_core::Decide + topo::AtRestPolicy>(
     ev: &Evaluation<T>,
     id: RecipeNodeId,
     port: u8,
@@ -155,7 +155,7 @@ fn held<T: geom_core::Decide + topo::AtRestPolicy>(
 }
 
 /// The whole tier-3′ census of `id`'s `port` over the records it holds.
-fn unrecorded(ev: &Evaluation<f64>, id: RecipeNodeId, port: u8) -> Vec<String> {
+pub(crate) fn unrecorded(ev: &Evaluation<f64>, id: RecipeNodeId, port: u8) -> Vec<String> {
     let value = ev.value(id).unwrap();
     let Ok(framed) = value.payload.output_body(u32::from(port)) else {
         return Vec::new();
@@ -171,13 +171,13 @@ fn unrecorded(ev: &Evaluation<f64>, id: RecipeNodeId, port: u8) -> Vec<String> {
 /// What the checks say with `id`'s `port` the product: the overlaps, the
 /// pairs no check could read, and the touches at rest left unproven.
 #[derive(Debug)]
-struct Said {
-    interference: usize,
-    unread: Vec<String>,
-    touches: usize,
+pub(crate) struct Said {
+    pub(crate) interference: usize,
+    pub(crate) unread: Vec<String>,
+    pub(crate) touches: usize,
 }
 
-fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
+pub(crate) fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
     let product = Some(Operand::Output { node: id, port });
     let edit = editor_core::DocEdit::SetProduct { product };
     let doc = doc.apply(&edit, Tol::witness()).unwrap().doc;
@@ -216,7 +216,7 @@ fn said(doc: &ProfileDoc, id: RecipeNodeId, port: u8) -> Said {
 /// census finds unrecorded, a record two passes both minted, a pair said
 /// unread between straight-edged pieces, another answer at Interval, or a
 /// refusal.
-fn faults(doc: &ProfileDoc, id: RecipeNodeId, outputs: &[(u8, Option<usize>)]) -> Vec<String> {
+pub(crate) fn faults(doc: &ProfileDoc, id: RecipeNodeId, outputs: &[(u8, Option<usize>)]) -> Vec<String> {
     let ev = crate::blocks::run(doc);
     if let Some(why) = refusal(&ev, id) {
         return vec![format!("refused: {why}")];
@@ -255,7 +255,7 @@ fn faults(doc: &ProfileDoc, id: RecipeNodeId, outputs: &[(u8, Option<usize>)]) -
 }
 
 /// The refusal `id` evaluated to, if it refused.
-fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<String> {
+pub(crate) fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<String> {
     let kind = &fixture::own_failure(ev, id)?.kind;
     Some(format!("{kind:?}").chars().take(300).collect())
 }
@@ -264,7 +264,7 @@ fn refusal(ev: &Evaluation<f64>, id: RecipeNodeId) -> Option<String> {
 
 /// The crossed bars: they overlap about the z axis, and their walls meet
 /// along the line `x = y = 0.5`, z `[0.25, 1]`.
-const BARS: [Box3; 2] = [
+pub(crate) const BARS: [Box3; 2] = [
     ([-2.0, -0.5, 0.0], [2.0, 0.5, 1.0]),
     ([-0.5, -2.0, 0.25], [0.5, 2.0, 1.25]),
 ];
@@ -369,7 +369,7 @@ fn a_record_cites_its_own_row_on_either_side() {
 /// lifted by `lift`: their materials overlap below `y = 0` and above it
 /// meet along the axis alone. `swap` lists the other first, and `turn`
 /// starts each ring at another corner.
-fn wedges(lift: f64, swap: bool, turn: (usize, usize)) -> (ProfileDoc, RecipeNodeId) {
+pub(crate) fn wedges(lift: f64, swap: bool, turn: (usize, usize)) -> (ProfileDoc, RecipeNodeId) {
     let mut a = vec![(0.0, 0.0), (-0.4, -2.0), (2.0, 1.0)];
     let mut b = vec![(0.0, 0.0), (-2.0, 1.0), (0.4, -2.0)];
     a.rotate_left(turn.0);
@@ -473,7 +473,7 @@ fn a_side_with_a_pair_left_unread_is_not_at_tier_three_prime() {
 
 /// A slab, and over it a bridge whose foot at low x runs into the slab and
 /// whose other rests on it: the document, the slab and their `⊔`.
-fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+pub(crate) fn bridge() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, ids) = stood(
         "bridge",
         &[
@@ -640,7 +640,7 @@ fn a_hollow_piece_traces_to_its_own_solid() {
 
 /// How the closures of two blocks meet on the side `s·(n·p − n·o) ≥ 0`:
 /// `None` apart, `Some(3)` overlapping, else the dimension of the touch.
-fn meets(a: Box3, b: Box3, o: P, n: P, s: f64) -> Option<usize> {
+pub(crate) fn meets(a: Box3, b: Box3, o: P, n: P, s: f64) -> Option<usize> {
     let lo: P = std::array::from_fn(|i| a.0[i].max(b.0[i]));
     let hi: P = std::array::from_fn(|i| a.1[i].min(b.1[i]));
     if (0..3).any(|i| lo[i] > hi[i]) {
@@ -679,13 +679,13 @@ fn meets(a: Box3, b: Box3, o: P, n: P, s: f64) -> Option<usize> {
 }
 
 /// Whether anything of `a` lies strictly on the side.
-fn on_side(a: Box3, o: P, n: P, s: f64) -> bool {
+pub(crate) fn on_side(a: Box3, o: P, n: P, s: f64) -> bool {
     meets(a, a, o, n, s) == Some(3)
 }
 
 /// How two bodies, each a union of blocks, meet on a side ([`meets`]);
 /// `None` too where the side does not hold both.
-fn unions_meet(a: &[Box3], b: &[Box3], o: P, n: P, s: f64) -> Option<usize> {
+pub(crate) fn unions_meet(a: &[Box3], b: &[Box3], o: P, n: P, s: f64) -> Option<usize> {
     let there = |of: &[Box3]| -> Vec<Box3> {
         let of = of.iter().copied();
         of.filter(|&x| on_side(x, o, n, s)).collect()
@@ -697,14 +697,14 @@ fn unions_meet(a: &[Box3], b: &[Box3], o: P, n: P, s: f64) -> Option<usize> {
         .flatten()
 }
 
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 
 impl Rng {
-    fn seeded(default: u64) -> Self {
+    pub(crate) fn seeded(default: u64) -> Self {
         Self(env("MADE_CELLS_SEED", default) | 1)
     }
 
-    fn below(&mut self, n: u64) -> u64 {
+    pub(crate) fn below(&mut self, n: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
@@ -713,7 +713,7 @@ impl Rng {
 
     /// `below(n)` halves.
     #[allow(clippy::cast_precision_loss)]
-    fn half(&mut self, n: u64) -> f64 {
+    pub(crate) fn half(&mut self, n: u64) -> f64 {
         self.below(n) as f64 * 0.5
     }
 
@@ -751,14 +751,14 @@ impl Rng {
     }
 }
 
-fn env(name: &str, default: u64) -> u64 {
+pub(crate) fn env(name: &str, default: u64) -> u64 {
     let set = std::env::var(name).ok();
     set.and_then(|s| s.parse().ok()).unwrap_or(default)
 }
 
 /// Every fault of the two sides of `cut`, whose operand's pieces are `a`
 /// and `b` and whose plane is `(o, n)`.
-fn faults_of_sides(
+pub(crate) fn faults_of_sides(
     doc: &ProfileDoc,
     cut: RecipeNodeId,
     (a, b): (&[Box3], &[Box3]),
@@ -772,7 +772,7 @@ fn faults_of_sides(
 /// `work/heldrecords/a-split-leaving-a-corner-of-an-area-two-pieces-rest-on-refuses-its-record.md`
 /// and
 /// `work/refs/a-split-that-joins-its-chord-to-a-piece-of-an-edge-refuses-the-name.md`.
-fn filed(fault: &str) -> bool {
+pub(crate) fn filed(fault: &str) -> bool {
     let carry = fault.contains("ContactCarry") && fault.contains("Unread");
     fault.starts_with("refused: ") && (carry || fault.contains("ChordWithPiece"))
 }
