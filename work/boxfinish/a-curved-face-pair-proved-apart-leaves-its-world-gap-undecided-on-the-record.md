@@ -8,6 +8,7 @@ priority: P2
 cost: E
 closed: 2026-12-25
 branch: boxfinish/a-curved-pair-proved-apart-leaves-nothing
+pr: 11233
 ---
 
 
