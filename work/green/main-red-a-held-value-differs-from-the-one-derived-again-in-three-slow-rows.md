@@ -102,3 +102,28 @@ compared on another body.
 
 **Left to run** with PR 11105 in: the viewer rows, the two `editor-core` rows,
 and the rows that cut a donut with a Boolean.
+
+## The seven viewer rows are still red with PR 11105, and why (2026-12-25, SMOOTH)
+
+Run at main's `a11ada5e387`, which holds PR 11105, with `--features app`: all
+seven panic alike, now at `k_stats.rs:4374`. In the two that were traced
+(`a_boss_is_joined_to_the_plate_it_stands_on_without_picking_either`,
+`a_row_of_holes_is_no_part_in_pieces`) the held value is a section at
+`Sym<f64>`, read by `boolean::glue::section_door` through `SectionTable`.
+
+**The texts part at an index, and not at a value.** Both texts of the first
+row were printed. They are of one length, and part first at a margin's word on
+its zero (`geom_core::predicate::ZeroWord`): `ZeroWord(1972)` held,
+`ZeroWord(1977)` derived again. A word of 3 or more is a zero left on a
+deferring session's list, and names its entry (`Zero::Deferred(i)` is `3 + i`).
+Deriving again puts a new entry on the list, so its index is another. Every
+value and node that stands before it agrees, and so do the 500 characters after
+it, apart from the same word again. The rest of the text was not compared, and
+neither were the other six rows' texts.
+
+It is the same fault as PR 11105's, a comparison by `Debug` text that reads
+what is no part of the value. By reading, the held index names the entry its
+own derivation made, so a release build reads the right one there.
+
+**Left to do**: compare a deferred zero as deferred, whatever its index, and
+run the seven rows. The two `editor-core` rows and the donut rows were not run.
