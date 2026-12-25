@@ -484,13 +484,16 @@ it, and answers where they meet.
   runs, is decided once, with the meeting. A question that the arc could
   straddle is answered by that, and never by the directions at the point.
   The curves stand clear at the arc's ends, so those say whether a point
-  is within it. Where no reading decides whether they cross, the meeting
-  says so. *Not yet*: of two conics the second's ends are the feet of the
-  first's, and can fall short of clear
+  is within it. An edge can stop anywhere in the arc, and the touch is
+  then the two curves' and no meeting of the edges. So a reader at an
+  edge's end asks the two carriers, past the ends of the edges. Where no
+  reading decides whether they cross, the meeting says so. *Not yet*:
+  only the census and the overlap ask it at an edge's end. The cut's fate,
+  the slit, the split's cones and the link read the directions there
+  ([row](../../work/lever/a-corner-in-a-touchs-arc-is-read-by-tangents-outside-the-census.md)).
+  *Not yet*: of two conics the second's ends are the feet of the first's,
+  and can fall short of clear
   ([row](../../work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md)).
-  *Not yet*: where a span ends within the arc, the meeting is one at that
-  end, and gives neither the arc nor whether the two are tangent there
-  ([row](../../work/atrest/an-edge-that-stops-inside-a-kisss-arc-reads-shared-material.md)).
 - **The ends come first**, each read against the other span.
 - **The table is given points and no topology.** Two edges that share a
   vertex are found to meet there because their ends do. A caller that
@@ -628,16 +631,9 @@ The fourth has one question and one answer, for every reader:
 - a line's crossing of a spline chart, stored at a dual
   (`StoreRefusal::NotBuilt`;
   `work/germ/a-spline-crossing-at-a-dual-is-not-built.md`);
-- a boundary meeting on the run that joins a root to its end is not yet
-  read as the span's meeting with that member: with the root on the
-  face the reading refuses, and with the end on it the meeting is not
-  seen
-  (`work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`);
 - a conic's or a spline's run on a cone, whose end is read by its chord
   alone
   (`work/oneround/a-conics-run-on-a-cone-is-read-by-its-chord-alone.md`);
-- a run that joins several roots
-  (`work/germ/a-joined-run-to-several-roots-is-not-walked-by-the-stretch-reading.md`);
 - two readers that still place such roots by a rule of their own
   (`work/censusread/census-point-touch-re-places-a-joined-touch-by-its-chord.md`,
   `work/splice/the-junction-window-gives-an-ends-root-to-a-declared-junction-ahead-of-cross.md`).
