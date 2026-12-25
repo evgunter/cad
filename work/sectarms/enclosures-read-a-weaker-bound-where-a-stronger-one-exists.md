@@ -196,7 +196,7 @@ refuses: **not taken**.
   either, so reading it lazily did not recover the cost.
 
 **Site 2's `cells.rs` / `sweep.rs` composition: not built, stays open.**
-`pair_section/spline_implicit/cells.rs` (`Reader::image`) and
+`pair_section/cells.rs` (`Reader::image`) and
 `spline_implicit/sweep.rs` compose `form.value(form.framed(rect_box))`
 directly, the order-0 composition site 2 names; the build above did not
 touch them. The regularity sweep's two items
@@ -243,7 +243,7 @@ unmet:
   one Jacobian box (`PairBoxes::jacobian`).
 - **Site 2's composition at an order-0 box**, in the regularity sweep
   (`spline_implicit/sweep.rs:227`, the `value` closure) and the carry's
-  reader (`spline_implicit/cells.rs:194`, `Reader::clears`). Both read
+  reader (`cells.rs:194`, `Reader::clears`). Both read
   `form.value(form.framed(..))` over the met `rect_box`. The row it is
   most likely to move is `the-spline-sweeps-cell-budget-is-per-piece`.
 

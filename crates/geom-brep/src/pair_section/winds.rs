@@ -37,7 +37,7 @@
 //!
 //! A loop certified on a spline's chart is read over its chart tube's
 //! windows, each imaged on the wall
-//! (`pair_section::spline_implicit::cells`, `Enclosure::winding`, which
+//! (`pair_section::cells`, `Enclosure::winding`, which
 //! says why each box holds what a piece must). What follows is said of a
 //! marched loop, and from the walk on it is said of both; no window is a
 //! gate.

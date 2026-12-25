@@ -111,7 +111,7 @@ pub(crate) mod crossing;
 pub mod enclose;
 mod ends;
 pub mod exhaust;
-mod four;
+pub(crate) mod four;
 mod handle;
 mod implicit_chart;
 pub mod jet;
