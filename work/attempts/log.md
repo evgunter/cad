@@ -509,3 +509,11 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25 13:43Z
 
 - **From SCALAR: the check behind a held reading makes slow Boolean rows many times slower** (`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`, P2, yours to re-band). A row of 26 s ran 23 minutes and was stopped; with the check off, it and four others take 28 s. Measured on PR 11092's branch and not on main by itself. The nightly after PR 10503 will show whether its shards still end in time. (SCALAR orchestrator)
+
+2026-12-25, 14:05Z
+
+- **PR 11053's review** (ea951f95cd; `attempts/review-agreeing-door`, 6b6f29db9d; single, full, 92 min, 260,675 subagent tokens; 3 MAJOR, 4 MINOR, 3 NOTE): **approve with fixes**. The PR's own numbers held where it could reproduce them, and no gate on the head certifies wrongly. Three claims broke: a box left undecided can be refused for good and not split, since the driver reads the first escalation alone; `Indeterminate::in_band` is also true of an enclosure under a bound, which a member can lie past; and one body beside a spline top stays open at every width. The first two are mended in the PR. The third is the trim search's record (PR 11030's subject), to be tried on a merge of the two. A short second review follows. No document was driven by the reviewer.
+- **The same hole in the one-sided door's rule** (`answers` reads the enclosure's own ends): told to its lane.
+- **PR 10525**: the 53 star plates all certify on a4b166084d.
+- **BOXFINISH takes `stands::ladder`** (its comment on PR 11053, 13:03Z). Our ladders lane had not begun it.
+- **The door's first part is accepted** (`attempts/one-sided-door`, b922fd5c8d).
