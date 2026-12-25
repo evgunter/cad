@@ -1751,31 +1751,33 @@ fn stretches<T: geom::StoresFoot>(
     (points, of): (&[Meeting<T>], &[usize]),
     band: Band,
 ) -> Result<(), MeetFault> {
-    use geom_core::k_stats::param_order;
+    let decided = |s: T, t: T| {
+        geom_core::k_stats::param_order(MeetRead::Order, s, t)
+            .map_err(|open| MeetFault::Escalated(open.erased()))
+    };
     let mut order: Vec<(&Meeting<T>, usize)> = Vec::with_capacity(points.len());
     for (m, &of) in points.iter().zip(of) {
         let t = a.at(m.on_a);
         let mut at = order.len();
         for (k, &(o, stands)) in order.iter().enumerate() {
             let s = a.at(o.on_a);
-            match param_order(MeetRead::Order, t, s) {
-                Ok(geom_core::Sign::Negative) => at = at.min(k),
+            let read = if stands == of {
+                compare(MeetRead::Order, t, s)
+            } else {
+                Some(decided(t, s)?)
+            };
+            match read {
+                Some(geom_core::Sign::Negative) => at = at.min(k),
                 // `t` lies past this one and before the one at `at`, which is
                 // listed first.
-                Ok(geom_core::Sign::Zero | geom_core::Sign::Positive) if at < k => {
-                    return Err(
-                        match param_order(MeetRead::Order, a.at(order[at].0.on_a), s) {
-                            Err(open) => MeetFault::Escalated(open.erased()),
-                            Ok(_) => MeetFault::Contradiction {
-                                readings: "three meetings read in no one order",
-                            },
-                        },
-                    );
+                Some(_) if at < k => {
+                    decided(a.at(order[at].0.on_a), s)?;
+                    return Err(MeetFault::Contradiction {
+                        readings: "three meetings read in no one order",
+                    });
                 }
-                // Of one stretch: no point is asked between them.
-                Err(_) if stands == of => {}
-                Err(open) => return Err(MeetFault::Escalated(open.erased())),
-                Ok(_) => {}
+                // An open order is of two of one stretch.
+                Some(_) | None => {}
             }
         }
         order.insert(at, (m, of));
