@@ -2965,7 +2965,7 @@ impl CoverSide {
 
 /// The side of `target`'s carrier the parent face lies on: the sign of
 /// the target's implicit residual at the parent's boundary arc ends and
-/// midpoints, each a reading of one fact ([`climb_agreeing`]). The record
+/// midpoints, each a reading of one fact ([`side_of_all`]). The record
 /// holds the side and no point's reading (`BooleanSiteRead::CoverSide`):
 /// a member of a box may decide a point that the box leaves open.
 ///
@@ -3001,8 +3001,6 @@ impl CoverSide {
 ///
 /// [`BooleanError::ClassificationInvariant`] where two points decide opposite
 /// sides, which the certificate rules out.
-///
-/// [`climb_agreeing`]: geom_core::ladder::climb_agreeing
 fn read_cover_side<T: Decide>(
     parent: &Body<T>,
     face: FaceKey,
@@ -3023,42 +3021,50 @@ fn read_cover_side<T: Decide>(
 /// The one side that `residuals` are on, for points known to be all on one
 /// closed side ([`read_cover_side`], which says why and what each outcome is).
 ///
+/// **That premise is why this is no [`climb_agreeing`]**, which answers past an
+/// undecided reading only where every member of a box leaves it undecided. It
+/// has to: it knows nothing of what a member would read there. Here a member
+/// that decides such a point reads the same side.
+///
 /// # Errors
 ///
 /// [`read_cover_side`]'s.
+///
+/// [`climb_agreeing`]: geom_core::ladder::climb_agreeing
 fn side_of_all<T: Decide>(
     residuals: impl Iterator<Item = T>,
     band: Band,
 ) -> Result<CoverSide, BooleanError> {
     use geom_core::Indeterminate;
-    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide};
-    use geom_core::ladder::{Climb, Disagree, Rung, climb_agreeing};
-    // The first point that a box's width leaves open, and not the band: what a
-    // smaller box may decide, so what the question is open on.
-    let by_width = core::cell::Cell::new(None::<Indeterminate>);
-    let side_of = |residual| match decide(BooleanSiteRead::CoverPoint, Margin::of(residual), band) {
-        Ok(Sign::Zero) => Rung::Passes,
-        Ok(side) => Rung::Answers(side),
-        Err(open) => {
-            let open = open.erased();
-            if !open.in_band() {
-                by_width.set(by_width.get().or(Some(open)));
+    use geom_core::k_stats::{Answered, AttemptEnd, ask, decide, step};
+    // Refused on what is open, or on `None` where two points disagree.
+    let readings = || {
+        let mut side = None;
+        // The first point left open, or the first that a box's width leaves so
+        // and not the band, which is what a smaller box may decide.
+        let mut open = None::<Indeterminate>;
+        for residual in residuals {
+            match decide(BooleanSiteRead::CoverPoint, Margin::of(residual), band) {
+                Ok(Sign::Zero) => {}
+                Ok(read) if side.is_some_and(|side| side != read) => return Err(None),
+                Ok(read) => side = Some(read),
+                Err(left) => {
+                    let left = left.erased();
+                    if open.is_none_or(|first| first.in_band() && !left.in_band()) {
+                        open = Some(left);
+                    }
+                }
             }
-            Rung::InBand(open)
+        }
+        match (side, open) {
+            (None, Some(open)) => Err(Some(open)),
+            (side, _) => Ok(Answered::<Sign, ()>::bare(side.unwrap_or(Sign::Zero))),
         }
     };
-    // Refused on what is open, or on `None` where two points disagree.
+    let why = "one closed side holds every point, so one that decides names it at every member";
     let read = ask(
         BooleanSiteRead::CoverSide,
-        || {
-            // any-climb: pin — a_decided_corner_names_the_side_past_one_in_band
-            match climb_agreeing::<T, _, _, _>(residuals, side_of, |one, other| one == other) {
-                Ok(Climb::Answered { answer, .. }) => Ok(Answered::<Sign, ()>::bare(answer)),
-                Ok(Climb::Passed) => Ok(Answered::bare(Sign::Zero)),
-                Ok(Climb::Undecided(first)) => Err(Some(by_width.get().unwrap_or(first))),
-                Err(Disagree { .. }) => Err(None),
-            }
-        },
+        || step(why, readings, Result::is_ok),
         |open| open.map_or(AttemptEnd::Unread, AttemptEnd::Undecided),
     );
     match read {
@@ -4559,16 +4565,18 @@ pub enum BooleanError {
     /// its run certifies past the sagitta does not clear the band
     /// (`VertexGlueRead::HeldPierceCurved`, `vtxfac::faces_holding_pierce`); or a
     /// sector bound's charge (`BoundSideRead::SectorSideCurved`) was
-    /// decided Zero, which ties the bound (`bound_side::TiedBy::Charge`).
+    /// decided Zero at a lever that is read, which ties the bound
+    /// (`bound_side::TiedBy::Charge`). At one that is a bound (a spline
+    /// face's, or a curve's side of a bound, `sectors::charged_side`) a
+    /// charge not past the band is undecided instead.
     /// A bound against a carried face that no departure reads
     /// (`sectors::side_read`'s `charged_read`, which the vertex-pair
     /// passes take, and `vtxfac::read_vertex_on_face`) refuses such a tie
-    /// as it stands, never read one order down (`sectors::charge_tie`);
-    /// so does a curve's side of a bound charged for the carriers'
-    /// curvature (`sectors::charged_side`). A side handed to a cone
+    /// as it stands, never read one order down (`sectors::charge_tie`).
+    /// A side handed to a cone
     /// (`sectors::given_side_read`) descends the tie by its jet, and
     /// refuses where the descent reads no side: its bend or the face's
-    /// not certified (a spline face, a bisector of one), its parting from
+    /// not certified (a bisector of a spline face), its parting from
     /// the face within the zero band (an osculating bound) or not decided
     /// off it, or its jet in the gap or within the slack
     /// (`bound_side::ReadFault::Charge`). The charge decided negative
