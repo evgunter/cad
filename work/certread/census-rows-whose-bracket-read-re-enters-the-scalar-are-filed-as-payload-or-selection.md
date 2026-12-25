@@ -54,3 +54,20 @@ Also read from the roster and not checked: `nonpositive_size_gate`
 `decide`, on a sole bound `scripts/gates/bounds-allowlist.sh` cannot
 see; the at-rest ledger calls the second "a bracket read that DECIDES
 NOTHING".
+
+## `carrier_span`, 2026-12-24 (`scalar/the-last-numbers-with-no-tangent`)
+
+The second bullet's `carrier_span` half is answered. The numbers are
+places: the outer ends of an edge's bracket, chosen so that the span
+covers the edge's interval, and every reader (the image producer, the two
+limb schedules, the end boxes, the fit's schedule of feet) only evaluates
+the carrier or its image there. `carrier_span` now hands back a spline's
+held end knots in `T` and a closed form's ends as `f64`
+(`carrier_net::Station`), and the reader evaluates at the place
+(`geom::places`' `eval_at`). Nothing re-enters `T` in it.
+
+A dual reaches neither: `carrier_span` is bounded `CertifiedBounds`, and
+`eval_at` exists only at a scalar that is its own value, with compile-fail
+rows at the duals (`crates/geom/src/places.rs`).
+
+`knot_lines`, the bullet's other half, was not read here.

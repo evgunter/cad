@@ -4,7 +4,8 @@
 //! the survivor without moving its point, inside the edge the output
 //! stage's join made or the face the merge glued. Both stages record the
 //! kill, so the chase reaches a live cell on every result, and that cell
-//! holds the point.
+//! holds the point. Each stretch of a discarded face's boundary also runs
+//! between its two ends in the region the face lost (`topo::LostRegion`).
 //!
 //! The corpus is a lattice of bricks: `[0, 2]³` against every brick
 //! whose span on each axis is one of ten, flush, overlapping or clear of
@@ -44,6 +45,15 @@ fn output_stage_points(who: &str) -> BTreeMap<VertexKey, Point3<f64>> {
 /// Whether `p` and `q` are one point, bit for bit.
 fn same(p: Point3<f64>, q: Point3<f64>) -> bool {
     [p.x, p.y, p.z].map(f64::to_bits) == [q.x, q.y, q.z].map(f64::to_bits)
+}
+
+/// Whether edge `e` of `body` runs between the points `ends`, either way.
+fn runs_between(body: &Body<f64>, e: topo::EdgeKey, ends: [Point3<f64>; 2]) -> bool {
+    let (u, w) = body.edge_vertices(e).expect("the region's own edge");
+    let [u, w] = [u, w].map(|v| topo::readback::vertex_point(body, v).unwrap());
+    let near = |p: Point3<f64>, q: Point3<f64>| (p - q).norm() < ON;
+    let [p, q] = ends;
+    (near(u, p) && near(w, q)) || (near(u, q) && near(w, p))
 }
 
 /// Whether `cell` of `body` holds `p`: a vertex at it, bit for bit; an
@@ -169,7 +179,16 @@ fn every_fused_vertex_of_the_lattice_corpus_settles_on_a_live_cell() {
                     }
                     let settler = out.naming.settler(body);
                     for d in &out.naming.discards {
-                        for &(u, w) in d.bordered.iter().chain(&d.bordered_through) {
+                        let lost = out.lost.of(d);
+                        for &topo::LostStretch { edge, ends } in
+                            d.bordered.iter().chain(&d.bordered_through)
+                        {
+                            assert!(
+                                runs_between(lost.body(), edge, [ends.0, ends.1].map(point)),
+                                "{who}: the region's edge {edge:?} does not run between the \
+                                 stretch's ends"
+                            );
+                            let (u, w) = ends;
                             let ends = [u, w].map(|v| {
                                 let cell = settler
                                     .settle(v)
