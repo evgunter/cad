@@ -393,12 +393,12 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
     // Re-taken when a loft's flat wall became a plane: two of its four walls.
-    ("loft_prism", [0xcb5c_38d4_cb72_e9ee, 0x18f2_aa83_536d_693b]),
+    ("loft_prism", [0x66cb_34ee_a6ae_5192, 0xef72_3134_a40c_9e30]),
     // Re-taken when a loft's flat wall became a plane: every wall, so the mesh
     // is the wedge itself at both δ.
     (
         "pinned_wedge",
-        [0x2ac0_da91_fa7e_b9d3, 0x2ac0_da91_fa7e_b9d3],
+        [0x8236_160e_8101_31b1, 0x8236_160e_8101_31b1],
     ),
     // δ 0.01 re-taken after PR 9073 decided the planar chart frame, δ 0.03 after PR 9006's
     // cross form: positions identical, triangles re-chosen or re-ordered.
@@ -406,11 +406,11 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "corner_pinned_through_three",
         [0xaaf6_85ab_7476_fc55, 0xac62_5795_58e1_3fb5],
     ),
-    // Re-taken after PR 9031 tightened the mint invariant: positions within
-    // one rounding (1.1e-16 m), counts and triangles the same, check_mesh passes.
+    // Re-taken when a loft's flat wall became a plane: its two walls in the
+    // bend's plane.
     (
         "swept_elbow",
-        [0x26f1_f31d_d645_1400, 0x0c4a_153d_b0c6_ff05],
+        [0x37e5_bb9f_b0c6_8f91, 0x0c23_d382_271a_411b],
     ),
     (
         "filleted_hole_three_arcs",
