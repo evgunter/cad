@@ -406,7 +406,7 @@ impl PeriodicNurbs3<f64> {
     }
 
     /// **The periodic spline of the odd `degree` on `knots` that passes
-    /// through `at`'s points at its Greville abscissae** ([`greville`]),
+    /// through `at`'s points at its Greville abscissae** (`cyclic_greville`),
     /// one per knot: a knot's is the mean of the `degree` knots centred on
     /// it, and `at` is asked it in `[0, period)` past the first knot. The
     /// interpolant is stable whatever the knots' spacing: neighbouring
