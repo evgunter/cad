@@ -3884,6 +3884,7 @@ NOT_BOUND = {
     "boundary_corners": f"{GAP}: B-BOUNDARY-CORNERS the ends of the edges round a named face",
     "BoundaryEdge": f"{GAP}: B-BOUNDARY-CORNERS one edge of that boundary",
     "edge_carrier_kind": f"{GAP}: B-EDGE-KIND the named edge's stored carrier tag",
+    "edge_facing": f"{GAP}: B-EDGE-KIND the outward normal of the one flat face a named edge bounds",
     # --- gap: assorted single doors -------------------------------
     # B-CANCEL IS GONE FROM THIS ROSTER, closed at LIB-B-CANCEL, and
     # the id is gone from `FAMILIES` with it. `CancelToken` is a

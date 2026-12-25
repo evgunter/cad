@@ -7175,7 +7175,7 @@ mod properties_pane_tests {
                     ui,
                     &mut held,
                     reads,
-                    &unmeasured,
+                    (unmeasured.coord.name(), &unmeasured),
                     None,
                     &mut Vec::new(),
                 );

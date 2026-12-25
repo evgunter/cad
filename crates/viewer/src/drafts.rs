@@ -2828,11 +2828,8 @@ impl Drafts {
             }
         }
         let drawn = |key| {
-            rows.iter().any(|row| {
-                row.key() == key
-                    && !row.struck()
-                    && crate::placement::offset_role(row.kind()).is_some()
-            })
+            rows.iter()
+                .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
         };
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,

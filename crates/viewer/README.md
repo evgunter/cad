@@ -1619,18 +1619,27 @@ decisions are:
 - **A flag is a flat face and a line in it, a pivot an axis and a point
   on it**, each picked on each part. The line is an edge of the face, or a
   second flat face, which is how "this side level with that side" is
-  said: of two faces, the first is the one that rests. A third face starts
-  the side again, since a line goes with its face. A rim, a cone or a
-  ring is a pivot by itself; otherwise it is a flat face and then one of
-  its corners, and only those corners are offered. What is drawn is the
-  pose that the two make, by the kernel's own read
+  said: of two faces, the first is the one that rests. A further face
+  starts the side again, since a line goes with its face, but where the
+  line held is an edge of some other face, it takes that edge's place. A
+  rim, a cone or a ring is a pivot by itself; otherwise it is a flat face
+  and then one of its corners, and only those corners are offered. What is
+  drawn is the pose that the two make, by the kernel's own read
   (`pncad::select::entity_pose_beside`): the line the way it runs, or the
-  axis with its point.
+  axis with its point. Two that make none are refused as they are picked.
 - **Two faces picked to meet open opposed, whatever the kind.** The
   outward normals of a part's bottom and a plate's top are read opposite
   ways, so mated as read the part stands inside the plate, and no check
-  refuses that. A plane and a flag open opposed, and a pivot where each side was
-  read off a face; one read off rims opens as an axis does.
+  refuses that. A plane and a flag open opposed. A pivot opens in the
+  sense that sets its flat faces against each other: a face picked, or the
+  one that a rim bounds, whichever way the rim's own axis runs. Where a
+  side has no such face, it opens as an axis does.
+- **A row holds one sense**, wherever the bundle wrote its flips, so a
+  seat picked again leaves the copy the way up it was. The sides are
+  written as they were until something on them changes.
+- **An offset runs out of the target's face**, or along a pivot's axis the
+  way that its arrow points. It is offered only where the direction can be
+  named: not on a flag that is itself a variable.
 - **A new row opens in the sense that agrees with a mate before it**,
   whatever their kinds and whichever side was picked first. The mates
   that stay are asked in turn, then the landed ones being removed, and

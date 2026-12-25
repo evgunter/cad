@@ -366,10 +366,52 @@ pub fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     kind: crate::VarKind,
     tol: geom_core::Tol,
 ) -> Result<Result<Option<crate::pose::PoseValue<T>>, crate::NodeErrorKind>, InterrogateError> {
-    let (framed, face) = entity_in(ev, face, face_name)?;
-    let (other, cell) = entity_in(ev, beside, beside_name)?;
-    let cells = [(framed, face.key), (other, cell.key)];
-    Ok(crate::eval::entity_pose_beside(cells, kind, tol))
+    let (framed, face_in) = entity_in(ev, face, face_name)?;
+    let (other, cell_in) = entity_in(ev, beside, beside_name)?;
+    // One variable's one body, as the evaluator holds it: two copies of a
+    // body share its cells, and an edge of one bounds no face of the other.
+    let read = |at, body| Ok::<_, InterrogateError>((table_at(ev, at)?.0, body));
+    let one_body = read(face, face_in.body)? == read(beside, cell_in.body)?;
+    let cells = [(framed, face_in.key), (other, cell_in.key)];
+    Ok(crate::eval::entity_pose_beside(cells, one_body, kind, tol))
+}
+
+/// **Which way does the flat face this edge bounds face?** — its outward
+/// normal, in the variable's space, beside the edge's own axis
+/// ([`edge_frame`]), where exactly one of the two faces the edge bounds is
+/// flat; `None` where neither is, or both are.
+///
+/// What an authoring surface sets two rims against each other by.
+///
+/// # Errors
+///
+/// As [`edge_frame`]'s.
+pub fn edge_facing<T: topo::AtRestPolicy + Decide>(
+    ev: &Evaluation<T>,
+    at: impl Into<crate::At>,
+    name: &StableName,
+) -> Result<Option<geom_core::Vec3<T>>, InterrogateError> {
+    let (framed, edge) = entity_in(ev, at, name)?;
+    let Some(edge) = EntityKey::edge(edge.key) else {
+        return Ok(None);
+    };
+    let body = framed.body();
+    let (a, b) = readback::edge_sides(body, edge)?.faces();
+    let mut flat = Vec::new();
+    for face in [a, b] {
+        if readback::face_carrier_kind(body, face)? == geom::SurfaceKind::Plane {
+            flat.push(face);
+        }
+    }
+    let [face] = flat[..] else {
+        return Ok(None);
+    };
+    let at = readback::face_pose(body, face)?;
+    let normal = geom_brep::OutwardNormal::from_chart(at.axis, at.sense).vec();
+    Ok(Some(match framed.frame().map() {
+        None => normal,
+        Some(map) => map.transform_vec(normal),
+    }))
 }
 
 /// **What does `measure` read between the two entities I selected?** —

@@ -103,7 +103,7 @@ pub use editor_core::{
     SeatingRefusal, SectionCircle, SegPat, SegTag, SelectRefusal, SelectionRead, Selector, Sense,
     ShortTie, Side, Spelled, SplitHalf, StepId, SurfaceKindSet, TagPat, UnionNameShape, WayShape,
     Whose, all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim,
-    boundary_corners, carried, denotation, edge_carrier_kind, edge_frame, edge_name,
+    boundary_corners, carried, denotation, edge_carrier_kind, edge_facing, edge_frame, edge_name,
     entity_measure, entity_pose, entity_pose_beside, face_carrier_kind, face_frame, face_name,
     family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
     select, select_member, select_where, select_where_member, vertex_position,

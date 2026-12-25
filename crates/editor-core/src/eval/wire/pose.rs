@@ -520,23 +520,15 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         else {
             unreachable!("the door admits two planes at a meeting line")
         };
-        let (d, dir) = meeting_heading(na, nb, construction, b)?;
-        // A line both planes hold by construction is the meet, a
-        // claim: its point nearest the origin, the representative the
-        // solve below defines, with no division by the planes' angle.
-        // Its direction is the solve's, so the planes are decided
-        // apart exactly as the solve decides them and the meet keeps
-        // the sense `d` gives it. The claimed line's own direction is
-        // the same line's, and that the two agree up to sense is not
-        // checked here.
-        if let Some(line) = crate::coincide::meet_by_construction(doc, first, second, tol) {
+        let line = meeting_line((na, ca), (nb, cb), construction, b, || {
+            let Some(line) = crate::coincide::meet_by_construction(doc, first, second, tol) else {
+                return Ok(None);
+            };
             let PoseValue::Axis(line) = pose(&line)?.read_into(&frame, b)? else {
                 unreachable!("a meet is an axis")
             };
-            let line = AxisLine::through(line.foot_of(Point3::origin()), dir);
-            return Ok((frame, na, line));
-        }
-        let line = AxisLine::through(meeting_foot((na, ca), (nb, cb), d), dir);
+            Ok(Some(line))
+        })?;
         Ok::<_, NodeErrorKind>((frame, na, line))
     };
     Ok(match def {
@@ -545,10 +537,12 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
         PoseDef::Point { of } => read_off(doc, (results, env), slot, *of, K::Point, b)?,
         PoseDef::Pivot { of } => read_off(doc, (results, env), slot, *of, K::Pivot, b)?,
         PoseDef::Flag { face, edge } => {
-            flag_off_an_edge(doc, (results, env), slot, (*face, *edge), b)?
+            let read = (K::Flag, PoseRead::Edge);
+            off_a_face(doc, (results, env), slot, (*face, *edge), read, b)?
         }
         PoseDef::PivotAt { face, vertex } => {
-            pivot_off_a_vertex(doc, (results, env), slot, (*face, *vertex), b)?
+            let read = (K::Pivot, PoseRead::Vertex);
+            off_a_face(doc, (results, env), slot, (*face, *vertex), read, b)?
         }
         // Positions moved along the direction, directions kept.
         PoseDef::Slide {
@@ -639,35 +633,39 @@ fn definition<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     })
 }
 
-/// **The direction two planes meet along**, `na × nb`, as computed and
-/// as a unit one.
+/// **The line two planes meet in**, each its normal and its offset, along
+/// `na × nb`. `claimed` answers a line both planes hold by construction,
+/// which is then the meet, a claim: its point nearest the origin, the
+/// representative the solve defines, with no division by the planes'
+/// angle. The direction is the solve's, so the planes are decided apart
+/// exactly as the solve decides them and the meet keeps the sense the
+/// cross gives it. The claimed line's own direction is the same line's,
+/// and that the two agree up to sense is not checked here.
 ///
 /// # Errors
 ///
-/// [`NodeErrorKind::PoseDegenerate`] for parallel planes.
-fn meeting_heading<T: crate::mate::SolveScalar>(
-    na: UnitVec3<T>,
-    nb: UnitVec3<T>,
+/// [`NodeErrorKind::PoseDegenerate`] for parallel planes, and `claimed`'s.
+fn meeting_line<T: crate::mate::SolveScalar>(
+    (na, ca): (UnitVec3<T>, T),
+    (nb, cb): (UnitVec3<T>, T),
     construction: PoseConstruction,
     band: geom_core::Band,
-) -> Result<(Vec3<T>, UnitVec3<T>), NodeErrorKind> {
+    claimed: impl FnOnce() -> Result<Option<AxisLine<T>>, NodeErrorKind>,
+) -> Result<AxisLine<T>, NodeErrorKind> {
     let d = na.get().cross(nb.get());
     let dir = UnitVec3::new(d, topo::PoseQueryRead::UnitNorm, band)
         .map_err(|e| degenerate(e, construction))?;
-    Ok((d, dir))
-}
-
-/// **The point nearest the origin of the line two planes meet in**, each
-/// its normal and its offset, `d` the cross product of the normals,
-/// decided nonzero: `(ca (nb × d) + cb (d × na)) / |d|²` lies on both
-/// planes (`na · (nb × d) = nb · (d × na) = |d|²`) and is perpendicular
-/// to `d`.
-fn meeting_foot<T: crate::mate::SolveScalar>(
-    (na, ca): (UnitVec3<T>, T),
-    (nb, cb): (UnitVec3<T>, T),
-    d: Vec3<T>,
-) -> Point3<T> {
-    Point3::origin() + (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared()
+    let foot = match claimed()? {
+        Some(line) => line.foot_of(Point3::origin()),
+        // The line's point nearest the origin, in closed form:
+        // `(ca (nb × d) + cb (d × na)) / |d|²` lies on both planes
+        // (`na · (nb × d) = nb · (d × na) = |d|²`) and is perpendicular to
+        // `d`; `|d|` is decided nonzero above.
+        None => {
+            Point3::origin() + (nb.get().cross(d) * ca + d.cross(na.get()) * cb) / d.norm_squared()
+        }
+    };
+    Ok(AxisLine::through(foot, dir))
 }
 
 /// **The flag of a plane with `normal` cut by another**, `line` the line
@@ -839,46 +837,54 @@ fn read_off<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     })
 }
 
-/// **A flat face and a cell, resolved in the one body both are read
-/// off**: what a pose of a face with a cell incident to it reads.
-struct FaceWith<T: topo::AtRestPolicy + Decide> {
-    /// The body, in its frame.
-    framed: super::super::Framed<T>,
-    /// The face.
-    face: topo::FaceKey,
-    /// Its outward normal.
-    normal: UnitVec3<T>,
-    /// The cell.
-    cell: names::EntityKey,
-}
-
-/// **`face` and `cell` read** ([`FaceWith`]) for a pose of `kind`, whose
-/// read of the cell is `which`. Two bodies' refuse
-/// ([`PoseReadFault::NotOfTheFace`]): a cell of another bounds no such
-/// face.
-fn face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+/// **A pose of `kind` read off a face and a cell beside it**, whose read of
+/// the cell is `which` ([`beside_a_face`]).
+fn off_a_face<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     doc: &crate::doc::Doc<ProfileProgram>,
     (results, params): (&View<'_, T>, &VarEnv<T>),
     slot: OperandSlot,
     (face, cell): (VarId, VarId),
-    (kind, which): (VarKind, PoseRead),
+    kind: (VarKind, PoseRead),
     band: geom_core::Band,
-) -> Result<FaceWith<T>, NodeErrorKind> {
-    let fault = |fault| NodeErrorKind::PoseRead { pose: kind, fault };
-    if !one_body(doc, params, slot, face, cell)? {
-        return Err(fault(PoseReadFault::NotOfTheFace { read: which }));
-    }
+) -> Result<Posed<T>, NodeErrorKind> {
     let read = |of| -> Result<_, NodeErrorKind> {
         let projected = super::project_selection(doc, slot, of, results, params)?;
         let results = projected.as_ref().unwrap_or(results);
         let (at, ent) = select_one(doc, results, slot, of, params)?;
         Ok((super::read_body(results, at)?, ent.key))
     };
+    if !one_body(doc, params, slot, face, cell)? {
+        return Err(not_of_the_face(kind));
+    }
     let (framed, face) = read(face)?;
     let (_, cell) = read(cell)?;
-    let PoseValue::Plane { normal, .. } = read_off_body(framed.body(), face, K::Plane, band)
-        .map_err(|e| match e {
-            NodeErrorKind::PoseRead { fault: why, .. } => fault(why),
+    beside_a_face(&framed, (face, cell), kind, band)
+}
+
+/// The refusal of a pose of `kind` whose read `which` is no part of its
+/// face ([`PoseReadFault::NotOfTheFace`]): a cell of another body bounds no
+/// such face.
+fn not_of_the_face((kind, which): (VarKind, PoseRead)) -> NodeErrorKind {
+    NodeErrorKind::PoseRead {
+        pose: kind,
+        fault: PoseReadFault::NotOfTheFace { read: which },
+    }
+}
+
+/// **A pose of `kind` read off the flat face `face` and the cell `cell` of
+/// one body**: a flag off an edge ([`PoseDef::Flag`]), a pivot off a vertex
+/// ([`PoseDef::PivotAt`]). The one read of a face and a cell beside it, a
+/// definition's and [`entity_pose_beside`]'s.
+fn beside_a_face<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
+    framed: &crate::eval::Framed<T>,
+    (face, cell): (names::EntityKey, names::EntityKey),
+    (kind, _): (VarKind, PoseRead),
+    band: geom_core::Band,
+) -> Result<Posed<T>, NodeErrorKind> {
+    let body = framed.body();
+    let PoseValue::Plane { normal, .. } =
+        read_off_body(body, face, K::Plane, band).map_err(|e| match e {
+            NodeErrorKind::PoseRead { fault, .. } => NodeErrorKind::PoseRead { pose: kind, fault },
             other => other,
         })?
     else {
@@ -887,36 +893,22 @@ fn face_with<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     let Some(face) = names::EntityKey::face(face) else {
         unreachable!("the door admits a face alone here")
     };
-    Ok(FaceWith {
-        framed,
-        face,
-        normal,
-        cell,
-    })
-}
-
-/// **A flag read off a face and its edge** ([`PoseDef::Flag`]): the
-/// face's outward normal, the edge's line, and the side the face lies on.
-fn flag_off_an_edge<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    doc: &crate::doc::Doc<ProfileProgram>,
-    env: (&View<'_, T>, &VarEnv<T>),
-    slot: OperandSlot,
-    (face, edge): (VarId, VarId),
-    band: geom_core::Band,
-) -> Result<Posed<T>, NodeErrorKind> {
-    let kind = (K::Flag, PoseRead::Edge);
-    let read = face_with(doc, env, slot, (face, edge), kind, band)?;
-    let Some(edge) = names::EntityKey::edge(read.cell) else {
-        unreachable!("the door admits an edge alone at a flag's edge")
+    let value = if let Some(edge) = names::EntityKey::edge(cell) {
+        flag_in_body(body, (face, normal), edge, band)?
+    } else if let Some(vertex) = names::EntityKey::vertex(cell) {
+        pivot_in_body(body, (face, normal), vertex)?
+    } else {
+        unreachable!("the door admits an edge at a flag and a vertex at a pivot")
     };
     Ok(Posed {
-        value: flag_in_body(read.framed.body(), (read.face, read.normal), edge, band)?,
-        frame: read.framed.frame().clone(),
+        value,
+        frame: framed.frame().clone(),
     })
 }
 
-/// [`flag_off_an_edge`]'s read of `edge` beside a flat face, given with
-/// its outward normal, in the coordinates of the body both are in.
+/// **A flag read off a face and its edge** ([`PoseDef::Flag`]), in the
+/// coordinates of the body both are in: the face's outward normal, the
+/// edge's line, and the side the face lies on.
 fn flag_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     body: &topo::Body<T>,
     (face, normal): (topo::FaceKey, UnitVec3<T>),
@@ -968,28 +960,9 @@ fn flag_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     flag_at(at)
 }
 
-/// **A pivot read off a face and its vertex** ([`PoseDef::PivotAt`]): the
-/// face's outward normal through the vertex.
-fn pivot_off_a_vertex<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
-    doc: &crate::doc::Doc<ProfileProgram>,
-    env: (&View<'_, T>, &VarEnv<T>),
-    slot: OperandSlot,
-    (face, vertex): (VarId, VarId),
-    band: geom_core::Band,
-) -> Result<Posed<T>, NodeErrorKind> {
-    let kind = (K::Pivot, PoseRead::Vertex);
-    let read = face_with(doc, env, slot, (face, vertex), kind, band)?;
-    let Some(vertex) = names::EntityKey::vertex(read.cell) else {
-        unreachable!("the door admits a vertex alone at a pivot's vertex")
-    };
-    Ok(Posed {
-        value: pivot_in_body(read.framed.body(), (read.face, read.normal), vertex)?,
-        frame: read.framed.frame().clone(),
-    })
-}
-
-/// [`pivot_off_a_vertex`]'s read of `vertex` beside a flat face, given
-/// with its outward normal, in the coordinates of the body both are in.
+/// **A pivot read off a face and its vertex** ([`PoseDef::PivotAt`]), in
+/// the coordinates of the body both are in: the face's outward normal
+/// through the vertex.
 fn pivot_in_body<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     body: &topo::Body<T>,
     (face, normal): (topo::FaceKey, UnitVec3<T>),
@@ -1167,71 +1140,62 @@ pub(crate) fn entity_pose<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
 /// their bodies' space: what the definition reading the two evaluates to.
 /// A flag off a face and its edge ([`PoseDef::Flag`]) or two faces read as
 /// planes ([`PoseDef::Cut`]), a pivot off a face and its vertex
-/// ([`PoseDef::PivotAt`]). `None` where no definition of `kind` reads two
-/// such entities.
+/// ([`PoseDef::PivotAt`]). `one_body` says whether the two are read in one
+/// body, as an edge or a vertex of the face is. `None` where no definition
+/// of `kind` reads two such entities.
 ///
 /// # Errors
 ///
 /// What the evaluator refuses that definition with.
 pub(crate) fn entity_pose_beside<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
     [(framed, face), (beside, cell)]: [(&crate::eval::Framed<T>, names::EntityKey); 2],
+    one_body: bool,
     kind: VarKind,
     tol: Tol,
 ) -> Result<Option<PoseValue<T>>, NodeErrorKind> {
-    use names::EntityKey as Key;
     let b = band(tol)?;
-    let which = match (kind, cell.kind()) {
-        (K::Flag, names::EntityKind::Edge) => PoseRead::Edge,
-        (K::Flag, names::EntityKind::Face) => PoseRead::By,
-        (K::Pivot, names::EntityKind::Vertex) => PoseRead::Vertex,
+    if names::EntityKey::face(face).is_none() {
+        return Ok(None);
+    }
+    let read = match (kind, cell.kind()) {
+        (K::Flag, names::EntityKind::Edge) => (kind, PoseRead::Edge),
+        (K::Pivot, names::EntityKind::Vertex) => (kind, PoseRead::Vertex),
+        (K::Flag, names::EntityKind::Face) => {
+            let plane = |framed: &crate::eval::Framed<T>, key| {
+                Ok::<_, NodeErrorKind>(Posed {
+                    value: read_off_body(framed.body(), key, K::Plane, b)?,
+                    frame: framed.frame().clone(),
+                })
+            };
+            let first = plane(framed, face)?;
+            let second = plane(beside, cell)?.read_into(&first.frame, b)?;
+            let (
+                PoseValue::Plane { normal, offset },
+                PoseValue::Plane {
+                    normal: across,
+                    offset: at,
+                },
+            ) = (first.value, second)
+            else {
+                unreachable!("a face read as a plane is one")
+            };
+            let cut = PoseConstruction::Cut;
+            let line = meeting_line((normal, offset), (across, at), cut, b, || Ok(None))?;
+            return Posed {
+                value: flag_of_a_cut(normal, line, b)?,
+                frame: first.frame,
+            }
+            .in_its_space(b)
+            .map(Some);
+        }
         _ => return Ok(None),
     };
-    let Some(face) = Key::face(face) else {
-        return Ok(None);
-    };
-    let plane = |framed: &crate::eval::Framed<T>, key| {
-        Ok::<_, NodeErrorKind>(Posed {
-            value: read_off_body(framed.body(), key, K::Plane, b).map_err(|e| match e {
-                NodeErrorKind::PoseRead { fault, .. } => {
-                    NodeErrorKind::PoseRead { pose: kind, fault }
-                }
-                other => other,
-            })?,
-            frame: framed.frame().clone(),
-        })
-    };
-    let first = plane(framed, names::EntityKey::Face(face))?;
-    let PoseValue::Plane { normal, offset } = first.value else {
-        unreachable!("a face read as a plane is one")
-    };
-    if which != PoseRead::By && !core::ptr::eq(framed.body(), beside.body()) {
-        return Err(NodeErrorKind::PoseRead {
-            pose: kind,
-            fault: PoseReadFault::NotOfTheFace { read: which },
-        });
+    if !one_body {
+        return Err(not_of_the_face(read));
     }
-    let value = if let Some(edge) = Key::edge(cell) {
-        flag_in_body(framed.body(), (face, normal), edge, b)?
-    } else if let Some(vertex) = Key::vertex(cell) {
-        pivot_in_body(framed.body(), (face, normal), vertex)?
-    } else {
-        let PoseValue::Plane {
-            normal: nb,
-            offset: cb,
-        } = plane(beside, cell)?.read_into(&first.frame, b)?
-        else {
-            unreachable!("a face read as a plane is one")
-        };
-        let (d, dir) = meeting_heading(normal, nb, PoseConstruction::Cut, b)?;
-        let foot = meeting_foot((normal, offset), (nb, cb), d);
-        flag_of_a_cut(normal, AxisLine::through(foot, dir), b)?
-    };
-    Posed {
-        value,
-        frame: first.frame,
-    }
-    .in_its_space(b)
-    .map(Some)
+    beside_a_face(framed, (face, cell), read, b)?
+        .in_its_space(b)
+        .map(Some)
 }
 
 /// [`read_off`]'s read of the entity `key` of `body`, in the body's
