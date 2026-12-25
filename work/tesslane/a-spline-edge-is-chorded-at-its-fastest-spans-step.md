@@ -47,6 +47,22 @@ bound per span (`geom::NurbsCurve3`'s per-span bounds, which
 the schedule keeps beside the count assumes the uniform share and has to
 follow it. Every spline edge's mesh moves, so the digests re-pin.
 
+## An edge on a short run of its carrier (measured 2026-12-24)
+
+The bound is also read past the edge's own span. On the cut at `d = 3e-2`,
+with each edge holding the hyperbola's arc over the whole region, the far
+piece of the wall's edge asks 43,521 chords and needs 68 by the bound over its
+own run. `chord_join::cut_arc` hides this today by cutting an open conic's
+chord to its span; it goes when this does
+(`work/sectarms/a-section-chord-cut-as-its-own-net-never-rejoins.md`).
+
+Tried and not landed: `chords.rs`'s `rational_carrier_m_bound` took the edge's
+`(t0, t1)` and read `geom::curves::SpanDers` over it, halving the worst of 32
+pieces and keeping the lesser of that and the whole's bound. It gave the cut
+net's counts (128 with 16 equal pieces, where the cut net gives 68). The moved
+pose still refused `Triangulation` with the arc carried whole, so another of
+the mesher's readings takes the whole carrier too; I did not find which.
+
 ## Rows
 
 `crates/sweep/tests/cone_join_lane.rs`
