@@ -15514,12 +15514,12 @@ fn on_plane<T: Decide>(
 /// Whether a face holds a run of an edge ([`run_in_plane_face`]): where it
 /// does, the answer carries the run.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Held {
+enum HeldRun {
     Run,
     None,
 }
 
-impl Answer for Held {
+impl Answer for HeldRun {
     fn says(self) -> Says {
         match self {
             Self::Run => Sign::Positive.says(),
@@ -15565,8 +15565,8 @@ fn run_in_plane_face<T: geom_brep::ScalarLanes>(
         let less = |(a, b): (T, T)| (a - from, b - from);
         let run = run_between(body, (part, less(on), less(near)), f, geo, band, errors);
         Ok::<_, core::convert::Infallible>(match run {
-            Ok(Some((a, b))) => Ok(k_stats::Answered::with(Held::Run, (a + from, b + from))),
-            Ok(None) => Ok(k_stats::Answered::bare(Held::None)),
+            Ok(Some((a, b))) => Ok(k_stats::Answered::with(HeldRun::Run, (a + from, b + from))),
+            Ok(None) => Ok(k_stats::Answered::bare(HeldRun::None)),
             Err(refused) => Err(Ended {
                 ending: AttemptEnd::Unread,
                 report: refused,
@@ -15642,7 +15642,7 @@ fn run_between<T: geom_brep::ScalarLanes>(
             })
         };
         Ok::<_, core::convert::Infallible>(match held() {
-            Ok(true) => Ok(k_stats::Answered::with(Held::Run, run)),
+            Ok(true) => Ok(k_stats::Answered::with(HeldRun::Run, run)),
             Ok(false) => none(errors.again()),
             Err(unread) => none(unread),
         })
