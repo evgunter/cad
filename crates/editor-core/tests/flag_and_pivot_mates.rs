@@ -1155,8 +1155,12 @@ fn each_definition_is_saved_and_loaded() {
         editor_core::persist::save(&loaded, Tol::witness()).expect("saves"),
         text
     );
-    for placed in [copy, pin] {
-        let (a, b) = (stands(&doc, placed), stands(&loaded, placed));
-        assert_eq!(format!("{a:?}"), format!("{b:?}"));
-    }
+    let solved = |doc: &ProfileDoc| {
+        let poses = fixture::solve(doc, &EvalOptions::default(), Tol::witness());
+        [copy, pin].map(|placed| {
+            let map = poses.relative_map(placed);
+            format!("{:?}", map.expect("the copy stands"))
+        })
+    };
+    assert_eq!(solved(&doc), solved(&loaded));
 }
