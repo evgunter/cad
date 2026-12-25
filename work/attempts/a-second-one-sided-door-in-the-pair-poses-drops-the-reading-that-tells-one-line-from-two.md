@@ -58,8 +58,17 @@ change that lifts it, or takes it off the record, would expose this one.
 | `crosses`, beside `is_whole` | no pose, where a yes is a crossing | no difference in the draw at `meet` but `shared` |
 | `held_off`, `spans_apart`, `past`, `proved`, `one_curve` | the longer reading answers | a prune or a proof, sound by reading |
 
+## `beside`, the same shape through no door
+
+`beside` (`curve_pair/pose.rs`) asks `EdgePairPose::Overlap` of two lines, and
+splices its record superseded. A definite overlap goes on to answer `Run`,
+`Crossing` or `Apart`; an undecided one answers `Ends` or `Open`. So the yes has
+answers of its own, and the box forgets the reading. By reading, not drawn.
+BOXFINISH saw it in a flush union over a corner's slide, whose record read Zero at
+the nominal and nothing over the box.
+
 ## Done
 
 `first_road` is gone, its callers ask the one door, `is_whole` keeps a reading
-that straddles, and the three not settled are drawn. `pose.rs` is also in PRs
+that straddles, `beside` too, and the three not settled are drawn. `pose.rs` is also in PRs
 11050 and 10980: ask that lane before touching it.

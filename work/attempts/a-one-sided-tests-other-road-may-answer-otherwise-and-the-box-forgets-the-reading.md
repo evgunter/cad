@@ -69,7 +69,7 @@ A test that prunes a part which the long road would find empty too is neither.
 | `curve_face.rs:562` window gaps | the window is past | an undecided gap goes on the record | sound |
 | `curve_face/pose.rs:661` the ball cull | apart | the arm's rungs; put back on the record unless a point meets (`Cull::settle`) | sound, and the pattern to copy |
 | `curve_face/end_root.rs:472, 492, 506` | a window is proved, its far end clear | a nearer window, proved as well; a refusal rests on what was wanting | sound: each window is a proof, and `whole` is decided |
-| `curve_face/line_patch.rs:382, 383, 701, 738, 879, 939` | a region is clear, one-to-one, or narrow enough | it is cut; a refusal rests on it | sound for the regions; one stop by (b) is **not settled**: a crossing in a region that overlaps an earlier claim is refused where the overlap is not shown empty. A draw of it did not end in ten minutes, and has no result |
+| `curve_face/line_patch.rs:382, 383, 701, 738, 879, 939` | a region is clear, one-to-one, or narrow enough | it is cut; a refusal rests on it | sound for the regions; one stop by (b) is not shown away: a crossing in a region that overlaps an earlier claim is refused where the overlap is not shown empty. Of 16,652 members of 4,163 boxes that answer, none was refused and none reached that overlap (`a_boxs_crossings_are_every_members`) |
 | `curve_face/spline_face.rs:620, 703, 890, 1118` | a box is clear, or an end's | it is proved, cut, or refused with what it lacked | sound |
 | `edge_wedge.rs:1243` | which of two refusals is said | the other | sound: refused either way |
 | `half_angle.rs:1256` | a refused piece keeps a side | none is stated | sound; what was wanting is held |
