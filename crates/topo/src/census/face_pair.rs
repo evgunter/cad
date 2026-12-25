@@ -38,8 +38,8 @@ use crate::entity::FaceKey;
 ///   anchor axis,
 ///   which [`crate::separating::parted_by`] always reads, is read again on
 ///   every pair;
-/// - a gap in depth about an axis, a centre or a circle either face
-///   proposes ([`depth_gap::apart_in_depth`]), which clears a nested
+/// - a gap in depth about an axis, a centre or a circle, or off a cone's
+///   line, either face proposes ([`depth_gap::apart_in_depth`]), which clears a nested
 ///   pair no direction separates;
 /// - for two planar faces, a gap where one meets the other's plane
 ///   ([`in_plane::apart_in_plane`]).
