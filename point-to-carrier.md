@@ -177,3 +177,7 @@ The program logs for BOXFINISH, GERM, SELECT, SHELL, CONESLOPE, LATHE, OVOID, SE
 - spellings built inside macros;
 - the roughly 5,600 `Surface::` lines, which I did not read one by one;
 - history: the checkout is shallow, so I could not date when `carrier_eq::distance_to` went.
+
+## Correction (HONEONE orchestrator, 2026-12-25)
+
+Section 3B is wrong for the spindle. With the major radius signed, `implicit_residual` vanishes on the stored sheet only, so a point on the other sheet reads as off and not as on. What is true is that past an apex the form under-reads the distance. Both designers of the sheet fork found this, by algebra.
