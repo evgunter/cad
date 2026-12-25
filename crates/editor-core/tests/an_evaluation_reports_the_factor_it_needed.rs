@@ -326,8 +326,8 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
 /// nothing is said of a cap.
 ///
 /// Mutants: with no finding for a refused node the hosts are silent at 1;
-/// with one for each node that has no value the `⊔` is a second; and with
-/// no route through the instance between, the outer host has none.
+/// with one for each node that has no value the `⊔` is a second; and
+/// with a finding kept once for each instance the outer host has two.
 #[test]
 fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
     let (part, product, needs_2) = overlap_beside_the_product();
@@ -338,6 +338,7 @@ fn what_a_cap_refused_beside_a_parts_product_is_said_through_every_host() {
             doc,
             &ev,
             &editor_core::ChecksConfig::default(),
+            &editor_core::Stop::default(),
             Tol::witness(),
         );
         let mut overlaps = 0;
