@@ -18,6 +18,7 @@ The lane's own counts, not repeated by you: over 8,070 face states of the fast s
    - several holes, a hole that touches a pole or the outline, a hole in band of having no width;
    - a loop whose vertex at a pole is in band of it, on either side of the band;
    - two loops that each pass one pole; two that both pass the same one;
+   - two loops that *each* pass both poles (a lune with a lune taken out of it): `one_outline` counts one outline and one hole there. What is the face then, one piece or two that meet at the poles, and what do the two bits say?
    - the hole's loop alone reversed;
    - the same on a spindle sheet's two apexes, on a horn's one cusp, and on a cone's apex.
    For each: both bits, what check 6 says, what the whole of tier 3 says. Ask the reader directly as well, since the closed form and the seam region answer before it on most of these.
