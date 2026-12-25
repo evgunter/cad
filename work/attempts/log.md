@@ -587,3 +587,8 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 
 - **PR 11050's two reviews** (rows on `attempts/review-strayed-a` and `-b`): both NOT-MERGEABLE-AS-IS, on one finding of both. The cure loses no meeting in either's draws. But an edge that ends on an interior corner of a creased spline is refused now, always, unless the corner lies at a dyadic parameter; main answers it. The cure asked for is that a piece is cut at the crease's knot. One review found a fault that main has alike: a box joins two span ends that a member keeps apart, and certifies; it gets a P1 row. The fix pass is out; its changed logic gets one more review.
 - **PR 11182**, the check once per held value, is read and taken; it merges on its hosted run.
+
+2026-12-25, 18:16Z
+
+- **PR 11018**: the rule that a crossing near the edge's carrier counts for the edge holds in the lane's draws: at `f64` 24,458 refusals now answer rightly and no answer turns to a refusal or a wrong side, over 300,000 aimed rays; 118,940 boxes certify and no member differs. A control run, with the rule let loose, has to show that the draw can see a wrong count before the zeros are rested on. Then the final code, a frozen head and a second full review.
+- **Order in the strayed pair's session**: PR 11050's fix pass first, since main loses crossings today, then PR 10980, then topo's door.
