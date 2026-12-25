@@ -44,3 +44,9 @@ PR 11034: grooves whose tips meet at points, along lines and crosswise.
 as `FAULT=20` (a carved split read in its operand's own keys) and `FAULT=21`
 (each step's own shared rims read); `FAULT=22` is both. `TRACE=1` prints the
 rows, the lines and the lost regions.
+
+For the delta at `ab63e52e1`: `genpart.py` (merged tops with holes, L-shapes and
+overlaps under covers), `genin.py` (members flush inside others) and `genapart.py`
+(a cover over all of one merged top and parts of two), each `<seed> <n> <out>`.
+`shapes/lap.txt`: two regions taken to touch because they share area.
+`faults-11085-delta.patch`: planted faults against `ab63e52e1`.

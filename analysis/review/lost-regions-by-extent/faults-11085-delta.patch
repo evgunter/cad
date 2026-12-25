@@ -1,0 +1,89 @@
+diff --git a/crates/editor-core/src/names/borders.rs b/crates/editor-core/src/names/borders.rs
+index 10dd5d93b7c..d233e616cfb 100644
+--- a/crates/editor-core/src/names/borders.rs
++++ b/crates/editor-core/src/names/borders.rs
+@@ -246,7 +246,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 shared.values_mut().for_each(|with| with.retain(of_members));
+                 let alone = Self {
+                     records: self.records,
+-                    arena: self.records + 1,
++                    arena: if topo::zz_fault(1) { 0 } else { self.records + 1 },
+                     shared,
+                     ..Self::new()
+                 };
+@@ -455,7 +455,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         let joined = self.records + 1;
+         let of_joined = |own: EdgeKey, clone: Option<&Body<T>>| -> BTreeSet<Line> {
+             let up = |e: &EdgeKey| {
+-                let along = on_b.get(e).or_else(|| naming.carved_lineage[1].get(e));
++                let along = on_b.get(e).filter(|_| !topo::zz_fault(6)).or_else(|| naming.carved_lineage[1].get(e).filter(|_| !topo::zz_fault(12)));
+                 along.copied().or_else(|| clone?.split_parent(*e))
+             };
+             let came_of = std::iter::successors(Some(own), up);
+@@ -463,6 +463,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         };
+         let of_a = |region: &Body<T>, own| match &gone {
+             None => self.lines_of(region, own),
++            Some(_) if topo::zz_fault(14) => self.lines_of(region, own),
+             Some(gone) => {
+                 let mut lines = gone.lines_of(region, own);
+                 lines.retain(of_members);
+@@ -479,7 +480,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+                 })
+             })
+             .collect();
+-        for &(dead, kept) in &naming.zipped_edges {
++        for &(dead, kept) in naming.zipped_edges.iter().filter(|_| !topo::zz_fault(4)) {
+             self.alongside.entry(kept).or_default().push(dead);
+         }
+         for (&own, &e) in &grafted {
+@@ -488,7 +489,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         }
+         // The accumulation's edge can be one that a step minted, which no
+         // member has: no boolean of two members reads its line.
+-        if naming.a_keys == topo::OperandKeys::Direct {
++        if !topo::zz_fault(13) && naming.a_keys == topo::OperandKeys::Direct {
+             for r in &naming.shared_rims {
+                 self.share_line(Line::Seam(r.a), Line::Member(joined, r.b));
+             }
+@@ -793,14 +794,14 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+         let [a, b] = of.map(|(i, _)| self.discards[i].region.region());
+         let met = topo::region_meeting(a, b, band)?;
+         let meet = met.clone().at_least(topo::RegionMeets::Points);
+-        if of.iter().all(|(_, part)| part.is_none()) || matches!(meet, Ok(false)) {
++        if topo::zz_fault(11) || of.iter().all(|(_, part)| part.is_none()) || matches!(meet, Ok(false)) {
+             return meet;
+         }
+         let part = |i: usize| match of[i].1 {
+             Some(part) => part.clone(),
+             None => HeldPart::whole([a, b][i]),
+         };
+-        Ok(part(0)?.touches(&part(1)?, band)? || met.at_least(topo::RegionMeets::Area)?)
++        Ok(part(0)?.touches(&part(1)?, band)? || (!topo::zz_fault(15) && met.at_least(topo::RegionMeets::Area)?))
+     }
+ 
+     /// The part of discard `i`'s region that `parent`'s faces hold, where
+@@ -812,7 +813,7 @@ impl<K: Ord + Clone, T: Decide> Obstacles<K, T> {
+     /// Of a part, the refusal that left it unread.
+     fn part_of(&self, i: usize, parent: &BTreeSet<K>) -> Option<Part<T>> {
+         let parts = &self.discards[i].parts;
+-        if parts.keys().all(|k| parent.contains(k)) {
++        if topo::zz_fault(10) || parts.keys().all(|k| parent.contains(k)) {
+             return None;
+         }
+         let ours = parts.iter().filter(|(k, _)| parent.contains(k));
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 5d549dac869..29cd431eb70 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2196,3 +2196,10 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review probe: whether planted fault `n` is on (`FAULT=n`).
++#[must_use]
++pub fn zz_fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|f| f.parse().ok()).unwrap_or(0)) == n
++}
