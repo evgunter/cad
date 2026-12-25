@@ -86,6 +86,8 @@ pub(super) struct Says {
     pub cells: (usize, usize, usize, usize),
     /// Each solid's volume, smallest first (planar bodies only).
     pub volumes: Vec<f64>,
+    /// The records, spelled.
+    pub records: String,
 }
 
 impl core::fmt::Debug for Says {
@@ -108,6 +110,9 @@ impl core::fmt::Debug for Says {
                 Some((_, n)) => *n += 1,
                 None => counted.push((w.clone(), 1)),
             }
+        }
+        if std::env::var("REVIEW_RECORDS").is_ok() {
+            writeln!(f, "     records: {}", self.records)?;
         }
         for (w, n) in counted {
             writeln!(f, "     {n} × {w}")?;
@@ -146,6 +151,7 @@ pub(super) fn says(doc: &ProfileDoc, id: RecipeNodeId) -> Says {
         words: Vec::new(),
         cells: (0, 0, 0, 0),
         volumes: Vec::new(),
+        records: String::new(),
     };
     if out.built.is_ok() {
         let value = framed(&ev, id, 0);
@@ -157,6 +163,7 @@ pub(super) fn says(doc: &ProfileDoc, id: RecipeNodeId) -> Says {
             value.holding().records().rows().len(),
         );
         out.volumes = solid_volumes(body);
+        out.records = format!("{:?}", value.holding().records());
     }
     out.words.extend(failed);
     for f in &findings {
@@ -478,7 +485,8 @@ fn review_a_draft_leaning_a_wall_into_the_other_piece() {
 
 /// What a node says at f64 alone: whether it built, its own interference
 /// findings and the undecided ones.
-fn says_f64(doc: &ProfileDoc, id: RecipeNodeId) -> (Option<String>, usize, usize, usize) {
+/// `unread` counts the blend's own undecided reach, `other` every other at-rest line.
+fn says_f64(doc: &ProfileDoc, id: RecipeNodeId) -> (Option<String>, usize, usize, usize, usize) {
     let product = doc
         .apply(
             &editor_core::DocEdit::SetProduct {
@@ -493,8 +501,11 @@ fn says_f64(doc: &ProfileDoc, id: RecipeNodeId) -> (Option<String>, usize, usize
     };
     let ev = crate::blocks::run(&product);
     let refused = refusal(&ev, id);
+    if refused.is_some() {
+        return (refused, 0, 0, 0, 0);
+    }
     let findings = fixture::at_rest(&product, &ev).unwrap_or_else(|e| panic!("the check runs: {e}"));
-    let (mut own, mut all, mut unread) = (0, 0, 0);
+    let (mut own, mut all, mut unread, mut other) = (0, 0, 0, 0);
     for f in &findings {
         match &f.evidence {
             editor_core::CheckEvidence::Interference { .. } => {
@@ -503,11 +514,17 @@ fn says_f64(doc: &ProfileDoc, id: RecipeNodeId) -> (Option<String>, usize, usize
                     own += 1;
                 }
             }
-            editor_core::CheckEvidence::AtRest { .. } => unread += 1,
+            editor_core::CheckEvidence::AtRest { .. } => {
+                if f.to_string().contains("the blend adds") {
+                    unread += 1;
+                } else {
+                    other += 1;
+                }
+            }
             _ => {}
         }
     }
-    (refused, own, all, unread)
+    (refused, own, all, unread, other)
 }
 
 struct Lcg(u64);
@@ -576,9 +593,9 @@ fn review_random_blocks_against_sampled_points() {
         let (doc, asm) = assemble(doc, &[l, qs[0]]);
         let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
         let (doc, f) = fillet(doc, asm, corner, 0.5);
-        let (refused, own, all, unread) = says_f64(&doc, f);
+        let (refused, own, all, unread, other) = says_f64(&doc, f);
         let scene_said = format!(
-            "#{k} theta {theta} c ({cx}, {cy}) h ({hx}, {hy}) z ({z0}, {z1}): refused {refused:?} own {own} all {all} unread {unread} (oracle deep {deep} near {near})"
+            "#{k} theta {theta} c ({cx}, {cy}) h ({hx}, {hy}) z ({z0}, {z1}): refused {refused:?} own {own} all {all} unread {unread} other {other} (oracle deep {deep} near {near})"
         );
         eprintln!("{scene_said}");
         if refused.is_some() {
@@ -591,6 +608,8 @@ fn review_random_blocks_against_sampled_points() {
                 certain += 1;
             } else if unread > 0 {
                 undecided_in += 1;
+            } else if other > 0 {
+                wrong.push(format!("SAID ONLY BY ANOTHER LINE {scene_said}"));
             } else {
                 wrong.push(format!("SILENT {scene_said}"));
             }
@@ -624,6 +643,7 @@ fn review_pieces_flush_on_the_legs() {
         ("flush on one leg, short", boxy((1.0, 1.2), (1.1, 1.3)), (0.3, 0.7)),
     ] {
         let (doc, l, qs) = scene("review-flush", &[Piece::Prism(ring, z)]);
+        let base = doc.clone();
         let (doc, asm) = assemble(doc, &[l, qs[0]]);
         eprintln!("{what}: the ⊔: refusal {:?}", refusal(&crate::blocks::run(&doc), asm));
         eprintln!("{what}: the ⊔: {:?}", says(&doc, asm));
@@ -631,6 +651,10 @@ fn review_pieces_flush_on_the_legs() {
         let (doc, f) = fillet(doc, asm, corner, 0.5);
         eprintln!("{what}: fillet: refusal {:?}", refusal(&crate::blocks::run(&doc), f));
         eprintln!("{what}: fillet: {:?}", says(&doc, f));
+        let (r, fl) = fillet(base.clone(), l, edge_named(&base, l, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]), 0.5);
+        let (r, asm2) = assemble(r, &[fl, qs[0]]);
+        eprintln!("{what}: reference: refusal {:?}", refusal(&crate::blocks::run(&r), asm2));
+        eprintln!("{what}: reference: {:?}", says(&r, asm2));
     }
 }
 
@@ -685,4 +709,9 @@ fn review_convex_blends_beside_touching_pieces() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// The square `[lo, hi]²` (the suite's own, where it has one).
+fn square(lo: f64, hi: f64) -> Vec<(f64, f64)> {
+    vec![(lo, lo), (hi, lo), (hi, hi), (lo, hi)]
 }
