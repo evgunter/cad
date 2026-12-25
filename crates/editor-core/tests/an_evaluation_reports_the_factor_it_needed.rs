@@ -65,6 +65,7 @@ fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(0.4 * scale()),
+            slide: editor_core::straight(),
         })
     };
     let [cutter, block] = [0.2, 0.3].map(&mut slab);
