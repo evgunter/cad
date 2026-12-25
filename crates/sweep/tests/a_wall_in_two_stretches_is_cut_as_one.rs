@@ -30,9 +30,9 @@ fn grooved(tol: Tol) -> topo::AtRestBody<f64> {
         tol,
     )
     .unwrap();
-    let washer = washer.body().unwrap().clone();
+    let washer = washer.body().unwrap().body.clone();
     let cut = topo::subtract(&finished(rod(1.0, (-HALF, HALF), tol)), &washer, tol).unwrap();
-    cut.body().unwrap().clone()
+    cut.body().unwrap().body.clone()
 }
 
 #[test]

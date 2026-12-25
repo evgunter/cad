@@ -388,7 +388,7 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
             }
         }
     }
-    let walls = cut_walls(body, faces.iter().map(|(face, _)| *face), band)?;
+    let walls = cut_walls(body, &faces, band)?;
     let mut all = Vec::new();
     for (face, halves) in faces {
         let is_down = |h| {
@@ -424,32 +424,47 @@ fn pair_crossings<T: geom_brep::ScalarLanes>(
 }
 
 /// **The curved walls among `faces`, each with all of `faces` on it**
-/// ([`CutWall`]), by its surface. A spline wall is none: its section is
-/// traced, and its chords are carried.
+/// ([`CutWall`]), by its surface. Each face comes with the halves the plane
+/// crosses it at. A spline wall is none: its section is traced, and its
+/// chords are carried.
 ///
 /// # Errors
 ///
-/// [`corrupt_face`]'s, where a face does not resolve.
+/// [`JoinError::Corrupt`], where a face or a half does not resolve.
 fn cut_walls<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    faces: impl Iterator<Item = FaceKey>,
+    faces: &[(FaceKey, Vec<HalfEdgeKey>)],
     band: Band,
 ) -> Result<BTreeMap<SurfaceKey, Rc<CutWall<T>>>, JoinError> {
-    let mut on: BTreeMap<SurfaceKey, (&geom::Surface<T>, Vec<FaceKey>)> = BTreeMap::new();
-    for face in faces {
-        let view = body.face(face).ok_or_else(|| corrupt_face(face))?;
+    /// A wall, its faces and the least of the vertices it is crossed at.
+    type Found<'b, T> = (&'b geom::Surface<T>, Vec<FaceKey>, VertexKey);
+    let mut on: BTreeMap<SurfaceKey, Found<'_, T>> = BTreeMap::new();
+    for (face, halves) in faces {
+        let view = body.face(*face).ok_or_else(|| corrupt_face(*face))?;
         let wall = view.expect_described();
-        if !matches!(
+        if matches!(
             wall.kind(),
             geom::SurfaceKind::Plane | geom::SurfaceKind::Nurbs
         ) {
-            let held = on.entry(view.record().surface);
-            held.or_insert_with(|| (wall, Vec::new())).1.push(face);
+            continue;
+        }
+        for &half in halves {
+            let at = body
+                .get_half_edge(half)
+                .ok_or_else(|| corrupt_he(half))?
+                .start;
+            let (_, faces, least) = on
+                .entry(view.record().surface)
+                .or_insert_with(|| (wall, Vec::new(), at));
+            *least = at.min(*least);
+            if faces.last() != Some(face) {
+                faces.push(*face);
+            }
         }
     }
-    let walls = on
-        .into_iter()
-        .map(|(key, (wall, faces))| (key, Rc::new(CutWall::of(body, wall, &faces, band))));
+    let walls = on.into_iter().map(|(key, (wall, faces, at))| {
+        (key, Rc::new(CutWall::of(body, wall, (&faces, at), band)))
+    });
     Ok(walls.collect())
 }
 

@@ -158,6 +158,20 @@ fn walked(record: &Recorded) -> usize {
 /// and a box leaves it undecided.
 #[test]
 fn a_cut_that_crosses_the_walls_seam_joins_by_the_walls_one_section() {
+    for pose in POSES {
+        println!("ZZW {pose:?} {}", walked(&cut::<f64>(1.0, pose)));
+    }
+    for pose in ACROSS_THE_SEAM {
+        let r = cut::<f64>(1.0, pose);
+        println!("ZZW {pose:?} {}", walked(&r));
+        for (i, v) in r.verdicts.iter().enumerate() {
+            if format!("{v:?}").contains("CarrierRead") {
+                for w in &r.verdicts[i.saturating_sub(4)..(i + 2).min(r.verdicts.len())] {
+                    println!("ZZW   {w:?}");
+                }
+            }
+        }
+    }
     for pose in ACROSS_THE_SEAM {
         assert_eq!(walked(&cut::<f64>(1.0, pose)), 0, "{pose:?}: no walk");
     }

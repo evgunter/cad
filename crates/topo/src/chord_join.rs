@@ -3277,11 +3277,14 @@ pub(crate) enum ApexRulingFault {
 /// pieces of one curve at every scalar.
 ///
 /// The reach is of the body as the plane found it, before a chord divides a
-/// face, and it is a fact of the wall and its faces: it is measured from the
-/// middle of their window along the wall's axis, on the axis, so which face
-/// or which crossing comes first does not enter it. Two faces far apart on
-/// one surface are read as one, over the stretch between them too: a chord in
-/// either is an arc of the one curve.
+/// face. It is measured from one crossing, the vertex of least key among
+/// those that the plane meets the wall's faces at: a fact of the body, the
+/// same at every member of a box, which no walk of the faces picks. It is a
+/// vertex and not the middle of the faces' window, since the section is held
+/// on its arc level with that point ([`geom_brep::Reach::foot_on`]) and a
+/// middle, half of a least and a greatest, moves with every end that a box
+/// moves. Two faces far apart on one surface are read as one, over the
+/// stretch between them too: a chord in either is an arc of the one curve.
 pub(crate) struct CutWall<T: Real> {
     wall: geom::Surface<T>,
     /// Measured before the join divides a face; its refusal is the refusal
@@ -3291,16 +3294,17 @@ pub(crate) struct CutWall<T: Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> CutWall<T> {
-    /// The wall of `faces`, all of them on `wall`.
+    /// The wall of `faces`, all of them on `wall`, read from the crossing
+    /// `at`.
     pub(crate) fn of(
         body: &Body<T>,
         wall: &geom::Surface<T>,
-        faces: &[FaceKey],
+        (faces, at): (&[FaceKey], VertexKey),
         band: Band,
     ) -> Self {
         Self {
             wall: wall.clone(),
-            reach: wall_reach(body, wall, faces, band),
+            reach: wall_reach(body, wall, (faces, at), band),
             section: core::cell::OnceCell::new(),
         }
     }
@@ -3332,9 +3336,9 @@ impl<T: Decide> CutWall<T> {
     }
 }
 
-/// **How far `faces`, all on `wall`, reach together** ([`CutWall`]): their
-/// window along the wall's axis, from its middle on the axis, and the
-/// farthest any of them stands from there, off their covers.
+/// **How far `faces`, all on `wall`, reach together from the vertex `at`**
+/// ([`CutWall`]): what [`section_reach`] reads of one face, over the hull of
+/// their windows along the wall's axis and out to the farthest of them.
 ///
 /// # Errors
 ///
@@ -3342,48 +3346,56 @@ impl<T: Decide> CutWall<T> {
 fn wall_reach<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     wall: &geom::Surface<T>,
-    faces: &[FaceKey],
+    (faces, at): (&[FaceKey], VertexKey),
     band: Band,
 ) -> Result<SectionReach<T>, JoinError> {
     let (geom::Surface::Cylinder { frame, .. } | geom::Surface::Cone { frame, .. }) = wall else {
         return Ok(SectionReach::Unmeasured);
     };
-    let (origin, axis) = (frame.origin(), frame.axis_unit());
     let covers = faces
         .iter()
         // cover-reader: two-sided — the section table's plane-cylinder and plane-cone arms read the wall's axial range and reach as the pose's lever, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one reads a decided tilt in band
         .map(|&face| crate::cover::face_cover(body, face, band).map_err(|_| uncovered(face)))
         .collect::<Result<Vec<_>, _>>()?;
-    let window = covers
-        .iter()
-        .map(|cover| cover.range_along(origin, axis.get()))
-        .reduce(|(lo, hi), (a, b)| (lo.min(a), hi.max(b)));
-    let Some((lo, hi)) = window else {
-        unreachable!("a cut wall has a face the plane crosses")
-    };
-    let half = T::from_f64(0.5);
-    let at = origin + axis.get() * ((lo + hi) * half);
-    let from_middle = (hi - lo) * half;
+    let p = body.resolve_vertex_point(at, Proven);
+    let axis = frame.axis_unit();
     let across = covers
         .iter()
-        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(cover), at).lever())
+        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(cover), p).lever())
         .fold(
-            geom_brep::ExtentBall::point(at).lever(),
+            geom_brep::ExtentBall::point(p).lever(),
             geom_core::Lever::max,
         );
+    let window = |from: Point3<T>| {
+        covers
+            .iter()
+            .map(|cover| cover.range_along(from, axis.get()))
+            .reduce(|(lo, hi), (a, b)| (lo.min(a), hi.max(b)))
+            .unwrap_or_else(|| unreachable!("a cut wall has a face the plane crosses"))
+    };
     Ok(match wall {
-        geom::Surface::Cone { .. } => SectionReach::Cone(geom_brep::Reach::of_face(
-            at,
-            (axis, (from_middle, from_middle)),
-            across,
-        )),
-        _ => SectionReach::Cylinder(WallReach {
-            at,
-            axis,
-            below: from_middle,
-            above: from_middle,
-            across,
-        }),
+        // A cone's window is read from its apex, as `cover::cone_face_reach`
+        // reads one face's.
+        geom::Surface::Cone { .. } => {
+            let apex = frame.origin();
+            let (lo, hi) = window(apex);
+            let here = (p - apex).dot(axis.get());
+            SectionReach::Cone(geom_brep::Reach::of_face(
+                p,
+                (axis, (here - lo, hi - here)),
+                across,
+            ))
+        }
+        _ => {
+            let (lo, hi) = window(p);
+            SectionReach::Cylinder(WallReach {
+                at: p,
+                axis,
+                below: (T::zero() - lo).max(T::zero()),
+                above: hi.max(T::zero()),
+                across,
+            })
+        }
     })
 }
 
