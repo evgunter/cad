@@ -8,7 +8,9 @@
 //! planes, so the shell builds from there. The other shell is of a box,
 //! which asks no question that the factor reaches. All of it is drawn at
 //! a size that scales with ε, as the fit's bound does, so it needs the
-//! same factor whatever ε the run is at.
+//! same factor whatever ε the run is at. At ε 1e-6 its unit is 500 m, and
+//! the session box ends at 1 km, two units out: a row that stands one solid
+//! beside another keeps both within it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -327,7 +329,11 @@ fn an_instance_at_its_need_carries_the_findings_that_it_carried() {
 #[test]
 fn a_shell_of_two_solids_needs_the_larger() {
     let (r, bowed, block) = two_solids();
-    let (doc, apart) = crate::fixture::slid(r.doc, bowed, block, [0.0, 3.0 * scale(), 0.0]);
+    // Clear of the loft that the bowed solid was cut from, one unit to each
+    // side: an edge through the end of its wall's chart refuses, though the
+    // wall was cut away there
+    // (`work/sectarms/an-edge-through-the-end-of-a-walls-chart-where-the-face-was-cut-away-refuses.md`).
+    let (doc, apart) = crate::fixture::slid(r.doc, bowed, block, [0.0, 1.5 * scale(), 0.0]);
     let shell = |members: [RecipeNodeId; 2]| {
         let (doc, both) = insert(
             doc.clone(),
@@ -401,14 +407,14 @@ fn stopped_at_1(of: &ProfileDoc, node: RecipeNodeId, hops: usize) -> Stopped {
     }
 }
 
-/// A document of one instance of each of `parts`, apart along `x`.
+/// A document of one instance of each of `parts`, apart along `y`.
 fn host_of(label: &str, parts: &[editor_core::DocRef]) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived(label, Tol::witness());
-    let doc = parts.iter().zip([0.0, 5.0]).fold(doc, |doc, (&part, x)| {
+    let doc = parts.iter().zip([0.0, 1.0]).fold(doc, |doc, (&part, y)| {
         let mut placed = editor_core::stand();
         for (coord, by) in &mut placed.values {
-            if *coord == editor_core::Coord::slide(editor_core::TargetAxis::X) {
-                *by = len(x * scale());
+            if *coord == editor_core::Coord::slide(editor_core::TargetAxis::Y) {
+                *by = len(y * scale());
             }
         }
         let world = editor_core::Operand::Var(editor_core::VarId::WORLD);
