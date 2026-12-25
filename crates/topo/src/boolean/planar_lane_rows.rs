@@ -1528,3 +1528,65 @@ fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
     assert!((joined + common - both).abs() < 1e-5, "{joined} {common}");
     assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
 }
+
+/// **A ridge that rests in band on a brick, and loses the side it leaves over,
+/// unites right or is refused by its record**: the ridge starts half a zero
+/// band beneath the brick's top, `50ε` inside its side, and rises over that
+/// side; a second brick, flush with the first, then takes the side away. In
+/// every order, a union that builds holds the volumes of its members and leaves
+/// the census nothing to report, and one that does not is refused as a stale
+/// record of an edge in a face.
+///
+/// Red where a union builds with a touch that no record names, or with another
+/// volume, or refuses for another reason.
+#[test]
+fn a_ridge_whose_side_goes_away_unites_right_or_is_refused_by_its_record() {
+    use crate::boolean::CarryRefusal;
+    let tol = Tol::witness();
+    let brick = crate::test_support_fixtures::brick::<f64>;
+    let unit = (0.0, 1.0);
+    let of = [
+        (bar_over_the_plane(50.0, -50.0, -1.0), 0.0045),
+        (brick(unit, unit, unit, tol), 1.0),
+        (brick((-1.0, 0.0), unit, unit, tol), 1.0),
+    ]
+    .map(|(b, v)| {
+        (
+            crate::finish(crate::Built::of(b), tol).expect("finished"),
+            v,
+        )
+    });
+    let mut wrong = Vec::new();
+    for order in [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1]] {
+        let (mut at, mut owed) = of[order[0]].clone();
+        for &next in &order[1..] {
+            let (member, volume) = &of[next];
+            owed += volume;
+            match crate::union(&at, member, tol) {
+                Ok(crate::BooleanResult::Body(got)) => at = got.body,
+                Err(crate::BooleanError::CarryRefused {
+                    refusal: CarryRefusal::Stale { .. },
+                    ..
+                }) => break,
+                Err(crate::BooleanError::ResultInvalid { findings })
+                    if format!("{findings:?}").contains("StaleContactDeclaration") =>
+                {
+                    break;
+                }
+                got => {
+                    wrong.push(format!("{order:?}, joining {next}: {:?}", got.err()));
+                    break;
+                }
+            }
+            let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
+            let holds = read.unwrap().met().unwrap().volume;
+            if (holds - owed).abs() > 1e-5 {
+                wrong.push(format!("{order:?}, joining {next}: {holds}, not {owed}"));
+            }
+            if let Err(found) = crate::validate_pseudomanifold(&at, at.records(), tol) {
+                wrong.push(format!("{order:?}, joining {next}: {found:?}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

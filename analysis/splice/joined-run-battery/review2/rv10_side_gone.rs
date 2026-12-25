@@ -22,7 +22,10 @@ fn rv10_side_gone() {
             let far = fin(fx::brick::<f64>((-1.0, 0.0), (0.0, 1.0), (0.0, z), tol));
             for (order, of) in [("bar near far", [&bar, &near, &far]), ("near bar far", [&near, &bar, &far]), ("near far bar", [&near, &far, &bar]), ("bar far near", [&bar, &far, &near]), ("far bar near", [&far, &bar, &near])] {
                 let mut at = of[0].clone(); let mut said = String::new();
-                for (i, m) in of.iter().enumerate().skip(1) { match crate::union(&at, m, tol) { Ok(crate::BooleanResult::Body(g)) => { at = g.body; said += &format!("step {i} ok, {} records; ", at.records().rows().len()); } o => { said += &format!("step {i} REFUSED {}", format!("{:?}", o.err()).chars().take(230).collect::<String>()); break; } } }
+                for (i, m) in of.iter().enumerate().skip(1) { match crate::union(&at, m, tol) { Ok(crate::BooleanResult::Body(g)) => { at = g.body; let v = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6)).unwrap().met().unwrap().volume;
+                    let owed: f64 = of[..=i].iter().map(|b| crate::mass_properties(*b, tol, crate::test_support::resolution(1e-6)).unwrap().met().unwrap().volume).sum();
+                    let found = crate::validate_pseudomanifold(&at, at.records(), tol).err().map_or(String::from("0"), |e| format!("{} {:?}", e.len(), e));
+                    said += &format!("step {i} ok, {} records, volume {}, census {found}; ", at.records().rows().len(), if (v - owed).abs() < 1e-5 { "right" } else { "WRONG" }); } o => { said += &format!("step {i} REFUSED {}", format!("{:?}", o.err()).chars().take(230).collect::<String>()); break; } } }
                 println!("GON from {from} root {root} high {high} {what} | {order}: {said}");
             }
         }
