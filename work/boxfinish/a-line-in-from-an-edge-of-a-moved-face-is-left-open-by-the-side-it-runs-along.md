@@ -4,7 +4,7 @@ kind: issue
 title: A line in from an edge of a moved face is left open by the side it runs along
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: E
 ---
 
@@ -12,16 +12,34 @@ cost: E
 each edge meets the other edges. In a square that a parameter slides or turns,
 the line in from one side runs along the next at every member. The sine between
 them is an identity's zero, but its enclosure over a box is no exact zero, so
-the meeting is unbounded and is left undecided. At `f64` it is no number, and proposes nothing. The
-search is then left open where it need not be: a leaf that the search's answer
-hangs on splits without end.
+the meeting is unbounded and is left undecided. At `f64` it is no number, and proposes nothing.
+So the search is left open where it need not be.
 
-**No document is known to reach it.** The search comes to these lines only where
-no centroid of three corners and no middle of two is certified inside the face.
-Turned plates with a hole, cut by a slab (angle 0 and 0.3, turning and sliding
-by ± 1e-3 and ± 1e-5), certify in one leaf without reaching them. A reading of
-the sine itself, in the symbols, closes it; one was built and taken out again
-as nothing needed it (24e944ff0b, `StandsRead::AcrossParallel`, with rows).
+**It matters where the answer is "no side", by reading.** A point that reads a
+side closes the search, whatever was left open. Where the point found lies on
+the other boundary, or none is found, `complex_side` answers `Against::NoSide`
+with the open search beside it, and no box certifies on that. At `f64` that is
+an answer its callers go on from: `loop_roles` takes the other loop's side for a
+region flush with the other operand, and `shell_verdict` asks whether the shell
+lies on one of the other's. So a moved face, flush with the other operand, whose
+search comes to these lines certifies at no box.
 
-**Done when** a document reaches it and certifies, or the search has a point for
-such a face that needs no such line.
+**Which faces come to them.** Only those with no centroid of three consecutive
+corners and no middle of two certified inside. A face with straight sides alone
+always has a diagonal inside it, so it is a face with a curved side: the corner
+that a round of radius `r` leaves, two sides square to each other and an arc
+bulging to their corner, has all four such points outside or on its boundary,
+and its two sides run along each other's lines in.
+
+**No document is known to reach it.** Plates with a square hole, cut by a slab,
+that turn, slide or do both (angle 0 and 0.3, ± 1e-3 and ± 1e-5) certify in one
+leaf because a centroid or a chord answers first, and not because the lines are
+read as parallel.
+
+**The means that was built**: the sine asked by itself through `decide`, which
+hears the symbols' zero, before the meeting is read (40532c41ad,
+`StandsRead::AcrossParallel`; its later one-sided form at 24e944ff0b does not
+hear it). It was taken out, as no document needed it.
+
+**Done when** the corner that a round leaves, flush with the other operand and
+moved by a parameter, certifies over its box, with a row.
