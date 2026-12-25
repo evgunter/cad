@@ -67,6 +67,23 @@ side has.
 - **The cause:** `Link::wedge`'s `|n·(q − c)|` is differentiated where
   `n·(q − c)` is a rounding residue of about 1e-17, so the residue's sign
   is the tangent's.
+- **At an enclosure the tangent can miss the slope altogether.** DESIGN
+  `[scalars]` says that at an `Interval` the tangent encloses the
+  subdifferential, and here `Dual<Interval>`'s does not hold
+  `Dual<f64>`'s: on 42 of 2,235 segments, alike before PR 10940.
+  - 35 are at contact. The segment starts within the band inside a face
+    and leaves through it. The enclosure follows the unsigned distance
+    through its zero at the crossing, whose rate is zero; `f64` takes the
+    face's own motion.
+  - One to start from: the block's corner `x, y, z ≤ 0` (`cone_oracle`'s
+    `corner(1.0)`) and the segment from `(−0.5, −0.4, −1e-11)` to
+    `(−0.3, −0.6, 0.5)`, both ends moved along `+z`, at a band of 1e-9.
+    `Dual<f64>` reads the value 0 at the rate 1, and steps of `±1e-6` along
+    `z` move the value at that rate. `Dual<Interval>` reads
+    `[−1.4e-15, 1.4e-15]`. Started on the face, or `2e-11` outside it, it
+    reads `[1, 1]`.
+  - The other 7 are not traced. At least two are thin knives whose `f64`
+    value jumps under a step of 1e-6.
 
 A row for it has to turn the block: at the turns whose residue is positive
 or zero the answer comes out right.
