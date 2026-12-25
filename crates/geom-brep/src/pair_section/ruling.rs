@@ -3476,6 +3476,8 @@ pub(crate) fn coverage(
 
 #[cfg(test)]
 mod crossing_rows;
+#[cfg(test)]
+mod review_probe;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
