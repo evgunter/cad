@@ -6110,12 +6110,12 @@ pub enum Asks {
     Value,
     /// A bound over a stretch: never asked ([`Decide::hull_bound_within`]).
     HullBound,
-    /// The margin of a pick off the record ([`crate::k_stats::Pick`]): never
-    /// asked, since a pick takes the `Zero` it may prove as it takes no
-    /// answer. Where the number is undecided the read
-    /// door is asked in full, so a pick decides wherever a [`Asks::Value`]
-    /// of the same margin decides a side.
-    Pick,
+    /// A margin asked for its side alone, as a pick off the record asks
+    /// ([`crate::k_stats::Pick`]) and [`crate::k_stats::shown`]: never asked,
+    /// since its reader takes the `Zero` it may prove as it takes no answer.
+    /// Where the number is undecided the read door is asked in full, so it
+    /// decides wherever a [`Asks::Value`] of the same margin decides a side.
+    Side,
 }
 
 impl<T: LaneBox> Sym<T> {
@@ -6162,9 +6162,9 @@ impl<T: Decide> Sym<T> {
         note_witness(T::WITNESS);
         // read-door: value — the value's own reading, asked first and never past
         let numeric = self.own_number().sign_within(against);
-        // A pick's `Zero` is never asked for by its margin, so a deferring
+        // A `Zero` read for a side is never asked for by its margin, so a deferring
         // session is left none to discharge.
-        let listed = asks != Asks::Pick || numeric.is_err();
+        let listed = asks != Asks::Side || numeric.is_err();
         if listed
             && let Some(deferred) =
                 deferred::defer(self.node(), self.rests(), numeric, self.beside())
@@ -6174,13 +6174,13 @@ impl<T: Decide> Sym<T> {
         }
         let stands = match (&numeric, asks) {
             (Err(_), _) => false,
-            (Ok(_), Asks::HullBound | Asks::Pick) => true,
+            (Ok(_), Asks::HullBound | Asks::Side) => true,
             (Ok(decided), Asks::Value) => decided.sign != Sign::Zero,
         };
         if stands || asks == Asks::HullBound {
             // A bound is read by the first-order enclosure at most, and a
             // zero of it asks for no proof: `Decide::hull_bound_within`. A
-            // pick's asks for none either: `Asks::Pick`.
+            // margin asked for its side asks for none either: `Asks::Side`.
             let read = if stands {
                 None
             } else {
@@ -6188,7 +6188,7 @@ impl<T: Decide> Sym<T> {
                     .and_then(|over| read::read_first_order(self.node(), over, against))
             };
             let decided = read.unwrap_or(numeric).map(|d| match (asks, d.sign) {
-                (Asks::HullBound | Asks::Pick, Sign::Zero) => Decided {
+                (Asks::HullBound | Asks::Side, Sign::Zero) => Decided {
                     margin: d.margin.as_unasked(),
                     ..d
                 },
@@ -6204,10 +6204,10 @@ impl<T: Decide> Sym<T> {
         // a climb that proved nothing returns. The read door still reads
         // it over a box.
         let refuted = !domain_violation
-            && asks != Asks::Pick
+            && asks != Asks::Side
             && matches!(T::WITNESS, crate::Witness::Exact)
             && point::refutes(self.node());
-        let answered = if domain_violation || refuted || asks == Asks::Pick {
+        let answered = if domain_violation || refuted || asks == Asks::Side {
             None
         } else {
             discharge_checked(self.node(), self.beside())
@@ -6250,10 +6250,10 @@ impl<T: Decide> Sym<T> {
         };
         // The shape report wants the residual that BLOCKED — rendered
         // only when the instrument is installed, so an ordinary replay
-        // never pays for it. A refuted margin has none, and a pick's was
+        // never pays for it. A refuted margin has none, and a side's was
         // asked nothing: no form blocked either, and the report records
         // its outcome alone.
-        if report::active() && (refuted || asks == Asks::Pick) {
+        if report::active() && (refuted || asks == Asks::Side) {
             report::record(&outcome, false, None, self.own_number().enclosure_probe());
         } else if report::active() {
             #[cfg(feature = "sym-profile-testing")]

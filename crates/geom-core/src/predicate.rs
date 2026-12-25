@@ -500,13 +500,14 @@ enum Asked {
     /// [`Sign::Zero`], *not past the band*, wherever in it they lie, so
     /// only an enclosure across the band's edge is open.
     Past,
-    /// Which side of the band it lies on, if either, for a pick off the
-    /// record ([`crate::k_stats::Pick`]): read as its sign is, and a zero
-    /// needs no proof, since a pick takes a zero as it takes an undecided
-    /// margin, a tie by the caller's rule. The two readings differ at
-    /// [`crate::Sym`] alone, which asks a pick no identity test
-    /// ([`crate::sym::Asks::Pick`]).
-    Pick,
+    /// Which side of the band it lies on, if either: read as its sign is,
+    /// for a reader to which a zero and an undecided margin are one answer,
+    /// so that a zero needs no proof. A pick off the record is one
+    /// ([`crate::k_stats::Pick`]: a tie), and so is a margin asked whether
+    /// it is shown positive ([`crate::k_stats::shown`]: not shown). It
+    /// differs from the sign at [`crate::Sym`] alone, which asks it no
+    /// identity test ([`crate::sym::Asks::Side`]).
+    Side,
 }
 
 impl From<Band> for Against {
@@ -537,19 +538,20 @@ impl Against {
         }
     }
 
-    /// Which side of `band` the margin lies on, for a pick off the record
-    /// ([`respell`](crate::k_stats::respell)'s and
-    /// [`steer`](crate::k_stats::steer)'s).
-    pub(crate) const fn a_pick(band: Band) -> Self {
+    /// Which side of `band` the margin lies on, if either
+    /// ([`respell`](crate::k_stats::respell)'s,
+    /// [`steer`](crate::k_stats::steer)'s and
+    /// [`shown`](crate::k_stats::shown)'s).
+    pub(crate) const fn a_side(band: Band) -> Self {
         Self {
             band,
-            asked: Asked::Pick,
+            asked: Asked::Side,
         }
     }
 
-    /// Whether this asks for a pick's side.
-    pub(crate) fn asks_a_pick(self) -> bool {
-        self.asked == Asked::Pick
+    /// Whether this asks for a side alone.
+    pub(crate) fn asks_a_side(self) -> bool {
+        self.asked == Asked::Side
     }
 
     /// The band.
@@ -567,7 +569,7 @@ impl Against {
     /// open, answers what this asks** with [`Sign::Zero`].
     pub(crate) fn answered_over(self, lo: f64, hi: f64) -> bool {
         match self.asked {
-            Asked::Sign | Asked::Pick => false,
+            Asked::Sign | Asked::Side => false,
             Asked::Claim => lo >= -self.band.zero,
             Asked::Past => -self.band.escalate < lo && hi < self.band.escalate,
         }

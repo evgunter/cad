@@ -1002,7 +1002,7 @@ impl<T: Decide> Sym<T> {
 /// expression's first-order enclosure, and no proof
 /// ([`Decide::hull_bound_within`]). **So is a pick off the record**: its
 /// number, then the whole read door, and no proof
-/// ([`Asks::Pick`](super::Asks::Pick)).
+/// ([`Asks::Side`](super::Asks::Side)).
 ///
 /// **A margin whose number bounds another real than its node's**
 /// ([`NumberOf`]) is read by its number, and past that by the identity
@@ -1013,8 +1013,8 @@ impl<T: Decide> Sym<T> {
 impl<T: Decide> Decide for Sym<T> {
     fn sign_within(self, against: impl Into<Against>) -> Result<Decided, Indeterminate> {
         let against = against.into();
-        let asks = if against.asks_a_pick() {
-            super::Asks::Pick
+        let asks = if against.asks_a_side() {
+            super::Asks::Side
         } else {
             super::Asks::Value
         };

@@ -1481,8 +1481,8 @@ mod tests {
 
     /// **A margin asked whether it is shown positive asks for no proof**
     /// ([`crate::k_stats::shown`]): one that is zero at every member is not
-    /// shown, and the identity test is asked nothing. Red where it is asked as a
-    /// decision is.
+    /// shown, and the identity test is asked nothing. Red where it is asked
+    /// as a decision is.
     #[test]
     fn a_margin_asked_whether_it_is_shown_positive_asks_for_no_proof() {
         let ((shown, counts), _) = shipped(|| {
