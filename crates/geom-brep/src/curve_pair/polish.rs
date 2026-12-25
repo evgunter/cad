@@ -171,12 +171,30 @@ pub(super) mod wild {
     use super::Hold;
 
     std::thread_local! {
-        static DRAWS: RefCell<Option<Rng>> = const { RefCell::new(None) };
+        static DRAWS: RefCell<Option<Draws>> = const { RefCell::new(None) };
+    }
+
+    /// The draws, how many polishes in a hundred are wild, and whether the one
+    /// whose first parameter was asked for last is.
+    struct Draws {
+        rng: Rng,
+        percent: usize,
+        second: Option<bool>,
     }
 
     /// `f`, every held polish on this thread wild, drawn from `seed`.
     pub(in super::super) fn during<R>(seed: u64, f: impl FnOnce() -> R) -> R {
-        DRAWS.set(Some(Rng::from_seed(seed)));
+        among(seed, 100, f)
+    }
+
+    /// `f`, `percent` in a hundred of its held polishes on this thread wild, drawn
+    /// from `seed`: the others read what they find, so that some readings answer.
+    pub(in super::super) fn among<R>(seed: u64, percent: usize, f: impl FnOnce() -> R) -> R {
+        DRAWS.set(Some(Draws {
+            rng: Rng::from_seed(seed),
+            percent,
+            second: None,
+        }));
         let out = f();
         DRAWS.set(None);
         out
@@ -185,13 +203,26 @@ pub(super) mod wild {
     /// `x`, or where the thread draws and `hold` holds it a place on that
     /// run: either end once in four, else anywhere along it.
     pub(super) fn drawn<T: Decide>(x: T, hold: Hold<T>) -> T {
-        DRAWS.with_borrow_mut(|draws| match (draws, hold) {
-            (Some(rng), Some((lo, hi))) => match rng.below(8) {
+        DRAWS.with_borrow_mut(|draws| {
+            let (Some(draws), Some((lo, hi))) = (draws, hold) else {
+                return x;
+            };
+            let wild = match draws.second.take() {
+                Some(wild) => wild,
+                None => {
+                    let wild = draws.percent == 100 || draws.rng.below(100) < draws.percent;
+                    draws.second = Some(wild);
+                    wild
+                }
+            };
+            if !wild {
+                return x;
+            }
+            match draws.rng.below(8) {
                 0 => lo,
                 1 => hi,
-                _ => lo + (hi - lo) * T::from_f64(rng.range(0.0, 1.0)),
-            },
-            _ => x,
+                _ => lo + (hi - lo) * T::from_f64(draws.rng.range(0.0, 1.0)),
+            }
         })
     }
 }

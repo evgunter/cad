@@ -24,7 +24,7 @@ test_utils::gated_to![
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point3, Tol};
+use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 
 use super::{Hit, MeetRefusal, Meetings, Span, SpanEnd, meet, polish};
 
@@ -234,11 +234,12 @@ fn a_wild_polished_place_leaves_a_refusal_or_the_pairs_own_meetings() {
 }
 
 /// **A second meeting is not lost to the first's ring**: a line that ends where
-/// a quartic starts, and that the quartic crosses again. With every held polish
-/// at a place drawn at random, one from the crossing's pieces can land at the
-/// shared end, which is found already. The pair says nothing of those pieces
-/// then, and they are cut finer: both meetings are read, or the pair refuses.
-/// Red where the polished pair stands for the end's meeting unread, which
+/// a quartic starts, and that the quartic crosses again. With held polishes at
+/// places drawn at random, one from the crossing's pieces can land at the shared
+/// end, which is found already. The pair says nothing of those pieces then: both
+/// meetings are read, or the pair of spans refuses. With every polish wild it
+/// always refuses, so some draws make a part of them wild alone, and most of those
+/// answer. Red where the polished pair stands for the end's meeting unread, which
 /// answers with that one alone.
 #[test]
 fn a_wild_polished_place_loses_no_second_meeting() {
@@ -266,12 +267,26 @@ fn a_wild_polished_place_loses_no_second_meeting() {
         for (a, b) in [(&along, &round), (&round, &along)] {
             let own = read(a, b).unwrap();
             assert_eq!(own.points.len(), 2, "{delta:e}: {own:?}");
+            let mut told = [0; 3];
             for k in 1..=test_utils::fuzz::scaled(60) as u64 {
                 let seed = k.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-                if let Ok(met) = polish::wild::during(seed, || read(a, b)) {
-                    assert_eq!(met.points.len(), 2, "{delta:e}, seed {k}: {met:?}");
+                for (n, percent) in [30, 90, 100].into_iter().enumerate() {
+                    let met = polish::wild::among(seed, percent, || read(a, b));
+                    if let Ok(met) = met {
+                        assert_eq!(
+                            met.points.len(),
+                            2,
+                            "{delta:e}, {percent}, seed {k}: {met:?}"
+                        );
+                        told[n] += 1;
+                    }
                 }
             }
+            let draws = test_utils::fuzz::scaled(60);
+            assert!(
+                2 * told[0] > draws,
+                "{delta:e}: {told:?} answered of {draws}"
+            );
         }
     }
 }
@@ -279,11 +294,9 @@ fn a_wild_polished_place_loses_no_second_meeting() {
 /// **An edge that ends on a creased spline's corner meets it there, wherever
 /// the spline's parameter puts the corner**: a line that ends at the corner of
 /// a polyline, a half radian or more from either leg. The end's meeting is
-/// found first, and it is the only one. Red where the pieces about the corner,
-/// which bound no curvature, are refused at the size the walk stops at: one of
-/// a reach `r` runs at least `r` from its pair, so `2·span` is short of the
-/// band's far edge only under a reach of about four zeros, and the walk stops
-/// cutting at ten.
+/// found first, and it is the only one. Red where a piece is cut at its middle
+/// alone, which leaves one that holds the corner at every size: nothing bounds
+/// how it turns, and the pair stands for its pieces by no proof.
 #[test]
 fn an_edge_that_ends_on_a_splines_corner_meets_it_there() {
     let out = Curve3::line(
@@ -313,4 +326,131 @@ fn an_edge_that_ends_on_a_splines_corner_meets_it_there() {
             }
         }
     }
+}
+
+/// The band the rows below are posed at.
+const Z: f64 = 1e-9;
+const E: f64 = 1e-8;
+
+fn spline(degree: usize, knots: Vec<f64>, net: &[[f64; 2]], weights: Vec<f64>) -> Curve3<f64> {
+    let points = net.iter().map(|&[x, y]| Point3::new(x, y, 0.0)).collect();
+    let knots = KnotVector::clamped(knots, degree).unwrap();
+    Curve3::Nurbs(std::sync::Arc::new(
+        NurbsCurve3::new(knots, points, weights).unwrap(),
+    ))
+}
+
+/// How many meetings each order lists, or why it refuses.
+fn counts(a: &Span<'_, f64>, b: &Span<'_, f64>) -> [Result<usize, String>; 2] {
+    let band = Band::new(Z, E).unwrap();
+    [meet(a, b, band), meet(b, a, band)].map(|met| {
+        met.map(|m| m.points.len())
+            .map_err(|r| format!("{:?}, {} found", r.fault, r.found.len()))
+    })
+}
+
+fn along_x(from: [f64; 2]) -> Curve3<f64> {
+    Curve3::line(
+        Point3::new(from[0], from[1], 0.0),
+        UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+    )
+}
+
+/// **The same at a quadrant point of the nine-point circle**, which is smooth:
+/// its doubled knots read as creases. A spoke that ends on it there meets it
+/// once, over spans of the circle cut at no dyadic place.
+#[test]
+fn a_spoke_ending_at_a_nine_point_circles_quadrant_meets_it_there() {
+    let h = core::f64::consts::FRAC_1_SQRT_2;
+    let net = [
+        [0.0, -1.0],
+        [1.0, -1.0],
+        [1.0, 0.0],
+        [1.0, 1.0],
+        [0.0, 1.0],
+        [-1.0, 1.0],
+        [-1.0, 0.0],
+        [-1.0, -1.0],
+        [0.0, -1.0],
+    ];
+    let weights = vec![1.0, h, 1.0, h, 1.0, h, 1.0, h, 1.0];
+    let knots = [
+        vec![0.0; 3],
+        vec![0.25; 2],
+        vec![0.5; 2],
+        vec![0.75; 2],
+        vec![1.0; 3],
+    ]
+    .concat();
+    let round = spline(2, knots, &net, weights);
+    let spoke = along_x([1.0, 0.0]);
+    let spoke = Span::new(&spoke, (0.0, 0.5));
+    for over in [(0.1, 0.4), (0.03, 0.71), (0.2, 0.95), (0.0, 0.45)] {
+        let read = counts(&spoke, &Span::new(&round, over));
+        assert_eq!(read, [Ok(1), Ok(1)], "the circle over {over:?}");
+    }
+}
+
+/// **A crossing on a leg shorter than the stop is not dropped with the walk's
+/// own steps**: a polyline that starts on the axis, folds back within a tenth of
+/// a micron and crosses the axis `6.4E` on, `7.7E` off it between. No polish is
+/// drawn at random. Red on main, which answers with the start's meeting alone.
+#[test]
+fn a_fold_beside_a_shared_start_loses_no_crossing() {
+    let h = 0.5_f64.powi(24);
+    let fast = 0.955_631_7 * E / h;
+    let mid = 0.375 + 0.219_062_25 * h;
+    let (top, x, half) = ([4.369_287_4, 7.678_512_9], 6.417_640_8, 0.473_927_35);
+    let dt = half * E / fast;
+    let leg = f64::hypot(x - top[0], half - top[1]) * E;
+    let run = 0.021_023_936 * (0.525 - dt) / f64::hypot(1.0, 0.070_340_202);
+    let start = mid - dt - leg / 0.026_851_149;
+    let knots = [0.0, 0.0, start, mid - dt, mid + dt, 0.9, 0.9];
+    let net = [
+        [0.0, 0.0],
+        [top[0] * E, top[1] * E],
+        [x * E, half * E],
+        [x * E, -half * E],
+        [x * E + run, -half * E - 0.070_340_202 * run],
+    ];
+    let fold = spline(1, knots.to_vec(), &net, vec![1.0; 5]);
+    let line = along_x([0.0, 0.0]);
+    let (line, fold) = (
+        Span::new(&line, (0.0, 1e-2)),
+        Span::new(&fold, (0.0, 0.875)),
+    );
+    for read in counts(&line, &fold) {
+        assert!(!matches!(read, Ok(n) if n != 2), "{read:?}");
+    }
+}
+
+/// **Two edges that leave a joint in one direction meet there alone**
+/// (`walk::strayed`): an arc and a quartic that starts at the arc's own start,
+/// tangent to it. Beside the joint the two part slowly, past the zero and short of
+/// the band's far edge for a stretch, and the pieces there polish to the joint.
+/// They hold no two points within the zero, so the joint loses none of theirs. Red
+/// without that proof: the pieces are cut to the band's size all along the stretch,
+/// and the walk runs out.
+#[test]
+fn two_edges_that_leave_a_joint_in_one_direction_meet_there_once() {
+    let center = Point3::new(-0.898_264_485_046_585_5, 0.921_183_253_255_106_7, 0.0);
+    let first = Vec3::new(
+        1.777_288_249_592_813_7_f64.cos(),
+        1.777_288_249_592_813_7_f64.sin(),
+        0.0,
+    );
+    let size = geom_core::Size::fixture(1.313_089_681_997_399_6);
+    let arc = Curve3::circle(center, Vec3::unit_z(), size, first);
+    let net = [
+        [-0.898_264_485_046_585_5, -0.391_906_428_742_292_87],
+        [-0.648_264_485_046_585_5, -0.391_907_142_291_017_86],
+        [-0.398_264_485_046_585_5, -0.348_602_983_079_748_6],
+        [-0.148_264_485_046_585_51, -0.261_993_951_108_484_9],
+        [0.101_735_514_953_414_47, -0.132_080_046_377_226_87],
+    ];
+    let knots = [[0.0; 5], [1.0; 5]].concat();
+    let leaves = spline(4, knots, &net, vec![1.0; 5]);
+    let arc = Span::new(&arc, (2.935_100_730_791_876, 3.935_100_730_791_876));
+    let read = counts(&arc, &Span::new(&leaves, (0.0, 1.0)));
+    assert_eq!(read, [Ok(1), Ok(1)]);
 }

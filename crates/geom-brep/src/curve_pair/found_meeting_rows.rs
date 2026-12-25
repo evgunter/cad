@@ -1462,3 +1462,29 @@ fn a_box_is_not_one_member_at_any_scalar_that_holds_one() {
     assert!(!one_member::<geom_core::Interval>() && !one_member::<Boxed>());
     assert!(!one_member::<geom_core::Dual<geom_core::Interval>>());
 }
+
+/// **A box says open what its own pair's place answers and a member's may not**
+/// ([`super::first_unanswered`]): a refusal on a meter, which leaves no reading
+/// of its own on the log, held at a pair in a found meeting's ring. Where a
+/// member's pair can lie a metre off, something is left open. Red where a held
+/// refusal is asked about the box's own pair alone.
+#[test]
+fn a_held_refusal_is_said_open_where_a_members_pair_may_leave_the_ring() {
+    let open = |members: f64| {
+        over_a_box(0.0, 1e-3, |_| {
+            let points = found_at_the_origin().points;
+            let seat = super::Seat {
+                point: Point3::origin(),
+                pair: Some((Point3::origin(), Boxed::from_f64(members))),
+            };
+            let meter = super::MeetFault::Unsettled(crate::roots::Unsettled::Meter {
+                row: super::MeetRead::Window.erased(),
+            });
+            let bracket = Bracket::open();
+            let fault = super::first_unanswered(&[(seat, meter)], &points, band());
+            assert!(fault.is_none(), "the box's own pair is there: {fault:?}");
+            bracket.finish().escalations.len()
+        })
+    };
+    assert_eq!([open(0.0), open(1.0)], [0, 1]);
+}
