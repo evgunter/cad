@@ -34,28 +34,20 @@ built the body, from records the body already carries, so this is the
 fold's own behaviour on `origin/main`. Its holdings are exact in every
 order, and only the face count differs.
 
-## Three stacked cylinders and a post (2026-12-24, PR 10527)
+## Narrowed (2026-12-25, BORDERS)
 
-Three cylinders of radius 1 and height 2, standing on one another, and a
-post through the upper two from the height 1.5 up, as one union in all 24
-member orders (`n6.py col3` and `ext3` on the branch
-`borders/ring-through-a-wall-review`; member 0 is the lowest cylinder, 3 the
-post):
+The order showed in a second way: a wall that was open after one step was
+glued whole, and a later member closed it. Three stacked cylinders and a
+post gave four different bodies over their 24 orders. The merge now settles
+the cuts on a wall at the fold's last step alone, and they give one
+(`crates/topo/README.md`, `[topo.seams]`).
 
-| Cylinders | Main `a49f608ca5` | PR 10527 |
-|---|---|---|
-| full revolves, one seam each | refuses all 24 | 11 faces in 18 orders, 10 in 6 |
-| extruded circles, two arcs each | 16, 14 and 14 faces, in 12, 8 and 4 orders | 16, 14, 11 and 14 faces, in 10, 6, 6 and 2 orders |
+What is left is this row's own case, two members whose walls **overlap** on
+one carrier. The first listed keeps the shared stretch (that is the glued
+face's kept description), and the rim of the other that is left on the wall
+stands at z = 1 or at z = 0.5. No author wrote either rim as a cut. The slab
+hides one of them, so three orders give 12 faces and three 14.
 
-The six orders that stand apart on the branch are those that list the
-lowest cylinder last. The step before it has the upper two and the post
-alone, and there the post has opened the wall, so the whole wall is one
-face, the cuts the author wrote included. The lowest cylinder then joins
-a wall that is already one face. In every other order its closed wall is in
-the run before the wall is open, and the run is skipped for its period. On
-main the step before it skips too, since it takes the edges that meet round
-a vertex for a closed period.
-
-So the merge at each fold step decides what the finished body should: it
-would have to run on the finished body alone, or read which cuts an author
-wrote, for the orders to agree.
+The rim goes where the merge glues two members' walls across it, which it
+does not do on a wall that winds:
+`work/lathe/a-wall-on-a-carrier-that-is-not-simply-connected-keeps-the-period-skip.md`.
