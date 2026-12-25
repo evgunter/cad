@@ -26,17 +26,21 @@ meridian that ends on it, over `Sym<Interval>`, a box of ±1e-10. In 24 of 60 ra
 the records part with nothing open. In the world frame the two tie exactly, so an
 upright rod with a half ball on it does not show it.
 
-**Not measured:** a document. The first step is to drive the half ball on a rod in one
-turned frame, on the tree where the upright one certifies
-(`boxfinish/a-half-ball-on-a-rod-certifies`).
+**The pair is cured.** Two conics across planes are one question
+(`curve_pair::by_either_way`), whose record is where they meet and neither reading's own
+margins. The 60 frames agree, also with the pick turned over
+(`curve_pair::either_way_rows`). `EdgePairPose::PlaneApart` stays open beside an answer
+in 227 of 20,000 drawn pairs, as before: a member whose planes are not read apart goes on
+to readings of its own, and nothing shows that none of them refuses.
 
-**The orchestrator's lean:** the pick becomes a recorded answer, with a tie within the
-band going to the first. Not designed.
+**A document certified by an earlier head** of the cure, which let go the doubt of two tests that
+this one keeps. The rod with a bell below, with PR 11083 merged, certified in one leaf at `h` of
+1e-10, 1e-8 and 1e-6; at 1e-3 `SeparatingRead::Gap` is left open, which is another row's. On the
+cure as it stands the same solids, built and joined by the kernel's own calls, leave 5,368 verdicts
+alike in both lanes at those three `h`, and nothing open. It was not driven as a document there.
 
-**A second reading beside an answer, in the same function:** `EdgePairPose::PlaneApart`
-stays open beside an answer in 227 of 20,000 drawn pairs. A found meeting shows that no
-member's planes are apart, which is the argument that lets the ball cull's reading go
-(`Cull::settle`, `crates/geom-brep/src/curve_face/pose.rs`).
+**What is left** is the half ball on a rod in one turned frame, on a tree where the
+upright one certifies.
 
 `docs/predicate-dimension-audit.md` says under F33 what the two readings leave.
 

@@ -1215,9 +1215,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 let Some(turn) = turn else {
                     return Rung::kept(unread());
                 };
+                // The turn is a bound from above on what the sine may lose
+                // inside the span, so a length not past the band, below zero
+                // too, is open: the sine may lose less.
                 match crate::dihedral::decide_positive(
                     WedgeChartRead::Span,
-                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read()),
+                    Margin::held_levered(Held::read(carried) - turn, arm.below().held_read())
+                        .lower_bound(),
                     band,
                 ) {
                     Ok(()) => Rung::Answers(()),
@@ -3257,8 +3261,9 @@ mod tests {
     /// **A crossing's refusal is final only where its arm is read**: the
     /// spline cylinder's arm over the walk is the reader's bound, shorter
     /// than a reach of 10 m, which a smaller box may lengthen, so a sine
-    /// in band there stays open; at the reach alone, a reading, the same
-    /// margin is final. Red where the bound is taken for a reading.
+    /// in band there stays open, running up without end; at the reach alone,
+    /// a reading, the same margin is final. Red where the bound is taken for
+    /// a reading.
     #[test]
     fn a_crossing_arm_off_a_chart_leaves_its_refusal_open() {
         type I = geom_core::Interval;
@@ -3272,13 +3277,16 @@ mod tests {
             let at = arm.length().ends().expect("a number").lo();
             assert!(at < 2.0, "the premise, the chart's arm the shorter: {at}");
             let sine = Held::read(i(in_band() / at));
-            (refused_in_band(Margin::held_levered(sine, arm)), at)
+            (
+                refused_in_band(Margin::held_levered(sine, arm).lower_bound()),
+                at,
+            )
         });
-        assert_eq!(bounded, (true, false), "at the chart's bound: open");
+        assert_eq!(bounded, (false, false), "at the chart's bound: open");
         let read = fixture_lever(i(at)).held_read();
         let sine = Held::read(i(in_band() / at));
         assert_eq!(
-            refused_in_band(Margin::held_levered(sine, read)),
+            refused_in_band(Margin::held_levered(sine, read).lower_bound()),
             (true, true),
             "at a reading of the same length: final"
         );

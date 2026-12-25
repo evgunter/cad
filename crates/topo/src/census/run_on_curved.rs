@@ -1,11 +1,11 @@
-//! **A run of a straight edge in a curved face** ([`run_in_curved_face`]):
+//! **A stretch of a straight edge in a curved face** ([`run_in_curved_face`]):
 //! what confirms a record of an edge that the face holds over a part of its
 //! length, the edge leaving the surface past it.
 //!
-//! The boundary parts such an edge in two where it leaves the face, and the
-//! piece in the face lies in it, its carrier within the band of the surface
-//! from end to end (C5). The merge stage then makes the two one edge again,
-//! whose record stands for that stretch.
+//! The Boolean parts an edge at the face's boundary, and a piece between two
+//! such places, or from one to the edge's end, lies in the face where it is
+//! within the band of the surface from end to end (C5). The merge stage then
+//! makes the pieces one edge again, whose record stands for that stretch.
 
 use geom_brep::curve_face::carrier_distance::{Between, foot};
 use geom_brep::curve_face::{Pose, Stored, cross};
@@ -18,155 +18,182 @@ use crate::contain::FaceContainment;
 use crate::entity::{EntityId, FaceKey};
 use crate::validate::{CensusUnsupportedCause, decide};
 
-/// How often [`run_in_curved_face`] halves towards where the edge leaves the
-/// surface. The run it finds is short of the whole by no more than that share
-/// of the way, and nothing rests on where it ends but its length.
-// work-bound: construction — the run is certified to the last point halved to, short of where it ends
-const RUN_HALVINGS: usize = 20;
-
-/// Where a line edge rests in a curved face ([`run_in_curved_face`]).
-pub(super) struct Rests<T> {
-    /// Each run, as two lengths from the edge's start.
-    pub(super) runs: Vec<(T, T)>,
-    /// Whether the edge goes from the surface into the face's material over
-    /// another part of the face, beyond its boundary: a face that wraps round
-    /// to its own seam holds the edge on both sides of it.
-    pub(super) goes_in: bool,
-}
-
-/// **The runs of line edge `e` on curved face `face`'s surface that the face
-/// holds and that the edge rests in**, none where it goes from every one into
-/// the face's material.
+/// **The stretches of line edge `e` that curved face `face` holds**: between
+/// two cuts of the edge by the face's boundary, or a cut and the edge's end,
+/// where the edge is on the surface from the one to the other. An edge that
+/// leaves the surface while still over the face touches it or crosses it there,
+/// at whatever slope, and has no such stretch: a record of it is stale.
 ///
-/// About each crossing of the surface that the edge holds, `cross`'s. A touch is
-/// read at its point ([`super::point::edge_face`]), and one at an end is the end
-/// vertex's, though the edge is within the band of the surface beside it.
+/// It is the rule for a plane ([`super::run_in_plane_face`]), and differs in how
+/// the two ends say that the edge is on the surface between them. On a plane
+/// they do. A curved surface may leave a straight edge between two points that
+/// are both on it, so the way between is certified too ([`Stored::until`]).
 ///
-/// - **the run** is certified on the surface throughout
-///   ([`Stored::until`]), and looked for no farther than halfway to the next
-///   meeting, so that the edge is on one side of the surface from the run to
-///   where it is looked for;
-/// - **the face's boundary cuts it**, and each piece with a length is placed
-///   in the face or out of it, as a line lying in the face is;
-/// - **the edge has to rest there.** What it does past the run is a question
-///   of its own: an edge that the face still holds as it goes from the surface
-///   into the material crosses the face there, and has no run. It is read where
-///   the edge is decided off the surface, or where it leaves over the boundary
-///   first.
+/// Read about each crossing of the surface that the edge holds, `cross`'s, as
+/// far as the edge may be on it. A touch is read at its point
+/// ([`super::point::edge_face`]). The two ends of a stretch are asked first, and
+/// where it is only of one that passes. A crossing that the edge leaves within
+/// half the band's escalation on either side holds no stretch with a length,
+/// and its boundary is not asked: so for every edge that meets the surface at
+/// more than a slight angle, most of those that the carry asks about.
 ///
 /// # Errors
 ///
-/// What the readings refused with, of a piece that would answer: whether the
-/// face holds one that goes in, or that nothing else answers for, and which
-/// side of the surface the edge goes to.
+/// What refused, where no stretch is held: an end of a stretch in band, and a
+/// stretch that is on the surface and not placed.
 pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
     face: FaceKey,
     band: Band,
     errors: &PairFindings,
-) -> Result<Rests<T>, PairFindings> {
+) -> Result<Vec<(T, T)>, PairFindings> {
     let surface = body.proven_face(face).expect_described();
     let carrier = e.carrier();
     let span = Span::new(&carrier, (T::zero(), e.len));
-    let none = Rests {
-        runs: Vec::new(),
-        goes_in: false,
-    };
-    let found = match cross(&span, surface, band) {
-        Ok(found) if matches!(found.pose, Pose::Isolated(_)) => found,
-        _ => return Ok(none),
-    };
-    // A meeting that this scalar does not store leaves its run unfound, and
-    // the record unconfirmed.
-    let at: Option<Vec<Stored<T>>> = found
-        .meetings
-        .iter()
-        .map(|m| match m.on_span.end() {
-            Some(end) => Some(Stored::at_end(&span, end)),
-            None => m.place.stored(&span, surface, band).ok(),
-        })
-        .collect();
-    let at = at.unwrap_or_default();
-    let halfway = |a: &Stored<T>, b: &Stored<T>| geom::mid_param(a.at(), b.at());
-    let (mut runs, mut goes_in) = (Vec::new(), false);
+    let mut runs = Vec::new();
     let mut open: Option<PairFindings> = None;
-    for (i, from) in at.iter().enumerate() {
-        let lo = i
-            .checked_sub(1)
-            .map_or(T::zero(), |b| halfway(&at[b], from));
-        let hi = at.get(i + 1).map_or(e.len, |b| halfway(from, b));
-        let near = from.part_about(&Span::new(&carrier, (lo, hi)), surface, band);
-        let stays = |s| from.until(&span, surface, s, band) == Between::Stays;
-        let reach = |far: T| {
-            if stays(far) {
-                return far;
-            }
-            let (mut on, mut off) = (from.at(), far);
-            for _ in 0..RUN_HALVINGS {
-                let mid = geom::mid_param(on, off);
-                if stays(mid) { on = mid } else { off = mid }
-            }
-            on
-        };
-        let on = (reach(near.0), reach(near.1));
-        let cuts = match crate::line_runs::boundary_cuts(body, face, &carrier, near, band) {
+    for from in crossings(&span, surface, band) {
+        let until = |s: T| from.until(&span, surface, s, band);
+        let step = band.escalate_width().at::<T>() * T::from_f64(0.5);
+        let within = |s: T| s.max(T::zero()).min(e.len);
+        if [from.at() - step, from.at() + step]
+            .into_iter()
+            .all(|s| until(within(s)) == Between::Leaves)
+        {
+            continue;
+        }
+        let near = from.part_about(&span, surface, band);
+        let mut cuts = match crate::line_runs::boundary_cuts(body, face, &carrier, near, band) {
             Ok(located) => located.cuts(),
-            // The pieces are read against the boundary again, which refuses.
+            // The stretch is read against the boundary again, which refuses.
             Err(_) => Vec::new(),
         };
+        cuts.extend([T::zero(), e.len]);
         for (a, b) in cells(near, cuts) {
             let mut unread = errors.again();
-            let run = (a.max(on.0), b.min(on.1));
-            let length = decide(CensusRead::SpanGap, Margin::of(run.1 - run.0), band);
-            let held = match length {
-                Ok(Sign::Positive) => {
-                    runs_in_curved_face(body, e, face, run, (band, false), &mut unread)
-                }
-                Ok(_) => Vec::new(),
-                Err(cause) => {
-                    unread = in_band(errors, cause.erased());
-                    Vec::new()
-                }
-            };
-            let sides = [a, b].map(|s| beneath(body, e, face, s, (band, errors)));
-            if matches!(&sides, [Ok(a), Ok(b)] if a == b) {
-                if !unread.is_empty() {
-                    open.get_or_insert(unread);
-                }
-                runs.extend(held);
-                continue;
-            }
-            // The edge goes in, or may, over this cell. Too little of it may be
-            // on the surface to place, and then its foot there is asked.
-            let foot_held = || -> Result<bool, PairFindings> {
-                let q = carrier.eval(geom::mid_param(a, b));
-                let Some((_, q, _)) = foot(surface, q) else {
-                    return Ok(true);
-                };
-                let mut unread = errors.again();
-                match placed(body, face, q, band, &mut unread) {
-                    Some(at) => Ok(at != Some(FaceContainment::Out)),
-                    None => Err(unread),
-                }
-            };
-            if held.is_empty() && !(unread.is_empty() && length == Ok(Sign::Positive)) {
-                if !foot_held()? {
+            match (until(a), until(b)) {
+                (Between::Leaves, _) | (_, Between::Leaves) => continue,
+                (Between::Undecided(Some(diag)), _) | (_, Between::Undecided(Some(diag))) => {
+                    open.get_or_insert(in_band(errors, diag));
                     continue;
                 }
-            } else if held.is_empty() {
-                continue;
+                (Between::Undecided(None), _) | (_, Between::Undecided(None)) => {
+                    unread.unread(
+                        EntityId::Face(face),
+                        not_certifiable("whether an edge stays on a curved face's surface"),
+                    );
+                    open.get_or_insert(unread);
+                    continue;
+                }
+                (Between::Stays, Between::Stays) => {}
             }
-            let [a, b] = sides;
-            if a? != b? {
-                goes_in = true;
+            match decide(CensusRead::SpanGap, Margin::of(b - a), band) {
+                Ok(Sign::Positive) => {
+                    let held =
+                        runs_in_curved_face(body, e, face, (a, b), (band, false), &mut unread);
+                    if held.is_empty() && !unread.is_empty() {
+                        open.get_or_insert(unread);
+                    }
+                    runs.extend(held);
+                }
+                Ok(_) => {}
+                Err(cause) => {
+                    open.get_or_insert(in_band(errors, cause.erased()));
+                }
             }
         }
     }
     match open {
         Some(unread) if runs.is_empty() => Err(unread),
-        _ => Ok(Rests { runs, goes_in }),
+        _ => Ok(runs),
     }
+}
+
+/// **Whether line edge `e` goes from curved face `face`'s surface into its
+/// material over the face**, beside a crossing of the surface that it holds: a
+/// face that wraps round to its own seam may hold the edge up to it and be
+/// crossed by it past it. The parting divides such an edge there, so a finished
+/// body holds none.
+///
+/// # Errors
+///
+/// Which side of the surface the edge goes to, and whether the face is there,
+/// where either is in band.
+pub(super) fn goes_in<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    e: &EdgeGeo<T>,
+    face: FaceKey,
+    band: Band,
+    errors: &PairFindings,
+) -> Result<bool, PairFindings> {
+    let surface = body.proven_face(face).expect_described();
+    let carrier = e.carrier();
+    let span = Span::new(&carrier, (T::zero(), e.len));
+    let at = crossings(&span, surface, band);
+    let halfway = |a: &Stored<T>, b: &Stored<T>| geom::mid_param(a.at(), b.at());
+    for (i, from) in at.iter().enumerate() {
+        // No farther than halfway to the next meeting, so that the edge is on one
+        // side of the surface from the crossing to where it is looked for.
+        let lo = i
+            .checked_sub(1)
+            .map_or(T::zero(), |b| halfway(&at[b], from));
+        let hi = at.get(i + 1).map_or(e.len, |b| halfway(from, b));
+        let near = from.part_about(&Span::new(&carrier, (lo, hi)), surface, band);
+        let cuts = match crate::line_runs::boundary_cuts(body, face, &carrier, near, band) {
+            Ok(located) => located.cuts(),
+            // The way is read whole, and refuses where its sides differ.
+            Err(_) => Vec::new(),
+        };
+        for (a, b) in cells(near, cuts) {
+            // question-mark: which — the first side in band is the refusal's.
+            let [below_a, below_b] = [
+                beneath(body, e, face, a, (band, errors))?,
+                beneath(body, e, face, b, (band, errors))?,
+            ];
+            if below_a == below_b {
+                continue;
+            }
+            let q = carrier.eval(geom::mid_param(a, b));
+            let Some((_, q, _)) = foot(surface, q) else {
+                return Ok(true);
+            };
+            let mut unread = errors.again();
+            match placed(body, face, q, band, &mut unread) {
+                Some(Some(FaceContainment::Out)) => {}
+                Some(_) => return Ok(true),
+                None => return Err(unread),
+            }
+        }
+    }
+    Ok(false)
+}
+
+/// The crossings of `surface` that `span` holds, each where it stands: an end's
+/// meeting at the end. None where the pose is any other, and none where this
+/// scalar does not store one, which leaves the record unconfirmed.
+fn crossings<T: crate::props::AtRestPolicy>(
+    span: &Span<'_, T>,
+    surface: &geom::Surface<T>,
+    band: Band,
+) -> Vec<Stored<T>> {
+    let found = match cross(span, surface, band) {
+        Ok(found) if matches!(found.pose, Pose::Isolated(_)) => found,
+        _ => return Vec::new(),
+    };
+    let stored = found.meetings.iter().map(|m| match m.on_span.end() {
+        Some(end) => Some(Stored::at_end(span, end)),
+        None => m.place.stored(span, surface, band).ok(),
+    });
+    stored.collect::<Option<Vec<_>>>().unwrap_or_default()
+}
+
+/// The cause of what no reading here certifies.
+fn not_certifiable(what: &'static str) -> CensusUnsupportedCause {
+    CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::NotCertifiable {
+        what,
+        reach: crate::contact::ContactReach::Unread,
+    })
 }
 
 /// The cells `cuts` make of `whole`, in order.
@@ -205,14 +232,11 @@ fn beneath<T: crate::props::AtRestPolicy>(
     let off = foot(body.proven_face(face).expect_described(), p);
     let (Ok(Some(out)), Some((dist, _, along))) = (normal, off) else {
         let mut unread = errors.again();
-        let what = "an edge leaving a curved face's surface where the face has no one normal";
-        let reach = crate::contact::ContactReach::Unread;
         unread.unread(
             EntityId::Face(face),
-            CensusUnsupportedCause::ContactLane(crate::contact::ContactRefusal::NotCertifiable {
-                what,
-                reach,
-            }),
+            not_certifiable(
+                "an edge leaving a curved face's surface where the face has no one normal",
+            ),
         );
         return Err(unread);
     };
