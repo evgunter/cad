@@ -6890,3 +6890,9 @@ differ in whose finality speaks. That is the lane's next PR.
   both ways leave one `Positive`, and a leaf wholly on the other side matches the witness. Found by the
   lane before it was built, on `EdgePairPose::TouchAlike`, `TouchArcRead::Normal` and `InArc`. No suite
   went red on it, since it is between leaves and not within one. The next PR lists who else drops a sign.
+
+## 2026-12-25 ~11:37Z — PR 11083 merged
+
+- A ball cull leaves nothing open beside a touch that a walk has found (be537681b49). Hosted, merged with
+  main: sweep's fast set 3,136 and editor-core's 3,746 pass. The bell itself does not certify yet: its
+  lane drives it with the which-conic branch in, then counts the separating gap on today's main.
