@@ -162,6 +162,13 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
     })
 }
 
+/// **How far `p` stands off a cylinder wall**: its distance from the
+/// `axis` less the wall's `radius`, signed outward, as the torus's arm
+/// reads `torus_elevation`.
+fn wall_stand_off<T: Decide>(axis: geom::Line<T>, radius: T, p: Point3<T>) -> T {
+    axis.distance(p) - radius
+}
+
 /// How far `p` stands off `surface`, signed along its gradient there; for a
 /// cone, off the nearer nappe's line, which no point of it is nearer than.
 /// `None` for a surface with no implicit form.
@@ -171,7 +178,7 @@ fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
         Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
         Surface::Cylinder { frame, radius, .. } => {
             let (origin, dir) = (frame.origin(), frame.axis_unit());
-            geom::Line { origin, dir }.distance(p) - radius.get()
+            wall_stand_off(geom::Line { origin, dir }, radius.get(), p)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (origin, dir) = (frame.origin(), frame.axis_unit());
