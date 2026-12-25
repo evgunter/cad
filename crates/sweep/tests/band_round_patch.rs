@@ -17,7 +17,10 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-test_utils::gated_to!["crates/sweep/src/blend/"];
+test_utils::gated_to![
+    "crates/sweep/src/blend/",
+    "crates/sweep/tests/band_round_turn.rs",
+];
 
 use core::f64::consts::{FRAC_PI_4, PI};
 
