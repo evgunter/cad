@@ -384,7 +384,7 @@ impl Reads {
 ///
 /// `index_of` is the evaluation's one answer to which output body of a
 /// node the body of a port's table is
-/// ([`crate::eval::NodeResult::output_index`]).
+/// ([`crate::Evaluation::output_index`]).
 pub(crate) fn resolve(
     appearance: &AppearanceMap,
     order: &[RecipeNodeId],
