@@ -2964,3 +2964,13 @@ APPROVE-WITH-FIXES at `4ea3e538200`: no value moved at any scalar, and one store
 - The witness of a tube run needs a row through its public door, or it becomes a value as well.
 
 **PR 10936** (02:00Z, `073347959b8`) mended the doc link that PR 10894 broke. **PR 10923**'s parity rows show main's three tilted-cut reds and nothing else. **PR 10933**'s lane re-stated the three `sweep` rows on its fixes branch; the advice in that refusal, to loosen the tolerance, was as wrong before it, and its row says so (P2: only a defective body or file reaches it).
+
+## 2026-12-25 02:11Z: PR 10935's review is in
+
+APPROVE-WITH-FIXES at `ae163ddca8f`; about 65 planted cases and 15 mutants of the gate. Fix brief `briefs/fix-a-bound-on-a-loop-says-what-it-is.md` (`50e2eb421cb`).
+
+- **Ten of the symbolic tier's twelve `unsettled` constants are `construction`.** The symbolic question runs the drive's own algebra, and what it leaves unproved is built with another spelling (a coordinate as computed and not zero, a direction as a quotient and not an axis). So no factor may reach them. I checked the two builders. `ALIAS_DEPTH` and `ENCLOSE_DEPTH` stay unsettled.
+- No `cap` was found that picks geometry. A count that always runs in full takes no factor either, which the classes' text did not say.
+- The classes were written twice in the gate and had come apart; they get one home.
+
+A reviewer that reads and builds nothing ran as an agent in this session: 13 minutes, no container.
