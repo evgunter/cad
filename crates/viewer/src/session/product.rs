@@ -1431,6 +1431,7 @@ fn of_a_piece(
             let within = read.within(Level {
                 at: name.node,
                 read: Some(*member),
+                piece: false,
                 name: of,
             });
             (list && is_it(*member)) || of_a_piece(within, of, lists, is_it)
