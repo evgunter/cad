@@ -12577,7 +12577,7 @@ fn read_touch<T: geom_brep::ScalarLanes>(
 /// holding a curved face, a face with a curved edge held at its corner, a
 /// planar face with a spline edge, or a point tied inside a curved edge
 /// ([`Germ::of_holds`] answers `Unreadable` before any other
-/// refusal) is read as its faces' tangent cones ([`self_touch_verdict`]),
+/// refusal) is read as its faces' tangent cones ([`self_link_verdict`]),
 /// wherever their first order decides, or one order down where it ties
 /// at a cusp corner or along a ray (`link::second_order`). Where neither
 /// decides, or the cones do not build, the point refuses undecided with
@@ -12643,8 +12643,8 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
                 .map(|((s, _), vs)| (s, vs[0])),
         );
     }
+    let mut inside = touches_inside_edges(body, geo, declared, band);
     let mut read = BTreeSet::new();
-    let mut at_vertices: Vec<(crate::SolidKey, Point3<T>)> = Vec::new();
     for (s, v) in seeds {
         // A seed's keys hold its own, so `least` reads wherever its key
         // does; one that does not is refused, never passed.
@@ -12661,39 +12661,27 @@ fn read_self_touches<T: geom_brep::ScalarLanes>(
         if !read.insert((s, least)) {
             continue;
         }
-        at_vertices.push((s, at));
-        let verdict = self_touch_verdict(body, geo, &ties, s, &keys, at, band);
-        errors.extend(self_touch_finding(s, at, verdict));
-    }
-    for point in self_touches_at_no_vertex(body, geo, declared, &at_vertices, band) {
-        let verdict = match point.unread {
-            Some(why) => why.into(),
-            None => self_link_verdict(body, geo, &point.holds, point.at, band),
+        let mut point = match gather(body, geo, &ties, s, &keys) {
+            Ok(holds) => SelfTouch::new(s, at, holds),
+            Err(why) => SelfTouch {
+                unread: Some(why),
+                ..SelfTouch::new(s, at, std::collections::BTreeMap::new())
+            },
         };
-        errors.extend(self_touch_finding(point.solid, point.at, verdict));
+        inside.retain(|touch| !point.absorb(touch, band));
+        errors.extend(point.finding(body, geo, band));
     }
+    let mut points: Vec<SelfTouch<T>> = Vec::new();
+    for touch in inside {
+        if !points.iter_mut().any(|point| point.absorb(&touch, band)) {
+            points.push(touch);
+        }
+    }
+    errors.extend(points.iter().filter_map(|p| p.finding(body, geo, band)));
 }
 
-/// What a solid's link read at `at` refuses with: `None` for a rest.
-fn self_touch_finding<T: Real>(
-    solid: crate::SolidKey,
-    at: Point3<T>,
-    verdict: TouchVerdict,
-) -> Option<ValidationError> {
-    let witness = witness(at);
-    match verdict {
-        TouchVerdict::Rest(_) => None,
-        TouchVerdict::Crossing => Some(ValidationError::BoundaryCrossesItself { solid, witness }),
-        TouchVerdict::Unread(why) => Some(ValidationError::BoundaryCrossesItselfUndecided {
-            solid,
-            witness,
-            why,
-        }),
-    }
-}
-
-/// A point where one solid touches itself with no vertex there: its faces
-/// at the point, or why they were not gathered.
+/// **One point where a solid touches itself**: every face known to hold it,
+/// and how, or why the point is not read.
 struct SelfTouch<T: Real> {
     solid: crate::SolidKey,
     at: Point3<T>,
@@ -12701,96 +12689,144 @@ struct SelfTouch<T: Real> {
     unread: Option<TouchUnread>,
 }
 
-/// **The points where one solid touches itself inside its edges and faces**:
-/// two of its edges crossing ([`TouchSite::EdgeCross`]), and an edge
-/// touching a face ([`TouchSite::EdgeAtFace`]), of the touches `declared`
-/// vouches for. Touches at one point are one: its link holds every face of
-/// each, as [`one_material`](rest::one_material) reads every sheet through
-/// the point together, and one at a point in `at_vertices` is read there,
-/// where the vertex is tied to each cell. Two whose distance does not
-/// decide leave the point unread.
-fn self_touches_at_no_vertex<T: geom_brep::ScalarLanes>(
+impl<T: geom_brep::ScalarLanes> SelfTouch<T> {
+    fn new(
+        solid: crate::SolidKey,
+        at: Point3<T>,
+        holds: std::collections::BTreeMap<FaceKey, Vec<Held>>,
+    ) -> Self {
+        Self {
+            solid,
+            at,
+            holds,
+            unread: None,
+        }
+    }
+
+    /// **Takes in `touch` where it is at this point**, so that every sheet
+    /// through the point is read together: a sheet left out can turn a rest
+    /// into a crossing and a crossing into a rest ([`rest::one_material`]).
+    /// Whether it did. Two whose distance does not decide leave this point
+    /// unread, and `touch` out of it.
+    fn absorb(&mut self, touch: &Self, band: Band) -> bool {
+        if self.solid != touch.solid {
+            return false;
+        }
+        match geom_core::k_stats::decide_magnitude_reported(
+            CensusRead::TouchesTogether,
+            Margin::norm3(self.at - touch.at),
+            band,
+        ) {
+            Ok((Magnitude::Positive, _)) => return false,
+            Ok((Magnitude::Zero, _)) => {}
+            Err(_) => {
+                self.unread = self.unread.or(Some(TouchUnread::InBand));
+                return false;
+            }
+        }
+        self.unread = self.unread.or(touch.unread);
+        for (&f, how) in &touch.holds {
+            let all = self.holds.entry(f).or_default();
+            for &h in how {
+                if !all.contains(&h) {
+                    all.push(h);
+                }
+            }
+        }
+        true
+    }
+
+    /// What the solid's link at the point refuses with: `None` for a rest.
+    fn finding(&self, body: &Body<T>, geo: &Geo<T>, band: Band) -> Option<ValidationError> {
+        let verdict = match self.unread {
+            Some(why) => why.into(),
+            None => self_link_verdict(body, geo, &self.holds, self.at, band),
+        };
+        let (solid, witness) = (self.solid, witness(self.at));
+        match verdict {
+            TouchVerdict::Rest(_) => None,
+            TouchVerdict::Crossing => {
+                Some(ValidationError::BoundaryCrossesItself { solid, witness })
+            }
+            TouchVerdict::Unread(why) => Some(ValidationError::BoundaryCrossesItselfUndecided {
+                solid,
+                witness,
+                why,
+            }),
+        }
+    }
+}
+
+/// **The points where one solid touches itself inside an edge**: two of its
+/// edges crossing ([`TouchSite::EdgeCross`]), and an edge touching a face
+/// ([`TouchSite::EdgeAtFace`]), of the touches `declared` vouches for. One
+/// for each touch, holding the faces that touch names: two at one point are
+/// the reader's to join ([`SelfTouch::absorb`]). A touch whose point the
+/// reading does not place again is unread.
+fn touches_inside_edges<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    at_vertices: &[(crate::SolidKey, Point3<T>)],
     band: Band,
 ) -> Vec<SelfTouch<T>> {
-    let mut found: Vec<SelfTouch<T>> = Vec::new();
-    let together = |p: Point3<T>, q: Point3<T>| match geom_core::k_stats::decide_magnitude_reported(
-        CensusRead::TouchesTogether,
-        Margin::norm3(p - q),
-        band,
-    ) {
-        Ok((Magnitude::Zero, _)) => Some(true),
-        Ok((Magnitude::Positive, _)) => Some(false),
-        Err(_) => None,
-    };
-    let vouched = declared.vouched.borrow();
-    for &site in vouched.iter() {
+    let mut out = Vec::new();
+    for &site in declared.vouched.borrow().iter() {
         let (x, y) = site.entities();
         let Some(solid) =
             census_entity_solid(body, x).filter(|&s| census_entity_solid(body, y) == Some(s))
         else {
             continue;
         };
-        let along = |e: EdgeKey| {
-            let (f, g) = crate::readback::edge_sides(body, e)
-                .unwrap_or_else(|_| {
-                    census_fault(format_args!("edge {e:?} does not resolve"), NAMES_ONLY_LIVE)
-                })
-                .faces();
-            [(f, Held::Edge(e)), (g, Held::Edge(e))]
+        let mut holds: std::collections::BTreeMap<FaceKey, Vec<Held>> =
+            std::collections::BTreeMap::new();
+        let mut along = |e: EdgeKey| {
+            let sides = crate::readback::edge_sides(body, e).unwrap_or_else(|_| {
+                census_fault(format_args!("edge {e:?} does not resolve"), NAMES_ONLY_LIVE)
+            });
+            let (f, g) = sides.faces();
+            for f in [f, g] {
+                let all = holds.entry(f).or_default();
+                if !all.contains(&Held::Edge(e)) {
+                    all.push(Held::Edge(e));
+                }
+            }
         };
-        let (points, held): (Vec<_>, Vec<_>) = match site {
-            TouchSite::EdgeCross(a, b) => (
-                crossing_points(body, geo, (a, b), band),
-                along(a).into_iter().chain(along(b)).collect(),
-            ),
-            TouchSite::EdgeAtFace(e, f) => (
-                point::edge_touch(body, e, f, band, &mut Vec::new())
-                    .into_iter()
-                    .collect(),
-                along(e).into_iter().chain([(f, Held::Inside)]).collect(),
-            ),
+        let (edge, points) = match site {
+            TouchSite::EdgeCross(a, b) => {
+                along(a);
+                along(b);
+                (a, crossing_points(body, geo, (a, b), band))
+            }
+            TouchSite::EdgeAtFace(e, f) => {
+                along(e);
+                holds.entry(f).or_default().push(Held::Inside);
+                let at = point::edge_touch(body, e, f, band, &mut Vec::new());
+                (e, at.into_iter().collect())
+            }
             TouchSite::VertexVertex(..)
             | TouchSite::VertexOnEdge(..)
             | TouchSite::VertexOnFace(..)
             | TouchSite::EdgeEdge(..)
             | TouchSite::EdgeInFace(..) => continue,
         };
-        for at in points {
-            let mut unread = None;
-            let mut near = |p| {
-                together(p, at).unwrap_or_else(|| {
-                    unread = Some(TouchUnread::InBand);
-                    false
-                })
-            };
-            if at_vertices.iter().any(|&(s, p)| s == solid && near(p)) {
-                continue;
-            }
-            let one = found.iter().position(|t| t.solid == solid && near(t.at));
-            let i = one.unwrap_or_else(|| {
-                found.push(SelfTouch {
-                    solid,
-                    at,
-                    holds: std::collections::BTreeMap::new(),
-                    unread: None,
-                });
-                found.len() - 1
+        if points.is_empty() {
+            let end = crate::query::edge_ends(body, edge).0;
+            let at = geo.vmap.get(&end).copied().unwrap_or_else(|| {
+                census_fault(format_args!("vertex {end:?} has no point"), NAMES_ONLY_LIVE)
             });
-            let touch = &mut found[i];
-            touch.unread = touch.unread.or(unread);
-            for &(f, h) in &held {
-                let all = touch.holds.entry(f).or_default();
-                if !all.contains(&h) {
-                    all.push(h);
-                }
-            }
+            out.push(SelfTouch {
+                unread: Some(TouchUnread::InBand),
+                ..SelfTouch::new(solid, at, holds)
+            });
+            continue;
         }
+        out.extend(
+            points
+                .into_iter()
+                .map(|at| SelfTouch::new(solid, at, holds.clone())),
+        );
     }
-    found
+    out
 }
 
 /// Leaves to the touch analysis each point where a record's edge touches its
@@ -12846,8 +12882,10 @@ fn vouch_recorded_crossings<T: geom_brep::ScalarLanes>(
 }
 
 /// The points two edges' interiors cross or touch at, of two that a reading
-/// found to meet at points: two lines' one, and a curved pair's as the
-/// curved lane places them.
+/// found to meet at points: two lines' one, and every one that the curved
+/// lane places of a curved pair. *Not yet*: a meeting that it leaves in band
+/// beside one that it placed is read by nobody
+/// (`work/censusread/the-census-reads-only-the-first-of-two-meetings-inside-two-curved-edges.md`).
 fn crossing_points<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -12857,22 +12895,20 @@ fn crossing_points<T: geom_brep::ScalarLanes>(
     if let (Some(ea), Some(eb)) = (geo.line_edge(a), geo.line_edge(b)) {
         return vec![ee_cross_point(ea, eb)];
     }
-    curved::interior_meetings(body, (a, b), MeetingAsked::Whether, band, &mut Vec::new())
-        .map_or_else(Vec::new, |(all, _)| {
+    curved::interior_meetings(body, (a, b), MeetingAsked::Whole, band, &mut Vec::new()).map_or_else(
+        Vec::new,
+        |(all, _)| {
             all.into_iter()
                 .filter(|m| !m.overlap)
                 .map(|m| m.point)
                 .collect()
-        })
+        },
+    )
 }
 
-/// **Solid `s`'s whole link at the touch point of `keys`, read for
-/// one material** ([`rest::one_material`]): the link of the faces'
-/// sectors where every face reads one ([`Germ::of_holds`]), and where a
-/// curved face or edge takes part, the link of their tangent cones
-/// ([`Link::tangent_of`]), over the one gathering of the faces
-/// ([`gather`]). What the tangent cones leave unread is
-/// [`TouchVerdict::Unread`] with the reading's cause.
+/// [`self_link_verdict`] of solid `s` at the touch point of `keys`, its
+/// faces as [`gather`] finds them.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)] // the snapshot, the ties, whose link, and where
 fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -12889,7 +12925,12 @@ fn self_touch_verdict<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// [`self_touch_verdict`] of one solid's faces holding `at` as `holds` say.
+/// **One solid's whole link at `at`, its faces holding it as `holds` say,
+/// read for one material** ([`rest::one_material`]): the link of the faces'
+/// sectors where every face reads one ([`Germ::of_holds`]), and where a
+/// curved face or edge takes part, the link of their tangent cones
+/// ([`Link::tangent_of`]). What the tangent cones leave unread is
+/// [`TouchVerdict::Unread`] with the reading's cause.
 fn self_link_verdict<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
