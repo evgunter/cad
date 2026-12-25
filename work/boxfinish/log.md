@@ -6490,3 +6490,6 @@ distance measured from an end that slides counts the box twice.
 - 2026-12-25 03:45Z — **PR 10968 (draft) in review**: a rational wall's bending is read off one piece a cell first, so the import that PR 10661 made twice as slow is back at its old time.
 
 - 2026-12-25 03:49Z — **PR 10880 did not bring the half ball's 136 open readings**: with its code taken out they are the same, by name and by number. Whether it brought the slow leaf and the refusal is still being run; otherwise the lane bisects main's merges that touch the ray's files.
+
+- 2026-12-25 04:15Z — **PR 10984 (draft) in review**: whether two arcs of one conic share a run is read by the overlap's length, between two bounds, and no longer by a point halfway between ends. 212 pairs in the suites that main refused are answered. One is newly refused, on an ellipse as small as its band, and stays so.
+- 2026-12-25 04:15Z — **PR 10971 (draft)**: the edges beside the rim of a rod and a half ball are read against the rim, so the junction leaves nothing open at `f64` (107 before). Its first hosted run had three rows that expected the old reading's name; the review waits for the new head. PR 10880 is cleared of the slow leaf too.
