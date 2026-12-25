@@ -6,7 +6,7 @@
 
 use geom_core::k_stats::{self, Probe, SampleOutcome};
 use geom_core::test_support::StandIn;
-use geom_core::{Band, Margin, MarginTerms, Real, Sign};
+use geom_core::{Band, Held, Margin, MarginTerms, Real, Sign};
 
 fn band() -> Band {
     Band::new(1e-9, 1e-8).unwrap()
@@ -57,10 +57,10 @@ fn a_two_ended_decision_leaves_one_sample() {
     );
     row(
         "upper_bound past",
-        samples(Margin::of(at(1.0)).upper_bound()),
+        samples(Margin::held(Held::read(at(1.0))).upper_bound()),
     );
     for (what, point) in [("measured past", 0.5), ("measured zero", 0.0)] {
-        let bound = Margin::of(at(1.0)).upper_bound();
+        let bound = Margin::held(Held::read(at(1.0))).upper_bound();
         let (got, run) = k_stats::detached(|| {
             k_stats::decide_measured(StandIn::Reading, bound, || at(point), band()).ok()
         });
@@ -86,7 +86,7 @@ fn no_sample_says_a_sign_that_was_not_answered() {
         ),
         (
             "upper_bound",
-            samples(Margin::of(Probe::from_f64(1.0)).upper_bound()),
+            samples(Margin::held(Held::read(Probe::from_f64(1.0))).upper_bound()),
         ),
     ] {
         assert_eq!(got, None, "{what}");

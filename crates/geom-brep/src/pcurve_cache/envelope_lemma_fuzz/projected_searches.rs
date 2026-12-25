@@ -6,6 +6,7 @@
 //! displacement at the interval scalar. Each asserts the envelope
 //! dominates.
 
+use crate::pcurve_cache::HeldEnds as _;
 use geom_core::test_support::RawEnds as _;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
