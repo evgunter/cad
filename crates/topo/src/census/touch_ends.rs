@@ -31,8 +31,6 @@ pub(super) fn confirm_touch_ends<T: crate::props::AtRestPolicy>(
     band: Band,
     errors: &mut PairFindings,
 ) {
-    if std::env::var("TE_OFF").is_ok() {
-        return;
     let faces = [(body, a), (body, b)];
     let ends = match crate::line_runs::touch_ends(faces, locus, band, line_unread(a, b)) {
         Ok(ends) => ends,
