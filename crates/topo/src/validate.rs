@@ -12180,7 +12180,7 @@ fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -
                 RingOuterVerdict::Escalated(source) => {
                     let open = left.rests().is_some_and(|left| !left.terminal_sliver);
                     return Err(RingOuterVerdict::Escalated(
-                        if source.terminal_sliver && open {
+                        if source.terminal_sliver && open && !rv("final_kept") {
                             source.a_split_may_decide()
                         } else {
                             source
@@ -12210,6 +12210,11 @@ fn whether_loops_meet(all_read: bool, read: impl FnOnce() -> RingOuterVerdict) -
 /// `ring_cycle` and one of `outer_cycle`, by what they lie on. A ring with no
 /// edge is a point, which arms 1 and 2 read against lines and circles, in a
 /// plane or out of one.
+fn rv(name: &str) -> bool {
+    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    ON.get_or_init(|| std::env::var("RV_MUTANT").ok()).as_deref() == Some(name)
+}
+
 fn arms_read_every_pair<T: Decide>(
     body: &Body<T>,
     planar: bool,
@@ -12227,7 +12232,7 @@ fn arms_read_every_pair<T: Decide>(
             .and_then(|half| certified_carrier(body, half.edge))
             .is_some_and(|curve| reads_carrier(curve.carrier().kind()))
     };
-    planar && ring_cycle.iter().chain(outer_cycle).all(read)
+    planar && (rv("kinds") || ring_cycle.iter().chain(outer_cycle).all(read))
 }
 
 /// The first contact between `ring` and the outer loop `outer` of the
@@ -12359,7 +12364,10 @@ pub(crate) fn loop_own_contact<T: geom::StoresFoot>(
             })
         }))
     };
-    whether_loops_meet(all_read, read)
+    if rv("own_unasked") {
+        return read();
+    }
+    whether_loops_meet(all_read || rv("own_all_read"), read)
 }
 
 /// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
@@ -12506,6 +12514,9 @@ fn strokes_contact<T: geom::StoresFoot>(
                     Ok(geom::OnCarrier::Off) => {
                         off_locus = true;
                         break;
+                    }
+                    Err(_) if rv("arm3_locus") => {
+                        off_locus = true;
                     }
                     Err(refusal) => {
                         locus_unsure =
@@ -12682,6 +12693,7 @@ fn ring_outer_meeting<T: geom::StoresFoot>(
                 ring_loop: ring,
                 outer_loop: outer,
             }),
+            Err(_) if rv("arm4") => RingOuterVerdict::Disjoint,
             Err(source) => RingOuterVerdict::Escalated(source),
         };
     }
@@ -13091,6 +13103,7 @@ fn segments_meet<T: geom::StoresFoot>(
                 match decide(AtRestRead::RingMeetCentres, Margin::of(d), band) {
                     Ok(Sign::Positive) => {}
                     Ok(Sign::Zero | Sign::Negative) => return EdgePair::Apart,
+                    Err(_) if rv("centres") => return EdgePair::Apart,
                     Err(source) => return EdgePair::Unsure(existence.unwrap_or(source.erased())),
                 }
             }
@@ -13210,6 +13223,7 @@ fn lines_meet<T: Decide>(
         match decide(row, Margin::of(along.extent()), band) {
             Ok(Sign::Positive | Sign::Zero) => EdgePair::Meet,
             Ok(Sign::Negative) => EdgePair::Apart,
+            Err(_) if rv("overlap") => EdgePair::Apart,
             Err(source) => EdgePair::Unsure(source.erased()),
         }
     };
@@ -13271,6 +13285,7 @@ fn meet_at<T: geom::StoresFoot>(
             (_, Window::Out) => continue,
             (Window::In, Window::In) => match existence {
                 None => return EdgePair::Meet,
+                Some(_) if rv("existence") => return EdgePair::Meet,
                 Some(source) => source,
             },
             (Window::Unsure(source), _) | (_, Window::Unsure(source)) => {
@@ -13314,6 +13329,7 @@ fn window<T: geom::StoresFoot>(
                 return Window::Out;
             }
             match spans.iter().find_map(|s| s.err()) {
+                Some(_) if rv("line_window") => Window::Out,
                 Some(source) => Window::Unsure(source.erased()),
                 None => Window::In,
             }
@@ -13324,6 +13340,7 @@ fn window<T: geom::StoresFoot>(
                     Window::In
                 }
                 Ok(geom_brep::curve_pair::Place::Past) => Window::Out,
+                Err(_) if rv("arc_window") => Window::Out,
                 Err(source) => Window::Unsure(source),
             }
         }
@@ -15434,6 +15451,8 @@ mod gap_rows;
 
 #[cfg(test)]
 mod loops_meet_rows;
+#[cfg(test)]
+mod review_loops_meet;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
