@@ -285,10 +285,11 @@ use crate::m10_8_harness::{assert_split, split_at_the_nominal};
 /// 2/0, proved, a straight extrude's slides being the constant zero.
 ///
 /// **A pair's screens come first** (`profile::seg`'s `line_arc`): each line
-/// × arc pair asks whether either keeps clear of the other's carrier before
-/// it asks how the carriers meet, which takes one pair past the clearance.
-/// `profile::Gate::ArcSpan` 4/6 -> 4/9, `profile::Gate::ChordSide` 2/12 ->
-/// 4/18, `profile::Gate::CarrierLineCircle` 0/3 -> 0/2, and
+/// × arc pair asks whether the carriers miss, then whether either keeps clear
+/// of the other's carrier, before it asks how the carriers meet, so a pair
+/// that is not clear reads the miss twice. `profile::Gate::ChordSide` 2/12 ->
+/// 2/19, `profile::Gate::CarrierLineCircle` 0/3 -> 0/5, and
+/// `profile::Gate::CircleExtremePastArc` and
 /// `profile::Gate::CircleFootPastSegment` 0/2, new.
 const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
@@ -298,16 +299,17 @@ const D_TAB_AT_THE_NOMINAL: &[(geom_core::Predicate, [u64; 2])] = &[
     // numeric at the nominal, the crossing found through the half
     // chord's root
     // (`work/boxfinish/a-bulge-arc-beside-a-line-stops-in-validations-span-readers-over-a-box.md`).
-    (profile::Gate::ArcSpan.erased(), [4, 9]),
+    (profile::Gate::ArcSpan.erased(), [4, 6]),
     (editor_core::AssertionRead::Bound.erased(), [0, 1]),
     (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
     (geom_brep::CertifyRead::EndpointEnd.erased(), [36, 0]),
     (geom_brep::CertifyRead::EndpointStart.erased(), [36, 0]),
-    (profile::Gate::CarrierLineCircle.erased(), [0, 2]),
+    (profile::Gate::CarrierLineCircle.erased(), [0, 5]),
     (geom_brep::CertifyRead::OnSurface1.erased(), [126, 18]),
     (geom_brep::CertifyRead::OnSurface2.erased(), [126, 18]),
     (geom_brep::PoseRead::AxesParallel.erased(), [1, 0]),
-    (profile::Gate::ChordSide.erased(), [4, 18]),
+    (profile::Gate::ChordSide.erased(), [2, 19]),
+    (profile::Gate::CircleExtremePastArc.erased(), [0, 2]),
     (profile::Gate::CircleFootPastSegment.erased(), [0, 2]),
     // Two of the four were theorems through the registered rim; the
     // rim is not registered, and the D-tab's bulge outruns the
@@ -559,13 +561,14 @@ fn m10_bulge_the_bosss_split_at_the_nominal() {
             (profile::Gate::ArcApexIdentity.erased(), [0, 1]),
             (profile::Gate::ArcDiameterClearance.erased(), [0, 6]),
             // The screens of its line × arc pair (the d-tab's table says how).
-            (profile::Gate::ArcSpan.erased(), [6, 1]),
+            (profile::Gate::ArcSpan.erased(), [6, 0]),
+            (profile::Gate::CircleExtremePastArc.erased(), [0, 1]),
             (profile::Gate::CircleFootPastSegment.erased(), [0, 1]),
             (editor_core::AssertionRead::Bound.erased(), [0, 1]),
             (profile::Gate::CarrierCirclesIdentity.erased(), [3, 0]),
             (geom_brep::CertifyRead::EndpointEnd.erased(), [24, 0]),
             (geom_brep::CertifyRead::EndpointStart.erased(), [24, 0]),
-            (profile::Gate::CarrierLineCircle.erased(), [0, 1]),
+            (profile::Gate::CarrierLineCircle.erased(), [0, 2]),
             (geom_brep::CertifyRead::MappedSource.erased(), [126, 0]),
             (geom_brep::CertifyRead::OnSurface1.erased(), [90, 0]),
             (geom_brep::CertifyRead::OnSurface2.erased(), [90, 0]),
