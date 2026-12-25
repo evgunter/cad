@@ -1306,7 +1306,7 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
     /// ([`Self::index_of`]), in index order: an empty place holds none and
     /// shifts no other's index. `None` for a family whose members hold no
     /// body.
-    pub(crate) fn indexed(&self) -> Option<Vec<(u32, &Framed<T>, &Carry<T>)>> {
+    pub(crate) fn indexed(&self) -> Option<Vec<IndexedBody<'_, T>>> {
         let ports = self.ports();
         if ports.is_empty() {
             return None;
@@ -1331,6 +1331,10 @@ impl<T: topo::AtRestPolicy + Decide> FamilyResult<T> {
         Some(held)
     }
 }
+
+/// **One body of a family with its output-body index**, and what it
+/// carries ([`FamilyResult::indexed`]).
+pub(crate) type IndexedBody<'a, T> = (u32, &'a Framed<T>, &'a Carry<T>);
 
 /// **One place of a family of bodies** ([`FamilyBodies`]).
 #[derive(Debug, Clone)]
