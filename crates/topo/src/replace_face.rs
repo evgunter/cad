@@ -5610,6 +5610,8 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
             let mut grazed: Vec<(SurfaceKey, EdgeKey, CornerVerdict<T>)> = Vec::new();
             // The corner as its travel puts it, once it has one.
             let mut landed: Option<Point3<T>> = None;
+            // That place and the surfaces it is on, where two moves gave it.
+            let mut path = None;
             let rooting = Rooting {
                 lane: section_lane,
                 band,
@@ -5661,8 +5663,7 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                             match found {
                                 Some(Ok((point, on))) => {
                                     landed = Some(point.0);
-                                    points.push(point);
-                                    covered.extend(on);
+                                    path = Some((point, on));
                                 }
                                 Some(Err(verdict)) => {
                                     passed.get_or_insert((edge, verdict));
@@ -5726,6 +5727,23 @@ fn solve_corners<T: geom_brep::ScalarLanes>(
                             corners.solved.push((edge, is_start, t, d));
                         }
                     }
+                }
+            }
+            // The curve two moves take a corner along names which root of
+            // each new section is the corner, and the sections' roots are its
+            // place: the curve is a fit of its own, and meets the new line at
+            // its own angle. A root decided apart from it is another
+            // branch's; one in the band is not, and the roots' own agreement
+            // is read below. It is the corner's place only where no section gives
+            // one.
+            if let Some((point, on)) = path {
+                if points.is_empty() {
+                    points.push(point);
+                    covered.extend(on);
+                }
+                let off: Vec<T> = points.iter().map(|p| p.0.distance(point.0)).collect();
+                if let Ok(Some((_, gap))) = gaps_apart(&off, tol, band) {
+                    return Err(ReplaceFaceError::VertexDisagreement { vertex, gap });
                 }
             }
             if points.is_empty() {

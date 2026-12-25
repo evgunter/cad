@@ -440,21 +440,22 @@ fn an_end_face_and_the_top_move_together_along_one_arm() {
     let stations: Vec<_> = zs.into_iter().zip(widths).collect();
     // At half the size the pose answers at every ε the rows run at.
     let arm = |c: f64, rise: f64| sure_arm(&stations, 0.5, c, rise, tol);
-    let body = arm(0.4, 0.0);
-    let end = end_face(&body, 0.2);
-    let top = plane_face(&body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
-    for (d, rise) in [
-        (-0.1, -0.01),
-        (-0.4, 0.01),
-        (-0.6, -0.01),
-        (-0.6, 0.01),
-        (0.1, 0.01),
-        (0.1, -0.01),
+    let bodies = [0.4, 0.0].map(|c| (c, arm(c, 0.0)));
+    for (at, d, rise) in [
+        (0.4, -0.1, -0.01),
+        (0.4, -0.4, 0.01),
+        (0.4, -0.6, -0.01),
+        (0.4, -0.6, 0.01),
+        (0.0, 0.2, 0.01),
+        (0.0, 0.2, -0.01),
     ] {
-        let pose = format!("the end moved {d}, the top {rise}");
+        let (_, body) = (bodies.iter().find(|(c, _)| *c == at)).expect("a body made");
+        let end = end_face(body, 0.5 * at);
+        let top = plane_face(body, |_, n| n.x.abs() > 0.05 && n.y.abs() > 0.9);
+        let pose = format!("the end at {at} moved {d}, the top {rise}");
         let moves = [(end, 0.5 * d), (top, 0.5 * rise / 1.0225_f64.sqrt())];
-        let got = moved_together(&body, &moves, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
-        is_the_cut(&got, &arm(0.4 + d, rise), &pose, tol);
+        let got = moved_together(body, &moves, tol).unwrap_or_else(|e| panic!("{pose}: {e:?}"));
+        is_the_cut(&got, &arm(at + d, rise), &pose, tol);
     }
 }
 
