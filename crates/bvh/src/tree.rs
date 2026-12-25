@@ -7,7 +7,7 @@
 //! entry parameter with index tie-breaks (each method's docs).
 
 use crate::aabb::{Aabb, Axis};
-use crate::ray::{Ray, RayCandidate};
+use crate::ray::{Beam, Ray, RayCandidate};
 use geom_core::k_stats::{QuerySite, SearchSite};
 
 /// The fixed leaf-size constant (C10: named, fixed, not tuned): a
@@ -348,6 +348,26 @@ impl Bvh {
     /// keep the sort total by construction. Same query, same tree ⇒
     /// bit-identical output (the crate's determinism posture).
     pub fn ray(&self, site: QuerySite, ray: &Ray) -> Vec<RayCandidate> {
+        let mut out = self.reached(&ray.beam());
+        out.sort_unstable_by(|a, b| a.t_enter.total_cmp(&b.t_enter).then(a.item.cmp(&b.item)));
+        geom_core::k_stats::mark_candidates(site, out.iter().map(|c| c.item));
+        out
+    }
+
+    /// All input indices whose item box some member of `beam` may reach,
+    /// in **ascending input order** ([`Bvh::overlapping`]'s contract):
+    /// [`Bvh::ray`]'s prune for a ray held by its brackets, for a caller
+    /// that reads its candidates in arena order. A poison box is always a
+    /// candidate, and a poison beam reaches every box.
+    pub fn along(&self, site: QuerySite, beam: &Beam) -> Vec<usize> {
+        let mut out: Vec<usize> = self.reached(beam).into_iter().map(|c| c.item).collect();
+        out.sort_unstable();
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// Every item whose box some member of `beam` may reach, in no order.
+    fn reached(&self, beam: &Beam) -> Vec<RayCandidate> {
         let mut out = Vec::new();
         // Same fixed traversal shape as `overlapping`; order is
         // irrelevant to the sorted result but fixed anyway (D9
@@ -363,18 +383,18 @@ impl Bvh {
             };
             match node {
                 Node::Leaf { start, count, aabb } => {
-                    if !ray.slab_enter_hull(aabb) {
+                    if !beam.slab_enter_hull(aabb) {
                         continue;
                     }
                     for &item in self.items.iter().skip(*start).take(*count) {
-                        if let Some(t_enter) = self.boxes.get(item).and_then(|b| ray.slab_enter(b))
+                        if let Some(t_enter) = self.boxes.get(item).and_then(|b| beam.slab_enter(b))
                         {
                             out.push(RayCandidate { item, t_enter });
                         }
                     }
                 }
                 Node::Inner { right, aabb } => {
-                    if !ray.slab_enter_hull(aabb) {
+                    if !beam.slab_enter_hull(aabb) {
                         continue;
                     }
                     stack.push(*right);
@@ -382,8 +402,6 @@ impl Bvh {
                 }
             }
         }
-        out.sort_unstable_by(|a, b| a.t_enter.total_cmp(&b.t_enter).then(a.item.cmp(&b.item)));
-        geom_core::k_stats::mark_candidates(site, out.iter().map(|c| c.item));
         out
     }
 }

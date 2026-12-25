@@ -176,8 +176,8 @@
 #   - A marker covers its statement: a new site written into a statement
 #     that already carries one, below it, is covered by it unread.
 #   - A helper that passes an `f64` through: a function taking an `f64`
-#     and returning `T` by way of a marked site (`computed_foot`) adds no
-#     site when a new caller hands it a value.
+#     and returning `T` by way of a marked site (`measured_foot`)
+#     adds no site when a new caller hands it a value.
 #   - What the door cannot hold, all of it the caller's: a residual that
 #     does not depend on the value the door hands it, a band of the
 #     caller's choosing (`Band::new(1e6, 1e7)` admits anything), and a
@@ -305,7 +305,6 @@ FROM_PLACE_STEPS=(
 # each crate-private.
 FROM_COMPUTED_FOUND_STEPS=(
   crates/geom/src/places.rs:at_place
-  crates/geom-brep/src/carrier_image.rs:point
   crates/geom-brep/src/curve_pair/polish.rs:recentred
   crates/geom-brep/src/dihedral_side.rs:at_place
   crates/topo/src/spline_trim.rs:refined
@@ -319,6 +318,7 @@ NET_ENTRY_CALLERS=(
   crates/geom-brep/src/edge_nurbs.rs:plane_nurbs_incidence
   crates/geom-brep/src/edge_nurbs.rs:pair_limbs
   crates/geom-brep/src/pcurve_cache.rs:admit_fit
+  crates/geom-brep/src/pcurve_cache.rs:admit_line
 )
 NET_CERTIFICATES=(
   crates/geom-brep/src/edge_nurbs.rs:PlaneNurbsIncidence
@@ -335,6 +335,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
+  crates/topo/src/link.rs:lowest_on
 )
 
 # The self-test's fixture tree holds none of the files above: it reads

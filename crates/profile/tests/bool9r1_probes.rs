@@ -46,8 +46,8 @@
 
 use geom_core::{Point2, Real, Tol};
 use profile::{
-    Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, Step, Target, lift_checked,
-    test_support::bulge_loop,
+    ArcData, End, Fidelity, LiftOutcome, Open, ProfileLoop, RawLoop, Segment, Start, Step, Target,
+    lift_checked, test_support::bulge_loop,
 };
 
 /// A table only the fixture helpers can spell: arcs of both signs, a
@@ -166,13 +166,23 @@ fn stadium() -> ProfileLoop<f64> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the stadium closes")
         .loop_
         .into_loop()
@@ -211,8 +221,9 @@ fn r1_the_all_tangent_loop_lifts_at_every_seam() {
                     matches!(
                         program.last(),
                         Some(
-                            Step::TangentArcTo(Target::StartArriving)
-                                | Step::ContinueTo(Target::StartArriving)
+                            Step::ArcTo(ArcData::End {
+                                target: Target::StartArriving
+                            }) | Step::ContinueTo(Target::StartArriving)
                         )
                     ),
                     "seam {r}: the arrival carries the tangency: {program:?}"
