@@ -247,17 +247,17 @@ fn assert_none_parts(v: &ParamBoxVerdict, half: f64) {
 }
 
 /// **Where the read door carries the cut's leaves to the subtract, they
-/// certify, and the cut certifies whole**: at ± 0.05 in 1 leaf, ± 0.1 in 2
-/// and ± 0.2 in 5 (6 at ε 1e-6), every member of each building the
-/// witness's decisions. Over a leaf's box the subtract's glue query is
+/// certify, and the cut certifies whole**: at ± 0.05 and ± 0.1 in 1 leaf
+/// and ± 0.2 in 2, every member of each building the witness's decisions. Over a leaf's box the subtract's glue query is
 /// handed a face pair more than at the witness's point, and its searches
 /// decide every such pair clear, which leaves nothing on the record
 /// (`geom_core::k_stats::read_candidate`). Red where a clear pair's
-/// decisions are kept: the leaf is then refused `Parted`.
+/// decisions are kept: the leaf is then refused `Parted`. Red too where a
+/// ray asks an edge's gap before where along the edge it passes (2 leaves at
+/// ± 0.1).
 #[test]
 fn where_the_door_carries_the_cut_to_the_subtract_it_certifies_whole() {
-    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
-    for (half, certified) in [(0.05, 1), (0.1, 2), (0.2, if at_1e_6 { 6 } else { 5 })] {
+    for (half, certified) in [(0.05, 1), (0.1, 1), (0.2, 2)] {
         let v = driven(half, 256);
         let refused: Vec<String> = v
             .refused()
