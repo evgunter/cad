@@ -186,11 +186,14 @@ fn read<T: Decide + geom_core::Certifies>(
     walked(pose, lane, |walk| {
         let before = crate::offset_meters::cells_bounded();
         let bracket = geom_core::k_stats::Bracket::open();
-        let got = walk.contact_class(false, &[], None, reach(length), band());
+        let got = walk.contact_read(reach(length), band());
         let log = bracket.finish();
         let now = crate::offset_meters::cells_bounded();
         Read {
-            class: got.ok().flatten().map(|crossed| crossed.sign),
+            class: match got {
+                Some(Ok(Contact::Crossing(crossed))) => Some(crossed.sign),
+                _ => None,
+            },
             record: log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
             escalations: log.escalations.len(),
             bounded: [now[0] - before[0], now[1] - before[1]],

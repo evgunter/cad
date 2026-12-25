@@ -878,9 +878,9 @@ pub enum CertifyError {
     },
     /// `Intersection`, `TangentIntersection` or a shared row: the one
     /// reading of the faces' contact over the whole edge (C7,
-    /// [`crate::contact`]) decided it a crossing over one stretch and a
-    /// touch, or a crossing the other way, over the next, so the edge is
-    /// neither one crease nor one tangency along its whole span. A finding
+    /// [`crate::contact`]) decided it a crossing one way over one stretch and
+    /// the other way over another, so the edge is no one crease along its
+    /// whole span. A finding
     /// about the description, not about the tolerance.
     ContactTurns {
         /// How the faces' contact turns, and where on the reader's cover
@@ -1051,7 +1051,8 @@ fn row_crossing_verdict<T: Decide>(
 /// decide the class over the whole edge refutes nothing, and the
 /// certificate stands on its samples as an unread edge does. The undecided
 /// reading's escalation is on the log all the same, so a drive certifies no
-/// leaf on such an edge.
+/// leaf on such an edge. `true` where it proves the class: then every point
+/// of the edge has been read, and a sample has nothing to refute.
 ///
 /// # Errors
 ///
@@ -1065,10 +1066,11 @@ fn edge_contact<T: Decide>(
     tangency: bool,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
-) -> Result<(), CertifyError> {
+) -> Result<bool, CertifyError> {
     use crate::edge_wedge::ContactRefusal;
     match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
-        Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(()),
+        Ok(()) => Ok(true),
+        Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(false),
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })
         }
@@ -1076,56 +1078,6 @@ fn edge_contact<T: Decide>(
             Err(CertifyError::ContactContrary { crossing })
         }
     }
-}
-
-/// **An `Intersection` sample's class, as it bears on the edge** (C7): the
-/// sample's own ([`wedge_decided`]), read as a corner where it reads none
-/// and the whole edge reads a crease (`crease`). Such a sample lies beside
-/// an end the faces close toward, and refutes nothing. A point where a face
-/// has no tangent plane stands. What the sample left undecided stays on the
-/// log beside the answer, as a station's does
-/// ([`crate::edge_wedge::FirstOrder::Crease`]).
-///
-/// # Errors
-///
-/// [`wedge_decided`]'s.
-fn sample_wedge<T: Decide>(
-    [s1, s2]: [&Surface<T>; 2],
-    p: Point3<T>,
-    crease: impl FnOnce() -> bool,
-    reach: crate::ReachBounds<'_, T>,
-    band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
-    let read = wedge_decided(s1, s2, p, reach, band);
-    let margin = match read {
-        Ok((DihedralClass::Smooth, margin)) => margin,
-        Err(FirstOrderEscalation::Lever(escalation)) => escalation.diag().margin,
-        _ => return read,
-    };
-    if crease() {
-        Ok((DihedralClass::Transverse, margin))
-    } else {
-        read
-    }
-}
-
-/// Whether the whole edge reads a crease past its stations, as check 4 and
-/// the must-carry rule ask ([`crate::dihedral::crease_past_stations`]),
-/// asked aside: the certificate reads the faces' contact again, recorded,
-/// once its samples have passed ([`edge_contact`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: the contact is read again, whole, by edge_contact, which refuses on it"
-)]
-fn crease_along<T: Decide>(
-    faces: [&Surface<T>; 2],
-    carrier: &geom::Curve3<T>,
-    span: (T, T),
-    reach: crate::ReachBounds<'_, T>,
-    band: Band,
-) -> bool {
-    let ask = || crate::dihedral::crease_past_stations(faces, carrier, span, reach, band);
-    geom_core::k_stats::detached(ask).0
 }
 
 /// A shared row's certificate on `surface` refused: escalated or definite,
@@ -6915,9 +6867,17 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let mut tangent_sigma: Option<geom_core::NonzeroSign> = None;
     let mut tangent_kappa_min = T::from_f64(f64::MAX);
     let mut tangent_arm_min: Option<crate::ReachBounds<'_, T>> = None;
-    // Whether the whole edge reads a crease, asked where a sample reads no
-    // corner ([`sample_wedge`]).
-    let mut crease: Option<bool> = None;
+    // An `Intersection`'s crease over the whole edge (C7, `edge_contact`):
+    // where it is proved no sample's wedge is asked, and one that would read
+    // smooth, or in the band, is where the crease fades. Else the samples
+    // refute first, and a refusal of the whole edge's stands past them.
+    let crease = match &resolved {
+        Resolved::Intersection {
+            surfs: [(_, surf1), (_, surf2)],
+            ..
+        } => edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band),
+        _ => Ok(false),
+    };
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
         // Each arm takes the point through the door it needs: the
@@ -6947,13 +6907,8 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if i > 0 && i < CERT_SAMPLES - 1 {
-                    let crease = || {
-                        *crease.get_or_insert_with(|| {
-                            crease_along([surf1, surf2], &spec.carrier, (t0, t1), reach, band)
-                        })
-                    };
-                    match sample_wedge([surf1, surf2], p, crease, reach, band) {
+                if crease != Ok(true) && i > 0 && i < CERT_SAMPLES - 1 {
+                    match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
                             let verdict = Refused::Zero(Classified { margin, band });
@@ -7531,15 +7486,9 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     };
 
     // ---- Intersection of two analytic surfaces: the samples and the
-    // limbs above refute; the one reading of the faces' contact over the
-    // whole edge establishes the crease (C7, `edge_contact`). ----
-    if let Resolved::Intersection {
-        surfs: [(_, surf1), (_, surf2)],
-        ..
-    } = &resolved
-    {
-        edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
-    }
+    // limbs above refute; what the one reading of the faces' contact over
+    // the whole edge refused, it refuses here (C7, `edge_contact`). ----
+    crease?;
 
     // ---- Check 5: witness residuals + mid-parameter pin
     // (Intersection and TangentIntersection; see the check-sequence

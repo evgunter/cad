@@ -240,7 +240,6 @@ fn class_on<T: Decide>(
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         },
-        Ends::Vertices,
         band(),
     )
     .expect("a row of both walls");
@@ -248,7 +247,7 @@ fn class_on<T: Decide>(
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".into(),
         Ok(Contact::Mixed { .. }) => "Mixed".into(),
-        Ok(Contact::Crossings { .. }) => "Crossings".into(),
+        Ok(Contact::Crossings) => "Crossings".into(),
         Err(e) => format!("Err {:?}", e.predicate),
     })
 }
@@ -518,14 +517,13 @@ fn class_over<T: Decide>(pair: &[W; 2], (a, b): (f64, f64), reach: f64) -> Optio
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         },
-        Ends::Vertices,
         band(),
     )?;
     Some(match got {
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".into(),
         Ok(Contact::Mixed { .. }) => "Mixed".into(),
-        Ok(Contact::Crossings { .. }) => "Crossings".into(),
+        Ok(Contact::Crossings) => "Crossings".into(),
         Err(e) => format!("Err {:?}", e.predicate),
     })
 }

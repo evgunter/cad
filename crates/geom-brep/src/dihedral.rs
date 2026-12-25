@@ -2184,43 +2184,44 @@ pub fn must_carry_over_edge<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> MustCarryVerdict {
-    use crate::edge_wedge::{FirstOrder, StationClasses};
-    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
-    let first = FirstOrder::read(
-        &walk,
-        &stations,
-        reach,
-        band,
-        geom_core::k_stats::Role::Check,
-    );
-    let StationClasses { classes, held } = match first {
-        FirstOrder::Crease(_) => return MustCarryVerdict::Transverse,
-        FirstOrder::Stations(first) => first,
+    use crate::edge_wedge::{class_pass, faded};
+    let refused = |refusal: crate::WedgeRefusal| match refusal {
+        crate::WedgeRefusal::Mixed(mixed) => MustCarryVerdict::Mixed(mixed),
+        crate::WedgeRefusal::InBand(escalation) => {
+            MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation))
+        }
     };
-    let reads = match classes {
+    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
+    let contact = walk.contact_read(reach, band);
+    let check = geom_core::k_stats::Role::Check;
+    match walk.crease(contact, reach, band, check) {
+        Some(Ok(_)) => return MustCarryVerdict::Transverse,
+        Some(Err(refusal)) => return refused(refusal),
+        None => {}
+    }
+    let reads = match class_pass(stations.iter().copied(), reach, band) {
         Ok(reads) => reads,
         Err((i, escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::from(escalation).at_station(i));
         }
     };
-    let class: Vec<_> = reads
+    let smooth = reads
         .iter()
-        .map(|read| (read.sample, matches!(read.dihedral, Dihedral::Corner(_))))
-        .collect();
-    let crease = class.iter().any(|&(_, corner)| corner);
-    if let Some(mixed) = MixedStations::class(&class) {
-        return MustCarryVerdict::Mixed(mixed);
+        .find(|read| matches!(read.dihedral, Dihedral::Tangent(_)))
+        .map(|read| read.sample);
+    let crease = reads
+        .iter()
+        .any(|read| matches!(read.dihedral, Dihedral::Corner(_)));
+    if let (true, Some(i)) = (crease, smooth) {
+        return refused(faded(contact, i, band));
     }
     match walk
-        .contact_class(!crease, &stations, held, reach, band)
+        .contact_class(!crease, &stations, contact, reach, band)
         .map_err(crate::edge_wedge::ContactRefusal::wedge)
     {
-        Ok(_) if crease => return MustCarryVerdict::Transverse,
-        Ok(_) => {}
-        Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
-        Err(crate::WedgeRefusal::InBand(escalation)) => {
-            return MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation));
-        }
+        Ok(()) if crease => return MustCarryVerdict::Transverse,
+        Ok(()) => {}
+        Err(refusal) => return refused(refusal),
     }
     let bend = match second_order_walk(
         reads.into_iter().map(|read| (read.station, read.faces, ())),
@@ -2264,32 +2265,10 @@ pub(crate) fn pair_contact_class<T: Decide>(
     tangency: bool,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+) -> Result<(), crate::edge_wedge::ContactRefusal> {
     let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
-    walk.contact_class(tangency, &stations, None, reach, band)
-        .map(|crossed| crossed.map(|c| c.sign))
-}
-
-/// **Whether two analytic faces are a crease along `carrier` past stations
-/// that read none** ([`crate::edge_wedge::FirstOrder::Crease`]): what
-/// [`must_carry_over_edge`] and the whole-edge fold ask.
-pub(crate) fn crease_past_stations<T: Decide>(
-    [s1, s2]: [&Surface<T>; 2],
-    carrier: &geom::Curve3<T>,
-    span: (T, T),
-    reach: ReachBounds<'_, T>,
-    band: Band,
-) -> bool {
-    use crate::edge_wedge::FirstOrder;
-    let (walk, stations) = pair_walk(s1, s2, carrier, span);
-    let first = FirstOrder::read(
-        &walk,
-        &stations,
-        reach,
-        band,
-        geom_core::k_stats::Role::Check,
-    );
-    matches!(first, FirstOrder::Crease(_))
+    let contact = walk.contact_read(reach, band);
+    walk.contact_class(tangency, &stations, contact, reach, band)
 }
 
 /// The walk of two analytic faces along `carrier` over the span, and its
@@ -2381,12 +2360,13 @@ impl Settled {
 /// named by their indices
 /// in the schedule they were read on (an edge's certification schedule,
 /// `1..`[`crate::CERT_SAMPLES`]`-1`, the `sample` a certification refusal
-/// names; a rim's uniform phases from `0`): one read a corner and the
-/// other a tangency, two corners of opposite sign, or, along a tangency,
-/// two pairings or two ends that differ. The signed dihedral is
-/// continuous along the edge, so between a class or a sign that differ
-/// it passes through the ambiguous band at a point no station read (D2):
-/// the edge is certifiable as neither a corner nor a smooth join. A
+/// names; a rim's uniform phases from `0`): two corners of opposite sign,
+/// or, along a tangency, two pairings or two ends that differ. The signed
+/// dihedral is continuous along the edge, so between two signs it passes
+/// through the ambiguous band at a point no station read (D2): the edge is
+/// certifiable as neither a corner nor a smooth join. A corner beside a
+/// tangency is no disagreement: a crease may be smooth along a part of its
+/// edge (C7). A
 /// pairing or an end that differs is a material verdict the stations
 /// never established, not known to be reachable through certified
 /// geometry. Or the stations against the contact reader's one reading
@@ -2394,13 +2374,6 @@ impl Settled {
 /// where the contact turns ([`Self::Turn`]) is a reading of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixedStations {
-    /// A corner beside a tangency.
-    Class {
-        /// The station that read the faces meeting at a corner.
-        transverse: u32,
-        /// Its neighbour, which read them meeting smoothly.
-        smooth: u32,
-    },
     /// A convex corner beside a concave one.
     Sign {
         /// The station that read the corner convex.
@@ -2423,18 +2396,15 @@ pub enum MixedStations {
         /// Its neighbour, which read the slit.
         slit: u32,
     },
-    /// The contact reader ([`crate::contact`]) read the faces crossing on
-    /// one side of a stretch of the edge and touching, or crossing the
-    /// other way, on the other: the contact turns inside it, a point no
-    /// station need have read.
+    /// The contact reader ([`crate::contact`]) read the faces crossing one
+    /// way on one side of a stretch of the edge and the other way on the
+    /// other: the crease changes sign inside it, a point no station need have
+    /// read.
     Turn {
         /// Where the stretch starts on the reader's cover.
         from: crate::contact::CoverPoint,
         /// Where it ends.
         to: crate::contact::CoverPoint,
-        /// Crossings of opposite sign on its two sides, rather than a
-        /// crossing beside a touch.
-        sign: bool,
     },
     /// The contact reader ([`crate::contact`]) decided over the whole
     /// edge a class its stations do not read: a definite disagreement of
@@ -2457,11 +2427,6 @@ fn bracket<R: Copy + PartialEq>(reads: &[(u32, R)], is: impl Fn(R) -> bool) -> O
 }
 
 impl MixedStations {
-    /// The first disagreeing class bracket (`true` = transverse).
-    pub(crate) fn class(reads: &[(u32, bool)]) -> Option<Self> {
-        bracket(reads, |t| t).map(|(transverse, smooth)| Self::Class { transverse, smooth })
-    }
-
     /// The first disagreeing sign bracket.
     pub(crate) fn sign(reads: &[(u32, Convexity)]) -> Option<Self> {
         bracket(reads, |c| c == Convexity::Convex)
@@ -2479,16 +2444,12 @@ impl MixedStations {
         bracket(reads, |e| e == WedgeEnd::Cusp).map(|(cusp, slit)| Self::End { cusp, slit })
     }
 
-    /// Whether the disagreement is first-order — the class or a corner's
-    /// sign, which the geometry can be moved to settle — rather than a
+    /// Whether the disagreement is first-order — a corner's sign, which the geometry can be moved to settle — rather than a
     /// material verdict along a tangency, or two readings of one class
     /// that disagree, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
-        matches!(
-            self,
-            Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
-        )
+        matches!(self, Self::Sign { .. } | Self::Turn { .. })
     }
 
     /// **What a refusal on these stations ends with**, the one recourse
@@ -2552,11 +2513,6 @@ impl<R: core::fmt::Display> core::fmt::Display for StationsEnding<R> {
 impl core::fmt::Display for MixedStations {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
-            Self::Class { transverse, smooth } => write!(
-                f,
-                "the faces meet at a corner at sample {transverse} and smoothly at sample \
-                 {smooth}, so they turn tangent between them, too near to classify"
-            ),
             Self::Sign { convex, concave } => write!(
                 f,
                 "the faces meet at a convex corner at sample {convex} and a concave one at \
@@ -2582,18 +2538,12 @@ impl core::fmt::Display for MixedStations {
                 "the edge's contact reading decides its faces touch along all of it, where its \
                  samples read a corner: the two readings disagree"
             ),
-            Self::Turn { from, to, sign } => {
-                let sides = if sign {
-                    "at a convex corner on one side and a concave one on the other"
-                } else {
-                    "at a corner on one side and smoothly on the other"
-                };
-                write!(
-                    f,
-                    "the faces meet {sides} of the stretch of the edge from {from} to {to} of \
-                     its contact reading, so they turn tangent inside it, too near to classify"
-                )
-            }
+            Self::Turn { from, to } => write!(
+                f,
+                "the faces meet at a convex corner on one side and a concave one on the other \
+                 of the stretch of the edge from {from} to {to} of its contact reading, so they \
+                 turn tangent inside it, too near to classify"
+            ),
         }
     }
 }

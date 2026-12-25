@@ -317,7 +317,6 @@ fn an_edge_within_the_band_has_no_class_either_way() {
                             crossing: LazyArm::known(arm),
                             touching: crate::ReachBounds::exact(arm),
                         },
-                        Ends::Vertices,
                         band(),
                     );
                     match got {
@@ -383,7 +382,6 @@ fn read<T: Decide>(
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         },
-        Ends::Vertices,
         band(),
     )
 }

@@ -137,7 +137,6 @@ fn read<T: Decide + Debug>(
             crossing: LazyArm::known(arm),
             touching: crate::ReachBounds::exact(arm),
         },
-        Ends::Vertices,
         band(),
     );
     let log = bracket.finish();
@@ -200,7 +199,7 @@ fn read_stated<T: Decide + Debug>(pair: [&Rim; 2], ends: (T, T), r: T) -> (Strin
             .unwrap()
     });
     let got = net_pieces(&edge, &rows[0], Partner::Row(&rows[1]), span, band())
-        .and_then(|cover| decide_cover(cover, arms, None, Ends::Vertices, band()));
+        .and_then(|cover| decide_cover(cover, arms, None, band()));
     said(got, &bracket.finish())
 }
 
@@ -213,7 +212,7 @@ fn said<T: Decide + Debug>(
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".to_owned(),
         Ok(Contact::Mixed { .. }) => "Mixed".to_owned(),
-        Ok(Contact::Crossings { .. }) => "Crossings".to_owned(),
+        Ok(Contact::Crossings) => "Crossings".to_owned(),
         Err(cause) => format!("undecided on {:?}", cause.predicate),
     };
     let decided = log
@@ -334,7 +333,7 @@ fn a_touch_along_an_arc_is_proved_over_a_wide_box() {
                     .expect("the wall holds the arc")
             });
             let faces = [0, 1].map(|k| (&walls[k], Some(&held[k])));
-            let got = contact_over(faces, &carrier, ends, unit_arms(), Ends::Vertices, band());
+            let got = contact_over(faces, &carrier, ends, unit_arms(), band());
             got.map(|got| said(got, &geom_core::k_stats::Bracket::open().finish()).0)
         });
         assert_eq!(
@@ -594,7 +593,7 @@ fn along_a_spline(pair: [&Rim; 2], ends: (f64, f64)) -> Option<String> {
             .expect("the wall holds the spline")
     });
     let pair = [0, 1].map(|k| (&faces[k], Some(&held[k])));
-    let got = contact_over(pair, &carrier, ends, unit_arms(), Ends::Vertices, band())?;
+    let got = contact_over(pair, &carrier, ends, unit_arms(), band())?;
     Some(said(got, &geom_core::k_stats::Bracket::open().finish()).0)
 }
 
@@ -744,6 +743,6 @@ fn a_short_arcs_run_is_its_length() {
     let edge = EdgeSpans::of(&carrier, (0.0, angle)).unwrap();
     let [one, other] = walls.map(|wall| stated_row(&wall, (0.0, angle), r));
     let got = net_pieces(&edge, &one, Partner::Row(&other), (0.0, angle), band())
-        .and_then(|cover| decide_cover(cover, unit_arms(), None, Ends::Vertices, band()));
+        .and_then(|cover| decide_cover(cover, unit_arms(), None, band()));
     assert!(matches!(got, Ok(Contact::Crossing(_))), "{got:?}");
 }

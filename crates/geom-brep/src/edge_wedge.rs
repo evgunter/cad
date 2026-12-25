@@ -41,7 +41,7 @@ use geom_core::k_stats::{Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Held, Margin, Real};
 
-use crate::contact::{Contact, CreaseCloses, Crossed};
+use crate::contact::{Contact, ContactArms, Ends, LazyArm};
 use crate::dihedral::{
     Convexity, Dihedral, FaceJet, JetStation, MaterialPairing, MixedStations, SecondOrderWalk,
     SpanCap, Station, StationHook, Tangency, WalkSpan, WedgeEnd, WedgeEscalation, WedgeRung,
@@ -88,19 +88,21 @@ pub enum Bend {
 /// [`Mixed`](Self::Mixed).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WedgeVerdict {
-    /// A crease of one sign along the whole edge: a corner at every
-    /// station, but for those beside an end its faces close toward.
+    /// A crease of one sign along the whole edge: its faces part past the
+    /// band to that side, and nowhere to the other by more than ε (C7).
     Crease {
         /// Its sign.
         convexity: Convexity,
-        /// The margin its sign was decided on at a point of the edge
-        /// (`WedgeRead::Sign`): the first station, or, where some station
-        /// reads no corner, the first of its stations and ends to read one.
+        /// The margin its sign was decided on (`WedgeRead::Sign`): the most
+        /// its faces part over the edge, or, where the turn bound carries it
+        /// between its stations, what they part at the first.
         margin: geom_core::MarginDiag,
-        /// Where its faces close toward the edge's ends, as the reading of
-        /// the whole edge decided it; `None` where that reading does not
-        /// name them ([`CreaseCloses`]).
-        closes: Option<CreaseCloses>,
+        /// Whether its faces come short of the band along some of it: then
+        /// the crease does not say that they part there, and a reader that
+        /// needs it asks ([`WedgeWalk::opens_where_folded`]). A fact of how
+        /// closely the edge was read, which a box and its member may differ
+        /// in.
+        short: bool,
     },
     /// Tangent at every station with the outward normals aligned: the
     /// wedge is π, the legal seam, whatever the bend.
@@ -179,6 +181,15 @@ impl From<WedgeVerdict> for WedgeClass {
             WedgeVerdict::Lamina => Self::Lamina,
             WedgeVerdict::Mixed(stations) => Self::Mixed(stations),
             WedgeVerdict::InBand(escalation) => Self::InBand(escalation),
+        }
+    }
+}
+
+impl From<WedgeRefusal> for WedgeVerdict {
+    fn from(refusal: WedgeRefusal) -> Self {
+        match refusal {
+            WedgeRefusal::InBand(escalation) => Self::InBand(escalation),
+            WedgeRefusal::Mixed(stations) => Self::Mixed(stations),
         }
     }
 }
@@ -851,120 +862,42 @@ fn fold<T: Decide>(
     side: Role,
     in_band: BendInBand,
 ) -> WedgeVerdict {
+    let contact = walk.contact_read(reach, band);
+    if let Some(read) = walk.crease(contact, reach, band, side) {
+        return match read {
+            Ok(crease) => crease.verdict(),
+            Err(refusal) => refusal.into(),
+        };
+    }
     let stations = match read_stations(walk, reach, band) {
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
-    let first = match FirstOrder::read(walk, &stations, reach, band, side) {
-        FirstOrder::Crease(crease) => {
-            let (convexity, margin) = crease.corner;
-            return WedgeVerdict::Crease {
-                convexity,
-                margin,
-                closes: crease.closes,
-            };
-        }
-        FirstOrder::Stations(first) => first,
-    };
-    let verdict = station_fold(walk, first.classes, reach, band, side, in_band);
-    walk.spanned(verdict, &stations, first.held, reach, band)
+    let classes = class_pass(stations.iter().copied(), reach, band);
+    let verdict = station_fold(walk, classes, contact, reach, band, side, in_band);
+    walk.spanned(verdict, &stations, contact, reach, band)
 }
 
-/// **The first-order reading of an edge's stations** (C7), as the
-/// whole-edge fold and the must-carry rule ([`crate::must_carry_over_edge`])
-/// both take it.
-pub(crate) enum FirstOrder<'f, T: Real> {
-    /// Some station reads no corner, and the reader of the whole edge
-    /// proves a crease: such a station lies beside an end the faces close
-    /// toward, and refutes nothing.
-    ///
-    /// None of them is decided against the crease: that reader decides
-    /// every point past the stretch at an end apart, and the lean within it
-    /// against the crease within ε. Its crossing is taken only where a
-    /// point of the edge reads the same corner ([`WedgeWalk::corner_of`]):
-    /// where none does the stations stand.
-    ///
-    /// What a station left undecided stays on the log beside the answer, as
-    /// the reader door keeps an answering attempt's
-    /// ([`geom_core::k_stats::read_in_turn`]). A member of a box may decide
-    /// that station a corner, and then its record holds the station's sign
-    /// where the box's holds none: with the escalation a drive splits such a
-    /// box, and without it would refuse the leaf as parted.
-    Crease(ProvenCrease),
-    /// The stations stand.
-    Stations(StationClasses<'f, T>),
-}
+/// The whole edge's contact, where an identity means reaches it
+/// ([`WedgeWalk::contact_read`]).
+type ContactReading<T> = Option<Result<Contact<T>, geom_core::Indeterminate>>;
 
-/// A crease the reader of the whole edge proved ([`FirstOrder::Crease`]).
+/// **A crease that the reader of the whole edge proved**
+/// ([`WedgeWalk::crease`]).
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct ProvenCrease {
-    /// Its sign as a station reads it, with that reading's margin.
-    corner: (Convexity, geom_core::MarginDiag),
-    closes: Option<CreaseCloses>,
+    convexity: Convexity,
+    margin: geom_core::MarginDiag,
+    short: bool,
 }
 
-/// The stations' classes, with the contact reading of the whole edge where
-/// it was taken past them.
-pub(crate) struct StationClasses<'f, T: Real> {
-    /// [`class_pass`]'s.
-    pub(crate) classes: Result<Vec<ClassRead<'f, T>>, (u32, crate::LeverEscalation)>,
-    /// The whole edge's contact, held for the reader that asks it next.
-    pub(crate) held: Option<HeldContact<T>>,
-}
-
-impl<'f, T: Decide> FirstOrder<'f, T> {
-    pub(crate) fn read(
-        walk: &WedgeWalk<'_, T>,
-        stations: &[StationRead<'f, T>],
-        reach: crate::ReachBounds<'_, T>,
-        band: Band,
-        side: Role,
-    ) -> Self {
-        let classes = class_pass(stations.iter().copied(), reach, band);
-        let corners = classes.as_ref().is_ok_and(|classes| {
-            classes
-                .iter()
-                .all(|read| matches!(read.dihedral, Dihedral::Corner(_)))
-        });
-        let held = (!corners).then(|| HeldContact::read(walk, reach, band));
-        if let Some(HeldContact {
-            read: Some(Ok(Contact::Crossing(crossed))),
-            ..
-        }) = held
-            && let Some(corner) = walk.corner_of(crossed, reach, band, side)
-        {
-            if let Some(held) = held {
-                let _read = held.take();
-            }
-            return Self::Crease(ProvenCrease {
-                corner,
-                closes: crossed.closes,
-            });
+impl ProvenCrease {
+    const fn verdict(self) -> WedgeVerdict {
+        WedgeVerdict::Crease {
+            convexity: self.convexity,
+            margin: self.margin,
+            short: self.short,
         }
-        Self::Stations(StationClasses { classes, held })
-    }
-}
-
-/// **The contact of a walk's faces over its whole span**, with what the
-/// reading recorded, so that it is read once and recorded where it is used.
-pub(crate) struct HeldContact<T> {
-    read: Option<Result<Contact<T>, geom_core::Indeterminate>>,
-    recording: geom_core::k_stats::Detached,
-}
-
-impl<T: Decide> HeldContact<T> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, whole: the recording is spliced by the reader that uses the reading ([`HeldContact::take`])"
-    )]
-    fn read(walk: &WedgeWalk<'_, T>, reach: crate::ReachBounds<'_, T>, band: Band) -> Self {
-        let (read, recording) = geom_core::k_stats::detached(|| walk.contact_read(reach, band));
-        Self { read, recording }
-    }
-
-    /// The reading, recorded in the caller's frame.
-    fn take(self) -> Option<Result<Contact<T>, geom_core::Indeterminate>> {
-        geom_core::k_stats::splice(self.recording);
-        self.read
     }
 }
 
@@ -993,18 +926,147 @@ fn read_stations<'a, T: Decide>(
 pub(crate) type StationRead<'f, T> = (u32, Station<T>, [FaceJet<'f, T>; 2]);
 
 impl<T: Decide> WedgeWalk<'_, T> {
+    /// **The crease that `contact` proves of the whole walk** (C7), `None`
+    /// where it proves none: the sign it parts to, read off the faces' senses
+    /// ([`Self::convexity_of`]) and recorded once as `side`, on the most that
+    /// they part by.
+    ///
+    /// **No station is on its record.** A station is a point of the edge, and
+    /// the crease holds at every one: one that reads smooth, or lands in the
+    /// band, refutes nothing, and a box that leaves one open where its member
+    /// decides it proves the same crease. So the two record alike, and an
+    /// edge whose stations always land in the band is a crease that a drive
+    /// can certify.
+    ///
+    /// # Errors
+    ///
+    /// [`MixedStations::Contrary`] where a station decides a corner to the
+    /// other side ([`Self::contradicted`]): no geometry reads so, and one of
+    /// the two readings is of something else.
+    pub(crate) fn crease(
+        &self,
+        contact: ContactReading<T>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+        side: Role,
+    ) -> Option<Result<ProvenCrease, WedgeRefusal>> {
+        let Some(Ok(Contact::Crossing(crossed))) = contact else {
+            return None;
+        };
+        let proven = self.convexity_of(crossed.sign);
+        let contrary = geom_core::k_stats::step(
+            "a crease proved over the whole edge rests on no station",
+            || {
+                let stations = self.stations().filter_map(|(i, station)| {
+                    let faces = self.faces_at(&station, reach.below().length(), band).ok()?;
+                    Some(faces.into_iter().map(move |faces| (i, station, faces)))
+                });
+                self.contradicted(proven, stations.flatten(), reach, band)
+            },
+            |contrary| !contrary,
+        );
+        if contrary {
+            let mixed = MixedStations::Contrary { crossing: true };
+            return Some(Err(WedgeRefusal::Mixed(mixed)));
+        }
+        let parted = match proven {
+            Convexity::Convex => crossed.parted,
+            Convexity::Concave => -crossed.parted,
+        };
+        let margin = Margin::held(parted).hull_bound();
+        let read = recorded_as(side, || {
+            decide_nonzero_reported(WedgeRead::Sign, margin, band)
+        });
+        Some(
+            read.map(|(_, margin)| ProvenCrease {
+                convexity: proven,
+                margin,
+                short: crossed.short,
+            })
+            .map_err(|cause| {
+                WedgeRefusal::InBand(WedgeEscalation::at(WedgeRung::Sign, cause.erased()))
+            }),
+        )
+    }
+
+    /// Whether some one of `stations` decides a corner whose convexity is not
+    /// `proven`: every one that decides is compared, and one that does not
+    /// is passed over.
+    fn contradicted<'f>(
+        &self,
+        proven: Convexity,
+        stations: impl Iterator<Item = StationRead<'f, T>>,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> bool
+    where
+        T: 'f,
+    {
+        let senses = [self.plus.sense, self.minus.sense];
+        stations
+            .filter_map(|(_, station, [f1, f2])| {
+                let tangent = Some(station.tangent());
+                let read = classify_faces(f1, f2, station.point(), tangent, reach, band);
+                match read.ok()?.0 {
+                    Dihedral::Corner(corner) => corner.convexity(&station, senses, band).ok(),
+                    Dihedral::Tangent(_) => None,
+                }
+            })
+            .any(|(read, _)| read != proven)
+    }
+
+    /// **Whether a crease's faces part along all of it** (C7,
+    /// `crates/topo/README.md`, "How the wedge at an edge is read"): what a
+    /// body at rest asks of one whose faces come short of the band somewhere
+    /// ([`WedgeVerdict::Crease`]'s `short`). Its class does not say so there.
+    /// Where the faces lie flat they run on to opposite sides; where they do
+    /// not, the stretch has to run from an end of the edge, with the faces
+    /// opening steadily from it (`crate::contact`'s `opens_from_ends`).
+    ///
+    /// A crease of an edge that no identity means reaches is carried by the
+    /// turn bound, which holds its sine off zero all along it.
+    ///
+    /// # Errors
+    ///
+    /// [`WedgeRung::Wedge`]: the reading of the first stretch where the faces
+    /// are folded and close, or are not decided to do neither.
+    pub fn opens_where_folded(
+        &self,
+        convexity: Convexity,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeEscalation> {
+        let ends = self.around.map_or(Ends::Vertices, |_| Ends::None);
+        let sign = [NonzeroSign::Positive, NonzeroSign::Negative]
+            .into_iter()
+            .find(|&sign| self.convexity_of(sign) == convexity);
+        let sign = sign.unwrap_or_else(|| unreachable!("a crossing has one of two convexities"));
+        let outward = self.plus.sense == self.minus.sense;
+        let faces = self.along();
+        self.on_ladder(
+            reach,
+            |arms| {
+                let crease = (sign, outward);
+                let (carrier, span) = (self.carrier, self.span);
+                crate::contact::folds_open_over(faces, carrier, span, crease, (arms, ends), band)
+            },
+            |read| !matches!(read, Some(Err(_))),
+        )
+        .unwrap_or(Ok(()))
+        .map_err(|cause| WedgeEscalation::at(WedgeRung::Wedge, cause))
+    }
+
     /// **What the stations' reading certifies of the whole walk** (C7):
     /// the stations refute, and one reader of the faces' contact over the
-    /// whole walk establishes ([`Self::contact_class`]). A sign or class
-    /// that changes between stations is mixed, a lamina is one, an
-    /// escalation is the station's. A crease or a tangency the stations
-    /// agree on stands only where the reader proves that class over the
-    /// whole walk.
+    /// whole walk establishes ([`Self::contact_class`]). A sign that changes
+    /// between stations is mixed, a lamina is one, an escalation is the
+    /// station's. A crease or a tangency the stations agree on stands only
+    /// where the reader proves that class over the whole walk.
     fn spanned(
         &self,
         verdict: WedgeVerdict,
         stations: &[StationRead<'_, T>],
-        held: Option<HeldContact<T>>,
+        contact: ContactReading<T>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> WedgeVerdict {
@@ -1013,92 +1075,9 @@ impl<T: Decide> WedgeWalk<'_, T> {
             WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
             verdict => return verdict,
         };
-        match self
-            .contact_class(tangency, stations, held, reach, band)
+        self.contact_class(tangency, stations, contact, reach, band)
             .map_err(ContactRefusal::wedge)
-        {
-            Ok(None) => verdict,
-            Ok(Some(crossed)) => match verdict {
-                WedgeVerdict::Crease {
-                    convexity, margin, ..
-                } if convexity == self.convexity_of(crossed.sign) => WedgeVerdict::Crease {
-                    convexity,
-                    margin,
-                    closes: crossed.closes,
-                },
-                _ => WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true }),
-            },
-            Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
-            Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
-        }
-    }
-
-    /// **A point's reading of a crossing the whole edge's reader proved**:
-    /// the first corner read at the walk's stations, in schedule order, and
-    /// then at its two ends, with its convexity, recorded as `side`, and
-    /// margin. The points are the edge's own, and not that reader's, whose
-    /// cut no reading may turn on. `None` where no point reads a corner, or
-    /// the first is of the other sign.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: a point that reads no corner is passed over, and the crossing it would confirm is proven already; the one that answers is spliced whole"
-    )]
-    fn corner_of(
-        &self,
-        crossed: Crossed,
-        reach: crate::ReachBounds<'_, T>,
-        band: Band,
-        side: Role,
-    ) -> Option<(Convexity, geom_core::MarginDiag)> {
-        let ends = match self.around {
-            None => vec![self.span.0, self.span.1],
-            Some(_) => vec![],
-        };
-        let ends = ends.into_iter().map(|t| Station::on(self.carrier, t));
-        let ((convexity, margin), recording) = self
-            .stations()
-            .map(|(_, station)| station)
-            .chain(ends)
-            .find_map(|station| {
-                let (read, recording) =
-                    geom_core::k_stats::detached(|| self.corner_at(&station, reach, band, side));
-                Some((read?, recording))
-            })?;
-        geom_core::k_stats::splice(recording);
-        (convexity == self.convexity_of(crossed.sign)).then_some((convexity, margin))
-    }
-
-    /// The corner the faces read at `station`, by every pair of normals they
-    /// have there ([`Self::faces_at`]): `None` where they read none, or two.
-    fn corner_at(
-        &self,
-        station: &Station<T>,
-        reach: crate::ReachBounds<'_, T>,
-        band: Band,
-        side: Role,
-    ) -> Option<(Convexity, geom_core::MarginDiag)> {
-        let senses = [self.plus.sense, self.minus.sense];
-        let faces = self.faces_at(station, reach.below().length(), band).ok()?;
-        let mut first: Option<(Convexity, geom_core::MarginDiag)> = None;
-        for [f1, f2] in faces {
-            let (dihedral, _) = classify_faces(
-                f1,
-                f2,
-                station.point(),
-                Some(station.tangent()),
-                reach,
-                band,
-            )
-            .ok()?;
-            let Dihedral::Corner(corner) = dihedral else {
-                return None;
-            };
-            let read = recorded_as(side, || corner.convexity(station, senses, band)).ok()?;
-            if first.get_or_insert(read).0 != read.0 {
-                return None;
-            }
-        }
-        first
+            .map_or_else(WedgeVerdict::from, |()| verdict)
     }
 
     /// The convexity a crossing of raw sign `raw` reads (in the faces'
@@ -1113,22 +1092,15 @@ impl<T: Decide> WedgeWalk<'_, T> {
         }
     }
 
-    /// **The one reading of the walk's contact class over its whole
-    /// span** (C7, [`crate::contact`]), for the class its stations agree
-    /// on (`tangency`, else a crease): the identity means the faces and
-    /// the carrier admit ([`crate::contact::contact_over`]), chosen by the
-    /// geometry and never by that class, and where neither reaches, a
-    /// crease's turn bound ([`Self::covers`]). `Ok(Some(crossed))`
-    /// is a crossing the identity proved: its sign in the faces' chart
-    /// normals and the carrier's direction, for the caller to set against
-    /// its stations', and the ends it closes at. `Ok(None)` is the stations'
-    /// class proved over the walk with nothing more to compare (a touch, or a
-    /// crease the bound carried). `held` is the identity means' reading
-    /// where the caller has taken it.
+    /// **What the reading of the whole walk makes of the class its stations
+    /// agree on** (C7, [`crate::contact`]; `tangency`, else a crease), where
+    /// `contact` proved no crease ([`Self::crease`]): a tangency stands where
+    /// `contact` is a touch, and a crease where no identity means reaches the
+    /// walk and the turn bound carries it ([`Self::covers`]).
     ///
     /// # Errors
     ///
-    /// [`WedgeRefusal::Mixed`] where the reader finds the contact turning
+    /// [`WedgeRefusal::Mixed`] where the reader finds the crease changing sign
     /// inside the walk ([`MixedStations::Turn`]);
     /// [`ContactRefusal::Contrary`] where it decides the other class over
     /// the whole walk; [`WedgeRefusal::InBand`] at [`WedgeRung::Span`]
@@ -1137,38 +1109,36 @@ impl<T: Decide> WedgeWalk<'_, T> {
         &self,
         tangency: bool,
         stations: &[StationRead<'_, T>],
-        held: Option<HeldContact<T>>,
+        contact: ContactReading<T>,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Result<Option<Crossed>, ContactRefusal> {
+    ) -> Result<(), ContactRefusal> {
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
                 WedgeRung::Span,
                 cause,
             )))
         };
-        let read = held.map_or_else(|| self.contact_read(reach, band), HeldContact::take);
-        match read {
+        match contact {
             None if tangency => Err(span(crate::dihedral_side::unread(
                 WedgeChartRead::Span,
                 band,
             ))),
             None => self
                 .covers(stations, reach, band)
-                .map(|()| None)
                 .map_err(|cause| ContactRefusal::Wedge(WedgeRefusal::InBand(cause))),
             Some(Err(cause)) => Err(span(cause)),
-            Some(Ok(Contact::Mixed { from, to, sign, .. })) => Err(ContactRefusal::Wedge(
-                WedgeRefusal::Mixed(MixedStations::Turn { from, to, sign }),
+            Some(Ok(Contact::Mixed { from, to, .. })) => Err(ContactRefusal::Wedge(
+                WedgeRefusal::Mixed(MixedStations::Turn { from, to }),
             )),
-            Some(Ok(Contact::Touching)) if tangency => Ok(None),
-            Some(Ok(Contact::Crossing(crossed))) if !tangency => Ok(Some(crossed)),
+            Some(Ok(Contact::Touching)) if tangency => Ok(()),
             // A crease whose sign jumps at a knot of a face's chart is no
             // one convexity, and no turn the stations' words name.
-            Some(Ok(Contact::Crossings { .. })) => Err(span(crate::dihedral_side::unread(
+            Some(Ok(Contact::Crossings)) => Err(span(crate::dihedral_side::unread(
                 ContactRead::Crossing,
                 band,
             ))),
+            Some(Ok(Contact::Crossing(_))) if !tangency => Ok(()),
             Some(Ok(Contact::Touching | Contact::Crossing(_))) => {
                 Err(ContactRefusal::Contrary { crossing: tangency })
             }
@@ -1183,27 +1153,43 @@ impl<T: Decide> WedgeWalk<'_, T> {
     /// crossing and asked an arm that a finer cut bounds more tightly
     /// ([`crate::ChartArmCells::beside_edge`]).
     ///
-    /// **Which cut decided is not on the record.** A crossing's record is one
-    /// answer, of all its pieces, and whether an end closes is asked of the
-    /// sine there at the reach, which reads no arm. A longer arm decides more
-    /// pieces off zero and none the other way, so a finer cut only adds
-    /// crossings. A box and its members so answer alike whichever cuts they
-    /// stop at. Held by
+    /// **Which cut decided is not on the record.** A longer arm raises how far
+    /// the faces are read to part, and the lean against a crease is read at
+    /// the reach, which holds no such arm. So a finer cut turns no answer, and
+    /// a crossing's record is one decision at every cut. A box and its members
+    /// answer alike whichever cuts they stop at. Held by
     /// `a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach`.
-    ///
-    /// A rim walked all the way round has no ends.
-    fn contact_read(
+    pub(crate) fn contact_read(
         &self,
         reach: crate::ReachBounds<'_, T>,
         band: Band,
-    ) -> Option<Result<crate::contact::Contact<T>, geom_core::Indeterminate>> {
-        use crate::contact::{ContactArms, Ends, LazyArm};
-        let ends = self.around.map_or(Ends::Vertices, |_| Ends::None);
+    ) -> ContactReading<T> {
+        let faces = self.along();
+        self.on_ladder(
+            reach,
+            |arms| crate::contact::contact_over(faces, self.carrier, self.span, arms, band),
+            |read| matches!(read, Some(Ok(Contact::Crossing(_)))),
+        )
+    }
+
+    /// The walk's faces, each with its certified image of the edge.
+    fn along(&self) -> crate::contact::Along<'_, T> {
         let image = |k: usize| self.images[k].as_ref().and_then(SideImage::held);
-        let faces = [
+        [
             (self.plus.surface, image(0)),
             (self.minus.surface, image(1)),
-        ];
+        ]
+    }
+
+    /// `ask`, at the crossing's arm read off the cheapest cut of the spline
+    /// faces' cells, and off the next while it is not `settled` and asked an
+    /// arm that a finer cut bounds more tightly.
+    fn on_ladder<R>(
+        &self,
+        reach: crate::ReachBounds<'_, T>,
+        ask: impl Fn(ContactArms<'_, T>) -> R,
+        settled: impl Fn(&R) -> bool,
+    ) -> R {
         // What is read at `cut`, and the cut to read next where it does not
         // stand.
         let read_at = |cut: crate::CellResolution| {
@@ -1213,14 +1199,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 finer.set(read.finer);
                 read.arm
             };
-            let arms = ContactArms {
+            let read = ask(ContactArms {
                 crossing: LazyArm::new(&cell, &read_arm),
                 touching: reach,
-            };
-            let read =
-                crate::contact::contact_over(faces, self.carrier, self.span, arms, ends, band);
-            let crosses = matches!(read, Some(Ok(Contact::Crossing(_))));
-            (read, finer.get().filter(|_| !crosses))
+            });
+            let next = finer.get().filter(|_| !settled(&read));
+            (read, next)
         };
         let mut cut = crate::CellResolution::Span;
         loop {
@@ -1628,6 +1612,7 @@ fn implicit_turn<T: Decide>(
 fn station_fold<T: Decide>(
     walk: &WedgeWalk<'_, T>,
     classes: Result<Vec<ClassRead<'_, T>>, (u32, crate::LeverEscalation)>,
+    contact: ContactReading<T>,
     reach: crate::ReachBounds<'_, T>,
     band: Band,
     side: Role,
@@ -1655,13 +1640,6 @@ fn station_fold<T: Decide>(
         Ok(reads) => reads,
         Err(escalation) => return WedgeVerdict::InBand(escalation),
     };
-    let class: Vec<_> = reads
-        .iter()
-        .map(|&(i, r)| (i, matches!(r, Read::Corner(..))))
-        .collect();
-    if let Some(mixed) = MixedStations::class(&class) {
-        return WedgeVerdict::Mixed(mixed);
-    }
     let corners: Vec<_> = reads
         .iter()
         .filter_map(|&(i, r)| match r {
@@ -1671,14 +1649,18 @@ fn station_fold<T: Decide>(
         .collect();
     if let Some(&(_, convexity, margin)) = corners.first() {
         let signs: Vec<_> = corners.iter().map(|&(i, c, _)| (i, c)).collect();
-        return MixedStations::sign(&signs).map_or(
-            WedgeVerdict::Crease {
+        if let Some(mixed) = MixedStations::sign(&signs) {
+            return WedgeVerdict::Mixed(mixed);
+        }
+        let smooth = reads.iter().find(|(_, r)| matches!(r, Read::Tangent(..)));
+        return match smooth {
+            None => WedgeVerdict::Crease {
                 convexity,
                 margin,
-                closes: None,
+                short: false,
             },
-            WedgeVerdict::Mixed,
-        );
+            Some(&(i, _)) => faded(contact, i, band).into(),
+        };
     }
     let tangents: Vec<_> = reads
         .iter()
@@ -1696,6 +1678,37 @@ fn station_fold<T: Decide>(
         SecondOrderWalk::Stopped(escalation) => return WedgeVerdict::InBand(escalation),
     };
     material_outcome(&reads.pairings, separation, &reads.ends, margin, in_band)
+}
+
+/// **What refuses an edge some of whose stations read a corner and one,
+/// `smooth`, a tangency**, where the reading of the whole edge, `contact`,
+/// proved no crease of it (C7): they refute the tangency, and nothing carries
+/// the crease across the stretch where it fades. *Not yet*: on an edge that no
+/// identity means reaches, the turn bound carries a crease between corners
+/// alone
+/// (`work/embedsmooth/a-crease-that-fades-on-an-edge-no-identity-reaches-is-undecided.md`).
+///
+/// It is the wedge's rung and not the span's: a station here is no corner,
+/// so a body at rest may not stand on the stations as it does where they
+/// agree.
+pub(crate) fn faded<T: Decide>(
+    contact: ContactReading<T>,
+    smooth: u32,
+    band: Band,
+) -> WedgeRefusal {
+    let cause = match contact {
+        Some(Ok(Contact::Touching)) => {
+            return WedgeRefusal::Mixed(MixedStations::Contrary { crossing: false });
+        }
+        Some(Ok(Contact::Mixed { from, to, .. })) => {
+            return WedgeRefusal::Mixed(MixedStations::Turn { from, to });
+        }
+        Some(Err(cause)) => cause,
+        Some(Ok(Contact::Crossing(_) | Contact::Crossings)) | None => {
+            crate::dihedral_side::unread(WedgeChartRead::Span, band)
+        }
+    };
+    WedgeRefusal::InBand(WedgeEscalation::at(WedgeRung::Wedge, cause).at_station(smooth))
 }
 
 /// One station's class read.
