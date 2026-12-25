@@ -119,7 +119,7 @@ fn review_a_box_that_answers_holds_its_members() {
         .ok()
         .and_then(|s| s.parse().ok())
         .unwrap_or(400);
-    let results: Vec<(String, [usize; 5], Vec<String>)> = std::thread::scope(|s| {
+    let results: Vec<(String, [usize; 6], Vec<String>)> = std::thread::scope(|s| {
         let jobs: Vec<_> = polys
             .iter()
             .enumerate()
@@ -133,7 +133,7 @@ fn review_a_box_that_answers_holds_its_members() {
                         (x >> 11) as f64 / (1u64 << 53) as f64
                     };
                     let iv = <Interval as Real>::from_f64;
-                    let (mut tally, mut bad) = ([0usize; 5], Vec::new());
+                    let (mut tally, mut bad) = ([0usize; 6], Vec::new());
                     let Some(at) = build::<f64>(poly, *h, tol) else {
                         return (format!("{name} (refused at f64)"), tally, bad);
                     };
@@ -184,7 +184,10 @@ fn review_a_box_that_answers_holds_its_members() {
                         for g in [0.0, 1.0, 0.5, 0.07, 0.31, 0.77, 0.93] {
                             let o = lo + g * (hi - lo);
                             let member = if tall {
-                                let Some(b) = build::<f64>(poly, h + o, tol) else { continue };
+                                let Some(b) = build::<f64>(poly, h + o, tol) else {
+                                    tally[5] += 1;
+                                    continue;
+                                };
                                 read(&b, f.face, p(0.0), n, band)
                             } else {
                                 read(&at, f.face, p(o), n, band)
@@ -217,17 +220,19 @@ fn review_a_box_that_answers_holds_its_members() {
             .collect();
         jobs.into_iter().map(|j| j.join().unwrap()).collect()
     });
-    let mut wrong = 0;
-    for (name, [boxes, answered, clean, side, record], bad) in &results {
+    let (mut wrong, mut skipped) = (0, 0);
+    for (name, [boxes, answered, clean, side, record, unbuilt], bad) in &results {
         println!(
-            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record"
+            "{name}: {boxes} boxes, {answered} answered, {clean} with no escalation, {side} members of another side, {record} of another record, {unbuilt} that do not build"
         );
         for b in bad.iter().take(6) {
             println!("   {b}");
         }
         wrong += side + record;
+        skipped += unbuilt;
     }
     assert_eq!(wrong, 0, "a member of an answering box answers otherwise");
+    assert_eq!(skipped, 0, "a member of an answering box does not build");
 }
 
 fn lifted<T: Real>(p: [f64; 3]) -> [T; 3] {
