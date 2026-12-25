@@ -156,6 +156,11 @@ failure-output = "immediate-final"
 #    2.8 s  sweep::all a_corner_between_ellipse_arcs_is_held::a_corner_between_ellipse_arcs_is_held
 #    0.35 s  topo boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge
 #    0.63 s  topo boolean::overlap_touch_rows::a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid (hosted gate, alone)
+# Over the bar of any fast-set test when they merged (hosted gate, alone):
+#    1.61 s  topo loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges
+#    1.01 s  geom-brep contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round
+#    6.39 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted
+#    6.20 s  editor-core::all a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach
 # Twenty spans of a cubic against a spline patch from a crossing where it is slow (this box, dev, beside other runs):
 #    2.9 s  geom-brep curve_face::spline_face::past_end_rows::a_crossing_at_a_slow_end_is_found_or_refused
 # A line touching a bowl, walked through all 16384 cells a patch's reading may visit (this box, dev, alone):
@@ -212,7 +217,7 @@ failure-output = "immediate-final"
 #   0.29 s  editor-core::all a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates
 #   0.28 s  editor-core::all m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps
 #   0.28 s  editor-core::all eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall
-#   0.28 s  editor-core::all e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
+#   0.28 s  editor-core::all e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid
 #   0.26 s  editor-core::all intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest
 # Drives the app over two documents, thirty frames in all (this box, opt 1,
 # beside a build):
@@ -4178,6 +4183,10 @@ not (
   (binary_id(topo) & test(=boolean::holdings_rows::every_brick_booleans_face_holds_only_member_faces_on_its_plane)) |
   (binary_id(topo) & test(=boolean::holdings_rows::a_union_past_a_corner_bounded_by_slow_edges_refuses_at_a_spline_edge)) |
   (binary_id(topo) & test(=boolean::overlap_touch_rows::a_touch_beside_an_unread_windows_end_is_no_witness_over_the_grid)) |
+  (binary_id(topo) & test(=loop_winding::wall_rows::an_island_a_movement_turns_over_refuses_naming_its_two_edges)) |
+  (binary_id(geom-brep) & test(=contact::tests::two_walls_breakpoints_beside_each_other_are_read_either_way_round)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_pin_slid_out_of_a_notch_turns_a_reading_and_is_not_parted)) |
+  (binary_id(editor-core::all) & test(=a_gather_records_its_gate_once_at_every_taker::a_slab_sliding_across_an_angles_leg_certifies_past_the_angles_reach)) |
   (binary_id(geom) & (test(=curves::fit::tests::the_banded_fit_reproduces_the_dense_solve_at_four_thousand_samples) | test(=curves::on_carrier::rows::a_foots_seed_is_read_only_where_it_seeds_a_search_or_a_bound))) |
   (binary_id(geom) & test(=curves::on_carrier::rows::a_closed_splines_point_reads_on_from_any_seed)) |
   (binary_id(geom-brep) & test(=curve_pair::order_rows::conics_tangent_at_a_shared_end_read_one_answer_in_either_order)) |
@@ -4573,7 +4582,7 @@ not (
   (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_under_a_drawn_schedule)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_the_threads_counts_are_the_serial_walks)) |
   (binary_id(editor-core::all) & test(=review_10701_b::review_two_readers_of_one_assembly_record_alike_whichever_ran_first)) |
-  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_budget_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
+  (binary_id(editor-core::all) & (test(=a_nodes_result_at_the_symbolic_scalar_is_its_keys::a_leaf_served_its_values_counts_its_products_gather) | test(=a_blends_remedy_reviewed::a_chamfer_ten_times_its_disc_states_a_size) | test(=e6_split_reads_interval::a_deciding_node_that_reads_nothing_refuses_naming_it_at_the_root_and_at_a_child) | test(=dsc_checks::touching_placements_are_the_lints_contact_and_no_at_rest_finding) | test(=a_run_over_a_memo_is_the_run_from_nothing::the_host_this_file_drives_evaluates) | test(=m4_pr6_golden::golden_document_evaluates_green_at_its_pinned_eps) | test(=eval10_section_reads_the_nominal::a_seed_on_a_section_radius_moves_the_lofted_wall) | test(=e6_split_reads_interval::a_refusal_names_a_failed_node_at_the_depth_bound_and_at_the_grid) | test(=intent_dprime3_assemble_product_slot::a_placed_seat_made_the_product_is_at_rest))) |
   (binary_id(viewer) & test(=app::properties_pane_tests::a_run_that_stopped_leaves_what_is_drawn_as_it_was)) |
   (binary_id(viewer::all) & (test(=review_10479::a_copy_before_the_row_that_runs_out_can_still_be_moved) | test(=review_10479::a_document_over_its_budget_can_be_brought_back) | test(=review_10479::a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled) | test(=review_10479::a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row) | test(=review_10479::a_mate_the_document_refuses_says_why_past_its_budget) | test(=review_10479::an_edit_that_reads_the_row_that_ran_out_is_said_to_be_untried) | test(=review_10479::driven::the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try))) |
   (binary_id(viewer::all) & test(=review_10401::a_kept_name_is_a_walked_one_after_every_edit)) |
