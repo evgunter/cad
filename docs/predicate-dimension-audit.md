@@ -419,7 +419,7 @@ which is what actually moves the number.
 | `within_band.rs` `line_on_plane` | `WithinBandRead::LineEnd` | a line's distance from a plane at each end of its span, a length: its height read two ways and met, at a point scalar on its data lifted to intervals. The plane's normal is a frame's axis, unit to rounding | m | OK |
 | certify.rs:950/958/992/1000 | carrier/tangent_on_surface_1/2 | implicit_residual (/2r-normalized) | m | OK |
 | certify.rs:1015 | tangent_second_order | κ_rel·arm²/2 | m | OK |
-| certify.rs:1982/1954 | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) on a Positive second-order margin; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) at a second-order refusal, where a definite reading only renames the refusal | m | OK (note N4) |
+| geom-brep tangent.rs (`TangentJet::parallelism`; decided in certify.rs `run_checks` and, as `contact_tangent_parallel`, in topo `boolean/contact_verify.rs`) | tangent_normal_parallel | sinθ / κ_rel (arm = 1/κ_rel, the D4 ¶1 tangency lever) where the second order is Positive at the sample; sinθ × the folded lever arm (`dihedral::folded_lever_arm`) elsewhere, where the certificate's definite reading only renames its refusal and the contact table's is its verdict | m | OK (note N4) |
 | certify.rs:1047 | carrier_matches_mapped_source | point distance | m | OK |
 | certify.rs:1057/1068/1076 | carrier_on_seam_* | residual / radial·unit | m | OK |
 | certify.rs (the tangent arm) | tangent_tube_margin / tangent_drift_coaxial | κ·arm² less the drift; a torus's or cone's coaxiality defect `dev` (the carrier velocity's departure from its Killing field, metres), whose zero is what gives the drift its argument | m | OK |

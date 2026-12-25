@@ -7591,7 +7591,8 @@ impl BooleanError {
             Self::ToolFuseRefused { why } => match why.as_ref() {
                 ToolFuseRefusal::Step(error) => write!(
                     f,
-                    "fusing the cut's resting tool pieces into one material refused: {error}",
+                    "fusing the cut's resting tool pieces into one material refused: {}",
+                    read_at(error, at),
                 ),
                 ToolFuseRefusal::Class {
                     kept,
@@ -7601,7 +7602,8 @@ impl BooleanError {
                     f,
                     "fusing the cut's resting tool pieces into one material refused on the \
                      class their faces make, read across pieces {kept} and {member} of the \
-                     fused group before any of them was joined: {error}",
+                     fused group before any of them was joined: {}",
+                    read_at(error, at),
                 ),
                 ToolFuseRefusal::Holding { .. } => write!(
                     f,
@@ -7934,9 +7936,9 @@ impl BooleanError {
                 other,
             } => write!(
                 f,
-                "an edge of {}'s face {face} lies on the other solid's face {other}, because \
-                 the edge's other face is glued to it, and {face} and {other} are not glued to \
-                 each other: a corner there is not read. {}",
+                "an edge of the {} solid's face {face} lies on the other solid's face \
+                 {other}, because the edge's other face is glued to it, and {face} and {other} \
+                 are not glued to each other: a corner there is not read. {}",
                 operand_word(*operand),
                 geom_core::NOT_YET_ENDING
             ),
@@ -8243,8 +8245,9 @@ pub fn sweep_split(
 /// the realized and idealized sweeps record the same contacts and make
 /// the same splits, which a trace of examined pairs alone cannot show
 /// (a face-free record is attributed to every face on its carrier). Runs
-/// with no glue, as [`sweep_traces`] does, at the recording
-/// scalar only: the comparison is of keys and counts, not of brackets.
+/// with no glue, where [`sweep_traces`] glues the pairs the boolean
+/// decides, and at the recording scalar only: the comparison is of keys
+/// and counts, not of brackets.
 ///
 /// # Errors
 ///
@@ -8412,7 +8415,7 @@ const UNREAD_FIRST_FACE: BooleanError = BooleanError::ClassificationInvariant {
     what: "a wall's second face is read before its first",
 };
 
-/// [`boolean_reduce_declared_strategy`]'s equal cylinder wall pairs.
+/// [`boolean_reduce_declared_strategy`]'s node pairs ([`node::holds_nodes`]).
 const NODE_PAIRS: geom_core::k_stats::QuerySite = geom_core::k_stats::QuerySite::new(
     "bool_node_pairs",
     "the cylinder, cone and sphere face pairs whose boxes meet, read for their nodes",

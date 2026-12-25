@@ -259,8 +259,9 @@ impl<T: topo::AtRestPolicy + Decide> Default for RunWatch<'_, T> {
 
 impl<T: topo::AtRestPolicy + Decide> core::fmt::Debug for RunWatch<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let Self { at: _, told } = self;
         f.debug_struct("RunWatch")
-            .field("told", &self.told.is_some())
+            .field("told", &told.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -283,7 +284,7 @@ impl<'a, T: topo::AtRestPolicy + Decide> RunWatch<'a, T> {
     /// thread it happened on and in the pool that the node ran in, so
     /// parallel work of its own runs there; and once more where the run
     /// stops short. The run goes no further while `told` holds it. `told` may
-    /// stop the run ([`CancelToken`](crate::CancelToken)), but only from the thread it is called
+    /// stop the run ([`super::CancelToken`]), but only from the thread it is called
     /// on; a look taken inside it never returns.
     #[must_use]
     pub fn telling(told: &'a (dyn Fn(&Underway<T>) + Sync)) -> Self {

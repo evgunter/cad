@@ -2162,7 +2162,7 @@ pub(crate) fn distinct<T: SolveScalar>(charts: Vec<Pending<T>>) -> Vec<Pending<T
         (
             std::sync::Arc::as_ptr(&p.chart) as usize,
             p.times.to_bits(),
-            [o.x.upper(), o.y.upper(), o.z.upper()].map(f64::to_bits),
+            [o.x, o.y, o.z].map(|c| [c.lower(), c.upper()].map(f64::to_bits)),
             p.at.is_none(),
         )
     };
