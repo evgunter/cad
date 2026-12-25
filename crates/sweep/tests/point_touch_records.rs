@@ -63,7 +63,7 @@ enum Read {
 /// whatever the record (RESTREAD's row), and any other finding panics.
 fn read(body: &Body<f64>, x: Cell, y: Cell) -> Read {
     let mine = findings(body, &[(x, y)]);
-    let all = |f: fn(&ValidationError) -> bool| !mine.is_empty() && mine.iter().all(|e| f(e));
+    let all = |f: fn(&ValidationError) -> bool| !mine.is_empty() && mine.iter().all(f);
     match mine.as_slice() {
         [] => Read::Confirmed,
         [ValidationError::StaleContactDeclaration { .. }] => Read::Stale,
@@ -546,7 +546,8 @@ fn a_merge_that_joins_an_arc_leaves_its_touch_to_the_cells_that_own_it() {
     let over = |along: f64| (0.5 * along, 2.0);
     let over_the_corner = |along: f64| (0.5 * along, 0.0);
     type Foot = fn(f64) -> (f64, f64);
-    let rows: [(&str, Foot, End, fn(Cells) -> [Cell; 2]); 7] = [
+    type Holders = fn(Cells) -> [Cell; 2];
+    let rows: [(&str, Foot, End, Holders); 7] = [
         ("inside, off", in_top, End::Off, |c| [c.arc, c.top]),
         ("inside, on", in_top, End::On, |c| [c.end, c.top]),
         ("over its boundary", over, End::On, |c| [c.arc, c.side]),
