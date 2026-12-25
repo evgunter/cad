@@ -1,0 +1,10 @@
+bar p 20 0,0 30,0,0.2 30,20 0,20
+open p_top p 2 p 0 20 0 0 1 0
+open p_side p 2 p 0 0 0 -1 0 0
+bar q 20 0,0 30,0,0.02 30,20 0,20
+open q_top q 1 p 0 20 0 0 1 0
+bar c 20 0,0 30,0,-0.2 30,20 0,20
+open c_top c 1 p 0 20 0 0 1 0
+bar cc 20 0,0 30,0,0.2 30,20 0,20
+fillet ccf cc 2 upright 0
+open ccf_top ccf 1 p 0 20 0 0 1 0

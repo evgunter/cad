@@ -1,0 +1,39 @@
+box b 0 80 0 60 0 20
+frustum h1 8 8 8 8 0.2 0.2 0.2 0.2 40
+move h1m h1 0 0 1 0.3 25 30 -10
+frustum h2 8 8 8 8 -0.2 -0.2 -0.2 -0.2 40
+move h2m h2 0 0 1 0.3 25 30 -10
+rev r1 0 0,0 10,0 5,40 0,40
+move r1m r1 1 0 0 1.5707963267948966 55 30 -10
+rev r2 0 0,0 5,0 10,40 0,40
+move r2m r2 1 0 0 1.5707963267948966 55 30 -10
+sub a1 b h1m
+sub a2 b h2m
+sub a3 b r1m
+sub a4 b r2m
+sub a5 a1 r1m
+sub a6 a2 r2m
+open a1o a1 2 p 0 0 20 0 0 1
+open a2o a2 2 p 0 0 20 0 0 1
+open a3o a3 2 p 0 0 20 0 0 1
+open a4o a4 2 p 0 0 20 0 0 1
+open a5o a5 2 p 0 0 20 0 0 1
+open a6o a6 2 p 0 0 20 0 0 1
+open a5s a5 2 p 0 0 20 0 0 1 p 0 0 0 1 0 0
+open a5t a5 2 p 0 0 20 0 0 1 p 0 0 0 1 0 0 p 0 0 0 0 1 0
+fillet a1f a1 3 upright 0
+open a1fo a1f 2 p 0 0 20 0 0 1
+frustum d 40 38 24 25 0.1 0.15 -0.1 0.1 20
+fillet df d 4 upright 0
+open df2 df 2 p 0 0 20 0 0 1 p 0 0 0 0 0 1
+fillet da d 4 all 0
+open da1 da 2 p 0 0 20 0 0 1
+open da2 da 2 p 0 0 0 0 0 1
+# re-entrant drafted corner
+frustum e 12 12 12 12 0.1 0.1 0.1 0.1 60
+move em e 0 0 1 0.2 38 22 -20
+sub de d em
+info de
+open de1 de 2 p 0 0 20 0 0 1
+open de2 de 2 p 0 0 0 0 0 1
+open de3 de 2 p 0 0 0 0 0 1 p 0 0 20 0 0 1
