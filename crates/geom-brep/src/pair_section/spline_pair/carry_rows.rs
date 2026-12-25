@@ -134,12 +134,8 @@ fn two_walls_section_is_carried_and_each_point_reads_on_its_own_component() {
     ] {
         let is_loop = name == "loop";
         let arcs = [false, true].map(|up| xs.iter().map(|&x| point(s, x, up)).collect::<Vec<_>>());
-        for (by, first) in [
-            (Vec3::zero(), true),
-            (Vec3::zero(), false),
-            (far, true),
-        ] {
-            if by != Vec3::zero() && name == "flat" {
+        for (by, first) in [(Vec3::zero(), true), (Vec3::zero(), false), (far, true)] {
+            if by.x > 0.0 && name == "flat" {
                 continue;
             }
             let what = format!("{name}, moved {by:?}, the wall first {first}");
@@ -221,7 +217,8 @@ fn two_branches_that_do_not_part_carry_neither() {
     let (Surface::Nurbs(a), Surface::Nurbs(b)) = (wall(1.0), sheet.surface()) else {
         unreachable!("the fixtures are splines")
     };
-    let branches = Section::of(&a, &b, band())
+    let domain = crate::pair_section::domain_about(pt(0.0, 1.0, 1.0), 8.0, 16.0);
+    let branches = Section::of(&a, &b, domain, band())
         .expect("the pair poses")
         .all()
         .expect("the pair reads whole")

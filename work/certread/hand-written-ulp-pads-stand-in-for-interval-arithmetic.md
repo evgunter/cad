@@ -94,7 +94,7 @@ Moved from `work/issues/` to `work/scalar/` on 2026-11-03, when the `work/issues
   an `Interval` lane's bound by hand (`pair_section::farthest`'s
   `1 + 1e-12`, `pcurve_cache::patch::Patch::over`'s `next_up` chain and
   `1 + 1e-12`, `spline_implicit::bracket`'s `next_up`,
-  `spline_implicit::cells::Cells::near`'s `1e-9` pads): each is owed
+  `cells::Cells::near`'s `1e-9` pads): each is owed
   the computation at `Interval` this row asks for.
 
 - 2026-12-12 — U1's fix pass, from PR 9010's review: a fourth hit of
