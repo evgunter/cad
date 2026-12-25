@@ -300,6 +300,15 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "JunctionEndUnread (a closed edge)",
+            BooleanError::JunctionEndUnread {
+                operand: Operand::A,
+                face,
+                edge,
+                gap: topo::JunctionEndGap::Closed,
+            },
+        ),
+        (
             "CurvedSectorSideUnsupported",
             BooleanError::CurvedSectorSideUnsupported {
                 verdict: geom_brep::recourse::Refused::Negative {

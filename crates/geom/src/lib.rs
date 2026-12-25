@@ -175,6 +175,7 @@ pub use chart_point::{
     NoClosedInverse,
 };
 pub use cover::stored::{Stored, StoredExtent, StoredPoint};
+pub use curves::nearest_on::{NearestFound, NearestOn, RatedCurve, RatesOver};
 pub use curves::one_foot::{self, FootRead, StoresFoot};
 pub use curves::second_derivative::{SecondDerivativeUnbounded, nonrational_second_derivative_sup};
 #[cfg(any(test, feature = "test-support"))]
@@ -187,10 +188,11 @@ pub use curves::{
     NurbsCurve2, NurbsCurve3, OnCarrier, PERIODIC_DEGREE, PERIODIC_MIN_KNOTS, ParamSide,
     PeriodicError, PeriodicNurbs3, PeriodicViewError, PieceRead, PieceStep, PieceWalkRefusal,
     Position, Projection2, Projection3, ProjectionRun2, ProjectionRun3, Ray, RefitSkip, SeamSide,
-    Sought, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past, compose_chain,
-    conic_period, crest_roots, ellipse_level_clearance, jet_product, level_clearance, spans_met,
-    spiric_curvature_sup, spiric_f_range, spiric_period, spiric_period_rate_bounds, spiric_radial,
-    spiric_rate_bounds, spiric_regime, spiric_window, spiric_window_rate_bounds, transcendental,
+    Sought, SpeedsBySpan, SpiricFrame, SpiricInvalid, SpiricRegime, SpiricWindow, arc_past,
+    compose_chain, conic_period, crest_roots, ellipse_level_clearance, jet_product,
+    level_clearance, spiric_curvature_sup, spiric_f_range, spiric_period,
+    spiric_period_rate_bounds, spiric_radial, spiric_rate_bounds, spiric_regime, spiric_window,
+    spiric_window_rate_bounds, transcendental,
 };
 pub use datum::{AnalyticData, DatumValue};
 pub use frame::{Frame, plane_offset};

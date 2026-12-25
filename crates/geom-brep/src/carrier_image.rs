@@ -208,6 +208,12 @@ const ENTRY: f64 = 0.5;
 /// the band, which is what keeps the path on its own sheet where a
 /// whole step would land on another, or where the projection does not
 /// settle.
+///
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// spent short of a break ([`crossing`], [`landing`]), it leaves the span
+/// its middle knot in the break's place, and spent on the path itself the
+/// refusal can be one that a trace answers with a finer fit
+/// (`ssi::certify::located_image_refusal`).
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
@@ -523,14 +529,16 @@ impl<'a, T: Decide + Bounds> Wall<'a, T> {
         core::array::from_fn(|k| self.laps[k].map_or(uv[k], |l| l.lifted(uv[k], n[k])))
     }
 
-    /// The wall's point at a chart point of the path.
-    fn point(&self, uv: Point2<f64>) -> Point3<T> {
+    /// The wall's point at a chart point of the path, a foot or a foot put
+    /// on a seam's line: read for how far apart two such points stand, in
+    /// `f64`, to place the image its certificate then decides.
+    fn point(&self, uv: Point2<f64>) -> Point3<T>
+    where
+        T: geom_core::CertifiedEnclosure,
+    {
         let uv = [uv.x, uv.y];
         let [u, v] = self.base(uv, self.lap(uv));
-        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Wall::point: a
-        //   chart point of the wall image's foot path, read as a place of the wall; the image is
-        //   evidence its certificate decides
-        self.net.eval(T::from_computed(u), T::from_computed(v))
+        self.net.eval_at(u, v)
     }
 
     /// The sides the path is held to: the wall's rectangle, less the sides
@@ -651,14 +659,10 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
 }
 
 /// **The wall's foot of the carrier's point at `at`, from the seed `uv`**:
-/// Newton's run ([`NurbsSurface::project_from_seed`]) in the seed's lap, its
-/// best iterate read as a foot at the band ([`wall_foot`]).
-///
-/// Newton's steps are clamped to the knot rectangle, so in the cover a run
-/// that ends pressed against a seam is run again from the same point of the
-/// seam's other side, in the next lap, and the nearer foot is the wall's. A
-/// carrier on the seam is as near from both, and keeps the seam line it was
-/// reached at.
+/// Newton's run in the seed's lap, carried past the seams the wall closes at
+/// into the next one ([`NurbsSurface::project_across`]), its best iterate
+/// read as a foot at the band ([`wall_foot`]). A carrier on the seam is as
+/// near from both sides, and keeps the seam line it was reached at.
 ///
 /// # Errors
 ///
@@ -677,55 +681,21 @@ fn settle<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let p = read.point(at);
-    // A run's last iterate in the domain, whether or not it is a foot, and
-    // the foot it is.
-    let run = |[u, v]: [f64; 2]| {
-        let run = wall.net.project_from_seed(p, u, v);
-        let last = run.best.map(|best| ([best.u, best.v], mid(best.distance)));
-        (
-            last,
-            wall_foot(band, WallFoot::Image)(run).map(|f| mid(f.distance)),
-        )
-    };
     let mut lap = wall.lap([seed.x, seed.y]);
-    let mut here = run(wall.base([seed.x, seed.y], lap));
-    for axis in 0..2 {
-        let (Some(_), Some((uv, _))) = (wall.laps[axis], here.0) else {
-            continue;
-        };
-        let (lo, hi) = rectangle(wall.net)[axis];
-        let (far, step) = if uv[axis] == lo {
-            (hi, -1)
-        } else if uv[axis] == hi {
-            (lo, 1)
-        } else {
-            continue;
-        };
-        let mut across = uv;
-        across[axis] = far;
-        let there = run(across);
-        let nearer = match (here.1, there.1) {
-            (Some(here), Some(there)) => there < here,
-            (None, Some(_)) => true,
-            (_, None) => false,
-        };
-        if nearer && there.0.is_some_and(|(uv, _)| uv[axis] != far) {
-            here = there;
-            lap[axis] += step;
-        }
+    let [u, v] = wall.base([seed.x, seed.y], lap);
+    let closed = wall.laps.map(|laps| laps.is_some());
+    let (run, carried) = wall.net.project_across(read.point(at), (u, v), closed);
+    for (lap, carried) in lap.iter_mut().zip(carried) {
+        *lap += carried;
     }
-    match here {
-        (Some((uv, _)), Some(standoff)) => {
-            let [u, v] = wall.lifted(uv, lap);
-            Ok(Foot {
-                at,
-                uv: Point2::new(u, v),
-                standoff,
-            })
-        }
-        (last, _) => Err(last.map_or(f64::NAN, |(_, distance)| distance)),
-    }
+    let reached = run.best.map_or(f64::NAN, |best| mid(best.distance));
+    let foot = wall_foot(band, WallFoot::Image)(run).ok_or(reached)?;
+    let [u, v] = wall.lifted([foot.u, foot.v], lap);
+    Ok(Foot {
+        at,
+        uv: Point2::new(u, v),
+        standoff: mid(foot.distance),
+    })
 }
 
 /// **A Newton run on the wall read as a foot at `band`**: the one reading
@@ -1110,7 +1080,11 @@ where
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
 // path's stretches within the image's share of a seam, the wall read at middles, at carrier_image's
 // bound; decides on no bracket
-fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], within: f64) {
+fn settled_on_seams<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
+    wall: &Wall<'_, T>,
+    feet: &mut [Foot],
+    within: f64,
+) {
     for axis in 0..2 {
         let Some(laps) = wall.laps[axis] else {
             continue;

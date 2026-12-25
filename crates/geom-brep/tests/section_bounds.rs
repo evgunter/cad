@@ -444,6 +444,66 @@ fn a_stretch_that_ends_on_a_touch_refuses() {
     );
 }
 
+/// **Turned askew to its boxes, an arc's floor is still within two of its
+/// own least sine**: the two equal cylinders of
+/// [`a_stretch_that_ends_on_a_touch_refuses`] in a frame askew to the axes,
+/// and an arc of 0.15 m that stops a milliradian short of the touch. The
+/// boxes of its first pieces state a floor of a seventeenth of the angle's
+/// sine: red where a piece settles at whatever floor its box states.
+#[test]
+fn an_askew_arcs_floor_is_within_two_of_its_angle() {
+    let r = 0.5;
+    let z = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let (x, y) = normal_frame(z);
+    let o = p(0.0, 0.0, 0.0);
+    let (gap, half_pi) = (1e-3_f64, core::f64::consts::FRAC_PI_2);
+    let arc = mapped_arc(
+        (half_pi - gap - 0.3, half_pi - gap),
+        |u, v| ((x + y) * u + z * v) * r,
+        o,
+    );
+    let (c1, c2) = (cylinder(o, x, r), cylinder(o, y, r));
+    let fine = Band::new(1e-14, 1e-13).unwrap();
+    let got = tube_bounds(&arc, arc.domain(), &c1, &c2, fine).expect("short of the touch");
+    // `cos θ = sin²φ`, so `sin θ = cos φ·√(1 + sin²φ)`.
+    let least = gap.sin() * (1.0 + gap.cos().powi(2)).sqrt();
+    assert!(
+        got.sin_floor <= least && got.sin_floor >= 0.5 * least,
+        "{} against {least}",
+        got.sin_floor
+    );
+}
+
+/// **A floor the budget runs out on is refused**: two equal cylinders whose
+/// axes part by a tenth of a milliradian cross at no more than that angle
+/// all round the ellipse about them, and askew to the axes a piece's box
+/// states half the angle only once it is some ten micrometres long. A
+/// radian of the ellipse takes more such pieces than the budget, though
+/// every piece's middle states the angle. Red where the least floor read so
+/// far is answered with. A hundredth of a radian is cut within the budget.
+#[test]
+fn a_floor_the_budget_runs_out_on_is_refused() {
+    let (r, beta) = (0.5, 1e-4_f64);
+    let z = Vec3::new(1.0, 2.0, 3.0).normalize();
+    let (x, y) = normal_frame(z);
+    let o = p(0.0, 0.0, 0.0);
+    let (c, s) = ((0.5 * beta).cos(), (0.5 * beta).sin());
+    let (c1, c2) = (cylinder(o, x * c - y * s, r), cylinder(o, x * c + y * s, r));
+    let fine = Band::new(1e-14, 1e-13).unwrap();
+    let read = |half: f64| {
+        let arc = mapped_arc((-half, half), |u, v| (y * (u / c) + z * v) * r, o);
+        tube_bounds(&arc, arc.domain(), &c1, &c2, fine)
+    };
+    let got = read(0.5);
+    assert!(matches!(got, Err(Unstated::Pose(_))), "{got:?}");
+    let short = read(5e-3).expect("a hundredth of a radian");
+    assert!(
+        short.sin_floor <= beta && short.sin_floor >= 0.49 * beta,
+        "{} against {beta}",
+        short.sin_floor
+    );
+}
+
 /// **At general poses the stated floor lies under the section's own
 /// sin θ.** Each carrier is an exact arc of its pair's section (to
 /// rounding), short enough that its floor reads within a few percent of

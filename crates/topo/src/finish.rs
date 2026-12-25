@@ -2684,6 +2684,9 @@ impl ValidationError {
             Self::JoinableVertexAtRest { .. } | Self::JoinUndecidedAtRest { .. } => F::Join,
             Self::MergeableFacesAtRest { .. } | Self::MergeUndecidedAtRest { .. } => F::Merge,
             Self::LoopRoleInverted { .. }
+            | Self::LoopTurnUndecided { .. }
+            | Self::LoopTurnUncertified { .. }
+            | Self::LoopEnclosesNothing { .. }
             | Self::CurvedSenseInverted { .. }
             | Self::SeamRegionOvercovered { .. }
             | Self::SeamRegionCoverUnresolved { .. }
@@ -3336,6 +3339,10 @@ pub(crate) mod standing_tests {
         (
             "ChordScale",
             "a chord past the reading's scale; shorter edges avoid it",
+        ),
+        (
+            "WallCostly",
+            "a spline face whose measure takes too long; a lower degree avoids it",
         ),
         (
             "CensusUnsupported/ChartRegion/ArmUnbounded",

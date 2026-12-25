@@ -130,16 +130,18 @@ fn a_spline_touch_across_planes_refuses_on_its_spread() {
     }
 }
 
-/// **The walk's budget gives a touch no place either.** At radius `320ε` the
-/// two orders' witnesses stand `11ε` apart, and the walk runs out of pieces
-/// about the touch before it finishes. The refusal is the budget's, and it
-/// says that the two meet.
+/// **The walk's budget gives a touch no place either.** `y = 10x³` runs
+/// along the axis at the origin, within the band of it for 2 cm at
+/// ε = 1e-6, and its span's bend cuts that stretch into more pieces than
+/// the budget. A witness is found on it first. The refusal is the budget's,
+/// and it says that the two meet.
 ///
 /// Red where only a finished walk is held: `found` holds the witness.
 #[test]
 fn a_touch_the_walks_budget_ends_at_has_no_place() {
     let eps = 1e-6;
-    let [x, y] = touching(320.0 * eps);
+    let x = cubic(-1.0, 1.0, [0.0, 0.0, 10.0, 0.0]);
+    let y = cubic(-0.83, 0.9, [0.0; 4]);
     let (x, y) = (Span::new(&x, (0.0, 1.0)), Span::new(&y, (0.0, 1.0)));
     for (a, b) in [(&x, &y), (&y, &x)] {
         let refusal = meet(a, b, admitted(eps)).unwrap_err();

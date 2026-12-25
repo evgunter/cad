@@ -21,7 +21,7 @@ use geom_core::{Band, Decide, Margin, Real, Sign};
 
 use super::{
     Chain, Channel, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart, bezier_cells, gap, lifted,
-    loops_side, window_arms,
+    loops_side,
 };
 use crate::body::Body;
 use crate::chain_parity::{ChainSideUnread, Pending, Side};
@@ -32,11 +32,12 @@ use crate::pcurves::{
 use crate::validate::decide;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
-/// have read.
+/// have read. A cap: loops that spend it are not shown apart, which
+/// refuses ([`LoopsApart::decided`]).
 const PAIR_VISITS: usize = 1 << 16;
 
 /// What a window's arms cost in those pairs, one reading over the chart's
-/// cells.
+/// cells: a price on [`PAIR_VISITS`], and no bound of its own.
 const WINDOW_VISITS: usize = 1 << 6;
 
 /// Why a face's loops were not shown to bound one region. A loop is named
@@ -232,7 +233,7 @@ impl Tree {
 
 /// **The chart in metres over a window**: a displacement `(du, dv)` in it
 /// is at least `√((arms₀·du)² + (arms₁·dv)²)` long along the wall
-/// ([`window_arms`]), and every way out of the window at least `exit`.
+/// ([`Trim::arms_over`]), and every way out of the window at least `exit`.
 #[derive(Clone, Copy)]
 struct Meter {
     arms: [f64; 2],
@@ -329,14 +330,13 @@ impl<S: Decide<Value = S>> Trim<S> {
         })
     }
 
-    /// [`window_arms`] over `window`, about the origin, as their floors. An
+    /// [`Trim::arms_over`] over `window`, about the origin, as their floors. An
     /// arm in band is none: a narrower window's stands in for it, or the
     /// loops are not shown apart, which refuses.
     fn meter_arms(&self, cells: &[Patch<S>], window: Rect, band: Band) -> Option<[f64; 2]> {
-        let [ou, ov] = self.origin_value();
         let mut pending = Pending::default();
         let arms = pending.read(
-            || window_arms(cells, window.shifted(ou, ov), band),
+            || self.arms_over(cells, window, band),
             |arms| arms.as_ref().err().copied().flatten(),
         );
         pending.past();
@@ -346,7 +346,7 @@ impl<S: Decide<Value = S>> Trim<S> {
     }
 
     /// The meter over a window round `at`, the widest of [`Trim::windows`]
-    /// that has arms.
+    /// that has arms; why the widest is said there.
     fn meter_about(&self, cells: &[Patch<S>], at: Rect, band: Band) -> Option<Meter> {
         let q = self.principal(at);
         let ((du, dv), (su, sv)) = (self.domain.size(), q.size());

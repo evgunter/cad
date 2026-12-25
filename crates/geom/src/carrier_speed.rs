@@ -312,9 +312,8 @@ pub fn accel_hi_over<T: SpanLocate>(carrier: &crate::Curve3<T>, run: (T, T)) -> 
 /// (`NurbsCurve3::curvature_upper_bound`). A floor not above zero is read
 /// as zero, so a spline whose floor certifies nothing (a cusp, or a
 /// hodograph near the origin, whose `f64` floor can read negative), or
-/// with a crease, bounds no
-/// finite curvature: infinite or NaN at `f64`, poison at `Interval` for
-/// a crease. At `Interval` a floor whose enclosure straddles zero gives
+/// with a crease, bounds no finite curvature: infinite or NaN at `f64`,
+/// poison at `Interval` for a crease. At `Interval` a floor whose enclosure straddles zero gives
 /// an enclosure unbounded above, `[x, +∞]`, which reads as a length
 /// ([`geom_core::is_finite_length`]) but bounds nothing above.
 pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
@@ -324,8 +323,9 @@ pub fn curvature_hi<T: SpanLocate>(carrier: &crate::Curve3<T>) -> T {
 /// A bound on the carrier's curvature over the parameters `[t0, t1]`:
 /// [`curvature_hi`]'s, except on a spline, read over the spans the run
 /// meets alone (`NurbsCurve3::curvature_upper_bound`), and on a spiric,
-/// whose `|C″|` is read over the run's window ([`crate::spiric_window_rate_bounds`], never more than the
-/// period's) against its minor radius. A crease costs only the runs not
+/// whose `|C″|` is read over the run's window
+/// ([`crate::spiric_window_rate_bounds`], never more than the period's)
+/// against its minor radius. A crease costs only the runs not
 /// proved clear of it, so a spline with a crease bounds a finite
 /// curvature on a run inside a smooth stretch of it. On every other
 /// carrier, a closed spline included (it has no crease to be clear of),

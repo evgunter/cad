@@ -38,10 +38,11 @@
 //! across its piece, and its bound is finite only where it is: a spline with
 //! a crease clears on the first reading alone. Pieces stop at
 //! [`geom_core::bisect::tangency_floor`] of `1/κ`, `κ` the two pieces'
-//! summed curvature bound (`PairWalkRead::Piece`). Where that bound is not
+//! summed curvature bound, or once their reach is not proved past the band
+//! (`PairWalkRead::Piece`, [`stops`]). Where the curvature bound is not
 //! finite (a spline with a crease, or whose speed floor certifies nothing)
 //! the floor is zero, poison, or at `Interval` an enclosure reaching zero,
-//! and a piece stops only once its reach is within the band. A pair that
+//! and the band alone stops a piece. A pair that
 //! stops is polished toward the meeting by Gauss–Newton held to the two spans
 //! (`polish::pair_held`; an endless span holds nothing), and the polished
 //! pair is read as that pair (`Found::read_pair`): its own gap and each
@@ -180,9 +181,9 @@ struct Read<'r, 's, T: Decide> {
     span: &'r Span<'s, T>,
     curvature: T,
     /// A spline's speed bound over each of its knot spans
-    /// ([`geom::NurbsCurve3::span_speed_upper_bounds`]); empty on every
-    /// other carrier, whose bound is the span's.
-    speeds: Vec<((T, T), T)>,
+    /// ([`geom::NurbsCurve3::speeds_by_span`]); none on every other
+    /// carrier, whose bound is the span's.
+    speeds: Option<geom::SpeedsBySpan<T>>,
 }
 
 impl<'r, 's, T: Decide> Read<'r, 's, T> {
@@ -191,8 +192,8 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
             span,
             curvature: geom::carrier_speed::curvature_hi(span.carrier()),
             speeds: match (span.carrier().kind(), span.carrier().whole_net()) {
-                (CurveKind::Nurbs, Some(net)) => net.span_speed_upper_bounds().unwrap_or_default(),
-                _ => Vec::new(),
+                (CurveKind::Nurbs, Some(net)) => Some(net.speeds_by_span()),
+                _ => None,
             },
         }
     }
@@ -206,19 +207,14 @@ impl<'r, 's, T: Decide> Read<'r, 's, T> {
     }
 
     /// **A bound on the speed over the piece `p`**: on a spline the
-    /// greatest of the bounds over the knot spans the piece is not proved
-    /// clear of. The bound over a knot span bounds the speed at each of its
-    /// parameters, so at each the piece shares with it; the spans tile the
-    /// domain, so every parameter of the piece lies in one that is read, and
-    /// a piece across a knot reads the spans on both sides. A slow stretch
-    /// is then not charged for a fast one elsewhere, which leaves the pieces
-    /// about a meeting several times too long to clear. "Proved clear"
-    /// compares brackets, so an undecided order reads the span. The whole
-    /// carrier's bound where the net gives none.
+    /// greatest over the knot spans the piece meets
+    /// ([`geom::SpeedsBySpan::over`]). A slow stretch is then not charged
+    /// for a fast one elsewhere, which leaves the pieces about a meeting
+    /// several times too long to clear. The whole carrier's bound where the
+    /// net gives none, and on every other carrier.
     fn hi_over(&self, p: Piece<T>) -> SupSpeed<T> {
-        (geom::spans_met(&self.speeds, |&(ends, _)| ends, p.run()).iter())
-            .map(|&(_, bound)| bound)
-            .reduce(T::max)
+        (self.speeds.as_ref())
+            .and_then(|speeds| speeds.over(p.run()))
             .map_or_else(|| self.hi(), SupSpeed::new)
     }
 
@@ -465,25 +461,30 @@ fn step_taken<T: Decide>(moved: T, slack: T) -> bool {
     }
 }
 
-/// Whether a piece of reach `reach` is small enough to stop at, decided on
-/// `row`: within the floor, or within the band where there is no finite
-/// floor.
-fn stops<N: geom_core::decision::Names, T: Decide>(
-    row: N,
-    reach: T,
-    floor: Option<T>,
-    band: Band,
-) -> bool {
-    let within_as = |margin: T| {
-        matches!(
-            decide(row, Margin::of(margin), band),
-            Ok(Sign::Negative | Sign::Zero)
-        )
-    };
-    match floor {
-        Some(f) if geom_core::is_finite_length(f) => within_as(reach - f),
-        Some(_) | None => within_as(reach),
-    }
+/// Whether `margin` is read within the band or under it, on `row`.
+fn within<N: geom_core::decision::Names, T: Decide>(row: N, margin: T, band: Band) -> bool {
+    matches!(
+        decide(row, Margin::of(margin), band),
+        Ok(Sign::Negative | Sign::Zero)
+    )
+}
+
+/// **Whether a piece of a pair, of reach `reach`, is small enough to stop
+/// at** (`PairWalkRead::Piece`): within the tangency floor `floor`, or not
+/// proved past the band.
+///
+/// The band is a size to stop at of its own. No bound clears two pieces
+/// that come within its escalation of each other, so cutting them finer
+/// than that only multiplies them. A floor in the band's gap cannot say so:
+/// the margin tends to the floor's own size, which never decides.
+///
+/// A stopped piece claims nothing by its size. Its pair is polished and
+/// read under a window that proves its own basin and move ([`window`]), and
+/// the walk refuses where that is not proved. So a piece stopped too early
+/// can cost an answer and cannot make a wrong one.
+fn stops<T: Decide>(reach: T, floor: T, band: Band) -> bool {
+    (geom_core::is_finite_length(floor) && within(PairWalkRead::Piece, reach - floor, band))
+        || !surely(PairWalkRead::Piece, reach, band, Sign::Positive)
 }
 
 /// The middle of the first piece of each run `q` may rest on
@@ -537,7 +538,7 @@ fn near_runs<T: Decide>(
         |p| -> PieceStep<core::convert::Infallible> {
             let (floor, ceiling) = (p.gap - p.reach, p.gap + p.reach);
             let clear = surely(PairWalkRead::FootClear, floor, band, Sign::Positive);
-            if !clear && !stops(PairWalkRead::FootPiece, p.reach, None, band) {
+            if !clear && !within(PairWalkRead::FootPiece, p.reach, band) {
                 return PieceStep::Halve;
             }
             match out.last_mut() {
@@ -1396,10 +1397,7 @@ fn return_in<T: geom::StoresFoot>(
             MeetFault::Escalated(diag) | MeetFault::Touch(diag) => AttemptEnd::Undecided(*diag),
             _ => AttemptEnd::Unsettled,
         },
-    )
-    // A refusal on no margin leaves nothing on the record: it is typed, as
-    // the walk's spent budget is, and refuses the pair's meeting.
-    .map_err(|refused| refused.refusal)?;
+    )?;
     Ok(match (back.answer, back.value) {
         (Back::Kept(end), _) => {
             let kept = super::Hit::End(end);
@@ -1669,9 +1667,9 @@ fn walked<T: geom::StoresFoot>(
             // stop at one size however unevenly either carrier runs, and
             // neither's halving multiplies the other's.
             let (reach_a, reach_b) = (ra.reach(pa), rb.reach(pb));
-            let floor = Some(floor((&ra, pa), (&rb, pb), band));
-            let stop_a = stops(PairWalkRead::Piece, reach_a, floor, band);
-            let stop_b = stops(PairWalkRead::Piece, reach_b, floor, band);
+            let floor = floor((&ra, pa), (&rb, pb), band);
+            let stop_a = stops(reach_a, floor, band);
+            let stop_b = stops(reach_b, floor, band);
             if stop_a && stop_b {
                 let (ma, mb) = (pa.mid(), pb.mid());
                 let slack = (ra.curve().eval(ma) - rb.curve().eval(mb)).norm() + reach_a + reach_b;
@@ -2683,5 +2681,66 @@ mod tests {
             stops.iter().all(|&n| n > 0),
             "every carrier pair stops: {stops:?}"
         );
+    }
+
+    /// **A window's run is read at the speed out to its pair, and not at
+    /// its pieces'**: a spline that sets out at a crawl and ends 1.6 m on at
+    /// 3 m/s, its first piece paired with the point it reaches at the end,
+    /// and a line through that point. The piece lies 1.6 m from the pair,
+    /// over which the spline turns further than the angle there, so nothing
+    /// is proved over the window. Read at the piece's own speed the run is a
+    /// tenth of that, the basin is proved, and an Off at the pair would
+    /// drop a meeting the piece holds. A piece beside the pair does bound
+    /// its reach, so the row does not pass by proving nothing. Red too where
+    /// the run is read a tenth as long.
+    #[test]
+    fn a_windows_run_is_read_at_the_speed_out_to_its_pair() {
+        use geom::NurbsCurve3;
+        use geom_core::spline::{KnotVector, Knots};
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 3.0, 3.0], 2).unwrap();
+        let net = [
+            [0.0, 0.0],
+            [0.001, 0.0],
+            [0.002, 0.0],
+            [0.6, 0.0],
+            [1.5, 0.6],
+        ]
+        .map(|[x, y]| Point3::new(x, y, 0.0))
+        .to_vec();
+        let net = NurbsCurve3::new(Knots::from(knots), net, vec![1.0; 5]).unwrap();
+        let curve = Curve3::Nurbs(std::sync::Arc::new(net));
+        let (end, along) = curve.ders1(3.0);
+        let across = Vec3::unit_z().cross(along).normalize();
+        let line = Curve3::line(end, geom::stated_direction(across));
+        let (a, b) = (Span::new(&curve, (0.0, 3.0)), Span::new(&line, (-0.1, 0.1)));
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        let piece = |a, b| Piece { a, b, depth: 0 };
+        let short = piece(-1e-6, 1e-6);
+        // The premise: the run turns the spline past the angle at its end.
+        let start = curve.ders1(0.0).1.normalize();
+        let turn = start.cross(along.normalize()).norm();
+        assert!(turn > 0.5, "the spline turns by a sine of {turn}");
+        let far = window((&ra, piece(0.0, 1e-3), 3.0), (&rb, short, 0.0), band);
+        assert!(!far.reach.is_finite(), "a run past the turn: {far:?}");
+        let near = window((&ra, piece(2.999, 3.0), 3.0), (&rb, short, 0.0), band);
+        assert!(near.reach.is_finite(), "a run beside the pair: {near:?}");
+        // At an even speed too, where the run is the whole of what is read:
+        // a piece 0.9 m round the unit circle from a line square to it.
+        let circle = super::super::meet_rows::circle([0.0; 3], [0.0, 0.0, 1.0], 1.0);
+        let line = Curve3::line(Point3::new(1.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
+        let (a, b) = (
+            Span::new(&circle, (-1.0, 1.0)),
+            Span::new(&line, (-0.1, 0.1)),
+        );
+        let (ra, rb) = (Read::of(&a), Read::of(&b));
+        for (from, bounded) in [(0.9, false), (0.0, true)] {
+            let got = window(
+                (&ra, piece(from, from + 1e-3), 0.0),
+                (&rb, short, 0.0),
+                band,
+            );
+            assert_eq!(got.reach.is_finite(), bounded, "{from} m round: {got:?}");
+        }
     }
 }

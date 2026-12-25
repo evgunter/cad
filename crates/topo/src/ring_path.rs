@@ -2664,6 +2664,7 @@ fn refused(why: geom_brep::curve_face::CrossWhy) -> Refused {
             MeetFault::Unsettled(
                 Unsettled::Meter { .. }
                 | Unsettled::Exhausted
+                | Unsettled::Spent(_)
                 | Unsettled::Floor
                 | Unsettled::Resolvent
                 | Unsettled::CountDisagrees { .. }

@@ -16,7 +16,7 @@ use crate::fixture;
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
-use editor_core::drive::{BudgetKind, DriveConfig, RefusalReason};
+use editor_core::drive::DriveConfig;
 use editor_core::range::{
     CertifiedRange, DifferenceKind, RangeBudget, RangeField, RangeRefusal, RangeSearch, RangeSeed,
     Step, Unproven, admit, certified_range, derive,
@@ -405,13 +405,7 @@ fn a_depth_too_small_is_not_decided_and_never_a_bound() {
     assert!(hi.end().is_none(), "a starved side has no end: {hi:?}");
     let gap = hi.not_decided().expect("the starved side is undecided");
     assert!(
-        matches!(
-            gap.reason(),
-            Unproven::Floor(RefusalReason::Budget {
-                kind: BudgetKind::Depth { max_depth: 1 },
-                stopped_on: Some(_),
-            })
-        ),
+        matches!(gap.reason(), Unproven::Depth { max_depth: 1, .. }),
         "{:?}",
         gap.reason()
     );
@@ -1420,9 +1414,9 @@ fn a_profile_step_argument_widens() {
         .find(|s| matches!(s, SlotId::Profile { .. }) && doc.slot_value(p, *s).is_some())
         .expect("the square carries a literal step argument");
     assert!(
-        VarName::new(slot.label().replace(' ', "_")).is_err(),
+        VarName::new(slot.label(profile::ReadAs::Loops).replace(' ', "_")).is_err(),
         "the fixture's premise: the label {:?} is not an identifier",
-        slot.label()
+        slot.label(profile::ReadAs::Loops)
     );
     let derived = derive(
         &doc,
@@ -1430,7 +1424,12 @@ fn a_profile_step_argument_widens() {
         RangeSeed::symmetric(0.1),
         tol(),
     )
-    .unwrap_or_else(|e| panic!("the {} slot widens: {e}", slot.label()));
+    .unwrap_or_else(|e| {
+        panic!(
+            "the {} slot widens: {e}",
+            slot.label(profile::ReadAs::Loops)
+        )
+    });
     assert_eq!(
         Some(derived.axis),
         doc.slot(p, slot),
