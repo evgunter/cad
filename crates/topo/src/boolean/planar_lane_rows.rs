@@ -1238,51 +1238,64 @@ fn a_record_of_an_edge_in_band_beneath_its_face_is_refused_in_band() {
     assert_eq!(said((start, along, 0.4)), [false, true], "it ends in band");
 }
 
-/// **A record that a steep edge lies in a face is stale wherever its foot is
-/// on the face**: a ridge stands on a brick's top, or half a zero band over or
-/// beneath it, on its side `x = 1` or beside that side in its
-/// band, and leaves up to either side of `x = 1`, or along it, at a sine of
-/// `0.3` and more. No finding reads the ridge against the top in band: the
-/// carry asks this of edges that only touch a face, and refuses the operation
-/// where it isn't answered.
+/// **A record that an edge touching a face at a point lies in it is stale, and
+/// not in band**: a ridge stands on a brick's top, or half a zero band over or
+/// beneath it, and leaves the top. Its stretch on the top is a length in band
+/// at any sine over `0.1`, with its foot well inside the top, on its side
+/// `x = 1` or beside that side in its band. At a slight sine the ridge
+/// stands on that side and runs over it, up or down. The carry asks this of
+/// edges that only touch a face, and refuses the operation where it isn't
+/// answered.
 ///
-/// Red where the ridge is read over the few bands of it at the plane alone:
-/// they are a length in band, and their middle is in band of the side the ridge
-/// stands on.
+/// A ridge that leaves the top's inside at a sine under `0.1` rests on it for
+/// longer than the band, and its record stands.
+///
+/// Red where such a stretch is asked its length or its place by a point of it
+/// that stands off the plane, in band of the side beneath it.
 #[test]
-fn a_record_that_a_steep_edge_lies_in_a_face_is_stale() {
+fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
     use crate::{EntityId, ValidationError as Finding};
     let zero = band().zero();
-    // The rise, the way it leaves in the plane, and in zero bands how far
-    // its foot is past the side and over the top.
-    for (rise, (across, on), (past, over)) in [
-        (5.0, (-1.0, 0.0), (0.0, 0.0)),
-        (0.33, (-1.0, 0.0), (0.0, 0.0)),
-        (1.0, (0.0, 1.0), (0.0, 0.5)),
-        (5.0, (-0.6, 0.8), (0.0, -0.5)),
-        (1.0, (0.1, 1.0), (-5.0, 0.0)),
-        (0.33, (1.0, 0.0), (-5.0, 0.0)),
-    ] {
-        let along = Vec3::new(across, on, rise * f64::hypot(across, on)).normalize();
-        let start = Vec3::new(1.0 + past * zero, 0.3, 1.0 + over * zero);
-        let refused = with_a_record_of_its_ridge((start, along, 0.4)).unwrap_err();
-        let stale = |f: &Finding| matches!(f, Finding::StaleContactDeclaration { .. });
-        let in_band = |f: &Finding| {
-            matches!(
-                f,
-                Finding::CensusEscalated {
-                    a: EntityId::Edge(_),
-                    b: EntityId::Face(_),
-                    ..
-                }
-            )
+    let said = |sine: f64, (across, on): (f64, f64), (past, over): (f64, f64)| {
+        let level = (1.0 - sine * sine).sqrt() / f64::hypot(across, on);
+        let along = Vec3::new(across * level, on * level, sine);
+        let start = Vec3::new(1.0 + past, 0.3, 1.0 + over * zero);
+        let Err(refused) = with_a_record_of_its_ridge((start, along, 0.4)) else {
+            return [false; 2];
         };
-        let found = refused.as_slice();
-        assert!(
-            found.iter().any(stale) && !found.iter().any(in_band),
-            "{rise} {across} {on} {past} {over}: {found:?}"
+        let any = |is: fn(&Finding) -> bool| refused.as_slice().iter().any(is);
+        [
+            any(|f| matches!(f, Finding::StaleContactDeclaration { .. })),
+            any(|f| {
+                matches!(
+                    f,
+                    Finding::CensusEscalated {
+                        a: EntityId::Edge(_),
+                        b: EntityId::Face(_),
+                        ..
+                    }
+                )
+            }),
+        ]
+    };
+    let inside = (-0.6, 0.0);
+    for (sine, way, foot) in [
+        (0.11, (1.0, 0.0), inside),
+        (0.19, (1.0, 0.0), inside),
+        (0.21, (1.0, 0.0), inside),
+        (0.98, (-1.0, 0.0), (0.0, 0.0)),
+        (0.3, (-1.0, 0.0), (0.0, 0.5)),
+        (0.98, (0.1, 1.0), (-5.0 * zero, 0.0)),
+        (0.05, (0.0, 1.0), (0.0, 0.0)),
+        (-0.05, (0.0, 1.0), (0.0, 0.0)),
+    ] {
+        assert_eq!(
+            said(sine, way, foot),
+            [true, false],
+            "{sine} {way:?} {foot:?}"
         );
     }
+    assert!(!said(0.09, (1.0, 0.0), inside)[0], "it rests for 11 bands");
 }
 
 /// **A thin bar that rests on one arm of a plate and goes down between its two

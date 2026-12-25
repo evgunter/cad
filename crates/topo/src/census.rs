@@ -438,8 +438,9 @@ geom_core::decisions! {
         HeldRun,
         /// Such an edge is beneath the face's plane.
         RunBeneath,
-        /// An edge meets a face's plane too steeply to lie on it for a length.
-        EdgeSteep,
+        /// An edge's stretch on a face's plane is too short to tell from a
+        /// point.
+        RunShort,
         /// A face holds a run of an edge a record places in it.
         CellHeld,
         /// Which side of a face's boundary such a run is on.
@@ -15441,12 +15442,20 @@ enum OnPlane<T> {
 /// run whose offsets the zero holds. An end in band refuses, so past such a
 /// run the edge goes on until it is decided off the plane.
 ///
-/// **An edge shown to meet the plane steeply lies on it at no length that can
-/// be told from none**: the stretch of it that the zero holds rises by twice
-/// the zero, and is shown shorter than the length the band escalates below, a
-/// touch at a point. That is read first, over the edge's whole length. The
-/// carry asks this of every edge that may hold a record's image, most of which
-/// only touch the face, and refuses its operation where one is unread.
+/// **An edge whose stretch on the plane is shown shorter than the length the
+/// band escalates below lies on it at no length that can be told from none**,
+/// a touch at a point: a box's upright edge standing on the face, or a slant
+/// that leaves it at more than a slight angle. The stretch rises by what the
+/// edge has within the zero, and that rise is read against the whole edge's,
+/// over the whole edge's length. In band of this the edge is read on.
+///
+/// Such a stretch is a length in band, and it answers "nowhere" and not a
+/// refusal for two reasons. A record so read is stale, which its reader
+/// refuses, and the place where the edge does touch, its foot or its crossing
+/// of a side, is a contact of its own, which the census reports where no
+/// record names it. And the carry asks this of every edge
+/// that may hold a record's image, most of which only touch the face, and
+/// refuses its operation where one is unread.
 ///
 /// # Errors
 ///
@@ -15459,15 +15468,16 @@ fn on_plane<T: Decide>(
     let off = [e.p0, e.p1].map(|p| geom::plane_offset(f.origin, f.normal, p));
     let zero: T = band.zero_width().at();
     let escalate = band.escalate_width().at::<T>();
-    // The zero's rise on both sides, to the length the band escalates below.
-    let rise = e.len * ((zero + zero) / escalate);
-    let steep = k_stats::one_sided(
-        CensusRead::EdgeSteep,
-        Margin::of((off[1] - off[0]).abs() - rise),
+    // How much of the edge's rise is within the zero.
+    let [low, high] = [off[0].min(off[1]), off[0].max(off[1])];
+    let within = (high.min(zero) - low.max(-zero)).max(T::zero());
+    let touch = k_stats::one_sided(
+        CensusRead::RunShort,
+        Margin::of((high - low) - e.len * (within / escalate)),
         band,
-        "an edge not shown steep is read at its ends and over its run",
+        "an edge not shown to touch at a point is read at its ends and over its run",
     );
-    if steep.shows_positive() {
+    if touch.shows_positive() {
         return Ok(OnPlane::Nowhere);
     }
     let mut sides = [Sign::Zero; 2];
@@ -15692,8 +15702,11 @@ fn cell_held<T: geom_brep::ScalarLanes>(
     let read = geom_core::k_stats::read_in_turn(CensusRead::CellHeld, readings, |reading| {
         let mut unread = errors.again();
         let mut inside = |s| {
+            // Over the plane, and not in space: the edge may stand off the
+            // plane there, and that is no distance from a side.
             let p = e.p0 + e.dir.get() * s;
-            contain(body, f.plane(), p, band, &mut unread).map(|at| at == FaceContainment::In)
+            let foot = p - f.normal * geom::plane_offset(f.origin, f.normal, p);
+            contain(body, f.plane(), foot, band, &mut unread).map(|at| at == FaceContainment::In)
         };
         let held = match reading {
             Reading::Middle => inside(geom::mid_param(run.0, run.1)),
