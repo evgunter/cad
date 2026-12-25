@@ -34,6 +34,10 @@ minutes later when it was stopped.
 - `region::one_side_along` (`crates/topo/src/region.rs`), which reads a line
   edge's offsets from a ruling's plane and gives up on a zero. Marked, its
   walks go (2 beside a ruling edge on the leg, on commit `7f8c849e8`);
+- `region::Places::passes`, whether a joined path's point is on its course,
+  through the shared door `geom::Curve3::on_carrier`. A point on a rim whose
+  radius and height are parameters asked for one normal form in each of two
+  walks (142 forms, on main `79691bf32a`);
 - `validate::definitely_positive` (`crates/topo/src/validate.rs:525`), the
   door through which `depth_gap.rs` and others ask for a positive alone.
 
