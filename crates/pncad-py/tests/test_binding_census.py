@@ -3952,6 +3952,7 @@ NOT_BOUND = {
     # (`Verdict.refusal`, `needs_certifying_lane`) and its sentence.
     "EngineRefusal": SHAPE,
     "SelectionRefusal": SHAPE,
+    "BracketBudget": SHAPE,
     "CellBudget": SHAPE,
     "CellFloor": SHAPE,
     "NearPart": SHAPE,
