@@ -565,22 +565,25 @@ fn a_drafted_side_lands_along_the_line() {
 }
 
 /// **A bolt is seated by its axis and its end**, whichever is held: a
-/// pivot off the plane and the axis, centre on centre and coaxial, with
-/// the spin left; and an axis and a plane mate are said as one so.
+/// pivot off the plane and the axis, its foot level with the plate's
+/// bottom and coaxial with the hole, with the spin left; and an axis and a
+/// plane mate are said as one so, in the sense of the one held, where the
+/// two differ.
 #[test]
 fn an_axis_and_a_face_seat_a_bolt_and_leave_its_spin() {
     let b = bolted("cut_bolt");
     let (bolt, plate) = (Cells::of(&b.doc, b.bolt), Cells::of(&b.doc, b.plate));
-    let end = bolt.face([0.0; 3], [0.0, 0.0, -1.0]);
+    let down = [0.0, 0.0, -1.0];
+    let end = bolt.face([0.0; 3], down);
     let rim = bolt.edge([0.0; 3], [0.0, 0.0, 1.0]);
-    let top = plate.face([0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
+    let under = plate.face([0.0; 3], down);
     let hole = plate.edge(HOLE, [0.0, 0.0, 1.0]);
     // The hole's rim runs down, the bolt's up.
     let coaxial = fixture::opposed(axis(b.bolt, &rim), axis(b.stood, &hole));
-    let rest = fixture::opposed(plane(b.bolt, &end), plane(b.stood, &top));
+    let level = fixture::same(plane(b.bolt, &end), plane(b.stood, &under));
     for (what, pair) in [
-        ("the axis held", [coaxial.clone(), rest.clone()]),
-        ("the plane held", [rest, coaxial]),
+        ("the axis held", [coaxial.clone(), level.clone()]),
+        ("the plane held", [level, coaxial]),
     ] {
         let one = as_one(&b.doc, &pair);
         assert_eq!(
@@ -590,25 +593,18 @@ fn an_axis_and_a_face_seat_a_bolt_and_leave_its_spin() {
         );
         let mut across = Vec::new();
         for by in [0.0, 0.7] {
-            let doc = written(
-                &b.doc,
-                b.copy,
-                vec![one.clone()],
-                vec![(Coord::SPIN, ang(by))],
-            )
-            .expect("a pivot mate leaves the spin");
+            let spin = vec![(Coord::SPIN, ang(by))];
+            let doc = written(&b.doc, b.copy, vec![one.clone()], spin)
+                .expect("a pivot mate leaves the spin");
             let (at, to) = (stands(&doc, b.copy), stands(&doc, b.stood));
+            let foot = to.transform_point(p([HOLE[0], HOLE[1], 0.0]));
             assert!(
-                close(
-                    at.translation,
-                    to.transform_point(p(HOLE)) - Point3::origin()
-                ),
-                "{what}: centre on centre"
+                close(at.translation, foot - Point3::origin()),
+                "{what}: in the hole"
             );
-            let foot = (&at, [0.0; 3], [0.0, 0.0, -1.0]);
             assert!(
-                on_plane(foot, (&to, HOLE, [0.0, 0.0, 1.0]), true),
-                "{what}: on the top"
+                on_plane((&at, [0.0; 3], down), (&to, [0.0; 3], down), false),
+                "{what}: level"
             );
             across.push(at.linear.c0);
         }
