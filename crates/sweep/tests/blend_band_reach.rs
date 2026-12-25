@@ -109,11 +109,19 @@ fn an_island_clear_of_the_band_builds() {
     assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "tier 3");
 }
 
+/// The bands of `req` certainly add material in one other solid of the body,
+/// and refuse nothing for it.
+fn assert_overlaps_one_other(req: &BlendRequest<'_, f64>) {
+    let beside = sweep::test_support::band_neighbours(req, band())
+        .unwrap_or_else(|e| panic!("another solid refuses nothing: {e:?}"));
+    assert!(matches!(beside[..], [(_, true)]), "one overlap: {beside:?}");
+}
+
 /// The two-solid witness: the SEALED cavity with the island as a second
-/// solid, the void's twelve edges filleted. The per-shell door carves
-/// the void's shell alone, and the reach reads every face of the body,
-/// in any shell, so the island refuses it — through `fillet_edges` and
-/// at the meter itself alike.
+/// solid, the void's twelve edges filleted. The reach reads every solid of
+/// the body, so the island is read, and it refuses nothing: the fillet
+/// builds and says that the material it adds overlaps the island, through
+/// `fillet_edges` and at the meter itself alike.
 #[test]
 fn the_reach_meters_an_island_that_is_a_second_solid() {
     let block = brick(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0));
@@ -128,23 +136,13 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
     assert_eq!(body.solids().count(), 2, "the island is a second solid");
     let edges = cavity_edges(&body);
     assert_eq!(edges.len(), 12, "the void shell's twelve edges");
-    let err = fillet_edges(&body, &edges, 0.25, tol())
-        .map(|f| {
-            format!(
-                "built: V {:?}",
-                topo::mass_properties(
-                    &f.body,
-                    tol(),
-                    topo::test_support::pinned_resolution(tol()),
-                )
-                .map(|m| m.enclosure.volume)
-            )
-        })
-        .expect_err("the band reaches the island");
+    let f = fillet_edges(&body, &edges, 0.25, tol())
+        .unwrap_or_else(|e| panic!("another solid refuses nothing: {:?}", e.error));
+    assert_eq!(validate_geometric(&f.body, tol()), Ok(()), "tier 3");
     assert!(
-        matches!(err.error, BlendError::FaceClearance { bounded: false, .. }),
-        "the island's own edge lies in the material the void's band adds: {:?}",
-        err.error
+        !f.made.overlaps.is_empty(),
+        "the void's band adds material in the island: {:?}",
+        f.made
     );
     let req = BlendRequest {
         body: &body,
@@ -152,17 +150,16 @@ fn the_reach_meters_an_island_that_is_a_second_solid() {
         meets: sweep::blend::Meet::edges(edges.clone()),
         size: geom_core::Size::fixture(0.25),
     };
-    let err = band_reach(&req, band()).expect_err("the band reaches the island");
-    assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
+    assert_overlaps_one_other(&req);
 }
 
 /// Two bands of one request: the sealed cavity's twelve edges and one
 /// TOP edge of the island, `0.05` off the walls. The island's front face
 /// is a support of that edge's band, which replaces its upper strip; its
 /// lower part and the island's sharp bottom edges stay in the material
-/// the void's band adds, so the request refuses. (With all
+/// the void's band adds, so the two overlap. (With all
 /// twelve island edges requested, the island's round recedes from the
-/// void's and the request builds: `blend_per_shell_carry`.)
+/// void's and the request is clear: `blend_per_shell_carry`.)
 #[test]
 fn a_co_requested_band_replaces_only_its_own_strip() {
     let block = brick(Point3::new(0.0, 0.0, 0.0), Point3::new(4.0, 4.0, 4.0));
@@ -194,9 +191,7 @@ fn a_co_requested_band_replaces_only_its_own_strip() {
         meets: sweep::blend::Meet::edges(req),
         size: geom_core::Size::fixture(0.25),
     };
-    let err =
-        band_reach(&req, band()).expect_err("the island's lower faces stay in the void's band");
-    assert!(reach_refusal(&err), "refused by the reach meter: {err:?}");
+    assert_overlaps_one_other(&req);
 }
 
 /// A thin bent wall (`0.05`, a 150° convex inner corner): `(a, 1) → (a,

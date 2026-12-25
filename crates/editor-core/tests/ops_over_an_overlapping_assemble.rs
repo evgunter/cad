@@ -1240,7 +1240,6 @@ fn a_blend_taking_material_through_an_overlap_builds_with_the_one_finding() {
     assert_built("rounded", &rounded, f, 0, 2, 2.0 * BAR - taken);
     let said = reported(&rounded, f, 0);
     assert_eq!(said.interference, 1);
-    println!("ZZ {:?}", said.unread);
     let (cut, c) = insert(
         doc,
         Node::Chamfer {
