@@ -1049,12 +1049,13 @@ impl AsNow {
             let stays = |MemberAt(member): MemberAt| {
                 beside.is_some_and(|at| at.is_none_or(|at| at == member))
             };
+            let all_stay = matches!(beside, Some(None));
             let takes =
                 |(_, only): &&(RecipeNodeId, Option<BTreeSet<MemberAt>>)| match (only, &shown) {
                     (Some(only), Some(shown)) => only
                         .iter()
-                        .any(|&member| !shown.bodies_of(doc, member).is_empty() && !stays(member)),
-                    (None, _) => beside != Some(None) && !one.is_some_and(stays),
+                        .any(|&member| !stays(member) && !shown.bodies_of(doc, member).is_empty()),
+                    (None, _) => !all_stay && !one.is_some_and(stays),
                     (Some(_), None) => true,
                 };
             let taken = takers.iter().any(|taker| takes(&taker));

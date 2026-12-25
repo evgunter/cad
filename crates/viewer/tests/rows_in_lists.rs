@@ -540,3 +540,111 @@ fn a_shell_of_each(
     let applied = pncad::document::apply(&doc, &yields, tol);
     (applied.expect("yields").doc, shells)
 }
+
+/// **A feature that had no value when a group was listed, and has one now,
+/// takes the place of what it was made of at the next press**: of a plain
+/// body, one member, a row and a whole family, read by one feature or by one
+/// of each member. Through undo, and a file saved and opened. Red if the
+/// group goes on listing the body beside what was made of it.
+#[test]
+fn what_was_mended_since_takes_its_bodys_place_in_the_group() {
+    type Entries = fn(RecipeNodeId) -> Vec<Spell<Formula>>;
+    let tol = Tol::witness();
+    // What the group lists of the grid, or the one box where it is none; whether
+    // each member is shelled, or (1, 0) alone; the boxes there, and how many of
+    // them are shells then.
+    let cases: [(&str, Option<Entries>, bool, [f64; 2]); 7] = [
+        ("one box", None, false, [1.0, 1.0]),
+        (
+            "one member",
+            Some(|g| vec![one(g, &[1, 0])]),
+            false,
+            [1.0, 1.0],
+        ),
+        (
+            "a row",
+            Some(|g| vec![cells(g, &[1], &[])]),
+            false,
+            [2.0, 1.0],
+        ),
+        (
+            "a family",
+            Some(|g| vec![cells(g, &[], &[])]),
+            false,
+            [6.0, 1.0],
+        ),
+        (
+            "one of each",
+            Some(|g| vec![one(g, &[1, 0])]),
+            true,
+            [1.0, 1.0],
+        ),
+        (
+            "a row of each",
+            Some(|g| vec![cells(g, &[1], &[])]),
+            true,
+            [2.0, 2.0],
+        ),
+        (
+            "every one of each",
+            Some(|g| vec![cells(g, &[], &[])]),
+            true,
+            [6.0, 6.0],
+        ),
+    ];
+    for (what, entries, each, [held, shells]) in cases {
+        let (session, _, grid) = a_row_and_its_grid(false);
+        let doc = session.committed_doc();
+        let raw = viewer::world::original_of(doc, grid);
+        let (doc, shell) = match (entries, each) {
+            (None, _) => common::inserted(doc, a_shell(BodyRead::plain(Operand::from(raw))), tol),
+            (Some(_), true) => a_shell_of_each(doc, grid),
+            (Some(_), false) => {
+                let member = viewer::combine::member_read(grid, &[1, 0]);
+                common::inserted(doc, a_shell(member), tol)
+            }
+        };
+        // Walls thicker than the box: no value.
+        let walls = |by| SessionOp::SetSlot {
+            node: shell,
+            slot: pncad::document::SlotId::ShellThickness,
+            value: SlotValue::of(Dimension::Length, by).expect("a length"),
+        };
+        let mut session = landed(doc);
+        does(&mut session, walls(0.5));
+        assert!(session.run_standing().lacks(shell), "{what}: the premise");
+        let listed = match entries {
+            None => vec![Spell::One(BodyRead::plain(Operand::from(raw)))],
+            Some(entries) => entries(grid),
+        };
+        let (doc, list) = listing(session.committed_doc(), listed);
+        let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+        let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+        let mut session = landed(in_the_slot(&doc, copy));
+        holds(&session, held, &format!("{what}, listed"));
+        does(&mut session, walls(0.002));
+        let before = session.committed_doc().clone();
+        let body = (each && entries.is_some()).then_some(2);
+        does(&mut session, SessionOp::AddToProduct { node: shell, body });
+        let want = held - shells + SHELL * shells;
+        holds(&session, want, what);
+
+        let dir = common::tempdir("mended-since");
+        let path = dir.join("mended.pncad");
+        does(&mut session, SessionOp::Save(path.clone()));
+        let mut opened = landed(Doc::empty_derived("elsewhere", tol));
+        does(&mut opened, SessionOp::Open(path));
+        assert!(
+            opened.committed_doc().bit_eq(session.committed_doc()),
+            "{what}"
+        );
+        holds(&opened, want, &format!("{what}, opened"));
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+        does(&mut session, SessionOp::Undo);
+        assert!(session.committed_doc().bit_eq(&before), "{what}: undone");
+    }
+}
+
+fn a_shell(of: BodyRead<Formula>) -> pncad::document::AuthoredNode {
+    Node::shell(of, len(0.002), Vec::new())
+}
