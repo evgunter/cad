@@ -11,17 +11,14 @@ cost: M
 
 Found by `the-ruling-sweep-reads-its-cells-at-t-and-hands-out-selections-as-t-points`. The rule is DL5.2 and DL5.3 (`crates/geom-core/README.md`).
 
-The ruling sweep (`crates/geom-brep/src/pair_section/ruling.rs`) runs on the value channel and chooses a witness for each component, a place. `SectionComponent::witness` is a `Point3<T>`, so `Chosen::on` reads the witness's ruling again at `T`, and `Cell::chosen` enters the angle there as if it stood still. That is the sweep's one `from_computed` mark. The same step gives a cone pair's touch its point.
+The ruling sweep (`crates/geom-brep/src/pair_section/ruling.rs`) runs on the value channel and chooses a witness for each component, a place. `SectionComponent::witness` is a `Point3<T>`, so `Chosen::on` reads the witness's ruling again at `T`, and `Cell::chosen` enters the angle there as if it stood still. That is the sweep's one `from_computed` mark. A cone pair's touch does not go this way: its point is the closed form of the tangency (`RuledCone::double_root`), with its true tangent.
 
 **Why the field is still at `T`.** One reader holds its geometry at `T`: the section guard in `topo` (`boolean/section_cert.rs`, `certify_section_pair`) places the witness, and a lone point's `Section::touch`, against the two faces, by `ops::place_witness` and `contain::placement_on_carrier` over a `Body<T>`. Every other reader decides which marched branch holds the point, or starts an `f64` march from it, and reads values.
 
-**The shape.** The placement is a finding, so by DL5.3 the base's own code makes it: `place_witness` asks the operand's body at `T::Value`, with the same face key, and `witness` becomes a `Point3<T::Value>`. At every scalar but a dual that body is the operand itself. A dual's finished operand holds its base's finished body (`topo::OverBase::base`), copied key for key.
+**The shape** (the orchestrator, 2026-12-25). By DL5.3 a finding reads values. What `contain::placement_on_carrier` returns is a selection, so the placement is parted in two: what it gathers from the body (the loops on their carriers, the point rings, the face's region, the surface) stays at `T` and is projected, and everything after it runs at `T::Value` with a `Point3<T::Value>`. `witness` and `Section::touch` become points at `T::Value`.
 
-**What stands in the way**, by reading:
+Two other shapes are refused. Asking the finished base body does not serve: an operand of several solids, or one that a sphere extent or an interior loop cuts in (`one_solid`, `reenter_cut_in`), is a working copy with faces the finished base does not hold. Copying the operand's body out (`copy_out::copied_out`) certifies every record again, so a dual's Boolean could fail for a reason that is none of its own.
 
-- `boolean_door` (`boolean/ops.rs`) is the last to hold the finished pair. From `boolean_pipeline` down, the operands are `Indexed` or `&Body<T>`.
-- An operand of several solids is read as a clone with its solids merged (`one_solid`), and a sphere extent or an interior loop clones both operands, cuts them in and re-enters the pipeline (`reenter_cut_in`), where the guard runs again. The cut bodies hold faces the finished base does not. The base needs the same cut made on it, or the cut body copied out (`copy_out::copied_out`), which certifies every record again.
+**A dual reaches `Chosen::on`**: `topo::subtract` of two crossing rods (radii 1 and 0.6, 0.05 off centre) at `Dual64` reads two witnesses there, and then refuses at the carry, which a dual has no lane for (`CarryError::NoLane`). At `f64` it builds. That was the review of PR 11077 (`briefs/reports/review-pr-11077.md` on `scalar/briefs`, F4). Whether a dual also places a swept witness on a face is not shown by any row yet.
 
-Before building: whether a dual reaches the guard with a swept pair in any row. If one does, its decision log is compared before and after; both decide on values, so the verdicts should not move.
-
-`point_touch.rs` calls `place_witness` too, and owes nothing: its point is a closed form of the two carriers (`Form::at`), so it has a true tangent. A guard that asks the base body has to take that point's value.
+`point_touch.rs` calls `place_witness` too, and owes nothing: its point is a closed form of the two carriers (`Form::at`), so it has a true tangent. A placement at `T::Value` takes that point's value.

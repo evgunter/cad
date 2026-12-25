@@ -1267,13 +1267,14 @@ pub struct SectionComponent<T: Real> {
     /// nothing here: its node-joined set, the connected component,
     /// claims it ([`PairSection::node_sets`]).
     pub winds: [bool; 2],
-    /// One point of it, where the arm names one: in closed form, or a
-    /// spline section's wall point with a point of the component
-    /// bracketed near it ([`spline_implicit`]).
+    /// One point of it, where the arm names one: in closed form; the
+    /// meeting of a ruling that the ruling sweep chose, over a box one of
+    /// each member; or a spline section's wall point with a point of the
+    /// component bracketed near it ([`spline_implicit`]).
     pub witness: Option<Point3<T>>,
     /// **How far the witness may stand from the component**, in metres:
-    /// zero for a closed form, the bracket's bound for a spline
-    /// section's.
+    /// zero for a closed form and for a chosen ruling's meeting, the
+    /// bracket's bound for a spline section's.
     pub pad: f64,
     /// Its carrier.
     pub carrier: ClassCarrier<T>,
@@ -2740,12 +2741,13 @@ impl<T: Decide> PairSection<T> {
         };
         // `owner[j]`: the listed component branch `j` is matched to.
         let mut owner: Vec<Option<usize>> = vec![None; branches.len()];
+        // Which branch a component's cut ends end is a selection off found
+        // places, read on the value channel.
+        let on_values = T::view::<Branches>(&branches);
         for &i in &general {
             if let Some(ends) = listed[i].cut_ends {
-                // Which branch is a selection off found places, read on the
-                // value channel.
                 let j = PairSection::<T::Value>::ended_by(
-                    &T::view::<Branches>(&branches),
+                    &on_values,
                     ends,
                     listed[i].witness.map(|w| w.projected()),
                     band,
@@ -4488,7 +4490,9 @@ pub struct CarriedComponent<T: Real> {
 
 /// **A march's branches as the carry matches them**, a geometry over a
 /// scalar ([`geom_core::OverScalar`]): what says which branch a point lies
-/// on. The projection holds no certificate, which no match reads.
+/// on. The projection holds no certificate, which no match reads. It runs only
+/// where a scalar with a tangent holds branches, and none does today: a
+/// dual's carry refuses before it marches any.
 struct Branches;
 
 impl geom_core::OverScalar for Branches {
