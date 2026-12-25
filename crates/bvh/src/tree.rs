@@ -170,6 +170,26 @@ impl Bvh {
         self.hits(query)
     }
 
+    /// [`Self::overlapping`] for a tree whose items each stand for a group
+    /// of the caller's own members, the item's box holding every member's:
+    /// `members` names the ones of a hit group the caller hands on, in the
+    /// caller's indices, and those are the candidates answered and marked.
+    /// The groups are not. `members` may leave out only a member whose own
+    /// box misses `query` ([`Aabb::overlaps`]), so that the answer is the
+    /// superset the crate promises. Groups come in ascending input order,
+    /// so the answer is ascending where the members of each group are and
+    /// the groups are consecutive.
+    pub fn overlapping_members<I: IntoIterator<Item = usize>>(
+        &self,
+        site: QuerySite,
+        query: &Aabb,
+        members: impl FnMut(usize) -> I,
+    ) -> Vec<usize> {
+        let out: Vec<usize> = self.hits(query).into_iter().flat_map(members).collect();
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
     /// The indices whose item box overlaps `query`, ascending.
     fn hits(&self, query: &Aabb) -> Vec<usize> {
         let mut out = Vec::new();

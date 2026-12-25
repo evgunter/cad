@@ -70,6 +70,7 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, q) = insert(
@@ -90,6 +91,7 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
         Node::Extrude {
             profile: q.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
@@ -117,6 +119,7 @@ fn pruning_doc(lift: f64, half: f64, roof: Option<f64>) -> ProfileDoc {
         Node::Extrude {
             profile: r.into(),
             distance: len(3.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pocket_at) = slid(doc, cut, pocket, [0.0, 0.0, -1.0]);

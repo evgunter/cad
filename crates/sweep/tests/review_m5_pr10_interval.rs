@@ -42,8 +42,23 @@ fn contained(surface: &NurbsSurface<f64>, grid: usize) {
 fn review_interval_containment_dense_loft_and_sweep() {
     let places = [0.0, 1.0, 2.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
     let sections = [chain(1.0), chain(1.6), chain(1.0)];
-    let params = loft_parameters(&sections, &places, 2, Tol::witness()).expect("loft parameters");
-    let loft = loft_geometry(&sections, &places, 2, &params, Tol::witness()).expect("loft");
+    let params = loft_parameters(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("loft parameters");
+    let loft = loft_geometry(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        &params,
+        Tol::witness(),
+    )
+    .expect("loft");
     for wall in &loft.walls[0] {
         contained(wall, 96);
     }

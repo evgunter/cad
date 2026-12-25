@@ -1602,6 +1602,7 @@ const FOOT_GAP: f64 = 1.0 / 1_048_576.0;
 
 /// The Newton steps [`Ellipse::distance_below`] takes: they read 0.98 of the
 /// distance or more at random points at aspects to `10⁸`, and four 0.89.
+// work-bound: unspendable — every step runs, and how near the bound comes turns on how many
 const FOOT_STEPS: u32 = 8;
 
 /// **An ellipse's stored placement as its walk reads it**

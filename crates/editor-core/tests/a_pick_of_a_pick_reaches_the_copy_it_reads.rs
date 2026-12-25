@@ -48,6 +48,7 @@ pub(crate) fn block(doc: ProfileDoc, half: f64, height: Formula) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: height,
+            slide: editor_core::straight(),
         },
     )
 }
