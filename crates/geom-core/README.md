@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. *Today's means:* a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `less_between`), answers the sign on which both agree, and is otherwise undecided over the ends; a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -103,6 +103,9 @@ formula must agree with exactly is computed at `T` from its integers. A
 count of the selected structure is a constant, and an integer that
 encodes a value is that value. A door names the source and cannot check
 it, so the name is what review reads.
+
+The run's rounding reach is a constant, a setting read off its tolerance,
+and no bound: it is a `RoundingReach`, and enters by `RoundingReach::at`.
 
 #### A proposed value
 

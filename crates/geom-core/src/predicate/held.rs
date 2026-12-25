@@ -295,7 +295,7 @@ impl HeldTerms {
 
 impl sealed::Sealed for HeldTerms {
     fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, Indeterminate> {
-        self.settle(reading.sign_within(against))
+        self.settle(sealed::Sealed::sign_of((), reading, against))
     }
 }
 
