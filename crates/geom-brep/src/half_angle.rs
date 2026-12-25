@@ -288,6 +288,8 @@ pub struct Touch<T> {
     /// The parameters either side of the touch where the residual reads
     /// [`clear_of_a_touch`], the lower first: the ends of the convex piece
     /// where it does not reach that. The piece holds no other touch or root.
+    /// They are on the turn the subdivision walked, which can be a whole
+    /// turn from [`Self::at`]'s, so a reader names them about `at` first.
     pub clear: (T, T),
     /// Whether the residual is positive off the touch, and not negative.
     pub above: bool,
