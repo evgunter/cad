@@ -522,3 +522,49 @@ fn a_match_offered_between_two_of_three_sections_builds() {
         read[to]
     );
 }
+
+/// **The vertex where a seam turns moves as the closed form says it
+/// does.** The square's corner at (2, 2) goes in to `(c, c)` a unit up, and
+/// its strut turns at the height `1/(2 − c)`: so `1/(2 − c)²` to a unit of
+/// `c`, where it stands at (1, 1) whatever `c` is. Red if a dual's place
+/// has its value's own bracket and no derivative.
+#[test]
+fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
+    use geom_core::{Dual64, Real};
+    let at = |x: Dual64, y: Dual64| Point2::new(x, y);
+    let n = Dual64::from_f64;
+    let ring = |c: Dual64| {
+        vec![ProfileLoop::polygon([
+            at(n(0.0), n(0.0)),
+            at(n(2.0), n(0.0)),
+            at(c, c),
+            at(n(0.0), n(2.0)),
+        ])]
+    };
+    let place = |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(n(0.0), n(0.0), n(z)));
+    let c = 0.83;
+    let built = sweep::test_support::loft_body_construction::<Dual64>(
+        &[ring(n(2.0)), ring(Dual64::variable(c))],
+        &[place(0.0), place(1.0)],
+        &LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("it builds");
+    let run = built.seam_edges[0][2][0].as_ref().unwrap();
+    let turn = run.turns().next().expect("the corner's seam turns");
+    let vertex = built.body.get_vertex(turn.vertex).unwrap();
+    let p = built.body.get_point(vertex.point).unwrap();
+    let h = 1.0 / (2.0 - c);
+    for (what, got, value, slope) in [
+        ("x", p.x, 1.0, 0.0),
+        ("y", p.y, 1.0, 0.0),
+        ("z", p.z, h, h * h),
+    ] {
+        assert!((got.value - value).abs() < 1e-12, "{what}: {got:?}");
+        assert!(
+            (got.deriv - slope).abs() < 1e-9,
+            "{what}: {got:?}, for a slope of {slope}"
+        );
+    }
+}
