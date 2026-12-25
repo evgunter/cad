@@ -19,7 +19,7 @@ use topo::construction::Construct;
 use topo::construction::{FaceSurface, MefSite, MevSite};
 
 fn arc(circle: Curve3<f64>, t0: f64, t1: f64) -> EdgeCurveSpec<f64> {
-    EdgeCurveSpec::arc_of_circle(circle, t0, t1).expect("arc spec")
+    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), t0, t1).expect("arc spec")
 }
 
 /// Issue 1571's body: the unit sphere, a rim at z = 0.5 (u = 0 → π)
