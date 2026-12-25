@@ -3704,6 +3704,9 @@ fn stretches<T: Decide>(
             })
         };
         // Whether a curve is laid where it does not lie ([`cuts_along`]).
+        if cut.runs_on {
+            panic!("ZZ-RUN {} one {}", T::NAME, one_place(cut.t, cut.upto) && one_place(next.t, next.upto));
+        }
         let moved = cut.runs_on && !(one_place(cut.t, cut.upto) && one_place(next.t, next.upto));
         // Every curve holds the edge whole, so it has a span on the edge.
         let parts: Option<Vec<_>> = at.iter().enumerate().map(over).collect();
