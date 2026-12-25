@@ -146,6 +146,7 @@ fn edge(carrier: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -> Edge
         turn: crate::region::fixture_turn(t0, t1),
         forward,
         slit: false,
+        covered: Default::default(),
     }
 }
 
