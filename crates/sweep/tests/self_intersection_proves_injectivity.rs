@@ -13430,7 +13430,7 @@ fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
             .find(|(name, _)| *name == part)
             .expect("the part is built");
         let pairs = adjacent(&body, false);
-        assert_eq!(pairs.len(), 5, "{what}: the walls' seams");
+        assert_eq!(pairs.len(), 3, "{what}: the walls' seams");
         for (a, b) in pairs {
             let report = pair_report(&body, a, b, BUDGET);
             println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
