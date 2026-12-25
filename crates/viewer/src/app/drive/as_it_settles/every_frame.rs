@@ -60,7 +60,12 @@ struct Acted {
     truth: Truth,
     /// The frames since the document changed.
     since: usize,
+    /// Whether a body of the open document was drawn yet: until the first is
+    /// worked out there is none to draw.
+    pictured: bool,
     heights: [f64; 2],
+    /// Where it is saved and opened from.
+    folder: std::path::PathBuf,
     log: Vec<String>,
 }
 
@@ -99,10 +104,10 @@ impl Acted {
             Act::Redo => bench.driver.app.perform_batch(vec![SessionOp::Redo]),
             Act::Cancel => (bench.driver.app).perform_batch(vec![SessionOp::CancelEvaluation]),
             Act::Open => {
-                let doc = bench.driver.session().committed_doc().clone();
-                bench.driver.app.session =
-                    DocSession::new(doc, Tol::witness(), Box::new(bench.paced.clone()));
-                bench.driver.app.document_replaced();
+                self.pictured = false;
+                let path = self.folder.join("acted.pncad");
+                (bench.driver.app)
+                    .perform_batch(vec![SessionOp::Save(path.clone()), SessionOp::Open(path)]);
             }
         }
         let doc = bench.driver.session().committed_doc();
@@ -145,18 +150,18 @@ impl Acted {
                 );
             }
         }
+        // Nothing is waited for of a node that is deleted.
+        let waits = (waiting.values()).any(|waited| self.truth.doc.node(waited.node()).is_some());
         let faded = (self.bench.shades().iter()).any(|flags| flags & FADED != 0);
         assert_eq!(faded, !waiting.is_empty(), "the shade: {}", at());
         assert!(
-            waiting.is_empty() || self.bench.says("worked out"),
+            !waits || self.bench.says("worked out"),
             "nothing says what is waited for: {}",
             at()
         );
-        assert!(
-            !self.bench.driver.scene().positions().is_empty(),
-            "a blank picture: {}",
-            at()
-        );
+        let blank = self.bench.driver.scene().positions().is_empty();
+        assert!(!(blank && self.pictured), "a blank picture: {}", at());
+        self.pictured |= !blank;
         self.since += 1;
     }
 
@@ -193,14 +198,18 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
         drawn ^= drawn << 17;
         usize::try_from(drawn >> 33).expect("31 bits") % below
     };
-    for _ in 0..10 {
+    for sequence in 0..10 {
         let bench = Bench::at_rest();
         bench.paced.finishes();
         let truth = Truth::of(bench.driver.session().committed_doc());
+        let folder = std::env::temp_dir().join(format!("acted-{}-{sequence}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
         let mut acted = Acted {
+            folder: folder.clone(),
             bench,
             truth,
             since: 2 * A_GLANCE,
+            pictured: true,
             heights: [20.0, 10.0],
             log: Vec::new(),
         };
@@ -214,7 +223,10 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
             ][draw(4)];
             let frames = 1 + draw(2 * A_GLANCE);
             (acted.log).push(format!("{act:?}, slow {slow:?}, {frames} frames"));
-            acted.bench.paced.hold(slow);
+            // A run stops where it has got to, never before that.
+            if !matches!(act, Act::Cancel) {
+                acted.bench.paced.hold(slow);
+            }
             acted.act(act);
             (0..frames).for_each(|_| acted.frame());
             if draw(4) == 0 {
@@ -223,5 +235,6 @@ fn every_frame_of_drawn_acts_says_what_is_not_up_to_date() {
             }
         }
         acted.rests();
+        std::fs::remove_dir_all(folder).expect("its own folder");
     }
 }

@@ -1300,8 +1300,9 @@ fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
 }
 
 /// **What `poll` hands out, over 100 drawn orders of submit, cancel, wait
-/// and poll**: nothing of a run a later submit replaced, nothing after a
-/// run's last word, and that last word always.
+/// and poll**: of a run that a later submit replaced its last word alone, at
+/// most once and under its own generation; nothing after a run's last word;
+/// and the last word of the newest always.
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
@@ -1317,10 +1318,16 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
         let mut draw = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let mut generation = Generation::FIRST;
         let (mut asked, mut ended) = (None, false);
+        let mut replaced = std::collections::BTreeSet::new();
         let mut take = |seam: &mut viewer::evalseam::ThreadEvaluator, asked, ended: &mut bool| {
             let Some(seen) = seam.poll() else { return };
-            assert_eq!(Some(seen.generation), asked, "seed {seed}: a replaced run");
-            assert!(!*ended, "seed {seed}: a state after the last word");
+            assert!(!*ended, "seed {seed}: something after the last word");
+            if Some(seen.generation) != asked {
+                assert!(seen.is_last(), "seed {seed}: a replaced run on its way");
+                assert!(replaced.insert(seen.generation), "seed {seed}: twice");
+                assert!(seam.busy(), "seed {seed}");
+                return;
+            }
             *ended = seen.is_last();
             assert_eq!(seam.busy(), !*ended, "seed {seed}");
             if *ended {
