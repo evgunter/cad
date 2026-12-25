@@ -144,10 +144,12 @@ impl<const N: usize> Pairs<N> {
                 Leave::Round(way) => {
                     // How far past the first, by thirds of the turn: before
                     // the opposite way, about it, and after.
-                    let third = |r: usize| match self.0[0][r] {
-                        Leave::Round(Some(NonzeroSign::Positive)) => 0,
-                        Leave::Round(Some(NonzeroSign::Negative)) => 2,
-                        _ => 1,
+                    let third = |r: usize| -> u32 {
+                        match self.0[0][r] {
+                            Leave::Round(Some(NonzeroSign::Positive)) => 0,
+                            Leave::Round(Some(NonzeroSign::Negative)) => 2,
+                            _ => 1,
+                        }
                     };
                     match (third(r).cmp(&third(s)), way) {
                         (apart, None) if apart.is_ne() => apart,
