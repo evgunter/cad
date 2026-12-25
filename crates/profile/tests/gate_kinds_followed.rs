@@ -200,8 +200,8 @@ fn straight_joint_at_start(eps0: f64) -> Door {
         .and_then(|p| p.line_to(Point2::new(-2.0, 0.9 * eps0), t))
         .and_then(|p| p.angle(0.0, t))
         .and_then(|p| p.line(1.0, t))
-        .and_then(|p| p.continue_to(Point2::new(-0.5, 0.9 * eps0), t))
-        .and_then(|p| p.continue_to(Start.arrives_tangent(), t));
+        .and_then(|p| p.tangent().line_to(Point2::new(-0.5, 0.9 * eps0), t))
+        .and_then(|p| p.tangent().line_to(Start.arrives_tangent(), t));
     match closed {
         Ok(closed) => match crate::common::profile(vec![crate::common::pinned(closed)]).validate(t)
         {
@@ -225,7 +225,7 @@ fn straight_run(d: f64) -> Door {
         Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .and_then(|p| p.line(2.0, t))
-            .and_then(|p| p.fillet(0.5, t))
+            .and_then(|p| p.tangent().fillet(0.5, t))
             .and_then(|p| p.toward(0.0, 1.0, t))
             .and_then(|p| p.to(Point2::new(2.5 + d, 2.0), t))
             .and_then(|p| p.line_to(Start, t)),
@@ -362,7 +362,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.continue_to(Point2::new(2.0, 1.5 * e), tol())),
+                    .and_then(|p| p.tangent().line_to(Point2::new(2.0, 1.5 * e), tol())),
             )
         },
     },
@@ -376,7 +376,7 @@ const DRIVEN: &[Driven] = &[
                 Open.at(Point2::new(0.0, 0.0))
                     .angle(0.0, tol())
                     .and_then(|p| p.line(1.0, tol()))
-                    .and_then(|p| p.line(3.0 * e, tol())),
+                    .and_then(|p| p.tangent().line(3.0 * e, tol())),
             )
         },
     },
@@ -390,7 +390,7 @@ const DRIVEN: &[Driven] = &[
     Driven {
         id: "a junction's turn",
         gate: Gate::PathJunctionTurn,
-        lever: "if smooth, declare it: .tangent()",
+        lever: "if smooth, declare .tangent()",
         offers: false,
         run: |e| {
             path(
