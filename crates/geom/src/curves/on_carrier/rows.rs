@@ -512,7 +512,6 @@ fn a_box_that_ties_two_branches_covers_both() {
 /// Each pose was drawn at random against its members, and pinned.
 #[test]
 fn a_boxs_foot_stands_for_every_members() {
-    use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
     let at = Interval::from_f64;
     for (what, h, (lo, hi), seed, [x, y], [wide, high]) in [
