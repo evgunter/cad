@@ -145,8 +145,11 @@ fn beside_a_spline<T: Real>(body: &Body<T>, edge: EdgeKey) -> Result<bool, Touch
 /// read as intervals: a spline's on the edge's image, any other's at the
 /// edge's points.
 enum Sheet {
-    Spline(geom::NurbsSurface<Interval>, geom_brep::Pcurve<Interval>),
-    Analytic(Surface<Interval>),
+    Spline(
+        Box<geom::NurbsSurface<Interval>>,
+        Box<geom_brep::Pcurve<Interval>>,
+    ),
+    Analytic(Box<Surface<Interval>>),
 }
 
 /// One face beside an edge: its sheet, its sense, and whether its half walks
@@ -212,9 +215,12 @@ impl Edge {
                     let image = body
                         .pcurve(half)
                         .and_then(|row| row.pcurve().read_brackets());
-                    Sheet::Spline(chart.read_brackets(), image.ok_or(unreadable)?)
+                    Sheet::Spline(
+                        Box::new(chart.read_brackets()),
+                        Box::new(image.ok_or(unreadable)?),
+                    )
                 }
-                None => Sheet::Analytic(surface.read_brackets()),
+                None => Sheet::Analytic(Box::new(surface.read_brackets())),
             };
             Ok(Side {
                 sheet,

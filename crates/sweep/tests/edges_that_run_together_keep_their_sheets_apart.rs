@@ -120,7 +120,13 @@ fn circle((x, y): (f64, f64), r: f64, hole: bool) -> ProfileLoop<f64> {
 /// shown apart, of how many.
 fn ring_runs(off: f64, room: f64) -> (usize, usize) {
     let loft = |sections: &[Vec<ProfileLoop<f64>>], z: f64| {
-        let made = sweep::loft_body::<f64>(sections, &stacked_at(&[z, 1.0]), 1, tol());
+        let made = sweep::loft_body::<f64>(
+            sections,
+            &stacked_at(&[z, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        );
         let made = made.unwrap().body.into_body();
         Body::clone(&sweep::test_support::finished("the loft", made, tol()))
     };
