@@ -91,6 +91,14 @@ fn charts() -> Vec<Chart> {
             vec![c],
         ),
         (
+            "wide cone",
+            Surface::Cone {
+                frame: geom::Frame::new(c, axis, u_ref),
+                slope: geom::ConeSlope::fixture(3.0),
+            },
+            vec![c],
+        ),
+        (
             "torus",
             Surface::Torus {
                 frame: geom::Frame::new(c, axis, u_ref),
@@ -418,7 +426,7 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
     }
     assert_eq!(
         read,
-        2 * 4 * 2 * 2 * 3 + 2 * 4 * 3,
+        3 * 4 * 2 * 2 * 3 + 2 * 4 * 3,
         "the table's lines are all read"
     );
 }
@@ -527,5 +535,39 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
                 mint.1
             );
         }
+    }
+}
+
+/// **A chord between two points of a cone, on two rulings at two slants,
+/// is read at its deepest point inside**, at every opening: its ends stand
+/// on the cone, so the read rests on the interior parameter alone.
+///
+/// Mutant: the cone's sine and cosine taken of its slope as of an angle.
+#[test]
+fn a_chord_across_a_cone_reads_its_deepest_point() {
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    for slope in [0.05, 0.5, 1.0, 3.0, 20.0] {
+        let cone = Surface::Cone {
+            frame,
+            slope: geom::ConeSlope::fixture(slope),
+        };
+        let (a, b) = (cone.eval(1.0, 2.0), cone.eval(1.5, 1.2));
+        let (dir, length) = (b - a).direction_and_length();
+        let line = geom::Line {
+            origin: a,
+            dir: geom_core::UnitVec3::squared(dir),
+        };
+        let span = (0.0, length);
+        let hunted = hunt(&cone, &[], &line, span);
+        let got = read(&cone, &line, span);
+        assert!(hunted > 1e-4, "slope {slope}: a chord off the cone");
+        assert!(
+            got >= hunted * (1.0 - 1e-9),
+            "slope {slope}: the read {got:e} is under the hunted {hunted:e}"
+        );
+        assert!(
+            read_incidence(&Curve3::Line(line), span.0, span.1, &cone, band()).is_err(),
+            "slope {slope}: a chord {hunted:e} m off the cone reads on it"
+        );
     }
 }
