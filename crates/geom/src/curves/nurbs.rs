@@ -1112,9 +1112,10 @@ macro_rules! nurbs_curve {
             /// (boundary splits are refused — a clamped end already
             /// has full multiplicity and an empty child is not a
             /// curve) or not in one place for every member of the held
-            /// knots; or a half the curve's own door refuses, a weight
-            /// that the blends rounded out of the positive regime among
-            /// them.
+            /// knots; [`KnotAlgebraError::WeightCollapse`] where a blended
+            /// weight rounds out of the positive regime;
+            /// [`KnotAlgebraError::UnboundedAtEnclosure`] where a written
+            /// pole is not bounded; or a half the curve's own door refuses.
             pub fn split_at(&self, u: f64) -> Result<(Self, Self), KnotAlgebraError> {
                 // `u`'s place, the domain test included, decided for every
                 // member of the held knots (`spline::plan_inputs`).

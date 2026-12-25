@@ -54,13 +54,10 @@
 //!
 //! # A view that ends beside a knot
 //!
-//! A view whose end is at a knot's place holds that knot at no other: the
-//! view begins or ends at the end asked for, and the knot stays outside.
-//! Where the two move otherwise at a dual the view is that side's
-//! polynomial up to its end, and the loop being C² at its knots, that is
-//! the loop's point, tangent and motion. At `Interval` a knot moved whole
-//! turns is a box a rounding wide, and an end inside it is at its place.
-//! One whose end lies a few ulps from a knot that falls *inside* the
+//! A knot at an end's place stays outside the view (`nurbs/cut.rs`, "An
+//! end at a knot"). At `Interval` a knot moved whole turns is a box a
+//! rounding wide, and an end inside it is at its place.
+//! A view whose end lies a few ulps from a knot that falls *inside* the
 //! view holds that knot as its first or last interior one, a span that
 //! narrow. The insertion is exact, but that span's control points differ
 //! by less than their own rounding, so a derivative hull over it reads
@@ -78,7 +75,7 @@ use std::sync::{Arc, OnceLock};
 
 use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
-use super::nurbs::cut::{one_quantity, touches};
+use super::nurbs::cut::{End, one_quantity, touches};
 
 /// The periodic form's degree.
 // work-bound: unspendable — no loop: a degree
@@ -806,8 +803,8 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     /// The count of turns is structure: the one that brings the start
     /// into the base turn ([`Period::at_or_above`]).
     ///
-    /// A knot at an end's place is no interior knot of the view, whether
-    /// or not the two move together.
+    /// A knot at an end's place is no interior knot of the view
+    /// (`nurbs/cut.rs`, "An end at a knot").
     ///
     /// # Errors
     ///
@@ -882,7 +879,10 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
         }
         let piece = opening
             .between(by, ends)
-            .map_err(|_| PeriodicViewError::Insertion { asked, at: s0 })?;
+            .map_err(|(end, _)| PeriodicViewError::Insertion {
+                asked,
+                at: if end == End::Low { s0 } else { s1 },
+            })?;
         Ok(self.oriented(piece).sharing_speeds(|| self.run_opening()))
     }
 
@@ -1102,7 +1102,7 @@ mod tests {
             (0.0, 0.4),
             (1.5, 2.0),
             // Past the two turns from the base knot, and before it: cut
-            // whole turns away and restated.
+            // from the opening moved on whole turns.
             (1.7, 2.2),
             (2.3, 3.1),
             (-0.4, 0.3),
@@ -1267,8 +1267,8 @@ mod tests {
         }
     }
 
-    /// A whole turn from a knot's second-turn copy reads: the knot's
-    /// restated value is the view's own end, so the view is cut there.
+    /// A whole turn from a knot's second-turn copy reads, with the knot at
+    /// the view's own end left out of it.
     #[test]
     fn a_whole_turn_from_a_knots_second_turn_copy_reads() {
         let c = PeriodicNurbs3::interpolate(&loop_points(265)).unwrap();
@@ -1853,19 +1853,18 @@ mod tests {
     }
 
     /// **A clamped view's cuts are not arguments of the curve it
-    /// states.** Knot insertion restates the loop over the span and
-    /// changes no point of it, so a view cut at the `f64` values of a
-    /// span's ends carries the loop's own derivative at every parameter
+    /// states.** Knot insertion changes no point of the loop, so a view
+    /// cut at ends that stand still carries the loop's own derivative at every parameter
     /// in the span, its two ends included: the view at a dual parameter
     /// reads the loop's dual point there, and the central difference of
     /// the `f64` loops either side. At an end that is an edge whose end
-    /// parameter carries a tangent, a trim that moves: read at the cut
-    /// with that tangent, the view gives the loop's point and its motion
-    /// along the trim, though the view's own end knot stays the cut's
-    /// value and does not move with it (asserted). That holds inside the
-    /// two-turn opening and whole turns on, where the knots and the
-    /// period carry no tangent, as a loop's do (it is built at `f64`).
-    /// Red where a cut's rounding or its restated knots reach the view's
+    /// parameter carries a tangent, a trim that moves: read there with
+    /// that tangent, the view gives the loop's point and its motion along
+    /// the trim, though it was asked for at a constant, so its own end
+    /// knot stands still (asserted). That holds inside the two-turn
+    /// opening and whole turns on, where the knots and the period carry no
+    /// tangent, as a loop's do (it is built at `f64`).
+    /// Red where a cut's rounding or its moved knots reach the view's
     /// points or their tangents, and where the view read at its own end
     /// with a moving parameter loses the motion.
     #[test]
@@ -1971,7 +1970,7 @@ mod tests {
     /// **A turn's shift moves with the period.** A loop whose knots and
     /// period stretch together (`u ↦ λu`, the control points still) read at
     /// a fixed parameter whole turns off its base turn: at a dual the
-    /// point, the first derivative, and the clamped view restated there all
+    /// point, the first derivative, and the clamped view over a span there all
     /// carry the central difference of the `f64` loops either side, over the
     /// view's first and last spans too, whether an end is cut inside a span
     /// or at a knot. Red where the shift enters as a number: the tangent

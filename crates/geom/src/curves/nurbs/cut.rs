@@ -13,27 +13,32 @@
 //! them put a pole at `u`. The levels below are those `p` insertions
 //! written on the untouched knots (de Boor's triangle), and the poles of
 //! the piece are the triangle's edge on its side of `u`, then the
-//! curve's own.
+//! curve's own, copied. The knot plans insert `u` and leave it inside the
+//! net, at an `f64` ([`NurbsCurve3::insert_knot`]); a cut clamps at it.
 //!
 //! # An end at a knot
 //!
-//! A knot that is the end, value and motion and expression
-//! (`one_quantity`), is already part of the insertion: its copies are
-//! kept, and only what is missing is inserted. A knot at the end's place
-//! that is another quantity (it moves otherwise, or it is a box that
-//! holds the end) is **left out**: the piece begins or ends at the end,
-//! inserted over the span on the piece's own side of the knot, so no
-//! span of no width, or of a rounding's width, is made. What is read
-//! between the two is that side's polynomial.
+//! **A knot at the end's place is left out**: the piece begins or ends at
+//! the end, inserted over the span on the piece's own side of the knot,
+//! so no span of no width, or of a rounding's width, is made. Where the
+//! two are one parameter that is the curve's restriction. Where they are
+//! not (the knot moves otherwise, or it is a box that holds the end) the
+//! piece is that side's polynomial up to its end, which is the curve as
+//! far as the curve is smooth at the knot: a loop is C² there, so the
+//! piece has its point, tangent and motion.
+//!
+//! A knot of full multiplicity that is the end already parts the net
+//! there, and its poles are copied: a blend of them at a ratio of zero is
+//! the pole, but at an enclosure `(w·P)/w` is a wider box than `P`.
 
 use geom_core::spline::{self, KnotAlgebraError, Knots, SpanLocate};
 use geom_core::{Expression, Point2, Point3, Real, Vec2, Vec3};
 
-use super::NurbsCurve3;
+use super::{NurbsCurve3, proved_below};
 
 /// Which end of the piece a cut states.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum End {
+pub(in crate::curves) enum End {
     /// The first: what lies above it is kept.
     Low,
     /// The last: what lies below it is kept.
@@ -98,7 +103,7 @@ pub(super) struct Net<T: Real, P> {
 /// A net's knots, poles and weights, as a curve's door takes them.
 pub(super) type Parts<T, P> = (Knots<T>, Vec<P>, Vec<T>);
 
-/// Where an end lies in a net's knots, and what is to be inserted there.
+/// Where an end lies in a net's knots.
 struct Insertion<T> {
     end: End,
     /// The end itself.
@@ -107,10 +112,18 @@ struct Insertion<T> {
     /// One value per knot.
     knots: Vec<T>,
     /// The span's knot index: `u` lies between `knots[k]` and
-    /// `knots[k + 1]`.
+    /// `knots[k + 1]`, a knot at its place on the side cut away.
     k: usize,
-    /// How many copies of `u` the net holds, `knots[k]` the last of them.
-    have: usize,
+    /// Whether the knot left out parts the net at `u` already.
+    parted: bool,
+}
+
+/// What a cut writes joined to what it keeps, in the piece's order.
+fn join<V: Copy>(end: End, written: Vec<V>, kept: &[V]) -> Vec<V> {
+    match end {
+        End::Low => [written.as_slice(), kept].concat(),
+        End::High => [kept, written.as_slice()].concat(),
+    }
 }
 
 /// A net and the insertion at one of its ends, run at either half of
@@ -147,18 +160,11 @@ pub(in crate::curves) fn touches<T: SpanLocate>(a: T, b: T) -> bool {
     }
 }
 
-/// Whether every member of `a` is below every member of `b`.
-fn below<T: SpanLocate>(a: T, b: T) -> bool {
-    match (a.structure_ends(), b.structure_ends()) {
-        (Some(a), Some(b)) => a.hi() < b.lo(),
-        _ => false,
-    }
-}
-
 impl<T: SpanLocate> Insertion<T> {
     /// Where `u` lies in `net`'s knots as its `end`; `None` where the
     /// net ends there already. A `u` past the domain by a rounding is
-    /// read on the domain's own span at that side.
+    /// read on the domain's own span at that side, at a ratio a rounding
+    /// outside `[0, 1]`.
     fn of<P>(net: &Net<T, P>, end: End, u: T) -> Option<Self> {
         let degree = net.degree;
         let own = match end {
@@ -173,105 +179,99 @@ impl<T: SpanLocate> Insertion<T> {
             .iter()
             .flat_map(|&(k, m)| core::iter::repeat_n(k, m))
             .collect();
-        let copies = |of: usize| {
-            let mut at = 0;
-            net.runs
-                .iter()
-                .find(|(_, m)| {
-                    at += m;
-                    of < at
-                })
-                .filter(|(k, _)| one_quantity(*k, u))
-                .map_or(0, |&(_, m)| m.min(degree))
+        let apart = |a, b| proved_below(a, b) && !touches(a, b);
+        let before = match end {
+            End::Low => knots.iter().filter(|&&k| !apart(u, k)).count(),
+            End::High => knots.iter().filter(|&&k| apart(k, u)).count(),
         };
         // The knots a cut may stand after: the domain's spans.
-        let (first, last) = (degree, net.control.len() - 1);
-        let (k, have) = match end {
-            // The last knot not above `u`: one at `u`'s place is left out.
-            End::Low => {
-                let after = knots.iter().filter(|&&k| !below(u, k)).count();
-                let k = after.saturating_sub(1).clamp(first, last);
-                (k, copies(k))
-            }
-            // The last knot below `u`, and any copy of `u` itself.
-            End::High => {
-                let before = knots.iter().filter(|&&k| below(k, u)).count();
-                let k = before.saturating_sub(1).clamp(first, last);
-                let have = copies(k + 1);
-                (k + have, have)
-            }
+        let k = before
+            .saturating_sub(1)
+            .clamp(degree, net.control.len() - 1);
+        let left_out = match end {
+            End::Low => k,
+            End::High => k + 1,
         };
+        let mut upto = 0;
+        let parted = net
+            .runs
+            .iter()
+            .find(|(_, m)| {
+                upto += m;
+                left_out < upto
+            })
+            .is_some_and(|&(k, m)| m >= degree && one_quantity(k, u));
         Some(Self {
             end,
             u,
             degree,
             knots,
             k,
-            have,
+            parted,
         })
     }
 
-    /// The poles the cut leaves of `poles`, `blend(x, y, t)` being
-    /// `x + (y − x)·t` on them.
+    /// The poles the cut writes, `window` the span's own `p + 1`,
+    /// `blend(x, y, t)` being `x + (y − x)·t` on them and `weight` a
+    /// pole's weight. In the piece's order.
     ///
     /// The ratio is taken from the knot below the end, `u − K_i`; and
     /// where the knot above it is at the end's place, from that one, so
     /// that the pole it stands for is met exactly and not to a rounding
     /// of `1`.
-    fn poles<V: Copy>(&self, poles: &[V], blend: impl Fn(V, V, T) -> V) -> Vec<V> {
-        let Self {
-            end,
-            u,
-            degree: p,
-            ref knots,
-            k,
-            have,
-        } = *self;
-        let mut level = poles.to_vec();
-        let mut edge = Vec::with_capacity(p - have);
-        for r in 1..=p - have {
-            for i in (k - p + r..=k - have).rev() {
-                let (lo, hi) = (knots[i], knots[i + p + 1 - r]);
-                let (x, y) = (level[i - 1], level[i]);
-                level[i] = if touches(u, hi) {
+    fn edge<V: Copy>(
+        &self,
+        window: impl Iterator<Item = V>,
+        weight: impl Fn(V) -> T,
+        blend: impl Fn(V, V, T) -> V,
+    ) -> Result<Vec<V>, KnotAlgebraError> {
+        let (p, u) = (self.degree, self.u);
+        let first = self.k - p;
+        let mut level: Vec<V> = window.collect();
+        let mut edge = Vec::with_capacity(p);
+        for r in 1..=p {
+            for j in (r..=p).rev() {
+                let index = first + j;
+                let (lo, hi) = (self.knots[index], self.knots[index + p + 1 - r]);
+                let (x, y) = (level[j - 1], level[j]);
+                level[j] = if touches(u, hi) {
                     blend(y, x, (hi - u) / (hi - lo))
                 } else {
                     blend(x, y, (u - lo) / (hi - lo))
                 };
+                if !weight(level[j]).structure_positive() {
+                    return Err(KnotAlgebraError::WeightCollapse { index });
+                }
             }
-            edge.push(match end {
-                End::Low => level[k - have],
-                End::High => level[k - p + r],
+            edge.push(match self.end {
+                End::Low => level[p],
+                End::High => level[r],
             });
         }
-        match end {
-            End::Low => {
-                edge.reverse();
-                edge.extend_from_slice(&poles[k - have..]);
-                edge
-            }
-            End::High => {
-                let mut kept = poles[..=k - p].to_vec();
-                kept.append(&mut edge);
-                kept
-            }
+        if self.end == End::Low {
+            edge.reverse();
+        }
+        Ok(edge)
+    }
+
+    /// The curve's own poles in the piece.
+    fn kept(&self, poles: usize) -> core::ops::Range<usize> {
+        match (self.end, self.parted) {
+            (End::Low, false) => self.k..poles,
+            (End::Low, true) => self.k - self.degree..poles,
+            (End::High, false) => 0..self.k - self.degree + 1,
+            (End::High, true) => 0..self.k + 1,
         }
     }
 
     /// The knot runs the cut leaves of `runs`, `u` clamped at its end.
     fn runs(&self, runs: &[(T, usize)]) -> Vec<(T, usize)> {
-        // The knots on the far side of the end, the end's own copies and
-        // the knot left out at its place among them.
-        let kept = match self.end {
-            End::Low => self.k + 1,
-            End::High => self.k + 1 - self.have,
-        };
         let mut at = 0;
         let split = runs
             .iter()
             .take_while(|(_, m)| {
                 at += m;
-                at <= kept
+                at <= self.k + 1
             })
             .count();
         let clamp = (self.u, self.degree + 1);
@@ -288,75 +288,78 @@ impl<T: SpanLocate> Insertion<T> {
     }
 }
 
-/// The two halves of a cut, on the terms of the curve's knot operations
-/// (`PlanChain`): the projective one at an evaluation scalar, the
-/// homogeneous one at an enclosure scalar.
+/// The poles a cut writes, projective at an evaluation scalar and
+/// homogeneous at an enclosure scalar, as the curve's knot plans are
+/// applied. A weight takes the kernel's one blend step at both, so equal
+/// weights stay equal at every ratio.
 impl<T: SpanLocate, P: Pole<T>> spline::ProjectiveSplit<T> for EndCut<'_, T, P> {
-    type Out = Result<(Vec<P>, Vec<T>), KnotAlgebraError>;
+    type Out = Result<Vec<(P, T)>, KnotAlgebraError>;
 
     fn projective(self) -> Self::Out
     where
         T: spline::ProjectiveScalar,
     {
         let Self(net, at) = self;
-        let one = T::one();
-        let poles: Vec<(P, T)> = net
-            .control
-            .iter()
-            .copied()
-            .zip(net.weights.iter().copied())
-            .collect();
-        Ok(at
-            .poles(&poles, |(px, wx), (py, wy), a| {
-                let w = a * wy + (one - a) * wx;
+        at.edge(
+            net.window(at),
+            |(_, w)| w,
+            |(px, wx), (py, wy), a| {
+                let w = T::homogeneous_step(wx, wy, a);
                 (px.lerp(py, a * wy / w), w)
-            })
-            .into_iter()
-            .unzip())
+            },
+        )
     }
 
     fn enclosure(self) -> Self::Out {
         let Self(net, at) = self;
-        let poles: Vec<(P::Weighted, T)> = net
-            .control
-            .iter()
-            .zip(&net.weights)
-            .map(|(p, w)| (p.weighted(*w), *w))
-            .collect();
-        let (control, weights): (Vec<P>, Vec<T>) = at
-            .poles(&poles, |(x, wx), (y, wy), t| {
-                (P::step(x, y, t), T::homogeneous_step(wx, wy, t))
-            })
+        let written: Vec<(P, T)> = at
+            .edge(
+                net.window(at).map(|(p, w)| (p.weighted(w), w)),
+                |(_, w)| w,
+                |(x, wx), (y, wy), t| (P::step(x, y, t), T::homogeneous_step(wx, wy, t)),
+            )?
             .into_iter()
             .map(|(v, w)| (P::of_weighted(v, w), w))
-            .unzip();
-        // Knots within rounding of each other can bracket a gap that
-        // reaches zero, and the ratio over it is unbounded.
+            .collect();
+        // `w·P` can overflow where `P` does not, and the curve's door does
+        // not read a pole's bounds.
         let unbounded = |v: T| !v.is_poison() && !v.is_bounded();
-        let at = control
+        match written
             .iter()
-            .zip(&weights)
-            .position(|(p, w)| unbounded(*w) || p.any(unbounded));
-        match at {
+            .position(|(p, w)| unbounded(*w) || p.any(unbounded))
+        {
             Some(index) => Err(KnotAlgebraError::UnboundedAtEnclosure { index }),
-            None => Ok((control, weights)),
+            None => Ok(written),
         }
     }
 }
 
 impl<T: SpanLocate, P: Pole<T>> Net<T, P> {
+    /// The poles, with their weights, of the span `at` cuts.
+    fn window(&self, at: &Insertion<T>) -> impl Iterator<Item = (P, T)> {
+        let span = at.k - at.degree..=at.k;
+        let poles = self.control[span.clone()].iter().copied();
+        poles.zip(self.weights[span].iter().copied())
+    }
+
     /// This net on `u`'s side, `u` clamped at its `end`: itself where it
     /// ends there already.
     pub(super) fn cut(self, end: End, u: T) -> Result<Self, KnotAlgebraError> {
         let Some(at) = Insertion::of(&self, end, u) else {
             return Ok(self);
         };
-        let (control, weights) = T::split_projective(EndCut(&self, &at))?;
+        let written = if at.parted {
+            Vec::new()
+        } else {
+            T::split_projective(EndCut(&self, &at))?
+        };
+        let (control, weights): (Vec<P>, Vec<T>) = written.into_iter().unzip();
+        let kept = at.kept(self.control.len());
         Ok(Self {
             degree: self.degree,
             runs: at.runs(&self.runs),
-            control,
-            weights,
+            control: join(end, control, &self.control[kept.clone()]),
+            weights: join(end, weights, &self.weights[kept]),
         })
     }
 
@@ -385,20 +388,25 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     ///
     /// # Errors
     ///
-    /// [`KnotAlgebraError`]: moved knots inside the piece that do not
-    /// ascend, or poles the curve's own door refuses.
+    /// [`KnotAlgebraError`], with the end that refused, the first where the
+    /// piece as a whole did: an insertion's own refusals, moved knots
+    /// inside the piece that do not ascend, or a net that the curve's door
+    /// refuses.
     pub(in crate::curves) fn between(
         &self,
         shift: Option<T>,
         (lo, hi): (T, T),
-    ) -> Result<Self, KnotAlgebraError> {
+    ) -> Result<Self, (End, KnotAlgebraError)> {
         let moved = |k: T| shift.map_or(k, |by| k + by);
         let mut net = self.net();
         for (k, _) in &mut net.runs {
             *k = moved(*k);
         }
-        let net = net.cut(End::Low, lo)?.cut(End::High, hi)?;
-        let (knots, control, weights) = net.parts()?;
-        Self::new(knots, control, weights).map_err(KnotAlgebraError::Structure)
+        for (end, u) in [(End::Low, lo), (End::High, hi)] {
+            net = net.cut(end, u).map_err(|e| (end, e))?;
+        }
+        let whole = |e| (End::Low, e);
+        let (knots, control, weights) = net.parts().map_err(whole)?;
+        Self::new(knots, control, weights).map_err(|e| whole(KnotAlgebraError::Structure(e)))
     }
 }
