@@ -239,7 +239,7 @@ fn an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside() {
                 .parallel(ring.foot(&region, (0.0, v)), forward)
                 .unwrap();
             let (met, unread) =
-                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band())
+                region::meetings_alone(&region, &region::uncovered(&region.edges[0]), &leg, band())
                     .unwrap();
             assert!(met.is_empty() && unread.is_empty(), "{met:?}, {unread:?}");
         }
@@ -260,7 +260,7 @@ fn an_edge_ending_tangent_to_the_leg_still_counts() {
             let at = (PI, -v + up * ZERO / ring.small);
             let leg = region.parallel(ring.foot(&region, at), true).unwrap();
             let read =
-                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band());
+                region::meetings_alone(&region, &region::uncovered(&region.edges[0]), &leg, band());
             let lost = matches!(&read, Ok((met, unread)) if met.is_empty() && unread.is_empty());
             assert!(!lost, "{ring:?}, {up} up: {read:?}");
         }
@@ -287,7 +287,8 @@ fn a_window_reaching_both_circles_still_counts() {
             .parallel(FAT.foot(&region, (PI + 1.5, v)), true)
             .unwrap();
         let (met, unread) =
-            region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band()).unwrap();
+            region::meetings_alone(&region, &region::uncovered(&region.edges[0]), &leg, band())
+                .unwrap();
         assert!(met.is_empty(), "{met:?}");
         assert_eq!(unread.is_empty(), dropped, "{long} rad: {unread:?}");
     }
@@ -306,7 +307,7 @@ fn a_touch_on_the_other_oval_is_no_meeting() {
                 .meridian(THIN.foot(&region, (at, 2.0)), true)
                 .unwrap();
             let (met, unread) =
-                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band())
+                region::meetings_alone(&region, &region::uncovered(&region.edges[0]), &leg, band())
                     .unwrap();
             assert!(met.is_empty(), "{met:?}");
             let read = region::read_leg(&region, &leg, band());
@@ -346,7 +347,8 @@ fn a_touch_beside_both_ovals_still_counts() {
         // On the side of `y < 0`, the oval the edge is not.
         let at = (-(y / inner).asin(), 1.0);
         let leg = region.meridian(THIN.foot(&region, at), true).unwrap();
-        let read = region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band());
+        let read =
+            region::meetings_alone(&region, &region::uncovered(&region.edges[0]), &leg, band());
         let none = matches!(&read, Ok((met, unread)) if met.is_empty() && unread.is_empty());
         assert_eq!(none, dropped, "{y:e} off the dividing line: {read:?}");
     }
@@ -369,6 +371,36 @@ fn a_closer_crossing_answers_past_a_touch() {
     };
     assert!(matches!(read(1.9), Ok(false)), "{:?}", read(1.9));
     assert!(matches!(read(1.3), Err(RayFault::Graze)), "{:?}", read(1.3));
+}
+
+/// **A path that answers keeps nothing that its windows left open, of any edge
+/// it met them on, and one that does not answer keeps it all.** A meridian runs
+/// past the ends of two parallels, each end five zero bands from it, so that
+/// each is read in band: a window apiece. A third parallel that it crosses
+/// first answers for it. Red where the windows of one edge alone are held, where
+/// they are kept beside the answer, and where they go with a path that has none.
+#[test]
+fn a_path_that_answers_keeps_nothing_its_windows_left_open() {
+    let end = |v: f64| 5.0 * ZERO / THIN.rho(v);
+    let near = |v: f64, key: u64| THIN.parallel(v, (-1.0, end(v)), true, key);
+    let crossed = || THIN.parallel(0.5, (-1.0, 1.0), true, 1);
+    let read = |edges: Vec<Edge<f64>>| {
+        let region = THIN.region(edges);
+        let leg = region
+            .meridian(THIN.foot(&region, (0.0, 0.0)), true)
+            .unwrap();
+        let bracket = geom_core::k_stats::Bracket::open();
+        let read = region::read_leg(&region, &leg, band());
+        (read.is_ok(), bracket.finish().escalations.len())
+    };
+    assert_eq!(read(vec![crossed()]), (true, 0));
+    let [one, other] = [read(vec![near(1.0, 2)]), read(vec![near(1.5, 3)])];
+    assert!(!one.0 && one.1 > 0, "{one:?}");
+    assert!(!other.0 && other.1 > 0, "{other:?}");
+    let both = read(vec![near(1.0, 2), near(1.5, 3)]);
+    assert_eq!(both, (false, one.1 + other.1));
+    let past = read(vec![crossed(), near(1.0, 2), near(1.5, 3)]);
+    assert_eq!(past, (true, 0));
 }
 
 /// Whether a point of the torus is in the face.

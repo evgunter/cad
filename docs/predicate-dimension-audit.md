@@ -842,7 +842,7 @@ which is what actually moves the number.
 | chart_region.rs (M9-2) | chart_region_cross_span | crossing fraction (dimensionless) × its own segment's length — the crossing point's clearance from a segment endpoint | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_collinear_overlap | shared-span length of collinear segments (difference of metre projections) | m | OK (new in M9-2) |
 | chart_region.rs (M9-2) | chart_region_cross_order | same-edge crossing-pair advance-fraction difference (dimensionless) × the edge's own length — the crossing points' separation along the boundary (the clip walk's order certificate, union fix U2) | m | OK (new in M9-2 fix pass) |
-| chart_region.rs (M9-2) | chart_region_orientation / chart_region_area | signed loop shoelace 2A (m²) / perimeter — the loop's (resp. intersection region's) mean width, through the `Margin::over_lever` door | m | OK (new in M9-2) |
+| chart_region.rs (M9-2) | chart_region_area | an intersection region's shoelace 2A (m²) / perimeter — its mean width, through the `Margin::over_lever` door | m | OK (new in M9-2) |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_side | the signed distance of one edge's end from the other edge's line, by the line's own home (`Line2::side`) | m | OK |
 | outline_apart.rs (geom-brep; via `chart_region.rs`'s `outlines_area`) | outline_along | a distance along an edge: a point from either end, the length two edges run together, a shared run's length signed by whether they walk it one way, or two cuts apart | m | OK |
 | chart_region.rs (`matched_area`) | chart_region_match | the distance between one pair of matched vertices of two metred polygons: decided apart, their rotation is left unread; undecided, its attempt is. A rotation whose vertices are each one point is read by `chart_region_area` on the two regions' mean width, less their rings, less the greatest such distance | m | OK |
@@ -883,6 +883,7 @@ which is what actually moves the number.
 | profile seg.rs (`span_excludes`) | profile::Gate::CircleExtremePastArc | `‖a − apex‖ − ‖q − apex‖`, the chordal defect of the point of an arc's circle nearest or farthest from another carrier, with its rounding added, the arc's own over `cos(Δθ/4)`; a pair's screen, as above | m | OK |
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/overlap.rs (`any_stretches_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/vtxfac.rs (`partner_side`) | PartnerSideRead::Side / PartnerSideRead::Along / PartnerSideRead::AlongHow | the reader door's question (`geom_core::k_stats::asked`), its answer stating all three: which side of a pierced face a paired vertex's link lies on, Positive outside, Negative inside, Zero neither; whether it runs along the face, Negative nowhere, Zero at a bound, Positive so that its side is not read; and how, Positive a curved face, Negative a face on the face, Zero otherwise; no margin, the readings' own rows are the attempt's | — | OK |
 | k_stats.rs (`unanswered`) | geom_core::DoorRead::Unanswered | the reader door's own word that a question ended without an answer and on no margin (a limit, a walk that cannot run), Zero; no margin | — | OK |
@@ -2017,12 +2018,17 @@ Flagged, NOT fixed here (dispositions):
 
 - **F39** (added by ONECOPY's main-reds unit) `edge_join_carried_far`
   — `topo/src/boolean/edge_join.rs` `carried_far`: whether the piece
-  `gone`, lying on `kept`'s very carrier (`Curve3::same_content`) and
-  standing at `kept`'s parameter `tw` at the vertex, ends past `tw`
-  away from `kept` (`gx − tw`, or `tw − gx` backward). Positive takes
+  `gone`, a piece of the curve that `kept` states
+  (`geom_brep::StatedCurve`), ends past `kept`'s parameter `tw` at the
+  vertex, away from `kept` (`gx − tw`, or `tw − gx` backward, `gx` named
+  as `kept` reads the curve; on a spline, once the arc between the two
+  names of the vertex is decided within the band, `EdgeJoinRead::OnePlace`,
+  on the record). Positive takes
   `gx` as the joined edge's far parameter; otherwise the far end is read
   off the carrier (`joined_spec`: the foot of the last of `gone`'s stations,
-  walked from `tw`). What keeps it off the logged
+  walked from `tw`). `carried_by_bits` asks the same under this row of
+  a piece stated apart whose numbers are equal (`Curve3::same_content`),
+  which only a scalar of plain constants can tell. What keeps it off the logged
   doors is that **both outcomes name one parameter**: on the carrier
   `gone` lies on, the reading off the carrier returns `gx` up to
   rounding, on a clamped spline within its domain, which `gone` lies in.
@@ -2034,8 +2040,9 @@ Flagged, NOT fixed here (dispositions):
   `JoinCarrierUnsupported` by its own arm.
 
   **Kind: spelling.** Both name the far end's one parameter on the
-  carrier. It is asked of plain constants alone, so no box wider than a
-  point reaches it.
+  carrier, at every member of a box. Where a box leaves the pick open, a
+  `gone` shorter than the box is wide, the far end is walked, and what the
+  walk reads is on the record.
 
   **Carried as `k_stats::respell(.., "F39")`**, its tie taking the
   reading off the carrier. Its K samples reach the sink under
@@ -3273,12 +3280,7 @@ Flagged, NOT fixed here (dispositions):
 
   **Carried as `k_stats::read_candidate`**, which keeps the record wherever
   the pass does not answer `CandidateRead::Clear` or an escalation was
-  recorded. Beside it, one reading goes off the log whole
-  (`k_stats::unlogged`): the faces' own reading of whether an opposed planar
-  pair whose area the region door does not read is apart
-  (`topo/src/census.rs`'s `opposed_area`). Where it is, the pair is clear
-  and leaves nothing; otherwise the pair's name says whether the reading
-  decided, and no finding rests on it. Not a
+  recorded. Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
   `topo` `census::standing_rows`; `geom-core`
   `k_stats::tests::a_clear_candidate_leaves_no_record_and_any_other_stays_whole`;
@@ -3717,3 +3719,46 @@ Notes (verified honest, kept for the design conversation):
   refuses is read again whole, and one that answers is spliced.
 
   **Carried as `k_stats::Sealed::dropped_under("F89")`.**
+
+- **F90** (added by LEVER's plane-misses unit)
+  `topo/src/boolean/trace.rs` `plane_misses`, under
+  `TraceRead::PlaneMisses`: by how much a sketch's plane is past any
+  meeting with a face's carrier. For a plane or a cylinder that is the
+  distance between the two at the sketch's own point, less what a meeting
+  in the session box allows it (`past_plane`, `past_cylinder`); for a
+  sphere or a torus, how far the plane stands past the carrier's cover.
+  A length, so `Margin::of` fits it.
+  - **It is asked only for the reason of a refusal**, after the crossings:
+    a step (`editor-core`'s `ray_to` and `arc_to`) that would refuse over
+    where its piece meets the carrier (no crossing, a graze, a reading in
+    the band) asks it, and a shown miss is the reason given. A refusal about
+    anything else stands, and no step that builds asks. A display
+    (`trace_marks`) asks where no ray read a crossing.
+  - What keeps it off the logged doors is that **a miss not shown is no
+    reading that failed**: a plane that leans toward the carrier reads in
+    band or under it, and the refusal then says what the piece read.
+
+  **Kind: search.** It words a refusal that is made either way: the step
+  refuses, and gives `NoTrace` where the miss is shown and what its piece
+  read where it is not. A display with no crossing to mark draws none, and
+  says `NoTrace` or gives an empty set of marks. A shown miss holds at every
+  member of the box, so it is true wherever it is said.
+
+  **Carried as `k_stats::steer_at(.., "F90", band)`**, the linear band.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Rows:
+  `topo` `a_trace_reads_a_piece_against_its_carrier`, and `editor-core`
+  `intent_s6_c_trace::a_trace_that_is_read_asks_no_miss`.
+
+- **F93** (added by BOXFINISH's ray walk) `topo/src/ray_walk.rs`
+  `Crossings::closest`: which crossing of a ray is asked whether it is the
+  closest, by the order of two crossings' places along the ray, a length in
+  metres. A tie keeps the crossing already held.
+
+  **Kind: search.** The crossing it names is then decided closer than every
+  other one, on the record, and a ray where one of those orders is not
+  decided answers nothing. Two crossings that are one point, met by two
+  ways, tie at every member; logged, their order would stand open beside an
+  answer that neither of them is.
+
+  **Carried as `k_stats::steer(.., "F93")`**, at `Band::least()`. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
