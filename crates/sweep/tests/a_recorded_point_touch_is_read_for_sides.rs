@@ -76,12 +76,15 @@ fn at_the_touch<T: Doors>(body: &Body<T>) -> Vec<(SolidKey, FaceKey)> {
         .collect()
 }
 
+/// A record of every two faces that touch at (1, 0, 0).
 fn touching<T: Doors>(what: &str, body: &Body<T>) -> ContactRecords {
     let at = at_the_touch(body);
-    let [(_, x), (_, y)] = at[..] else {
-        panic!("{what}: {at:?}")
-    };
-    topo::test_support::records(body, [(Cell::Face(x), Cell::Face(y))])
+    assert!(at.len() > 1, "{what}: {at:?}");
+    let pairs = at.iter().enumerate().flat_map(|(i, &(_, x))| {
+        let rest = at[i + 1..].iter();
+        rest.map(move |&(_, y)| (Cell::Face(x), Cell::Face(y)))
+    });
+    topo::test_support::records(body, pairs)
 }
 
 fn point_touches<T: Doors>() {
@@ -92,12 +95,23 @@ fn point_touches<T: Doors>() {
     // A ball cut out of the host, its wall at (1, 0, 0) from inside.
     let cut = |r: f64| finished(hollow(&host(), &ball(r, 1.0 - r)));
     let b = ball::<T>;
+    // A block with a void at its wall, touching a third thing past the wall
+    // at the same point: the void's wall and that thing's have their
+    // materials on one side, and the block's wall between them.
+    let voided = || hollow(&left(), &b(1.0, 0.0));
+    let past = |third: AtRestBody<T>| {
+        let records = touching("the block alone", &voided());
+        let built = topo::Built::of(voided()).recording(records);
+        two(&topo::finish(built, tol()).unwrap(), &third)
+    };
 
     let rests = [
         ("a ball on a plane", two(&b(1.0, 0.0), &right())),
         ("two balls", two(&b(1.0, 0.0), &b(2.0, 3.0))),
         ("a ball in a wider hollow", two(&cut(2.0), &b(1.0, 0.0))),
-        ("a void at its own wall", hollow(&left(), &b(1.0, 0.0))),
+        ("a void at its own wall", voided()),
+        ("a ball past a void's wall", past(b(1.0, 2.0))),
+        ("a plane past a void's wall", past(right())),
         ("two voids", hollow(&cut(1.0), &b(1.0, 2.0))),
     ];
     for (what, body) in rests {

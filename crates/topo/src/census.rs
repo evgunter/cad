@@ -1665,7 +1665,7 @@ impl Declared {
                     geo,
                     (fa, fb),
                     (band, region),
-                    Reading::Record,
+                    (Reading::Record, &self.faces),
                     &mut read,
                 );
                 read.is_empty()
@@ -15214,6 +15214,7 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
                 confirm_edge_face(body, geo, (e, f), (band, reading, beside), errors);
             }
             ContactKind::FaceFace(a, b) => {
+                let reading = (reading, beside.faces());
                 confirm_face_pair(body, geo, (a, b), (band, region), reading, errors);
             }
         }
@@ -15601,7 +15602,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
     geo: &Geo<T>,
     (a, b): (FaceKey, FaceKey),
     (band, region): (Band, Option<T::RegionLane>),
-    reading: Reading,
+    (reading, beside): (Reading, &TouchingFaces),
     errors: &mut Vec<ValidationError>,
 ) {
     let stale = ValidationError::StaleContactDeclaration {
@@ -15665,6 +15666,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         if let Some((sides, at)) = touch.sides
             && reading != Reading::Presence
             && sides.cross(one_solid)
+            && !a_face_between(body, (a, b), at, beside, band)
         {
             errors.push(point_touch_overlaps(body, (a, b), at));
         }
@@ -15763,6 +15765,53 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
             },
         )),
     }
+}
+
+/// **Whether a face lies between two that touch at `at`**, of the faces
+/// recorded `beside` as touching both: a void's wall and the outer wall it
+/// touches can have another solid's face touch them at one point, and the
+/// outer wall then parts the other two, whose sides say nothing of each
+/// other. The two pairs it makes are the ones to read, and are records too:
+/// where every two neighbours in the order across the point are apart, no
+/// two materials meet there. A face not read to lie between leaves the
+/// pair's sides as read.
+///
+/// *Not yet*: a face that has the point on its boundary
+/// (`work/censusread/a-point-read-from-some-of-its-faces-can-be-called-a-crossing.md`).
+fn a_face_between<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    (a, b): (FaceKey, FaceKey),
+    at: Point3<T>,
+    beside: &TouchingFaces,
+    band: Band,
+) -> bool {
+    // Whether `x` lies clear of `z`'s material about the point. A face resting
+    // on `z` over an area does, its own material past it.
+    let clear_of = |z: FaceKey, x: FaceKey| {
+        if matches!(
+            one_carrier(body, z, x, band),
+            OneCarrier::Same { aligned: false }
+        ) {
+            return Some(true);
+        }
+        let (sides, p) = point::face_face(body, z, x, band, &mut Vec::new())?.sides?;
+        let here = geom_core::k_stats::decide_magnitude_reported(
+            CensusRead::TouchesTogether,
+            Margin::norm3(p - at),
+            band,
+        );
+        matches!(here, Ok((Magnitude::Zero, _))).then_some(sides.clear_of_first())
+    };
+    beside
+        .range((a, FaceKey::default())..)
+        .take_while(|&&(x, _)| x == a)
+        .map(|&(_, z)| z)
+        .filter(|&z| z != b && beside.contains(&(b, z)))
+        .any(|z| {
+            clear_of(z, a)
+                .zip(clear_of(z, b))
+                .is_some_and(|(a, b)| a != b)
+        })
 }
 
 /// **Two faces touching at `at` inside both, their materials on one side
@@ -16165,7 +16214,7 @@ impl<'b, T: crate::props::AtRestPolicy> RecordConfirm<'b, T> {
             &self.geo,
             (a, b),
             (self.band, self.region),
-            Reading::Presence,
+            (Reading::Presence, &TouchingFaces::new()),
             &mut errors,
         );
         read_of(errors)

@@ -76,69 +76,78 @@ pub(crate) enum Surface<T: Real> {
 ///
 /// About the touch each carrier is a graph over the common tangent plane,
 /// and `κ_rel` clear of zero puts one graph strictly over the other off
-/// the point. Each face's material is behind its graph, along its outward
-/// normal, so the two normals and which graph is over which are all there
-/// is to read:
+/// the point, so each face lies on one side of the other there. Which side
+/// of the other's material that is is all there is to read:
 ///
-/// - normals agreeing, the materials lie behind both graphs together:
-///   they overlap, whichever graph is the higher;
-/// - normals opposed, each material lies behind its own graph and in
-///   front of the other's: apart where the graphs part away from both,
-///   and overlapping in the crescent between them where they part into
-///   both.
+/// - each clear of the other's material, the two materials are apart;
+/// - neither clear, both hold the crescent between the two graphs;
+/// - one clear and the other not, the outward normals agree, and both
+///   materials hold what is behind the two graphs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Sides {
-    /// Opposed, and the materials meet at the point alone.
-    Apart,
-    /// Opposed, and both hold the crescent between the two carriers.
-    Crescent,
-    /// The outward normals agree: both materials are on one side.
-    Aligned,
+pub(super) struct Sides {
+    /// The second face lies clear of the first's material about the touch.
+    clear_of_first: bool,
+    /// The first face lies clear of the second's.
+    clear_of_second: bool,
 }
 
 impl Sides {
     /// Whether the two materials' interiors meet about the touch, `one`
-    /// where they are one solid's. Two solids meet wherever they are not
-    /// [`Self::Apart`]. One solid's two sheets bound one material wherever
-    /// the normals are opposed: across them the winding then reads
-    /// `m, m + 1, m` or `m + 1, m, m + 1`, and `m, m + 1, m + 2` where
-    /// they agree ([`crate::link`]'s `rest::one_material` reads any other
-    /// point of one solid so).
+    /// where they are one solid's, and no third face lies between the two
+    /// (`census::a_face_between`). Two solids meet there unless each is clear of the
+    /// other. One solid's two faces bound one material wherever the normals
+    /// are opposed, the crescent within it or without: across them the
+    /// winding reads `m, m + 1, m` or `m + 1, m, m + 1`, and
+    /// `m, m + 1, m + 2` where they agree ([`crate::link`]'s
+    /// `rest::one_material` reads any other point of one solid so).
     pub(super) fn cross(self, one: bool) -> bool {
-        match self {
-            Self::Apart => false,
-            Self::Crescent => !one,
-            Self::Aligned => true,
+        if one {
+            self.clear_of_first != self.clear_of_second
+        } else {
+            !(self.clear_of_first && self.clear_of_second)
         }
     }
 
-    /// Two round carriers outside one another: the graphs bend away from
-    /// each other, so each convex face's material is on its own side.
+    /// Whether the second face lies clear of the first's material.
+    pub(super) fn clear_of_first(self) -> bool {
+        self.clear_of_first
+    }
+
+    /// The sides with the faces taken the other way round.
+    fn swapped(self) -> Self {
+        Self {
+            clear_of_first: self.clear_of_second,
+            clear_of_second: self.clear_of_first,
+        }
+    }
+
+    /// Two round carriers outside one another, `convex` whether each face's
+    /// material is on its centre's or axis's side: each carrier is outside
+    /// the other, which is clear of a convex face's material.
     fn outside(convex: (bool, bool)) -> Self {
-        match convex {
-            (true, true) => Self::Apart,
-            (false, false) => Self::Crescent,
-            _ => Self::Aligned,
+        Self {
+            clear_of_first: convex.0,
+            clear_of_second: convex.1,
         }
     }
 
-    /// A sphere inside a wider one, `small` and `big` whether each face's
-    /// material is on its centre's side: a ball in a hollow stands apart.
+    /// A sphere, the first, inside a wider one: `small` and `big` whether
+    /// each face's material is on its centre's side. The wider is outside
+    /// the smaller, and the smaller inside the wider.
     fn nested(small: bool, big: bool) -> Self {
-        match (small, big) {
-            (true, false) => Self::Apart,
-            (false, true) => Self::Crescent,
-            _ => Self::Aligned,
+        Self {
+            clear_of_first: small,
+            clear_of_second: !big,
         }
     }
 
-    /// A sphere against a plane, `convex` a ball's face, its centre in
-    /// front of the plane's face or behind it.
-    fn on_plane(convex: bool, in_front: bool) -> Self {
-        match (convex, in_front) {
-            (true, true) => Self::Apart,
-            (false, false) => Self::Crescent,
-            _ => Self::Aligned,
+    /// A plane, the first, against a sphere: `in_front` whether the centre
+    /// is in front of the plane's face, and `convex` whether the sphere's
+    /// material is on its centre's side.
+    fn on_plane(in_front: bool, convex: bool) -> Self {
+        Self {
+            clear_of_first: in_front,
+            clear_of_second: convex,
         }
     }
 }
@@ -393,7 +402,7 @@ fn sphere_sphere<T: Decide>(
     // The point is on the big sphere away from the small one's centre.
     let (cb, out, sides) =
         match decided_as(PointTouchRead::Radii, Margin::of(r1 - r2), band, errors)? {
-            Sign::Positive => (c1, u, Sides::nested(convex.1, convex.0)),
+            Sign::Positive => (c1, u, Sides::nested(convex.1, convex.0).swapped()),
             Sign::Negative => (c2, -u, Sides::nested(convex.0, convex.1)),
             Sign::Zero => return apart,
         };
@@ -831,7 +840,7 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
         match geom_core::k_stats::decide_nonzero(PointTouchRead::Side, offset, band) {
             Ok(side) => {
                 let in_front = (side == geom_core::NonzeroSign::Positive) == along;
-                Some((touch, Some(Sides::on_plane(convex, in_front))))
+                Some((touch, Some(Sides::on_plane(in_front, convex))))
             }
             Err(cause) => {
                 errors.push(ValidationError::CensusEscalated {
@@ -869,7 +878,8 @@ pub(super) fn face_face<T: geom_brep::ScalarLanes>(
             (origin, normal),
             along_b,
             errors,
-        ),
+        )
+        .map(|(touch, sides)| (touch, sides.map(Sides::swapped))),
         (
             Sphere {
                 center: c1,
