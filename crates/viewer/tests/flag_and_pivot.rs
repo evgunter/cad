@@ -354,6 +354,20 @@ fn a_face_and_its_edge_on_each_part_stack_them_flush() {
         mate,
         "and back again it is the mate it was"
     );
+
+    // One seat of the landed side picked again keeps the other: along the
+    // plate's `-x` edge, and back.
+    let side = scene.edge_named(LEFT, [PLATE_FRONT, 0.0, TOP], [0.0, 1.0, 0.0]);
+    for (edge, back) in [
+        (scene.edge(LEFT, side), false),
+        (scene.front_edge(LEFT, TOP), true),
+    ] {
+        let mut tool = scene.editor();
+        tool.focus(0);
+        scene.give(&mut tool, vec![edge]);
+        scene.lands(&mut tool);
+        assert_eq!(scene.one_mate().0 == mate, back, "along each edge in turn");
+    }
 }
 
 /// **The seats take their picks in any order**: the edge first, and the
@@ -513,6 +527,19 @@ fn a_face_and_its_corner_on_each_part_rest_one_on_the_other() {
         let at = scene.at(on);
         assert!(near(at, want), "{on:?} is at {at:?}, not {want:?}");
     }
+
+    // Another corner of the plate, its face kept.
+    let half = SIDE[LEFT] / 2.0;
+    let other = VertexSelection {
+        name: scene.corner_named(LEFT, [half, half, TOP]),
+        node: scene.copies[LEFT],
+        body: 0,
+    };
+    tool.focus(0);
+    scene.give(&mut tool, vec![other.into()]);
+    scene.lands(&mut tool);
+    let at = scene.at([-HALF, -HALF, 0.0]);
+    assert!(near(at, [half, half, TOP]), "{at:?}");
 }
 
 /// **Choosing a finer kind keeps what was picked**: a plane mate's faces are
