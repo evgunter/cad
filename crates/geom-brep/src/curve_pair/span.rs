@@ -1288,8 +1288,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ([`super::polish`]), held to the two spans. It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
-    /// nothing.
-    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> (T, T)
+    /// nothing. So it is a selection, on the value channel, and a reader that
+    /// stores one gives it the tangent of what it solves there
+    /// ([`crate::curve_face::stored_beside`]).
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> [T::Value; 2]
     where
         T: geom::StoresFoot,
     {
@@ -1301,9 +1303,8 @@ impl<'a, T: Decide> Span<'a, T> {
             )
             .seed();
         let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::polish::pair_held(
-            |s| self.carrier.ders1(s),
-            |t| other.carrier.ders1(t),
+        super::tangent::closest_pair(
+            (self, other),
             (near, from),
             |_| true,
             (hold(self), hold(other)),
