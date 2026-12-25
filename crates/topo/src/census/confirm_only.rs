@@ -66,6 +66,16 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             ),
             &mut errors,
         );
+        super::vouch_edge_face_points(body, &geo, &beside, contacts, band);
+        super::vouch_recorded_crossings(body, &geo, &beside, contacts, band);
+        super::read_self_touches(
+            body,
+            &geo,
+            &beside,
+            super::SelfTouches::Recorded,
+            band,
+            &mut errors,
+        );
     }
     let mut out = Confirmation::default();
     for finding in errors {
@@ -270,7 +280,9 @@ fn reading(finding: &ValidationError) -> Reading {
         },
         // What the confirmation says of a record it read: no touch
         // behind it, a different contact than recorded, in the band, or
-        // undecided; of an edge–edge overlap it confirmed, two wedges
+        // undecided; of a point where one solid touches itself, or two
+        // faces touch, materials that overlap or do not read; of an
+        // edge–edge overlap it confirmed, two wedges
         // that overlap or do not read; of a line edge it confirmed in a
         // face, an end no record bounds, or an edge's wedge the face's
         // material overlaps or does not read against.
@@ -286,6 +298,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::CensusUndecidable { .. }
         | ValidationError::CensusLaneUnsupported { .. }
         | ValidationError::MaterialOnBothSides { .. }
+        | ValidationError::BoundaryCrossesItself { .. }
+        | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::CuspEdgesMissing { .. } => Reading::NotConfirmed,
         // No finding of the confirmation direction today: each is a
         // defect of the body, which tier 3 refuses before a record is
@@ -367,8 +381,6 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }
-        | ValidationError::BoundaryCrossesItself { .. }
-        | ValidationError::BoundaryCrossesItselfUndecided { .. }
         | ValidationError::ArcEndOffCorner { .. }
         | ValidationError::InstanceInterference { .. }
         | ValidationError::SameSideInterference { .. }

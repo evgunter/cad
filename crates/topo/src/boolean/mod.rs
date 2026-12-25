@@ -1036,6 +1036,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
                 "whether two faces of the body on one cylinder overlap along its axis"
             }
             R::ConfirmVertices => "whether two vertices a contact record names lie at one point",
+            R::TouchesTogether => "whether a part touches itself twice at one point",
             R::ConfirmVertexFace => "whether a vertex a contact record names lies inside its face",
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
@@ -1060,7 +1061,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::census::point::PointTouchRead as R;
         return Some(match read {
-            R::Gap | R::Centre | R::Radii | R::Kappa => {
+            R::Gap | R::Centre | R::Radii | R::Kappa | R::Side => {
                 "whether two curved faces of the body touch at a point"
             }
             R::KappaOnLine => {
