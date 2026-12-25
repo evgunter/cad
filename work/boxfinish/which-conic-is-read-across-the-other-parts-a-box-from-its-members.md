@@ -32,7 +32,8 @@ margins. The 60 frames agree, also with the pick turned over
 (`curve_pair::either_way_rows`). `EdgePairPose::PlaneApart`, which stayed open beside an
 answer in 227 of 20,000 drawn pairs, goes with an answer now and stays with a refusal.
 
-**What is left is a document.** The first step is to drive the half ball on a rod in one
+**What is left is a document.** The bell below parted at the pick on main and was not
+driven again on the cured tree: that is the first step. Then the half ball on a rod in one
 turned frame, on the tree where the upright one certifies
 (`boxfinish/a-half-ball-on-a-rod-certifies`).
 
