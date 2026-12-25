@@ -60,6 +60,9 @@ pub(crate) trait Wake: Send + Sync {
 /// counted once.
 pub(crate) type Weigh<V> = fn(&V) -> Vec<(usize, usize)>;
 
+/// What a result holds, as [`Weigh`] says it.
+type Holds = [(usize, usize)];
+
 /// The wake of who waits for nothing.
 pub(crate) struct Nobody;
 
@@ -241,7 +244,7 @@ impl<N: Ord, K, V> Store<N, K, V> {
             return;
         }
         let (newest, before, ended) = (self.newest, self.before, self.ended);
-        let mut going: Vec<(Goes, &[(usize, usize)])> = (self.nodes.values())
+        let mut going: Vec<(Goes, &Holds)> = (self.nodes.values())
             .flat_map(|node| &node.held)
             .filter(|v| !v.uses.stay(newest, before))
             .map(|v| (v.uses.go(ended), &*v.holds))
