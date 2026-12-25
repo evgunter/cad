@@ -1613,7 +1613,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         body,
         &geo,
         &declared,
-        &found.same_side,
+        (&found.same_side, &found.opposed),
         &found.apart,
         &pass.answered,
         band,
@@ -1622,6 +1622,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         trace,
         &mut errors,
     );
+    report_unread_rests(found.unread_rests, &declared, &mut errors);
     // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
     let mut since = ContactRecords::default();
     let unconfirmed = match made {
@@ -2085,6 +2086,44 @@ impl Declared {
             .is_some_and(|gs| gs.iter().any(|&g| self.area.contains(&(g, f))))
     }
 
+    /// **Whether a wall stands on `f` at `v` that only a joint's record
+    /// clears**: a face at `v` that arm 1 of [`sweep_cross_solid_backstop`]
+    /// reads against `f` ([`backstop_face_proximity`]), since a curve bounds
+    /// one of the two, and that no record brings to `f` yet
+    /// ([`Declared::brings`]).
+    ///
+    /// The touch at such a `v` is a finding beside the seat's own, though
+    /// the seat holds it. The seat's record says nothing of its walls, so
+    /// without the joint's the wall would be refused with nothing left to
+    /// record.
+    fn stands_a_wall<T: Real>(
+        &self,
+        body: &Body<T>,
+        geo: &Geo<T>,
+        v: VertexKey,
+        f: FaceKey,
+    ) -> bool {
+        let straight = |x: FaceKey| {
+            planar_face(geo, x).is_some()
+                && (body.get_face(x)).is_some_and(|face| line_loops(body, face) == Some(false))
+        };
+        let at = geo.faces_of(v);
+        !at.iter().any(|&w| self.aligned.contains(&(w, f)))
+            && at.iter().any(|&w| {
+                !self.confirmed.contains(&(w, f))
+                    && !self.faces.contains(&(w, f))
+                    && !(straight(w) && straight(f))
+                    && !self.brings(&face_vertices(body, w), f)
+            })
+    }
+
+    /// **Whether a vertex–face record brings a face of vertices `of` to the
+    /// planar face `f`**: the record names both, so the touch it declares is
+    /// the two faces', and the confirm pass and the exact sweeps examine it.
+    fn brings(&self, of: &BTreeSet<VertexKey>, f: FaceKey) -> bool {
+        self.vf.iter().any(|&(v, vf)| vf == f && of.contains(&v))
+    }
+
     /// An edge against a face it does not bound: a confirmed pair meeting
     /// over an area holds the edge on its boundary and names `f` as the
     /// other side. Such an edge lies in `f`'s plane, so it pierces nothing,
@@ -2457,7 +2496,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
         // A refusal in band is on the attempt's frame, which the door reads.
         Err(_) => return Ok(Err(AttemptEnd::Unsettled)),
     }
-    let premise = crate::chart_region::CarrierPremise::Decided;
+    let premise = crate::chart_region::CarrierPremise::Decided(Facing::Opposite);
     match lane.declared_overlap(body, fa, body, fb, premise, band) {
         Ok(overlap) => Ok(Ok(area_sign(overlap))),
         Err(refusal) if ends_the_question(&refusal) => Err(refusal),
@@ -4950,7 +4989,9 @@ fn sweep_vertex_face<T: geom_brep::ScalarLanes>(
             if f.boundary.contains(&vk) {
                 continue; // structural adjacency
             }
-            if declared.vf_face_backed(geo, vk, f.key) {
+            if declared.vf_face_backed(geo, vk, f.key)
+                && !declared.stands_a_wall(body, geo, vk, f.key)
+            {
                 continue; // the confirmed pair's
             }
             let found = declared.absorb(
@@ -4982,7 +5023,12 @@ fn pair_vertex_face<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> CandidateRead {
     let cells = (EntityId::Vertex(vk), EntityId::Face(f.key));
-    let sides = (geo.faces_of(vk), [f.key]);
+    // A seat holds its walls' joints, and answers for none of them.
+    let sides = if declared.vf_face_backed(geo, vk, f.key) {
+        (Vec::new(), [f.key])
+    } else {
+        (geo.faces_of(vk), [f.key])
+    };
     let (read, _) = declared.confine(
         body,
         geo,
@@ -9368,6 +9414,9 @@ struct FacePairs {
     /// that may hide an overlap and a kernel fault, which are found whether
     /// or not one does.
     unread: Vec<UnreadPair>,
+    /// The opposed pairs whose shared area did not read, each with the
+    /// region door's refusal ([`report_unread_rests`]).
+    unread_rests: Vec<(FaceKey, FaceKey, ChartRegionError)>,
     /// The curved aligned pairs whose interiors are certified apart
     /// ([`curved_same_side_pairs`]), both orientations: no overlap, so
     /// arm 1 of [`sweep_cross_solid_backstop`] does not refuse them.
@@ -9878,9 +9927,12 @@ fn one_side<T: geom_brep::ScalarLanes>(
 ///   a margin decided Zero, and which way the senses lie.
 /// - **Opposed**, the material on either side of the carrier: Door 2,
 ///   the declared-pair overlap door on Door 1's premise
-///   ([`crate::RegionLane::declared_overlap`], in either frame order as
-///   [`pair_verified`] reads it), decides a definitely positive area,
-///   and the pair is a rest.
+///   ([`crate::RegionLane::declared_overlap`], in either frame order), or
+///   where it refuses a point certified inside both faces, decides a
+///   definitely positive area, and the pair is a rest
+///   ([`rests_over_area`]). A pair that neither decides, and that the
+///   faces' own reading does not prove apart, is its own one finding,
+///   carrying the region door's refusal ([`report_unread_rests`]).
 /// - **Aligned**, the material on one side: the faces share interior
 ///   ([`same_side_overlap`]), and the pair is an overlap of the two
 ///   solids. Each face has its solid's material on its inner side, so
@@ -9929,11 +9981,14 @@ fn one_side<T: geom_brep::ScalarLanes>(
 /// does not read, are the curved aligned arm's
 /// ([`curved_same_side_pairs`]), which the census runs beside it.
 ///
-/// Any other pair the doors do not decide is not this arm's: a definite
-/// apart, a shared line and no area (the region door's
-/// `TouchingBoundary` with no interior witness), or any pair of a pass
-/// holding no region door, which runs no part of this arm. Its cells' meetings are read
-/// by the sweeps like any others, so it is never silent.
+/// Any other pair is not this arm's: a definite apart, a shared line and no
+/// area, or any pair of a pass holding no region door, which runs no part
+/// of this arm. Its cells' meetings are read by the sweeps like any others.
+/// Those say that two outlines meet and never that the faces share an area,
+/// so an opposed pair whose area does not read is a finding of its own, as
+/// above. A face whose extent Door 1 could not bound ([`DoorOne::Unread`])
+/// is refused by [`sweep_cross_solid_backstop`], which cannot bound it
+/// either; a straight outline inside the session box always has one.
 ///
 /// The pairs are found before the sweeps run, so each answers for its
 /// boundary cells' touches in the closure of its shared area
@@ -10006,15 +10061,18 @@ fn planar_face_pairs<T: crate::props::AtRestPolicy>(
                     lane.declared_overlap(body, x.key, body, y.key, premise, band)
                 };
                 if !aligned {
-                    match opposed_area(body, geo, read, fa, fb, band) {
-                        OpposedArea::Shared => found.opposed.push(FoundPair {
+                    match opposed_area(body, geo, region, (fa.key, fb.key), band) {
+                        Some(OpposedArea::Shared) => found.opposed.push(FoundPair {
                             a: fa.key,
                             b: fb.key,
                             margin,
                         }),
-                        OpposedArea::NoArea => return CandidateRead::Clear,
-                        OpposedArea::Meeting => {}
-                        OpposedArea::Unread => return CandidateRead::Unread,
+                        Some(OpposedArea::NoArea) => return CandidateRead::Clear,
+                        Some(OpposedArea::Unread(why)) => {
+                            found.unread_rests.push((fa.key, fb.key, why));
+                            return CandidateRead::Unread;
+                        }
+                        None => return CandidateRead::Unread,
                     }
                 } else {
                     match aligned_area(body, geo, read, fa, fb, band) {
@@ -10239,7 +10297,7 @@ fn undecided_carriers<T: geom_brep::ScalarLanes>(
             Sink::Spread => unread(Undecidable::MayOverlap, UnreadOf::Spread),
         },
         CarrierRelation::SameOriented => {
-            let premise = crate::chart_region::CarrierPremise::InBand;
+            let premise = crate::chart_region::CarrierPremise::InBand(Facing::Same);
             match same_side_overlap(body, geo, read, fa, fb, premise, band) {
                 Ok(true) => UndecidedCarriers::Overlap(diag.margin),
                 Ok(false) => unread(Undecidable::ThinInBand, UnreadOf::Carrier),
@@ -10445,7 +10503,7 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
     fb: &FaceGeo<T>,
     band: Band,
 ) -> Result<bool, AreaUnread> {
-    let premise = crate::chart_region::CarrierPremise::Decided;
+    let premise = crate::chart_region::CarrierPremise::Decided(Facing::Same);
     let also = AlsoReads {
         deduced: true,
         separation: true,
@@ -10455,68 +10513,178 @@ fn aligned_area<T: geom_brep::ScalarLanes>(
 
 /// What two opposed planar faces on one carrier share ([`opposed_area`]).
 enum OpposedArea {
-    /// A definitely positive area, as the region door reads it: a rest.
+    /// A definitely positive area: a rest.
     Shared,
     /// Decided none.
     NoArea,
-    /// The faces' own reading decides their interiors meet, where the region
-    /// door reads no area: no rest is found on it, and the sweeps read the
-    /// pair's cells.
-    Meeting,
-    /// Neither: the sweeps read the pair's cells.
-    Unread,
+    /// Neither, for the region door's refusal: the pair's own finding
+    /// ([`report_unread_rests`]).
+    Unread(ChartRegionError),
 }
 
 /// **Whether two planar faces on a carrier Door 1 decided, facing opposite
 /// ways, share an area**: [`same_side_overlap`]'s question of an opposed
-/// pair. The region door answers a positive or an empty area in either
-/// frame order. Where it answers neither (an arc its walk does not read, a
-/// shared boundary), the faces' own reading says whether their interiors
-/// meet ([`face_interiors_meet`]), and only what the search makes of the
-/// pair rests on it: a rest is found on the region door's area alone.
-///
-/// That reading is taken off the record. A pair it proves apart leaves
-/// none ([`read_candidate`]), and one it does not is left where the region
-/// door left it, under a name that says whether it decided.
-/// [`aligned_area`] asks the same of two faces facing one way and stays on
-/// the record: there the reading's refusal is a finding of its own, and here
-/// no finding rests on it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, dropped: whether the pair is apart, whose record goes with the clear pair, and whose answer is on the record as the pair's name otherwise (F71)"
-)]
-fn opposed_area<T: geom_brep::ScalarLanes>(
+/// pair. [`rests_over_area`] answers. Where it does not, the faces' own
+/// reading may certify the two apart ([`face_interiors_meet`]); its meeting
+/// is no area, since it holds inside the band too, so it leaves the pair
+/// unread with the region door's refusal. `None` where the pass holds no
+/// region door.
+fn opposed_area<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
-    read: impl Fn(
-        &FaceGeo<T>,
-        &FaceGeo<T>,
-        crate::chart_region::CarrierPremise,
-    ) -> Result<crate::chart_region::ChartOverlap, ChartRegionError>,
-    fa: &FaceGeo<T>,
-    fb: &FaceGeo<T>,
+    region: Option<T::RegionLane>,
+    (fa, fb): (FaceKey, FaceKey),
     band: Band,
-) -> OpposedArea {
+) -> Option<OpposedArea> {
+    use crate::chart_region::ChartOverlap;
+    Some(
+        match rests_over_area(body, geo, region, (fa, fb), Facing::Opposite, band)? {
+            Ok(ChartOverlap::PositiveArea) => OpposedArea::Shared,
+            Ok(ChartOverlap::Empty) => OpposedArea::NoArea,
+            Err(why) => match face_interiors_meet(body, geo, fa, fb, Facing::Opposite, band) {
+                Ok(false) => OpposedArea::NoArea,
+                Ok(true) | Err(_) => OpposedArea::Unread(why),
+            },
+        },
+    )
+}
+
+/// One reading of [`rests_over_area`]'s question.
+#[derive(Clone, Copy)]
+enum RestReading {
+    /// The region door, in the pair's frame order or the other.
+    Region { swapped: bool },
+    /// The witness stepped off a meeting ([`rest_witness`]).
+    Witness,
+}
+
+/// **Whether two planar faces on a carrier Door 1 decided rest on each
+/// other over an area** (`CensusRead::RestsOverArea`, Positive where
+/// they do): the one question the face-pair arm records a rest on
+/// ([`opposed_area`]) and the confirm pass reads its record by
+/// ([`confirm_patch`]), so what the one records the other confirms.
+///
+/// `facing` is how Door 1 read the two to face each other: opposed for a
+/// rest, and either way for a record that is read for its presence alone.
+///
+/// The region door in either frame order (a refusal that one order's walk
+/// meets, the other's may not), and where neither reads the area
+/// (an arc its walk does not read, a bound on its work), a point certified
+/// inside both faces ([`rest_witness`]), which proves the same area.
+/// `None` where the pass holds no region door.
+///
+/// # Errors
+///
+/// The region door's refusal: the one that ended the question
+/// ([`ends_the_question`]), or else the first order's.
+fn rests_over_area<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    region: Option<T::RegionLane>,
+    (fa, fb): (FaceKey, FaceKey),
+    facing: Facing,
+    band: Band,
+) -> Option<Result<crate::chart_region::ChartOverlap, ChartRegionError>> {
     use crate::chart_region::{CarrierPremise, ChartOverlap};
-    let mut empty = false;
-    for (x, y) in [(fa, fb), (fb, fa)] {
-        match read(x, y, CarrierPremise::Decided) {
-            Ok(ChartOverlap::PositiveArea) => return OpposedArea::Shared,
-            Ok(ChartOverlap::Empty) => empty = true,
-            // discard: not-a-search — the refusal is not passed over: with neither order's area
-            // read, the pair stands unless the faces' own reading below proves it apart.
-            Err(_) => {}
+    let lane = region?;
+    let premise = CarrierPremise::Decided(facing);
+    let readings = [
+        RestReading::Region { swapped: false },
+        RestReading::Region { swapped: true },
+        RestReading::Witness,
+    ];
+    let rests = k_stats::read_in_turn(CensusRead::RestsOverArea, readings, |reading| {
+        let ended = |ending, report| Ok(Err(Ended { ending, report }));
+        match reading {
+            RestReading::Region { swapped } => {
+                let (x, y) = if swapped { (fb, fa) } else { (fa, fb) };
+                match lane.declared_overlap(body, x, body, y, premise, band) {
+                    Ok(overlap) => Ok(Ok(area_sign(overlap))),
+                    Err(why) if ends_the_question(&why) => Err(why),
+                    Err(why) => ended(why.ending(), Some(why)),
+                }
+            }
+            RestReading::Witness if rest_witness(body, geo, region, (fa, fb), facing, band) => {
+                Ok(Ok(Sign::Positive))
+            }
+            RestReading::Witness => ended(AttemptEnd::Unread, None),
         }
+    });
+    Some(rests.and_then(|rests| {
+        match rests {
+            Ok(Sign::Positive) => Ok(ChartOverlap::PositiveArea),
+            Ok(Sign::Zero | Sign::Negative) => Ok(ChartOverlap::Empty),
+            // reader_door: refusal — every reading of the pair is behind the door; the first order's refusal is the pair's
+            Err(unanswered) => Err(unanswered
+                .into_attempts()
+                .into_iter()
+                .find_map(|(_, why)| why)
+                .unwrap_or(ChartRegionError::Corrupt)),
+        }
+    }))
+}
+
+/// **A point certified inside both faces of a pair that faces as `facing`
+/// says, stepped off a place they meet**: each place [`meeting_witness`] finds has the pair's
+/// cones there, and the region lane looks along the middle of each sector
+/// the two could share ([`RegionLaneOf::shares_along`]). The search says
+/// only where to look, so a place it read inside the band proves nothing
+/// and loses nothing. `false` where either face is not planar, and where the
+/// pass holds no region door.
+fn rest_witness<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    region: Option<T::RegionLane>,
+    (fa, fb): (FaceKey, FaceKey),
+    facing: Facing,
+    band: Band,
+) -> bool {
+    let Some(lane) = region else {
+        return false;
+    };
+    if planar_face(geo, fa).is_none() || planar_face(geo, fb).is_none() {
+        return false;
     }
-    if empty {
-        return OpposedArea::NoArea;
-    }
-    let meet = || face_interiors_meet(body, geo, fa.key, fb.key, Facing::Opposite, band);
-    match geom_core::k_stats::unlogged("F71", meet) {
-        Ok(false) => OpposedArea::NoArea,
-        Ok(true) => OpposedArea::Meeting,
-        Err(_) => OpposedArea::Unread,
-    }
+    meeting_witness(body, geo, (fa, fb), facing, band, |met| {
+        let along = shared_middles(body, geo, met, facing, band);
+        !along.is_empty() && lane.shares_along(body, fa, body, fb, met.q, &along, band)
+    })
+    .is_ok()
+}
+
+/// **The middle of each sector two faces' cones at a meeting may share**:
+/// two corners' shared sectors each run from a bound one corner starts at
+/// to a bound one ends at, so each of those pairs has its middle here,
+/// whether or not the two bound a shared sector. The middle of a sector swept
+/// counterclockwise about the axis, from `from` to `to`, is along
+/// `axis × (from − to)` wherever it turns under a whole turn.
+fn shared_middles<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    met: &MeetingAt<T>,
+    facing: Facing,
+    band: Band,
+) -> Vec<UnitVec3<T>> {
+    let [(x, at_x), (y, at_y)] = met.on;
+    let mut read = PairFindings::of(EntityId::Face(x), EntityId::Face(y));
+    let Ok(axis) = normal_at(body, x, met.q, band, &mut read) else {
+        return Vec::new();
+    };
+    let cone = |f, at| face_cone(body, geo, f, at, met.q, band);
+    let corners = match (cone(x, at_x), cone(y, at_y)) {
+        (Ok(Cone::Corner(cx)), Ok(Cone::Full)) => vec![cx],
+        (Ok(Cone::Full), Ok(Cone::Corner(cy))) => vec![facing.read(cy)],
+        (Ok(Cone::Corner(cx)), Ok(Cone::Corner(cy))) => vec![cx, facing.read(cy)],
+        _ => Vec::new(),
+    };
+    (corners.iter())
+        .flat_map(|from| {
+            corners
+                .iter()
+                .map(move |to| (from.from.side.dir(), to.to.side.dir()))
+        })
+        .map(|(from, to)| UnitVec3::chord(axis.cross(from.get() - to.get())).0)
+        .collect()
 }
 
 /// Why [`same_side_overlap`] read no verdict.
@@ -10635,7 +10803,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, SameSideUnread> {
     use InteriorReport as Report;
-    let exact = premise == crate::chart_region::CarrierPremise::Decided;
+    let exact = matches!(premise, crate::chart_region::CarrierPremise::Decided(_));
     let readings = [
         InteriorReading::Region { swapped: false },
         InteriorReading::Region { swapped: true },
@@ -10730,6 +10898,48 @@ fn area_deduced(refusal: &ChartRegionError) -> bool {
     matches!(refusal, ChartRegionError::Escalated(diag)
         if diag.predicate == Some(ChartRegionRead::Area.erased())
             && diag.margin.rejected_sign().is_some())
+}
+
+/// **Each opposed pair whose shared area did not read** ([`opposed_area`]):
+/// the region door's refusal as the pair's one finding
+/// ([`chart_region_finding`]). A pair a face–face record names is the
+/// confirm pass's to refuse, and one a finding already names is refused.
+fn report_unread_rests(
+    unread: Vec<(FaceKey, FaceKey, ChartRegionError)>,
+    declared: &Declared,
+    errors: &mut Vec<ValidationError>,
+) {
+    for (a, b, why) in unread {
+        if declared.faces.contains(&(a, b)) || errors.iter().any(|e| names_faces(e, (a, b))) {
+            continue;
+        }
+        let finding = chart_region_finding(a, b, why);
+        if !errors.contains(&finding) {
+            errors.push(finding);
+        }
+    }
+}
+
+/// Whether `finding` refuses the pair of faces itself, in either order.
+fn names_faces(finding: &ValidationError, (a, b): (FaceKey, FaceKey)) -> bool {
+    let named = match *finding {
+        ValidationError::CensusUnsupported {
+            subject: CensusSubject::FacePair(x, y),
+            ..
+        }
+        | ValidationError::CensusUndecidable {
+            a: EntityId::Face(x),
+            b: EntityId::Face(y),
+            ..
+        }
+        | ValidationError::CensusEscalated {
+            a: EntityId::Face(x),
+            b: EntityId::Face(y),
+            ..
+        } => (x, y),
+        _ => return false,
+    };
+    named == (a, b) || named == (b, a)
 }
 
 /// Each pair the planar face-pair arm found that no face–face record
@@ -14534,9 +14744,10 @@ pub(crate) fn answered_in_band(
 /// groups [`Geo::curved_faces`], so a same-key PLANAR pair is not on
 /// its list and stays here; record-NAMED face pairs are the
 /// patch/curve certifier's (a cross-key record escalates loudly
-/// there — skipping it here loses no loudness); a face pair the aligned
-/// face-pair arm decided overlaps is arm 2's, which reports its solids'
-/// interference. Every deferral above
+/// there — skipping it here loses no loudness); a face pair the face-pair
+/// arm decided meets over an area is decided: an overlap is arm 2's, which
+/// reports its solids' interference, and a rest is that arm's own finding.
+/// Every deferral above
 /// names an arm that asks the SAME question about the SAME pair; that
 /// is the bar a deferral has to clear, and it is what makes a skip
 /// something other than a silent not-examine (A5's letter).
@@ -14569,7 +14780,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    same_side: &[FoundPair],
+    (same_side, rests): (&[FoundPair], &[FoundPair]),
     apart: &BTreeSet<(FaceKey, FaceKey)>,
     answered: &[((EntityId, EntityId), Undecidable)],
     band: Band,
@@ -14586,7 +14797,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         body,
         geo,
         declared,
-        same_side,
+        (same_side, rests),
         apart,
         &reaches,
         band,
@@ -14646,8 +14857,10 @@ fn face_points<T: Real>(body: &Body<T>, f: FaceKey) -> Vec<Point3<T>> {
 ///   touch of two edges, one of them curved, is not read. An edge resting
 ///   in a face is: its cuts are such meetings, but each piece between them
 ///   is placed on the log before it is a finding.
-/// - **A pair found meeting over an area**: no known body brings one to
-///   arm 1 without a touch of its cells.
+/// - **A pair found meeting over an area** is no candidate of arm 1, and
+///   the touches it answers for are no findings, so a wall that meets the
+///   other solid at such a touch alone is searched. A joint that clears a
+///   wall is a finding all the same ([`Declared::stands_a_wall`]).
 fn decided_meetings<T: Real>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -14817,7 +15030,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
-    same_side: &[FoundPair],
+    (same_side, rests): (&[FoundPair], &[FoundPair]),
     apart: &BTreeSet<(FaceKey, FaceKey)>,
     reaches: &[ProximityFace<T>],
     band: Band,
@@ -14826,10 +15039,12 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     errors: &mut Vec<ValidationError>,
 ) {
     use crate::entity::FaceKey as FK;
-    // The face pairs the aligned face-pair arms decided overlap, either
-    // order: arm 2 reports their solids' interference.
+    // The face pairs the face-pair arms decided meet over an area, either
+    // order: an overlap is arm 2's to report, and a rest is a finding or a
+    // record of its own.
     let decided: BTreeSet<(FK, FK)> = same_side
         .iter()
+        .chain(rests)
         .flat_map(|p| [(p.a, p.b), (p.b, p.a)])
         .collect();
     let met = decided_meetings(body, geo, errors);
@@ -14859,12 +15074,6 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     // orbit spanning two shells, which tier 1 pass 6 forbids and
     // `validate_pseudomanifold` checks (`validate_closed(body)?`)
     // before the census runs. So new ⊆ old here, strictly.
-    let planar_face_bridged = |f_planar: FK, other: &BTreeSet<VertexKey>| -> bool {
-        declared
-            .vf
-            .iter()
-            .any(|&(v, vf)| vf == f_planar && other.contains(&v))
-    };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -14933,13 +15142,13 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 continue; // the conformal arm's pair, or a recorded face pair's
             }
             if decided.contains(&(a.face, b.face)) {
-                continue; // an overlap the aligned arms decided: arm 2's
+                continue; // the face-pair arms decided it
             }
             if apart.contains(&(a.face, b.face)) {
                 continue; // one carrier, interiors certified apart
             }
-            let vf_deferred = (a.planar && planar_face_bridged(a.face, &b.verts))
-                || (b.planar && planar_face_bridged(b.face, &a.verts));
+            let vf_deferred = (a.planar && declared.brings(&b.verts, a.face))
+                || (b.planar && declared.brings(&a.verts, b.face));
             if vf_deferred {
                 continue; // the declared interface — confirm pass's pair
             }
@@ -16426,7 +16635,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         return;
     }
     if planar_face(geo, a).is_some() && planar_face(geo, b).is_some() {
-        confirm_patch(body, (a, b), (band, region), reading, errors);
+        confirm_patch(body, geo, (a, b), (band, region), reading, errors);
         return;
     }
     // A carrier the ladder calls one, or one within the band, is a
@@ -16444,7 +16653,7 @@ fn confirm_face_pair<T: crate::props::AtRestPolicy>(
         Ok(Ok(Some(geom_brep::CarrierRelation::Distinct) | None))
         | Err(crate::boolean::PairUnread::OutsideInventory) => {}
         Ok(Ok(_) | Err(geom_brep::CarrierEqError::Undecided { .. })) => {
-            confirm_patch(body, (a, b), (band, region), reading, errors);
+            confirm_patch(body, geo, (a, b), (band, region), reading, errors);
             return;
         }
         Ok(Err(geom_brep::CarrierEqError::Escalated { diag, .. })) => {
@@ -18121,6 +18330,13 @@ fn face_interiors_meet<T: geom_brep::ScalarLanes>(
 /// ([`shared_interior_witness`]).
 struct SharedInterior;
 
+/// A place two faces' interiors meet at, as [`meeting_witness`] read it:
+/// the point, and where it lies on each face.
+struct MeetingAt<T: Real> {
+    q: Point3<T>,
+    on: [(FaceKey, FaceContainment); 2],
+}
+
 /// A probe of [`shared_interior_witness`]: a point of one face's closure
 /// placed in the other, with where it lies on its own face, or an
 /// edge of each.
@@ -18160,6 +18376,20 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     facing: Facing,
     band: Band,
 ) -> Result<SharedInterior, InteriorsUnread> {
+    meeting_witness(body, geo, (fa, fb), facing, band, |_| true)
+}
+
+/// **[`shared_interior_witness`]'s search, each place it finds the faces to
+/// meet at handed to `serves`**: the first that serves is the witness, and
+/// one that does not is passed over.
+fn meeting_witness<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    (fa, fb): (FaceKey, FaceKey),
+    facing: Facing,
+    band: Band,
+    mut serves: impl FnMut(&MeetingAt<T>) -> bool,
+) -> Result<SharedInterior, InteriorsUnread> {
     let mut read = PairFindings::of(EntityId::Face(fa), EntityId::Face(fb));
     let edges = |f| body.proven_face(f).edge_set();
     let (edges_a, edges_b) = (edges(fa), edges(fb));
@@ -18187,7 +18417,12 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
     let found = search_meeting(probes, |probe| {
         meeting_rung(match probe {
             WitnessProbe::At(x, at, y, q) => {
-                meets_at(body, geo, (x, at), (y, facing), q, band, &mut read)
+                meets_at(body, geo, (x, at), (y, facing), q, band, &mut read).map(|met| {
+                    met.is_some_and(|on_y| {
+                        let on = [(x, at), (y, on_y)];
+                        serves(&MeetingAt { q, on })
+                    })
+                })
             }
             WitnessProbe::Pair(ea, eb) => {
                 let before = read.len();
@@ -18208,6 +18443,12 @@ fn shared_interior_witness<T: geom_brep::ScalarLanes>(
                         normal_at(body, fa, m.point, band, &mut read).and_then(|axis| {
                             let at = (m.point, Angles::Decided);
                             cones_meet(body, geo, pair, at, axis, facing, band, &mut read)
+                                .map(|meet| {
+                                    meet && serves(&MeetingAt {
+                                        q: m.point,
+                                        on: pair,
+                                    })
+                                })
                                 .map_err(InteriorsUnread::from)
                         })
                     }
@@ -18408,15 +18649,9 @@ fn arc_interiors_meet<T: geom_brep::ScalarLanes>(
             _ => return InteriorsUnread::Undecided.rung(),
         }
         let at = FaceContainment::OnEdge(*e);
-        meeting_rung(meets_at(
-            body,
-            geo,
-            (x, at),
-            (y, facing),
-            q,
-            band,
-            &mut read,
-        ))
+        meeting_rung(
+            meets_at(body, geo, (x, at), (y, facing), q, band, &mut read).map(|met| met.is_some()),
+        )
     });
     match climbed {
         Ok((_, answer)) => answer,
@@ -18510,8 +18745,8 @@ fn face_vertices<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<VertexKey> {
 /// boundary placed `at` on it ([`shared_interior_witness`],
 /// [`arc_interiors_meet`]), facing `x` as `facing` says: `y` holds `q`
 /// inside, or on its boundary with the two sharing material there
-/// ([`materials_meet`]). `Ok(false)` where `y` holds `q` out or the two share
-/// none.
+/// ([`materials_meet`]). `Ok(Some(at))` where they meet, `at` being where `y`
+/// holds `q`; `Ok(None)` where `y` holds `q` out or the two share none.
 fn meets_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -18520,7 +18755,7 @@ fn meets_at<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
     read: &mut PairFindings,
-) -> Result<bool, InteriorsUnread> {
+) -> Result<Option<FaceContainment>, InteriorsUnread> {
     let before = read.len();
     // `q` is a point of `x`'s closure, on `y`'s carrier as Door 1 decided
     // the two one carrier.
@@ -18528,13 +18763,14 @@ fn meets_at<T: geom_brep::ScalarLanes>(
         return Err(escalated_since(read, before));
     };
     let on_y = match placed.ok_or(InteriorsUnread::Unbuilt)? {
-        FaceContainment::Out => return Ok(false),
-        FaceContainment::In => return Ok(true),
+        FaceContainment::Out => return Ok(None),
+        FaceContainment::In => return Ok(Some(FaceContainment::In)),
         on_y => on_y,
     };
     let axis = normal_at(body, x, q, band, read)?;
     let pair = [(x, at), (y, on_y)];
     materials_meet(body, geo, pair, Spot::Corner(q), axis, facing, band, read)
+        .map(|meet| meet.then_some(on_y))
         .map_err(InteriorsUnread::from)
 }
 
@@ -19015,18 +19251,21 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
 /// `Rest` carrier/sense door (`rest_pair_verdict`: carrier identity
 /// through the kind ladder with the record standing as the declaration,
 /// senses opposed, aligned coincidence contradicted) and the
-/// chart-region overlap predicate (region overlap in the shared chart
-/// with definitely-positive area). Overlap `Empty` ⇒ the record is
-/// STALE (C3's letter); an in-band overlap escalates; a pair the
-/// predicate refuses typed (no exact-constant-arm chart, seam-branch
-/// divergence, non-planar trims) is unsupported inventory — refused,
-/// never sampled, never blessed.
+/// area question the face-pair arm records a rest on
+/// ([`rests_over_area`]: region overlap in the shared chart with
+/// definitely-positive area, or a point certified inside both faces, which
+/// is how a pair with an arc in an outline confirms). Overlap `Empty` ⇒ the
+/// record is STALE (C3's letter); an in-band overlap escalates; a pair that
+/// neither reads (no exact-constant-arm chart, seam-branch divergence, an
+/// arc and no such point) is unsupported inventory — refused, never
+/// blessed.
 ///
 /// A mate's record lands in the product body's `ContactRecords` — the
 /// boolean 3′ currency, same type, no adapter — and THIS is the at-rest
 /// evidence door those records certify through.
 fn confirm_patch<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
+    geo: &Geo<T>,
     (face_a, face_b): (FaceKey, FaceKey),
     (band, region): (Band, Option<T::RegionLane>),
     reading: Reading,
@@ -19047,35 +19286,34 @@ fn confirm_patch<T: crate::props::AtRestPolicy>(
     // Read for presence, one carrier is the patch's whichever way the
     // senses point; two carriers hold no patch.
     let door = match reading {
-        Reading::Record | Reading::Sides => rest_door_one(body, face_a, face_b, band).map(|_| ()),
+        Reading::Record | Reading::Sides => {
+            rest_door_one(body, face_a, face_b, band).map(|_| Facing::Opposite)
+        }
         Reading::Presence => {
             rest_door(body, face_a, face_b, band).and_then(|verdict| match verdict {
                 crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {
                     row: crate::contact::RestRow::TwoCarriers,
                     ..
                 }) => Err(stale.clone()),
-                _ => Ok(()),
+                crate::contact::RestVerdict::Ruled(crate::contact::RestRuling {
+                    row: crate::contact::RestRow::SensesAligned,
+                    ..
+                }) => Ok(Facing::Same),
+                crate::contact::RestVerdict::Rest(_) => Ok(Facing::Opposite),
             })
         }
     };
-    if let Err(error) = door {
-        errors.push(error);
-        return;
-    }
+    let facing = match door {
+        Ok(facing) => facing,
+        Err(error) => {
+            errors.push(error);
+            return;
+        }
+    };
     // Door 2 — region overlap in the pair's chart, definitely
-    // positive (the PR-1 predicate through the region door the
-    // pass holds), the chart being either the structural one or
-    // the declared pair's shared world carrier.
-    match region.map(|lane| {
-        lane.declared_overlap(
-            body,
-            face_a,
-            body,
-            face_b,
-            crate::chart_region::CarrierPremise::Decided,
-            band,
-        )
-    }) {
+    // positive, by the one question the face-pair arm records a rest
+    // on ([`rests_over_area`]).
+    match rests_over_area(body, geo, region, (face_a, face_b), facing, band) {
         // The pass holds no certified region door, exactly as at
         // the sweep arm and split from the geometry refusals below
         // for the same reason: this absence is a fact about the
@@ -21477,7 +21715,7 @@ mod tests {
             (v0, v1),
             Tol::witness(),
         );
-        body.set_face_sense(face, sense).unwrap();
+        crate::test_support_fixtures::set_sheet_sense(body, face, sense, Tol::witness());
         face
     }
 
@@ -31196,6 +31434,20 @@ mod decided_meeting_rows {
             .collect()
     }
 
+    /// The face pairs `findings` report at rest over an area.
+    fn rests(findings: &[ValidationError]) -> BTreeSet<(FaceKey, FaceKey)> {
+        findings
+            .iter()
+            .filter_map(|e| match e {
+                ValidationError::UnrecordedContact {
+                    contact: crate::CensusContact::ConformalPatch { finding },
+                    ..
+                } => Some((finding.pair.a, finding.pair.b)),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// The post's wall and the block's top.
     fn wall_and_top(body: &Body<f64>) -> (FaceKey, FaceKey) {
         let wall = body
@@ -31325,16 +31577,16 @@ mod decided_meeting_rows {
     }
 
     /// **The region door loses no refusal**: arm 1 leaves the same pairs
-    /// undecided through it as without it.
+    /// undecided through it as without it, but for the seat, which the
+    /// door decides is a rest.
     #[test]
     fn the_region_door_leaves_the_same_pairs_undecided() {
         for (pose, at) in POSES {
             let body = block_and_post(at);
-            assert_eq!(
-                undecided(&census(&body)),
-                undecided(&census_through(&body, None)),
-                "{pose}"
-            );
+            let through = census(&body);
+            let mut without = undecided(&census_through(&body, None));
+            without.retain(|pair| !rests(&through).contains(pair));
+            assert_eq!(undecided(&through), without, "{pose}");
         }
     }
 
@@ -31383,7 +31635,9 @@ mod decided_meeting_rows {
 
     /// **Two curved walls whose rims cross, and which touch nowhere else,
     /// are still asked**: that crossing's verdicts are off the log, so it
-    /// excuses no search ([`super::decided_meetings`]).
+    /// excuses no search ([`super::decided_meetings`]). The seat under them
+    /// answers for the crossing, so it is a finding only where no region
+    /// door finds the seat.
     #[test]
     fn two_curved_walls_whose_rims_cross_are_still_asked() {
         let (body, walls) = post_on_a_round(0.3, (0.45, 0.1));
@@ -31393,16 +31647,18 @@ mod decided_meeting_rows {
             let (x, y) = crate::readback::edge_sides(&body, e).unwrap().faces();
             [walls.0, walls.1].iter().any(|w| [x, y].contains(w))
         };
+        let bare = census_through(&body, None);
         assert!(
-            findings.iter().any(|e| matches!(
+            bare.iter().any(|e| matches!(
                 e,
                 ValidationError::UnrecordedContact {
                     contact: crate::CensusContact::EdgeEdgeCross { a, b, .. },
                     ..
                 } if of_walls(*a) && of_walls(*b)
             )),
-            "the premise: the rims cross: {findings:?}"
+            "the premise: the rims cross: {bare:?}"
         );
+        assert!(!met(&body, &bare).contains(&walls), "{bare:?}");
         assert!(!met(&body, &findings).contains(&walls), "{findings:?}");
         assert!(read > 0);
         let left = undecided(&findings);
@@ -31410,8 +31666,8 @@ mod decided_meeting_rows {
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each
-    /// pose are the pairs whose boxes meet and which the search does not
-    /// part, whether or not an earlier arm decided that they meet. Red
+    /// pose are the pairs, less a seat found at rest, whose boxes meet and
+    /// which the search does not part, whether or not an earlier arm decided that they meet. Red
     /// where a decided meeting drops its pair, or where the pairs arm 1
     /// examines move.
     ///
@@ -31436,11 +31692,14 @@ mod decided_meeting_rows {
                 .into_iter()
                 .all(|(al, ah, bl, bh)| (bl - ah).max(al - bh) < band().escalate())
             };
+            let findings = census(&body);
+            let decided = rests(&findings);
             let mut want = BTreeSet::new();
             for (i, a) in reaches.iter().enumerate() {
                 for b in &reaches[i + 1..] {
                     if a.solid != b.solid
                         && !(a.line_bounded && b.line_bounded)
+                        && !decided.contains(&(a.face, b.face))
                         && boxes_meet(a.boxed, b.boxed)
                         && !super::faces_apart((&body, a.face), (&body, b.face), &[], pad, band())
                     {
@@ -31449,7 +31708,7 @@ mod decided_meeting_rows {
                 }
             }
             assert!(!want.is_empty(), "{pose}: the premise");
-            assert_eq!(undecided(&census(&body)), want, "{pose}");
+            assert_eq!(undecided(&findings), want, "{pose}");
         }
     }
 }
