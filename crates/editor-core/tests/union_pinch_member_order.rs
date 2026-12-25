@@ -1265,7 +1265,7 @@ fn two_legs_on_the_plate_are_their_touch_in_every_member_order() {
 /// (`a-pinch-vertex-is-named-by-the-fold-step-that-mints-it` (closed with WIRE: `docs/doc-ledger/wire-leaves-the-tracker.md`)):
 /// the union's run is order-free, so what a subtract carries of it is
 /// too. Each subtract names the point by the union's vertex alone, every
-/// name it binds there carried from it (N2: a vertex of either operand is
+/// name it binds there that vertex's own or carried from it (N2: a vertex of either operand is
 /// that vertex), so nothing of its own there reads the member order.
 /// Three and four wedges, every order. P − U refused three wedges in
 /// member order `[2, 1, 0]` once it named its own meeting by its lines,
@@ -1311,9 +1311,14 @@ fn a_subtract_against_the_wedges_union_names_their_meeting_alike_in_every_member
                     .collect()
             };
             let both = [named(p_u, "P − U"), named(u_p, "U − P")];
-            for (names, what) in both.iter().zip(["P − U", "U − P"]) {
+            // The cut of the plate carries the union's names in; the cut of
+            // the union passes them on.
+            for (names, what, own) in [
+                (&both[0], "P − U", "path: [From { read: U,"),
+                (&both[1], "U − P", "StableName { kind: Vertex, node: U,"),
+            ] {
                 assert!(
-                    !names.is_empty() && names.iter().all(|n| n.contains("path: [From { read: U,")),
+                    !names.is_empty() && names.iter().all(|n| n.contains(own)),
                     "{label} {what}, member order {order:?}: every name at the point is carried \
                      from the union's vertex: {names:?}"
                 );
