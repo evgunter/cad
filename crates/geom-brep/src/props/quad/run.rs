@@ -1323,3 +1323,29 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod extent_in_the_sliver {
+    #![allow(clippy::unwrap_used, clippy::panic)]
+    use super::{face_extent, refinable};
+    use crate::props::PropsError;
+    use geom_core::{Band, Interval, Tol};
+
+    /// **An extent wholly in the band's sliver is sent back to no later
+    /// round**: every later enclosure of the area holds the one true area,
+    /// so none decides it ([`refinable`]'s doc). One that straddles the
+    /// band's edge is.
+    #[test]
+    fn an_extent_wholly_in_the_sliver_is_not_refined() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let (zero, escalate) = (band.zero(), band.escalate());
+        let mid = 0.5 * (zero + escalate);
+        let sent_back =
+            |lo: f64, hi: f64| match face_extent::<f64>(Interval::from_bounds(lo, hi), 1.0, band) {
+                Err(PropsError::Escalated { cause, .. }) => refinable(&cause),
+                other => panic!("[{lo:e}, {hi:e}]: {other:?}"),
+            };
+        assert!(sent_back(0.5 * zero, mid), "a straddle is refined");
+        assert!(!sent_back(mid, 1.1 * mid), "a sliver is not");
+    }
+}
