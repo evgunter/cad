@@ -2,10 +2,11 @@
 id: a-closed-charts-seam-continuity-has-no-home
 kind: issue
 title: No statement of a closed chart's seam continuity exists beside crease_runs, so a tangent-continuous seam reads as a crease
-status: open
+status: dispatched
 opened: 2026-10-26
 priority: P1
 cost: E
+branch: splice/closed-seam-continuity
 refs: [the-side-of-a-spline-face-is-read-by-no-dihedral]
 ---
 
