@@ -3022,3 +3022,8 @@ PR 10934's lane builds the arm's two ends (`ArmEnds`); its product becomes a var
 **PR 10899**, an evaluation reports the work factor that its answers needed (02:54Z, `c2879760160`). Its rows (9), the Python suite of its door (5), the gates on the merged tree and the type-check of six crates with their tests are clean. The gates, clippy, the fast sets and the doc gate at the same head still run in its lane. Its body still describes the need before the fix pass at two places; the lane re-words it.
 
 Next in that lane: the P1 row `a-parts-findings-fall-silent-where-a-cap-refused-what-they-are-read-off`, written and not compiled. ATREST has a P2 row on the same silence where a kernel refusal causes it, with nobody on it; the seam is made here and a note is on their row.
+
+## 2026-12-25 02:56Z: PR 10934's review is in whole; PR 10905's head does not compile
+
+- **PR 10934**: no more majors than the pole. Every decision of 1,170 tests was compared by name, sign, margin and finality, and none moved at `f64` but by a random seed. Two sites of `edge_wedge.rs` can drop a bound's mark with nothing red; each gets a row. Fix brief `briefs/fix-held-is-arithmetic-over-a-bound.md` (`fc44d463854`). Not taken: a rename of `Held` (PR 10923 is built on it).
+- **PR 10905**: I accepted its fix pass on a read, and its head does not build `topo`: a type change missed two places. The type-check of the merge found it before anything merged. Its lane has the two lines, and the rest is being checked with them patched in. **Lesson:** a lane that says "suites are running at that head" has not built it yet. Ask for the build before the read.
