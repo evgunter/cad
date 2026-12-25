@@ -2483,7 +2483,19 @@ Flagged, NOT fixed here (dispositions):
   line edges on different plane records (`topo/src/census.rs`
   `lines_meeting`) the same reading (`segments_meeting`) serves pass 5's
   sweep, the confirm of a record of the two, and the interiors of two
-  planar faces (`planar_interiors_meet`).
+  planar faces (`planar_interiors_meet`). Whether two such edges overlap
+  along a length (`census.rs` `edges_overlap`: `collinear_overlaps`,
+  `line_holds_another_edge`, `line_overlap`) is read under a scope of its
+  own, since it takes the pose of the two lines alone
+  (`segments_share_a_run`) and the overlap chain where that refuses. Its
+  refusal is the escalation that its caller returns, and is forwarded. An
+  answer over a box is every member's: a pose that is a crossing can pass
+  over an offset that some member reads zero, which is a run there, so
+  "no run" is taken only where `pose::run_left_open` finds nothing open.
+  Rows: `topo` `census::segment_fuzz`
+  `an_overlaps_reading_logs_its_escalation_and_no_verdict`,
+  `a_box_and_its_members_read_one_overlap` and
+  `a_box_that_holds_a_run_and_a_crossing_reads_undecided`.
 
   **What keeps the verdicts off the log**: the meeting's route is the
   scalar's. A closed-form arm's pose polishes its roots and asks which
@@ -2559,7 +2571,9 @@ Flagged, NOT fixed here (dispositions):
   as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
   meeting it reports is decided (for the two predicates measured above,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
-  general rule is CPAIR's row).
+  general rule is CPAIR's row). *Not yet*, for two lines over a box: a
+  meeting can decide that there is no run where a member shares one
+  (`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`).
 
   **Tier 3's arm on two edges of one loop** drops a refusal's
   escalations where the refusal is about a point they share alone. Two edges
