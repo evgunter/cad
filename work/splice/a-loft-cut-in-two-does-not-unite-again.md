@@ -179,6 +179,7 @@ vertices; its mesh was not asked. The square barrel's level cut is a row
 The notches refuse `CurvedBooleanUnsupported` on a spline face, not yet
 traced to its door, but for the turned loft's two at 1.37e-12: one refuses
 `Escalated` (`PierceCurvature`) and one as 14 does.
+They are `work/sectarms/a-loft-notched-does-not-unite-with-its-notch.md`.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the reading of 8 at the merge, no stop stepped past: three
