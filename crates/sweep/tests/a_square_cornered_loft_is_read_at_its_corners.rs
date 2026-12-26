@@ -313,3 +313,64 @@ fn a_square_cornered_loft_refuses_each_boolean_at_its_door_at_interval() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// MEASUREMENT ONLY: where the bite refuses in each pose.
+fn named(body: &Body<f64>, f: topo::FaceKey) -> String {
+    let pts: std::collections::HashMap<_, _> = body.vertex_points().collect();
+    let vs: Vec<_> = body
+        .vertices()
+        .map(|(k, _)| k)
+        .filter(|&v| body.faces_of_vertex(v).is_some_and(|fs| fs.contains(&f)))
+        .collect();
+    let n = vs.len().max(1) as f64;
+    let (mut x, mut y, mut z) = (0.0, 0.0, 0.0);
+    for v in &vs {
+        let p = pts[v];
+        x += p.x / n;
+        y += p.y / n;
+        z += p.z / n;
+    }
+    format!(
+        "{f:?} {:?} {} verts mean ({:.3}, {:.3}, {:.3})z",
+        topo::query::face_surface_kind(body, f),
+        vs.len(),
+        x / Z,
+        y / Z,
+        z / Z
+    )
+}
+
+#[test]
+fn measure_where_the_bite_refuses() {
+    let (what, r) = booleans::<f64>().pop().unwrap();
+    let body = built(what, r);
+    let base = body.clone().into_body();
+    let pts: std::collections::HashMap<_, _> = base.vertex_points().collect();
+    let mut out = Vec::new();
+    for (pose, posed) in poses(&body) {
+        let got = verdict(what, &posed);
+        let line = match &got {
+            Embedding::Refused(EngineRefusal::Uncertified { a, b, shared, arm, spent }) => {
+                let cell = match shared {
+                    topo::clearance::SharedCell::Edge(e) => {
+                        let (p, q) = base.edge_vertices(*e).unwrap();
+                        let (p, q) = (pts[&p], pts[&q]);
+                        format!(
+                            "edge {e:?} ({:.3},{:.3},{:.3})z-({:.3},{:.3},{:.3})z",
+                            p.x / Z, p.y / Z, p.z / Z, q.x / Z, q.y / Z, q.z / Z
+                        )
+                    }
+                    other => format!("{other:?}"),
+                };
+                format!(
+                    "{pose}: {arm:?} spent {spent:?} at {cell}\n   a = {}\n   b = {}",
+                    named(&base, *a),
+                    named(&base, *b)
+                )
+            }
+            other => format!("{pose}: {other:?}"),
+        };
+        out.push(line);
+    }
+    panic!("MEASUREMENT\n{}", out.join("\n"));
+}
