@@ -1431,8 +1431,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         }
     };
     // The picked fillet's run has to hold its side's own point. One that
-    // does not refuses, and no other joint answers for it: the author's
-    // corner is the one the ladder ranks first, and a fillet at the
+    // does not refuses, and no other joint answers for it: a fillet at the
     // carriers' other crossing in its place would be a different loop.
     if let Some(margin) = departing.run_short_of_full(joint_corners[picked], c.setbacks[0]) {
         let short = || corner_refused(CornerReason::PointOffTrimmedRun, None);
