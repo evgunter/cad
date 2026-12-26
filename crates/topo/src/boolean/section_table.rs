@@ -339,7 +339,7 @@ impl<T: crate::props::AtRestPolicy> SectionReader<T> {
             .entry(PairKey { a: ka, b: kb })
             .or_insert_with(|| Held::new((sa, sb), None, band));
         let Shared { known, uncertified } = held.shared.get_or_insert_default();
-        if let Err(e) = spline_known::share(known, (a, fa, sa), (b, fb, sb), settled, band) {
+        if let Err(e) = spline_known::add_shared(known, (a, fa, sa), (b, fb, sb), settled, band) {
             uncertified.insert((fa, fb), e);
         }
     }

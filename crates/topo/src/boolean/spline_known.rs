@@ -84,7 +84,7 @@ geom_core::decisions! {
 }
 
 /// **What the faces on one pair of spline walls share**, gathered over
-/// their face pairs ([`Self::share`]). A row is certified on both walls
+/// their face pairs ([`add_shared`]). A row is certified on both walls
 /// and a corner is one of both charts, so each is a fact of the two walls
 /// whichever faces it was read off, and one reading of the walls takes
 /// them all.
@@ -94,7 +94,7 @@ geom_core::decisions! {
 /// both operands is held on `A`'s edge whichever was found first, and the
 /// reading orders them by where they lie ([`geom_brep::spline_pair_section`]).
 #[derive(Clone, Debug)]
-pub(crate) struct Known<T: Real> {
+pub(super) struct Known<T: Real> {
     pair: KnownPair<T>,
     /// Where each of `pair`'s rows was found, in their order.
     found: Vec<Found<T>>,
@@ -126,7 +126,7 @@ impl<T: Real> Default for Known<T> {
 
 impl<T: Real> Known<T> {
     /// The rows and corners, as the pair's reading takes them.
-    pub(crate) fn pair(&self) -> &KnownPair<T> {
+    pub(super) fn pair(&self) -> &KnownPair<T> {
         &self.pair
     }
 }
@@ -147,7 +147,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
     band: Band,
 ) -> Result<KnownPair<T>, BooleanError> {
     let mut known = Known::default();
-    share(&mut known, f, g, coincident, band)?;
+    add_shared(&mut known, f, g, coincident, band)?;
     Ok(known.pair)
 }
 
@@ -158,7 +158,7 @@ pub(crate) fn shared<T: Decide + AtRestPolicy>(
 ///
 /// As [`shared`], the first refusal met; every other run and corner is
 /// added all the same.
-pub(crate) fn share<T: Decide + AtRestPolicy>(
+pub(super) fn add_shared<T: Decide + AtRestPolicy>(
     Known {
         pair: known,
         found,
@@ -837,7 +837,7 @@ mod known_row_rows {
                 let mut known = super::Known::default();
                 for &(i, k) in &order {
                     let ((a, f, sf), (b, g, sg)) = (&below[i], &above[k]);
-                    super::share(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
+                    super::add_shared(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
                         .expect("shared");
                 }
                 assert_eq!(known.pair().rows.len(), 1, "{order:?}");
@@ -860,7 +860,8 @@ mod known_row_rows {
         let mut known = super::Known::default();
         for (a, f, sf) in &below {
             for (b, g, sg) in &above {
-                super::share(&mut known, (a, *f, sf), (b, *g, sg), &[], band()).expect("shared");
+                super::add_shared(&mut known, (a, *f, sf), (b, *g, sg), &[], band())
+                    .expect("shared");
             }
         }
         assert_eq!(known.pair().rows.len(), 1);
