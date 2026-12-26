@@ -89,3 +89,44 @@ My whole-body probe's last pose (0.9 ε off) panics on my own `unwrap`, as the g
 ## Deviations
 
 The disclosed ones (the sector cap to its own P2 row; `SideEnd`, `PoleJoint` and the others left) are scheduled or argued. The silent one is finding 1.
+
+
+SECOND LOOK AT PR 11299
+Head 82437cb13267dde0faf12545006fcfc1b04f0cf1, against merge base 21697ef9adb.
+VERDICT: APPROVE. Both MAJORs of the first look are gone, and I found no "closes" that the merge base does not also give. Below: 2 MINOR and 2 NIT on this change, and 1 MINOR that is older than it. None blocks.
+
+1. THE FIVE ROWS, at ε 1e-9, 1e-6 and 1.37e-12: all pass.
+- geom-brep: my `each_end_of_a_closed_chart_is_its_own_row`, beside the PR's `each_end_of_a_closed_net_is_read`.
+- sweep: my last-column row, beside the PR's row.
+- topo: both rows of `joint_past_a_seam_rows`, and `a_spline_face_is_refused_before_its_joints_are_walked` from my branch.
+
+2. BARREL CUTS AND POLE, both trees, same three ε.
+- Cuts (0.2, 0.7), (0.3, 0.95), (0.05, 0.5), each with rim/generator offsets of 0/0, 0.4/0.4, 0.7/0 and 0.7/0.7 ε. The first three offsets mint and pass tier 3; 0.7/0.7 is `Escalated`. The answers are the same on both trees in all 36 cases.
+- Pole (a vertex 3 ε off it): undecided at band ε, closes at 0.1 ε and 0.01 ε, same on both trees. At 1e-9 and 1e-6 the words offer the tighter tolerance again. At 1.37e-12 they say that no admitted tolerance helps. First finding 3 is mended.
+
+3. CAN A LONG GAP HIDE FROM `by_lap`? Yes, but it then reads "undecided", never "closes".
+Why, by reading: `decide_measured` gives Zero from the sup-stretch bound alone. `reach` can only turn undecided into a gap. `iso_boundary_row` does not use `by_lap`, and its Zero is the stretch's too.
+Demonstrated: up to 12,000 steps a net on nine nets, at f64 and at Interval, on both trees, at the three ε. Exits run a lap past either end, and half of them are placed so that a sampled point falls on a seam or a hair off one. The truth is the lifted step sampled at 65 points.
+Nets: a ring on [0,1], [2,5] and [.1,.7]; a ring run twice; a sheet out and back; a torus closed both ways; a ring whose sides have other weights; rings closing 5 ε and 0.9 ε short. Knot vectors are all clamped, so first and last rows that are not the domain's ends cannot be built. The weighted ring is the nearest case: its rows agree and its sides do not.
+- Wrong "closes": on eight nets, none past 1.3 ε. Those few have each channel within ε and the sum just over, as `decide`'s doc says. The ninth is finding C.
+- False gaps, steps shorter than 10 ε called definite: the base has about 80 to 150 on each net. The head has one in the whole scan, 9.825 ε at 1.37e-12, f64.
+- f64: apart from the weighted ring, no step past 100 ε hides. The hidden ones at 1e-9 are at most 19.3 ε.
+
+A. MINOR, sure, demonstrated. At Interval, on a net closed BOTH ways, a gap of any length can hide. On the torus a gap of 25 m reads "undecided" where the merge base says "a gap": 45 steps past 1 mm at each ε, none at f64.
+   Example at 1e-9: exit (-0.8971239505064882, -0.28734822866918186), entry (-1.3086281484805355, 0.09578274288972732).
+   Cause: the step meets the u seam at one quarter and the v seam at three quarters. Those two enclosures straddle a seam and drop out, and the three points left are on three laps, one each. It takes that placing, which my scan forces, and it still refuses.
+   Possible cure, by reading, not run: `MEASURED_PARTS = 5`. Six points less two straddling leave four on at most three laps, so some pair always remains. If 4 stays, the doc should say that a long gap can stay open here, and the `work-bound` line at chart_cover.rs:410 holds as it is.
+   Your example of five points on two laps cannot hide a long gap at f64: one lap always has three. On three laps one still has two.
+
+C. MINOR, sure, demonstrated; PRE-EXISTING, and not made worse. On the ring with other weights on its last row, exit u = 1 to entry u = 0 at v = 0.5 "closes" across 0.25 m of model, f64 and Interval, at all three ε. The merge base gives the same answer, with the same count of such closes in the scan (494, 930 and 85).
+   By your rule a wrong "closes" is a MAJOR. I rank it lower because this PR neither adds nor widens it, and I have it at the joint only, not on a body: each image is also certified against its own edge.
+   `work/pcert/chart-u-period-folds-an-in-band-net-closure-into-no-period.md` knows the cause, but says "Nothing accepts on that agreement". The joint does. Please correct that sentence and add the joint; no change to this PR's code is needed.
+
+4. STYLE, only what changed since my report (Q1 duplicates, Q2 comments, Q5 tests).
+B. MINOR, Q1, sure, by reading. crates/geom-brep/src/chart_cover.rs:455 writes a lap's number again as `((x − lo)/(hi − lo)).floor() as i32`. `Laps::lap` (chart_cover/laps.rs:49) is that formula with its rounding corrected, and its module calls itself "the one numbering of them". Use it here, or have laps.rs say why this one is apart. The ±1 would still be wanted for a seam point.
+D. NIT, Q2, sure. `by_lap`'s doc: one line is far over the width ("Of a path that is not straight that would not hold. Of two groups nothing is said. That a net closes says its two"), and the sentence before the first of these breaks mid-line. Rewrap; "This needs the path to be straight" is shorter.
+E. NIT, Q1/Q5, sure. `loop_sheet` is written twice, in joint_past_a_seam_rows.rs and slow_side_joint_rows.rs. The first file's joint row is also nearly covered by `a_joint_past_a_seam_is_measured_on_its_own_lap`, which has more cases and Interval too. One net would do, and that row could go; the body row should stay.
+The first report's style points (the second cover reading, the false comment, the "one decision" doc, the two PARTS constants) are answered. The "one decision a channel, over two quantities" wording now says what the code does.
+
+NOT RUN, as you asked: the slow sets, the mutants, workspace clippy and the gates. The far-from-origin rounding and in-band closure probes (first findings 8 and 6) were not repeated as such; the 5 ε ring above covers only steps that stay in the domain.
+Rows: scalar/review-what-is-left-of-the-bounds at 0ca8fa998b8cb61b368fed19a02b931ca4cc20fe, your frozen head merged with my rows. The scan is crates/topo/src/pcurves/rv2_rows.rs. It is a print-only probe that asserts almost nothing and takes about four minutes, so do not take it as a row.
