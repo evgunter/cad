@@ -7173,7 +7173,8 @@ mod mint_rows {
     /// against that turn made from its angle, for frames that lean every way,
     /// and for ones that lean by down to a rounding. A shadow is against its
     /// components over their own length. Each is a unit, and at an enclosure
-    /// it holds the value at a point and is no wider than a few roundings.
+    /// it holds the value at a point and is no wider than a few roundings,
+    /// over what is left of a shadow where the lean is steep.
     #[test]
     fn a_rolled_plane_is_the_least_turns_image() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::a_rolled_plane");
@@ -7223,7 +7224,8 @@ mod mint_rows {
                         ends.lo() - slack <= x && x <= ends.hi() + slack,
                         "{x} of {boxed:?}"
                     );
-                    assert!(ends.hi() - ends.lo() < 1e2 * f64::EPSILON, "{boxed:?}");
+                    let wide = 40.0 * f64::EPSILON / lean.cos().powi(2);
+                    assert!(ends.width() <= wide, "{boxed:?}, lean {lean}");
                 }
             }
         }
