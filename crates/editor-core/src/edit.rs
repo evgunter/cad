@@ -1391,6 +1391,9 @@ fn zero_at(slot: Option<Dimension>, formula: &mut Formula) {
     }
 }
 
+/// The index that each count of a key is of, by where the key stands.
+type KeyIndices = BTreeMap<crate::KeySeat, Vec<VarId>>;
+
 /// **Every operand of an authored node as the door writes it**, in the
 /// walk order of [`Node::try_map_slots`] ([`lower_operand`] each). A
 /// placer re-pointed in place keeps its output's kind: `fixed` is that
@@ -1405,7 +1408,7 @@ fn lower_reads<P: crate::program::ProfilePayload>(
     node: &Node<P::Authored, Formula>,
     fixed: Option<VarKind>,
     spoken: &impl Fn() -> SpokenNode,
-) -> Result<(Vec<VarId>, BTreeMap<crate::KeySeat, Vec<VarId>>), EditError> {
+) -> Result<(Vec<VarId>, KeyIndices), EditError> {
     let mut reads = Vec::new();
     let mut keys = BTreeMap::new();
     let doc = core::cell::RefCell::new(doc);
