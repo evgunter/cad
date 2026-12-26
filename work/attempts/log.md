@@ -696,3 +696,70 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 2026-12-25, 23:06Z (from BOXFINISH)
 
 - **A plain cut panics on main in a debug build since PR 11053**: a rod less a round pin across it, at `climb_agreeing`'s assertion that a point run leaves no reading over a box. Filed here as `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading` (P0 until it is known what a build without debug assertions answers; BOXFINISH's lane is asked for that and for the reading's name). BOXFINISH does not cure it unless this program asks it to.
+
+2026-12-25, 23:31Z
+
+- **A panic on main from PR 11053 in debug builds** (P1, first): a round pin drilled through a revolved pipe trips `Climb::agreed`'s assertion that a point ladder leaves no reading over a box. Found by BORDERS on PR 11206, whose two P0s it holds up; the ladders lane has it. No row of main meets it. What is owed over a box of parameters at the same caller is checked with it.
+- **PR 10991's second review: not mergeable as it is**, one MAJOR that main has too, and worse. A rim that goes round behind the vertex leaves a face's run unread, so two half-round bars end to end are still classed wrongly, 25 of 155 against main's 48 of 126; no wrong name was found through a document. Every conic edge is to be read by the closed form that the PR has. The P0 row closes with that and not before; the same reviewer reads the change.
+- **PR 10855 measured on 10991**: of 29 documents 63 leaves certify and none parts, against 30 and 39; of 354 drawn ones 458 and 0 against 415 and 50. One document stays a leaf short of main.
+- PR 11050's fix pass is written; suites and draws run. SPLICE's slow rows are near their old times since PR 11182.
+
+2026-12-26, 00:09Z
+
+- **PR 11280, the cure of PR 10525's red, is open and out for its one full review**, frozen at d9ff7c72eb. No wrong side was found; over whole questions 15,600 members, none apart. It costs 220 clean boxes against 285 on rays made to hit thin corners, and nothing on 10525's own draw.
+- BORDERS' PR 11206 is on main, so the debug panic of PR 11053 is a red there now, under two rows; the ladders lane's cure closes both. What a build without debug assertions answers is being run here.
+
+2026-12-26, 00:28Z
+
+- **The debug panic of PR 11053 hides no wrong body.** With that one assertion taken out of main 816dc7d28a3, a pipe, a cup, a cone and a rod less a round pin have the volume of a quadrature within 2e-7, at every seam. So its two rows are P1; the ladders lane has the cure since 00:23Z (its queue had gone unread since 20:57Z), and the assertion alone may land first. Whether the same rung is read rightly over a box of parameters is still open.
+- **PR 11268, the ladders' group 3 in the census, is out for its one full review**, frozen at ace478667e4. Group 4's plan is approved, in three PRs, after PR 11125.
+2026-12-25, 23:45Z (from BOXFINISH)
+
+- **The cross pin's panic is the assertion's own fault, and P1**: a build without debug assertions builds all four poses, with the right volumes. The reading is `MeetRead::Stretch`, a `k_stats::straddle` of two bounds on one number, which `over_a_box()` takes for a box of members. Poses as code, and a slow `sweep` row that shows it, are in `a-rod-less-a-cross-pin-panics-in-debug-where-a-ring-path-search-leaves-a-box-reading`.
+
+2026-12-26, 00:38Z
+
+- **PR 11280 is reviewed: approve with fixes**, no MAJOR, 5 MINOR. The cure held over 108,000 members of whole questions and leaves `f64` as it was. One part of its bound does nothing and goes; four statements are mended. The orchestrator reads the delta and merges.
+- PR 11288 makes `topo`'s tests compile on main again (PR 11100 and PR 11230 crossed).
+- The debug panic's cause: `k_stats::straddle` does not mark two bounds on one number as held at a point, so at `f64` they pass for a reading over a box.
+
+2026-12-26, 00:59Z
+
+- **PR 11268, the ladders' group 3, is reviewed: approve with fixes**, no MAJOR, 2 MINOR. One refusal of a body without a point had moved and comes back. The two attempts of `face_interiors_meet` never contradicted on planes; nobody has tried them on cylinders and spheres, and the lane does so before the merge.
+- SPLICE: at least ten more slow rows of `sweep` meet the panic of PR 11053.
+
+2026-12-26, 01:08Z
+
+- **PR 11234, the one-sided door, is mended and frozen** at 6fa5e2ca3f: the three MAJORs are cured in it, each with a row, and no document of 28 loses a leaf by them. Its second review, of what changed, runs on the orchestrator's machine, a cloud session having been refused a start. What is left of the end root's windows stays BOXFINISH's row, which has the finding now.
+- The tour's cut plate finds no wall for a hole on main (GREEN's row): the merge is being bisected here.
+
+2026-12-26, 01:58Z
+
+- **PR 11303, the cure of PR 11053's panic, was red and its first cure wrong**: marking `straddle`'s joined bounds as no box misreads `ssi/certify.rs`, which hands it the two ends of a true box as numbers. The lane caught it; the orchestrator had read it as right. For now the assertion fires on a reading in band throughout its box alone, and a P2 row has `straddle` told its scalar, so that the assertion gets its width back.
+- **PR 11280 is mended and read** (c3ffdafc9a), and merges on a green run.
+- **The tour's cut plate broke with PR 10961**, which lets a cut pass names on, as meant; the demo's pattern was the old one. PR 11309 mends the demo and closes GREEN's row.
+
+2026-12-26, 02:18Z
+
+- **Merged: PR 11303** (d2db6237f09), the debug panic of PR 11053, before the nightly; **and PR 11280** (0e87fda91f7), the cure of PR 10525's two reds. The box half of the panic's caller is still to be drawn.
+- **PR 11310, a wall that may come back**, is out for its one short review, frozen at 177037d2d6, on the orchestrator's machine: a cloud session was refused a start again.
+- The bar's red on `step-import`'s dipping rim row is filed for GREEN.
+
+2026-12-26, 02:30Z
+
+- **PR 11234, the one-sided door, reviewed a second time: approve with fixes**, 1 MAJOR, 3 MINOR. The first review's three MAJORs are cured. The new one is a row: its draw was cut for time until it could no longer see the fault it names. Every trimmed draw is replanted at the final head; the orchestrator reads the delta and merges.
+- **`curved_edges::passes`' walk arm certifies leaves wrongly, on main too** (90 of 300 boxes beside a short straight spline 10.2 to 10.95 ε off). PR 11018 is its cure, and runs the reviewer's draw.
+- **PR 11018 takes in PR 11280 before its second full review.** Of 600,000 rays aimed at 15 bodies, 25,327 go from a refusal to the right side, none to a wrong one, and 32 from the right side to a refusal, each 1.5 to 5.5 ε from a corner, where the ratified text has a ray read nothing: ruled right.
+
+2026-12-26, 03:04Z
+
+- **PR 11309 is merged** (f712fcddd85): the tour's cut plate finds its holes' walls. Red by the impeller's known digest alone.
+- **PR 11310, a wall that may come back, is not mergeable as it is**, 2 MAJOR, both on main too. A box from zero to the gap of the band is called harmless where a zero lets the search go on, and one such box certifies beside members that refuse; and an undecided run is dropped where another run of the same face answers. Better than main, and mended before it lands, with `k_stats::Wanting` in place of its own bookkeeping.
+- **The halved crease span** (`carrier-walk-record`): its cure left a box's record apart from its member's, which the driver refuses as parted without a split. One verdict for each span, before its PR opens.
+
+2026-12-26, 03:31Z
+
+- **PR 11050, the strayed pair, is frozen at 40714eb69b** after its fix pass, and out for the last review of what changed. Over the ten families of PR 11002's review it answers 249 readings that main refuses and refuses 33 that main answers, with no wrong answer against a truth. The box that joins two ends is cured in PR 10980.
+- **PR 11125, the ladders' second group, is mended and read** (7c59be1ec11), and merges on a green run. `blocked`'s row goes to P3: no choice of starts rests on a yes.
+- **PR 10991's M1 is mended**: 0 of 4,098 pairs wrong against 839 of 3,676 on main, and 0 of 56 joined round bars against 24. A union of two whole round bars is named wrongly on main, so the P0 is one for documents. Its reviewer reads the frozen head next.
+- `sweep`'s `all` test binary takes 7 GB to compile at opt 0 and 14 GB at opt 2: builds beside it are killed for memory.

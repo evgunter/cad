@@ -354,12 +354,18 @@ lines.
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
   side lying on the face counts as inside. The split's `CrossingVertex`
-  says the same against its half.
+  says the same against its half, and **reads it at the vertex**: where the
+  half holds one point as several vertices, each reads its own part of the
+  material. So a bore's rim that the plane touches enters the half at one
+  cusp and leaves it at the other. A boolean reads the crossed edge whole,
+  against the other operand's body, so at the same touch its two vertices
+  say one thing and tie.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
-  its faces bound none of those edges. A face that bounds no line there
-  is not cited.
+  its faces bound none of those edges. So is a seam along which a cut
+  united its tool's parts (`[topo.cut-material]`). A face that bounds no
+  line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward

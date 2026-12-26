@@ -21,10 +21,17 @@ the target (`crates/sweep/tests/an_op_never_joins_two_pieces_that_rest_on_each_o
 | 50 ε | a coin turned 20 or 40 ε in a cone, and the two slow cones |
 | 100 ε to 1e5 ε | the two slow cones: a taper of 3e-4 and one of 1e-5 against a cylinder |
 
-Before the reading, all of these built, and rightly. It was luck and not a
-reading: with the walls sunk 20, 100 or 1,000 ε **into** each other, the two slow
-cones built as well, one cavity whose walls cross, which
-`validate_pseudomanifold` refuses.
+**A union that straps such a pair together refuses too**, as `SolidsOverlap` with
+what did not read: 8 of the 8 strapped pairs that main builds at 20 ε, and 2 of
+those 8 at 50 ε.
+
+Before the reading all of these built, and rightly.
+
+- For the two slow cones that was luck: with the walls sunk 20, 100 or 1,000 ε
+  **into** each other they built as well, one cavity whose walls cross, which
+  `validate_pseudomanifold` refuses.
+- For the other nine it was not. Sunk, they refused (a shell placed where the
+  other shells leave no room), and at a gap they built. Their refusal is a loss.
 
 ## Why none of the readings decides
 

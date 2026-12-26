@@ -75,7 +75,8 @@ needs before the editor's distribution can retire: retired today, the
   23 of about 1,830 meets that built rightly before, and 8 of 2,500 with two
   pieces a few ε into or off each other. A run for each solid
   (`bypiece/boolean-per-solid-2`) asks no pair for these: each piece is cut or
-  met by itself.
+  met by itself. Of drawn unions, 84 that main built with the right material
+  refuse: each makes one solid of two pieces that overlap.
 
 One run cannot answer for two overlapping pieces: a wall of `t` inside both
 is in the result twice, once with each, and a run keeps each cell of `t`
