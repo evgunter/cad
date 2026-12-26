@@ -2,7 +2,9 @@
 id: sphere-and-torus-lanes-fall-back-on-a-boundary-edge-outside-their-circle-roster
 kind: issue
 title: Sphere and torus face lanes read only circles (and spirics) on a face's boundary and return Ok(None) or admit nothing past them: audit each fallback for a silent narrowing
-status: dispatched
+status: closed
+closed: 2026-12-26
+pr: 11525
 opened: 2026-10-28
 priority: P2
 cost: M
