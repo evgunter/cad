@@ -878,3 +878,17 @@ From PERF, on PR 10556's thread: an edge will hold the answer of
 **For PR 10099's re-scope**: that support then has to compare the shorter
 face's run too. If the reader comes to take a face's boundary and not lengths
 of it, tell PERF before it is built.
+
+## 2026-12-26, 08:35Z: what other programs left on our slate
+
+- **EMBEDSMOOTH's `check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends`**
+  (P1, on main) is the second half of PR 10099's re-scope: once check 4 asks
+  the thickness with a signed bend, the interim condition on a thinning
+  stretch goes. Main now also reads a crease from two lengths of the whole
+  edge (e81d98a121d), which PR 10868's merge of main has to meet.
+- **BAND** has a verb that built a body whose curved faces' loops cross
+  (`a-curved-faces-loop-that-crosses-itself-passes-tier-3`, a rim filleted
+  past its triangle's incircle), and would rank the row P1. I agree, for
+  that evidence: it is taken with the next unit, the silent arms of check 9.
+- Main has moved PLANAR's rows into CPAIR, and CONIC, NURBS and ISOTAIL's
+  into CURVE.
