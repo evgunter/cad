@@ -41,3 +41,24 @@ them, or that the parting copied them after it.
 `borders/merged-walls-in-any-order`, whose last pass glues what the cuts on a curved
 wall left, does not change it: measured there, the counts are the same. So the fault is
 the edge join's, or of what keeps it from the two vertices, and not the face merge's.
+
+## Read again (2026-12-26)
+
+**One vertex has to stay.** `joinable` in `crates/topo/src/boolean/edge_join.rs`
+takes no vertex that shares its point with another of its shell, unless all of them
+go: the joined edge would run through the one that stays, a touch that no record
+names. Here the slot's corner stays. Where both vertices of the point can go, they
+do, and that was the cause of
+`two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract`. It does
+not change this row.
+
+**So the cure here is a record.** The body of `a, s` holds the whole edge with the
+slot's corners on it, so a boolean can record such a touch. In `s, a` the join would
+have to make the record as it joins.
+
+**The guess about the parting** ("the parting copied them after it") is not checked
+for this scene. For the pockets it held: a wall is parted after the first join, and
+the join after the parting ran only where faces had merged. It runs always now.
+
+`a_vertex_beside_a_corner_that_stays_is_not_joined` (`crates/sweep/tests`) holds the
+two bodies as they are.

@@ -2,8 +2,9 @@
 id: two-pockets-that-touch-a-blocks-walls-refuse-as-the-tools-of-one-subtract
 kind: issue
 title: One Subtract by two pockets whose corners touch the block's walls refuses naming, though the same two cuts one after the other build
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P1
 cost: M
 ---
@@ -65,3 +66,12 @@ go, the other being the slot's corner.
 When one `Subtract` by both pockets builds and is named, in both orders of the
 tools, with one table, and has the vertices and edges of the one long pocket. So
 do the two cuts in sequence.
+
+## Closed
+
+The vertices of one shell on one point are joined together where each is joinable by
+its own two edges, and none is where one has to stay (`joins_at` in `edge_join.rs`).
+And the join runs after every parting of a wall, not only after one that let faces
+merge (`merge_after_parting` in `crates/topo/src/boolean/ops.rs`). The pockets, in one
+`Subtract` or in sequence, are the body of the one long pocket, with its records.
+Held by `crates/sweep/tests/a_cut_that_goes_on_past_another_leaves_whole_edges.rs`.

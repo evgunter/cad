@@ -1759,6 +1759,8 @@ mod a_closed_conic_in_the_partners_face;
 mod a_cone_with_a_tilted_seam;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
+#[path = "a_cut_that_goes_on_past_another_leaves_whole_edges.rs"]
+mod a_cut_that_goes_on_past_another_leaves_whole_edges;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]
 mod a_cylinder_and_an_annulus_pinched_along_one_circle;
 #[path = "a_cylinder_through_a_hole_tangent_to_its_wall.rs"]
