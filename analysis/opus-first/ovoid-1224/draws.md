@@ -161,3 +161,5 @@ PR 11690 (the readers of the final check take a spheroid): letter H, tier **dual
 PR 11690: byte 195, 2026-12-26T18:17Z, arm OF. Protocol 1a8bbd3642.
 
 PR 11690: both reviewers were refused a machine at 18:18Z and 18:21Z (container limit). They run as local agents of the orchestrator from 18:24Z, on the same words, each in a worktree of its own: w5 (R1, Opus), m8 (R2, Fable).
+
+PR 10614: fixes of the second reading read by the orchestrator at 0f95ce53b9, accepted, 18:46Z. PR 10788: fixes read at a96799e59d, accepted, 18:43Z.
