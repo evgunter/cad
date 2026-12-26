@@ -460,6 +460,9 @@ pub mod test_support {
         crate::spline_trim::chart_side(body, face, band).map_err(|e| format!("{e:?}"))
     }
 
+    #[cfg(any(test, feature = "test-support"))]
+    pub use crate::merge_faces::{NeighboursByValue, neighbours_by_value};
+
     /// **The band the point door is handed for the centre of a cell clear
     /// of `face`'s whole trim** ([`crate::cell_region::placement_band`]),
     /// where the verdict's is `band`. `None` for a face with no surface.

@@ -206,6 +206,11 @@ fn a_turn_a_hair_short_of_a_half_keeps_two_caps() {
         assert!(start_meridians[0][3].is_some(), "the axis edge stands");
         assert_eq!(start_meridians[0][3], end_meridians[0][3]);
 
+        let band = geom_core::Band::linear(tol).unwrap();
+        let read = topo::test_support::neighbours_by_value(&t.body, band);
+        assert!(read.one.is_empty(), "{read:?}");
+        assert_eq!(read.undecided.len(), 1, "the caps are the row: {read:?}");
+
         let whole = theta.abs() / 2.0 * long;
         let volume = |body: &topo::AtRestBody<f64>, want: f64| {
             let off = measured_volume(body) / want - 1.0;

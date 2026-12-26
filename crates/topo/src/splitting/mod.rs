@@ -63,6 +63,8 @@
 
 mod classify;
 pub(crate) mod finish;
+#[cfg(test)]
+mod finish_rows;
 mod insert;
 pub(crate) mod join;
 mod knife_edge;

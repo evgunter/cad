@@ -1356,6 +1356,8 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
                 continue;
             }
             Err(unread) if unread.opposed() => UnmergedReading::Unread(unread),
+            // discard: not-a-search — every edge is asked on its own, and a pair not decided to be
+            // two is right as two faces on two records (DESIGN `[topology.conventions]`).
             Err(_) => continue,
         };
         found.push((
@@ -1401,6 +1403,49 @@ pub(crate) fn unmerged_pairs<T: crate::props::AtRestPolicy>(
     }
     found.sort_by_key(|&(at, _)| at);
     found.into_iter().map(|(_, pair)| pair).collect()
+}
+
+/// **Neighbours on two records, read by value**: what check 12 does not
+/// ask. The oracle a row reads to know that a body it builds has the pair it
+/// is about, and that an operation left no other.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NeighboursByValue {
+    /// Decided one surface facing one way, and two faces all the same: they
+    /// are in a run that stays.
+    pub one: Vec<[FaceKey; 2]>,
+    /// Decided neither one surface nor two.
+    pub undecided: Vec<[FaceKey; 2]>,
+}
+
+/// [`NeighboursByValue`] of `body`, a pair for each edge between the two.
+///
+/// # Panics
+///
+/// Where a face has no extent, or its own readings disagree.
+#[cfg(any(test, feature = "test-support"))]
+pub fn neighbours_by_value<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    band: Band,
+) -> NeighboursByValue {
+    let mut found = NeighboursByValue::default();
+    let mut regions = FaceRegions::of(body, band);
+    for (_, plus, minus) in body.adjacent_pairs() {
+        let faces = [plus.face, minus.face];
+        let records = faces.map(|f| body.proven_face(f).record());
+        if records[0].surface == records[1].surface {
+            continue;
+        }
+        match Body::pair_continues(&mut regions, faces, records) {
+            Ok(Some(_)) => found.one.push(faces),
+            Ok(None) => {}
+            Err(unread) => {
+                assert_eq!(unread.fault(), None, "{faces:?}");
+                found.undecided.push(faces);
+            }
+        }
+    }
+    found
 }
 
 /// The merge's refusal of the face-pair door's `error` on the pair
@@ -2548,6 +2593,8 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // turns than runs.
         let mut runs = NeighbourRuns::read(self, &links, glued, band);
         let (merged, mut outcome) = loop {
+            // question-mark: not-a-search — a turn's refusal of the call is the call's: no other
+            // set of runs is tried for it, and a run's own refusal is the inner error, kept.
             match self.merged_as(&runs, &kinds, band, tol)? {
                 Ok(merged) => break merged,
                 Err((run, why)) => runs.leave(run, why),
@@ -2575,10 +2622,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
     /// # Errors
     ///
     /// Every refusal that is no run of neighbours' own.
-    #[expect(
-        clippy::type_complexity,
-        reason = "one caller, which matches it where it is returned"
-    )]
     fn merged_as(
         &self,
         runs: &NeighbourRuns<'_>,
