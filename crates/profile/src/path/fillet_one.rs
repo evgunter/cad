@@ -38,7 +38,7 @@
 //!     .tangent()
 //!     .fillet_one(Ahead, 0.5, Line::along(Start), tol)?;
 //! assert_eq!(square.loop_.vertices().len(), 9);
-//! assert_eq!(square.loop_.vertices()[0], Point2::new(0.0, -2.0));
+//! assert!(square.loop_.vertices()[0].equals_exactly(Point2::new(0.0, -2.0)));
 //! # Ok(())
 //! # }
 //! ```

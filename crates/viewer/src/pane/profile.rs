@@ -5261,7 +5261,7 @@ mod tests {
     #[test]
     fn every_field_names_the_argument_the_slot_walk_names() {
         use pncad::document::LoopProgram;
-        use pncad::profile::{ArcMode, Verb};
+        use pncad::profile::ArcMode;
 
         let mut steps: Vec<Step<f64>> = sketch::offered_verbs()
             .map(|&verb| sketch::fresh_step(verb))
