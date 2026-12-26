@@ -16368,7 +16368,7 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
                 Vec::new()
             }
         };
-        if found.is_empty() {
+        if true {
             touches.extend(met);
         }
         errors.extend(found);
