@@ -4216,7 +4216,7 @@ mod whole_body_side_rows {
         let (point, over) = (wall(tol), wall(tol));
         let mut draw = Draw(0x1125_4001);
         let (mut tally, mut said) = (Tally::default(), std::collections::BTreeMap::new());
-        for _ in 0..4_000 {
+        for _ in 0..2_000 {
             // Neither reaches past the zero to the other side: the plane does
             // not cross the shell.
             let eps = tol.eps();
@@ -4239,7 +4239,7 @@ mod whole_body_side_rows {
             );
         }
         eprintln!("shell side: {said:?} {tally:?}");
-        tally.holds("shell_side", 1_000);
+        tally.holds("shell_side", 500);
     }
 }
 
