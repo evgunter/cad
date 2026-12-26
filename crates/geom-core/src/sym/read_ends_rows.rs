@@ -431,13 +431,6 @@ fn a_value_the_door_is_shut_for_reads_as_its_own_number() {
     });
 }
 
-/// **Random programs' ends hold every member**, whatever was read
-/// before: over each program's box, the four certified reads are one
-/// pair; a value with ends has no undefined member, and each member's
-/// point enclosure meets them; the ends lie inside a certified number's
-/// own; a definite sign inside the ends is the sign the decision reads;
-/// and a session that first asks every sub-value's sign and ends answers
-/// the same bits as one that asks the root alone.
 /// **A selector that a member's rounding leaves open shows no member
 /// undefined**: `(b − a) − (b − a)` is 0 and picks the arm that is
 /// defined, where a point's enclosure of it straddles 0 and is hulled with
@@ -467,6 +460,13 @@ fn an_open_selector_shows_no_member_undefined() {
     assert_eq!(shown(&open[..6]), (false, true));
 }
 
+/// **Random programs' ends hold every member**, whatever was read
+/// before: over each program's box, the four certified reads are one
+/// pair; a value with ends has no undefined member, and each member's
+/// point enclosure meets them; the ends lie inside a certified number's
+/// own; a definite sign inside the ends is the sign the decision reads;
+/// and a session that first asks every sub-value's sign and ends answers
+/// the same bits as one that asks the root alone.
 #[test]
 fn random_programs_ends_hold_every_member() {
     let band = Band::linear(Tol::witness()).expect("a linear band");
