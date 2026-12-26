@@ -283,32 +283,38 @@ fn a_cone_cut_in_a_part_of_an_ellipse_reads_back() {
 }
 
 /// The parabola is one spline with a knot at its vertex, where the cone's
-/// seam may meet it. An edge that ends there ends at the knot, and leaves no
-/// span between the two. Red with each carrier cut at its end's own foot,
-/// which stands a few ulps off the knot in these poses
-/// (`SpanMeterCollapsed`).
+/// seam meets it when the cut lies across from the seam. An edge that ends
+/// there ends at the knot, and leaves no span between the two. Red with each
+/// carrier cut at its end's own foot, which stands a rounding off the knot in
+/// these poses: the solid imports, and its volume cannot be measured.
 #[test]
 fn a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back() {
-    for ((r, h, from), (spin, tilt), shift) in [
+    for ((r, h, from), (spin, tilt), about, shift) in [
         (
-            (0.2253595521017862, 2.1507404340111456, 0.21257684652819095),
-            (2.056383600217816, 1.1097355726775016),
-            Vec3::new(1.1871655900989286, 1.06672005206075, 1.444354320363724),
+            (0.974900950633618, 1.4341241809869172, 0.8587397889865479),
+            (2.430845622537922, 0.22971363193981498),
+            Vec3::new(0.3258000610694769, 0.3892762632888338, 0.775520684519935),
+            Vec3::new(
+                -0.7726742347131914,
+                -0.5364385726929669,
+                -0.7885537358700954,
+            ),
         ),
         (
-            (0.41268657434198547, 1.53409756988967, 0.18277945890021033),
-            (0.14402188509975988, 1.31711609277678),
-            Vec3::new(0.42682249773684877, 1.1345996298628185, -1.0582633865146422),
+            (0.44070942413408054, 1.8398991839167111, 0.3773922570272846),
+            (4.711411301867727, 1.098806256775576),
+            Vec3::new(-0.9245953513897354, 0.6381317305393746, 0.5120209047928205),
+            Vec3::new(-1.2375252958334584, -0.4940394058166837, 0.705317693235783),
         ),
     ] {
         let y = Vec3::new(0.0, 1.0, 0.0);
-        let about = Vec3::new(0.3, 0.4, 0.866).normalize();
         let pose = |body: &AtRestBody<f64>| {
-            let turned = moved(&moved(body, turn(y, spin)), turn(about, tilt));
+            let turned = moved(&moved(body, turn(y, spin)), turn(about.normalize(), tilt));
             moved(&turned, Affine3::translation(shift))
         };
         let cone = pose(&turned(&[(0.0, 0.0), (r, 0.0), (0.0, h)]));
-        let wall = pose(&moved(&beyond(from, (r / h).atan()), turn(y, 0.7)));
+        let across = moved(&beyond(from, (r / h).atan()), turn(y, std::f64::consts::PI));
+        let wall = pose(&across);
         round_trips(&format!("less, from {from}"), &less(&cone, &wall));
         round_trips(&format!("common, from {from}"), &common(&cone, &wall));
     }
