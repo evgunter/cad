@@ -905,8 +905,10 @@
 //!
 //! **What is offered beside the found meetings:**
 //!
-//! - **where the curves have no root**, by the sign of the extreme that comes
-//!   nearest: nothing. The residual runs one way from a found meeting to that
+//! - **where the curves have no root but their rounding's**, by how far they pass
+//!   each other at the extreme that comes nearest ([`Range::rootless`]):
+//!   nothing. A cusp drawn on two circles that touch is this, and its roots can
+//!   stand micrometres off, by the last digit of a radius. The residual runs one way from a found meeting to that
 //!   extreme, so where the extreme is within the zero the meeting's stretch
 //!   takes it in;
 //! - **where the roots are at an extreme within the zero**, a touch by the
@@ -2724,7 +2726,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
     }
     let (harmonic, crossed) = match owed(&range, known, |c| c.tb, touches) {
         Owed::Across => return Ok(Pose::Generic(Vec::new())),
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => {
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(k.speed_hi()) => {
             return Ok(Pose::Generic(Vec::new()));
         }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
@@ -3624,7 +3626,7 @@ fn coplanar_circles<T: Decide>(
     let touches = |extreme: T, at: T| {
         let height = kb.height_of(ka.point_at(at));
         in_zero((extreme.powi(2) + height.powi(2)).sqrt(), band)
-            && (range.rootless() || one_with(at, ahead))
+            && (range.rootless(ra + rb) || one_with(at, ahead))
     };
     let at = |root: T| known.iter().find(|c| one_with(c.ta, root));
     let left = || -> Vec<T> {
@@ -3632,7 +3634,7 @@ fn coplanar_circles<T: Decide>(
         roots.filter(|&root| at(root).is_none()).collect()
     };
     let (harmonic, crossed) = match owed(&range, known, |c| c.ta, touches) {
-        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless() => {
+        Owed::Touch(_) if planes == Coplanarity::Read || range.rootless(ra + rb) => {
             return Ok(Pose::Generic(Vec::new()));
         }
         Owed::Touch(at) => (Harmonic::Cross(vec![at]), Root::Unread),
@@ -4157,18 +4159,23 @@ impl<T: Decide> Range<T> {
         )
     }
 
-    /// **Whether it has no root**, by the sign of the extreme that comes nearest
-    /// zero. Over a box the roots of a pair that stops short are as wide as the
-    /// square root of its rounding, and say nothing. An extreme that holds zero
-    /// is not told, which is no.
-    fn rootless(&self) -> bool {
-        let signed = |x: T, sign| {
-            first_road(sign, || {
-                geom_core::k_stats::param_order(EdgePairPose::RootSide, x, T::zero())
+    /// **Whether it has no root that its rounding does not make**, by how far
+    /// the extreme that comes nearest passes zero, against the charge for terms
+    /// of `size` ([`geom_core::rounding_charge`]). Two curves drawn to touch are
+    /// stored passing each other by their rounding, or stopping short by it, and
+    /// where the relative bend is small their roots are then far from the touch.
+    /// Over a box the roots of a pair that stops short are as wide as the square
+    /// root of its rounding, and say nothing. An extreme that is not told from
+    /// the charge is past it.
+    fn rootless(&self, size: T) -> bool {
+        let charge = geom_core::rounding_charge(size);
+        let below = |x: T| {
+            first_road(Sign::Negative, || {
+                geom_core::k_stats::param_order(EdgePairPose::RootSide, x, charge)
                     .map_err(geom_core::Escalation::erased)
             })
         };
-        signed(self.hi, Sign::Negative) || signed(self.lo, Sign::Positive)
+        below(self.hi) || below(T::zero() - self.lo)
     }
 
     /// The reflection of `theta` across the extremes: the one root where

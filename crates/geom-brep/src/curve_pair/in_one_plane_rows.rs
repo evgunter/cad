@@ -1609,8 +1609,8 @@ fn a_cusp_drawn_a_little_off_is_the_joint_where_it_turns_away() {
             (-1e3 * Z, true),
             (-1e5 * Z, true),
             (0.1 * Z, true),
-            (1e3 * Z, false),
-            (1e5 * Z, false),
+            (1e6 * Z, false),
+            (1e7 * Z, false),
         ] {
             let (sin, cos) = off.sin_cos();
             let back = [-run.x * cos - run.y * sin, -run.y * cos + run.x * sin];
@@ -1725,6 +1725,45 @@ fn a_line_folded_back_along_its_neighbour_is_not_the_joint_alone() {
             ];
             let label = format!("{long} m back, {off}ε off");
             assert_eq!(excused(&label, legs, &joint), sound, "{label}");
+        }
+    }
+}
+
+/// **An arc and one circle's arc back over it are not their two vertices alone**
+/// where they have no width between them: the host an ellipse's arc or a
+/// circle's, the way back through a middle within the zero of the host's, both
+/// vertices shared.
+#[test]
+fn an_arc_back_over_another_with_no_width_is_not_its_vertices_alone() {
+    let both = [
+        (SpanEnd::Stop, SpanEnd::Start),
+        (SpanEnd::Start, SpanEnd::Stop),
+    ];
+    for q in [0.7, 0.995, 1.0, 1.005, 1.05] {
+        for (long, off) in [(9.5, 0.2), (9.5, -0.6), (30.0, 0.2), (300.0, 0.4)] {
+            let (from, sweep) = (0.4, long * Z.sqrt());
+            let host = if q == 1.0 {
+                Flat::Arc([0.0, 0.0], 1.0, from, sweep)
+            } else {
+                Flat::Ellipse([0.0, 0.0], (1.0, q), 0.0, (from, from + sweep))
+            };
+            let (carrier, (t0, t1)) = host.placed(&Place::Flat.frame());
+            let on = |w: f64| carrier.eval(t0 + (t1 - t0) * w);
+            let (a, b, m) = (on(0.0), on(1.0), on(0.5));
+            // The circle through the two and the middle, `off` further out.
+            let k = 1.0 + off * Z / m.x.hypot(m.y);
+            let (m, a) = ([m.x * k - b.x, m.y * k - b.y], [a.x - b.x, a.y - b.y]);
+            let twice = 2.0 * (m[0] * a[1] - m[1] * a[0]);
+            let (mm, aa) = (m[0].powi(2) + m[1].powi(2), a[0].powi(2) + a[1].powi(2));
+            let c = [
+                (mm * a[1] - aa * m[1]) / twice,
+                (m[0] * aa - a[0] * mm) / twice,
+            ];
+            let (start, stop) = ((-c[1]).atan2(-c[0]), (a[1] - c[1]).atan2(a[0] - c[0]));
+            let turn = (stop - start + PI).rem_euclid(TAU) - PI;
+            let back = Flat::Arc([b.x + c[0], b.y + c[1]], c[0].hypot(c[1]), start, turn);
+            let label = format!("{host:?} and {back:?}");
+            assert!(!excused(&label, [host, back], &both), "{label}");
         }
     }
 }
