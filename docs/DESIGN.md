@@ -2058,12 +2058,13 @@ otherwise. Saying the same is:
 | contact | `Gap = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie |
 | flush pair | `Gap = 0` over the two faces, read on their sides |
 | interference | `Gap ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
-| poses that coincide (a centre on an axis, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
+| poses that coincide (a centre on an axis, two axes that are one, a vertex on a split's plane) | `Distance = 0` between those poses, or for the vertex `Gap = 0` |
+| two axes that meet | `Miss = 0` between them, how closely the two lines pass (ERROR-DESIGN E3). *Not yet:* a `Distance` today (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`) |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
 - An assertion about two bodies meeting reads the `Gap`'s output
   directly and admits only values of the finding's sign. A contact, a
-  flush pair and coinciding poses are quieted by `= 0` alone: a bound
+  flush pair, coinciding poses and meeting axes are quieted by `= 0` alone: a bound
   there is a tolerance, not the statement.
 - A `Gap` reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads

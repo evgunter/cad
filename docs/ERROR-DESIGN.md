@@ -108,14 +108,41 @@ value, so arithmetic over one cannot be written.
 - **It is pairwise.** *Not built:* a selection that means "everything
   but this" (`work/select/no-selection-means-everything-but-this.md`).
 
-**A parallelism that a measure consumes is levered by the operands'
-extent, with no floor.** The verdict is used as "constant separation
-across the faces", so its margin is `sin θ · L`, with `L` an upper bound
-on the extent of both operands together. It then means parallel to
-within ε across the faces it is used over. The separation is the wrong
-lever, since at separation 0 two crossing planes would pass, and any
-fixed length would be an arbitrary constant. An upper bound errs towards
-refusing.
+**A measure between two parts is one number that is true, to within ε, of
+every point it speaks for, or it refuses.** This is for faces, and for
+the planes and axes read off them. The number is an *offset*: how far a
+point stands from the other part's carrier, the whole plane or axis that
+the face lies on or about.
+
+- **What it speaks for.** A `gap(outer, inner)` speaks for its inner
+  face, read from the outer's carrier. A `distance` gives its operands no
+  roles, so it speaks for both, and swapping them changes nothing. An
+  operand with no extent, such as a written datum, adds no points.
+- **The number is the mean of the offsets.** So neither it nor the
+  verdict depends on how a face was made or where it was drawn.
+- **Where no one number is true**, the refusal gives the least and the
+  greatest offset and the angle between the parts, and a clearance says
+  what a number cannot.
+
+*Today's means:* the spread, the greatest offset less the least, is
+decided zero, with no floor and no fixed length. Then any number among
+the offsets is true of all of them, wherever it is read. That refuses
+some faces of which a number is true, by at most a factor of 2 in the
+tilt, and a bound on the spread errs towards refusing. The mean is read
+at the face's area centroid, for a `distance` midway between the two, and
+along an axis at the centroid's place on it.
+
+**How far apart two axes run, and how closely two lines pass, are two
+measures.** `distance` is the first, and needs the axes parallel along
+the parts. `miss` is the second: the length of the lines' common
+perpendicular, wherever they pass closest, which it reports beside it. It
+reads wherever the kernel finds two axes crossing, since that is a fact
+about the lines and not about where the parts end.
+
+*Not yet:* the code levers the tilt at both faces' reach from where their
+carriers are stored, reads the number there, and answers a common
+perpendicular as a `distance`
+(`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 ## E4 — A sensitivity says where it holds
 
@@ -131,6 +158,11 @@ the body that the build gated, at fixed topology.
 reported bare.** It carries a certificate, a leaf certified over the box
 asked about, or it is marked `local_only`. Extrapolating across a change
 of topology is the usual lie of a stackup.
+
+**A measure's sensitivity is the rate of its mean** (E3). A parameter
+that leans the parts moves their points at different rates, and the
+measure ends where the lean passes ε over them. So a rate of 0 is true
+while the measure exists, and says nothing of a larger lean.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box

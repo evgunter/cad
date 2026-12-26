@@ -110,7 +110,8 @@ statement. An interference is the one that is not a zero:
 | The row | Quieted by |
 |---|---|
 | a contact, a flush pair, a tangency | `Gap` over its two cells, read on their sides |
-| a centre on an axis, two axes meeting or one | `Distance` between the poses the carriers have, two axes read parallel |
+| a centre on an axis, two axes that are one | `Distance` between the poses the carriers have |
+| two axes that meet | `Miss` between them. *Not yet* a measure of its own: it is a `Distance` today (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`) |
 | a vertex or edge on a split's tool | `Gap` or `Distance` between the tool and the cell |
 | an interference | `Gap ≤ b` or `Gap = b`, `b` negative, over an opposed pair of faces that bound it |
 
