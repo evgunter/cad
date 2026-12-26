@@ -1248,42 +1248,6 @@ fn a_paint_that_spells_a_deleted_node_is_reported() {
     assert_eq!(paints.count(), 1, "{said:?}");
 }
 
-/// **A mated copy of what a deleted feature made copies what the feature
-/// continues**, its mate's own side with it.
-///
-/// *Not yet* where the copy holds several mates
-/// (`work/doctail/a-delete-under-a-copy-with-several-mates-is-refused.md`).
-#[test]
-fn a_mated_copy_is_handed_the_body_and_its_mate_the_names() {
-    for united in [false, true] {
-        let mut c = Chain::new();
-        let gone = if united {
-            let boss = c.boss();
-            c.unite(&[c.block, boss]);
-            boss
-        } else {
-            c.bevel(0)
-        };
-        let face = |of: Operand, name| Operand::select(of, vec![name]);
-        let mate = fixture::same(
-            fixture::plane(face(c.end.clone(), c.name(&c.cap()))),
-            fixture::plane(face(Operand::output(c.block, 0), c.cap())),
-        );
-        let bundle = editor_core::Placed::of(&c.doc, vec![mate], Vec::new()).bundle();
-        let space = fixture::space(&c.doc, c.block);
-        let node = Node::place(read(c.at()), Operand::Var(space), bundle);
-        let copy = c.insert(node);
-        built(&c.doc, copy, &c.opts).expect("it builds");
-        let (doc, said) = try_deleted(&c.doc, gone).unwrap().expect("it applies");
-        assert!(
-            said.iter().all(|row| row.stranded_name().is_none()),
-            "{said:?}"
-        );
-        editor_core::persist::save(&doc, Tol::witness()).expect("it saves");
-        assert_eq!(built(&doc, copy, &c.opts).expect("it builds").0, 6);
-    }
-}
-
 /// **Random chains, one feature deleted from each**: no name lands on another
 /// entity, none is half rewritten, none that spells a deleted node goes
 /// unsaid, and no delete is refused by a door.

@@ -1114,15 +1114,9 @@ fn fate<P: crate::program::ProfilePayload + Clone>(
     if !lost.is_empty() {
         return Ok(Fate::Goes(None));
     }
-    // A placement's source first: a mate's own side is admitted where it
-    // selects in the body that the placement copies.
-    let (source, others): (Vec<_>, Vec<_>) = seats
-        .into_iter()
-        .partition(|&(seat, _)| seat == OperandSlot::Source);
     Ok(Fate::Stays(
-        source
+        seats
             .into_iter()
-            .chain(others)
             .map(|(seat, now)| hand_seat(n, node, seat, now))
             .collect(),
     ))
