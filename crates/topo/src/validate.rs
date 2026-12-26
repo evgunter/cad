@@ -4993,6 +4993,20 @@ pub(crate) fn classify_mass_props(
 /// Why a stored boundary that does not match its face refused at rest:
 /// a boundary decided off its face among them.
 const WRONG: &str = "the stored boundary does not match the face";
+/// Why a boundary whose edges do not follow on, on the face's surface, refused
+/// at rest. The two uses of a seam's edge lie on the surface's two sides, so
+/// a surface torn there is one.
+const UNMET: &str = "two edges that follow each other in the boundary do not meet within the \
+                     tolerance on the face's surface, as where a closed surface's two sides part \
+                     along its seam";
+/// How [`UNMET`] ends at the import door. A file's numbers rounded on their way
+/// out part a seam as a damaged file does, and the finding holds no length to
+/// tell the two by.
+const UNMET_IN_FILE: &str = concat!(
+    "Recourse: re-export the file more precisely; edges that still do not meet mean the file is \
+     damaged, worth reporting ",
+    geom_core::to_the_files_writer!()
+);
 /// Why a boundary's reading is undecided at rest: a boundary's incidence
 /// on its face among them.
 const CLOSE: &str = geom_core::undecided!("the boundary");
@@ -5049,10 +5063,18 @@ fn classify_pcurve(
     const BOUND: &str = bound_reason!("the stored boundary strays from the face");
     const KIND: &str = "the kernel cannot yet map a boundary of this kind";
     let (why, recourse, standing) = match e {
-        M::LoopDiscontinuity { .. }
-        | M::LoopNotClosed { .. }
-        | M::MissingCache { .. }
-        | M::RowInterval { .. } => (WRONG, defect_ending(at), Err(Aborts)),
+        M::LoopDiscontinuity { .. } => (
+            UNMET,
+            if at.is_file() {
+                UNMET_IN_FILE
+            } else {
+                defect_ending(at)
+            },
+            Err(Aborts),
+        ),
+        M::LoopNotClosed { .. } | M::MissingCache { .. } | M::RowInterval { .. } => {
+            (WRONG, defect_ending(at), Err(Aborts))
+        }
         // Every row derives and certifies; the body reached tier 3
         // without the finish that completes it.
         M::Unminted { .. } => (
@@ -7846,9 +7868,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///   place nor an undecided reading, or the face's door no side): an edge
 ///   on a sampled carrier (not a line or a circle) whose refinement
 ///   against its speed bound settles neither on nor off within its
-///   budget, or one with no speed bound that holds at every scalar (a
-///   rational spline among them)
-///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`),
+///   budget, or one with no finite speed bound; a rational spline edge
+///   under a spline net's collapsed side
+///   (`work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt.md`);
 ///   and a face its door does not read or reads with no path settled (the
 ///   region arm's residue above).
 /// - **Shell winding where the witness cannot be read** (check 10's
@@ -10269,7 +10291,7 @@ pub(crate) fn tier3_local_checks_marked<
     // names the pole.
     let mut sides_unread: Vec<(FaceKey, crate::CurvedSideWhy)> = Vec::new();
     for region in &mut regions {
-        entered.keep(region.take_entered());
+        entered.keep(region);
         if let (Some(&face), Some(cover)) = (region.members.first(), region.census()) {
             match cover {
                 Ok(cover) => errors.extend(census_finding(face, *cover)),
@@ -10525,7 +10547,7 @@ pub(crate) fn tier3_local_checks_marked<
                 geom_brep::chart_singularity::Singularity::SheetApexUp
                     | geom_brep::chart_singularity::Singularity::SheetApexDown
             );
-            match place_on_boundary(&loops, x, band) {
+            match place_on_boundary(&loops, (point, x), band) {
                 Ok(Some(Lies::InsideEdge { r#loop, edge, .. })) => {
                     let Some(he) = body.half_edges.get(flat[r#loop].1[edge]) else {
                         continue; // unreachable: the flattening resolved it
@@ -17445,6 +17467,19 @@ mod tests {
                     .to_owned(),
             ),
             (
+                "pcurve mint, a joint that does not meet",
+                ValidationError::Pcurve {
+                    finding: crate::pcurves::PcurveMintError::LoopDiscontinuity {
+                        half_edge: HalfEdgeKey::default(),
+                    },
+                },
+                format!(
+                    "two edges that follow each other in the boundary do not meet within the \
+                     tolerance on the face's surface, as where a closed surface's two sides part \
+                     along its seam. {DEFECT}"
+                ),
+            ),
+            (
                 "pcurve mint, decision not carried",
                 ValidationError::Pcurve {
                     finding: crate::pcurves::PcurveMintError::Escalated {
@@ -17711,9 +17746,8 @@ mod tests {
     }
 
     /// **A seam region's refused census is check 7's to report**, as the
-    /// refusal the mass-property doors give, where nothing else is wrong. No
-    /// body is known whose lane refuses a loop that the closed form reads,
-    /// so the refusal is handed over here by the door check 6 hands it by.
+    /// refusal the mass-property doors give, where nothing else is wrong. The
+    /// refusal is handed over here by the door check 6 hands it by.
     #[test]
     fn a_refused_census_is_reported_where_nothing_else_is() {
         use geom_brep::props::PropsError;
