@@ -5712,6 +5712,61 @@ fn every_seat_reads_a_member_exactly_where_its_door_takes_one() {
     }
 }
 
+/// **A pick on one member's half reads that half of that member**: of a
+/// family split member by member, which nothing copies, the upper half of
+/// member 1 at the seat a subtract cuts, and the subtract of it lands. A
+/// seat for a list takes that half of every member until the row chooses
+/// one, and so does the split picked in the graph once its half is chosen.
+///
+/// Red if the pick reads that half of the whole family, which the cut
+/// refuses.
+#[test]
+fn a_pick_on_a_members_half_reads_that_half_of_that_member() {
+    use pncad::document::{BodyRead, Formula, Operand};
+    let tol = Tol::witness();
+    let (mut session, body, pattern) = box_and_pattern(tol);
+    session.pump();
+    let plane = common::cut_across(&session, body, A[2] / 4.0);
+    let split = session_insert(
+        &mut session,
+        SessionOp::EachMember(viewer::session::EachMember::Split {
+            target: pattern.into(),
+            plane,
+        }),
+    );
+    session.pump();
+    let doc = session.committed_doc().clone();
+    let Selection::Face(face) = picked_from_above(&session, A[0] * 2.0, 0.0) else {
+        unreachable!("the helper answers a face")
+    };
+    let half = Operand::output(split, SplitHalf::Above.port());
+    let of_one = BodyRead::indexed(half.clone(), vec![Formula::count(1)]);
+    let picked = |seat| {
+        let mut seats = viewer::seats::Seats::one(seat);
+        seats.pick_at(&doc, face.node, Some(face.body));
+        seats
+    };
+    let cut = picked(Seat::SubtractFrom).body_read(0).expect("seated");
+    assert_eq!(cut, of_one, "the body cut");
+    let mut tool = picked(Seat::SubtractTool);
+    assert_eq!(tool.body_read(0), Some(BodyRead::plain(half)), "a tool");
+    tool.choose_member(0, vec![1]);
+    assert_eq!(tool.body_read(0), Some(of_one.clone()), "a member chosen");
+    let mut graph = viewer::seats::Seats::one(Seat::SubtractTool);
+    graph.pick_at(&doc, split, None);
+    graph.choose_half(0, SplitHalf::Above);
+    graph.choose_member(0, vec![1]);
+    assert_eq!(graph.body_read(0), Some(of_one), "in the graph");
+    let out = session.perform(SessionOp::AddBoolean {
+        spec: BooleanSpec::Subtract {
+            from: cut,
+            tool: vec![body.into()],
+        },
+        relates: Vec::new(),
+    });
+    assert!(out.refusal.is_none(), "it cuts: {:?}", out.refusal);
+}
+
 /// **A pattern of a world copy stands in the world, and a pick on its
 /// member seats the pattern**
 /// (`work/placing/a-pattern-of-a-copy-is-read-as-a-copy-of-its-source.md`,

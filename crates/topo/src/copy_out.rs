@@ -36,7 +36,7 @@
 //!
 //! Its callers in the kernel are a dual's finish, leaf and flush
 //! ([`crate::OverBase`]), which gate the copy at its base, and a dual's
-//! role read ([`crate::props::AtRestPolicy::roles_at_base`]).
+//! role read ([`crate::props::roles_at_base`]).
 //!
 //! **A copy's certificates are earned for the record as it stands, never
 //! carried.** A plain build carries some certificates from the

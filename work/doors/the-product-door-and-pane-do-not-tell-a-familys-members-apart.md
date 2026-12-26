@@ -2,8 +2,9 @@
 id: the-product-door-and-pane-do-not-tell-a-familys-members-apart
 kind: issue
 title: The product's button and pane answer for a whole family where the product lists only some of its members
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -41,3 +42,8 @@ An add of the family leaves out a member that a feature still reads. An add of t
 **Two entries of one family that leave out different members** show a new member twice (the same review, by inspection): `[…xs less xs[0], …xs less xs[1], xs[2]]`, whose count is raised.
 
 **Done when** a member goes in and out by itself, and, after the three deletes, adding the family brings all three back, and adding a member brings that one.
+
+## Closed
+
+PR 11027. What is left, two entries of one family that leave out different
+members, is `two-entries-of-one-family-that-leave-out-different-members-show-a-new-one-twice`.

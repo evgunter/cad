@@ -174,8 +174,8 @@ fn outside(session: &DocSession) -> BTreeSet<RecipeNodeId> {
     let drawn = picture.drawn.iter();
     drawn
         .filter(|drawn| {
-            let several = viewer::world::members_of(doc, drawn.node).map(|all| all.len());
-            let several = several.unwrap_or(doc.outputs(drawn.node).len());
+            let members = viewer::world::members_of(doc, drawn.node).map_or(1, |all| all.len());
+            let several = members * doc.outputs(drawn.node).len();
             (0u32..)
                 .take(several)
                 .any(|body| drawn.covers.covers(body) && picture.is_outside(drawn.node, body))
@@ -336,10 +336,10 @@ fn an_operation_on_a_whole_family_takes_its_place_in_every_list() {
 }
 
 /// **Each member cut takes the family's place too**: the results are a
-/// family, spliced in. A mirror's image stands beside the member it is of,
-/// so the family stays; and so it does for a split, whose halves the
-/// viewport cannot draw. Red if the uncut family stays in the product under
-/// its cut members, or if a split takes what is drawn out of the picture.
+/// family, spliced in, and a split's are two, its upper halves and its
+/// lower. A mirror's image stands beside the member it is of, so the family
+/// stays. Red if the uncut family stays in the product under its cut
+/// members or their halves.
 #[test]
 fn each_member_cut_takes_the_familys_place() {
     let stage = stage();
@@ -369,9 +369,33 @@ fn each_member_cut_takes_the_familys_place() {
         let all_of_it = 3.0 * volume(A) + more;
         let before = listed(session.committed_doc());
         let split = each(plane.clone());
-        pressed(&mut session, split, form, all_of_it, Out::Made, |doc, _| {
-            assert_eq!(listed(doc), before, "{form}: split");
-        });
+        pressed(
+            &mut session,
+            split,
+            form,
+            all_of_it,
+            Out::Nothing,
+            |doc, made| {
+                let mut got = listed(doc);
+                got.retain(|entry| *entry != whole(beside));
+                let made = made.expect("a split");
+                let half = |at, port| viewer::world::half_body(at, port);
+                let of = |bodies: Vec<u32>| {
+                    let covers = viewer::world::Covers::Only(bodies.into_iter().collect());
+                    (made, covers, false)
+                };
+                let want = if form == "its members" {
+                    (0..3)
+                        .flat_map(|at| [0, 1].map(|port| of(vec![half(at, port)])))
+                        .collect()
+                } else {
+                    [0, 1]
+                        .map(|port| of((0..3).map(|at| half(at, port)).collect()))
+                        .to_vec()
+                };
+                assert_eq!(got, want, "{form}: split");
+            },
+        );
         let mirror = SessionOp::EachMember(EachMember::Mirror {
             body: family.into(),
             plane,
@@ -386,6 +410,128 @@ fn each_member_cut_takes_the_familys_place() {
                 assert_eq!(listed(doc), before, "{form}: mirrored");
             },
         );
+    }
+}
+
+/// **The halves of each member split stay what their list held**, whatever
+/// comes after: a row whole, less a member, and written out, and a grid of
+/// two keys. A larger count adds the new member's halves where the list
+/// would have added the member; the document saved and opened again shows
+/// the same; an undo takes the split back exactly; and with the split
+/// deleted its halves go from the list and nothing else does, since a half
+/// continues no body (`crates/editor-core/REFERENCES.md`, DM6), as with a
+/// split of one body. By volume, which a split does not change.
+///
+/// Red if a half is lost, doubled, or brought in for a member that the list
+/// left out, by the split or by anything after it.
+#[test]
+fn the_halves_of_each_member_follow_their_list() {
+    let tol = Tol::witness();
+    let stage = stage();
+    let (row, one_box) = (stage.family, volume(A));
+    let less = |node: RecipeNodeId, key: Vec<Formula>| {
+        Spell::less(BodyRead::plain(Operand::from(node)), vec![key])
+    };
+    let mut gridded = common::inline_without_door(stage.doc.clone(), tol);
+    gridded.pump();
+    let grid = session_insert(&mut gridded, self::row(row.into(), TargetAxis::Y, 2, 0.2));
+    let gridded = gridded.committed_doc().clone();
+    let first = vec![Formula::count(0)];
+    // The document, the family split, the list, and how many boxes it holds
+    // before and after the row has one more.
+    let cases = [
+        ("the row", &stage.doc, row, vec![all(row)], 3.0, 4.0),
+        (
+            "less one",
+            &stage.doc,
+            row,
+            vec![less(row, first)],
+            2.0,
+            3.0,
+        ),
+        (
+            "written out",
+            &stage.doc,
+            row,
+            vec![Spell::One(member(row, 1)), Spell::One(member(row, 2))],
+            2.0,
+            2.0,
+        ),
+        ("a grid", &gridded, grid, vec![all(grid)], 6.0, 8.0),
+        (
+            "a grid less one",
+            &gridded,
+            grid,
+            vec![less(grid, vec![Formula::count(1), Formula::count(1)])],
+            5.0,
+            7.0,
+        ),
+    ];
+    for (what, doc, family, entries, now, later) in cases {
+        let entries = entries.into_iter().chain([one(stage.beside)]).collect();
+        let (doc, list) = listing(doc, Bodies::Spelled(entries));
+        let mut session = making(&doc, list.into());
+        let holds = |session: &DocSession, boxes: f64, when: &str| {
+            let got = product_volume(session, what);
+            let want = boxes * one_box + volume(D);
+            assert!(near(got, want), "{what}, {when}: {got}, not {want}");
+        };
+        holds(&session, now, "the premise");
+        let before = session.committed_doc().clone();
+        let plane = common::cut_across(&session, stage.beside, A[2] / 2.0);
+        let split = SessionOp::EachMember(EachMember::Split {
+            target: family.into(),
+            plane,
+        });
+        let split = session_insert(&mut session, split);
+        session.pump();
+        holds(&session, now, "split");
+        let mut halves = listed(session.committed_doc());
+        assert_eq!(halves.pop(), Some(whole(stage.beside)), "{what}");
+        assert!(halves.iter().all(|(node, ..)| *node == split), "{what}");
+        let bodies = |rows: &Rows| -> usize {
+            let within = |covers: &viewer::world::Covers| covers.within(64).len();
+            rows.iter().map(|(_, covers, _)| within(covers)).sum()
+        };
+        assert!(near(bodies(&halves) as f64, 2.0 * now), "{what}: two each");
+
+        let dir = common::tempdir("halves");
+        let path = dir.join("halves.pncad");
+        let saved = session.perform(SessionOp::Save(path.clone()));
+        assert!(saved.refusal.is_none(), "{what}: {:?}", saved.refusal);
+        let mut opened = common::inline_without_door(Doc::empty_derived("elsewhere", tol), tol);
+        opened.perform(SessionOp::Open(path));
+        opened.pump();
+        assert!(opened.committed_doc().bit_eq(session.committed_doc()));
+        let mut shown = listed(opened.committed_doc());
+        shown.pop();
+        assert_eq!(shown, halves, "{what}: opened");
+        holds(&opened, now, "opened");
+        std::fs::remove_dir_all(&dir).expect("the folder goes");
+
+        let outcome = session.perform(SessionOp::DeleteNode { node: split });
+        assert!(outcome.refusal.is_none(), "{what}: {:?}", outcome.refusal);
+        session.pump();
+        holds(&session, 0.0, "the split deleted");
+        for _ in 0..2 {
+            assert!(session.perform(SessionOp::Undo).refusal.is_none());
+        }
+        session.pump();
+        assert!(session.committed_doc().bit_eq(&before), "{what}: undone");
+        assert!(session.perform(SessionOp::Redo).refusal.is_none());
+        session.pump();
+
+        let doc = session.committed_doc();
+        // A grid's row reads the variable that the grid does.
+        let count = match doc.var_named("copies") {
+            Some(copies) => copies,
+            None => common::family_index(doc, row),
+        };
+        let value = viewer::props::SlotValue::Count(4);
+        let typed = session.perform(SessionOp::SetVariable { var: count, value });
+        assert!(typed.refusal.is_none(), "{what}: {:?}", typed.refusal);
+        session.pump();
+        holds(&session, later, "one member more");
     }
 }
 
@@ -1634,6 +1780,75 @@ fn a_half_of_a_member_in_a_group_is_taken_alone() {
     assert_eq!(shown(&session), [0, 1, 2, 3, 4, 5]);
 }
 
+/// **What was taken out of a placed group one by one comes back one by one**,
+/// the last one taken included: the halves of a pattern's members, and its
+/// members each cut, as the pattern itself does. Each press brings that one
+/// and no other, and the other halves stay in the group. Red if the press is
+/// refused as several bodies once the group lists none of them.
+#[test]
+fn halves_and_cut_copies_taken_out_of_a_group_come_back() {
+    let tol = Tol::witness();
+    // A pattern, its members each split, and each cut by a box that takes a
+    // corner of member 0.
+    let made = |how: &str| {
+        let (mut doc, [across, list, beside, copy], tools) = grouped(1);
+        // No other group lists the pattern.
+        for id in [copy, list] {
+            let edit = DocEdit::DeleteNode { id };
+            doc = pncad::document::apply(&doc, &edit, tol).expect("gone").doc;
+        }
+        let mut session = common::inline_without_door(doc, tol);
+        session.pump();
+        let each = match how {
+            "the pattern" => return (session, across, beside),
+            "halves" => EachMember::Split {
+                target: across.into(),
+                plane: common::cut_across(&session, beside, A[2] / 2.0),
+            },
+            _ => EachMember::Subtract {
+                from: across.into(),
+                tool: vec![BodyRead::plain(Operand::from(tools[0]))],
+                relates: Vec::new(),
+            },
+        };
+        let made = session_insert(&mut session, SessionOp::EachMember(each));
+        session.pump();
+        (session, made, beside)
+    };
+    for how in ["the pattern", "halves", "cut copies"] {
+        let (session, node, beside) = made(how);
+        let half = how == "halves";
+        // The first of a member's two halves.
+        let body = |member: u32| if half { 2 * member } else { member };
+        let mut entries: Vec<Entry> = if half {
+            [0, 1].map(|port| all(Operand::output(node, port))).to_vec()
+        } else {
+            vec![all(node)]
+        };
+        entries.push(one(beside));
+        let (doc, list) = listing(session.committed_doc(), Bodies::Spelled(entries));
+        let (doc, copy) = placed(&doc, list, [0.0, 0.0, 0.3]);
+        let mut session = making(&doc, copy.into());
+        let mut volumes = vec![product_volume(&session, how)];
+        for member in 0..3 {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::TakeFromProduct { node, body }, how);
+            volumes.push(product_volume(&session, how));
+        }
+        let left = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(left.len(), if half { 2 } else { 1 }, "{how}: none is left");
+        for (back, member) in [(1, 2), (2, 1), (3, 0)] {
+            let body = Some(body(member));
+            lands(&mut session, SessionOp::AddToProduct { node, body }, how);
+            let shown = product_volume(&session, how);
+            let want = volumes[3 - back];
+            assert!(near(shown, want), "{how}, {back} back: {shown}, not {want}");
+        }
+        let after = viewer::lists::entries(session.committed_doc(), list);
+        assert_eq!(after, left, "{how}: the others stay in the group");
+    }
+}
+
 /// **An entry that reads another member in each of its reader's own is no
 /// one member's to leave**: a list in the family's binder reads the family at
 /// its own index, so it names all three. Red if it goes with one of them.
@@ -2249,6 +2464,102 @@ fn a_member_that_two_entries_of_a_group_show_is_held_once() {
     assert_eq!(shown, [all_but(&[0]), all_but(&[1, 2])]);
     let got = product_volume(&session, "each once");
     assert!(near(got, 3.0 * volume(A)), "{got}");
+}
+
+/// The entry of a list that reads the upper half of one member of a split
+/// of each, or of all of them but one.
+enum Upper {
+    One(i64),
+    All,
+    AllBut(i64),
+}
+
+/// A group that lists the upper halves `entries` of three split boxes, the
+/// upper half of member `cut` then split again, and one of the halves left
+/// added to the product: what the group's list shows of the first split,
+/// and how many bodies of the second.
+fn a_half_cut_again(entries: &[Upper], cut: i64, press: u32) -> (Vec<BTreeSet<u32>>, usize) {
+    use viewer::world::{Covers, half_body};
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("group", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let across = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let split = SessionOp::EachMember(EachMember::Split {
+        target: across.into(),
+        plane: common::cut_across(&session, a, A[2] / 2.0),
+    });
+    let split = session_insert(&mut session, split);
+    session.pump();
+    let upper = Operand::output(split, 0);
+    let one = |at| BodyRead::indexed(upper.clone(), vec![Formula::count(at)]);
+    let all = || BodyRead::plain(upper.clone());
+    let entries = entries.iter().map(|entry| match *entry {
+        Upper::One(at) => Spell::One(one(at)),
+        Upper::All => Spell::all(all()),
+        Upper::AllBut(at) => Spell::less(all(), vec![vec![Formula::count(at)]]),
+    });
+    let entries = Bodies::Spelled(entries.collect());
+    let (doc, list) = listing(session.committed_doc(), entries);
+    let (doc, copy) = common::inserted(&doc, common::world_place(list.into()), tol);
+    let doc = drawn::pinned(doc, copy, &drawn::translated([0.3, 0.1, 0.0]));
+    let tool = common::cut_across(&session, a, 0.75 * A[2]);
+    let viewer::session::ToolPlane::Read(tool) = tool else {
+        panic!("a plane read")
+    };
+    let target = one(cut);
+    let (doc, again) = common::inserted(&doc, Node::Split { target, tool }, tol);
+    let mut session = common::inline_without_door(doc, tol);
+    session.pump();
+    let add = SessionOp::AddToProduct {
+        node: split,
+        body: Some(half_body(press, 0)),
+    };
+    let added = session.perform(add);
+    assert!(added.refusal.is_none(), "{:?}", added.refusal);
+    session.pump();
+    let got = product_volume(&session, "each half once");
+    assert!(near(got, 1.5 * volume(A)), "{got}");
+    let doc = session.committed_doc();
+    let shown = viewer::lists::entries(doc, list);
+    let shown = shown
+        .iter()
+        .map(|entry| viewer::lists::shows(doc, list, &entry.reads).expect("a body"));
+    let (first, second): (Vec<_>, Vec<_>) = shown.partition(|read| read.node == split);
+    assert!(second.iter().all(|read| read.node == again), "{second:?}");
+    let first = first.into_iter().map(|read| match read.covers {
+        Covers::Only(bodies) => bodies,
+        covers => panic!("halves are named each: {covers:?}"),
+    });
+    (first.collect(), second.len())
+}
+
+/// **A half that a group lists on its own stays listed, and once**, when a
+/// later member's half is cut again: member 2's place is the index of
+/// member 1's upper half, so a reader that mixes the two takes one for the
+/// other.
+///
+/// Red if the half listed on its own is dropped, or if the half cut is not
+/// left out of what its family shows, which has the press refuse.
+#[test]
+fn a_half_listed_on_its_own_stays_when_a_later_one_is_cut() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::One(1), Upper::AllBut(1)], 2, 0);
+    let one = |member| BTreeSet::from([half_body(member, 0)]);
+    assert_eq!(got, (vec![one(1), one(0)], 2));
+}
+
+/// **A half cut again leaves its group's list for its pieces**, where the
+/// list has the halves of every member: member 1's place is the index of a
+/// lower half, which no entry shows.
+///
+/// Red if the cut half stays in the list and its pieces stay out.
+#[test]
+fn a_half_cut_again_goes_from_a_list_of_every_members() {
+    use viewer::world::half_body;
+    let got = a_half_cut_again(&[Upper::All], 1, 0);
+    let left = [0, 2].map(|member| half_body(member, 0));
+    assert_eq!(got, (vec![left.into()], 2));
 }
 
 /// **A feature that reads a family less a member reads the others**: the

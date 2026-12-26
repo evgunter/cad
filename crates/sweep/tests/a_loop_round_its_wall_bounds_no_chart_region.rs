@@ -98,7 +98,16 @@ fn overlaps(
     };
     walls(rod)
         .into_iter()
-        .map(|wall| glued_pair_overlap(rod, wall, pad, hollow, CarrierPremise::Decided, band))
+        .map(|wall| {
+            glued_pair_overlap(
+                rod,
+                wall,
+                pad,
+                hollow,
+                CarrierPremise::Decided(topo::Facing::Opposite),
+                band,
+            )
+        })
         .collect()
 }
 
@@ -220,7 +229,14 @@ fn a_true_record_of_a_pad_on_a_notched_donut_is_unread_and_not_stale() {
     let read = {
         let [(of_donut, a), (of_pad, b)] = [&notched, &pad].map(|of| (of, walls(of)[0]));
         let band = Band::linear(tol()).unwrap();
-        glued_pair_overlap(of_donut, a, of_pad, b, CarrierPremise::Decided, band)
+        glued_pair_overlap(
+            of_donut,
+            a,
+            of_pad,
+            b,
+            CarrierPremise::Decided(topo::Facing::Opposite),
+            band,
+        )
     };
     let across = ChartRegionError::SeamBranch {
         seam: SeamChannel::RoundTube,

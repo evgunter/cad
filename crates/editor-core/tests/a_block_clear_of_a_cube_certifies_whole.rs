@@ -43,7 +43,7 @@ const CLEAR: Ends = ([Some(5.0), None], (31.0, 60.0));
 fn solid(
     r: &mut Recorder,
     outline: LoopProgram<Formula>,
-    by: f64,
+    by: Formula,
     at: [f64; 3],
     turned: Option<u64>,
 ) -> RecipeNodeId {
@@ -54,7 +54,7 @@ fn solid(
     }));
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
-        distance: len(by),
+        distance: by,
         slide: editor_core::straight(),
     });
     let part = |n| Formula::turn_over(n).expect("a part of a turn");
@@ -93,7 +93,7 @@ fn slides(r: &mut Recorder, (lo, hi): (f64, f64), up: f64) -> Formula {
 fn assembled(r: &mut Recorder, (ends, (lo, hi)): Ends) -> RecipeNodeId {
     let eps = Band::linear(Tol::witness()).unwrap().zero();
     let slid = slides(r, (lo, hi), eps);
-    let cube = solid(r, square(1.0), 1.0, [0.0; 3], None);
+    let cube = solid(r, square(1.0), len(1.0), [0.0; 3], None);
     let [near, far] = ends.map(|end| match end {
         Some(up) => len(1.0 + up * eps),
         None => slid.clone(),
@@ -104,7 +104,7 @@ fn assembled(r: &mut Recorder, (ends, (lo, hi)): Ends) -> RecipeNodeId {
         [len(2.0), len(2.0)],
         [len(-1.0), len(2.0)],
     ]);
-    let block = solid(r, leaning, 0.2, [0.0, 0.6, 0.0], Some(4));
+    let block = solid(r, leaning, len(0.2), [0.0, 0.6, 0.0], Some(4));
     r.insert(Node::Assemble {
         members: Bodies::spelled(vec![cube.into(), block.into()]),
     })
@@ -144,7 +144,7 @@ fn a_block_clear_of_a_cube_certifies_whole() {
 
     let mut cut = Recorder::new();
     let both = assembled(&mut cut, CLEAR);
-    let corner = solid(&mut cut, square(0.2), 0.2, [-0.1; 3], None);
+    let corner = solid(&mut cut, square(0.2), len(0.2), [-0.1; 3], None);
     cut.insert(Node::Subtract {
         from: both.into(),
         tool: Bodies::spelled(vec![corner.into()]),
@@ -179,7 +179,7 @@ fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
     let (lo, hi) = (-2.4, 1.9);
     let mut r = Recorder::new();
     let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
-    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+    let half = solid(&mut r, half, len(1.0), [0.0; 3], None);
     // An eighth of a turn lifts the bar's edge by its height over `SQRT_2`.
     let up = Band::linear(Tol::witness()).unwrap().zero() * SQRT_2;
     let far = slides(&mut r, (lo, hi), up);
@@ -190,7 +190,7 @@ fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
         [len(0.5), len(1.3)],
     ]);
     let at = [0.0, 0.8 - FRAC_1_SQRT_2, 1.0 - FRAC_1_SQRT_2];
-    let bar = solid(&mut r, bar, 0.2, at, Some(8));
+    let bar = solid(&mut r, bar, len(0.2), at, Some(8));
     let both = r.insert(Node::Assemble {
         members: Bodies::spelled(vec![half.into(), bar.into()]),
     });
@@ -269,7 +269,7 @@ fn beside(
 ) -> Recorder {
     let mut r = Recorder::new();
     let low = LoopProgram::polygon(outline.to_vec()).unwrap();
-    let low = solid(&mut r, low, 1.0, [0.0; 3], None);
+    let low = solid(&mut r, low, len(1.0), [0.0; 3], None);
     let eps = Band::linear(Tol::witness()).unwrap().zero();
     let under = slides(&mut r, heights, eps);
     let block = LoopProgram::polygon_expr([
@@ -279,7 +279,7 @@ fn beside(
         [len(x.0), len(2.0)],
     ]);
     // Turned a quarter about `x`, it is extruded to `-y`.
-    let block = solid(&mut r, block, y.1 - y.0, [0.0, y.1, 0.0], Some(4));
+    let block = solid(&mut r, block, len(y.1 - y.0), [0.0, y.1, 0.0], Some(4));
     fused(&mut r, [low, block], swapped);
     r
 }
@@ -309,7 +309,7 @@ fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
 fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
     let mut r = Recorder::new();
     let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
-    let half = solid(&mut r, half, 1.0, [0.0; 3], None);
+    let half = solid(&mut r, half, len(1.0), [0.0; 3], None);
     let eps = Band::linear(Tol::witness()).unwrap().zero();
     let x = slides(&mut r, (lo - 1.0, hi - 1.0), 1.0);
     let foot = len(1.0 + up * eps);
@@ -319,7 +319,7 @@ fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
         [len(0.95), len(2.0)],
         [x, len(2.0)],
     ]);
-    let block = solid(&mut r, block, 0.2, [0.0, 0.7, 0.0], Some(4));
+    let block = solid(&mut r, block, len(0.2), [0.0, 0.7, 0.0], Some(4));
     fused(&mut r, [half, block], false);
     r
 }
@@ -362,6 +362,56 @@ fn a_box_that_no_part_shows_clear_is_not_divided() {
     });
     let receipt = driven(&r, 6).receipt();
     assert_eq!((receipt.certified, receipt.splits), (0, 0), "{receipt:?}");
+}
+
+/// **So does a curved face beside a flat one**: a round post standing beside
+/// the halved cube, whose top slides through the plane of the post's foot.
+/// Red where the gap along the world's `z` stays on the record of two faces
+/// that another direction parts.
+#[test]
+fn a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot() {
+    for (lo, hi) in [(-60.0, 60.0), (4.0, 6.0)] {
+        for swapped in [false, true] {
+            let mut r = Recorder::new();
+            let eps = Band::linear(Tol::witness()).unwrap().zero();
+            let top = slides(&mut r, (lo, hi), eps);
+            let half = LoopProgram::polygon(vec![(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]).unwrap();
+            let half = solid(&mut r, half, top, [0.0; 3], None);
+            let round = LoopProgram::circle(0.85, 0.85, 0.12).unwrap();
+            let post = solid(&mut r, round, len(0.5), [0.0, 0.0, 1.0], None);
+            fused(&mut r, [half, post], swapped);
+            certifies_whole(&format!("{lo}..{hi}, {swapped}"), &r);
+        }
+    }
+}
+
+/// **A box is divided where a smaller one shows the curved pair apart**,
+/// though the gap along the world's `z` is in the band at every member: the
+/// post stands 5ε over the plane of the top, and the cut slides under it from
+/// where the two are apart. Red where the axis's gap speaks alone, and says
+/// that no split helps.
+#[test]
+fn a_box_is_divided_where_a_part_shows_a_post_apart() {
+    let mut r = Recorder::new();
+    let eps = Band::linear(Tol::witness()).unwrap().zero();
+    // The cut reaches the post's rim at 1.53.
+    let side = slides(&mut r, (-0.1, 0.65), 1.0);
+    let half = LoopProgram::polygon_expr([
+        [len(0.0), len(0.0)],
+        [side.clone(), len(0.0)],
+        [len(0.0), side],
+    ]);
+    let half = solid(&mut r, half, len(1.0), [0.0; 3], None);
+    let round = LoopProgram::circle(0.85, 0.85, 0.12).unwrap();
+    let post = solid(&mut r, round, len(0.5), [0.0, 0.0, 1.0 + 5.0 * eps], None);
+    fused(&mut r, [half, post], false);
+    let v = driven(&r, 3);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.5).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
 }
 
 /// Red where a pair that is clear leaves its record in the run that decides

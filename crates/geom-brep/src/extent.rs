@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Site, Uncovered};
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -506,7 +506,14 @@ impl<T: Real> ExtentBall<T> {
     /// section is read within.
     #[must_use]
     pub fn of_cover_within(cover: &Cover<T>, tolerance: T) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent_within(cover.extent(), tolerance)
+    }
+
+    /// [`Self::of_cover_within`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent_within(extent: Extent<T>, tolerance: T) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius + tolerance)
     }
 

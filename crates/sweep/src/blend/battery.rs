@@ -2434,7 +2434,10 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
         Ok(chains) => chains,
         Err(folded) => {
             return Err(match apart_before_it_folds(body, &chains, r, kind, band)? {
-                Some(apart) => apart,
+                Some(apart) => {
+                    let (broken, _) = split_at_decided_turns(body, chains, band)?;
+                    closing_first(apart, body, &broken, r, band)?
+                }
                 None => folded.refusal(),
             });
         }
@@ -2496,7 +2499,9 @@ pub fn run_battery_for<T: topo::AtRestPolicy + Bounds>(
         if let ChainClosure::Open { head, tail } = chain.closure {
             let last = chain.rest().last().unwrap_or(chain.first());
             for (v, link) in [(head, chain.first()), (tail, last)] {
-                match corner_at(body, v, link, (&blended, &turns), size, band, kind)? {
+                let end = corner_at(body, v, link, (&blended, &turns), size, band, kind)
+                    .or_else(|e| Err(closing_first(e, body, &chains, r, band)?))?;
+                match end {
                     Some(BandEnd::CutOff(section)) => end_faces.push(link.edge(), v, section),
                     // Both chains a turn ends reach it; it is one turn,
                     // decided once.
@@ -2752,6 +2757,38 @@ fn turns_built<T: Decide, B>(
         .face_surface(shared)
         .map_err(|miss| surface_missed(shared, "a turn's shared face", miss))?;
     Ok(matches!(surface, Surface::Plane { .. }))
+}
+
+/// **Two bands that come apart, told by the size at which the face closes**
+/// where that is less: at a corner of three sides or more another end of one
+/// of them passes this one first ([`super::closing::largest`]). Any other
+/// refusal is returned as it is.
+///
+/// # Errors
+///
+/// [`super::closing::largest`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: decides only
+// through classify; a bracket read only to report a refusal or to pick
+fn closing_first<T: Decide + Bounds, B: Banded<T>>(
+    refused: BlendError,
+    body: &Body<T>,
+    chains: &[Chain<T, B>],
+    size: T,
+    band: Band,
+) -> Result<BlendError, BlendError> {
+    let BlendError::UnbuiltEnd(UnbuiltEnd::BandsApart {
+        vertex,
+        below,
+        margin,
+    }) = refused
+    else {
+        return Ok(refused);
+    };
+    Ok(unbuilt_end(UnbuiltEnd::BandsApart {
+        vertex,
+        below: super::closing::largest(body, chains, (size, below), band)?,
+        margin,
+    }))
 }
 
 /// **The corner whose bands come apart no later than the ball's centre

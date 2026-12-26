@@ -37,7 +37,7 @@
 //! # An edit during a run: the next begins at once
 //!
 //! A submit gives up the run in flight and begins the new document's
-//! beside it. An operation cannot be stopped part-way and may take minutes,
+//! beside it, save that a drag's oldest goes on ([`ThreadEvaluator`]). An operation cannot be stopped part-way and may take minutes,
 //! so the run given up finishes those it is in, and the new one waits for
 //! none of them but what it needs itself. **What an operation makes belongs
 //! to what it read, and not to the run that began it**: both runs are over
@@ -143,8 +143,8 @@ use crate::scene::{DisplayTolerance, FittedDelta, SceneError, fit_delta, product
 pub struct EvalRequest {
     /// The document version this request is for.
     pub generation: Generation,
-    /// The document itself, shared: nothing edits a requested copy, and
-    /// the interaction layer keeps editing its own.
+    /// The document itself, shared with the session that shows it: nothing
+    /// edits it in place, and an edit makes another.
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The ε the run decides at.
     pub tol: Tol,
@@ -174,6 +174,11 @@ pub struct EvalSeen {
     pub doc: Arc<Doc<ProfileProgram>>,
     /// The run.
     pub word: Word,
+    /// **What earlier runs finished, beside a state of the newest**: the last
+    /// words of runs that a submit replaced, each of its own document. The
+    /// newest is read first, since it says which nodes it still owes, and
+    /// these fill those in.
+    pub older: Vec<EvalSeen>,
 }
 
 /// **A state of a run, or its last word.** The seam says which, since it
@@ -201,6 +206,7 @@ impl EvalSeen {
             generation,
             doc,
             word: Word::Last(ran),
+            older: Vec::new(),
         }
     }
 
@@ -220,10 +226,11 @@ impl EvalSeen {
 
 /// **Where a session's documents are evaluated.**
 pub trait EvalService {
-    /// Ask for `request`, in place of what was asked before it. A run in
-    /// flight begins nothing more: it finishes the operations it is in, and
-    /// places each body that they make, where `request` is of the same
-    /// document.
+    /// Ask for `request`, in place of what was asked before it. A run given
+    /// up for it begins nothing more: it finishes the operations it is in,
+    /// and places each body that they make, where `request` is of the same
+    /// document. Which are given up is the service's to say
+    /// ([`ThreadEvaluator`]).
     fn submit(&mut self, request: EvalRequest);
 
     /// Cancel whatever is in flight. A cancelation is not a failure:
@@ -239,9 +246,9 @@ pub trait EvalService {
     /// ([`EvalSeen::is_last`]) is always handed out, and nothing of the run
     /// or of an earlier one comes after it.
     ///
-    /// Before it, the last word of an earlier run may come, which a submit
-    /// stopped: what it had running when it was given up, finished, of its
-    /// own document.
+    /// Before it, what an earlier run finished comes beside such a state
+    /// ([`EvalSeen::older`]), or by itself where the newest has none to hand
+    /// out.
     fn poll(&mut self) -> Option<EvalSeen>;
 
     /// Whether the last word of the run submitted last is still to be
@@ -1760,12 +1767,11 @@ mod threaded {
         /// Spawn the worker and return the handle on it.
         ///
         /// `answer` is the seam's own work, run on the worker thread
-        /// over `state` — the previous run, completed or not, an evaluation
-        /// worker primes its memo from, the [`PickMemo`] an index
-        /// worker keeps between builds, `()` for a seam with nothing to
-        /// carry. **That state lives on the worker thread for the
-        /// thread's life, which is the seam's**, so nothing above the
-        /// seam holds it in order to hand it back.
+        /// over `state`: the [`PickMemo`](super::PickMemo) an index worker
+        /// keeps between builds, `()` for a seam with nothing to carry.
+        /// **That state lives on the worker thread for the thread's life,
+        /// which is the seam's**, so nothing above the seam holds it in
+        /// order to hand it back.
         ///
         /// # Errors
         ///
@@ -1962,12 +1968,16 @@ mod threaded {
     /// **A background-thread evaluation seam: each run on a thread of its
     /// own**, begun the moment it is asked for.
     ///
-    /// A submit gives up the run before it, which finishes the operations it
+    /// A submit gives up the runs before it, each of which finishes the operations it
     /// is in and begins no other ([`pncad::document::evaluate_kept`]). An operation cannot be
     /// stopped part-way and may take minutes, so the next run does not wait
     /// for that: it settles everything else beside it, and takes what it
     /// makes. So one thread for all of them would not do, and few runs are
     /// there at once, since one that only waits ends at its cancel.
+    ///
+    /// **Of a drag's runs, two go on**: the oldest that nobody stopped, and
+    /// the newest beside it (`crates/viewer/README.md`, "A drag's runs come to
+    /// their end while it goes on").
     ///
     /// Each run is watched at a place of its own ([`RunWatch`]), and the
     /// handle looks at the newest one's, so a run is copied once for each poll
@@ -1980,8 +1990,9 @@ mod threaded {
     pub struct ThreadEvaluator {
         /// The run submitted last, until its last word is taken.
         newest: Option<Going>,
-        /// The runs given up, oldest first, until their threads end.
-        given_up: Vec<Going>,
+        /// The runs replaced, oldest first, until their threads end: all given
+        /// up but the one that a drag lets go on.
+        replaced: Vec<Going>,
         /// A run that the system started no thread for, tried again at each
         /// poll.
         unstarted: Option<EvalRequest>,
@@ -1994,6 +2005,8 @@ mod threaded {
     struct Going {
         generation: Generation,
         doc: std::sync::Arc<Doc<ProfileProgram>>,
+        /// Whether it is of a drag's move.
+        previews: bool,
         cancel: CancelToken,
         /// Where it is watched, by its thread and the handle.
         watch: std::sync::Arc<RunWatch<'static, f64>>,
@@ -2004,13 +2017,23 @@ mod threaded {
         fn begin(request: EvalRequest) -> std::io::Result<Self> {
             let (cancel, watch) = (CancelToken::new(), std::sync::Arc::default());
             let (generation, doc) = (request.generation, std::sync::Arc::clone(&request.doc));
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
             let (stop, at) = (cancel.clone(), std::sync::Arc::clone(&watch));
             let thread = std::thread::Builder::new()
                 .name("viewer-eval".to_owned())
-                .spawn(move || run_once(&request, &stop, &at))?;
+                .spawn(move || {
+                    // The panes read it of the document shown and of the one
+                    // that lands, which are this one: worked out here, it is
+                    // there for both.
+                    if !stop.is_canceled() {
+                        let _ = request.doc.copy_index();
+                    }
+                    run_once(&request, &stop, &at)
+                })?;
             Ok(Self {
                 generation,
                 doc,
+                previews,
                 cancel,
                 watch,
                 thread,
@@ -2036,6 +2059,7 @@ mod threaded {
                 generation: self.generation,
                 doc: std::sync::Arc::clone(&self.doc),
                 word: Word::OnTheWay(self.watch.look()?),
+                older: Vec::new(),
             })
         }
     }
@@ -2054,11 +2078,11 @@ mod threaded {
             }
         }
 
-        /// The last word of a run given up that ended with something to
+        /// The last word of a run replaced that ended with something to
         /// show for it.
-        fn given_up(&mut self) -> Option<EvalSeen> {
-            while let Some(at) = self.given_up.iter().position(Going::ended) {
-                let seen = self.given_up.remove(at).last();
+        fn replaced(&mut self) -> Option<EvalSeen> {
+            while let Some(at) = self.replaced.iter().position(Going::ended) {
+                let seen = self.replaced.remove(at).last();
                 let worked = match &seen.word {
                     Word::Last(Err(run)) | Word::OnTheWay(run) => run.recomputed() > 0,
                     Word::Last(Ok(_)) => true,
@@ -2074,12 +2098,17 @@ mod threaded {
 
     impl EvalService for ThreadEvaluator {
         fn submit(&mut self, request: EvalRequest) {
-            self.given_up.extend(self.newest.take());
-            for run in &self.given_up {
-                if run.doc.id() == request.doc.id() {
-                    run.cancel.give_up();
-                } else {
+            self.replaced.extend(self.newest.take());
+            let previews = matches!(request.kept.1, super::RunOf::Preview);
+            let mut one_goes_on = false;
+            for run in &self.replaced {
+                let goes_on = !run.cancel.is_canceled() && !run.ended();
+                if run.doc.id() != request.doc.id() {
                     run.cancel.cancel();
+                } else if previews && run.previews && goes_on && !one_goes_on {
+                    one_goes_on = true;
+                } else {
+                    run.cancel.give_up();
                 }
             }
             self.unstarted = None;
@@ -2087,7 +2116,7 @@ mod threaded {
         }
 
         fn cancel(&mut self) {
-            for run in self.newest.iter().chain(&self.given_up) {
+            for run in self.newest.iter().chain(&self.replaced) {
                 run.cancel.cancel();
             }
         }
@@ -2097,16 +2126,20 @@ mod threaded {
                 self.begin(request);
             }
             if let Some(newest) = self.newest.take_if(|run| run.ended()) {
+                self.replaced.iter().for_each(|run| run.cancel.give_up());
                 return Some(newest.last());
             }
             if self.newest.is_none() {
-                while let Some(seen) = self.given_up() {
+                while let Some(seen) = self.replaced() {
                     self.retired.let_go(seen);
                 }
                 return None;
             }
-            self.given_up()
-                .or_else(|| self.newest.as_ref().and_then(Going::on_the_way))
+            let Some(mut seen) = self.newest.as_ref().and_then(Going::on_the_way) else {
+                return self.replaced();
+            };
+            seen.older.extend(std::iter::from_fn(|| self.replaced()));
+            Some(seen)
         }
 
         fn busy(&self) -> bool {
@@ -2116,7 +2149,7 @@ mod threaded {
 
     impl Drop for ThreadEvaluator {
         fn drop(&mut self) {
-            let runs: Vec<Going> = (self.given_up.drain(..))
+            let runs: Vec<Going> = (self.replaced.drain(..))
                 .chain(self.newest.take())
                 .collect();
             runs.iter().for_each(|run| run.cancel.cancel());

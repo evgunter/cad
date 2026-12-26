@@ -127,6 +127,28 @@ fn one_spelling_is_the_hosts_or_the_parts_by_where_it_is_read() {
     );
 }
 
+/// **A copy's face is said as the part's past an operation on the copy
+/// too**, and says no join. Red if the copy's mark is said as a read that
+/// the face came through.
+#[test]
+fn a_copys_face_is_said_as_the_parts_past_a_fillet_of_the_copy() {
+    let (host, plate, copy, opts) = colliding();
+    let edge = upright(&host, &opts, copy);
+    let (host, fillet) = rounded(host, copy, vec![edge]);
+    let run = fixture::run(&host, &opts);
+    let cap = run
+        .table_at(fillet)
+        .expect("the fillet builds")
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| *bare(name) == end_cap(plate))
+        .expect("the cap, passed on");
+    assert_eq!(
+        said(&host, &run, fillet, &cap),
+        r#""pin 1"'s copy of the end cap of "the pin's block""#
+    );
+}
+
 /// **A part that is not at hand says the copy and the kind of entity**,
 /// and nothing of the host's that shares the id. Red if the host's own
 /// feature is said for the part's.
@@ -354,7 +376,16 @@ fn upright(host: &ProfileDoc, opts: &EvalOptions, copy: RecipeNodeId) -> StableN
         .unwrap()
 }
 
-/// An edge up a corner of `on`'s body, which its feature carried in.
+/// `name` without the mark of a placed part that it holds, if it does: an
+/// operation puts one on each of the part's names that it passes on.
+fn bare(name: &StableName) -> &StableName {
+    match name.path.as_slice() {
+        [RoleSeg::Copy(of)] => of,
+        _ => name,
+    }
+}
+
+/// An edge up a corner of `on`'s body, which its feature passed on.
 fn carried_upright(doc: &ProfileDoc, opts: &EvalOptions, on: RecipeNodeId) -> StableName {
     fixture::run(doc, opts)
         .table_at(on)
@@ -363,8 +394,7 @@ fn carried_upright(doc: &ProfileDoc, opts: &EvalOptions, on: RecipeNodeId) -> St
         .map(|(name, _)| name.clone())
         .find(|name| {
             name.kind == EntityKind::Edge
-                && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
-                    if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
+                && matches!(bare(name).path.as_slice(), [RoleSeg::LateralEdge(_)])
         })
         .unwrap()
 }
@@ -578,9 +608,9 @@ fn a_dropped_step_of_the_hosts_strands_no_edge_of_a_copys() {
 }
 
 /// **A feature of the host's deleted in place leaves a copy's names as
-/// they were**: the part and the host each rounded one corner alike, and
-/// the copy's rounded body is rounded again. Red if the delete says that
-/// the second fillet's edge went with the host's.
+/// they were**: the part and the host each rounded one corner alike, the
+/// copy's rounded body is rounded again, and its round is painted. Red if
+/// the delete says that the paint went with the host's fillet.
 #[test]
 fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
     let block = |id: &str| {
@@ -609,10 +639,17 @@ fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
     let (host, fillet) = block("in-place-host");
     let (host, copy) = with_copy(host, part, "pin 1");
     let opts = with_resolver(store);
+    let round = fixture::run(&host, &opts)
+        .table_at(copy)
+        .unwrap()
+        .iter()
+        .map(|(name, _)| name.clone())
+        .find(|name| name.kind == EntityKind::Face && name.node == fillet)
+        .expect("the premise: the ids collide");
     let carried = carried_upright(&host, &opts, copy);
-    assert_eq!(carried.node, fillet, "the premise: the ids collide");
     let (doc, again) = rounded(host, copy, vec![carried]);
     assert_eq!(failure(&doc, &opts, again), None, "the premise");
+    let (doc, _) = edited(doc.clone(), [paint(&doc, copy, &round)]);
     let plan = editor_core::continuation::splice(&doc, fillet)
         .unwrap()
         .unwrap();
@@ -621,6 +658,8 @@ fn a_feature_deleted_in_place_moves_no_name_of_a_copys() {
     let done = run.finish().unwrap();
     assert_eq!(fixture::without_anonymous(&done.maintenance), []);
     assert_eq!(failure(&done.doc, &opts, again), None);
+    let losses = fixture::run(&done.doc, &opts).appearance.losses;
+    assert!(losses.is_empty(), "{losses:?}");
 }
 
 /// **An inline moves the copy's names and leaves the host's**, though
@@ -922,16 +961,13 @@ fn a_name_written_for_the_copy_strands_nothing() {
         .iter()
         .find_map(|(name, _)| match name.path.as_slice() {
             [RoleSeg::From { read, of }]
-                if *read == of_the_copy
-                    && of.node == result
-                    && of.kind == EntityKind::Edge
-                    && matches!(of.path.as_slice(), [RoleSeg::From { .. }]) =>
+                if *read == of_the_copy && of.node == result && of.kind == EntityKind::Edge =>
             {
                 Some((name.clone(), StableName::clone(of)))
             }
             _ => None,
         })
-        .expect("an edge the part's fillet carried, in the union");
+        .expect("an edge the part's fillet made, in the union");
     let (host, on_union) = rounded(host, union, vec![held]);
     let write = DocEdit::SetParam {
         node: on_union,
@@ -1117,16 +1153,7 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
         (doc, fillet, stood)
     };
     let (part, _, theirs) = rounds("in-turn-part");
-    let edge = fixture::run(&part, &EvalOptions::default())
-        .table_at(theirs)
-        .unwrap()
-        .iter()
-        .map(|(name, _)| name.clone())
-        .find(|name| {
-            matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
-                if matches!(of.path.as_slice(), [RoleSeg::LateralEdge(_)]))
-        })
-        .unwrap();
+    let edge = carried_upright(&part, &EvalOptions::default(), theirs);
     let (part, again) = rounded(part, theirs, vec![edge]);
     let mut store = PartStore::new();
     let part = store.insert(delivering(part, again), Tol::witness());
@@ -1134,21 +1161,21 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
     let (host, copy) = with_copy(host, part, "pin 1");
     let opts = with_resolver(store);
     let placed = host.output(stood, 0).unwrap();
-    let carried = fixture::run(&host, &opts)
+    let carried = carried_upright(&host, &opts, copy);
+    let of_the_fillet = |name: &StableName| name.node == fillet && name.kind == EntityKind::Face;
+    let round = fixture::run(&host, &opts)
         .table_at(copy)
         .unwrap()
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| {
-            name.kind == EntityKind::Edge
-                && matches!(name.path.as_slice(), [RoleSeg::From { read, of }]
-                    if *read == placed && of.node == fillet)
-        })
-        .expect("the premise: the part's placement has the host's id");
+        .find(of_the_fillet)
+        .expect("the premise: the part's first fillet has the host's id");
+    let (host, _) = edited(host.clone(), [paint(&host, copy, &round)]);
     let (doc, on_copy) = rounded(host.clone(), copy, vec![carried]);
     assert_eq!(failure(&doc, &opts, on_copy), None, "the premise");
     let done = spliced(&doc, fillet);
     assert_eq!(failure(&done, &opts, on_copy), None);
+    assert!(fixture::run(&done, &opts).appearance.losses.is_empty());
     // Where a wall of the copy crosses one of the host's placed block.
     let above = editor_core::Frame::translation([0.4, 0.4, 0.4]);
     let (host, raised) = fixture::in_world(host, copy, &above);
@@ -1159,10 +1186,7 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
         let table = run.table_at(union).expect("the union builds");
         table.iter().map(|(name, _)| name.clone()).collect()
     };
-    let read_in = |face: &StableName, at| {
-        matches!(face.path.as_slice(), [RoleSeg::From { read, of }]
-            if *read == at && matches!(of.path.as_slice(), [RoleSeg::From { .. }]))
-    };
+    let read_in = |face: &StableName, at| matches!(face.path.as_slice(), [RoleSeg::From { read, .. }] if *read == at);
     let seam = names(&host)
         .into_iter()
         .find(|name| {
@@ -1180,8 +1204,8 @@ fn a_feature_deleted_in_place_leaves_what_a_copys_name_carries() {
 }
 
 /// **An inline keeps what is on a pick of the copy**: a fillet on its
-/// edge, one over that, and paint on what the fillet carried. Red if a
-/// name's read of the pick stays.
+/// edge, one over that, and paint on what the fillet passed on. Red if a
+/// name keeps the mark of the copy that went.
 #[test]
 fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
     let (host, plate, copy, pick, store) = picked();
@@ -1196,17 +1220,11 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
     );
     assert_eq!(failure(&doc, &opts, fillet), None, "the premise");
     let next = carried_upright(&doc, &opts, fillet);
-    let RoleSeg::From { read: at, .. } = next.path[0] else {
-        panic!("carried: {next:?}")
-    };
-    assert!(doc.pick(at).is_some(), "the premise: read in the pick");
+    assert_eq!(next.node, copy, "the mark is the copy's, not the pick's");
     let carried = StableName {
         kind: EntityKind::Face,
-        node: fillet,
-        path: vec![RoleSeg::From {
-            read: at,
-            of: editor_core::NameRef::new(end_cap(plate)),
-        }],
+        node: copy,
+        path: vec![RoleSeg::Copy(editor_core::NameRef::new(end_cap(plate)))],
     };
     let (doc, _) = edited(doc.clone(), [paint(&doc, fillet, &carried)]);
     let (doc, over) = rounded(doc, fillet, vec![next]);
@@ -1290,7 +1308,7 @@ mod review_b {
         fixture::run(doc, opts).appearance.losses.len()
     }
 
-    /// A face of `on`'s body that its feature carried in from a cap.
+    /// A cap of `on`'s body that its feature passed on.
     fn carried_cap(doc: &ProfileDoc, opts: &EvalOptions, on: RecipeNodeId) -> StableName {
         fixture::run(doc, opts)
             .table_at(on)
@@ -1299,8 +1317,7 @@ mod review_b {
             .map(|(name, _)| name.clone())
             .find(|name| {
                 name.kind == EntityKind::Face
-                    && matches!(name.path.as_slice(), [RoleSeg::From { of, .. }]
-                        if matches!(of.path.as_slice(), [RoleSeg::Cap(CapEnd::End)]))
+                    && matches!(bare(name).path.as_slice(), [RoleSeg::Cap(CapEnd::End)])
             })
             .unwrap()
     }

@@ -1410,12 +1410,14 @@ pub fn listed_sentences(mut said: Vec<pncad::document::Sentence>) -> pncad::docu
 }
 
 /// **A body of `node` as the viewer names it**, `body` its index: a
-/// split's by its half, any other as the node ([`called`]).
+/// split's by its half, whichever member's it is, any other as the node
+/// ([`called`]).
 pub fn spelled_body(doc: &Doc<ProfileProgram>, node: RecipeNodeId, body: u32) -> String {
     let name = name_of(doc, node);
-    match SplitHalf::of_output_body(body) {
-        Some(half) if matches!(doc.node(node), Some(Node::Split { .. })) => half_of(half, &name),
-        _ => name,
+    if matches!(doc.node(node), Some(Node::Split { .. })) {
+        half_of(SplitHalf::of_member_body(body).1, &name)
+    } else {
+        name
     }
 }
 
@@ -3291,7 +3293,7 @@ mod picked_name {
                 said(&cap(CapEnd::End), boss, 0),
                 said(&cap(CapEnd::End), boss, 1),
                 said(&carried(union), union, 0),
-                said(&carried(subtract), subtract, 0),
+                said(&cap(CapEnd::End), subtract, 0),
             ],
             [
                 format!("the start cap of Extrude {b}, on Place {p}"),

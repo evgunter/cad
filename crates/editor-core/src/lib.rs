@@ -223,7 +223,7 @@ pub use node::{
     SectionId, SectionIdFault, SitedFace, SitedRef, SlotDimension, SlotId, StationMove, StepArg,
     StepId, StrutId, StrutIdFault, TubeWindow, straight,
 };
-pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell};
+pub use operand::{Bodies, BodyRead, Operand, OperandSlot, SlotKind, Spell, key_covers};
 pub use parse::{ParseError, VarNameFault, VarNameReason, parse_formula};
 pub use part::{PartResolver, ResolveFailure, ResolveFault};
 pub use persist::{

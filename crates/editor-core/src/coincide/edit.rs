@@ -38,9 +38,8 @@ use std::sync::Arc;
 use super::stated::{self, Completed, Stated};
 use super::whole::Asking;
 use super::{
-    Axes, Canceled, Component, Construction, Decided, Heading, Map, MateEdit, MatePose, NamedCell,
-    Origin, Recourse, Rung, Traced, Untried, Walked, constructions, one_axis, replay,
-    stated_by_the_mates,
+    Axes, Canceled, Component, Construction, Decided, Map, MateEdit, MatePose, NamedCell, Origin,
+    Reading, Recourse, Rung, Untried, Walked, constructions, one_axis, replay, stated_by_the_mates,
 };
 use crate::node::RecipeNodeId;
 use crate::{
@@ -574,38 +573,23 @@ impl Edited {
         super::first_rung(&self.doc, &stated, row, &walked, traced, tol)
     }
 
-    /// What the replay reads `row` with: whether its two axes are one by
-    /// the mates, and the traced sweep's heading left unread.
-    fn read(
-        &self,
-        row: &Decided,
-        whole: &Asking<'_>,
-        tol: geom_core::Tol,
-    ) -> (bool, Option<Heading>) {
+    /// What the replay reads `row` by.
+    fn read(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> Reading {
         let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
-        let one = matches!(
-            walked.as_slice(),
-            [Ok(a), Ok(b)] if one_axis(&self.doc, &stated, a, b)
-        );
-        let heading = match super::traced(&self.doc, &stated, row, &walked, tol) {
-            Traced::HeadingUnread(heading) => Some(heading),
-            Traced::No | Traced::Stated => None,
-        };
-        (one, heading)
+        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        Reading::of(&self.doc, &stated, row, &walked, traced, tol)
     }
 
-    /// The nodes `row`'s cells are read in, and the extrude and the
-    /// profile its heading is read off.
+    /// The nodes `row`'s cells are read in, and those that the replay
+    /// reads it by.
     fn cells(
         &self,
         row: &Decided,
         whole: &Asking<'_>,
         tol: geom_core::Tol,
     ) -> BTreeSet<RecipeNodeId> {
-        let heading = self.read(row, whole, tol).1;
-        replay::cells_of(&self.doc, row)
+        replay::cells_read(&self.doc, row, &self.read(row, whole, tol))
             .into_iter()
-            .chain(heading.into_iter().flat_map(|h| [h.sweep, h.profile]))
             .collect()
     }
 
@@ -619,7 +603,11 @@ impl Edited {
         tol: geom_core::Tol,
     ) -> Option<Result<Rung, replay::FromCells>> {
         let (_, replay) = self.replayed.as_ref()?;
-        session.proves_by_its_cells((&self.doc, replay), (node, row), self.read(row, whole, tol))
+        session.proves_by_its_cells(
+            (&self.doc, replay),
+            (node, row),
+            &self.read(row, whole, tol),
+        )
     }
 
     /// Whether its replay proves the row, which its cells leave with
@@ -974,6 +962,10 @@ mod tests {
             ("both", one(&one(&doc, foot), top), true),
         ];
         let row = Decided::of(row);
+        let one_axis = Reading {
+            axis: true,
+            ..Reading::default()
+        };
         let answers = replay::in_session(&doc, core::iter::empty(), tol, &stop, |session| {
             edited.each_ref().map(|(what, edited, _)| {
                 let cells = replay::cells_of(edited, &row);
@@ -981,7 +973,7 @@ mod tests {
                     .edited(edited, &cells, None, None)
                     .expect("not canceled");
                 let proven =
-                    session.proves_by_its_cells((edited, &replay), (union, &row), (true, None));
+                    session.proves_by_its_cells((edited, &replay), (union, &row), &one_axis);
                 (*what, matches!(proven, Some(Ok(_))))
             })
         });

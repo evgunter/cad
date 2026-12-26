@@ -660,9 +660,9 @@ pub(super) fn verdict<T: Decide>(
     band: Band,
     miss: impl Fn(T) -> T,
 ) -> Result<super::PassedEnvelope<T>, PcurveCertifyError> {
-    // A sum of the residual's coefficients, each at `T`: no `f64` bound is
-    // in it.
-    let bound = geom_core::Held::read(bound);
+    // Formed at `T`, and a bound all the same: the sum of the coefficients'
+    // sizes, which the residual need not reach.
+    let bound = geom_core::Held::bound_read(bound);
     let measured = || largest_on_a_grid(frequency, span, miss);
     match super::PassedEnvelope::at(ClosedBoundRead::Bound, bound, measured, band) {
         Ok(Ok(passed)) => Ok(passed),

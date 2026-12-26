@@ -47,7 +47,7 @@ geom_core::decisions! {
 /// **How two faces on one carrier face each other**: the second's outward
 /// normal against the first's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Facing {
+pub enum Facing {
     /// The same way (an overlap of two solids, a flush pair).
     Same,
     /// Opposite ways (a rest, or two faces of one solid on one record).

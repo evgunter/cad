@@ -2,10 +2,12 @@
 id: the-nightly-builds-memory-high-can-stall-it-short-of-its-kill
 kind: issue
 title: With its swap full, the nightly build would be put to sleep at memory.high and not reach the memory.max kill its comment promises
-status: open
+status: closed
 opened: 2026-12-23
 priority: P4
 cost: E
+closed: 2026-12-25
+pr: 11196
 ---
 
 `.github/workflows/nightly.yml`'s `build and archive every test binary`
@@ -23,3 +25,9 @@ most 13.7 GB of it.
 
 Fix: drop `memory.high` and set `memory.max` to 12 GiB, as the `full suite`
 legs do, once a scheduled night has shown that to hold there.
+
+## Done: 2026-12-25 (PR 11196)
+
+Three scheduled nights held under `memory.max` alone, the last with legs that
+paged 11.8 and 12.9 GB. The step's code is now `scripts/capped-build.sh`, which
+the all-features build shares, with `memory.max` 12 GiB and no `memory.high`.

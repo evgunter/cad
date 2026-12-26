@@ -259,6 +259,20 @@ fn a_concave_floor_rim_meets_a_ball_island_where_the_oracle_says() {
 /// (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
 #[test]
 fn an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not() {
+    // Pinned red at ε 1e-6, where `9 µm` lies inside the band's escalation
+    // (1e-5) and the look for a floor finds one: the refusal says the floor.
+    // Red there since PR 10835 added the row; the same question as the doc's
+    // row (`work/scalar/a-wall-shallow-in-a-band-is-told-as-the-cap-at-some-depths.md`).
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "the island a hair off its band at ε 1e-6",
+        &["-0.000009 off", "left: \"the floor\"", "right: \"the cap\""],
+        an_island_a_hair_off_its_band_says_its_stop,
+    );
+}
+
+fn an_island_a_hair_off_its_band_says_its_stop() {
     use sweep::test_support::keyed;
     use topo::boolean::BooleanOp;
     let r = 0.25;

@@ -3887,7 +3887,7 @@ mod tests {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod spline_cap_rows {
+pub(crate) mod spline_cap_rows {
     use super::*;
     use crate::contain::FaceContainment;
     use crate::entity::FaceKey;
@@ -3901,29 +3901,38 @@ mod spline_cap_rows {
     /// an iso line. The control net's ball, about `(2, 1.5)` with
     /// radius `2.5`, holds every point the rows below ask.
     fn spline_cap() -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
-        let tol = Tol::witness();
         let p = |x, y| Point3::new(x, y, 0.0);
-        let ctrl = [p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)];
-        let cubic = || {
-            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
-                .unwrap()
-        };
+        let cubic =
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3);
+        cap_under(
+            &cubic.unwrap(),
+            &[p(0.0, 0.0), p(1.0, 3.0), p(3.0, 3.0), p(4.0, 0.0)],
+        )
+    }
+
+    /// [`spline_cap`] over the spline of `knots`, on `[0, 1]`, and `ctrl`.
+    pub(crate) fn cap_under(
+        knots: &geom_core::spline::KnotVector,
+        ctrl: &[Point3<f64>],
+    ) -> (Body<f64>, FaceKey, LoopKey, EdgeKey, geom::Curve3<f64>) {
+        let tol = Tol::witness();
+        let (first, last) = (ctrl[0], ctrl[ctrl.len() - 1]);
         let spline = geom::Curve3::Nurbs(std::sync::Arc::new(
-            geom::NurbsCurve3::new(cubic(), ctrl.to_vec(), vec![1.0; 4]).unwrap(),
+            geom::NurbsCurve3::new(knots.clone(), ctrl.to_vec(), vec![1.0; ctrl.len()]).unwrap(),
         ));
         let mut body = Body::<f64>::new();
         let seed = body
-            .mvfs(ctrl[0], geom_brep::FaceSense::ALONG)
+            .mvfs(first, geom_brep::FaceSense::ALONG)
             .expect("a seed");
         let sheet = body.add_surface(geom::Surface::Nurbs(std::sync::Arc::new(
             geom::NurbsSurface::new(
                 geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
-                cubic(),
+                knots.clone(),
                 ctrl.iter()
                     .copied()
                     .chain(ctrl.iter().map(|c| *c - Vec3::unit_y() * 5.0))
                     .collect(),
-                vec![1.0; 8],
+                vec![1.0; 2 * ctrl.len()],
             )
             .unwrap(),
         )));
@@ -3932,7 +3941,7 @@ mod spline_cap_rows {
                 MevSite::Lone {
                     r#loop: seed.r#loop,
                 },
-                ctrl[3],
+                last,
                 EdgeCurveSpec {
                     description: EdgeDescriptionSpec::iso(sheet, 0.0, 0.0, 1.0, 0.0, 1.0),
                     carrier: geom_brep::StatedCurve::new(spline.clone()),
@@ -3948,7 +3957,7 @@ mod spline_cap_rows {
                     he1: arc.he_minus,
                     he2: arc.he_plus,
                 },
-                EdgeCurveSpec::line_between(ctrl[3], ctrl[0]),
+                EdgeCurveSpec::line_between(last, first),
                 crate::euler::FaceSurface::Shared {
                     key: sheet,
                     sense: geom_brep::FaceSense::ALONG,

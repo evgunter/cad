@@ -399,7 +399,7 @@ authored_frame: PoseDef = PoseDef.through(
 )
 framed: PoseDef = PoseDef.slide(authored_frame, RoleRead(authored_frame, "z"), 0.5 * m)
 projected: RoleRead = RoleRead(framed, "xy")
-crossing: PoseDef = PoseDef.meet(face_plane, projected)
+crossing: RoleRead = RoleRead(PoseDef.cut(face_plane, projected), "line")
 turned: PoseDef = PoseDef.spin(face_plane, RoleRead(framed, "x"), 15 * deg)
 corner: PoseDef = PoseDef.point_in(authored_frame, 0 * m, 0.5 * m, 0 * m)
 quarter: Formula = Formula.turn_over(4)

@@ -354,7 +354,7 @@ mod tests {
     #[test]
     fn a_held_reading_whose_unknowns_stand_otherwise_is_refused() {
         type Derive = fn(&[Sym<f64>; 2]) -> Vec<Sym<f64>>;
-        let pairs: [(&str, Derive, Derive); 5] = [
+        let pairs: [(&str, Derive, Derive); 7] = [
             (
                 "another number",
                 |_| vec![Sym::opaque(1.0)],
@@ -374,6 +374,28 @@ mod tests {
                 |_| {
                     let (a, b) = (Sym::opaque(1.0), Sym::opaque(1.0));
                     vec![b, a]
+                },
+            ),
+            (
+                "two places at one number, the other way round",
+                |_| {
+                    let (a, b) = (Sym::from_place(1.0), Sym::from_place(1.0));
+                    vec![a, b]
+                },
+                |_| {
+                    let (a, b) = (Sym::from_place(1.0), Sym::from_place(1.0));
+                    vec![b, a]
+                },
+            ),
+            (
+                "an expression over another place",
+                |[x, _]| {
+                    let (a, _) = (Sym::from_place(1.0), Sym::<f64>::from_place(1.0));
+                    vec![a * *x]
+                },
+                |[x, _]| {
+                    let (_, b) = (Sym::<f64>::from_place(1.0), Sym::from_place(1.0));
+                    vec![b * *x]
                 },
             ),
             (

@@ -34,3 +34,10 @@ Mock-ups, `scratch-pictures/held-plate.png` and `held-copies.png` on
 Which curves to draw, for which operations, how far downstream, and
 whether they show through the body. It wants a design of its own, judged
 in the app once the faded picture exists.
+
+## What is left of it (2026-12-25, PR 11194)
+
+A drag's runs now come to their end while it goes on, so the body itself
+follows, a run or two late: a cut of half a second is drawn two or three times a
+second. What is left is an operation of some seconds, whose body is as late as
+the operation is long.

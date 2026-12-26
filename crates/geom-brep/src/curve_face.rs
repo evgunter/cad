@@ -915,6 +915,8 @@ pub mod stretch;
 // The conic rows' shared test oracles (test builds, and through
 // `test-support` this crate's integration tests, `topo`'s and `sweep`'s).
 #[cfg(test)]
+mod clear_run_rows;
+#[cfg(test)]
 mod cone_run_rows;
 #[cfg(any(test, feature = "test-support"))]
 #[doc(hidden)]

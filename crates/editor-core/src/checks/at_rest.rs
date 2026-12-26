@@ -1366,12 +1366,19 @@ fn member_name<P: crate::program::ProfilePayload>(
 /// **The name a read holds, of a name a `⊔` keyed by that read**: a
 /// `⊔` keys each name it takes from one of its reads by the read
 /// ([`crate::names::RoleSeg::From`]), so a selection reading the arrival
-/// itself names it by `of`. `None` for a name `read` did not key.
+/// itself names it by `of`. A `⊔` of `⊔`s keys it once at each, and a cut
+/// passes the name on whole and assembles the innermost pieces, so the key
+/// is looked for below the outer ones. `None` for a name `read` did not
+/// key.
 pub(crate) fn keyed_by(name: &StableName, read: VarId) -> Option<&StableName> {
-    match name.path.as_slice() {
-        [crate::names::RoleSeg::From { read: by, of }] if *by == read => Some(of),
-        _ => None,
+    let mut name = name;
+    while let [crate::names::RoleSeg::From { read: by, of }] = name.path.as_slice() {
+        if *by == read {
+            return Some(of);
+        }
+        name = of;
     }
+    None
 }
 
 /// **One copy, as a finding names it**: the placement's output

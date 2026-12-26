@@ -62,6 +62,8 @@ mod common;
 mod corpus;
 mod fixture;
 
+#[path = "a_drag_is_drawn.rs"]
+mod a_drag_is_drawn;
 #[path = "assembly_display.rs"]
 mod assembly_display;
 #[path = "assembly_walk.rs"]
@@ -344,6 +346,8 @@ mod review_recheck_6300;
 mod review_space_said;
 #[path = "review_subtract_tool_seat.rs"]
 mod review_subtract_tool_seat;
+#[path = "rows_in_lists.rs"]
+mod rows_in_lists;
 #[path = "rv_matehead_probes.rs"]
 mod rv_matehead_probes;
 #[path = "save_and_fork_doors.rs"]

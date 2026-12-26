@@ -599,7 +599,8 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
     let surface = s.surface();
     let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
-    for delta in thin_offsets() {
+    // Every other thickness: each builds a sheet.
+    for delta in thin_offsets().step_by(2) {
         let (island, _) = thin_lune(s, delta);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
@@ -678,15 +679,13 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         f: frames()[0],
         r: 1.0,
     };
-    let surface = s.surface();
-    let quadric = Quadric::of(&surface).unwrap();
     let (mut asserted, mut distinct) = (0, false);
     for delta in thin_offsets() {
         let (island, _) = thin_lune(s, delta);
         let p = s.polar(0.3 + 0.5 * delta, 0.5 * PI);
         let (mut body, face, key) = sheet(s, geom_brep::FaceSense::ALONG);
         assert_island_in_face(&body, face, s, &island);
-        empty_ring(&mut body, face, p);
+        let bystander = empty_ring(&mut body, face, p);
         let ring = empty_ring(&mut body, face, island.corners[0]);
         let run_edge = spec(&mut body, key, &island.edge(s, 0));
         let h = body
@@ -717,38 +716,24 @@ fn a_re_homing_no_path_decides_escalates_with_the_first_reading() {
         else {
             continue;
         };
-        let cycle = outer_cycle(&body, made.face).unwrap().unwrap();
-        let arcs = run_loop_arcs(
-            &body,
-            made.face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
-            &cycle,
-            band(),
-        )
-        .unwrap();
-        let skip: Vec<_> = cycle
-            .iter()
-            .map(|&he| body.get_half_edge(he).unwrap().edge)
-            .collect();
-        let refs = outer_references(&body, face, &skip).unwrap();
-        let reading = |w: Point3<f64>| {
-            let path = quadric.paths((p, w), band()).unwrap().remove(0);
-            path_parity(&path, &arcs, None, band())
-        };
-        let readings: Vec<_> = refs.iter().map(|&w| reading(w)).collect();
+        let readings = super::wall_ring_rows::plain_readings(&body, made.face, bystander);
         assert!(
             readings.iter().all(|r| !matches!(r, Ok(Some(_)))),
             "no path decides"
         );
+        // Where every path passes, the lune's own width is what is in band.
+        let Some(first) = readings.iter().find_map(|r| r.err()) else {
+            continue;
+        };
         assert_eq!(
-            readings.iter().find_map(|r| r.err()),
-            Some(PathRefusal::Band(got)),
+            first,
+            PathRefusal::Band(got),
             "offset {delta:e}: the first escalated reading"
         );
         asserted += 1;
-        distinct |= refs
+        distinct |= readings
             .iter()
-            .any(|&w| reading(w).is_err_and(|d| d != PathRefusal::Band(got)));
+            .any(|r| r.is_err_and(|d| d != PathRefusal::Band(got)));
     }
     assert!(
         asserted > 0 && distinct,

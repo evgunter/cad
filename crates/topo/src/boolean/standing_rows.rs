@@ -282,7 +282,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     assert_eq!(
         BooleanError::TouchesItself {
             operand: op,
-            record: 0,
+            record: Some(0),
             faces,
         }
         .refusal(),

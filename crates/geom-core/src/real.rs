@@ -409,7 +409,9 @@ pub(crate) fn slope_limit(k: f64) -> (f64, f64) {
 #[must_use]
 pub fn plain_sphere_offset<T: Real>(at: [T; 3], o: [T; 3], r: T) -> T {
     let w: [T; 3] = core::array::from_fn(|i| at[i] - o[i]);
-    radius_gap((w[0] * w[0] + w[1] * w[1] + w[2] * w[2]).sqrt(), r)
+    // Squares, not products: an enclosure of the centre itself has a
+    // length, never a negative one's root.
+    radius_gap((w[0].powi(2) + w[1].powi(2) + w[2].powi(2)).sqrt(), r)
 }
 
 /// **The plain formula for [`Real::tube_stand`]**: `√((ρ − R)² + h²) − r`
@@ -426,7 +428,9 @@ pub fn plain_tube_stand<T: Real>(
 ) -> T {
     let height = plain_difference_dot(at, o, k) / (k[0] * k[0] + k[1] * k[1] + k[2] * k[2]).sqrt();
     let out = rho - major;
-    radius_gap((out * out + height * height).sqrt(), minor)
+    // Squares, not products: an enclosure of the core circle itself has a
+    // length, never a negative one's root.
+    radius_gap((out.powi(2) + height.powi(2)).sqrt(), minor)
 }
 
 /// **A first harmonic's curve as it is stored**: the point `at` it
@@ -686,9 +690,9 @@ pub trait Real:
     /// At [`crate::Sym`] it is an exact rational, so a value the kernel
     /// COMPUTED and re-entered here is a different function of the
     /// parameters than the one it came from, and a symbolic `Zero` over
-    /// it is a theorem about the wrong function (ERROR-DESIGN E12). A
-    /// computed value stays in `Self`, or enters through
-    /// [`Real::from_computed`].
+    /// it is a theorem about the wrong function (ERROR-DESIGN E12). At a
+    /// dual it has a zero tangent, which is false of a value that moves
+    /// with the inputs. So a computed value stays in `Self`.
     fn from_f64(x: f64) -> Self;
 
     /// **A number the source wrote**, at this scalar
@@ -751,14 +755,35 @@ pub trait Real:
     /// it. Declared, never defaulted: a scalar that defaulted it to
     /// `from_f64` would re-enter every computed value as a constant.
     ///
-    /// Which code may call it is DL5.2 (the crate README, "Reading a
-    /// bracket where nothing certifies"): the solved-value door
+    /// Which code may call it is DL5.2 (the crate README): the solved-value door
     /// ([`crate::solved::decide_admit`]), a scalar's own impl, and an
     /// evaluator's private step for a value found by iteration that it
     /// only reads at (a foot, an iterate). The calls the rule does not
     /// yet allow are owed, each listed with the work item that retires it
     /// (`scripts/gates/from-computed-sites.sh`).
-    fn from_computed(x: f64) -> Self;
+    ///
+    /// **It answers at [`Real::Value`], the scalar without its tangent.**
+    /// The number has left the computation that moved it, so nothing says
+    /// how it moves, and a zero tangent would say that it does not. So no
+    /// dual comes out of here: at a dual the answer is the base scalar's,
+    /// a number to read at, and a door that has found the tangent of the
+    /// equation solved adds it itself. Code at a scalar that carries no
+    /// tangent (`T: Real<Value = T>`, or [`Certifies`]) gets its own `T`;
+    /// code open to a dual that takes the answer for a `T` does not compile:
+    ///
+    /// ```
+    /// fn still<T: geom_core::Real<Value = T>>(x: f64) -> T {
+    ///     T::from_computed(x)
+    /// }
+    /// still::<f64>(0.5);
+    /// ```
+    ///
+    /// ```compile_fail,E0308
+    /// fn moves<T: geom_core::Real>(x: f64) -> T {
+    ///     T::from_computed(x)
+    /// }
+    /// ```
+    fn from_computed(x: f64) -> Self::Value;
 
     /// Embeds a **place**: an `f64` the code chose to evaluate at (DL5.2),
     /// one number for the whole run. Its value is [`Real::from_f64`]'s,
@@ -2506,13 +2531,14 @@ pub mod bounds_allowlist {
     //! empty is dead code, not a guard.
     //!
     //! **The delegation rule (DUAL-DESIGN DL5) — the standing criterion for a
-    //! lane-less `Bounds` seam.** Its text is the crate README's "Reading a
-    //! bracket where nothing certifies": a `Bounds` read is lane-exempt when
-    //! its `f64` (a) leaves, as an error payload or report, or (b) is only
+    //! lane-less `Bounds` seam.** Its text is the crate README's DL5.1: a
+    //! `Bounds` read is lane-exempt when its `f64` (a) leaves, as an error
+    //! payload or report, or (b) is only
     //! compared, a pick among constructions (DL5.1). An `f64` that comes
-    //! back as a `T` is neither, and answers to DL5.2 at
-    //! [`Real::from_computed`](super::Real::from_computed):
-    //! `geom::projection_policy`'s `mid` (issue 874's class) is that shape. A read that MINTS a certificate
+    //! back as a `T` is neither, and answers to DL5.2:
+    //! `geom::projection_policy`'s `mid` (issue 874's class) is that shape, and
+    //! its doors are bounded `CertifiedBounds`, so no dual reaches it. A
+    //! read that MINTS a certificate
     //! object or feeds a [`CertifiedEnclosure`](super::CertifiedEnclosure) consumer is never exempt: it
     //! needs a lane door in the `topo::QuadLane` shape, and admitting one
     //! without a lane would be a ratified REVERSAL of DL5 on its own
@@ -3645,7 +3671,7 @@ impl Real for f64 {
         x
     }
 
-    fn from_computed(x: f64) -> Self {
+    fn from_computed(x: f64) -> Self::Value {
         x
     }
 

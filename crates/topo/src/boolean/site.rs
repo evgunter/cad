@@ -212,6 +212,11 @@ macro_rules! each_cited {
                 operand,
                 faces: [f, g],
                 ..
+            }
+            | BooleanError::JoinedRestUnread {
+                operand,
+                faces: [f, g],
+                ..
             } => {
                 $c!(*operand, Face, *f);
                 $c!(*operand, Face, *g);

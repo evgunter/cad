@@ -185,7 +185,7 @@ fn the_side_cut_ball_flipped_whole_names_each_face_by_its_side_and_its_pole() {
 /// (`SeamRegionOvercovered`). Pinned red at every ε: `seam_region`
 /// leaves a region whose faces walk a minted wrap edge out and back
 /// unread, so the census names nothing
-/// (`work/measuredoor/a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread.md`).
+/// (`work/boxfinish/a-seam-region-holding-a-minted-wrap-tip-leaves-the-cover-census-unread.md`).
 /// The meridian file's three faces witness it. The equator file's two
 /// halves import as one face (the import's merge), a region claimed
 /// once, with no over-cover to read, so it is skipped.
