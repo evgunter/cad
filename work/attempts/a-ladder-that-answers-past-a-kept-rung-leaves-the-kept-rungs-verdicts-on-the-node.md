@@ -334,8 +334,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   first: Zero at the nominal, open or signed over a box, whatever the centres 3.1 mm
   apart then answer. 0 of the study's 512 leaves certified for it.
   - `ladder::ask_identity` is `read_identity` inside a question, which records only
-    whether the two are one. A site that needs the ladder's own answer as well moves
-    to it by naming its question.
+    whether the two are one, and hands back that and the joint margin. `rim_pinned`
+    asks through it too. `certify_plane` keeps its own question, since its refusal
+    names which datum is off the plane.
   - `read_identity`'s callers that are still raw: `carrier_eq`'s `data_rungs`
     (sphere, cylinder, cone), `torus_coincidence::tori_coincide`,
     `variety::read_piece` (from `census::line_on_quadric_carrier` and `slit`),
