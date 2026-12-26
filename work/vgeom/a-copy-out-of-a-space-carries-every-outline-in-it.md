@@ -22,3 +22,13 @@ The question is what carries an outline through a copy: the copy's
 body being built from the profile, or the profile merely sharing the
 copy's source space. Build the fixture (two bodies in S from two
 profiles, one copied into the world) and see what is drawn.
+
+## Read 2026-12-26 (nothing run)
+
+By the code, sharing the space is what carries an outline. `showings_from`
+(`crates/viewer/src/world.rs`) takes a space and walks every copy whose
+`copied_read` is in it. It is given no profile and no body, and
+`shown_placings` (`crates/viewer/src/sketch.rs`) only composes the motions
+of what it returns. So neither can tell a profile that the copied body is
+built from from another in the same space. Not checked: whether a caller
+filters afterwards.

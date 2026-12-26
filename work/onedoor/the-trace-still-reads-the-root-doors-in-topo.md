@@ -27,3 +27,16 @@ plane door's class: `curve_face::plane_crossing`) and the sense and
 order of each crossing. Its move is `[topo.homes]` rule 1's question:
 whether `trace` is curve × face machinery (beside `curve_face::route`,
 reading `cross` once U3 builds it) or one consumer's helper.
+
+## Read 2026-12-26 (nothing run)
+
+The body's inventory of `crates/topo/src/boolean/trace.rs` is out of date.
+The crossings now go through `geom_brep::curve_face::cross` (`meetings`),
+not the three root doors, so the "once U3 builds it" condition is met.
+The file does now take a `Body`: `face_held` takes `&crate::Body` and a
+`FaceKey` and reads `crate::offset_nappe::face_nappe_reading`; it would
+stay in topo. What the rest still reads from topo is
+`crate::validate::decide`, `crate::cover::piece_reach_bounds` (the levers
+in `ray_crossings`, `ray_crossings_to` and `arc_reach`) and
+`crate::face_normal::surface_outward_normal` (`crossing`). Those are what
+a move has to settle first, besides rule 1's question.

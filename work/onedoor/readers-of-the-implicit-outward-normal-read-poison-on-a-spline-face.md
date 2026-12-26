@@ -71,3 +71,20 @@ The split's carrier gate passes a `Nurbs` wall
 longer gated. Each null-edge half on such a wall carries the germ its cut
 was read at (`SplitReduction::section_germs`) and takes its direction from
 that, so none asks `leave_on`, whose poison arm stays the guard.
+
+## Read 2026-12-26 (nothing run)
+
+The hit list by function, as the same grep reads now:
+
+- `boolean/reduce.rs`: the junction-end reader and `face_corner_within_pi`
+  both call `implicit_outward_normal` on the face's described carrier with
+  no kind check in the function itself. Upstream guards were not traced.
+- `boolean/trace.rs` `crossing`: no kind check in the function; it divides
+  by `outward.norm()` and decides `TraceRead::CrossingSense`.
+- New since the list: `census/run_sheets.rs` `Side::normal` is safe, its
+  `Sheet::Spline` arm reads the chart jet instead. `census/off_surface.rs`
+  drops a poison cosine (`filter(!is_poison)`), so a spline face there is
+  passed over and not escalated.
+
+What is left to trace is whether a spline face reaches the two `reduce.rs`
+readers and `crossing`.

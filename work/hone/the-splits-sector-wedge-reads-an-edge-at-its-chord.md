@@ -30,3 +30,14 @@ fixture is known to reach the difference.
 - Moved to HONEPAIR (`work/honepair/`) by `git mv`, id and body unchanged: the P2 track opened for one verdict decided on one margin at its own reach: rows that decide two margins one at a time, compose two readings, or lever a reading at the wrong extent. CLEAVE measured 270.5 budget points against 30 and split on its priority seam (Ev, in chat, 2026-10-26).
 
 Moved from HONEPAIR to HONE on 2026-11-20, by `git mv`, when HONEPAIR merged into HONE: HONEPAIR held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one HONE carries.
+
+## Read 2026-12-26 (nothing run)
+
+The code no longer does what this row reports. `edge_wedge`
+(`crates/topo/src/splitting/rules.rs`) takes its `extent` from
+`crate::edge_wedge_reach(body, edge, band)`, not from `along.norm()`, and
+passes it to `classify_dihedral` and, folded, to
+`enters_material_at_reach`. Its doc comment says that this is the lever
+tier 3's check 4 reads the edge at. That is the fix the row asks for, so
+the next step is likely to close it. No fixture that shows the difference
+was looked for.
