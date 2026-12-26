@@ -1,0 +1,27 @@
+
+== hull
+sketch | largest change up and down at which one box holds both
+rrect     dim 0 =   100:  +0.22%  -0.22%
+rrect     dim 1 =    60:  +0.46%  -0.46%
+rrect     dim 2 =    10:  +2.37%  -2.37%
+slot      dim 0 =    60:  +1.37%  -1.37%
+slot      dim 1 =    12:  +10.21%  -8.51%
+bracket   dim 0 =    80:  +1.14%  -1.14%
+bracket   dim 1 =    60:  +1.37%  -1.37%
+bracket   dim 2 =    15:  +2.85%  -2.85%
+bracket   dim 3 =     8:  +10.21%  -10.21%
+chain     dim 0 =    40:  +0.46%  -0.46%
+chain     dim 1 =    12:  +1.37%  -1.37%
+chain     dim 2 =     1:  +0.79%  -0.79%
+chain     dim 3 =    30:  +0.95%  -0.95%
+triangle  dim 0 =    50:  +7.09%  -7.09%
+triangle  dim 1 =    40:  +17.64%  -14.70%
+triangle  dim 2 =    35:  +21.16%  -17.64%
+incircle  dim 0 =    50:  +5.91%  -5.91%
+incircle  dim 1 =    40:  +12.25%  -10.21%
+incircle  dim 2 =    35:  +12.25%  -10.21%
+plate     dim 0 =   160:  +0.15%  -0.15%
+plate     dim 1 =   120:  +0.27%  -0.27%
+plate     dim 2 =    10:  +2.85%  -2.85%
+plate     dim 3 =    25:  +1.98%  -1.98%
+(hull: 1.4 s)

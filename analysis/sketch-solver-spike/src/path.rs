@@ -111,20 +111,40 @@ impl Homotopy {
     fn test(&self, xk: &[f64], v: &[f64], y: &[Vec<f64>], tk: f64, h: f64, z: &[f64]) -> Vec<Iv> {
         let n = xk.len();
         let span = Iv::new(0.0, h);
-        // T, and H's value at its middle, which the mean value form in t starts from
-        let tt = Iv::c(tk) + span;
+        // H's value at T's middle, which the mean value form in t starts from
         let hm = 0.5 * h;
         let mid: Vec<Iv> = (0..n)
             .map(|i| Iv::c(xk[i]) + Iv::c(v[i]) * Iv::c(hm))
             .collect();
         let g0 = self.at(&mid, Iv::c(tk) + Iv::c(hm)).0;
-        let line: Vec<Iv> = (0..n).map(|i| Iv::c(xk[i]) + Iv::c(v[i]) * span).collect();
+        // Along the piece, points that move together keep their differences.
+        let line: Vec<Along> = (0..n)
+            .map(|i| Along {
+                a: Iv::c(xk[i]),
+                b: Iv::c(v[i]),
+                h,
+            })
+            .collect();
+        let tt = Along {
+            a: Iv::c(tk),
+            b: Iv::c(1.0),
+            h,
+        };
         let on_line = self.at(&line, tt).1;
-        let bx: Vec<Iv> = (0..n).map(|i| line[i] + Iv::new(-z[i], z[i])).collect();
+        let bx: Vec<Along> = (0..n)
+            .map(|i| Along {
+                a: Iv::c(xk[i]) + Iv::new(-z[i], z[i]),
+                ..line[i]
+            })
+            .collect();
         let jx = self.at(&bx, tt).1;
         let drift: Vec<Iv> = on_line
             .iter()
-            .map(|r| r.j.iter().fold(r.t, |s, &(c, g)| s + g * Iv::c(v[c])))
+            .map(|r| {
+                r.j.iter()
+                    .fold(r.t, |s, &(c, g)| s + g * Num::c(v[c]))
+                    .range()
+            })
             .collect();
         let dt = span - Iv::c(hm);
         (0..n)
@@ -140,7 +160,7 @@ impl Homotopy {
                     let w = Iv::c(w);
                     k = k - w * g0[l];
                     s = s - w * drift[l];
-                    r.j.iter().for_each(|&(c, g)| e[c] = e[c] - w * g);
+                    r.j.iter().for_each(|&(c, g)| e[c] = e[c] - w * g.range());
                 }
                 k = k + s * dt;
                 for c in 0..n {
@@ -163,6 +183,8 @@ pub struct Walk {
 }
 /// The shortest piece before it is called a wall.
 pub const SHORTEST: f64 = 1e-12;
+/// The most pieces before it gives up.
+pub const MOST: usize = 5000;
 pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
     let n = x0.len();
     let ext = extent(x0);
@@ -189,7 +211,7 @@ pub fn follow(hm: &Homotopy, x0: &[f64]) -> Walk {
             .collect();
         h = h.min(1.0 - t);
         loop {
-            if h < SHORTEST.min(1.0 - t) || pieces > 100_000 {
+            if h < SHORTEST.min(1.0 - t) || pieces >= MOST {
                 return stop(x, pieces, tries);
             }
             // A piece never passes 1, and its end is one float for both pieces.
@@ -309,4 +331,63 @@ pub fn det_sign(cs: &[C], x: &[f64]) -> (f64, f64) {
         }
     }
     (s, last / first)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::own::Rng;
+    use crate::sketches::*;
+
+    /// Every value and partial of every constraint at a point of the moving box lies
+    /// in what `Along` says for the whole of it, and an Along is narrower than nothing.
+    #[test]
+    fn along_encloses() {
+        let mut g = Rng(1);
+        let mut wide = 0.0f64;
+        for (k, d) in KINDS
+            .iter()
+            .map(|k| (k.0, k.1))
+            .chain(HARD.map(|k| (k.0, k.1)))
+        {
+            let s = build(k, d);
+            let ext = extent(&s.x);
+            let hm = Homotopy::misfit(&s.cs, &crate::rough(&s.x, 0.05, 3));
+            let v: Vec<f64> = s.x.iter().map(|_| ext * g.pm()).collect();
+            let (h, z) = (0.01, 1e-3 * ext);
+            let b: Vec<Along> = (0..v.len())
+                .map(|i| Along {
+                    a: Iv::new(s.x[i] - z, s.x[i] + z),
+                    b: Iv::c(v[i]),
+                    h,
+                })
+                .collect();
+            let t = Along {
+                a: Iv::c(0.3),
+                b: Iv::c(1.0),
+                h,
+            };
+            let (r, js) = hm.at(&b, t);
+            for _ in 0..200 {
+                let tau = 0.5 * h * (1.0 + g.pm());
+                let x: Vec<f64> = (0..v.len())
+                    .map(|i| s.x[i] + z * g.pm() + v[i] * tau)
+                    .collect();
+                let (p, q) = hm.at(&x, 0.3 + tau);
+                let inside = |v: f64, e: Along| {
+                    let e = e.range();
+                    e.lo <= v && v <= e.hi
+                };
+                for i in 0..p.len() {
+                    assert!(inside(p[i], r[i]), "{k} eq {i}: {} in {:?}", p[i], r[i]);
+                    assert!(inside(q[i].t, js[i].t), "{k} eq {i} in t");
+                    for (a, b) in q[i].j.iter().zip(&js[i].j) {
+                        assert!(inside(a.1, b.1), "{k} eq {i}: {} in {:?}", a.1, b.1);
+                        wide = wide.max(b.1.range().hi - b.1.range().lo);
+                    }
+                }
+            }
+        }
+        assert!(wide.is_finite() && wide > 0.0);
+    }
 }

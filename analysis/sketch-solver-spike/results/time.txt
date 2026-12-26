@@ -1,0 +1,18 @@
+
+== time
+load 17.58 15.07 13.63 27/241 22278
+rrect     rough 10%: ezpz     84    165    192 | ezpz+analysis    107    193    221 | own 1e-9    145    159    220 | own floor    150    196    244
+          redim ×1.1: ezpz     45     48     53 | own 1e-9     32     34     36 | own floor     83     91    104 | own diagnosis    129    142    158
+slot      rough 10%: ezpz     32     38     46 | ezpz+analysis     37     43     51 | own 1e-9     25     31     37 | own floor     27     32     39
+          redim ×1.1: ezpz     20     22     24 | own 1e-9      8      8      9 | own floor      7      8      8 | own diagnosis     26     27     28
+bracket   rough 10%: ezpz     45     48     96 | ezpz+analysis     75     85    141 | own 1e-9     91    111    127 | own floor    114    122    146
+          redim ×1.1: ezpz     33     36     41 | own 1e-9     24     26     27 | own floor     24     26     27 | own diagnosis    102    109    124
+chain     rough 10%: ezpz     56     69    148 | ezpz+analysis     52     61    109 | own 1e-9     49     60     63 | own floor     62     78     95
+          redim ×1.1: ezpz     27     29     30 | own 1e-9     25     26     27 | own floor     47     49     52 | own diagnosis     49     52     57
+triangle  rough 10%: ezpz     12     14     15 | ezpz+analysis     14     17     18 | own 1e-9      6      8      8 | own floor      8      8      9
+          redim ×1.1: ezpz     12     12     13 | own 1e-9      8      8      8 | own floor      8      8      8 | own diagnosis      7      8      8
+incircle  rough 10%: ezpz     20     24     27 | ezpz+analysis     24     28     30 | own 1e-9     13     17     17 | own floor     16     18     23
+          redim ×1.1: ezpz     19     20     21 | own 1e-9     16     17     17 | own floor     16     16     17 | own diagnosis     16     16     17
+plate     rough 10%: ezpz    215    323    478 | ezpz+analysis    551    659    843 | own 1e-9   7091   8123  11398 | own floor   8111   9028  10084
+          redim ×1.1: ezpz     98    126    164 | own 1e-9   1384   1453   1479 | own floor   1306   1447   1489 | own diagnosis   6784   7124   7239
+(time: 1.9 s)

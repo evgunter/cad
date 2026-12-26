@@ -1,0 +1,18 @@
+
+== redundant
+sketch, copies | solution moved (max coordinate), iterations, residual, over 20 starts at 5%
+rrect     ×2 | ezpz 7e-10 it 12→13 5e-10 | own 7e-15 it(1e-9) 5→5 1e-14
+rrect     ×4 | ezpz 4e-11 it 12→13 5e-10 | own 7e-15 it(1e-9) 5→5 1e-14
+slot      ×2 | ezpz 7e-15 it 4→4 8e-10 | own 4e-19 it(1e-9) 4→4 7e-15
+slot      ×4 | ezpz 7e-15 it 4→4 8e-10 | own 1e-19 it(1e-9) 4→4 7e-15
+bracket   ×2 | ezpz 3e-14 it 4→4 2e-9 | own 2e-15 it(1e-9) 5→5 6e-15
+bracket   ×4 | ezpz 3e-14 it 4→4 2e-9 | own 2e-15 it(1e-9) 5→5 6e-15
+chain     ×2 | ezpz 1e-14 it 5→5 2e-10 | own 1e-14 it(1e-9) 5→5 9e-15
+chain     ×4 | ezpz 1e-14 it 5→5 2e-10 | own 1e-14 it(1e-9) 5→5 9e-15
+triangle  ×2 | ezpz 1e-14 it 3→3 8e-9 | own 7e-15 it(1e-9) 4→4 7e-15
+triangle  ×4 | ezpz 1e-14 it 3→3 8e-9 | own 4e-15 it(1e-9) 4→4 7e-15
+incircle  ×2 | ezpz 1e-14 it 3→3 8e-9 | own 4e-15 it(1e-9) 4→4 7e-15
+incircle  ×4 | ezpz 1e-14 it 3→3 8e-9 | own 7e-15 it(1e-9) 4→4 7e-15
+plate     ×2 | ezpz 2e-9 it 12→14 8e-9 | own 1e-14 it(1e-9) 5→5 3e-14
+plate     ×4 | ezpz 2e-8 it 12→13 8e-9 | own 1e-14 it(1e-9) 5→5 3e-14
+(redundant: 1.7 s)

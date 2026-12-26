@@ -1,4 +1,5 @@
 //! The coupled size after elimination, and following a path with proof.
+use sketch_solver_spike::cons::C;
 use sketch_solver_spike::kraw::one_box;
 use sketch_solver_spike::own::{self, Opts, Rng, extent, max_abs_diff as off};
 use sketch_solver_spike::path::*;
@@ -17,8 +18,10 @@ fn main() {
         .map(|r| r.parse().unwrap());
     match a[1].as_str() {
         "elim" => eliminated(),
+        "single" => single(),
         "edits" => edits(kind, row),
-        "rough" => roughs(kind, row),
+        "rough" => roughs(kind, row, false),
+        "drawn" => roughs(kind, row, true),
         "show" => show(
             kind.unwrap(),
             a[3].parse().unwrap(),
@@ -194,7 +197,7 @@ fn one(c: &mut Count, seed: u64, h: &Homotopy, x0: &[f64], s: &Sketch) {
     if wall {
         c.wall += 1;
         // Stopped with J still well away from singular: the stepper gave up.
-        c.gave_up += (det_sign(&h.cs_at(w.t), &w.x).1 > 1e-5) as usize;
+        c.gave_up += (det_sign(&h.cs_at(w.t), &w.x).1 > 1e-5 || w.pieces >= MOST) as usize;
         c.first_walls.push(seed);
         // An odd number of folds must lie between two solutions of opposite sign.
         c.sign += (det_sign(&s.cs, x0).0 != det_sign(&s.cs, &s.x).0) as usize;
@@ -270,6 +273,53 @@ fn wanted(kind: Option<&str>) -> Vec<(&'static str, &'static [f64], usize)> {
         .filter(|k| kind.is_none_or(|w| w == k.0))
         .collect()
 }
+/// One dimension edited, timed alone on one thread, the best of three.
+fn single() {
+    println!(
+        "load {}",
+        std::fs::read_to_string("/proc/loadavg")
+            .unwrap_or_default()
+            .trim()
+    );
+    for (k, d, i) in KINDS {
+        let w = build(k, d);
+        for f in [1.01, 1.5, 3.0, 1.0 / 3.0] {
+            let mut d2 = d.to_vec();
+            d2[i] *= f;
+            if k == "plate" {
+                // The grid only fits a larger plate.
+                d2.copy_from_slice(d);
+                d2[0] *= f;
+                d2[1] *= f;
+            }
+            if !valid(k, &d2) {
+                println!("{k:9} ×{f:.2}: outside the shape");
+                continue;
+            }
+            let s = build(k, &d2);
+            let h = Homotopy::edit(&w.cs, &s.cs);
+            let (mut best, mut newton) = (f64::INFINITY, f64::INFINITY);
+            let mut r = None;
+            for _ in 0..3 {
+                let t = Instant::now();
+                r = Some(follow(&h, &w.x));
+                best = best.min(t.elapsed().as_secs_f64() * 1e6);
+                let t = Instant::now();
+                std::hint::black_box(plain_newton(&s.cs, &w.x));
+                newton = newton.min(t.elapsed().as_secs_f64() * 1e6);
+            }
+            let r = r.unwrap();
+            println!(
+                "{k:9} ×{f:.2}: {} pieces ({} tries) {best:.0} µs, reached {} off {:.0e}; one box {}; plain Newton {newton:.0} µs",
+                r.pieces,
+                r.tries,
+                r.t,
+                off(&r.x, &s.x),
+                one_box(&s.cs, &s.x, &w.x, extent(&s.x))
+            );
+        }
+    }
+}
 /// Every dimension moved at once by a random factor, from the exact solution.
 fn edits(kind: Option<&str>, row: Option<usize>) {
     println!("pieces and time are median/90%/max");
@@ -303,8 +353,33 @@ fn edits(kind: Option<&str>, row: Option<usize>) {
         }
     }
 }
+/// A rough draw as an arc tool leaves it: the ends are off, and each arc's centre is
+/// equidistant from them, on the side and at the distance from the chord that it is meant to be.
+fn drawn(s: &Sketch, frac: f64, seed: u64) -> Vec<f64> {
+    let mut x = rough(&s.x, frac, seed);
+    for c in &s.cs {
+        let (C::Arc(c, a, b) | C::ArcR(c, a, b, _)) = *c else {
+            continue;
+        };
+        let chord = |x: &[f64]| {
+            let (u, v) = (x[b] - x[a], x[b + 1] - x[a + 1]);
+            let l = u.hypot(v);
+            (
+                0.5 * (x[a] + x[b]),
+                0.5 * (x[a + 1] + x[b + 1]),
+                -v / l,
+                u / l,
+            )
+        };
+        let (mx, my, nx, ny) = chord(&s.x);
+        let h = (s.x[c] - mx) * nx + (s.x[c + 1] - my) * ny;
+        let (mx, my, nx, ny) = chord(&x);
+        (x[c], x[c + 1]) = (mx + h * nx, my + h * ny);
+    }
+    x
+}
 /// The misfit of a rough draw taken linearly to zero.
-fn roughs(kind: Option<&str>, row: Option<usize>) {
+fn roughs(kind: Option<&str>, row: Option<usize>, tool: bool) {
     for (k, d, runs) in wanted(kind) {
         let s = build(k, d);
         for (_, frac) in [0.02, 0.05, 0.1, 0.2]
@@ -315,7 +390,11 @@ fn roughs(kind: Option<&str>, row: Option<usize>) {
             let mut c = Count::default();
             let jobs: Vec<Job> = (0..runs as u64)
                 .map(|seed| {
-                    let x0 = rough(&s.x, frac, seed);
+                    let x0 = if tool {
+                        drawn(&s, frac, seed)
+                    } else {
+                        rough(&s.x, frac, seed)
+                    };
                     (seed, Homotopy::misfit(&s.cs, &x0), x0, s.clone())
                 })
                 .collect();

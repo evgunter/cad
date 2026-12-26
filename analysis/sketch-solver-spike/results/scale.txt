@@ -1,0 +1,32 @@
+
+== scale
+sketch, scale | relative error of the solution over 20 starts, solved to the meant root; what ezpz said
+triangle  1e-6 | ezpz 0/20 worst 5e-2, reported satisfied but off: 20 | own 20/20 worst 1e-16
+triangle  1e-5 | ezpz 19/20 worst 1e-5, reported satisfied but off: 1 | own 20/20 worst 1e-16
+triangle  1e-4 | ezpz 20/20 worst 2e-6, reported satisfied but off: 0 | own 20/20 worst 2e-16
+triangle  1e-3 | ezpz 20/20 worst 1e-7, reported satisfied but off: 0 | own 20/20 worst 2e-16
+triangle  1e0 | ezpz 20/20 worst 1e-10, reported satisfied but off: 0 | own 20/20 worst 1e-16
+triangle  1e3 | ezpz 20/20 worst 6e-14, reported satisfied but off: 0 | own 20/20 worst 7e-17
+triangle  1e6 | ezpz 20/20 worst 1e-16, reported satisfied but off: 0 | own 20/20 worst 7e-17
+slot      1e-6 | ezpz 0/20 worst 5e-2, reported satisfied but off: 20 | own 20/20 worst 9e-17
+slot      1e-5 | ezpz 13/20 worst 5e-2, reported satisfied but off: 7 | own 20/20 worst 9e-17
+slot      1e-4 | ezpz 20/20 worst 6e-7, reported satisfied but off: 0 | own 20/20 worst 9e-17
+slot      1e-3 | ezpz 20/20 worst 1e-7, reported satisfied but off: 0 | own 20/20 worst 1e-16
+slot      1e0 | ezpz 20/20 worst 1e-11, reported satisfied but off: 0 | own 20/20 worst 1e-16
+slot      1e3 | ezpz 20/20 worst 7e-14, reported satisfied but off: 0 | own 20/20 worst 3e-19
+slot      1e6 | ezpz 20/20 worst 1e-16, reported satisfied but off: 0 | own 20/20 worst 3e-19
+rrect     1e-6 | ezpz 0/20 worst 8e-2, reported satisfied but off: 20 | own 20/20 worst 5e-27
+rrect     1e-5 | ezpz 0/20 worst 5e-2, reported satisfied but off: 20 | own 20/20 worst 1e-16
+rrect     1e-4 | ezpz 20/20 worst 1e-6, reported satisfied but off: 0 | own 20/20 worst 2e-16
+rrect     1e-3 | ezpz 20/20 worst 9e-8, reported satisfied but off: 0 | own 20/20 worst 1e-16
+rrect     1e0 | ezpz 20/20 worst 5e-12, reported satisfied but off: 0 | own 20/20 worst 7e-17
+rrect     1e3 | ezpz 20/20 worst 2e-13, reported satisfied but off: 0 | own 20/20 worst 7e-17
+rrect     1e6 | ezpz 20/20 worst 4e-17, reported satisfied but off: 0 | own 14/20 worst 7e-17
+chain     1e-6 | ezpz 0/20 worst 5e-2, reported satisfied but off: 20 | own 20/20 worst 2e-16
+chain     1e-5 | ezpz 16/20 worst 5e-2, reported satisfied but off: 4 | own 20/20 worst 1e-16
+chain     1e-4 | ezpz 20/20 worst 1e-6, reported satisfied but off: 0 | own 20/20 worst 1e-16
+chain     1e-3 | ezpz 20/20 worst 6e-8, reported satisfied but off: 0 | own 20/20 worst 2e-16
+chain     1e0 | ezpz 20/20 worst 3e-12, reported satisfied but off: 0 | own 20/20 worst 2e-16
+chain     1e3 | ezpz 20/20 worst 1e-13, reported satisfied but off: 0 | own 20/20 worst 8e-17
+chain     1e6 | ezpz 20/20 worst 2e-16, reported satisfied but off: 0 | own 17/20 worst 2e-16
+(scale: 0.1 s)

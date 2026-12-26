@@ -1,0 +1,30 @@
+load 17.23 15.11 13.67 29/243 22594
+rrect     ×1.01: 1 pieces (1 tries) 1334 µs, reached 1 off 0e0; one box false; plain Newton 28 µs
+rrect     ×1.50: 8 pieces (15 tries) 26831 µs, reached 1 off 0e0; one box false; plain Newton 31 µs
+rrect     ×3.00: 21 pieces (38 tries) 70016 µs, reached 1 off 0e0; one box false; plain Newton 29 µs
+rrect     ×0.33: 31 pieces (57 tries) 106042 µs, reached 1 off 0e0; one box false; plain Newton 31 µs
+slot      ×1.01: 1 pieces (1 tries) 556 µs, reached 1 off 0e0; one box true; plain Newton 7 µs
+slot      ×1.50: 4 pieces (7 tries) 5719 µs, reached 1 off 0e0; one box false; plain Newton 10 µs
+slot      ×3.00: 12 pieces (22 tries) 18638 µs, reached 1 off 0e0; one box false; plain Newton 11 µs
+slot      ×0.33: 11 pieces (21 tries) 17573 µs, reached 1 off 0e0; one box false; plain Newton 12 µs
+bracket   ×1.01: 1 pieces (1 tries) 550 µs, reached 1 off 0e0; one box true; plain Newton 19 µs
+bracket   ×1.50: 4 pieces (7 tries) 5167 µs, reached 1 off 0e0; one box false; plain Newton 17 µs
+bracket   ×3.00: 11 pieces (20 tries) 14693 µs, reached 1 off 0e0; one box false; plain Newton 20 µs
+bracket   ×0.33: outside the shape
+chain     ×1.01: 1 pieces (1 tries) 489 µs, reached 1 off 1e-14; one box false; plain Newton 22 µs
+chain     ×1.50: 15 pieces (28 tries) 17039 µs, reached 1 off 0e0; one box false; plain Newton 22 µs
+chain     ×3.00: outside the shape
+chain     ×0.33: 18 pieces (33 tries) 20349 µs, reached 1 off 2e-15; one box false; plain Newton 26 µs
+triangle  ×1.01: 1 pieces (1 tries) 44 µs, reached 1 off 0e0; one box true; plain Newton 5 µs
+triangle  ×1.50: 4 pieces (7 tries) 391 µs, reached 1 off 7e-15; one box false; plain Newton 6 µs
+triangle  ×3.00: outside the shape
+triangle  ×0.33: 10 pieces (20 tries) 992 µs, reached 1 off 1e-14; one box false; plain Newton 9 µs
+incircle  ×1.01: 1 pieces (1 tries) 127 µs, reached 1 off 4e-15; one box true; plain Newton 11 µs
+incircle  ×1.50: 4 pieces (7 tries) 1251 µs, reached 1 off 7e-15; one box false; plain Newton 16 µs
+incircle  ×3.00: outside the shape
+incircle  ×0.33: 10 pieces (20 tries) 3130 µs, reached 1 off 1e-14; one box false; plain Newton 20 µs
+plate     ×1.01: 1 pieces (1 tries) 2422 µs, reached 1 off 1e-14; one box false; plain Newton 174 µs
+plate     ×1.50: 14 pieces (26 tries) 82148 µs, reached 1 off 3e-14; one box false; plain Newton 208 µs
+plate     ×3.00: 41 pieces (72 tries) 237614 µs, reached 1 off 0e0; one box false; plain Newton 181 µs
+plate     ×0.33: outside the shape
+(1.9 s)

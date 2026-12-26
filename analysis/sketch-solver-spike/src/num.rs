@@ -165,6 +165,110 @@ impl Num for Iv {
     }
 }
 
+/// A value along a piece of path: a + b·τ for every τ in [0, h]. Two points that move
+/// together keep an exact difference, which plain intervals of their coordinates lose.
+#[derive(Clone, Copy, Debug)]
+pub struct Along {
+    pub a: Iv,
+    pub b: Iv,
+    pub h: f64,
+}
+impl Along {
+    pub fn range(self) -> Iv {
+        self.a + self.b * Iv::new(0.0, self.h)
+    }
+    /// The mean value form: f(a + bτ) lies in f(a) + f'(range)·b·τ.
+    fn mean(self, fa: Iv, slope: Iv) -> Along {
+        Along {
+            a: fa,
+            b: slope * self.b,
+            h: self.h,
+        }
+    }
+    fn is_fixed(self) -> bool {
+        self.b.lo == 0.0 && self.b.hi == 0.0
+    }
+}
+impl Add for Along {
+    type Output = Along;
+    fn add(self, o: Along) -> Along {
+        Along {
+            a: self.a + o.a,
+            b: self.b + o.b,
+            h: self.h.max(o.h),
+        }
+    }
+}
+impl Neg for Along {
+    type Output = Along;
+    fn neg(self) -> Along {
+        Along {
+            a: -self.a,
+            b: -self.b,
+            h: self.h,
+        }
+    }
+}
+impl Sub for Along {
+    type Output = Along;
+    fn sub(self, o: Along) -> Along {
+        self + -o
+    }
+}
+impl Mul for Along {
+    type Output = Along;
+    fn mul(self, o: Along) -> Along {
+        // (a + bτ)(c + dτ) = ac + (a·d + b·(c + dτ))·τ
+        Along {
+            a: self.a * o.a,
+            b: self.a * o.b + self.b * o.range(),
+            h: self.h.max(o.h),
+        }
+    }
+}
+impl Div for Along {
+    type Output = Along;
+    fn div(self, o: Along) -> Along {
+        if o.is_fixed() {
+            return Along {
+                a: self.a / o.a,
+                b: self.b / o.a,
+                h: self.h,
+            };
+        }
+        let r = o.range();
+        self * o.mean(Iv::c(1.0) / o.a, -(Iv::c(1.0) / Num::sq(r)))
+    }
+}
+impl Num for Along {
+    fn c(v: f64) -> Along {
+        Along {
+            a: Iv::c(v),
+            b: Iv::c(0.0),
+            h: 0.0,
+        }
+    }
+    fn cos_sin(self) -> (Along, Along) {
+        let (ca, sa) = self.a.cos_sin();
+        let (c, s) = self.range().cos_sin();
+        (self.mean(ca, -s), self.mean(sa, c))
+    }
+    fn sq(self) -> Along {
+        // a² + (2a + bτ)·b·τ
+        let two = Iv::c(2.0) * self.a + self.b * Iv::new(0.0, self.h);
+        self.mean(self.a.sq(), two)
+    }
+    fn sqrt(self) -> Along {
+        if self.is_fixed() {
+            return Along {
+                a: self.a.sqrt(),
+                ..self
+            };
+        }
+        self.mean(self.a.sqrt(), Iv::c(0.5) / self.range().sqrt())
+    }
+}
+
 /// The most variables one constraint reads, and one place for its dimension.
 pub const N: usize = 9;
 #[derive(Clone, Copy, Debug)]

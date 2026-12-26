@@ -1,0 +1,20 @@
+
+== bits
+sketch | bit-identical of 50: rerun, constraints shuffled, variables renumbered; largest difference
+rrect     ezpz | 50 0 0; 7e-15 7e-15
+rrect     own  | 50 0 50; 7e-15 0e0
+slot      ezpz | 50 0 1; 2e-19 2e-19
+slot      own  | 50 0 27; 4e-23 3e-30
+bracket   ezpz | 50 0 0; 1e-14 1e-14
+bracket   own  | 50 0 50; 9e-16 0e0
+chain     ezpz | 50 0 1; 1e-14 1e-14
+chain     own  | 50 0 50; 1e-14 0e0
+triangle  ezpz | 50 1 4; 7e-15 4e-15
+triangle  own  | 50 0 50; 4e-15 0e0
+incircle  ezpz | 50 0 0; 7e-15 7e-15
+incircle  own  | 50 0 50; 7e-15 0e0
+plate     ezpz | 50 0 0; 3e-14 3e-14
+plate     own  | 50 0 0; 1e-14 1e-14
+hash ezpz bde1d39f32fc9c36 fa1f95726a0981c3 c66aba92db2dffa3 bdb13f3e625e8f0b 95e5b25c0fc5e133 3228a39de7d21d5c bcf1ebc22ea7f58d
+hash own  df62824afb5519d2 c8b269968f91acaa 1d66b5b093896c83 9247e0006cf8edd3 b231102ed465fc82 f7c929ba4c5d46d2 3d3403c8a127bed7
+(bits: 1.8 s)
