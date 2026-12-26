@@ -864,3 +864,17 @@ does not mesh, nor does the boolean's own, which is filed on TESSLANE. No
 third review: the fix is small, and it was run against the reviewer's own
 fuzz and mutants. The branch conflicts with main in four `curve_pair` files,
 which the lane merges, and it merges on the gate after that.
+
+## 2026-12-26, 07:20Z: back after a day without usage
+
+The container restarted. The merge of main into PR 10556 was half done and
+is carried on by its lane. PR 10868 has one review of two; the other was cut
+off by the usage limit and is resumed, so its pair is not a fair one for the
+experiment and its row will say so.
+
+From PERF, on PR 10556's thread: an edge will hold the answer of
+`contact_over` with its support, compared by value
+(`work/perf/an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer.md`).
+**For PR 10099's re-scope**: that support then has to compare the shorter
+face's run too. If the reader comes to take a face's boundary and not lengths
+of it, tell PERF before it is built.
