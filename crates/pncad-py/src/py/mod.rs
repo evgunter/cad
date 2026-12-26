@@ -654,9 +654,9 @@ pyo3::create_exception!(
     PncadError,
     "The environment sets a tolerance the kernel refuses, so this \
      process has none to decide at. Every door that decides geometry \
-     raises it. Carries `variant` (`unparsable`, `invalid`, \
-     `below_floor` or `no_headroom`), `variable` (the environment \
-     variable, `CAD_TOLERANCE_EPS` or `CAD_AMBIGUITY_K`) and `raw` \
+     raises it. Carries `variant` (`unparsable`, `invalid` or \
+     `below_floor`), `variable` (the environment variable, \
+     `CAD_TOLERANCE_EPS` or `CAD_AMBIGUITY_K`) and `raw` \
      (the text it holds).\n\n\
      Unset the variable to run at the default. Nothing is committed \
      by a refusal, so a corrected environment is read by the next \

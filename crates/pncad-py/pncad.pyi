@@ -1353,25 +1353,24 @@ class StepHandleError(PncadError):
     index: Optional[int]
     role: Optional[Role]
 
-# --- quantities -------------------------------------------------------
-# Canonical metres and radians underneath. The arithmetic is
-# exactly `crates/quantity`'s infallible subset; anything else raises
-# QuantityOpMismatch.
-
 class ToleranceError(PncadError):
     """The environment sets a tolerance the kernel refuses, so this
     process has none to decide at. Every door that decides geometry
     raises it.
 
-    `variant` is `unparsable`, `invalid`, `below_floor` or
-    `no_headroom`; `variable` is the environment variable
-    (`CAD_TOLERANCE_EPS` or `CAD_AMBIGUITY_K`) and `raw` the text it
-    holds. The message names the least tolerance. Unset the variable to
+    `variant` is `unparsable`, `invalid` or `below_floor`;
+    `variable` is the environment variable (`CAD_TOLERANCE_EPS` or
+    `CAD_AMBIGUITY_K`) and `raw` the text it holds. Unset the variable to
     run at the default."""
 
     variant: str
     variable: str
     raw: str
+
+# --- quantities -------------------------------------------------------
+# Canonical metres and radians underneath. The arithmetic is
+# exactly `crates/quantity`'s infallible subset; anything else raises
+# QuantityOpMismatch.
 
 class Length:
     """A length. Construct as `25 * mm`.

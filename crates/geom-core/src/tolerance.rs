@@ -72,16 +72,18 @@
 //! [`EpsilonSource`] closes that: every commitment path records its
 //! channel, [`Tolerance::eps_source`] reads it back, and
 //! [`Tolerance::report`] / [`Tolerance::committed_report`] render the
-//! committed value and its provenance as one line for a run to print. **This is a channel, not a decision**: no
-//! ranking, no refusal, and no predicate branches on it, and nothing in
-//! the kernel reads `eps_source` at all.
+//! committed value and its provenance as one line for a run to
+//! print. **This is a channel, not a decision**: no ranking, no refusal,
+//! and no predicate branches on it, and nothing in the kernel reads
+//! `eps_source` at all.
 
 use core::fmt;
 use std::sync::OnceLock;
 
 use crate::running::UNIT_ROUNDOFF;
 
-/// Environment variable consulted for ε when a run commits its environment's tolerance
+/// Environment variable consulted for ε when a run commits its
+/// environment's tolerance
 /// (name fixed by CI's multi-ε matrix; M0 L3).
 pub const ENV_EPS: &str = "CAD_TOLERANCE_EPS";
 
@@ -791,8 +793,9 @@ impl Tolerance {
     ///   commitment (D4 ¶1: never loosened mid-run).
     ///
     /// When `init` is used it should be called during single-threaded
-    /// startup, before any [`Tol::try_witness`]; racing the two is safe (a single commit wins, the loser gets a typed error),
-    /// but which value wins is scheduling-dependent.
+    /// startup, before any [`Tol::try_witness`]; racing the two is safe
+    /// (a single commit wins, the loser gets a typed error), but which
+    /// value wins is scheduling-dependent.
     pub fn init(tolerance: Tolerance) -> Result<(), ToleranceError> {
         tolerance.validate()?;
         let mut installed = false;
