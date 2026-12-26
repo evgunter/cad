@@ -254,7 +254,11 @@ fn read_across<T: Decide>(
     band: Band,
 ) -> Result<Decided, SectionError> {
     decide_across_reported([decision, decision.floor()], datum, swing, band)
-        .map(|(sign, margin)| Decided { sign, margin })
+        .map(|(sign, margin)| Decided {
+            sign,
+            margin,
+            predicate: decision.erased(),
+        })
         .map_err(SectionError::undecided)
 }
 

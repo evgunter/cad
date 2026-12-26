@@ -697,7 +697,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
                 // off an `Off` ruling (`TangentRuling::fact` reads its row).
                 Refusal::Limb { margin, .. } => TangentVerdict::Ruled(TangentRuling::Row {
                     row: TangentRow::Off(side),
-                    by: Decided {
+                    by: geom_core::SettledSign {
                         sign: Sign::Positive,
                         margin,
                     },
@@ -714,6 +714,7 @@ fn span_witness<T: Decide + crate::props::AtRestPolicy>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => Ok(margin),
         Ok(Decided { .. }) => Err(TangentVerdict::NotCertifiable(
             Uncertified::WitnessUnbounded,
@@ -743,7 +744,7 @@ enum Unsettled {
 
 /// [`TangentRuling::Row`] on `row`, as a pass ends.
 fn ruled(row: TangentRow, by: Decided) -> Unsettled {
-    Unsettled::Ruled(TangentRuling::Row { row, by })
+    Unsettled::Ruled(TangentRuling::Row { row, by: by.into() })
 }
 
 /// One pass of [`tangent_table`] on a uniform `samples`-point schedule

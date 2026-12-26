@@ -1026,7 +1026,7 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
                         whole_circle: payload
                             .loops()
                             .and_then(|loops| loops.get(loop_))
-                            .is_some_and(crate::LoopProgram::draws_a_circle),
+                            .is_some_and(crate::LoopEntry::draws_a_circle),
                     })
                 })
         })
@@ -1128,7 +1128,7 @@ pub(crate) struct StepAt {
     loop_: Option<usize>,
     row: usize,
     /// Whether the loop is written as a circle
-    /// ([`crate::LoopProgram::draws_a_circle`]).
+    /// ([`crate::LoopEntry::draws_a_circle`]).
     whole_circle: bool,
 }
 

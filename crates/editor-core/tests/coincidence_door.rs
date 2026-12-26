@@ -1188,7 +1188,7 @@ fn an_arc_crossed_twice_reunites_by_construction() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle")],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle").into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1370,7 +1370,7 @@ fn profile_of(doc: ProfileDoc, steps: LoopProgram<Formula>) -> (ProfileDoc, Reci
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![steps],
+            loops: vec![steps.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -1450,13 +1450,16 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     let rise = 0.1 * Tol::witness().eps();
     let doc = ProfileDoc::empty_derived("g_profile_same_carrier", Tol::witness());
     let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.0, 0.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, rise]))),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, 5.0]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.0, 0.0]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, rise]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, 5.0]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -4794,7 +4797,7 @@ fn a_rectangles_walls_are_four_carriers_and_a_circles_two_are_one() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -4866,7 +4869,7 @@ fn a_parts_wall_names_are_not_read_against_the_hosts_circle() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle")],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("a circle").into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -4954,7 +4957,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
         let mut swept = |mut steps: Vec<_>, h| {
             steps.push(ProgramStep::LineTo(ProgramTarget::Start));
             let p = r.insert(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: vec![],
                 on: None,
             }));
@@ -5051,13 +5054,16 @@ fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
         let mut r = Recorder::new();
         let to = |p| ProgramStep::LineTo(ProgramTarget::Point(len2(p)));
         let half = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                to([0.5, 0.0]),
-                to([0.5, 1.0]),
-                to([0.0, 1.0]),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    to([0.5, 0.0]),
+                    to([0.5, 1.0]),
+                    to([0.0, 1.0]),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: vec![],
             on: None,
         }));
@@ -5213,18 +5219,21 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
         })
     };
     let pin = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([
-                Formula::zero(Dimension::Length),
-                Formula::neg(var("a")).unwrap(),
-            ]),
-            ProgramStep::Angle(Formula::zero(Dimension::Angle)),
-            arc("a", 4),
-            ProgramStep::Tangent,
-            arc("b", 2),
-            ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([
+                    Formula::zero(Dimension::Length),
+                    Formula::neg(var("a")).unwrap(),
+                ]),
+                ProgramStep::Angle(Formula::zero(Dimension::Angle)),
+                arc("a", 4),
+                ProgramStep::Tangent,
+                arc("b", 2),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([-0.75, -0.75]))),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: vec![],
         on: None,
     }));
@@ -5252,7 +5261,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
         }),
     }));
     let foot = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps()).into()],
         ids: vec![],
         on: Some(DrawnOn {
             frame,

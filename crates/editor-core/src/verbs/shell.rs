@@ -254,8 +254,18 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
-        R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
-        R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
+        R::MovedEdgesMeet { face, edge, other } => R::MovedEdgesMeet { face, edge, other },
+        R::MovedEdgesUnread {
+            face,
+            edge,
+            other,
+            why,
+        } => R::MovedEdgesUnread {
+            face,
+            edge,
+            other,
+            why,
+        },
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
             cause: match cause {

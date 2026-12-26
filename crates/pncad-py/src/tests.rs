@@ -48,13 +48,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -1221,7 +1224,8 @@ fn resolution_status_tags_are_stable() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -1320,7 +1324,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal, TurnUnread};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1344,10 +1348,22 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::LeanUnread {
-            name,
+            name: name.clone(),
             error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
         }),
         "lean_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::TurnUnread {
+            name,
+            others: 0,
+            error: TurnUnread::Unclassed,
+        }),
+        "turn_unread"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::NoTurnAsked),
+        "no_turn_asked"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -1725,7 +1741,7 @@ fn the_load_door_reaches_dimension_mismatch_arms_as_a_typed_dimension_refusal() 
         .expect("finite corners");
     let profile = DocEdit::InsertNode {
         node: Box::new(Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         })),
@@ -4102,7 +4118,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             cause: Indeterminate {
                 margin: MarginDiag::value(5e-9),
                 band,
-                predicate: None,
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             },
         },

@@ -14,7 +14,7 @@ use crate::common;
 
 use common::session_insert;
 use pncad::document::{
-    Coord, Doc, Formula, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, RecipeNodeId, SlotId,
+    Coord, Doc, Formula, LoopEntry, Node, NodeErrorKind, PathSweepRefusal, RecipeNodeId, SlotId,
     StepArg, TargetAxis, ValuePayload,
 };
 use pncad::geom_core::{Point2, Tol};
@@ -73,7 +73,7 @@ fn write(session: &mut DocSession, path: RecipeNodeId, steps: &[Step<f64>]) {
     let out = session.perform(SessionOp::EditSteps {
         node: path,
         base,
-        loops: vec![common::shape(steps)],
+        loops: vec![common::shape(steps).into()],
         ids: vec![ids],
     });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -564,7 +564,7 @@ fn bent_by_one_press(
         );
     }
     let section = SessionOp::AddProfile {
-        loops: vec![common::rectangle_at([side, 0.0], 0.01, 0.01)],
+        loops: vec![common::rectangle_at([side, 0.0], 0.01, 0.01).into()],
     };
     let profile = session_insert(&mut session, section);
     session.pump();
@@ -876,7 +876,7 @@ fn the_path_and_sweep_doors_refuse_by_kind_and_in_the_kernels_words() {
     assert_eq!(hold, said, "the preview and the run say one thing");
 
     let base = pncad::document::ProfileProgram::<Formula> {
-        loops: Vec::<LoopProgram<Formula>>::new(),
+        loops: Vec::<LoopEntry<Formula>>::new(),
         ids: Vec::new(),
         on: None,
     };

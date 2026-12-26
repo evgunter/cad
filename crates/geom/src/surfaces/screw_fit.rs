@@ -1157,17 +1157,6 @@ pub fn certify_screw<T: CertifiedBounds>(
 
 // ------------------------------------------------------------ the lane
 
-/// The body of [`ScrewLane::certify`].
-type Certify<T> = fn(
-    &SurfaceDescription<T>,
-    &NurbsSurface<T>,
-    ApproxWindow,
-    Tol,
-) -> Result<ScrewCertificate, ScrewFitError>;
-
-/// The body of [`ScrewLane::section`].
-type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>;
-
 /// **The door that fits and certifies a screw's wall**, as a pass that runs at
 /// every scalar holds it. Its one constructor asks for certification
 /// arithmetic, so a value of it says that the scalar certifies; at a dual
@@ -1177,9 +1166,15 @@ type Section<T> = fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>
 /// let _ = geom::surfaces::screw_fit::ScrewLane::<geom_core::Dual64>::certified();
 /// ```
 #[derive(Clone, Copy, Debug)]
+#[allow(clippy::type_complexity)]
 pub struct ScrewLane<T: Real> {
-    certify: Certify<T>,
-    section: Section<T>,
+    certify: fn(
+        &SurfaceDescription<T>,
+        &NurbsSurface<T>,
+        ApproxWindow,
+        Tol,
+    ) -> Result<ScrewCertificate, ScrewFitError>,
+    fitting: fn(&SweptByScrew<T>, Tol) -> Result<FlatFit<T>, ScrewFitError>,
 }
 
 impl<T: CertifiedBounds> ScrewLane<T> {
@@ -1188,7 +1183,7 @@ impl<T: CertifiedBounds> ScrewLane<T> {
     pub const fn certified() -> Self {
         Self {
             certify: certify_screw::<T>,
-            section: fit_section::<T>,
+            fitting: fit_section::<T>,
         }
     }
 }
@@ -1200,7 +1195,7 @@ impl<T: Real> ScrewLane<T> {
     ///
     /// The fit's own.
     pub fn section(self, s: &SweptByScrew<T>, tol: Tol) -> Result<FlatFit<T>, ScrewFitError> {
-        (self.section)(s, tol)
+        (self.fitting)(s, tol)
     }
 
     /// [`certify_screw`].
@@ -1245,6 +1240,64 @@ impl<T: Real> geom_core::CertifyHalf<T> for Derived {
 
     fn run(self) -> Result<ScrewCertificate, ScrewFitError> {
         self.0
+    }
+}
+
+#[cfg(test)]
+mod wiring_rows {
+    //! The lane's door, pinned by pointer identity at each certifying scalar
+    //! (`topo/tests/certified_enclosure_impl_census.rs`, "Why a wiring row
+    //! compares pointers").
+    use super::{CertifiedBounds, ScrewLane, certify_screw, fit_section};
+
+    /// `Ok(())` when every field holds its body; otherwise the name of the
+    /// first that does not.
+    fn holds_the_certified_screw_lane<T: CertifiedBounds>() -> Result<(), &'static str> {
+        let lane = ScrewLane::<T>::certified();
+        if !std::ptr::fn_addr_eq(lane.certify, certify_screw::<T> as fn(_, _, _, _) -> _) {
+            return Err("certify is not `certify_screw`");
+        }
+        if !std::ptr::fn_addr_eq(lane.fitting, fit_section::<T> as fn(_, _) -> _) {
+            return Err("fitting is not `fit_section`");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<f64>(),
+            Ok(()),
+            "`ScrewLane::<f64>::certified()`"
+        );
+    }
+
+    #[test]
+    fn sym_over_f64_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Sym<f64>>(),
+            Ok(()),
+            "`ScrewLane::<Sym<f64>>::certified()`"
+        );
+    }
+
+    #[cfg(feature = "probe")]
+    #[test]
+    fn probe_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Probe>(),
+            Ok(()),
+            "`ScrewLane::<Probe>::certified()`"
+        );
+    }
+
+    #[test]
+    fn interval_is_wired_to_the_certified_screw_lane() {
+        assert_eq!(
+            holds_the_certified_screw_lane::<geom_core::Interval>(),
+            Ok(()),
+            "`ScrewLane::<Interval>::certified()`"
+        );
     }
 }
 

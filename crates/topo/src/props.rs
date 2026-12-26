@@ -2282,10 +2282,18 @@ pub(crate) fn read_sign<U: Decide>(
         }
     };
     match decided {
-        Ok(Decided { sign, margin }) => match sign {
+        Ok(Decided {
+            sign,
+            margin,
+            predicate,
+        }) => match sign {
             Sign::Positive => RoleRead::Decided(ShellRole::Outer),
             Sign::Negative => RoleRead::Decided(ShellRole::Void),
-            Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified { margin, band }))),
+            Sign::Zero => RoleRead::Unread(RoleUnread(Ok(Classified {
+                margin,
+                band,
+                predicate,
+            }))),
         },
         Err(source) => RoleRead::Unread(RoleUnread(Err(source))),
     }
@@ -6883,6 +6891,12 @@ struct References<T: Decide> {
 
 /// How far a quadrature region must lie from its shell's point, in its
 /// own extent, to be carried ([`References`]).
+///
+/// It decides how much work a width costs, and never whether the bracket
+/// holds. A carry adds a width of its own, so a region has to lie some way
+/// off before one pays, and 16 is where that is known to hold. A smaller
+/// reach saves work on some bodies, and which one is right is open
+/// (`work/quad/a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work.md`).
 const CARRY_REACH: f64 = 16.0;
 
 /// One carried quadrature region of a shell: its faces, its point `c_g`,

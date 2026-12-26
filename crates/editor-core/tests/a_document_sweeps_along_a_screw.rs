@@ -40,7 +40,7 @@ fn program(points: &[(f64, f64)], closed: bool) -> ProfileProgram<Formula> {
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));
     }
     ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: None,
     }
@@ -652,7 +652,7 @@ fn a_round_wires_halves_are_walls_of_their_own() {
         radius: len(0.5e-3),
     };
     let wire = ProfileProgram {
-        loops: vec![circle],
+        loops: vec![circle.into()],
         ids: Vec::new(),
         on: None,
     };
@@ -881,7 +881,7 @@ fn traced_on_a_rod(
     });
     let point = pose(PoseDef::Point { of: pick(corner) });
     let drawing = ProfileProgram {
-        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps())],
+        loops: vec![LoopProgram::Chain(crate::intent_s6_c_trace::boss_steps()).into()],
         ids: Vec::new(),
         on: Some(editor_core::DrawnOn {
             frame: pose(PoseDef::Through {
@@ -1090,7 +1090,7 @@ fn a_segment_too_short_for_its_wall_is_told_to_be_longer() {
             steps.push(ProgramStep::LineTo(ProgramTarget::Start));
         }
         let program = ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         };
