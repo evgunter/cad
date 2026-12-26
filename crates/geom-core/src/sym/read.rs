@@ -797,9 +797,13 @@ fn between(a: &Affine, b: &Affine, nat: Interval, axes: usize) -> Option<Affine>
 }
 
 /// **The first-order walk** of `root`'s graph into `memo`, children
-/// first, without recursion. A `select` reads its decision first and
-/// then only the arm the decision takes over the box (both where it
-/// straddles).
+/// first, without recursion. **This is where a selection's arm is read**
+/// (ERROR-DESIGN E12): a `select` reads its decision first and then only
+/// the arm the decision takes over the box, both where it straddles
+/// ([`select_arms`]), and `min`, `max`, `abs` and `copysign` take theirs in
+/// [`node`] the same way. The number a selection was made with may be the
+/// hull of its arms, chosen between on the selector's own number; a
+/// value whose expression is enclosed is read met with the arm taken here.
 fn walk(
     sess: &Session,
     memo: &mut IdMap<Option<Arc<Affine>>>,
@@ -1025,9 +1029,17 @@ fn node(
         SymOp::Min | SymOp::Max => {
             let (a, b) = (kid(0)?, kid(1)?);
             let min = n.op == SymOp::Min;
-            if a.v.hi() <= b.v.lo() {
+            // Which is the smaller is read of `a − b`, where the parameters
+            // the two share cancel, and not of their two ranges.
+            let d = lin(
+                &[(one, &a), (-one, &b)],
+                Interval::zero(),
+                a.range() - b.range(),
+                np,
+            )?;
+            if d.v.hi() <= 0.0 {
                 Some(Affine::clone_of(if min { &a } else { &b }))
-            } else if b.v.hi() <= a.v.lo() {
+            } else if d.v.lo() >= 0.0 {
                 Some(Affine::clone_of(if min { &b } else { &a }))
             } else {
                 // (a + b)/2 ∓ |a − b|/2
@@ -1036,12 +1048,6 @@ fn node(
                 } else {
                     Real::max(a.range(), b.range())
                 };
-                let d = lin(
-                    &[(one, &a), (-one, &b)],
-                    Interval::zero(),
-                    a.range() - b.range(),
-                    np,
-                )?;
                 let s = Interval::from_bounds(0.0, d.v.mag()) * iv(0.5);
                 let half = iv(0.5);
                 lin(&[(half, &a), (half, &b)], if min { -s } else { s }, nat, np)
