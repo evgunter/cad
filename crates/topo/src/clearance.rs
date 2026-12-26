@@ -6735,12 +6735,9 @@ fn measured_allowance<T: geom_core::Certifies>(
 /// - on a face whose outer loop's stored hull ([`Boundary::extent`])
 ///   leaves a gap round the turn and is not already inside the window off
 ///   both its ends, the turn from inside the gap, which holds the hull as
-///   stored.
-///   It starts `1/√2` of the gap below the hull: an irrational part, so
-///   on a face whose ends are a rational part of a turn apart no halving
-///   of the window lands on one of its lines, as from the gap's middle a
-///   half-turn face's does. Where it starts moves the walk's grid and no
-///   verdict's reading.
+///   stored: from `1/√2` of the gap below it, since the start must put no
+///   line on a halving of the turn, and any fraction that is no small ratio
+///   does. The start places the walk's grid and decides nothing.
 ///
 /// Both end outward ([`injective::turn_from`]), a whole turn wherever in
 /// its enclosure the seam lies and whatever the turn rounds to. Every other
@@ -6771,7 +6768,7 @@ pub(crate) fn turn_start(
         // Its end overlaps its start from `TURN` on.
         let inside = w.0 < lo && hi < injective::TURN;
         let gap = injective::TURN - (hi - lo);
-        (!inside && gap > 0.0).then(|| lo - gap * core::f64::consts::FRAC_1_SQRT_2)
+        (!inside && gap > 0.0).then_some(lo - gap * core::f64::consts::FRAC_1_SQRT_2)
     };
     seam.or_else(gap).map_or(w, injective::turn_from)
 }
