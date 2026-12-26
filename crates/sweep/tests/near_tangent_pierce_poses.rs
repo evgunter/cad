@@ -486,8 +486,8 @@ const UNREAD: &str = "UNREAD ";
 
 /// How many runs of the poses' test read [`UNREAD`], by ε; none at any
 /// ε not listed.
-fn unreads() -> [(f64, usize); 3] {
-    [(1e-9, 2), (1e-6, 2), (test_utils::least_eps(), 3)]
+fn unreads() -> [(f64, usize); 1] {
+    [(1e-6, 1)]
 }
 
 /// A pose: `(prism, edge, sixteenths, tilt)`.
@@ -529,6 +529,26 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
     ),
 ];
 
+/// The poses whose two unions the gate refuses, by ε: the prism's face and
+/// the cube's lean apart by the zero band exactly (`|d| = ε`), and the
+/// union touches itself where they meet, at the recorded corner `(2, 1, 0)`.
+/// No reading of the sides decides there, and a tie the gate cannot read
+/// refuses, naming it (`[topology.tiers]`). A pose tilted past the band
+/// builds.
+const UNIONS_WITH_A_TIE_IN_BAND: [(f64, Pose); 2] = [
+    (1e-9, ("Lbot", 0, 12.0, -1e-9)),
+    (1e-6, ("Lbot", 0, 12.0, -1e-6)),
+];
+
+/// Whether a refusal is the gate's, on a solid's touch with itself read in
+/// band ([`UNIONS_WITH_A_TIE_IN_BAND`]), and on that alone.
+fn tie_in_band(refusal: &str) -> bool {
+    refusal.starts_with(
+        "ResultInvalid { findings: NotFinished { findings: [BoundaryCrossesItselfUndecided {",
+    ) && refusal.contains("why: PieceInBand")
+        && refusal.matches("witness: ").count() == 1
+}
+
 /// Whether a run's refusal is the edge's measured in-band escalation as
 /// the boolean reads it: `Escalated` on [`BooleanDecision::EdgeOnFaces`],
 /// decided by a line's end against a plane (`geom_brep::WithinBandRead::LineEnd`) — the section
@@ -567,7 +587,8 @@ fn the_band_edge_runs_escalate_on_the_measured_value() {
 
 /// **The germ witnesses build every run**, but for the band-edge runs
 /// [`BAND_EDGE_RUNS`] pins, which refuse as the input's measured in-band
-/// escalation and as nothing else.
+/// escalation, and the unions [`UNIONS_WITH_A_TIE_IN_BAND`] pins, which
+/// refuse as a tie read in band, and as nothing else.
 #[test]
 fn the_pierce_germs_witnesses_build_every_run() {
     let tol = Tol::witness();
@@ -581,6 +602,14 @@ fn the_pierce_germs_witnesses_build_every_run() {
             .iter()
             .find(|(eps, p, _)| *p == pose && (tol.eps() - eps).abs() <= eps * 1e-9)
             .map_or(&[], |(_, _, ops)| ops);
+        let tied = UNIONS_WITH_A_TIE_IN_BAND
+            .iter()
+            .any(|(eps, p)| *p == pose && (tol.eps() - eps).abs() <= eps * 1e-9);
+        let (pinned, reads): (&[&str], fn(&str) -> bool) = if tied {
+            (&["prism ∪ cube", "cube ∪ prism"], tie_in_band)
+        } else {
+            (pinned, measured_in_band)
+        };
         let ops: Vec<&str> = refused.iter().map(|(op, _)| *op).collect();
         assert!(
             wrong.is_empty() && built == 6 - pinned.len() && ops == pinned,
@@ -589,8 +618,8 @@ fn the_pierce_germs_witnesses_build_every_run() {
         );
         for (op, e) in &refused {
             assert!(
-                measured_in_band(e),
-                "{pose:?}, {op}: pinned to the measured in-band escalation, got {e}"
+                reads(e),
+                "{pose:?}, {op}: pinned to its in-band refusal, got {e}"
             );
         }
     }

@@ -82,3 +82,12 @@ The volumes match the closed form, and no other run of any pose is wrong. The pi
 The band stays P1: both bodies match their closed form, and the census's own reading says the two solids hide no overlap thicker than the band.
 
 Reproduce: `CAD_TOLERANCE_EPS=1e-6 cargo test -p sweep --test all -- --exact near_tangent_pierce_poses::near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`, about 26 s in debug once built. Take the `pinned_red` wrapper off the test to see the findings.
+
+## 2026-12-26: at 1e-6 the row now stops on another pin (CENSUSREAD)
+
+On main `e5036646f6` the pin above no longer matches. The row stops first on
+`w345 nt e1 a3.8 d1e-7, prism ∪ cube: the pinned findings moved (0 findings, pinned 1)`:
+`SHIPS_A_FINDING` pins an `EdgeEdgeCross` that no longer ships. The poses'
+count of undecided sides (`unreads`) comes after it, so at 1e-6 no run checks
+that count. It was read off the poses' census findings directly: 7 on that
+main, and 1 with PR 11081 (`w345 nt e1 a12 d1e-7, cube ∖ prism`).
