@@ -7,6 +7,8 @@
 //! lean by a share that climbs along it, and in no plane. The oracle is the
 //! arc itself: what it sweeps to a height, integrated point by point.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use core::f64::consts::PI;
 use std::sync::Arc;
 

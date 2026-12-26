@@ -390,3 +390,36 @@ fn a_harmonic_image_that_is_no_ruling_refuses() {
         "{got:?}"
     );
 }
+
+/// **A plane section is handed over as the conic it is on the round image**,
+/// its pad the stored image's times the ratio of the semi-axes: the lane reads
+/// the foot along the axis's ray, which on a slender wall may be that much
+/// farther than the nearest. Off an elliptic cylinder, or for a line, there is
+/// none.
+///
+/// Mutant: the pad handed on as it came.
+#[test]
+fn a_sections_pad_is_the_rays() {
+    let tol = Tol::witness();
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let section = geom::SectionAxes::fixture(5.0, 0.5, tol);
+    let wall = geom::Surface::EllipticCylinder { frame, section };
+    let round = geom::Surface::Cylinder {
+        frame,
+        radius: geom::Radius::fixture(5.0, tol),
+    };
+    let rim = geom::Curve3::Ellipse(section.ellipse(&frame));
+    let ruling = geom::Curve3::line(wall.eval(0.3, 0.0), geom_core::UnitVec3::exact_z());
+    let ends = [(pt(0.0), pt(0.0)), (pt(4.0), pt(0.0))];
+    let of = |on: &geom::Surface<f64>, curve: &geom::Curve3<f64>| {
+        ProjectedEdgeQ::of_section((on, curve), (0.0, 4.0), true, ends, pt(1e-3), pt)
+    };
+    let edge = of(&wall, &rim).unwrap();
+    assert!((edge.env.hi() - 1e-2).abs() < 1e-15, "{:?}", edge.env);
+    let FramedQ::Conic { a, b, cuts, .. } = &edge.carrier else {
+        panic!("{:?}", edge.carrier)
+    };
+    assert!((a[0].hi() - 5.0).abs() < 1e-14 && (b[1].hi() - 5.0).abs() < 1e-14);
+    assert_eq!((cuts.len(), cuts[0], cuts[cuts.len() - 1]), (4, 0.0, 4.0));
+    assert!(of(&round, &rim).is_none() && of(&wall, &ruling).is_none());
+}
