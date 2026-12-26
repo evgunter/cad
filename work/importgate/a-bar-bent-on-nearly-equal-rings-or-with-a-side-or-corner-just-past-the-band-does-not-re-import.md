@@ -46,8 +46,8 @@ hexagon's cones. PR 10588 changes neither.
 ## A corner just past the band
 
 A side of the section with its middle pushed out by h, on one bend. h of
-1e-8 m refuses at ε 1e-9 (a vertex misses by 1.03e-9 m), and 3e-9 to 1e-6 m
-at ε 1.37e-12 (2.9e-9 down to 8.9e-12 m). The two cones that meet there cross
+1e-8 m refuses at ε 1e-9 (an edge misses by 1.70e-9 m), and 3e-9 to 1e-6 m
+at ε 1.37e-12 (2.8e-9 down to 8.8e-12 m). The two cones that meet there cross
 at a slight angle, so the circle's place along the axis is a rounding over
 that angle.
 
@@ -61,16 +61,18 @@ A square of 0.4 m, one side sloped by h over its length:
 | 1.37e-12 | parallel to the axis | 1e-4 m into a straight | the same |
 | 1e-9 | square to it | 3e-8 m into a straight | the at-rest gate: whether two parts touch |
 | 1e-6 | square to it | 1e-5 m, both | the at-rest gate |
+| 1e-9 | square to it | 1e-9 m into a second bend | the edge's distance from its built curve is ε to eight digits |
 
 The first two have the cone's apex far off (1e3 m and more), where one rounding
-is the size of ε. The other two are the at-rest gate's, on the same body
-that it passed before the export.
+is the size of ε. The next two are the at-rest gate's, on the same body
+that it passed before the export. The last is read Zero and Positive
+alike to within the certificate's own width.
 
 ## What would close it
 
 Readings that are well posed there. The joint of two walls that nearly
 coincide is placed where the edge is, as `geom_brep::section_circle_at`
-does for a pipe (PR 10588), and the last table's gate reads the imported
+does for a pipe (PR 10588), and the at-rest gate reads the imported
 body as it read the native one. The three may be split.
 
 Done when each body above re-imports with its volume at its ε, and the
