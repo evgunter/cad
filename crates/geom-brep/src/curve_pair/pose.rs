@@ -100,7 +100,10 @@
 //! - **Two lines** are read where they lie beside each other, between the
 //!   router's screens and its tilt (`beside`). Their distance is the norm
 //!   of an affine function of the parameter, so its values at the two
-//!   ends of the overlap bound it over the whole of it. Where the overlap
+//!   ends of the overlap bound it over the whole of it. They are read along
+//!   the first line, and along the second where the two do not run by the
+//!   first: two lines run where they do along either, so their order chooses
+//!   no answer. Where the overlap
 //!   is definitely positive (`EdgePairPose::Overlap`), those two
 //!   (`EdgePairPose::Offset`) decide:
 //!   - both zero, the lines are within the zero of each other all along
@@ -138,6 +141,9 @@
 //!   end alone; else it is asked of the overlap's length, along both lines
 //!   (`super::runs_along`), and one that a box or the rounding leaves on
 //!   either side of the escalation refuses.
+//!   **A pose that crosses, or that offers no point, says that no member
+//!   of a box runs** (`Laid::run_left_open`), whichever reading led to it,
+//!   and refuses where one may.
 //! - **A line and a conic.** Crossing, the line crosses the plane once,
 //!   and the candidate is the closest pair polished from there (below).
 //!   Level, the line lies in the plane where it can meet, and there the
@@ -2895,6 +2901,16 @@ fn line_line<T: Decide>(
     // member runs, whatever led to it. The other poses need no such reading:
     // two that stand apart do so all along either span, and two that are one
     // line are asked for their run by the caller.
+    //
+    // The router's own questions may stay open beside such a pose, and it
+    // answers for both sides of each once no member runs:
+    // - whether the pair stands apart: a crossing is a candidate, a meeting only
+    //   where it is read on both spans, and a member that stands apart has none;
+    // - whether it lies end to end, or runs level: the arms on the two sides
+    //   part in a member that is one line over both whole spans, which no tilt
+    //   definite over the farther one leaves (its end there is within the zero
+    //   of the other line, and the middle too), and else in whether the crossing
+    //   is offered, which is a candidate again.
     let no_run = |pose: Pose<T>| match laid.run_left_open(band) {
         Some(run) => Err(MeetFault::Escalated(run.stands())),
         None => Ok(pose),
