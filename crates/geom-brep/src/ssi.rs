@@ -371,12 +371,13 @@ pub enum SsiError {
         verdict: Refused,
     },
     /// The width the crossing angle is measured across, decided to have no
-    /// length at a state the trace reads ([`CertCheck::TransversalityArm`]),
-    /// as [`crate::CertifyError::ArmCollapsed`] is at an edge's sample. One
-    /// in the band escalates ([`TraceDecision::TransversalityArm`]).
+    /// length at a state the trace reads, as
+    /// [`crate::CertifyError::ArmCollapsed`] is at an edge's sample. One
+    /// in the band escalates ([`TraceDecision::TransversalityArm`]); a
+    /// reader that takes the two alike asks [`SsiError::trace_gate`].
     ArmCollapsed {
-        /// The verdict on the width.
-        verdict: crate::recourse::Refused,
+        /// The width decided `Zero`; a magnitude, so never negative.
+        at: crate::recourse::Classified,
     },
     /// An analytic pair is tangent somewhere to tolerance, decided by
     /// the pair's pose before any rung runs (C5's within-pair degeneracy
@@ -976,12 +977,11 @@ impl core::fmt::Display for SsiError {
                 pair.surfaces(),
                 verdict.margin()
             ),
-            Self::ArmCollapsed { verdict } => write!(
+            Self::ArmCollapsed { at } => write!(
                 f,
-                "the crossing is {} {} (margin {} m)",
-                verdict.worded("not shown", "not"),
+                "the crossing is not shown {} (margin {} m)",
                 crate::DIHEDRAL_ARM_CLAUSE,
-                verdict.margin().readable()
+                at.margin.readable()
             ),
             Self::CoincidentTori => write!(
                 f,
@@ -1232,15 +1232,15 @@ impl core::fmt::Display for SsiError {
             }
             Self::BoundaryTangent { side, verdict } => write!(
                 f,
-                "{side} does not stand clear of the plane at this tolerance, and the wall's certified \
-                 slope across it does not clear the tolerance band (slope margin {} m): the \
-                 surfaces may be tangent along that edge, and no region is reported there",
+                "{side} does not stand clear of the plane at this tolerance, and the wall's \
+                 certified slope across it does not clear the tolerance band (slope margin {} \
+                 m): the surfaces may be tangent along that edge, and no region is reported there",
                 verdict.margin_text()
             ),
             Self::SideCoincidence { side, verdict } => write!(
                 f,
-                "{side} does not stand clear of the partner at this tolerance, and the section beside \
-                 it is bounded within the tolerance band of it but not within the tolerance \
+                "{side} does not stand clear of the partner at this tolerance, and the section \
+                 beside it is bounded within the tolerance band of it but not within the tolerance \
                  (distance bound margin {} m): the side and that section are one coincidence \
                  the tolerance cannot read apart",
                 verdict.margin_text()
@@ -1497,6 +1497,22 @@ impl SsiError {
         )
     }
 
+    /// **The gate on the trace that refused, and its reading**: the
+    /// decision, and the margin it was refused on, in the band, poisoned
+    /// ([`Self::Escalated`]) or decided `Zero` ([`Self::ArmCollapsed`]).
+    /// `None` for every refusal that is not a gate's on the trace.
+    ///
+    /// A reader that routes a trace's undecided gate by its reading asks
+    /// this, not the variant, so a gate told as decided stays routed.
+    #[must_use]
+    pub fn trace_gate(&self) -> Option<(TraceDecision, Indeterminate)> {
+        match self {
+            Self::Escalated { decision, cause } => Some((*decision, *cause)),
+            Self::ArmCollapsed { at } => Some((TraceDecision::TransversalityArm, at.reading())),
+            _ => None,
+        }
+    }
+
     /// **The tangency this refusal reports**, by the decision that
     /// refused it: the march's transversality, a graze of a side, or a
     /// side held tangent, each toward the C7 regime. The predicate is the
@@ -1706,7 +1722,7 @@ impl SsiError {
             Self::TransversalityBand { verdict, .. } => {
                 CertCheck::Transversality.end(verdict.arm())
             }
-            Self::ArmCollapsed { verdict } => CertCheck::TransversalityArm.end(verdict.arm()),
+            Self::ArmCollapsed { at } => End::Sized(CROSSING_ARM, RefusedArm::Zero(*at)),
             Self::PairTangent { pair, verdict } => End::Sized(*pair.sized(), verdict.arm()),
             Self::CoincidentTori => End::Sized(TORI_COINCIDENT, RefusedArm::SignCertain(None)),
             Self::DegenerateCone { at, .. } => End::Sized(CONE_APERTURE, RefusedArm::Zero(*at)),
@@ -2746,12 +2762,8 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
         StepBound::Cap(StepCap::Diagonal) => End::Defect,
         StepBound::Curvature | StepBound::Both(StepCap::Diagonal) => {
             // The count goes as the branch's length and its curvature,
-            // which the geometry moves. It is still the kernel's budget
-            // that stopped, so it stands as a limit.
-            End::Text(
-                STEP_BUDGET_CURVATURE_RECOURSE.into(),
-                Ok(geom_core::ladder::Refusal::Unsettled),
-            )
+            // which the geometry moves.
+            End::lever(STEP_BUDGET_CURVATURE_RECOURSE)
         }
     }
 }
@@ -2763,7 +2775,7 @@ fn step_budget_end(bound: StepBound) -> End<'static> {
 /// reading, and the tolerance alone.
 const STEP_BUDGET_STALL_RECOURSE: &str = concat!(
     "Recourse: loosen the tolerance; over two rounds the refused residual stayed in band or its ",
-    "bound never fell when the step budget stopped refinement, ",
+    "bound never fell, ",
     geom_core::kernel_limit_last_resort!()
 );
 
@@ -3063,7 +3075,8 @@ pub enum TraceDecision {
     /// `MarchRead::TransversalityArm`: the lever arm the crossing angle is
     /// levered by (the operands' curvature radius, or the feature
     /// extent) is a positive length — the gate on
-    /// [`TraceDecision::Transversality`].
+    /// [`TraceDecision::Transversality`] ([`SsiError::ArmCollapsed`] is
+    /// its verdict).
     TransversalityArm,
     /// `MarchRead::Transversality`: the surfaces cross at a clear angle at a
     /// marched state ([`SsiError::TransversalityBand`] is its verdict).
@@ -3205,8 +3218,8 @@ impl TraceDecision {
     ///
     /// - The transversality decision ends by [`CertCheck::Transversality`],
     ///   as the locus's heading does, undecided where the surfaces barely
-    ///   part; and its arm gate by [`CertCheck::TransversalityArm`], as a
-    ///   length, as the edge certifier's does.
+    ///   part; and its arm gate as a length, as the edge certifier's
+    ///   does, in a lever that names the surfaces and no edge.
     /// - The step and the closure angle are the march's own, no size a
     ///   caller intends, so they end in their lever alone, as
     ///   [`SsiError::StepCollapsed`] and [`SsiError::SelfCrossingLocus`] do.
@@ -3230,7 +3243,7 @@ impl TraceDecision {
     pub fn end(self, cause: &Indeterminate) -> End<'_> {
         let arm = RefusedArm::Undecided(cause);
         match self {
-            Self::TransversalityArm => CertCheck::TransversalityArm.end(arm),
+            Self::TransversalityArm => End::Sized(CROSSING_ARM, arm),
             Self::Transversality | Self::LocusHeading => CertCheck::Transversality.end(arm),
             Self::CylinderSphereTangency => End::Sized(*TangentPair::CylinderSphere.sized(), arm),
             Self::SphereTorusTangency => End::Sized(*TangentPair::SphereTorus.sized(), arm),
@@ -3423,10 +3436,27 @@ const SELF_CROSSING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
+/// [`crate::DIHEDRAL_ARM`] where a trace reads it
+/// ([`TraceDecision::TransversalityArm`]): the surfaces cross at a state
+/// there, and no edge is built yet to name.
+const CROSSING_ARM: SizedDecision = SizedDecision {
+    lever: geom_core::move_lever!(
+        "so the surfaces clearly run farther where they cross and neither curves tightly there"
+    ),
+    size: "width",
+    ..crate::DIHEDRAL_ARM
+};
+
 /// The stepper's step against the operands ([`SsiError::StepCollapsed`],
 /// [`StepFault::NotFinite`]): a step that collapses into the band comes
 /// from a branch that bends within a few tolerances or is that short, and
 /// one that overflows from a face too small for its parameters.
+///
+/// *Not yet*: a step capped by the slab's diagonal or by a thousandth of
+/// the caller's feature extent need not answer to it, and the refusal
+/// does not say which rung held the step
+/// (`work/ssi/ssi-recourses-name-a-domain-that-a-boolean-user-cannot-name.md`).
+///
 /// Between a plane × NURBS branch's known
 /// ends, a march refused for want of step is the step's own refusal
 /// ([`SsiError::MarchStepInBand`]) instead.
@@ -5508,8 +5538,7 @@ mod ending_tests {
     /// - the transversality decision and limb 3 — the march's verdict,
     ///   the tube's verdict and both escalations — all end in the one
     ///   lever, with the tolerance an in-band margin gives;
-    /// - its arm gate ends as a length, the edge certifier's
-    ///   [`CertCheck::TransversalityArm`];
+    /// - its arm gate ends as a length, in a lever that names no edge;
     /// - the pair's tangency escalation ends as its verdict does;
     /// - the step and the closure angle end exactly as their decided
     ///   refusals (`StepCollapsed`, `SelfCrossingLocus`);
@@ -5524,21 +5553,22 @@ mod ending_tests {
             decision,
             cause: in_band,
         };
-        let zero = Refused::Zero(Classified {
+        let at = Classified {
             margin: MarginDiag::value(5e-9),
             band: band(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
-        });
+        };
+        let zero = Refused::Zero(at);
         assert_eq!(
-            SsiError::ArmCollapsed { verdict: zero }.ending(Reading::Build),
+            SsiError::ArmCollapsed { at }.ending(Reading::Build),
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
             "the arm's decided verdict and its escalation end as one"
         );
         assert_eq!(
             escalated(TraceDecision::TransversalityArm).ending(Reading::Build),
-            "Recourse: move the geometry so that edge's faces clearly run farther and none curves \
-             tightly there, or, if this width or the gap its faces open is intended, \
-             tighten the tolerance below 5e-10 m",
+            "Recourse: move the geometry so the surfaces clearly run farther where they cross and \
+             neither curves tightly there, or, if this width is intended, tighten the tolerance \
+             below 5e-10 m",
             "the arm gate ends as a length, not the angle it guards"
         );
         let transversal = [
@@ -5819,8 +5849,7 @@ mod ending_tests {
                 &budget,
                 format!(
                     "Recourse: loosen the tolerance; over two rounds the refused residual \
-                     stayed in band or its bound never fell when the step budget stopped \
-                     refinement, {KERNEL_LIMIT_LAST_RESORT}"
+                     stayed in band or its bound never fell, {KERNEL_LIMIT_LAST_RESORT}"
                 ),
             ),
             (&size, super::STEP_BUDGET_CURVATURE_RECOURSE.to_owned()),
@@ -6215,11 +6244,12 @@ mod ending_tests {
             SSI_MAX_STEPS, StepBound, StepCap, StepFault, TubeDegeneracy,
         };
         use crate::ssi::BandVerdict;
-        let zero = Refused::Zero(Classified {
+        let at = Classified {
             margin: MarginDiag::value(5e-10),
             band: band(),
             predicate: geom_core::test_support::StandIn::Reading.erased(),
-        });
+        };
+        let zero = Refused::Zero(at);
         let in_band = cause(MarginDiag::value(5e-9));
         let stalled = || {
             super::march::MarchTol::of(band())
@@ -6262,7 +6292,7 @@ mod ending_tests {
                     verdict: zero,
                 },
             ),
-            ("collapsed arm", SsiError::ArmCollapsed { verdict: zero }),
+            ("collapsed arm", SsiError::ArmCollapsed { at }),
             ("coincident tori", SsiError::CoincidentTori),
             (
                 "cone",

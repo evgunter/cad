@@ -903,9 +903,10 @@ pub enum SectionError {
     },
     /// A cone's aperture guard decided `Zero`: at this band the cone
     /// stands on its convention's edge (a half-angle at zero or a right
-    /// angle), where a tighter band may part it, so it stands in band.
-    /// It renders its in-band lever: a cone moved clearly inside its
-    /// convention, or a smaller tolerance.
+    /// angle), where a tighter band may part it, so it stands and ends as
+    /// the cone's aperture decided on that margin does
+    /// (`crate::ssi::CONE_APERTURE`): a cone moved clearly inside its
+    /// convention, or the tolerance the margin sizes.
     ConeAtTheBand {
         /// Which clause of the convention failed, and on what.
         what: &'static str,
@@ -1018,11 +1019,12 @@ impl SectionError {
     /// **The undecided margin this refusal carries**: the section's own
     /// escalation, a radius's, or a carrier constructor's
     /// ([`EllipseInvalid::escalation`], [`SpiricInvalid::escalation`], a
-    /// frame's undecided length among them); `None` for every other cause.
+    /// frame's undecided length among them), and a cone's aperture decided
+    /// `Zero` where a tolerance may part it; `None` for every other cause.
     /// The one read a caller routing a section refusal as an escalation
     /// takes.
     #[must_use]
-    pub const fn escalation(&self) -> Option<Indeterminate> {
+    pub fn escalation(&self) -> Option<Indeterminate> {
         // Read off the ladder's standing ([`Self::refusal`]), the one
         // place the escalation set is spelled: its margin.
         match self.refusal() {
@@ -1050,7 +1052,7 @@ impl SectionError {
     ///
     /// [`geom_core::ladder::Aborts`] for a caller's defect, an invalid
     /// operand, a constructor's disagreement or a mixed cause.
-    pub const fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_core::ladder::{Aborts, Refusal};
         match self {
             Self::Escalated(margin) => Ok(Refusal::Margin(margin.reading)),
@@ -1068,9 +1070,12 @@ impl SectionError {
                 ..
             })) => Ok(Refusal::Margin(*diag)),
             // A tighter band may part each.
-            Self::CoincidentSurfaces | Self::Unordered { .. } | Self::ConeAtTheBand { .. } => {
-                Ok(Refusal::InBand)
-            }
+            Self::CoincidentSurfaces | Self::Unordered { .. } => Ok(Refusal::InBand),
+            Self::ConeAtTheBand { at, .. } => crate::ssi::CONE_APERTURE.standing(
+                crate::recourse::RefusedArm::Zero(*at),
+                // reads-at: build — the operation that asked for the section reads its refusal
+                crate::recourse::Reading::Build,
+            ),
             // An arm not built, or not built that far (row 2). `Limit`
             // until row 2 is typed (`Refusal::Unbuilt`,
             // `work/standing/row-2-is-a-typed-standing-in-code.md`).
@@ -4794,6 +4799,11 @@ mod section_error_standing_rows {
         )
         .map_err(geom_core::Escalation::erased)
         .expect_err("a margin between the band's edges is undecided");
+        let at = crate::recourse::Classified {
+            margin: geom_core::MarginDiag::value(5e-10),
+            band: Band::new(1e-9, 1e-8).expect("a band"),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+        };
         let rows: [(&str, SectionError, Result<Refusal, Aborts>); 22] = [
             (
                 "wrong lane",
@@ -4825,15 +4835,8 @@ mod section_error_standing_rows {
             ),
             (
                 "a cone at its convention's edge",
-                SectionError::ConeAtTheBand {
-                    what: "w",
-                    at: crate::recourse::Classified {
-                        margin: geom_core::MarginDiag::value(5e-10),
-                        band: Band::new(1e-9, 1e-8).expect("a band"),
-                        predicate: geom_core::test_support::StandIn::Reading.erased(),
-                    },
-                },
-                Ok(Refusal::InBand),
+                SectionError::ConeAtTheBand { what: "w", at },
+                Ok(Refusal::Margin(at.reading())),
             ),
             (
                 "coincident",

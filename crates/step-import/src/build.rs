@@ -574,6 +574,41 @@ fn escalated(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepI
     )
 }
 
+/// **The section of `pair` along edge `id`, not carried**: the build's
+/// escalation where a gate on its trace refused by its reading
+/// ([`geom_brep::SsiError::trace_gate`]) or a reading of the carried
+/// section did, a cap of the kernel's that ran out, and else a section not
+/// built.
+fn uncarried(
+    file: FileBand,
+    id: u64,
+    pair: &str,
+    refused: &geom_brep::CarryError,
+) -> StepImportError {
+    use geom_brep::{CarryError, CarryRefusal, TraceDecision};
+    let gate = match refused {
+        CarryError::Refused(CarryRefusal::March(march)) => march.trace_gate(),
+        CarryError::Escalated(source) => return escalated(file, id, source.reading()),
+        _ => None,
+    };
+    if let Some((decision, reading)) = gate {
+        let question = match decision {
+            TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
+            _ => BuildQuestion::Meeting,
+        };
+        return escalated_at(file, (BuiltEntity::Edge, id), question, reading);
+    }
+    match refused.ran_out() {
+        Some(out) => spent(file, id, format!("the march of the section of {pair}"), out),
+        None => unbuilt(
+            file,
+            id,
+            format!("the section of {pair} carries no component: {refused}"),
+            SECTION_LANE,
+        ),
+    }
+}
+
 /// The escalation at the run's band of a reading that edge `id`'s
 /// surfaces, tangent at the file's, touch along it.
 fn untouched(file: FileBand, id: u64, source: geom_core::Indeterminate) -> StepImportError {
@@ -1499,35 +1534,7 @@ fn served_pair(
             return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
         }
         return Err(match carried {
-            Err(geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
-                geom_brep::SsiError::Escalated { decision, cause },
-            ))) => escalated_at(
-                file,
-                (BuiltEntity::Edge, id),
-                match decision {
-                    geom_brep::TraceDecision::BranchOpenEnd => BuildQuestion::SectionExit,
-                    _ => BuildQuestion::Meeting,
-                },
-                cause,
-            ),
-            Err(geom_brep::CarryError::Escalated(source)) => escalated(file, id, source.reading()),
-            Err(e) => match e.ran_out() {
-                Some(out) => spent(
-                    file,
-                    id,
-                    format!("the march of the section of {}", pair_names(sa, sb)),
-                    out,
-                ),
-                None => unbuilt(
-                    file,
-                    id,
-                    format!(
-                        "the section of {} carries no component: {e}",
-                        pair_names(sa, sb)
-                    ),
-                    SECTION_LANE,
-                ),
-            },
+            Err(e) => uncarried(file, id, &pair_names(sa, sb), &e),
             Ok(carried) => {
                 // The printed middle proved past the file's band from every
                 // component: the file's statements are no description there.
@@ -3856,6 +3863,31 @@ mod unit_direction_rows {
 mod tests {
     use super::*;
     use geom_core::spline::KnotVector;
+
+    /// **A trace's width decided zero is the build's escalation**, as one
+    /// in the band is, with the tolerance as its way out, and no
+    /// construction not written.
+    #[test]
+    fn a_collapsed_arm_on_a_carried_section_is_an_escalation() {
+        let file = FileBand::new(1e-7, geom_core::Tol::witness()).unwrap();
+        let at = geom_brep::recourse::Classified {
+            margin: geom_core::MarginDiag::value(5e-10),
+            band: geom_core::Band::new(1e-9, 1e-8).unwrap(),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+        };
+        let refused = geom_brep::CarryError::Refused(geom_brep::CarryRefusal::March(
+            geom_brep::SsiError::ArmCollapsed { at },
+        ));
+        let said = uncarried(file, 7, "its cone and its ball", &refused);
+        assert!(
+            matches!(
+                said,
+                StepImportError::BuildEscalated { id: 7, question: BuildQuestion::Meeting, source, .. }
+                    if source == at.reading()
+            ),
+            "{said:?}"
+        );
+    }
 
     /// A bend, and a ball that it crosses along the circle of radius 0.25
     /// about the origin in `z = 0`: as wide as the tube, but for `off`, where

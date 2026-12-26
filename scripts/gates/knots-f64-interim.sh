@@ -46,7 +46,9 @@
 # or tuple, that hold `f64` knots or weights:
 #   - any field whose type is `KnotVector` or a wrapper of it (`&'a`,
 #     `Option`, `Cow`, `Arc`, `Rc`, `Box`, `Vec`), by its bare name or
-#     through a path;
+#     through a path of plain names (`geom_core::spline::KnotVector`). A
+#     path that opens with `::`, and a wrapper itself named through a
+#     path, are not matched;
 #   - a named field called for knots, breaks or weights (`knots*`,
 #     `breaks*`, `ku`, `kv`, `weights*`, `weight_channel`, `channel`)
 #     whose type is an `f64` sequence (`Vec<f64>`, `&'a [f64]`,

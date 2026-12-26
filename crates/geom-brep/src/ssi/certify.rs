@@ -470,31 +470,36 @@ impl SsiLimb {
         }
     }
 
+    /// **The question this limb decides** of a fitted carrier
+    /// ([`Self::question_of`]).
+    #[must_use]
+    pub fn question(self) -> String {
+        self.question_of("the fitted carrier", "its surfaces")
+    }
+
     /// **The question this limb decides**, as a refusal that could not
     /// decide it states it after "whether": the quantity measured and what
-    /// passes, where [`Self::name`] names the stage.
-    #[must_use]
-    pub fn question(self) -> std::borrow::Cow<'static, str> {
-        std::borrow::Cow::Borrowed(match self {
-            Self::OnLocus => "the fitted carrier's on-locus residual is within the tolerance",
+    /// passes, where [`Self::name`] names the stage. `carrier` is measured
+    /// from `surfaces`, in the words of the lane that asks.
+    pub(crate) fn question_of(self, carrier: &str, surfaces: &str) -> String {
+        match self {
+            Self::OnLocus => format!("{carrier}'s on-locus residual is within the tolerance"),
             Self::HullSup => {
-                "the fitted carrier's bounded distance from its surfaces is within the tolerance"
+                format!("the bound on {carrier}'s distance from {surfaces} is within the tolerance")
             }
-            Self::HullSupChart => {
-                "the fitted carrier's bounded distance from its charted surface is within the \
+            Self::HullSupChart => format!(
+                "the bound on {carrier}'s distance from its surface, read through its pcurve, is \
+                 within the tolerance"
+            ),
+            Self::HullValue => format!(
+                "{carrier}'s distance from {surfaces} at a point of it is within the tolerance"
+            ),
+            Self::HullValueChart | Self::ImageMiss => format!(
+                "{carrier}'s distance from the surface point its pcurve names is within the \
                  tolerance"
-            }
-            Self::HullValue => {
-                "the fitted carrier's distance from its surfaces at a break is within the tolerance"
-            }
-            Self::HullValueChart | Self::ImageMiss => {
-                "the fitted carrier's distance from the surface point its pcurve names is within \
-                 the tolerance"
-            }
-            Self::Tube => {
-                return format!("{} is clear of zero", crate::certify::TUBE_CROSSING_BOUND).into();
-            }
-        })
+            ),
+            Self::Tube => format!("{} is clear of zero", crate::certify::TUBE_CROSSING_BOUND),
+        }
     }
 
     /// The certification check a refusal of this limb is a refused arm

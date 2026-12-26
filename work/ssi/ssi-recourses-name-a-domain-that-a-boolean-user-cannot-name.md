@@ -18,9 +18,15 @@ door's caller, and a user of a Boolean has none of them:
   second one's words for a reader of a section.)
 - `STEP_BUDGET_IDEALIZED_RECOURSE` and `TUBE_EXTENT`: a feature extent.
 
-Two of them also name a move of the geometry; the rest leave that user
+`STEP_SCALE` names the geometry, and need not help: where the slab's
+diagonal or a thousandth of the caller's feature extent capped the step
+that collapsed, making the surfaces larger moves neither cap.
+`SsiError::StepCollapsed` does not carry which rung held the step, as
+`SsiError::StepBudget` does (`StepBound`), so its words cannot tell.
+
+Two of the seven also name a move of the geometry; the rest leave that user
 nothing. Read them again when the search's region is no longer the
-caller's (`ssi/region-bounds-the-search`), since that decides which knobs
+caller's (`work/ssi/ssi-r3-slab-is-not-geometry.md`), since that decides which knobs
 are left. Which of them a Boolean can reach was not measured.
 
 Found by PR 11490, which re-worded the curvature-held step budget's and

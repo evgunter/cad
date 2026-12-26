@@ -1581,10 +1581,12 @@ pub(crate) fn decide_transversality<const N: usize>(
     let arm = lever.length();
     decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band).map_err(|cause| {
         let cause = cause.erased();
-        crate::recourse::Refused::rejected(&cause).map_or_else(
-            || TraceDecision::TransversalityArm.escalated(cause),
-            |verdict| SsiError::ArmCollapsed { verdict },
-        )
+        match crate::recourse::Refused::rejected(&cause) {
+            Some(crate::recourse::Refused::Zero(at)) => SsiError::ArmCollapsed { at },
+            Some(crate::recourse::Refused::Negative { .. }) | None => {
+                TraceDecision::TransversalityArm.escalated(cause)
+            }
+        }
     })?;
     let transversality = Margin::levered(sin_theta, lever);
     // Zero is the sliver band: a tangential (or in-band tangential)
@@ -2963,13 +2965,13 @@ pub(crate) mod tests {
         };
         let decided = read(1.0e-10).unwrap_err();
         assert!(
-            matches!(
-                decided,
-                SsiError::ArmCollapsed {
-                    verdict: crate::recourse::Refused::Zero(_)
-                }
-            ),
+            matches!(decided, SsiError::ArmCollapsed { .. }),
             "{decided:?}"
+        );
+        assert!(
+            matches!(decided.trace_gate(), Some((TraceDecision::TransversalityArm, read))
+                if read.band == band),
+            "its gate and reading: {decided:?}"
         );
         assert!(!decided.to_string().contains("undecided"), "{decided}");
         let in_band = read(5.0e-9).unwrap_err();

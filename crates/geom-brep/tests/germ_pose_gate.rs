@@ -282,7 +282,7 @@ fn an_in_band_pose_escalates() {
 /// **A cone on its convention's edge offers the tolerance that parts it.**
 /// A cone half a tolerance short of a right angle is decided Zero, and a
 /// smaller tolerance decides it open, so the section and the march both
-/// name one, sized by the margin decided.
+/// name one, sized by the margin decided; and the section builds under it.
 #[test]
 fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
     let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
@@ -298,7 +298,13 @@ fn a_cone_on_its_conventions_edge_offers_a_smaller_tolerance() {
     assert!(said.contains(offer), "the section: {said}");
     let said =
         geom_brep::SsiError::of_cone_section(refused).ending(geom_brep::recourse::Reading::Build);
-    assert!(said.contains(offer), "the march: {said}");
+    let (_, number) = said
+        .split_once(offer)
+        .unwrap_or_else(|| panic!("the march: {said}"));
+    let below: f64 = number.trim_end_matches(" m").parse().unwrap();
+    let finer = geom_core::Band::new(0.5 * below, 5.0 * below).unwrap();
+    let built = plane_cone_section(&cut, &cone, &at_apex(1.0), finer);
+    assert!(built.is_ok(), "under the tolerance offered: {built:?}");
 }
 
 /// **The axis-normal lane's `cos α` clause, decided on the band.** One

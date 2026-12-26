@@ -3334,6 +3334,16 @@ impl Rung3Limb {
         }
     }
 
+    /// The SSI limb whose question this one asks of an analytic operand
+    /// ([`SsiLimb::question_of`]).
+    const fn ssi(self) -> SsiLimb {
+        match self {
+            Self::HullSup => SsiLimb::HullSup,
+            Self::HullValue => SsiLimb::HullValue,
+            Self::Tube => SsiLimb::Tube,
+        }
+    }
+
     /// The certification check a refusal of this limb is a refused arm
     /// of: limb 2 here is the carrier's certified distance bound from an
     /// analytic operand, not the plane × NURBS lane's, and its value at
@@ -3703,23 +3713,14 @@ impl core::fmt::Display for AnalyticRung3Refusal {
                 limb,
                 cause,
             } => {
-                let of =
-                    operand.map_or_else(String::new, |kind| format!(" from the {}", kind.name()));
-                let asked: std::borrow::Cow<'_, str> = match limb {
-                    Rung3Limb::HullSup => {
-                        format!("the bound on the carrier's distance{of} is within the tolerance")
-                            .into()
-                    }
-                    Rung3Limb::HullValue => format!(
-                        "the carrier's distance{of} at a point of it is within the tolerance"
-                    )
-                    .into(),
-                    Rung3Limb::Tube => SsiLimb::Tube.question(),
-                };
+                let surfaces = operand.map_or_else(
+                    || "its surfaces".to_owned(),
+                    |kind| format!("the {}", kind.name()),
+                );
                 write!(
                     f,
                     concat!("whether {}", geom_core::undecided!(), ": {}"),
-                    asked,
+                    limb.ssi().question_of("the carrier", &surfaces),
                     cause.payload()
                 )
             }

@@ -9932,8 +9932,8 @@ mod apex_section_standing_rows {
 
     /// **The plane-cone table's refusals stand by their own cause through
     /// the apex section** ([`geom_brep::SectionError::refusal`]): a carrier
-    /// left undecided by its margin, a cone on its convention's edge in
-    /// band, and a cone outside it an abort. Red where the table's refusal
+    /// left undecided and a cone on its convention's edge by their margins,
+    /// and a cone outside it an abort. Red where the table's refusal
     /// stands as one abort for all.
     #[test]
     fn the_cone_tables_refusals_stand_by_their_cause_through_the_apex() {
@@ -9960,16 +9960,17 @@ mod apex_section_standing_rows {
             Ok(Refusal::Margin(diag)),
             "a carrier in band, by its margin"
         );
+        let at = geom_brep::recourse::Classified {
+            margin: geom_core::MarginDiag::value(5e-10),
+            band: diag.band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+        };
         assert_eq!(
             table(geom_brep::SectionError::ConeAtTheBand {
                 what: geom_brep::SectionPoseRead::PlaneConeSin.key(),
-                at: geom_brep::recourse::Classified {
-                    margin: geom_core::MarginDiag::value(5e-10),
-                    band: diag.band,
-                    predicate: geom_core::test_support::StandIn::Reading.erased(),
-                },
+                at,
             }),
-            Ok(Refusal::InBand),
+            Ok(Refusal::Margin(at.reading())),
             "a cone on its convention's edge"
         );
         assert_eq!(
