@@ -1443,9 +1443,9 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
 
 /// Whether `got` is the refusal of a root that a box leaves wider than the band.
 fn refuses_a_wide_root(got: &Result<Meetings<Interval>, MeetRefusal<Interval>>) -> bool {
-    let row = |why: &geom_core::Indeterminate| why.predicate.map(|p| p.name());
+    let row = |why: &geom_core::Indeterminate| why.predicate.name();
     matches!(got, Err(r) if matches!(&r.fault, MeetFault::Escalated(why)
-        if row(why) == Some(MeetRead::PairGap.erased().name())))
+        if row(why) == MeetRead::PairGap.erased().name()))
 }
 
 /// **Only the ends that are one vertex go unread.** Two lines that share a
