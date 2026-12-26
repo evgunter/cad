@@ -63,10 +63,10 @@ mod a_closed_rim_promotes_whatever_its_spline_form;
 mod a_cone_split_along_an_open_conic_reads_back;
 #[path = "a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs"]
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
-#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
-mod a_far_plane_or_axis_is_held_in_the_box;
 #[path = "a_drilled_rod_read_back_shells.rs"]
 mod a_drilled_rod_read_back_shells;
+#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
+mod a_far_plane_or_axis_is_held_in_the_box;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
