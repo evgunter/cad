@@ -941,8 +941,12 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             max_terms: 4096,
             max_degree: 128,
         };
-        let readings = over_within(budget, &shape, lo, hi, |body, band| {
-            topo::test_support::each_aim(body, band)
+        let (readings, flat) = over_within(budget, &shape, lo, hi, |body, band| {
+            let flat = |(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { .. }));
+            (
+                topo::test_support::each_aim(body, band),
+                body.faces().map(flat).collect::<Vec<_>>(),
+            )
         })
         .unwrap_or_else(|refusal| panic!("±{half:e}: the door refuses the disc: {refusal}"));
         let kinds: Vec<&str> = readings.iter().map(|r| kind(r)).collect();
@@ -951,7 +955,7 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             "±{half:e}: a wrong side: {readings:?}"
         );
         println!("±{half:e}: {}", tally(&readings));
-        // The two caps, then the two walls.
+        assert_eq!(flat, [true, true, false, false], "two caps, then two walls");
         let read = match half {
             _ if half < 1e-3 => ["out"; 4],
             _ if half < 0.08 => ["out", "out", "aside:crossing", "aside:crossing"],
