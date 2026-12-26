@@ -16,9 +16,9 @@ use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ExtrudeError, Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::Body;
+use topo::{Body, ContactMark};
 
-use crate::common::contact_edges::intrinsic_edges;
+use crate::common::contact_edges::rows_marked;
 
 const MERIDIAN_R: f64 = 0.25;
 
@@ -87,60 +87,39 @@ fn bored_ring(r_bore: f64) -> Result<Body<f64>, sweep::RevolveError> {
     revolve(&profile, axis, Revolution::Full, Tol::witness()).map(|r| r.body.into_body())
 }
 
-/// What a verb did with a smooth join at one margin, as one value the
+/// What tier 3 marks a smooth join at one margin, as one value the
 /// ladder rows can compare across the band.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 enum Answer {
-    Intrinsic,
-    Conventional,
-    RefusedInBand,
+    Determinate,
+    UnderDetermined,
+    Unmarked,
 }
 
 /// The ladder of margins every "the band is walked, not sampled" row
 /// below uses: two decades under ε, just under ε, the band's two ends
 /// from the inside, its geometric mean, just over `K·ε`, and two
 /// decades over it. The kernel's answer must be monotone in this
-/// order — conventional, then refusal, then intrinsic — with the
+/// order — under-determined, then unmarked, then determinate — with the
 /// transitions at ε and at `K·ε` and nowhere else.
 fn ladder() -> Vec<(f64, Answer)> {
     let b = band();
     let (z, k) = (b.zero(), b.escalate());
     vec![
-        (z / 100.0, Answer::Conventional),
-        (z / 2.0, Answer::Conventional),
-        (z * 1.5, Answer::RefusedInBand),
-        ((z * k).sqrt(), Answer::RefusedInBand),
-        (k / 1.5, Answer::RefusedInBand),
-        (k * 1.5, Answer::Intrinsic),
-        (k * 100.0, Answer::Intrinsic),
+        (z / 100.0, Answer::UnderDetermined),
+        (z / 2.0, Answer::UnderDetermined),
+        (z * 1.5, Answer::Unmarked),
+        ((z * k).sqrt(), Answer::Unmarked),
+        (k / 1.5, Answer::Unmarked),
+        (k * 1.5, Answer::Determinate),
+        (k * 100.0, Answer::Determinate),
     ]
-}
-
-/// The escalation payload every refusing rung must carry: the one
-/// metered predicate's name, and a margin really inside the band.
-fn check_payload(source: &geom_core::Indeterminate, margin: f64) {
-    assert_eq!(
-        source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
-        "the refusal names the rule's one metered predicate"
-    );
-    let b = band();
-    match source.margin.diagnostic_f64_for_error_text() {
-        geom_core::ErrorTextReading::Value(m) => assert!(
-            m.abs() > b.zero() && m.abs() < b.escalate(),
-            "the reported margin is inside the band at the rung asking for {margin:e}: \
-             {m:e} against ({:e}, {:e})",
-            b.zero(),
-            b.escalate()
-        ),
-        other => panic!("an in-band refusal reports a value, not {other:?}"),
-    }
 }
 
 /// **The extrude strut at every rung's height.** The block's walls
 /// run its profile, so the wedge between them is levered at the fillet
 /// radius (`topo::wedge_reach`) whatever the height the ladder derives:
-/// every rung stores the intrinsic tangency on all eight struts. The
+/// every rung marks all eight struts tangent on the rows they state. The
 /// band is walked through the revolve twin below, whose arm is a
 /// radius.
 #[test]
@@ -148,38 +127,30 @@ fn an_extrude_strut_reads_its_walls_at_every_rungs_height() {
     for (margin, _) in ladder() {
         let body = filleted_block(free_length_for(margin)).expect("the block builds");
         assert_eq!(
-            intrinsic_edges(&body),
+            rows_marked(&body, ContactMark::Tangent),
             8,
-            "the height for margin {margin:e}: every strut stores the intrinsic tangency"
+            "the height for margin {margin:e}: every strut is a tangency"
         );
     }
 }
 
 /// The revolve twin: the ladder through the other verb, whose arm is
-/// the bore's radius, so the band is walked.
+/// the bore's radius, so the band is walked. The join builds at every
+/// rung, on the row it states, and only its mark changes.
 #[test]
 fn a_revolve_latitude_join_answers_the_whole_ladder_the_same_way() {
     for (margin, want) in ladder() {
-        let got = match bored_ring(free_length_for(margin)) {
-            Ok(body) => {
-                if intrinsic_edges(&body) == 1 {
-                    Answer::Intrinsic
-                } else {
-                    assert_eq!(
-                        intrinsic_edges(&body),
-                        0,
-                        "the one latitude join answers once at margin {margin:e}"
-                    );
-                    Answer::Conventional
-                }
-            }
-            Err(sweep::RevolveError::SliverJoin { escalation, .. }) => {
-                check_payload(&escalation.diag(), margin);
-                Answer::RefusedInBand
-            }
-            Err(other) => panic!("unexpected refusal at margin {margin:e}: {other:?}"),
-        };
-        assert_eq!(got, want, "the latitude join's answer at margin {margin:e}");
+        let body = bored_ring(free_length_for(margin))
+            .unwrap_or_else(|e| panic!("margin {margin:e}: the walls run on: {e:?}"));
+        let got: Vec<Answer> = [
+            (ContactMark::Tangent, Answer::Determinate),
+            (ContactMark::SmoothUnderdetermined, Answer::UnderDetermined),
+            (ContactMark::Unmarked, Answer::Unmarked),
+        ]
+        .into_iter()
+        .flat_map(|(mark, answer)| vec![answer; rows_marked(&body, mark)])
+        .collect();
+        assert_eq!(got, [want], "the one latitude join at margin {margin:e}");
     }
 }
 

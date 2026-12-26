@@ -1730,35 +1730,69 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
 
+/// **Two copies of one plane, their edges stated as the pair's line**: the
+/// certificate asks only that the line lies on both, so both edges stand,
+/// and that the two faces are one is check 12's to say, of the faces.
 #[test]
-fn sliver_dihedral_at_rest_is_rejected() {
+fn two_copies_of_one_plane_are_refused_as_mergeable_and_not_at_their_edge() {
     let tol = Tol::witness();
-    // Tilt one face's plane by the run-scaled sliver angle 3ε: both
-    // MappedCurve attachments were legal (conventional descriptions
-    // carry no dihedral requirement), but at rest the wedge is
-    // indeterminate — the material wedge-angle predicate escalates.
+    let (mut body, _) = coplanar_pillow(tol);
+    let edges: Vec<_> = body.edges().map(|(edge, _)| edge).collect();
+    for edge in edges {
+        let [a, b] =
+            crate::edge_faces(&body, edge).map(|face| body.get_face(face).unwrap().surface);
+        assert_ne!(a, b, "two records of the plane");
+        let mut spec =
+            EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(a, b),
+            selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
+        };
+        body.set_edge_curve(edge, spec, tol)
+            .expect("it lies on both");
+    }
+    assert_pillow_rests(&body, tol);
+}
+
+/// [`coplanar_pillow`] with the split face's plane tilted by the
+/// run-scaled sliver angle 3ε about its chords, facing the way the seed's
+/// does (`turn` = 1) or against it (−1). The chart descriptions carry no
+/// dihedral requirement, so the edges stay legal as they were stored.
+fn tilted_pillow(turn: f64, tol: Tol) -> Body<f64> {
     let (mut body, split) = coplanar_pillow(tol);
-    let eps = tol.eps();
-    let theta = 3.0 * eps;
+    let theta = 3.0 * tol.eps();
     let surface_key = body.get_face(split.face).unwrap().surface;
     *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::new(0.0, turn * theta.sin(), turn * theta.cos()),
             Vec3::unit_x(),
         ),
     };
-    let errs = validate_geometric(&body, tol).unwrap_err();
-    assert!(
-        errs.iter().any(|e| matches!(
+    body
+}
+
+/// Whether tier 3 finds a sliver wedge in `body`.
+fn finds_a_sliver_wedge(body: &Body<f64>, tol: Tol) -> bool {
+    validate_geometric(body, tol).unwrap_err().iter().any(|e| {
+        matches!(
             e,
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::Dihedral,
                 ..
             }
-        )),
-        "{errs:?}"
-    );
+        )
+    })
+}
+
+/// **An angle in the band refuses where the faces stand over each other**,
+/// their normals opposed, and is asked for nothing where the normals agree
+/// and the faces run on to opposite sides of the edge (DESIGN `[edges]`).
+#[test]
+fn a_sliver_wedge_is_rejected_where_the_normals_oppose() {
+    let tol = Tol::witness();
+    assert!(finds_a_sliver_wedge(&tilted_pillow(-1.0, tol), tol));
+    assert!(!finds_a_sliver_wedge(&tilted_pillow(1.0, tol), tol));
 }
 
 #[test]
@@ -1777,8 +1811,8 @@ fn dangling_description_is_a_tier1_error() {
         pair: geom_brep::SurfacePair::new(s_seed, s_plus),
         selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
     };
-    // NB: coincident planes would fail transversality — so tilt the
-    // split face definitively first (a legal corner), then upgrade.
+    // Tilt the split face off the seed's plane first (a legal corner), so
+    // that the two planes determine the line, then upgrade.
     *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };

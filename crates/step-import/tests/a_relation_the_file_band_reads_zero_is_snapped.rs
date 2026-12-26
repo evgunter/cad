@@ -923,6 +923,8 @@ fn a_fillets_offset_is_read_at_its_faces() {
 /// (`d` ≈ 2 mm). This is the file's inconsistency under D7's O(ε_in)
 /// bound
 /// (`work/importgate/a-tangent-edge-printed-as-a-crossing-line-refuses-at-the-build.md`).
+/// A bite well inside the run's ε leaves the printed line on both walls to
+/// the run, and it is their edge as it stands.
 #[test]
 fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
     let text = filleted();
@@ -969,6 +971,7 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
                 nudge_point(&t, p, 1, d)
             });
         match import(&file) {
+            Ok(_) if g < 0.1 * tol().eps() => {}
             Err(StepImportError::Interpretation {
                 id,
                 refusal:
@@ -992,7 +995,8 @@ fn a_tangent_edge_printed_as_a_crossing_line_is_read_off_its_ruling() {
                      axis's move: {miss:e}"
                 );
             }
-            other => panic!("g {g:e}: the printed line read off its ruling, got {other:?}"),
+            Ok(_) => panic!("g {g:e}: imports, its printed line {d:e} off the ruling"),
+            Err(other) => panic!("g {g:e}: the printed line read off its ruling, got {other:?}"),
         }
     }
 }

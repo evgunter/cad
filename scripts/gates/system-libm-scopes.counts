@@ -88,7 +88,9 @@ crates/sweep/src/blend/open/end_face.rs 2
 crates/sweep/src/blend/surgery.rs 7
 crates/sweep/src/lib.rs 1
 crates/sweep/src/skin.rs 1
+crates/sweep/src/swept.rs 1
 crates/topo/src/boolean/contact_verify.rs 3
+crates/topo/src/boolean/edge_join.rs 1
 crates/topo/src/boolean/face_reading.rs 1
 crates/topo/src/boolean/faces_first.rs 1
 crates/topo/src/boolean/join.rs 2
@@ -106,6 +108,7 @@ crates/topo/src/clearance.rs 2
 crates/topo/src/clearance/part_distance.rs 4
 crates/topo/src/cover.rs 2
 crates/topo/src/draft.rs 1
+crates/topo/src/edge_wedge.rs 2
 crates/topo/src/face_boxes.rs 1
 crates/topo/src/held.rs 1
 crates/topo/src/injective.rs 4

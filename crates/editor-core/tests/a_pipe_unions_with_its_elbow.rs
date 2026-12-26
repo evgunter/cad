@@ -731,9 +731,9 @@ fn a_long_pipe_whose_ruling_meets_the_bends_carrier_again_passes_the_crossing_la
 /// there stops on its end's order in band at `10ε` and is read past at
 /// `30ε` and `100ε`
 /// (`an_edge_ending_near_a_neutral_point_stops_where_its_distance_says`).
-/// The axis turned `20ε` puts the neutral point in band of a seam edge's
-/// station: the junction glues, and the seam's description, which its
-/// bend decides, refuses typed on the bend.
+/// The axis turned `10ε` to `100ε` puts the neutral point in band of a seam edge's
+/// station: the junction glues, the seam states the circle that its two
+/// walls share, and whether they bend apart there is left undecided.
 #[test]
 fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
     // 1e-8, 3e-8 and 1e-7 at ε = 1e-9, where the station's margin `≈ δ/6`
@@ -757,14 +757,13 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
             builds_at(&j, closed_form(true, off), &what);
         }
     }
-    let (off, _) = turned(true, 20.0 * Tol::witness().eps());
-    let j = join(true, CapEnd::End, off);
-    glues_its_walls_a_junction(&j, 8, "turned 20ε");
-    let e = refusal(&j, "turned 20ε");
-    assert!(
-        matches!(e.escalated(), Some((topo::BooleanDecision::SeamJet, _))),
-        "turned 20ε: the seam's description, on its bend in band: {e:?}"
-    );
+    for by in [10.0, 20.0, 100.0] {
+        let what = format!("turned {by}ε");
+        let (off, _) = turned(true, by * eps);
+        let j = join(true, CapEnd::End, off);
+        glues_its_walls_a_junction(&j, 8, &what);
+        builds_at(&j, closed_form(true, off), &what);
+    }
 }
 
 /// The ring split in two with its first vertex `phase` round from `+x`.

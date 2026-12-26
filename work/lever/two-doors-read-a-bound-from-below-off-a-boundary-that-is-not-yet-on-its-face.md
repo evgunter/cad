@@ -58,4 +58,17 @@ vertices against the trimmed face's.
 Owed with the first two: each door reads its bound from below off the
 points of the faces as it leaves them.
 
+## 2026-12-24: what a door still reads of the class there
+
+The certificate of a shared row of two walls with closed forms, and of a
+line between two planes, reads no class (`geom_brep::certify`), so at all
+four doors it answers alike whatever boundary stands. An operation on a body
+with an undecided joint therefore answers alike in either order of its
+operands (`crates/sweep/tests/a_joint_typed_a_hair_off_tangent_builds.rs`,
+`every_operation_takes_a_typed_tangent_joint_in_either_operand`).
+
+What still reads the class at these doors is a witnessed section of two
+walls that are not both planes, a `TangentIntersection`, a pair stated by its
+incidence (`OnPair`), and a row between two spline walls.
+
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).

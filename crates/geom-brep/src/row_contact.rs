@@ -1,15 +1,13 @@
-//! **A shared row's contact class** (D2's structural selector,
-//! [`crate::SharedRow`]): whether the two surfaces cross along the whole
-//! row or touch along the whole row. A row that is neither refuses.
+//! **A shared row** (D2's structural selector, [`crate::SharedRow`]): the
+//! pick of one along a carrier, and how its two surfaces meet along it.
 //!
 //! A structural selector owes no transversality margin: its curve is a row
-//! of both charts by construction, picked without measuring, whatever the
-//! contact order. What its certificate does measure is decided with a
-//! margin like anything the kernel measures: each image's certificate, and
-//! here the class, each a bound levered to the edge. A row read as crossing
-//! where the surfaces touch somewhere along it is the defect this reading
-//! exists to exclude, so neither class is ever read off sampled feet: the
-//! class is the one reading of the faces' contact over the whole edge
+//! of both charts by construction, picked without measuring. Its
+//! certificate asks that the row lies on both walls, and of two analytic
+//! walls nothing more (C2). How they meet, crossing or touching along the
+//! whole row, is a reading of its own, for whoever needs it and for the row
+//! of two spline walls ([`RowContact`]). It is never read off sampled feet:
+//! it is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or the angle two spline charts leave the
 //! edge at along a row of both.
@@ -23,12 +21,11 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Lever, Margin, Sign};
 
 use crate::certify::{CertifyError, NOT_A_SAMPLE, RowRefusal};
-use crate::description::{WallRow, harmonic_row, wall_row};
+use crate::description::{HarmonicRow, WallRow, harmonic_row, wall_row};
 use crate::keys::SurfaceKey;
 use crate::pcurve_cache::{Pcurve, PcurveCache, PcurveCheck};
 
-/// What a shared row's certificate reads of its two surfaces' contact
-/// along the row ([`analytic_row_contact`]).
+/// How a shared row's two surfaces meet along it ([`analytic_row_contact`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RowContact {
     /// The surfaces cross along the whole row: their normals' sine is
@@ -42,12 +39,22 @@ pub enum RowContact {
 /// **The shared row of two analytic walls along `carrier`**, where it is
 /// one: each wall's closed-form image of the carrier over `(t0, t1)`
 /// ([`crate::pcurve_cache::chart_pcurve_over`]) is a row of that wall's
-/// analytic chart (`certify::pair_rows`). `None` otherwise. A
-/// construction that knows its edge is a row of both walls' charts (a
-/// blend's section, where two bands meet) states it here. This is the
-/// pick; the shared row's certificate checks it where the description is
-/// written, certifying each image and reading the row's contact class
-/// ([`RowContact`]), and its refusal is that edge's finding.
+/// analytic chart (`certify::pair_rows`), clear of the chart's singular
+/// points. `None` otherwise, a generator that ends at its cone's apex among
+/// them: no row is certified there. A construction that knows its edge is a
+/// row of both walls' charts (a blend's section, where two bands meet)
+/// states it here. This is the pick; the shared row's certificate checks it
+/// where the description is written, certifying each image, and its refusal
+/// is that edge's finding. Neither asks how the two walls meet along the
+/// row.
+///
+/// **Which edges are stated so.** Between two walls that are not both
+/// planes, every edge that is such a row: the two surfaces may meet in
+/// several curves, or in a strip where they part by less than ε, and the row
+/// says which curve it is with no angle read. Two planes that cross do so in
+/// one line, which the pair names, so their edge is the pair's
+/// `Intersection`, and is stated as the row where the angle does not tell
+/// that they cross. [`geom::Surface::are_planes`] tells the two apart.
 pub fn analytic_shared_row<T: Decide>(
     pair: crate::SurfacePair,
     walls: [(SurfaceKey, &Surface<T>); 2],
@@ -55,50 +62,78 @@ pub fn analytic_shared_row<T: Decide>(
     (t0, t1): (T, T),
     band: Band,
 ) -> Option<crate::CurveSelector<T>> {
-    let image = |wall: &Surface<T>| {
-        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
-    };
     let [(ka, wa), (kb, wb)] = walls;
-    let (ia, ib) = (image(wa)?, image(wb)?);
-    let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
-    if rows != Some([WallRow::Analytic, WallRow::Analytic]) {
-        return None;
-    }
+    let [ia, ib] = analytic_row_images([wa, wb], carrier, (t0, t1), band)?;
     let row = crate::SharedRow::new(pair, (ka, ia), (kb, ib))?;
     Some(crate::CurveSelector::Structural(
         crate::Structural::SharedRow(row),
     ))
 }
 
-/// **Whether `carrier` over `(t0, t1)` is a row that reaches a singular
-/// point of either wall's chart**: a cone's ruling to its apex. The shared
-/// row's certificate refuses such a row ([`RowRefusal::Singular`]). False
-/// for a wall whose chart gives the carrier no image, or one that is no
-/// analytic row.
+/// **`spec`'s shared row picked on the walls it names now**
+/// ([`analytic_shared_row`]), for the door that writes an edge on a body: a
+/// wall may have moved there, or be another record of itself. A row's images
+/// are read in its walls' charts, so they follow the walls, as a chart image
+/// that a door derives does; the carrier and the interval stay as they are.
 ///
-/// # Errors
-///
-/// As `row_clear_of_singularities`, where a wall's reading is undecided.
-pub fn row_reaches_a_singularity<T: Decide>(
-    walls: [(SurfaceKey, &Surface<T>); 2],
+/// Where the two walls are read to hold no such row now, an offset cap
+/// cutting a cone off its axis or a wall that has become a spline, the edge
+/// is the pair's curve through its middle. No finding is lost there: that
+/// curve's certificate asks that it lies on both walls, as the row's does,
+/// and also that they cross. A description that is no shared row, and a row
+/// of two spline walls, come back as they are.
+#[must_use]
+pub fn row_on_its_walls<T: Decide>(
+    spec: crate::EdgeCurveSpec<T>,
+    wall: impl Fn(SurfaceKey) -> Option<Surface<T>>,
+    band: Band,
+) -> crate::EdgeCurveSpec<T> {
+    let crate::EdgeDescriptionSpec::Intersection {
+        pair,
+        selector: crate::CurveSelector::Structural(_),
+    } = spec.description
+    else {
+        return spec;
+    };
+    let [ka, kb] = pair.keys();
+    let (Some(wa), Some(wb)) = (wall(ka), wall(kb)) else {
+        return spec;
+    };
+    let (t0, t1) = (spec.param_start, spec.param_end);
+    if wa.spline_chart().is_some() && wb.spline_chart().is_some() {
+        return spec;
+    }
+    let selector = analytic_shared_row(pair, [(ka, &wa), (kb, &wb)], &spec.carrier, (t0, t1), band)
+        .unwrap_or_else(|| crate::CurveSelector::Witness(spec.carrier.mid_point(t0, t1)));
+    crate::EdgeCurveSpec {
+        description: crate::EdgeDescriptionSpec::Intersection { pair, selector },
+        ..spec
+    }
+}
+
+/// The two walls' images of `carrier` over `(t0, t1)` where each is a row
+/// of its wall's analytic chart, clear of the chart's singular points:
+/// [`analytic_shared_row`]'s pick for a reader that holds the two surfaces
+/// and no key of theirs.
+pub fn analytic_row_images<T: Decide>(
+    [wa, wb]: [&Surface<T>; 2],
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
-) -> Result<bool, CertifyError> {
-    for (key, wall) in walls {
-        let Ok(image) = crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band) else {
-            continue;
-        };
-        match row_clear_of_singularities(key, wall, &image, (t0, t1), band) {
-            Ok(()) | Err(CertifyError::Unimplemented) => {}
-            Err(CertifyError::Row {
-                refusal: RowRefusal::Singular,
-                ..
-            }) => return Ok(true),
-            Err(undecided) => return Err(undecided),
-        }
+) -> Option<[Pcurve<T>; 2]> {
+    let image = |wall: &Surface<T>| {
+        crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band).ok()
+    };
+    let (ia, ib) = (image(wa)?, image(wb)?);
+    let rows = crate::certify::pair_rows([(wa, &ia), (wb, &ib)], (t0, t1), band);
+    if rows != Some([WallRow::Analytic, WallRow::Analytic]) {
+        return None;
     }
-    Ok(false)
+    for (wall, image) in [(wa, &ia), (wb, &ib)] {
+        // The key names the wall in a refusal, and none is told here.
+        row_clear_of_singularities(SurfaceKey::default(), wall, image, (t0, t1), band).ok()?;
+    }
+    Some([ia, ib])
 }
 
 /// **A row of `wall` keeps clear of its chart's singular points over
@@ -127,7 +162,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     if wall_row(wall, image) != Ok(WallRow::Analytic) {
         return Err(CertifyError::Unimplemented);
     }
-    let row = match harmonic_row(image, (t0, t1), band) {
+    let row = match harmonic_row(wall, image, (t0, t1), band) {
         Ok(Some(row)) => row,
         Ok(None) => return Err(CertifyError::Unimplemented),
         Err(cause) => {
@@ -160,7 +195,11 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
             let start = v(t0)?;
             // A parallel holds `v`; a generator's `v` is linear in `t`, so
             // its two ends' signs are its whole span's.
-            let end = if row.along_u { start } else { v(t1)? };
+            let end = if row == HarmonicRow::AlongU {
+                start
+            } else {
+                v(t1)?
+            };
             if start == Sign::Zero || start != end {
                 singular
             } else {

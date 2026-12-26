@@ -4546,16 +4546,18 @@ fn of_attachment(
 }
 
 /// Describes each worklist edge from its two faces' surfaces
-/// (structural adjacency): definitely transverse ⇒ `Intersection` with
-/// the chord-midpoint witness; definitely smooth ⇒ the must-carry rule
-/// over the edge ([`must_carry_reading`]) — the intrinsic
-/// `TangentIntersection` where the surfaces determine the locus, else
-/// the conventional description (D2's split); an undecided reading,
-/// or a seam a corner at one station and smooth at another, refuses
-/// typed. `skipped` is the merge stage's record of the groups
-/// it left unglued. The boolean's minted edges and the merge door's
-/// kept boundaries are both described here, and each door words the
-/// refusal as its own.
+/// (structural adjacency). One that states a row the two faces' charts
+/// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
+/// with the chord-midpoint witness; definitely smooth ⇒ the must-carry
+/// rule over the edge ([`must_carry_reading`]) — the intrinsic
+/// `TangentIntersection` where the surfaces determine the locus, else the
+/// conventional description (D2's split); an undecided reading is stated as
+/// the row the two charts share, where they share one and the faces run on
+/// to opposite sides of it, and refuses typed elsewhere, as does a seam a
+/// corner at one station and smooth at another. `skipped` is the merge
+/// stage's record of the groups it left unglued. The boolean's minted edges
+/// and the merge door's kept boundaries are both described here, and each
+/// door words the refusal as its own.
 ///
 /// A worklist edge is a key the caller carries: its miss refuses typed
 /// ([`EdgeDescribeFailure::NotWalkable`]).
@@ -4597,6 +4599,15 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
             |side: crate::readback::EdgeSide| body.proven_face(side.face).expect_described();
         let (surf1, surf2) = (surface_of(sides.plus), surface_of(sides.minus));
         let existing = body.proven_edge(edge).certified().cloned();
+        // A row of both faces' charts is certified on them by incidence
+        // alone, so where the two faces still wear those charts nothing
+        // about it is asked again.
+        if s1 != s2
+            && let Some((pair, _)) = existing.as_ref().and_then(|c| c.description().shared_row())
+            && pair == geom_brep::SurfacePair::new(s1, s2)
+        {
+            continue;
+        }
         let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
         let (carrier, interval) = draft.span();
         let reach_read =
@@ -4611,20 +4622,49 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or_else(|| DescribeRefusal::failed(edge, EdgeDescribeFailure::Unplaced))
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
-        match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band).map_err(
-            |refusal| match refusal {
-                crate::pcurves::SeamUnread::Lever(e) => DescribeRefusal::undecided(edge, e.into()),
-                crate::pcurves::SeamUnread::Kind(kind, diag) => {
-                    DescribeRefusal::undecided(edge, unread_kind(kind, diag))
-                }
-                crate::pcurves::SeamUnread::Crease(_) => {
-                    DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease)
-                }
-                crate::pcurves::SeamUnread::SmoothAtAFit => {
-                    DescribeRefusal::failed(edge, EdgeDescribeFailure::SmoothAtAFit)
-                }
-            },
-        )? {
+        // An edge whose class is undecided is stated as the row that its
+        // two faces' charts share, where they do and the faces run on: it
+        // is certified by incidence alone, and nothing rests on its class.
+        let row = || {
+            existing.as_ref()?;
+            (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+            let pair = geom_brep::SurfacePair::new(s1, s2);
+            let walls = [(s1, surf1), (s2, surf2)];
+            let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;
+            Some(geom_brep::EdgeDescriptionSpec::Intersection { pair, selector })
+        };
+        let state_row = |pass: &mut crate::wedge_reach::Describing<'_, T>, row| {
+            pass.restate_edge(
+                crate::policy_lane::KernelSite::SeamIntersection,
+                edge,
+                row,
+                tol,
+            )
+            .map_err(|e| of_attachment(edge, EdgeDescribeFailure::Intersection, carrier.kind(), e))
+        };
+        let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
+            Ok(class) => class,
+            Err(crate::pcurves::SeamUnread::Lever(e)) => {
+                let Some(row) = row() else {
+                    return Err(DescribeRefusal::undecided(edge, e.into()));
+                };
+                state_row(&mut pass, row)?;
+                continue;
+            }
+            Err(crate::pcurves::SeamUnread::Kind(kind, diag)) => {
+                return Err(DescribeRefusal::undecided(edge, unread_kind(kind, diag)));
+            }
+            Err(crate::pcurves::SeamUnread::Crease(_)) => {
+                return Err(DescribeRefusal::failed(edge, EdgeDescribeFailure::Crease));
+            }
+            Err(crate::pcurves::SeamUnread::SmoothAtAFit) => {
+                return Err(DescribeRefusal::failed(
+                    edge,
+                    EdgeDescribeFailure::SmoothAtAFit,
+                ));
+            }
+        };
+        match class {
             geom_brep::DihedralClass::Transverse => {
                 let carrier = draft.span().0.kind();
                 let drafted = crate::pcurves::seam_intersection(
@@ -4687,16 +4727,19 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     let c = existing.as_ref().ok_or_else(corrupt)?;
                     let (t0, t1) = c.params();
                     let (_, [sa, sb]) = geom_brep::SurfacePair::sorted(s1, surf1, s2, surf2);
-                    must_carry_reading(sa, sb, c.carrier(), t0, t1, reach, band).map_err(
-                        |refusal| match refusal {
-                            SeamRefusal::Undecided(escalation) => {
-                                DescribeRefusal::undecided(edge, escalation)
-                            }
-                            SeamRefusal::Mixed(stations) => {
-                                DescribeRefusal::Mixed { edge, stations }
-                            }
-                        },
-                    )?
+                    match must_carry_reading(sa, sb, c.carrier(), t0, t1, reach, band) {
+                        Ok(reading) => reading,
+                        Err(SeamRefusal::Undecided(escalation)) => {
+                            let Some(row) = row() else {
+                                return Err(DescribeRefusal::undecided(edge, escalation));
+                            };
+                            state_row(&mut pass, row)?;
+                            continue;
+                        }
+                        Err(SeamRefusal::Mixed(stations)) => {
+                            return Err(DescribeRefusal::Mixed { edge, stations });
+                        }
+                    }
                 };
                 if reading == SeamReading::Intrinsic {
                     // Mint the intrinsic tangency on the existing

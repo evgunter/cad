@@ -1510,19 +1510,13 @@ fn survives_wire_quarter_arc_sphere_cap_with_tangent_join() {
         description(&t.body, t.rims[0][1].unwrap()),
         EdgeDescription::Intersection { .. }
     ));
-    // Tangent cylinder-sphere join: INTRINSIC since M5 PR 12. HISTORY:
-    // this pin read `MappedCurve` from M2 to S13, because the jet
-    // certificate's span bounds covered only LINE carriers and a
-    // latitude join's carrier is a circle — so tier 3's must-carry
-    // could not demand the intrinsic description and the constructor
-    // did not store it. PR 12's circle arm retired that class (with its
-    // equivariance proof), and prefer-intrinsic (D2/OQ7) then demands
-    // what it always meant to: the cylinder and the sphere DETERMINE
-    // this locus, `κ_rel = 1/R` is bounded away from zero, and the
-    // description says so.
+    // Tangent cylinder-sphere join: the latitude both charts share.
     assert!(matches!(
         description(&t.body, t.rims[0][2].unwrap()),
-        EdgeDescription::TangentIntersection { .. }
+        EdgeDescription::Intersection {
+            selector: geom_brep::CurveSelector::Structural(_),
+            ..
+        }
     ));
     // The sphere meridian arc is the sphere's seam, the pole its tip.
     assert_seam_of(&t.body, meridians[2].unwrap(), sphere_key);

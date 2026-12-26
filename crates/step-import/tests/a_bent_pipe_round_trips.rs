@@ -957,7 +957,8 @@ fn a_taper_off_the_section_circle_refuses_in_band() {
 
 /// **A ball on a bend's end round-trips on the circle it meets it at**: a
 /// ball wider than the pipe, united with it, whose centre stands behind the
-/// end on the pipe's own line.
+/// end on the pipe's own line. The union states the circle by a point on it,
+/// and the import by the row it is of both walls.
 #[test]
 fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
     let (behind, radius) = (0.1, TUBE.hypot(0.1));
@@ -971,8 +972,13 @@ fn a_ball_on_a_bends_end_comes_back_on_its_circle() {
     let cap = radius - behind;
     let want =
         PI * TUBE * TUBE + PI * (4.0 * radius.powi(3) - cap * cap * (3.0 * radius - cap)) / 3.0;
-    let back = round_trip("knob", &knob, want);
-    assert_eq!(made_of(&back), made_of(&knob));
+    let back = made_of(&round_trip("knob", &knob, want));
+    let mut sent = made_of(&knob);
+    let rows = back.get("edge structural").copied().unwrap_or(0);
+    assert_eq!(rows, 2, "the circle's two halves: {back:?}");
+    *sent.get_mut("edge witness").expect("the union's circle") -= rows;
+    assert_eq!(sent.insert("edge structural".to_owned(), rows), None);
+    assert_eq!(back, sent);
 }
 
 /// The half profile `(x, z)` with its bulges, turned about the pipe's line.
@@ -1065,9 +1071,11 @@ fn a_flare_at_either_end_of_a_bend_imports_on_its_circles() {
     }
 }
 
-/// A flare three ε off the bend's section circle is undecided there, and no
-/// smaller tolerance is offered: across the pipe, in its width, or along it,
-/// where the band leaves open whether the walls touch.
+/// A flare three ε off the bend's section circle, across the pipe or in its
+/// width, is undecided there, and no smaller tolerance is offered. Along the
+/// pipe the circle is a row of both walls still, and whether they touch on
+/// it is not asked: what the file misses is the flare's far rim, printed off
+/// its wall, or a vertex on it, by which of the two reads in the band.
 #[test]
 fn a_flare_off_the_section_circle_refuses_in_band() {
     let flare = Leg::Flare {
@@ -1076,41 +1084,34 @@ fn a_flare_off_the_section_circle_refuses_in_band() {
         to: 1.0,
         bulb: false,
     };
-    // Off the circle only meeting on it answers; on it, sloped or not, the
-    // walls meet either way, and a smaller tolerance says which.
-    for (name, unit, asked, sentence, smaller) in [
-        (
-            "across",
-            OUT,
-            SectionCircleRead::Circles,
-            "meet along the circle",
-            false,
-        ),
-        (
-            "wide",
-            WIDE,
-            SectionCircleRead::Circles,
-            "meet along the circle",
-            false,
-        ),
-        (
-            "along",
-            ALONG,
-            SectionCircleRead::FlareTouch,
-            "clearly cross, clearly part, or touch",
-            tol().eps() > 1e-10,
-        ),
-    ] {
+    for (name, unit) in [("across", OUT), ("wide", WIDE)] {
         match moved(&[turn(1000.0, 0.7, 1.0), flare], unit, 3.0 * tol().eps()) {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
-                assert_eq!(source.predicate, Some(asked.erased()), "{name}");
+                let circles = SectionCircleRead::Circles.erased();
+                assert_eq!(source.predicate, Some(circles), "{name}");
                 let told = e.render();
-                assert!(told.contains(sentence), "{name}: {told}");
-                assert_eq!(told.contains("tolerance below"), smaller, "{name}: {told}");
+                assert!(told.contains("meet along the circle"), "{name}: {told}");
+                assert!(!told.contains("tolerance below"), "{name}: {told}");
             }
             other => panic!("{name}, three ε off: {:?}", other.map(|b| made_of(&b))),
         }
     }
+    let refused = moved(&[turn(1000.0, 0.7, 1.0), flare], ALONG, 3.0 * tol().eps());
+    assert!(
+        matches!(
+            refused,
+            Err(StepImportError::Interpretation {
+                refusal: InterpretationRefusal::MissInBand {
+                    reading: InterpretationReading::EdgeOnDescription
+                        | InterpretationReading::VertexBuilt,
+                    ..
+                },
+                ..
+            })
+        ),
+        "along, three ε off: {:?}",
+        refused.map(|b| made_of(&b))
+    );
 }
 
 /// **A long fillet that leaves the bend almost tangent comes back**, on a

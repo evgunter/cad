@@ -25780,9 +25780,12 @@ fn first_order(
     // Barred (a seam near, or one face against itself), the pair goes
     // on to the planes through the shared cell and the graph below, each
     // piece pair under its own; an end has already refused above.
-    let creased = classes
-        .iter()
-        .all(|(_, class)| matches!(class, None | Some(crate::EdgeClass::Crease(_))));
+    let creased = classes.iter().all(|(_, class)| {
+        matches!(
+            class,
+            None | Some(crate::EdgeClass::Crease(_) | crate::EdgeClass::Open)
+        )
+    });
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
     let carried = two && creased;
     if carried {
@@ -46971,6 +46974,11 @@ mod presentation_rows {
         let convex = crate::EdgeClass::Crease(geom_brep::Convexity::Convex);
         let on = beside_a_pinched_cap(true, convex, true);
         assert!(matches!(on, Outcome::Certified { .. }), "on it: {on:?}");
+        // An edge whose turn is not told is no seam: the plane parts the pair
+        // where it reads it off, and nothing is conceded where it does not.
+        let open = |on| beside_a_pinched_cap(on, crate::EdgeClass::Open, true);
+        assert!(matches!(open(true), Outcome::Certified { .. }));
+        assert!(matches!(open(false), Outcome::Split { .. }));
         let off = beside_a_pinched_cap(false, convex, true);
         assert!(matches!(off, Outcome::Split { .. }), "off it: {off:?}");
     }

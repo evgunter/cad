@@ -188,6 +188,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_jogged_shared_row_line_is_restated.rs"]
 mod a_jogged_shared_row_line_is_restated;
+#[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
+mod a_joint_typed_a_hair_off_tangent_builds;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]

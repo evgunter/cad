@@ -1479,7 +1479,7 @@ pub fn glued_pair_overlap<T: geom_brep::ScalarLanes + CertifiedBounds>(
         )
     };
     let (s_a, s_b) = (face_surface(body_a, face_a)?, face_surface(body_b, face_b)?);
-    let planes = matches!((s_a, s_b), (Surface::Plane { .. }, Surface::Plane { .. }));
+    let planes = Surface::are_planes([s_a, s_b]);
     let cylinders = matches!(
         (s_a, s_b),
         (Surface::Cylinder { .. }, Surface::Cylinder { .. })

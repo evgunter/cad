@@ -844,6 +844,7 @@ fn a_memo_never_answers_for_another_piece() {
         eval(&applied.doc),
     );
     let shown = |ev: &Evaluation<f64>| {
+        assert_eq!(why(ev, turned), None, "the revolve stands");
         let editor_core::ValuePayload::Body(b) = &ev.usable(turned).unwrap().payload else {
             panic!("a body")
         };

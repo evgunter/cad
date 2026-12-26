@@ -21,8 +21,9 @@
 //! fractions exact dyadics, the arithmetic a fixed association order —
 //! so two runs over the same body produce byte-identical
 //! [`Certificate`]s. Interior samples (i = 1…7) additionally carry the
-//! transversality check for `Intersection` descriptions (endpoint
-//! vertices may legitimately sit on chart/surface singularities — cone
+//! transversality check for an `Intersection` whose selector is a witness,
+//! unless its two walls are planes, whose line is known in advance
+//! (endpoint vertices may legitimately sit on chart/surface singularities — cone
 //! apexes, sphere poles — where angular classification honestly
 //! poisons; residual checks, which never need a gradient, still run at
 //! the endpoints).
@@ -296,7 +297,8 @@ pub enum CertCheck {
     WitnessMidpoint,
     /// A witness `Intersection`: the crossing angle at an interior
     /// sample, levered to the dihedral displacement margin — must be
-    /// definitely transverse. A shared row's contact reading
+    /// definitely transverse, except along the line of two planes, which is
+    /// certified by incidence alone. A shared row's contact reading
     /// (`row_contact`) escalates under it too.
     Transversality,
     /// Intersection, rung 3: the uniqueness tube's lower bound on the
@@ -3351,7 +3353,8 @@ impl<T: geom_core::Certifies + geom_core::CertifiedBounds> EdgeCurve<T> {
     ///    surfaces does not put the carrier's end, up to ε from it by
     ///    check 3, on them.
     ///    - `Intersection`: implicit residual vs `s1`, then `s2`; at
-    ///      interior samples (i = 1…7) the transversality margin
+    ///      interior samples (i = 1…7) of a witness between any two
+    ///      surfaces but two planes, the transversality margin
     ///      (definitely transverse required), levered at `reach`, the
     ///      faces' extent ([`crate::folded_lever_arm`]); a
     ///      `TangentIntersection`'s second-order arm folds the same
@@ -5582,7 +5585,7 @@ fn wall_row_of<T: Decide>(
     let row = crate::description::wall_row(wall, image).ok()?;
     if row == crate::description::WallRow::Analytic
         && !matches!(
-            crate::description::harmonic_row(image, span, band),
+            crate::description::harmonic_row(wall, image, span, band),
             Ok(Some(_))
         )
     {
@@ -6986,6 +6989,13 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         record_limb(envelope);
     }
 
+    // That a line lies on two planes is all the certificate asks of it, at
+    // any angle, zero included (C2): whether two faces are one is no question
+    // of the edge between them.
+    let line_of_planes = matches!(spec.carrier.curve(), Curve3::Line(_))
+        && matches!(&resolved, Resolved::Intersection { surfs, .. }
+            if Surface::are_planes(surfs.each_ref().map(|(_, wall)| wall)));
+
     // ---- Check 4: per-sample description residuals. ----
     // Jet-schedule accumulators (TangentIntersection only): the weakest
     // sampled second-order data for the tube statement.
@@ -7021,7 +7031,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
                     band,
                     &mut max_residual,
                 )?;
-                if i > 0 && i < CERT_SAMPLES - 1 {
+                if !line_of_planes && i > 0 && i < CERT_SAMPLES - 1 {
                     match wedge_decided(surf1, surf2, p, reach, band) {
                         Ok((DihedralClass::Transverse, _)) => {}
                         Ok((DihedralClass::Smooth, margin)) => {
@@ -7461,11 +7471,12 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
 
     // ---- Intersection under a shared row (D2's structural selector):
     // each wall's certificate of its own row image, limbs 1 and 2 on
-    // that chart (C2), and the row's contact class over the whole row:
-    // the walls cross or touch along all of it, read by the one reader
-    // of an edge's contact (`row_contact`). Two spline walls whose class
-    // that reader leaves undecided are read as a crease only, by the chart
-    // speeds' turn bound. No limb 3: the row is the curve. ----
+    // that chart (C2). No limb 3: the row is the curve. How two analytic
+    // walls meet along it is no part of the certificate. Two spline
+    // walls' contact is read over the whole row, by the one reader of an
+    // edge's contact (`row_contact`), and as a crease only, by the chart
+    // speeds' turn bound, where that reader leaves their class undecided.
+    // ----
     if let Resolved::SharedRow { walls } = &resolved {
         let walls = &**walls;
         // An analytic row is read clear of its chart's singular points
@@ -7495,77 +7506,83 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
             record_limb(hull);
         }
         let [(_, a, image_a), (_, b, image_b)] = walls;
-        let read = crate::row_contact::row_contact(
-            [(a, &held_a), (b, &held_b)],
-            &spec.carrier,
-            (t0, t1),
-            extent,
-            band,
-        );
-        let stations = |a, b| {
-            crate::edge_nurbs::row_transversality(
+        // Check 4 passes an edge beside a spline wall on its stations where
+        // no bound carries them, so two spline walls are read here over the
+        // whole row (C2).
+        let analytic = |s: &Surface<T>| s.spline_chart().is_none();
+        if !(analytic(a) && analytic(b)) {
+            let read = crate::row_contact::row_contact(
+                [(a, &held_a), (b, &held_b)],
                 &spec.carrier,
                 (t0, t1),
-                (a, image_a),
-                (b, image_b),
                 extent,
                 band,
-            )
-            .map_err(|e| from_plane_nurbs(e.lane()))
-        };
-        match (read, a.spline_chart(), b.spline_chart()) {
-            (Some(Ok(_)), ..) => {}
-            // A row the reader leaves undecided: two spline walls'
-            // samples refute first, as they do on a row it does not reach.
-            (Some(Err(undecided @ CertifyError::Escalated { .. })), Some(a), Some(b)) => {
-                stations(a, b)?;
-                return Err(undecided);
-            }
-            (Some(Err(refused)), ..) => return Err(refused),
-            (None, Some(a), Some(b)) => {
-                stations(a, b)?;
-                // An end that does not certify is NaN, over which no piece
-                // reads a sign.
-                let bracket = |x: T| x.ends().map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
-                let span = (bracket(t0).0, bracket(t1).1);
-                // A row image moves monotonically along one coordinate
-                // (`description::row_of`, the admission guard), so over a
-                // piece it lies in the hull of its two ends' images,
-                // wherever the row is cut into pieces.
-                let read = |lo: f64, hi: f64| {
-                    let (lo_t, hi_t) = (row_cut::<T>(lo), row_cut(hi));
-                    let ends = |image: &Pcurve<T>, k: usize| {
-                        let at = |t: T| {
-                            let p = image.eval(t);
-                            bracket(if k == 0 { p.x } else { p.y })
+            );
+            let stations = |a, b| {
+                crate::edge_nurbs::row_transversality(
+                    &spec.carrier,
+                    (t0, t1),
+                    (a, image_a),
+                    (b, image_b),
+                    extent,
+                    band,
+                )
+                .map_err(|e| from_plane_nurbs(e.lane()))
+            };
+            match (read, a.spline_chart(), b.spline_chart()) {
+                (Some(Ok(_)), ..) => {}
+                // A row the reader leaves undecided: two spline walls'
+                // samples refute first, as they do on a row it does not reach.
+                (Some(Err(undecided @ CertifyError::Escalated { .. })), Some(a), Some(b)) => {
+                    stations(a, b)?;
+                    return Err(undecided);
+                }
+                (Some(Err(refused)), ..) => return Err(refused),
+                (None, Some(a), Some(b)) => {
+                    stations(a, b)?;
+                    // An end that does not certify is NaN, over which no piece
+                    // reads a sign.
+                    let bracket =
+                        |x: T| x.ends().map_or((f64::NAN, f64::NAN), geom_core::Ends::pair);
+                    let span = (bracket(t0).0, bracket(t1).1);
+                    // A row image moves monotonically along one coordinate
+                    // (`description::row_of`, the admission guard), so over a
+                    // piece it lies in the hull of its two ends' images,
+                    // wherever the row is cut into pieces.
+                    let read = |lo: f64, hi: f64| {
+                        let (lo_t, hi_t) = (row_cut::<T>(lo), row_cut(hi));
+                        let ends = |image: &Pcurve<T>, k: usize| {
+                            let at = |t: T| {
+                                let p = image.eval(t);
+                                bracket(if k == 0 { p.x } else { p.y })
+                            };
+                            [at(lo_t), at(hi_t)]
                         };
-                        [at(lo_t), at(hi_t)]
+                        crate::ssi::row_piece([
+                            ends(image_a, 0),
+                            ends(image_a, 1),
+                            ends(image_b, 0),
+                            ends(image_b, 1),
+                        ])
                     };
-                    crate::ssi::row_piece([
-                        ends(image_a, 0),
-                        ends(image_a, 1),
-                        ends(image_b, 0),
-                        ends(image_b, 1),
-                    ])
-                };
-                // The bound is of the walls as stored, and it proves no
-                // sign and is asked for none: that the two stored walls
-                // cross along the whole row. The stations above read that
-                // the angle about the edge is a crease at each of them, and
-                // which way it turns is the wedge's to read, whose own
-                // bound is held to the sign its stations read
-                // (`WedgeWalk::covers`).
-                let crossing = crate::ssi::row_crossing((a, b), span, read).map_err(
-                    |crate::ssi::RowUnreadable(wall, refusal)| CertifyError::Row {
-                        surface: walls[wall].0,
-                        refusal: RowRefusal::ChartSpeed(refusal),
-                    },
-                )?;
-                row_crossing_verdict(crossing, extent, band)?;
+                    // The bound is of the walls as stored, and it proves no
+                    // sign and is asked for none: that the two stored walls
+                    // cross along the whole row. The stations above read that
+                    // the angle about the edge is a crease at each of them, and
+                    // which way it turns is the wedge's to read, whose own
+                    // bound is held to the sign its stations read
+                    // (`WedgeWalk::covers`).
+                    let crossing = crate::ssi::row_crossing((a, b), span, read).map_err(
+                        |crate::ssi::RowUnreadable(wall, refusal)| CertifyError::Row {
+                            surface: walls[wall].0,
+                            refusal: RowRefusal::ChartSpeed(refusal),
+                        },
+                    )?;
+                    row_crossing_verdict(crossing, extent, band)?;
+                }
+                // One wall analytic: no row of the two is read.
+                (None, ..) => return Err(CertifyError::Unimplemented),
             }
-            // Both analytic: every analytic chart's row is a line or a
-            // conic, which the reader reaches.
-            (None, ..) => return Err(CertifyError::Unimplemented),
         }
     }
 
@@ -7609,6 +7626,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         surfs: [(_, surf1), (_, surf2)],
         ..
     } = &resolved
+        && !line_of_planes
     {
         edge_contact([surf1, surf2], &spec.carrier, (t0, t1), false, reach, band)?;
     }
@@ -10233,92 +10251,58 @@ mod tests {
         );
     }
 
+    /// **A line in two planes is certified by lying on both, at any angle**
+    /// (C2): two copies of one plane, two facets that stay within ε of each
+    /// other's plane as far as they reach, an angle in the band, and a clear
+    /// one, over a reach read whole and over one read from below alone. The
+    /// same line lifted off the first plane, past the band, is refused on it.
     #[test]
-    fn tangent_intersection_is_refused() {
-        // Two planes meeting at the run-scaled sliver angle: the
-        // transversality check escalates (never a guess).
-        let theta = 3.0 * eps();
-        let (keys, lookup) = table(vec![
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(
-                    Point3::origin(),
-                    Vec3::new(0.0, theta.sin(), theta.cos()),
-                    Vec3::unit_x(),
-                ),
-            },
-        ]);
-        let p0 = Point3::origin();
-        let p1 = Point3::new(1.0, 0.0, 0.0);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
-            },
-            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        let err = EdgeCurve::certify(
-            spec.clone(),
-            p0,
-            p1,
-            &lookup,
-            crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            band(),
-            NurbsLane::certified(),
-        )
-        .unwrap_err();
-        assert!(
-            matches!(
-                err,
-                CertifyError::Escalated {
-                    check: CertCheck::Transversality,
-                    ..
-                }
-            ),
-            "{err:?}"
-        );
-        // Exactly coincident planes: definitely smooth ⇒ NotTransverse.
-        let (keys, lookup) = table(vec![
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            },
-            Surface::Plane {
-                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_y()),
-            },
-        ]);
-        let spec = EdgeCurveSpec {
-            description: EdgeDescriptionSpec::Intersection {
-                pair: SurfacePair::new(keys[0], keys[1]),
-                selector: crate::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
-            },
-            carrier: StatedCurve::new(Curve3::line(p0, geom_core::UnitVec3::exact_x())),
-            param_start: 0.0,
-            param_end: 1.0,
-        };
-        assert_eq!(
-            EdgeCurve::certify(
-                spec.clone(),
-                p0,
-                p1,
-                &lookup,
-                crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-                band(),
-                NurbsLane::certified()
-            )
-            .unwrap_err(),
-            CertifyError::NotTransverse {
-                lever: None,
-                sample: 1,
-                verdict: Refused::Zero(Classified {
-                    margin: MarginDiag::value(0.0),
-                    band: band(),
-                }),
+    fn a_line_of_two_planes_is_certified_at_any_angle() {
+        let reach = geom_core::test_support::fixture_lever(1.0);
+        for reach in [
+            crate::ReachBounds::exact(reach),
+            crate::ReachBounds::below_only(reach),
+        ] {
+            for angle in [0.0, 0.8 * eps(), 3.0 * eps(), 0.1] {
+                let leaning = Vec3::new(0.0, -angle.sin(), angle.cos());
+                let (keys, lookup) = table(
+                    [Vec3::unit_z(), leaning]
+                        .map(|axis| Surface::Plane {
+                            frame: geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
+                        })
+                        .to_vec(),
+                );
+                let line_at = |z: f64| {
+                    let at = |x: f64| Point3::new(x, 0.0, z);
+                    let spec = EdgeCurveSpec {
+                        description: EdgeDescriptionSpec::Intersection {
+                            pair: SurfacePair::new(keys[0], keys[1]),
+                            selector: crate::CurveSelector::Witness(at(0.5)),
+                        },
+                        carrier: StatedCurve::new(Curve3::line(
+                            at(0.0),
+                            geom_core::UnitVec3::exact_x(),
+                        )),
+                        param_start: 0.0,
+                        param_end: 1.0,
+                    };
+                    let lane = NurbsLane::certified();
+                    EdgeCurve::certify(spec, at(0.0), at(1.0), &lookup, reach, band(), lane)
+                };
+                line_at(0.0).unwrap_or_else(|e| panic!("{angle:e}: {e:?}"));
+                let off = line_at(20.0 * eps());
+                assert!(
+                    matches!(
+                        off,
+                        Err(CertifyError::ResidualExceeded {
+                            check: CertCheck::SurfaceResidual { surface },
+                            ..
+                        }) if surface == keys[0]
+                    ),
+                    "{angle:e}: {off:?}"
+                );
             }
-        );
+        }
     }
 
     #[test]

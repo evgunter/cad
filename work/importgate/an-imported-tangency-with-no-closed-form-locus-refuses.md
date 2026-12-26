@@ -53,6 +53,11 @@ A fifth, read at
 `mechanics/foot_contact_switch_v1/step_files/foot_structure.STEP`
 (sha256 `0a8abaa62780`), at `#301`, two tori.
 
+The first of them, a plane tangent to a cone along a ruling, is read as
+the row it is of both walls where the ruling stays clear of the cone's
+apex, and refuses here at edge `#95`, whose ruling ends at the apex: a
+row is certified only clear of a chart's singular points.
+
 ## Two poses our own exports reach (2026-12-23, PR 10224)
 
 Each has its own row: a swept pipe's bend

@@ -42,11 +42,15 @@
 //!    carrier and interval kept. Walls on one surface key (a circle's
 //!    canonical cut, `swept::Join::Cut`) under-determine it, and it
 //!    rests as an image in that one chart
-//!    ([`topo::Body::describe_at_rest`]). Across two surfaces the strut's
-//!    whole wedge decides ([`topo::edge_wedge_description`], the fold
-//!    tier 3 reads at every station, levered at the walls' extent; the
-//!    code is `swept::rest_by_wedge`, which the cap rims and the loft's
-//!    hinges share): a crease is the pair's `Intersection`, restated
+//!    ([`topo::Body::describe_at_rest`]). Across two surfaces a strut
+//!    that is a row of both walls' charts is stated as that row
+//!    (`swept::rest_shared_row`). Where the walls run on to opposite sides
+//!    of it ([`topo::edge_faces_run_on`]) they may meet at any angle, and
+//!    whether it is a corner is asked by whoever needs it. Of any other
+//!    strut the whole wedge decides ([`topo::edge_wedge_description`], the
+//!    fold tier 3 reads at every station, levered at the walls' extent;
+//!    the code is `swept::rest_by_wedge`, which the cap rims and the
+//!    loft's hinges share): a crease is the pair's `Intersection`, restated
 //!    through [`topo::Body::restate_stored_edge`]; a smooth join stores
 //!    what the must-carry rule demands (jet-determinate ⇒
 //!    `TangentIntersection`, under-determined ⇒ the pair's conventional
@@ -443,8 +447,10 @@ pub enum ExtrudeError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The wedge of a profile-corner join escalated at a station of its
-    /// whole-edge fold ([`topo::edge_wedge`]): a sliver dihedral,
+    /// The wedge of a profile-corner join whose walls are not read to run
+    /// on to opposite sides of it ([`topo::edge_faces_run_on`]) escalated at
+    /// a station of its whole-edge fold ([`topo::edge_wedge`]): a sliver
+    /// dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified
     /// text — a conventional description is not an escape hatch from
     /// ill-conditioned geometry), or, past the class, a corner's sign or

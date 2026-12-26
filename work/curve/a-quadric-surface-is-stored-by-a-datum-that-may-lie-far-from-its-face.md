@@ -70,6 +70,21 @@ From the conic fork's last probe (`analysis/oneround/conic-vertex-probes`, `anal
 
 So a gently curved wall whose axis lies 3 km off is refused as a kernel limit at ε = 1e-12 today, with every point of the body inside the box. The conic's stored point does not reach this: the wall's own surface is stored by the far axis.
 
+## A measured cone (2026-12-26)
+
+A wall 1 m tall and 5 to 8 m from the axis, revolved at ε = 1e-9, whose
+drawn line leans off the axis by d (radians) over its length. Its cone's apex
+stands 5/d away: 5e8 m at 1e-8, 5e7 m at 1e-7, where a coordinate rounds by
+6e-8 and 7e-9.
+
+- d = 1e-8: the whole turn refuses `ResidualExceeded { ChartResidual }` at
+  1.2e-7, and a part turn the same size of miss at `MapResidual`.
+- d = ±1e-7: a wall 6 m out refuses in the band, at 7.45e-9. One 8 m out
+  builds or refuses `VolumeUncomputable`, by the sketch.
+
+A line within the band of the axis direction is a cylinder, so the refusals
+are of a lean past it: ten bands over the wall's length and up.
+
 ## A question beside this row, from the conic-reader fork (2026-11-23)
 
 One designer raised, and none folded into PR 7523, that the README's consumed-extent clause ("a datum fixed by a carrier's form (an apex, a centre) is read there") names a conic's centre as a place to read a lever at, which the conic's own clause now calls a datum of the whole conic and not a position. Whether that clause changes belongs with this row's design question.

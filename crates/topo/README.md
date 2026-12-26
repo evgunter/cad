@@ -705,7 +705,9 @@ promises. Here is how each is checked.
   them ([topology.tiers]). The outward normals at the edge say which
   case it is.
   - *They agree*: the faces run on to opposite sides of the edge, so they
-    part at any angle, curvature and width, and nothing more is asked.
+    part at any angle, curvature and width, and nothing more is asked than
+    that they agree, along the whole edge. Where that is not read, the
+    class decides as it does below.
   - *They oppose*: one face stands over the other, with a thin blade of
     material or a thin slit between. Its thickness is what is asked.
     Today's means: over the shorter face's run `R`, the greatest of
@@ -721,15 +723,20 @@ promises. Here is how each is checked.
   band by that length. An edge that is not, and has no certificate as a
   tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
   reader refuses.
-- *Not yet*, for both: check 4 asks every edge for the class, at the
-  farther face's run and by the angle alone, and refuses one that it
-  cannot decide
-  (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`,
-  `work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
+- Where the normals agree and the class is undecided, check 4 keeps for
+  the edge that its faces run on and that its turn is not told
+  (`EdgeClass::Open`). It is no tangency, and the embedding question
+  concedes no zero rate beside it. *Not yet* where one station reads a
+  corner and another a tangency, which refuses
+  (`work/restfront/an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on.md`).
+- *Not yet*: the class, and the thickness of a blade or a slit, are read
+  at the farther face's run and by the angle alone
+  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
   `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
-  is legal only if `κ_rel` is clear of zero, and is then stored as the
+  is legal only if `κ_rel` is clear of zero. It is stored as the row of
+  both its faces' charts where it is one, and otherwise as the
   `TangentIntersection` that it is, wherever the tangent certificate can
   prove it. The two are legal together, as each is the other reversed.
   This admits no lamina, whose sheets part nowhere.

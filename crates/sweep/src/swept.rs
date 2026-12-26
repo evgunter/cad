@@ -1320,22 +1320,62 @@ where
     Ok((turn, swept))
 }
 
-/// **An edge re-described where its whole wedge says it rests**: the
-/// one spelling of the rule the sweep verbs store a join, rim or hinge
-/// by once both its faces exist (`extrude`'s module docs, step 4).
-/// [`topo::edge_wedge_description`] reads the wedge; a refusal leaves
-/// as the caller's typed error through `refuse`; what it demands is
-/// stored by [`store_demanded`].
+/// What is asked first of an edge between two walls ([`rest_by_wedge`]).
+#[derive(Clone, Copy)]
+enum AskedFirst {
+    /// Whether it is a row of both charts that the walls run on from.
+    Row,
+    /// Whether the walls cross: they are two planes, whose line their pair
+    /// names ([`geom_brep::analytic_shared_row`]).
+    Crossing,
+}
+
+impl AskedFirst {
+    fn of<T: Decide + topo::AtRestPolicy>(body: &Body<T>, edge: EdgeKey) -> Self {
+        let walls = topo::edge_faces(body, edge).map(|face| {
+            body.get_surface(face_surface_key(body, face))
+                .unwrap_or_else(|_| unreachable!("{edge:?}'s walls carry their surfaces"))
+        });
+        if geom::Surface::are_planes(walls) {
+            Self::Crossing
+        } else {
+            Self::Row
+        }
+    }
+}
+
+/// **An edge described where it rests**, once both its faces exist
+/// (`extrude`'s module docs, step 4): the one spelling of the rule the
+/// sweep verbs store a join, rim or hinge by.
 ///
-/// Interim under DESIGN `[edges]` (D2): a construction never classifies
-/// its own joins by measurement, and SELECT's unit 2 replaces this with
-/// structural selectors (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
+/// Where the faces run on to opposite sides of the edge
+/// ([`topo::edge_faces_run_on`]), an edge that is a row of both walls'
+/// charts is stated as that row ([`rest_shared_row`]), and how the walls
+/// meet is not asked. Two planes that cross name their line by their pair,
+/// so they are asked first whether they do, and their edge is the row where
+/// that is undecided. Where the faces are not read to run on, they may
+/// stand over each other, and how they meet is all that holds them apart, so
+/// it is decided before a row is stated.
+///
+/// An edge that is no row is described by what its wedge demands
+/// ([`topo::edge_wedge_description`], [`store_demanded`]). A wedge that has
+/// to be decided and is not leaves as the caller's typed error through
+/// `refuse`.
+///
+/// The wedge's description is interim under DESIGN `[edges]` (D2): a
+/// construction never classifies its own joins by measurement, and SELECT's
+/// unit 2 replaces this with structural selectors
+/// (`work/select/onpair-has-no-incidence-lane-on-a-spline-adjacent-pair.md`).
 /// New code does not copy it.
 ///
 /// # Panics
 ///
 /// On a kernel bug: an edge this sweep minted with a certified carrier
 /// whose wedge cannot be read, or as [`store_demanded`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: where the row states two planes' edge, its undecided class decides nothing"
+)]
 pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
     body: &mut Body<T>,
     edge: EdgeKey,
@@ -1343,10 +1383,40 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let demanded = topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
-        unreachable!("{edge:?} was minted by this sweep with a certified carrier between two walls")
-    });
-    store_demanded(body, edge, demanded.map_err(refuse)?, tol)?;
+    let row_where_they_run_on = |body: &mut Body<T>| {
+        Ok::<_, E>(
+            topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
+        )
+    };
+    let demanded = |body: &Body<T>| {
+        topo::edge_wedge_description(body, edge, band).unwrap_or_else(|| {
+            unreachable!(
+                "{edge:?} was minted by this sweep with a certified carrier between two walls"
+            )
+        })
+    };
+    let demanded = match AskedFirst::of(body, edge) {
+        AskedFirst::Row => {
+            if row_where_they_run_on(body)? {
+                return Ok(());
+            }
+            let demanded = demanded(body).map_err(refuse)?;
+            if rest_shared_row(body, edge, band, tol)? {
+                return Ok(());
+            }
+            demanded
+        }
+        AskedFirst::Crossing => {
+            let demanded = geom_core::k_stats::sealed(|| demanded(body));
+            let row = demanded.look().is_err() && row_where_they_run_on(body)?;
+            let demanded = demanded.splice_where(|_| !row);
+            if row {
+                return Ok(());
+            }
+            demanded.map_err(refuse)?
+        }
+    };
+    store_demanded(body, edge, demanded, tol)?;
     Ok(())
 }
 
@@ -2011,9 +2081,11 @@ pub(crate) struct CapRims {
 /// **The rim phase every profile sweep ends with** (`extrude`'s module
 /// docs, step 6; the ratified rim decision), once both cap planes
 /// exist: per loop, per wall in swept order, the start-cap rim and then
-/// the end-cap rim rest by their whole wedge ([`rest_by_wedge`]) — a
-/// crease is the pair's `Intersection`, a smooth rim stores what the
-/// must-carry rule demands. `rims[li][j]` is `None` where collapsed
+/// the end-cap rim are described where they rest ([`rest_by_wedge`]): a
+/// rim that is a row of its cap's and its wall's charts states that row
+/// where the two run on, and of any other a crease is the pair's
+/// `Intersection` and a smooth rim stores what the must-carry rule demands.
+/// `rims[li][j]` is `None` where collapsed
 /// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in
 /// its place, in the same order. A refusal leaves as `refuse(li, j,
 /// edge, refusal)`.
@@ -2076,10 +2148,10 @@ pub(crate) fn rest_join<T: Decide + topo::AtRestPolicy, E: From<EulerOpError>>(
 /// **An edge that is a row of both its walls' charts, stated as one**
 /// (D2's structural selector, [`geom_brep::analytic_shared_row`]): the
 /// two walls' `Intersection` along the edge's stored carrier and
-/// interval, selected by the shared row, so no transversality margin is
-/// owed and the certificate reads the contact class, crossing or
-/// touching, over the whole row. A construction that knows its edge is
-/// such a row by construction states it here.
+/// interval, selected by the shared row, so the certificate reads that
+/// the row lies on both walls and nothing of how they meet along it. A
+/// construction that knows its edge is such a row by construction states
+/// it here.
 ///
 /// `Ok(false)` where the edge's images in the two charts are not read as
 /// one row at `band`: nothing is stored then.

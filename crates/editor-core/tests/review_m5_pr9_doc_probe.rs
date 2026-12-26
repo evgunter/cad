@@ -212,11 +212,10 @@ fn the_boss_union_document_row_interval_bit_replay() {
 }
 
 #[test]
-fn tangent_intersection_edges_survive_save_load_at_rest() {
-    // The filleted extrude mints TangentIntersection at rest (the
-    // PR's own upgrade pass). Save the DOCUMENT, load, re-evaluate:
-    // the loaded body must carry the same count of intrinsic tangent
-    // edges — the round trip may not silently downgrade them.
+fn tangent_edges_survive_save_load_at_rest() {
+    // The filleted extrude's two struts are marked tangent at rest. Save
+    // the DOCUMENT, load, re-evaluate: the loaded body must mark the same
+    // count, for the round trip may not silently downgrade them.
     let mut r = Rec::new();
     // v4: the declared-tangent joints [2, 3] author structurally —
     // `.tangent()` before the arc and before the leg out of it.
@@ -256,26 +255,15 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
             ValuePayload::Body(b) => b.clone(),
             other => panic!("expected a body, got {}", other.kind_name()),
         };
+        let marks = topo::contact_marks(body.body(), Tol::witness()).expect("tier-3 valid");
         body.body()
             .edges()
-            .filter(|(_, e)| {
-                matches!(
-                    body.body()
-                        .get_curve_geom(e.curve)
-                        .and_then(|g| g.certified())
-                        .map(topo::EdgeCurve::description),
-                    Some(topo::EdgeDescription::TangentIntersection { .. })
-                )
-            })
+            .filter(|(k, _)| marks.get(*k) == Some(&topo::ContactMark::Tangent))
             .count()
     };
     let n0 = count(&r.doc);
     assert_eq!(n0, 2, "the fillet mints its two tangent struts at rest");
     let text = save(&r.doc, Tol::witness()).expect("save");
     let loaded = load(&text, Tol::witness()).expect("load");
-    assert_eq!(
-        count(&loaded),
-        n0,
-        "TangentIntersection edges lost across save/load"
-    );
+    assert_eq!(count(&loaded), n0, "tangent edges lost across save/load");
 }

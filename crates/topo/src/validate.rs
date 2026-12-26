@@ -170,8 +170,9 @@
 //! intensional description and endpoints), planar-face plane-equation
 //! residuals, description-adjacency coherence, the dihedral
 //! classification pass (the material wedge-angle predicate's first
-//! arrival: every edge classifies definitely — corner or smooth seam,
-//! never sliver) with its prefer-intrinsic enforcement
+//! arrival: every edge whose faces are not read to run on to opposite
+//! sides of it classifies definitely — corner or smooth seam, never
+//! sliver) with its prefer-intrinsic enforcement
 //! (definitely-transverse edges must carry `Intersection` — D2,
 //! ratified 2026-07-19), and planar-boundary containment (edge carrier
 //! samples against adjacent planar faces' planes — M2 PR 3 fix
@@ -421,6 +422,7 @@ use crate::body::{Body, Walk};
 use crate::chart_region::{ChartRegionError, SeamChannel};
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
+use crate::edge_wedge::EdgeAtRest;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
@@ -1143,8 +1145,10 @@ pub enum ContactMark {
     /// seams have been `Seam` since M2 — so neither is renamed; the
     /// hazard is called out instead, here and there.
     Seam,
-    /// No definite whole-edge verdict: mixed samples, or an
-    /// escalation already reported as its own error.
+    /// No definite whole-edge verdict: an edge whose faces run on to
+    /// opposite sides of it with its class undecided, which is legal and
+    /// reports nothing; or mixed samples, or an escalation, each
+    /// reported as its own error.
     Unmarked,
 }
 
@@ -1479,7 +1483,8 @@ pub enum ValidationError {
     /// faces' material pairing is in band, or decided zero over an arm
     /// too short to read a side; or the material sides the faces are
     /// on, or which end of the wedge they make, do not read consistently
-    /// along the edge. Every edge must classify definitely, never sliver.
+    /// along the edge. An edge whose faces run on to opposite sides of it
+    /// needs no class, and any other must classify definitely, never sliver.
     SliverDihedral {
         /// The edge whose wedge cannot be classified definitely.
         edge: EdgeKey,
@@ -3415,11 +3420,12 @@ pub enum WedgeCheck {
     /// kernel holds no chart point to read its normal at
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
-    /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, where the faces' normal bound does not
-    /// carry a crease over some span, or a tangency, which no span carries
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// What every station agrees on, carried across the spans between them
+    /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
+    /// faces' normal bound does not carry a crease over some span, or a
+    /// tangency, which no span carries; on any faces, a tangency that the
+    /// contact reader does not decide over the whole edge. A kernel gap, a
+    /// bound's slack or a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -7584,7 +7590,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    two faces' surfaces classifies **definitely** — transverse corner
 ///    or smooth seam, never sliver
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
-///    reported, one error per edge). Implicit-form gradients only —
+///    reported, one error per edge) — unless the outward normals agree all
+///    along it: the faces then run on to opposite sides of the edge, and an
+///    undecided class reports nothing. Implicit-form gradients only —
 ///    chart normals are never sampled. The extent lever arm is the
 ///    faces' extent (`crate::wedge_reach`: how far the farther face
 ///    runs from the edge's middle, never the edge's own length). The
@@ -9150,10 +9158,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed. A reading every station beside a spline face
-/// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries
-/// ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// stations disagreed. A reading that every station agrees on and nothing
+/// carries across the spans between them
+/// ([`geom_brep::WedgeRung::Span`], [`WedgeCheck::Span`]) is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
@@ -10005,12 +10012,21 @@ pub(crate) fn tier3_local_checks_marked<
         // a conventional form claims the pair under-determines the
         // locus, which the rule decides whoever stated it.
         let conventional = curve.description().is_conventional() && !spline_beside;
-        let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+        let Some(at_rest) = crate::edge_wedge::edge_at_rest(body, edge_key, reach, band) else {
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        facts.keep_wedge(edge_key, verdict);
-        let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+        let (mark, finding) = match at_rest {
+            EdgeAtRest::Read(verdict) => {
+                facts.keep_wedge(edge_key, verdict);
+                wedge_reading(verdict, edge_key, wrap, conventional)
+            }
+            // The faces part, and nothing more is asked of the edge.
+            EdgeAtRest::Open => {
+                facts.keep_open(edge_key);
+                (ContactMark::Unmarked, None)
+            }
+        };
         errors.extend(finding);
         if mark == ContactMark::Tangent
             && conventional

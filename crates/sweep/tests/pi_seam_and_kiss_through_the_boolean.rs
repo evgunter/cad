@@ -1827,7 +1827,8 @@ fn a_tube_through_the_domes_base_builds_every_op_undeclared() {
 /// the seam. The capsule revolved from one
 /// profile — the tube's side, then a quarter arc tangent to it, the
 /// profile deciding the joint tangent from its carriers — builds with its
-/// joint minted `TangentIntersection`, and it is the seam's union: the same census and the same volume.
+/// joint stated as the row its walls share and marked tangent, and it is
+/// the seam's union: the same census and the same volume.
 #[test]
 fn a_g1_joint_authored_inside_one_profile_is_the_seams_union() {
     let tol = Tol::witness();
@@ -1863,7 +1864,7 @@ fn a_g1_joint_authored_inside_one_profile_is_the_seams_union() {
     assert!((v - want).abs() <= 1e-12 * want, "{v} vs {want}");
     assert_eq!(census(&capsule), (3, 4, 3, 1), "the seam union's census");
     assert_eq!(
-        tangent_intersections(&capsule).len(),
+        crate::common::contact_edges::rows_marked(&capsule, topo::ContactMark::Tangent),
         1,
         "the authored joint, minted as one circle"
     );

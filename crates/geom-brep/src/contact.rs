@@ -2898,64 +2898,128 @@ fn ruling<T: Decide>(cone: &Surface<T>, h: &Homogeneous<T>, apex: Option<End>) -
     }
 }
 
-/// **The cover of two analytic faces along a line, a conic or a spline
-/// carrier** over `(t0, t1)` (module docs): a line's span whole, a
+/// **The carrier cut into pieces** over `(t0, t1)`: a line's span whole, a
 /// conic's in [`CONIC_PIECES`] equal cuts of its angle (a span of at most
-/// a turn), a spline's one piece per knot span ([`nurbs_pieces`]).
-/// `None` where a face has no polynomial gradient, a piece's product is
-/// not formed, or the carrier is none of these; an error where a face's
-/// field ([`field`]) or a cone's side of
-/// its apex ([`along`]) is not decided.
-pub(crate) fn conic_first_cut<T: Decide>(
-    faces: [&Surface<T>; 2],
+/// a turn), a spline's one piece per knot span ([`nurbs_pieces`]). `None`
+/// where the carrier is none of these.
+fn carrier_pieces<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
     band: Band,
+) -> Result<Option<Vec<SpanPiece<T>>>, Indeterminate> {
+    match carrier {
+        Curve3::Line(_) => Ok(Some(vec![(
+            line_piece(carrier, (t0, t1)),
+            ParamMap::Affine(t0, t1),
+        )])),
+        Curve3::Nurbs(curve) => nurbs_pieces(curve, (t0, t1), band),
+        _ => Ok(carrier.conic().map(|conic| {
+            let n = T::integer(CONIC_PIECES);
+            let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
+            (0..CONIC_PIECES)
+                .map(|j| conic_piece(conic, (at(j), at(j + 1))))
+                .collect()
+        })),
+    }
+}
+
+/// **The cover of two analytic faces along a line, a conic or a spline
+/// carrier** over `span` (module docs), one piece for each of
+/// [`carrier_pieces`]. `None` where a face has no polynomial gradient, a
+/// piece's product is not formed, or the carrier has no pieces; an error
+/// where a face's field ([`field`]) or a cone's side of its apex
+/// ([`along`]) is not decided.
+pub(crate) fn conic_first_cut<T: Decide>(
+    [plus, minus]: [&Surface<T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
 ) -> Option<Result<Vec<Piece<T>>, Indeterminate>> {
     let read = || -> Result<Option<Vec<Piece<T>>>, Indeterminate> {
-        let [plus, minus] = faces;
         let faces = [
             (plus, field(plus, carrier, band)?),
             (minus, field(minus, carrier, band)?),
         ];
-        if let Curve3::Line(_) = carrier {
-            let h = line_piece(carrier, (t0, t1));
-            let piece = gradient_piece(0, ParamMap::Affine(t0, t1), faces, (&h, false), band)?;
-            return Ok(piece.map(|p| vec![p]));
-        }
-        if let Curve3::Nurbs(curve) = carrier {
-            let Some(spans) = nurbs_pieces(curve, (t0, t1), band)? else {
-                return Ok(None);
-            };
-            let pieces = spans
-                .into_iter()
-                .enumerate()
-                .map(|(j, (h, map))| {
-                    gradient_piece(
-                        u32::try_from(j).unwrap_or(u32::MAX),
-                        map,
-                        faces,
-                        (&h, true),
-                        band,
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-            return Ok(pieces.into_iter().collect());
-        }
-        let Some(conic) = carrier.conic() else {
+        let spline = matches!(carrier, Curve3::Nurbs(_));
+        let Some(cuts) = carrier_pieces(carrier, span, band)? else {
             return Ok(None);
         };
-        let n = T::integer(CONIC_PIECES);
-        let pieces = (0..CONIC_PIECES)
-            .map(|j| {
-                let at = |k: u32| t0 + (t1 - t0) * (T::integer(k) / n);
-                let (h, map) = conic_piece(conic, (at(j), at(j + 1)));
-                gradient_piece(j, map, faces, (&h, false), band)
-            })
+        let pieces = cuts
+            .into_iter()
+            .zip(0..)
+            .map(|((h, map), j)| gradient_piece(j, map, faces, (&h, spline), band))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(pieces.into_iter().collect())
     };
     read().transpose()
+}
+
+/// **Whether two analytic faces' outward normals agree along all of
+/// `span`**: `G₊·G₋ > 0`, each face's normal field ([`Field`]) turned
+/// outward by its sense, a Bernstein form over each piece of the carrier
+/// as the sine is, over the fields' own norms. It is an open condition, so
+/// a spline carrier's fit proves it as a line does. `None` where the
+/// identity means does not reach the pair ([`conic_reaches`]). `Some(false)`
+/// says nothing: the normals oppose somewhere, or are not read to agree.
+pub(crate) fn normals_agree<T: Decide>(
+    [plus, minus]: [crate::SideFace<'_, T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arm: Lever<T>,
+    band: Band,
+) -> Option<bool> {
+    if !conic_reaches([plus.surface, minus.surface], carrier) {
+        return None;
+    }
+    let turn = if plus.sense == minus.sense {
+        T::one()
+    } else {
+        -T::one()
+    };
+    let first = || -> Option<Vec<[Bern<T>; 3]>> {
+        let [f1, f2] = [plus, minus].map(|face| field(face.surface, carrier, band).ok());
+        let (f1, f2) = (f1?, f2?);
+        carrier_pieces(carrier, span, band)
+            .ok()??
+            .into_iter()
+            .map(|(h, _)| {
+                let g1 = along(plus.surface, f1, &h, band).ok()??.gradient;
+                let g2 = along(minus.surface, f2, &h, band).ok()??.gradient;
+                Some([
+                    bvec_dot(&g1, &g2)?.scaled(turn),
+                    bvec_dot(&g1, &g1)?,
+                    bvec_dot(&g2, &g2)?,
+                ])
+            })
+            .collect()
+    };
+    let agrees = |[product, n1, n2]: &[Bern<T>; 3]| {
+        let least = product.hull().0 / (n1.hull().1 * n2.hull().1).sqrt();
+        crate::dihedral::decide_positive(
+            crate::WedgeRead::RunsOn,
+            Margin::levered(least, arm).hull_bound(),
+            band,
+        )
+        .is_ok()
+    };
+    let Some(first) = first() else {
+        return Some(false);
+    };
+    let mut queue: Vec<_> = first.into_iter().map(|piece| (piece, 0)).collect();
+    let mut spent = 0;
+    while let Some((piece, depth)) = queue.pop() {
+        spent += 1;
+        if agrees(&piece) {
+            continue;
+        }
+        if depth == DEPTH || spent == READS {
+            return Some(false);
+        }
+        let [a, b, c] = piece.map(|form| form.halves());
+        let ((a0, a1), (b0, b1), (c0, c1)) = (a, b, c);
+        queue.extend([([a0, b0, c0], depth + 1), ([a1, b1, c1], depth + 1)]);
+    }
+    Some(true)
 }
 
 /// **Whether the identity means reaches two analytic faces along

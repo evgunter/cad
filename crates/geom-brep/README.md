@@ -98,9 +98,14 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. A row that reaches a cone's apex refuses. *Not yet*: a
-row whose walls are not decided to do one or the other refuses too
-(`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+with each other. A row that reaches a cone's apex refuses, and a circle
+on a spindle torus has no row yet
+(`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so it is still
+asked how its walls meet. *Not yet*: a row between two spline walls is
+still read over its whole length, and refuses where they are not decided
+to cross or to touch, since check 4 passes an edge beside a spline wall on
+its stations alone
+(`work/restfront/a-row-between-two-spline-walls-is-still-asked-how-they-meet.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -1507,7 +1512,8 @@ cannot be seen in the geometry.
 *prefer-intrinsic* rule). A curve where the surfaces definitely cross is
 an `Intersection` (else `TransverseNotIntrinsic`). One where they
 definitely touch, and the touch determines it, is a
-`TangentIntersection` (else `TangentNotIntrinsic`). This says nothing of
+`TangentIntersection` (else `TangentNotIntrinsic`), unless it states a row
+that both charts share, which is known in advance. This says nothing of
 an edge on one surface, nor of one in the band. Beside a spline face the
 angle is read (C7), but no selector is asked for, and the edge keeps the
 description that its builder gave it.

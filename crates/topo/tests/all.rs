@@ -130,6 +130,8 @@ mod a_spline_walls_volume_holds_at_every_degree;
 mod a_split_along_an_edge_copies_it_onto_both_sides;
 #[path = "a_split_past_a_cut_certifies_over_the_height_of_its_plane.rs"]
 mod a_split_past_a_cut_certifies_over_the_height_of_its_plane;
+#[path = "a_strip_cut_narrow_beside_a_wall_builds.rs"]
+mod a_strip_cut_narrow_beside_a_wall_builds;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]

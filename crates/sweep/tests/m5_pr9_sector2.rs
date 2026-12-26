@@ -149,34 +149,31 @@ fn filleted_block() -> Body<f64> {
     .into_body()
 }
 
-#[test]
-fn a_fillet_grade_tangency_must_carry_and_does() {
-    // OQ7 both levels, the MUST side: the filleted corner's two
-    // tangent struts come out of construction described
-    // TangentIntersection (the upgrade pass descended), the body is
-    // tier-3 valid, and the MARK records the tangency.
-    let body = filleted_block();
-    let marks =
-        topo::contact_marks(&body, Tol::witness()).expect("the filleted block is tier-3 valid");
-    let tangent_edges: Vec<_> = body
-        .edges()
-        .filter(|(_, e)| {
-            matches!(
-                body.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(geom_brep::EdgeCurve::description),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
-            )
-        })
+/// The edges of `body` marked [`topo::ContactMark::Tangent`] at rest.
+fn marked_tangent(body: &Body<f64>) -> Vec<topo::EdgeKey> {
+    let marks = topo::contact_marks(body, Tol::witness()).expect("the body is tier-3 valid");
+    body.edges()
         .map(|(k, _)| k)
-        .collect();
-    assert_eq!(
-        tangent_edges.len(),
-        2,
-        "the fillet's two tangent struts carry the intrinsic description"
-    );
-    for e in tangent_edges {
-        assert_eq!(marks.get(e), Some(&topo::ContactMark::Tangent));
+        .filter(|&k| marks.get(k) == Some(&topo::ContactMark::Tangent))
+        .collect()
+}
+
+/// The filleted corner's two tangent struts state the row their walls
+/// share, and the MARK records the tangency.
+#[test]
+fn a_fillet_grade_tangency_states_its_row_and_is_marked() {
+    let body = filleted_block();
+    let tangent = marked_tangent(&body);
+    assert_eq!(tangent.len(), 2, "the fillet's two tangent struts");
+    for e in tangent {
+        let curve = body.get_curve_geom(body.get_edge(e).unwrap().curve);
+        assert!(matches!(
+            curve.and_then(|g| g.certified()).unwrap().description(),
+            geom_brep::EdgeDescription::Intersection {
+                selector: geom_brep::CurveSelector::Structural(_),
+                ..
+            }
+        ));
     }
 }
 
@@ -187,17 +184,11 @@ fn the_must_carry_fires_when_the_description_is_conventional() {
     // residual schedule cannot see the dihedral) and tier 3 must
     // refuse TangentNotIntrinsic, naming the edge.
     let mut body = filleted_block();
-    let (edge, curve) = body
-        .edges()
-        .find_map(|(k, e)| {
-            let c = body.get_curve_geom(e.curve).and_then(|g| g.certified())?;
-            matches!(
-                c.description(),
-                geom_brep::EdgeDescription::TangentIntersection { .. }
-            )
-            .then(|| (k, c.clone()))
-        })
+    let edge = *marked_tangent(&body)
+        .first()
         .expect("a tangent strut exists");
+    let curve = body.get_curve_geom(body.get_edge(edge).unwrap().curve);
+    let curve = curve.and_then(|g| g.certified()).unwrap().clone();
     let (t0, t1) = curve.params();
     let geom::Curve3::Line(geom::Line { origin, dir }) = *curve.carrier() else {
         panic!("a strut is a line");

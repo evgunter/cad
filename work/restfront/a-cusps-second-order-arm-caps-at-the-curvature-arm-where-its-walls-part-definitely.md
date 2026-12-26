@@ -16,7 +16,7 @@ Found by designer A on the cusp fork (#5354): "Witness 1 parts by
 3's arm, not in the profile." Filed by `paths/joint-reads-its-turn`,
 which pins the refusal
 (`crates/sweep/tests/a_tangent_joint_on_near_concentric_carriers.rs`,
-`a_join_whose_walls_part_in_band_refuses_its_sliver`).
+`a_cusp_whose_walls_part_in_band_refuses_its_sliver`).
 
 **The witness.** An arc of the unit circle into the joint `(1, 0)`
 and an arc of the circle about `(17ε, 0)` of radius `1 − 17.5ε` back

@@ -1550,10 +1550,12 @@ pub const FILLET3_CLEARANCE_RECOURSE: &str = concat!(
 /// of a refusal it has not been shown of.
 pub const FILLET3_CLEARANCE_SPLIT_RECOURSE: &str = lever_words!(split);
 /// The recourse for a convexity sign in band: an edge whose supports
-/// meet neither at a definite angle nor definitely tangent. Both verbs
+/// meet neither at a definite angle nor definitely tangent, so whether it is
+/// a corner to blend is undecided. Such an edge is legal (DESIGN `[edges]`),
+/// and a line typed a hair off an arc's tangent makes one. Both verbs
 /// meter the dihedral, so it speaks of the blend, not the ball.
-pub const FILLET3_WEDGE_RECOURSE: &str = "blend an edge whose supports meet at a definite angle or definitely \
-     tangent, or leave it out of the request";
+pub const FILLET3_WEDGE_RECOURSE: &str = "make the edge's faces meet exactly tangent, or turn the joint more so \
+     that they meet at a definite corner, or leave the edge out of the request";
 /// The recourse for a fillet at a cusp or slit whose supports do not
 /// open wide enough for the ball ([`BlendDecision::KnifeRoom`]): the
 /// ball's centre lies where the supports' offsets cross, away from the
@@ -2540,9 +2542,11 @@ pub enum KnifeRefusal {
 /// The lever a requested edge's stations that disagree leave its reader
 /// ([`BlendError::WedgeUnsettled`]), where the disagreement is first-order
 /// ([`geom_brep::MixedStations::ending`], which ends any other with no
-/// recourse): a class that changes along it is an edge neither at a
-/// definite angle nor definitely tangent, and a sign that changes is a
-/// turn no ball rolls through.
+/// recourse) or the class is undecided
+/// ([`geom_brep::MixedStations::is_undecided`], a joint a hair off tangent):
+/// a class that changes along it is an edge neither at a definite angle nor
+/// definitely tangent, and a sign that changes is a turn no ball rolls
+/// through.
 const fn mixed_recourse(stations: geom_brep::MixedStations) -> &'static str {
     match stations {
         geom_brep::MixedStations::Sign { .. } => FILLET3_WEDGE_TURN_RECOURSE,
@@ -3236,6 +3240,15 @@ impl BlendError {
             Self::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
+            } if stations.is_undecided() => write!(
+                f,
+                "whether the requested edge's faces meet at a corner or run on smoothly is \
+                 undecided: they lean apart by less than their width shows. Recourse: \
+                 {FILLET3_WEDGE_RECOURSE}"
+            ),
+            Self::WedgeUnsettled {
+                wedge: UnsettledWedge::Mixed(stations),
+                ..
             } => write!(
                 f,
                 "along the requested edge, {stations}. {}",
@@ -3719,7 +3732,7 @@ mod recourse_tests {
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..
-            } if !stations.is_first_order() => Recourse::None,
+            } if !stations.is_first_order() && !stations.is_undecided() => Recourse::None,
             BlendError::WedgeUnsettled {
                 wedge: UnsettledWedge::Mixed(stations),
                 ..

@@ -37,9 +37,11 @@
 //! visits. The edges lie on one carrier by structure:
 //! - **planar**: both faces on `Plane` carriers of distinct keys, both
 //!   edges certified lines described as the `Intersection` of those
-//!   keys. Two planes that cross meet in one line; two that do not
-//!   certify no intersection, so coplanar faces sharing a bent boundary
-//!   are never joined.
+//!   keys. Two planes that decidedly cross at the vertex meet in one
+//!   line. An `Intersection` proves its line in both planes and nothing
+//!   about the angle, so where the crossing is not decided the carriers
+//!   are read, as the last arm reads them, and coplanar faces sharing a
+//!   bent boundary are never joined.
 //! - **a locus of the surface pair**: both edges `Intersection`, or
 //!   both `TangentIntersection`, citing the faces' two surface keys, and
 //!   the locus one regular curve at the vertex: the surfaces definitely
@@ -54,16 +56,17 @@
 //! - **an iso family of one chart**: both faces on one surface key,
 //!   both edges `Chart` images in it on one iso family, and the chart
 //!   regular at the vertex.
-//! - **one carrier of the pair**: an `OnPair` edge beside an `OnPair` or
-//!   a `TangentIntersection` edge, both citing the faces' two surface
-//!   keys, planes included. The pair under-determines an `OnPair`'s
-//!   locus (two coincident planes share every line in them), so the
-//!   pair does not decide the branch: the carrier does, the locus such
-//!   an edge states ([`one_carrier`]). The two are one where each edge
-//!   lies on the other's carrier run on through the vertex: by
-//!   structure where they are pieces of one stated carrier, else read
-//!   at each one's stations, so the answer does not hang on which edge
-//!   the join keeps. A spline carrier on either side, not the other's
+//! - **one carrier of the pair**: an `OnPair` edge, or an `Intersection`
+//!   on a row of two analytic charts whose pair is not decidedly transverse at the
+//!   vertex, beside another of either or a `TangentIntersection` edge,
+//!   both citing the faces' two surface keys, planes included. The pair
+//!   under-determines such a locus (two coincident planes share every
+//!   line in them), so the pair does not decide the branch: the carrier
+//!   does, the locus such an edge states ([`one_carrier`]). The two are
+//!   one where each edge lies on the other's carrier run on through the
+//!   vertex: by structure where they are pieces of one stated carrier,
+//!   else read at each one's stations, so the answer does not hang on
+//!   which edge the join keeps. A spline carrier on either side, not the other's
 //!   by content, has no run on read, and its join refuses typed. A
 //!   tangency piece beside an `OnPair` one is one seam the must-carry
 //!   rule described two ways over two spans, so it joins the same way.
@@ -625,15 +628,59 @@ pub(super) fn free_vertices<T: Real>(
 }
 
 /// The structural carrier an edge's description names on a face pair:
-/// a locus of the surface pair (transverse or tangent), an iso family
-/// of one surface's chart, or, for a locus the pair under-determines
-/// (`OnPair`), the edge's own carrier.
+/// a locus of the surface pair (a branch, a shared row, or a
+/// tangency), an iso family of one surface's chart, or, for a locus the
+/// pair under-determines (`OnPair`), the edge's own carrier.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Locus {
-    Transverse,
+    /// The pair's branch through a witness, or a row beside a spline wall,
+    /// whose certificate reads how the walls meet along it.
+    Branch,
+    /// A row of two analytic walls, whose certificate reads no such thing.
+    Row,
     Tangent,
     Iso(geom_brep::IsoFamily),
     Carrier,
+}
+
+/// What tells whether two edges' loci on one face pair are one curve at the
+/// vertex between them ([`Decides::of`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Decides {
+    /// The chart: the edges lie on one iso line of it.
+    Chart,
+    /// The pair, where its surfaces cross at the vertex.
+    Crossing,
+    /// The pair, where its surfaces touch at the vertex and part to one side.
+    Contact,
+    /// The edges' carriers.
+    Carriers,
+    /// The pair, where it decides that its surfaces meet in one curve at the
+    /// vertex, and the edges' carriers where it does not.
+    PairOrCarriers,
+}
+
+impl Decides {
+    /// What decides for two edges on `a` and `b`, in either order, `planes`
+    /// where both faces are planes. `None` where the two name different
+    /// loci.
+    ///
+    /// An edge that states a row of two analytic walls, that rests on its
+    /// pair (`OnPair`), or that is a line in two planes is proved to lie on
+    /// both faces, and nothing is proved of how they meet there: the pair
+    /// need not have one curve at the vertex. Any other branch, and a
+    /// tangency, are certified as the pair's one curve.
+    fn of(a: Locus, b: Locus, planes: bool) -> Option<Self> {
+        match (a, b) {
+            (Locus::Iso(f), Locus::Iso(g)) => (f == g).then_some(Self::Chart),
+            (Locus::Iso(_), _) | (_, Locus::Iso(_)) => None,
+            (Locus::Tangent, Locus::Tangent) => Some(Self::Contact),
+            (Locus::Branch, Locus::Branch) if !planes => Some(Self::Crossing),
+            (Locus::Branch | Locus::Row, Locus::Branch | Locus::Row) => Some(Self::PairOrCarriers),
+            (Locus::Branch, _) | (_, Locus::Branch) if !planes => None,
+            _ => Some(Self::Carriers),
+        }
+    }
 }
 
 /// Whether `s`'s chart is singular at its point `p`: on one of its
@@ -807,6 +854,10 @@ fn only_the_first_reaches<T: geom::StoresFoot>(
 ///
 /// [`JoinUndecided`] where a regularity reading at `w` lands in the
 /// margin band.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: where the edges' carriers decide the vertex, the pair's undecided class decides nothing"
+)]
 fn joinable<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     w: VertexKey,
@@ -913,15 +964,20 @@ fn joinable<T: crate::props::AtRestPolicy>(
     let (Some(surf_f), Some(surf_g)) = (surface(s1.plus), surface(s1.minus)) else {
         return Ok(None);
     };
-    let planar = |s: &geom::Surface<T>| matches!(s, geom::Surface::Plane { .. });
+    let planes = geom::Surface::are_planes([surf_f, surf_g]);
+    let beside_a_spline = [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some());
     // The locus of an edge whose description names the faces' pair.
     let pair_locus = |d: crate::live::EdgeView<'_, T>| {
         let on = |pair: &geom_brep::SurfacePair| {
             sf != sg && *pair == geom_brep::SurfacePair::new(sf, sg)
         };
         match d.certified()?.description() {
-            geom_brep::EdgeDescription::Intersection { pair, .. } if on(pair) => {
-                Some(Locus::Transverse)
+            geom_brep::EdgeDescription::Intersection { pair, selector } if on(pair) => {
+                Some(match selector {
+                    geom_brep::CurveSelector::Witness(_) => Locus::Branch,
+                    geom_brep::CurveSelector::Structural(_) if beside_a_spline => Locus::Branch,
+                    geom_brep::CurveSelector::Structural(_) => Locus::Row,
+                })
             }
             geom_brep::EdgeDescription::TangentIntersection { pair, .. } if on(pair) => {
                 Some(Locus::Tangent)
@@ -930,21 +986,6 @@ fn joinable<T: crate::props::AtRestPolicy>(
             _ => None,
         }
     };
-    if planar(surf_f) && planar(surf_g) {
-        // One carrier by structure: both edges certified as the
-        // intersection of these two planes, which is one line (planes
-        // that do not cross certify no intersection).
-        let on_the_pair =
-            |d| certified_line(d).is_some() && pair_locus(d) == Some(Locus::Transverse);
-        if on_the_pair(d1) && on_the_pair(d2) {
-            return join(true, None, None);
-        }
-        // Two coincident plane records share every line in them, so an
-        // `OnPair` between them is joined on its carrier, below.
-        if pair_locus(d1) != Some(Locus::Carrier) || pair_locus(d2) != Some(Locus::Carrier) {
-            return Ok(None);
-        }
-    }
     let undecided = |reading| JoinUndecided { vertex: w, reading };
     let locus_of = |d: crate::live::EdgeView<'_, T>| {
         let Some(c) = d.certified() else {
@@ -968,16 +1009,12 @@ fn joinable<T: crate::props::AtRestPolicy>(
     let Some((kept_locus, kept_zero)) = locus_of(d2)? else {
         return Ok(None);
     };
-    // A tangency piece beside an `OnPair` one is one seam the rule
-    // described two ways over two spans: its carrier decides, as the
-    // pair's does.
-    let carried = match (locus, kept_locus) {
-        (Locus::Carrier, Locus::Carrier | Locus::Tangent) | (Locus::Tangent, Locus::Carrier) => {
-            true
-        }
-        (a, b) if a == b => false,
-        _ => return Ok(None),
+    let Some(decides) = Decides::of(locus, kept_locus, planes) else {
+        return Ok(None);
     };
+    if planes && [d1, d2].into_iter().any(|d| certified_line(d).is_none()) {
+        return Ok(None);
+    }
     let regularity = |diag| undecided(JoinReading::Regularity(diag));
     let p = body.linked_vertex_point(w, EntityId::HalfEdge(*h1), "start");
     for s in [surf_f, surf_g] {
@@ -987,27 +1024,28 @@ fn joinable<T: crate::props::AtRestPolicy>(
             return Ok(None);
         }
     }
-    if carried {
+    let carried = || {
         let (Some(kept), Some(gone)) = (Piece::of(body, e2, w), Piece::of(body, e1, w)) else {
             return Ok(None);
         };
         let read = one_carrier(&kept, &gone, band)
             .map_err(|refusal| undecided(JoinReading::carrier(refusal)))?;
-        return match read {
+        match read {
             OneCarrier::Off => Ok(None),
             // The vertex is joinable, and the join refuses typed where no
             // run-on is read ([`joined_spec`]).
             OneCarrier::Unread => join(false, None, Some(None)),
             OneCarrier::Same(far) => join(false, None, Some(Some(far))),
             OneCarrier::On { far, zero } => join(false, Some(zero), Some(Some(far))),
-        };
-    }
-    if matches!(locus, Locus::Iso(_)) {
-        return join(
-            false,
-            geom_core::MarginDiag::worst_of(kept_zero, gone_zero),
-            None,
-        );
+        }
+    };
+    match decides {
+        Decides::Chart => {
+            let zero = geom_core::MarginDiag::worst_of(kept_zero, gone_zero);
+            return join(false, zero, None);
+        }
+        Decides::Carriers => return carried(),
+        Decides::Crossing | Decides::Contact | Decides::PairOrCarriers => {}
     }
     // The pair's reading at `w`, levered at the two faces' extent as
     // every reader of their wedge is (`crate::wedge_reach`), read from
@@ -1023,35 +1061,50 @@ fn joinable<T: crate::props::AtRestPolicy>(
         [Some(read), None] | [None, Some(read)] => read.bounds(),
         [None, None] => return Ok(None),
     };
-    let class = if [surf_f, surf_g].iter().any(|s| s.spline_chart().is_some()) {
-        match class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band)
-            .map_err(undecided)?
-        {
-            Some(class) => class,
-            None => return Ok(None),
+    let read_class = || {
+        if beside_a_spline {
+            class_beside_a_spline(body, w, [(e1, s1), (e2, s2)], p, reach, band).map_err(undecided)
+        } else {
+            geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
+                .map(|read| Some(read.class()))
+                .map_err(|e| match e.rung() {
+                    geom_brep::WedgeRung::Kind(kind) => undecided(JoinReading::KindUnbuilt(kind)),
+                    _ => regularity(e.diag()),
+                })
         }
-    } else {
-        geom_brep::classify_dihedral(surf_f, surf_g, p, reach, band)
-            .map_err(|e| match e.rung() {
-                geom_brep::WedgeRung::Kind(kind) => undecided(JoinReading::KindUnbuilt(kind)),
-                _ => regularity(e.diag()),
-            })?
-            .class()
     };
-    let regular = match (locus, class) {
-        (Locus::Transverse, geom_brep::DihedralClass::Transverse) => true,
-        (Locus::Tangent, geom_brep::DihedralClass::Smooth) => {
-            let Some(tangent) = tangent_at(body, d2, w) else {
-                return Ok(None);
-            };
-            let verdict =
-                geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
-            verdict.map_err(regularity)?.sign == Sign::Positive
+    // Whether two surfaces that touch at the vertex part to one side of
+    // their contact there, which is then one curve.
+    let one_contact = || {
+        let Some(tangent) = tangent_at(body, d2, w) else {
+            return Ok(false);
+        };
+        let verdict =
+            geom_brep::tangent_second_order(surf_f, surf_g, p, tangent, reach, band).verdict;
+        Ok(verdict.map_err(regularity)?.sign == Sign::Positive)
+    };
+    use geom_brep::DihedralClass::{Smooth, Transverse};
+    let one_curve = match decides {
+        Decides::Crossing => read_class()? == Some(Transverse),
+        Decides::Contact => read_class()? == Some(Smooth) && one_contact()?,
+        _ => {
+            // Where the pair does not decide, what its reading escalated
+            // decides nothing.
+            let one_curve = |read: &Result<bool, JoinUndecided>| *read == Ok(true);
+            let read = geom_core::k_stats::sealed(|| match read_class()? {
+                Some(Transverse) => Ok(true),
+                Some(Smooth) if !planes => one_contact(),
+                _ => Ok(false),
+            })
+            .splice_where(one_curve);
+            if !one_curve(&read) {
+                return carried();
+            }
+            true
         }
-        _ => false,
     };
-    if regular {
-        join(false, None, None)
+    if one_curve {
+        join(planes, None, None)
     } else {
         Ok(None)
     }

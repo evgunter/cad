@@ -82,3 +82,16 @@ edge on `x = 2` as a crossing line, `d = √(2rg + g²)` along the plane. A
 line edge, with a miss of `d` within `g`. A 2 µm bite refuses
 `EvidenceMiss`. This holds at ε unset, 1e-6 and 1e-12. Under (b) that row
 would import.
+
+## 2026-12-24: a printed line on both walls to the run's ε imports
+
+A native body can hold such an edge: a line into an arc typed 3ε off tangent
+stores the ruling that its walls share, 3ε beside the one where they touch
+(DESIGN `[edges]`). For it to come back, the build takes the printed line
+where it is a row of both walls' charts and lies on both within the run's ε,
+and moves nothing (`crates/step-import/src/build.rs`, `shared_row`). So the
+1 and 2 nm bites of the synthetic row import at ε = 1e-6, and refuse as
+before at 1e-9 and 1e-12.
+
+The question above is about the file's own band, past the run's ε, where
+taking the line would move an edge. It is unchanged.

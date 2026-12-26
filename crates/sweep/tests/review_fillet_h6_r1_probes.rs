@@ -95,16 +95,14 @@ fn transverse_cap_rims_validate_at_rest() {
     }
 }
 
-/// **An in-band second order refuses at the revolve door**, on the
-/// body that tells the two verbs' policies apart: a bore cylinder of
-/// radius `r` meeting a unit-minor-radius torus tangentially at a
+/// **An in-band second order builds at the revolve door**: a bore cylinder
+/// of radius `r` meeting a unit-minor-radius torus tangentially at a
 /// latitude circle of radius `r`, with `r² / 2 = (1 + K)·ε / 2` — the
-/// second-order sagitta squarely inside the band at every ε. The rule
-/// is one rule on both verbs, so this refuses `SliverJoin` under
-/// `geom_brep::WedgeRead::SecondOrder` exactly as the extrude strut does, and the
-/// body tier 3 would have to refuse is never handed back.
+/// second-order sagitta squarely inside the band at every ε. The two walls
+/// run on to opposite sides of the circle, so nothing of the body rests on
+/// it (DESIGN `[edges]`), and tier 3 passes the body it is handed.
 #[test]
-fn revolve_refuses_an_in_band_second_order_at_the_door() {
+fn revolve_builds_a_join_whose_second_order_is_in_band() {
     use sweep::{Revolution, RevolveAxis, revolve};
 
     let tol = Tol::witness();
@@ -127,13 +125,13 @@ fn revolve_refuses_an_in_band_second_order_at_the_door() {
         origin: Point2::new(0.0, 0.0),
         dir: geom_core::Vec2::new(0.0, 1.0),
     };
-    match revolve(&profile, axis, Revolution::Full, tol) {
-        Err(sweep::RevolveError::SliverJoin { escalation, .. }) => assert_eq!(
-            escalation.diag().predicate,
-            Some(geom_brep::WedgeRead::SecondOrder.erased()),
-            "the refusal must name the must-carry rule's metered predicate",
-        ),
-        Err(other) => panic!("the in-band latitude join must refuse as a sliver JOIN: {other:?}"),
-        Ok(_) => panic!("an in-band second-order margin was built silently"),
-    }
+    let body = revolve(&profile, axis, Revolution::Full, tol)
+        .unwrap_or_else(|e| panic!("the walls run on: {e:?}"))
+        .body;
+    validate_geometric(&body, tol).expect("tier 3");
+    assert_eq!(
+        crate::common::contact_edges::rows_marked(&body, topo::ContactMark::Unmarked),
+        1,
+        "the latitude join, undecided"
+    );
 }

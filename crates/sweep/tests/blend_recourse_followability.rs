@@ -347,20 +347,13 @@ fn the_knife_recourse_is_followed_by_a_ball_that_fits_the_crescent() {
     builds(&body, &[kiss], 0.3, "the ball that fits the crescent");
 }
 
-/// **No fixture in this suite reaches `FILLET3_WEDGE_RECOURSE`** —
-/// "blend an edge whose supports meet at a definite angle or definitely
-/// tangent".
-///
-/// It is the lever of an in-band convexity sign only: an edge whose
-/// dihedral is neither definite nor definitely zero at its arm. The
-/// slit this row used to witness decides Zero, and a knife now builds
-/// where its ball is defined, so the caller meets a band, not the
-/// sentence. **The premise:** no door here authors an edge whose wedge
-/// lands within the band of tangency, and this row goes red where the
-/// slit stops building. The missing witness is its own row,
-/// `work/band/the-in-band-wedge-recourse-has-no-witness.md`.
+/// **A slit's own fillet builds, and so does a definite corner's beside
+/// it**: neither meets `FILLET3_WEDGE_RECOURSE`, the lever of an edge whose
+/// class is undecided, which
+/// `a_joint_typed_a_hair_off_tangent_builds::an_undecided_joint_refuses_the_reader_of_its_class_alone`
+/// follows to a build.
 #[test]
-fn the_wedge_recourse_has_no_witness_in_this_suite() {
+fn a_slit_and_the_corner_beside_it_each_fillet() {
     let (body, kiss, corner) = lune_slit_plate();
     builds(&body, &[kiss], 0.05, "the slit's own fillet");
     builds(&body, &[corner], 0.05, "the definite-angle edge");

@@ -247,6 +247,9 @@ geom_core::decisions! {
         PairingOfferWedge,
         /// The wedge the pairing's refusal is quoted at.
         PairingWedge,
+        /// The faces' outward normals agree along the edge, so that the
+        /// faces run on to opposite sides of it.
+        RunsOn,
     }
 }
 
@@ -2491,6 +2494,14 @@ impl MixedStations {
             self,
             Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
         )
+    }
+
+    /// Whether two readings of the whole edge decide it two ways
+    /// ([`Self::Contrary`]): no reading shows the edge changing along it, so
+    /// which class it has is undecided ([`crate::WedgeVerdict::is_undecided`]).
+    #[must_use]
+    pub const fn is_undecided(self) -> bool {
+        matches!(self, Self::Contrary { .. })
     }
 
     /// **What a refusal on these stations ends with**, the one recourse

@@ -397,7 +397,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
-    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+    RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::{
     CircleMeeting, PlacedCircle, SectionCircleRead, joint_section_circles, section_circle_at,

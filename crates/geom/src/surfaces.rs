@@ -875,6 +875,12 @@ pub fn sheet_distance<T: Real>(major_radius: T, minor_radius: T, rho: T, h: T) -
 pub type AnglePeriods<T> = (Option<Period<T>>, Option<Period<T>>);
 
 impl<T: Real> Surface<T> {
+    /// Whether both of `walls` are planes: the one pair of kinds that meet
+    /// in a single curve whose place the two surfaces alone fix.
+    pub fn are_planes(walls: [&Self; 2]) -> bool {
+        walls.iter().all(|s| matches!(s, Surface::Plane { .. }))
+    }
+
     /// The **spline chart** a surface evaluates through, when it has
     /// one: the payload for [`Surface::Nurbs`], the fit for
     /// [`Surface::Approx`], `None` for the analytic kinds.

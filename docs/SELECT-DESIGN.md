@@ -96,11 +96,14 @@ edges are *convex* or *concave*.
 that decision**, and only a comparison that the selection itself makes is
 a decision of its own. So an edge's turn has no margin here. It is the
 class that the body was accepted with (DESIGN `[topology.tiers]`), and an
-edge that was accepted with none refuses (§2), naming it. Today that is an
-edge beside a spline face whose reading does not carry along its whole
-length, and it is ordinary: a loft that wraps one outline onto another has
-such seams
+edge that was accepted with none refuses (§2), naming it. Today that is one
+of two. An edge beside a spline face may have a reading that does not carry
+along its whole length, and it is ordinary: a loft that wraps one outline
+onto another has such seams
 (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
+And a joint a hair off tangent is accepted with its class undecided (DESIGN
+`[edges]`), as where a line was drawn into an arc and typed to a few
+decimals.
 
 ## §2 — Geometry filters what structure selected
 

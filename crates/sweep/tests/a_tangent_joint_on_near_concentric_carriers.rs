@@ -4,10 +4,11 @@
 //! arcs run within ε of each other past the joint; whether the joint is
 //! a legal EDGE is decided where it becomes one. The extrude reads its
 //! second-order arm there: walls whose curvatures differ by `d` ≈ 17ε
-//! part by `d·r²/2` ≈ 8.5ε at the unit arm, in band, and the join
-//! refuses `SliverJoin` naming the profile's joint, at a cusp and at a
-//! smooth joint alike; at 40ε and 100ε they part definitely and the
-//! body builds and passes tier 3. A joint at a crossing of such
+//! part by `d·r²/2` ≈ 8.5ε at the unit arm, in band. A cusp there
+//! refuses, since that parting is all that holds its two walls apart. A
+//! smooth joint builds: its walls run on to opposite sides of the strut,
+//! and only what the joint is stays undecided. At 40ε and 100ε they part
+//! definitely and the body builds and passes tier 3. A joint at a crossing of such
 //! carriers turns by `√(2gd)`, a definite corner at the unit arm, which
 //! the profile's joint pass reads as one and the extrude builds sharp.
 //! Every row runs at `f64` and at `Interval`.
@@ -124,51 +125,72 @@ fn up<T: Real>() -> Extrusion<T> {
     Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along)
 }
 
-/// **Walls 17ε apart in curvature refuse their join, cusp or smooth.**
-/// `g = 0` is pinned at 1e-6 only, where the profile validates it (at
-/// the finer rows the stored radius rounds `g` into a chord the pair
-/// pass refuses).
+/// The margin of the join that `got` refuses at the joint, `None` where
+/// the scalar has no point value.
+fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
+    let Err(ExtrudeError::SliverJoin {
+        loop_index: 0,
+        vertex_index: 1,
+        escalation,
+        ..
+    }) = got
+    else {
+        panic!("{what}: the cusp must refuse its sliver, got {got:?}");
+    };
+    let diag = escalation.diag();
+    assert_eq!(
+        diag.predicate,
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+        "{what}: the walls' second-order arm"
+    );
+    diag.margin.diagnostic_f64_for_error_text().value()
+}
+
+/// **Walls 17ε apart in curvature refuse at a cusp**, and at `f64` the
+/// margin is theirs. `g = 0` is pinned at 1e-6 only, where the profile
+/// validates it (at the finer rows the stored radius rounds `g` into a
+/// chord the pair pass refuses).
 #[test]
-fn a_join_whose_walls_part_in_band_refuses_its_sliver() {
+fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
     let eps = Tol::witness().eps();
-    let mut rows = vec![(-0.5, -1.6, "cusp"), (-0.5, 1.6, "smooth")];
+    let mut rows = vec![-0.5];
     if format!("{eps:e}") == "1e-6" {
-        rows.push((0.0, -1.6, "cusp, g = 0"));
+        rows.push(0.0);
     }
-    for (g, sweep, what) in rows {
-        let (v, lifted) = validated(&joint_loop(17.0 * eps, g * eps, 0.0, 2.0, sweep));
-        let at_f64 = extrude(&v, up(), Tol::witness()).map(|_| ());
-        let at_interval = extrude(&lifted, up(), Tol::witness()).map(|_| ());
-        for (lane, got) in [("f64", at_f64), ("Interval", at_interval)] {
-            match got {
-                Err(ExtrudeError::SliverJoin {
-                    loop_index: 0,
-                    vertex_index: 1,
-                    escalation,
-                    ..
-                }) => assert_eq!(
-                    escalation.diag().predicate,
-                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
-                    "{what} at {lane}: the walls' second-order arm"
-                ),
-                other => panic!("{what} at {lane}: the join must refuse its sliver, got {other:?}"),
-            }
-        }
-        let margin = match extrude(&v, up(), Tol::witness()) {
-            Err(ExtrudeError::SliverJoin { escalation, .. }) => escalation
-                .diag()
-                .margin
-                .diagnostic_f64_for_error_text()
-                .value()
-                .expect("an f64 margin is a point"),
-            other => panic!("{what}: {other:?}"),
-        };
+    for g in rows {
+        let (v, lifted) = validated(&joint_loop(17.0 * eps, g * eps, 0.0, 2.0, -1.6));
+        let lane = |lane: &str| format!("g = {g}ε at {lane}");
+        let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
+            .expect("an f64 margin is a point");
+        sliver_margin(
+            &lane("Interval"),
+            extrude(&lifted, up(), Tol::witness()).map(|_| ()),
+        );
         assert!(
             (margin / eps - 8.5).abs() < 1e-3,
-            "{what}: the walls part by d·r²/2 = 8.5ε at the unit arm, got {:e}ε",
+            "g = {g}ε: the walls part by d·r²/2 = 8.5ε at the unit arm, got {:e}ε",
             margin / eps
         );
     }
+}
+
+/// **The same walls at a smooth joint build** (DESIGN `[edges]`): the
+/// strut states the ruling they share, and tier 3 leaves it unmarked.
+#[test]
+fn a_smooth_joint_whose_walls_part_in_band_builds() {
+    let eps = Tol::witness().eps();
+    let (v, lifted) = validated(&joint_loop(17.0 * eps, -0.5 * eps, 0.0, 2.0, 1.6));
+    let body = extrude(&v, up(), Tol::witness())
+        .unwrap_or_else(|e| panic!("the smooth joint builds: {e:?}"))
+        .body;
+    topo::validate_geometric(&body, Tol::witness()).expect("and rests");
+    assert_eq!(
+        crate::common::contact_edges::rows_marked(&body, topo::ContactMark::Unmarked),
+        1,
+        "the joint's strut, undecided"
+    );
+    extrude(&lifted, up(), Tol::witness())
+        .unwrap_or_else(|e| panic!("at Interval: the smooth joint builds: {e:?}"));
 }
 
 /// **Walls 40ε and 100ε apart in curvature build a legal cusp**, their

@@ -889,13 +889,55 @@ fn choose_by(
     }
     // Where the build finds no curve between two faces undecided as one
     // locus, what would decide the edge is whether they are one. A printed
-    // curve off the one it found keeps its own refusal.
-    analytic_pair(spec, (sa, sb), &region, extent, eps_band, unread).map_err(|refused| {
-        if is_printed_miss(&refused) {
-            return refused;
+    // curve off the one it found, and on no row that the walls share, keeps
+    // its own refusal.
+    analytic_pair(spec, (sa, sb), &region, extent, eps_band, unread).or_else(|refused| {
+        let one = crate::one_record::undecided(solid, (plus, minus), file);
+        if one.is_none()
+            && !in_one_surface(&refused)
+            && let Some(row) = shared_row(spec, (sa, sb), eps_band)
+        {
+            return Ok(row);
         }
-        crate::one_record::undecided(solid, (plus, minus), file).unwrap_or(refused)
+        if is_printed_miss(&refused) {
+            return Err(refused);
+        }
+        Err(one.unwrap_or(refused))
     })
+}
+
+/// **An edge printed along a row of both its walls' charts**, where the
+/// pair's own readings build no curve: two walls that meet a hair off
+/// tangent are neither decided to cross nor to touch, and the edge a native
+/// body stores there states the row, certified on both walls by incidence
+/// alone ([`geom_brep::analytic_shared_row`]). The printed carrier is that
+/// row, also where the build reads the walls tangent and finds the curve
+/// that they touch along beside it. `None` where it does not certify on a
+/// wall at the run's ε, and for two planes, whose line the build finds
+/// wherever it reads them as two.
+fn shared_row(
+    spec: &EdgeSpec,
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    eps_band: geom_core::Band,
+) -> Option<Chosen> {
+    if Surface::are_planes([sa, sb]) {
+        return None;
+    }
+    let (t0, t1) = (spec.t0, spec.t1);
+    let images = geom_brep::analytic_row_images([sa, sb], &spec.carrier, (t0, t1), eps_band)?;
+    images
+        .into_iter()
+        .zip([sa, sb])
+        .all(|(image, wall)| {
+            geom_brep::PcurveCache::certify(image, t0, t1, &spec.carrier, wall, eps_band).is_ok()
+        })
+        .then_some(())?;
+    Some(Chosen::built(Description::SharedRow, spec.carrier.clone()))
+}
+
+/// Whether `refused` is of an edge between two records of one surface.
+fn in_one_surface(refused: &StepImportError) -> bool {
+    matches!(refused, StepImportError::NotYetSupported { lane, .. } if *lane == ONE_LOCUS_LANE)
 }
 
 /// [`topo::section_near`] of the pair at `band`, through the printed

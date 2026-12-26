@@ -119,3 +119,12 @@ margin `-2.448348559895212e-9`. That is this row's `0.12242·r·sin θ` to
 five digits, inside the window above. At `t = 3ε` and `9.5ε` every op
 builds. So the window reaches a union and an intersect too, not only
 the subtract.
+
+**A notch whose face stands through a joint (2026-12-26, ε = 1e-9).** A
+prism of depth 0.4 from a line of 0.05 that runs into an arc of radius 1,
+the line leaned δ off the tangent there, minus a brick with one face square to
+the unleaned line and through the joint, its floor and roof inside the prism at
+0.1 and 0.2. At δ = 5e-9 and 1e-8 it refuses
+`Coincidence(SectorSide, Moot)` on `geom_brep::EntersRead::Enters`, at
+0.3·δ. At δ = 0, 3e-9, 1e-5 and 1e-2 it builds, and so does a brick that
+passes the prism's whole depth, at every one of these.

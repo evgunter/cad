@@ -1006,16 +1006,15 @@ fn corner_rod(rho: f64, z0: f64, len: f64) -> AtRestBody<f64> {
     )
 }
 
-/// The face pairs across `b`'s edges described `TangentIntersection`,
-/// both ways round.
+/// The face pairs across `b`'s tangent edges, both ways round: the edges
+/// whose two faces read tangent, whatever each stores.
 fn tangent_edge_faces(b: &Body<f64>) -> Vec<(topo::FaceKey, topo::FaceKey)> {
+    let band = geom_core::Band::linear(tol()).expect("the run's band");
     b.edges()
-        .filter(|(_, e)| {
+        .filter(|&(k, _)| {
             matches!(
-                b.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.description()),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
+                topo::edge_wedge(b, k, band),
+                Some(geom_brep::WedgeVerdict::Seam { .. })
             )
         })
         .flat_map(|(_, e)| {
@@ -1060,7 +1059,12 @@ fn a_rod_continuing_a_fillet_is_covered_by_the_glued_line_touch() {
         ),
     ];
     let mut covered = 0;
-    for (name, p, plate_area) in &plates {
+    for ((name, p, plate_area), fillets) in plates.iter().zip([4, 2]) {
+        assert_eq!(
+            tangent_edge_faces(p).len(),
+            2 * 2 * fillets,
+            "{name}: each fillet has a tangent edge at either end, read both ways round"
+        );
         for rho in [R, 0.3] {
             for (z0, len) in ranges {
                 let rod = corner_rod(rho, z0, len);

@@ -255,22 +255,99 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     .map(|(_, verdict)| verdict)
 }
 
-/// [`edge_wedge`] levered at a `reach` the caller has read for the edge
-/// already (check 4 reads every edge's once).
-pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
+/// **What tier 3 asks of an edge's wedge** ([`edge_at_rest`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum EdgeAtRest {
+    /// The wedge, as [`edge_wedge`] reads it.
+    Read(geom_brep::WedgeVerdict),
+    /// The faces run on to opposite sides of the edge
+    /// ([`geom_brep::WedgeWalk::runs_on`]), and whether they meet at a
+    /// crease or a tangency is undecided.
+    Open,
+}
+
+/// **An edge at rest**, levered at a `reach` the caller has read for the
+/// edge already (check 4 reads every edge's once): its [`edge_wedge`],
+/// or, where the class is undecided
+/// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces run on along
+/// the whole edge, [`EdgeAtRest::Open`]. A class or sign that changes along
+/// the edge is decided on both sides of the change, and refuses, whether the
+/// stations read past the change or one lands on it
+/// ([`geom_brep::WedgeWalk::stations_differ`]).
+///
+/// Where the edge is open nothing rests on the class, so what the fold
+/// escalated is superseded.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: an open edge's undecided class decides nothing of the body"
+)]
+pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     reach: geom_brep::ReachBounds<'_, T>,
     band: Band,
-) -> Option<geom_brep::WedgeVerdict> {
+) -> Option<EdgeAtRest> {
+    use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
-    Some(verdict_of(
-        body,
-        &read,
-        reach,
-        band,
-        geom_core::k_stats::Role::Choice,
-    ))
+    let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
+    let open = verdict.look().is_undecided()
+        && sealed(|| read.walk.runs_on(reach, band) && !read.walk.stations_differ(reach, band))
+            .superseded();
+    let verdict = verdict.splice_where(|_| !open);
+    Some(if open {
+        EdgeAtRest::Open
+    } else {
+        EdgeAtRest::Read(verdict)
+    })
+}
+
+/// **Whether an edge's two faces run on to opposite sides of it**, along
+/// all of it ([`geom_brep::WedgeWalk::runs_on`]), levered at their extent.
+/// `false` where they do not, are not read to, or the edge has no wedge. It
+/// is asked to choose a description, so what it reads is superseded.
+#[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: faces not read to run on are asked their wedge"
+)]
+pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> bool {
+    geom_core::k_stats::sealed(|| {
+        levered(&FacePoints::of(body), edge, band, |read, reach| {
+            read.walk.runs_on(reach, band)
+        })
+    })
+    .superseded()
+    .is_some_and(|(_, runs_on)| runs_on)
+}
+
+/// **Whether an edge's two surfaces touch along it**: it states a tangency
+/// (`TangentIntersection`), or a shared row, which states nothing of how its
+/// walls meet, and its whole wedge reads smooth. `false` for a row whose
+/// class is undecided: a reader that takes the edge for tangent has a
+/// tangency of its own to certify.
+pub(crate) fn states_or_reads_tangent<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    band: Band,
+) -> bool {
+    use geom_brep::{EdgeDescription, WedgeClass};
+    let Some(curve) = body.edge(edge).and_then(crate::live::EdgeView::certified) else {
+        return false;
+    };
+    let stated = matches!(
+        curve.description(),
+        EdgeDescription::TangentIntersection { .. }
+    );
+    stated
+        || curve.description().shared_row().is_some()
+            && matches!(
+                edge_wedge_fold_class(body, edge, band),
+                Some(WedgeClass::Seam { .. } | WedgeClass::End { .. })
+            )
 }
 
 /// The fold of [`edge_wedge`]'s composition alone, its class
@@ -335,6 +412,64 @@ mod tests {
 
     use crate::Body;
     use crate::euler::{FaceSurface, MevSite};
+
+    /// **An edge whose crease changes sign inside the band is not open**: a
+    /// tube lying askew under a plane leans one way before the middle of
+    /// the edge and the other way after it, and the middle station reads in
+    /// the band. The faces run on all along, and what is decided on both
+    /// sides of the change still refuses.
+    #[test]
+    fn a_change_of_sign_in_the_band_is_read_and_not_open() {
+        use geom_core::Vec3;
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let start = 6.0 * band.zero() - 0.5;
+        let corners = [
+            (start, 0.0),
+            (start + 1.0, 0.0),
+            (start + 1.0, 1.0),
+            (start, 1.0),
+        ];
+        let prism = crate::test_support_fixtures::prism::<f64>(&corners, 1.0, tol);
+        let mut body = prism.body;
+        let walls = [prism.bottom_face, prism.side_faces[0]];
+        let edge = body
+            .edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                walls
+                    .iter()
+                    .all(|f| crate::edge_faces(&body, e).contains(f))
+            })
+            .unwrap();
+        let floor = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let askew = geom::Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(1.0, tol),
+        };
+        for (face, surface) in walls.into_iter().zip([floor, askew]) {
+            assert_eq!(
+                body.face(face).unwrap().sense(),
+                geom_brep::FaceSense::ALONG
+            );
+            let key = body.get_face(face).unwrap().surface;
+            assert!(body.describe_slot_for_tests(key, surface));
+        }
+        assert!(super::edge_faces_run_on(&body, edge, band));
+        let points = super::FacePoints::of(&body);
+        let reach = points.edge(edge, band).unwrap();
+        let read = super::edge_at_rest(&body, edge, reach.bounds(), band).unwrap();
+        assert!(
+            matches!(read, super::EdgeAtRest::Read(v) if v.is_undecided()),
+            "{read:?}"
+        );
+    }
 
     /// **A spline face's wrap edge is read by the fold, not by
     /// identity.** A closed spline tube whose chart closes at a corner

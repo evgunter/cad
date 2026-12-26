@@ -1,18 +1,19 @@
-//! **The must-carry rule over an edge, on both sweep verbs.**
+//! **A smooth join on both sweep verbs, and the must-carry rule over an
+//! edge.**
 //!
-//! `geom_brep::must_carry_over_edge` is the one home of the rule a
-//! constructor applies to a definitely-smooth join: read the
-//! certification schedule's interior stations — each first-order,
-//! then second-order — and answer
+//! A join of two analytic walls states the row they share, whatever its
+//! class (DESIGN `[edges]`): the extrude strut and the revolve latitude
+//! join are held to that one answer on the same one-parameter family of
+//! geometry, while tier 3 marks each join as its class reads: determinate,
+//! under-determined, or undecided and unmarked.
+//!
+//! `geom_brep::must_carry_over_edge` is the one home of the rule for an
+//! edge that states no row: read the certification schedule's interior
+//! stations — each first-order, then second-order — and answer
 //! jet-determinate where the jet certificate's lane admits the pair
-//! (store the intrinsic `TangentIntersection`),
-//! under-determined (store the conventional pair, `OnPair`), in-band
-//! (refuse TYPED) or transverse (the join is a corner, not the smooth
-//! join the caller took it for). These rows hold
-//! the extrude strut arm and the revolve latitude join to that ONE
-//! answer, on the same one-parameter family of geometry, so a verb
-//! that grows its own policy again shows up here as a disagreement
-//! between two otherwise identical rows.
+//! (store the intrinsic `TangentIntersection`), under-determined (store
+//! the conventional pair, `OnPair`), in-band (refuse TYPED) or transverse
+//! (the join is a corner, not the smooth join the caller took it for).
 //!
 //! # The family, and why its parameter is derived from the band
 //!
@@ -68,9 +69,9 @@ use profile::{
 };
 use sweep::ExtrudeSide;
 use sweep::{ExtrudeError, Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::Body;
+use topo::{Body, ContactMark};
 
-use crate::common::contact_edges::intrinsic_edges;
+use crate::common::contact_edges::{intrinsic_edges, rows_marked};
 
 /// The run's resolved linear band — the same one both verbs classify
 /// against, so a row's derived length is the one the kernel will read.
@@ -277,43 +278,17 @@ fn is_bore_circle(r_bore: f64) -> impl Fn(&Curve3<f64>) -> bool {
     move |c| matches!(c, Curve3::Circle(circle) if (circle.radius() - r_bore).abs() < r_bore * 1e-9)
 }
 
-/// The typed escalation an in-band row must carry: the predicate name
-/// the rule meters under, and a margin that really is inside the band
-/// the row derived its geometry from.
-fn assert_in_band_payload(source: geom_core::Indeterminate) {
-    assert_eq!(
-        source.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased()),
-        "the escalation must name the must-carry rule's one metered predicate"
-    );
-    let b = band();
-    match source.margin.diagnostic_f64_for_error_text() {
-        ErrorTextReading::Value(m) => assert!(
-            m.abs() > b.zero() && m.abs() < b.escalate(),
-            "the row's derived geometry must put the margin strictly inside \
-             the band: margin {m:e} against ({:e}, {:e})",
-            b.zero(),
-            b.escalate()
-        ),
-        other => panic!("the in-band row's margin should be a value, not {other:?}"),
-    }
-}
-
 // ---------------------------------------------------------------
 // The trio, on the extrude strut.
 // ---------------------------------------------------------------
 
-/// Definitely positive: the surfaces determine the locus along the
-/// whole strut, so prefer-intrinsic demands `TangentIntersection` on
-/// the smooth strut.
+/// Definitely positive: the smooth strut states the row its walls share,
+/// and tier 3 marks it a tangency that determines its locus.
 #[test]
-fn an_extrude_strut_with_a_definite_positive_margin_stores_the_intrinsic_tangency() {
+fn an_extrude_strut_with_a_definite_positive_margin_states_a_row_marked_tangent() {
     let body = tangent_strut_prism(free_length_for(definite_positive_margin()));
-    assert_eq!(
-        intrinsic_edges(&body),
-        TANGENT_STRUTS,
-        "the smooth strut stores the intrinsic tangency"
-    );
+    assert_eq!(rows_marked(&body, ContactMark::Tangent), TANGENT_STRUTS);
+    assert_eq!(intrinsic_edges(&body), 0, "the row is the one statement");
 }
 
 /// Definitely zero: at the walls' extent the sagitta is the profile's
@@ -321,8 +296,7 @@ fn an_extrude_strut_with_a_definite_positive_margin_stores_the_intrinsic_tangenc
 /// the two segments as one carrier first and joins them: the prism has
 /// no smooth strut, and NO edge stores the intrinsic tangency or the
 /// conventional pair. The extrude twin of the under-determined join is
-/// the revolve row's; the extrude strut's own pair arm has no row
-/// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
+/// the revolve row's.
 #[test]
 fn an_extrude_strut_with_a_definite_zero_margin_is_one_wall() {
     let body = tangent_strut_prism(free_length_for(definite_zero_margin()));
@@ -339,9 +313,7 @@ fn an_extrude_strut_with_a_definite_zero_margin_is_one_wall() {
 }
 
 /// In-band: the profile door reads the same separation in band and
-/// escalates at the line–arc pair, before any strut exists; the
-/// extrude strut's own in-band arm has no row
-/// (`work/hone/the-arms-the-faces-lever-left-without-a-row.md`).
+/// escalates at the line–arc pair, before any strut exists.
 #[test]
 fn an_extrude_strut_with_an_in_band_margin_refuses_at_the_profile() {
     let segment = |segment_index| SegmentRef {
@@ -365,63 +337,47 @@ fn an_extrude_strut_with_an_in_band_margin_refuses_at_the_profile() {
 // The trio, on the revolve latitude join.
 // ---------------------------------------------------------------
 
-/// The revolve twin of the positive row: the bore–torus join is
-/// jet-determinate, so the latitude circle stores `TangentIntersection`.
+/// The revolve twin of the positive row.
 #[test]
-fn a_revolve_latitude_join_with_a_definite_positive_margin_stores_the_intrinsic_tangency() {
+fn a_revolve_latitude_join_with_a_definite_positive_margin_states_a_row_marked_tangent() {
     let body = bored_ring(free_length_for(definite_positive_margin()))
         .expect("a definitely-determinate join builds");
     assert_eq!(
-        intrinsic_edges(&body),
-        SMOOTH_LATITUDE_JOINS,
-        "the smooth latitude join stores the intrinsic tangency"
+        rows_marked(&body, ContactMark::Tangent),
+        SMOOTH_LATITUDE_JOINS
     );
+    assert_eq!(intrinsic_edges(&body), 0, "the row is the one statement");
 }
 
-/// The revolve twin of the zero row.
+/// The revolve twin of the zero row: the join's walls agree to second
+/// order, so they determine no locus, and the row still states it.
 #[test]
-fn a_revolve_latitude_join_with_a_definite_zero_margin_stores_the_conventional_description() {
+fn a_revolve_latitude_join_with_a_definite_zero_margin_states_a_row_under_determined() {
     let r_bore = free_length_for(definite_zero_margin());
     let body = bored_ring(r_bore).expect("an under-determined join builds");
     assert_eq!(
-        intrinsic_edges(&body),
-        0,
-        "an under-determined join stores no intrinsic tangency"
+        rows_marked(&body, ContactMark::SmoothUnderdetermined),
+        SMOOTH_LATITUDE_JOINS
     );
     let (bore_circles, pairs) = pairs_among(&body, is_bore_circle(r_bore));
     assert_eq!(
-        bore_circles, 2,
-        "the bore cylinder's two latitude circles — the smooth join and the base rim"
-    );
-    assert_eq!(
-        pairs, SMOOTH_LATITUDE_JOINS,
-        "the smooth latitude JOIN is the conventional pair; the base rim is transverse and \
-         stores the plain intersection"
+        (bore_circles, pairs),
+        (2, 0),
+        "the bore cylinder's two latitude circles, the smooth join and the base rim: neither \
+         is the conventional pair"
     );
 }
 
-/// **The unit's behaviour change.** An in-band latitude join refuses
-/// `RevolveError::SliverJoin` where the verb used to keep the
-/// conventional description and build — the same answer the extrude
-/// strut gives on the same geometry.
+/// **An in-band latitude join builds** (DESIGN `[edges]`): its walls run on
+/// to opposite sides of the circle, so they part whatever their bend, and
+/// only the class is undecided, which tier 3 leaves unmarked.
 #[test]
-fn a_revolve_latitude_join_with_an_in_band_margin_refuses_typed() {
-    match bored_ring(free_length_for(in_band_margin())) {
-        Err(sweep::RevolveError::SliverJoin { escalation, .. }) => {
-            let source = escalation.diag();
-            assert_eq!(
-                escalation.rung(),
-                geom_brep::WedgeRung::Bend,
-                "the latitude join's in-band station is the second-order bend's"
-            );
-            assert_in_band_payload(source);
-        }
-        Err(other) => panic!(
-            "the in-band latitude join must refuse as a sliver JOIN, not {other_at}",
-            other_at = other.render(geom_brep::recourse::Reading::Build)
-        ),
-        Ok(_) => panic!("an in-band second-order margin was built silently"),
-    }
+fn a_revolve_latitude_join_with_an_in_band_margin_builds_unmarked() {
+    let body = bored_ring(free_length_for(in_band_margin())).expect("the walls run on");
+    assert_eq!(
+        rows_marked(&body, ContactMark::Unmarked),
+        SMOOTH_LATITUDE_JOINS
+    );
 }
 
 // ---------------------------------------------------------------
@@ -952,18 +908,13 @@ fn the_rule_meters_the_schedules_interior_stations_in_lane_or_out() {
     }
 }
 
-/// **What the rule costs a whole extruded body**, so the PR's K-stream
-/// claim is a measurement and not an extrapolation: the block's eight
-/// jet-determinate struts each spend `CERT_SAMPLES − 2` in the rule,
-/// and the certification door then re-asks the SAME question at the
-/// SAME stations for each stored `TangentIntersection` — that second
-/// half is the certificate's, unchanged by this unit, and it is what
-/// keeps the stored set and the certified set one set. The door's
-/// finish then reads the stations twice more (tier 2's edge wedge and
-/// tier 3's recertification), measured apart by `finish_spend`.
+/// **What a whole extruded body spends on its smooth struts' bends**: a
+/// strut states the row its walls share, so neither the build nor its
+/// certificate reads the second order. The door's finish reads each strut's
+/// stations once, for its class at rest (`finish_spend`).
 #[cfg(feature = "probe")]
 #[test]
-fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
+fn a_filleted_blocks_struts_are_asked_their_bend_at_the_finish_alone() {
     use geom_core::k_stats::{self, Probe};
     let interior = usize::try_from(geom_brep::CERT_SAMPLES - 2).expect("a small count");
     let zero = Probe(0.0);
@@ -995,27 +946,13 @@ fn a_filleted_block_spends_the_rules_stations_once_per_smooth_strut() {
         .iter()
         .filter(|s| s.predicate == geom_brep::WedgeRead::SecondOrder.erased())
         .count();
-    assert_eq!(
-        intrinsic_edges(&body),
-        SMOOTH_STRUTS,
-        "the block's eight struts store the intrinsic tangency"
-    );
     let finish = crate::contact_edge_must_carry::finish_spend(
         &body,
         geom_brep::WedgeRead::SecondOrder.erased(),
         Tol::witness(),
     );
-    assert_eq!(
-        finish,
-        2 * SMOOTH_STRUTS * interior,
-        "the door's finish reads each contact edge's stations twice more: tier 2's edge wedge and tier 3's recertification"
-    );
-    assert_eq!(
-        metered - finish,
-        2 * SMOOTH_STRUTS * interior,
-        "each strut spends {interior} stations in the rule and {interior} more in \
-         the certificate that accepts what the rule decided"
-    );
+    assert_eq!(finish, SMOOTH_STRUTS * interior, "the class, once each");
+    assert_eq!(metered, finish, "and nothing before the finish");
 }
 
 /// The probe twin of a surface — the K-stream rows build the same
