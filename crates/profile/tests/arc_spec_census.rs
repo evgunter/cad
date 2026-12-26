@@ -289,11 +289,10 @@ fn a_bearing_taking_step_off_a_leg_end_is_refused_at_that_step() {
         assert_eq!(refused.step(), leg_end.len(), "{refused}");
         // A fused verb has a row there, so its refusal lists the specs
         // that row takes.
-        let no_row = matches!(step.verb(), Verb::Line | Verb::Fillet | Verb::FilletArc);
-        let named: &[&str] = if no_row {
-            &["Tangent"]
-        } else {
-            &["first continue smoothly (`tangent`)", "Center(Point"]
+        let named: &[&str] = match step.verb() {
+            Verb::Fillet | Verb::FilletArc => &["Tangent"],
+            Verb::Line => &["first continue smoothly (`tangent`)"],
+            _ => &["first continue smoothly (`tangent`)", "Center(Point"],
         };
         for named in named {
             assert!(refused.to_string().contains(named), "{refused}");

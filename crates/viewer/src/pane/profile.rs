@@ -6188,7 +6188,10 @@ mod tests {
                 super::StepRow::Step(Step::At(Point2::new(0.0, 0.0))),
                 super::StepRow::Step(line_to(0.03, 0.0)),
                 super::StepRow::Step(line_to(0.03, 0.02)),
-                super::StepRow::Written(" until x = 0 m".to_owned(), Some(Verb::LineTo)),
+                super::StepRow::Written(
+                    " until it crosses traced face 1 (crossing 1)".to_owned(),
+                    Some(Verb::LineTo),
+                ),
                 super::StepRow::Step(line_to(0.0, 0.02)),
                 super::StepRow::Step(Step::LineTo(Target::Start)),
             ]

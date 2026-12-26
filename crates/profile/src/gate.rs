@@ -30,6 +30,11 @@ pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run
 /// to, decided or not.
 pub(crate) const COORDINATE_HEADING_LEVER: &str = "turn the heading toward the coordinate";
 
+/// The lever of a leg that runs to a coordinate no heading reaches in the
+/// session box.
+pub(crate) const COORDINATE_PLACE_LEVER: &str =
+    "place the geometry nearer the origin, or model it smaller";
+
 /// The lever of a leg that starts on the coordinate it runs to, decided or
 /// not.
 pub(crate) const COORDINATE_GAP_LEVER: &str =

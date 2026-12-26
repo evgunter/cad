@@ -28732,6 +28732,65 @@ mod properties_pane_tests {
         );
     }
 
+    /// **The coordinate picker keeps an expression.**
+    /// A leg runs until `x = w`. Picking "until y" either is greyed, as
+    /// every other choice that would drop an expression is
+    /// ([`crate::widgets::drops_driven`]), or keeps `w` somewhere. *Breaks
+    /// if* the draft holds the leg with no `w` in it.
+    #[test]
+    fn until_y_does_not_drop_the_expression_of_until_x() {
+        use pncad::document::{
+            Dimension, Formula, FreeVar, LoopProgram, ProgramStep, ProgramTarget, StepArg, VarName,
+        };
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.5, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.02)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeclareVar {
+                name: VarName::from_static("w"),
+                value: FreeVar::continuous(Dimension::Length, 0.01),
+            },
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile { loops: vec![chain] },
+        ]);
+        driven.quiet();
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step: 2,
+            arg: StepArg::TargetX,
+        };
+        driven.perform(SessionOp::SetSlotExpression {
+            node: profile,
+            slot,
+            text: "w".to_owned(),
+        });
+        driven.settle();
+        assert!(driven.row(profile, slot).driver.is_driven(), "premise");
+        driven.quiet();
+        driven.click("until x");
+        driven.click("until y");
+        driven.quiet();
+        let edit = driven.app.drafts.steps_edit.as_ref().expect("open");
+        let x = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetX);
+        let y = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetY);
+        assert!(
+            [&x, &y]
+                .into_iter()
+                .flatten()
+                .any(|row| row.driver.is_driven()),
+            "`w` drives neither coordinate now, and nothing said so: x {x:?}, y {y:?}"
+        );
+    }
+
     /// The plate fixture with `ops` performed and settled, and the
     /// last node it then holds: the profile the ops added.
     fn with_profile_added(ops: Vec<SessionOp>) -> (Driven, RecipeNodeId) {
