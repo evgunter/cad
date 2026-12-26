@@ -14,9 +14,12 @@ use crate::work::{Allowed, Cap, Counted, Counter};
 use crate::{Interval, bracket_mid};
 
 /// How much work a way may take, in the unit of [`price`], which is about
-/// 10 µs in a release build. So a call answers or refuses in about four
-/// seconds, whatever its size. A small sketch tries a hundred thousand
-/// pieces in that and a way to a wall takes some hundreds.
+/// 10 µs in a release build: following a way takes some seconds at most,
+/// whatever its size. A small sketch tries a hundred thousand pieces in
+/// that and a way to a wall takes some hundreds. It counts the tries of
+/// [`System::solve`](super::System::solve) alone. The polish at the end
+/// inverts over all the stated unknowns, eliminated ones too, and
+/// [`over`] proves the recorded pieces again: neither is charged.
 // work-bound: cap — `Refusal::RanOut`, with how far the way was proved
 pub(super) const WORK: Cap = Cap::new(
     &Counted {
@@ -41,11 +44,19 @@ pub(super) fn price(n: usize, steps: usize) -> usize {
 /// this that is lost in its own rounding.
 const SHORTEST: f64 = 1.0 / (1u64 << 40) as f64;
 
-/// How far back from the place where a way stopped the one lies that it is
-/// compared with, as a share of the way. Over so short a stretch nothing
-/// regular moves by more than a small part of itself, and it is still ten
-/// million times [`SHORTEST`].
+/// How far back from the place where a way stopped the first of the places
+/// lies that it is compared with, as a share of the way, or the witness
+/// where that is nearer. Over so short a stretch nothing regular moves by
+/// more than a small part of itself, and it is still ten million times
+/// [`SHORTEST`]. What passes nothing there does, or starts from it at the
+/// witness, so a second place at [`NEARER`] of the stretch is compared as
+/// well: what is nothing at the one is not at the other.
 const BACK: f64 = 1.0 / (1u64 << 16) as f64;
+
+/// How far back the second place lies, as a part of the first's. What goes
+/// up from nothing at the first, even as the seventh power, has an eighth
+/// of its size there.
+const NEARER: f64 = 0.25;
 
 /// The most that a piece grows by over the one before it.
 const LONGER: f64 = 2.0;
@@ -478,15 +489,8 @@ impl Way<'_> {
     /// The exit of a recorded piece over a box of values, proved whole or in
     /// halves; or the share from which it is not.
     fn carry_over(&self, piece: &Piece, entry: &[f64], halvings: usize) -> Result<Vec<f64>, f64> {
-        if let Some(proved) = self.carry(piece, entry) {
-            return Ok(proved.exit);
-        }
-        if halvings == 0 {
-            return Err(piece.from);
-        }
-        let [first, second] = piece.halves();
-        let between = self.carry_over(&first, entry, halvings - 1)?;
-        self.carry_over(&second, &between, halvings - 1)
+        let whole = |piece: &Piece, entry: &[f64]| self.carry(piece, entry).map(|p| p.exit);
+        in_halves(&whole, piece, entry, halvings)
     }
 
     /// `|Y·H|` on the chord, over the piece, rounded up. It is worked out
@@ -616,6 +620,25 @@ impl Way<'_> {
         let slopes = dense(&jacobian(tape, &Near, &v), x.len(), 0.0);
         (slopes, tape.steep(&v))
     }
+}
+
+/// `carry` over `piece`, whole or in halves. The second half has to hold
+/// where the first one leaves the solution.
+fn in_halves(
+    carry: &impl Fn(&Piece, &[f64]) -> Option<Vec<f64>>,
+    piece: &Piece,
+    entry: &[f64],
+    halvings: usize,
+) -> Result<Vec<f64>, f64> {
+    if let Some(exit) = carry(piece, entry) {
+        return Ok(exit);
+    }
+    if halvings == 0 {
+        return Err(piece.from);
+    }
+    let [first, second] = piece.halves();
+    let between = in_halves(carry, &first, entry, halvings - 1)?;
+    in_halves(carry, &second, &between, halvings - 1)
 }
 
 /// `near`, and how far off each may be at most where `held` holds the
@@ -834,22 +857,25 @@ fn stopped(
         };
     };
     let reached = way.reached(share, x, exit);
-    let back = (share - BACK).max(0.0);
-    let piece = pieces.iter().rev().find(|p| p.from <= back).unwrap_or(last);
-    let cause = way
-        .newton(&equations.left, &piece.at(back), back)
-        .map(|x| {
-            let (before, gentle) = way.stated(back, &way.placed(back, &x));
+    let back = share - (share - BACK).max(0.0);
+    let look = |away: f64| {
+        let back = share - away;
+        let piece = pieces.iter().rev().find(|p| p.from <= back).unwrap_or(last);
+        let x = way.newton(&equations.left, &piece.at(back), back)?;
+        Some(way.stated(back, &way.placed(back, &x)))
+    };
+    let cause = look(back)
+        .zip(look(NEARER * back))
+        .map(|((far, far_steep), (near, near_steep))| {
             let at: Vec<f64> = reached.unknowns.iter().map(|f| f.value).collect();
             let (now, steep) = way.stated(share, &at);
             let losing = |k: &usize| {
-                gentle[*k]
-                    .iter()
-                    .zip(&steep[*k])
-                    .any(|(a, b)| grown(*a, *b))
+                let before = far_steep[*k].iter().zip(&near_steep[*k]);
+                let mut each = before.zip(&steep[*k]);
+                each.any(|((far, near), now)| grown([*far, *near], *now))
             };
             let lost: Vec<usize> = (0..steep.len()).filter(losing).collect();
-            cause(lost, before, now)
+            cause(lost, [far, near], now)
         })
         .unwrap_or(super::Cause::Unclear);
     Refusal::Stopped { reached, cause }
@@ -1047,7 +1073,9 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::panic)]
 
     use super::super::{Refusal, Solution, Start, System};
-    use super::{Cap, Counted, Piece, WORK, Way, follow, image, inside, misses, price};
+    use super::{
+        Cap, Counted, Piece, WORK, Way, follow, image, in_halves, inside, misses, polished, price,
+    };
     use crate::sym::rational::Rat;
     use crate::test_support::work_factor as times;
     use crate::{Bounds, Interval, WorkAllowance};
@@ -1144,6 +1172,58 @@ mod tests {
         for bad in [1.0, 1.5, f64::NAN, f64::INFINITY] {
             assert!(!inside(&[0.5, bad], &[0.0, 0.9], &z), "image {bad}");
             assert!(!inside(&[0.5, 0.9], &[bad, 0.9], &z), "entry {bad}");
+        }
+    }
+
+    /// Each half is carried on from where the one before it leaves off, and
+    /// a refusal says how far the halves before it came.
+    #[test]
+    fn a_half_begins_with_what_the_half_before_it_leaves() {
+        let piece = Piece {
+            from: 0.0,
+            to: 1.0,
+            start: vec![0.0],
+            end: vec![1.0],
+        };
+        // Quarters are carried, and each adds its number to the entry.
+        let carry = |p: &Piece, entry: &[f64]| {
+            assert_eq!((p.start[0], p.end[0]), (p.from, p.to));
+            (p.to - p.from <= 0.25).then(|| vec![10.0 * entry[0] + 4.0 * p.to])
+        };
+        assert_eq!(in_halves(&carry, &piece, &[5.0], 2), Ok(vec![51234.0]));
+        assert_eq!(in_halves(&carry, &piece, &[5.0], 1), Err(0.0));
+        let short = |p: &Piece, entry: &[f64]| carry(p, entry).filter(|_| p.to <= 0.5);
+        assert_eq!(in_halves(&short, &piece, &[5.0], 2), Err(0.5));
+    }
+
+    /// Where polishing moves a number, its bound still reaches all that was
+    /// held: over this box `x² = 1` proves nothing sharper.
+    #[test]
+    fn a_polished_number_is_bounded_from_where_it_is() {
+        let square = System::new(1, 1, |s| vec![s.unknowns()[0].square() - s.values()[0]]).unwrap();
+        let to = [Interval::from_bounds(1.0, 1.0)];
+        let none = [Interval::from_bounds(0.0, 0.0)];
+        let way = Way::new(&square.equations, &[1.0], &to, &none);
+        let found = polished(&way, &[3.0], &[2.9])[0];
+        assert_eq!(found.value, 1.0);
+        assert!(found.within >= 4.9 && found.within < 4.9001, "{found:?}");
+    }
+
+    /// Rounding can keep an iteration stepping about its end for ever. It
+    /// has ended all the same.
+    #[test]
+    fn newton_ends_where_only_rounding_moves_it() {
+        let system = triangle();
+        let mut rng = test_utils::fuzz::start("homotopy_newton");
+        for _ in 0..test_utils::fuzz::scaled(300) {
+            let base = [rng.range(15.0, 85.0)];
+            let to = [Interval::from_bounds(base[0], base[0])];
+            let none = [Interval::from_bounds(0.0, 0.0); 2];
+            let way = Way::new(&system.equations, &base, &to, &none);
+            let x = (base[0] * base[0] + 900.0) / (2.0 * base[0]);
+            let near = [x * 1.001, (2500.0 - x * x).sqrt()];
+            let end = way.newton(&system.equations.stated, &near, 1.0);
+            assert!(end.is_some(), "a base of {} from {near:?}", base[0]);
         }
     }
 

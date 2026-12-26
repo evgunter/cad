@@ -9,7 +9,7 @@
 //! that they lose hold of grow past any bound, and every other one stays as
 //! it is. The same holds of the derivative of a root or a quotient whose
 //! equation is losing its value. So the last place proved is compared with
-//! one just before it. At the witness there is none before it, and there
+//! two just before it. At the witness there is none before it, and there
 //! the arithmetic's own error is what an entry is compared with
 //! ([`singular`]).
 
@@ -24,16 +24,16 @@ type Matrix = Vec<Vec<f64>>;
 /// how much nearer it is.
 pub(super) const GROWN: f64 = 8.0;
 
-/// Whether `now` has grown from `before`.
-pub(super) fn grown(before: f64, now: f64) -> bool {
-    now.abs() > GROWN * before.abs()
+/// Whether `now` has grown from what it was at both places before.
+pub(super) fn grown(before: [f64; 2], now: f64) -> bool {
+    now.abs() > GROWN * before[0].abs().max(before[1].abs())
 }
 
 /// What to say of a place from the stated equations' Jacobian `now` there
-/// and `before` it, and from the equations that are losing their value. An
+/// and at two places `before` it, and from the equations that are losing their value. An
 /// equation that is losing its value takes the unknowns that it reads
 /// along, which says nothing more of the others that read them.
-pub(super) fn cause(lost: Vec<usize>, before: Matrix, now: Matrix) -> Cause {
+pub(super) fn cause(lost: Vec<usize>, before: [Matrix; 2], now: Matrix) -> Cause {
     let dependent = grown_together(&lost, before, now).unwrap_or_default();
     if lost.is_empty() && dependent.is_empty() {
         Cause::Unclear
@@ -44,16 +44,22 @@ pub(super) fn cause(lost: Vec<usize>, before: Matrix, now: Matrix) -> Cause {
 
 /// The sets of equations whose entries in the inverse grow. An inverse has
 /// a row for each unknown and a column for each equation.
-fn grown_together(lost: &[usize], mut before: Matrix, mut now: Matrix) -> Option<Vec<Vec<usize>>> {
+fn grown_together(
+    lost: &[usize],
+    mut before: [Matrix; 2],
+    mut now: Matrix,
+) -> Option<Vec<Vec<usize>>> {
     let n = now.len();
-    // Each equation in a unit of its own, the same at both places, so that
+    // Each equation in a unit of its own, the same at each place, so that
     // the inversion mixes none in at a size that is only its unit's.
-    for (before, now) in before.iter_mut().zip(&mut now) {
+    for (k, now) in now.iter_mut().enumerate() {
         let most = now.iter().fold(0.0f64, |m, x| m.max(x.abs()));
-        before.iter_mut().chain(now).for_each(|x| *x /= most);
+        let rows = before.iter_mut().flat_map(|m| m[k].iter_mut());
+        rows.chain(now).for_each(|x| *x /= most);
     }
     let jacobian = now.clone();
-    let (before, now) = (inverse(before)?, inverse(now)?);
+    let [far, near] = before.map(inverse);
+    let (far, near, now) = (far?, near?, inverse(now)?);
     // About what rounding leaves in an entry of the inverse. Pivoting by
     // columns mixes no more of a row into another than the column's largest
     // entry.
@@ -72,7 +78,9 @@ fn grown_together(lost: &[usize], mut before: Matrix, mut now: Matrix) -> Option
             continue;
         }
         let mut set: Vec<usize> = (0..n)
-            .filter(|k| grown(before[i][*k], now[i][*k]) && now[i][*k].abs() > doubt(i, *k))
+            .filter(|k| {
+                grown([far[i][*k], near[i][*k]], now[i][*k]) && now[i][*k].abs() > doubt(i, *k)
+            })
             .collect();
         if set.is_empty() {
             continue;
@@ -236,7 +244,24 @@ mod tests {
     #[test]
     fn what_stays_as_it_is_is_not_named() {
         let j = vec![vec![2.0, 1.0], vec![0.0, 4.0]];
-        assert_eq!(cause(Vec::new(), j.clone(), j), Cause::Unclear);
+        assert_eq!(cause(Vec::new(), [j.clone(), j.clone()], j), Cause::Unclear);
+    }
+
+    /// The unit that an equation is told in hides nothing: two come to say
+    /// one thing here, beside a third in a unit `1e200` times smaller.
+    #[test]
+    fn a_unit_hides_no_dependence() {
+        let at = |e: f64| {
+            vec![
+                vec![1.0, 1.0, 0.0],
+                vec![1.0, 1.0 + e, 0.0],
+                vec![1e200, 0.0, 1e200],
+            ]
+        };
+        let named = cause(Vec::new(), [at(1e-3), at(3e-4)], at(1e-9));
+        let dependent = vec![vec![0, 1]];
+        let lost = Vec::new();
+        assert_eq!(named, Cause::Found { lost, dependent });
     }
 
     /// Of three equations in a row, the two that nearly repeat each other

@@ -835,6 +835,20 @@ fn a_refusal_names_what_goes_wrong_and_no_bystander() {
     let from = [34.0, OVER_50[1], 1.0, p];
     let named = cause(hangs, &from, &[50.0, 1.0], &[95.0, -0.1]);
     assert_eq!(named, depends(&[&[1, 3]]));
+    // The wall is next to the witness, as the way asked for is so long,
+    // and `w` starts at 0 beside it: `w = v₁`, `z² + w² = 25`.
+    for long in [1e7, 1e8, 1e10] {
+        let system = System::new(4, 2, |s| {
+            let (x, v, c) = (s.unknowns(), s.values(), |c| s.constant(c));
+            let [a, b] = flattening(s, x[0], x[1], v[0]);
+            let (w, z) = (x[2], x[3]);
+            vec![a, b, z.square() + w.square() - c(25.0), w - v[1]]
+        });
+        let from = [34.0, OVER_50[1], 0.0, 5.0];
+        let to = [long, 2.0 * (long - 50.0) / 40.0];
+        let named = cause(system, &from, &[50.0, 0.0], &to);
+        assert_eq!(named, depends(&[&[0, 1]]), "a way to {long}");
+    }
     // Two triangles flatten at once, and each is a set of its own.
     let twice = System::new(4, 1, |s| {
         let (x, w) = (s.unknowns(), s.values()[0]);

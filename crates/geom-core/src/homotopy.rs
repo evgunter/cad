@@ -625,6 +625,18 @@ mod tests {
         assert_eq!(followed(false), 1);
     }
 
+    /// An unknown that nothing else reads is the one put in terms of the
+    /// others, whatever its coefficient, so what is followed stays as short
+    /// as it was stated.
+    #[test]
+    fn what_nothing_else_reads_is_not_followed() {
+        let system = System::new(2, 2, |s| {
+            let (x, v) = (s.unknowns(), s.values());
+            vec![x[0] * s.constant(4.0) + x[1] - v[0], x[0].square() - v[1]]
+        });
+        assert_eq!(system.unwrap().equations.free, [0]);
+    }
+
     /// A product of 106 bits.
     fn product() -> Option<Rat> {
         Rat::of_f64(0.1)?.mul(&Rat::of_f64(0.3)?)
