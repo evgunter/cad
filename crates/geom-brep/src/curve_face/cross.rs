@@ -1140,8 +1140,8 @@ impl<T: Real> BesideEnd<T> {
     /// The root's parameter on the value channel: where it lies, to
     /// choose among roots by, never a value to store. Its one reader is
     /// the corner's root along a spline edge (topo's `plane_spline_root`),
-    /// which picks the root nearest its seed by it: a comparison, whose
-    /// pick is then stored through [`Self::stored`] (DL5.1, "only
+    /// which picks by it the root nearest its seed, or the first on the
+    /// corner's walk: a comparison, whose pick is then stored through [`Self::stored`] (DL5.1, "only
     /// compared").
     #[must_use]
     pub fn value(&self) -> T::Value {
@@ -3349,7 +3349,7 @@ mod owed_ends_rows {
         let cos = (1.0 - slope * slope).sqrt();
         Curve3::line(
             Point3::origin(),
-            UnitVec3::squared(Vec3::new(cos, 0.0, slope)),
+            UnitVec3::along(Vec3::new(cos, 0.0, slope)),
         )
     }
 
@@ -3530,7 +3530,7 @@ mod owed_ends_rows {
         fn read<T: Decide>(x: T, stop: f64) -> (usize, bool, usize) {
             let k = T::from_f64;
             let origin = Point3::new(x, T::zero(), T::zero());
-            let dir = UnitVec3::squared(Vec3::new(k(0.8), T::zero(), k(0.6)));
+            let dir = UnitVec3::along(Vec3::new(k(0.8), T::zero(), k(0.6)));
             let line = Curve3::line(origin, dir);
             let plane = Surface::Plane {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
