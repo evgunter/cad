@@ -1301,6 +1301,60 @@ mod tests {
         .unwrap_or_else(|e| panic!("the loft is named: {e:?}"));
     }
 
+    /// **A one-segment loop swept along a screw is two walls, parts of its
+    /// one piece**: on each cap its corner is where the circle starts, its
+    /// far side from the axis, and the joint between the parts is its near
+    /// side, half way round. Each stands on its own cap, so a joint named
+    /// at the corner, or on the other cap, is red.
+    #[test]
+    fn a_one_segment_loop_swept_along_a_screw_is_named_in_two_parts() {
+        let (mid, r, rise) = (5.0e-3, 0.5e-3, 0.5e-3);
+        let profile = Profile::new(SketchPlane::<f64>::xy(), vec![circle(mid, r)])
+            .validate(Tol::witness())
+            .expect("it validates");
+        let section = sweep::ScrewSection::Beside {
+            profile: &profile,
+            axis: sweep::RevolveAxis {
+                origin: Point2::new(0.0, 0.0),
+                dir: geom_core::Vec2::new(0.0, 1.0),
+            },
+        };
+        let built = sweep::screw_sweep(section, 4.0 * rise, 0.25, Tol::witness()).expect("a wire");
+        let pieces = ProfilePieces::numbered(&[1]);
+        let table = name_screw_sweep(node(), &built, &pieces).expect("it is named");
+        let key = |kind, path: Vec<RoleSeg>| match table.lookup(&named(kind, node(), path.clone()))
+        {
+            Some(super::super::Entry::Unique(at)) => at.key,
+            other => panic!("{path:?}: {other:?}"),
+        };
+        let run = || PieceRun::from(edge_at(&pieces, 0, 0));
+        let stands = |key| {
+            let EntityKey::Vertex(v) = key else {
+                panic!("a vertex, not {key:?}")
+            };
+            let p = topo::readback::vertex_point(&built.body, v).expect("live");
+            (p.x.hypot(p.z), p.y)
+        };
+        for (end, height) in [(CapEnd::Start, 0.0), (CapEnd::End, rise)] {
+            let corner = vec![RoleSeg::CapVertex(end, vertex_at(&pieces, 0, 0))];
+            let joint = vec![RoleSeg::RimEdge(end, run()), RoleSeg::SubArcJoint(1)];
+            for (path, far) in [(corner, mid + r), (joint, mid - r)] {
+                let (out, up) = stands(key(EntityKind::Vertex, path.clone()));
+                assert!(
+                    (out - far).abs() < 1e-9 && (up - height).abs() < 1e-9,
+                    "{path:?} at {out}, {up} for {far}, {height}"
+                );
+            }
+        }
+        let wall = |q| {
+            key(
+                EntityKind::Face,
+                vec![RoleSeg::Lateral(run()), RoleSeg::SubArc(q)],
+            )
+        };
+        assert_ne!(wall(0), wall(1), "two walls");
+    }
+
     /// **A loft with pinned corners is named whole**: a corner pinned in
     /// a slab has no strut there and is named at the first section that
     /// holds it, and a segment held at both ends with no wall in any slab

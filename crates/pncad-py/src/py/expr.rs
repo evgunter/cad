@@ -444,10 +444,74 @@ pub(crate) enum SlotArg {
     Length(super::quantity::Length),
     /// An angle, canonical.
     Angle(super::quantity::Angle),
+    /// A truth value, which is no number: it stays the count its `int`
+    /// is. Before `Count`: a Python `bool` is also an `int`.
+    Truth(Truth),
     /// A count. Before `Scalar`: a Python `int` is also a `float`.
     Count(i64),
+    /// An `int` wider than a count holds.
+    Wide(Wide),
     /// A dimensionless number.
     Scalar(f64),
+}
+
+/// A Python `bool`, and nothing else.
+pub(crate) struct Truth(bool);
+
+impl<'a, 'py> FromPyObject<'a, 'py> for Truth {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        Ok(Self(obj.cast::<pyo3::types::PyBool>()?.is_true()))
+    }
+}
+
+/// A Python `int` that no count holds: the float nearest it, and its text
+/// where that float is another number.
+pub(crate) struct Wide {
+    nearest: f64,
+    inexact: Option<String>,
+}
+
+impl<'a, 'py> FromPyObject<'a, 'py> for Wide {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        let written = obj.cast::<pyo3::types::PyInt>()?;
+        // An int past every float has none near it.
+        let nearest = written.extract::<f64>().unwrap_or(f64::INFINITY);
+        let exact = nearest.is_finite() && written.eq(nearest)?;
+        Ok(Self {
+            nearest,
+            inexact: (!exact).then(|| written.to_string()),
+        })
+    }
+}
+
+/// `LiteralError` for the whole number `written`, which no float is
+/// exactly; `nearest` is the one closest to it.
+fn inexact_err(py: Python<'_>, written: &str, nearest: f64) -> PyErr {
+    let value = match nearest.into_pyobject(py) {
+        Ok(bound) => bound.unbind().into_any(),
+        Err(failed) => return failed.into(),
+    };
+    typed_err(
+        py,
+        ErrorClass::Literal,
+        format!(
+            "the whole number {written} is too large to hold exactly: a number is a float, \
+             which counts whole numbers one by one up to 2^53. Recourse: write a float"
+        ),
+        &[
+            (
+                "kind",
+                PyString::new(py, "constant_out_of_range")
+                    .unbind()
+                    .into_any(),
+            ),
+            ("value", value),
+        ],
+    )
 }
 
 impl SlotArg {
@@ -468,12 +532,24 @@ impl SlotArg {
             Self::Length(l) => literal(py, l.0.meters(), d::Dimension::Length),
             Self::Angle(a) => literal(py, a.0.radians(), d::Dimension::Angle),
             // A whole number at a slot that reads a number is that number
-            // (`turns=5`), as the stub's `float` says. One a float does not
-            // hold exactly stays a count, which such a slot refuses.
-            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-            Self::Count(n) if dim == d::Dimension::Scalar && (*n as f64) as i64 == *n => {
-                literal(py, *n as f64, d::Dimension::Scalar)
+            // (`turns=5`), as the stub's `float` says.
+            #[allow(clippy::cast_precision_loss)]
+            Self::Count(n) if dim == d::Dimension::Scalar => {
+                let number = *n as f64;
+                // Compared where neither saturates.
+                #[allow(clippy::cast_possible_truncation)]
+                if number as i128 == i128::from(*n) {
+                    literal(py, number, d::Dimension::Scalar)
+                } else {
+                    Err(inexact_err(py, &n.to_string(), number))
+                }
             }
+            Self::Truth(truth) => Ok(d::Formula::count(i64::from(truth.0))),
+            Self::Wide(Wide {
+                nearest,
+                inexact: Some(written),
+            }) => Err(inexact_err(py, written, *nearest)),
+            Self::Wide(wide) => literal(py, wide.nearest, d::Dimension::Scalar),
             Self::Count(n) => Ok(d::Formula::count(*n)),
             Self::Scalar(x) => literal(py, *x, d::Dimension::Scalar),
         }
@@ -487,8 +563,8 @@ impl SlotArg {
         match self {
             Self::Formula(formula) => formula.0.dim(),
             Self::WrittenAngle(_) | Self::Angle(_) => d::Dimension::Angle,
-            Self::Count(_) => d::Dimension::Count,
-            Self::Scalar(_) => d::Dimension::Scalar,
+            Self::Count(_) | Self::Truth(_) => d::Dimension::Count,
+            Self::Scalar(_) | Self::Wide(_) => d::Dimension::Scalar,
             Self::Var(_) | Self::WrittenLength(_) | Self::Length(_) => d::Dimension::Length,
         }
     }

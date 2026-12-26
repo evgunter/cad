@@ -2154,13 +2154,15 @@ class ScrewStance:
     def beside(axis: Pose2Def) -> ScrewStance:
         """A closed profile beside the axis, in a plane that holds it: a
         spring's wire. `axis` is a line in the profile's own coordinates,
-        as `Node.revolve`'s is."""
+        as `Node.revolve`'s is, and never a piece of the profile itself,
+        which would touch it."""
     @staticmethod
     def around(axis: Pose2Def) -> ScrewStance:
         """An open outline, a `Node.path`, in a plane that holds the
         axis, whose end is its start moved along the axis by one climb:
         the screw closes it about the axis into a threaded rod. `axis` is
-        a line in the path's own coordinates."""
+        a line in the path's own coordinates: its x or y axis, moved, and
+        never a piece of it."""
     @staticmethod
     def across(at: tuple[_LengthArg, _LengthArg]) -> ScrewStance:
         """A closed profile in the plane square to the axis: a twisted
@@ -2966,8 +2968,8 @@ class RoleRead:
         """The role, as its word."""
 
 class Pose2Def:
-    """The line a revolve turns its profile about, in the profile's own
-    coordinates. Every form lies in the profile's plane and has a
+    """The line a revolve or a screw turns its section about, in the
+    section's own coordinates. Every form lies in the profile's plane and has a
     direction."""
 
     @staticmethod
@@ -5064,7 +5066,8 @@ class Doc:
         written there is its own anonymous variable, and passing the
         handle to another slot is how two slots share it."""
     def axis_line(self, node: NodeId) -> Pose2Def | None:
-        """The line a revolve turns its profile about, as it was written,
+        """The line a revolve or a screw turns its section about, as it was
+        written,
         or None for a node that turns about none."""
     def recognise(self, placement: NodeId) -> Recognised | None:
         """What pattern `placement` is, for display: a row where it is

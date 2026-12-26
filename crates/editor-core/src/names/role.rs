@@ -1983,8 +1983,9 @@ macro_rules! inert_seg {
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
-/// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
+/// [`ProfileVertexRef`] DIRECTLY — the ones the emitters of the swept
+/// verbs mint (an extrude, a revolve, a loft, a sweep along a path or a
+/// screw; which of them is the minting node's to say), the ones `eval::anchor` re-anchors and the ones
 /// the whole-program edit's segment map moves. The other half of
 /// [`name_free_seg`]: none of them embeds a name. A variant that
 /// begins to carry a locator has to be added here or every rewrite

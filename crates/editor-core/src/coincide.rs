@@ -1577,7 +1577,7 @@ fn swept_tangent(
                 maps: wall.maps.iter().chain(&traced.maps).cloned().collect(),
             };
             if stated::carrier(doc, &read_here) != stated::carrier(doc, face)
-                || !slides_along_its_generators(&traced)
+                || !slides_along_its_generators(doc, &traced)
             {
                 return Traced::No;
             }
@@ -1654,10 +1654,18 @@ fn leaves_along_a_trace(
 }
 
 /// **Whether `face`'s construction slides it along its generators**:
-/// an extrude's wall (the one minter of a `Lateral` face), whose own
-/// extrude is that slide, so an axis read off it runs along them.
-fn slides_along_its_generators(face: &Construction) -> bool {
-    matches!(&face.origin, Origin::Minted(name) if matches!(name.path.as_slice(), [RoleSeg::Lateral(_)]))
+/// an extrude's wall, whose own extrude is that slide, so an axis read
+/// off it runs along them. A `Lateral` is a screw's wall too, which no
+/// slide carries along itself, so the node that minted it is asked: a
+/// wall of a part, whose node this document does not hold, is not known
+/// to be either.
+fn slides_along_its_generators(doc: &crate::ProfileDoc, face: &Construction) -> bool {
+    let Origin::Minted(name) = &face.origin else {
+        return false;
+    };
+    matches!(name.path.as_slice(), [RoleSeg::Lateral(_)])
+        && !stated::in_a_part(doc, face)
+        && matches!(doc.node(name.node), Some(Node::Extrude { .. }))
 }
 
 /// Each cell of a row walked to its construction, or why it was not.

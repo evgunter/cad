@@ -2458,7 +2458,9 @@ mod axis_pick_review {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use eframe::egui;
-    use pncad::document::{LineMove, LoopProgram, Node, Pose2Def, RecipeNodeId};
+    use pncad::document::{
+        Dimension, DocEdit, LineMove, LoopProgram, Node, Pose2Def, RecipeNodeId,
+    };
     use pncad::document::{SketchAxis, SlotId};
     use pncad::geom_core::{Notation, Point2, Point3, Tol};
     use pncad::profile::{ArcData, Step, Target};
@@ -3082,6 +3084,68 @@ mod axis_pick_review {
         undo(&mut driver);
         let run = driver.session().evaluation().expect("a run");
         assert!(run.value(ring).is_some(), "as it was made");
+    }
+
+    /// **A screw's row says the axis it turns about**, as a revolve's does,
+    /// moved or not, and offers neither of the revolve's doors: the axis
+    /// tool re-points a revolve, and Flip negates a revolve's angle.
+    #[test]
+    fn a_screws_axis_is_said_and_not_picked() {
+        use pncad::document::{ScrewStance, SketchAxis, SweepMotion};
+        let square = [
+            [0.0045, 0.0],
+            [0.0055, 0.0],
+            [0.0055, 0.001],
+            [0.0045, 0.001],
+        ];
+        let (mut driver, _) = started(&[polygon(&square)]);
+        let section = profile(&driver);
+        let len = crate::test_support::len;
+        let axis = Pose2Def::moved(
+            SketchAxis::Y,
+            [len(0.0), len(0.0)],
+            crate::test_support::ang(0.0),
+        );
+        let turns = pncad::document::Formula::literal(0.25, Dimension::Scalar);
+        let screw = Node::Sweep {
+            section: section.into(),
+            motion: SweepMotion::Screw {
+                stance: ScrewStance::Beside { axis: axis.into() },
+                climb: len(0.002),
+                turns: turns.expect("a number"),
+            },
+        };
+        let edit = DocEdit::InsertNode {
+            node: Box::new(screw),
+            fresh: Vec::new(),
+        };
+        let applied = (driver.session().doc().apply(&edit, Tol::witness())).expect("it inserts");
+        let node = applied.record.minted.expect("an insert mints");
+        driver.app.session = crate::session::DocSession::new(
+            applied.doc,
+            Tol::witness(),
+            Box::new(crate::evalseam::InlineEvaluator::new()),
+        );
+        driver.settle().expect("settles");
+        driver.select(node).expect("selected");
+        driver.settle().expect("settles");
+        assert!(
+            driver.shows("axis: the y axis of Profile"),
+            "{}",
+            driver.dump()
+        );
+        for door in ["Re-pick…", "Flip"] {
+            assert!(!driver.shows(door), "{door}: {}", driver.dump());
+        }
+        driver.app.perform_batch(vec![SessionOp::SetSlotExpression {
+            node,
+            slot: SlotId::AxisLine(LineMove::SlideX),
+            text: "0.5 mm".to_owned(),
+        }]);
+        driver.settle().expect("settles");
+        assert!(driver.shows("axis: the y axis of Profile, moved"));
+        let run = driver.session().evaluation().expect("a run");
+        assert!(run.value(node).is_some(), "and it builds");
     }
 
     /// **An outline that is not closed says so**, to a pick for a new

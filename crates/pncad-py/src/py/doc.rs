@@ -2318,7 +2318,7 @@ impl Doc {
             .map(|id| Var::of(&self.inner, id)))
     }
 
-    /// **The line a revolve turns its profile about**, as it was written
+    /// **The line a revolve or a screw turns its section about**, as it was written
     /// (`Doc::axis_line`), or `None` for a node that turns about none.
     fn axis_line(&self, node: &NodeId) -> Option<super::pose::Pose2Def> {
         let (line, _) = self.inner.axis_line(self.inner.node(node.0)?)?;
@@ -5473,7 +5473,8 @@ pub(crate) struct ScrewStance {
 impl ScrewStance {
     /// A closed profile beside the axis, in a plane that holds it: a
     /// spring's wire. `axis` is a line in the profile's own coordinates,
-    /// as `Node.revolve`'s is.
+    /// as `Node.revolve`'s is, and never a piece of the profile itself,
+    /// which would touch it.
     #[staticmethod]
     fn beside(axis: super::pose::Pose2Def) -> Self {
         Self {
@@ -5486,7 +5487,8 @@ impl ScrewStance {
     /// An open outline, a `Node.path`, in a plane that holds the axis,
     /// whose end is its start moved along the axis by one climb: the
     /// screw closes it about the axis into a threaded rod. `axis` is a
-    /// line in the path's own coordinates.
+    /// line in the path's own coordinates: its x or y axis, moved, and
+    /// never a piece of it.
     #[staticmethod]
     fn around(axis: super::pose::Pose2Def) -> Self {
         Self {

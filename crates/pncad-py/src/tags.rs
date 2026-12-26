@@ -587,12 +587,13 @@ pub fn operand_slot_tag(slot: &pncad::document::OperandSlot) -> &'static str {
     }
 }
 
-/// The stable tag for why a revolve cannot turn about a line
+/// The stable tag for why a revolve or a screw cannot turn about a line
 /// (`LineFault`).
 pub fn line_fault_tag(fault: &pncad::document::LineFault) -> &'static str {
     use pncad::document::LineFault as F;
     match fault {
         F::OtherCoordinates { .. } => "other_coordinates",
+        F::OwnPiece { .. } => "own_piece",
         F::NoSuchPiece { .. } => "no_such_piece",
         F::Arc { .. } => "arc",
         F::Unminted { .. } => "unminted",

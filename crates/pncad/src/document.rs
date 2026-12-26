@@ -152,7 +152,7 @@ pub use editor_core::{
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
 // `SlotId::AxisLine`.
-pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use editor_core::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
     SourceFault, YieldsFault,

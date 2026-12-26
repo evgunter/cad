@@ -14,6 +14,7 @@ from pncad import (
     DocEdit,
     EditError,
     EvaluationError,
+    LiteralError,
     Node,
     Open,
     Pose2Def,
@@ -146,6 +147,41 @@ class TestScrewSweep(unittest.TestCase):
             wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
             with self.assertRaises((TypeError, EditError)):
                 doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(UPRIGHT), climb, turns)))
+
+    def test_a_whole_number_of_turns_is_that_number_or_is_refused(self):
+        doc = Doc()
+        body = spring(doc)
+        slot = doc.slot(body, "turns")
+        for held in (2**53, -(2**63), 2**64):
+            doc.apply(DocEdit.set_param(body, "turns", held))
+            self.assertEqual(doc.definition(slot).literal, float(held))
+        for lost in (2**53 + 1, 2**63 - 1, 2**64 + 1, 10**400):
+            with self.subTest(lost=lost if lost < 10**30 else "10**400"):
+                with self.assertRaises(LiteralError) as refused:
+                    doc.apply(DocEdit.set_param(body, "turns", lost))
+                self.assertEqual(refused.exception.kind, "constant_out_of_range")
+                self.assertIn(f"{lost} is too large to hold exactly", str(refused.exception))
+
+    def test_a_truth_value_is_no_number_of_turns(self):
+        doc = Doc()
+        body = spring(doc)
+        with self.assertRaises(EditError):
+            doc.apply(DocEdit.set_param(body, "turns", True))
+
+    def test_a_piece_of_the_section_is_no_axis_of_its_screw(self):
+        doc = Doc()
+        thread = doc.insert(Node.path(m6()))
+        wire = rectangle(doc, (4.5, 5.5), (-0.5, 0.5))
+        for section, stance, way in (
+            (thread, ScrewStance.around, "the outline's own x or y axis"),
+            (wire, ScrewStance.beside, "another profile drawn on the same frame"),
+        ):
+            leg = doc.piece(section, 0, doc.step_ids(section)[0][1].leg)
+            motion = SweepMotion.screw(stance(Pose2Def.along(leg)), 1 * mm, 1)
+            with self.assertRaises(EditError) as refused:
+                doc.insert(Node.sweep(section, motion))
+            self.assertEqual(refused.exception.inner_variant, "own_piece")
+            self.assertIn(way, str(refused.exception))
 
 
 if __name__ == "__main__":

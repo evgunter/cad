@@ -769,8 +769,8 @@ impl SlotId {
             Self::Heading => "heading".to_owned(),
             Self::Climb => "climb".to_owned(),
             Self::Turns => "turns".to_owned(),
-            Self::AcrossX => "axis x".to_owned(),
-            Self::AcrossY => "axis y".to_owned(),
+            Self::AcrossX => "across x".to_owned(),
+            Self::AcrossY => "across y".to_owned(),
             Self::Operand(operand) => operand.label(),
             Self::Index { seat, k: 0 } => format!("{} index", seat.label()),
             Self::Index { seat, k } => {
@@ -1185,16 +1185,18 @@ pub enum ScrewStance<R = crate::VarId, S = crate::VarId> {
     /// A closed profile beside the axis, in a plane that holds it: a
     /// spring's wire.
     Beside {
-        /// The axis, a line in the profile's coordinates
-        /// ([`crate::OperandSlot::AxisLine`]).
+        /// The axis, a line in the profile's coordinates that is no piece
+        /// of the profile ([`crate::OperandSlot::AxisLine`],
+        /// [`crate::LineFault::OwnPiece`]).
         axis: R,
     },
     /// An open outline, a [`crate::VarKind::Path`], in a plane that holds
     /// the axis, whose end is its start moved along the axis by one
     /// climb. The screw closes it about the axis: a threaded rod.
     Around {
-        /// The axis, a line in the outline's coordinates
-        /// ([`crate::OperandSlot::AxisLine`]).
+        /// The axis, the outline's own x or y axis, moved
+        /// ([`crate::OperandSlot::AxisLine`]): a piece of the outline
+        /// would lie on it ([`crate::LineFault::OwnPiece`]).
         axis: R,
     },
     /// A closed profile in the plane square to the axis, which crosses
@@ -3120,6 +3122,23 @@ impl<P, S: Slot> Node<P, S> {
             Self::Sweep { motion, .. } => match motion.read()? {
                 (crate::OperandSlot::AxisLine, axis) => Some(axis),
                 _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// How this node turns its section about [`Self::turned_line`].
+    pub(crate) fn line_reader(&self) -> Option<crate::LineReader> {
+        use crate::LineReader as L;
+        match self {
+            Self::Revolve { .. } => Some(L::Revolve),
+            Self::Sweep {
+                motion: SweepMotion::Screw { stance, .. },
+                ..
+            } => match stance {
+                ScrewStance::Beside { .. } => Some(L::ScrewBeside),
+                ScrewStance::Around { .. } => Some(L::ScrewAround),
+                ScrewStance::Across { .. } => None,
             },
             _ => None,
         }

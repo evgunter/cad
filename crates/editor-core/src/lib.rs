@@ -228,7 +228,7 @@ pub use persist::{
     load_refusal_said, save,
 };
 pub use placement::{AxisRefusal, Frame, FrameFault};
-pub use pose2::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use pose2::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;
 pub use product::{

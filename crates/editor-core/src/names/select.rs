@@ -67,9 +67,10 @@ pub enum OpGroup {
     /// [`RoleSeg::From`], an entity carried in through a read, and
     /// [`RoleSeg::ConventionalVertex`], a closed edge's vertex).
     Shared,
-    /// Extrude — and the loft, a swept solid of the same shape, whose
+    /// Extrude — and the swept solids of the same shape: the loft, whose
     /// caps, rims and cap vertices are the extrude's roles and whose
-    /// walls and seams pair one piece per section.
+    /// walls and seams pair one piece per section, and the sweep, along
+    /// a path or a screw, whose walls and struts are the extrude's too.
     Extrude,
     /// Revolve (the M2 band/pole/seam taxonomy).
     Revolve,

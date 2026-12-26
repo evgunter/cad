@@ -654,7 +654,7 @@ where
                 }
                 crate::node::SweepMotion::Screw { stance, .. } => {
                     let axis =
-                        |var: crate::VarId| revolve_axis(doc, var, &seat_view(O::AxisLine)?, vals);
+                        |var: crate::VarId| turned_axis(doc, var, &seat_view(O::AxisLine)?, vals);
                     wire_screw(id, (read, view), stance, axis, vals, tol)
                 }
             })
@@ -1862,18 +1862,18 @@ fn slot_count<T: Decide>(vals: &SlotValues<T>, slot: SlotId) -> i64 {
 
 /// **The line a revolve or a screw turns about**, in its section's
 /// coordinates: the one reading a revolve's body ([`wire_revolve`]), its
-/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A line along a piece is the piece's own start and
-/// ray, as its profile's finished outline drew them, read in `results`,
-/// the view of the seat the line is read at; an axis moved is through the
+/// `axis` output ([`pose`]) and a screw's body ([`wire_screw`]) share. A
+/// line along a piece is the piece's own start and ray, as its profile's
+/// finished outline drew them, read in `results`, the view of the seat the line is read at; an axis moved is through the
 /// point its slides reach, `vals` holding its numbers, along the axis
 /// turned by its spin.
 ///
 /// # Errors
 ///
 /// [`NodeErrorKind::UnresolvedRead`] for a line the document does not
-/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile or path
+/// hold, and [`NodeErrorKind::AxisPiece`] for a piece the profile
 /// does not draw.
-fn revolve_axis<T: topo::AtRestPolicy + Decide>(
+fn turned_axis<T: topo::AtRestPolicy + Decide>(
     doc: &crate::doc::Doc<ProfileProgram>,
     axis: crate::VarId,
     results: &View<'_, T>,
@@ -1892,16 +1892,15 @@ fn revolve_axis<T: topo::AtRestPolicy + Decide>(
                 piece: piece.clone(),
             };
             let at = doc.profile_of_step(piece.step).ok_or_else(gone)?;
-            let along = match &value_as(results, at, super::family::PROFILE)?.payload {
-                ValuePayload::Profile(drawn) => {
-                    let line = drawn.lines.along(piece);
-                    line.map(|(origin, ray)| (origin, ray.get()))
-                }
-                ValuePayload::Path(drawn) => drawn.along(piece),
-                _ => None,
+            let drawn = &value_as(results, at, super::family::PROFILE)?.payload;
+            let ValuePayload::Profile(drawn) = drawn else {
+                return Err(gone());
             };
-            let (origin, dir) = along.ok_or_else(gone)?;
-            RevolveAxis { origin, dir }
+            let (origin, ray) = drawn.lines.along(piece).ok_or_else(gone)?;
+            RevolveAxis {
+                origin,
+                dir: ray.get(),
+            }
         }
         Pose2Def::Moved { axis, .. } => {
             let at = SlotId::AxisLine;
@@ -2698,7 +2697,7 @@ fn wire_revolve<T: crate::mate::SolveScalar + geom_core::Bounds + topo::AtRestPo
     })?;
     // The kernel's `RevolveAxis` and the line are both in the profile's
     // own 2-D coordinates, so the wiring is the identity.
-    let axis2 = revolve_axis(doc, axis, axis_results, vals)?;
+    let axis2 = turned_axis(doc, axis, axis_results, vals)?;
     let b = band(tol)?;
     // Kernel contract: exactly-full must SAY Full. Anything else wires
     // Partial and the kernel's own classification rules on it.

@@ -412,7 +412,7 @@ fn output<T: topo::AtRestPolicy + crate::mate::SolveScalar>(
             let vals = slots::eval_slots(doc, revolve, env)
                 .map_err(|(slot, source)| NodeErrorKind::Expr { slot, source })?;
             let sweep::RevolveAxis { origin, dir } =
-                super::revolve_axis(doc, *axis, results, &vals)?;
+                super::turned_axis(doc, *axis, results, &vals)?;
             // The sweep's own arithmetic (`sweep::revolve`'s authored
             // axis frame): the origin placed as a point, the direction
             // decided in the sketch and turned by the plane's frame, so
@@ -1033,12 +1033,10 @@ fn line_words<T>(
     let written = doc
         .profile_of_step(piece.step)
         .and_then(|at| match doc.node(at) {
-            Some(Node::Profile(p) | Node::Path(p)) => {
-                p.ids.iter().enumerate().find_map(|(loop_, steps)| {
-                    let step = steps.iter().position(|&held| held == piece.step)?;
-                    Some((loop_, step))
-                })
-            }
+            Some(Node::Profile(p)) => p.ids.iter().enumerate().find_map(|(loop_, steps)| {
+                let step = steps.iter().position(|&held| held == piece.step)?;
+                Some((loop_, step))
+            }),
             _ => None,
         });
     let Some((loop_, step)) = written else {

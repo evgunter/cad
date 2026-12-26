@@ -388,26 +388,6 @@ pub struct PathValue<T: geom_core::Real> {
     pub pieces: ProfilePieces,
 }
 
-impl<T: geom_core::Decide> PathValue<T> {
-    /// The line along the straight leg `piece`: where it starts, and its
-    /// way. `None` where the path draws no such leg, or an arc.
-    pub(crate) fn along(
-        &self,
-        piece: &crate::DrawnPiece,
-    ) -> Option<(geom_core::Point2<T>, geom_core::Vec2<T>)> {
-        let sought = ProfileEdgeRef::from(piece.clone());
-        let k = self
-            .pieces
-            .edges
-            .iter()
-            .flatten()
-            .position(|e| *e == sought)?;
-        let leg = self.chain.legs().nth(k)?;
-        matches!(leg.segment, profile::ConstructedSegment::Line { .. })
-            .then(|| (leg.from, leg.to - leg.from))
-    }
-}
-
 /// The profile node's evaluated value: the validated (canonical)
 /// profile, the naming anchor that maps its kernel's segments onto the
 /// canonical ones, the map from those to its written steps, the piece

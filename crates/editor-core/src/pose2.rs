@@ -4,14 +4,16 @@
 //!
 //! It is one of two things: the line along a straight piece, which
 //! follows the piece, or the profile's x or y axis moved by two slides
-//! and a spin. A revolve reads one whole ([`crate::Node::Revolve`]).
+//! and a spin. A revolve reads one whole ([`crate::Node::Revolve`]), and
+//! so does a screw whose axis is in its section's plane
+//! ([`crate::ScrewStance`]).
 //!
 //! A line is scoped to its coordinates: one profile's, which every
 //! profile drawn on the same frame shares and no other does. It is
 //! stored with no profile: a piece names its own by its step's id, and
 //! an axis is that of the profile its reader reads. [`Doc::line_fault`]
-//! is the one check of a revolve's line against its profile, asked at
-//! the edit door and at the load door.
+//! is the one check of such a line against the section turned about it,
+//! asked at the edit door and at the load door.
 
 use crate::doc::Doc;
 use crate::expr::Dimension;
@@ -112,7 +114,7 @@ impl ProfileEdgeRef {
 }
 
 /// **One move of a line of a profile** ([`Pose2Def::Moved`]), the
-/// address of its number: a slot of the revolve reading the line
+/// address of its number: a slot of the node turning about the line
 /// ([`crate::SlotId::AxisLine`]).
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -232,15 +234,21 @@ impl<S> Pose2Def<S> {
     }
 }
 
-/// **Why a line is no axis of the revolve reading it**, decided from the
+/// **Why a line is no axis of the node turning about it**, decided from the
 /// document alone ([`Doc::line_fault`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LineFault {
-    /// The line is of a profile in other coordinates than the one the
-    /// revolve turns: neither that profile nor one drawn on its frame.
+    /// The line is of a profile in other coordinates than the section the
+    /// node turns: neither that section nor one drawn on its frame.
     OtherCoordinates {
         /// The profile the line is of.
         of: RecipeNodeId,
+    },
+    /// The piece is one of the section that a screw turns, which would
+    /// lie on its own axis.
+    OwnPiece {
+        /// The piece.
+        piece: DrawnPiece,
     },
     /// The piece's step draws no such piece.
     NoSuchPiece {
@@ -270,18 +278,45 @@ pub enum LineFault {
     },
 }
 
+/// **How a node turns its section about a line** ([`Doc::line_fault`]),
+/// which decides the lines that can be its axis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineReader {
+    /// A revolve, which a side of its own profile may be the axis of.
+    Revolve,
+    /// A screw with its section beside the axis and clear of it, so no
+    /// piece of the section is the axis.
+    ScrewBeside,
+    /// A screw with an outline round the axis. The outline lies along each
+    /// piece of its own and no profile is drawn in its coordinates, so the
+    /// lines left are its x and y axes, moved.
+    ScrewAround,
+}
+
 impl LineFault {
-    /// What to do about it, where the fault itself says no way out.
-    pub(crate) fn recourse(&self) -> &'static str {
-        match self {
-            Self::OtherCoordinates { .. } => {
+    /// What to do about it for `reader`, where the fault itself says no
+    /// way out.
+    pub(crate) fn recourse(&self, reader: LineReader) -> &'static str {
+        match (self, reader) {
+            (Self::Scalar { .. }, _) => "write the slides as lengths and the spin as an angle",
+            (_, LineReader::ScrewAround) => {
+                "turn about the outline's own x or y axis, moved clear of it"
+            }
+            (_, LineReader::ScrewBeside) => {
+                "turn about the profile's own x or y axis, moved clear of it, or about a straight \
+                 piece of another profile drawn on the same frame"
+            }
+            (Self::OtherCoordinates { .. }, LineReader::Revolve) => {
                 "turn about a line of the profile being turned, or of a profile drawn on the \
                  same frame"
             }
-            Self::NoSuchPiece { .. } | Self::Arc { .. } | Self::Unminted { .. } => {
-                "name a straight piece that the profile draws, or its x or y axis moved"
-            }
-            Self::Scalar { .. } => "write the slides as lengths and the spin as an angle",
+            (
+                Self::OwnPiece { .. }
+                | Self::NoSuchPiece { .. }
+                | Self::Arc { .. }
+                | Self::Unminted { .. },
+                LineReader::Revolve,
+            ) => "name a straight piece that the profile draws, or its x or y axis moved",
         }
     }
 }
@@ -293,7 +328,13 @@ impl crate::Say for LineFault {
                 f,
                 "it is a line of ",
                 by.node(*of),
-                ", which is not in the coordinates of the profile being turned"
+                ", which is drawn in other coordinates"
+            ),
+            Self::OwnPiece { piece } => write!(
+                f,
+                "the {} it runs along is the section's own, and a screw's section is clear of \
+                 its axis",
+                piece.role
             ),
             Self::NoSuchPiece { piece } => write!(f, "the step it reads draws no {}", piece.role),
             Self::Arc { piece } => write!(
@@ -357,10 +398,11 @@ impl<P: ProfilePayload> Doc<P> {
         })
     }
 
-    /// **Why the line `node` turns its profile about is no line in that
-    /// profile's coordinates**: `None` for a node that reads no line, one
-    /// that turns about a line in its profile's coordinates, and one with a read the document
-    /// no longer resolves, which evaluation refuses. No value moves it, so
+    /// **Why the line `node` turns its section about is no axis of it**:
+    /// not in the section's coordinates, or, for a screw, a piece of the
+    /// section itself. `None` for a node that reads no line, one that
+    /// turns about a line that can be its axis, and one with a read the
+    /// document no longer resolves, which evaluation refuses. No value moves it, so
     /// the edit door and the load door both ask it.
     ///
     /// A line is scoped to its coordinates (DESIGN `[variables.poses]`),
@@ -389,8 +431,13 @@ impl<P: ProfilePayload> Doc<P> {
         if !self.share_coordinates(of, turned) {
             return Some(LineFault::OtherCoordinates { of });
         }
-        let Some(Node::Profile(payload) | Node::Path(payload)) = self.nodes.get(&of) else {
-            unreachable!("a step is held by the program found holding it")
+        if of == turned && node.line_reader() != Some(LineReader::Revolve) {
+            return Some(LineFault::OwnPiece {
+                piece: piece.clone(),
+            });
+        }
+        let Some(Node::Profile(payload)) = self.nodes.get(&of) else {
+            unreachable!("a path shares its coordinates with no other section")
         };
         // A program that draws nothing is refused as a program.
         match payload.partition().ok()?.straight(piece) {
@@ -424,12 +471,12 @@ impl<P: ProfilePayload> Doc<P> {
             }
     }
 
-    /// The first revolve whose line is no line of its profile's
-    /// coordinates ([`Self::line_fault`]).
-    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineFault)> {
+    /// The first node whose line can be no axis of its section
+    /// ([`Self::line_fault`]), and how it reads the line.
+    pub(crate) fn first_line_fault(&self) -> Option<(RecipeNodeId, LineReader, LineFault)> {
         self.nodes
             .iter()
-            .find_map(|(&id, node)| Some((id, self.line_fault(id, node)?)))
+            .find_map(|(&id, node)| Some((id, node.line_reader()?, self.line_fault(id, node)?)))
     }
 
     /// The profile or path whose program holds the step `step`, if one

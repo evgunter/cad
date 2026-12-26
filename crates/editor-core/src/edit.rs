@@ -1550,10 +1550,10 @@ fn lower_read<P: crate::program::ProfilePayload>(
     check_read(doc, spoken, slot, var, expected, reader, unresolved)
 }
 
-/// **A line of a profile defined at a revolve's axis, minted**
+/// **A line of a profile defined at an axis seat, minted**
 /// ([`crate::Pose2Def`]): each number lowered as the slot of its address
 /// lowers a formula ([`SlotId::AxisLine`]), and one anonymous variable
-/// minted for the seat to read. Whether the line is one the revolve may
+/// minted for the seat to read. Whether the line is one the node may
 /// turn about is the written node's to answer ([`check_written_node`]).
 fn mint_pose2<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
@@ -3048,12 +3048,14 @@ pub enum EditError {
         /// Why.
         fault: crate::pose::PoseFault,
     },
-    /// The line a revolve this edit writes would turn about is not one of
-    /// its own profile ([`crate::LineFault`]): the edit writes the
-    /// revolve, or the program of the profile it turns.
+    /// The line a node this edit writes would turn about is not one of
+    /// its own section ([`crate::LineFault`]): the edit writes the
+    /// revolve or the screw, or the program of the section it turns.
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
+        /// How it turns about the line.
+        reader: crate::LineReader,
         /// Why.
         fault: crate::LineFault,
     },
@@ -4256,7 +4258,7 @@ impl EditError {
                 slot: _,
                 fault: _,
             }
-            | Self::AxisLine { node, fault: _ }
+            | Self::AxisLine { node, .. }
             | Self::IndexedRead { node, fault: _ }
             | Self::SetMembersOnNonList { node }
             | Self::SetLoftSectionsOnNonLoft { node }
@@ -4667,14 +4669,18 @@ impl EditError {
                              axis";
                 tail.recourse(f, format_args!("{}", fault.own_recourse().unwrap_or(kinds)))
             }
-            Self::AxisLine { node, fault } => {
+            Self::AxisLine {
+                node,
+                reader,
+                fault,
+            } => {
                 say!(
                     f,
                     by.mention(node),
                     " cannot turn about this line: ",
                     Said(fault, by)
                 )?;
-                tail.recourse(f, format_args!("{}", fault.recourse()))
+                tail.recourse(f, format_args!("{}", fault.recourse(*reader)))
             }
             Self::SelectionNameKind {
                 node,
@@ -6165,14 +6171,14 @@ pub enum Maintenance {
         /// Which of those the edit took.
         took: Took,
     },
-    /// **A revolve this edit left without its axis**: `node` turns about
+    /// **A revolve or a screw this edit left without its axis**: `node` turns about
     /// the line along `piece`, and the edit dropped the piece's step or
     /// deleted the profile holding it. The line is never pointed at
     /// another piece: evaluation refuses `node` as
     /// [`crate::NodeErrorKind::AxisPiece`] until an edit names its axis
     /// again.
     StrandedAxis {
-        /// The surviving revolve.
+        /// The surviving revolve or screw.
         node: SpokenNode,
         /// The profile that held the piece's step, spoken from the
         /// document the edit entered.
@@ -7193,7 +7199,7 @@ pub struct Applied<P> {
 ///   and the end document's does not: a later reshaping that draws it
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
-/// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
+/// - A [`Maintenance::StrandedAxis`] survives when its node is live
 ///   at the end, still turns about the piece, and no profile holds the
 ///   piece's step.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
@@ -8238,12 +8244,14 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     };
     check_node_slots(new, doc, id, node, &kept)?;
     if let Some((_, line)) = new.axis_line(node)
+        && let Some(reader) = node.line_reader()
         && let Some(fault) = new
             .line_shape_fault(line)
             .or_else(|| new.line_fault(id, node))
     {
         return Err(EditError::AxisLine {
             node: spoken(),
+            reader,
             fault,
         });
     }
@@ -8322,22 +8330,24 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
     write_reads(doc, new, reported, node, rewritten)
 }
 
-/// **Every revolve of `new` turns about a line in its profile's
-/// coordinates** ([`crate::LineFault`]): what an edit of a profile a line
-/// is of is held to, the revolves it moves being other nodes.
+/// **Every line of `new` that a section is turned about can be its
+/// axis** ([`crate::LineFault`]): what an edit of a profile a line
+/// is of is held to, the nodes that read the line being others.
 fn check_lines<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
 ) -> Result<(), EditError> {
-    new.first_line_fault().map_or(Ok(()), |(at, fault)| {
-        Err(EditError::AxisLine {
-            node: before.spoken(at),
-            fault,
+    new.first_line_fault()
+        .map_or(Ok(()), |(at, reader, fault)| {
+            Err(EditError::AxisLine {
+                node: before.spoken(at),
+                reader,
+                fault,
+            })
         })
-    })
 }
 
-/// **Every revolve the edit left turning about a piece no profile holds**
+/// **Every node the edit left turning about a piece no profile holds**
 /// ([`Maintenance::StrandedAxis`]), in document order: its step was
 /// dropped, or the profile holding it deleted.
 fn stranded_axes<P: crate::program::ProfilePayload>(
@@ -8382,7 +8392,7 @@ fn write_reads<P: crate::program::ProfilePayload>(
     new.nodes_mut().insert(id, rewritten);
     check_acyclic(new, Some(id))?;
     // A profile re-pointed to another frame leaves the coordinates a
-    // revolve's line was in.
+    // line turned about was in.
     check_lines(doc, new)?;
     reported.extend(stranded_by_repoint(doc, new, id));
     Ok(EditRecord {
@@ -10565,7 +10575,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             new.nodes_mut().insert(*node, probe);
             new.mint = mint;
             // A step that keeps its id keeps drawing the straight piece a
-            // revolve turns about; a dropped step's read is reported.
+            // node turns about; a dropped step's read is reported.
             check_lines(doc, new)?;
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
@@ -11691,7 +11701,7 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
     let reader = Expr::var(var, dim);
     check_reads(new, &spoken, ExprSite::Slot(slot), &reader)?;
-    // A line's number is held by the line the revolve reads.
+    // A line's number is held by the line the node reads.
     let line = new.nodes.get(&id).and_then(|n| Some(new.axis_line(n)?.0));
     let target = match slot {
         SlotId::AxisLine(at) => line
