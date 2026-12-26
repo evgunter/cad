@@ -5,7 +5,7 @@ title: Main red (slow set): m10_p_fence's Interval corpus digest moved with PR 1
 status: open
 opened: 2026-12-26
 priority: P1
-cost: S
+cost: E
 refs: [main-red-the-interval-corpus-moved-after-6fac834e-with-f64-unmoved]
 ---
 
