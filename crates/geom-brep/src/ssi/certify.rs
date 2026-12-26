@@ -916,15 +916,21 @@ pub(crate) fn chart_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         })
 }
 
+/// What `read` finds of a refusal that limb 2 has already made, off the log:
+/// it only names that refusal (ledger row F21).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal (ledger row F21): limb 1's feet and the image-miss tell only name the refusal limb 2 has already made"
+)]
+fn naming<R>(read: impl FnOnce() -> R) -> R {
+    geom_core::k_stats::unlogged("F21", read)
+}
+
 /// Whether the carrier's own foot at the break `tb` decides it on the chart:
 /// the miss past the band there is then the image's ([`SsiLimb::ImageMiss`]).
 /// It reads the run's best iterate, whatever stopped it: its distance can
 /// show the carrier on the surface and nothing else.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a refusal's name
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, refusal (ledger row F21): the image-miss tell only names the refusal limb 2 has already made"
-)]
 fn carrier_on_chart<T: Decide + Bounds + CertifiedEnclosure>(
     read: &ImageOnChart<'_, T>,
     span: &crate::carrier_net::CarrierSpan<T>,
@@ -942,15 +948,9 @@ fn carrier_on_chart<T: Decide + Bounds + CertifiedEnclosure>(
         SpanParam::InT(T::from_f64(tb))
     };
     read.foot(station).best.is_some_and(|foot| {
-        matches!(
-            geom_core::k_stats::check_unlogged(
-                SectionLimbRead::ImageMissTell,
-                foot.distance,
-                band,
-                "F21"
-            ),
-            Ok(Sign::Zero)
-        )
+        naming(|| {
+            crate::stopped_foot::stopped_within(SectionLimbRead::ImageMissTell, foot.distance, band)
+        })
     })
 }
 
@@ -964,29 +964,21 @@ fn carrier_on_chart<T: Decide + Bounds + CertifiedEnclosure>(
 /// ([`crate::stopped_foot::nearest_foot`]): a far foot beside a nearer one is
 /// the image's, and a distance in the band shows neither.
 // bounds: rung3 — M6-2, the SSI rung-3 certificate: a refusal's name
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, refusal (ledger row F21): limb 1's feet only name the refusal limb 2 has already made"
-)]
 fn off_the_chart<T: Decide + Bounds + CertifiedEnclosure>(
     read: &ImageOnChart<'_, T>,
     span: &crate::carrier_net::CarrierSpan<T>,
     band: Band,
 ) -> Option<SsiError> {
-    let name = SectionLimbRead::OnLocusFoot;
-    let past = |distance: T| match decide_reported(name, Margin::of(distance), band) {
-        Ok(Decided {
-            sign: Sign::Zero, ..
-        })
-        | Err(_) => None,
-        Ok(Decided { margin, .. }) => Some(margin),
+    let past = |distance: T| {
+        crate::stopped_foot::stopped_past(SectionLimbRead::OnLocusFoot, distance, band)
     };
-    let margin = geom_core::k_stats::unlogged("F21", || {
+    let margin = naming(|| {
         (0..CERT_SAMPLES).find_map(|i| {
             let station = span.station(i, CERT_SAMPLES);
             past(read.foot(station).best?.distance)?;
-            let nearest = read.chart.project(station.on(read.carrier));
-            let foot = crate::stopped_foot::nearest_foot(nearest, band, name).ok()?;
+            let run = read.chart.project(station.on(read.carrier));
+            let foot =
+                crate::stopped_foot::nearest_foot(run, band, SectionLimbRead::OnLocusFoot).ok()?;
             past(foot.iterate().distance)
         })
     })?;

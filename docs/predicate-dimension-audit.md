@@ -1530,10 +1530,9 @@ Flagged, NOT fixed here (dispositions):
     limb 2's refusal to the tell (executed by PR 5160's review: two
     escalations on the 2ε-off row).
 
-  **Carried as `k_stats::check_unlogged(.., "F21")`** at the break, the
-  same door as F18 and F20, and as `k_stats::unlogged("F21", ..)` over the
-  schedule, whose feet are read by several decisions. Not a
-  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+  **Carried as `k_stats::unlogged("F21", ..)`** at one place, `naming`,
+  that both read through: a station's foot is read by several decisions.
+  Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F22** (added by PATHS' sketch-plane frame unit). **Retired** with
   the one decided least-turn mint (fork 270, `[placement.values]`,
@@ -1586,7 +1585,7 @@ Flagged, NOT fixed here (dispositions):
   rows the ray is an attempt of `ray_walk::walk`'s question through the
   same door, and ends the same way.
   **Carried as `k_stats::check_unlogged(.., "F23")`**, the same door as
-  F18, F20 and F21. Not a `decide_flagged` site;
+  F18 and F20. Not a `decide_flagged` site;
   `LEDGER_FLAGGED_SITES` does not move.
 
 - **F24** (added by PATHS' stored-arc read-back unit)
@@ -1627,8 +1626,8 @@ Flagged, NOT fixed here (dispositions):
   straightness reading of a `Bulge` leg goes on to the carrier's reads of
   the same data, which refuse it.
 
-  **Carried as `k_stats::check_unlogged(.., "F24")`**, the door F18, F20,
-  F21 and F23 use. Zero passes (Positive, for the branch). Off with
+  **Carried as `k_stats::check_unlogged(.., "F24")`**, the door F18, F20
+  and F23 use. Zero passes (Positive, for the branch). Off with
   that gate Positive refuses `PathError::ArcMissesAuthoredPoint`; any
   other definite miss, and any miss that is not finite, refuses
   `PathError::ArcMissBelowSceneResolution`; in the band or poisoned
@@ -2875,7 +2874,7 @@ Flagged, NOT fixed here (dispositions):
     which it carried before) a reader of the certificate's predicates
     would count an `f64` sample of the image as limb 2's reading.
 
-  **Carried as `k_stats::check_unlogged(.., "F56")`**, the door F21
+  **Carried as `k_stats::check_unlogged(.., "F56")`**, the door F18
   uses, read at `f64` (the sample is an `f64` reading; it enters no
   `T`). Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not
   move. Row: `geom-brep`
