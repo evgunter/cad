@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-26
 priority: P2
 cost: M
+pr: 11624
 branch: shell/section-once-per-pair
 ---
 
@@ -37,8 +38,9 @@ its union (ε 1e-9, this box). Of 431 stack samples inside `topo::shell_open`, 3
 An operation marches a pair's section once, into a slot that its edges pick from
 (`PairSections`, `crates/topo/src/offset_derive.rs`). Two ruled walls' section is read
 over a ball that holds every edge's own, and an edge that finds no component there
-marches again over its own ball. The row is
-`replace_face::pose_reach_rows::the_edges_of_a_pair_pick_from_one_march`.
+marches again over its own ball. The rows are
+`replace_face::pose_reach_rows::the_edges_of_a_pair_pick_from_one_march` and
+`an_edge_the_pairs_march_does_not_serve_marches_on_its_own` beside it.
 
 Release, ε 1e-9, this box, one build with the slots off and on:
 
