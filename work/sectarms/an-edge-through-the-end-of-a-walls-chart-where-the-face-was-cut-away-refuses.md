@@ -2,8 +2,11 @@
 id: an-edge-through-the-end-of-a-walls-chart-where-the-face-was-cut-away-refuses
 kind: issue
 title: A brick set on a cut loft refuses Floor where an edge of it passes through a corner the cut took away
-status: open
+status: closed
+branch: sectarms/a-spline-end-on-a-plane-is-met
+pr: 10867
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 ---
@@ -67,3 +70,15 @@ holds no event of the pair, as one past the span's end holds none, and it
 settles. One that the trim can't clear still refuses. The table's five
 refusing bricks are the rows, with their volumes, beside an edge through a
 corner that the face still has.
+
+## What closed it
+
+PR 10867. A box of the walk that is decided off the face, past the band, is
+settled at any size, and not at the floor alone. At the floor alone the
+round loft's two bricks ran out of budget, since the walk opens too many
+boxes round a graze. The five bricks build at their volumes, both orders.
+
+What still refuses, each with its row: an edge lying along the wall close
+past the trim (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`),
+and one lying in a wall that is still there
+(`work/sectarms/an-edge-lying-in-a-spline-wall-along-a-stretch-refuses.md`).

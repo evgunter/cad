@@ -402,7 +402,7 @@ fidelity, the net's incidence and the apex cuts are each under 1 ms.
   this pair's counts added there. Three steps, each side built:
   0.47 → 2.23 at PR 7776, 2.23 → 4.51 at PR 9325, and 4.52 → 6.16 at PR 9541.
 - **The narrow rung**, the larger half of that walk, had no row. Filed:
-  `work/ssiarith/a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube.md`.
+  `work/ssi/a-carried-ball-sections-narrow-rung-is-walked-as-one-arc-after-its-tube.md`.
 - **The volume** fell by half on its workers between 11-21 and PR 8921's
   merge. PR 7873 lies in that interval and was not built apart. What is
   left on the critical path is QUAD's

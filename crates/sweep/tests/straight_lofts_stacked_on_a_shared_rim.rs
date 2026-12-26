@@ -138,10 +138,8 @@ fn square_lofts_a_rounding_off_smooth_are_not_refused_at_the_rims_vertices() {
         assert!(
             matches!(
                 got,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::LeverArm(LeverArm::Seam),
-                    ..
-                })
+                Err(BooleanError::Escalated(asked))
+                    if asked.decision() == BooleanDecision::LeverArm(LeverArm::Seam)
             ),
             "at {d:e}, low first {low_first}: {got:?}"
         );
