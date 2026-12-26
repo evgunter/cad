@@ -697,3 +697,104 @@ fn an_l_shaped_tray_with_drafted_walls_opens() {
         opens(&format!("L, lean {k}"), &body, &top, t, want);
     }
 }
+
+/// The bulge of a quarter turn.
+fn quarter() -> f64 {
+    (PI / 8.0).tan()
+}
+
+/// A bar 60 × 40 mm across and 30 mm long, its four edges along `z` rounded
+/// at 4 mm.
+fn rounded_bar() -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let (w, d, r, q) = (60., 40., 4., quarter());
+    let outline = [
+        (r, 0., 0.),
+        (w - r, 0., q),
+        (w, r, 0.),
+        (w, d - r, q),
+        (w - r, d, 0.),
+        (r, d, q),
+        (0., d - r, 0.),
+        (0., r, q),
+    ]
+    .map(|(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge));
+    finished("the bar", prism(outline.into(), 0.03, tol), tol)
+}
+
+/// **A side that runs smoothly into the rounds beside it, and stands square
+/// to the ends**, opened: one side, two that face each other, two with a
+/// round between them, and all four. The ends stay whole, and between
+/// them each opened side takes its wall from one round to the next.
+#[test]
+fn a_side_between_upright_rounds_opens() {
+    let body = rounded_bar();
+    let (front, back) = (((0., 0.), (0., 1.)), ((0., 40.), (0., 1.)));
+    let (left, right) = (((0., 0.), (1., 0.)), ((60., 0.), (1., 0.)));
+    let round = |r: f64| (4.0 - PI) * r * r;
+    for t in [0.5, 1.0, 2.0, 3.0] {
+        let whole = 60.0 * 40.0 - round(4.0);
+        let hollow = (60.0 - 2.0 * t) * (40.0 - 2.0 * t) - round(4.0 - t);
+        for (what, sides, run) in [
+            ("one side", vec![front], 52.0),
+            ("two sides that face", vec![front, back], 104.0),
+            ("two sides beside one round", vec![front, right], 84.0),
+            ("all four", vec![front, right, back, left], 168.0),
+        ] {
+            let faces: Vec<_> = sides
+                .iter()
+                .flat_map(|&(at, n)| on_plane(&body, at, n))
+                .collect();
+            assert_eq!(faces.len(), sides.len());
+            let want = 2.0 * t * whole + (30.0 - 2.0 * t) * (whole - hollow - run * t);
+            opens(
+                &format!("{what}, t = {t} mm"),
+                &body,
+                &faces,
+                t * 1e-3,
+                want * 1e-9,
+            );
+        }
+    }
+}
+
+/// **A side with a round at one end and a sharp corner at the other.**
+#[test]
+fn a_side_between_a_round_and_a_sharp_corner_opens() {
+    let tol = Tol::witness();
+    let outline = [
+        (0., 0., 0.),
+        (15., 0., quarter()),
+        (20., 5., 0.),
+        (20., 20., 0.),
+        (0., 20., 0.),
+    ]
+    .map(|(x, y, bulge)| (Point2::new(x * 1e-3, y * 1e-3), bulge));
+    let body = finished("the bar", prism(outline.into(), 0.01, tol), tol);
+    let side = on_plane(&body, (20., 10.), (1., 0.));
+    for t in [0.1, 1.0, 2.0] {
+        let off = |r: f64| (1.0 - PI / 4.0) * r * r;
+        let whole = 400.0 - off(5.0);
+        let hollow = (20.0 - 2.0 * t).powi(2) - off(5.0 - t);
+        let mouth = (15.0 - t) * t;
+        let want = 2.0 * t * whole + (10.0 - 2.0 * t) * (whole - hollow - mouth);
+        opens(&format!("t = {t} mm"), &body, &side, t * 1e-3, want * 1e-9);
+    }
+}
+
+/// A round bar of radius 20 mm, 30 mm long, with a flat along it where its
+/// round turns `cut` degrees from the flat's own direction: 90 is half a bar.
+fn flatted_bar(cut: f64) -> (AtRestBody<f64>, Vec<FaceKey>) {
+    let tol = Tol::witness();
+    let (r, a) = (0.02, cut.to_radians());
+    let (x, y) = (r * a.cos(), r * a.sin());
+    let bulge = ((PI - a) / 4.0).tan();
+    let outline = vec![
+        (Point2::new(x, y), bulge),
+        (Point2::new(-r, 0.0), bulge),
+        (Point2::new(x, -y), 0.0),
+    ];
+    let body = finished("the bar", prism(outline, 0.03, tol), tol);
+    let flat = on_plane(&body, (x * 1e3, 0.), (1., 0.));
+    (body, flat)
+}

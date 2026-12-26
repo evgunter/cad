@@ -313,6 +313,8 @@ geom_core::decisions! {
         RimRuns,
         /// Two walls' ends meet the cavity's edge between them at one place.
         EndsMeet,
+        /// A wall's end reaches its inner side on the next wall's rim edge.
+        EndStands,
         /// Which of two walls' ends stands deeper in the body.
         DeeperEnd,
         /// Two walls' footprints are apart.
