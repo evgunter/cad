@@ -20,16 +20,16 @@ use editor_core::{
 use geom_core::{Point2, Tol};
 use profile::{ArcSweep, Step};
 
-type Def = Pose2Def<Formula>;
-type LoopF = LoopProgram<Formula>;
+pub(crate) type Def = Pose2Def<Formula>;
+pub(crate) type LoopF = LoopProgram<Formula>;
 
 const LEG: PieceRole = PieceRole::Leg;
 
-fn empty() -> ProfileDoc {
+pub(crate) fn empty() -> ProfileDoc {
     ProfileDoc::empty_derived("a_point_reads_an_earlier_piece", Tol::witness())
 }
 
-fn profile(loops: Vec<LoopF>) -> AuthoredNode {
+pub(crate) fn profile(loops: Vec<LoopF>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -37,26 +37,26 @@ fn profile(loops: Vec<LoopF>) -> AuthoredNode {
     })
 }
 
-fn circle(centre: impl Into<Operand>, radius: f64) -> LoopF {
+pub(crate) fn circle(centre: impl Into<Operand>, radius: f64) -> LoopF {
     LoopProgram::Circle {
         centre: centre.into(),
         radius: len(radius),
     }
 }
 
-fn start(at: impl Into<Operand>) -> ProgramStep<Formula> {
+pub(crate) fn start(at: impl Into<Operand>) -> ProgramStep<Formula> {
     ProgramStep::Start(at.into())
 }
 
-fn to(at: impl Into<Operand>) -> ProgramStep<Formula> {
+pub(crate) fn to(at: impl Into<Operand>) -> ProgramStep<Formula> {
     ProgramStep::LineTo(ProgramTarget::Point(at.into()))
 }
 
-fn close() -> ProgramStep<Formula> {
+pub(crate) fn close() -> ProgramStep<Formula> {
     ProgramStep::LineTo(ProgramTarget::Start)
 }
 
-fn arc(target: ProgramTarget<Formula>, bulge: f64) -> ProgramStep<Formula> {
+pub(crate) fn arc(target: ProgramTarget<Formula>, bulge: f64) -> ProgramStep<Formula> {
     ProgramStep::ArcTo(ProgramArcData::Bulge {
         target,
         b: scl(bulge),
@@ -64,15 +64,15 @@ fn arc(target: ProgramTarget<Formula>, bulge: f64) -> ProgramStep<Formula> {
 }
 
 /// The step at `(loop_, step)` of the program that the edit writes.
-fn at(loop_: u32, step: u32) -> StepRef {
+pub(crate) fn at(loop_: u32, step: u32) -> StepRef {
     StepRef::Written { loop_, step }
 }
 
-fn leg(step: impl Into<StepRef>) -> PieceRead<Formula> {
+pub(crate) fn leg(step: impl Into<StepRef>) -> PieceRead<Formula> {
     PieceRead::new(step, LEG)
 }
 
-fn set(
+pub(crate) fn set(
     node: RecipeNodeId,
     loops: Vec<LoopF>,
     ids: Vec<Vec<Option<StepId>>>,
@@ -85,14 +85,14 @@ fn set(
     }
 }
 
-fn insertion(node: AuthoredNode) -> DocEdit<ProfileProgram> {
+pub(crate) fn insertion(node: AuthoredNode) -> DocEdit<ProfileProgram> {
     DocEdit::InsertNode {
         node: Box::new(node),
         fresh: Vec::new(),
     }
 }
 
-fn refused(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> EditError {
+pub(crate) fn refused(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> EditError {
     match editor_core::apply(doc, edit, Tol::witness()) {
         Err(error) => error,
         Ok(_) => panic!("the edit is refused"),
@@ -100,25 +100,25 @@ fn refused(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> EditError {
 }
 
 /// Why the doors refuse a read in a profile of `loops`.
-fn fault(loops: Vec<LoopF>) -> PointFault {
+pub(crate) fn fault(loops: Vec<LoopF>) -> PointFault {
     fault_of(&empty(), &insertion(profile(loops)))
 }
 
-fn fault_of(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> PointFault {
+pub(crate) fn fault_of(doc: &ProfileDoc, edit: &DocEdit<ProfileProgram>) -> PointFault {
     match refused(doc, edit) {
         EditError::PointRead { refusal, .. } => refusal.fault,
         other => panic!("{other:?}"),
     }
 }
 
-fn program(doc: &ProfileDoc, node: RecipeNodeId) -> &ProfileProgram {
+pub(crate) fn program(doc: &ProfileDoc, node: RecipeNodeId) -> &ProfileProgram {
     match doc.node(node) {
         Some(Node::Profile(p) | Node::Path(p)) => p,
         other => panic!("a program: {other:?}"),
     }
 }
 
-fn kept(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
+pub(crate) fn kept(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
     let ids = &program(doc, node).ids;
     ids.iter()
         .map(|lp| lp.iter().copied().map(Some).collect())
@@ -126,7 +126,7 @@ fn kept(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Option<StepId>>> {
 }
 
 /// The kernel loops `node` resolves to.
-fn drawn(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Step<f64>>> {
+pub(crate) fn drawn(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Step<f64>>> {
     program(doc, node)
         .resolve_with(&doc.var_env::<f64>(), Tol::witness().into(), None, doc)
         .expect("the program resolves")
@@ -134,14 +134,14 @@ fn drawn(doc: &ProfileDoc, node: RecipeNodeId) -> Vec<Vec<Step<f64>>> {
 }
 
 /// The centre of the circle that kernel loop `at` of `node` is.
-fn centre(doc: &ProfileDoc, node: RecipeNodeId, at: usize) -> [f64; 2] {
+pub(crate) fn centre(doc: &ProfileDoc, node: RecipeNodeId, at: usize) -> [f64; 2] {
     match drawn(doc, node)[at].as_slice() {
         [Step::Circle { centre, .. }] => [centre.x, centre.y],
         other => panic!("a circle: {other:?}"),
     }
 }
 
-fn close_to([x, y]: [f64; 2], [u, v]: [f64; 2]) {
+pub(crate) fn close_to([x, y]: [f64; 2], [u, v]: [f64; 2]) {
     assert!(
         (x - u).abs() < 1e-12 && (y - v).abs() < 1e-12,
         "{x}, {y} is not {u}, {v}"
@@ -149,7 +149,7 @@ fn close_to([x, y]: [f64; 2], [u, v]: [f64; 2]) {
 }
 
 /// Why `node` refuses at evaluation.
-fn why(doc: &ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
+pub(crate) fn why(doc: &ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
     let ev = fixture::run(doc, &EvalOptions::default());
     let error = fixture::own_failure(&ev, node).expect("the node refuses");
     error.kind.clone()
@@ -157,7 +157,7 @@ fn why(doc: &ProfileDoc, node: RecipeNodeId) -> NodeErrorKind {
 
 /// The slot, on a 6 by 2 plate: `start` at (0, 0), a leg to (6, 0), an arc
 /// about (5.25, 1) to (6, 2), a leg to (0, 2) and an arc home.
-fn slot() -> LoopF {
+pub(crate) fn slot() -> LoopF {
     LoopProgram::Chain(vec![
         start(len2([0.0, 0.0])),
         to(len2([6.0, 0.0])),
@@ -168,7 +168,7 @@ fn slot() -> LoopF {
 }
 
 /// The slot, with a circle of radius `r` about each read.
-fn slot_and(reads: &[(Def, f64)]) -> AuthoredNode {
+pub(crate) fn slot_and(reads: &[(Def, f64)]) -> AuthoredNode {
     let holes = reads.iter().map(|(def, r)| circle(def.clone(), *r));
     profile(core::iter::once(slot()).chain(holes).collect())
 }
@@ -555,7 +555,7 @@ fn a_centre_is_read_off_an_ellipse() {
 }
 
 /// A block over `k`, whose body is `body`.
-fn each(k: VarId, body: LoopF) -> LoopF {
+pub(crate) fn each(k: VarId, body: LoopF) -> LoopF {
     LoopProgram::Each {
         index: Formula::var(k, Dimension::Count),
         body: Box::new(body),
@@ -563,7 +563,7 @@ fn each(k: VarId, body: LoopF) -> LoopF {
 }
 
 /// The point `x` at `3 k`, `y` at zero.
-fn along_the_row(k: VarId) -> [Formula; 2] {
+pub(crate) fn along_the_row(k: VarId) -> [Formula; 2] {
     let k = Formula::count_to_scalar(Formula::var(k, Dimension::Count)).expect("a count");
     [Formula::mul(k, len(3.0)).expect("a length"), len(0.0)]
 }

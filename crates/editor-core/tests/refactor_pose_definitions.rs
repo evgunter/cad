@@ -112,7 +112,7 @@ fn try_split(
 }
 
 /// The split of `cut`, which must be admitted.
-fn split(doc: &ProfileDoc, cut: &[RecipeNodeId], seed: &str) -> SplitOutcome {
+pub(crate) fn split(doc: &ProfileDoc, cut: &[RecipeNodeId], seed: &str) -> SplitOutcome {
     try_split(doc, cut, seed).unwrap_or_else(|e| panic!("{seed}: the split is admitted: {e}"))
 }
 
@@ -145,7 +145,7 @@ fn slide_by(doc: &ProfileDoc, pose: VarId) -> VarId {
 
 /// The split, inlined back, is `doc` up to minted ids and order (A4),
 /// each named pose and number compared by name.
-fn round_trips(doc: &ProfileDoc, out: &SplitOutcome, seed: &str) {
+pub(crate) fn round_trips(doc: &ProfileDoc, out: &SplitOutcome, seed: &str) {
     let mut store = PartStore::default();
     store.insert(out.part.clone(), Tol::witness());
     let store: Arc<dyn PartResolver> = Arc::new(store);
