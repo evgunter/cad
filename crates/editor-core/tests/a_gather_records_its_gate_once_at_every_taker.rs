@@ -28,7 +28,11 @@ use geom_core::{Interval, Sym, Tol};
 /// A block: a square of half-side 5 mm about `(cx, 0)`, extruded 1 cm.
 fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(square(cx, 0.0, 0.005)).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(square(cx, 0.0, 0.005))
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -43,7 +47,7 @@ fn block(r: &mut Recorder, cx: f64) -> RecipeNodeId {
 fn united(r: &mut Recorder) -> RecipeNodeId {
     let a = block(r, 0.0);
     let b = block(r, 0.004);
-    let b = r.against(a, b, &editor_core::Frame::IDENTITY);
+    let b = r.against(a, b, &geom_core::RigidMotion::identity());
     r.insert(Node::Union {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     })
@@ -60,7 +64,7 @@ fn united(r: &mut Recorder) -> RecipeNodeId {
 fn touching(r: &mut Recorder) -> RecipeNodeId {
     let a = block(r, 0.0);
     let b = block(r, 0.0);
-    let b = r.against(a, b, &editor_core::Frame::translation([0.01, 0.002, 0.01]));
+    let b = r.against(a, b, &editor_core::test_support::shift([0.01, 0.002, 0.01]));
     let touching = r.insert(Node::Assemble {
         members: Bodies::spelled(vec![a.into(), b.into()]),
     });
@@ -68,7 +72,7 @@ fn touching(r: &mut Recorder) -> RecipeNodeId {
     let corner = r.against(
         a,
         corner,
-        &editor_core::Frame::translation([-0.008, -0.008, 0.002]),
+        &editor_core::test_support::shift([-0.008, -0.008, 0.002]),
     );
     r.insert(Node::Subtract {
         from: touching.into(),
@@ -506,7 +510,11 @@ fn moved(
     });
     for (k, (outline, thick, place)) in parts.iter().enumerate() {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(outline.clone()).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(outline.clone())
+                    .expect("finite corners")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));

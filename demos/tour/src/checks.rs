@@ -26,13 +26,14 @@
 // `diefillet` and `heatsink` (millimetres and degrees).
 
 use pncad::document::{
-    Bodies, CancelToken, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId,
-    EvalOptions, Evaluation, Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
-    apply, enforce_checks, evaluate, run_checks,
+    Bodies, CarriedAssertion, ChecksConfig, Dimension, DocEdit, DocumentId, Evaluation, Formula,
+    LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, apply, enforce_checks, run_checks,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::AuthoredNode;
 use pncad::topo::BooleanOp;
+
+use crate::world::evaluated;
 
 /// Inserts a node and returns its minted id.
 fn insert(doc: &mut ProfileDoc, node: AuthoredNode, tol: Tol) -> RecipeNodeId {
@@ -55,7 +56,11 @@ fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeI
     let profile = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h).expect("finite sides")],
+            loops: vec![
+                LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h)
+                    .expect("finite sides")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -117,11 +122,6 @@ fn boolean_doc(
     );
     let ev = evaluated(&doc, tol);
     (doc, ev)
-}
-
-fn evaluated(doc: &ProfileDoc, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
-        .expect("nothing stops the run")
 }
 
 /// This scene's recipe, as a document the GUI can open: the two-cube

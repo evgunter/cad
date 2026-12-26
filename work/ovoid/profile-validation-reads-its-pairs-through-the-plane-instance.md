@@ -6,7 +6,7 @@ status: parked
 opened: 2026-11-22
 priority: P0
 cost: H
-blocked_on: [the-seg-differential-agrees-with-the-plane-instance]
+blocked_on: [the-plane-reader-refuses-corners-and-pairs-that-seg-answers]
 ---
 
 
@@ -29,7 +29,7 @@ turn at an authored vertex) and the fillet constructions.
   the instance (the sketch-plane constructor, the lowering unit 5
   wrote) and decides only from the answer: a meeting at the shared end
   of both adjacent spans is excused only where it took in no other meeting
-  (`Meetings::joined` is empty for it), so neither a crossing beside the joint
+  (`Meetings::took_in` is empty for it), so neither a crossing beside the joint
   nor a folded leg passes. What such a meeting still leaves unsaid is
   `a-meeting-does-not-say-how-far-its-stretch-runs`; a shared run is
   `NonSimple { Overlap }`; a point meeting is `NonSimple { Crossing |
@@ -73,6 +73,13 @@ turn at an authored vertex) and the fillet constructions.
   fillet constructions).
 - `crates/profile/README.md` and the `seg` module doc describe the pass
   as it is (the ruled text is already in C5 and the Layering row).
+
+## Pairs that would stop validating
+
+The reader refuses corners and clear pairs that `seg` answers, 9% of the corners that
+the reach fuzz draws near the band
+([`the-plane-reader-refuses-corners-and-pairs-that-seg-answers`](the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md)).
+That is settled before `seg`'s reader goes.
 
 ## First check, and what to do if it fails
 
@@ -127,3 +134,7 @@ judged.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 - 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/cpair/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+
+Moving lines and circles onto the reader would accept slivers that `seg` refuses: 2,200
+of 22,287 drawn joints whose legs stay within ε for a while and part without crossing
+([`a-meeting-does-not-say-how-far-its-stretch-runs`](a-meeting-does-not-say-how-far-its-stretch-runs.md)).

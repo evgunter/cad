@@ -19,12 +19,14 @@ use geom_core::{Arc2, Band, Decide, Interval, Point2, Sym, Tol};
 use test_utils::fuzz;
 
 pub(crate) use reads::Lane;
-use reads::{Difference, Known, Shows, hold, in_session, judge_pair, one_more, still_there};
+use reads::{
+    Difference, Known, Shows, hold, in_session, judge_pair, names_every_test, one_more, still_there,
+};
 
 use crate::Segment;
 use crate::seg::{Consistency, Seg, SharedEnds, build_seg};
 use crate::seg_reach_fuzz::{Shape, draw, joint, rivals};
-use crate::test_support::PairAsRead;
+use crate::test_support::{CarrierAsRead, PairAsRead};
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's band")
@@ -45,20 +47,35 @@ fn built<T: Decide>(s: Shape, band: Band) -> Option<Seg<T>> {
     build_seg(pt(a), pt(b), segment, Consistency::Decide, band).ok()
 }
 
-type Draw = fn(&mut fuzz::Rng, f64, f64) -> (Shape, Shape);
+type Draw = fn(&mut fuzz::Rng, f64, f64) -> (Shape, Shape, &'static [SharedEnds]);
 
 /// The reach fuzz's three sources, each with the share of its draws that
 /// the instance may refuse and `seg` answer: over what it refuses
-/// today at the band where it refuses most, so that one more kind of refusal
-/// shows.
+/// today at the band and the scalar where it refuses most, so that one more kind of
+/// refusal shows. `draw` refuses most at `Interval` and the least zero, 0.16
+/// (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
 const SOURCES: [(&str, Draw, f64); 3] = [
-    ("draw", draw, 0.15),
-    ("rivals", rivals, 0.09),
+    (
+        "draw",
+        |rng, eps, k| {
+            let (s1, s2) = draw(rng, eps, k);
+            (s1, s2, &[])
+        },
+        0.18,
+    ),
+    (
+        "rivals",
+        |rng, eps, k| {
+            let (s1, s2) = rivals(rng, eps, k);
+            (s1, s2, &[])
+        },
+        0.09,
+    ),
     (
         "joint",
         |rng, eps, k| {
             let (s1, s2, _) = joint(rng, eps, k);
-            (s1, s2)
+            (s1, s2, &[SharedEnds::EndToStart])
         },
         0.27,
     ),
@@ -72,11 +89,11 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
     let mut rng = fuzz::start(&format!("plane_differential::{source}"));
     let mut tally: BTreeMap<&str, usize> = BTreeMap::new();
     for _ in 0..n {
-        let (s1, s2) = draw(&mut rng, t.eps, t.k);
+        let (s1, s2, shared) = draw(&mut rng, t.eps, t.k);
         let (Some(p), Some(q)) = (built::<T>(s1, band()), built::<T>(s2, band())) else {
             continue;
         };
-        let read = PairAsRead::of(&p, &q, &[], band()).expect("a line has a direction");
+        let read = PairAsRead::of(&p, &q, shared, band()).expect("a line has a direction");
         let how = match judge_pair(&read, band()) {
             Err(wrong) => panic!("{s1:?} × {s2:?}: {wrong}\n{}", fuzz::replay()),
             Ok(None) => "agree",
@@ -87,8 +104,9 @@ fn fuzzed<T: Lane>((source, draw, may_refuse): (&str, Draw, f64), n: usize) {
             Ok(Some(Difference::StretchNamesWhatItTookIn)) => "a stretch that says so",
             Ok(Some(Difference::StretchAsAPoint)) => "a stretch as a point",
             Ok(Some(Difference::KindLeftOpen)) => "a kind left open",
+            Ok(Some(Difference::TouchLeftOpenPastTheReach)) => "a touch left open past the reach",
             Ok(Some(Difference::AnEndOwnsTheMeeting)) => "an end owns the meeting",
-            Ok(Some(Difference::SegCallsACrossingATouch)) => "seg calls a crossing a touch",
+            Ok(Some(Difference::SegReadsAnEndThere)) => "seg reads an end there",
             Ok(Some(Difference::SegLeavesAMeetingOut)) => "seg leaves a meeting out",
             Ok(Some(Difference::MeetsPastAFineBand)) => "a meeting past a fine band",
             Ok(Some(Difference::SegPlacesItOffTheSegments)) => "seg places it off the segments",
@@ -180,6 +198,109 @@ fn legs(rng: &mut fuzz::Rng, eps: f64) -> (Shape, Shape) {
     (host, leg)
 }
 
+/// **An arc up to a vertex that may stand off it, and a leg from there**: the
+/// vertex up to 0.95 `eps` inside or outside, the leg a line or an arc, turned from
+/// the arc's tangent by a thousandth of the angle that the band leaves open to ten
+/// thousand times it, either way, and going back beside the arc or on.
+fn off_its_arc(rng: &mut fuzz::Rng, eps: f64) -> (Shape, Shape, (f64, f64)) {
+    let sign = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
+    let r = rng.log_uniform(0.05, 50.0);
+    let off = if rng.unit() < 0.3 {
+        0.0
+    } else {
+        sign(rng) * rng.log_uniform(1e-2, 0.95) * eps
+    };
+    let open = (2.0 * eps / r).sqrt();
+    let turn = sign(rng) * (rng.log_uniform(1e-3, 1e4) * open).min(1.0);
+    let back = if rng.unit() < 0.7 { -1.0 } else { 1.0 };
+    let v = (r + off, 0.0);
+    let u = (-turn.sin(), back * turn.cos());
+    let long = r * rng.log_uniform(1e-2, 0.8);
+    let host = Shape::Arc {
+        c: (0.0, 0.0),
+        r,
+        start: -1.0,
+        sweep: 1.0,
+    };
+    if rng.unit() < 0.5 {
+        let b = (v.0 + long * u.0, v.1 + long * u.1);
+        return (host, Shape::Line { a: v, b }, v);
+    }
+    let q = r * rng.log_uniform(0.3, 30.0);
+    // Counterclockwise where positive, the centre on the leg's left.
+    let round = sign(rng);
+    let c = (v.0 - round * q * u.1, v.1 + round * q * u.0);
+    let leg = Shape::Arc {
+        c,
+        r: q,
+        start: (v.1 - c.1).atan2(v.0 - c.0),
+        sweep: round * (long / q).min(1.0),
+    };
+    (host, leg, v)
+}
+
+/// **How far the carriers of `host` and `leg` pass each other at the extreme that
+/// comes nearest zero**, and how far that extreme is from the vertex `v`, positive on
+/// the side that the leg runs.
+fn nearest_extreme([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
+    let along = |p: (f64, f64)| {
+        let d = (p.0 - v.0, p.1 - v.1);
+        let u = match leg {
+            Shape::Line { a, b } => (b.0 - a.0, b.1 - a.1),
+            Shape::Arc { start, sweep, .. } => {
+                (-start.sin() * sweep.signum(), start.cos() * sweep.signum())
+            }
+        };
+        d.0.hypot(d.1).copysign(d.0 * u.0 + d.1 * u.1)
+    };
+    let towards = |c: (f64, f64), d: (f64, f64), r: f64| {
+        let far = (d.0 - c.0).hypot(d.1 - c.1);
+        [r, -r].map(|r| (c.0 + (d.0 - c.0) / far * r, c.1 + (d.1 - c.1) / far * r))
+    };
+    match (host, leg) {
+        (Shape::Line { a, b }, Shape::Arc { c, r, .. })
+        | (Shape::Arc { c, r, .. }, Shape::Line { a, b }) => {
+            let long = (b.0 - a.0).hypot(b.1 - a.1);
+            let u = ((b.0 - a.0) / long, (b.1 - a.1) / long);
+            let side = u.0 * (c.1 - a.1) - u.1 * (c.0 - a.0);
+            let foot = (c.0 + u.1 * side, c.1 - u.0 * side);
+            (r - side.abs(), along(foot))
+        }
+        (Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }) => {
+            let far = (d.0 - c.0).hypot(d.1 - c.1);
+            let [near, over] = towards(c, d, r);
+            let [inside, outside] = [far - (r - q).abs(), r + q - far];
+            if inside.abs() < outside.abs() {
+                // The smaller is inside, and they come nearest past its centre.
+                (inside, along(if r > q { near } else { over }))
+            } else {
+                (outside, along(near))
+            }
+        }
+        (Shape::Line { .. }, Shape::Line { .. }) => (f64::INFINITY, f64::INFINITY),
+    }
+}
+
+/// How far apart the carriers of the two are beside `p`, a place near both.
+fn apart_at(pair: [Shape; 2], p: (f64, f64)) -> f64 {
+    let off = pair.map(|s| match s {
+        Shape::Line { a, b } => {
+            let u = (b.0 - a.0, b.1 - a.1);
+            let far = u.0.hypot(u.1);
+            let side = (u.0 * (p.1 - a.1) - u.1 * (p.0 - a.0)) / far;
+            (side, (-u.1 / far, u.0 / far))
+        }
+        Shape::Arc { c, r, .. } => {
+            let d = (p.0 - c.0, p.1 - c.1);
+            let far = d.0.hypot(d.1);
+            (far - r, (d.0 / far, d.1 / far))
+        }
+    });
+    let [(h, n), (k, m)] = off;
+    let same = (n.0 * m.0 + n.1 * m.1).signum();
+    (h - k * same).abs()
+}
+
 /// **How deep `leg` passes through `host`**, by the lesser side, and how far
 /// from the vertex `v` it does so at the most: read off four thousand of its
 /// points, nearer together near `v`, over each stretch of it beside `host`, and
@@ -235,86 +356,336 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
 
 /// **What a pass that excuses a shared vertex reads of it off the instance.** It
 /// excuses a pair whose one meeting is at the vertex and took nothing in beside
-/// it (`Meetings::joined`).
+/// it (`Meetings::took_in`).
 ///
-/// - **None that it excuses has a crossing but the vertex's own**: a crossing
-///   within the zero of the flatter leg's tangent there, or a lens within the
-///   rounding of the two carriers. [`passes_through`] judges, which is neither
-///   reader.
+/// - **None that it excuses crosses past the band of the vertex**, however shallow
+///   the angle and however near the vertex is to its arc, a line's too. The judge is
+///   [`passes_through`], and its rule is its own. Two things are no crossing. One
+///   is what the stored numbers do not say ([`reads::stored_apart`]), and that over the
+///   angle along them. The other is a touch, which C5 says is the meeting: the carriers' nearest
+///   extreme is within the zero and is not on the leg past the band of the vertex, and
+///   the crossing is within the zero of the tangent there. The tangent is the
+///   extreme's and the band the vertex's, so the two add up: a crossing may be the
+///   band of the vertex farther off than a touch at the vertex reaches.
 /// - **It names more only where there is more**: where `seg` excuses the pair
 ///   and the instance names a place beside the vertex, the leg passes through its
-///   neighbour or its far end lies on it.
+///   neighbour, or its far end lies on it, or the place is the vertex's own crossing,
+///   stored past the band of it at a shallow angle.
+///
+/// - **An answer over a box holds at every member**: of a leg whose far end is known
+///   to a box, the middle and the corners are judged, and boxes of no width.
 ///
 /// Where the instance refuses is not asked here: its share is [`SOURCES`]'.
 #[test]
 fn a_joint_that_the_instance_excuses_has_no_crossing_but_its_own() {
     let t = Tol::witness().get();
     let mut rng = fuzz::start("plane_differential::shared joints");
-    let pt = |(x, y): (f64, f64)| Point2::new(x, y);
-    let make = |s: Shape, a, b| {
-        let segment = match s {
-            Shape::Line { .. } => Segment::Line,
-            Shape::Arc { c, r, sweep, .. } => Segment::Arc(Arc2 {
+    let (mut excused, mut boxed) = (0, 0);
+    for k in 0..fuzz::scaled(8_000) {
+        let (host, leg, v) = match k % 4 {
+            0 => {
+                let (host, leg, _) = joint(&mut rng, t.eps, t.k);
+                (host, leg, host.ends()[1])
+            }
+            1 => {
+                let (host, leg) = legs(&mut rng, t.eps);
+                (host, leg, host.ends()[1])
+            }
+            _ => off_its_arc(&mut rng, t.eps),
+        };
+        let corner = Corner {
+            host,
+            leg,
+            ends: [host.ends()[0], v, leg.ends()[1]],
+        };
+        let is = |read| usize::from(read == Some(Beside::Nothing));
+        excused += is(corner.judged(0.0, |x: f64, _| x, band()));
+        let wide = [0.0, rng.log_uniform(1e-5, 1e3) * t.eps][k / 4 % 2];
+        let within = |x: f64, wide: f64| Interval::from_bounds(x - wide, x + wide);
+        boxed += is(corner.judged(wide, within, band()));
+    }
+    assert!(excused > fuzz::scaled(2_000), "{excused} excused");
+    assert!(boxed > fuzz::scaled(1_000), "{boxed} excused over a box");
+}
+
+/// **A corner known to a box that crosses away from itself at every member is not
+/// excused**: a line whose far end is known to a two-thousandth of the zero, which
+/// crosses the arc before it 91 zeros from their corner, and a line and an arc of
+/// plain numbers that cross 63,000 zeros from theirs.
+///
+/// Red where a root whose distance from the corner is not decided is taken for the
+/// corner's own.
+#[test]
+fn a_corner_in_a_box_that_crosses_beside_itself_is_not_excused() {
+    let within = |x: f64, wide: f64| Interval::from_bounds(x - wide, x + wide);
+    let arc = |a: (f64, f64), c: (f64, f64), r, sweep| Shape::Arc {
+        c,
+        r,
+        start: (a.1 - c.1).atan2(a.0 - c.0),
+        sweep,
+    };
+    let (a, v) = ((0.0013621087225731293, -0.007447123775658756), (0.0, 0.0));
+    let b = (0.0013300971825072053, -0.00819181088269975);
+    let line_off_an_arc = Corner {
+        host: arc(
+            a,
+            (0.19255156095978374, 0.03137032113538151),
+            0.1950902373140124,
+            -0.03880840892485394,
+        ),
+        leg: Shape::Line { a: v, b },
+        ends: [a, v, b],
+    };
+    let a = (-3.8450452790581826, -1.8996610657295732);
+    let v = (0.4770021646838378, -0.5746866646162327);
+    let arc_off_a_line = Corner {
+        host: Shape::Line { a, b: v },
+        leg: arc(
+            v,
+            (-15.537095146624686, 51.66334195821064),
+            54.63755985670802,
+            -0.1270978983092689,
+        ),
+        ends: [a, v, (-6.273651572950724, -2.1832137371418483)],
+    };
+    for (corner, wide, eps) in [
+        (line_off_an_arc, 2e-13, 1e-9),
+        (arc_off_a_line, 0.0, 1.37e-12),
+    ] {
+        let band = Band::new(eps, 10.0 * eps).unwrap();
+        let read = corner.judged(wide, within, band);
+        assert_ne!(read, Some(Beside::Nothing), "{corner:?}");
+    }
+}
+
+/// Two segments of a loop that share a vertex, `ends` the first's start, the
+/// vertex, and the second's end.
+#[derive(Clone, Copy, Debug)]
+struct Corner {
+    host: Shape,
+    leg: Shape,
+    ends: [(f64, f64); 3],
+}
+
+/// What the instance says of a corner beside its vertex.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Beside {
+    /// Nothing, so a pass excuses it.
+    Nothing,
+    /// A place.
+    Something,
+}
+
+impl Corner {
+    /// **What the instance says of it, judged**: excused, it has no crossing but the
+    /// vertex, and named, there is one or an end (the rules are
+    /// [`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`]'s). `None`
+    /// where the instance refuses, or the drawn numbers are no segment.
+    ///
+    /// The leg's far end is known to `wide` each way, `at` a number and that, and
+    /// an answer has to hold at every member: it is judged with that end at the middle
+    /// and at each corner of its box.
+    fn judged<T: Lane>(self, wide: f64, at: impl Fn(f64, f64) -> T, band: Band) -> Option<Beside> {
+        let Self {
+            host,
+            leg,
+            ends: [a, v, b],
+        } = self;
+        let exact = |(x, y): (f64, f64)| Point2::new(at(x, 0.0), at(y, 0.0));
+        let make = |s: Shape, a, b, wide: f64| {
+            let segment = match s {
+                Shape::Line { .. } => Segment::Line,
+                Shape::Arc { c, r, sweep, .. } => Segment::Arc(Arc2 {
+                    centre: exact(c),
+                    radius: at(r, 0.0),
+                    sweep: at(sweep, wide / r),
+                }),
+            };
+            build_seg(a, b, segment, Consistency::Decide, band).ok()
+        };
+        let end = Point2::new(at(b.0, wide), at(b.1, wide));
+        let first = || make(host, exact(a), exact(v), 0.0);
+        let (p, q, third) = (first()?, make(leg, exact(v), end, wide)?, first()?);
+        let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band).expect("a direction");
+        // An arc flatter than the zero is built as its chord, and both readers read
+        // that.
+        let as_read = |k: usize, s: Shape, a, b| match read.pair[k].carrier {
+            CarrierAsRead::Line(..) => Shape::Line { a, b },
+            _ => s,
+        };
+        let host = as_read(0, host, a, v);
+        let vertex = (SpanEnd::Stop, SpanEnd::Start);
+        let [one, two] = [0, 1].map(|k| reads::lowered(&read.pair[k]));
+        let pair = InOnePlane::in_sketch(one, two).sharing(&[vertex], band);
+        let met = pair.meet(band).ok()?;
+        let at_the_vertex = |m: &Meeting<T>| matches!((m.on_a, m.on_b), (Hit::End(a), Hit::End(b)) if (a, b) == vertex);
+        if met.shares_a_run() || !met.points.iter().all(at_the_vertex) {
+            return None;
+        }
+        let excused = met.took_in.is_empty();
+        let seg_is_clear =
+            crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band).is_ok();
+        let to = [
+            (0.0, 0.0),
+            (1.0, 1.0),
+            (1.0, -1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+        ];
+        for (x, y) in &to[..if wide > 0.0 { 5 } else { 1 }] {
+            let leg = as_read(1, leg, v, (b.0 + x * wide, b.1 + y * wide));
+            let leg = match leg {
+                Shape::Line { a, .. } => Shape::Line {
+                    a,
+                    b: (b.0 + x * wide, b.1 + y * wide),
+                },
+                arc => arc,
+            };
+            let (deep, place) = passes_through([host, leg], v);
+            let size = |s| match s {
+                Shape::Line { .. } => 0.0,
+                Shape::Arc { r, .. } => r,
+            };
+            let stored = reads::stored_apart([host, leg].map(size), v.0.hypot(v.1));
+            let (nearest, along) = nearest_extreme([host, leg], v);
+            // Off the tangent at the extreme, by the flatter of two arcs or the arc
+            // beside a line.
+            let rise = (place - along).powi(2) / 2.0 / size(host).max(size(leg));
+            let zero = band.zero() + stored;
+            let touch = nearest.abs() <= zero && along <= band.escalate() && rise <= zero;
+            // The place is known to that over the angle, which is `deep / place` or more.
+            let past = place * (1.0 - stored / deep) > band.escalate();
+            let crosses = deep > stored && past && !touch;
+            let pose = || {
+                format!(
+                    "{}, {host:?} × {leg:?}, its end to {wide:e}: {deep:e} at {place:e}\n{}",
+                    T::NAME,
+                    fuzz::replay()
+                )
+            };
+            if excused {
+                assert!(!crosses, "excused, and crosses: {}", pose());
+            } else if seg_is_clear {
+                let took_an_end = (met.took_in.iter())
+                    .any(|(_, m)| matches!(m.on_a, Hit::End(_)) || matches!(m.on_b, Hit::End(_)));
+                // At a shallow angle the vertex's own crossing is stored past the band
+                // of it: up to there the two are no farther apart than they are stored
+                // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
+                let its_own = (met.took_in.iter()).all(|(_, m)| {
+                    let [x, y] = [m.point.x, m.point.y].map(Lane::mid);
+                    let half = ((x + v.0) / 2.0, (y + v.1) / 2.0);
+                    apart_at([host, leg], half) <= stored
+                });
+                assert!(
+                    took_an_end || deep > 0.0 || its_own,
+                    "names more: {}",
+                    pose()
+                );
+            }
+        }
+        Some(if excused {
+            Beside::Nothing
+        } else {
+            Beside::Something
+        })
+    }
+}
+
+/// **What `seg` calls a crossing at a joint and the instance excuses, and the
+/// reverse at the charge**: each kind that the draws have, at a band of its own.
+///
+/// - **The corner's own root.** Stored to the last digit over a shallow angle, it is
+///   past the band of the corner. It is the corner, and no second place: the other
+///   root is behind it.
+/// - **Two roots that the rounding makes**: the arcs pass each other by less than
+///   their stored numbers say (`geom_core::rounding_charge`). `seg` calls one pair a
+///   crossing and clears the other.
+///
+/// The judge of the draws has no other allowance, so a third kind fails
+/// [`a_joint_that_the_instance_excuses_has_no_crossing_but_its_own`]. Red where the
+/// charge is a tenth of what it is.
+#[test]
+fn what_seg_calls_a_crossing_and_the_instance_excuses_is_the_corner_or_rounding() {
+    let band = Band::new(1e-9, 1e-8).unwrap();
+    let host = |r| Shape::Arc {
+        c: (0.0, 0.0),
+        r,
+        start: -1.0,
+        sweep: 1.0,
+    };
+    let leg = |c, r, start, sweep| Shape::Arc { c, r, start, sweep };
+    let cases = [
+        (
+            host(6.993218537097958),
+            leg(
+                (-3.9604669760606726e-5, -2.2010352145859043e-8),
+                6.993258141767718,
+                3.14736732144931e-9,
+                -0.10464482204114246,
+            ),
+            (true, false),
+        ),
+        (
+            host(1.0370848440345652),
+            leg(
+                (-1.830696854110414e-7, 1.6579145933993007e-11),
+                1.0370850271042507,
+                -1.5986293795297873e-11,
+                -0.7049085518024891,
+            ),
+            (true, true),
+        ),
+        (
+            host(0.31692734234790043),
+            leg(
+                (-2.843081158832028e-7, -2.3626155581649383e-11),
+                0.3169276266560163,
+                7.454747896526073e-11,
+                -1.5872289561280606,
+            ),
+            (false, true),
+        ),
+    ];
+    for (host, leg, (crosses, rounding)) in cases {
+        let label = format!("{host:?} and {leg:?}");
+        let v = host.ends()[1];
+        let pt = |(x, y): (f64, f64)| Point2::new(x, y);
+        let make = |s: Shape, a, b| {
+            let Shape::Arc { c, r, sweep, .. } = s else {
+                panic!("an arc")
+            };
+            let arc = Segment::Arc(Arc2 {
                 centre: pt(c),
                 radius: r,
                 sweep,
-            }),
+            });
+            build_seg::<f64>(pt(a), pt(b), arc, Consistency::Decide, band)
+                .ok()
+                .unwrap()
         };
-        build_seg(pt(a), pt(b), segment, Consistency::Decide, band()).ok()
-    };
-    let vertex = (SpanEnd::Stop, SpanEnd::Start);
-    let mut excused = 0;
-    for k in 0..fuzz::scaled(8_000) {
-        let (host, leg) = if k % 2 == 0 {
-            let (host, leg, _) = joint(&mut rng, t.eps, t.k);
-            (host, leg)
-        } else {
-            legs(&mut rng, t.eps)
-        };
-        let ([a, v], [_, b]) = (host.ends(), leg.ends());
-        let (Some(p), Some(q), Some(third)) = (make(host, a, v), make(leg, v, b), make(host, a, v))
-        else {
-            continue;
-        };
-        let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band()).expect("a direction");
+        let p = make(host, host.ends()[0], v);
+        let q = make(leg, v, leg.ends()[1]);
+        let read = PairAsRead::of(&p, &q, &[SharedEnds::EndToStart], band).unwrap();
         let [one, two] = [0, 1].map(|k| reads::lowered(&read.pair[k]));
-        let pair = InOnePlane::in_sketch(one, two).sharing(&[vertex], band());
-        let Ok(met) = pair.meet(band()) else {
-            continue;
-        };
-        let at_the_vertex =
-            |m: &Meeting<f64>| (m.on_a, m.on_b) == (Hit::End(vertex.0), Hit::End(vertex.1));
-        if met.shares_a_run() || !met.points.iter().all(at_the_vertex) {
-            continue;
-        }
-        let (deep, place) = passes_through([host, leg], v);
-        let sizes = [host, leg].map(|s| match s {
-            Shape::Line { .. } => f64::INFINITY,
+        let met = InOnePlane::in_sketch(one, two)
+            .sharing(&[(SpanEnd::Stop, SpanEnd::Start)], band)
+            .meet(band)
+            .unwrap_or_else(|why| panic!("{label}: {why:?}"));
+        assert!(
+            met.points.len() == 1 && met.took_in.is_empty(),
+            "{label}: {met:?}"
+        );
+        let third = make(host, host.ends()[0], v);
+        let said = crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band);
+        assert_eq!(said.is_err(), crosses, "{label}: {said:?}");
+        let (deep, _) = nearest_extreme([host, leg], v);
+        let radii = [host, leg].map(|s| match s {
             Shape::Arc { r, .. } => r,
+            Shape::Line { .. } => 0.0,
         });
-        let flatter = sizes[0].max(sizes[1]);
-        let round = sizes.iter().filter(|r| r.is_finite()).sum::<f64>().max(1.0);
-        // The judge's own rounding is within the carriers'.
-        let crosses = deep > 2.0 * geom_core::rounding_charge(round)
-            && place.powi(2) > 2.0 * flatter * t.eps * 1.001
-            || deep > t.eps * 1.001;
-        let pose = || {
-            format!(
-                "{host:?} × {leg:?}: {deep:e} at {place:e}\n{}",
-                fuzz::replay()
-            )
-        };
-        if met.joined.is_empty() {
-            excused += 1;
-            assert!(!crosses, "excused, and crosses: {}", pose());
-        } else if crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band()).is_ok()
-        {
-            let took_an_end = (met.joined.iter())
-                .any(|(_, m)| matches!(m.on_a, Hit::End(_)) || matches!(m.on_b, Hit::End(_)));
-            assert!(took_an_end || deep > 0.0, "names more: {}", pose());
-        }
+        let charge = geom_core::rounding_charge(radii[0] + radii[1]);
+        assert_eq!(deep.abs() <= charge, rounding, "{label}: {deep:e}");
     }
-    assert!(excused > fuzz::scaled(2_000), "{excused} excused");
 }
 
 /// Where the two differ on the pairs that `seg`'s own rows read, today
@@ -372,7 +743,13 @@ pub(crate) fn tap<T: Lane>(s1: &Seg<T>, s2: &Seg<T>, shared: &[SharedEnds], band
 /// there: one that is mended comes off the list.
 #[test]
 fn every_row_shows_the_differences_it_lists() {
-    for (row, run) in crate::seg::pair_contact_tests::every_row() {
+    let rows = crate::seg::pair_contact_tests::every_row();
+    let source = include_str!("seg.rs");
+    let from = source.find("mod pair_contact_tests {").unwrap();
+    let long = source[from..].find("\n}\n").unwrap();
+    let named: Vec<_> = rows.iter().map(|&(row, _)| row).collect();
+    names_every_test(&source[from..from + long], &named);
+    for (row, run) in rows {
         still_there(KNOWN, row, run);
     }
 }
@@ -460,7 +837,7 @@ fn a_cusp_on_circles_stored_a_rounding_off_a_touch_is_its_joint_alone() {
             .meet(band());
         let met = met.unwrap_or_else(|why| panic!("{host:?} and {leg:?}: {why:?}"));
         assert!(
-            met.points.len() == 1 && met.joined.is_empty(),
+            met.points.len() == 1 && met.took_in.is_empty(),
             "{host:?} and {leg:?}: {met:?}"
         );
     }

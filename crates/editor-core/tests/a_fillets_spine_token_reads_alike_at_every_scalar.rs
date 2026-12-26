@@ -188,8 +188,8 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
         &[test_utils::least_eps()],
         "the lantern's fillet over a box on its radius",
         &[
-            "left: Some(\"geom_brep::CertifyRead::TangentGapHullSup\")",
-            "right: Some(\"geom_brep::EnvelopeRead::MapResidual\")",
+            "left: \"geom_brep::CertifyRead::TangentGapHullSup\"",
+            "right: \"geom_brep::EnvelopeRead::MapResidual\"",
         ],
         a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row,
     );
@@ -221,7 +221,7 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::EnvelopeRead::MapResidual.erased()),
+                geom_brep::EnvelopeRead::MapResidual.erased(),
                 "{cause:?}"
             );
             assert!(

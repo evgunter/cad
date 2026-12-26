@@ -206,7 +206,7 @@ const APART: f64 = 0.35;
 fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("edit_ladder_rim", tol());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-PLATE), len(-PLATE)]),
+        ProgramStep::Start([len(-PLATE), len(-PLATE)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(-PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-PLATE), len(PLATE)])),
@@ -214,7 +214,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     ]);
     // Loop 0 is the outline and the holes follow it in order, which is
     // the correspondence `rims` states and the only place it is made.
-    let mut loops = vec![outline];
+    let mut loops = vec![outline.into()];
     for r in rims() {
         assert_eq!(
             u32::try_from(loops.len()).expect("a two-hole plate"),
@@ -225,7 +225,9 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             loops.len()
         );
         loops.push(
-            LoopProgram::circle(r.centre.0, r.centre.1, r.radius).expect("a finite hole circle"),
+            LoopProgram::circle(r.centre.0, r.centre.1, r.radius)
+                .expect("a finite hole circle")
+                .into(),
         );
     }
     let (doc, profile) = fixture::insert(

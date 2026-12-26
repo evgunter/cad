@@ -20,7 +20,6 @@ use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, EllipseOffAxis, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
 use crate::swept::{EllipseArm, Placing, SweptEllipse, SweptKind, decide, decide_reported};
-use profile::SegmentKind;
 
 /// The classified axis in both coordinate systems: the sketch-plane
 /// line plus its placed 3-D frame. `azimuth` is the **shared
@@ -28,17 +27,17 @@ use profile::SegmentKind;
 /// (module docs): its `u_ref` points at the angle-0 (seam) meridian
 /// half-plane.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AxisFrame<T: Real> {
+pub(crate) struct AxisFrame<T: Real> {
     /// Axis origin, sketch coordinates.
     pub(super) origin_sk: Point2<T>,
     /// Unit axis direction, sketch coordinates.
-    pub(super) dir_sk: Vec2<T>,
+    pub(crate) dir_sk: Vec2<T>,
     /// The sketch placement (carried for convenience): [`Self::motion`]
     /// as a map.
     pub(super) place: Affine3<T>,
     /// The sketch plane's rigid frame, which `place` is
     /// ([`geom_core::RigidMotion::to_affine`]).
-    pub(super) motion: RigidMotion<T>,
+    pub(crate) motion: RigidMotion<T>,
     /// **The shared azimuthal frame**, standing at the placed axis
     /// origin: `w` the placed axis, `u` the placed seam radial. On a
     /// sketch plane it is the plane's frame turned onto the sketch axis
@@ -52,7 +51,7 @@ pub(super) struct AxisFrame<T: Real> {
     /// decided direction turned by the sketch frame, the axis the
     /// revolve turns about. The frame's one copy of it; the axis line
     /// reads it ([`Self::line3`]).
-    pub(super) axis: UnitVec3<T>,
+    pub(crate) axis: UnitVec3<T>,
     /// The profile lies to the AUTHORED axis's left, so this frame is
     /// the authored one turned half a turn about its seam radial
     /// ([`Self::reflected`]): `d̂`, the axis and `z` run against the
@@ -114,7 +113,7 @@ impl<T: Decide> AxisFrame<T> {
     /// [`RevolveError::DegenerateAxis`] on a definitely-zero (or
     /// coincident-with-zero) direction; [`RevolveError::AxisEscalated`]
     /// on a sliver length.
-    pub(super) fn build(
+    pub(crate) fn build(
         plane: SketchPlane<T>,
         axis: &RevolveAxis<T>,
         band: Band,
@@ -199,7 +198,7 @@ impl<T: Real> AxisFrame<T> {
     /// at `r ≥ 0` about the reversed axis. The frame turned half a turn
     /// about the radial: `d̂`, the axis, `ê_r` and the azimuth's `u` and
     /// `w` negated, its `v` kept — exact negations, nothing decided.
-    pub(super) fn reflected(self) -> Self {
+    pub(crate) fn reflected(self) -> Self {
         let Some(azimuth) = self
             .azimuth
             .motion()
@@ -222,7 +221,7 @@ impl<T: Real> AxisFrame<T> {
     /// frame is not [`Self::reflected`]; run back (`v`, `w` reversed)
     /// where it is, so a wall's chart axis is the heading the caller
     /// wrote whichever side its profile lies on.
-    pub(super) fn chart(&self) -> geom::Frame<T> {
+    pub(crate) fn chart(&self) -> geom::Frame<T> {
         if self.reflected {
             self.azimuth.reversed()
         } else {
@@ -313,7 +312,7 @@ impl<T: Real> AxisFrame<T> {
 
     /// The axial coordinate of a sketch point: its
     /// [`geom_core::Line2::height`] along the axis.
-    pub(super) fn axial(&self, p: Point2<T>) -> T {
+    pub(crate) fn axial(&self, p: Point2<T>) -> T {
         self.line_sk().height(p)
     }
 
@@ -355,58 +354,73 @@ impl<T: Real> AxisFrame<T> {
 /// an off-arc candidate moves the wrong way and never wins. A zero
 /// margin means the extremum is an endpoint, already folded.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct RadialReach<T> {
+pub(crate) struct RadialReach<T> {
     hi: T,
-    lo: T,
+    /// The least.
+    pub(crate) lo: T,
 }
 
 impl<T: geom_core::SpanLocate> RadialReach<T> {
     /// The fold over `profile`, against `frame`.
     pub(super) fn of(profile: &ValidatedProfile<T>, frame: &AxisFrame<T>) -> Self {
+        let segments = profile.loops().iter().flat_map(|lp| {
+            lp.segments().iter().enumerate().map(|(j, s)| {
+                let Ok(kind) = SweptKind::<T, SweptEllipse<T>>::of(s.kind, j);
+                (s.start, kind)
+            })
+        });
+        Self::over(segments, frame)
+    }
+
+    /// The fold over `segments`, each its start and its kind, against
+    /// `frame`. An open chain's last end starts no segment, so the caller
+    /// reads it.
+    pub(crate) fn over<E: EllipseArm<T>>(
+        segments: impl Iterator<Item = (Point2<T>, SweptKind<T, E>)>,
+        frame: &AxisFrame<T>,
+    ) -> Self {
         let e_r = frame.e_r();
         let mut reach: Option<Self> = None;
-        for lp in profile.loops() {
-            for s in lp.segments() {
-                let at = frame.r(s.start);
-                let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
-                    hi: r.hi.max(at),
-                    lo: r.lo.min(at),
-                });
-                // The candidate at radial coordinate `r`, met `past` the
-                // arc's end, as its distance from the start's.
-                let reached = |r: T, past: T| {
-                    // copysign-mint: asked — the radial extent takes the held side's sign
-                    (r - at).abs().copysign(T::zero() - past)
-                };
-                match s.kind {
-                    SegmentKind::Line { .. } => {}
-                    SegmentKind::Arc { arc, turn, .. } => {
-                        let toward = |toward: Vec2<T>| {
-                            let from = s.start - arc.centre;
-                            reached(
-                                frame.r(arc.centre + toward * arc.radius),
-                                turn_past(from, toward, turn, arc.angle_swept(turn)),
-                            )
-                        };
-                        hi = hi.max(at + toward(e_r));
-                        lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
-                    }
-                    SegmentKind::Ellipse {
+        for (start, kind) in segments {
+            let at = frame.r(start);
+            let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
+                hi: r.hi.max(at),
+                lo: r.lo.min(at),
+            });
+            // The candidate at radial coordinate `r`, met `past` the
+            // arc's end, as its distance from the start's.
+            let reached = |r: T, past: T| {
+                // copysign-mint: asked — the radial extent takes the held side's sign
+                (r - at).abs().copysign(T::zero() - past)
+            };
+            match kind {
+                SweptKind::Line { .. } => {}
+                SweptKind::Arc { arc, turn, .. } => {
+                    let toward = |toward: Vec2<T>| {
+                        let from = start - arc.centre;
+                        reached(
+                            frame.r(arc.centre + toward * arc.radius),
+                            turn_past(from, toward, turn, arc.angle_swept(turn)),
+                        )
+                    };
+                    hi = hi.max(at + toward(e_r));
+                    lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+                }
+                SweptKind::Ellipse(arc) => {
+                    let SweptEllipse {
                         ellipse,
                         turn,
-                        phases: [start, _],
-                    } => {
-                        let out = phase_reach(ellipse, e_r);
-                        let (rc, by) = (frame.r(ellipse.centre), out.norm());
-                        let past = |toward| {
-                            turn_past(start.get(), toward, turn, ellipse.angle_swept(turn))
-                        };
-                        hi = hi.max(at + reached(rc + by, past(out)));
-                        lo = lo.min(at - reached(rc - by, past(Vec2::zero() - out)));
-                    }
+                        phases: [from, _],
+                    } = arc.get();
+                    let out = phase_reach(ellipse, e_r);
+                    let (rc, by) = (frame.r(ellipse.centre), out.norm());
+                    let past =
+                        |toward| turn_past(from.get(), toward, turn, ellipse.angle_swept(turn));
+                    hi = hi.max(at + reached(rc + by, past(out)));
+                    lo = lo.min(at - reached(rc - by, past(Vec2::zero() - out)));
                 }
-                reach = Some(Self { hi, lo });
             }
+            reach = Some(Self { hi, lo });
         }
         reach.unwrap_or(Self {
             hi: T::zero(),
@@ -432,7 +446,7 @@ impl<T: Decide> RadialReach<T> {
     /// sides is refused by [`classify_loop`] in whichever frame it is
     /// read, so an undecided side reads as not left and that
     /// classification names the crossing.
-    pub(super) fn lies_left(self, band: Band) -> bool {
+    pub(crate) fn lies_left(self, band: Band) -> bool {
         matches!(
             decide(
                 RevolveRead::ProfileSide,
