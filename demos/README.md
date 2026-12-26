@@ -95,9 +95,9 @@ shape visible: the neck runs inside the body.
 `demo-tour gallery [dir]` saves each scene that is built as a document,
 as a `.pncad` file: `bracket`, `checks`, `ring`, `diefillet`,
 `heatsink`, `teapot`, `impeller`, `clevis`, `s_duct`, `duct_adapter`,
-`plate`, `chain`, and the assembly's workspace in `assembly/`. It uses the functions that the tour
-itself uses. The other scenes call the kernel directly, and have no
-document to save. Open one with
+`plate`, `chain`, and the assembly's workspace in `assembly/`. It uses
+the functions that the tour itself uses. The other scenes call the
+kernel directly, and have no document to save. Open one with
 
 ```sh
 cargo run -p viewer --features app

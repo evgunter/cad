@@ -16,15 +16,15 @@
 //! evaluate it: **bracket, checks, ring, diefillet, heatsink, teapot,
 //! impeller, plate, chain, clevis, s_duct, duct_adapter**, plus
 //! **assembly**, whose documents are a workspace of several files and
-//! are written by that scene's own store. `plate` is the document the tolerance and plate-density
-//! cells share, and `chain` the one the chain-density and certified
-//! chain cells share, at its four links. Each document places what
-//! its scene means as its product; the denotation table below says
-//! what that is per scene, and where it is other than the part the
-//! scene is about, why. The
-//! rest of the tour drives the kernel API directly and has no document
-//! to save; they join the gallery as they are re-authored, which is
-//! per-scene library work and independent of the GUI.
+//! are written by that scene's own store. `plate` is the document the
+//! tolerance and plate-density cells share, and `chain` the one the
+//! chain-density and certified chain cells share, at its four links.
+//! Each document places what its scene means as its product; the
+//! denotation table below says what that is per scene, and where it is
+//! other than the part the scene is about, why. The rest of the tour
+//! drives the kernel API directly and has no document to save; they join
+//! the gallery as they are re-authored, which is per-scene library work
+//! and independent of the GUI.
 //!
 //! Everything here goes through the public doors: author, then
 //! `pncad::document::save`, whose own validation is what decides

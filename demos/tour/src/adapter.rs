@@ -226,6 +226,10 @@ pub fn stop(tol: Tol) -> TourStop {
                 corner a piece of a cone, as such a part is folded from sheet",
         ops: "a document: two Node::Profile (square + square hole, circle + circle hole) -> \
               Node::Loft(square, square, circle, circle; LoftMatch::Wrap, v_degree 1)",
+        // GAP (work/tesslane/a-wall-ruled-to-one-point-meshes-far-finer-than-its-certificate-needs.md,
+        // work/tesslane/a-cone-and-a-spline-cylinder-keep-the-rows-a-cylinder-face-no-longer-lays.md):
+        // 51,120 triangles at this deviation, most of them on flat walls and
+        // cones, where a few hundred would do.
         delta: 5e-4,
         note: Some(format!(
             "V = {want:.6e} m^3, derived with nothing of the loft's: a square of side a wrapped \
