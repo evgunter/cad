@@ -67,7 +67,7 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
     let flare = turned(
         &mut r,
         vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             line(wall(), 0.0),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point([
@@ -83,7 +83,7 @@ fn a_rod_flared_from_its_rim_certifies_over_a_box_on_the_radius() {
     let rod = turned(
         &mut r,
         vec![
-            ProgramStep::At([len(0.0), len(-2.0)]),
+            ProgramStep::Start([len(0.0), len(-2.0)]),
             line(wall(), -2.0),
             line(wall(), 0.0),
             line(len(0.0), 0.0),
