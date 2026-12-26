@@ -1393,10 +1393,22 @@ fn a_record_that_an_edge_touching_a_face_at_a_point_lies_in_it_is_stale() {
 /// refused, as if the slab's bottom went through the bar at the ridge.
 #[test]
 fn a_shallow_ridge_flush_with_a_side_is_carried_through_a_union() {
+    carried_flush_with_a_side(&[(0.05, 0.65, 0.06), (0.15, 0.65, 0.06)]);
+}
+
+/// The corner of [`a_shallow_ridge_flush_with_a_side_is_carried_through_a_union`].
+#[test]
+fn a_shallow_ridge_flush_with_a_side_is_carried_past_a_slabs_corner() {
+    carried_flush_with_a_side(&[(0.08, 0.4, 0.005)]);
+}
+
+/// The unions of [`a_shallow_ridge_flush_with_a_side_is_carried_through_a_union`],
+/// for each sine of the ridge, where it crosses, and how high its bar stands
+/// over it.
+fn carried_flush_with_a_side(poses: &[(f64, f64, f64)]) {
     use crate::test_support_fixtures::brick;
     let tol = Tol::witness();
-    // The sine, where the ridge crosses, and how high its bar stands over it.
-    for (sine, at, top) in [(0.05, 0.65, 0.06), (0.15, 0.65, 0.06), (0.08, 0.4, 0.005)] {
+    for &(sine, at, top) in poses {
         let along = Vec3::new(1.0, 0.0, sine).normalize();
         let bottom = 1.0;
         let start = Vec3::new(at - 0.15, 1.0, bottom - 0.15 * sine);
@@ -1457,10 +1469,6 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
         let plate = prism_z::<f64>(&outline, 0.998, 1.0, tol).body;
         let [bar, plate] =
             [bar, plate].map(|b| crate::finish(crate::Built::of(b), tol).expect("finished"));
-        let volume = |b: &crate::AtRestBody<f64>| {
-            let read = crate::mass_properties(b, tol, crate::test_support::resolution(1e-6));
-            read.unwrap().met().unwrap().volume
-        };
         let both = volume(&bar) + volume(&plate);
         let got = held(crate::union(&bar, &plate, tol));
         let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated { .. }));
@@ -1471,53 +1479,102 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
     }
 }
 
-/// **A record carried through a union does not refuse it for an edge that goes
-/// through a face's plane at the face's side**: a wall `m` whose front leans at
-/// a sine of `0.15`, a diamond whose edge lies in that front, a bar `t` across
-/// it, and a stepped plate. The diamond's edge passes the plane of the wall's
-/// bottom where that bottom ends. The members are the upright ones sheared,
-/// which moves no volume, so what they fill is known apart from the kernel.
-/// The walls lean straight across the seam, or along it too, so that the edge
-/// passes the plane at 3 or 18 degrees to the side that ends the bottom.
-///
-/// Red, `CarryRefused`, where the edge's stretch on the plane, `13ε`, is asked
-/// its length, each of the two parts that the side cuts it into being in band;
-/// or, at 3 degrees, its place, which is in the band of the side. Red at 18
-/// degrees, where the part over the bottom is held to rest there: the finished
-/// union is refused for its sides.
-#[test]
-fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
-    // The walls' sine, and how far they lean along the seam and across it.
-    for (sine, along, across) in [
-        (0.15, 0.0, -1.0),
-        (0.1, 20.0, 1.0),
-        (0.05, 20.0, -1.0),
-        (0.1, -3.0, 1.0),
-        (0.05, -3.0, -1.0),
-    ] {
-        past_a_leaning_riser(sine, (along, across));
-    }
+/// A finished prism over `plan`, given at `z = 1`, between two heights; a point
+/// of it moves by `lean` for each unit it stands over that.
+fn leaning(plan: &[(f64, f64)], z: (f64, f64), lean: (f64, f64)) -> crate::AtRestBody<f64> {
+    use crate::test_support_fixtures as fixtures;
+    let tol = Tol::witness();
+    let mut body = Body::<f64>::new();
+    let place = |x, y, z| Point3::new(x + lean.0 * (z - 1.0), y + lean.1 * (z - 1.0), z);
+    let faces = fixtures::FaceGeometry::Certified;
+    fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
+    fixtures::describe_as_intersections(&mut body, tol);
+    crate::finish(crate::Built::of(body), tol).expect("finished")
 }
 
-/// The union of [`a_record_carried_past_a_leaning_riser_refuses_no_union`]'s
-/// members in three orders, their walls at `sine` to the level, leaning `along`
-/// the seam for each `across` it.
-fn past_a_leaning_riser(sine: f64, (along, across): (f64, f64)) {
-    let tol = Tol::witness();
+/// The corners of the rectangle over `x` and `y`.
+fn rectangle(x: (f64, f64), y: (f64, f64)) -> [(f64, f64); 4] {
+    [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]
+}
+
+/// The union of `members`, joined in turn.
+#[track_caller]
+fn joined(members: &[&crate::AtRestBody<f64>], what: &str) -> crate::AtRestBody<f64> {
+    let mut at = members[0].clone();
+    for (step, member) in members.iter().enumerate().skip(1) {
+        at = match crate::union(&at, member, Tol::witness()) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("{what}, step {step}: {:?}", got.err()),
+        };
+    }
+    at
+}
+
+/// The volume of `body`.
+fn volume(body: &crate::AtRestBody<f64>) -> f64 {
+    let to = crate::test_support::resolution(1e-6);
+    let read = crate::mass_properties(body, Tol::witness(), to);
+    read.unwrap().met().unwrap().volume
+}
+
+/// The members of [`a_record_carried_past_a_leaning_riser_refuses_no_union`]:
+/// a wall, a diamond with an edge in the wall's front, and a bar across the
+/// wall, their sides at `sine` to the level, leaning `along` the seam for each
+/// `across` it. And that lean.
+fn about_a_leaning_riser(
+    sine: f64,
+    (along, across): (f64, f64),
+) -> ([crate::AtRestBody<f64>; 3], (f64, f64)) {
     let far = (1.0 - sine * sine).sqrt() / sine / f64::hypot(along, across);
-    let solid = |plan: &[(f64, f64)], z: (f64, f64)| {
-        use crate::test_support_fixtures as fixtures;
-        let mut body = Body::<f64>::new();
-        let place =
-            |x, y, z| Point3::new(x + far * along * (z - 1.0), y + far * across * (z - 1.0), z);
-        let faces = fixtures::FaceGeometry::Certified;
-        fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
-        fixtures::describe_as_intersections(&mut body, tol);
-        crate::finish(crate::Built::of(body), tol).expect("finished")
-    };
-    let block = |x: (f64, f64), y: (f64, f64), z| {
-        solid(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], z)
-    };
+    let lean = (far * along, far * across);
+    let wall = leaning(&rectangle((-0.5, 1.3), (1.0, 1.6)), (0.5, 2.7), lean);
+    let diamond = [(0.9, 0.8), (0.75, 1.0), (0.6, 0.8), (0.75, 0.6)];
+    let diamond = leaning(&diamond, (0.47, 1.03), lean);
+    let bar = leaning(&rectangle((0.2, 0.4), (-1.0, 3.0)), (0.5, 3.0), lean);
+    ([wall, diamond, bar], lean)
+}
+
+/// **A record carried through a union does not refuse it for an edge that goes
+/// through a face's plane at the face's side**: a wall whose front leans, a
+/// diamond whose edge lies in that front, and a bar across the wall. The
+/// diamond's edge passes the plane of the wall's bottom where that bottom ends.
+/// The members are upright ones sheared, which moves no volume, so what they
+/// fill is known apart from the kernel. The walls lean straight across the seam.
+///
+/// Red, `CarryRefused`, where the edge's stretch on the plane is asked its
+/// length, each of the two parts that the side cuts it into being in band.
+#[test]
+fn a_record_carried_past_a_leaning_riser_refuses_no_union() {
+    unites_about_a_leaning_riser(0.15, (0.0, -1.0));
+}
+
+/// **And where the walls lean along the seam too**, so that the edge passes the
+/// plane at 18 degrees to the side that ends the bottom.
+///
+/// Red there as well; and where the part over the bottom is held to rest there:
+/// the finished union is refused for its sides.
+#[test]
+fn a_record_carried_past_a_riser_that_leans_along_its_seam_refuses_no_union() {
+    unites_about_a_leaning_riser(0.05, (-3.0, -1.0));
+}
+
+/// The members of [`about_a_leaning_riser`] unite, and hold the volume that they
+/// hold upright.
+#[track_caller]
+fn unites_about_a_leaning_riser(sine: f64, lean: (f64, f64)) {
+    let ([wall, diamond, bar], _) = about_a_leaning_riser(sine, lean);
+    let got = volume(&joined(&[&diamond, &wall, &bar], "the riser"));
+    // The bar goes through the wall, and the diamond meets neither inside.
+    let owed = 1.8 * 0.6 * 2.2 + 0.2 * 4.0 * 2.5 - 0.2 * 0.6 * 2.2 + 0.06 * 0.56;
+    assert!((got - owed).abs() < 1e-5, "{got}, not {owed}");
+}
+
+/// **And with a stepped plate among the members, at more leans and in more
+/// orders**: at 3 degrees to the side that ends the bottom, where the edge's
+/// place on the plane is in the band of that side; and at 18.
+#[test]
+fn a_stepped_plate_joins_about_a_leaning_riser_in_any_order() {
+    let tol = Tol::witness();
     let pocket = [
         (-1.0, -1.0),
         (2.0, -1.0),
@@ -1526,92 +1583,91 @@ fn past_a_leaning_riser(sine: f64, (along, across): (f64, f64)) {
         (1.0, 1.5),
         (-1.0, 1.5),
     ];
-    let body = |got: Result<crate::BooleanResult<f64>, crate::BooleanError>, what: &str| match got {
-        Ok(crate::BooleanResult::Body(got)) => got.body,
-        got => panic!("{what}: {:?}", got.err()),
-    };
-    let whole = block((0.0, 3.0), (0.0, 2.0), (0.0, 2.0));
-    let plate = body(
-        crate::subtract(&whole, &solid(&pocket, (1.0, 3.0)), tol),
-        "the plate",
-    );
-    let wall = block((-0.5, 1.3), (1.0, 1.6), (0.5, 2.7));
-    let bar = block((0.2, 0.4), (-1.0, 3.0), (0.5, 3.0));
-    let diamond = solid(
-        &[(0.9, 0.8), (0.75, 1.0), (0.6, 0.8), (0.75, 0.6)],
-        (0.47, 1.03),
-    );
-    for order in [
-        [&wall, &diamond, &bar, &plate],
-        [&diamond, &wall, &bar, &plate],
-        [&plate, &wall, &bar, &diamond],
+    // The walls' sine, and how far they lean along the seam and across it.
+    for (sine, along, across) in [
+        (0.15, 0.0, -1.0),
+        (0.1, 20.0, 1.0),
+        (0.05, 20.0, -1.0),
+        (0.1, -3.0, 1.0),
+        (0.05, -3.0, -1.0),
     ] {
-        let mut at = order[0].clone();
-        for (step, member) in order.iter().enumerate().skip(1) {
-            at = body(
-                crate::union(&at, member, tol),
-                &format!("{sine} {along} {across}, step {step}"),
-            );
+        let ([wall, diamond, bar], lean) = about_a_leaning_riser(sine, (along, across));
+        let whole = leaning(&rectangle((0.0, 3.0), (0.0, 2.0)), (0.0, 2.0), lean);
+        let plate = match crate::subtract(&whole, &leaning(&pocket, (1.0, 3.0), lean), tol) {
+            Ok(crate::BooleanResult::Body(got)) => got.body,
+            got => panic!("the plate: {:?}", got.err()),
+        };
+        for order in [
+            [&wall, &diamond, &bar, &plate],
+            [&diamond, &wall, &bar, &plate],
+            [&plate, &wall, &bar, &diamond],
+        ] {
+            let what = format!("{sine} {along} {across}");
+            let got = volume(&joined(&order, &what));
+            assert!((got - 12.7238).abs() < 1e-5, "{what}: {got}");
         }
-        let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
-        let volume = read.unwrap().met().unwrap().volume;
-        assert!(
-            (volume - 12.7238).abs() < 1e-5,
-            "{sine} {along} {across}: {volume}"
-        );
     }
 }
 
+/// A prism that lies by an edge on the front of a ramp of 5 degrees, the ramp,
+/// and a bar of the same lean through both: the members of
+/// [`an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there`].
+/// And their lean.
+fn on_a_ramps_front() -> ([crate::AtRestBody<f64>; 3], (f64, f64)) {
+    let lean = (0.0, 1.0 / 5.0_f64.to_radians().tan());
+    let prism = [(1.2, 0.2), (1.35, 0.0), (1.5, 0.2), (1.35, 0.4)];
+    let prism = leaning(&prism, (0.45, 1.15), lean);
+    let ramp = rectangle((1.2, 2.4), (-0.6, 0.0));
+    let ramp = leaning(&ramp, (0.5, 1.6), lean);
+    let bar = leaning(&rectangle((1.0, 1.5), (-1.3, 1.4)), (0.5, 1.5), lean);
+    ([prism, ramp, bar], lean)
+}
+
+/// A block over half the prism of [`on_a_ramps_front`].
+fn over_half_the_prism() -> crate::AtRestBody<f64> {
+    let plan = rectangle((1.35, 1.6), (-6.4, -5.6));
+    leaning(&plan, (0.3, 0.9), (0.0, 0.0))
+}
+
 /// **An edge that only ends on a face's corner, at a slight angle, is not
-/// recorded as lying in that face**: a prism lies by an edge on the lower front
-/// of two adjoining ramps of 5 degrees, a bar of the same lean goes through all
-/// three, and a block stands at the ramps' foot. A block over half the prism is
-/// then joined to the result, cut from it and met with it.
+/// recorded as lying in that face**: a prism lies by an edge on the front of a
+/// ramp of 5 degrees, and a bar of the same lean goes through both. What a block
+/// over half the prism has in common with the result is then asked for; its
+/// volume is that of the members' level slices, summed apart from the kernel.
 ///
-/// Red, `CarryRefused`, where the prism's edge beneath the ramps, which is
-/// within the zero of their bottom's plane for some `11ε` before it ends at a
+/// Red, `CarryRefused`, where the prism's edge beneath the ramp, which is
+/// within the zero of its bottom's plane for some `11ε` before it ends at a
 /// corner of that bottom, takes a record that it lies there: the next operation
 /// refuses on it.
 #[test]
 fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
+    let ([prism, ramp, bar], _) = on_a_ramps_front();
+    let at = joined(&[&prism, &ramp, &bar], "the ramp");
+    let common = held(crate::intersect(
+        &at,
+        &over_half_the_prism(),
+        Tol::witness(),
+    ));
+    let near = |v: &f64| (v - 0.014_095_33).abs() < 1e-6;
+    assert!(common.as_ref().is_ok_and(near), "{common:?}");
+}
+
+/// **And with a shorter ramp in the first and a block at their foot**: the
+/// block over half the prism joins the result, is cut from it and is met with
+/// it, and the three volumes agree.
+#[test]
+fn an_edge_that_ends_on_a_ramps_corner_leaves_the_next_operation_whole() {
     let tol = Tol::witness();
-    let lean = 1.0 / 5.0_f64.to_radians().tan();
-    let solid = |plan: &[(f64, f64)], z: (f64, f64), lean: f64| {
-        use crate::test_support_fixtures as fixtures;
-        let mut body = Body::<f64>::new();
-        let place = |x, y, z| Point3::new(x, y + lean * (z - 1.0), z);
-        let faces = fixtures::FaceGeometry::Certified;
-        fixtures::prism_ops(&mut body, plan, z, place, faces, tol);
-        fixtures::describe_as_intersections(&mut body, tol);
-        crate::finish(crate::Built::of(body), tol).expect("finished")
-    };
-    let block = |x: (f64, f64), y: (f64, f64), z, lean| {
-        let plan = [(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
-        solid(&plan, z, lean)
-    };
-    let prism = [(1.2, 0.2), (1.35, 0.0), (1.5, 0.2), (1.35, 0.4)];
-    let mut at = solid(&prism, (0.45, 1.15), lean);
-    for member in [
-        block((1.2, 2.4), (-0.6, 0.0), (0.5, 1.6), lean),
-        block((1.2, 1.9), (-0.6, 0.0), (0.5, 1.6), lean),
-        block((1.0, 1.5), (-1.3, 1.4), (0.5, 1.5), lean),
-        block((0.0, 3.0), (0.0, 2.0), (0.0, 1.0), 0.0),
-    ] {
-        at = match crate::union(&at, &member, tol) {
-            Ok(crate::BooleanResult::Body(got)) => got.body,
-            got => panic!("{:?}", got.err()),
-        };
-    }
-    let volume = |body: &crate::AtRestBody<f64>| {
-        let read = crate::mass_properties(body, tol, crate::test_support::resolution(1e-6));
-        read.unwrap().met().unwrap().volume
-    };
-    let tool = block((1.35, 1.6), (-6.4, -5.6), (0.3, 0.9), 0.0);
+    let ([prism, ramp, bar], lean) = on_a_ramps_front();
+    let shorter = leaning(&rectangle((1.2, 1.9), (-0.6, 0.0)), (0.5, 1.6), lean);
+    let foot = leaning(&rectangle((0.0, 3.0), (0.0, 2.0)), (0.0, 1.0), (0.0, 0.0));
+    let at = joined(&[&prism, &ramp, &shorter, &bar, &foot], "the ramps");
+    let tool = over_half_the_prism();
     let both = volume(&at) + volume(&tool);
-    let joined = held(crate::union(&at, &tool, tol)).expect("the union");
+    let all = held(crate::union(&at, &tool, tol)).expect("the union");
     let common = held(crate::intersect(&at, &tool, tol)).expect("the common part");
     let less = held(crate::subtract(&at, &tool, tol)).expect("the rest");
-    assert!((joined + common - both).abs() < 1e-5, "{joined} {common}");
+    assert!((all + common - both).abs() < 1e-5, "{all} {common}");
     assert!((less + common - volume(&at)).abs() < 1e-5, "{less}");
 }
 
@@ -1621,13 +1677,28 @@ fn an_edge_that_ends_on_a_faces_corner_leaves_no_record_that_it_lies_there() {
 /// flush with the first, takes the side away. On the one top that is left the
 /// ridge comes off the plane over the face, so its record is stale, and the
 /// union that makes the two tops one is refused, whichever brick comes last.
-/// Where the bricks are one before the ridge comes, the union holds the volumes
-/// of its members and leaves the census nothing to report.
 ///
-/// Red where a union builds with a touch that no record names, or with another
-/// volume, or is refused for another reason or in another order.
+/// Red where that union builds, or is refused for another reason.
 #[test]
 fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
+    let orders = [[0, 1, 2], [0, 2, 1]];
+    assert_eq!(refused_by_the_ridges_record(&orders), orders);
+}
+
+/// **And so where a brick comes first and the ridge second**. Where the bricks
+/// are one before the ridge comes, the union holds the volumes of its members
+/// and leaves the census nothing to report.
+#[test]
+fn a_ridge_whose_side_goes_away_is_refused_unless_the_bricks_are_one_first() {
+    let first = refused_by_the_ridges_record(&[[1, 0, 2], [1, 2, 0], [2, 0, 1]]);
+    assert_eq!(first, [[1, 0, 2], [2, 0, 1]], "a brick comes last");
+}
+
+/// Those of `orders` in which joining the ridge's bar (`0`) and the two bricks
+/// is refused by a stale record. In the others every union holds its members'
+/// volumes, and leaves the census nothing to report.
+#[track_caller]
+fn refused_by_the_ridges_record(orders: &[[usize; 3]]) -> Vec<[usize; 3]> {
     use crate::boolean::CarryRefusal;
     let tol = Tol::witness();
     let brick = crate::test_support_fixtures::brick::<f64>;
@@ -1644,11 +1715,11 @@ fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
         )
     });
     let (mut wrong, mut stale) = (Vec::new(), Vec::new());
-    for order in [[0, 1, 2], [1, 0, 2], [1, 2, 0], [0, 2, 1], [2, 0, 1]] {
+    for &order in orders {
         let (mut at, mut owed) = of[order[0]].clone();
         for &next in &order[1..] {
-            let (member, volume) = &of[next];
-            owed += volume;
+            let (member, its) = &of[next];
+            owed += its;
             match crate::union(&at, member, tol) {
                 Ok(crate::BooleanResult::Body(got)) => at = got.body,
                 Err(crate::BooleanError::CarryRefused {
@@ -1669,8 +1740,7 @@ fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
                     break;
                 }
             }
-            let read = crate::mass_properties(&at, tol, crate::test_support::resolution(1e-6));
-            let holds = read.unwrap().met().unwrap().volume;
+            let holds = volume(&at);
             if (holds - owed).abs() > 1e-5 {
                 wrong.push(format!("{order:?}, joining {next}: {holds}, not {owed}"));
             }
@@ -1680,6 +1750,5 @@ fn a_ridge_whose_side_goes_away_is_refused_by_its_record() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
-    let last = [[0, 1, 2], [1, 0, 2], [0, 2, 1], [2, 0, 1]];
-    assert_eq!(stale, last, "a brick comes last");
+    stale
 }
