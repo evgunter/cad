@@ -178,9 +178,9 @@ impl<T: Decide> SpheroidRadii<T> {
     }
 
     /// **A fixture's radii**: numbers the run's linear band reads a
-    /// spheroid's, as the mint decides them. A fixture is no kernel
-    /// decision, so its reading is taken outside the recorder and the
-    /// verdict log.
+    /// spheroid's, as the mint decides them. The mint's reading is taken
+    /// outside the recorder and the verdict log, so a row that counts a
+    /// door's decisions counts the kernel's.
     ///
     /// # Panics
     ///
@@ -188,29 +188,21 @@ impl<T: Decide> SpheroidRadii<T> {
     /// or the run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, dropped: a fixture states its surface, so the mint's run is no kernel decision"
+    )]
     #[allow(clippy::panic)]
     pub fn fixture(equatorial: T, polar: T, tol: geom_core::Tol) -> Self {
         let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        for &end in SpheroidEnd::ALL {
-            // NO-DECISION: a fixture states its surface; no reader decides on this reading.
-            match end.margin(equatorial, polar).sign_within(band) {
-                Ok(d) if d.sign == Sign::Positive => {}
-                verdict => panic!(
-                    "a fixture spheroid's radii ({equatorial:?}, {polar:?}) miss {}: {verdict:?}",
-                    end.subject()
-                ),
-            }
-        }
-        let size = |x: T| match Size::given(x) {
-            Ok(size) => size,
-            Err(e) => panic!("a fixture spheroid's radius is no size: {e}"),
-        };
-        Self {
-            equatorial: size(equatorial),
-            polar: size(polar),
+        match geom_core::k_stats::sealed(|| Self::given(equatorial, polar, band))
+            .dropped_under("F83")
+        {
+            Ok(minted) => minted,
+            Err(e) => panic!("a fixture's spheroid: {e}"),
         }
     }
 }

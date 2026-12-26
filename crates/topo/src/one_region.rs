@@ -479,7 +479,7 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`SideRefused`]: a reading in band, or a kind the door has no arm for.
+/// A reading in band.
 ///
 /// # Panics
 ///
