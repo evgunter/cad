@@ -37,9 +37,6 @@ COLS = 4
 CELL_W = 380
 CELL_H = 334
 MARGIN = 18
-# Title block + the legend, which is `len(LEGEND)` two-per-row entries
-# ending at `MARGIN + 78 + (rows - 1) * 15`; the cells start below that.
-HEADER = 145
 
 # The exact opening tag `uvdump.rs` writes. Matched rather than parsed:
 # the emitter and this composer are one format, and a cell that does not
@@ -73,6 +70,12 @@ LEGEND = [
     ("#8a6d0b", False, "focalsection — the exact cone-section or Villarceau chart image"),
     ("#1f6f8b", False, "projected — the chart's inverse of a spline or general circle"),
 ]
+# The legend's first baseline below MARGIN, and its row pitch.
+LEGEND_TOP = 78
+LEGEND_PITCH = 15
+# Title block + the legend: the cells start just below its last row,
+# however many entries it holds.
+HEADER = LEGEND_TOP + ((len(LEGEND) + 1) // 2 - 1) * LEGEND_PITCH + 7
 
 
 def _hex(color):
@@ -292,7 +295,7 @@ def main():
     ]
     for i, (color, dashed, text) in enumerate(LEGEND):
         x = MARGIN + (i % 2) * 400
-        y = MARGIN + 78 + (i // 2) * 15
+        y = MARGIN + LEGEND_TOP + (i // 2) * LEGEND_PITCH
         dash = ' stroke-dasharray="5 3"' if dashed else ""
         parts.append(
             f'<line x1="{x}" y1="{y - 4}" x2="{x + 22}" y2="{y - 4}" stroke="{color}" '

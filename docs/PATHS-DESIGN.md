@@ -11,9 +11,11 @@ not built:
 
 | Rule | What the code does today | Tracker row |
 |---|---|---|
-| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)`, the shapes of §5 and the arms of §4 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A joint's arm is the lesser of its two legs, `ellipse_to`'s after `.tangent()` and `.cusp()` too, and a seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` and the shapes of §5 | `Open.at(p)`, four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
+| the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
+| every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
 | a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
-| one spelling for each act (§3) | `continue_to(t)` is a second spelling of `.tangent().line_to(t)`, and a bearing-taking verb from a leg end is one of the same verb after `.tangent()` | `work/smooth/continue-to-and-the-bare-leg-end-rows-retire.md` |
+| closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
 | spline legs | none | `work/splinewall/a-profile-segment-is-a-rational-spline-and-the-nurbs-legs-lower-to-it.md` |
@@ -45,14 +47,22 @@ leave along.** The position is always known.
 | **leg end** | the last piece's end tangent | not yet known | every step that draws |
 | **`Directed`**, absolute | either | a written direction | `.angle`, `.toward` |
 | **`Directed`**, relative | the last piece's end tangent | a direction fixed from it | `.tangent()`, `.cusp()`, `.turn(δ)` |
-| **closed** | | | a step that targets `Start` |
+| **closed** | | | a step that ends at the loop's entry |
 
 A `Point` is either of the first two. The outgoing bearing carries its
 joint as part of its value: smooth, reversed or a corner. Only the
-junction check reads that. From this one rule:
+junction check (§4) reads that.
+
+**The junction check is outside the steps.** A joint is a relation between
+two pieces, so the chain judges it, once both are drawn. Today's means:
+the check is a function of the two pieces and the declaration, it returns
+a refusal or nothing, and no step's function can call it or see a piece
+(§2c). So what it reads cannot reach a step.
+
+From the first rule:
 
 - **A step reads the state, its own written data, and values the program
-  names** (`Start`, `Next` in a run, a named definition), and nothing
+  names** (the entry, a named definition, a member of a family), and nothing
   about the chain besides. What drew a leg end cannot be known, so no
   verb branches on it. The type of the kernel function behind each verb
   holds this.
@@ -102,10 +112,12 @@ it.**
   - `line_to(q)` checks that `q` lies on the bound ray, by its distance
     from it, and refuses `ContinuationTargetOffRay`. The vertex is the
     written `q`, never its projection.
-  - An arc checks its start tangent, as an angle levered by the arc's
-    own arm (the lesser of radius and chord), and refuses
+  - An arc checks its start tangent against a written direction, as an
+    angle levered by the arc's own arm, and refuses
     `DepartureOffDirection`, or `JunctionCusp` where it leaves in
-    reverse.
+    reverse. After `.tangent()` or `.cusp()` there is nothing for the
+    step to check: the two directions are the joint's, and the junction
+    check judges them (§4).
 
 **`ArcData` is the family of arc specs**, and which are admitted at a
 tip follows from the split above:
@@ -172,8 +184,8 @@ where the step may be written, and `to` where it ends.
 
 | `to` | The arrival | Ends at | May close |
 |---|---|---|---|
-| `Line::along(pose)` | the line through the pose. Its point only fixes the line, and need not be on the path | the tangent point | with `Start`, the seam fillet |
-| `Line::ends_at(p, dir)` | the line through `p` along `dir` | `p` | no |
+| `Line::along(pose)` | the line through the pose. Its point only fixes the line, and need not be on the path | the tangent point | no |
+| `Line::ends_at(p, dir)` | the line through `p` along `dir` | `p` | with `Start`. With the token, the seam fillet |
 | `Arc::Center { c, winding, p }` | the arc about `c` | `p` | with `Start` or the token |
 | `Arc::Radius { r, side, at, dir }` | the arc that arrives at the point along `dir`. Its centre is derived | the point | no |
 | `Arc::Via { q, end }` | the arc through `q` that arrives as `end` says | `end` | with `Start(dir)` or the token |
@@ -182,6 +194,12 @@ The token is a declared tangent seam (Closure, below).
 
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.
+
+**`along` is for a side whose far end the next step decides.** Where both
+ends of a side are rounded, it runs from one tangent point to the other,
+and neither is a point that its author wrote. `along` states the side's
+line alone, so any point of the line will do, the unrounded corner
+among them, and the side is one straight piece.
 
 - **The corner is never written.** It is where the two carriers meet,
   and once both are fixed the arc has only `r` left to choose. So the
@@ -201,17 +219,22 @@ along the arrival line, and a director makes a corner there.
 Which fillet is chosen, and when one refuses, is
 `crates/profile/README.md`'s.
 
-### Closure: the `Start` token
+### Closure: ending at the entry
 
-**Targeting `Start` closes the loop.** `Start` is the entry's pose as a
-value, so closing never compares typed coordinates. There is no
-`close()`.
+**A step that ends at its own loop's entry closes the loop.** Whether it
+does is decided by what the step reads, and never by comparing
+coordinates: its end is the entry's own point, and not a point that
+happens to equal it. There is no `close()`.
 
-- **Its position** is the entry. **Its direction** is the entry's
-  written bearing, or, where a self-aiming leg left the entry, the
-  direction that leg leaves along (a read, §1b).
-- **The seam is a joint like any other**: classified by the closing step
-  with that step's own arm, and refused if it turns by nothing and does
+- **`Start` is the entry**, a pose. **Its position** is the point that
+  `start(p)` holds. **Its direction** is the entry's written bearing, or,
+  where a self-aiming leg left the entry, the direction that leg leaves
+  along (a read, §1b).
+- **Two reads are one point where they come to one variable** at one
+  integer key. So, where the entry's point is named, a leg to that name
+  closes. Two points written `(0, 0)` are two variables, and do not.
+- **The seam is a joint like any other**: read off the closing piece and
+  the first (§4), and refused if it turns by nothing and does
   not say so (`SeamTurnWithinTolerance`).
 - **A tangent seam is declared on the target**,
   `Start.arrives_tangent()`. Elsewhere a declaration rides the piece
@@ -223,12 +246,15 @@ value, so closing never compares typed coordinates. There is no
 - **Checked or supplied follows the leg's own data**, as on departure.
   Where they fix how the leg arrives, the kernel checks that direction
   against `Start`'s (`SeamArrivalOffDirection`). Where the target
-  carries it (`arc_onto`, the `Via` arrival), the token supplies it, and
-  is spelled `StartArrivesTangent`.
-- **`fillet(from, r, Line::along(Start))` is the seam fillet.** It draws
-  on from its arc along the entry's line to the entry point, a vertex
-  whose joint is tangent by construction. It moves no earlier piece, so
-  the first side may be an arc.
+  carries it (`arc_onto`, the `Via` arrival, `Line::ends_at`), the token
+  supplies it, and is spelled `StartArrivesTangent`. To read the entry's
+  direction declares nothing, as sharing a direction declares nothing at
+  any other joint.
+- **`fillet(from, r, Line::ends_at(StartArrivesTangent))` is the seam
+  fillet.** It draws on from its arc along the entry's line to the entry
+  point, a vertex whose joint is tangent by construction. It moves no
+  earlier piece, so the first side may be an arc. `Line::along` never
+  closes, since it does not end at its point.
 
 **Entry rule.** The entry writes the first side, and the closing step
 writes the seam. `.tangent()` or `fillet(Ahead, …)` at the bare entry
@@ -249,26 +275,33 @@ steps from the state the chain enters it in, and again from the state
 that walk leaves, and admits the run if both walks leave the outgoing
 bearing alike, bound or unbound. Where a run ends is fixed by its last
 drawing step and what follows it, so every count from one up leaves that
-state, but for a last copy that targets `Start`, which closes. Whatever
+state, but for a last copy that ends at the entry, which closes. Whatever
 reads values is judged at the count it evaluates to.
 
 - **At zero** a run is absent, and the chain is judged without it. A
   block of loops at zero is no loop.
-- **A ring** is a loop that is only copies: `start(P[0]); each k { steps
-  …, line_to(Next) }`, where `Next` is `P[(k + 1) mod N]`. At the last
-  copy `Next` is `Start`, and the ring closes with nothing compared. At
-  zero a ring refuses, since it reads `P[0]`.
-- **A rounded ring** takes poses, and its first fillet stands outside
-  the run, because the entry has no incoming bearing and every later
-  copy has one:
+- **A ring** is a loop that is only copies. Its corners are a family of
+  points `P[i]`, `i in 0..N`, and each copy ends at the next one:
+
+  ```text
+  start(P[0]); each k in 0..N { steps …, line_to(P[(k + 1) mod N]) }
+  ```
+
+  The last copy ends at `P[0]`, which is the entry, so the ring closes
+  with nothing compared. At zero a ring refuses, since it reads `P[0]`.
+  Where the key's arithmetic closes the loop at another copy, or at none,
+  the ring refuses at the count it evaluates to, naming the copy.
+- **A rounded ring** is given by poses. Its first fillet stands outside
+  the run, because the entry has no incoming bearing and every later copy
+  has one, and its close stands after it:
 
   ```text
   start(P[0].point).angle(P[0].dir).fillet(Ahead, r, Line::along(P[1]))
-  each k in 0..N−1 { .tangent().fillet(Ahead, r, Line::along(Next)) }
+  each k in 0..N−1 { .tangent().fillet(Ahead, r, Line::along(P[(k + 2) mod N])) }
+  .tangent().line_to(Start.arrives_tangent())
   ```
 
-  Here `Next` is `P[(k + 2) mod N]`, and the last copy is the seam
-  fillet.
+  So every copy draws the same pieces.
 - **The braces say which steps repeat**, because a repeated step need
   not read `k`. A read of `k` outside the braces, in a profile that has
   them, refuses. A profile that reads `k` with no braces is one profile
@@ -320,23 +353,30 @@ lower-left corner. A rotated or rounded one is a chain.
 naming it lets two steps share it: two circles about one named point are
 concentric.
 
-**A variable may also be defined by a read of a piece that an earlier
-step drew**, named by the step's id and the piece's role:
+**A variable may also be defined by a read of an earlier part of the
+profile**: a piece that an earlier step drew, or the loop's entry. A
+piece is named by its step's id and its role. The entry is a place and
+no piece, and is named by its `start` step's id.
 
 | Read | Gives |
 |---|---|
 | `Centre { piece }` | the centre of an arc |
-| `Vertex { piece }` | where a piece starts, even one that the current values draw as nothing |
-| `Heading { piece, sense }` | the direction it leaves along, or its reverse |
+| `Vertex { piece or entry }` | where a piece starts, even one that the current values draw as nothing, or the entry's point |
+| `Heading { piece or entry, sense }` | the direction it leaves along, or its reverse. The entry's is its written bearing, or its first piece's |
 | `Along { piece }` | the line of a straight piece, an `Axis2` |
+
+**A read of a part inside a block carries a key**, one `Count` for each
+block around it (DESIGN `[repetition]`). Inside `each k`, `[k]` is the
+part of the copy being drawn. A name that says which copy an entity came
+from keeps integers.
 
 An `Axis2` is a directed line of the profile. Its x and y axes are two,
 and one may be moved by slides and a spin. A revolve reads one whole.
 
 **Only a later step may read a piece**, so no cycle can be written.
-`Start`'s direction is such a read where a self-aiming leg left the
-entry, so a first step that both draws that leg and reads `Start` is
-refused. A read whose step is gone stays unresolved, and is never
+The entry's direction, where a self-aiming leg left it, is a read of
+that leg, so a first step that both draws the leg and reads the
+direction is refused. A read whose step is gone stays unresolved, and is never
 pointed elsewhere.
 
 ### 2. `Via { q, p }`
@@ -355,8 +395,9 @@ written point.
 ### 4. `Line::ends_at(p, dir)`
 
 The same line as `along((p, dir))`. It also says where the side stops,
-which `along` leaves open, so nobody has to measure a length. `Start` is
-no end for it, because the seam fillet says that.
+which `along` leaves open, so nobody has to measure a length. It may stop
+at the entry, at a corner with a written direction, or at the seam
+fillet's tangent joint with the token.
 
 ### 5. `toward(dx, dy)`
 
@@ -410,7 +451,7 @@ which every authoring scalar can.
 | `line_to(q)`, `arc_onto(target)`, `ellipse_to(spec)` | Point or Directed → leg end |
 | `arc_to(spec)` | as the spec's kind says → leg end |
 | `fillet(from, r, to)` | as `from` says → leg end |
-| a target that may be `Start` or the token, given it | → closed |
+| a step that ends at a point, given `Start` or the token | → closed |
 | `circle`, `circle_split`, `ellipse`, `rectangle` | → closed |
 
 There is one spelling for each act. A rounded square, each pose fixing
@@ -421,7 +462,7 @@ start(m1).angle(east)
     .fillet(Ahead, r, Line::along((m2, north)))
     .tangent().fillet(Ahead, r, Line::along((m3, west)))
     .tangent().fillet(Ahead, r, Line::along((m4, south)))
-    .tangent().fillet(Ahead, r, Line::along(Start))
+    .tangent().fillet(Ahead, r, Line::ends_at(StartArrivesTangent))
 ```
 
 **Refusals.** The types refuse what the state cannot admit. The geometry
@@ -444,15 +485,21 @@ refusal beside it.
 
 ## 4. Safety invariants
 
-1. **No joint is silently within tolerance of tangent.** The step that
-   leaves a corner classifies it against the incoming tangent and
-   against its reverse. The margin is `sin φ · arm`, with the arm of the
-   first piece that the step draws: a line's length, an arc's lesser of
-   radius and chord.
+1. **No joint is silently within tolerance of tangent.** A joint is a
+   corner only if every chain within ε of this one turns there, and has
+   no turn if some chain within ε has none. So one loop gives one answer
+   at a joint, whichever way it is walked, wherever its seam is, and
+   whether the walk or validation asks. Each joint is read as its second
+   piece is drawn, against the arriving tangent and against its reverse.
+   Today's means is validation's own reading: `sin φ` levered by the
+   lesser of the two pieces' arms, since swinging the shorter piece by
+   that much takes the turn out (`crates/profile/README.md`, "Profile
+   tangency"). Outside the band every joint can then be written, bare or
+   declared.
    - *Definite* proceeds.
    - *Zero* refuses `JunctionTurnWithinTolerance`. The margin cannot
      tell a small turn from a short leg, so the refusal gives both
-     numbers and both remedies: lengthen the leg, or declare
+     numbers and both remedies: lengthen the shorter piece, or declare
      `.tangent()`.
    - *Zero and reversed* refuses `JunctionCusp`, whose remedy is
      `.cusp()`.

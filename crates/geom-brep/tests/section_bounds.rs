@@ -78,7 +78,7 @@ fn sphere(center: Point3<f64>, radius: f64) -> Surface<f64> {
 fn cone(alpha: f64) -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(p(0.0, 0.0, 1.0), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -101,15 +101,13 @@ fn measure(s: &Surface<f64>, y: Point3<f64>) -> (f64, Vec3<f64>) {
             let v = y - center;
             ((v.norm() - radius.get()).abs(), v.normalize())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             let v = y - apex;
             let z = v.dot(axis);
             let radial = v - axis * z;
             let rho = radial.norm();
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             // The distance from each nappe's generator ray in the
             // meridian half-plane: the segment's foot, or the apex.
             let ray = |side: f64| {
@@ -1047,7 +1045,7 @@ fn a_long_arc_states_its_bounds_in_every_frame() {
                 turned(Vec3::unit_z()),
                 turned(Vec3::unit_x()),
             ),
-            half_angle: geom::HalfAngle::fixture(alpha),
+            slope: geom::ConeSlope::fixture_half_angle(alpha),
         };
         let cut = plane(by.transform_point(p(d, 0.0, 0.0)), turned(Vec3::unit_x()));
         // The arc as one span: its end tangents cross on the vertex's far side,

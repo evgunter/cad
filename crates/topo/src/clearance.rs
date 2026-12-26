@@ -153,8 +153,8 @@
 //! the separation, which only discharge: `ClearanceRead::SupportGap` on
 //! the gap between the cells' supports along one direction, at a face
 //! pair's root `ClearanceRead::DepthGap` on the gap between the two faces'
-//! depths about an axis, a centre or a core circle (`parted_in_depth`),
-//! and `ClearanceRead::RadialGap` on the gap between two cells' depths
+//! depths about an axis, a centre or a core circle or off a cone's line
+//! (`parted_in_depth`), and `ClearanceRead::RadialGap` on the gap between two cells' depths
 //! about a curved carrier's axis, centre or core circle
 //! (`parted_about_loci`). Under the injectivity question a TOUCHING pair is
 //! decided instead by a local certificate ([`crate::injective`]), at
@@ -806,6 +806,7 @@ impl<'w, T: Real> Window<'w, T> {
 /// is the old per-pair count kept as the new per-cell one; what it buys
 /// is measured (EMBEDCONE's `a-cells-depth-floor-is-read-off-its-own-area-not-one-count-per-pair`),
 /// not derived.
+// work-bound: construction — a walk that finds a violation reports the first that it meets, and which that is turns on how far the cells are cut; one that finds none refuses as `EngineRefusal::Budget`, at `CellBudget::Depth`
 pub const DEFAULT_MAX_CELL_DEPTH: u32 = 40;
 
 /// **How fine the injectivity question reads past the depth budget**, in
@@ -833,6 +834,7 @@ const FINE_CELL: f64 = 16.0;
 ///
 /// Nearly three times the most a certificate was measured to need, 720
 /// (`work/embedgate/the-injectivity-question-reads-a-short-corner-edge-past-the-depth-floor`).
+// work-bound: cap — the refusal at the depth budget stands
 const FINE_SPLITS: usize = 2048;
 
 /// **How deep a touching pair whose faces' outward normals read opposed
@@ -855,6 +857,7 @@ const FINE_SPLITS: usize = 2048;
 /// (the kiss row's 213) rather than by budget exhaustion. A deeper dial
 /// reaches smaller violations beside a cusp at an exponential cost in
 /// pairs. A recorded run dial.
+// work-bound: cap — refuses as `EngineRefusal::Uncertified`, at the second-order arm
 pub const CUSP_DEPTH: u32 = 10;
 
 /// The whole-query cell-pair budget of ONE [`min_separation`] query.
@@ -862,6 +865,7 @@ pub const CUSP_DEPTH: u32 = 10;
 /// A recorded run dial. The bracket a budget buys is honest at any
 /// width ([`MinSeparation`]), so the dial trades tightness for time and
 /// never truth.
+// work-bound: cap — the bracket reached is the answer, and it is wider than more pairs would leave it
 pub const DEFAULT_MAX_MIN_SEP_PAIRS: usize = 512;
 
 /// **Which question the engine is answering**: a clearance bounded
@@ -3082,13 +3086,13 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// cell's own: its vertex's chart point on each face, or, for one
     /// face in both scopes, the same stations on both sides.
     ///
-    /// **Under the strict question each side gains one station more**,
-    /// where it can: a violation there is a coincidence, which a lattice
-    /// almost never holds, so the lattice's closest pair is carried by
-    /// Gauss–Newton toward a common point of the two cells
-    /// ([`coincidence`]) and offered when both its ends are placed on
-    /// their faces. It is a candidate like any station: the verifier
-    /// decides it.
+    /// **Under the strict question each side gains stations**, where it
+    /// can, one for each start the search has: a violation there is a
+    /// coincidence, which a lattice almost never holds, so the lattice's
+    /// closest pair is carried by Gauss–Newton toward a common point of the two
+    /// cells ([`coincidence`]) and offered when both its ends are placed on
+    /// their faces. It is a candidate like any station: the verifier decides
+    /// it.
     pub fn on_face_stations(self) -> (Stations, Stations)
     where
         T: geom_brep::ScalarLanes,
@@ -3098,13 +3102,15 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
         }
         let mut a = admitted(&mut *self.region, false, self.ia, self.x, self.ca);
         let mut b = admitted(&mut *self.region, true, self.ib, self.y, self.cb);
-        if matches!(self.ask, Ask::Below { strict: true, .. })
-            && let Some((p, q)) = coincidence(self.x, self.ca, &a, self.y, self.cb, &b)
-            && Self::placed(&mut *self.region, false, self.ia, self.x, p)
-            && Self::placed(&mut *self.region, true, self.ib, self.y, q)
-        {
-            a.push(p);
-            b.push(q);
+        if matches!(self.ask, Ask::Below { strict: true, .. }) {
+            for (p, q) in coincidence(self.x, self.ca, &a, self.y, self.cb, &b) {
+                if Self::placed(&mut *self.region, false, self.ia, self.x, p)
+                    && Self::placed(&mut *self.region, true, self.ib, self.y, q)
+                {
+                    a.push(p);
+                    b.push(q);
+                }
+            }
         }
         (a, b)
     }
@@ -4808,18 +4814,26 @@ where
 
 /// The Gauss–Newton steps [`coincidence`] takes at most.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the last iterate is offered as a point the two cells share, and one that
+/// The last iterate is offered as a point the two cells share, and one that
 /// is confirmed is where a coincidence is reported.
+// work-bound: construction — the last iterate is offered as the point the two cells share, and a coincidence is reported there
 const COINCIDENCE_STEPS: usize = 32;
 
-/// **A common point of two cells, sought**: Gauss–Newton on
+/// How much farther than the closest pair of stations another stands,
+/// as a share of its distance, and is still one [`coincidence`] starts
+/// from. Two pairs that mirror each other are apart by their rounding
+/// alone. A heuristic's reach: it chooses starts and decides nothing.
+const TIED_STARTS: f64 = 1e-9;
+
+/// **The common points of two cells, sought**: Gauss–Newton on
 /// `S_a(p) − S_b(q)` from the closest pair of the two station lattices,
-/// each step the least-norm one (`J` is 3×4) with a vanishing damping
-/// term, every iterate clamped into its cell. `None` where there is no
-/// lattice or the search ends no closer than it began. It chooses a
-/// candidate and decides nothing: the `f64` reading of the carriers'
-/// enclosures it walks on is a heuristic's.
+/// and from every pair tied with it ([`TIED_STARTS`]), since rounding
+/// alone would choose among them and one may end on a face where its
+/// mirror ends off it. Each step is the least-norm one (`J` is 3×4) with
+/// a vanishing damping term, every iterate clamped into its cell. Empty
+/// where there is no lattice; a search that ends no closer than it began
+/// gives nothing. It chooses candidates and decides nothing: the `f64`
+/// reading of the carriers' enclosures it walks on is a heuristic's.
 fn coincidence<T: Real>(
     x: &Window<'_, T>,
     ca: Cell,
@@ -4827,30 +4841,41 @@ fn coincidence<T: Real>(
     y: &Window<'_, T>,
     cb: Cell,
     sb: &[(f64, f64)],
+) -> Vec<((f64, f64), (f64, f64))> {
+    let point = |s: &Surface<Interval>, uv| station_jet(s, uv).0;
+    // Every pair of stations with its distance.
+    let pa: Vec<_> = sa.iter().map(|&p| (p, point(&x.surface, p))).collect();
+    let qb: Vec<_> = sb.iter().map(|&q| (q, point(&y.surface, q))).collect();
+    let pairs: Vec<_> = pa
+        .iter()
+        .flat_map(|&(p, at)| qb.iter().map(move |&(q, to)| ((at - to).norm(), p, q)))
+        .collect();
+    let least = pairs.iter().fold(f64::INFINITY, |d, pair| d.min(pair.0));
+    pairs
+        .into_iter()
+        .filter(|&(d, _, _)| d <= least * (1.0 + TIED_STARTS))
+        .filter_map(|start| coincidence_from((x, ca), (y, cb), start))
+        .collect()
+}
+
+/// A carrier's point and its two chart derivatives at a station, read at
+/// their enclosures' middles.
+fn station_jet(s: &Surface<Interval>, (u, v): (f64, f64)) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
+    let j = s.point_jet(u, v);
+    (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
+}
+
+/// [`coincidence`]'s search from one pair of stations, `start` apart.
+fn coincidence_from<T: Real>(
+    (x, ca): (&Window<'_, T>, Cell),
+    (y, cb): (&Window<'_, T>, Cell),
+    (start, mut p, mut q): (f64, (f64, f64), (f64, f64)),
 ) -> Option<((f64, f64), (f64, f64))> {
-    let jet = |s: &Surface<Interval>, (u, v): (f64, f64)| {
-        let j = s.point_jet(u, v);
-        (j.point.map(mid_of), j.du.map(mid_of), j.dv.map(mid_of))
-    };
-    let point = |s: &Surface<Interval>, uv| jet(s, uv).0;
-    // The closest pair so far: its distance and its two stations.
-    type Pair = (f64, (f64, f64), (f64, f64));
-    let mut best: Option<Pair> = None;
-    for &p in sa {
-        let pa = point(&x.surface, p);
-        for &q in sb {
-            let d = (pa - point(&y.surface, q)).norm();
-            if best.is_none_or(|(e, _, _)| d < e) {
-                best = Some((d, p, q));
-            }
-        }
-    }
-    let (start, mut p, mut q) = best?;
     let clamp = |(u, v): (f64, f64), c: Cell| (u.clamp(c.u.0, c.u.1), v.clamp(c.v.0, c.v.1));
     let mut gap = start;
     for _ in 0..COINCIDENCE_STEPS {
-        let (pa, au, av) = jet(&x.surface, p);
-        let (pb, bu, bv) = jet(&y.surface, q);
+        let (pa, au, av) = station_jet(&x.surface, p);
+        let (pb, bu, bv) = station_jet(&y.surface, q);
         let f = pa - pb;
         gap = f.norm();
         if !gap.is_finite() || gap == 0.0 {
@@ -4879,8 +4904,8 @@ fn coincidence<T: Real>(
         p = clamp((p.0 + step(au), p.1 + step(av)), ca);
         q = clamp((q.0 - step(bu), q.1 - step(bv)), cb);
     }
-    let (pa, _, _) = jet(&x.surface, p);
-    let (pb, _, _) = jet(&y.surface, q);
+    let (pa, _, _) = station_jet(&x.surface, p);
+    let (pb, _, _) = station_jet(&y.surface, q);
     gap = gap.min((pa - pb).norm());
     ((pa - pb).norm() < start && gap.is_finite()).then_some((p, q))
 }
@@ -5994,6 +6019,7 @@ fn poisoned(sep: Interval) -> bool {
 /// A constant and not a field of [`Budgets`]: those are the walk's two
 /// dials, which callers set by struct literal at about a hundred sites
 /// across the crates, and the bracket's budget is not the walk's.
+// work-bound: cap — refuses as `EngineRefusal::BracketBudget`
 pub const DEFAULT_MAX_BRACKET_PAIRS: usize = 4_096;
 
 /// What the least distance of two faces that share nothing, refined
@@ -6686,7 +6712,7 @@ fn sheet_latitude(major_radius: Interval, minor_radius: Interval) -> (f64, f64) 
 fn measured_allowance<T: geom_core::Certifies>(
     body: &Body<T>,
     f: FaceView<'_, T>,
-    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> T,
+    envelope: impl Fn(&geom_brep::PcurveCache<T>) -> f64,
 ) -> crate::cover::RowAllowance<T> {
     let envelope = f
         .boundary_by_loop()
@@ -6695,7 +6721,7 @@ fn measured_allowance<T: geom_core::Certifies>(
             BoundaryMember::Edge { he, .. } => body.pcurve(he),
             BoundaryMember::Isolated { .. } => None,
         })
-        .fold(T::zero(), |widest, row| widest.max(envelope(row)));
+        .fold(0.0_f64, |widest, row| widest.max(envelope(row)));
     crate::cover::RowAllowance::measured(envelope)
 }
 
@@ -6838,9 +6864,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 .map_or(full_turn(), |u| within_turn(u.turn));
             superset(u, along(origin, axis))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
             // `slant` encloses `v` over the boundary. The face's `v`
             // peaks on its boundary or at the apex, so `slant` widened
@@ -6852,7 +6876,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             // homologous, on the punctured nappe, to the whole boundary,
             // which would wind once. So a boundary winding nowhere
             // leaves the apex off the face, or `0` inside `slant`.
-            let slant = offset(apex, axis) / half_angle.cos();
+            let slant = offset(apex, axis) / slope.cos();
             let (lo, hi) = (certified_lo(slant), certified_hi(slant));
             let v = if winds_nowhere(body, f) {
                 (lo, hi)
@@ -6893,6 +6917,9 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
                 }
             });
             superset(u, v)
+        }
+        Surface::Spheroid { .. } => {
+            return unsupported(crate::injective::SPHEROID_UNREAD);
         }
         Surface::Torus { .. } => {
             let rect = chart().and_then(|w| w.u.zip(w.v));
@@ -8060,6 +8087,7 @@ struct Past {
 
 /// How many times [`past_line`] may halve a row's span: to a rounding of a
 /// parameter of the span's size.
+// work-bound: cap — the row's extent is wider than more would leave it, which can only withhold a certificate
 const HALVINGS: i32 = 52;
 
 /// **A row that ends past the line `line` on `axis`, read up to it**: `row`
@@ -8681,8 +8709,9 @@ fn part_support(
 
 /// **Whether two faces' depths put them clear of `ask`**: a gap
 /// between the two faces' depths about an axis, a centre or a core
-/// circle one of them proposes ([`depth_gap::gaps_in_depth`]: nested
-/// walls, a tube inside a tube, a pair no direction separates), `Clear`
+/// circle, or off a cone's line, one of them proposes
+/// ([`depth_gap::gaps_in_depth`]: nested walls, a tube inside a tube, a
+/// pair no direction separates), `Clear`
 /// of it at `ClearanceRead::DepthGap` (audit row F17;
 /// [`Ask::cleared_from_below`]). Such a gap bounds the separation of the
 /// two faces from below, so it clears a lower bound and an upper one
@@ -8804,11 +8833,11 @@ fn locus_cover(surface: &Surface<Interval>, hull: &Hull) -> Option<Cover<Interva
 
 /// **A lower bound on the distance between two cells, read in depth
 /// about a locus**: for a site either cell's cover is measured about
-/// ([`Cover::about`]: a cylinder's axis line, a sphere's centre, a
-/// torus's core circle), one cell's least depth less the other's
-/// greatest, `Clear` of `ask` at `ClearanceRead::RadialGap`. Distance
-/// from a line, a point or a circle is 1-Lipschitz, so every point of
-/// one cell and every point of the other stand at least that far apart.
+/// ([`Cover::about`]: a cylinder's or a cone's axis line, a cone's own two
+/// lines, a sphere's centre, a torus's core circle), one cell's least
+/// depth less the other's greatest, `Clear` of `ask` at
+/// `ClearanceRead::RadialGap`. Distance from a line, a point or a circle,
+/// or off a cone's line, is 1-Lipschitz, so every point of one cell and every point of the other stand at least that far apart.
 /// A cell on its carrier lies at the carrier's level about its locus
 /// (its radius, or its minor radius about the core), wherever round it
 /// runs, so the reading carries none of the sag a support along a
@@ -8995,9 +9024,9 @@ fn piece_off_cell(surface: &Surface<Interval>, cell: Cell, piece: &PieceHull) ->
 /// The most steps [`nearest_apart`] takes, each of which adds one point to a
 /// simplex of at most four, so that no cycle of rounding runs on.
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// the direction it stops at is the one a gap is read along, and a piece or
+/// The direction it stops at is the one a gap is read along, and a piece or
 /// a cell is cut next by it (`part_distance::bend_in_the_way`).
+// work-bound: construction — the direction reached is the one a gap is read along, and a piece or a cell is cut next by it
 const NEAREST_STEPS: usize = 32;
 
 /// [`nearest_apart`] stops where no difference lies nearer the origin than
@@ -9236,6 +9265,7 @@ fn further(p: (Vec3<f64>, Interval), q: (Vec3<f64>, Interval)) -> (Vec3<f64>, In
 /// a pair at the budget asks up to three times in [`Bound::pair`] (the
 /// lower bound read whole and on its plane parts, and the upper bound),
 /// so at most 288 directions per pair.
+// work-bound: cap — the best lower bound found by then stands, and it can only be lower
 const SEARCH_ROUNDS: usize = 12;
 
 /// **[`searched_separation`]'s first step**, in radians: past the
@@ -10530,12 +10560,12 @@ pub fn buried<'r, T: geom_brep::ScalarLanes>(
             let at = &mut material[usize::from(y == Which::Second)];
             if at.is_none() {
                 *at = Some(
-                    crate::SolidFaces::of_body(held)
+                    crate::BodyMaterial::of(held)
                         .map_err(|e| refused(Some(face), e.to_string()))?,
                 );
             }
             let material = at.as_ref().unwrap_or_else(|| unreachable!("read above"));
-            match crate::point_in_solid_faces(material, q, band, tol) {
+            match material.place(q, band, tol) {
                 Ok(crate::SolidContainment::In) => Ok(Some(Buried {
                     side: x,
                     face,
@@ -10941,6 +10971,46 @@ mod buried_rows {
         })
         .unwrap();
         body
+    }
+
+    /// **A face on a spheroid is refused as a kind no reader takes yet**,
+    /// by the clearance window and by the containment door, and not as
+    /// outside or as clear. Red if either answers for the kind.
+    #[test]
+    fn a_spheroid_face_refuses_by_its_kind() {
+        let mut body = cube(0.0, 2.0);
+        let face = faces(&body)[0];
+        let key = body.get_face(face).unwrap().surface;
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                Point3::new(1.0, 1.0, 1.0),
+                Vec3::new(0.0, 0.0, 1.0),
+                Vec3::new(1.0, 0.0, 0.0),
+            ),
+            radii: geom::SpheroidRadii::fixture(1.0, 0.5, tol()),
+        })
+        .unwrap();
+        let window = super::window_of(&body, face, Which::First, None);
+        assert!(
+            matches!(
+                window,
+                Err(EngineRefusal::Unsupported { face: named, carrier, .. })
+                    if named == face && carrier.contains("spheroid") && carrier.ends_with("yet")
+            ),
+            "the window: {:?}",
+            window.err()
+        );
+        let door = crate::solid_contain::uncrossable(&body, face);
+        assert!(
+            matches!(
+                door,
+                Some(crate::PointInSolidError::KindUnsupported {
+                    kind: geom::SurfaceKind::Spheroid,
+                    ..
+                })
+            ),
+            "the containment door: {door:?}"
+        );
     }
 
     /// [`buried`] of `a`'s pieces against `b`'s material and back, both
@@ -13140,7 +13210,7 @@ mod depth_read_rows {
             [ends.0, ends.1].map(|v| crate::readback::vertex_point(&body, v).unwrap());
         let certified = EdgeCurve::certify(
             geom_brep::EdgeCurveSpec {
-                carrier: shifted,
+                carrier: geom_brep::StatedCurve::new(shifted),
                 ..spec
             },
             start,
@@ -13435,7 +13505,7 @@ mod rational_window {
         };
         let cone = Surface::Cone {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            half_angle: geom::HalfAngle::fixture(ALPHA),
+            slope: geom::ConeSlope::fixture_half_angle(ALPHA),
         };
         let carrier = Curve3::Nurbs(Arc::new(arc.clone()));
         let (body, face) = crate::boxes::tests::conic_sector(
@@ -13521,7 +13591,7 @@ mod rational_window {
             },
             Surface::Cone {
                 frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                half_angle: geom::HalfAngle::fixture(ALPHA),
+                slope: geom::ConeSlope::fixture_half_angle(ALPHA),
             },
             carrier.clone(),
             (0.0, 0.5),
@@ -14113,7 +14183,7 @@ mod support_rows {
                 "cone",
                 Surface::Cone {
                     frame: geom::Frame::new(o, axis, u_ref),
-                    half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
+                    slope: geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
                 },
                 (1.0, 1.1),
             ),

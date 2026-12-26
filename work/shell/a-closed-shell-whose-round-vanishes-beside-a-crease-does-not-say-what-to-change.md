@@ -2,11 +2,13 @@
 id: a-closed-shell-whose-round-vanishes-beside-a-crease-does-not-say-what-to-change
 kind: issue
 title: A flat or a round that the wall thickness uses up refuses the shell with "There is no way through yet", where a thinner wall builds
-status: open
+status: review
 opened: 2026-12-24
 priority: P1
 cost: M
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open]
+branch: shell/round-used-up
+pr: 10982
 ---
 
 ## Finding
@@ -45,7 +47,7 @@ refusal is right that this offset keeps the body's edges. It does not say
 which face ran out, or that a thinner wall builds.
 
 The first words are `ReplaceFaceError::TogetherAxialEdge`'s
-(`crates/topo/src/replace_face.rs`), from the `offset_axial_edge_window`
+(`crates/topo/src/replace_face.rs`), from the forward-window
 decision in `crates/topo/src/offset_axial.rs`. The second are the general
 door's, whose re-certification is the first to read the reversed edge. The
 offset door does not know that it
@@ -59,20 +61,8 @@ edge's parameter interval runs backwards by 0.0121 m".
 The refusal was also about the wrong face in most of these: an end cap or the
 top, and not the flat that ran out.
 
-## What `shell/round-used-up` changes
-
-All three doors read whether a moved edge's corners reach or pass each other,
-and refuse with `ReplaceFaceError::MovedCornersPass`. It carries the face that
-is left no width, found by its corners going round the other way once moved
-(`replace_face::used_up`), and `ShellError::Face` is about that face:
-
-> a face could not be offset inward: a wall this thick leaves the flat face,
-> 0.0005 m across, no width: the walls on either side of it meet across it.
-> Recourse: use a thinner wall
-
-Rows: `shell_rounded_box::*_that_the_wall_uses_up_is_named`.
-
 ## Done when
 
 Both shapes refuse with a sentence that names the face the thickness uses up
-and says to use a thinner wall, from any door.
+and says to use a thinner wall, from each door that offsets them: the axial
+door, the general door and the all-planar one.

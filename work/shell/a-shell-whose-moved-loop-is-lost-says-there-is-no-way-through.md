@@ -27,7 +27,7 @@ ways out.
 `ReplaceFaceError::EdgeSection` with `SectionVerdict::NoBranch` is raised for
 the edge's section (`offset_derive::section_marched`) and is returned from
 `replace_face::offset_charts_staged` before the corners' order is read
-(`replace_face::turned_over`). Reading the section again over a ball that holds
+(`replace_face::corners_in_order`). Reading the section again over a ball that holds
 the corners finds no branch either.
 
 ## Done when

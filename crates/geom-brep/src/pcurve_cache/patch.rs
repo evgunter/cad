@@ -113,7 +113,8 @@ impl PatchClass {
             Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
                 Some(Self::Enclosed)
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => None,
+            // A spheroid's enclosing patch is not built.
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 }
@@ -426,7 +427,7 @@ fn enclosed(
         }
         Surface::Cone {
             frame: carrier_frame,
-            half_angle,
+            slope,
         } => {
             let (apex, axis, u_ref) = (
                 carrier_frame.origin(),
@@ -434,7 +435,7 @@ fn enclosed(
                 carrier_frame.u_ref(),
             );
             let (kv, vs) = linear(v)?;
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = slope.sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
             let (ka, a) = Angle::over(u, reach * mag(sa), target)?;
             let rad = radial(&a, frame(axis, u_ref));
@@ -512,7 +513,10 @@ fn enclosed(
                 .collect();
             (ka, kb, controls)
         }
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::Plane { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("an enclosing patch is a curved analytic chart's (`PatchClass::along`)")
         }
     };

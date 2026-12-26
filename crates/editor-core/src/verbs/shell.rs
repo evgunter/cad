@@ -256,13 +256,19 @@ pub(super) fn fold_replace_face_error<T: Real>(
         },
         R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
         R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
-        R::MovedCornersPass { edge, used_up } => R::MovedCornersPass {
+        R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
-            used_up: used_up.map(|topo::UsedUp { face, kind, across }| topo::UsedUp {
-                face,
-                kind,
-                across: end(across, Supremum),
-            }),
+            cause: match cause {
+                topo::PassCause::UsedUp(topo::UsedUp { face, kind, width }) => {
+                    topo::PassCause::UsedUp(topo::UsedUp {
+                        face,
+                        kind,
+                        width: end(width, Supremum),
+                    })
+                }
+                topo::PassCause::Seam => topo::PassCause::Seam,
+                topo::PassCause::Unnamed => topo::PassCause::Unnamed,
+            },
         },
         R::MovedEdgeOffRegion { edge, cause } => R::MovedEdgeOffRegion { edge, cause },
         R::EdgeUncovered { edge, source } => R::EdgeUncovered { edge, source },
@@ -302,10 +308,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
         R::MixedEdge { edge, stations } => R::MixedEdge { edge, stations },
         R::ReanchorPastCarrierEnd { edge, gap } => R::ReanchorPastCarrierEnd {
             edge,
-            gap: match gap {
-                topo::EndGap::Measured(gap) => topo::EndGap::Measured(end(gap, Supremum)),
-                topo::EndGap::Bound(gap) => topo::EndGap::Bound(gap),
-            },
+            gap: end(gap, Supremum),
         },
         // The move at its longest, either sign: the reading under which
         // it reaches the edge's far end.
@@ -389,6 +392,7 @@ fn fold_offset_error<T: Real>(
         },
         O::NotClosedUnderOffset => O::NotClosedUnderOffset,
         O::ApproxNesting => O::ApproxNesting,
+        O::Spheroid => O::Spheroid,
         O::SpindleSheet => O::SpindleSheet,
         O::Escalated { source } => O::Escalated { source },
     }

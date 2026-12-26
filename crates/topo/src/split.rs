@@ -222,6 +222,11 @@ impl<T: Decide> Body<T> {
                     diag,
                     spent: escalation.ran_out(),
                 },
+                // The refusal the child's own certificate gives.
+                geom_brep::MustCarryRung::Kind(kind) => EulerOpError::DescriptionUncertified {
+                    edge: crate::EdgeSubject::Keyed(edge),
+                    error: geom_brep::CertifyError::KindUnbuilt { kind },
+                },
             }
         };
         let refused = |refusal| match refusal {
@@ -652,12 +657,12 @@ mod tests {
                     place: Affine3::identity(),
                 },
             )),
-            carrier: Curve3::circle(
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            ),
+            )),
             param_start: 0.0,
             param_end: FRAC_PI_2,
         };

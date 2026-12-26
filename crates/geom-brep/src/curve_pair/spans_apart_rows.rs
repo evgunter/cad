@@ -23,6 +23,7 @@ use geom_core::test_support::RawEnds;
 use geom_core::{Interval, Point3, Predicate, Real, Size, Vec3};
 use test_utils::fuzz::{self, Rng};
 
+use super::either_way_rows::by_the_picks_way;
 use super::meet_rows::{ZERO, band, circle, ellipse, line};
 use super::pose::{
     EdgePairPose, Pose, apart_bounds, apart_charge, end_candidates, pose, spans_apart,
@@ -289,6 +290,18 @@ fn bounds<T: StoresFoot>(a: (&Curve3<T>, (T, T)), b: (&Curve3<T>, (T, T))) -> Ve
     apart_bounds(pa, pb, &end_candidates(&sa, &sb, band()))
 }
 
+/// [`bounds`] of a pair at `f64`, and the low ends of those at `Interval`.
+fn both_bounds(a: &Side, b: &Side) -> [Vec<f64>; 2] {
+    let i = <Interval as Real>::from_f64;
+    let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
+    let (ai, bi) = (up(a), up(b));
+    let at_i = bounds((&ai.0, ai.1), (&bi.0, bi.1));
+    [
+        bounds((&a.0, a.1), (&b.0, b.1)),
+        at_i.into_iter().map(RawEnds::lo).collect(),
+    ]
+}
+
 /// Whether the stage reads a pair apart, and what its reading left on the
 /// log.
 fn staged<T: StoresFoot>(
@@ -317,7 +330,7 @@ pub(super) fn left_by_the_stage(
 
 /// **The stage's record is its one answer**: silent, it leaves nothing on
 /// the log, an ellipse's foot reading included; answering, one definite
-/// `SpanClear`. In [`meet`] the one-curve reading it is asked after is on
+/// `SpanClear`. In the pose the one-curve reading it is asked after is on
 /// the log once where it is the answer, and not at all where the stage
 /// answers in its place.
 #[test]
@@ -346,7 +359,7 @@ fn the_stage_leaves_its_answer_on_the_log_and_nothing_else() {
     let near = circle([IN_GAP, 0.0, 0.0], UP, 1.0);
     for (other, one_curve, apart) in [(&unit, 1, 0), (&near, 0, 1)] {
         let bracket = Bracket::open();
-        meet(
+        by_the_picks_way(
             &Span::new(&unit, (0.0, 1.0)),
             &Span::new(other, (3.0, 4.0)),
             band(),
@@ -462,7 +475,6 @@ fn through(rng: &mut Rng, kind: usize, at: Point3<f64>, t: Vec3<f64>, n: Vec3<f6
 #[test]
 fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
     let mut rng = fuzz::start("the stage's bounds against points on the spans");
-    let (mut read, mut near) = (0_usize, 0_usize);
     for _ in 0..fuzz::scaled(50) {
         let kinds = match rng.below(5) {
             0 => (0, 1),
@@ -497,15 +509,8 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
             None => s.1.0.abs() + s.1.1.abs(),
         };
         let allow = 1e-15 * (size(&a) + size(&b) + 30.0);
-        let i = <Interval as Real>::from_f64;
-        let up = |s: &Side| (s.0.fixture_at(Stated(i)), (i(s.1.0), i(s.1.1)));
-        let (ai, bi) = (up(&a), up(&b));
-        let at_f = bounds((&a.0, a.1), (&b.0, b.1));
-        let at_i = bounds((&ai.0, ai.1), (&bi.0, bi.1));
-        let at_i = at_i.into_iter().map(RawEnds::lo);
+        let [at_f, at_i] = both_bounds(&a, &b);
         for bound in at_f.into_iter().chain(at_i).filter(|x| !x.is_nan()) {
-            read += 1;
-            near += usize::from(d > 0.0 && bound > 0.5 * d);
             assert!(
                 bound <= d + allow,
                 "a bound of {bound:e} on spans {d:e} apart: {a:?} {b:?}\n{}",
@@ -513,7 +518,42 @@ fn no_bound_is_past_the_distance_of_two_points_on_the_spans() {
             );
         }
     }
-    assert!(read > 0 && 20 * near > read, "{near} of {read} bounds near");
+}
+
+/// **The stage reads nearly the whole distance of two spans that bulge
+/// toward each other**, on each pair of kinds, at `f64` and at `Interval`:
+/// the claim of
+/// [`no_bound_is_past_the_distance_of_two_points_on_the_spans`] is not held
+/// by bounds that say nothing. One span has its top at the origin and the
+/// other, a line or a curve's bottom, is `d` over it, so `d` is their
+/// distance. Each span is even about that place, so its chord's normal,
+/// which an ellipse's pair is parted along, points across the gap.
+#[test]
+fn the_greatest_bound_is_near_the_distance_of_spans_that_bulge_together() {
+    let x = [1.0, 0.0, 0.0];
+    let [above, below] = [FRAC_PI_2, 1.5 * PI].map(|t| (t - 0.5, t + 0.5));
+    let top: Side = (circle([0.0, -1.0, 0.0], UP, 1.0), above);
+    let flat_top: Side = (ellipse([0.0, -1.0, 0.0], UP, x, 2.0, 1.0), above);
+    for d in [1e-6, 1e-3, 0.5] {
+        let over: Side = (line([0.0, d, 0.0], x), (-0.5, 0.5));
+        let bottom: Side = (circle([0.0, d + 1.0, 0.0], UP, 1.0), below);
+        let flat_bottom: Side = (ellipse([0.0, d + 1.0, 0.0], UP, x, 2.0, 1.0), below);
+        for (label, a, b) in [
+            ("a circle and a line", &top, &over),
+            ("an ellipse and a line", &flat_top, &over),
+            ("two circles", &top, &bottom),
+            ("a circle and an ellipse", &top, &flat_bottom),
+            ("two ellipses", &flat_top, &flat_bottom),
+        ] {
+            for (scalar, bounds) in ["f64", "Interval"].into_iter().zip(both_bounds(a, b)) {
+                let most = bounds.into_iter().fold(f64::NEG_INFINITY, f64::max);
+                assert!(
+                    0.9 * d < most && most <= d + 1e-14,
+                    "{label} {d:e} apart, at {scalar}: the greatest bound is {most:e}"
+                );
+            }
+        }
+    }
 }
 
 /// **No pair that shares a point is read apart**: two carriers drawn
@@ -819,5 +859,95 @@ fn each_kind_of_direction_parts_a_pair_the_other_does_not() {
         &(ellipse([0.0; 3], UP, [1.0, 0.0, 0.0], 2.0, 1.0), (0.0, 2.5)),
         &(ellipse(beside, UP, [1.0, 0.0, 0.0], 1.0, 0.5), (0.5, 2.0)),
         Ok((0, false)),
+    );
+}
+
+/// **A pair that meets asks for no proof of what does not part it**, at a
+/// symbolic scalar: two arcs that cross, on circles whose radii and places
+/// are parameters. The stage's bounds, the windows' conditions and the
+/// pair's floor are each read for a positive sign alone, so each is decided
+/// with its zero as read. Red where any
+/// of the three is decided as a value: with the frame turned by two
+/// parameters more, the first alone took over a minute.
+#[test]
+fn a_pair_that_meets_asks_for_no_proof_of_what_does_not_part_it() {
+    use geom_core::sym::{Asks, ParamSymbol, SymBudget, revalue, with_session};
+    use geom_core::{Sign, Sym};
+    type S = Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 32,
+    };
+    let (met, decisions) = with_session(budget, || {
+        let over = |id, x: f64| S::param_over(ParamSymbol::new(id), Interval::from_f64(x), x, x);
+        let c = geom_core::test_support::fixture::<S>;
+        let (r, s, x) = (over(1, 1.25), over(2, 0.75), over(3, 0.3));
+        let v = |x, y, z| Vec3::new(c(x), c(y), c(z));
+        let o = Point3::new(x, c(0.0), c(0.0));
+        let aside = v(1.0, 0.0, 0.0);
+        let one = Curve3::circle(o, v(0.0, 0.0, 1.0), Size::fixture(r), aside);
+        let across = v(0.0, 0.8, 0.6);
+        let other = Curve3::circle(o + aside * (r + s), across, Size::fixture(s), -aside);
+        let span = (c(-0.5), c(1.0));
+        revalue::record(|| meet(&Span::new(&one, span), &Span::new(&other, span), band()))
+    })
+    .0;
+    assert_eq!(met.unwrap().points.len(), 1);
+    for row in [
+        EdgePairPose::SpanClear.erased(),
+        EdgePairPose::Closest.erased(),
+        super::pose::PairWindowRead::Recedes.erased(),
+    ] {
+        let of: Vec<_> = decisions.iter().filter(|d| d.predicate == row).collect();
+        assert!(!of.is_empty(), "{row:?}: not asked");
+        assert!(of.iter().all(|d| d.asks == Asks::ZeroAsRead), "{row:?}");
+        let short = |d: &&revalue::Decision| d.sign != Some(Sign::Positive);
+        assert!(row != EdgePairPose::SpanClear.erased() || of.iter().any(short));
+    }
+}
+
+/// **A window that does not hold leaves what it left open on the record**:
+/// two crossing arcs over a box of width, where the window about the crossing
+/// is answered Zero (`PairWindowRead::HoldsOnly`) on conditions that the box
+/// leaves undecided. A drive reads an escalation as the reason to split the
+/// box. With none there, a member whose window holds would make that Zero a
+/// turned answer, and the box would be refused for good. Red where an
+/// undecided condition is kept off the record. It is one way's own record that
+/// is read, since the pair's says only where they meet.
+#[test]
+fn a_window_that_does_not_hold_leaves_what_was_open() {
+    use super::pose::PairWindowRead;
+    use geom_core::Sign;
+    use geom_core::k_stats::Bracket;
+    let over = |x: f64| Interval::from_bounds(x - 1e-4, x + 1e-4);
+    let c = Interval::from_f64;
+    let v = |x, y, z| Vec3::new(c(x), c(y), c(z));
+    let (r, s) = (over(1.25), over(0.75));
+    let o = Point3::new(over(0.3), c(0.0), c(0.0));
+    let aside = v(1.0, 0.0, 0.0);
+    let one = Curve3::circle(o, v(0.0, 0.0, 1.0), Size::fixture(r), aside);
+    let across = v(0.0, 0.8, 0.6);
+    let other = Curve3::circle(o + aside * (r + s), across, Size::fixture(s), -aside);
+    let span = (c(-0.5), c(1.0));
+    let bracket = Bracket::open();
+    let _ = super::either_way_rows::by_the_picks_way(
+        &Span::new(&one, span),
+        &Span::new(&other, span),
+        band(),
+    );
+    let left = bracket.finish();
+    let holds = PairWindowRead::HoldsOnly.erased();
+    assert!(
+        left.verdicts
+            .iter()
+            .any(|v| v.predicate == holds && v.sign == Sign::Zero),
+        "no window was answered open"
+    );
+    let open = PairWindowRead::Recedes.erased();
+    assert!(
+        left.escalations
+            .iter()
+            .any(|e| e.source.predicate == Some(open)),
+        "nothing on the record says why"
     );
 }

@@ -116,7 +116,8 @@ fn strut(body: &mut Body<f64>, he: HalfEdgeKey, end: Point3<f64>, spec: EdgeCurv
 
 fn arc_strut(body: &mut Body<f64>, he: HalfEdgeKey, carrier: Curve3<f64>, span: f64) {
     let end = carrier.eval(span);
-    let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, span).unwrap();
+    let spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, span).unwrap();
     strut(body, he, end, spec);
 }
 
@@ -592,9 +593,13 @@ fn a_torus_face_bounded_by_a_villarceau_arc_mints_on_either_family() {
         );
         assert!(villarceau.eval(0.0).distance(outer) < 1e-12);
         assert!(villarceau.eval(core::f64::consts::PI).distance(inner) < 1e-12);
-        let spec = EdgeCurveSpec::arc_of_circle(villarceau, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(villarceau),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         let he1 = half_edge_at(&body, face, outer);
         let he2 = half_edge_at(&body, face, inner);
         let made = body
@@ -662,7 +667,10 @@ fn in_plane_strut(declared: bool) -> (Body<f64>, FaceKey) {
         let len = p.distance(end);
         EdgeCurveSpec {
             description: geom_brep::EdgeDescriptionSpec::chart(profile_cap(&body)),
-            carrier: Curve3::line(p, geom::stated_direction((end - p) * (1.0 / len))),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(
+                p,
+                geom::stated_direction((end - p) * (1.0 / len)),
+            )),
             param_start: 0.0,
             param_end: len,
         }

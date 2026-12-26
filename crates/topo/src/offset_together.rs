@@ -122,8 +122,6 @@ geom_core::decisions! {
     pub enum OffsetTogetherRead {
         /// An edge's end is at its corner.
         EdgeAgreement,
-        /// A moved edge's ends keep their order along its line.
-        EdgeRun,
         /// A plane is asked to move.
         Request,
         /// Three planes meet at an angle at the corner.
@@ -449,25 +447,9 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                     });
                 }
             }
-            let t0 = moved.param(p_start);
-            // The walls at the edge's two ends moved in to or past each
-            // other, so it has no length forward to end on.
-            match decide(OffsetTogetherRead::EdgeRun, Margin::of(t1 - t0), band) {
-                Ok(Sign::Positive) => {}
-                Ok(Sign::Zero | Sign::Negative) => {
-                    return Err(ReplaceFaceError::MovedCornersPass {
-                        edge,
-                        used_up: crate::replace_face::used_up(body, edge, point_at, band),
-                    });
-                }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            (Curve3::Line(moved), t0, t1)
+            (Curve3::Line(moved), moved.param(p_start), t1)
         };
+        crate::replace_face::corners_in_order(body, edge, (&carrier, (t0, t1)), point_at, band)?;
 
         let displacement = p_start - old_start;
         let sides = [
@@ -549,7 +531,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                         )
                     },
                 )?,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }),

@@ -165,7 +165,7 @@ macro_rules! door_at {
                 EdgeCurve::certify(
                     EdgeCurveSpec {
                         description: EdgeDescriptionSpec::chart_image(key, lift::<$t>(image)),
-                        carrier,
+                        carrier: crate::StatedCurve::new(carrier),
                         param_start: c(t0),
                         param_end: c(t1),
                     },
@@ -556,7 +556,7 @@ fn drawn(g: &mut fuzz::Rng, kind: Kind) -> (Surface<f64>, Curve3<f64>, (f64, f64
             let alpha = g.range(0.1, 1.2);
             let surface = Surface::Cone {
                 frame: geom::Frame::new(o, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(alpha),
+                slope: geom::ConeSlope::fixture_half_angle(alpha),
             };
             let slant = sign(g) * g.range(0.5, 5.0);
             if g.below(2) == 0 {
@@ -687,7 +687,7 @@ impl Mirror {
             }
             Surface::Cone {
                 frame: carrier_frame,
-                half_angle,
+                slope,
             } => {
                 let (apex, axis, u_ref) = (
                     carrier_frame.origin(),
@@ -696,7 +696,7 @@ impl Mirror {
                 );
                 Surface::Cone {
                     frame: geom::Frame::new(p(apex), v(axis), v(u_ref)),
-                    half_angle,
+                    slope,
                 }
             }
             Surface::Sphere {
@@ -753,7 +753,9 @@ impl Mirror {
                     ),
                 }
             }
-            Surface::Nurbs(_) | Surface::Approx(_) => unreachable!("the rows draw analytic charts"),
+            Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                unreachable!("the rows draw the charts with a lane")
+            }
         }
     }
 
@@ -1678,7 +1680,7 @@ fn a_needle_cone_section_passes_with_its_own_beta() {
     let half_angle = 0.5;
     let cone = Surface::Cone {
         frame: geom::Frame::new(apex, axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(half_angle),
+        slope: geom::ConeSlope::fixture_half_angle(half_angle),
     };
     let tilt = (1.0 - 1e3 * band().zero()) * (core::f64::consts::FRAC_PI_2 - half_angle);
     let normal = (axis * tilt.cos() + axis.cross(u_ref) * tilt.sin()).normalize();
@@ -2079,7 +2081,7 @@ fn an_enclosing_patch_holds_its_chart() {
     let at = |eps: f64| geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
     let cone = Surface::Cone {
         frame: geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(0.6),
+        slope: geom::ConeSlope::fixture_half_angle(0.6),
     };
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
@@ -2570,4 +2572,44 @@ fn a_measured_miss_leaves_no_escalation_ahead_of_it() {
         }
     }
     assert!(left.is_empty(), "a measured miss, behind {left:#?}");
+}
+
+/// **A focal-section image maps pointwise under a reflection of either
+/// axis**: its azimuth `u0 + sense·ν(t)` reflects on its start and its
+/// sense together.
+#[test]
+fn a_focal_section_image_maps_pointwise_under_a_reflection_of_either_axis() {
+    for sense in [1.0, -1.0] {
+        let image: Pcurve<f64> = Pcurve::FocalSection(FocalImage {
+            u0: 0.4,
+            t0: 0.3,
+            second: Channel::Free {
+                c: 0.7,
+                a: 0.0,
+                b: 0.0,
+                l: 1.0,
+            },
+            beta: 0.35,
+            sense,
+        });
+        for map in [
+            ChartMap {
+                u: AxisMap::reflect(),
+                v: AxisMap::identity(),
+            },
+            ChartMap {
+                u: AxisMap::shift(TAU),
+                v: AxisMap::reflect(),
+            },
+        ] {
+            let mapped = image.map_affine(map).unwrap();
+            for t in [-2.0, -0.5, 0.3, 1.1, 2.9] {
+                let (want, got) = (map.point(image.eval(t)), mapped.eval(t));
+                assert!(
+                    (want.x - got.x).abs() <= 1e-12 && (want.y - got.y).abs() <= 1e-12,
+                    "sense {sense}, t = {t}: {got:?}, not {want:?}"
+                );
+            }
+        }
+    }
 }

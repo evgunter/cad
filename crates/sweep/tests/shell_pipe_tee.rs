@@ -213,7 +213,13 @@ fn a_shell_that_slides_one_seam_past_another_refuses() {
         panic!("a face of it refuses: {got:?}")
     };
     assert!(
-        matches!(*error, topo::ReplaceFaceError::MovedCornersPass { .. }),
+        matches!(
+            *error,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::Seam,
+                ..
+            }
+        ),
         "{error:?}"
     );
 }
@@ -461,7 +467,13 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 fn two_seams_that_pass_on_a_slanted_loop_refuse() {
     let error = face_refusal("25°", &slanted(25.0, 0.0015, (0.6, 0.1)), 0.0005);
     assert!(
-        matches!(error, topo::ReplaceFaceError::MovedCornersPass { .. }),
+        matches!(
+            error,
+            topo::ReplaceFaceError::MovedCornersPass {
+                cause: topo::PassCause::Seam,
+                ..
+            }
+        ),
         "{error:?}"
     );
 }
