@@ -593,6 +593,16 @@ fn a_cone_cut_in_a_hyperbola_refuses() {
         "{error:?}"
     );
     names(&error, wall, "use an angle nearer to zero");
+    let plain = at_rest(block::<f64>());
+    let first = draft_faces(
+        &plain,
+        &ends(&plain)[..1],
+        from_level(1.0, 50.0 * DEG),
+        tol(),
+    );
+    let first = first.unwrap();
+    let cut = topo::subtract(&first.body, &at_rest(cone::<f64>(0.9)), tol());
+    assert!(cut.is_err(), "the cut serves, so the refusal can offer it");
 }
 
 /// A ball whose poles are on the old wall: the wall uncovers one.
