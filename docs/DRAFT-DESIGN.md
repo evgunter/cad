@@ -15,6 +15,7 @@ them:
 |---|---|
 | any other curved wall, and a cylinder that leans from the pull or that the neutral plane cuts askew (DR1) | [a cone or spline wall](../work/newverbs/a-cone-or-spline-wall-cannot-be-drafted.md) |
 | a drafted wall and the face beside it that would meet in a parabola or a hyperbola, such as a drafted cylinder and a flat on its side, and a plane wall that would uncover the pole of a ball (DR1) | [an open cut of a cone](../work/newverbs/a-drafted-wall-cannot-cut-a-cone-in-an-open-curve.md) |
+| a wall that the neutral plane misses, flat or round, such as a boss's that stands above the parting plane: it refuses, though its hinge is as well defined (DR2, DR4) | [a wall that the neutral plane misses](../work/newverbs/a-wall-that-the-neutral-plane-misses-cannot-be-drafted.md) |
 | a wall whose rim, or a corner of it, would move across a ball's or a cylinder's seam (DR2) | [a rim across a seam](../work/newverbs/a-drafted-rim-cannot-cross-a-seam.md) |
 | a wall that crosses a torus or a spline face, at `Interval` (DR1) | [a torus or a spline at Interval](../work/newverbs/a-draft-beside-a-torus-or-a-spline-refuses-at-interval.md) |
 | a recorded touch, or a corner on a point two vertices share, on a face the draft changes (DR2) | [a draft that moves a recorded touch](../work/newverbs/a-draft-that-moves-a-recorded-touch-refuses.md) |
