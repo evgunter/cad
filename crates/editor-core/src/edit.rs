@@ -6,7 +6,7 @@
 //! is the edits alone ([`apply_replayed`]): pure over the log (spec
 //! D7), and never a solve.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::appearance::{Attr, AttrKind};
 use crate::distribution::{Distribution, DistributionFault};
@@ -1307,14 +1307,18 @@ fn lower_node<P: crate::program::ProfilePayload>(
     // The operands first, each against the document as it stands: the
     // slot lowering below mints only anonymous scalars, which no
     // operand reads.
-    let reads = lower_reads(new, lowering, node, None, &spoken)?;
-    let reads = core::cell::RefCell::new(reads);
+    let (reads, keys) = lower_reads(new, lowering, node, None, &spoken)?;
+    let mut reads = reads.into_iter();
     lower_value(new, lowering, &rows, |f| {
         node.try_map_slots(
             |p, g, r| P::lower(p, g, r),
             &mut |e| f(e),
-            &mut |_, _| Ok(reads.borrow_mut().read()),
-            &mut |_, _| Ok(reads.borrow_mut().key()),
+            &mut |_, _| {
+                Ok(reads
+                    .next()
+                    .unwrap_or_else(|| unreachable!("one read per operand, walked in one order")))
+            },
+            &mut |at, _, _| Ok(keys[&at].clone()),
         )
     })
     .map_err(|unlowered| {
@@ -1392,8 +1396,8 @@ fn zero_at(slot: Option<Dimension>, formula: &mut Formula) {
 /// placer re-pointed in place keeps its output's kind: `fixed` is that
 /// kind, which its operand must have.
 ///
-/// And, in that order too, the indices that each key of a member read
-/// counts ([`Doc::key_indices`]): a key written by position says its
+/// And the indices that each key of a member read counts, by where it stands
+/// ([`Doc::key_indices`]): a key written by position says its
 /// family's from here on (DESIGN `[repetition.keys]`).
 fn lower_reads<P: crate::program::ProfilePayload>(
     doc: &mut Doc<P>,
@@ -1401,11 +1405,9 @@ fn lower_reads<P: crate::program::ProfilePayload>(
     node: &Node<P::Authored, Formula>,
     fixed: Option<VarKind>,
     spoken: &impl Fn() -> SpokenNode,
-) -> Result<LoweredReads, EditError> {
+) -> Result<(Vec<VarId>, BTreeMap<crate::KeySeat, Vec<VarId>>), EditError> {
     let mut reads = Vec::new();
-    let mut keys = Vec::new();
-    // What the seat walked last reads, which a key there is a key of.
-    let last = core::cell::Cell::new(None);
+    let mut keys = BTreeMap::new();
     let doc = core::cell::RefCell::new(doc);
     node.try_map_slots(
         |p, g, r| P::lower(p, g, r),
@@ -1436,50 +1438,19 @@ fn lower_reads<P: crate::program::ProfilePayload>(
                 });
             }
             reads.push(var);
-            last.set(Some(var));
             Ok(var)
         },
-        &mut |at, key| {
-            let read = last
-                .get()
-                .unwrap_or_else(|| unreachable!("a key follows the read it is a key of"));
+        &mut |at, &read, key| {
             let authored = node
                 .body_read(at.seat)
                 .unwrap_or_else(|| unreachable!("only a body seat's read has a key"));
             let site = (spoken, SlotId::Operand(at.seat), &authored.read);
             let indices = key_indices(&doc.borrow(), read, key, site)?;
-            keys.push(indices.clone());
+            keys.insert(at, indices.clone());
             Ok(indices)
         },
     )?;
-    Ok(LoweredReads {
-        reads: reads.into_iter(),
-        keys: keys.into_iter(),
-    })
-}
-
-/// **An authored node's reads and keys, lowered** ([`lower_reads`]): each
-/// handed out in the order of the walk that lowered them, which is the walk
-/// that writes them.
-struct LoweredReads {
-    reads: std::vec::IntoIter<VarId>,
-    keys: std::vec::IntoIter<Vec<VarId>>,
-}
-
-impl LoweredReads {
-    /// The next operand's read.
-    fn read(&mut self) -> VarId {
-        self.reads
-            .next()
-            .unwrap_or_else(|| unreachable!("one read per operand, walked in one order"))
-    }
-
-    /// The next key's indices.
-    fn key(&mut self) -> Vec<VarId> {
-        self.keys
-            .next()
-            .unwrap_or_else(|| unreachable!("one list of indices per key, walked in one order"))
-    }
+    Ok((reads, keys))
 }
 
 /// [`Doc::key_indices`] of a key written at `seat`, whose `read` was
@@ -2450,13 +2421,17 @@ pub fn lower_node_into<P: crate::program::ProfilePayload>(
     node: &Node<P::Authored, Formula>,
 ) -> Result<Node<P>, EditError> {
     let spoken = || SpokenNode::absent(RecipeNodeId::new(0, 0));
-    let reads = lower_reads(doc, &Lowering::none(), node, None, &spoken)?;
-    let reads = core::cell::RefCell::new(reads);
+    let (reads, keys) = lower_reads(doc, &Lowering::none(), node, None, &spoken)?;
+    let mut reads = reads.into_iter();
     node.try_map_slots(
         |p, g, r| P::lower(p, g, r),
         &mut |f| lower_slot_into(doc, f),
-        &mut |_, _| Ok(reads.borrow_mut().read()),
-        &mut |_, _| Ok(reads.borrow_mut().key()),
+        &mut |_, _| {
+            Ok(reads
+                .next()
+                .unwrap_or_else(|| unreachable!("one read per operand, walked in one order")))
+        },
+        &mut |at, _, _| Ok(keys[&at].clone()),
     )
 }
 
@@ -8797,7 +8772,7 @@ fn set_operand<P: Clone + crate::program::ProfilePayload>(
         |payload, _, _| Ok(payload.clone()),
         &mut |&slot| Ok::<_, EditError>(slot),
         &mut |_, &read| Ok(read),
-        &mut |at, key| {
+        &mut |at, _, key| {
             if at.seat == slot {
                 read_again(at, key)
             } else {
@@ -10966,22 +10941,16 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                             unreachable!("one variable per read and per index, in one order")
                         }))
                     };
-                    // What the entry walked last reads, which a key there is
-                    // a key of.
-                    let last = core::cell::Cell::new(None);
                     *list = members.try_map_slots(
                         seats,
                         &mut |_| next(indices.next()),
-                        &mut |_, _| {
-                            last.set(reads.next());
-                            next(last.get())
-                        },
-                        &mut |at, key| {
+                        &mut |_, _| next(reads.next()),
+                        &mut |at, &read, key| {
                             let authored = members
                                 .read_in(seats, at.seat)
                                 .unwrap_or_else(|| unreachable!("a key is its entry's read's"));
                             let site = (&spoken, SlotId::Operand(at.seat), &authored.read);
-                            key_indices(new, next(last.get())?, key, site)
+                            key_indices(new, read, key, site)
                         },
                     )?;
                 }

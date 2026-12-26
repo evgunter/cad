@@ -1151,6 +1151,172 @@ fn an_add_drops_a_key_past_the_count() {
     assert!(near(shown, 2.0 * volume(A) + volume(D)), "{shown}");
 }
 
+/// `doc` with the index `name` of `count`, after `after` or alone.
+fn indexed(
+    doc: &Doc<ProfileProgram>,
+    name: &'static str,
+    count: i64,
+    after: Option<VarId>,
+) -> (Doc<ProfileProgram>, VarId) {
+    let edit = DocEdit::DeclareVar {
+        name: pncad::document::VarName::from_static(name),
+        def: seated(count, after),
+    };
+    let doc = pncad::document::apply(doc, &edit, Tol::witness());
+    let doc = doc.expect("the index is declared").doc;
+    let index = doc.var_named(name).expect("declared");
+    (doc, index)
+}
+
+/// An index of `count`, after `after` or alone.
+fn seated(count: i64, after: Option<VarId>) -> pncad::document::VarDecl {
+    let after = after.map(|after| Formula::var(after, pncad::document::Dimension::Count));
+    let count = Formula::count(count);
+    pncad::document::VarDecl::Index { count, after }
+}
+
+/// **A key of other indices than the family's stays as it was written** when
+/// a member is added beside it, a left-out one and an entry's: nothing says
+/// what it named, so no gesture takes it away. Red if either goes, as a key
+/// past the count does.
+#[test]
+fn an_add_keeps_a_key_of_other_indices() {
+    let stage = stage();
+    let family = stage.family;
+    let (doc, other) = indexed(&stage.doc, "other", 3, None);
+    let stale = || {
+        let at = pncad::document::KeyCount {
+            of: Some(other),
+            count: Formula::count(1),
+        };
+        vec![at]
+    };
+    let own = vec![Formula::count(0).into()];
+    let less = Spell::All {
+        family: BodyRead::plain(family),
+        less: vec![own, stale()],
+    };
+    let entries = vec![less, Spell::One(BodyRead::keyed(family, stale()))];
+    let (doc, list) = listing(&doc, Bodies::Spelled(entries));
+    let edit = DocEdit::SetProduct {
+        product: Some(list.into()),
+    };
+    let doc = pncad::document::apply(&doc, &edit, Tol::witness());
+    let mut session = common::inline_without_door(doc.expect("the slot").doc, Tol::witness());
+    session.pump();
+    let add = SessionOp::AddToProduct {
+        node: family,
+        body: Some(0),
+    };
+    lands(&mut session, add, "an add beside a stale key");
+    let doc = session.committed_doc();
+    let Some(Node::Assemble {
+        members: Bodies::Spelled(entries),
+    }) = doc.node(list)
+    else {
+        panic!("the list stays")
+    };
+    let of = |key: &[pncad::document::KeyCount<VarId>]| -> Vec<VarId> {
+        key.iter().map(|at| at.of).collect()
+    };
+    let [Spell::All { less, .. }, Spell::One(read)] = &entries[..] else {
+        panic!("{entries:?}")
+    };
+    let left: Vec<_> = less.iter().map(|key| of(key)).collect();
+    assert_eq!(left, [[other]], "the member's own key alone goes");
+    assert_eq!(of(&read.at), [other]);
+}
+
+/// A mirror of member `at` of a family of three over `k`, with `j` within
+/// it, about the plane of a face of the member; the document, the two
+/// indices, the family, and the mirror.
+fn mirrored_member(at: [i64; 2]) -> (Doc<ProfileProgram>, [VarId; 2], RecipeNodeId, RecipeNodeId) {
+    let tol = Tol::witness();
+    let mut session = common::inline_without_door(Doc::empty_derived("mirrored", tol), tol);
+    let a = common::xy_box_in(&mut session, A);
+    let family = session_insert(&mut session, row(a.into(), TargetAxis::X, 3, STEP));
+    session.pump();
+    let face = pncad::select::all_faces(session.evaluation().expect("a run"), a);
+    let doc = session.committed_doc();
+    let k = (doc.output(family, 0))
+        .and_then(|read| doc.yielding(read))
+        .expect("a binder yields it");
+    let (doc, j) = indexed(doc, "j", 2, Some(k));
+    let member = || BodyRead::indexed(family, at.map(Formula::count).to_vec());
+    let face = Operand::select(member(), vec![face[0].clone()]);
+    let plane = Operand::Pose(Box::new(pncad::document::pose::PoseDef::Plane { face }));
+    let mirror = Node::Mirror {
+        body: member(),
+        plane: pncad::document::pose::RoleRead::plain(plane),
+    };
+    let (doc, mirror) = common::inserted(&doc, mirror, tol);
+    (doc, [k, j], family, mirror)
+}
+
+/// `doc` with `index`, of `count`, after `after` or alone.
+fn reseated(
+    doc: &Doc<ProfileProgram>,
+    index: VarId,
+    count: i64,
+    after: Option<VarId>,
+) -> Doc<ProfileProgram> {
+    let edit = DocEdit::DefineVar {
+        var: index.into(),
+        def: seated(count, after),
+        fresh: Vec::new(),
+    };
+    let doc = pncad::document::apply(doc, &edit, Tol::witness());
+    doc.expect("the index is seated").doc
+}
+
+/// **A plane that a tool holds is of the member it was picked on, or drawn
+/// nowhere**: `plane_taken` reads a plane on a face of `xs[2, 1]` outside any
+/// node, and finds none once the family has one index, or its two in the
+/// other order. Red if it stops, or reads the copy at `k = 1`.
+#[test]
+fn a_held_plane_is_of_its_member_or_of_none() {
+    let (doc, [k, j], _, mirror) = mirrored_member([2, 1]);
+    let Some(Node::Mirror { plane, .. }) = doc.node(mirror) else {
+        panic!("the mirror")
+    };
+    let held = pncad::document::pose::RoleRead::plain(Operand::Var(plane.read));
+    let held = viewer::session::ToolPlane::Read(held);
+    let taken = |doc: &Doc<ProfileProgram>| {
+        let mut session = common::inline_without_door(doc.clone(), Tol::witness());
+        session.pump();
+        session.plane_taken(&held).is_some()
+    };
+    assert!(taken(&doc), "the premise");
+    let apart = reseated(&doc, j, 2, None);
+    assert!(!taken(&apart), "one index");
+    let turned = reseated(&apart, k, 3, Some(j));
+    assert!(!taken(&turned), "the other order");
+}
+
+/// **A re-pick writes the read and its key together**: of a seat whose key
+/// is of its family's indices in another order, the member picked is the one
+/// then read. Red if the read is written first, which the door refuses, since
+/// it does not know what the key names.
+#[test]
+fn a_re_pick_writes_a_stale_key_again() {
+    let (doc, [k, j], family, mirror) = mirrored_member([2, 1]);
+    let doc = reseated(&reseated(&doc, j, 2, None), k, 3, Some(j));
+    let mut session = common::inline_without_door(doc, Tol::witness());
+    session.pump();
+    let pick = BodyRead::indexed(family, vec![Formula::count(1), Formula::count(2)]);
+    let re_pick = SessionOp::Repick {
+        node: mirror,
+        slot: pncad::document::OperandSlot::Body,
+        pick: viewer::session::Repicked::Read(pick),
+    };
+    lands(&mut session, re_pick, "the re-pick");
+    let Some(Node::Mirror { body, .. }) = session.committed_doc().node(mirror) else {
+        panic!("the mirror stays")
+    };
+    let of: Vec<VarId> = body.at.iter().map(|at| at.of).collect();
+    assert_eq!(of, [j, k]);
+}
+
 /// A family of three and a box beside it, in a space of their own, that a
 /// `⊔` lists; `copies` world copies of that, the first the product's; and a
 /// box standing in each member. The document, the family, the `⊔`, the box

@@ -28,3 +28,21 @@ DESIGN `[recipe.unresolved]`. The keys come first
 since a stale key has to show that it is stale. **Review tier: dual**,
 since it retires refusals at every edit door and decides what a file may
 hold.
+
+**Two more things for this row to give** (the review of PR 11510, which
+gave each count of a key its index):
+- *An edit that repairs a one-body seat.* A mirror of `xs[2, 1]` whose
+  family lost `j` refuses at evaluation, as it should, and no edit of that
+  seat mends it: writing the read keeps the two counts
+  (`crates/editor-core/src/edit.rs` `set_operand`), and no edit takes one
+  away. The operation has to be made again. A list has `SetMembers`, which
+  writes an entry whole.
+- *A key stated in an edit, of indices that are not the family's.*
+  `assemble([ys[m = 1]])`, of a family over `n`, is taken by the edit door
+  and refuses at evaluation, though DESIGN `[recipe.unresolved]` has a read
+  that an edit writes resolve. The door cannot refuse it as it stands: an
+  edit that writes one entry of a list states every other one again
+  (`crates/editor-core/src/continuation.rs` `entries`), a stale one among
+  them, so it has to tell an entry that is kept from one that is written.
+  Only an API caller can write such a key: a typed or a picked one is by
+  place.

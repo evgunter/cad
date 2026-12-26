@@ -663,17 +663,18 @@ impl BodyRead<VarId> {
 }
 
 /// `key` in another slot form: the indices of its counts by `keys`, handed
-/// its seat, and then each count by `f`.
+/// its seat and the read, mapped, that it is a key of, and then each count by `f`.
 fn try_map_key<S: crate::expr::Slot, S2: crate::expr::Slot, E>(
     at: KeySeat,
+    read: &S2::Read,
     key: &[KeyCount<S>],
     f: &mut impl FnMut(&S) -> Result<S2, E>,
-    keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+    keys: &mut impl FnMut(KeySeat, &S2::Read, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
 ) -> Result<Vec<KeyCount<S2>>, E> {
     if key.is_empty() {
         return Ok(Vec::new());
     }
-    let indices = keys(at, key)?;
+    let indices = keys(at, read, key)?;
     assert_eq!(
         indices.len(),
         key.len(),
@@ -878,21 +879,22 @@ impl<S: crate::expr::Slot> Spell<S> {
         seat: OperandSlot,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
-        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+        keys: &mut impl FnMut(KeySeat, &S2::Read, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Spell<S2>, E> {
         Ok(match self {
             Self::One(one) => Spell::One(one.try_map(seat, f, read, keys)?),
-            Self::All { family, less } => Spell::All {
-                family: family.try_map(seat, f, read, keys)?,
-                less: less
+            Self::All { family, less } => {
+                let family = family.try_map(seat, f, read, keys)?;
+                let less = less
                     .iter()
                     .enumerate()
                     .map(|(i, key)| {
                         let left_out = Some(i);
-                        try_map_key(KeySeat { seat, left_out }, key, f, keys)
+                        try_map_key(KeySeat { seat, left_out }, &family.read, key, f, keys)
                     })
-                    .collect::<Result<_, _>>()?,
-            },
+                    .collect::<Result<_, _>>()?;
+                Spell::All { family, less }
+            }
         })
     }
 }
@@ -1190,7 +1192,7 @@ impl<S: crate::expr::Slot> Bodies<S> {
         seats: Seats,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
-        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+        keys: &mut impl FnMut(KeySeat, &S2::Read, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Bodies<S2>, E> {
         Ok(match self {
             Self::Family(family) => Bodies::Family(family.try_map(seats.whole, f, read, keys)?),
@@ -1296,15 +1298,12 @@ impl<S: crate::expr::Slot> BodyRead<S> {
         seat: OperandSlot,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
-        keys: &mut impl FnMut(KeySeat, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+        keys: &mut impl FnMut(KeySeat, &S2::Read, &[KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
     ) -> Result<BodyRead<S2>, E> {
-        Ok(BodyRead {
-            read: read(seat, &self.read)?,
-            at: {
-                let left_out = None;
-                try_map_key(KeySeat { seat, left_out }, &self.at, f, keys)?
-            },
-        })
+        let left_out = None;
+        let read = read(seat, &self.read)?;
+        let at = try_map_key(KeySeat { seat, left_out }, &read, &self.at, f, keys)?;
+        Ok(BodyRead { read, at })
     }
 }
 

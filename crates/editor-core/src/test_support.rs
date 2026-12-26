@@ -292,17 +292,11 @@ pub fn stored_reading(
         }
     }
     let doc = core::cell::RefCell::new(doc);
-    // What the seat walked last reads, which a key there is a key of.
-    let last = core::cell::Cell::new(crate::VarId::WORLD);
     node.try_map_slots(
         |p, f, r| ProfileProgram::lower(p, f, r),
         &mut |f| crate::edit::lower_slot_into(&mut doc.borrow_mut(), f),
-        &mut |slot, operand| {
-            let var = given(&doc, slot, operand, &read);
-            last.set(var);
-            Ok(var)
-        },
-        &mut |_, key| Ok(given_indices(&doc.borrow(), last.get(), key)),
+        &mut |slot, operand| Ok(given(&doc, slot, operand, &read)),
+        &mut |_, &read, key| Ok(given_indices(&doc.borrow(), read, key)),
     )
     .expect("a node the document can answer lowers")
 }

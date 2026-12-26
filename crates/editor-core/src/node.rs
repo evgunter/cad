@@ -3663,8 +3663,8 @@ impl<P, S: Slot> Node<P, S> {
     /// **This node in another slot form** — the one conversion between
     /// the authored and the stored node: every slot and every payload
     /// expression rewritten by `f`, every operand by `read` (handed its
-    /// address), the indices of a key by `keys` (handed its seat, after
-    /// the read it is a key of), the profile's payload by `payload`
+    /// address), the indices of a key by `keys` (handed its seat and the
+    /// read, mapped, that it is a key of), the profile's payload by `payload`
     /// (handed `f` and `read` for its own slots and reads), and every
     /// other field kept. Lowering is this with the
     /// door's lowerings; re-authoring is this with
@@ -3683,7 +3683,11 @@ impl<P, S: Slot> Node<P, S> {
         ) -> Result<P2, E>,
         f: &mut impl FnMut(&S) -> Result<S2, E>,
         read: &mut impl FnMut(crate::OperandSlot, &S::Read) -> Result<S2::Read, E>,
-        keys: &mut impl FnMut(crate::KeySeat, &[crate::KeyCount<S>]) -> Result<Vec<S2::Index>, E>,
+        keys: &mut impl FnMut(
+            crate::KeySeat,
+            &S2::Read,
+            &[crate::KeyCount<S>],
+        ) -> Result<Vec<S2::Index>, E>,
     ) -> Result<Node<P2, S2>, E> {
         use crate::OperandSlot as O;
         Ok(match self {
@@ -4179,7 +4183,7 @@ impl<P: crate::program::ProfilePayload> Node<P> {
             },
             &mut read,
             &mut |_, var| Ok(operand(*var)),
-            &mut |_, key| Ok(key.iter().map(|at| Some(index(at.of))).collect()),
+            &mut |_, _, key| Ok(key.iter().map(|at| Some(index(at.of))).collect()),
         );
         let Ok(authored) = reauthored;
         authored

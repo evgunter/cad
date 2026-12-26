@@ -338,7 +338,7 @@ fn every_formula_the_door_walks_refuses_typed_as_an_unheld_name() {
                         |p, g, r| p.try_map_slots(&mut |e| g(e), r),
                         &mut |e| f(e),
                         &mut |_, read| Ok(read.clone()),
-                        &mut |_, key| Ok(key.iter().map(|at| at.of).collect()),
+                        &mut |_, _, key| Ok(key.iter().map(|at| at.of).collect()),
                     )
                 });
                 if at >= seen {

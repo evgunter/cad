@@ -4119,18 +4119,22 @@ impl crate::spoken::Say for NodeErrorKind {
                 key,
                 over,
             } => {
-                let (of, counts): (Vec<_>, Vec<_>) = key
-                    .iter()
-                    .map(|&(of, count)| (of, count.to_string()))
-                    .unzip();
-                let counts = counts.join(", ");
+                let key = crate::Sentence::written(|out| {
+                    for (k, &(of, count)) in key.iter().enumerate() {
+                        out.write_str(if k > 0 { ", then " } else { "" })?;
+                        out.append(by.var_as("index", of));
+                        write!(out, " at {count}")?;
+                    }
+                    Ok(())
+                });
+                let named = format_args!("{at} names a member of ");
                 if over.is_empty() {
                     say!(
                         f,
-                        format_args!("{at} is of the member [{counts}] of "),
+                        named,
                         by.node(*input),
-                        ", counted by ",
-                        by.vars_as("index", &of),
+                        " by ",
+                        key,
                         format_args!(
                             ", and that is one body. {}",
                             crate::sentence::Recourse("read it whole")
@@ -4139,10 +4143,10 @@ impl crate::spoken::Say for NodeErrorKind {
                 } else {
                     say!(
                         f,
-                        format_args!("{at} is of the member [{counts}] of "),
+                        named,
                         by.node(*input),
-                        ", counted by ",
-                        by.vars_as("index", &of),
+                        " by ",
+                        key,
                         ", and its members are told apart by ",
                         by.vars_as("index", over),
                         format_args!(
