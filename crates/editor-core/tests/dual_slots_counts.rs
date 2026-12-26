@@ -277,29 +277,174 @@ fn a_seeding_reads_each_parameter_from_its_own_slot_and_no_other() {
     assert_eq!(seeding.tangent(&one, p), Err(NotCarried { var: p }));
 }
 
-/// **A direction that moves in any one slot is not along an axis**
-/// (`SolveScalar::zero_everywhere` at a dual): the mate chart's
-/// `aligned` reads every slot, so a normal on an axis in value takes the
-/// aligned branch only where no seeded parameter moves it. Red under a
-/// read of the first slot alone. It pins PRESENT behaviour, which
-/// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md` changes: a selection that
-/// reads the tangent, against DL5.3.
+/// **A direction on an axis in value is along it whichever slots move
+/// it, and what is built across it carries every slot** (DL5.3): the mate
+/// chart's `aligned` reads the value alone, and slot `i` of `across` is
+/// the one-slot build's seeded there. *Breaks if* the selection reads a
+/// tangent, or the aligned branch returns the constant axis, whose
+/// tangent is zero.
 #[test]
-fn a_normal_moving_in_any_one_slot_is_not_aligned() {
-    use editor_core::mate::turn::aligned;
+fn a_normal_moving_in_any_slot_is_aligned_and_carries_it() {
+    use editor_core::mate::turn::{across, aligned};
     use geom_core::Vec3;
-    let still = Vec3::new(
-        Dual64x4::still(0.0),
-        Dual64x4::still(1.0),
-        Dual64x4::still(0.0),
+    for (at, sign) in [(2, 1.0), (2, -1.0), (0, 1.0), (0, -1.0)] {
+        // Along axis 1, moving in `at` alone: the reference is axis 2,
+        // which leans back by the normal's own lean.
+        let normal = |moving: Dual64x4| {
+            let mut c = [Dual64x4::still(0.0); 3];
+            (c[1], c[at]) = (Dual64x4::still(sign), moving);
+            Vec3::new(c[0], c[1], c[2])
+        };
+        for slot in (0..4).map(TangentSlot) {
+            let n = normal(Dual64x4::seeded(0.0, slot).unwrap());
+            assert_eq!(aligned(n), Some(1), "moving in slot {}", slot.0);
+            let u = across(n);
+            assert_eq!([u.x.value, u.y.value, u.z.value], [0.0, 0.0, 1.0]);
+            for other in (0..4).map(TangentSlot) {
+                let lean = if other == slot && at == 2 { -sign } else { 0.0 };
+                assert_eq!(
+                    [u.x, u.y, u.z].map(|c| c.slot(other).unwrap()),
+                    [0.0, lean, 0.0],
+                    "seeded in {}, read in {}",
+                    slot.0,
+                    other.0
+                );
+            }
+        }
+    }
+}
+
+/// **A document whose mated face stands on an axis at the nominal, and
+/// is tilted off it by a parameter, builds at a dual as it builds
+/// plain**: a block whose side is square at `tilt = 0` and leans with
+/// it, rested by that side on a floor turned off the world's axes. Every
+/// vertex of the placed copy has the plain build's bits, slot `i` of the
+/// four-slot build is the one-slot build's seeded on parameter `i`, and
+/// each derivative is the central difference of plain builds. *Breaks if*
+/// the seeded build takes another construction than the plain one, or
+/// takes the plain one's and drops how the face tilts.
+#[test]
+fn a_mated_face_a_parameter_tilts_off_its_axis_builds_as_the_plain_build_does() {
+    use crate::fixture::{self, ang, insert, len, step};
+    use editor_core::{
+        BodyRead, Coord, Dimension, DocEdit, Formula, FreeValue, FreeVar, LoopProgram, Node,
+        Operand, ProfileProgram, RoleSeg, TargetAxis, VarDecl, VarName,
+    };
+    let (tilt, width) = (VarName::from_static("tilt"), VarName::from_static("width"));
+    let mut doc = ProfileDoc::empty_derived("a_face_tilted_off_its_axis", Tol::witness());
+    for (name, v) in [(&tilt, 0.0), (&width, 2.0)] {
+        let def = VarDecl::Free(FreeVar::continuous(Dimension::Length, v));
+        let name = name.clone();
+        doc = step(doc, DocEdit::DeclareVar { name, def }).0;
+    }
+    let read = |name: &VarName| Formula::named(name.clone(), Dimension::Length);
+    let (doc, floor, _) = fixture::floor(
+        doc,
+        vec![
+            (Coord::Spin(Some(TargetAxis::X)), ang(0.3)),
+            (Coord::Spin(Some(TargetAxis::Y)), ang(-0.2)),
+            (Coord::slide(TargetAxis::Z), len(0.5)),
+        ],
     );
-    assert_eq!(aligned(still), Some(1));
-    for slot in (0..4).map(TangentSlot) {
-        let moving = Vec3::new(
-            Dual64x4::seeded(0.0, slot).unwrap(),
-            Dual64x4::still(1.0),
-            Dual64x4::still(0.0),
-        );
-        assert_eq!(aligned(moving), None, "moving in slot {}", slot.0);
+    let (doc, outline) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon_expr([
+                [len(0.0), len(0.0)],
+                [read(&width), len(0.0)],
+                [read(&width), len(1.0)],
+                [read(&tilt), len(1.0)],
+            ])],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, block) = insert(
+        doc,
+        Node::Extrude {
+            profile: outline.into(),
+            distance: len(3.0),
+            slide: editor_core::straight(),
+        },
+    );
+    // The canonical loop starts at a vertex of its own choosing: the wall
+    // over `x = 0` is the one whose two ends stand there.
+    let plain = |doc: &ProfileDoc| run::<f64>(doc, Seeding::default(), None);
+    let ev = plain(&doc);
+    let ends = |k: usize| {
+        [k, (k + 1) % 4].map(|v| {
+            let name = fixture::cap_vertex(
+                block,
+                editor_core::CapEnd::End,
+                fixture::vpiece(&doc, block, 0, v),
+            );
+            editor_core::vertex_position(&ev, block, &name).unwrap().x
+        })
+    };
+    let k = (0..4).find(|&k| ends(k) == [0.0; 2]).expect("the wall");
+    let wall = fixture::fname(
+        block,
+        RoleSeg::Lateral(fixture::piece(&doc, block, 0, k).into()),
+    );
+    let (doc, copy) = insert(
+        doc,
+        fixture::stood(BodyRead::plain(Operand::output(block, 0))),
+    );
+    let on = fixture::plane(Operand::select(Operand::output(block, 0), vec![wall]));
+    let values = [
+        (Coord::slide(TargetAxis::Y), len(0.7)),
+        (Coord::slide(TargetAxis::Z), len(-0.4)),
+        (Coord::SPIN, ang(0.3)),
+    ];
+    let (doc, _) = fixture::mated(doc, copy, fixture::opposed(on, floor), &values);
+    let vertices = |doc: &ProfileDoc| {
+        let ev = plain(doc);
+        assert!(ev.usable(copy).is_ok(), "{:?}", ev.node_error(copy));
+        editor_core::all_vertices(&ev, copy)
+            .into_iter()
+            .map(|v| {
+                let p = editor_core::vertex_position(&ev, copy, &v).unwrap();
+                (v, [p.x, p.y, p.z])
+            })
+            .collect::<Vec<_>>()
+    };
+    let nominal = vertices(&doc);
+    assert_eq!(nominal.len(), 8);
+    let ps = params(&doc);
+    let many = run::<Dual64x4>(&doc, Seeding::of([ps[0], ps[1]]).unwrap(), None);
+    // The tilt's slopes; the width moves no direction, and rides along as
+    // a second slot.
+    let h = 1e-5;
+    let [ahead, behind] = [h, -h].map(|by| {
+        let (var, value) = (tilt.clone().into(), FreeValue::Continuous(by));
+        vertices(&step(doc.clone(), DocEdit::SetVarValue { var, value }).0)
+    });
+    for (slot, name) in [&tilt, &width].into_iter().enumerate() {
+        let one = run::<Dual64>(&doc, Seeding::of([ps[slot]]).unwrap(), None);
+        for (i, (v, at)) in nominal.iter().enumerate() {
+            let one = editor_core::vertex_position(&one, copy, v).unwrap();
+            let many = editor_core::vertex_position(&many, copy, v).unwrap();
+            let (one, many) = ([one.x, one.y, one.z], [many.x, many.y, many.z]);
+            assert_eq!((&ahead[i].0, &behind[i].0), (v, v));
+            for c in 0..3 {
+                let says = format!("{name:?} at {v:?}, coordinate {c}");
+                assert_eq!(one[c].value.to_bits(), at[c].to_bits(), "{says}");
+                assert_eq!(many[c].value.to_bits(), at[c].to_bits(), "{says}");
+                assert_eq!(
+                    many[c].slot(TangentSlot(slot)).unwrap().to_bits(),
+                    one[c].deriv.to_bits(),
+                    "{says}: slot {slot} is the one-slot build's"
+                );
+                if slot != 0 {
+                    continue;
+                }
+                let slope = (ahead[i].1[c] - behind[i].1[c]) / (2.0 * h);
+                assert!(
+                    (one[c].deriv - slope).abs() < 1e-8,
+                    "{says}: the tangent {} is not the slope {slope}",
+                    one[c].deriv
+                );
+            }
+        }
     }
 }

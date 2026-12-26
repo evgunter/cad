@@ -2,10 +2,13 @@
 id: the-section-areas-perimeter-counts-a-conic-edge-at-its-carriers-greatest-speed
 kind: issue
 title: split_section_area counts a conic section edge at its carrier's greatest speed, so a section whose mean width is past 10 eps can read inside the gap and refuse
-status: open
+status: closed
 opened: 2026-11-20
 priority: P3
 cost: C
+closed: 2026-12-24
+pr: 10664
+branch: scalar/the-sections-area-is-the-readers
 ---
 
 Found in the review of PR 7146 (`oneround/section-area`), 2026-11-20.
@@ -50,3 +53,17 @@ Reading `length_hi` in its place makes the margin the section's own to
 within a piece of the carrier's speed. It moves verdicts only toward
 `Positive`, on sections whose width is within the axis ratio of `10 ε`.
 
+## Answered (2026-12-24): nothing divides by the length
+
+The refusal goes, and the over-stated perimeter with it. The split's join
+no longer sums a section's area: it asks topology alone whether a section
+bounds anything (`section_kind`, `loops_have_extent`), and which way the
+section's loops turn is read by the one reader
+(`section_loops::loop_sense`). The plate above is sectioned at both of its
+planes, and each section's area is the triangle's to a part in ten thousand
+(`a_corner_cut_on_a_far_wall_reads_its_sections_width.rs`). The split goes on
+to the corner that it cuts off, a tetrahedron of a cube of a few ε with one
+curved face. At ε = 1e-9 it cuts the flatter corner, and refuses the steeper:
+a curved face's quadrature does not read the sign of so small a volume
+(`ValidationError::VolumeSignUnresolved`), and the split says to move the
+plane so that the piece is larger. At ε = 1e-6 it refuses both.

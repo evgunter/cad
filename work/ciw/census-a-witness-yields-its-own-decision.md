@@ -159,7 +159,7 @@ coincidence, so it names none.
 |---|---|
 | `NodeRead::Ray` (now `NodeUnraisedRead`) | not the ray looked for; no single match is a desync |
 | `NodeRead::Side` (now `NodeUnraisedRead`) | `ClassificationInvariant` |
-| `VertexGlueRead::HeldCarrierDatum` (now `VertexGlueUnraisedRead`) | the two carriers are not one |
+| `VertexGlueRead::HeldCarrierDatum` (gone 2026-12-25: the face-pair door decides the two carriers) | the two carriers are not one |
 | `VertexGlueRead::PierceApexPlane` (now `VertexGlueUnraisedRead`) | `ClassificationInvariant` |
 | `SectorPairRead::DividerSection` (now `SectorUnaskedRead`) | no bound curve |
 | `SectorPairRead::EntersRise` (now `SectorUnaskedRead`) | quoted by the arm's gate, raised under the arm's question |
@@ -169,15 +169,15 @@ coincidence, so it names none.
 | `FanRead::PlaneNormal` (now `FanUnraisedRead`) | `ClassificationInvariant` |
 | `ContainRead::Vertex` at a short piece's midpoint (now `ReduceUnraisedRead::PieceMidpointAtEnd`) | the piece is read where it leaves a corner |
 | `ContactVerifyRead::BendSign`, `SecondOrderAt` (now `ContactVerifyUnraisedRead`) | a station of no evidence; the table's own reading stands |
-| `RimWedgeRead::CoverPiece` (now `RimWedgeUnraisedRead`, as the next) | the stretch has no length and is passed over |
-| `RimWedgeRead::CoverCrossing` | a candidate more, which must still decide on the locus and inside the edge |
+| `RimWedgeRead::CoverPiece` (gone 2026-12-24: two cuts at one place are one, so every piece has a length) | the stretch has no length and is passed over |
+| `RimWedgeRead::CoverCrossing` (gone 2026-12-24: the crossings are `curve_pair::meet`'s) | a candidate more, which must still decide on the locus and inside the edge |
 
 Six of these become an answer or are dropped: `Ray`, `HeldCarrierDatum`,
 `DividerSection`, `SeamGermSide`, `CoverPiece` and `CoverCrossing`, the last
 two argued at their sites. `Ray`'s site argues it: in the bisector
 pose a node's four rays are two square pairs of opposite ones, so one at most
 is along the ray, and no one match refuses. `HeldCarrierDatum`'s
-argues it too: an undecided carrier is "not this one", which reads the
+(gone 2026-12-25) argued it too: an undecided carrier was "not this one", which read the
 face rather than passing it over. `DividerSection`'s falls back: a divider
 with no section is read by the side reading charged for the face's bend.
 `SeamGermSide`'s site argues nothing, and the open row
@@ -209,10 +209,10 @@ that ask different questions each have a map; one consumer that asks two is
 a split.
 
 - `RimUnread` is done. `InBand` holds the door's `RimWedgeRead`, and
-  `MidpointInBand` a margin of the containment door, erased there already
+  `MidpointInBand` (now `ReaderInBand`, the margin of an edge's meeting with the rim as well) a margin of the containment door, erased there already
   (`ContainError` holds no typed escalation). `Touch::holds`' reading, which
   asks the junction end's question, is `TouchExtentRead`, and the two
-  readings never raised are `RimWedgeUnraisedRead`.
+  readings never raised are gone, and their family with them.
 - `SiteRefusal` and `CarryError` are done. Each holds a margin geom-brep
   builds (`SiteMargin`, `CarryMargin`), and `SiteMargin` says whether it is
   the site's gap off its component's carrier, from `CarrierEscalation::Gap`,
@@ -282,8 +282,10 @@ rests on the code that fills the variant:
 - Typed errors with a public constructor that takes a bare reading:
   `LeverEscalation::reading`, `WedgeEscalation::at` and
   `MustCarryEscalation::at`. topo calls the first in `bound_side.rs`.
-- geom-core's `UnitVec3Error::Escalated` (a cut-in's arc) and
-  `solved::Unreached` (its half reading).
+- geom-core's `UnitVec3Error::Escalated` (a cut-in's arc).
+- a bare `Indeterminate`, once: which half of a cut-in's meridian a point is
+  on, as `OnSurface::section_of` refuses it (`of_cut_in_half`).
+- geom-brep's `RootGap` and `CrossWhy::End` (an end of a span).
 - `SectionError`'s public `From` conversions, and so what it hands on: from
   `PoseRefusal`, `TorusPoseRefusal` and `ConeTorusRefusal`, whose own
   readings are erased.

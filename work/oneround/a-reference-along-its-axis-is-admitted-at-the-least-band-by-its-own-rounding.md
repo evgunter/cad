@@ -7,7 +7,7 @@ opened: 2026-12-11
 priority: P1
 refs: [9007]
 cost: M
-blocked_on: [a-rigid-motion-is-made-by-a-construction-and-a-product-steps-to-its-nearest-rotation]
+blocked_on: [no-door-takes-twelve-numbers-as-a-rigid-motion]
 ---
 
 The importer decides its frames at `Band::least`, an exact nonzero test

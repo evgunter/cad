@@ -1289,3 +1289,43 @@ fn a_near_miss_short_of_an_arcs_end_is_not_passed_over() {
         assert!(matches!(fault, super::MeetFault::Escalated(_)), "{fault:?}");
     }
 }
+
+/// **A span centred in another of its curve is read over a box on its slide
+/// as at the nominal**: a line's and a circle's, in both orders, with the
+/// `f64` reading's decisions in its order and none left open. The two spans'
+/// middles are one point at the nominal alone, and a run read by its length
+/// asks nothing of either. Red where a run is shown by a span's middle and
+/// both are read.
+#[test]
+fn a_span_centred_in_another_reads_its_run_over_a_box_on_its_slide() {
+    type Record = Vec<(geom_core::Predicate, geom_core::Sign)>;
+    fn read<T: geom::StoresFoot>(s: T, round: bool) -> [(Met<T>, Record, usize); 2] {
+        let k = T::from_f64;
+        let c = if round {
+            circle(k(0.0), k(0.0), k(1.0))
+        } else {
+            line(Point3::origin(), [1.0, 0.0, 0.0])
+        };
+        let a = Span::new(&c, (k(0.0), k(1.0)));
+        let b = Span::new(&c, (s - k(0.25), s + k(0.25)));
+        [(&a, &b), (&b, &a)].map(|(a, b)| {
+            let bracket = Bracket::open();
+            let met = meet(a, b, band());
+            let log = bracket.finish();
+            let signs = log.verdicts.iter().map(|v| (v.predicate, v.sign));
+            (met, signs.collect(), log.escalations.len())
+        })
+    }
+    for round in [false, true] {
+        let at_f64 = read(0.5, round);
+        let boxed = over_a_box(0.5, 1e-6, |s| read(s, round));
+        for ((_, want, _), (met, got, open)) in at_f64.iter().zip(&boxed) {
+            assert!(
+                met.as_ref().is_ok_and(Meetings::shares_a_run),
+                "round {round}: {met:?}"
+            );
+            assert_eq!(*open, 0, "round {round}: nothing is left open");
+            assert_eq!(got, want, "round {round}");
+        }
+    }
+}

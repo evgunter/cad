@@ -671,10 +671,11 @@ impl PatchGrid {
     ///
     /// Mathematically identical to [`PatchGrid::channel`]'s v-then-u
     /// order (a tensor collapse commutes). The association differs, so
-    /// the outward rounding does. Its point is that every read in one
-    /// column of a rule shares the SAME u collapse, so hoisting it out of
-    /// the inner loop turns a per-read de Boor of the span's rows into a
-    /// per-column one.
+    /// the outward rounding does, and each order encloses, every step of
+    /// either being interval arithmetic on the one polynomial. Its point is
+    /// that every read in one column of a rule shares the SAME u collapse,
+    /// so hoisting it out of the inner loop turns a per-read de Boor of the
+    /// span's rows into a per-column one.
     pub(super) fn slice_u(&self, u: Collapse<'_>) -> GridSlice<'_> {
         let nv = self.dv.count();
         GridSlice {
@@ -682,6 +683,35 @@ impl PatchGrid {
             u: self.du.locate(u),
             columns: core::array::from_fn(|_| vec![OnceCell::new(); nv]),
         }
+    }
+
+    /// **The grid along `u` at one `v` collapse, as Bernstein rows**: each
+    /// channel's on the `u` spans between the breakpoints `lo` and `hi`. `None` on a grid that has been differentiated in `u`, whose
+    /// spans no clamped vector may hold, and where the collapse is refused.
+    pub(super) fn rows_along_u(
+        &self,
+        v: Collapse<'_>,
+        (lo, hi): (f64, f64),
+    ) -> Option<[Vec<Vec<Interval>>; 3]> {
+        let Dir::Kv(kv) = &self.du else {
+            return None;
+        };
+        let v = self.dv.locate(v)?;
+        let (first, last) = kv.span_range(ParamRange::new(lo, hi)?);
+        let read = *first.window().start()..=*last.window().end();
+        let rows = |k: usize| {
+            let mut line = vec![Interval::refused(); kv.control_count()];
+            for i in read.clone() {
+                line[i] = v.read(&self.ch[k].row(i)[v.window()]);
+            }
+            Some(
+                kv.with_coeffs(&line)?
+                    .bernstein_spans_between(lo, hi)
+                    .spans()
+                    .to_vec(),
+            )
+        };
+        Some([rows(0)?, rows(1)?, rows(2)?])
     }
 
     /// The vector value/hull of the whole triple.
@@ -776,6 +806,18 @@ pub(super) fn grid_slice<'g>(g: Option<&'g PatchGrid>, u: Collapse<'_>) -> Optio
 /// identically-zero derivative where the ladder has run out.
 pub(super) fn grid_slice_at(sl: Option<&GridSlice<'_>>, v: Collapse<'_>) -> RVec3 {
     sl.map_or_else(|| [Interval::zero(); 3], |sl| sl.at(v))
+}
+
+/// **`grids` along one column**, as a reader of the column's `v`
+/// collapses: each grid collapsed in `u` here, once ([`grid_slice`]). For
+/// a `u` that is a point: over a box this order reads wider than
+/// [`PatchGrid::channel`]'s, a width for each column of the net.
+pub(super) fn grid_column<'g, const N: usize>(
+    grids: [Option<&'g PatchGrid>; N],
+    u: Collapse<'_>,
+) -> impl Fn(Collapse<'_>) -> [RVec3; N] + 'g {
+    let slices = grids.map(|g| grid_slice(g, u));
+    move |v| core::array::from_fn(|k| grid_slice_at(slices[k].as_ref(), v))
 }
 
 /// The zero-or-collapse read of an optional (derivative) grid.
@@ -906,14 +948,20 @@ pub(super) fn normal_partials(
     h_svv: &RVec3,
 ) -> (RVec3, RVec3) {
     (
-        rv_add(cross(h_suu, h_sv), cross(h_su, h_suv)),
-        rv_add(cross(h_suv, h_sv), cross(h_su, h_svv)),
+        normal_partial([h_su, h_sv], [h_suu, h_suv]),
+        normal_partial([h_su, h_sv], [h_suv, h_svv]),
     )
 }
 
 /// `|v|` (2-norm) of a bracketed 3-vector.
 pub(super) fn norm(v: RVec3) -> Interval {
     (v[0].sqr() + v[1].sqr() + v[2].sqr()).sqrt()
+}
+
+/// `∂_d(S_u×S_v) = S_ud×S_v + S_u×S_vd`, from `[S_u, S_v]` and their
+/// partials in `d`.
+pub(super) fn normal_partial([su, sv]: [&RVec3; 2], [sud, svd]: [&RVec3; 2]) -> RVec3 {
+    rv_add(cross(sud, sv), cross(su, svd))
 }
 
 /// An upper bound on `|v|` (2-norm) of a bracketed 3-vector.

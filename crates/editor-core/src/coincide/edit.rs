@@ -14,7 +14,7 @@
 //! the gesture answers: the statement its mates make ([`establishes`]),
 //! and the mated copy's pose before and after ([`Edits::gesture`]). The
 //! third holds because a mate is tried only on a copy that no proven row
-//! reads ([`Edits::resting`]): a row changes only with what its cells are
+//! reads ([`Asking::resting`]): a row changes only with what its cells are
 //! read in. Where one does, and the edit door takes a mate that would
 //! establish the first, the finding says that it was not tried, and why
 //! ([`Untried`]). That withholds sound mates and offers no
@@ -33,12 +33,13 @@
 //! expression, which does not say that it came from two poses.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 
-use super::stated::{self, Stated};
+use super::stated::{self, Completed, Stated};
+use super::whole::Asking;
 use super::{
-    Axes, Canceled, Component, Construction, Heading, Map, MateEdit, MatePose, NamedCell,
-    NamedCoincidence, Origin, Recourse, Traced, Untried, Walked, constructions, one_axis, replay,
-    stated_by_the_mates,
+    Axes, Canceled, Component, Construction, Decided, Map, MateEdit, MatePose, NamedCell, Origin,
+    Reading, Recourse, Rung, Untried, Walked, constructions, one_axis, replay, stated_by_the_mates,
 };
 use crate::node::RecipeNodeId;
 use crate::{
@@ -123,6 +124,10 @@ struct Side<'a> {
 
 /// **An edited document and what the check reads of it**: its mates'
 /// statements, and its replay as far as a row has asked for one.
+///
+/// It is a cut edited, and a mate outside the cut can state something of
+/// two poses in it, so its statements are read completed
+/// ([`stated::Completed`]).
 struct Edited {
     doc: ProfileDoc,
     stated: Stated,
@@ -130,74 +135,84 @@ struct Edited {
     replayed: Option<(BTreeSet<RecipeNodeId>, replay::Replay)>,
 }
 
-/// A row by its place: its node's among the nodes, and its own among
-/// that node's rows.
-type At = (usize, usize);
+/// **The row an edit is looked for**: the node that decided it, itself,
+/// and its place among that node's rows at its site.
+pub(super) type Row<'r> = (RecipeNodeId, &'r Decided, usize);
 
-/// The check's nodes, each with its rows.
-type Nodes<'a> = &'a [(RecipeNodeId, &'a [NamedCoincidence])];
-
-/// **The edits a check's findings name**, each made and checked once
-/// however many rows it answers.
+/// **The edits a check's findings name**, over one cut: each made and
+/// checked once however many of the cut's rows it answers.
 pub(super) struct Edits<'a> {
-    doc: &'a ProfileDoc,
-    resolver: Option<&'a std::sync::Arc<dyn crate::part::PartResolver>>,
+    /// The cut, its named variables named afresh ([`to_edit`]).
+    doc: ProfileDoc,
+    resolver: Option<Arc<dyn crate::part::PartResolver>>,
     tol: geom_core::Tol,
     stop: &'a crate::Stop,
-    nodes: Nodes<'a>,
-    /// Whether the check proved each row.
-    proven: &'a [Vec<bool>],
-    open: replay::Open<'a>,
+    session: &'a replay::Session<'a>,
     /// Each mate made: the edit as named, or `None` where it is refused or
     /// moves the copy.
     mates: HashMap<MateEdit, Option<MateEdit>>,
     /// Each variable edit made, `None` where the doors refuse it.
     variables: BTreeMap<[VarId; 2], Option<Edited>>,
-    /// The copies the check's unproven rows are read in, evaluated where
-    /// they stand; none until a mate is made.
-    standing: std::cell::OnceCell<Evaluation<f64>>,
-    /// How many proven rows read each copy a mate was considered on.
-    resting: BTreeMap<RecipeNodeId, usize>,
-    /// The nodes that read each node.
-    readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>>,
+    /// What the cut's rows are read in, evaluated where it stands, with
+    /// the nodes it was asked for; none until a mate is made.
+    standing: Option<(BTreeSet<RecipeNodeId>, Evaluation<f64>)>,
+}
+
+/// **`cut` as the edit doors take it**: each of `named` holding a name,
+/// since a door asks whether a variable has one, and a mint that has
+/// minted what it holds. The names are the variables' own ids and not the
+/// person's, which no finding reads off here.
+fn to_edit(cut: &ProfileDoc, named: &[VarId]) -> ProfileDoc {
+    use crate::mint::Minted;
+    let mut doc = cut.clone();
+    let nodes = (cut.nodes.iter())
+        .flat_map(|(&id, node)| core::iter::once(Minted::Node(id)).chain(node.mints()));
+    let vars = cut.vars.keys().map(|&var| Minted::Var(var));
+    let held: Vec<Minted> = nodes.chain(vars).collect();
+    // A kind of id added compiles only once it is said here that it is
+    // among those: a door that drew one again would write it twice.
+    held.iter().for_each(|minted| match minted {
+        Minted::Node(_)
+        | Minted::Var(_)
+        | Minted::Step(_)
+        | Minted::Constraint(_)
+        | Minted::Section(_)
+        | Minted::Strut(_) => {}
+    });
+    doc.mint = crate::mint::Mint::holding(held);
+    let names = doc.var_names_mut();
+    for &var in named {
+        let (ordinal, digest) = (var.0.ordinal(), var.0.digest());
+        if let Ok(name) = crate::VarName::new(format!("v{ordinal}_{digest:x}")) {
+            names.insert(var, name);
+        }
+    }
+    doc
 }
 
 impl<'a> Edits<'a> {
-    /// The edits of a check of `doc` that `proven` answers, its replay
-    /// `open`.
+    /// The edits of the rows read off `cut`, of whose variables `named`
+    /// have a name.
     pub(super) fn new(
-        (doc, resolver, tol, stop): (
-            &'a ProfileDoc,
-            Option<&'a std::sync::Arc<dyn crate::part::PartResolver>>,
-            geom_core::Tol,
-            &'a crate::Stop,
-        ),
-        (nodes, proven): (Nodes<'a>, &'a [Vec<bool>]),
-        open: replay::Open<'a>,
+        (cut, named): (&ProfileDoc, &[VarId]),
+        resolver: Option<Arc<dyn crate::part::PartResolver>>,
+        tol: geom_core::Tol,
+        stop: &'a crate::Stop,
+        session: &'a replay::Session<'a>,
     ) -> Self {
-        let mut readers: BTreeMap<RecipeNodeId, Vec<RecipeNodeId>> = BTreeMap::new();
-        for node in doc.ids() {
-            for read in doc.upstream(node) {
-                readers.entry(read).or_default().push(node);
-            }
-        }
         Self {
-            doc,
+            doc: to_edit(cut, named),
             resolver,
             tol,
             stop,
-            nodes,
-            proven,
-            open,
+            session,
             mates: HashMap::new(),
             variables: BTreeMap::new(),
-            standing: std::cell::OnceCell::new(),
-            resting: BTreeMap::new(),
-            readers,
+            standing: None,
         }
     }
 
-    /// **The edit that settles the row at `at`**, whose cells are walked
+    /// **The edit that settles `at`**, whose cells are walked
     /// to `walked` and whose replay left `residue`: a mate first, then
     /// one variable for two (`[placement]`: a relation the placement can
     /// still carry is a mate). `None` where no candidate passes. Beside it,
@@ -208,7 +223,8 @@ impl<'a> Edits<'a> {
     /// [`Canceled`] once the check's token is canceled.
     pub(super) fn settling(
         &mut self,
-        at: At,
+        at: Row<'_>,
+        whole: &Asking<'_>,
         walked: &[Result<Construction, super::Unwalked>],
         residue: &Residue,
     ) -> Result<(Option<Recourse>, Vec<Untried>), Canceled> {
@@ -216,12 +232,11 @@ impl<'a> Edits<'a> {
             return Err(Canceled);
         }
         let mut untried = Vec::new();
-        let row = &self.nodes[at.0].1[at.1];
-        if let Some(mate) = self.mate(row, walked, residue, &mut untried)? {
+        if let Some(mate) = self.mate((at.1, whole), walked, residue, &mut untried)? {
             return Ok((Some(Recourse::Mate(Box::new(mate))), Vec::new()));
         }
         let variable = match residue.gap {
-            Some(pair) => self.one_variable(at, pair)?,
+            Some(pair) => self.one_variable(at, whole, pair)?,
             None => None,
         };
         Ok((variable, untried))
@@ -237,7 +252,7 @@ impl<'a> Edits<'a> {
     /// door takes would answer `row` and is not tried further.
     fn mate(
         &mut self,
-        row: &NamedCoincidence,
+        (row, whole): (&Decided, &Asking<'_>),
         walked: &[Result<Construction, super::Unwalked>],
         residue: &Residue,
         untried: &mut Vec<Untried>,
@@ -263,7 +278,7 @@ impl<'a> Edits<'a> {
         };
         let side = |i: usize, cell, at| {
             Some(Side {
-                seat: seat(self.doc, cell, at, self.tol)?,
+                seat: seat(&self.doc, cell, at, self.tol)?,
                 at,
                 reached: residue.axes.and_then(|axes| axes.reached[i]),
                 copy: residue.axes.and_then(|axes| axes.copies[i]),
@@ -291,15 +306,15 @@ impl<'a> Edits<'a> {
                         sense,
                         ..edit.clone()
                     };
-                    let Some(tried) = tried(self.doc, &edit, self.tol) else {
+                    let Some(tried) = tried(&self.doc, &edit, self.tol) else {
                         continue;
                     };
-                    if !establishes(&tried, row, kind, self.tol) {
+                    if !establishes((&tried, whole), row, kind, self.tol) {
                         continue;
                     }
-                    let proven = self.resting(edit.placement);
+                    let proven = whole.resting(edit.placement);
                     if proven == 0 {
-                        if let Some(edit) = self.made(edit, &tried)? {
+                        if let Some(edit) = self.made(edit, &tried, row)? {
                             return Ok(Some(edit));
                         }
                     } else if untried.iter().all(|u| u.copy != edit.copy) {
@@ -319,7 +334,7 @@ impl<'a> Edits<'a> {
     /// the other copy's mates already reach first. Each is of the sense
     /// `Same` until one is tried.
     fn candidates(&self, kind: VarKind, mated: &Side<'_>, onto: &Side<'_>) -> Vec<MateEdit> {
-        let doc = self.doc;
+        let doc = &self.doc;
         let Some(placement) = mated.seat.placement else {
             return Vec::new();
         };
@@ -370,11 +385,16 @@ impl<'a> Edits<'a> {
     /// the gesture takes it and every copy stands where it stood; `None`
     /// where one of the two fails.
     /// `tried` is the document with the mate written ([`tried`]).
-    fn made(&mut self, edit: MateEdit, tried: &ProfileDoc) -> Result<Option<MateEdit>, Canceled> {
+    fn made(
+        &mut self,
+        edit: MateEdit,
+        tried: &ProfileDoc,
+        row: &Decided,
+    ) -> Result<Option<MateEdit>, Canceled> {
         if let Some(known) = self.mates.get(&edit) {
             return Ok(known.clone());
         }
-        let named = self.gesture(&edit, tried)?.map(|drops| MateEdit {
+        let named = self.gesture(&edit, tried, row)?.map(|drops| MateEdit {
             drops,
             ..edit.clone()
         });
@@ -394,18 +414,37 @@ impl<'a> Edits<'a> {
     ///
     /// The gesture reads the copy and what it is placed by, so it is run
     /// on those nodes alone: what the copy reads in `tried`.
-    fn gesture(&self, edit: &MateEdit, tried: &ProfileDoc) -> Result<Option<Vec<VarId>>, Canceled> {
-        let part = only(self.doc, &closed([edit.placement], |at| tried.upstream(at)));
+    fn gesture(
+        &mut self,
+        edit: &MateEdit,
+        tried: &ProfileDoc,
+        row: &Decided,
+    ) -> Result<Option<Vec<VarId>>, Canceled> {
+        let part = only(
+            &self.doc,
+            &closed([edit.placement], |at| tried.upstream(at)),
+        );
         let cancel = &self.stop.cancel;
         let opts = self.stop.options(EvalOptions {
-            resolver: self.resolver.cloned(),
+            resolver: self.resolver.clone(),
             ..EvalOptions::default()
         });
-        let before = self.standing.get_or_init(|| {
-            let doc = only(self.doc, &self.copies());
-            crate::evaluate(&doc, None, cancel, &opts, self.tol)
-                .unwrap_or_else(|stopped| stopped.settled_alone())
-        });
+        // What the row reads its cells in, and what that reads: every
+        // copy a mate is tried on, and every body it is mated onto.
+        let doc = &self.doc;
+        let copies = closed(replay::cells_of(doc, row), |at| doc.upstream(at));
+        let standing = match self.standing.take() {
+            Some((held, before)) if held == copies => (held, before),
+            held => {
+                let before = held.map(|(_, before)| before);
+                let doc = only(doc, &copies);
+                let prior = before.as_ref().map(|ev| ev as _);
+                let standing = crate::evaluate(&doc, prior, cancel, &opts, self.tol)
+                    .unwrap_or_else(|stopped| stopped.settled_alone());
+                (copies, standing)
+            }
+        };
+        let before = &self.standing.insert(standing).1;
         let mut run = Recording::start(&part, self.tol).served_from(before);
         let mated = run.constrain(edit.placement, edit.mating(), &opts, cancel);
         if cancel.is_canceled() {
@@ -438,76 +477,7 @@ impl<'a> Edits<'a> {
         Ok(Some(drops))
     }
 
-    /// How many rows the check proved read `placement`'s copy: with a cell
-    /// in it or in what is built on it.
-    fn resting(&mut self, placement: RecipeNodeId) -> usize {
-        if let Some(&known) = self.resting.get(&placement) {
-            return known;
-        }
-        let below = self.below(placement);
-        let resting = self
-            .nodes
-            .iter()
-            .zip(self.proven)
-            .flat_map(|((_, rows), proven)| rows.iter().zip(proven))
-            .filter(|&(row, &proven)| {
-                proven
-                    && replay::cells_of(self.doc, row)
-                        .iter()
-                        .any(|node| below.contains(node))
-            })
-            .count();
-        self.resting.insert(placement, resting);
-        resting
-    }
-
-    /// Whether `edited`'s replay proves the row at `at` off its cells.
-    fn by_its_cells(&self, edited: &Edited, (n, k): At) -> bool {
-        let (node, rows) = self.nodes[n];
-        edited.replayed.as_ref().is_some_and(|(_, replay)| {
-            self.open.proves_by_its_cells(
-                (&edited.doc, replay),
-                (node, &rows[k]),
-                edited.read(&rows[k], self.tol),
-            )
-        })
-    }
-
-    /// Whether `edited`'s replay proves the row at `at`.
-    fn replayed(&self, edited: &Edited, (n, k): At) -> Result<bool, Canceled> {
-        let (node, rows) = self.nodes[n];
-        let row = &rows[k];
-        let Some((_, replay)) = &edited.replayed else {
-            return Ok(false);
-        };
-        let ordinal = rows[..k].iter().filter(|r| r.site == row.site).count();
-        let (one, heading) = edited.read(row, self.tol);
-        self.open
-            .proves((&edited.doc, replay), (node, row, ordinal), (one, heading))
-    }
-
-    /// What the check's unproven rows read their cells in, and what that
-    /// reads: every copy a mate is tried on, and every body it is mated
-    /// onto.
-    fn copies(&self) -> BTreeSet<RecipeNodeId> {
-        let cells = self
-            .nodes
-            .iter()
-            .zip(self.proven)
-            .flat_map(|((_, rows), proven)| rows.iter().zip(proven))
-            .filter(|&(_, &proven)| !proven)
-            .flat_map(|(row, _)| replay::cells_of(self.doc, row));
-        closed(cells, |at| self.doc.upstream(at))
-    }
-
-    /// `node` and every node downstream of it.
-    fn below(&self, node: RecipeNodeId) -> BTreeSet<RecipeNodeId> {
-        closed([node], |at| {
-            self.readers.get(&at).cloned().unwrap_or_default()
-        })
-    }
-
-    /// **The variable edit that settles the row at `at`, whose gap is a
+    /// **The variable edit that settles `at`, whose gap is a
     /// constant times the difference of `pair`** ([`super::replay`]): the
     /// slot reading one reads the other, the named one where one of the
     /// two is named, else the one declared first; the other way round
@@ -516,8 +486,13 @@ impl<'a> Edits<'a> {
     /// one slot alone reads the variable it leaves, the edit doors take
     /// it, and the row, asked again of the document they answer, is
     /// proven.
-    fn one_variable(&mut self, at: At, [a, b]: [VarId; 2]) -> Result<Option<Recourse>, Canceled> {
-        let doc = self.doc;
+    fn one_variable(
+        &mut self,
+        at: Row<'_>,
+        whole: &Asking<'_>,
+        [a, b]: [VarId; 2],
+    ) -> Result<Option<Recourse>, Canceled> {
+        let doc = &self.doc;
         let named = |v| doc.var_name(v).is_some();
         // `VarId`s order by their mint ordinal: declaration order.
         let (from, to) = match (named(a), named(b)) {
@@ -527,7 +502,9 @@ impl<'a> Edits<'a> {
             _ => (a, b),
         };
         for (from, to) in [(from, to), (to, from)] {
-            if carries_a_tolerance(doc, from) {
+            // Asked of the whole document: a reader outside the cut keeps
+            // the variable too.
+            if carries_a_tolerance(doc, from) || whole.slot_reading(from).is_none() {
                 continue;
             }
             let tol = self.tol;
@@ -535,17 +512,25 @@ impl<'a> Edits<'a> {
                 .variables
                 .remove(&[from, to])
                 .unwrap_or_else(|| read_for(doc, from, to, tol).map(|doc| Edited::of(doc, tol)));
-            let (node, rows) = self.nodes[at.0];
-            let row = &rows[at.1];
+            let (node, row, _) = at;
             let proven = match &mut edited {
                 Some(edited) => {
-                    let cells: BTreeSet<RecipeNodeId> = edited.cells(row, tol).collect();
-                    let whole = cells.iter().copied().chain([node]).collect();
-                    edited.first_rung(row, tol)
-                        || (edited.replay(&self.open, cells)? && self.by_its_cells(edited, at))
-                        || (row.site != topo::DecisionSite::CensusAtRest
-                            && edited.replay(&self.open, whole)?
-                            && self.replayed(edited, at)?)
+                    let cells = edited.cells(row, whole, tol);
+                    let (session, resolver) = (self.session, self.resolver.as_ref());
+                    if edited.first_rung(row, whole, tol) {
+                        true
+                    } else {
+                        edited.replay(session, cells, resolver)?;
+                        match edited.by_its_cells(session, at, whole, tol) {
+                            Some(Ok(_)) => true,
+                            Some(Err(left)) if row.site != topo::DecisionSite::CensusAtRest => {
+                                let deciding = replay::reads_of(&edited.doc, node, row);
+                                edited.replay(session, deciding.into_iter().collect(), resolver)?;
+                                edited.by_its_node(session, at, &left)?
+                            }
+                            Some(Err(_)) | None => false,
+                        }
+                    }
                 }
                 None => false,
             };
@@ -572,68 +557,93 @@ impl Edited {
         }
     }
 
+    /// What its mates state, and those outside its cut.
+    fn mates<'e>(&'e self, whole: &'e Asking<'e>) -> Completed<'e> {
+        Completed {
+            doc: &self.doc,
+            stated: &self.stated,
+            whole,
+        }
+    }
+
     /// Whether the door's first rung proves `row` here.
-    fn first_rung(&self, row: &NamedCoincidence, tol: geom_core::Tol) -> bool {
-        let walked = constructions(&self.doc, row, tol);
-        let traced = super::traced(&self.doc, &self.stated, row, &walked, tol);
-        super::first_rung(&self.doc, &self.stated, row, &walked, traced, tol)
+    fn first_rung(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> bool {
+        let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
+        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        super::first_rung(&self.doc, &stated, row, &walked, traced, tol)
     }
 
-    /// What the replay reads `row` with: whether its two axes are one by
-    /// the mates, and the traced sweep's heading left unread.
-    fn read(&self, row: &NamedCoincidence, tol: geom_core::Tol) -> (bool, Option<Heading>) {
-        let walked = constructions(&self.doc, row, tol);
-        let one = matches!(
-            walked.as_slice(),
-            [Ok(a), Ok(b)] if one_axis(&self.doc, &self.stated, a, b)
-        );
-        let heading = match super::traced(&self.doc, &self.stated, row, &walked, tol) {
-            Traced::HeadingUnread(heading) => Some(heading),
-            Traced::No | Traced::Stated => None,
-        };
-        (one, heading)
+    /// What the replay reads `row` by.
+    fn read(&self, row: &Decided, whole: &Asking<'_>, tol: geom_core::Tol) -> Reading {
+        let (walked, stated) = (constructions(&self.doc, row, tol), self.mates(whole));
+        let traced = super::traced(&self.doc, &stated, row, &walked, tol);
+        Reading::of(&self.doc, &stated, row, &walked, traced, tol)
     }
 
-    /// The nodes `row`'s cells are read in, and the profile its heading
-    /// is read off.
+    /// The nodes `row`'s cells are read in, and those that the replay
+    /// reads it by.
     fn cells(
         &self,
-        row: &NamedCoincidence,
+        row: &Decided,
+        whole: &Asking<'_>,
         tol: geom_core::Tol,
-    ) -> impl Iterator<Item = RecipeNodeId> {
-        let heading = self.read(row, tol).1;
-        replay::cells_of(&self.doc, row)
+    ) -> BTreeSet<RecipeNodeId> {
+        replay::cells_read(&self.doc, row, &self.read(row, whole, tol))
             .into_iter()
-            .chain(heading.map(|h| h.profile))
+            .collect()
     }
 
-    /// Replays `readers` and what they read, in the check's own session;
-    /// `false` where the check replayed nothing.
+    /// Whether its replay proves the row off its cells, and what they
+    /// leave where it does not; `None` for a row no replay is read for.
+    fn by_its_cells(
+        &self,
+        session: &replay::Session<'_>,
+        (node, row, _): Row<'_>,
+        whole: &Asking<'_>,
+        tol: geom_core::Tol,
+    ) -> Option<Result<Rung, replay::FromCells>> {
+        let (_, replay) = self.replayed.as_ref()?;
+        session.proves_by_its_cells(
+            (&self.doc, replay),
+            (node, row),
+            &self.read(row, whole, tol),
+        )
+    }
+
+    /// Whether its replay proves the row, which its cells leave with
+    /// `cells`, at the node that decided it.
+    fn by_its_node(
+        &self,
+        session: &replay::Session<'_>,
+        at: Row<'_>,
+        cells: &replay::FromCells,
+    ) -> Result<bool, Canceled> {
+        match &self.replayed {
+            Some((_, replay)) => session.proves((&self.doc, replay), at, cells),
+            None => Ok(false),
+        }
+    }
+
+    /// Replays `readers` and what they read, in the check's own session.
     fn replay(
         &mut self,
-        open: &replay::Open<'_>,
-        mut readers: BTreeSet<RecipeNodeId>,
-    ) -> Result<bool, Canceled> {
-        if let Some((held, _)) = &self.replayed {
-            if readers.is_subset(held) {
-                return Ok(true);
-            }
-            readers.extend(held);
+        session: &replay::Session<'_>,
+        readers: BTreeSet<RecipeNodeId>,
+        resolver: Option<&Arc<dyn crate::part::PartResolver>>,
+    ) -> Result<(), Canceled> {
+        if matches!(&self.replayed, Some((held, _)) if *held == readers) {
+            return Ok(());
         }
         let asked: Vec<RecipeNodeId> = readers.iter().copied().collect();
-        self.replayed = open
-            .replay(
-                &self.doc,
-                &asked,
-                self.replayed.as_ref().map(|(_, held)| held),
-            )?
-            .map(|replay| (readers, replay));
-        Ok(self.replayed.is_some())
+        let held = self.replayed.as_ref().map(|(_, held)| held);
+        let replay = session.edited(&self.doc, &asked, held, resolver.cloned())?;
+        self.replayed = Some((readers, replay));
+        Ok(())
     }
 }
 
 /// `from` and every node `next` reaches from it.
-fn closed(
+pub(super) fn closed(
     from: impl IntoIterator<Item = RecipeNodeId>,
     next: impl Fn(RecipeNodeId) -> Vec<RecipeNodeId>,
 ) -> BTreeSet<RecipeNodeId> {
@@ -691,13 +701,17 @@ fn tried(doc: &ProfileDoc, edit: &MateEdit, tol: geom_core::Tol) -> Option<Profi
 /// reads an orientation, so the one the gesture seats the copy at says
 /// the same.
 fn establishes(
-    edited: &ProfileDoc,
-    row: &NamedCoincidence,
+    (edited, whole): (&ProfileDoc, &Asking<'_>),
+    row: &Decided,
     kind: VarKind,
     tol: geom_core::Tol,
 ) -> bool {
     let walked: Walked = constructions(edited, row, tol);
-    let stated = Stated::of(edited, tol);
+    let stated = Completed {
+        doc: edited,
+        stated: &Stated::of(edited, tol),
+        whole,
+    };
     match (kind, walked.as_slice()) {
         (VarKind::Axis, [Ok(a), Ok(b)]) => one_axis(edited, &stated, a, b),
         _ => stated_by_the_mates(edited, &stated, row, &walked, tol),
@@ -750,6 +764,11 @@ fn named_afresh(doc: &ProfileDoc, var: VarId, tol: geom_core::Tol) -> Option<Pro
             .map(|applied| applied.doc)
     })
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#[path = "completed_rows.rs"]
+mod completed_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -845,6 +864,62 @@ mod tests {
         )
     }
 
+    /// **An edit on a cut mints no id again**: the mint it is handed holds
+    /// every id that the document drew, each at its place. The document
+    /// here draws one of each kind.
+    #[test]
+    fn a_cuts_mint_holds_every_id_the_document_drew() {
+        let (doc, _) = bore_and_shaft();
+        let (profile, side) = (doc.nodes.iter())
+            .find_map(|(&id, node)| match node {
+                Node::Profile(program) => Some((id, program.ids[0][1])),
+                _ => None,
+            })
+            .unwrap();
+        let section = crate::LoftSection {
+            profile: profile.into(),
+            station: vec![crate::StationMove::Slide {
+                along: crate::Axis3::Z,
+                by: len(1.0),
+            }],
+            id: None,
+        };
+        let end = crate::LoftStrutEnd::Vertex {
+            piece: crate::DrawnPiece {
+                step: side,
+                role: crate::PieceRole::Leg,
+                member: Vec::new(),
+            },
+        };
+        let strut = crate::LoftStrut {
+            ends: vec![end.clone(), end],
+            id: None,
+        };
+        let loft = Node::Loft {
+            first: profile.into(),
+            first_id: None,
+            then: vec![section],
+            matching: crate::LoftMatch::Struts(vec![strut]),
+            v_degree: Formula::count(1),
+        };
+        let (doc, _) = inserted(doc, loft);
+        use crate::mint::Minted;
+        let drawn = doc.mint.log();
+        let kinds: [fn(&Minted) -> bool; 6] = [
+            |m| matches!(m, Minted::Node(_)),
+            |m| matches!(m, Minted::Var(_)),
+            |m| matches!(m, Minted::Step(_)),
+            |m| matches!(m, Minted::Constraint(_)),
+            |m| matches!(m, Minted::Section(_)),
+            |m| matches!(m, Minted::Strut(_)),
+        ];
+        assert!(
+            kinds.iter().all(|kind| drawn.iter().any(kind)),
+            "the premise"
+        );
+        assert_eq!(to_edit(&doc, &[]).mint.log(), drawn);
+    }
+
     /// **A re-asked proof answers for the edited document's own Zeros.**
     /// The bore is one cylinder on the Zero `foot − top`, and holds one
     /// of the two as its radius. Read for `shaft`, that one makes the two
@@ -866,7 +941,7 @@ mod tests {
             &stop.options(EvalOptions::default()),
             tol,
         );
-        let rows: Vec<NamedCoincidence> = ev
+        let rows: Vec<crate::coincide::NamedCoincidence> = ev
             .value(union)
             .expect("the union evaluates")
             .coincidences
@@ -886,26 +961,22 @@ mod tests {
             ("the top", one(&doc, top), false),
             ("both", one(&one(&doc, foot), top), true),
         ];
-        let answers = replay::rungs(
-            &doc,
-            &[(union, rows.as_slice())],
-            (&[vec![true]], &[vec![true]], &[vec![None]]),
-            None,
-            tol,
-            &stop,
-            |_, open| {
-                let mut answers = Vec::new();
-                for (what, edited, _) in &edited {
-                    let cells = replay::cells_of(edited, row);
-                    let replay = open.replay(edited, &cells, None)?.expect("replayed");
-                    let proven =
-                        open.proves_by_its_cells((edited, &replay), (union, row), (true, None));
-                    answers.push((*what, proven));
-                }
-                Ok(answers)
-            },
-        )
-        .expect("not canceled");
+        let row = Decided::of(row);
+        let one_axis = Reading {
+            axis: true,
+            ..Reading::default()
+        };
+        let answers = replay::in_session(&doc, core::iter::empty(), tol, &stop, |session| {
+            edited.each_ref().map(|(what, edited, _)| {
+                let cells = replay::cells_of(edited, &row);
+                let replay = session
+                    .edited(edited, &cells, None, None)
+                    .expect("not canceled");
+                let proven =
+                    session.proves_by_its_cells((edited, &replay), (union, &row), &one_axis);
+                (*what, matches!(proven, Some(Ok(_))))
+            })
+        });
         assert_eq!(answers, edited.map(|(what, _, proven)| (what, proven)));
     }
 }

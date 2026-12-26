@@ -553,3 +553,45 @@ fn a_retry_the_cap_withholds_is_counted() {
         "the full attempt is counted: {report:?}"
     );
 }
+
+/// **Every margin of one decision holds whether that decision was
+/// answered**: a bound with no sign beside a measured miss is answered, a
+/// measurement that reads zero beside a bound that shows nothing is not, and
+/// a decision before them keeps its own. Red where an entry holds whether
+/// its own margin gave a sign.
+#[test]
+fn a_margin_holds_whether_the_decision_it_was_compared_in_was_answered() {
+    let read = |bound: f64, point: f64| {
+        let (decisions, _) =
+            with_session_retry(budget(), SymRules::shipped(), SymRetry::none(), || {
+                let at = Sym::<f64>::from_f64;
+                let ((), decisions) = record(|| {
+                    let _ = geom_core::k_stats::decide(
+                        Asked::SymContradiction,
+                        Margin::of(at(1.0)),
+                        band(),
+                    );
+                    let _ = geom_core::k_stats::decide_measured(
+                        Asked::SymContradiction,
+                        Margin::held(geom_core::Held::<Sym<f64>>::bound(bound)).upper_bound(),
+                        || at(point),
+                        band(),
+                    );
+                });
+                decisions
+            });
+        let seen: Vec<_> = decisions.iter().map(|d| (d.sign, d.answered)).collect();
+        assert_eq!(seen[0], (Some(Sign::Positive), true), "the one before");
+        seen[1..].to_vec()
+    };
+    assert_eq!(read(1.0e-10, 0.0), [(Some(Sign::Zero), true)]);
+    // In the band, so the bound's margin has no sign of its own.
+    assert_eq!(
+        read(5.0e-9, 1.0),
+        [(None, true), (Some(Sign::Positive), true)]
+    );
+    assert_eq!(
+        read(5.0e-9, 0.0),
+        [(None, false), (Some(Sign::Zero), false)]
+    );
+}
