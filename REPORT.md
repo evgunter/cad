@@ -20,7 +20,7 @@ pose in sixty. The proof on paper holds. The code tries a direction that is not 
 6. **BROKEN.** Convex steps are undecided too (M3), one reason is false (m2), and one part takes 73 s (M4).
 7. **BROKEN by M1.** f64 proves in some poses; interval refuted all 300 of its own turns of the same two solids.
    Otherwise the lanes gave the same tally on 30 drawn parts, as did f64 at 1e-6, 1e-9 and 1.37e-12.
-8. **Mostly held.** 25 of 38 mutants die on the PR's rows. The survivors are under m5.
+8. **Mostly held.** 25 of 39 mutants die on the PR's rows. The survivors are under m5.
 
 ## MAJOR
 
@@ -66,7 +66,7 @@ not profile it. Another agent was building while I timed.
 
 ## MINOR
 
-- **m1. `PAIRS` counts pairs of edges read, not crossings** (`release.rs:192`, `at_crossings`). DEMONSTRATED. Two
+- **m1. `PAIRS` counts pairs of edges read, not crossings** (`release.rs:193`, `at_crossings`). DEMONSTRATED. Two
   polygons of 100 to 400 sides whose overlap is thin and away from their first edges: 12 of 54 are missed, and none
   without the limit. The module doc and the PR body speak only of crossings past a number.
 - **m2. A false reason.** DEMONSTRATED. Four holes askew by 0.1 to 0.3 ε answer `Unsettled` ("whether a face leans
@@ -78,7 +78,7 @@ not profile it. Another agent was building while I timed.
 - **m5. Mutants that live**, on the PR's rows with one seed: 8 (a rim's inner point need not be deep), 12 (one range
   inside the other), 15 (aside by face), 19 (same surface skip dropped), 25, 26 (`over` prunes nothing), 27, 28 (one
   crossing for each face), 30 (curvature term of `aside`; topo's own unit test was not run on it), 32, 33, 35 (**no
-  strips along a face's own edges**), 38. No row would notice 35, and no row turns a body in the way that shows M1 or M2.
+  strips along a face's own edges**), 38, 121 (no `PAIRS`). No row would notice 35, and no row turns a body in the way that shows M1 or M2.
 
 ## NOTE
 
@@ -109,7 +109,7 @@ Exercised: Q1, Q2, Q3, Q5, Q6, Q7. Q4 and Q8 gave nothing worth a line.
   the idea and not about the code. A reader who has a rounded boss will look elsewhere for the fault.
 - **Q1, `release.rs:633` and `lean.rs:457`. Sure.** Two private types named `Rim` hold a face's edge for two uses, and
   `Outline` and `Below` are two outlines of one face. A reader must keep apart which is meant.
-- **Q2, `release.rs:801`. Sure.** The doc of `overlap` says "the best strip or ring", and it tries rims too. The
+- **Q2, `release.rs:796`. Sure.** The doc of `overlap` says "the best strip or ring", and it tries rims too. The
   factors (`two`, `four`, over `π`) stand far from the proof that gives them.
 - **Q3, `a_body_releases_along_a_pull.rs:659`. Sure.** `Together | Unsettled` accepts the false reason of m2, so the
   row cannot fail on it.
@@ -122,7 +122,7 @@ as a comment or a name, and nothing there checks it.
 
 ## What I ran, and what I did not
 
-Ran: the PR's 17 rows at 1e-9, 1e-6 and 1.37e-12; 40 mutants and a disclosed 122; probes of drawn solids (wide and
+Ran: the PR's 17 rows at 1e-9, 1e-6 and 1.37e-12; 39 mutants, and 122 for M1; probes of drawn solids (wide and
 plain bands), nested shadows, convex steps, lenses, thin wafers, moved and turned parts, times. All on
 `newverbs/review-outline-probes`: `crates/sweep/tests/review_outline_probes.rs` and `review-mutants/`.
 
