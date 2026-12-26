@@ -21,9 +21,23 @@ where two of the barrel's walls meet:
 
 The first row's refusal is the one that
 [[a-marched-arc-ending-on-a-balls-pole-has-no-image-on-the-sphere-chart]] is
-about. Its likely cause, not checked: the arc's end there is not stated as
-one on the pole, so the image reads no reduced radial
-(`topo::pcurves::decision` decides which ends are).
+about.
+
+## Cause of the first row, traced on the union
+
+The arc's end is decided on the pole (`topo::pcurves::decision::singular_ends`:
+the vertex is at distance 0 from it), and the image does not read it there. The
+arc's net runs over the knots `(-1, 0)` and the edge over
+`(-0.9999999999999998, -1.42e-16)`, a rounding inside them at both ends.
+`net_ends_at_domain` (`crates/geom-brep/src/pcurve_cache/projected.rs`) asks an
+end's parameter to be the net's domain end bit for bit, so it reads none, and
+the first piece takes the lane that reads no end on the pole. Which step gives
+the edge those parameters is not traced; on a wall's inside, where the poses of
+PR 10689 build, the arc keeps its own ends.
+
+Two ways on: the step that puts the vertex on the arc keeps the arc's own end
+parameter where the vertex is that end, or the image reads an end within the
+band of the net's own as that end, with the difference charged.
 
 ## Done when
 

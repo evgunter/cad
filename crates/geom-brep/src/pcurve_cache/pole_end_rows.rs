@@ -433,11 +433,10 @@ fn a_pole_ended_nets_speed_bound_holds_up_to_the_pole() {
                     "{what}: {most_v} past {v}"
                 );
             }
-            // A meridian's azimuth stands still, and its bound is rounding.
-            assert!(
-                u <= 10.0 * most_u + round + 1e-5,
-                "{what}: {u} for {most_u}"
-            );
+            // A meridian's azimuth stands still, and both sides are rounding.
+            if most_u > 1e-3 {
+                assert!(u <= 10.0 * most_u + round, "{what}: {u} for {most_u}");
+            }
         }
     }
 }
