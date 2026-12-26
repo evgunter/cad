@@ -20,7 +20,7 @@ type Case = (
     &'static str,
     Vec<Vec<ProfileLoop<f64>>>,
     Vec<Affine3<f64>>,
-    sweep::LoftMatch,
+    sweep::LoftMatch<f64>,
     usize,
 );
 
