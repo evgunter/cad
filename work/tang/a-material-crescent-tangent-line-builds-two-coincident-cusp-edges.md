@@ -146,5 +146,5 @@ form by hand, for a line that ends inside the plane face at both ends:
 the wall's edge on the line doubled (`mef`), the face between the two
 made the plane face's ring (`kfmrh_describing`).
 
-Two spline faces on one ray are not ordered, and refuse
-`TouchUnread::Degenerate`.
+A spline wall is not ordered
+(`two-coincident-edges-beside-a-spline-wall-are-ordered-at-first-order-alone`).

@@ -4517,7 +4517,8 @@ const BEND_ROWS: geom_brep::ReachRows<LineWedgeRead, geom_brep::EverySign> = geo
 ///
 /// [`RayPair::Along`] where the two are one surface's or part nowhere as
 /// the band reads them, and [`RayPair::Unread`] beside a spline face,
-/// whose bend is not read here.
+/// whose bend is not read here
+/// (`work/censusread/two-coincident-edges-beside-a-spline-wall-are-ordered-at-first-order-alone.md`).
 fn beside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     w: &Wedge<T>,
