@@ -23,6 +23,11 @@
 //!   domain, and the normal's turn across the seams between them.
 //! - [`laps`]: a closed channel's laps numbered, for a reader that follows
 //!   an image across its seams or cuts it there.
+//! - [`by_lap`]: the points of a path grouped by the lap each lies on, for
+//!   a reader that measures between them. [`laps`] numbers a coordinate at
+//!   its middle, and [`eval_in_cover`] answers one copy of it or both
+//!   hulled; a distance is the path's own only between two points that every
+//!   member has on one lap.
 //! - [`repeated`]: the net repeated over the laps a face touches, for a
 //!   reader of one net over one domain.
 //! - [`placed_on_net`] and [`off_placement`]: the placed copy of an image,
@@ -398,6 +403,81 @@ pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band)
         across(us[1], vs[1]);
     }
     point
+}
+
+/// How many parts a path along a chart is measured in, at even parameters,
+/// by a reader that asks whether two places of the chart are shown apart.
+// work-bound: unspendable — every part is measured, and which places are shown apart turns on how many
+pub const MEASURED_PARTS: u32 = 4;
+
+/// **`path`, points of `chart`'s cover, evaluated and grouped by lap**: each
+/// group the points that lie on one lap, in the path's order. `closed` says
+/// which channels (`[u, v]`) the reader has decided closed.
+///
+/// **Two points of one group are joined by the path's own chart**: between
+/// them it stays in the knot domain, so their distance is no longer than the
+/// path. Of two groups nothing is said. That a net closes says its two
+/// sides' control points are within the band ([`crate::spline_net_closes`]),
+/// and nothing of their weights, so the same point of two sides can stand
+/// apart by a jump that is no part of the path.
+///
+/// A coordinate on a seam is on the laps both sides of it, on each as that
+/// lap's own end. A point that some member has past a seam and another short
+/// of it is in no group, and so is one that is no number.
+///
+/// In a channel that is open the chart ends at its domain, and a coordinate
+/// past it is held to the end. That brings no two points of the path farther
+/// apart in the channel.
+pub fn by_lap<T: Decide>(
+    chart: &NurbsSurface<T>,
+    closed: [bool; 2],
+    path: &[Point2<T>],
+) -> Vec<Vec<Point3<T>>> {
+    let domains = [
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    ];
+    let along = |p: Point2<T>, axis: usize| [p.x, p.y][axis];
+    // The laps a point of the path can be on: a schedule, read off the ends
+    // of its coordinate. [`inside`] decides which it is on.
+    let laps = |axis: usize| -> std::collections::BTreeSet<i32> {
+        let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+        let (lo, hi) = domains[axis];
+        let (true, Some((lo, _)), Some((_, hi))) = (closed[axis], ends(lo), ends(hi)) else {
+            return [0].into();
+        };
+        path.iter()
+            .filter_map(|&p| ends(along(p, axis)))
+            .flat_map(|(a, b)| [a, b])
+            .flat_map(|x| {
+                #[allow(clippy::cast_possible_truncation)]
+                let lap = ((x - lo) / (hi - lo)).floor() as i32;
+                [lap.saturating_sub(1), lap, lap.saturating_add(1)]
+            })
+            .collect()
+    };
+    let on_lap = |axis: usize, x: T, lap: i32| {
+        let (lo, hi) = domains[axis];
+        if !closed[axis] {
+            return Some(x.max(lo).min(hi));
+        }
+        let x = if lap == 0 {
+            x
+        } else {
+            Period::of_domain(lo, hi).moved(x, lap.saturating_neg())
+        };
+        inside(x, (lo, hi)).then_some(x)
+    };
+    let (us, vs) = (laps(0), laps(1));
+    us.iter()
+        .flat_map(|&u| vs.iter().map(move |&v| [u, v]))
+        .map(|[lap_u, lap_v]| {
+            path.iter()
+                .filter_map(|&p| Some(chart.eval(on_lap(0, p.x, lap_u)?, on_lap(1, p.y, lap_v)?)))
+                .collect::<Vec<_>>()
+        })
+        .filter(|group| !group.is_empty())
+        .collect()
 }
 
 /// The channel of a net `image` over `span` whose midpoint is past the

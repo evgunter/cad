@@ -43,6 +43,7 @@ use geom_core::{
     Band, COINCIDENCE_RECOURSE, Decide, Held, Indeterminate, Margin, Point3, Real, Sign,
 };
 
+use crate::chart_cover::MEASURED_PARTS;
 use crate::ssi::ChartAxis;
 
 geom_core::decisions! {
@@ -322,11 +323,6 @@ impl<T: Real> core::fmt::Display for IsoRowError<T> {
 
 impl<T: Real> std::error::Error for IsoRowError<T> {}
 
-/// How many parts of a row its points are measured at
-/// ([`iso_boundary_row`]).
-// work-bound: unspendable — every part is measured, and which rows are shown apart turns on how many
-const ROW_PARTS: u32 = 4;
-
 /// **The boundary row of a chart at a fixed parameter, selected by the
 /// stored parameter** — [`boundary_iso_u`] (`axis` [`ChartAxis::U`],
 /// the `u = const` row) or [`boundary_iso_v`] (`ChartAxis::V`) with the
@@ -392,7 +388,7 @@ pub fn iso_boundary_row<T: Decide>(
         ChartAxis::V => fit.knot_values_u().domain(),
     };
     let on_row = |x: T, k: u32| {
-        let y = across.0 + (across.1 - across.0) * (T::integer(k) / T::integer(ROW_PARTS));
+        let y = across.0 + (across.1 - across.0) * (T::integer(k) / T::integer(MEASURED_PARTS));
         match axis {
             ChartAxis::U => fit.eval(x, y),
             ChartAxis::V => fit.eval(y, x),
@@ -404,7 +400,7 @@ pub fn iso_boundary_row<T: Decide>(
             IsoRow::AtDomainEnd,
             Margin::held(within).upper_bound(),
             || {
-                (0..=ROW_PARTS)
+                (0..=MEASURED_PARTS)
                     .map(|k| on_row(at, k).distance(on_row(end, k)))
                     .fold(T::zero(), |apart, d| apart.max(d))
                     .without_tangent()
@@ -859,6 +855,26 @@ mod tests {
         }
         read::<f64>();
         read::<geom_core::Interval>();
+    }
+
+    /// **Two ends whose rows stand near each other are both asked, whatever
+    /// the net's closing reads**: here the last row is five zeros off the
+    /// first, which is in band and called neither closed nor open.
+    #[test]
+    fn the_last_end_of_a_nearly_closed_net_is_read() {
+        let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let band = Band::new(1e-9, 1e-8).unwrap();
+        let control = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0), (5e-9, 0.0)]
+            .into_iter()
+            .flat_map(|(x, y)| [0.0, 1.0].map(|z| Point3::new(x, y, z)))
+            .collect();
+        let net = NurbsSurface::new(ku, kv, control, vec![1.0; 8]).unwrap();
+        assert!(!crate::spline_net_closes(&net, ChartAxis::U, band));
+        for u in [0.0, 1.0] {
+            let got = iso_boundary_row(&net, ChartAxis::U, u, band).map(|(_, end)| end);
+            assert!(matches!(got, Ok(end) if end == u), "u = {u}: {got:?}");
+        }
     }
 
     /// The boundary-row coincidence escalating, raised for real at

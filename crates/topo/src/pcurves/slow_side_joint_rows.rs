@@ -10,8 +10,8 @@
 //! [`a_step_that_comes_back_is_measured_between_its_ends`] and
 //! [`a_step_across_a_seam_is_read_a_period_back`];
 //! `joint-exit-held` (the exit held to the domain where the net closes) reds
-//! [`a_joint_past_a_seam_is_measured_on_its_own_lap`] and
-//! [`a_wall_whose_rim_ends_a_hair_past_its_generator_is_undecided`];
+//! [`a_joint_past_a_seam_is_measured_on_its_own_lap`] and the rows of
+//! `joint_past_a_seam_rows`;
 //! `open-gap-skips-the-fits` (the fits asked of a definite gap alone) reds
 //! [`an_open_gap_at_a_fit_is_asked_of_the_fit`].
 
@@ -20,8 +20,9 @@ use std::sync::Arc;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, NurbsSurface, Surface};
 use geom_brep::{Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Interval, Point2, Point3, Real, Tol};
+use geom_core::{Band, Interval, Point2, Point3, Real, Sign, Tol};
 
+use super::decision::{JointStep, PcurveJointRead};
 use super::{ChartPeriods, DescribedChart, PinMiss, decide_plain_joint};
 
 fn band() -> Band {
@@ -83,11 +84,10 @@ fn a_gap_within_the_band_on_a_slow_side_is_undecided() {
         let net = slow_at_its_side(side);
         assert!(apart(&net, [gap, 0.0], [0.0, 0.0]) < z, "within the band");
         let got = joint(&net, [gap, 0.0], [0.0, 0.0]);
-        let Err(PinMiss::Escalated(cause)) = got else {
+        let Err(miss @ PinMiss::Escalated(..)) = got else {
             panic!("side {side}, gap {gap:e}: {got:?}")
         };
-        let said = super::joint_refusal(crate::HalfEdgeKey::default(), PinMiss::Escalated(cause))
-            .to_string();
+        let said = super::joint_refusal(crate::HalfEdgeKey::default(), miss).to_string();
         assert!(said.contains(geom_core::COINCIDENCE_RECOURSE), "{said}");
         assert!(!said.contains("olerance"), "{said}");
     }
@@ -193,21 +193,29 @@ fn ring_joint<T: geom_core::Decide>(
     ) {
         Ok(_) => "closes",
         Err(PinMiss::Discontinuity) => "a gap",
-        Err(PinMiss::Escalated(_)) => "undecided",
+        Err(PinMiss::Escalated(..)) => "undecided",
         Err(_) => "another refusal",
     }
 }
 
 /// **A joint past a seam is measured where it lies.** Exit and entry each
 /// on the domain or a lap past either end: a gap near ε is open, and one of
-/// metres is a gap, beside the seam and across it. More than a lap out,
-/// nothing is measured and either is open.
+/// metres is a gap, beside the seam and across it.
 #[test]
 fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
     fn read<T: geom_core::Decide>(lift: fn(f64) -> T) {
         let net = ring(1.0);
         let d = 1.2 * band().zero();
-        for (exit, entry) in [(0.3, 0.3), (0.3, 1.3), (1.3, 1.3), (1.3, 0.3), (-0.2, 0.8)] {
+        for (exit, entry) in [
+            (0.3, 0.3),
+            (0.3, 1.3),
+            (1.3, 1.3),
+            (1.3, 0.3),
+            (-0.2, 0.8),
+            (-0.4, -0.4),
+            (2.3, 0.3),
+            (2.3, 2.3),
+        ] {
             let near = ring_joint(&net, (exit + d, entry, 0.0), lift);
             assert_eq!(near, "undecided", "from {exit} + d to {entry}");
             let far = ring_joint(&net, (exit + 0.2, entry, 0.0), lift);
@@ -216,13 +224,6 @@ fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
         for (exit, entry) in [(1.1, 0.9), (0.1, 0.9), (0.9, 0.1), (-0.1, 0.1), (0.9, 1.1)] {
             let across = ring_joint(&net, (exit, entry, 0.0), lift);
             assert_eq!(across, "a gap", "across the seam, from {exit} to {entry}");
-        }
-        for exit in [2.3 + d, 2.5] {
-            assert_eq!(
-                ring_joint(&net, (exit, 0.3, 0.0), lift),
-                "undecided",
-                "{exit}"
-            );
         }
     }
     read::<f64>(|x| x);
@@ -237,52 +238,72 @@ fn a_joint_past_a_seam_is_measured_on_its_own_lap() {
 fn a_seams_jump_is_not_the_steps_length() {
     let net = ring(3.0);
     assert!(apart(&net, [0.0, 0.5], [1.0, 0.5]) > 0.1, "the sides part");
-    let d = 0.6 * band().zero();
+    let d = 0.1 * band().zero();
     for (exit, entry) in [(1.0 - d, d), (d, 1.0 - d), (1.0 - d, 1.0 + d), (-d, d)] {
         let got = ring_joint::<f64>(&net, (exit, entry, 0.5), |x| x);
         assert_eq!(got, "undecided", "from {exit:e} to {entry:e}");
     }
 }
 
-/// **A whole wall whose rim ends a hair past its generator is undecided**,
-/// and no torn boundary. Each edge is within ε of the corner they share,
-/// and certifies; their images are 1.4ε apart there, past the seam.
-#[test]
-fn a_wall_whose_rim_ends_a_hair_past_its_generator_is_undecided() {
-    use crate::test_support_closed_wall::{barrel, barrel_solid, generator, rim};
-    let tol = Tol::witness();
-    let wall = barrel(1.0, 0.0);
-    let (a, b) = (0.2, 0.7);
-    let mut body = barrel_solid(&wall, (a, b), tol);
-    let speed = apart(&wall, [a - 1e-6, 1.0], [a + 1e-6, 1.0]) / 2e-6;
-    let off = 0.7 * band().zero() / speed;
-    let key = (body.faces().map(|(_, face)| face.surface))
-        .find(|&key| matches!(body.get_surface(key), Ok(Surface::Nurbs(_))))
-        .unwrap();
-    let edges: Vec<_> = body.edges().map(|(key, _)| key).collect();
-    let (mut rims, mut generators) = (0, 0);
-    for edge in edges {
-        let half = body.get_edge(edge).unwrap().he_plus;
-        let (carrier, t0, t1) = super::half_edge_carrier(&body, half).unwrap();
-        let (p, q) = (carrier.eval(t0), carrier.eval(t1));
-        let spec = if t0 == b && p.z == 1.0 {
-            rims += 1;
-            rim(&wall, key, geom_brep::ChartAxis::U, (b, a + 1.0 + off), 1.0)
-        } else if p.z != q.z && p.distance(wall.eval(a, 0.0)) < 1e-3 {
-            generators += 1;
-            generator(&wall, key, geom_brep::ChartAxis::U, a - off)
-        } else {
-            continue;
-        };
-        crate::construction::Construct::set_edge_curve(&mut body, edge, spec, tol)
-            .expect("each edge is within ε of its corner");
+/// The step from `exit` to `entry` on the open chart of `sheet`.
+fn step(sheet: &Surface<f64>, exit: Point2<f64>, entry: Point2<f64>) -> JointStep<'_, f64> {
+    JointStep {
+        chart: DescribedChart::of(sheet),
+        net: sheet.spline_chart().unwrap(),
+        exit,
+        entry,
+        closed: [false; 2],
+        free: [false; 2],
     }
-    assert_eq!((rims, generators), (1, 1));
-    let got = crate::mint_pcurves(&mut body, tol);
-    assert!(
-        matches!(got, Err(super::PcurveMintError::Escalated { .. })),
-        "{got:?}"
+}
+
+/// **A free channel's gap is no part of the step.** Either channel freed,
+/// the step is the other's alone.
+#[test]
+fn a_free_channel_is_held_at_the_exit() {
+    let net = Surface::Nurbs(Arc::new(slow_at_its_side(0.5)));
+    let whole = step(&net, Point2::new(0.2, 0.1), Point2::new(0.5, 0.5));
+    let reach = |free| JointStep { free, ..whole }.reach();
+    for (free, want) in [
+        ([false; 2], 0.5),
+        ([true, false], 0.4),
+        ([false, true], 0.3),
+    ] {
+        assert!(
+            (reach(free) - want).abs() < 1e-12,
+            "{free:?}: {}",
+            reach(free)
+        );
+    }
+}
+
+/// **A step a rounding past an open side is measured on the side**, and a
+/// longer way past counts for nothing.
+#[test]
+fn a_step_past_an_open_side_is_held_to_it() {
+    let net = Surface::Nurbs(Arc::new(slow_at_its_side(0.5)));
+    let past = 1.0 + f64::EPSILON;
+    let along = step(&net, Point2::new(0.2, past), Point2::new(0.6, past));
+    assert!((along.reach() - 0.4).abs() < 1e-12, "{}", along.reach());
+    let out = step(&net, Point2::new(-0.5, 0.0), Point2::new(0.0, 0.0));
+    assert_eq!(out.reach(), 0.0);
+}
+
+/// **The roundings the gap was read at come off the length measured**: a
+/// gap just past the band is definite as it stands, and open where the sums
+/// could have made it.
+#[test]
+fn a_gap_within_its_sums_rounding_of_the_band_is_open() {
+    let net = Surface::Nurbs(Arc::new(slow_at_its_side(0.5)));
+    let e = band().escalate();
+    let gap = step(
+        &net,
+        Point2::new(0.5, 0.0),
+        Point2::new(0.5 + 1.05 * e, 0.0),
     );
+    let read = |rounding: f64| gap.decide(PcurveJointRead::FitGap, rounding, band());
+    assert!(matches!(read(0.0), Ok(Sign::Positive)), "{:?}", read(0.0));
+    assert!(read(0.1 * e).is_err(), "{:?}", read(0.1 * e));
 }
 
 /// The fit of `carrier`'s image `net` on `surface`, and the same net
@@ -343,7 +364,7 @@ fn an_open_gap_at_a_fit_is_asked_of_the_fit() {
         joint_into(&net, &stated, exit),
     );
     assert!(matches!(f, PinMiss::FitGap), "{f:?}");
-    assert!(matches!(s, PinMiss::Escalated(_)), "{s:?}");
+    assert!(matches!(s, PinMiss::Escalated(..)), "{s:?}");
 }
 
 /// **A gap one fit could close is never the body's defect**: on a sheet
@@ -374,7 +395,7 @@ fn a_gap_a_fit_could_close_is_not_the_bodys_on_an_uneven_chart() {
         assert!(apart(net, [entry.x, entry.y], [exit.x, exit.y]) < z);
         let got = joint_into(net, image, exit);
         assert!(
-            matches!(got, PinMiss::FitGap | PinMiss::Escalated(_)),
+            matches!(got, PinMiss::FitGap | PinMiss::Escalated(..)),
             "{got:?}"
         );
     }
@@ -401,7 +422,7 @@ fn the_step_is_measured_over_a_box() {
         ) {
             Ok(_) => "closes",
             Err(PinMiss::Discontinuity) => "a gap",
-            Err(PinMiss::Escalated(_)) => "undecided",
+            Err(PinMiss::Escalated(..)) => "undecided",
             Err(_) => "another refusal",
         }
     };

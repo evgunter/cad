@@ -172,7 +172,7 @@ fn a_joint_gap_at_a_fit_is_the_lanes_frontier() {
         Point2::new(entry.x - b.escalate() - 0.5 * b.zero(), entry.y)
     });
     assert!(
-        matches!(fit, Err(super::decision::PinMiss::Escalated(_))),
+        matches!(fit, Err(super::decision::PinMiss::Escalated(..))),
         "a gap whose allowance leaves it in the sliver is undecided: {fit:?}"
     );
     assert!(

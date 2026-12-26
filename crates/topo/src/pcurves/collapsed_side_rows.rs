@@ -56,7 +56,7 @@ fn a_joint_on_a_collapsed_side_is_the_identity_and_one_ulp_off_it_is_undecided()
         "one ulp apart: no singular point"
     );
     assert!(
-        matches!(joint(&apart, pole), Err(PinMiss::Escalated(_))),
+        matches!(joint(&apart, pole), Err(PinMiss::Escalated(..))),
         "one ulp apart: not the identity, and no gap shown, read {:?}",
         joint(&apart, pole)
     );
