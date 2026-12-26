@@ -266,7 +266,8 @@ fn run(c: &Case) -> String {
             }
         } else {
             // One wall alone: the outer's ("wall") or the first tool's ("hole"), by d outward of the material.
-            let d = -t;
+            // A chart moves along its own normal, out of a hole's axis.
+            let d = if mode == "wall" { -t } else { t };
             let want_r = if mode == "wall" { s.outer.r } else { s.tools[0].r };
             let faces: Vec<_> = body.faces().map(|(k, _)| k).filter(|k| match body.face_surface(*k) {
                 Ok(geom::Surface::Cylinder { radius, .. }) => (radius.get() - want_r).abs() < 1e-9, _ => false }).collect();

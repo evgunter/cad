@@ -1,0 +1,241 @@
+diff --git a/crates/topo/src/offset_derive.rs b/crates/topo/src/offset_derive.rs
+index a45396ed23c..067d37b34b9 100644
+--- a/crates/topo/src/offset_derive.rs
++++ b/crates/topo/src/offset_derive.rs
+@@ -1922,6 +1922,13 @@ pub(crate) fn analytic_root<T: geom_brep::ScalarLanes>(
+     Ok(Ok(t))
+ }
+ 
++/// Review mutants, picked by the environment.
++#[allow(clippy::disallowed_methods, missing_docs)]
++pub(crate) fn mutant(n: &str) -> bool {
++    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == n
++}
++
+ /// **The root a moved corner keeps**: [`analytic_root`]'s, where the
+ /// carrier crosses `surface` there the way the old edge crossed the old
+ /// surface at the old corner, whose sine is `was`; otherwise the first
+@@ -1978,7 +1985,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
+         },
+         |read| !turned(read),
+     );
+-    if !turned(&sense) {
++    if !turned(&sense) || mutant("M2") {
+         return Ok(Ok(found));
+     }
+     let start = carrier.eval(seed);
+@@ -1989,6 +1996,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
+         Sign::Negative => false,
+         Sign::Zero => return Ok(Err(CornerVerdict::NoRoot)),
+     };
++    let back = back != mutant("M4");
+     let far = carrier
+         .period()
+         .map_or_else(|| arm_at(start).length(), geom_core::period::Period::length);
+@@ -4029,3 +4037,106 @@ mod nearer_rows {
+         assert!(tally.open > 0, "{tally:?}");
+     }
+ }
++
++/// Review of 11538: a line through a wall that then moves. The crossing a
++/// corner is on goes on with the wall, and while no two crossings have met
++/// it keeps its place in the line's order: that is the answer held to.
++#[cfg(test)]
++#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::print_stdout, missing_docs)]
++mod review_11538 {
++    use geom::{Curve3, Surface};
++    use geom_core::{Band, Point3, UnitVec3, Vec3};
++    struct R(u64);
++    impl R {
++        fn f(&mut self, a: f64, b: f64) -> f64 {
++            self.0 ^= self.0 << 13;
++            self.0 ^= self.0 >> 7;
++            self.0 ^= self.0 << 17;
++            a + (b - a) * (self.0 >> 11) as f64 / (1u64 << 53) as f64
++        }
++    }
++    fn wall(kind: usize, m: f64) -> Surface<f64> {
++        let tol = geom_core::Tol::witness();
++        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
++        match kind {
++            0 => Surface::Cylinder { frame, radius: geom::Radius::fixture(1.0 + m, tol) },
++            1 => Surface::Sphere { frame, radius: geom::Radius::fixture(1.0 + m, tol) },
++            2 => Surface::Torus { frame, ring: geom::RingTorus::fixture(3.0, 1.0 + m, tol) },
++            _ => {
++                let k: f64 = 0.5;
++                let frame = geom::Frame::new(Point3::new(0.0, 0.0, -m * k.hypot(1.0) / k), Vec3::unit_z(), Vec3::unit_x());
++                Surface::Cone { frame, slope: geom::ConeSlope::fixture_half_angle(k.atan()) }
++            }
++        }
++    }
++    fn roots(s: &Surface<f64>, c: &Curve3<f64>) -> Vec<f64> {
++        let f = |t: f64| geom_brep::implicit_residual(s, c.eval(t));
++        let n = 800;
++        let at = |i: usize| -12.0 + 24.0 * i as f64 / n as f64;
++        (0..n)
++            .filter(|&i| f(at(i)) * f(at(i + 1)) < 0.0)
++            .map(|i| {
++                let (mut a, mut b) = (at(i), at(i + 1));
++                for _ in 0..60 {
++                    let m = 0.5 * (a + b);
++                    if f(a) * f(m) <= 0.0 { b = m } else { a = m }
++                }
++                0.5 * (a + b)
++            })
++            .collect()
++    }
++    #[test]
++    fn survey() {
++        let band = Band::linear(geom_core::Tol::witness()).unwrap();
++        for kind in 0..4 {
++            for slide in [1.0, 2.0] {
++                let mut r = R(0x1234_5678_9abc_def1);
++                let (mut n, mut right, mut wrong, mut none, mut graze, mut other, mut newton) = (0, 0, 0, 0, 0, 0, 0);
++                let mut shown = 0;
++                while n < 1500 {
++                    let mut p = Point3::new(r.f(-3.5, 3.5), r.f(-3.5, 3.5), r.f(-0.9, 2.5));
++                    let d = Vec3::new(r.f(-1.0, 1.0), r.f(-1.0, 1.0), r.f(-1.0, 1.0));
++                    if d.norm() < 0.2 { continue; } let dir = UnitVec3::squared(d * (1.0 / d.norm()));
++                    let dir: UnitVec3<f64> = dir;
++                    let line = |p| Curve3::Line(geom::Line { origin: p, dir });
++                    let old = wall(kind, 0.0);
++                    let c0 = line(p);
++                    let was = roots(&old, &c0);
++                    let m = r.f(-0.6, 0.6);
++                    let new = wall(kind, m);
++                    p = p + Vec3::new(r.f(-1.0, 1.0), r.f(-1.0, 1.0), r.f(-1.0, 1.0)) * slide;
++                    let c1 = line(p);
++                    let now = roots(&new, &c1);
++                    if was.is_empty() || was.len() != now.len() { continue; }
++                    // The count stays the same all the way.
++                    let steady = (1..6).all(|i| {
++                        let s = f64::from(i) / 6.0;
++                        let q = c0.eval(0.0) + (p - c0.eval(0.0)) * s;
++                        roots(&wall(kind, m * s), &line(q)).len() == was.len()
++                    });
++                    if !steady { continue; }
++                    let k = (r.f(0.0, was.len() as f64) as usize).min(was.len() - 1);
++                    n += 1;
++                    let (q, t) = c0.ders1(was[k]);
++                    let sine = super::sine_between(&old, q, t);
++                    let len = r.f(0.5, 6.0) * if r.f(0.0, 1.0) < 0.5 { 1.0 } else { -1.0 };
++                    let span = (was[k].min(was[k] + len), was[k].max(was[k] + len));
++                    if let Ok(Ok(t)) = super::analytic_root(&new, &c1, was[k], (&c1, span), band) {
++                        newton += usize::from((t - now[k]).abs() > 1e-6);
++                    }
++                    match super::kept_root(&new, &c1, (was[k], sine), (&c1, span), band) {
++                        Ok(Ok(t)) if (t - now[k]).abs() < 1e-6 => right += 1,
++                        Ok(Ok(t)) => {
++                            wrong += 1;
++                            if shown < 2 { shown += 1; println!("  kind {kind}: wall by {m:.3}, crossings {was:.3?} -> {now:.3?}, corner {k}, got {t:.3}"); }
++                        }
++                        Ok(Err(super::CornerVerdict::NoRoot)) => none += 1,
++                        Ok(Err(super::CornerVerdict::Graze { .. })) => graze += 1,
++                        _ => other += 1,
++                    }
++                }
++                println!("kind {kind} slide {slide}: of {n}: right {right}, WRONG {wrong} (main's Newton {newton}), no-root {none}, graze {graze}, other {other}");
++            }
++        }
++    }
++}
+diff --git a/crates/topo/src/replace_face.rs b/crates/topo/src/replace_face.rs
+index 1e63843f88a..28f92c57b5f 100644
+--- a/crates/topo/src/replace_face.rs
++++ b/crates/topo/src/replace_face.rs
+@@ -5765,7 +5765,7 @@ fn net_about<T: Decide>(
+ /// a marched loop with one vertex taking its whole turn; a transported edge
+ /// reads each end from its own parameter. Each must name its corner
+ /// within ε, or the corner and the edge disagree.
+-fn read_ends<T: Decide>(
++fn read_ends<T: geom::StoresFoot>(
+     plan: &mut EdgePlan<T>,
+     moved: &BTreeMap<VertexKey, Point3<T>>,
+     seeds: Option<(T, T)>,
+@@ -5837,6 +5837,10 @@ fn read_ends<T: Decide>(
+         corner_beyond_range(vertex, [(carrier.eval(t), point)])?;
+     }
+     let gaps = ends.map(|(_, point, t)| carrier.eval(t).distance(point));
++    if crate::offset_derive::mutant("DBG") {
++        let far = |p: Point3<T>| crate::offset_derive::passes_nearest(carrier.curve(), carrier.period().map_or((plan.spec.param_start, plan.spec.param_end), |u| (plan.spec.param_start, plan.spec.param_start + u.length())), p, band);
++        eprintln!("read_ends {edge:?} seeds {:?} t {t0:?} {t1:?} gaps {gaps:?} nearest {:?} {:?}", (plan.spec.param_start, plan.spec.param_end), far(p_start), far(p_end));
++    }
+     if let Some((at, gap)) =
+         gaps_apart(&gaps, tol, band).map_err(|source| ReplaceFaceError::Escalated { source })?
+     {
+@@ -6056,7 +6060,7 @@ fn runs_forward<T: Decide>(
+     let left = carrier.period().filter(|_| !closed);
+     Ok(forward(run)?
+         && match left {
+-            Some(turn) => forward(turn.length() - run)?,
++            Some(turn) => crate::offset_derive::mutant("M7") || forward(turn.length() - run)?,
+             None => true,
+         })
+ }
+@@ -6113,7 +6117,13 @@ fn on_loop<T: Decide>(
+     let landed = corners[2..].iter().filter_map(|v| moved.get(v).copied());
+     Some(OnLoop {
+         middle: middle(plan.edge)?,
+-        others: arcs.into_iter().filter_map(middle).chain(landed).collect(),
++        others: if crate::offset_derive::mutant("M8") {
++            arcs.into_iter().filter_map(middle).collect()
++        } else if crate::offset_derive::mutant("M9") {
++            landed.collect()
++        } else {
++            arcs.into_iter().filter_map(middle).chain(landed).collect()
++        },
+     })
+ }
+ 
+@@ -6139,6 +6149,9 @@ fn on_its_turn<T: geom::StoresFoot>(
+     on_loop: &OnLoop<T>,
+     band: Band,
+ ) -> Result<(), ReplaceFaceError<T>> {
++    if crate::offset_derive::mutant("M3") {
++        return Ok(());
++    }
+     let carrier = &plan.spec.carrier;
+     let Some(turn) = carrier.period() else {
+         return Ok(());
+@@ -6167,11 +6180,13 @@ fn on_its_turn<T: geom::StoresFoot>(
+         let foot = turn.near(foot, middle);
+         Ok::<_, ReplaceFaceError<T>>(ahead(t0, foot)? && ahead(foot, end)?)
+     };
+-    if !holds(on_loop.middle)? {
++    if !crate::offset_derive::mutant("M5") && !holds(on_loop.middle)? {
++        if crate::offset_derive::mutant("DBG") { eprintln!("on_its_turn {:?}: middle outside {t0:?}..{end:?}", plan.edge); }
+         return Ok(());
+     }
+-    for &other in &on_loop.others {
+-        if holds(other)? {
++    for (k, &other) in on_loop.others.iter().enumerate() {
++        if !crate::offset_derive::mutant("M6") && holds(other)? {
++            if crate::offset_derive::mutant("DBG") { eprintln!("on_its_turn {:?}: other {k} of {} inside {t0:?}..{end:?}", plan.edge, on_loop.others.len()); }
+             return Ok(());
+         }
+     }
+@@ -6378,6 +6393,13 @@ fn end_derived<T: geom::StoresFoot>(
+     spline_foot: Option<impl geom_brep::SplineFootOf<T>>,
+ ) -> Result<(), ReplaceFaceError<T>> {
+     read_ends(plan, moved, None, band, tol, spline_foot)?;
++    if crate::offset_derive::mutant("DBG") {
++        eprintln!("end_derived {:?}: marched {} on_loop {:?} period {} knots {:?}", plan.edge, plan.marched, on_loop.map(|l| l.others.len()), plan.spec.carrier.period().is_some(), plan.spec.carrier.knot_breaks().map(|b| (b.first().copied(), b.last().copied())));
++        if let Some(b) = plan.spec.carrier.knot_breaks() {
++            let (p, q) = (plan.spec.carrier.eval(b[0]), plan.spec.carrier.eval(b[b.len() - 1]));
++            eprintln!("  carrier from {p:?} to {q:?}, apart {:?}; ball {:?}: ends stand {:?} {:?} from its centre; corners {:?}", p.distance(q), plan.read_over.map(|r| r.radius()), plan.read_over.map(|r| r.center().distance(p)), plan.read_over.map(|r| r.center().distance(q)), [plan.start, plan.end].map(|v| plan.read_over.map(|r| r.center().distance(moved[&v]))));
++        }
++    }
+     if let Some(on_loop) = on_loop {
+         on_its_turn(plan, on_loop, band)?;
+     }
+@@ -6459,6 +6481,9 @@ fn past_its_reading<T: Decide>(
+     moved: &BTreeMap<VertexKey, Point3<T>>,
+     band: Band,
+ ) -> Result<Option<[Point3<T>; 2]>, ReplaceFaceError<T>> {
++    if crate::offset_derive::mutant("M1") {
++        return Ok(None);
++    }
+     let Some(ball) = plan.read_over else {
+         return Ok(None);
+     };
