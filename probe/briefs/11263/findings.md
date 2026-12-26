@@ -74,3 +74,27 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q7, and part of Q8. The first two matter most.
 - Ran: the hunt on main (fd87bd8bc9) and the head; drawn orders on the head; chosen poses on 68030efd95; boxes; the reader's fuzz; 12 mutants; the PR's Boolean rows. All at default ε, opt 1.
 - Only read: the tracker rows, ERROR-DESIGN's E6 not at all, `read_in_turn` only through its use. I did not run the suites, 1e-6, the author's `wlong` and `chain` families, or a split. Two torus documents ran out of time on both sides. The mutants ran against the rows named in M4, not the whole of topo.
 - One correction to the brief: the 34 flipped bodies are of `inset`; the same holds over 94 operations of mine.
+
+---
+
+PR 11263, addition: beside PR 11206 (merge 1a06ae75cf). My report at 6c1454f54e stands, with one more MINOR (M6).
+
+**Do they answer one question twice? Yes, on a curved face** (sure, read). 11206's `path_ring_side` and this unit's `ring_in_face` both ask which side of `newf`'s own boundary the ring is on, by a path that arrives at that boundary with the face on the loop's left. Neither needs a point outside `newf` any more. On a plane nothing overlaps: vertices, middles, partners and segments are this unit's alone.
+
+**This unit's reason for the second reader is gone where I could test it.** `ring_in_face`'s doc and the closed row `a-ring-clear-of-a-run-on-a-ball-...` rest on "a path needs a point outside `newf`". On main at 1a06ae75cf, without this stack, ball 32 builds in all three operations I ran (ball∖tube, ball∩tube, tube∖ball) at all 16 pairs of first corners. DEMONSTRATED. Not shown: the same rings under your join order. I did not build the merged tree. So after the merge, take `ring_in_face` out and run `a_bored_prism_meets_a_round_body_in_every_order`. If it stays green, the reader may have nothing left to do, and the P2 row `a-ring-on-a-round-face-has-two-readers-and-needs-one` is to be rewritten either way: its table measured the old path.
+
+**M6 (MINOR). `ring_in_face` panics in a build with debug assertions, where main refuses typed.** DEMONSTRATED, sure, at your frozen head.
+- A ball of radius 1 with a hole at azimuth 30 to 50 (or 5 to 15), less a wedge from its axis over both poles with a side on the ball's seam: `seam_wedge.rs`, `near` and `in`, 8 operations. "a point ladder's rung left a reading over a box", backtrace `rehome_rings` → `ring_in_face`. `side_of_an_uncrossed_ring` is the agreeing ladder and the face door the rung.
+- 1a06ae75cf refuses all eight `RingHomingAmbiguous`. So does your head without debug assertions.
+- It is the known false assertion (`work/attempts/a-rod-less-a-cross-pin-panics-in-debug-...`), reached by a new way. `climb_agreeing`'s doc says that no agreeing ladder reads such a reader; this one does now.
+
+**Where they could differ**
+1. **Two pieces of no width.** 11206 says nothing there on purpose, since the path cannot tell the empty piece from all the rest of the ball. This unit then asks the door of `newf`. `sphere_region` leaves a slit's two edges out, and `region::slits_only` says that a face of slits alone covers its surface, so the door would say In for either piece. **That would be a silent wrong side if `newf` were the empty one.** BY-INSPECTION, unsure that it can be reached: slits pair only where the two carriers are stated alike. I drove that pose at your head in every turn of the list, both operand orders, three hole places: it builds the right volume or refuses, and no volume is wrong. After the merge I would not hand on to the door where the path is silent for width, and would keep that pose as a row.
+2. **One thin piece.** 11206 says Out by the width. The door never gets asked, so this holds only while the path goes first.
+3. **Agreement.** The path takes the first point that decides (`Answering::Any`). The door asks every vertex, and refuses where two part. A ring that the run crosses is loud by the door and silent by the path.
+4. **Points asked.** The path asks vertices only, the door the middles of the ring's edges too. So a ring with every vertex on the run is the case that only `ring_in_face` can place. I have no body that reaches it.
+5. **Over a box.** The path escalates in band, and does not go on. What it hands on has every reading decided, as this unit's rule needs. By reading, 11206 keeps that: a width in band is a kept rung as well.
+
+**The merge** conflicts in `chord_join.rs`, `ring_path.rs` and `sphere_island_rows.rs`. Stale after it, beyond the conflicts: `ring_in_face`'s doc ("A path needs a point outside `newf` to run to, and takes it from the old face's outer loop"), and in `rehome_rings` "on the run or on a path of no direction", since a thin piece is now a third way to say nothing.
+
+Probes: `seam_wedge.rs` and `ball32.rs` on `review/ring-goes-with-its-partner`.
