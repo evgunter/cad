@@ -17,13 +17,15 @@
 //!   is on is then undecided;
 //! - a march fits its curve most loosely beside a cut, so a carrier cut at
 //!   the edge's own end is loosest on the edge, by more than the band where
-//!   the surfaces cross at a small angle.
+//!   the surfaces cross at a small angle, or the edge is short beside the
+//!   march's step.
 //!
 //! **Where a ball leaves a cell undecided the next wider one is asked**
-//! ([`read_widening`]). The sphere is not geometry, so that reading says
-//! nothing about the section. That is no retry: each ball is another
-//! question, whose answer is proved whole on its own, and a reading that a
-//! ball does decide is never asked again. `geom-brep`'s "nothing is
+//! ([`read_widening`]), and so it is where a carrier's cut falls within a
+//! span of its fit of the edge ([`clears_its_cuts`]). The sphere is not
+//! geometry, so neither reading says anything about the section. That is no retry: each ball is another
+//! question, whose answer is proved whole on its own, and neither a refusal
+//! that a ball does decide nor a miss of the printed edge is asked again. `geom-brep`'s "nothing is
 //! retried" is about the locus certificate, which halves its spans until
 //! one rule stops it.
 //!
@@ -114,9 +116,10 @@ pub fn section_widths<T: Real>() -> [T; 4] {
 /// **The widths a section near an edge is read over, in turn**, times the
 /// edge's own ball. The ball must not cut the section at the edge: a
 /// marched carrier is loosest beside its cut, and a cell along the sphere may
-/// be undecided (module docs). *Today's means*: the widths of
-/// [`section_widths`] past the first, so that a quarter of the ball's radius
-/// lies between the edge and the nearest cut.
+/// be undecided (module docs). Whether a carrier's cut is far enough off is
+/// read on the carrier ([`clears_its_cuts`]); this list says only what to
+/// try. *Today's means*: the widths of [`section_widths`] past the first,
+/// whose cut is always at the edge.
 #[must_use]
 pub fn widths_past_an_edge<T: Real>() -> [T; 3] {
     let [_, near, middle, far] = section_widths();
@@ -147,33 +150,77 @@ pub enum Width {
     First,
     /// A wider one, read because no narrower one answered.
     Wider,
+    /// A wider one, read because a narrower one's answer is cut beside what
+    /// is asked for ([`Standing::Cut`]).
+    PastACut,
 }
 
-/// **The first of `widths` whose reading answers**, or the first reading
-/// where none does (module docs). `unanswered` says whether a reading is
-/// passed over for a wider ball's. What a wider ball may be believed on is
-/// the caller's: where the first ball holds all that is asked for, a wider
-/// one's refusal can be of something past it, and is no answer; where the
-/// first is a guess (`replace_face`'s, of where a moved edge lands), it may
-/// be one.
+/// What a caller makes of one ball's reading ([`read_widening`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Standing {
+    /// It answers, whatever a wider ball would read.
+    Answers,
+    /// It answers, and the ball cuts it beside what is asked for
+    /// ([`clears_its_cuts`]): a wider ball's is taken in its place where
+    /// one answers.
+    Cut,
+    /// It is passed over for a wider ball's.
+    PassedOver,
+}
+
+/// **The first of `widths` whose reading answers**; where none does, the
+/// widest that is only cut close, and else the first reading (module docs).
+/// What a wider ball may be believed on is the caller's: where the first
+/// ball holds all that is asked for, a wider one's refusal can be of
+/// something past it, and is no answer; where the first is a guess
+/// (`replace_face`'s, of where a moved edge lands), it may be one.
 pub fn read_widening<T: Real, R>(
     widths: &[T],
     mut read: impl FnMut(T) -> R,
-    unanswered: impl Fn(Width, &R) -> bool,
+    standing: impl Fn(Width, &R) -> Standing,
 ) -> R {
     let mut width = Width::First;
-    match climb(Answering::First, widths.iter().copied(), |wide| {
+    let mut cut = None;
+    let climbed = climb(Answering::First, widths.iter().copied(), |wide| {
         let got = read(wide);
-        let at = core::mem::replace(&mut width, Width::Wider);
-        if unanswered(at, &got) {
-            Rung::InBand(got)
-        } else {
-            Rung::Answers(got)
+        let stands = standing(width, &got);
+        if width == Width::First {
+            width = Width::Wider;
         }
-    }) {
-        Climb::Answered { answer: got, .. } | Climb::Undecided(got) => got,
-        Climb::Passed => unreachable!("a reading answers or is kept, and there is a width"),
+        match stands {
+            Standing::Answers => Rung::Answers(got),
+            Standing::Cut => {
+                width = Width::PastACut;
+                cut = Some(got);
+                Rung::Passes
+            }
+            Standing::PassedOver => Rung::InBand(got),
+        }
+    });
+    match (climbed, cut) {
+        (Climb::Answered { answer: got, .. }, _)
+        | (Climb::Undecided(_) | Climb::Passed, Some(got))
+        | (Climb::Undecided(got), None) => got,
+        (Climb::Passed, None) => {
+            unreachable!("a reading answers or is kept, and there is a width")
+        }
     }
+}
+
+/// **Whether a marched branch stands clear of its cuts between `t0` and
+/// `t1`**: a whole span of its fit lies between them and each of its ends.
+/// The fit's first span and its last cover two gaps between samples where
+/// the others cover one, with no sample's condition past the end to hold
+/// them, so the curve stands tens of times farther off the section there
+/// than one span in.
+#[must_use]
+pub fn clears_its_cuts(branch: &geom::NurbsCurve3<f64>, (t0, t1): (f64, f64)) -> bool {
+    let knots = branch.knot_values().values();
+    let (lo, hi) = branch.domain();
+    let (from, to) = (t0.min(t1), t0.max(t1));
+    // The knots stand in order, so one inside is the end of a whole span.
+    let past_the_first = knots.iter().any(|&k| lo < k && k <= from);
+    past_the_first && knots.iter().any(|&k| to <= k && k < hi)
 }
 
 #[cfg(test)]
@@ -337,8 +384,9 @@ mod tests {
         assert_eq!(answering(tapers), [Some(1.0), Some(1.25)]);
     }
 
-    /// A ladder's reading here: which width was read, and whether it answers.
-    fn climbed(answers: impl Fn(f64) -> bool) -> (f64, Vec<f64>) {
+    /// The width a ladder settles on, and the widths it asked, where each
+    /// stands as `stands` says of it.
+    fn climbed(stands: impl Fn(f64) -> Standing) -> (f64, Vec<f64>) {
         let mut asked = Vec::new();
         let got = read_widening(
             &section_widths(),
@@ -347,19 +395,60 @@ mod tests {
                 wide
             },
             |width, wide| {
-                assert_eq!(width == Width::First, *wide == 1.0);
-                !answers(*wide)
+                let cut = section_widths()
+                    .into_iter()
+                    .take_while(|w| w < wide)
+                    .any(|w| stands(w) == Standing::Cut);
+                let expected = match cut {
+                    true => Width::PastACut,
+                    false if *wide == 1.0 => Width::First,
+                    false => Width::Wider,
+                };
+                assert_eq!(width, expected);
+                stands(*wide)
             },
         );
         (got, asked)
     }
 
-    /// **A reading that answers is not asked again, and where none answers
-    /// the first is what is reported.**
+    /// **A reading that answers is not asked again**; where none does, the
+    /// widest of those only cut close is taken, and with none of those the
+    /// first reading is what is reported.
     #[test]
     fn the_first_ball_that_answers_is_the_last_one_asked() {
-        assert_eq!(climbed(|_| true), (1.0, vec![1.0]));
-        assert_eq!(climbed(|wide| wide > 1.5), (1.75, vec![1.0, 1.25, 1.75]));
-        assert_eq!(climbed(|_| false), (1.0, section_widths().to_vec()));
+        use Standing::{Answers, Cut, PassedOver};
+        let all = section_widths().to_vec();
+        assert_eq!(climbed(|_| Answers), (1.0, vec![1.0]));
+        let late = |wide| if wide > 1.5 { Answers } else { PassedOver };
+        assert_eq!(climbed(late), (1.75, vec![1.0, 1.25, 1.75]));
+        let cut_then = |wide| if wide > 1.5 { Answers } else { Cut };
+        assert_eq!(climbed(cut_then), (1.75, vec![1.0, 1.25, 1.75]));
+        assert_eq!(climbed(|_| PassedOver), (1.0, all.clone()));
+        assert_eq!(climbed(|_| Cut), (3.0, all.clone()));
+        let cut_once = |wide| if wide == 1.25 { Cut } else { PassedOver };
+        assert_eq!(climbed(cut_once), (1.25, all));
+    }
+
+    /// **A branch stands clear of its cuts where a whole span of its fit
+    /// lies past each end asked of**, whichever way it is asked.
+    #[test]
+    fn a_whole_span_keeps_an_edge_off_a_cut() {
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0];
+        let control = (0..6).map(|k| Point3::new(f64::from(k), 0.0, 0.0));
+        let branch = geom::NurbsCurve3::new(
+            geom::KnotVector::clamped(knots, 3).unwrap(),
+            control.collect(),
+            vec![1.0; 6],
+        )
+        .unwrap();
+        for (from, to, clear) in [
+            (0.3, 0.7, true),
+            (0.7, 0.3, true),
+            (0.29, 0.6, false),
+            (0.4, 0.71, false),
+            (0.0, 0.5, false),
+        ] {
+            assert_eq!(clears_its_cuts(&branch, (from, to)), clear, "{from} {to}");
+        }
     }
 }

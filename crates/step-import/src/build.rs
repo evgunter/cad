@@ -47,7 +47,9 @@
 use std::collections::BTreeMap;
 
 use geom::{Curve3, Surface};
-use geom_brep::section_domain::{Width, read_widening, reads_the_domain, widths_past_an_edge};
+use geom_brep::section_domain::{
+    Standing, Width, clears_its_cuts, read_widening, reads_the_domain, widths_past_an_edge,
+};
 use geom_brep::{ChartLine, Pcurve, SectionDomain};
 use geom_core::interval::max_bound;
 use geom_core::k_stats::decide;
@@ -955,8 +957,8 @@ fn read_section(
     };
     // A verdict answers: it is the section's own, and `served_pair` reads it.
     let section = read_widening(&widths, near, |width, got| match got {
-        Ok(_) => false,
-        Err(source) => width == Width::Wider || reads_the_domain(source),
+        Err(source) if width != Width::First || reads_the_domain(source) => Standing::PassedOver,
+        Ok(_) | Err(_) => Standing::Answers,
     })?;
     Ok(section.map(|carrier| match carrier {
         Curve3::Line(line) if planes => Curve3::Line(anchored_by_its_surfaces(line)),
@@ -1095,16 +1097,19 @@ fn spline_pair(
         return Ok(iso);
     }
     // A straight section is the line it is, where its spline reads as the
-    // straight map ([`crate::recognize_curve::straight_map`], at the
-    // file's band). No committed row reaches this read with a re-timed
+    // straight map ([`crate::recognize_curve::straight_map`]) at the run's
+    // band: the line stands on the walls at the run, where a short piece of
+    // a bowed section reads straight at a coarse file's band and its chord
+    // leaves the wall. No committed row reaches this read with a re-timed
     // straight section: measured, a re-timed straight boundary row in a
     // cap plane — the case where a section IS a wall's row — refuses
     // first at the plane × wall section's limb 2
     // (`work/exch/a-retimed-straight-row-in-a-cap-plane-refuses-at-the-section.md`),
     // and the map reading is the gate here, not a row.
+    let built = file.of_the_build();
     let carrier = match &carrier {
         Curve3::Nurbs(n) => {
-            crate::recognize_curve::straight_map(n, file).map_or(carrier.clone(), |(line, _)| line)
+            crate::recognize_curve::straight_map(n, built).map_or(carrier.clone(), |(line, _)| line)
         }
         _ => carrier,
     };
@@ -1159,7 +1164,7 @@ fn level_iso(
     else {
         return Ok(None);
     };
-    if crate::recognize_curve::straight_map(&row, file).is_some() {
+    if crate::recognize_curve::straight_map(&row, file.of_the_build()).is_some() {
         return Ok(None);
     }
     let Some((carrier, running)) = column_carrier(row, spec, unread) else {
@@ -1441,51 +1446,63 @@ fn served_pair(
     elsewhere: impl FnOnce(geom_brep::ClosedDoor) -> Result<Chosen, StepImportError>,
 ) -> Result<Chosen, StepImportError> {
     let widths = widths_past_an_edge();
-    let section = |band| {
-        let over = |wide| {
-            let ball = region.ball();
-            let domain = SectionDomain::wider(ball, wide);
-            let lane = Some(geom_brep::SsiLane::marched());
-            geom_brep::pair_section_over(sa, sb, (ball, domain), lane, band)
-        };
-        read_widening(&widths, over, |width, got| match got {
-            Ok(_) => false,
-            Err(geom_brep::SectionError::Escalated(margin)) => {
-                width == Width::Wider || reads_the_domain(&margin.reading())
-            }
-            Err(_) => width == Width::Wider,
-        })
+    let lane = || Some(geom_brep::SsiLane::marched());
+    let over = |wide, band| {
+        let ball = region.ball();
+        geom_brep::pair_section_over(
+            sa,
+            sb,
+            (ball, SectionDomain::wider(ball, wide)),
+            lane(),
+            band,
+        )
     };
-    let classified =
-        |band, at_file: bool| -> Result<geom_brep::SectionRead<f64>, StepImportError> {
-            match section(band) {
-                Ok(read) => Ok(read),
-                Err(geom_brep::SectionError::Escalated(source)) if at_file => {
-                    Err(ambiguous(id, &source, file))
-                }
-                Err(geom_brep::SectionError::Escalated(margin)) => {
-                    Err(escalated(file, id, margin.reading()))
-                }
-                Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
-                    file,
-                    id,
-                    format!(
-                        "an edge between two records of one {}, a curve inside one surface the \
-                     two records state twice",
-                        sa.kind().name()
-                    ),
-                    ONE_LOCUS_LANE,
-                )),
-                Err(e) => Err(section_refused(
-                    file,
-                    id,
-                    format!("the section of {}", pair_names(sa, sb)),
-                    SECTION_LANE,
-                    e,
-                )),
+    let refused = |width, refusal: &geom_brep::SectionError| match refusal {
+        geom_brep::SectionError::Escalated(margin) if reads_the_domain(&margin.reading()) => {
+            Standing::PassedOver
+        }
+        _ if width != Width::First => Standing::PassedOver,
+        _ => Standing::Answers,
+    };
+    let classified = |section: Result<_, geom_brep::SectionError>,
+                      at_file: bool|
+     -> Result<geom_brep::SectionRead<f64>, StepImportError> {
+        match section {
+            Ok(read) => Ok(read),
+            Err(geom_brep::SectionError::Escalated(source)) if at_file => {
+                Err(ambiguous(id, &source, file))
             }
-        };
-    let at_file = match classified(file.band(), true)? {
+            Err(geom_brep::SectionError::Escalated(margin)) => {
+                Err(escalated(file, id, margin.reading()))
+            }
+            Err(geom_brep::SectionError::CoincidentSurfaces) => Err(unbuilt(
+                file,
+                id,
+                format!(
+                    "an edge between two records of one {}, a curve inside one surface the \
+                     two records state twice",
+                    sa.kind().name()
+                ),
+                ONE_LOCUS_LANE,
+            )),
+            Err(e) => Err(section_refused(
+                file,
+                id,
+                format!("the section of {}", pair_names(sa, sb)),
+                SECTION_LANE,
+                e,
+            )),
+        }
+    };
+    let section = read_widening(
+        &widths,
+        |wide| over(wide, file.band()),
+        |width, got| {
+            got.as_ref()
+                .map_or_else(|e| refused(width, e), |_| Standing::Answers)
+        },
+    );
+    let at_file = match classified(section, true)? {
         geom_brep::SectionRead::Built(section) => section,
         geom_brep::SectionRead::Elsewhere(door) => return elsewhere(door),
     };
@@ -1493,7 +1510,45 @@ fn served_pair(
         .decided()
         .iter()
         .any(|z| matches!(z.decision, geom_brep::SectionDecision::Tangency(_)));
-    let geom_brep::SectionRead::Built(at_eps) = classified(eps_band, false)? else {
+    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
+    // The component the printed middle lies on.
+    let on_crossing =
+        |carried: &geom_brep::CarriedSection<f64>| match carried.site(mid, file.band()) {
+            Ok(geom_brep::SiteReading::OnArc(foot)) => Some(
+                carried.components()[foot.component]
+                    .carrier()
+                    .curve()
+                    .clone(),
+            ),
+            Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
+        };
+    let (section, carried) = read_widening(
+        &widths,
+        |wide| {
+            let section = over(wide, eps_band);
+            let carried = match &section {
+                Ok(geom_brep::SectionRead::Built(section)) => {
+                    let carried = section.carry(lane(), eps_band);
+                    let on_it = carried.as_ref().ok().and_then(&on_crossing);
+                    Some((carried, on_it))
+                }
+                _ => None,
+            };
+            (section, carried)
+        },
+        |width, (section, carried)| match (section, carried) {
+            (Err(e), _) => refused(width, e),
+            (Ok(_), Some((_, Some(component)))) => match cut_beside(component, spec, file) {
+                true => Standing::Cut,
+                false => Standing::Answers,
+            },
+            (Ok(_), _) if width == Width::PastACut => Standing::PassedOver,
+            (Ok(_), _) => Standing::Answers,
+        },
+    );
+    let (geom_brep::SectionRead::Built(_), Some((carried, on_it))) =
+        (classified(section, false)?, carried)
+    else {
         return Err(unbuilt(
             file,
             id,
@@ -1504,22 +1559,7 @@ fn served_pair(
             crate::snap::UNCATALOGUED_LANE,
         ));
     };
-    let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-    let carried = at_eps.carry(Some(geom_brep::SsiLane::marched()), eps_band);
-    let on_crossing =
-        carried
-            .as_ref()
-            .ok()
-            .and_then(|carried| match carried.site(mid, file.band()) {
-                Ok(geom_brep::SiteReading::OnArc(foot)) => Some(
-                    carried.components()[foot.component]
-                        .carrier()
-                        .curve()
-                        .clone(),
-                ),
-                Ok(geom_brep::SiteReading::AtNode(_)) | Err(_) => None,
-            });
-    let Some(component) = on_crossing else {
+    let Some(component) = on_it else {
         if tangency {
             return tangent(id, spec, (sa, sb), region, extent, (file, eps_band));
         }
@@ -1596,6 +1636,20 @@ fn served_pair(
     };
     let off = on_description(id, spec, &carrier, file)?;
     Ok(Chosen::built(Description::Intersection, carrier).standing(off))
+}
+
+/// Whether `component` is a branch its domain cuts too close to the printed
+/// edge ([`clears_its_cuts`]), which an end with no foot on it is. A loop is
+/// cut nowhere, and a closed form is no fit.
+fn cut_beside(component: &Curve3<f64>, spec: &EdgeSpec, file: FileBand) -> bool {
+    let Curve3::Nurbs(branch) = component else {
+        return false;
+    };
+    let foot = |t| spline_param(branch, spec.carrier.eval(t), file.band());
+    match (foot(spec.t0), foot(spec.t1)) {
+        (Ok(Some(from)), Ok(Some(to))) => !clears_its_cuts(branch, (from, to)),
+        _ => true,
+    }
 }
 
 /// **One turn of a marched loop, opened off the edge**: cut at the middle
@@ -2591,7 +2645,7 @@ fn side_piece(
         own,
         runs: (r0, r1),
     } = side;
-    let straight = crate::recognize_curve::straight_map(&iso, unread.file).is_some();
+    let straight = crate::recognize_curve::straight_map(&iso, unread.file.of_the_build()).is_some();
     let (from, to) = (iso.eval(r0), iso.eval(r1));
     let Some((carrier, running)) = column_carrier(iso, spec, unread) else {
         return Ok(None);
@@ -2906,7 +2960,7 @@ fn line_on_column(
     } else {
         (last, -chord, false)
     };
-    if crate::recognize_curve::straight_map(iso, file).is_some() {
+    if crate::recognize_curve::straight_map(iso, file.of_the_build()).is_some() {
         return Some(LineOnColumn::Chord {
             origin,
             chord,
@@ -3731,9 +3785,10 @@ fn settled_foot(
 }
 
 /// A section the band does not certify straight, with the printed
-/// carrier's distance from it, rebuilt between its built ends: the segment between them, where at the
-/// file's band the whole segment lies on the section and the printed
-/// carrier on the segment's line, each certified ([`printed_on`]). Every
+/// carrier's distance from it, rebuilt between its built ends: the segment
+/// between them, where the whole segment lies on the section at the run's
+/// band ([`FileBand::of_the_build`]) and the printed carrier on the
+/// segment's line at the file's, each certified ([`printed_on`]). Every
 /// other carrier as built.
 fn rebuilt_in_surface(
     section: (Curve3<f64>, Option<f64>),
@@ -3757,9 +3812,9 @@ fn rebuilt_in_surface(
     };
     // A segment not settled to lie there leaves the section, which claims
     // nothing.
-    let mut unread = Unread::of(0, file);
-    match unread.lies_on(spec, &line) {
-        Some(off) if unread.lies_on(&segment, &section.0).is_some() => (line, Some(off)),
+    let mut held = Unread::of(0, file.of_the_build());
+    match Unread::of(0, file).lies_on(spec, &line) {
+        Some(off) if held.lies_on(&segment, &section.0).is_some() => (line, Some(off)),
         _ => section,
     }
 }
@@ -4677,6 +4732,20 @@ mod tests {
         assert!(
             line_on_column(&curved, (a, b), file).is_none(),
             "a column bent past the band is not straight"
+        );
+        // Bent by less than a coarse file says and by more than the run
+        // does: the segment as the file's locus, and never the line, which
+        // the run holds to the wall.
+        let coarse = FileBand::with_run(1e-5, 1e-9, 10.0).unwrap();
+        let bent = |by: f64| {
+            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+            let middle = Point3::new(0.1 + by, 0.2, 0.6);
+            geom::NurbsCurve3::new(knots, vec![a, middle, b], vec![1.0; 3]).unwrap()
+        };
+        assert_eq!(key(line_on_column(&bent(5e-6), (a, b), coarse)), Some(None));
+        assert_eq!(
+            key(line_on_column(&bent(5e-10), (a, b), coarse)),
+            chord(a, b - a, true)
         );
     }
 

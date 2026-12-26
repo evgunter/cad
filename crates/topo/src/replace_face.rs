@@ -5927,7 +5927,11 @@ fn read_across<T: Real>(
         Ok((_, Err(verdict))) => verdict.march_in_band(),
         _ => false,
     };
-    geom_brep::section_domain::read_widening(widths, read, |_, got| in_band(got))
+    use geom_brep::section_domain::{Standing, read_widening};
+    read_widening(widths, read, |_, got| match in_band(got) {
+        true => Standing::PassedOver,
+        false => Standing::Answers,
+    })
 }
 
 /// **The ball a moved edge's section is read across**, for a pair whose
