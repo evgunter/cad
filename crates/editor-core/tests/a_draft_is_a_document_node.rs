@@ -91,10 +91,7 @@ fn pocketed_by(
     z: (f64, f64),
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, tool) = slab(doc, vec![outline], z.1 - z.0);
-    let at = editor_core::Frame {
-        translation: [0.0, 0.0, z.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([0.0, 0.0, z.0]);
     let (doc, tool) =
         fixture::against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at);
     fixture::insert(
@@ -288,10 +285,10 @@ fn a_drafted_wall_keeps_its_round_hole() {
         },
     );
     // The rod's own z along the block's x.
-    let at = editor_core::Frame {
-        columns: [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
-        translation: [-1.0, 1.5, 1.2],
-    };
+    let at = editor_core::test_support::pose(
+        [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        [-1.0, 1.5, 1.2],
+    );
     let (base, rod) = (Operand::output(base, 0), Operand::output(rod, 0));
     let (doc, rod) = fixture::against(doc, base.clone(), rod, &at);
     let (doc, part) = fixture::insert(
@@ -487,10 +484,7 @@ fn a_placed_copy_drafts_as_its_source_does() {
     let (doc, block) = block();
     let walls = sides(&doc, block);
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        translation: [7.0, -2.0, 5.0],
-        ..editor_core::Frame::IDENTITY
-    };
+    let at = editor_core::test_support::shift([7.0, -2.0, 5.0]);
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     // The base and the axis are read off the copy's own faces.
     let read = Operand::output(copy, 0);
@@ -878,10 +872,10 @@ fn blocks_over(doc: ProfileDoc, k: editor_core::VarId) -> (ProfileDoc, RecipeNod
 fn turned_copy() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, block) = block();
     let (doc, copy) = fixture::insert(doc, fixture::stood(Operand::output(block, 0)));
-    let at = editor_core::Frame {
-        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
-        translation: [7.0, -2.0, 5.0],
-    };
+    let at = editor_core::test_support::pose(
+        [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]],
+        [7.0, -2.0, 5.0],
+    );
     let doc = fixture::pin(doc, copy, &at, &EvalOptions::default());
     (doc, block, copy)
 }

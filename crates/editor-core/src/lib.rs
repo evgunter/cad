@@ -235,7 +235,9 @@ pub use persist::{
     PersistError, REGENERATE_RECOURSE, canonical_bytes, content_pin, header_document_id, load,
     load_refusal_said, save,
 };
-pub use placement::{AxisRefusal, Frame, FrameFault};
+pub use placement::{
+    AxisRefusal, PlacementRefusal, rotate_by_turns_then_translate, rotate_then_translate,
+};
 pub use pose2::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 #[cfg(debug_assertions)]
 pub use product::gathers_on_this_thread;

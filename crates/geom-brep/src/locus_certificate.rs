@@ -53,7 +53,7 @@
 //! proved it, once however often it is read. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
 //! the comparison and the replay of its record there. The replay and the
-//! pin are [`k_stats::replay_or_derive`]'s.
+//! pin are [`k_stats::replay_or_prove`]'s.
 //!
 //! **A read records what the proof it rests on recorded.** A certificate
 //! keeps those decisions and a read replays them ([`k_stats::relog`]), so
@@ -909,7 +909,7 @@ fn first_read<'a, R: 'a, X>(
 ///
 /// `held` is what a reader's comparison found, in the order it is read.
 /// The one it reads ([`first_read`]) is returned, and its record is
-/// replayed in the derivation's place ([`k_stats::replay_or_derive`]), so
+/// replayed in the derivation's place ([`k_stats::replay_or_prove`]), so
 /// the frame holds exactly what the proof it rests on left. Where there is
 /// none, `derive` runs, and records its decisions where the caller's go.
 ///
@@ -945,7 +945,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
         return Ok(held.certificate);
     }
     // What is held of the proof is that nothing is amiss with it.
-    k_stats::replay_or_derive(
+    k_stats::replay_or_prove(
         Some((None, held.recorded)),
         || again(&held.certificate),
         |_, amiss| {

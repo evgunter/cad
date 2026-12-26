@@ -140,8 +140,8 @@ use pncad::select::{
     ResolveIndeterminate, RimShare, SeamSidesShape, SeamVertexShape, UnionNameShape, WayShape,
 };
 use pncad::step_import::{
-    NormalizationKind, PromotedCurveKind, PromotedKind, SingularityFound, SnapRelation,
-    StepImportError,
+    NormalizationKind, PassedOverWhy, PromotedCurveKind, PromotedKind, SingularityFound,
+    SnapRelation, StepImportError,
 };
 use pncad::sweep::blend::{BlendError, UnbuiltEnd};
 use pncad::sweep::{
@@ -1850,8 +1850,6 @@ pub fn rigid_motion_error_tag(err: &pncad::geom_core::RigidMotionError) -> &'sta
     use pncad::geom_core::RigidMotionError as E;
     match err {
         E::NonFinite(_) => "non_finite",
-        E::NotRigid { .. } => "not_rigid",
-        E::Undecided { .. } => "undecided",
     }
 }
 
@@ -2679,6 +2677,7 @@ pub fn step_import_error_tag(err: &StepImportError) -> &'static str {
         StepImportError::BuildEscalated { .. } => "build_escalated",
         StepImportError::BuildSpent { .. } => "build_spent",
         StepImportError::PlacementsCrossed { .. } => "placements_crossed",
+        StepImportError::UsesUnplaced { .. } => "uses_unplaced",
         StepImportError::AssemblySpent { .. } => "assembly_spent",
         StepImportError::TierInvalid { .. } => "tier_invalid",
     }
@@ -2746,7 +2745,8 @@ pub fn normalization_kind_tag(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted { .. } => "placement_re_minted",
+        NormalizationKind::PlacementSnappedToIdentity { .. } => "placement_snapped_to_identity",
+        NormalizationKind::PlacementReadAsStated { .. } => "placement_read_as_stated",
         NormalizationKind::OneRecord { .. } => "one_record",
         NormalizationKind::Snapped { .. } => "snapped",
         NormalizationKind::CurvePromoted { .. } => "curve_promoted",
@@ -2795,6 +2795,22 @@ pub fn promoted_curve_kind_tag(kind: &PromotedCurveKind) -> &'static str {
     match kind {
         PromotedCurveKind::Circle => "circle",
         PromotedCurveKind::Line => "line",
+    }
+}
+
+/// The stable tag for why a shape was returned without a record that the
+/// import passed over (`PassedOver::why`).
+pub fn passed_over_tag(why: PassedOverWhy) -> &'static str {
+    match why {
+        PassedOverWhy::Restated => "restated",
+        PassedOverWhy::Linked => "linked",
+        PassedOverWhy::NoMaterial => "no_material",
+        PassedOverWhy::NotThePartsShape => "not_the_parts_shape",
+        PassedOverWhy::Unheld => "unheld",
+        PassedOverWhy::StatesNoPlace => "states_no_place",
+        PassedOverWhy::NoShapeRead => "no_shape_read",
+        PassedOverWhy::PlacedMoreOften => "placed_more_often",
+        PassedOverWhy::Unknown => "unknown",
     }
 }
 
