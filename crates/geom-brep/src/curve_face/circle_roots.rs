@@ -39,28 +39,31 @@
 //!   zero band, not by the gap's far edge, so an extreme read bare could
 //!   clear `Kε` while its true value sits in the gap.
 //!
-//! The roots of a crossing the pose read are this core's
-//! ([`harmonic_roots_as`]):
+//! # The roots of a crossing the pose read
 //!
-//! - **root slack** — at either root the residual is the extremes'
-//!   blend with weights `hi/(hi − lo)` and `−lo/(hi − lo)`, so their
-//!   errors move it by `δR = |hi/(hi − lo)|·δlo + |lo/(hi − lo)|·δhi`
-//!   (`(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle zero, the
-//!   pose's crossing, and larger off it) — the NEAR extreme's error, plus
-//!   only a share `|near|/(hi − lo)` of the far one's — so
-//!   the root moves by `δR / |R′|`, `|R′| = √(−lo·hi)` at both roots;
-//!   the phase's error moves it by itself. That arc length must be
-//!   definitely inside the band, or the span and trim decisions the
-//!   caller makes on the point are made on the wrong
-//!   point. An unreadable reading refuses here too. A door whose only
-//!   account is one uniform `noise` charges it to both extremes and
-//!   nothing to the phase, and the slack is then `noise / |R′|`.
-//!
-//! The half-chord is measured from the extreme nearer zero,
+//! **A circle against a sphere has its roots in closed form**
+//! ([`sphere_roots`]): its residual is a first harmonic exactly. The
+//! half-chord is measured from the extreme nearer zero,
 //! `2·asin(√(|near|/(hi − lo)))` past it, which reads the near extreme
 //! to its own relative precision: `acos(−c₀/A₁)`, or the same `asin`
 //! read from the far extreme, near a tangency amplifies its argument's
 //! rounding by `1/√(1 − (c₀/A₁)²)`.
+//!
+//! **Every other crossing is placed on its own residual, between the
+//! extremes the pose decided** ([`roots_between_extremes`]). There the
+//! harmonic is the residual less a second harmonic in the zero band,
+//! `|A₂| ≤ ε`, so its roots are another curve's: on a shallow crossing
+//! they stand `ε/|R′|` along the arc from the residual's, thousands of
+//! bands. The two extremes stand past `Kε`, and past the second harmonic's
+//! bound beyond that, on either side of zero, so each half turn between
+//! them holds a root of the residual, and one only: at a root the harmonic
+//! `R₁` is at most `|A₂|` from zero, so its slope
+//! `√((R₁ − lo)(hi − R₁))` is at least `Kε` per radian, and the second
+//! harmonic's is at most `2|A₂| ≤ 2ε`, less since `K > 2`
+//! (`crates/geom-core/README.md`): every root there crosses one way.
+//!
+//! **Neither root's place is tested** (DL5.2, `crates/geom-core/README.md`):
+//! it says which root it is, and not how near it lies along the arc.
 //!
 //! The half-angle ladder ([`crate::half_angle`]) is not used for a
 //! first harmonic, for two reasons that are properties of the ladder
@@ -76,10 +79,7 @@ use crate::half_angle::MAX_DEGREE;
 use crate::roots::Unsettled;
 use crate::roots::{OnCarrier, Roots};
 use geom_core::period::Period;
-use geom_core::{Band, Decide, Margin, Rounded, Sign};
-
-use geom_core::Indeterminate;
-use geom_core::k_stats::decide;
+use geom_core::{Band, Decide, Indeterminate, Rounded, Sign};
 
 /// **Why a conic root door refused**, in the door's own words: the
 /// caller names the decision an escalation is.
@@ -142,24 +142,14 @@ pub(super) fn door_shape<T: Decide>(
     }
 }
 
-/// What [`harmonic_roots_as`] answers: [`CircleRoots`]' shape with room for
-/// two roots, the most a first harmonic has.
-pub type FirstHarmonicRoots<T> = Roots<T, 2, OnCarrier>;
-
 /// A residual `c₀ + A₁ cos(θ − φ)` along a circle, `φ = atan2(sin_part, cos_part)`,
 /// in metres of residual, given by its extremes `lo = c₀ − A₁` and
 /// `hi = c₀ + A₁` — the one spelling of the range the door decides on,
 /// `c₀` and `A₁` read off it — and the phase's two components.
 ///
-/// Each comes with a bound on its error as the door evaluated it:
-/// the extremes' in metres of residual (their rounding, and
-/// any term the caller dropped to reach this form, which must bound the
-/// residual's error at every `θ` where it is not specific to one
-/// extreme), and `phase_noise` in the units of `(cos_part, sin_part)`.
-/// A door whose only account is one uniform `noise` passes it as both
-/// extremes' and no phase charge: a residual error bounded at every `θ`
-/// already moves the roots by no more than that over `|R′|`, the
-/// phase's share included.
+/// Each extreme comes with a bound on its error as the door evaluated it,
+/// in metres of residual: its rounding, and any term the caller dropped
+/// to reach this form.
 #[derive(Clone, Copy, Debug)]
 pub struct FirstHarmonic<T: geom_core::Real> {
     /// The least residual, `c₀ − A₁`, with the bound on its error.
@@ -170,14 +160,6 @@ pub struct FirstHarmonic<T: geom_core::Real> {
     pub cos_part: T,
     /// The phase's sine component.
     pub sin_part: T,
-    /// The bound on the phase components' error, in their units.
-    pub phase_noise: T,
-    /// The residual's first degree as the polynomial along the conic,
-    /// where the door has it: its roots are then posed by its placement's
-    /// own rule ([`geom::ConicPoly::roots_from`]), about the point the
-    /// conic stores; the phase components are its pair
-    /// ([`geom::ConicPoly::pair`]).
-    pub posed: Option<geom::ConicPoly<T>>,
 }
 
 impl<T: Decide> FirstHarmonic<T> {
@@ -196,93 +178,55 @@ impl<T: Decide> FirstHarmonic<T> {
     }
 }
 
-/// **The two roots of a first harmonic the pose read crossing**
-/// (`super::pose`: its extremes definitely on either side of zero, its
-/// noise metered), along a carrier whose speed `|C′(θ)|` is at most
-/// `speed`, reported within `π` of the midpoint of `(t0, t1)`
-/// ([`Period::near`]): the root slack (module docs, "root slack"),
-/// decided under `root_slack`, then the half-chord from the extreme
-/// nearer zero.
-///
-/// # Errors
-///
-/// [`SlackRefused`] where the root slack is not definitely inside the
-/// band, or not readable: the two roots, and the slack each lies within.
-pub fn harmonic_roots_as<N: geom_core::decision::Names, T: Decide>(
-    h: &FirstHarmonic<T>,
-    speed: T,
-    (t0, t1): (T, T),
-    root_slack: N,
-    band: Band,
-) -> Result<FirstHarmonicRoots<T>, SlackRefused<T>> {
-    let FirstHarmonic {
-        lo,
-        hi,
-        cos_part,
-        sin_part,
-        phase_noise,
-        posed,
-    } = *h;
-    let (lo_value, hi_value) = (lo.value, hi.value);
-    // At either root `R = lo·(1 − cos ψ)/2 + hi·(1 + cos ψ)/2` with
-    // `(1 + cos ψ)/2 = −lo/(hi − lo)`: the extremes' errors move the
-    // residual there by their shares under those two weights' magnitudes,
-    // which is `(hi·δlo − lo·δhi)/(hi − lo)` where the extremes straddle
-    // zero; the phase's moves the root itself; `|R′| = √(−lo·hi)` at both
-    // roots.
-    let swing = hi_value - lo_value;
-    let slope = ((T::zero() - lo_value) * hi_value).max(T::zero()).sqrt();
-    // bare-rounding: re-pose — a door read in a computation owed a re-posing.
-    let at_root =
-        geom_core::running::weighted_bound([(hi_value / swing, lo), (lo_value / swing, hi)]);
-    let phase = phase_noise / (cos_part.powi(2) + sin_part.powi(2)).sqrt();
-    let angle = at_root / slope + phase;
-    let held = matches!(
-        decide(root_slack, Margin::of(speed * angle), band),
-        Ok(Sign::Zero | Sign::Negative)
-    );
-    // The half-chord `acos(−c₀/A₁)`, measured from the extreme nearer
-    // zero (module docs).
-    let past = |near: T| crate::roots::arc_past(near.abs() / swing);
-    let half_chord = (lo_value + hi_value).select_le_zero(past(hi_value), T::pi() - past(lo_value));
+/// **The two roots of a circle against a sphere the pose read crossing**
+/// (`super::pose`: its extremes definitely on either side of zero), in
+/// closed form (module docs), each within `π` of the midpoint of
+/// `(t0, t1)` ([`Period::near`]): the half-chord from the extreme nearer
+/// zero, about the phase.
+pub fn sphere_roots<T: Decide>(h: &FirstHarmonic<T>, (t0, t1): (T, T)) -> [T; 2] {
+    let (lo, hi) = (h.lo.value, h.hi.value);
+    let past = |near: T| crate::roots::arc_past(near.abs() / (hi - lo));
+    let half_chord = (lo + hi).select_le_zero(past(hi), T::pi() - past(lo));
     // The roots within half a turn of the span's middle, by
     // `Period::near`'s span argument. Its readers read an end of a
     // whole-turn span alike.
     let middle = geom::mid_param(t0, t1);
-    let (a, b) = match posed {
-        Some(first) => {
-            let [falling, rising] = first.roots_from(T::zero(), (lo_value, hi_value));
-            (rising, falling)
-        }
-        None => {
-            let phi = geom::Azimuth::of(sin_part, cos_part).near(middle);
-            (phi - half_chord, phi + half_chord)
-        }
-    };
+    let phi = geom::Azimuth::of(h.sin_part, h.cos_part).near(middle);
     let turn = Period::angle();
-    let roots = [turn.near(a, middle), turn.near(b, middle)];
-    if held {
-        Ok(Roots::all(roots))
-    } else {
-        Err(SlackRefused {
-            row: root_slack.predicate(),
-            roots,
-            slack: angle,
-        })
-    }
+    [phi - half_chord, phi + half_chord].map(|root| turn.near(root, middle))
 }
 
-/// **A first harmonic's roots whose slack the meter refused**
-/// ([`harmonic_roots_as`]): each root, and the slack in the carrier's
-/// parameter that the true root lies within.
-#[derive(Clone, Copy, Debug)]
-pub struct SlackRefused<T> {
-    /// The meter's row.
-    pub row: geom_core::Predicate,
-    /// The two roots, as placed.
-    pub roots: [T; 2],
-    /// The slack about each.
-    pub slack: T,
+/// **The two roots of a conic whose first harmonic the pose read
+/// crossing**, each placed on the surface's `residual` along the conic
+/// between the harmonic's two extremes, which the pose decided on either
+/// side of zero ([`crate::half_angle::placed_between`], module docs), on a carrier at most
+/// `speed_hi` fast. A half turn whose root does not read on the surface
+/// under `row` is a window.
+///
+/// # Errors
+///
+/// A kernel fault's readings.
+pub(super) fn roots_between_extremes<N: geom_core::decision::Names, T: Decide>(
+    residual: &impl Fn(T) -> T,
+    h: &FirstHarmonic<T>,
+    (t0, t1): (T, T),
+    speed_hi: T,
+    row: N,
+    band: Band,
+) -> Result<super::cross::Walked<T>, &'static str> {
+    let middle = geom::mid_param(t0, t1);
+    let most = geom::Azimuth::of(h.sin_part, h.cos_part).near(middle);
+    let (before, after) = (most - T::pi(), most + T::pi());
+    super::cross::Walked::between(
+        residual,
+        &[
+            ((before, Sign::Negative), most),
+            ((most, Sign::Positive), after),
+        ],
+        (middle, speed_hi),
+        row,
+        band,
+    )
 }
 
 /// A root door's answer for a row: its roots, or its refusal, a limit
@@ -325,8 +269,6 @@ mod tests {
             },
             cos_part: 1.0,
             sin_part: 0.0,
-            phase_noise: 0.0,
-            posed: None,
         };
         assert_eq!(h.most(), 0.75, "the larger magnitude, bound included");
     }
@@ -347,8 +289,6 @@ mod tests {
             },
             cos_part: 1.0,
             sin_part: 0.0,
-            phase_noise: 0.0,
-            posed: None,
         };
         assert_eq!(harmonic(0.25, 0.1).noise(), 0.25, "the lower's wider");
         assert_eq!(harmonic(0.1, 0.25).noise(), 0.25, "the upper's wider");

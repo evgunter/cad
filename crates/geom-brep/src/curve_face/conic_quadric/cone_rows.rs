@@ -897,21 +897,19 @@ fn the_apex_spread_bound_refuses_where_a_factor_is_not_positive() {
     );
 }
 
-/// **The 2026-11-15 nightly's ellipse, stored in contract, is refused**
+/// **The 2026-11-15 nightly's ellipse, stored in contract, is answered**
 /// (`CAD_FUZZ_SEED=0x5a2a16bda0f5438c`, case 281 of
 /// [`certified_answers_hold_against_the_quadric_form`], at the row's own
-/// 1e-6 band). The fuzz row drew it with a negative `semi_u`, which
-/// `speed_hi` read as the minor semi-axis, so the first-harmonic arm's
-/// slack fell inside the band and two roots certified up to 1.39 bands
-/// along the arc from the crossings. Here it is stored as the row now
-/// draws it: positive semi-axes and the frame turned over (`−axis`,
-/// `−u_ref`), the same point at every θ as the printed record (checked
-/// against that record's formula written out), and the door refuses it
-/// on the first-harmonic arm's root slack (4.7e-6 at the true speed).
-/// Red the day the door certifies it, or refuses it on another ground
-/// or another meter.
+/// 1e-6 band): its second harmonic is in the zero band, so its first's own
+/// roots stand up to 1.39 bands along the arc from the crossings. Each
+/// root placed between the extremes is the residual's, held to the exact
+/// oracle within a hundredth of the band along the arc. It is stored as
+/// the fuzz row now draws it: positive semi-axes and the frame turned
+/// over (`−axis`, `−u_ref`), the same point at every θ as the printed
+/// record (checked against that record's formula written out). Red where a
+/// root is the first harmonic's.
 #[test]
-fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
+fn the_nightly_1115_ellipse_in_contract_is_answered() {
     let (center, axis, u_ref) = (
         Point3::from_array([
             0.5951044729266803,
@@ -954,12 +952,23 @@ fn the_nightly_1115_ellipse_in_contract_is_refused_on_its_root_slack() {
     let (t0, t1) = (5.709087228385727, 10.08162235503239);
     let band = Band::new(1e-6, 1e-5).unwrap();
     let found = conic_quadric_roots(&e, t0, t1, &s, band);
-    let slack = ConicQuadricRead::FirstRootSlack.erased();
-    assert!(
-        matches!(found, Ok(Err(Unsettled::Meter { row })) if row == slack),
-        "the in-contract twin is refused on the first-harmonic arm's root slack ({slack}): \
-         {found:?}"
-    );
+    let Ok(Ok(CircleRoots::Certified(found))) = found else {
+        panic!("two crossings, got {found:?}");
+    };
+    let truth = crate::curve_face::conic_oracle::exact::truth(&e, &s);
+    crate::curve_face::conic_oracle::settled(found.roots(), &truth, (t0, t1), band.zero())
+        .unwrap_or_else(|why| panic!("{why}"));
+    for &t in found.roots() {
+        let off = truth
+            .roots
+            .iter()
+            .map(|&x| geom::separation(x, geom_core::period::Period::angle().near(t, x)))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            off * -printed_u <= 1e-2 * band.zero(),
+            "the root {t} stands {off:e} rad from the nearest crossing"
+        );
+    }
 }
 
 /// **A deflated root's side is read past the residual's rounding.** A

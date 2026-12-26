@@ -284,29 +284,31 @@ fn a_near_tangent_crossing_is_placed_within_the_finest_band() {
     }
 }
 
-/// **The root-slack meter refuses a root it cannot place.** The same
-/// pose at `δ = 2⁻³³` (`≈ 1.2e-10`): both extremes are definite, so
-/// the roots exist, but the slope at them is so shallow that the
-/// extremes' rounding moves each by more than the band's escalation
-/// threshold. Without the meter this pose answers two roots.
+/// **A shallow crossing past the band is answered, however shallow**: the
+/// same pose at `δ = 2⁻²³` and `2⁻³³` (`≈ 1.2e-7` and `1.2e-10`), both
+/// extremes definite. The extremes' rounding over the slope there moves a
+/// root along the arc by twice the band and by more than its escalation;
+/// the root's place is not tested, and each is held to the exact oracle by
+/// the settled standard ([`crate::curve_face::conic_oracle::settled`]).
+/// Red where a meter of the root's place refuses either.
 #[test]
-fn the_root_slack_meter_refuses_a_shallow_crossing() {
-    let got = near_tangent(2f64.powi(-33), fine_band());
-    assert!(got.is_err(), "the root-slack meter refuses: {got:?}");
-}
-
-/// **The root-slack meter refuses an unreadable reading — and that
-/// is where the near-tangent family stops at the finest band.** At
-/// `δ = 2⁻²³` (`≈ 1.2e-7`) the slack, about twice the band, lies in
-/// its escalation gap while the noise is in its zero band: the
-/// `f64` evaluation of the near extreme cannot place the root to
-/// within `1e-12`
-/// (`work/germ/f64-cannot-place-a-shallow-crossing-within-the-finest-band.md`).
-/// Without the `Err` arm this pose answers two roots.
-#[test]
-fn the_root_slack_meter_refuses_a_reading_in_the_band_gap() {
-    let got = near_tangent(2f64.powi(-23), fine_band());
-    assert!(got.is_err(), "the root-slack meter refuses: {got:?}");
+fn a_crossing_too_shallow_to_place_along_the_arc_is_answered() {
+    for delta in [2f64.powi(-23), 2f64.powi(-33)] {
+        let Ok(CircleRoots::Certified(found)) = near_tangent(delta, fine_band()) else {
+            panic!("δ = {delta:e}: the extremes straddle, so two roots");
+        };
+        let truth = crate::curve_face::conic_oracle::exact::truth(
+            &circle(1.0),
+            &sphere([1.0 + R - delta, 0.0, 0.0], R),
+        );
+        crate::curve_face::conic_oracle::settled(
+            found.roots(),
+            &truth,
+            (-1.0, 1.0),
+            fine_band().zero(),
+        )
+        .unwrap_or_else(|why| panic!("δ = {delta:e}: {why}"));
+    }
 }
 
 /// **The half-chord is read from the extreme nearer zero.** A sphere
@@ -341,150 +343,6 @@ fn a_small_sphere_grazing_a_large_circle_is_placed_from_its_near_extreme() {
                 "δ = {delta:e}: root ±{t} is {off:e} of arc off the closed form ±{want}"
             );
         }
-    }
-}
-
-/// A circle of radius `rho` about `c` in the frame `(n, u)`, as
-/// stored — orthonormal or not.
-fn framed(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64) -> geom::Curve3<f64> {
-    geom::Curve3::circle(
-        Point3::from_array(c),
-        Vec3::new(n[0], n[1], n[2]),
-        geom_core::Size::fixture(rho),
-        Vec3::new(u[0], u[1], u[2]),
-    )
-}
-
-/// The root slack's terms as the door charges them (module docs of
-/// `circle_roots`, "root slack"), each in metres of arc: the near
-/// extreme's error over the slope, the far extreme's share and the
-/// phase's error. Restated here only to pose
-/// the pin rows below, each of which sets its band between the slack
-/// with and without one term.
-struct SlackTerms {
-    near: f64,
-    far_share: f64,
-    phase: f64,
-    noise: f64,
-    lo: f64,
-    hi: f64,
-}
-
-impl SlackTerms {
-    fn of(c: [f64; 3], n: [f64; 3], u: [f64; 3], rho: f64, sc: [f64; 3], r: f64) -> Self {
-        let h = crate::circle_sphere_harmonic(
-            &geom::Circle::new(
-                geom::Frame::new(
-                    Point3::from_array(c),
-                    Vec3::new(n[0], n[1], n[2]),
-                    Vec3::new(u[0], u[1], u[2]),
-                ),
-                geom_core::Size::fixture(rho),
-            ),
-            Point3::from_array(sc),
-            r,
-        );
-        let (lo, hi) = (h.lo, h.hi);
-        let (lo_n, hi_n) = (lo.error, hi.error);
-        let (swing, slope) = (hi.value - lo.value, (-lo.value * hi.value).max(0.0).sqrt());
-        let (near, far) = if lo.value.abs() <= hi.value.abs() {
-            (hi.value * lo_n, -lo.value * hi_n)
-        } else {
-            (-lo.value * hi_n, hi.value * lo_n)
-        };
-        Self {
-            near: rho * near / swing / slope,
-            far_share: rho * far / swing / slope,
-            phase: rho * h.phase_error / h.e_u.hypot(h.e_v),
-            noise: lo_n.max(hi_n),
-            lo: lo.value,
-            hi: hi.value,
-        }
-    }
-
-    fn full(&self) -> f64 {
-        self.near + self.far_share + self.phase
-    }
-}
-
-/// **Each term of the root slack decides a pose.** For each term,
-/// a pose where it is a real share of the slack, and a band whose
-/// zero sits just above the slack WITHOUT it, and above the noise the
-/// meter reads first: the full slack then
-/// lies in the band's gap and the door refuses, where a slack that
-/// dropped the term would read zero and certify. Each term is a
-/// first-order error the root really carries (`circle_roots` module
-/// docs): the far extreme's share of the residual's error at the
-/// root and the phase's error. The premises are asserted, so a
-/// pose that stops isolating its term fails as itself.
-#[test]
-fn each_term_of_the_root_slack_decides_a_pose() {
-    let tilted = Vec3::new(1.0, 2.0, 2.0).normalize();
-    let tilted_u = tilted.cross(Vec3::new(1.0, 0.0, 0.0)).normalize();
-    let (tn, tu) = (
-        [tilted.x, tilted.y, tilted.z],
-        [tilted_u.x, tilted_u.y, tilted_u.z],
-    );
-    let at = |o: [f64; 3], s: f64, a: [f64; 3], b: f64, c: [f64; 3]| -> [f64; 3] {
-        core::array::from_fn(|i| o[i] + s * a[i] + b * c[i])
-    };
-    let v = tilted.cross(tilted_u);
-    let tv = [v.x, v.y, v.z];
-    type Pose = ([f64; 3], [f64; 3], [f64; 3], f64, [f64; 3], f64);
-    type Term = fn(&SlackTerms) -> f64;
-    let poses: [(&str, Pose, Term); 2] = [
-        (
-            "the far extreme's share",
-            (
-                [0.2, -0.1, 0.3],
-                tn,
-                tu,
-                1.0,
-                at([0.2, -0.1, 0.3], -1.2, tu, 0.3, tn),
-                1.59,
-            ),
-            |t| t.far_share,
-        ),
-        (
-            "the phase",
-            (
-                [0.2, -0.1, 0.3],
-                tn,
-                tu,
-                10.0,
-                at(at([0.2, -0.1, 0.3], -0.4, tu, 0.0, tv), 0.0, tu, -5.0, tn),
-                11.0,
-            ),
-            |t| t.phase,
-        ),
-    ];
-    for (label, (c, n, u, rho, sc, r), term) in poses {
-        let t = SlackTerms::of(c, n, u, rho, sc, r);
-        let (full, share) = (t.full(), term(&t));
-        let zero = (full - share).max(t.noise) * (1.0 + 1e-9);
-        assert!(
-            share > 1e-3 * full && zero < full && full <= 10.0 * zero,
-            "{label}: the term is a share of the slack: {share:e} of {full:e}"
-        );
-        assert!(
-            t.noise <= zero && t.lo.abs() >= 10.0 * zero && t.hi.abs() >= 10.0 * zero,
-            "{label}: the pose reaches the slack (noise {:e}, extremes {:e}, {:e}, zero {zero:e})",
-            t.noise,
-            t.lo,
-            t.hi
-        );
-        let got = conic_quadric_roots(
-            &framed(c, n, u, rho),
-            -4.0,
-            4.0,
-            &sphere(sc, r),
-            Band::new(zero, 10.0 * zero).unwrap(),
-        )
-        .unwrap();
-        assert!(
-            got.is_err(),
-            "{label}: the slack with this term lies in the gap, so the door refuses, got {got:?}"
-        );
     }
 }
 

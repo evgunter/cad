@@ -19,8 +19,7 @@
 //! the box's diagonal (the family test,
 //! `rows::the_readings_fit_under_the_admission_floor_to_the_box_diagonal`),
 //! so the overlap, the gap and their ends are plain values, decided as
-//! they read. A reader whose points no box bounds reads them past a
-//! charge of its own (`profile::seg`'s `on_one_line_charged`).
+//! they read; past the box nothing is promised.
 
 use crate::{Point2, Point3, Real, Vec2, Vec3};
 

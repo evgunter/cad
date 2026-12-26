@@ -813,18 +813,16 @@ fn a_window_past_an_end_in_band_is_held_to_the_end() {
     );
 }
 
-/// **A first harmonic's refused root slack is a window over each root,
-/// and off the arc it refuses nothing**: a circle of radius `0.5` in
-/// `z = 0` about `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8`
-/// deep at `θ = 0`, at `ε = 1e-12`. Its roots, `±2.8e-4` rad apart, are
-/// too shallow for the root slack to fall inside the band. Over the turn
-/// the answer is a window, local, holding both true crossings; over the
-/// arc `[2, 4]`, a radian and more from them, `cross` and the sweep's
-/// wrapper answer with no window. Red where the slack's window is the
-/// whole span, where a window that misses the span is kept, or where a
-/// wrapper reads every window rather than the first that meets the span.
+/// **A first harmonic's shallow roots are answered over the turn, and are
+/// nothing off the arc**: a circle of radius `0.5` in `z = 0` about
+/// `(0.5 + δ, 0, 0)`, crossing the unit sphere `δ = 1e-8` deep at `θ = 0`,
+/// at `ε = 1e-12`. Its roots, `±2.8e-4` rad apart, are too shallow to
+/// place along the arc within the band. Over the turn the answer is the
+/// two, held to the settled standard; over the arc `[2, 4]`, a radian and
+/// more from them, `cross` answers none. Red where
+/// a root's place is metered, or where a root off the arc is kept.
 #[test]
-fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
+fn a_first_harmonics_shallow_roots_are_answered_and_are_nothing_off_the_arc() {
     let b = band(1e-12);
     let sphere = Surface::Sphere {
         frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -837,37 +835,16 @@ fn a_first_harmonics_refused_slack_is_local_and_refuses_nothing_off_the_arc() {
         geom_core::Size::fixture(0.5),
         Vec3::unit_x(),
     );
-    // The crossings in double-double: `|p|² = 1` at `cos θ = (1 − d² −
-    // ρ²)/(2dρ)`, read here as `θ ≈ ±√(2(1 − cos θ))` to first order.
-    let d = 0.5 + delta;
-    let one_minus = Dd::of(1.0) - (Dd::of(d) + Dd::of(0.5)) * (Dd::of(d) + Dd::of(0.5));
-    let theta = (2.0 * -one_minus.hi() / (2.0 * d * 0.5)).sqrt();
-    match cross(&Span::new(&c, (-PI, PI)), &sphere, b) {
-        Err(r) => {
-            assert!(r.found.is_empty(), "{r:?}");
-            for root in [-theta, theta] {
-                assert!(
-                    r.windows
-                        .iter()
-                        .any(|w| w.window.0 <= root && root <= w.window.1),
-                    "the crossing at {root} lies in a window: {r:?}"
-                );
-            }
-            for w in &r.windows {
-                assert!(w.window.1 - w.window.0 < 0.1, "a local window: {r:?}");
-            }
-        }
-        Ok(got) => panic!("the turn's slack refuses: {got:?}"),
-    }
+    let truth = super::conic_oracle::exact::truth(&c, &sphere);
+    let turn = cross(&Span::new(&c, (-PI, PI)), &sphere, b)
+        .unwrap_or_else(|r| panic!("the turn answers: {r:?}"));
+    assert_eq!(turn.meetings.len(), 2, "two crossings: {turn:?}");
+    super::conic_oracle::settled_meetings(&turn.meetings, &truth, &c, (-PI, PI), b)
+        .unwrap_or_else(|why| panic!("{why}"));
     let arc = cross(&Span::new(&c, (2.0, 4.0)), &sphere, b);
     assert!(
         matches!(&arc, Ok(got) if got.meetings.is_empty()),
         "the arc off the crossings: {arc:?}"
-    );
-    let wrapped = super::conic_quadric::conic_quadric_roots(&c, 2.0, 4.0, &sphere, b);
-    assert!(
-        matches!(wrapped, Ok(Ok(super::circle_roots::CircleRoots::Miss))),
-        "the wrapper on the arc: {wrapped:?}"
     );
 }
 

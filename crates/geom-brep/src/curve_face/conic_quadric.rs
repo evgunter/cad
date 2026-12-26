@@ -34,8 +34,8 @@
 //!   of degree one to within its second harmonic, whose bound over the
 //!   turn is charged to both extremes' noise, and the pose decides it on
 //!   its exact extremes (the
-//!   `curve_face_pose_*` rows; the roots' slack is the method's
-//!   `ConicQuadricRead::FirstRootSlack`). The arm is
+//!   `curve_face_pose_*` rows), and its roots are placed between them (the
+//!   circle root cores' module docs). The arm is
 //!   REQUIRED, for two poses the ladder cannot answer truthfully: a
 //!   CONSTANT residual (`F·(1 + t²)²`, which the ladder cannot read; the
 //!   extremes answer on-surface or miss), and a TANGENCY, whose extreme
@@ -71,9 +71,6 @@
 //!   value, and a root admitted on its monotone piece with no test of its
 //!   steepness; its signs and bisection read the residual at the point.
 //!
-//! The first-harmonic arm still meters its roots' slack, and refuses a
-//! reading in the band's gap (the circle root cores' module docs).
-//!
 //! # Against a cone
 //!
 //! A cone's residual `ρ cos α − |h| sin α` has no harmonic form, but its
@@ -88,7 +85,7 @@
 //! - **`|F| ≤ |res|`, with the same sign** (on the near nappe
 //!   `Q = res·(ρ cos α + |h| sin α)`, and that factor is at most `|q|`).
 //!   So a definite sign of `F` is the residual's, a clear margin read
-//!   through the ceiling `1` is a lower bound on `|res|`, and a root's
+//!   through the ceiling `1` is a lower bound on `|res|`, and a ladder root's
 //!   slack is charged its own residual reading
 //!   ([`crate::conic_cone_residual`]) under
 //!   `ConicQuadricRead::ConeRootSlack`. Near the apex `F′` vanishes with the
@@ -176,8 +173,6 @@ geom_core::decisions! {
     /// What a conic's crossings of a quadric read: the pole, the half-
     /// angle ladder, its subdivision, and a cone's apex.
     pub enum ConicQuadricRead {
-        /// A first-harmonic root is placed within the band.
-        FirstRootSlack,
         /// A root on a cone is placed within the band.
         ConeRootSlack,
         /// A root on a cone stands off the apex.
@@ -367,10 +362,11 @@ pub fn conic_quadric_roots<T: crate::ScalarLanes>(
 }
 
 /// **The conic × quadric door's method**: the roots of an isolated
-/// conic from what its pose computed. On the first-harmonic lane the
-/// core's root slack and placement ([`super::circle_roots::harmonic_roots_as`]),
-/// a slack the meter refuses a window over each root ± that slack widened
-/// by `Kε`; on the ladder lane, on a sphere or a wall, the walk on the
+/// conic from what its pose computed. On the first-harmonic lane a
+/// circle against a sphere in closed form
+/// ([`super::circle_roots::sphere_roots`]), and any other conic placed
+/// between its two extremes
+/// ([`super::circle_roots::roots_between_extremes`]); on the ladder lane, on a sphere or a wall, the walk on the
 /// conic's distance read past its refusals ([`crate::conic_distance`]),
 /// and on a cone its own ladder. On a cone every root's
 /// distance from the apex is decided after ([`off_the_apex`]): a root at
@@ -391,30 +387,18 @@ pub(super) fn conic_quadric_method<T: Decide>(
     let (t0, t1) = span.params();
     let conic = carrier.conic().ok_or(DESYNC)?;
     let walked = match form {
-        Formed::FirstHarmonic(h) => match super::circle_roots::harmonic_roots_as(
-            &h,
-            conic.speed_hi(),
-            (t0, t1),
-            ConicQuadricRead::FirstRootSlack,
-            band,
-        ) {
-            Ok(found) => Walked::found(match found {
-                Roots::Certified(found) => found.roots().to_vec(),
-                Roots::Miss | Roots::On(_) => Vec::new(),
-            }),
-            Err(refused) => {
-                let slack = refused.slack;
-                let fault = MeetFault::Unsettled(Unsettled::Meter { row: refused.row });
-                Walked {
-                    roots: Vec::new(),
-                    held: Vec::new(),
-                    windows: refused
-                        .roots
-                        .iter()
-                        .map(|&t| ((t - slack, t + slack), fault, None))
-                        .collect(),
-                }
+        Formed::FirstHarmonic(h) => match (carrier, surface) {
+            (geom::Curve3::Circle(..), geom::Surface::Sphere { .. }) => {
+                Walked::found(super::circle_roots::sphere_roots(&h, (t0, t1)).to_vec())
             }
+            _ => super::circle_roots::roots_between_extremes(
+                &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                &h,
+                (t0, t1),
+                conic.speed_hi(),
+                ConicQuadricRead::SubSide,
+                band,
+            )?,
         },
         Formed::Ladder => match *surface {
             geom::Surface::Cone {

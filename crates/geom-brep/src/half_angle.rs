@@ -687,9 +687,11 @@ pub fn half_angle_roots_past<N: geom_core::decision::Names, T: Decide>(
 /// residual's sign is proved at, so the two together hold every member's
 /// root. The root reported is one of them, or between them.
 ///
-/// Only a walk makes one: that the stretch holds one root is the walk's
-/// own proof, which a reader of the bracket cannot make again, so a
-/// bracket is never a pair of numbers a caller states. What a reader can
+/// Only a proof makes one: that the stretch holds one root is shown by
+/// the walk, or by the pose that decided a conic's two extremes on either
+/// side of the surface (`curve_face::circle_roots`), which a reader of the
+/// bracket cannot show again, so a bracket is never a pair of numbers a
+/// caller states. What a reader can
 /// read again is the residual's sign at its two ends, at the scalars it
 /// was proved at.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
@@ -727,6 +729,84 @@ impl<T: Decide> Bisected<T> {
     pub(crate) fn closed(side: &impl Fn(T) -> Side, (l, r): (T, T), speed_hi: T) -> Self {
         let (lo, hi) = sign_change(side, (l, r));
         Self { lo, hi, speed_hi }
+    }
+}
+
+/// A root and the bracket its bisection closed on ([`placed_between`]).
+pub(crate) struct Placed<T> {
+    pub(crate) root: T,
+    pub(crate) bracket: Bisected<T>,
+}
+
+/// **The one root on a stretch, placed**: `residual`'s sign change
+/// between `l`, where its sign is `start`, and `r`, on a stretch the
+/// caller showed holds one root, bisected to its bracket ([`Bisected`]) on
+/// a carrier at most `speed_hi` fast. The root is the end whose residual
+/// is nearer zero, on the copy of the turn nearest `mid`.
+///
+/// The residual is the surface's, evaluated at the carrier's point, and
+/// not a form's from its coefficients: the two share their zero set, and
+/// near a graze a form's slope is small enough that its rounding moves
+/// its sign change along the arc by more than the band.
+///
+/// # Errors
+///
+/// The residual at the root in the band's gap ([`RootRefusal::Touch`]), or
+/// definitely off beside a sign change ([`Unsettled::Meter`]), its step
+/// between adjacent scalars past the band; both under `row`.
+pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
+    residual: &impl Fn(T) -> T,
+    ((l, start), r): ((T, Sign), T),
+    (mid, speed_hi): (T, T),
+    row: N,
+    band: Band,
+) -> Result<Placed<T>, RootRefusal> {
+    let turn = geom_core::period::Period::angle();
+    let close = |l: T, r: T| {
+        let side = |t: T| {
+            geom_core::k_stats::prove(HalfAngleRead::BisectedSide, Margin::sign_of(residual(t)))
+        };
+        let start = match side(l) {
+            Ok(s @ (Sign::Positive | Sign::Negative)) => s,
+            _ => start,
+        };
+        Bisected::closed(
+            &|t| Side::of(side(t).map_err(Escalation::erased), start),
+            (l, r),
+            speed_hi,
+        )
+    };
+    let bracket = close(l, r);
+    // A root is reported on the copy of the turn nearest the arc's
+    // midpoint, and a turn is `2π` only to rounding: the residual
+    // at a scalar of that copy is not the one the bisection read a
+    // turn away. So a root reported a turn from where it was found
+    // is bisected again on its stretch moved to that copy, and its
+    // bracket's ends are two scalars of the copy it is reported
+    // on, with the sign change read at them. The copy is the one
+    // `near` names the root by, by its one decision, and both ends
+    // are moved by that count.
+    let bracket = match turn.near_turns(bracket.lo, mid) {
+        Some(0) => bracket,
+        Some(k) => {
+            let by = turn.times(k);
+            close(l + by, r + by)
+        }
+        None => Bisected {
+            lo: T::from_f64(f64::NAN),
+            hi: T::from_f64(f64::NAN),
+            speed_hi,
+        },
+    };
+    let (lo, hi) = bracket.ends();
+    let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
+    match decide(row, Margin::of(residual(root)), band) {
+        Ok(Sign::Zero) => Ok(Placed { root, bracket }),
+        Err(diag) => Err(RootRefusal::Touch(N::erase(diag))),
+        Ok(Sign::Positive | Sign::Negative) => Err(Unsettled::Meter {
+            row: row.predicate(),
+        }
+        .into()),
     }
 }
 
@@ -1065,61 +1145,11 @@ fn subdivision<N: geom_core::decision::Names, T: Decide>(
             if sl == sr {
                 return Step::Settled;
             }
-            // Bisected on the residual evaluated at the point, not on `F`
-            // from its coefficients: the two share their zero set, and near
-            // a graze `|F′|` is small enough that their rounding
-            // moves `F`'s sign change along the arc by more than the band.
-            let close = |l: T, r: T| {
-                let side = |t: T| {
-                    geom_core::k_stats::prove(
-                        HalfAngleRead::BisectedSide,
-                        Margin::sign_of(residual(t)),
-                    )
+            let Placed { root, bracket } =
+                match placed_between(residual, ((l, sl), r), (mid, speed_hi), rows.side(), band) {
+                    Ok(placed) => placed,
+                    Err(why) => return Step::Stop((None, why)),
                 };
-                let start = match side(l) {
-                    Ok(s @ (Sign::Positive | Sign::Negative)) => s,
-                    _ => sl,
-                };
-                sign_change(
-                    &|t| Side::of(side(t).map_err(Escalation::erased), start),
-                    (l, r),
-                )
-            };
-            let (lo, hi) = close(l, r);
-            // A root is reported on the copy of the turn nearest the arc's
-            // midpoint, and a turn is `2π` only to rounding: the residual
-            // at a scalar of that copy is not the one the bisection read a
-            // turn away. So a root reported a turn from where it was found
-            // is bisected again on its piece moved to that copy, and its
-            // bracket's ends are two scalars of the copy it is reported
-            // on, with the sign change read at them. The copy is the one
-            // `near` names the root by, by its one decision, and both ends
-            // are moved by that count.
-            let (lo, hi) = match turn.near_turns(lo, mid) {
-                Some(0) => (lo, hi),
-                Some(k) => {
-                    let by = turn.times(k);
-                    close(l + by, r + by)
-                }
-                None => (T::from_f64(f64::NAN), T::from_f64(f64::NAN)),
-            };
-            let root = (residual(lo).abs() - residual(hi).abs()).select_le_zero(lo, hi);
-            let bracket = Bisected { lo, hi, speed_hi };
-            match decide(rows.side(), Margin::of(residual(root)), band) {
-                Ok(Sign::Zero) => {}
-                Err(diag) => return Step::Stop((None, RootRefusal::Touch(N::erase(diag)))),
-                // Definitely off beside a sign change: the residual's
-                // step between adjacent scalars is past the band.
-                Ok(Sign::Positive | Sign::Negative) => {
-                    return Step::Stop((
-                        None,
-                        Unsettled::Meter {
-                            row: rows.side().predicate(),
-                        }
-                        .into(),
-                    ));
-                }
-            }
             if let Some(meter) = slack {
                 // `|F|` at the root, true to within `reach`: the true root
                 // lies within `reach / L` of it wherever `|F′| ≥ L` holds

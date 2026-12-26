@@ -2238,8 +2238,6 @@ fn sphere_first<T: Decide>(
         hi: h.hi,
         cos_part: h.e_u,
         sin_part: h.e_v,
-        phase_noise: h.phase_error,
-        posed: None,
     }
 }
 
@@ -2342,8 +2340,6 @@ pub(crate) fn lane_first_as<N: geom_core::decision::Names, T: Decide>(
                 hi: hi.with_charge(rest),
                 cos_part,
                 sin_part,
-                phase_noise: T::zero(),
-                posed: Some(first),
             })
         }
         Sign::Zero | Sign::Positive | Sign::Negative => None,

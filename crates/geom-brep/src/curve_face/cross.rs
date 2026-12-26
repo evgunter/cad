@@ -1287,6 +1287,39 @@ impl<T: Decide> Walked<T> {
         }
     }
 
+    /// **One root on each of `stretches`**, placed on the surface's
+    /// `residual` along the carrier ([`crate::half_angle::placed_between`]):
+    /// each a start with the residual's sign there and an end past which
+    /// it is the other, which the pose showed hold one root between them.
+    /// Reported about `middle` on a carrier at most `speed_hi` fast. A
+    /// stretch whose root does not read on the surface under `row` is a
+    /// window.
+    ///
+    /// # Errors
+    ///
+    /// A fault's readings.
+    pub(super) fn between<N: geom_core::decision::Names>(
+        residual: &impl Fn(T) -> T,
+        stretches: &[((T, geom_core::Sign), T)],
+        about: (T, T),
+        row: N,
+        band: Band,
+    ) -> Result<Self, &'static str> {
+        let mut found = Self::searched();
+        for &((from, start), to) in stretches {
+            match crate::half_angle::placed_between(residual, ((from, start), to), about, row, band)
+            {
+                Ok(placed) => {
+                    found.roots.push(placed.root);
+                    found.held.push(Held::Bisected(placed.bracket));
+                }
+                Err(RootRefusal::Fault(fault)) => return Err(fault.readings()),
+                Err(why) => found.push_window(((from, to), why.into())),
+            }
+        }
+        Ok(found)
+    }
+
     /// **A walk read past its refusals** ([`crate::half_angle::ReadPast`]):
     /// its roots and its windows, a refusal of the turn one window over
     /// the whole span.

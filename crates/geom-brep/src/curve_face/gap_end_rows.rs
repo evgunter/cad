@@ -19,9 +19,9 @@ use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
 
 use super::conic_oracle::exact::truth;
-use super::cross::{CrossRefusal, CrossWhy};
+use super::cross::CrossRefusal;
 use super::{OnSpan, cross};
-use crate::curve_pair::{MeetFault, Span, SpanEnd};
+use crate::curve_pair::{Span, SpanEnd};
 
 /// The band's zero.
 const E: f64 = 1e-12;
@@ -305,14 +305,15 @@ fn an_inside_root_whose_run_to_a_gap_end_is_undecided_refuses() {
     }
 }
 
-/// **An end decided on the surface that no meeting holds refuses**
-/// (`CrossRead::EndOwed`). On the sphere at slope 1.414e-4, the arc past
-/// the stop: the first-harmonic arm's slack window about the root lies
-/// past the stop and is dropped, so the door places no meeting at all
-/// (`work/splice/a-closed-form-roots-slack-past-a-span-end-is-dropped-unread.md`);
-/// the stop, 0.5ε off, is owed one, and the start, 3ε off, is in the gap.
+/// **An end on the surface beside a shallow root past it holds that root,
+/// and refuses nothing.** On the sphere at slope 1.414e-4, the arc whose
+/// stop stands 0.5ε off with the root just past it: the root is placed,
+/// however shallow, and its run joins it to the stop, whose meeting it is.
+/// The start, 3ε off, is in the gap and refuses alone. Red where the
+/// root's place is metered and its window past the stop dropped, the stop
+/// then owed a meeting (`CrossRead::EndOwed`).
 #[test]
-fn an_end_on_the_surface_no_meeting_holds_refuses() {
+fn an_end_beside_a_shallow_root_past_it_holds_the_root() {
     let s = 1.414e-4;
     let pose = sphere(s);
     let params = (pose.root - 3.0 * E / s, pose.root - 0.5 * E / s);
@@ -323,19 +324,17 @@ fn an_end_on_the_surface_no_meeting_holds_refuses() {
         refusal.windows
     );
     assert!(
-        refusal.windows.iter().any(|w| {
-            w.window.0 <= params.1
-                && params.1 <= w.window.1
-                && matches!(
-                    w.why,
-                    CrossWhy::Method {
-                        fault: MeetFault::Unsettled(crate::roots::Unsettled::Meter { row }),
-                        ..
-                    } if row == super::cross::CrossRead::EndOwed.erased()
-                )
-        }),
-        "the stop refused as owed a meeting, got {:?}",
+        refusal.windows.iter().all(|w| w.window.1 < params.1),
+        "no window reaches the stop, got {:?}",
         refusal.windows
+    );
+    assert!(
+        refusal
+            .found
+            .iter()
+            .any(|m| m.on_span.end() == Some(SpanEnd::Stop)),
+        "the stop holds the root, got {:?}",
+        refusal.found
     );
 }
 
