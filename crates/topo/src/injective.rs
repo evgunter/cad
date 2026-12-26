@@ -2220,6 +2220,9 @@ pub(crate) fn by_kind(face: FaceKey, surface: &Surface<Interval>) -> Result<(), 
             face,
             side: Which::First,
         }),
+        // An approximated face is one policy with its fit: `window_of`
+        // ([`crate::clearance`]) lifts the fit, as `Nurbs`, so no window
+        // it makes carries `Approx`.
         Surface::Nurbs(_) | Surface::Approx(_) => Err(EngineRefusal::Unsupported {
             carrier: "a free-form face, which no carrier kind makes injective",
             face,
@@ -6966,8 +6969,8 @@ fn present<'a: 'h, 'h>(
             }
             read => read,
         },
-        // No chart is read on an approximated carrier, in any cell.
-        Surface::Approx(_) => Err(Unpresented::Structural(Stuck::Face)),
+        // [`crate::clearance`]'s `window_of` lifts the fit, as `Nurbs`.
+        Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     }
 }
 
