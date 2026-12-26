@@ -18031,9 +18031,15 @@ fn leaves_curve(
     // A plane's horn: where the edge leaves back along the curve's own ray,
     // the side at the vertex is tier 3's tie's ([`horn_tied`]), and the
     // piece there is read one order up as at a straight angle.
-    let tied = graph
-        .as_ref()
-        .is_some_and(|g| horn_tied(piece, th, end, a, g, vertex));
+    let tied = std::env::var_os("TAH_OFF").is_none()
+        && graph
+            .as_ref()
+            .is_some_and(|g| horn_tied(piece, th, end, a, g, vertex));
+    let mc = std::env::var_os("TAH_MC").is_some();
+    let no_depth = |rate: Interval, bend: Interval| {
+        enclosure_sign_as(rate, InjectiveRead::CornerDeparts).is_none()
+            && enclosure_sign_as(bend, InjectiveRead::CornerBend) == Some(Sign::Positive)
+    };
     // The advance along the columns, one strict sign over the whole run.
     let mut advance: Option<Sign> = None;
     // The height's bend over `t`, against the curve's graph `g`.
@@ -18050,10 +18056,15 @@ fn leaves_curve(
             // tangent lies inside the range the curve's own takes over
             // `R`, so the first order cannot sign it, at any depth.
             (AtOrder::First, Some(g)) if tied => {
-                let stretch = hull(t_v, t);
+                let stretch = if std::env::var_os("TAH_MD").is_some() { t } else { hull(t_v, t) };
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                (straight_angle(h.rate(a, stretch) * away, onward.flip())
-                    && bends_onto_face(rate, || bend_over(g, stretch), metres_per_unit, band))
+                ((std::env::var_os("TAH_MB").is_some()
+                    || straight_angle(h.rate(a, stretch) * away, onward.flip()))
+                    && if mc {
+                        no_depth(rate, bend_over(g, stretch))
+                    } else {
+                        bends_onto_face(rate, || bend_over(g, stretch), metres_per_unit, band)
+                    })
                 .then_some(Sign::Positive)
             }
             (AtOrder::First, _) => {
@@ -18075,8 +18086,12 @@ fn leaves_curve(
                     || (tied && straight_angle(ha * away, onward.flip())) =>
             {
                 let rate = g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
-                bends_onto_face(rate, || bend_over(g, t), metres_per_unit, band)
-                    .then_some(Sign::Positive)
+                if mc && !straight_angle(ha * away, onward) {
+                    no_depth(rate, bend_over(g, t)).then_some(Sign::Positive)
+                } else {
+                    bends_onto_face(rate, || bend_over(g, t), metres_per_unit, band)
+                        .then_some(Sign::Positive)
+                }
             }
             (AtOrder::Two, _) => None,
         };
@@ -18158,7 +18173,11 @@ fn horn_tied(
         [Some(th.end), Some(end)],
     )
     .is_some_and(|t| {
-        let past = t.tie.parting_dir * at(t.past);
+        let past = if std::env::var_os("TAH_MA").is_some() {
+            t.tie.parting_dir
+        } else {
+            t.tie.parting_dir * at(t.past)
+        };
         let rates = (past.dot(frame.u_ref()), past.dot(frame.v_ref()));
         let rise = g.rate((column.of(rates), column.other().of(rates)));
         enclosure_sign_as(rise, InjectiveRead::DepartureSide) == Some(Sign::Positive)
