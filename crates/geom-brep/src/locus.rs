@@ -915,7 +915,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.erased()));
+        assert_eq!(refused.predicate, CcDecision::ParallelGap.erased());
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -927,7 +927,7 @@ mod tests {
         );
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
-            gaps(far_offer).err().and_then(|e| e.predicate),
+            gaps(far_offer).err().map(|e| e.predicate),
             Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );
@@ -1008,7 +1008,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -1140,7 +1140,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1194,10 +1194,7 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(
-                    d.predicate,
-                    Some(SectionPoseRead::PlaneCylinderParallel.erased())
-                );
+                assert_eq!(d.predicate, SectionPoseRead::PlaneCylinderParallel.erased());
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1239,7 +1236,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(CcDecision::Parallel.erased()));
+                assert_eq!(d.predicate, CcDecision::Parallel.erased());
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1317,7 +1314,7 @@ mod tests {
                 Err(TangentLocusError::Escalated(d)) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SectionPoseRead::PlaneCylinderGap.erased()),
+                        SectionPoseRead::PlaneCylinderGap.erased(),
                         "{why}"
                     );
                 }
@@ -1379,7 +1376,7 @@ mod tests {
             }
             match tangent_locus_of_faces(&first, &other, reach, band, across((-0.1, 0.1))) {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some(gap_row), "{why}");
+                    assert_eq!(d.predicate, gap_row, "{why}");
                 }
                 other => panic!("{why}: over the ruling the gap row escalates: {other:?}"),
             }

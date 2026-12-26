@@ -166,6 +166,7 @@ pub(crate) mod shape_operator;
 pub mod shared_curves;
 pub mod shared_ruling;
 pub mod shared_run;
+mod shares;
 pub mod span_height;
 pub mod ssi;
 pub mod stated_curve;

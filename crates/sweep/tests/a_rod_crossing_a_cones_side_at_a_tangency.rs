@@ -535,7 +535,7 @@ fn escalates_at_the_finest(tol: Tol) -> Want {
     if tol.eps() <= test_utils::least_eps() {
         Want::Refuses("the ruling's cut escalated", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::CutStraddle.erased())
+                diag.predicate == geom_brep::RulingRead::CutStraddle.erased()
             })
         })
     } else {
@@ -931,7 +931,7 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
     if tol.eps() >= 1e-6 && past > 0.0 {
         Want::Refuses("which side the base rim leaves the rod's wall on", |e| {
             e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(topo::BoundSideRead::SectorSideCurved.erased())
+                diag.predicate == topo::BoundSideRead::SectorSideCurved.erased()
             })
         })
     } else if tol.eps() >= 1e-6 {
@@ -939,22 +939,21 @@ fn rim_runs(name: &str, past: f64, tol: Tol) -> Want {
             Want::Refuses("the base rim's pierce, K as A", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::A, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         } else {
             Want::Refuses("the base rim's pierce, K as B", |e| {
                 matches!(
                     e,
-                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == Some(geom_brep::ConicQuadricRead::SubSide.erased())
+                    BooleanError::CurvedPierceEscalated { operand: topo::Operand::B, asked: diag, .. } if diag.predicate == geom_brep::ConicQuadricRead::SubSide.erased()
                 )
             })
         }
     } else if tol.eps() <= test_utils::least_eps() {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
         Want::Refuses("a carried chord's end, the kernel's fault", |e| {
@@ -1011,9 +1010,8 @@ fn narrow_cone(orders: &[&str]) {
 fn narrow_cone_runs(tol: Tol) -> Want {
     if tol.eps() >= 1e-6 {
         Want::Refuses("the ruling tangency escalated", |e| {
-            e.escalated().is_some_and(|(_, diag)| {
-                diag.predicate == Some(geom_brep::RulingRead::Tangency.erased())
-            })
+            e.escalated()
+                .is_some_and(|(_, diag)| diag.predicate == geom_brep::RulingRead::Tangency.erased())
         })
     } else {
         Want::Builds
