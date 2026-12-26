@@ -109,8 +109,8 @@ pub enum Difference {
     /// the arc's end (its doc), so the band there reaches further.
     SegTouchesPastAnArcsEnd,
     /// Each reads one meeting, at places that the segments stay within the band
-    /// between, and `seg`'s is no crossing, or one of carriers that only touch
-    /// ([`only_touch`]). Neither is wrong: it is one stretch, and each
+    /// between, and `seg`'s is no crossing, or one that is the rounding's
+    /// ([`crosses_by_rounding`]), or that is on the arc of the instance's touch. Neither is wrong: it is one stretch, and each
     /// names a point of it, `seg` the carriers' and the instance the end that is
     /// on it.
     OneStretchNamedElsewhere,
@@ -504,14 +504,11 @@ fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
 /// thousandth is the second order of the two lengths.
 const SEG_REACHES: f64 = 2.002;
 
-/// **Whether the two carriers only touch**: the extreme of their distance that
-/// comes nearest is within the zero, so each passes the other by no more than that
-/// wherever they cross. Else they cross at two places, however shallow the angle,
-/// and a meeting past the band of one says nothing of it.
-///
-/// The rule is `seg`'s, on the carriers alone. The reader's is narrower (it also
-/// asks how far from the extreme the two cross), and rows of its own hold that.
-fn only_touch(pair: [Shape; 2], zero: f64) -> bool {
+/// **Whether the two carriers cross only by the rounding of their numbers**, `slack`:
+/// the extreme of their distance that comes nearest passes zero by no more. Two
+/// circles drawn to touch are stored so, and where their bends are near each other
+/// the crossings that the rounding makes stand centimetres from the touch.
+fn crosses_by_rounding(pair: [Shape; 2], slack: f64) -> bool {
     let passes = match pair {
         [Shape::Line(..), Shape::Line(..)] => return false,
         [Shape::Line(a, b), Shape::Arc { c, r, .. }]
@@ -524,7 +521,7 @@ fn only_touch(pair: [Shape; 2], zero: f64) -> bool {
             (r + q - between).abs().min((between - (r - q).abs()).abs())
         }
     };
-    passes.abs() <= zero
+    passes.abs() <= slack
 }
 
 /// How much of a distance past an arc's end `seg`'s span margin keeps.
@@ -703,6 +700,10 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     .filter(|(_, kind)| *kind == Kind::Crossing)
                     .map(|&(p, _)| less(p, origin))
                     .collect();
+                let touches: Vec<P> = (m.iter())
+                    .filter(|(_, kind)| *kind == Kind::Touch)
+                    .map(|&(p, _)| less(p, origin))
+                    .collect();
                 let (c, m) = (points(&c), points(&m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
                 // A place `seg` reads past an arc's end by its margin there.
@@ -720,7 +721,8 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             let crosses = seg_alone
                                 && crosses.contains(&p)
                                 && !other.iter().any(twice)
-                                && !only_touch([s, o], zero + slack);
+                                && !touches.iter().any(|&q| held(p, q))
+                                && !crosses_by_rounding([s, o], slack);
                             match stretch {
                                 Difference::StretchNamesWhatItTookIn if crosses => stretch,
                                 _ if crosses => {

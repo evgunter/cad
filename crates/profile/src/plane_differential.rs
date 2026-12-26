@@ -239,21 +239,18 @@ fn off_its_arc(rng: &mut fuzz::Rng, eps: f64) -> (Shape, Shape, (f64, f64)) {
 }
 
 /// **How far the carriers of `host` and `leg` pass each other at the extreme that
-/// comes nearest zero**, and whether that extreme is on the leg past `reach` from
-/// the vertex `v`, on the side that the leg runs.
-fn nearest_extreme([host, leg]: [Shape; 2], v: (f64, f64), reach: f64) -> (f64, bool) {
-    let away = |p: (f64, f64)| (p.0 - v.0, p.1 - v.1);
-    let ahead = |p: (f64, f64)| {
-        let (d, u) = (
-            away(p),
-            match leg {
-                Shape::Line { a, b } => (b.0 - a.0, b.1 - a.1),
-                Shape::Arc { start, sweep, .. } => {
-                    (-start.sin() * sweep.signum(), start.cos() * sweep.signum())
-                }
-            },
-        );
-        d.0.hypot(d.1) > reach && d.0 * u.0 + d.1 * u.1 > 0.0
+/// comes nearest zero**, and how far that extreme is from the vertex `v`, positive on
+/// the side that the leg runs.
+fn nearest_extreme([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
+    let along = |p: (f64, f64)| {
+        let d = (p.0 - v.0, p.1 - v.1);
+        let u = match leg {
+            Shape::Line { a, b } => (b.0 - a.0, b.1 - a.1),
+            Shape::Arc { start, sweep, .. } => {
+                (-start.sin() * sweep.signum(), start.cos() * sweep.signum())
+            }
+        };
+        d.0.hypot(d.1).copysign(d.0 * u.0 + d.1 * u.1)
     };
     let towards = |c: (f64, f64), d: (f64, f64), r: f64| {
         let far = (d.0 - c.0).hypot(d.1 - c.1);
@@ -266,7 +263,7 @@ fn nearest_extreme([host, leg]: [Shape; 2], v: (f64, f64), reach: f64) -> (f64, 
             let u = ((b.0 - a.0) / long, (b.1 - a.1) / long);
             let side = u.0 * (c.1 - a.1) - u.1 * (c.0 - a.0);
             let foot = (c.0 + u.1 * side, c.1 - u.0 * side);
-            (r - side.abs(), ahead(foot))
+            (r - side.abs(), along(foot))
         }
         (Shape::Arc { c, r, .. }, Shape::Arc { c: d, r: q, .. }) => {
             let far = (d.0 - c.0).hypot(d.1 - c.1);
@@ -274,12 +271,12 @@ fn nearest_extreme([host, leg]: [Shape; 2], v: (f64, f64), reach: f64) -> (f64, 
             let [inside, outside] = [far - (r - q).abs(), r + q - far];
             if inside.abs() < outside.abs() {
                 // The smaller is inside, and they come nearest past its centre.
-                (inside, ahead(if r > q { near } else { over }))
+                (inside, along(if r > q { near } else { over }))
             } else {
-                (outside, ahead(near))
+                (outside, along(near))
             }
         }
-        (Shape::Line { .. }, Shape::Line { .. }) => (f64::INFINITY, false),
+        (Shape::Line { .. }, Shape::Line { .. }) => (f64::INFINITY, f64::INFINITY),
     }
 }
 
@@ -366,11 +363,13 @@ fn passes_through([host, leg]: [Shape; 2], v: (f64, f64)) -> (f64, f64) {
 ///   is what the stored numbers do not say: a centre is a product, a quotient and a
 ///   sum to each coordinate, and a radius and the vertex one more rounding each, so
 ///   two carriers are off by at most `2·(3√2 + 2)`, and the depth read here by four
-///   more: 18 half-units of their sizes. The other is `seg`'s touch: carriers
-///   whose nearest extreme is within the zero, and is at the vertex or behind it.
+///   more: 18 half-units of their sizes, and that over the angle along them. The other is a touch, which C5 says
+///   is the meeting: the carriers' nearest extreme is within the zero and is not on
+///   the leg past the vertex, and the crossing is within the zero of the tangent there.
 /// - **It names more only where there is more**: where `seg` excuses the pair
 ///   and the instance names a place beside the vertex, the leg passes through its
-///   neighbour or its far end lies on it.
+///   neighbour, or its far end lies on it, or the place is the vertex's own crossing,
+///   stored past the band of it at a shallow angle.
 ///
 /// Where the instance refuses is not asked here: its share is [`SOURCES`]'.
 #[test]
@@ -432,9 +431,15 @@ fn a_joint_that_the_instance_excuses_has_no_crossing_but_its_own() {
             Shape::Arc { r, .. } => r,
         };
         let stored = 18.0 * f64::EPSILON / 2.0 * (size(host) + size(leg) + v.0.hypot(v.1));
-        let (nearest, ahead) = nearest_extreme([host, leg], v, t.k * t.eps);
-        let touch = nearest.abs() <= t.eps + stored && !ahead;
-        let crosses = place > t.k * t.eps + stored && deep > stored && !touch;
+        let (nearest, along) = nearest_extreme([host, leg], v);
+        // Off the tangent at the extreme, by the flatter of two arcs or the arc
+        // beside a line.
+        let rise = (place - along).powi(2) / 2.0 / size(host).max(size(leg));
+        let zero = t.eps + stored;
+        let touch = nearest.abs() <= zero && along <= t.k * t.eps && rise <= zero;
+        // The place is known to that over the angle, which is `deep / place` or more.
+        let past = place * (1.0 - stored / deep) > t.k * t.eps;
+        let crosses = deep > stored && past && !touch;
         let pose = || {
             format!(
                 "{host:?} × {leg:?}: {deep:e} at {place:e}\n{}",
@@ -552,7 +557,7 @@ fn what_seg_calls_a_crossing_and_the_instance_excuses_is_the_corner_or_rounding(
         let third = make(host, host.ends()[0], v);
         let said = crate::validate::judge_pair(&[vec![p, q, third]], (0, 0), (0, 1), band);
         assert_eq!(said.is_err(), crosses, "{label}: {said:?}");
-        let (deep, _) = nearest_extreme([host, leg], v, 0.0);
+        let (deep, _) = nearest_extreme([host, leg], v);
         let radii = [host, leg].map(|s| match s {
             Shape::Arc { r, .. } => r,
             Shape::Line { .. } => 0.0,
