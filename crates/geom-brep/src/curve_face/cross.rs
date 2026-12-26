@@ -1969,8 +1969,8 @@ fn owed_ends<T: Decide>(
                 .place
                 .decide(|_, root| crate::curve_pair::ringed_by([root], point, band)),
         };
-        open_end |= read.open;
-        read.ringed
+        open_end |= read == crate::curve_pair::Ringed::Open;
+        read != crate::curve_pair::Ringed::Out
     };
     for (end, other) in [
         (SpanEnd::Start, SpanEnd::Stop),
