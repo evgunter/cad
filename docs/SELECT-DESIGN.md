@@ -18,8 +18,8 @@ from that and from the rule that a numeric decision has a margin.
   has one native representation, so reading it is total, needs no margin
   and is given none. Geometry a recipe spelled as a spline is a spline
   to a selector.
-- **Decided**: an entity's signed distance from a plane, compared with a
-  stated length. It is a `k_stats::decide` site like the kernel's own,
+- **Decided**: how far an entity's points are offset from a plane,
+  compared with a stated length (below). It is a `k_stats::decide` site like the kernel's own,
   named `sel_*`, in the K census (GS-Q1), and it reads within, above or
   below: never a float equality. So is which way a face leans against a
   pull direction (below).
@@ -28,6 +28,27 @@ from that and from the rule that a numeric decision has a margin.
 face of the body selected from, never from the world's axes. The rule
 then moves with the part, where "z ≈ 1" would not. The stated length is
 a formula (§5), so it can be written against a named variable.
+
+**An entity is where all its points are**, and only those: a face as its
+edges end it, an edge between its ends, a vertex, a whole body. No one
+point stands for it, such as the origin that a construction stored for its
+plane (DESIGN `[intrinsic.contingent]`). So a rule of position reads the
+set of its points' offsets, which is the set that a measure's `offset`
+reads (`docs/ERROR-DESIGN.md`), each taken from the whole plane of the
+reference face along its outward normal. The author names the end of the
+set that is compared:
+
+- `min offset` or `max offset` within, above or below a length. "All of it
+  above" is the min above, and "it reaches past" is the max above.
+- `offset`, for the length that every point is at. It has no above or
+  below, which would leave the end unsaid.
+
+Where a measure of that name has no one number to give, it refuses. A
+selection is asked yes or no, and has an answer there: a wall that runs
+from the floor to the top does not lie half way between them. It refuses
+only where an end that decides the answer is in the band, or is bounded
+too loosely to tell. *Not yet:* today's atom reads the stored origin
+(`work/refs/plane-distance-reads-a-face-at-its-carrier-origin-a-contingent-point.md`).
 
 **A direction is read from the body too (GS-Q6).** A pull is the way one
 of the body's own planar faces faces, its outward normal, and never a
