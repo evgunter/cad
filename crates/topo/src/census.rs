@@ -5709,8 +5709,10 @@ impl<T: Decide> EfPair<'_, T> {
     /// - both ends on one side: the edge is off the plane, and holds none;
     /// - one end on the plane: that end alone may touch the face, and the
     ///   vertex passes read it;
-    /// - opposite sides, the crossing placed off the face's inside: on its
-    ///   boundary it is the edge-edge pass's, or the vertex-edge pass's;
+    /// - opposite sides, the crossing placed off the face's inside, or not
+    ///   shown inside it and one with a meeting of the edge and the face's
+    ///   boundary ([`pierce_inside`]): on the boundary it is the edge-edge
+    ///   pass's, or the vertex-edge pass's;
     /// - opposite sides, and no crossing placed, the lever within ε. A member
     ///   whose ends stand so has both within ε of the plane, the lever being
     ///   the sum of their distances. It reads both ends on the plane, and
@@ -5750,7 +5752,7 @@ impl<T: Decide> EfPair<'_, T> {
                     Some(None) => return CandidateRead::Clear,
                     None => return CandidateRead::Unread,
                 };
-                match pierce_inside(body, e, f, t, self.band, errors) {
+                match pierce_inside(body, self.geo, e, f, t, self.band, errors) {
                     Some(Some(q)) => errors.push(ValidationError::UnrecordedContact {
                         contact: CensusContact::EdgeFacePierce {
                             edge: e.key,
@@ -5830,19 +5832,34 @@ fn pierce_span<T: Decide>(
     Some(Some(r0 / lever))
 }
 
-/// **Whether the crossing [`pierce_span`] places is inside the face**:
-/// `Some(Some(q))` where it is, `q` the point it is reported at,
-/// `Some(None)` where it is decided not, and `None` where the reading
-/// refused (pushed). The point is the fraction `t` of the
-/// edge placed by arc length from its start, `p₀ + d̂·(t·len)`, and the
-/// face is read there once: `In`, past the band's escalation inside, is
-/// a pierce. `Out` is none, and a boundary cell (`OnEdge`, `OnVertex`) is
-/// that cell's pass's: an edge–edge crossing or a vertex on the edge.
-/// At an enclosure scalar the point is a box holding every place the
-/// fraction's enclosure stands for, and the containment door answers for
-/// the whole box or refuses.
+/// **Whether the edge passes through the face's inside where
+/// [`pierce_span`] places its crossing**: `Some(Some(q))` where it does,
+/// `q` the point it is reported at, `Some(None)` where it is decided not,
+/// and `None` where the reading refused (pushed). The point is the fraction
+/// `t` of the edge placed by arc length from its start, `p₀ + d̂·(t·len)`,
+/// and the face is read there once. At an enclosure scalar it is a box
+/// holding every place the fraction's enclosure stands for, and the
+/// containment door answers for the whole box or refuses.
+///
+/// - **`In`**, past the band's escalation inside, is a pierce, whatever the
+///   edge touches on its way: past it the edge stands behind the face.
+/// - **`Out`, or a boundary cell**, is none: a boundary cell's is that
+///   cell's pass's, an edge–edge crossing or a vertex on the edge.
+/// - **Refused in the band**, so that no place the point stands for is
+///   decided inside, it is none where the edge meets the face's boundary within
+///   the band's zero of the plane ([`meets_boundary_on_plane`]). The edge's
+///   height is affine and zero at `q`, so it keeps within that zero all the
+///   way between the two, and they are one meeting, which stands at the
+///   boundary (C5, `crates/geom-brep/README.md`, "A curve and a face"). How
+///   far along `q` was placed, an offset over the sine of the edge's slope,
+///   decides nothing. That cell's pass asks for the record and reads the
+///   sides, where an edge that runs on into the material shows.
+///
+/// Where a boundary cell stands in the band's gap of the edge, that reading
+/// refuses for the pair, and otherwise the containment door's does.
 fn pierce_inside<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
+    geo: &Geo<T>,
     e: &EdgeGeo<T>,
     f: &FaceGeo<T>,
     t: T,
@@ -5850,8 +5867,57 @@ fn pierce_inside<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> Option<Option<Point3<T>>> {
     let q = e.p0 + e.dir.get() * (t * e.len);
-    let at = contain(body, f.plane(), q, band, errors)?;
-    Some((at == FaceContainment::In).then_some(q))
+    let mut refused = errors.again();
+    let mut beside = errors.again();
+    let (at, met) = k_stats::step(
+        "the edge's meeting with the face's boundary holds the crossing, wherever it is placed",
+        || {
+            let (face, normal) = f.plane();
+            let read = contfp(body, face, normal, q, band);
+            // Wider than the band, a box may hold a crossing decided inside.
+            let in_band = matches!(&read, Err(ContainError::Escalated { diag, .. })
+                if !diag.edge_reach().above && !diag.edge_reach().below);
+            let at = read_containment(face, read, &mut refused);
+            let met = in_band
+                && std::env::var_os("NOTAKE").is_none()
+                && meets_boundary_on_plane(body, geo, e, f, band, &mut beside);
+            (at, met)
+        },
+        |&(_, met)| met,
+    );
+    match at {
+        Some(at) => Some((at == FaceContainment::In).then_some(q)),
+        None if met => Some(None),
+        None => {
+            errors.extend(if beside.is_empty() { refused } else { beside });
+            None
+        }
+    }
+}
+
+/// **Whether `e` meets `f`'s boundary within the band's zero of `f`'s
+/// plane**: at a corner on the edge's interior ([`corners_on`]) or where a
+/// boundary edge crosses it ([`boundary_crossings`]), the cuts that
+/// [`ef_cuts`] makes. Any one answers, whatever the others read. What was
+/// left undecided is pushed.
+fn meets_boundary_on_plane<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    band: Band,
+    errors: &mut PairFindings,
+) -> bool {
+    let on_plane = |cuts: Vec<Cut<T>>, errors: &mut PairFindings| {
+        cuts.iter().any(|cut| {
+            let height = geom::plane_offset(f.origin, f.normal, e.p0 + e.dir.get() * cut.s);
+            signed_is_zero_as(CensusRead::EdgeFace, Margin::of(height), band, errors) == Some(true)
+        })
+    };
+    let (corners, _) = corners_on(geo, e, f, band, errors);
+    on_plane(corners, errors)
+        || boundary_crossings(body, e, f, band, errors)
+            .is_some_and(|crossings| on_plane(crossings, errors))
 }
 
 /// The in-plane overlap lane of pass 4: cut the edge's span at the
@@ -7544,6 +7610,16 @@ struct Cut<T> {
     at: CutAt,
 }
 
+impl<T> Cut<T> {
+    /// A cut at a vertex, `s` along the edge.
+    const fn vertex(s: T) -> Self {
+        Self {
+            s,
+            at: CutAt::Vertex,
+        }
+    }
+}
+
 /// One cell of an edge-on-face overlap: two consecutive cuts, and the
 /// midpoint the face holds `In`.
 struct Cell<T: Real> {
@@ -7631,27 +7707,9 @@ fn ef_cuts<T: geom_brep::ScalarLanes>(
     band: Band,
     errors: &mut PairFindings,
 ) -> (Option<Vec<Cut<T>>>, bool) {
-    let mut unread = false;
-    let end = |s| Cut {
-        s,
-        at: CutAt::Vertex,
-    };
-    let mut cuts: Vec<Cut<T>> = vec![end(T::zero()), end(e.len)];
-    for &w in &f.boundary {
-        let Some(&pw) = geo.vmap.get(&w) else {
-            continue;
-        };
-        // A vertex on the interior cuts it there; at an end it is that
-        // end's own cut, and off the segment it cuts nothing.
-        match on_edge_interior_reading(pw, e, band) {
-            Ok(Some((s, _))) => cuts.push(end(s)),
-            Ok(None) => {}
-            Err(cause) => {
-                errors.undecided(cause);
-                unread = true;
-            }
-        }
-    }
+    let mut cuts = vec![Cut::vertex(T::zero()), Cut::vertex(e.len)];
+    let (corners, unread) = corners_on(geo, e, f, band, errors);
+    cuts.extend(corners);
     let Some(crossings) = boundary_crossings(body, e, f, band, errors) else {
         return (None, true);
     };
@@ -7671,6 +7729,33 @@ fn ef_cuts<T: geom_brep::ScalarLanes>(
         return (None, true);
     }
     (Some(cuts), unread)
+}
+
+/// Every vertex of `f` on `e`'s interior, as a cut there, and whether a
+/// reading of one refused (pushed). A vertex at an end of `e` is that end's
+/// own cut, and one off the segment cuts nothing.
+fn corners_on<T: geom::StoresFoot>(
+    geo: &Geo<T>,
+    e: &EdgeGeo<T>,
+    f: &FaceGeo<T>,
+    band: Band,
+    errors: &mut PairFindings,
+) -> (Vec<Cut<T>>, bool) {
+    let (mut cuts, mut unread) = (Vec::new(), false);
+    for w in &f.boundary {
+        let Some(&pw) = geo.vmap.get(w) else {
+            continue;
+        };
+        match on_edge_interior_reading(pw, e, band) {
+            Ok(Some((s, _))) => cuts.push(Cut::vertex(s)),
+            Ok(None) => {}
+            Err(cause) => {
+                errors.undecided(cause);
+                unread = true;
+            }
+        }
+    }
+    (cuts, unread)
 }
 
 /// Every point strictly inside `e`'s span where `f`'s boundary crosses
@@ -12425,6 +12510,8 @@ pub(crate) mod one_carrier;
 mod pair_findings;
 mod pair_reads;
 #[cfg(test)]
+mod pierce_beside_touch;
+#[cfg(test)]
 mod pierce_fuzz;
 mod run_sheets;
 #[cfg(test)]
@@ -15857,6 +15944,20 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                     .iter()
                     .filter(|(a, b)| a < b)
                     .map(|&(a, b)| TouchSite::VertexVertex(a, b)),
+            )
+            .chain(
+                declared
+                    .ve
+                    .iter()
+                    .filter(|_| std::env::var_os("SITES").is_some())
+                    .map(|&(v, e)| TouchSite::VertexOnEdge(v, e)),
+            )
+            .chain(
+                declared
+                    .ee
+                    .iter()
+                    .filter(|(a, b)| a < b && std::env::var_os("SITES").is_some())
+                    .map(|&(a, b)| TouchSite::EdgeCross(a, b)),
             )
             .filter(|site| {
                 let (x, y) = site.entities();

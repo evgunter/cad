@@ -124,22 +124,7 @@ const POSES: [(&str, usize, f64, f64); 55] = [
 /// which the door does not see until it runs the census over its result
 /// (`work/reachhold/boolean-door-runs-the-census-over-its-result.md`):
 /// either landing turns these red, to be re-pinned.
-const SHIPS_A_FINDING: [Shipped; 1] = [
-    // The far end of the prism's edge `e1`, 2 m out, lies within ε of the
-    // cube's face, where the cube's edge crosses the prism's top edge.
-    (
-        1e-6,
-        "w345",
-        1,
-        3.8,
-        1e-7,
-        "prism ∪ cube",
-        &[(
-            "EdgeEdgeCross { a: EdgeKey(16v1), b: EdgeKey(31v3), side: None }",
-            [2.0, 1.0186570888e-5, 1.0],
-        )],
-    ),
-];
+const SHIPS_A_FINDING: [Shipped; 0] = [];
 
 /// The census's poses where only the pierce germ refused on main and
 /// every run builds sound at all three ε rows: a germ signed against its
@@ -414,28 +399,6 @@ fn check_pose_refusals(
 
 #[test]
 fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed() {
-    // Pinned red at 1e-6: both of one pose's unions build a body whose
-    // census reports an aligned face pair `ThinInBand`, standing for an
-    // edge-edge escalation it absorbed, where the row accepts only a bare
-    // escalation
-    // (`work/splitdoor/main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6.md`).
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-6],
-        "the near-tangent pierce poses",
-        &[
-            "2 of the poses' runs are wrong",
-            "w60 nt e1 a4 d1e-7, prism ∪ cube: fails tier 3′ definitely",
-            "w60 nt e1 a4 d1e-7, cube ∪ prism: fails tier 3′ definitely",
-            "CensusUndecidable",
-            "reason: ThinInBand",
-        ],
-        near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row,
-    );
-}
-
-/// The row [`near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed`] runs, under its pin.
-fn near_tangent_pierce_poses_build_their_closed_form_or_refuse_typed_row() {
     let tol = Tol::witness();
     let mut poses = POSES.to_vec();
     for &(_, n, e, a, d, ..) in &SHIPS_A_FINDING {
