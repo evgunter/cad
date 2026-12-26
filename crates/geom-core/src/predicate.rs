@@ -35,7 +35,8 @@
 //! - |m| ≥ `escalate` — **definite**: [`Sign::Negative`] or
 //!   [`Sign::Positive`] by the sign of m.
 //! - `zero` < |m| < `escalate` — the **ambiguity band**: the typed
-//!   [`Indeterminate`] outcome. Never a guess.
+//!   [`OpenSign`] outcome, an [`Indeterminate`] once its decision is
+//!   named. Never a guess.
 //!
 //! The open band (ε, K·ε) is a *design statement*, not a noise model: a
 //! margin inside it means "distinct, but too close to the coincidence
@@ -77,7 +78,7 @@
 //! absorb a [`BandError`] (a misconfigured tolerance is the operation's
 //! problem to report), and then threads the `Band` down into the
 //! predicates it evaluates. Predicates and the classifier take the band as
-//! given and only ever return [`Indeterminate`].
+//! given and only ever return [`Indeterminate`] and [`OpenSign`].
 //!
 //! [`Band::linear`] takes the run's tolerance witness
 //! ([`Tol`]) and reads ε through it — so a function
@@ -147,7 +148,7 @@
 //! defined ones: `Zero` is closed at |m| = `zero` because D4 *defines*
 //! coincidence as |m| ≤ ε, and the definite signs are closed at
 //! |m| = `escalate` because a margin of exactly K·ε has the full designed
-//! clearance. NaN margins yield [`Indeterminate`] with
+//! clearance. NaN margins yield [`OpenSign`] with
 //! [`MarginKind::Invalid`] — a poisoned computation never takes a branch
 //! (the totality/NaN policy in [`crate::real`]). Infinite margins are
 //! definite (an infinite margin is maximally clear of both thresholds),
@@ -5312,8 +5313,8 @@ pub trait Decide: SpanLocate {
 }
 
 /// `f64` classification: |m| ≤ `zero` ⇒ `Zero`; |m| ≥ `escalate` ⇒ the
-/// sign of m; strictly between ⇒ [`Indeterminate`]; NaN ⇒
-/// [`Indeterminate`] with an invalid [`MarginDiag`]. A reading that asks
+/// sign of m; strictly between ⇒ [`OpenSign`]; NaN ⇒
+/// [`OpenSign`] with an invalid [`MarginDiag`]. A reading that asks
 /// for no sign ([`Against`]) answers `Zero` in between where that answers
 /// it. Every outcome
 /// reports the margin as submitted ([`MarginDiag::value`]).
@@ -7106,12 +7107,12 @@ mod tests {
     fn indeterminate_display_golden_strings() {
         let band = band_1e9();
 
-        let bare = 5e-9f64
+        let above = 5e-9f64
             .sign_within(band)
             .expect_err("mid-band margin must be indeterminate")
             .named(PredicateAsked::SideOfPlane.erased());
         assert_eq!(
-            bare.to_string(),
+            above.to_string(),
             format!(
                 "margin 5e-9 lies inside the ambiguity band (1e-9, 1e-8) — a \
                  near-coincidence; Recourse: {COINCIDENCE_RECOURSE}, or, if this size is \

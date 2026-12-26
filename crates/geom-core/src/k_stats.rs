@@ -2418,8 +2418,8 @@ pub fn asked_bare<A: Answer, E>(
 ///
 /// # Errors
 ///
-/// The [`Indeterminate`] from [`Decide::sign_within`], with `name`
-/// attached.
+/// The [`OpenSign`] from [`Decide::sign_within`], named `name`
+/// ([`OpenSign::named`]).
 pub fn decide<T: Decide, A: MarginTerms, N: Names>(
     name: N,
     margin: Margin<T, A>,
