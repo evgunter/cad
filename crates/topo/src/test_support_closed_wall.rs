@@ -178,23 +178,17 @@ fn generator(
     u: f64,
 ) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
-    // The net's first column stands at `(s, 0, z)`, `s` its row's scale.
-    // One span along `v`, of whatever degree the wall is raised to.
+    // The net's first column stands at `(s, 0, z)`, `s` its row's scale, and
+    // the generator runs over the wall's own knots along `v`.
+    let rows = wall.knot_values_v();
     let count = wall.control_counts().1;
-    let rows = &wall.control()[..count];
-    let control = rows
+    let control = wall.control()[..count]
         .iter()
         .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
-    let knots = [vec![0.0; count], vec![1.0; count]].concat();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
         carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
-            NurbsCurve3::new(
-                KnotVector::clamped(knots, count - 1).unwrap(),
-                control.collect(),
-                vec![1.0; count],
-            )
-            .unwrap(),
+            NurbsCurve3::new(rows.clone(), control.collect(), vec![1.0; count]).unwrap(),
         ))),
         param_start: 0.0,
         param_end: 1.0,
