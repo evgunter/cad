@@ -4300,3 +4300,73 @@ was not covered.
   `a-mean-width-or-thickness-is-not-a-distance-margin`.
 - **The P0 of the torn wall has a way in:** a STEP file torn at its seam by one
   weight times 3 imports as a solid on main.
+
+### 2026-12-26 06:45Z: handing over, for a new session to resume (SCALAR orchestrator)
+
+Ev, 06:29Z: finish what is started, start nothing new, resume in a new
+session. No review was dispatched after that. Later entries correct this one as
+the lanes report.
+
+**Under way, by urgency. None of these is merged.**
+
+1. **P0, a wall torn at its seam** (row
+   `a-wall-torn-at-its-seam-by-its-weights-alone-finishes`): PR 11332, draft,
+   branch `scalar/a-seam-closes-as-a-curve`. Its `geom-brep` change was read by
+   the orchestrator at `aea1fb5b60b` and is sound; rows changed since. Next: a single
+   full review by `briefs/review-a-seam-closes-as-a-curve.md` (branch
+   `scalar/briefs`), claims 1 and 3 above all; then merge, with the row closed.
+2. **P0, a drilled ball less a wedge refused as `BothPoles`** (row
+   `a-ball-drilled-through-its-seam-less-a-wedge-…`), a regression of PR 11204:
+   branch `scalar/an-edge-on-both-sides-bounds-nothing`. Next: finish, count
+   what is newly accepted and refused by a generator of poses, single full
+   review, merge, and a line for PR 11204 under "Later escapes, single
+   reviews" in `docs/OPUS-FIRST-LOG.md`.
+3. **P1, a torus that a groove only touches**: PR 11325 is **not to be merged as
+   it is**. Its review built a turned pair of faces that passes tier 3 at ε 1e-6
+   (`scalar/review-a-torus-that-a-groove-only-touches`, `review_probe`). A zero
+   *mean width* over the whole rim does not say that nothing lies between its
+   sides. Wanted: the region is the whole torus only where each edge of its
+   rim runs, within the band, along other edges of that rim the other way, end to
+   end; an edge pair that does not decide leaves the count unresolved.
+4. **P1, a bend refused at `Sym` ± 1e-6**, the second red of PR 11092: the
+   census takes the area that the closed form read. 23 of 23 rows at three ε,
+   clippy clean. **Two gates were red**, `bounds-allowlist` and
+   `certification-doors`: a new `Bounds` seam waits for Ev, so look first for a
+   way without one. Next: single full review, merge, and an escape line for
+   PR 11092 that covers 3 and 4 (its slow rows were not run before it merged).
+5. **P1, a face is read at a point from every cell of it there** (row
+   `a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it`): branch
+   `scalar/a-face-read-from-every-cell`. Next: single full review, merge.
+6. **PR 11000, caps.** Ev, 2026-12-26: the caps stay, and can a cap correspond
+   to time, at least to an order of magnitude? Being measured:
+   `scalar/what-a-step-costs`, brief `what-a-step-of-each-cap-costs.md`. Then
+   weigh a shared limit again (its second and fourth counter-reasons rest on a
+   step not tracking time), answer on the PR, and put `[ev]` back on the title
+   if a question is left. Before it merges: the second half of row 11000 in
+   `docs/DESIGN-FORK-LOG.md`, from `analysis/design-fork/scalar-what-a-bound-on-work-belongs-to`
+   and with token counts, first report and total in context: A 170,765 / 252,223,
+   B 177,027 / 265,434, C 187,448 / 214,584. After it: the bands of DOCTAIL's
+   stop row and of VSEAM's row on allowing more work.
+7. **Small**: `scalar/a-lap-is-numbered-once` @ `456e433489f` (follow-up of
+   PR 11299), for the orchestrator's own read once PR 11332 is in.
+
+**Parked or waiting:** `a-mean-width-or-thickness-is-not-a-distance-margin`
+waits on EMBEDGATE's gate; `a-torus-face-outside-its-loops-…`,
+`two-regions-of-one-surface-…` and `the-pcurve-door-…` are parked.
+
+**`topo`'s slow set on main** (`02e2b622d81`): red so far are
+`the_public_surface_door_is_read_only_outside_the_crate` (it names
+`census.rs`, `census/standing_rows.rs`, `spline_trim/side/revolved_rows.rs` and
+`tier3_tests.rs`; find out which PR of ours put a read there, and mend it),
+`production_reads_an_edges_curve_only_through_the_view` (`live.rs`, `read_loop`),
+`every_withdrawn_tolerance_stays_withdrawn`
+(`transverse_frame_reach_past_tangency` now passes) and
+`the_square_wall_arm_agrees_with_the_traced_section` (seed
+`0x3c56888f1693264b`). GREEN has rows by these names; whether each covers this
+red was not checked.
+
+**What this sitting learnt, for briefs.** A PR that makes the kernel refuse
+more was wrong about sound bodies four times (PRs 11092, 11129, 11204, 11219):
+each time the count by a generator of poses came after the merge, or never.
+Take it before. A door that reads a mean (area over length) is no reading of a
+distance.
