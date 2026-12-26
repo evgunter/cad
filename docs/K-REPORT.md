@@ -2931,6 +2931,17 @@ and because two of the movements are benign **by construction** — a
 reader who scores them as findings corrupts K attribution in the
 direction this report cares about most.
 
+**The corpus and roster figures in this addendum are `c39a904e`'s and
+have moved since.** Two later readings:
+
+- `89c87660b` (2026-09-16), the same command: 1 263 818 / 826 / 838
+  samples at 1e-6 / 1e-9 / 1e-12 over 277 names, 0 flags, both
+  calibration witnesses as below, and `pm_census_ee_span`'s largest zero
+  at 4.440892e-16. Why the population fell was not established.
+- `9fe94da35`, the INSTR addendum of 2026-11-10 below: 3.8 to 4.3
+  million samples a row, with flags at every ε. That addendum says why
+  the floor is not re-cut there.
+
 ### What was run, and at which tip
 
 ```sh

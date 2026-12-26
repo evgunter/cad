@@ -130,7 +130,9 @@ meet 14. Halves that don't match were not run:
 15. **A loft cut twice**, in the interior-loop guard again
     (`CurvedPairUnsupported`, two splines), with PR 10458 in: the barrel and
     the twist, cut at two heights into three pieces
-    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`).
+    (`work/splice/a-loft-cut-twice-does-not-unite-again.md`). Answered for
+    unions in steps: the guard is handed a side that two walls share whole
+    (`spline_known::whole_side`). One n-ary union still refuses.
 16. **Two lofts built apart that share a wall**, in the join
     (`EulerOpError::DescriptionUncertified` on a minted edge,
     `CertifyError::Row` with `RowRefusal::Image`): the row that states the
@@ -166,8 +168,9 @@ net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 14 is answered by
 `recl::laid_in_faces`. 16 is answered by `geom_brep::Pcurve::run_back`,
-which restates the row with the edge (`chord_join::run_back`). 15 and 17
-have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16 are on main.
+which restates the row with the edge (`chord_join::run_back`). 15's n-ary
+union and 17 have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and 16
+are on main.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the readings of 8 at the merge and of 14, no stop stepped past: three
