@@ -534,6 +534,18 @@ pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
     matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
+/// **Whether `floor` shows two things apart**
+/// ([`geom_core::k_stats::decide_apart`]). One that is undecided over a box, or
+/// is no number, shows nothing, with its escalation on the record.
+pub(crate) fn shown_apart<N: geom_core::decision::Names, T: Decide>(
+    name: N,
+    floor: geom_core::DistanceFloor<T>,
+    band: Band,
+) -> bool {
+    use geom_core::k_stats::{Apart, decide_apart};
+    matches!(decide_apart(name, floor, band), Ok(Apart::Shown(_)))
+}
+
 /// [`decide`] gated on a definitely positive margin
 /// ([`geom_core::k_stats::decide_positive`]): the rejection is the
 /// funnel's escalation, on the frame's log.

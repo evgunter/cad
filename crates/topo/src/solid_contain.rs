@@ -1396,14 +1396,8 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         // span is read from.
         let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
-                matches!(
-                    decide(
-                        SolidPointRead::PastEveryReach,
-                        Margin::of(m - pad).zero_as_read(),
-                        band
-                    ),
-                    Ok(Sign::Positive)
-                )
+                let floor = geom_core::DistanceFloor::of(m).less(pad);
+                crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
             };
             past(at - hi) || past(lo - at)
         };

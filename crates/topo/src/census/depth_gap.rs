@@ -271,16 +271,16 @@ pub(super) fn greatest<T: Decide>(bounds: impl Iterator<Item = Option<T>>) -> Op
     acc
 }
 
-/// `lo − hi`, less both faces' pads.
+/// `lo − hi`, less both faces' pads: a lower bound on how far they stand apart
+/// ([`clears`]).
 fn gap<T: Decide>(hi: T, lo: T, band: Band) -> T {
     lo - hi - sweep_pad_width(band).times(geom_core::lit!(2.0)).at::<T>()
 }
 
-/// Whether a gap is definitely positive. A gap is a floor on how far two
-/// faces' depths stand apart, and one that is not positive says nothing: the
-/// next is read, and then the faces are.
+/// Whether a gap shows the two faces apart. One that does not says nothing:
+/// the next is read, and then the faces are.
 fn clears<T: Decide>(gap: T, band: Band) -> bool {
-    crate::validate::definitely_positive(DepthGapRead::Gap, gap, band)
+    crate::validate::shown_apart(DepthGapRead::Gap, geom_core::DistanceFloor::of(gap), band)
 }
 
 /// An upper bound on the depth about `around` over the face read as

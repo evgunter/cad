@@ -6,7 +6,7 @@
 
 use geom_brep::curve_face::{CrossWhy, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{MeetFault, Span};
-use geom_core::{Band, Decide, Margin, Sign, Tol};
+use geom_core::{Band, Decide, DistanceFloor, Margin, Sign, Tol};
 use slotmap::SecondaryMap;
 use std::collections::BTreeMap;
 
@@ -15,7 +15,7 @@ use crate::body::Body;
 use crate::entity::VertexKey;
 use crate::geometry::PointKey;
 use crate::null::CurveGeom;
-use crate::validate::decide;
+use crate::validate::{decide, shown_apart};
 use crate::vertex_section::VertexRefusal;
 
 geom_core::decisions! {
@@ -123,13 +123,10 @@ pub(super) const fn armed(kind: geom::SurfaceKind) -> bool {
 /// No reach (an entity the reach lane cannot bound) answers `false`.
 pub(super) fn reach_clears<T: Decide>(reach: Option<(T, T)>, band: Band) -> bool {
     reach_gaps(reach, band).is_some_and(|(above, below)| {
-        matches!(
-            decide(
-                SplitClassifyRead::GateBoxSide,
-                Margin::of(above.max(below)),
-                band
-            ),
-            Ok(Sign::Positive)
+        shown_apart(
+            SplitClassifyRead::GateBoxSide,
+            DistanceFloor::of(above.max(below)),
+            band,
         )
     })
 }
@@ -148,9 +145,10 @@ pub(super) fn reach_clears_on<T: Decide>(
         PlaneSide::On => None,
     });
     gap.is_some_and(|gap| {
-        matches!(
-            decide(SplitClassifyRead::SideFaceReach, Margin::of(gap), band),
-            Ok(Sign::Positive)
+        shown_apart(
+            SplitClassifyRead::SideFaceReach,
+            DistanceFloor::of(gap),
+            band,
         )
     })
 }
