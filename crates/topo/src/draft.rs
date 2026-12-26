@@ -94,10 +94,9 @@
 //! it changes is flat, and four readings together answer:
 //!
 //! 1. **no two edges of a changed face meet** away from the vertices they
-//!    share, in one loop or in two. An edge that crosses itself, as a
-//!    spline can, is not read
-//!    (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`),
-//!    and what 2 to 4 say rests on there being none;
+//!    share, in one loop or in two. None crosses itself: one that moved
+//!    is a straight line, and any other is the operand's, which tier 3
+//!    passed;
 //! 2. **the loops nest as they have to**: every hole is inside the outer
 //!    loop and outside every other hole. With 1, the face is one region
 //!    of its plane, and the parity by which a line cuts it is right;
@@ -1693,8 +1692,8 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
         let face = found.face;
         match found.how {
-            HowEdgesMeet::Meet => {
-                let (wall, other) = plan.named_where_edges_meet(staged, face, found.edges);
+            HowEdgesMeet::Meet(edges) => {
+                let (wall, other) = plan.named_where_edges_meet(staged, face, edges);
                 DraftError::Interfere { wall, other }
             }
             HowEdgesMeet::Undecided(source) => DraftError::Undecided {
@@ -1702,7 +1701,10 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
                 question: DraftQuestion::Interference,
                 source,
             },
-            HowEdgesMeet::Unread(why) => DraftError::BoundaryUnread { face, why },
+            HowEdgesMeet::Unread(_, why) => DraftError::BoundaryUnread { face, why },
+            HowEdgesMeet::Itself(edge) | HowEdgesMeet::ItselfUnread(edge, _) => {
+                unreachable!("a draft moves straight edges alone, and {edge:?} meets itself")
+            }
         }
     })
 }

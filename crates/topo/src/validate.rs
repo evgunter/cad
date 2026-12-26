@@ -3983,7 +3983,7 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
 }
 
 /// [`ValidationError::LoopSelfMeetingUndecided`]'s ending.
-fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
+pub(crate) fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
     use crate::SelfMeetingUnread as Why;
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
@@ -3999,6 +3999,19 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
                 .into(),
             Ok(Refusal::Limit),
         ),
+    }
+}
+
+/// [`self_meeting_end`] at a door that moved the edge, whose own `lever`
+/// reaches every reason but a margin that is no number.
+pub(crate) fn moved_onto_itself_end(
+    why: &crate::SelfMeetingUnread,
+    lever: &'static str,
+) -> geom_brep::recourse::End<'static> {
+    let lever = geom_brep::recourse::End::lever(lever);
+    match why {
+        crate::SelfMeetingUnread::Escalated(source) => own_close(&source.margin, lever),
+        _ => lever,
     }
 }
 
@@ -5603,6 +5616,25 @@ fn classify_contact_lane(
     }
 }
 
+/// Why whether a boundary meets itself is left open, in words that follow
+/// "whether …".
+pub(crate) fn self_meeting_words(why: &crate::SelfMeetingUnread) -> Cow<'static, str> {
+    use crate::SelfMeetingUnread as Why;
+    match why {
+        Why::Escalated(_) => geom_core::undecided!().into(),
+        Why::Unread(why) => format!(" could not be decided: {}", meeting_words(*why)).into(),
+        Why::NoParts(why) => format!(
+            " could not be decided along one of its edges: {}",
+            why.sentence()
+        )
+        .into(),
+        Why::Tied(_) => " is not decided where two of its parts leave a point along one \
+                         direction, by how they curve apart there"
+            .into(),
+        Why::Unsided => " could not be read where two of its parts meet".into(),
+    }
+}
+
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
@@ -6365,23 +6397,7 @@ impl ValidationError {
             Self::LoopSelfMeetingUndecided { why, .. } => write!(
                 f,
                 "whether a face's boundary crosses itself{}{}",
-                match why {
-                    crate::SelfMeetingUnread::Escalated(_) => {
-                        Cow::Borrowed(geom_core::undecided!())
-                    }
-                    crate::SelfMeetingUnread::Unread(why) =>
-                        Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
-                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
-                        " could not be decided along one of its edges: {}",
-                        why.sentence()
-                    )),
-                    crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
-                        " is not decided where two of its parts leave a point along one \
-                         direction, by how they curve apart there"
-                    ),
-                    crate::SelfMeetingUnread::Unsided =>
-                        Cow::Borrowed(" could not be read where two of its parts meet"),
-                },
+                self_meeting_words(why),
                 tail(&self_meeting_end(why).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {

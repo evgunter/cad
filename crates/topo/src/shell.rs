@@ -1113,6 +1113,20 @@ impl<T: Real> AsShelled<'_, T> {
                  {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
                  so that the seam stands clear of the other"
             ),
+            R::MovedEdgeMeetsItself { .. } => write!(
+                f,
+                "a wall this thick carries an edge of the face into itself: the face turns too \
+                 tightly, or passes too near itself, for it. Recourse: {THINNER_WALL}"
+            ),
+            R::MovedEdgeItselfUnread { why, .. } => write!(
+                f,
+                "whether a wall this thick carries an edge of the face into itself{}{}",
+                crate::validate::self_meeting_words(why),
+                ended(at.map(|at| {
+                    crate::validate::moved_onto_itself_end(why, "Recourse: use a thinner wall")
+                        .render(at)
+                }))
+            ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::UsedUp(face),
                 ..
@@ -4980,6 +4994,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
         }
+        | ReplaceFaceError::MovedEdgeMeetsItself { wall: face, .. }
+        | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
