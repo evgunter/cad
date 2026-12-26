@@ -15,7 +15,7 @@
 
 use pncad::authoring::v3;
 use pncad::geom_core::RigidMotion;
-use pncad::topo::BooleanBody;
+use pncad::topo::{AtRestBody, BooleanBody, Isometry};
 
 use crate::bool_bodies::slab;
 use crate::booleans::{check, expect_seamed, try_subtract, try_union};
@@ -62,7 +62,7 @@ pub(crate) fn build<S: Scalar>(
     BooleanBody<S>,
     BooleanBody<S>,
     BooleanBody<S>,
-    pncad::topo::Body<S>,
+    AtRestBody<S>,
 ) {
     let a = beam_a::<S>(tol);
     let b = beam_b::<S>(tol);
@@ -81,10 +81,13 @@ pub(crate) fn build<S: Scalar>(
          through the join"
     );
 
-    // Exploded: beam B lifted by a rigid transform (#84 — every moved
-    // edge witness is re-minted, and the moved body revalidates).
+    // Exploded: beam B lifted by a rigid motion, which re-mints every
+    // moved edge witness and carries the beam's finish.
     let lift = RigidMotion::translation(v3(0.0, 0.0, 1.25)).expect("a finite lift");
-    let b_lifted = pncad::topo::transform_rigid(&b.body, &lift).expect("lift beam B");
+    let b_lifted = b
+        .body
+        .moved_by(&Isometry::Proper(lift), tol)
+        .expect("lift beam B");
     (a, b, glued, b_lifted)
 }
 
@@ -135,7 +138,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             montage: false,
             story: "the same joint exploded: beam B lifted by a rigid transform \
                     (re-minted witnesses, #84), the interlocking notches visible",
-            ops: "transform_rigid(beam B, +1.25 z) — transform witnesses re-minted",
+            ops: "AtRestBody::moved_by(beam B, +1.25 z) — moved witnesses re-minted",
             delta: 1e-2,
             note: None,
             view: View {
@@ -145,10 +148,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             },
             bodies: vec![
                 SceneBody::finished("crosslap_exp_a", [0.72, 0.53, 0.30], a.body),
-                // The lifted copy is a TRANSFORM result, not a boolean
-                // result — its contacts don't survive the move; it
-                // validates through the plain tier-3 gate.
-                SceneBody::plain("crosslap_exp_b", [0.55, 0.42, 0.65], b_lifted),
+                SceneBody::finished("crosslap_exp_b", [0.55, 0.42, 0.65], b_lifted),
             ],
         },
     ]

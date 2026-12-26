@@ -95,6 +95,8 @@ mod uvdump;
 pub mod walls;
 mod world;
 
+use std::borrow::Cow;
+
 use pncad::document::ProfileDoc;
 use pncad::geom_core::Tol;
 use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
@@ -103,17 +105,10 @@ use pncad::topo::readback::euler_counts;
 use pncad::topo::{AtRestBody, Body, Budget, ContactRecords, EulerCounts, Question, Settle};
 
 /// One body of a tour scene: its own STL/STEP exports, its own
-/// validation posture. `contacts` is `Some` exactly when the body is a
-/// boolean result — tier 3′ then runs `validate_pseudomanifold` with
-/// the op's OWN contact records.
+/// validation posture ([`Shape`]).
 pub struct SceneBody {
     pub name: String,
-    pub body: Body<f64>,
-    pub contacts: Option<ContactRecords>,
-    /// Whether this body is an ASSEMBLY at rest, whose tier-3′ verdict
-    /// was taken at the assembly door rather than here. See
-    /// [`SceneBody::at_rest`].
-    at_rest: bool,
+    shape: Shape,
     /// Base RGB for the render manifest.
     color: [f64; 3],
     /// Render transparency, 0–100 (0 = opaque, the default). Carried
@@ -134,22 +129,75 @@ pub struct SceneBody {
     step: Option<String>,
 }
 
+/// What a scene hands the tour as a body, and so what the tour still
+/// has to ask of it.
+enum Shape {
+    /// The body as the verb or the evaluation that made it finished it.
+    /// It has passed tier 3, or 3′ with the contact records it holds,
+    /// and it is measured and exported on that finish.
+    Finished(AtRestBody<f64>),
+    /// A body with no finish of its own, which the tour finishes.
+    /// `contacts` are the records of the boolean that made it, for tier
+    /// 3′.
+    Bare {
+        body: Body<f64>,
+        contacts: Option<ContactRecords>,
+        /// Whether this is an ASSEMBLY at rest, whose tier-3′ verdict
+        /// was taken at the assembly door rather than here
+        /// ([`SceneBody::at_rest`]).
+        at_rest: bool,
+    },
+}
+
 impl SceneBody {
-    /// A non-boolean body, planar or curved. STEP export is REQUIRED
-    /// to succeed: since M5 PR 13 the writer covers every surface and
-    /// carrier kind these bodies carry.
-    pub fn plain(name: impl Into<String>, color: [f64; 3], body: Body<f64>) -> Self {
+    fn new(name: impl Into<String>, color: [f64; 3], shape: Shape) -> Self {
         Self {
             name: name.into(),
-            body,
-            contacts: None,
-            at_rest: false,
+            shape,
             color,
             transparency: 0,
             face_names: None,
             delta: None,
             step: None,
         }
+    }
+
+    /// The body itself.
+    pub fn body(&self) -> &Body<f64> {
+        match &self.shape {
+            Shape::Finished(body) => body,
+            Shape::Bare { body, .. } => body,
+        }
+    }
+
+    /// The contact records the body is held to tier 3′ against. `None`
+    /// is plain tier 3: a finished body whose records declare no contact
+    /// ([`declares_no_contacts`]), or a bare one handed over with none.
+    pub fn contacts(&self) -> Option<&ContactRecords> {
+        match &self.shape {
+            Shape::Finished(body) => {
+                Some(body.records()).filter(|contacts| !declares_no_contacts(contacts))
+            }
+            Shape::Bare { contacts, .. } => contacts.as_ref(),
+        }
+    }
+
+    /// Whether this is an assembly at rest ([`Self::at_rest`]).
+    fn is_at_rest(&self) -> bool {
+        matches!(self.shape, Shape::Bare { at_rest: true, .. })
+    }
+
+    /// A body with no finish of its own and no contacts, planar or
+    /// curved: the tour finishes it. STEP export is REQUIRED to succeed:
+    /// the writer covers every surface and carrier kind these bodies
+    /// carry.
+    pub fn plain(name: impl Into<String>, color: [f64; 3], body: Body<f64>) -> Self {
+        let shape = Shape::Bare {
+            body,
+            contacts: None,
+            at_rest: false,
+        };
+        Self::new(name, color, shape)
     }
 
     /// The same body, rendered see-through (`t` = 0–100). Only for
@@ -193,19 +241,17 @@ impl SceneBody {
         }
     }
 
-    /// A door's finished RESULT, validated as [`Self::seamed`] against
-    /// the contact records it holds.
-    fn finished(
-        name: impl Into<String>,
-        color: [f64; 3],
-        body: pncad::topo::AtRestBody<f64>,
-    ) -> Self {
-        let contacts = body.records().clone();
-        Self::seamed(name, color, body.into_body(), contacts)
+    /// **A body as the door that made it finished it**: a verb's, a
+    /// boolean's or an evaluation's. The tour takes its finish as it is
+    /// and does not run the gate again. Where its records declare
+    /// contacts, they are held to tier 3′.
+    fn finished(name: impl Into<String>, color: [f64; 3], body: AtRestBody<f64>) -> Self {
+        Self::new(name, color, Shape::Finished(body))
     }
 
-    /// A boolean RESULT: validated at tier 3′ against the op's own
-    /// contact records rather than through the plain geometric gate.
+    /// A boolean RESULT that no longer has its finish: validated at tier
+    /// 3′ against the op's own contact records rather than through the
+    /// plain geometric gate.
     /// Curved results (M5 PR 11's boss ∪ plate, whose cylinder walls
     /// and circle seam arcs are what the curved arms were written for)
     /// take this door too — the contacts, not the surface kind, are
@@ -216,17 +262,12 @@ impl SceneBody {
         body: Body<f64>,
         contacts: ContactRecords,
     ) -> Self {
-        Self {
-            name: name.into(),
+        let shape = Shape::Bare {
             body,
             contacts: Some(contacts),
             at_rest: false,
-            color,
-            transparency: 0,
-            face_names: None,
-            delta: None,
-            step: None,
-        }
+        };
+        Self::new(name, color, shape)
     }
 
     /// An ASSEMBLY at rest: a multi-solid product whose contacts are
@@ -253,17 +294,12 @@ impl SceneBody {
         body: Body<f64>,
         contacts: ContactRecords,
     ) -> Self {
-        Self {
-            name: name.into(),
+        let shape = Shape::Bare {
             body,
             contacts: Some(contacts),
             at_rest: true,
-            color,
-            transparency: 0,
-            face_names: None,
-            delta: None,
-            step: None,
-        }
+        };
+        Self::new(name, color, shape)
     }
 
     /// **This body came out of an evaluated document, so its faces
@@ -277,7 +313,7 @@ impl SceneBody {
     /// name from, its rows carry an EMPTY name, and that is the honest
     /// answer rather than a gap to paper over.
     fn named(mut self, ev: &Evaluation<f64>, node: RecipeNodeId) -> Self {
-        self.face_names = Some(face_names(ev, node, &self.body));
+        self.face_names = Some(face_names(ev, node, self.body()));
         self
     }
 
@@ -538,27 +574,36 @@ pub fn printed<T: pncad::geom_core::Real>() -> Question<T> {
 }
 
 /// **The body a scene body finishes as**, the one body the tour and
-/// the budget sweep measure and mesh: finished with the contacts it
-/// declares. Where an at-rest body does not finish with its census's
-/// records, it is finished as its solids alone, as the measurement door
-/// reads it, that refusal is narrated as its one 3′ line, and the flag
-/// is set; any other refusal is fail-loud.
-pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (AtRestBody<f64>, bool) {
+/// the budget sweep measure and mesh: its own finish where it has one
+/// ([`SceneBody::finished`]), and otherwise the finish taken here, with
+/// the contacts it declares. Where an at-rest body does not finish with
+/// its census's records, it is finished as its solids alone, as the
+/// measurement door reads it, that refusal is narrated as its one 3′
+/// line, and the flag is set; any other refusal is fail-loud.
+pub(crate) fn finished(sb: &SceneBody, tol: Tol) -> (Cow<'_, AtRestBody<f64>>, bool) {
     let label = &sb.name;
-    let built = pncad::topo::Built::of(sb.body.clone());
-    let built = match &sb.contacts {
+    let (body, contacts, at_rest) = match &sb.shape {
+        Shape::Finished(body) => return (Cow::Borrowed(body), false),
+        Shape::Bare {
+            body,
+            contacts,
+            at_rest,
+        } => (body, contacts, *at_rest),
+    };
+    let built = pncad::topo::Built::of(body.clone());
+    let built = match contacts {
         Some(contacts) => built.recording(contacts.clone()),
         None => built,
     };
     match pncad::topo::finish(built, tol) {
-        Ok(finished) => (finished, false),
-        Err(e) if sb.at_rest => {
+        Ok(finished) => (Cow::Owned(finished), false),
+        Err(e) if at_rest => {
             println!(
                 "   [{label}] tier-3' at rest: the body does not finish with its records ({}); \
                  finished as its solids alone",
                 e.render(pncad::geom_brep::recourse::Reading::AtRest)
             );
-            (crate::booleans::at_rest(&sb.body, tol), true)
+            (Cow::Owned(crate::booleans::at_rest(body, tol)), true)
         }
         Err(e) => panic!("{label}: tier-3 validation failed: {e}"),
     }
@@ -574,16 +619,16 @@ fn run_body(
     let label = &sb.name;
 
     // Tiers 1 + 2 on every body.
-    pncad::topo::validate(&sb.body)
+    pncad::topo::validate(sb.body())
         .unwrap_or_else(|e| panic!("{label}: tier-1 structural validation failed: {e:?}"));
-    pncad::topo::validate_closed(&sb.body)
+    pncad::topo::validate_closed(sb.body())
         .unwrap_or_else(|e| panic!("{label}: tier-2 closed-solid validation failed: {e:?}"));
 
-    // Tier 3 / 3′, once: the body finishes ([`finished`]), and that
-    // finished body is what the tour measures and meshes. A boolean
-    // result's records are then held to 3′ (`validate_pseudomanifold`,
-    // the census from the finish's kept verdict); everything else stands
-    // on the plain geometric gate (on contact-free bodies the two
+    // Tier 3 / 3′, once: the finished body ([`finished`], the scene's own
+    // where it handed one over) is what the tour measures, meshes and
+    // exports. A boolean result's records are then held to 3′
+    // (`validate_pseudomanifold`, the census from the finish's kept
+    // verdict); everything else stands on the plain geometric gate (on contact-free bodies the two
     // agree). The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
     // passed and not a second time after it.
@@ -592,17 +637,19 @@ fn run_body(
     // verdict at the assembly door, so the tour narrates it and carries
     // on.
     let (finished, solids_alone) = finished(sb, tol);
-    match &sb.contacts {
+    match sb.contacts() {
         // The refusal above is the at-rest verdict, narrated once.
         Some(_) if solids_alone => {}
-        Some(contacts) if sb.at_rest => match finished.validate_pseudomanifold(contacts, tol) {
-            Ok(()) => println!("   [{label}] tier-3' at rest: every declaration certified"),
-            Err(e) => println!(
-                "   [{label}] tier-3' at rest: {} finding(s), attributed at the assembly \
+        Some(contacts) if sb.is_at_rest() => {
+            match finished.validate_pseudomanifold(contacts, tol) {
+                Ok(()) => println!("   [{label}] tier-3' at rest: every declaration certified"),
+                Err(e) => println!(
+                    "   [{label}] tier-3' at rest: {} finding(s), attributed at the assembly \
                  door (the scene asserts the verdict)",
-                e.len()
-            ),
-        },
+                    e.len()
+                ),
+            }
+        }
         Some(contacts) => finished
             .validate_pseudomanifold(contacts, tol)
             .unwrap_or_else(|e| {
@@ -614,7 +661,7 @@ fn run_body(
         .measure(printed())
         .unwrap_or_else(|refusal| panic!("{label}: mass properties failed: {refusal}"));
 
-    let counts = euler_counts(&sb.body);
+    let counts = euler_counts(sb.body());
     let genus = counts
         .h()
         .unwrap_or_else(|refusal| panic!("{label}: {refusal}"));
@@ -622,7 +669,7 @@ fn run_body(
     println!(
         "   [{label}] topology: {v} vertices, {e} edges, {f} faces, {r} rings, \
          {s} shell(s) -> genus {genus}; validation: {}",
-        match (sb.contacts.is_some(), sb.at_rest) {
+        match (sb.contacts().is_some(), sb.is_at_rest()) {
             (true, true) => "tiers 1-2 + 3' AT REST, against the census's at-rest records",
             (true, false) => "tiers 1-2 + 3' on the RESULT body with its declared contacts",
             (false, _) => "tiers 1-3 (structural, closed-solid census, geometric/+V)",
@@ -739,8 +786,6 @@ fn run_body(
     // door, and the body writer, handed the same body, must write the
     // same file.
     let step = format!("{label}.step");
-    let finished = pncad::topo::finish(pncad::topo::Built::of(sb.body.clone()), tol)
-        .unwrap_or_else(|e| panic!("{label}: the STEP lane's at-rest gate refused: {e:?}"));
     let written = pncad::step_export::step_string(&finished, &step_options(label), tol)
         .unwrap_or_else(|e| panic!("{label}: STEP export failed: {e:?}"));
     let doc = match &sb.step {
@@ -774,7 +819,7 @@ fn run_body(
     // pass because the pcurve caches are a property of THIS body — a
     // reader that re-imported the STEP would be looking at re-minted
     // ones, which is a different question.
-    let faces = uvdump::emit(label, &sb.body, outdir, tol);
+    let faces = uvdump::emit(label, sb.body(), outdir, tol);
     let refused = faces.iter().filter(|f| f.note.is_some()).count();
     println!(
         "   [{label}] uv: {} face chart(s) dumped to uv/{}",

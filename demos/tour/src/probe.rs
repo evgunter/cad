@@ -46,7 +46,7 @@
 use std::io::Write as _;
 
 use pncad::geom_core::k_stats::{self, Probe, SampleOutcome};
-use pncad::topo::{Body, ContactRecords, MassMeasurement, Stop};
+use pncad::topo::{AtRestBody, Body, ContactRecords, MassMeasurement, Stop};
 
 use crate::{
     az, bodies, bool_bodies, bossplate, bracket, crosslap, curvedcut, cutaway, heatsink,
@@ -58,8 +58,8 @@ use pncad::geom_core::Tol;
 /// result (selects the 3′ gate, exactly as in `run_body`).
 type ProbeBody = (String, Body<Probe>, Option<ContactRecords>);
 
-fn plain(name: &str, b: Body<Probe>) -> ProbeBody {
-    (name.to_string(), b, None)
+fn plain(name: &str, b: AtRestBody<Probe>) -> ProbeBody {
+    (name.to_string(), b.into_body(), None)
 }
 
 fn seamed(name: &str, bb: pncad::topo::BooleanBody<Probe>) -> ProbeBody {
@@ -271,7 +271,7 @@ pub fn run(out: Option<String>, tol: Tol) {
             // Routed the way the stop routes it (`crate::declares_no_contacts`).
             let bb = bossplate::build::<Probe>(tol);
             vec![if crate::declares_no_contacts(bb.contacts()) {
-                plain("bossplate", bb.body.into_body())
+                plain("bossplate", bb.body)
             } else {
                 seamed("bossplate", bb)
             }]

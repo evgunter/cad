@@ -19,7 +19,6 @@
 
 use core::f64::consts::{PI, TAU};
 use pncad::sweep::ExtrudeSide;
-use pncad::topo::LeafBody as _;
 
 use pncad::geom::NurbsCurve3;
 use pncad::geom_core::Point3;
@@ -129,7 +128,7 @@ pub fn spring<S: Scalar>(
     wire: &[ConstructedLoop<S>],
     per_turn: u32,
     tol: Tol,
-) -> Result<pncad::topo::Body<S>, LoftError> {
+) -> Result<AtRestBody<S>, LoftError> {
     let start_frame = |path: &NurbsCurve3<f64>| {
         let (t0, _) = path.domain();
         let (p, d) = path.ders1(t0);
@@ -153,7 +152,7 @@ pub fn spring<S: Scalar>(
     // from_f64: owed(sweep-body-makes-every-caller-derive-its-start-frame) — the start point and
     //   tangent of an f64 path, constants as the path is
     let place = SketchPlane::from_frame(frame_across(p.map(S::from_f64), d.map(S::from_f64), tol));
-    sweep_body::<S>(wire, place, &path, stations, 3, tol).map(|l| l.body.into_body())
+    sweep_body::<S>(wire, place, &path, stations, 3, tol).map(|l| finished("the coil", l.body, tol))
 }
 
 /// The continuum volume of a wire of cross-section `area` swept along
@@ -195,19 +194,15 @@ pub const ROUND_COIL_A: f64 = 0.836_392_790_468_53;
 /// the continuum tube's: the body is a stack of slabs, as the square
 /// wire's is, and the retired wall asserts the same slab gap against
 /// it, inside [`COIL_GAP`] (measured −4.11e-6).
-fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
+fn standing_spring(tol: Tol) -> (AtRestBody<f64>, f64) {
     let round: Vec<ConstructedLoop<f64>> = vec![
         circle_split(p2(0.0, 0.0), WIRE_H, 4, 0.0, tol)
             .expect("a round wire")
             .into(),
     ];
     let round = spring::<f64>(&round, PER_TURN, tol).expect("the round-wire coil builds");
-    let round = pncad::topo::finish(
-        pncad::topo::Built::of(pncad::topo::Body::clone(&round)),
-        tol,
-    )
-    .unwrap_or_else(|e| panic!("the round-wire coil passes tier 3: {e:?}"));
-    let measured = pncad::topo::mass_properties(&round, tol, crate::printed())
+    let measured = round
+        .measure(crate::printed())
         .unwrap_or_else(|e| panic!("wall 1 (the round-wire spring's volume) refuses: {e:?}"));
     assert_eq!(
         measured.stop,
@@ -248,12 +243,9 @@ fn standing_spring(tol: Tol) -> (pncad::topo::Body<f64>, f64) {
     // `1e-6·WIRE_H` — or ε, the finest width offered, where that is
     // coarser.
     let pad_width = pncad::quantity::Length::from_meters((1e-6 * WIRE_H).max(tol.eps()));
-    let props = pncad::topo::mass_properties(
-        &crate::booleans::at_rest(&body, tol),
-        tol,
-        pncad::topo::Settle::Resolution(pad_width).within(crate::BUDGET),
-    )
-    .expect("the coil's volume");
+    let props = body
+        .measure(pncad::topo::Settle::Resolution(pad_width).within(crate::BUDGET))
+        .expect("the coil's volume");
     let want = coil_volume(4.0 * WIRE_H * WIRE_H);
     let gap = (props.enclosure.volume - want) / want;
     assert!(
@@ -394,7 +386,6 @@ pub(crate) fn build<S: Scalar>(tol: Tol) -> (BooleanBody<S>, f64) {
 pub fn stop(tol: Tol) -> TourStop {
     let (acc, vol) = build::<f64>(tol);
     let (spring, spring_gap) = standing_spring(tol);
-    let spring = finished("the spring", spring, tol);
     let (section_bodies, section_note) = crate::cutaway::sectioned_beside(&acc.body, &spring, tol);
     let note = format!(
         "15 sequential boolean nodes on ONE part (subtract -> 6 tunnel subtracts -> \
@@ -454,10 +445,10 @@ pub fn stop(tol: Tol) -> TourStop {
             [0.40, 0.60, 0.72],
             acc.body,
         ))
-        .chain(core::iter::once(SceneBody::plain(
+        .chain(core::iter::once(SceneBody::finished(
             "spring",
             SPRING_COLOR,
-            spring.into_body(),
+            spring,
         )))
         .chain(section_bodies)
         .collect(),

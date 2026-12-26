@@ -26,19 +26,16 @@ mod tests {
         let [boxbody, spring, above, below, spring_below] = &stop.bodies[..] else {
             panic!("the box, its spring, the box's two halves and the spring again");
         };
-        let contacts = boxbody
-            .contacts
-            .as_ref()
-            .expect("the box is a boolean result");
-        pncad::topo::validate_pseudomanifold_certificate(&boxbody.body, contacts, tol)
+        let contacts = boxbody.contacts().expect("the box is a boolean result");
+        pncad::topo::validate_pseudomanifold_certificate(boxbody.body(), contacts, tol)
             .expect("the box: tier 3′ with its contact records");
         for part in [spring, above, below, spring_below] {
-            pncad::topo::validate_geometric_certificate(&part.body, tol)
+            pncad::topo::validate_geometric_certificate(part.body(), tol)
                 .unwrap_or_else(|e| panic!("{}: tier 3: {e:?}", part.name));
         }
-        let shells: Vec<_> = above.body.shells().map(|(k, _)| k).collect();
+        let shells: Vec<_> = above.body().shells().map(|(k, _)| k).collect();
         let roles: Vec<ShellRole> = pncad::topo::classify_shells_of(
-            &demo_tour::booleans::at_rest(&above.body, tol),
+            &demo_tour::booleans::at_rest(above.body(), tol),
             &shells,
             tol,
         )
@@ -47,7 +44,7 @@ mod tests {
         .map(|c| c.role)
         .collect();
         assert_eq!(roles, [ShellRole::Outer; 3], "the above half's shell roles");
-        assert_eq!(above.body.solids().count(), 3, "one solid per piece");
+        assert_eq!(above.body().solids().count(), 3, "one solid per piece");
     }
 
     /// The round-wire coil BODY's own volume and area, from an
