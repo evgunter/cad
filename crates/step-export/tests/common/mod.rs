@@ -184,14 +184,13 @@ pub fn donut() -> Body<f64> {
 /// neck would add faces without adding that. The two bodies share a
 /// name and a globe, not a volume.
 pub fn lily_lantern() -> Body<f64> {
-    use profile::{ArcSweep, Center, Open, Start};
+    use profile::{ArcSweep, Center, Start, start};
     use sweep::{Revolution, revolve};
     let (globe, top, mouth, lip_r, lip_drop): (f64, f64, f64, f64, f64) =
         (0.44, 0.40, 0.36, 0.09, 0.16);
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     let r_mouth = (globe.powi(2) - mouth.powi(2)).sqrt();
-    let lp = Open
-        .at(Point2::new(0.0, top))
+    let lp = start(Point2::new(0.0, top))
         .line_to(Point2::new(r_top, top), Tol::witness())
         .unwrap()
         // The belly, on the globe's own carrier: past the equator, so
@@ -416,7 +415,7 @@ pub fn two_stub_complement() -> Body<f64> {
 /// on simple extrusions and diverges on boolean results — a helper that
 /// used them would silently compare the wrong pairs on precisely the
 /// most interesting bodies.
-pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
+pub fn walk_order(body: &AtRestBody<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for (_, solid) in body.solids() {
@@ -444,11 +443,11 @@ pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) 
 
 /// A solid's `shells`, its `Outer` first and its voids after in stored
 /// order: the order the writer emits them in.
-pub fn outer_first(body: &Body<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
+pub fn outer_first(body: &AtRestBody<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
     if shells.len() < 2 {
         return shells.to_vec();
     }
-    let rows = topo::classify_shells_of(&at_rest(body), shells, Tol::witness())
+    let rows = topo::classify_shells_of(body, shells, Tol::witness())
         .expect("a multi-shell solid at rest classifies");
     let is_outer = |shell: &topo::ShellKey| {
         rows.iter()
@@ -537,6 +536,69 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
         // cavity, the writer's BREP_WITH_VOIDS and its reversed void
         // shell under ORIENTED_CLOSED_SHELL(.F.).
         ("voided", voided()),
+    ]
+}
+
+/// The unit ball about the origin, its poles on `y`, turned by `turn`.
+pub fn unit_ball(turn: sweep::Revolution<f64>) -> Body<f64> {
+    let half_disc = vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    sweep::test_support::revolved_about_y(half_disc, turn, Tol::witness())
+}
+
+/// What the planes `y = −0.8` and `y = 0` leave between them of
+/// [`unit_ball`].
+pub fn unit_zone(turn: sweep::Revolution<f64>) -> Body<f64> {
+    // `tan(θ/4)` of the arc's angle, whose cosine is 0.6.
+    let bulge = 5.0_f64.sqrt() - 2.0;
+    let section = vec![
+        (Point2::new(0.0, -0.8), 0.0),
+        (Point2::new(0.6, -0.8), bulge),
+        (Point2::new(1.0, 0.0), 0.0),
+        (Point2::new(0.0, 0.0), 0.0),
+    ];
+    sweep::test_support::revolved_about_y(section, turn, Tol::witness())
+}
+
+/// `body`, whose spheres are centred at `o`, stretched by `ratio` along
+/// `k`, so that each is a spheroid. The at-rest gate does not read a
+/// spheroid face yet
+/// (`work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md`), so
+/// the result stands as finished on `body`'s verdict.
+pub fn stretched(
+    body: &AtRestBody<f64>,
+    axis: (Point3<f64>, Vec3<f64>),
+    ratio: f64,
+) -> AtRestBody<f64> {
+    topo::test_support::unconfirmed::restated(
+        body,
+        topo::test_support::stretched_along(body, axis, ratio, Tol::witness()),
+    )
+}
+
+/// **The committed spheroid fixtures**: a whole one, twice as long as it is
+/// wide, and two parts of one ten times as wide as it is long, a wedge from
+/// pole to pole and a zone. They stand outside [`fixture_corpus`], whose
+/// bodies the at-rest gate reads.
+pub fn spheroid_fixtures() -> [(&'static str, AtRestBody<f64>); 3] {
+    let upright = (Point3::origin(), Vec3::unit_y());
+    let full = sweep::Revolution::Full;
+    [
+        (
+            "spheroid",
+            stretched(&at_rest(&unit_ball(full)), upright, 2.0),
+        ),
+        (
+            "spheroid_wedge",
+            stretched(
+                &at_rest(&unit_ball(sweep::Revolution::Partial(4.0))),
+                upright,
+                0.1,
+            ),
+        ),
+        (
+            "spheroid_zone",
+            stretched(&at_rest(&unit_zone(full)), upright, 0.1),
+        ),
     ]
 }
 
