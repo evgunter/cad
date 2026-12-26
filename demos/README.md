@@ -77,11 +77,12 @@ says how it is built and what its numbers are held to.
 | `projectbox` | a box with slots, bosses and bores, cut open to show them, with a spring swept along a helix |
 | `lily` | a fairy lantern (*Calochortus pulchellus*): a stem of tubes that run smoothly into each other, a lantern, a bud and leaves |
 | `klein` | a Klein bottle, as a thin wall round the surface |
-| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count |
+| `heatsink5/7/9` | one document whose fin count is edited, rebuilding only what reads the count. The fin is drafted once, and the document asserts how far its walls lean at least, and that the part is one piece |
 | `impeller6/8/12` | one document whose blade count sets both the number of copies and the angle between them |
-| `clevis` | half a part, mirrored and joined to itself |
+| `clevis` | half a part, mirrored and joined to itself, whose ears are drawn down to the foot and follow its height |
 | `bench` / `bench60` / `bench90` | an assembly placed by mates, turned by one parameter |
 | `bearingplate` | a motor bracket that somebody else drew, imported from its STEP file and drilled, and a bearing plate made to the measurements read off it |
+| `soapdish` | one document with two counts: slots repeated inside a profile, and pegs laid out as a grid of bodies |
 
 Five more stops draw `silhouette3` and `twisted_duct` along one axis, to
 show a shadow.
@@ -94,10 +95,13 @@ shape visible: the neck runs inside the body.
 
 `demo-tour gallery [dir]` saves each scene that is built as a document,
 as a `.pncad` file: `bracket`, `checks`, `ring`, `diefillet`,
-`heatsink`, `teapot`, `impeller`, `clevis`, `plate`, `chain`, and the
-assembly's workspace in `assembly/`. It uses the functions that the tour
+`heatsink`, `teapot`, `impeller`, `clevis`, `soapdish`, `plate`,
+`chain`, and the assembly's workspace in `assembly/`. It uses the functions that the tour
 itself uses. The other scenes call the kernel directly, and have no
-document to save. Open one with
+document to save. The folder is a store, as the viewer's Save makes one,
+so it also holds a `.pncad-store`. A rerun writes these files afresh, at
+any ε, and leaves the other files in the folder alone, but for
+`assembly/`, which it clears whole. Open one with
 
 ```sh
 cargo run -p viewer --features app

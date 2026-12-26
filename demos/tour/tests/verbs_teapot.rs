@@ -92,6 +92,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::census::{genus, rings};
+use demo_tour::bool_bodies::slab;
 use demo_tour::booleans::at_rest;
 use demo_tour::torusvessel::plane_chart_at;
 use pncad::authoring::{p2, validated};
@@ -318,20 +319,7 @@ fn bullet(tol: Tol) -> Body<f64> {
 
 /// A right prism on a rectangle: every dihedral square.
 fn boxy(tol: Tol) -> Body<f64> {
-    extruded(
-        start(Point2::new(0.0, 0.0))
-            .line_to(Point2::new(0.2, 0.0), tol)
-            .expect("a")
-            .line_to(Point2::new(0.2, 0.3), tol)
-            .expect("b")
-            .line_to(Point2::new(0.0, 0.3), tol)
-            .expect("c")
-            .line_to(Start, tol)
-            .expect("d")
-            .into(),
-        0.25,
-        tol,
-    )
+    slab((0.0, 0.2), (0.0, 0.3), (0.0, 0.25), tol).into_body()
 }
 
 /// A right prism on an L: every dihedral square, the footprint not

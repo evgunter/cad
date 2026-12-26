@@ -8,9 +8,10 @@
 //! mirror it:
 //!
 //! - **the half**: the foot from its mid-plane out (`Node::Extrude` of
-//!   a rectangle), one ear sketched in the PATHS algebra (a line, a
-//!   half-circle top) and seated flush on the foot's top, its hub seated
-//!   flush on the ear's outer face, all three unioned;
+//!   a rectangle); one ear, sketched on a plane [`GAP`] out from there,
+//!   its sides drawn down to the foot's top and its top a half-circle
+//!   about the pin; and its hub, a circle sketched on the ear's outer
+//!   face. All three are unioned;
 //! - **the mirror**: `Node::mirror(half, plane)`, the plane the foot's
 //!   own start cap read as a plane (`PoseDef::Plane`), which is the
 //!   part's mid-plane;
@@ -25,11 +26,21 @@
 //! half a turn about `y` would make it too; the mirror is the spelling
 //! that says what the part is.)
 //!
+//! **The ear is drawn up to the foot, and not to a number.** Its outline
+//! runs onto the trace of the foot's top (`pncad::trace`, D10
+//! "Constructing a coincidence"), so where the ear meets the foot is
+//! read off the foot at every evaluation. The foot's height is the
+//! document's one variable, and the stop thins the foot from
+//! [`FOOT_H`] to [`FOOT_THIN`] in one edit: the pin stays at [`PIN_Y`],
+//! and the ears reach down to the new top. An ear whose foot was typed
+//! at [`FOOT_H`] would hang above it.
+//!
 //! **Oracle**: the foot is `2 × 0.5 × 2`, each ear stands `1 + π/8` in
 //! area above it and `1/4` thick, each hub is a disc of radius `3/8`
 //! and `1/8` proud, and the bore of radius `1/4` runs through `3/8` of
 //! ear and hub on each side, so `V = 2.5 + 13π/256`. The half alone,
-//! undrilled, is `1.25 + 25π/512`, and so is its image.
+//! undrilled, is `1.25 + 25π/512`, and so is its image. The same areas
+//! at the thinned foot give `V = 1.8 + 13π/256` ([`part_volume`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -37,14 +48,20 @@ use core::f64::consts::PI;
 
 use pncad::document::pose::{PoseDef, RoleRead};
 use pncad::document::{
-    Bodies, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula, LoopProgram,
-    Node, Operand, ProfileProgram, RecipeNodeId, apply, evaluate,
+    Bodies, CancelToken, Dimension, Doc, DocEdit, EvalOptions, Evaluation, Formula, FreeValue,
+    FreeVar, LoopProgram, Node, OnFace, Operand, Placed, ProfileProgram, ProgramTarget,
+    RecipeNodeId, TraceCrossing, TracePassage, TraceSense, VarDecl, VarName, apply, draw_on_face,
+    evaluate,
 };
+use pncad::geom_brep::OutwardNormal;
 use pncad::geom_core::Tol;
-use pncad::prelude::{AuthoredNode, Start, p2, start};
-use pncad::profile::{ClosedLoop, End};
-use pncad::select::{CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, select};
+use pncad::prelude::{AuthoredNode, StableName};
+use pncad::profile::ArcSweep;
+use pncad::select::{
+    CapEnd, EntityKind, NamePat, SegPat, SegTag, Selector, all_faces, face_frame, select,
+};
 use pncad::topo::{Body, mass_properties};
+use pncad::trace::{Chain, drawn_profile};
 
 use crate::{SceneBody, TourStop, View};
 
@@ -52,8 +69,10 @@ use crate::{SceneBody, TourStop, View};
 const FOOT: f64 = 1.0;
 /// The foot's half-width: it spans `−FOOT_X ≤ x ≤ FOOT_X`.
 const FOOT_X: f64 = 1.0;
-/// The foot's height: its top, `y = FOOT_H`, is where the ear stands.
+/// The foot's height as drawn, and the thinner one the stop edits it to:
+/// its top is where the ear stands.
 const FOOT_H: f64 = 0.5;
+const FOOT_THIN: f64 = 0.3;
 /// Where the ear's inner face stands: the gap between the ears is
 /// `2·GAP`.
 const GAP: f64 = 0.5;
@@ -95,6 +114,36 @@ fn eval(doc: &Doc<ProfileProgram>, tol: Tol) -> Evaluation<f64> {
         .expect("nothing stops the run")
 }
 
+/// The foot's height, read by name: the one number of the part that the
+/// stop edits.
+fn foot_height() -> Formula {
+    Formula::named(VarName::from_static("foot"), Dimension::Length)
+}
+
+/// The one `end` cap of the extrude `sweep`.
+fn cap(ev: &Evaluation<f64>, sweep: RecipeNodeId, end: CapEnd) -> StableName {
+    let cap =
+        Selector::of(NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(end)));
+    let mut caps = select(ev, sweep, &cap);
+    assert_eq!(caps.len(), 1, "an extrude has one {end:?} cap: {caps:?}");
+    caps.remove(0)
+}
+
+/// The foot's top: its one face whose outward normal is `+y`.
+//
+// GAP (work/refs/an-extrudes-side-wall-has-no-name-door.md): "the wall
+// over the rectangle's top side" has no name door, so every face's
+// normal is read.
+fn top_of(ev: &Evaluation<f64>, foot: RecipeNodeId) -> StableName {
+    let mut tops = all_faces(ev, foot);
+    tops.retain(|name| {
+        let pose = face_frame(ev, foot, name).expect("each face of the foot is a plane");
+        OutwardNormal::from_chart(pose.axis, pose.sense).vec().y > 0.5
+    });
+    assert_eq!(tops.len(), 1, "a box has one top: {tops:?}");
+    tops.remove(0)
+}
+
 /// A profile of `loops`, drawn on the document's own `xy`.
 fn profile(
     doc: &mut Doc<ProfileProgram>,
@@ -130,38 +179,38 @@ fn extrude(
     )
 }
 
-/// The ear's outline: up from the foot's top, over a half-circle about
-/// the pin's centre tangent to both sides, and back down.
-fn ear_outline(tol: Tol) -> ClosedLoop<f64> {
-    start(p2(-EAR_R, FOOT_H))
-        .line_to(p2(EAR_R, FOOT_H), tol)
-        .expect("the ear's foot")
-        .line_to(p2(EAR_R, PIN_Y), tol)
-        .expect("the ear's side")
-        .tangent()
-        .arc_to(
-            End {
-                p: p2(-EAR_R, PIN_Y),
-            },
-            tol,
+/// The ear's outline, tracing the foot's top as face 0: down one side
+/// from the pin's height until it enters the foot, along the foot's
+/// top, up the other side, and over a half-circle about the pin's
+/// centre, tangent to both.
+fn ear_outline() -> Chain {
+    let scalar = |v| Formula::scalar(v).expect("a finite number");
+    Chain::start(len(-EAR_R), len(PIN_Y))
+        .toward(scalar(0.0), scalar(-1.0))
+        .onto_trace(
+            0,
+            TraceCrossing::first(TracePassage::Enter),
+            TraceSense::Against,
         )
-        .expect("the ear's top, a half-circle about the pin")
+        .line_to(ProgramTarget::AtX(len(EAR_R)))
+        .line_to(ProgramTarget::Point([len(EAR_R), len(PIN_Y)]))
         .tangent()
-        .line_to(Start, tol)
-        .expect("the ear's other side")
+        .arc_about(
+            [Formula::zero(Dimension::Length), len(PIN_Y)],
+            ArcSweep::Ccw,
+            ProgramTarget::StartArriving,
+        )
 }
 
 /// The circle of radius `r` about the pin's centre.
 fn about_the_pin(r: f64) -> LoopProgram<Formula> {
-    LoopProgram::Circle {
-        centre: [Formula::zero(Dimension::Length), len(PIN_Y)],
-        radius: len(r),
-    }
+    LoopProgram::circle(0.0, PIN_Y, r).expect("finite")
 }
 
 /// The clevis's recipe, and the nodes the stop reads.
 struct Recipe {
     doc: Doc<ProfileProgram>,
+    ear: RecipeNodeId,
     half: RecipeNodeId,
     image: RecipeNodeId,
     part: RecipeNodeId,
@@ -169,28 +218,67 @@ struct Recipe {
 
 fn document(tol: Tol) -> Recipe {
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("clevis", tol);
-    // `[-FOOT_X, FOOT_X] × [0, FOOT_H]`.
-    let rectangle =
-        LoopProgram::rectangle(0.0, FOOT_H / 2.0, 2.0 * FOOT_X, FOOT_H).expect("finite");
+    doc = apply(
+        &doc,
+        &DocEdit::DeclareVar {
+            name: VarName::from_static("foot"),
+            def: VarDecl::Free(FreeVar::continuous(Dimension::Length, FOOT_H)),
+        },
+        tol,
+    )
+    .expect("the foot's height declares")
+    .doc;
+    // `[-FOOT_X, FOOT_X] × [0, foot]`.
+    // GAP (work/doctail/a-rectangle-known-by-its-edges-has-no-door.md):
+    // `LoopProgram::rectangle` takes numbers, so one whose height is a
+    // formula is written as the variant, its centre halved by hand.
+    let rectangle = LoopProgram::Rectangle {
+        centre: [
+            Formula::zero(Dimension::Length),
+            Formula::div(
+                foot_height(),
+                Formula::scalar(2.0).expect("a finite number"),
+            )
+            .expect("a length over a number"),
+        ],
+        width: len(2.0 * FOOT_X),
+        height: foot_height(),
+    };
     let foot = profile(&mut doc, vec![rectangle], tol);
     let foot = extrude(&mut doc, foot, FOOT, tol);
+    // The two faces of the foot that the rest is built on: its top, and
+    // the start cap, the part's mid-plane.
+    let ev = eval(&doc, tol);
+    let (top, mid_plane) = (top_of(&ev, foot), cap(&ev, foot, CapEnd::Start));
 
-    let ear = LoopProgram::from_recorded(&ear_outline(tol).program).expect("a recording lifts");
-    let ear = profile(&mut doc, vec![ear], tol);
+    // The ear, sketched where it stands: on a plane `GAP` out from the
+    // foot's mid-plane, its sides drawn down to the foot's top.
+    let out = Placed::unmated(crate::world::slides([0.0, 0.0, GAP]));
+    let ear_plane = insert(&mut doc, Node::datum(foot, out.bundle()), tol);
+    let ear = drawn_profile(
+        Operand::output(ear_plane, 0),
+        vec![Operand::select(foot, vec![top])],
+        vec![ear_outline()],
+    )
+    .expect("the ear's arguments are lengths and numbers");
+    let ear = insert(&mut doc, ear, tol);
     let ear = extrude(&mut doc, ear, EAR, tol);
-    let seated = crate::world::against(&doc, foot, ear, crate::world::slides([0.0, 0.0, GAP]), tol);
-    let (mut doc, ear) = (seated.doc, seated.placement);
 
-    let hub = profile(&mut doc, vec![about_the_pin(HUB_R)], tol);
-    let hub = extrude(&mut doc, hub, HUB, tol);
-    let seated = crate::world::against(
+    // The hub, sketched on the ear's outer face.
+    let outer = cap(&eval(&doc, tol), ear, CapEnd::End);
+    let drawn = draw_on_face(
         &doc,
-        foot,
-        hub,
-        crate::world::slides([0.0, 0.0, GAP + EAR]),
+        ear.into(),
+        outer,
+        vec![about_the_pin(HUB_R)],
+        OnFace::nearest(),
+        &EvalOptions::default(),
+        &CancelToken::new(),
         tol,
-    );
-    let (mut doc, hub) = (seated.doc, seated.placement);
+    )
+    .expect("the hub is drawn on the ear's outer face");
+    doc = drawn.doc;
+    let hub = extrude(&mut doc, drawn.profile, HUB, tol);
 
     let half = insert(
         &mut doc,
@@ -205,17 +293,8 @@ fn document(tol: Tol) -> Recipe {
     // GAP (work/selfref/a-face-read-as-a-plane-has-no-constructor.md):
     // "this face as a plane" is spelled as its whole operand tree, as
     // `assembly.rs`'s own `fn plane` spells it for a mate's head.
-    let start = Selector::of(
-        NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::Cap).side(CapEnd::Start)),
-    );
-    let cap = select(&eval(&doc, tol), foot, &start);
-    assert_eq!(
-        cap.len(),
-        1,
-        "an extruded prism has one start cap; got {cap:?}"
-    );
     let plane = RoleRead::plain(Operand::Pose(Box::new(PoseDef::Plane {
-        face: Operand::select(foot, cap),
+        face: Operand::select(foot, vec![mid_plane]),
     })));
     let image = insert(&mut doc, Node::mirror(half, plane), tol);
     let whole = insert(
@@ -249,6 +328,7 @@ fn document(tol: Tol) -> Recipe {
     );
     Recipe {
         doc,
+        ear,
         half,
         image,
         part,
@@ -285,6 +365,40 @@ fn assert_volume(what: &str, got: f64, want: f64) {
     );
 }
 
+/// The volume of the ear on a foot `foot` high: its rectangle from the
+/// foot's top to the pin, and the half-circle above.
+fn ear_volume(foot: f64) -> f64 {
+    EAR * (2.0 * EAR_R * (PIN_Y - foot) + PI * EAR_R * EAR_R / 2.0)
+}
+
+/// The volume of the half, undrilled, with its foot `foot` high: the
+/// foot, the ear and the hub.
+fn half_volume(foot: f64) -> f64 {
+    2.0 * FOOT_X * foot * FOOT + ear_volume(foot) + PI * HUB_R * HUB_R * HUB
+}
+
+/// The volume of the bored part with its foot `foot` high: two halves,
+/// less the bore through both ears and both hubs.
+fn part_volume(foot: f64) -> f64 {
+    2.0 * half_volume(foot) - 2.0 * PI * BORE_R * BORE_R * (EAR + HUB)
+}
+
+/// The clevis at the values `r.doc` holds, with every body the stop
+/// reads at its closed form for a foot `foot` high.
+fn checked(r: &Recipe, foot: f64, tol: Tol) -> (Evaluation<f64>, Body<f64>) {
+    let ev = eval(&r.doc, tol);
+    let read = |id| volume(&body_at(&ev, id, tol), tol);
+    // Alone, since an ear sunk into the foot makes the same half.
+    assert_volume("the ear", read(r.ear), ear_volume(foot));
+    assert_volume("the half", read(r.half), half_volume(foot));
+    assert_volume("the mirror image", read(r.image), half_volume(foot));
+    let body = body_at(&ev, r.part, tol);
+    assert_volume("the clevis", volume(&body, tol), part_volume(foot));
+    assert_eq!(body.solids().count(), 1, "the ears stand on the foot");
+    assert_symmetric_about_the_mid_plane(&body);
+    (ev, body)
+}
+
 /// Every vertex of `body` has its reflection across `z = 0` among
 /// them, to `1e-12`: a hub on each ear's outside, where a copy of the
 /// half slid across the plane would put one in the gap.
@@ -302,33 +416,41 @@ fn assert_symmetric_about_the_mid_plane(body: &Body<f64>) {
 
 /// The clevis's stop: the drilled part.
 pub fn stop(tol: Tol) -> TourStop {
-    let r = document(tol);
-    let ev = eval(&r.doc, tol);
-    let half = 1.25 + 25.0 * PI / 512.0;
-    assert_volume("the half", volume(&body_at(&ev, r.half, tol), tol), half);
-    assert_volume(
-        "the mirror image",
-        volume(&body_at(&ev, r.image, tol), tol),
-        half,
-    );
-    let body = body_at(&ev, r.part, tol);
-    let want = 2.5 + 13.0 * PI / 256.0;
-    assert_volume("the clevis", volume(&body, tol), want);
-    assert_symmetric_about_the_mid_plane(&body);
+    let mut r = document(tol);
+    let (ev, body) = checked(&r, FOOT_H, tol);
+    // The foot thinned: one edit, and each ear reaches down to the new
+    // top while its pin stays where it was.
+    let edit = DocEdit::SetVarValue {
+        var: VarName::from_static("foot").into(),
+        value: FreeValue::Continuous(FOOT_THIN),
+    };
+    r.doc = apply(&r.doc, &edit, tol)
+        .expect("the foot's height edits")
+        .doc;
+    checked(&r, FOOT_THIN, tol);
+    let (want, thin) = (part_volume(FOOT_H), part_volume(FOOT_THIN));
     TourStop {
         name: "clevis",
         caption: String::new(),
         montage: true,
-        story: "clevis: one ear and its outside hub authored on half a foot, Node::Mirror across \
-                the foot's own mid-plane face for the other, unioned and bored through both",
-        ops: "Profile -> Extrude (half foot); PATHS -> Profile -> Extrude -> Place (ear); \
-              Profile -> Extrude -> Place (hub); Union (the half) -> Node::Mirror (plane = the \
-              foot's start cap, PoseDef::Plane) -> Union -> Subtract (one pin bore)",
+        story: "clevis: half a foot, one ear sketched down to the foot's top and its hub \
+                sketched on the ear's outer face, Node::Mirror across the foot's own \
+                mid-plane face for the other side, unioned and bored through both",
+        ops: "Profile -> Extrude (half foot); Datum (the ear's sketch plane) -> \
+              trace::drawn_profile (onto the foot's top) -> Extrude (ear); draw_on_face -> \
+              Extrude (hub); Union (the half) -> Node::Mirror (plane = the foot's start cap, \
+              PoseDef::Plane) -> Union -> Subtract (one pin bore); then DocEdit::SetVarValue \
+              on the foot's height",
         delta: 1e-2,
         note: Some(format!(
             "the half and its mirror image each V = 1.25 + 25π/512; the part V = {want:.9} = \
              2.5 + 13π/256 (gated 1e-9 relative); every vertex's reflection across the \
-             mid-plane is a vertex too, both hubs standing outward"
+             mid-plane is a vertex too, both hubs standing outward. The foot thinned from \
+             {FOOT_H} to {FOOT_THIN} in one edit, the ears still stand on it: one solid, \
+             V = {thin:.9} = {:.1} + 13π/256, where ears drawn to y = {FOOT_H} would hang \
+             {:.1} above it",
+            thin - 13.0 * PI / 256.0,
+            FOOT_H - FOOT_THIN
         )),
         view: View {
             elev: 28.0,
