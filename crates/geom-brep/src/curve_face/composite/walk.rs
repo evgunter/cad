@@ -273,17 +273,13 @@ fn read<T: crate::ScalarLanes>(
     }
     let (mut pieces, divisor, meters, origin) = pieces(net, (t0, t1), shadow, surface)?;
     let floor = (shadow.1 - shadow.0) * FLOOR_SHARE;
-    let shadow = without_end_slivers(&mut pieces, floor).unwrap_or(shadow);
     let far = lever_length(carrier, (t0, t1), origin, meters);
     let ends = match (pieces.first(), pieces.last()) {
         (Some(first), Some(last)) => [end_value(first, true), end_value(last, false)],
         _ => return Err(CompositeRefusal::Unread("the span holds no piece")),
     };
-    let read = |v: T| match decide(CompositeRead::PastTheBand, Margin::of(v / divisor), band) {
-        Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
-        Ok(Sign::Zero) => Reading::Near(None),
-        Err(diag) => Reading::Near(Some(diag.erased())),
-    };
+    let shadow = without_end_runs(&mut pieces, floor, &read_with(divisor, band)).unwrap_or(shadow);
+    let read = read_with(divisor, band);
     // A continuation's side ([`outward`]): the value `v` on the part
     // `beyond` of it, whose rounding is `growth` times a piece's, proved
     // where its lever is posed ([`continued_lever`]).
@@ -641,17 +637,43 @@ fn divisor<T: Decide>(meters: Meters<T>, points: impl Iterator<Item = [T; 3]>) -
     }
 }
 
-/// **Leaves out the pieces at a span's two ends that are at the floor**, and
-/// answers where the walk then runs. A span that ends a rounding short of a
-/// knot, as a fragment split at a crossing on one does, has a piece there of a
-/// few floats: both its ends are the span's end to the band, so it holds no
-/// reading of its own, and the next piece's end stands for the span's.
-fn without_end_slivers<T>(pieces: &mut Vec<Piece<T>>, floor: f64) -> Option<(f64, f64)> {
-    let sliver = |p: &Piece<T>| p.shadow.1 - p.shadow.0 <= floor;
-    while pieces.len() > 1 && pieces.last().is_some_and(sliver) {
+/// A value of the form, metered by `divisor`, against the band
+/// (`CompositeRead::PastTheBand`).
+fn read_with<T: Decide>(divisor: T, band: Band) -> impl Fn(T) -> Reading {
+    move |v| match decide(CompositeRead::PastTheBand, Margin::of(v / divisor), band) {
+        Ok(s @ (Sign::Positive | Sign::Negative)) => Reading::Past(s),
+        Ok(Sign::Zero) => Reading::Near(None),
+        Err(diag) => Reading::Near(Some(diag.erased())),
+    }
+}
+
+/// **Leaves out the pieces at a span's two ends that a knot parts from the
+/// rest of the end's run**, and answers where the walk then runs: a piece at
+/// the floor, and one in the band's zero at every coefficient whose `f` goes
+/// one way, the way that it goes past the knot. A span that ends beside a knot, as a fragment
+/// split at a crossing on one does, has such a piece there. It has no far side
+/// to read the end's meeting against. The run (the module docs) goes on past
+/// the knot, and the next piece holds the meeting.
+fn without_end_runs<T: Decide>(
+    pieces: &mut Vec<Piece<T>>,
+    floor: f64,
+    read: &impl Fn(T) -> Reading,
+) -> Option<(f64, f64)> {
+    let slopes = |p: &Piece<T>| slope_row(&p.num, &p.den);
+    let of_the_run = |p: &Piece<T>, at_knot: Option<T>| {
+        p.shadow.1 - p.shadow.0 <= floor
+            || (p.num.iter().zip(&p.den)).all(|(&n, &d)| matches!(read(n / d), Reading::Near(None)))
+                && (slopes(p).and_then(|row| one_signed(&row)))
+                    .is_some_and(|way| at_knot.and_then(slope_sign) == Some(way))
+    };
+    while let [.., next, last] = &pieces[..]
+        && of_the_run(last, slopes(next).and_then(|row| row.last().copied()))
+    {
         pieces.pop();
     }
-    while pieces.len() > 1 && pieces.first().is_some_and(sliver) {
+    while let [first, next, ..] = &pieces[..]
+        && of_the_run(first, slopes(next).and_then(|row| row.first().copied()))
+    {
         pieces.remove(0);
     }
     Some((pieces.first()?.shadow.0, pieces.last()?.shadow.1))

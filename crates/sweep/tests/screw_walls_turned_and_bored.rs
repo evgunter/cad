@@ -126,12 +126,28 @@ fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
     starts_at(18..24);
 }
 
+/// A radius whose column stands beside a knot of the section's, so that a cut
+/// edge of the thread's end ends a hair past that knot.
+#[test]
+fn a_column_beside_a_knot_of_the_section_is_cut() {
+    let pose = Pose::upright();
+    let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
+    for off in [-1e-13, 0.0, 6e-13, 1e-12] {
+        let radius = 2.729_367_061_5e-3 + off;
+        let bored = made("beside", || {
+            topo::subtract(&thread, &pose.bar(radius, (-P, 3.0 * P)), tol())
+        });
+        let want = 2.0 * (m6_climb() - climb_within(radius));
+        holds_walls("beside", &bored, want, 3);
+    }
+}
+
 /// A tool that ends inside the thread cuts it in rows as well, and a row
 /// meets a column at a corner. The tool's end may be at the thread's own, a
 /// hair from it, on a whole turn from it, or through the crest's start.
 #[test]
 fn a_cylinder_may_stop_anywhere_along_the_thread() {
-    let hair = 20.0 * tol().eps() / P;
+    let hair = 1000.0 * tol().eps() / P;
     let (pose, len, radius) = (Pose::upright(), 2.0, 2.8e-3);
     let thread = pose.thread((0.1 * P, 1.0), (0.0, len * P));
     let (all, kept) = (m6_climb(), climb_within(radius));

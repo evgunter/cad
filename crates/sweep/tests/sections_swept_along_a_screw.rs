@@ -177,6 +177,12 @@ fn strays(swept: &ScrewSwept<f64>) -> f64 {
 
 /// Every mesh edge is walked once each way, and the mesh holds the volume.
 pub(super) fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
+    meshed_within(what, body, want, 0.05 * want);
+}
+
+/// [`meshed`], for a thin body, whose mesh strays from it by more of what it
+/// holds: `by` at the most.
+pub(super) fn meshed_within(what: &str, body: &topo::AtRestBody<f64>, want: f64, by: f64) {
     let mesh = mesh::tessellate(body, 1.0e-4, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
     let mut open: HashMap<(u32, u32), i64> = HashMap::new();
     let mut volume = 0.0;
@@ -192,10 +198,7 @@ pub(super) fn meshed(what: &str, body: &topo::AtRestBody<f64>, want: f64) {
         !open.is_empty() && open.values().all(|n| *n == 0),
         "{what}: open"
     );
-    assert!(
-        (volume - want).abs() <= 0.05 * want,
-        "{what}: {volume:e} meshed"
-    );
+    assert!((volume - want).abs() <= by, "{what}: {volume:e} meshed");
 }
 
 /// *Red where* a wall's stage reads its turns and not its section, a wall

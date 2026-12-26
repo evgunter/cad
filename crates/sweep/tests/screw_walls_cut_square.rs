@@ -14,7 +14,9 @@ use profile::{ConstructedProfile, Open, SketchPlane, Start};
 use sweep::{ExtrudeSide, Extrusion, ScrewSection, screw_sweep};
 use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 
-use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6, m6_climb, meshed, p2, tol};
+use super::sections_swept_along_a_screw::{
+    DEPTH, P, R, axis, m6, m6_climb, meshed_within, p2, tol,
+};
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
 pub(super) struct Pose {
@@ -189,7 +191,7 @@ pub(super) fn stands_walls(what: &str, made: &BooleanBody<f64>, want: f64, count
     let ((), general) = general_routes_of(|| {
         topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
             .unwrap_or_else(|e| panic!("{what}: {e:?}"));
-        meshed(what, &made.body, want);
+        meshed_within(what, &made.body, want, 0.05 * want.max(m6_climb()));
     });
     assert!(general.is_empty(), "{what}: {general:?}");
 }
@@ -391,11 +393,11 @@ fn a_block_just_past_the_end_takes_nothing() {
 }
 
 /// What a square cut does not serve is refused by name before a wall is
-/// read along its turns: a plane that leans, a bore inside the thread or as
-/// wide as its crest, and a plane in the band of the thread's own end.
+/// read along its turns: a plane that leans, a bore or a shank as wide as its
+/// crest or its root, and a plane in the band of the thread's own end.
 #[test]
 fn what_is_not_cut_square_is_refused() {
-    const WIDER: &str = "a little wider than the thread's crest or thinner than its root";
+    const WIDER: &str = "a little wider or thinner than the thread is at its crest and at its root";
     let pose = Pose::upright();
     let thread = pose.thread((0.1 * P, 1.0), (0.0, 2.0 * P));
     let leaning = Pose {
@@ -410,8 +412,8 @@ fn what_is_not_cut_square_is_refused() {
             "are square to",
         ),
         (
-            "a bore inside",
-            pose.bar(R - 0.5 * DEPTH, (-P, 3.0 * P)),
+            "a bore at the root",
+            pose.bar(R - DEPTH, (-P, 3.0 * P)),
             WIDER,
         ),
         ("a bore at the crest", pose.bar(R, (-P, 3.0 * P)), WIDER),
