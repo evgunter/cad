@@ -248,9 +248,9 @@ where
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(chain) => {
+                    ValuePayload::Path(path) => {
                         d.u64(23);
-                        for leg in chain.legs() {
+                        for leg in path.chain.legs() {
                             d.sc(leg.from.x);
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);

@@ -96,7 +96,7 @@ pub(crate) fn frame_err(py: Python<'_>, err: &pncad::geom_core::FrameError) -> P
                     maybe(e.margin_high),
                     real(e.zero),
                     real(e.escalate),
-                    word(e.predicate),
+                    word(Some(e.predicate)),
                     none(),
                     none(),
                 )
