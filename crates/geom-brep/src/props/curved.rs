@@ -3,7 +3,9 @@
 //! cone and torus faces by their chart Green forms at the face, and
 //! sphere faces bounded by circle arcs at their anchors, or by
 //! Gauss–Bonnet where they are as wide as the radius (see [`super`]
-//! module docs for the formulation and the stored-data discipline).
+//! module docs for the formulation and the stored-data discipline). A
+//! spheroid's face is read on the sphere it is a stretch of
+//! ([`spheroid`]).
 //!
 //! **Not everything public here serves that lane, and neither door may
 //! be cited by it.** This module hosts two structural predicates beside
@@ -378,6 +380,8 @@ pub fn boundary_material_sign<T: Decide>(
 /// - **cone**: the sign of its area against the chart normal, from the
 ///   axial vector area its flux reads ([`cone_material_sign`],
 ///   `ConeFaceRead::AreaSide`);
+/// - **spheroid**: its sphere's, which the stretch between them keeps
+///   ([`spheroid`]);
 /// - **sphere**: [`sphere_loop_side`] — the sign of the Gauss–Bonnet
 ///   area for a face with holes, the pole-free side of the loop for a
 ///   one-loop face.
@@ -1172,10 +1176,6 @@ fn off_surface_or<T: Decide>(
 /// classification or the span bound lands in the ambiguity band
 /// (escalate, never guess); [`PropsError::Unimplemented`] for a NURBS
 /// surface.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
-)]
 pub fn require_one_chart_branch<T: Decide>(
     surface: &Surface<T>,
     outer: &[LoopEdge<T>],
@@ -1286,10 +1286,7 @@ fn sphere_one_chart_branch<T: Decide>(
         // rim/meridian split, on the parse's own margin.
         if classify_as(
             FaceRead::CircleAxisClass,
-            Margin::levered(
-                n_c.dot(axis),
-                crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-            ),
+            Margin::levered(n_c.dot(axis), carrier_lever(e)),
             band,
             PropsCheck::Inventory,
         )? != Sign::Zero
@@ -1506,6 +1503,12 @@ fn require_extent<T: Decide>(margin: Margin<T>, band: Band) -> Result<(), PropsE
         Sign::Positive => Ok(()),
         Sign::Zero | Sign::Negative => Err(PropsError::DegenerateFace),
     }
+}
+
+/// The lever a direction of `e`'s carrier turns at: its whole carrier's
+/// extent.
+fn carrier_lever<T: Decide>(e: &LoopEdge<T>) -> Lever<T> {
+    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever()
 }
 
 /// **Whether an on-surface circle is the iso rim** the parse reads a
@@ -2998,7 +3001,7 @@ fn cylinder_boundary<T: Decide>(
             (Ruled::Circle(conic_k), &AxisRead::Rim(center, off)) => {
                 let (n_c, u_c) = (conic_k.axis(), conic_k.u_ref());
                 let r_c = conic_k.radius();
-                let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+                let rim = carrier_lever(e);
                 let s = classify_as(
                     FaceRead::CircleAxisClass,
                     Margin::levered(n_c.dot(axis.get()), rim),
@@ -4643,13 +4646,7 @@ fn cone_boundary<T: Decide>(
                 let r_c = circle.radius();
                 let s =
                     require_cone_circle(apex, axis, slope, (center, n_c, r_c), &e.carrier, band)?;
-                require_rim_incidence(
-                    center - apex,
-                    n_c,
-                    crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever(),
-                    axis.get(),
-                    band,
-                )?;
+                require_rim_incidence(center - apex, n_c, carrier_lever(e), axis.get(), band)?;
                 let v = (center - apex).dot(axis.get()) / cos_a;
                 // The signed slant arc length itself — meters.
                 rims.push(Rim::decided(
@@ -6176,10 +6173,11 @@ pub fn seam_loops<T: Decide>(
     members: &[&[LoopEdge<T>]],
     band: Band,
 ) -> Result<SeamLoops<T>, PropsError> {
-    let (frame, radius, [boundary, members]) = match *surface {
+    let (frame, radius, arm, [boundary, members]) = match *surface {
         Surface::Sphere { frame, radius, .. } => {
             let read = |loops| sphere_loops(frame.origin(), radius.get(), loops, band);
-            (frame, radius.get(), [read(boundary)?, read(members)?])
+            let arm = crate::uniform_curvature_arm(surface);
+            (frame, radius.get(), arm, [read(boundary)?, read(members)?])
         }
         Surface::Spheroid { frame, radii } => {
             let by = spheroid::Stretch::of(frame, radii);
@@ -6187,6 +6185,7 @@ pub fn seam_loops<T: Decide>(
             (
                 frame,
                 radii.equatorial_radius(),
+                by.arm(),
                 [read(boundary)?, read(members)?],
             )
         }
@@ -6199,7 +6198,7 @@ pub fn seam_loops<T: Decide>(
     Ok(SeamLoops {
         center: frame.origin(),
         radius,
-        arm: Lever::curvature_radius(radius),
+        arm,
         axis: frame.axis(),
         boundary,
         members,
@@ -7208,7 +7207,7 @@ fn sphere_boundary<T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis());
         let r_c = conic_k.radius();
-        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+        let rim = carrier_lever(e);
         let s = classify_as(
             FaceRead::CircleAxisClass,
             Margin::levered(n_c.dot(axis.get()), rim),
@@ -8723,7 +8722,7 @@ fn torus_classify<'a, T: Decide>(
         let frame = conic_k.frame();
         let (c_c, n_c) = (frame.origin(), frame.axis_unit());
         let r_c = conic_k.radius();
-        let rim = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+        let rim = carrier_lever(e);
         let s = classify_as(
             FaceRead::CircleAxisClass,
             Margin::levered(n_c.get().dot(axis), rim),

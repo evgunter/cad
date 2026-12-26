@@ -391,7 +391,8 @@ fn each_face(mut row: impl FnMut(&str, (f64, f64), Place, (Lat, Lat), Option<f64
 /// same.
 ///
 /// Mutants: the shape term without its `c/a`; the vector area read off the
-/// sphere's loops; the mean stretch taken over the whole meridian.
+/// sphere's loops; the mean stretch taken over the whole meridian; a rim's
+/// side read without the face's bit.
 #[test]
 fn every_iso_rectangle_measures_its_closed_form() {
     each_face(|name, radii, at, latitudes, turn, [flux, area, _]| {
@@ -458,7 +459,7 @@ fn an_interval_reading_holds_the_closed_form() {
 /// area's by the oracle. The rows are whole rims, whose carriers a moving
 /// polar radius keeps circles.
 ///
-/// Mutant: the left-out tail, or a root at a pole, dropping its tangent.
+/// Mutant: the shape term without its `c/a`.
 #[test]
 fn a_dual_carries_the_derivative_in_the_polar_radius() {
     each_face(|name, radii, at, latitudes, turn, [_, _, slope]| {
@@ -617,9 +618,8 @@ fn is_unbuilt(got: &Result<FaceContribution<f64>, PropsError>) -> bool {
 /// rim alone does not tell from the wedge; and a whole cap cut by a plane
 /// that is square to no axis.
 ///
-/// Mutants: the rims asked to be at one of the extremes with no word of
-/// which, which measures the wedge's complement; a rim's side read without
-/// the face's bit.
+/// Mutant: a level asked to stay above one extreme or below the other,
+/// and not both, which measures the wedge's complement.
 #[test]
 fn a_face_that_is_no_iso_rectangle_refuses_by_its_kind() {
     for radii in [(1.0, 1.0), (1.0, 3.0), (3.0, 1.0)] {

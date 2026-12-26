@@ -7,7 +7,8 @@
 //! below is the CLOSED-FORM lane: the M2 analytic surfaces over every
 //! loop of a face their closed forms read — a cylinder or torus face
 //! over any region its rims and rulings bound, a cone face over its
-//! boundary's vector area, a sphere face over any loops of circle arcs.
+//! boundary's vector area, a sphere face over any loops of circle arcs, a
+//! spheroid face over an iso rectangle of its chart.
 //! The other is
 //! [`quad`], the certified-quadrature lane — NURBS patches, conic-
 //! trimmed faces, an enclosure with a `pad` rather than an exact
@@ -46,7 +47,8 @@
 //!   and that point's offset from the anchor (`curved::torus_loop`). A
 //!   sphere face as wide as its radius is read against its centre `c_f`,
 //!   `∮_f (p − c_f)·n dA + (c_f − a)·A⃗_f`: `s_f·K_f` against the chart
-//!   normal, `radius·Area_f`. `s_f = ±1` records whether the face's
+//!   normal, `radius·Area_f`. A spheroid's is its sphere's, stretched
+//!   (`curved::spheroid`). `s_f = ±1` records whether the face's
 //!   outward normal is the chart normal or its negation, recovered from
 //!   stored boundary data (below).
 //!

@@ -11,7 +11,7 @@
 use crate::common::wrap_tip;
 use geom::{SpheroidRadii, Surface, SurfaceKind};
 use geom_brep::{CertifyError, PcurveCertifyError, WedgeRung};
-use geom_core::{Band, NOT_YET_ENDING, Point2, Point3, RigidMotion, Tol, Vec3};
+use geom_core::{Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{ball_poled_z, dome, finished, lantern, revolved_about_y, sphere_zone};
 use topo::construction::Construct;
@@ -248,43 +248,33 @@ fn a_wedge_beside_a_spheroid_refuses_on_the_kind() {
     assert_eq!(refused, 2, "the dome's two rims");
 }
 
-/// **The readings of a spheroid's body name its kind**: its measures, a
-/// point against it wherever the point stands, and a face against
-/// itself. Each says that the face is valid or that there is no way
-/// through yet, and none calls it a spline.
+/// **A spheroid's body measures, and its other readings name its kind**: a
+/// point beside it, and a face against itself.
+/// Each says that the face is valid or that there is no way through yet,
+/// and none calls it a spline. At equal radii the measures are the
+/// sphere's body's.
 #[test]
-fn a_spheroids_body_is_measured_crossed_and_compared_by_no_door_yet() {
+fn a_spheroids_body_is_crossed_and_compared_by_no_door_yet() {
     use topo::test_support as ts;
-    let (body, faces) = restated(&dome(1.0, tol()));
+    let round = dome(1.0, tol());
+    let (body, faces) = restated(&round);
     let face = faces[0];
     // Raw door: tier 3 refuses a body with a spheroid face
-    // (EdgeCertification), and each measurement's own typed refusal of it
-    // is the subject.
-    let measures = [
-        ts::measure_unvalidated(&body, tol(), ts::pinned_resolution(tol()))
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
-        ts::measure_unvalidated_structural(&body, tol())
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
-        ts::classify_unvalidated(&body, tol())
-            .map(|_| ())
-            .map_err(|e| e.to_string()),
-    ];
-    for refused in measures {
-        let words = refused.expect_err("no measure is built");
-        assert!(
-            words.contains("spheroid") && words.ends_with(NOT_YET_ENDING),
-            "{words}"
-        );
-    }
-    // The last is one whose rays meet nothing, answered by the volume's
-    // sign, which is the reading that is missing.
-    for q in [
-        Point3::new(0.0, 0.0, 0.0),
-        Point3::new(0.1, 0.2, 1.2),
-        Point3::new(5.0, 0.1, 0.2),
-    ] {
+    // (EdgeCertification), and its measures are the subject.
+    let measured = |body: &Body<f64>| {
+        let settle = topo::Settle::Resolution(geom_core::quantity::Length::from_meters(1e-9));
+        let (_, held) = ts::measure_to(body, settle, tol()).expect("the closed forms read it");
+        let (lo, hi) = held.volume.expect("an enclosure").pair();
+        (0.5 * (lo + hi), held.surface_area)
+    };
+    let (got, want) = (measured(&body), measured(&round));
+    assert!(
+        (got.0 - want.0).abs() < 1e-14 && (got.1 - want.1).abs() < 1e-14,
+        "{got:?} against {want:?}"
+    );
+    ts::measure_unvalidated_structural(&body, tol()).expect("no quadrature is asked for");
+    ts::classify_unvalidated(&body, tol()).expect("its volume has a sign");
+    for q in [Point3::new(0.0, 0.0, 0.0), Point3::new(0.1, 0.2, 1.2)] {
         let got = topo::point_in_solid(&body, q, band(), tol());
         assert!(
             matches!(
@@ -297,6 +287,9 @@ fn a_spheroids_body_is_measured_crossed_and_compared_by_no_door_yet() {
             "{q:?}: {got:?}"
         );
     }
+    // Its rays meet nothing, so the volume's sign answers.
+    let far = topo::point_in_solid(&body, Point3::new(5.0, 0.1, 0.2), band(), tol());
+    assert!(matches!(far, Ok(topo::SolidContainment::Out)), "{far:?}");
     let whole = topo::boolean::CarrierRegion::face(&body, face);
     let overlap = topo::boolean::region_meeting(whole, whole, band())
         .expect_err("no overlap is read")

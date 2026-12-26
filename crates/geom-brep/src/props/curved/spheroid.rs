@@ -37,9 +37,9 @@ use geom_core::{Band, Decide, Lever, Margin, Point3, Real, Sign, Size, UnitVec3,
 
 use super::{
     FaceRead, IsoFamily, MaterialSign, MeridianRead, Premise, RimRead, SphereFaceRead, SphereLoop,
-    UnitLevel, classify_as, linear_rims_at_extremes, loops_vector_area, region_width_side,
-    require_on_loop, require_rim_incidence, require_zero, sphere_boundary, sphere_loop_side,
-    sphere_loops, sphere_one_chart_branch, sphere_region,
+    UnitLevel, carrier_lever, classify_as, linear_rims_at_extremes, loops_vector_area,
+    region_width_side, require_on_loop, require_rim_incidence, require_zero, sphere_boundary,
+    sphere_loop_side, sphere_loops, sphere_one_chart_branch, sphere_region,
 };
 use crate::props::{FaceContribution, LoopEdge, PropsCheck, PropsError, loops_anchor};
 use geom_core::NonzeroSign;
@@ -68,6 +68,7 @@ pub(super) struct Stretch<T: Real> {
     radius: Size<T>,
     /// `c`.
     polar: T,
+    arm: Lever<T>,
 }
 
 impl<T: Decide> Stretch<T> {
@@ -77,7 +78,13 @@ impl<T: Decide> Stretch<T> {
             axis: frame.axis_unit(),
             radius: radii.equatorial(),
             polar: radii.polar_radius(),
+            arm: crate::curvature_arm::stretched_sphere_arm(radii),
         }
+    }
+
+    /// The sphere's curvature arm.
+    pub(super) fn arm(self) -> Lever<T> {
+        self.arm
     }
 
     /// `c/a`.
@@ -90,16 +97,21 @@ impl<T: Decide> Stretch<T> {
         self.ratio().max(T::one())
     }
 
-    /// `v` carried back: its part along the axis over `c/a`.
-    fn back(self, v: Vec3<T>) -> Vec3<T> {
+    /// What the carry adds to an offset `v`: its height, over `c/a` less
+    /// itself, along the axis. Exactly nothing at equal radii.
+    fn moves(self, v: Vec3<T>) -> Vec3<T> {
         let k = self.axis.get();
-        v + k * (v.dot(k) * (self.radius.get() / self.polar - T::one()))
+        k * (v.dot(k) * ((self.radius.get() - self.polar) / self.polar))
     }
 
-    /// `p` carried back to the sphere's own space. A point of equal radii
-    /// is itself, bit for bit at `f64`.
+    /// `v` carried back.
+    fn back(self, v: Vec3<T>) -> Vec3<T> {
+        v + self.moves(v)
+    }
+
+    /// `p` carried back to the sphere's own space.
     fn point(self, p: Point3<T>) -> Point3<T> {
-        p + (self.back(p - self.center) - (p - self.center))
+        p + self.moves(p - self.center)
     }
 
     /// **`e` carried back**: a parallel or a meridian, whose image is a
@@ -126,7 +138,7 @@ impl<T: Decide> Stretch<T> {
         let (k, radius) = (self.axis.get(), self.radius.get());
         let frame = conic.frame();
         let (n, w) = (frame.axis(), frame.origin() - self.center);
-        let lever = crate::ExtentBall::of_covered(e.carrier.cover().as_ref().ok()).lever();
+        let lever = carrier_lever(e);
         let round = classify_as(
             FaceRead::CircleAxisClass,
             Margin::levered(n.dot(k), lever),
@@ -184,7 +196,8 @@ impl<T: Decide> Stretch<T> {
         })
     }
 
-    /// A loop carried back, its closure decided in the spheroid's metres.
+    /// A loop carried back ([`Self::edge`]), its closure decided in the
+    /// spheroid's metres.
     fn edges(self, edges: &[LoopEdge<T>], band: Band) -> Result<Vec<LoopEdge<T>>, PropsError> {
         for (e, next) in edges.iter().zip(edges.iter().cycle().skip(1)) {
             require_on_loop(
@@ -259,7 +272,7 @@ impl<T: Decide> OnSphere<T> {
     }
 
     fn arm(&self) -> Lever<T> {
-        Lever::curvature_radius(self.by.radius.get())
+        self.by.arm()
     }
 
     /// Each loop's Gauss–Bonnet terms on the sphere.
