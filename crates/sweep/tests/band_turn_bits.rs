@@ -380,3 +380,72 @@ fn a_boss_beside_a_corner_that_points_out_is_clear() {
         "{both}, not twice {single}"
     );
 }
+
+/// **What a third edge that leans out brings past both ends is read**: a
+/// corner whose two walls run out by 0.6 for each unit down, so its third edge
+/// goes out from under the vertex. A blind hole just inside that edge stands
+/// past the end of either top edge, over neither, and goes.
+#[test]
+fn a_hole_under_a_corner_whose_third_edge_leans_out_is_read() {
+    const LEAN: f64 = 0.6;
+    let along = |axis: Vec3<f64>, side: Vec3<f64>| {
+        // Everything outside the wall through the axis that runs out along
+        // `side`.
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let plane = sketch_from_axes(Point3::new(0.0, 0.0, 0.0) - axis * 2.0, side, up, tol());
+        let out: Outline = vec![
+            (0.1 * -LEAN, 0.1, 0.0),
+            (1.1 * LEAN, -1.1, 0.0),
+            (3.0, -1.1, 0.0),
+            (3.0, 0.1, 0.0),
+        ];
+        let turn = side.cross(up).dot(axis);
+        let h = 5.0;
+        let plane = if turn > 0.0 {
+            plane
+        } else {
+            sketch_from_axes(Point3::new(0.0, 0.0, 0.0) + axis * 3.0, side, up, tol())
+        };
+        at_rest(&prism::<f64>(&out, plane, h), tol())
+    };
+    let (ex, ey) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0));
+    let block = vec![
+        (-1.0, -1.0, 0.0),
+        (2.0, -1.0, 0.0),
+        (2.0, 2.0, 0.0),
+        (-1.0, 2.0, 0.0),
+    ];
+    let block = at_rest(&prism::<f64>(&block, at_height(-1.0), 1.0), tol());
+    let plain = less(&less(&block, &along(ex, ey)), &along(ey, ex));
+    let turning = |body: &AtRestBody<f64>| {
+        let mut edges = edges_where(body, |p| p.z.abs() < 1e-9 && p.x < 1e-9 && p.y < 1e-9);
+        edges.retain(|&e| {
+            let (s, t) = body.edge_vertices(e).unwrap();
+            [s, t].into_iter().any(|v| {
+                let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                p.x.abs() < 1e-9 && p.y.abs() < 1e-9
+            })
+        });
+        assert_eq!(edges.len(), 2, "FIXTURE: the corner's two top edges");
+        edges
+    };
+    for verb in [Verb::Fillet, Verb::Chamfer] {
+        verb.apply::<f64>(&plain, &turning(&plain), 0.3)
+            .unwrap_or_else(|e| panic!("{verb:?}, without the hole: {e}"));
+        for (deep, goes) in [(0.05, true), (0.4, false)] {
+            let at = 0.5 * LEAN * deep;
+            let hole = prism::<f64>(&square(at, at, HALF), at_height(-1.5), 1.5 - deep);
+            let body = less(&plain, &at_rest(&hole, tol()));
+            let got = verb.apply::<f64>(&body, &turning(&body), 0.3);
+            assert!(
+                match &got {
+                    Ok(_) => !goes,
+                    Err(BlendError::FaceClearance { .. } | BlendError::WhollyInside { .. }) => goes,
+                    Err(_) => false,
+                },
+                "{verb:?}, {deep} deep: {:?}",
+                got.map(|_| "built")
+            );
+        }
+    }
+}

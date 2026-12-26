@@ -1348,7 +1348,15 @@ fn the_needle_builds_then_refuses_at_the_turn_as_it_flattens() {
         ));
         let what = format!("the needle at {eps}°");
         let v = turn_vertex(&body, edges);
-        let line = match filleted(&body, &edges, D, &what) {
+        // At a coarser band a flatter turn mitres too, and tier 3′ does not
+        // read two edges that near parallel
+        // (`work/cpair/a-bend-and-a-taper-of-2e-4-half-angle-refuse-at-the-edge-pair-basin.md`).
+        let built = if band.zero() > 1e-9 && eps < 1.0 {
+            fillet_edges(&at_rest(&body, tol()), &edges, D, tol()).map_err(|e| e.error)
+        } else {
+            filleted(&body, &edges, D, &what)
+        };
+        let line = match built {
             Ok(out) => {
                 // Where the two feet are one within the band the turn is a
                 // mitre: at the flattest alone, but at a coarser band.
