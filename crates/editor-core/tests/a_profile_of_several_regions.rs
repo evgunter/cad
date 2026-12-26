@@ -28,8 +28,9 @@ use crate::fixture;
 use editor_core::test_support::cap_role;
 use editor_core::{
     Applied, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopEntry, LoopProgram,
-    Maintenance, MeridianEnd, Node, NodeErrorKind, PersistError, ProfileDoc, ProfileProgram,
-    ProgramStep, RecipeNodeId, RegionRef, RoleSeg, StableName, StepId, apply, load, save,
+    Maintenance, MeridianEnd, Node, NodeErrorKind, PathSweepRefusal, PersistError, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RegionRef, RoleSeg,
+    StableName, StepId, apply, load, save,
 };
 use fixture::{fname, insert, len, table, tol};
 
@@ -478,19 +479,20 @@ fn a_revolved_word_names_each_letters_caps() {
     assert_eq!(all.len(), 6);
 }
 
-/// `profile` swept along a line of length 2.
-fn along_a_line(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+/// `profile` swept along a path that starts at the origin.
+fn along(
+    doc: ProfileDoc,
+    profile: RecipeNodeId,
+    steps: Vec<ProgramStep<Formula>>,
+) -> (ProfileDoc, RecipeNodeId) {
+    let start = [
+        ProgramStep::At(fixture::len2([0.0, 0.0])),
+        ProgramStep::Angle(fixture::ang(0.0)),
+    ];
     let (doc, path) = insert(
         doc,
         Node::Path(ProfileProgram {
-            loops: vec![
-                LoopProgram::Chain(vec![
-                    ProgramStep::At(fixture::len2([0.0, 0.0])),
-                    ProgramStep::Angle(fixture::ang(0.0)),
-                    ProgramStep::Line(len(2.0)),
-                ])
-                .into(),
-            ],
+            loops: vec![LoopProgram::Chain(start.into_iter().chain(steps).collect()).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -511,7 +513,7 @@ fn along_a_line(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNo
 fn a_swept_words_caps_are_named_at_their_ends() {
     let doc = ProfileDoc::empty_derived("word-path-swept", tol());
     let (doc, profile) = insert(doc, Node::Profile(fixture::desc(word_loops())));
-    let (doc, sweep) = along_a_line(doc, profile);
+    let (doc, sweep) = along(doc, profile, vec![ProgramStep::Line(len(2.0))]);
     let ids = ids(&doc, profile);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let body = corpus::body_of(&ev, sweep);
@@ -725,73 +727,41 @@ fn a_refusal_counts_the_loops_as_written() {
     }
 }
 
-/// An ellipse arc has no wall yet, so each sweep refuses one: a word
-/// whose second written loop is an ellipse.
+/// **A path sweep counts them so too**: a bend of radius 2 towards the
+/// block, which stands across its axis.
 #[test]
-fn every_sweep_counts_an_unbuilt_loop_as_written() {
-    let mut loops = programs(vec![
-        rect((1.0, 9.0), (0.0, 4.0)),
-        rect((2.0, 3.0), (1.0, 2.0)),
-    ]);
-    loops.insert(
-        1,
-        LoopProgram::Ellipse {
-            centre: fixture::len2([14.0, 1.0]),
-            along: [fixture::scl(1.0), fixture::scl(0.0)],
-            a: len(2.0),
-            b: len(1.0),
-        }
-        .into(),
-    );
-    let doc = ProfileDoc::empty_derived("unbuilt-as-written", tol());
-    let (doc, profile) = insert(
-        doc,
-        Node::Profile(ProfileProgram {
-            loops,
-            ids: Vec::new(),
-            on: None,
+fn a_path_sweeps_refusal_counts_the_loops_as_written() {
+    let plate = rect((-9.0, -1.0), (0.0, 4.0));
+    let hole = rect((-3.0, -2.0), (1.0, 2.0));
+    let across = rect((1.0, 3.0), (0.0, 1.0));
+    let doc = ProfileDoc::empty_derived("bend-as-written", tol());
+    let (doc, profile) = insert(doc, Node::Profile(fixture::desc(vec![plate, across, hole])));
+    let bend = vec![
+        ProgramStep::Line(len(2.0)),
+        ProgramStep::Tangent,
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(fixture::len2([4.0, 2.0])),
         }),
-    );
-    let (doc, revolve) = turned(doc, profile, 0.5);
-    let (doc, extrude) = insert(
-        doc,
-        Node::Extrude {
-            profile: profile.into(),
-            distance: len(1.0),
-            slide: editor_core::straight(),
-        },
-    );
-    let (doc, sweep) = along_a_line(doc, profile);
+    ];
+    let (doc, sweep) = along(doc, profile, bend);
     let ev = fixture::run(&doc, &EvalOptions::default());
+    let crosses = |e: &sweep::PathSweepError| {
+        matches!(
+            e,
+            sweep::PathSweepError::Turn {
+                source: sweep::RevolveError::VertexCrossesAxis { loop_index: 1, .. },
+                ..
+            }
+        )
+    };
     match fixture::own_failure(&ev, sweep).map(|e| &e.kind) {
-        Some(NodeErrorKind::PathSweep(editor_core::PathSweepRefusal::Build { source, .. })) => {
-            assert!(
-                matches!(
-                    &**source,
-                    sweep::PathSweepError::Section {
-                        source: sweep::ExtrudeError::EllipseUnbuilt { loop_index: 1, .. }
-                    } | sweep::PathSweepError::Line {
-                        source: sweep::ExtrudeError::EllipseUnbuilt { loop_index: 1, .. },
-                        ..
-                    }
-                ),
-                "the ellipse is written second: {source:?}"
-            );
+        Some(NodeErrorKind::PathSweep(PathSweepRefusal::Bend { source, .. })) => {
+            assert!(crosses(source), "the block is written second: {source:?}");
         }
-        other => panic!("the ellipse is written second: {other:?} {:?} {:?}", ev.usable(sweep).err(), ev.node_error(sweep)),
-    }
-    for node in [revolve, extrude] {
-        match fixture::own_failure(&ev, node).map(|e| &e.kind) {
-            Some(
-                NodeErrorKind::Revolve(sweep::RevolveError::EllipseUnbuilt {
-                    loop_index: 1, ..
-                })
-                | NodeErrorKind::Extrude(sweep::ExtrudeError::EllipseUnbuilt {
-                    loop_index: 1, ..
-                }),
-            ) => {}
-            other => panic!("the ellipse is written second: {other:?}"),
-        }
+        other => panic!(
+            "the bend turns the block through its own axis: {other:?} {:?}",
+            ev.usable(sweep).err()
+        ),
     }
 }
 
@@ -830,7 +800,10 @@ fn a_lofts_refusal_counts_the_loops_as_written() {
     let ev = fixture::run(&doc, &EvalOptions::default());
     match fixture::own_failure(&ev, loft).map(|e| &e.kind) {
         Some(NodeErrorKind::Skin { error, .. }) => assert!(
-            matches!(**error, sweep::SkinError::CornerRimDegree { loop_index: 0, .. }),
+            matches!(
+                **error,
+                sweep::SkinError::CornerRimDegree { loop_index: 0, .. }
+            ),
             "the hole is written first: {error:?}"
         ),
         other => panic!(
