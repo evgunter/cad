@@ -18069,6 +18069,43 @@ pub fn line_segments_meet<T: geom::StoresFoot>(
     interiors_meet(&ea, &eb, band, &mut undecided).ok_or_else(|| escalation_pushed(undecided))
 }
 
+/// **Whether two straight segments that share one end come near each
+/// other again**: the free end of each on the other's or on its interior,
+/// read as [`line_segments_meet`] reads them, or the two run back over
+/// each other ([`line_segments_overlap`]). `at_start` says of each whether
+/// the end that they share is its first.
+///
+/// # Errors
+///
+/// The first reading the band could not call.
+pub fn line_segments_fold<T: geom::StoresFoot>(
+    a: (Point3<T>, Point3<T>),
+    b: (Point3<T>, Point3<T>),
+    at_start: [bool; 2],
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    let mut errors = Vec::new();
+    let free = |s: (Point3<T>, Point3<T>), first: bool| if first { s.1 } else { s.0 };
+    let (p, q) = (free(a, at_start[0]), free(b, at_start[1]));
+    match gap_zero_reading(
+        CensusRead::VertexVertex,
+        Margin::norm3(p - q),
+        band,
+        &mut errors,
+    ) {
+        Some(Some(_)) => return Ok(true),
+        Some(None) => {}
+        None => return Err(escalation_pushed(errors)),
+    }
+    for (q, e) in [(p, segment(b)), (q, segment(a))] {
+        // question-mark: hand-rolled — work/censusread/two-segments-meeting-is-refused-ahead-of-a-later-end-that-meets
+        if on_edge_interior_reading(q, &e, band)?.is_some() {
+            return Ok(true);
+        }
+    }
+    line_segments_overlap(a, b, band)
+}
+
 /// **Door 1 of a recorded face pair at rest**: carrier identity and
 /// opposed senses through the `Rest` door, read as the glue door reads a
 /// pair (a margin decided Zero; in band escalates), with the margin that
