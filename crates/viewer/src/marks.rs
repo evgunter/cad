@@ -97,7 +97,7 @@ use pncad::document::{
     Doc, Evaluation, Node, PassedOn, ProfileProgram, RecipeNodeId, StepId, VarId, VarKind,
 };
 use pncad::geom_core::{Affine3, Point3, Real, Tol, Vec3};
-use pncad::prelude::{ProfileEdgeRef, RoleSeg, StableName, attribute};
+use pncad::prelude::{RoleSeg, StableName, attribute};
 use pncad::select::Whose;
 
 use crate::display::DisplayView;

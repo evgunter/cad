@@ -5251,6 +5251,33 @@ mod tests {
     use crate::frame::Tone;
     use crate::test_support::{self, line_to, two_legs};
 
+    /// **A loop of the face is one row, of no verb and no field**, said in
+    /// words, written back as it was held, and refused, not drawn, at plain
+    /// numbers: only an evaluation has the face.
+    #[test]
+    fn a_faces_loop_is_held_as_one_row_that_has_words_and_no_verb() {
+        use super::{FaceLoop, HeldStep, HeldStepFault, LoopEntry};
+        let doc = pncad::document::ProfileDoc::empty_derived("held-face-loop", Tol::witness());
+        let outline = LoopEntry::OfFace(FaceLoop::Outline);
+        let rows = HeldStep::rows(&outline);
+        let [row] = rows.as_slice() else {
+            panic!("one row: {rows:?}")
+        };
+        assert_eq!(row.verb(), None);
+        assert!(row.args().is_empty());
+        assert_eq!(
+            row.words(&doc, &[], Notation::CANONICAL),
+            "the outline of the face"
+        );
+        assert_eq!(HeldStep::program(&rows), Ok(outline));
+        assert!(matches!(
+            row.step(&|_| None, Tol::witness()),
+            Err(HeldStepFault::Resolve(_))
+        ));
+        let drawn = HeldStep::fresh(Step::CloseTo, Notation::CANONICAL, &|_| None).expect("a step");
+        assert!(row.draws_as(row) && !row.draws_as(&drawn));
+    }
+
     /// **Every leg the preview draws is mapped to a step**
     /// ([`super::leg_steps`]), over thirteen loop kinds: the fillet
     /// family, the far end, the seam close and the whole-loop carriers.
