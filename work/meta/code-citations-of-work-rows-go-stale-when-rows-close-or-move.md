@@ -2,10 +2,11 @@
 id: code-citations-of-work-rows-go-stale-when-rows-close-or-move
 kind: issue
 title: a third of the work/ row citations in code name a row that has closed, moved or gone, and only pin citations are checked
-status: open
+status: dispatched
 opened: 2026-10-30
 priority: P3
 cost: E
+branch: embedsmooth/quick-rowcites
 ---
 
 

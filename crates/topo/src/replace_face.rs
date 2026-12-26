@@ -1844,9 +1844,9 @@ fn transport_curve<T: Decide>(
                 Some((translate_curve(curve, delta), Some(delta)))
             }
         },
-        // The offset door mints no spindle sheet, so no edge is moved
-        // with one.
-        Surface::Spindle { .. } | Surface::Approx(_) => None,
+        // The offset door mints no spheroid and no spindle sheet, so no
+        // edge is moved with one.
+        Surface::Spheroid { .. } | Surface::Spindle { .. } | Surface::Approx(_) => None,
     })
 }
 
@@ -3984,7 +3984,10 @@ fn carried_alike<T: Decide>(
     tol: Tol,
 ) -> Result<Transported<T>, ReplaceFaceError<T>> {
     let exact = |c: &MovedChart<'_, T>| match c.old_surface {
-        Surface::Nurbs(_) | Surface::Approx(_) | Surface::Spindle { .. } => false,
+        Surface::Nurbs(_)
+        | Surface::Approx(_)
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. } => false,
         Surface::Cylinder { .. } | Surface::Cone { .. } => !matches!(old, Curve3::Nurbs(_)),
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
@@ -6308,7 +6311,7 @@ fn is_used_up<T: Decide>(
     let area = was.norm();
     // An area over the old ring's length is the width that is read.
     let width = |name, twice: T| decide(name, Margin::of(twice / length), band);
-    let gone = geom_core::k_stats::unlogged("F95", || {
+    let gone = geom_core::k_stats::unlogged("F97", || {
         if width(ReplaceFaceRead::FaceWidth, area)? != Sign::Positive {
             return Ok(false);
         }

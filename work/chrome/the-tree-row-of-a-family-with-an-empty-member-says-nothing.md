@@ -2,10 +2,11 @@
 id: the-tree-row-of-a-family-with-an-empty-member-says-nothing
 kind: issue
 title: The tree row of a family of bodies with an empty member says nothing of the empty member
-status: open
+status: dispatched
 opened: 2026-11-06
 priority: P3
 cost: E
+branch: embedsmooth/quick-treerow
 ---
 
 
