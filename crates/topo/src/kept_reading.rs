@@ -347,8 +347,9 @@ mod tests {
     }
 
     /// **A check leaves the names minted after it what they were**, passed or
-    /// refused: the scope it was asked in, and the reading's own. Red where the
-    /// session's counts are not put back.
+    /// refused: the scope it was asked in, the reading's own, and one that had
+    /// minted and closed before it. Red where the session's counts are not put
+    /// back.
     #[test]
     fn a_check_leaves_the_counts_as_they_were() {
         use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -356,6 +357,12 @@ mod tests {
             in_a_session(|| {
                 let kept = Kept::new();
                 kept.get(|| place(0.5));
+                let closed = MintScope::owed();
+                let mint_in = |scope: MintScope| {
+                    let _names = scope.enter();
+                    place(3.0)
+                };
+                mint_in(closed);
                 for &x in asks {
                     let check = || {
                         kept.get(|| place(x));
@@ -363,11 +370,8 @@ mod tests {
                     let refused = catch_unwind(AssertUnwindSafe(check)).is_err();
                     assert_eq!(refused, x != 0.5, "the premise");
                 }
-                let own = {
-                    let _names = kept.names.enter();
-                    place(3.0)
-                };
-                format!("{:?} {own:?}", place(3.0))
+                let after = [mint_in(kept.names), mint_in(closed), place(3.0)];
+                format!("{after:?}")
             })
         };
         let none = after(&[]);
