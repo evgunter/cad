@@ -29,7 +29,7 @@ pub(crate) struct Laps {
     lo: f64,
     hi: f64,
     /// How far apart the chart's two boundary rows stand at the seam, in
-    /// metres: the farthest of their control points' distances.
+    /// metres, at most ([`crate::pcurve_cache::sides_apart`]).
     pub(crate) gap: f64,
 }
 
@@ -108,16 +108,10 @@ pub(crate) fn laps<T: Decide + Bounds>(
     if !crate::spline_net_closes(chart, axis, band) {
         return None;
     }
-    let (nu, nv) = chart.control_counts();
-    let across: Vec<(usize, usize)> = match axis {
-        ChartAxis::U => (0..nv).map(|j| (j, (nu - 1) * nv + j)).collect(),
-        ChartAxis::V => (0..nu).map(|i| (i * nv, i * nv + nv - 1)).collect(),
-    };
     let (lo, hi) = rectangle(chart, axis);
-    let control = chart.control();
-    let gap = across
+    let gap = crate::pcurve_cache::sides_apart(chart, axis)?
         .into_iter()
-        .map(|(a, b)| Some(control[a].distance(control[b]).ends()?.hi()))
+        .map(|apart| Some(apart.ends()?.hi()))
         .try_fold(0.0_f64, |gap, at| Some(gap.max(at?)))?;
     Some(Laps { lo, hi, gap })
 }
