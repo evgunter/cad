@@ -103,7 +103,7 @@ fn counts(ev: &Evaluation<f64>, at: RecipeNodeId) -> [usize; 3] {
 
 /// The one body `at` holds, finished.
 fn finished(ev: &Evaluation<f64>, at: RecipeNodeId) -> std::sync::Arc<topo::AtRestBody<f64>> {
-    let framed = ev.output_body(at, 0).unwrap();
+    let framed = ev.value(at).unwrap().payload.output_body(0).unwrap();
     framed.holding().finished(Tol::witness()).unwrap()
 }
 
@@ -300,9 +300,10 @@ fn asking_for_no_turn_refuses() {
     let (doc, cube) = extruded(vec![LoopProgram::rectangle(0.0, 0.0, 1.0, 1.0).unwrap()]);
     let ev = eval::<f64>(&doc);
     for kind in [EntityKind::Edge, EntityKind::Face] {
-        assert_eq!(
-            filtered(&ev, cube, kind, &[turning([])]),
-            Err(SelectRefusal::NoTurnAsked)
+        let asked = filtered(&ev, cube, kind, &[turning([])]);
+        assert!(
+            matches!(asked, Err(SelectRefusal::NoTurnAsked)),
+            "{asked:?}"
         );
     }
 }

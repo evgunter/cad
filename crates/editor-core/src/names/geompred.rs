@@ -495,15 +495,19 @@ impl crate::spoken::Say for SelectRefusal {
             Self::TurnUnread { name, error } => {
                 f.write_str("select: which way ")?;
                 named(f, name)?;
-                write!(
-                    f,
-                    " turns is not known: {error}. {}",
-                    crate::sentence::Recourse(
-                        "narrow the selection ahead of the turn, by the kinds of the two faces \
-                         or by role, which leaves this edge out of the answer, so look at it by \
-                         itself"
-                    )
-                )
+                write!(f, " turns is not known: {error}.")?;
+                match error {
+                    TurnUnread::Unclassed => write!(
+                        f,
+                        " {}",
+                        crate::sentence::Recourse(
+                            "narrow the selection ahead of the turn, by the kinds of the two \
+                             faces or by role, which leaves this edge out of the answer, so \
+                             look at it by itself"
+                        )
+                    ),
+                    TurnUnread::Stale | TurnUnread::NotFinished(_) => Ok(()),
+                }
             }
             Self::NoTurnAsked => write!(
                 f,
@@ -806,8 +810,8 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
 ///
 /// [`SelectRefusal::NotAPlane`], [`SelectRefusal::FaceUnresolved`],
 /// [`SelectRefusal::NotALength`], [`SelectRefusal::BadValue`],
-/// [`SelectRefusal::NoTurnAsked`] — faults of the query itself, so they surface before a single
-/// margin is taken.
+/// [`SelectRefusal::NoTurnAsked`] — faults of the query itself, so they
+/// surface before a single margin is taken.
 pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     (var, table): (crate::VarId, &super::NameTable),
