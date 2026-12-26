@@ -85,8 +85,9 @@ fn walked((lo, hi): (f64, f64), radius_moves: bool) -> ([bool; 2], usize) {
 }
 
 /// **The walk ends at its floor over any box**, by what it asks and not by
-/// the clock: a walk that cuts its shares at the scalar, or below its floor,
-/// cuts one piece over and over here, to its budget of pieces.
+/// the clock: a walk that cuts its shares at the scalar
+/// cuts one piece over and over here, to its budget of pieces. A walk with
+/// its shares as numbers and no floor asks about twice what this one does.
 #[test]
 fn the_walk_past_a_shared_end_stops_at_its_floor_over_a_box() {
     for (span, radius_moves) in [
@@ -96,7 +97,7 @@ fn the_walk_past_a_shared_end_stops_at_its_floor_over_a_box() {
         ((-1e-3, 1e-3), false),
     ] {
         let (_, asked) = walked(span, radius_moves);
-        assert!(asked < 5_000, "{span:?}, {radius_moves}: {asked} questions");
+        assert!(asked < 3_000, "{span:?}, {radius_moves}: {asked} questions");
     }
 }
 
