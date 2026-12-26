@@ -3861,6 +3861,26 @@ impl Aside {
 /// node's. The k_stats channels have their own frame
 /// (`k_stats::trial` holds both).
 pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
+    trial_in(mint::MintScope::current().child(words), work)
+}
+
+/// **A trial in `scope` that gives back the names it took**: [`trial`]'s
+/// run, after which every scope mints on from where it stood before. So two
+/// of them in one scope mint the same names in the same order, where they do
+/// the same work, and what they give can be compared name for name.
+///
+/// One name is then minted twice, against [`mint`]'s rule, and may stand for
+/// two numbers. No form meets the two: what the run gives is compared and
+/// dropped, and no table of the session keeps an unknown's number under its
+/// name (a place's node is named by its number too).
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(crate) fn trial_anew<R>(scope: MintScope, work: impl FnOnce() -> R) -> R {
+    let _names = mint::GivenBack::taken();
+    trial_in(scope, work)
+}
+
+/// [`trial`]'s run, in `scope`.
+fn trial_in<R>(scope: MintScope, work: impl FnOnce() -> R) -> R {
     /// Closes a trial's node state on every way out, unwinding included.
     struct Close(Option<usize>);
     impl Drop for Close {
@@ -3882,7 +3902,7 @@ pub fn trial<R>(words: &[u64], work: impl FnOnce() -> R) -> R {
             });
         }
     }
-    let _named = mint::MintScope::current().child(words).enter();
+    let _named = scope.enter();
     let opened = SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let sess = slot.as_mut()?;
