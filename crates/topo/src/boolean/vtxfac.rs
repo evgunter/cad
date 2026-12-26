@@ -834,7 +834,7 @@ enum EntryTie {
     /// Its first-order tie.
     Tie(super::sectors::OnReading),
     /// A conic bound whose bend read no side: the bend's escalation.
-    Bend(geom_core::Indeterminate),
+    Bend(super::AskedReading),
     /// The glue's record that the bound lies in the pierced face's
     /// surface, with nothing measured.
     Recorded,
@@ -1252,10 +1252,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         };
         let (class, tie) = match side {
             Ok((code, on)) => (code, on.map(EntryTie::Tie)),
-            Err(BooleanError::Escalated {
-                decision: super::BooleanDecision::ConicBend,
-                diag,
-            }) => (SideCode::On, Some(EntryTie::Bend(diag))),
+            Err(BooleanError::Escalated(asked))
+                if matches!(asked.decision(), super::BooleanDecision::ConicBend) =>
+            {
+                (SideCode::On, Some(EntryTie::Bend(asked)))
+            }
             Err(e) => return Err(e),
         };
         entries.push(Entry {
@@ -1470,15 +1471,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
             entries[e].class = read[e];
         }
     }
-    if let Some(diag) = entries
+    if let Some(asked) = entries
         .iter()
         .filter(|e| !e.lumped)
         .find_map(|e| match e.tie {
-            Some(EntryTie::Bend(diag)) => Some(diag),
+            Some(EntryTie::Bend(asked)) => Some(asked),
             _ => None,
         })
     {
-        return Err(bend_refusal(diag));
+        return Err(asked.raise());
     }
 
     // On-edge resolution (module docs; the deliberate divergence).
@@ -2235,11 +2236,11 @@ fn ring_struts<T: Decide>(
                     kind: at.kind,
                 })
             }
-            Err(geom_brep::TiedGermsError::Lever(escalation)) => Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
-                escalation.diag(),
-            )),
+            Err(why @ geom_brep::TiedGermsError::Lever(_)) => {
+                Err(super::refusal_routes::AskedReading::held(
+                    super::refusal_routes::AskedReading::of_tied_germs(&why),
+                ))
+            }
         }
     };
     let (order, ties) = germ_order(&germs, &member, normal, site, curving, band)?;
@@ -4350,18 +4351,9 @@ fn unglued_flat_sector<T: Decide>(
         [EntryTie::Tie(tie), EntryTie::Bend(_)] | [EntryTie::Bend(_), EntryTie::Tie(tie)] => {
             super::CornerOn::Tie(tie)
         }
-        [EntryTie::Bend(diag), EntryTie::Bend(_)] => return bend_refusal(diag),
+        [EntryTie::Bend(asked), EntryTie::Bend(_)] => return asked.raise(),
     };
     super::unglued_corner(on, (piercing, s.face, pierced), band)
-}
-
-/// The refusal of a conic bound whose bend read no side
-/// ([`EntryTie::Bend`]), as the entry loop held it.
-const fn bend_refusal(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: super::BooleanDecision::ConicBend,
-        diag,
-    }
 }
 
 /// On-edge resolution (module docs; the deliberate divergence), after
@@ -4496,7 +4488,7 @@ pub(super) fn pierce_germ_dir<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// [`BooleanError::coincidence`] where the reading escalates;
+/// [`BooleanError::Escalated`] where the reading escalates;
 /// [`BooleanError::ApexSection`] where the table and the walk disagree
 /// on the apex, the split's rating of the same reading
 /// ([`crate::SplitReduceError::ApexSection`]).
@@ -4507,8 +4499,6 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<Vec3<T>, BooleanError> {
     use crate::chord_join::ApexRulingFault;
-    let escalated =
-        |diag| BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag);
     // The outward normal is a pure number: its length is levered by the
     // sector's arm, the reach its plane is read over.
     let normal = geom_core::UnitVec3::levered(
@@ -4530,7 +4520,9 @@ fn pierce_apex_germ<T: geom_brep::ScalarLanes>(
         s.arm,
     )
     .map_err(|fault| match fault {
-        ApexRulingFault::Escalated(diag) => escalated(diag),
+        ApexRulingFault::Escalated(_) => super::refusal_routes::AskedReading::held(
+            super::refusal_routes::AskedReading::of_apex_ruling(&fault),
+        ),
         ApexRulingFault::Disagrees(reading) => BooleanError::ApexSection {
             operand,
             face: s.face,
@@ -4726,10 +4718,7 @@ mod tests {
         assert!(
             matches!(
                 ring_groups(&refs, band),
-                Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::VertexOnVertex,
-                    ..
-                })
+                Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::VertexOnVertex)
             ),
             "two pierces a band apart escalate"
         );
@@ -4949,10 +4938,8 @@ mod tests {
                 let bracket = geom_core::k_stats::Bracket::open();
                 let got = resolve_on_entries(&mut one_sided, band);
                 let log = bracket.finish();
-                let Err(BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::BisectorSide,
-                    diag,
-                }) = got
+                let Some((super::super::BooleanDecision::BisectorSide, diag)) =
+                    got.as_ref().err().and_then(BooleanError::escalated)
                 else {
                     panic!("{what}: the bisector's Zero refuses as its own decision: {got:?}");
                 };
@@ -5218,13 +5205,10 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: super::super::BooleanDecision::Coincidence(
+                BooleanError::Escalated(asked) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(
                         Coincide::Sectors,
                         DeclarationRead::Moot
-                    ),
-                    ..
-                }
+                    ))
             ),
             "{err:?}"
         );
@@ -6236,8 +6220,8 @@ mod tests {
             let rays = [[1.0, 0.0, lift], [0.0, 1.0, 1.0], [0.0, -1.0, 1.0]];
             match (read(&rays, plane, false), want) {
                 (Ok(got), Some(want)) => assert_eq!(got, want, "lifted {lift}"),
-                (Err(BooleanError::Escalated { decision, .. }), None) => assert_eq!(
-                    decision,
+                (Err(BooleanError::Escalated(asked)), None) => assert_eq!(
+                    asked.decision(),
                     super::super::BooleanDecision::Coincidence(
                         Coincide::SectorSide,
                         DeclarationRead::Moot
@@ -6528,10 +6512,7 @@ mod tests {
     fn sectors_coincide(r: &Result<Vec<usize>, BooleanError>) -> bool {
         matches!(
             r,
-            Err(BooleanError::Escalated {
-                decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                ..
-            })
+            Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
         )
     }
 

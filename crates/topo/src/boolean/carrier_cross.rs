@@ -59,7 +59,8 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::{Hit, MeetKind, Span};
 use geom_core::{Band, Decide, Point3};
 
-use super::{BooleanDecision, BooleanError, CrossingDecision, Operand};
+use super::refusal_routes::AskedReading;
+use super::{BooleanError, Operand};
 use crate::body::Body;
 use crate::contain::FaceContainment;
 use crate::entity::{EdgeKey, FaceKey};
@@ -93,7 +94,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
     /// The edge and a boundary curve read in the band's gap where they
     /// can meet ([`MeetKind::Touch`]): the caller places the
     /// escalation where its frontier door stands.
-    Touch(geom_core::Indeterminate),
+    Touch(AskedReading),
 }
 
 /// A point strictly inside `carrier`'s span `(t0, t1)` where it meets
@@ -109,7 +110,8 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// boundary vertex sits against the span, or the boundary pre-pass's
 /// own rows. [`BooleanError::CurvedPierceEscalated`] at `edge` (an edge
 /// of `y_is`'s other operand) where a decision of the meeting reading
-/// does, its story [`meeting`]'s for an edge `on_carrier` or not.
+/// does, its story [`AskedReading::of_boundary_meeting`]'s for an edge
+/// `on_carrier` or not.
 /// [`BooleanError::ClassificationInvariant`] where `face`, a key the
 /// caller passed, does not resolve.
 ///
@@ -133,8 +135,10 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
         Some(Ok(HeldBoundary::Along | HeldBoundary::Clear)) => {
             return Ok(BoundaryCrossing::Clear);
         }
-        Some(Err(BoundaryRefusal::Met(MeetKind::Touch(diag)))) => {
-            return Ok(BoundaryCrossing::Touch(diag));
+        Some(Err(BoundaryRefusal::Met(kind @ MeetKind::Touch(_))))
+            if let Some(asked) = AskedReading::of_boundary_touch(kind) =>
+        {
+            return Ok(BoundaryCrossing::Touch(asked));
         }
         Some(Err(refusal)) => {
             return boundary_refusal(refusal, (y_is.other(), face, edge), on_carrier)
@@ -301,7 +305,7 @@ fn edge_span<T: Decide>(y: &Body<T>, edge: EdgeKey) -> Result<Span<'_, T>, Boole
 }
 
 /// A boundary pass's refusal: an escalation is this module's, a meeting
-/// in band the meeting's ([`meeting`], as the edge is `on_carrier` or
+/// in band the meeting's ([`AskedReading::of_boundary_meeting`], as the edge is `on_carrier` or
 /// not), located at the edge the triple names (its operand, the curved
 /// face, the edge), a reading that could not run is `Ok` (nothing is
 /// known), and a misread is a kernel fault, the readings that contradict
@@ -312,41 +316,14 @@ pub(super) fn boundary_refusal(
     on_carrier: bool,
 ) -> Result<(), BooleanError> {
     match refusal {
-        BoundaryRefusal::Escalated(diag) => Err(escalated(diag)),
-        BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)) => {
-            Err(BooleanError::CurvedPierceEscalated {
-                operand,
-                face,
-                edge,
-                decision: meeting(on_carrier),
-                diag,
-            })
-        }
-        BoundaryRefusal::Met(MeetKind::Unread(_)) => Ok(()),
+        BoundaryRefusal::Escalated(_) => Err(AskedReading::held(AskedReading::of_boundary_vertex(
+            &refusal,
+        ))),
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
         }
-    }
-}
-
-/// The decision a meeting of an edge with a curved face's boundary
-/// escalates as: an edge on the face's carrier and a boundary curve are
-/// two cuts of one surface ([`BooleanDecision::CurveMeeting`]); an edge
-/// off it only meets that curve ([`BooleanDecision::BoundaryMeeting`]).
-pub(super) fn meeting(on_carrier: bool) -> BooleanDecision {
-    if on_carrier {
-        BooleanDecision::CurveMeeting
-    } else {
-        BooleanDecision::BoundaryMeeting
-    }
-}
-
-/// An in-band decision of this module: where a crossing lands along its
-/// edge is undetermined.
-fn escalated(diag: geom_core::Indeterminate) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
-        diag,
+        BoundaryRefusal::Met(kind) => AskedReading::of_boundary_meeting(kind, on_carrier)
+            .map_or(Ok(()), |asked| Err(asked.at(operand, face, edge))),
     }
 }
 
@@ -598,10 +575,10 @@ mod crossing_rows {
         let told = |on_wall: bool| {
             let edge = (Operand::B, EdgeKey::default(), on_wall);
             match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), band) {
-                Err(e @ BooleanError::CurvedPierceEscalated { decision, .. }) => {
+                Err(e @ BooleanError::CurvedPierceEscalated { asked, .. }) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     (
-                        decision,
+                        asked.decision(),
                         text.contains("an edge on a curved face's carrier"),
                     )
                 }
@@ -675,11 +652,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 attempt(0.8),
-                Err(BooleanError::CurvedPierceEscalated {
-                    decision: BooleanDecision::CurveMeeting,
-                    ref diag,
-                    ..
-                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
+                Err(BooleanError::CurvedPierceEscalated { asked: diag, .. }) if matches!(diag.decision(), BooleanDecision::CurveMeeting) && diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)
