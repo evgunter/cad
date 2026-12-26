@@ -623,3 +623,11 @@ Nothing dispatched.
   `a-row-of-a-union-cut-against-a-spline-wall-is-never-proven`. The screw's
   own row, re-ranked to P2 with its profile, is on `newverbs/screw-symbols`
   and comes in after PR 10708, which has the row.
+- 2026-12-26 — **Both reviews of the square cut are in** (PR 10724 at
+  3d8265854c): no wrong body, and neither would merge it. A plane at a knot
+  of the wall is refused, and knots are where the round fractions of a turn
+  are; a section of two walls is slow or refused; the tests are red at
+  1e-6. The fix list is the union of the two. The bare thread's census is a
+  row of its own. **What its author's tests had in common was a pose that
+  happened to work**: upright, at the origin, starting 0.1 or 0.37 of a
+  turn round.
