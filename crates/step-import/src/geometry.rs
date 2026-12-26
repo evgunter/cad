@@ -408,8 +408,9 @@ mod tests {
     }
 
     /// **Vertices that place no part of the spline refuse**, each for what
-    /// was read and never for the whole domain: one off the curve, by its
-    /// distance and with the ε_in that takes it; an end before its start on
+    /// was read and never for the whole domain: one off the curve, by the
+    /// distance proved, which is no more than its own, and with the ε_in that
+    /// takes it; an end before its start on
     /// an open curve; and an edge through a closed curve's own start, though
     /// the arc between the same two vertices that stays off it is read.
     #[test]
@@ -427,7 +428,7 @@ mod tests {
                     },
                 ..
             }) => assert!(
-                (miss - 1e-3).abs() < 1e-7 && eps_in > 1e-3 && eps_in < 1.2e-3,
+                miss <= 1e-3 && miss > 0.97e-3 && eps_in > 1e-3 && eps_in < 1.2e-3,
                 "{miss} {eps_in}"
             ),
             other => panic!("a vertex off its curve: {other:?}"),
