@@ -5430,7 +5430,7 @@ mod clear_of_circle_tests {
         Point2::new(T::from_f64(x), T::from_f64(y))
     }
 
-    /// The fuzz rows' band: ε `10⁻¹²`, where a computed point's rounding
+    /// The arc rows' band: ε `10⁻¹²`, where a computed point's rounding
     /// at `10⁶` m out passes the band's room.
     fn fine_band() -> Band {
         Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"))
@@ -5535,7 +5535,8 @@ mod clear_of_circle_tests {
     ///
     /// Wherever the certificate fires, its premises hold in ℝ. A floor of
     /// fires in each family keeps the row from passing empty. Red where
-    /// the miss is read two floors low.
+    /// the miss is read two floors low; one floor low reddens
+    /// [`a_segment_reads_clear_from_the_bands_edge_on`] alone.
     #[test]
     fn a_segment_read_clear_of_a_circle_is_clear_of_it() {
         let band = least_band();
@@ -5545,8 +5546,8 @@ mod clear_of_circle_tests {
         let draws = test_utils::fuzz::scaled(20_000);
         let (mut drawn, mut fired) = ([0usize; 2], [0usize; 2]);
         for i in 0..draws {
-            let binding = i % 2 == 1;
-            let (far, r, step, len) = if binding {
+            let long = i % 2 == 1;
+            let (far, r, step, len) = if long {
                 (
                     decades(&mut rng, 0.0, REACH),
                     decades(&mut rng, (band.escalate()).log10(), -6.0),
@@ -5562,7 +5563,7 @@ mod clear_of_circle_tests {
             let h = r + signed(&mut rng) * decades(&mut rng, -12.0, -5.0);
             // From the far end: the segment runs up to the foot, ending
             // `step` short of it (or past it), so its start is `len` back.
-            let from_far = binding || rng.range(0.0, 1.0) < 0.5;
+            let from_far = long || rng.range(0.0, 1.0) < 0.5;
             let start = if from_far { -step - len } else { step };
             let at = |s: f64| {
                 (
@@ -5573,9 +5574,9 @@ mod clear_of_circle_tests {
             if !(inside(c, r) && inside(at(start), 0.0) && inside(at(start + len), 0.0)) {
                 continue;
             }
-            drawn[usize::from(binding)] += 1;
+            drawn[usize::from(long)] += 1;
             if let Some((true, holds)) = segment_case(c, r, th, (h, start, len), band) {
-                fired[usize::from(binding)] += 1;
+                fired[usize::from(long)] += 1;
                 assert!(
                     holds,
                     "read clear, but its premises fail in ℝ: c {c:?} r {r} th {th} h {h} \

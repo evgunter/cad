@@ -1088,8 +1088,11 @@ fn a_coaxial_spheres_tube_row_reads_across_the_dropped_offset() {
 /// it. Exact arithmetic on the stored numbers puts the critical gap at
 /// `0.901ε` for the first radius (inside the zero band: tangent) and at
 /// `10.195ε` for the second, 28 ulps larger (past the escalation: not
-/// tangent). A refusal is allowed either side, a definite answer on the
-/// wrong side is not. Red against a gap read 1.1 floors off, either way.
+/// tangent). The first answers tangent, so a charge for the chain's
+/// rounding, which would widen it out of the zero band, reddens the row.
+/// The second may refuse, but not read tangent. The first gap's `f64`
+/// reading is `0.665ε`, so the row is red too against a gap read a fifth
+/// of a floor or more off, either way.
 #[test]
 fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
     let b = f64::from_bits;
@@ -1130,7 +1133,7 @@ fn sphere_gap_reads_no_wrong_side_at_the_least_eps() {
             .ok()
     };
     let (inside, past) = (read(0x40a9_b199_383a_14e2), read(0x40a9_b199_383a_14fe));
-    assert_ne!(inside, Some(false), "a gap of 0.901ε read definitely apart");
+    assert_eq!(inside, Some(true), "a gap of 0.901ε answers, uncharged");
     assert_ne!(past, Some(true), "a gap of 10.195ε read tangent");
 }
 

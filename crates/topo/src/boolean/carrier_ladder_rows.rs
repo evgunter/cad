@@ -77,7 +77,7 @@ fn the_ladder_reads_two_tori_as_their_pose_does() {
             Err(geom_brep::TorusPoseRefusal::Coincident) => Some(true),
             Err(
                 geom_brep::TorusPoseRefusal::Undecided { .. }
-                | geom_brep::TorusPoseRefusal::Size { .. },
+                | geom_brep::TorusPoseRefusal::CoreDistance { .. },
             ) => None,
             Ok(_) => Some(false),
         };

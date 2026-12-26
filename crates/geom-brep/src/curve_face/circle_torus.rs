@@ -350,6 +350,12 @@ pub(super) fn coaxial<T: Decide>(
 /// over `R/2` rather than `d`, so `σ` and the tilt term may be short.
 /// The sum is then no bound, but it is never Zero, because its centre
 /// term alone is at least `R/2`, which is past the band.
+///
+/// **It divides by `R − r`, which can vanish**, so it is outside the form
+/// the admission floor covers as it stands. Its family row
+/// (`circle_by_a_meridian`, `crate::admission_family_rows`) holds it by a
+/// meridian, where the tilt that `R/(R − r)` multiplies is itself of the
+/// band's size.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn meridian_deviation<T: geom_core::Real>(
     axis: Vec3<T>,
