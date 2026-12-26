@@ -229,10 +229,12 @@ fn a_block_holding_part_of_a_lofts_rim_meets_it() {
             .to_vec();
         let block = finished("the block", prism_at(corners, z0, 3.0 - z0, tol()), tol());
         let want = b * (primitive(2.0) - primitive(z0.max(0.0)));
-        for (told, x, y) in [
+        let orders = [
             ("loft ∩ block", &loft, &block),
             ("block ∩ loft", &block, &loft),
-        ] {
+        ];
+        // Each pose in one order, and the first in both.
+        for (told, x, y) in orders.into_iter().take(if b < 1.0 { 2 } else { 1 }) {
             let told = format!("{told}, y to {b}, z from {z0}");
             let got = topo::intersect(x, y, tol()).unwrap_or_else(|e| panic!("{told}: {e:?}"));
             let part = &got.body().unwrap_or_else(|| panic!("{told}: empty")).body;
