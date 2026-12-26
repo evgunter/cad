@@ -3003,8 +3003,17 @@ pub(crate) fn collapse_name(
 /// For a head followed by anything but `Fragment`s (a junction's run
 /// aside), a head no fold step mints, or a fold side's read under a
 /// `From`: the collapse mints none of those.
-pub(crate) fn member_cells(name: &StableName) -> Vec<(VarId, StableName)> {
-    try_member_cells(name).unwrap_or_else(|why| {
+pub(crate) fn member_cells(name: &StableName) -> Vec<MemberCell> {
+    flat(&member_slots(name))
+}
+
+/// [`try_member_slots`] of a fold row's cell.
+///
+/// # Panics
+///
+/// As [`member_cells`] does.
+pub(crate) fn member_slots(name: &StableName) -> Vec<Vec<MemberCell>> {
+    try_member_slots(name).unwrap_or_else(|why| {
         unreachable!(
             "a union fold row's cell {name:?} {why}: a fold row's cell is a collapsed name of \
              the fold's own table, whose every row the collapse rewrote into the union's \
@@ -3018,15 +3027,36 @@ pub(crate) fn member_cells(name: &StableName) -> Vec<(VarId, StableName)> {
 /// walk reads, where [`member_cells`] holds that a row's cell is never
 /// such a name. A closed edge's [`RoleSeg::ConventionalVertex`] is that
 /// edge's member cells (`names/README.md`, "A conventional vertex").
-pub(crate) fn try_member_cells(
-    name: &StableName,
-) -> Result<Vec<(VarId, StableName)>, &'static str> {
-    fn walk(name: &StableName, out: &mut Vec<(VarId, StableName)>) -> Result<(), &'static str> {
+pub(crate) fn try_member_cells(name: &StableName) -> Result<Vec<MemberCell>, &'static str> {
+    Ok(flat(&try_member_slots(name)?))
+}
+
+/// One member's cell: its member's read, and its name in that read's table.
+pub(crate) type MemberCell = (VarId, StableName);
+
+/// Each cell of `slots` once, sorted.
+pub(crate) fn flat(slots: &[Vec<MemberCell>]) -> Vec<MemberCell> {
+    let mut out = slots.concat();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// [`member_cells`], by what holds a point of the cell: a point of a crossing
+/// is in its edge and in its face, and one of a seam in both faces, each a slot
+/// of its own; a point of a face or an edge merged of several is in one or
+/// other of them, which are one slot's.
+///
+/// # Errors
+///
+/// [`try_member_cells`]'s.
+pub(crate) fn try_member_slots(name: &StableName) -> Result<Vec<Vec<MemberCell>>, &'static str> {
+    fn walk(name: &StableName, out: &mut Vec<Vec<MemberCell>>) -> Result<(), &'static str> {
         if let Some((read, of, _)) = member_piece(name) {
             if is_fold_side(read) {
                 return Err("is keyed by a fold side");
             }
-            out.push((read, of.name().clone()));
+            out.push(vec![(read, of.name().clone())]);
             return Ok(());
         }
         if is_junction(name) {
@@ -3056,15 +3086,18 @@ pub(crate) fn try_member_cells(
             RoleSeg::EdgeCrossing(run) => {
                 run.iter().try_for_each(|line| walk(line.line.name(), out))
             }
-            RoleSeg::Merged(set) => set.iter().try_for_each(|n| walk(n, out)),
+            RoleSeg::Merged(set) => {
+                let mut any = Vec::new();
+                set.iter().try_for_each(|n| walk(n, &mut any))?;
+                out.push(flat(&any));
+                Ok(())
+            }
             RoleSeg::ConventionalVertex(edge) => walk(edge.name(), out),
             _ => Err("has a head no fold step mints"),
         }
     }
     let mut out = Vec::new();
     walk(name, &mut out)?;
-    out.sort();
-    out.dedup();
     Ok(out)
 }
 
