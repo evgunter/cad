@@ -5,10 +5,13 @@
 //! A tee's volume is a closed form or an integral over the thin rod's
 //! disc ([`tee_volume`]); its cavity is the same tee with every radius
 //! and every free end inset by the thickness, so the wall's volume is a
-//! difference of two such numbers and reads nothing off the kernel. A
-//! rod on a cone or a ball has no such number here, and its cavity is
-//! held to the union of the two inset operands, which the boolean builds
-//! and the offset lane has no part in.
+//! difference of two such numbers and reads nothing off the kernel. A rod
+//! on a cone or a ball has no such number here, and its cavity is held to
+//! the union of the two inset operands, which the boolean builds and the
+//! offset lane has no part in.
+//!
+//! A ring's walls carry a sketch record of a turned point, which no volume
+//! sees, so its rows read that record on the moved edge as well.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::{FRAC_PI_2, PI};
@@ -752,5 +755,347 @@ fn a_loop_round_neither_rod_shells() {
         ),
     ] {
         shells(label, &body, t, &[], want, 1e-9 + 6e-3 * tol.eps() / want);
+    }
+}
+
+/// The ring's radii: a tube of 5 mm on a spine of 20 mm about `y`.
+const SPINE: f64 = 0.020;
+const TUBE: f64 = 0.005;
+
+/// A ring of tube radius `tube` about `y`.
+fn ring(tube: f64) -> Body<f64> {
+    bend(tube, sweep::Revolution::Full)
+}
+
+/// As [`ring`], swept `through` a turn.
+fn bend(tube: f64, through: sweep::Revolution<f64>) -> Body<f64> {
+    let turn = [(SPINE - tube, 1.0), (SPINE + tube, 1.0)].map(|(x, b)| (Point2::new(x, 0.0), b));
+    revolved_about_y(turn.to_vec(), through, Tol::witness())
+}
+
+/// A ring of tube radius `tube`: `2π²·R·a²`.
+fn ring_volume(tube: f64) -> f64 {
+    2.0 * PI * PI * SPINE * tube * tube
+}
+
+/// `∫₀^π f(θ) dθ`, the midpoint sum over `n` steps.
+fn half_turn(n: i32, f: impl Fn(f64) -> f64) -> f64 {
+    let step = PI / f64::from(n);
+    (0..n).map(|i| f((f64::from(i) + 0.5) * step) * step).sum()
+}
+
+/// The area two discs share, of radii `a` and `b`, their centres `d` apart.
+fn discs_share(a: f64, b: f64, d: f64) -> f64 {
+    if d >= a + b {
+        return 0.0;
+    }
+    if d <= (a - b).abs() {
+        return PI * a.min(b).powi(2);
+    }
+    let part = |r: f64, s: f64| {
+        let x = (d * d + r * r - s * s) / (2.0 * d);
+        r * r * (x / r).acos() - x * (r * r - x * x).max(0.0).sqrt()
+    };
+    part(a, b) + part(b, a)
+}
+
+/// What a ring shares with a solid whose section at height `y` is the disc
+/// of radius `disc(y)` about a point of the spine: at each height the
+/// ring's section is the annulus `R ± √(a² − y²)`.
+fn ring_shares_with_discs(tube: f64, disc: impl Fn(f64) -> f64) -> f64 {
+    half_turn(100_000, |at| {
+        let (h, y) = at.sin_cos();
+        let (h, r) = (tube * h, disc(tube * y));
+        (discs_share(SPINE + h, r, SPINE) - discs_share(SPINE - h, r, SPINE)) * h
+    })
+}
+
+/// `2·∫₀^w √(far² − z²) dz`.
+fn under_arc(far: f64, w: f64) -> f64 {
+    w * (far * far - w * w).sqrt() + far * far * (w / far).asin()
+}
+
+/// What a ring shares with a rod of radius `r` along a radius of its
+/// spine, through the tube: over a point of the rod's disc at height `y`,
+/// what lies between the cylinders `R ± √(a² − y²)`.
+fn ring_shares_with_rod(tube: f64, r: f64) -> f64 {
+    half_turn(2000, |at| {
+        let (sin, cos) = at.sin_cos();
+        let (h, w) = ((tube * tube - (r * cos).powi(2)).sqrt(), r * sin);
+        (under_arc(SPINE + h, w) - under_arc(SPINE - h, w)) * w
+    })
+}
+
+/// The part of a ring between a half-plane from its axis and the plane
+/// `d` beside that one: at a height `y`, between two circles.
+fn slab_of_ring(tube: f64, d: f64) -> f64 {
+    half_turn(2000, |at| {
+        let h = tube * at.sin();
+        (under_arc(SPINE + h, d) - under_arc(SPINE - h, d)) / 2.0 * h
+    })
+}
+
+/// **Every sketch record left on `body` runs its edge**: at stations no
+/// certificate samples, the declared curve is at the carrier's own point.
+/// How many records of a bent curve, an arc or a revolved point, it read.
+fn records_run_their_edges(label: &str, body: &AtRestBody<f64>) -> usize {
+    let eps = Tol::witness().eps();
+    let mut bent = 0;
+    for (edge, record) in body.edges() {
+        let curve = body.get_curve_geom(record.curve);
+        let curve = curve.and_then(topo::CurveGeom::certified).unwrap();
+        let Some(declared) = curve.authority().declared() else {
+            continue;
+        };
+        bent += usize::from(!matches!(curve.carrier(), geom::Curve3::Line(_)));
+        let (t0, t1) = curve.params();
+        for s in [0.0, 0.037, 0.31, 0.553, 0.871, 1.0] {
+            let p = declared.eval(s);
+            let gap = p.distance(curve.carrier().eval(t0 + (t1 - t0) * s));
+            assert!(
+                gap <= eps,
+                "{label}, {edge:?} at {s}: {gap} off its carrier"
+            );
+        }
+    }
+    bent
+}
+
+/// `out`, which an offset made of `body`, is valid at rest, meshes, has
+/// volume `want` within a relative `good`, and runs its edges on their
+/// sketch records: how many bent ones `body` has, and `out`.
+fn holds(
+    label: &str,
+    (body, out): (&AtRestBody<f64>, &AtRestBody<f64>),
+    (want, good): (f64, f64),
+) -> (usize, usize) {
+    let tol = Tol::witness();
+    assert_eq!(topo::validate_geometric(out, tol), Ok(()), "{label}");
+    let question = topo::test_support::pinned_resolution(tol);
+    let read = topo::mass_properties(out, tol, question).unwrap().enclosure;
+    // The reading's own width, and the volume between these walls and
+    // walls one `ε` off them.
+    let slack = read.volume_pad + good * want + 6e-3 * tol.eps();
+    let got = read.volume;
+    assert!(
+        (got - want).abs() <= slack,
+        "{label}: volume {got}, want {want} within {slack}"
+    );
+    let mesh = mesh::tessellate(out, 1e-4, tol).map(|_| ());
+    assert!(mesh.is_ok(), "{label}: it meshes: {mesh:?}");
+    let before = records_run_their_edges(label, body);
+    let after = records_run_their_edges(label, out);
+    assert!(before > 0, "{label}: it has a bent record to carry");
+    (before, after)
+}
+
+/// `body` shelled by `t` with `open` left open [`holds`], each bent record
+/// of its outer walls beside one on the inner.
+fn shells_and_meshes(
+    label: &str,
+    body: &AtRestBody<f64>,
+    (t, open): (f64, &[FaceKey]),
+    (want, good): (f64, f64),
+) {
+    let out = topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+        .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
+        .body;
+    let (before, after) = holds(label, (body, &out), (want, good));
+    assert_eq!(after, 2 * before, "{label}: bent records on both skins");
+}
+
+/// **A ring united with a rod shells**, closed and with the rod's two ends
+/// open, one of them on the ring's axis.
+#[test]
+fn a_ring_with_a_rod_shells_closed_and_open() {
+    let (rod, reach, t) = (0.0025, 0.035, 0.001);
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let ringed = finished("the ring", ring(TUBE), tol);
+    let body = united(&ringed, &rod_x(rod, (0.0, reach), 0.7, still));
+    let of = |t: f64, ends: f64| {
+        let (a, r) = (TUBE - t, rod - t);
+        ring_volume(a) + PI * r * r * (reach - 2.0 * ends) - ring_shares_with_rod(a, r)
+    };
+    let ends = flat_ends(&body);
+    assert_eq!(ends.len(), 2);
+    for (label, open, inset) in [("closed", &[][..], t), ("open", &ends[..], 0.0)] {
+        let label = format!("a ring with a rod, {label}");
+        shells_and_meshes(
+            &label,
+            &body,
+            (t, open),
+            (of(0.0, 0.0) - of(t, inset), 1e-9),
+        );
+    }
+}
+
+/// **A ring with a ball of 7 mm on its spine shells.**
+#[test]
+fn a_ring_with_a_ball_on_its_spine_shells() {
+    let (r, t) = (0.007, 0.001);
+    let tol = Tol::witness();
+    let ball = ball_poled_z(r, Vec3::new(SPINE, 0.0, 0.0), tol);
+    let ringed = finished("the ring", ring(TUBE), tol);
+    let body = united(&ringed, &finished("the ball", ball, tol));
+    let of = |t: f64| {
+        let (a, r) = (TUBE - t, r - t);
+        let shared = ring_shares_with_discs(a, |y| (r * r - y * y).sqrt());
+        ring_volume(a) + 4.0 / 3.0 * PI * r.powi(3) - shared
+    };
+    shells_and_meshes(
+        "a ring with a ball",
+        &body,
+        (t, &[]),
+        (of(0.0) - of(t), 1e-9),
+    );
+}
+
+/// **A ring with a frustum through its tube shells**, closed and with the
+/// frustum's two ends open.
+#[test]
+fn a_ring_with_a_frustum_shells_closed_and_open() {
+    let (mid, slope, half, t) = (0.003, 0.1, 0.010, 0.001);
+    let tol = Tol::witness();
+    let shift = Vec3::new(SPINE, 0.0, 0.0);
+    let post = placed(
+        &frustum((mid, slope, half), 0.0),
+        Vec3::unit_y(),
+        0.4,
+        shift,
+    );
+    let body = united(&finished("the ring", ring(TUBE), tol), &post);
+    let of = |t: f64, ends: f64| {
+        let (a, mid, half) = (TUBE - t, mid - t * slope.hypot(1.0), half - ends);
+        let post = PI * 2.0 * half * (mid * mid + (slope * half).powi(2) / 3.0);
+        ring_volume(a) + post - ring_shares_with_discs(a, |y| mid - slope * y)
+    };
+    let ends = flat_ends(&body);
+    assert_eq!(ends.len(), 2);
+    for (label, open, inset) in [("closed", &[][..], t), ("open", &ends[..], 0.0)] {
+        let label = format!("a ring with a frustum, {label}");
+        shells_and_meshes(
+            &label,
+            &body,
+            (t, open),
+            (of(0.0, 0.0) - of(t, inset), 1e-9),
+        );
+    }
+}
+
+/// **Two rings shell**, the second about `z`, its tube of 3 mm through the
+/// first's where their spines cross at right angles. At a height `y` and a
+/// depth `z` each ring is a run in `x`, and the runs' overlap is summed at
+/// the middles of a grid. The overlap bends where one run's end passes the
+/// other's, so the sum is good to about `1e-6`.
+#[test]
+fn two_rings_through_each_other_shell() {
+    let (thin, t) = (0.003, 0.001);
+    let tol = Tol::witness();
+    let shift = Vec3::new(2.0 * SPINE, 0.0, 0.0);
+    let other = placed(&ring(thin), Vec3::unit_x(), FRAC_PI_2, shift);
+    let body = united(&finished("the ring", ring(TUBE), tol), &other);
+    let of = |t: f64| {
+        let (a, b) = (TUBE - t, thin - t);
+        // A ring's run from its axis, at a height off its plane and a
+        // depth across the run.
+        let run = |tube: f64, height: f64, depth: f64| {
+            let h = (tube * tube - height * height).sqrt();
+            [SPINE - h, SPINE + h].map(|far| (far * far - depth * depth).sqrt())
+        };
+        let shared = half_turn(1000, |at| {
+            let (sy, cy) = at.sin_cos();
+            half_turn(1000, |at| {
+                let (sz, cz) = at.sin_cos();
+                let (y, z) = (a * cy, b * cz);
+                let ([p0, p1], [q0, q1]) = (run(a, y, z), run(b, z, y));
+                let (lo, hi) = (p0.max(2.0 * SPINE - q1), p1.min(2.0 * SPINE - q0));
+                (hi - lo).max(0.0) * a * sy * b * sz
+            })
+        });
+        ring_volume(a) + ring_volume(b) - shared
+    };
+    shells_and_meshes("two rings", &body, (t, &[]), (of(0.0) - of(t), 1e-6));
+}
+
+/// **An elbow's end moves out of its axis's plane and back into the bend**:
+/// the wall's two records end at the moved end, whose plane no longer holds
+/// the axis.
+#[test]
+fn an_elbows_end_moves_with_its_records() {
+    let tol = Tol::witness();
+    let quarter = sweep::Revolution::Partial(FRAC_PI_2);
+    let elbow = finished("the elbow", bend(TUBE, quarter), tol);
+    for (end, d) in flat_ends(&elbow).into_iter().zip([0.001, -0.001]) {
+        let mut moved = elbow.clone().into_body();
+        topo::replace_face_offset(&mut moved, end, d, tol, geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("the end moves by {d}: {e:?}"));
+        let moved = finished("the moved elbow", moved, tol);
+        let want = ring_volume(TUBE) / 4.0 + d.signum() * slab_of_ring(TUBE, d.abs());
+        let label = format!("an end moved by {d}");
+        let (before, after) = holds(&label, (&elbow, &moved), (want, 1e-9));
+        assert_eq!(after, before, "{label}: bent records");
+    }
+}
+
+/// **An elbow with a rod through its bend shells closed**: its wall's two
+/// records take the inset tube's radius, and end at the moved ends.
+#[test]
+fn an_elbow_with_a_rod_shells() {
+    let (rod, reach, t) = (0.0025, 0.035, 0.001);
+    let tol = Tol::witness();
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let quarter = sweep::Revolution::Partial(FRAC_PI_2);
+    let elbow = finished("the elbow", bend(TUBE, quarter), tol);
+    let rod_along = rod_x(rod, (0.0, reach), 0.7, still);
+    let body = united(
+        &elbow,
+        &placed(&rod_along, Vec3::unit_y(), FRAC_PI_2 / 2.0, still),
+    );
+    let of = |t: f64| {
+        let (a, r) = (TUBE - t, rod - t);
+        ring_volume(a) / 4.0 - 2.0 * slab_of_ring(a, t) + PI * r * r * (reach - 2.0 * t)
+            - ring_shares_with_rod(a, r)
+    };
+    shells_and_meshes(
+        "an elbow with a rod",
+        &body,
+        (t, &[]),
+        (of(0.0) - of(t), 1e-9),
+    );
+}
+
+/// **A bent pipe's solid shells**, closed and with an end open: a rod, a
+/// quarter turn and a rod, one body, whose walls meet along circles.
+#[test]
+fn a_bent_rod_shells_closed_and_open() {
+    let (leg, t) = (0.010, 0.001);
+    let tol = Tol::witness();
+    let turn = [(-TUBE, 1.0), (TUBE, 1.0)].map(|(x, b)| (Point2::new(x, 0.0), b));
+    let section = profile::Profile::new(
+        profile::SketchPlane::xy(),
+        vec![profile::test_support::bulge_loop(turn.to_vec())],
+    );
+    let axis = sweep::RevolveAxis {
+        origin: Point2::new(SPINE, 0.0),
+        dir: geom_core::Vec2::new(0.0, 1.0),
+    };
+    let legs = [
+        sweep::PathLeg::Line { length: leg },
+        sweep::PathLeg::Turn {
+            axis,
+            angle: FRAC_PI_2,
+        },
+        sweep::PathLeg::Line { length: leg },
+    ];
+    let bent = sweep::path_sweep(&section.validate(tol).unwrap(), &legs, tol);
+    let bent = bent.unwrap_or_else(|e| panic!("the rod builds: {e}")).body;
+    let of = |t: f64, ends: f64| PI * (TUBE - t).powi(2) * (2.0 * leg + FRAC_PI_2 * SPINE - ends);
+    let ends = flat_ends(&bent);
+    assert_eq!(ends.len(), 2);
+    for (label, open, inset) in [("closed", &[][..], 2.0 * t), ("open", &ends[..1], t)] {
+        let label = format!("a bent rod, {label}");
+        let want = of(0.0, 0.0) - of(t, inset);
+        shells_and_meshes(&label, &bent, (t, open), (want, 1e-9));
     }
 }

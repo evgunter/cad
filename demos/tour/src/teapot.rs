@@ -179,12 +179,7 @@
 //!    quadrature lane's rational arm measures. It meshes: the
 //!    section edge's image on the belly's sphere is the projection of
 //!    a spline, as the handle's is, and the mesh's chord pass sizes it
-//!    from that image's speed bound. At ε = 1e-12 it used to stop in
-//!    the join, where a chord's at-rest certificate read its own image
-//!    of the arc on the wall a hair past that ε (`Escalated { check:
-//!    PlaneNurbsHullValue }`, 1.01e-12 m); the chord is now imaged at
-//!    the run's ε
-//!    (`work/sectarms/a-curved-partners-arc-is-imaged-at-rest-no-finer-than-the-mints-finest-rung`).
+//!    from that image's speed bound.
 //!
 //!    **The whole teapot joins in ONE union**, spelled in the order
 //!    its parts are named, `[vessel, spout, handle]`: it builds at
@@ -258,9 +253,9 @@
 //!
 //!    **So the scene keeps two references apart.** The skin's OWN
 //!    volume and area, integrated over the body's own surfaces by a
-//!    dense Gauss–Legendre rule (`patch_quadrature`), are what the
-//!    kernel's certified enclosure must hold. The frustum is held to
-//!    that reference at the fit's scale. The fit's miss is some
+//!    dense Gauss–Legendre rule ([`crate::patch_quadrature`]), are
+//!    what the kernel's certified enclosure must hold. The frustum is
+//!    held to that reference at the fit's scale. The fit's miss is some
 //!    fourteen thousand of the enclosure's half-widths at ε = 1e-12, so
 //!    an enclosure asked to hold the frustum is asked to hold the wrong
 //!    body.
@@ -413,22 +408,10 @@ const SPOUT_STATIONS: usize = 7;
 const _: () = assert!(SPOUT_STATIONS == 7);
 /// **How many arcs each circular section is authored as.**
 ///
-/// FOUR, not a plain `LoopProgram::Circle`: a `Circle` loop is two
-/// segments, so each lateral wall would span a semicircle — two
-/// rational Béziers joined at an interior knot of multiplicity =
-/// degree, a C⁰ crease the TESSELLATOR refuses by name. That is
-/// `work/mesh`'s
-/// `lofted-circle-sections-are-unmeshable-and-say-so-three-steps-late`,
-/// and `CircleSplit(4)` is the door through it.
-///
-/// **The sections are ROUND, so this body's volume is an ENCLOSURE.**
-/// A circle is RATIONAL, so these lateral walls are rational patches,
-/// and a rational patch is a QUADRATURE face whose certified enclosure
-/// is chased to the tour's printed precision. Where it is met the scene
-/// holds the enclosure to the skin's own integrated volume
-/// (`patch_quadrature`); where it is not, tier 3 still certifies the
-/// body on the enclosure's SIGN, and the scene holds the same reference
-/// to the bracket the measurement reached.
+/// The split is left from a refusal that is gone: the mesher takes the
+/// wall of a whole `LoopProgram::Circle` now, and a plain circle is
+/// what a person would draw
+/// (`work/demos/the-teapot-splits-its-spouts-circles-for-a-refusal-that-is-gone.md`).
 const SPOUT_ARCS: u32 = 4;
 /// **The spout's total bend**, root tangent to tip tangent: half a
 /// right angle. The canal leaves the belly on [`SPOUT_DIR`] and
@@ -700,12 +683,7 @@ fn spout_loft(
     stations: &[(Vec<StationMove<Formula>>, f64)],
     tol: Tol,
 ) -> RecipeNodeId {
-    // **Circles, split into [`SPOUT_ARCS`] arcs**, which is the shape a
-    // potter draws and the shape this scene is FOR. The split is the
-    // tessellator's door (a whole `Circle` loop makes a semicircular
-    // wall with a C⁰ crease); the rationality that comes with it is
-    // what tier 3 currently cannot certify at ε = 1e-12, and that is a
-    // kernel finding this scene exhibits rather than dodges.
+    // Circles, the shape a potter draws.
     let mut sections = stations.iter().map(|(station, outer)| {
         let arcs = |radius: f64| LoopProgram::CircleSplit {
             centre: [
@@ -861,12 +839,12 @@ fn revolved(doc: &mut Doc<ProfileProgram>, loop_: LoopProgram<Formula>, tol: Tol
         Node::Revolve {
             profile: profile.into(),
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::X,
+                pncad::document::SketchAxis::Y,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::turn_over(4).expect("a quarter turn"),
+                Formula::zero(Dimension::Angle),
             )
             .into(),
             angle: ang(TAU),
@@ -1343,102 +1321,6 @@ fn frustum_lateral(r0: f64, r1: f64, h: f64) -> f64 {
 /// An annulus's area.
 fn annulus(ro: f64, ri: f64) -> f64 {
     PI * (ro * ro - ri * ri)
-}
-
-/// The `n`-point Gauss–Legendre rule on `[-1, 1]`, as `(node, weight)`:
-/// Newton on the three-term recurrence from Tricomi's initial guess.
-fn gauss_legendre(n: usize) -> Vec<(f64, f64)> {
-    let nf = n as f64;
-    (1..=n)
-        .map(|k| {
-            let mut x = (PI * (k as f64 - 0.25) / (nf + 0.5)).cos();
-            let mut dp = 0.0;
-            for _ in 0..100 {
-                let (mut p0, mut p1) = (1.0, x);
-                for j in 2..=n {
-                    let jf = j as f64;
-                    (p0, p1) = (p1, ((2.0 * jf - 1.0) * x * p1 - (jf - 1.0) * p0) / jf);
-                }
-                dp = nf * (x * p1 - p0) / (x * x - 1.0);
-                let dx = p1 / dp;
-                x -= dx;
-                if dx.abs() <= 1e-16 {
-                    break;
-                }
-            }
-            (x, 2.0 / ((1.0 - x * x) * dp * dp))
-        })
-        .collect()
-}
-
-/// **The volume of a body whose faces are two planes and any number of
-/// NURBS patches, and the area of its patches**, integrated over the
-/// body's OWN surfaces with an `order`-point Gauss–Legendre rule on
-/// every knot span: the reference a fitted skin has where it has no
-/// closed form.
-///
-/// The volume is the divergence theorem, `V = ⅓ ∮ (x − p)·n dA`, with
-/// `p` a point on BOTH planes: `(x − p)·n` vanishes on each, so the
-/// caps contribute nothing and only the patches are integrated. Every
-/// span of a patch is a smooth rational piece, where the rule converges
-/// geometrically in `order`.
-fn patch_quadrature(body: &Body<f64>, order: usize) -> (f64, f64) {
-    let rule = gauss_legendre(order);
-    let planes: Vec<(Point3<f64>, Vec3<f64>)> = body
-        .faces()
-        .filter_map(|(fk, _)| match body.face_surface(fk) {
-            Ok(Surface::Plane { frame, .. }) => {
-                let (origin, normal) = (frame.origin(), frame.axis());
-                Some((origin, normal))
-            }
-            _ => None,
-        })
-        .collect();
-    let [(o1, n1), (o2, n2)] = planes[..] else {
-        panic!("a quadrature over two caps, got {} planes", planes.len())
-    };
-    // The point of the two planes' common line nearest the origin.
-    let (c, d1, d2) = (
-        n1.dot(n2),
-        n1.dot(o1 - Point3::origin()),
-        n2.dot(o2 - Point3::origin()),
-    );
-    let p = Point3::origin()
-        + n1 * ((d1 - c * d2) / (1.0 - c * c))
-        + n2 * ((d2 - c * d1) / (1.0 - c * c));
-    let breaks = |knots: &[f64]| {
-        let mut b = knots.to_vec();
-        b.dedup();
-        b
-    };
-    let (mut flux, mut area) = (0.0, 0.0);
-    for (fk, f) in body.faces() {
-        let n = match body.face_surface(fk) {
-            Ok(Surface::Plane { .. }) => continue,
-            Ok(Surface::Nurbs(n)) => n,
-            other => panic!("a quadrature over planes and NURBS, got {other:?}"),
-        };
-        let sense = f.sense.signed(1.0);
-        let (bu, bv) = (
-            breaks(n.knot_values_u().values()),
-            breaks(n.knot_values_v().values()),
-        );
-        for u in bu.windows(2) {
-            for v in bv.windows(2) {
-                let (hu, hv) = (0.5 * (u[1] - u[0]), 0.5 * (v[1] - v[0]));
-                for &(xu, wu) in &rule {
-                    for &(xv, wv) in &rule {
-                        let jet = n.ders(u[0] + hu * (1.0 + xu), v[0] + hv * (1.0 + xv));
-                        let normal = jet.du.cross(jet.dv) * sense;
-                        let w = wu * wv * hu * hv;
-                        flux += w * (jet.point - p).dot(normal);
-                        area += w * normal.norm();
-                    }
-                }
-            }
-        }
-    }
-    (flux / 3.0, area)
 }
 
 /// The station where the foot cylinder meets the belly sphere, at
@@ -2559,12 +2441,29 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // The skin's OWN volume is what a certified enclosure of this body
     // must hold, and the frustum is not it: the two differ by the LOFT
     // FIT. So the skin's reference is integrated over its own surfaces
-    // ([`patch_quadrature`]) at two orders, and their difference is the
-    // reference's error estimate. The caps are the authored annuli.
-    let (v_lo, a_lo) = patch_quadrature(&spout, 12);
-    let (v_skin, a_walls) = patch_quadrature(&spout, 24);
-    let a_skin = a_walls + annulus(SPOUT_R0, bore * SPOUT_R0) + annulus(SPOUT_R1, bore * SPOUT_R1);
-    let (v_err, a_err) = ((v_skin - v_lo).abs(), (a_walls - a_lo).abs());
+    // ([`crate::patch_quadrature`]) at two orders and about two points.
+    // The orders' difference is the reference's error estimate, and the
+    // points' says that the shell the rule walked is closed. The caps
+    // are the authored annuli, the root's at the spout's own origin.
+    let cap = |[x, y, z]: [f64; 3], _normal: [f64; 3]| {
+        let outer = if Vec3::new(x, y, z).norm() < SPOUT_LEN / 2.0 {
+            SPOUT_R0
+        } else {
+            SPOUT_R1
+        };
+        annulus(outer, bore * outer)
+    };
+    let about = [[0.0; 3], [0.3, 0.5, -0.4]];
+    let measured = |order| crate::patch_quadrature::measure(&spout, order, &about, cap);
+    let (coarse, fine) = (measured(12), measured(24));
+    let (v_lo, a_lo) = (coarse.volume[0], coarse.area);
+    let (v_skin, a_skin) = (fine.volume[0], fine.area);
+    assert!(
+        (v_skin - fine.volume[1]).abs() < 1e-9 * v_skin,
+        "the spout's quadrature disagrees about two points: {:?}",
+        fine.volume
+    );
+    let (v_err, a_err) = ((v_skin - v_lo).abs(), (a_skin - a_lo).abs());
 
     // **The frustum is held to the skin at the FIT's scale.** A cubic
     // spline through stations `Δ` apart in the bend's angle misses a
@@ -2582,8 +2481,8 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     );
     let a_fit = ((a_skin - a_spout) / a_spout).abs();
 
-    // These walls are RATIONAL — [`SPOUT_ARCS`] carries why, and why
-    // that is the honest authoring — so they are QUADRATURE faces.
+    // These walls are RATIONAL, the sections being round, so they are
+    // QUADRATURE faces.
     // `mass_properties` publishes a certified ENCLOSURE rather than a
     // number, where every analytic body on this page publishes a pad
     // of exactly 0, and that enclosure is chased to the printed

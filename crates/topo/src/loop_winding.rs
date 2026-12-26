@@ -126,7 +126,7 @@ use geom_core::{NonzeroSign, Real, Vec3};
 use crate::body::Body;
 use crate::entity::{EntityId, HalfEdgeKey, LoopKey};
 use crate::live::{NoArea, linked};
-use crate::null::EdgeExtent;
+use crate::null::{CurveGeom, EdgeExtent};
 
 pub(crate) mod turn;
 pub(crate) mod wall;
@@ -165,7 +165,11 @@ pub enum Unwound {
     /// through the certified enclosure, never as its chord.
     Uncertified,
     /// An edge is a self-loop whose curve has not arrived: it will bound
-    /// area, so its zero-length chord is no reading of it.
+    /// area, so its zero-length chord is no reading of it. Or its curve is
+    /// withheld by the merge ([`crate::null::NoCarrier::Withheld`]): it runs
+    /// along a curve the body does not hold, which its chord is not. No
+    /// winding is read while the merge withholds one, so nothing reaches
+    /// that today.
     Undescribed,
 }
 
@@ -492,6 +496,12 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
             });
             let end = self.half_end(he);
             let point_of = |v| crate::live::proven(&self.vertices, v, EntityId::Vertex).point;
+            if matches!(
+                edge.curve(),
+                CurveGeom::NoCarrier(crate::null::NoCarrier::Withheld)
+            ) {
+                return Err(Unwound::Undescribed);
+            }
             // A gap is its chord, so that the sides left are always closed
             // curves.
             match edge.curve().extent(|| point_of(hd.start) == point_of(end)) {

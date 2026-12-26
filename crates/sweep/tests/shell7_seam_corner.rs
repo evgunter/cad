@@ -807,7 +807,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
-/// the seams' re-author (`topo::OffsetAxialRead::ReauthorPlane`), and before
+/// the seams' re-author (`topo::OffsetRestateRead::ReauthorPlane`), and before
 /// that the latitude mint's `topo::OffsetAxialRead::Centre`.
 #[test]
 fn a_partial_two_arc_torus_hollows_to_its_measured_volume() {

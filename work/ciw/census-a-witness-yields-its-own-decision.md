@@ -2,8 +2,9 @@
 id: census-a-witness-yields-its-own-decision
 kind: unit
 title: a boolean witness yields its own Decision, so a site cannot raise another's key
-status: open
+status: closed
 opened: 2026-12-11
+closed: 2026-12-26
 priority: P4
 cost: H
 design: true
@@ -310,7 +311,7 @@ way a germ leaves a node), a site names its consumer's map.
 **The order, in small PRs.** Each touches a few files, compiles by
 itself, moves no margin, and is one row here. A PR of steps 2 and 3 lists
 each site it converts with its reading and its question before and after.
-Done: steps 1 to 4, and 6. Left: step 5.
+All six are done.
 
 1. *Readers first.* `BooleanError` gets an accessor for its question and
    its reading, and the matches on `Escalated { decision, diag }` outside
@@ -331,18 +332,19 @@ Done: steps 1 to 4, and 6. Left: step 5.
    `PoseRefusal`, `WedgeRefusal`, `BoundSideFault` and `ReadFault` hold
    their door's own margin or escalation; the rest keep it erased (3b).
    `AskedReading` asks all of them.
-5. *`DeclarationRead`* (item 4 of the design). Done: what to do with a pair
-   is read off its class (`GluedPairs::class_of`), and a declaration read only
-   goes into a refusal. Left: the read's own type, in `recl.rs`, `vtxfac.rs`,
-   `insert.rs` and `sectors.rs`. 2a's maps already take the typed read as
-   an argument, so this step narrows that argument's type and which
-   questions keep it, and no map is undone. The site still names the
-   coincidence once, to look the declaration up, save where it raises by
-   `BooleanError::reading`; a lookup under another
-   coincidence loses its offer silently. `recl.rs` and `vtxfac.rs` look up
-   under `TangentSide` a read `junction_lump` raises under `Rim`, harmless
-   while those doors admit no class. This step has the reading name it for
-   the lookup too.
+5. *`DeclarationRead`* (item 4 of the design; done, less its narrowing).
+   What to do with a pair is read off its class (`GluedPairs::class_of`), and
+   a declaration read only goes into a refusal. A door that admits no class
+   reads the pair by `GluedPairs::declared_read`, which takes no coincidence,
+   so a read cannot be looked up under one question and raised under another.
+   Only `reduce::edge_face_read` still names one, always the one it raises.
+   The narrowing (a read carried only by `Sectors` and `FlankSense`) is not
+   done. It would touch about 40 files, most of them tests, and fix nothing:
+   for every other question the read is not looked at. No door admits a class
+   today either, so nothing outside tests makes a `Settles`; removing that
+   machinery is
+   `work/cleavetail/the-declaration-read-routing-survives-the-declarations.md`,
+   and would undo a narrowing made first.
 6. *The close* (done): `BooleanError::Escalated` and
    `CurvedPierceEscalated` hold an `AskedReading`, whose fields are private to
    `refusal_routes.rs`, and `BooleanError::coincidence` and the key-taking

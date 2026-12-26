@@ -16,10 +16,10 @@
 //! and the [`SelectRefusal`]s that name the candidate a refusal is
 //! about.
 //!
-//! # The load-bearing split: EXACT vs DECIDED
+//! # The load-bearing split: EXACT, DECIDED, KEPT
 //!
 //! The design's central observation is that the predicate alphabet
-//! splits in two, and only one half is a margins-discipline site.
+//! splits, and only one part is a margins-discipline site.
 //!
 //! - **EXACT** — [`GeomPred::CurveKind`], [`GeomPred::SurfaceKind`],
 //!   [`GeomPred::AdjacentKinds`] read the carrier's enum TAG. Post-#256
@@ -42,6 +42,9 @@
 //!   naming convention does the separating, not a second funnel).
 //!   [`GeomPred::FaceLean`] is the other: it decides a length the kernel
 //!   measures ([`topo::query::face_lean`]).
+//! - **KEPT** — [`GeomPred::EdgeTurn`] reads what the kernel decided when
+//!   it accepted the body ([`topo::query`]'s module docs say what that
+//!   means).
 //!
 //! # Position is relative to the body's own geometry, never world-frame (GS-Q6)
 //!
@@ -53,18 +56,6 @@
 //! together and the selection is unchanged. A pull direction is read the
 //! same way ([`GeomPred::FaceLean`]): the way a planar face of the body
 //! faces, never a vector stated in the world.
-//!
-//! # Reserved, unbuilt: convexity (GS-Q2)
-//!
-//! No 3D edge-convexity predicate exists in the kernel (the only
-//! shipped convex/reflex classification is the 2D vertex-sector one in
-//! `topo::boolean::sectors`), its honest comparand is not obviously a
-//! length (likely a flagged-lane ledger conversation), and the demand
-//! evidence is a COMMENT, not a call site — P10 got "concave rim" via
-//! an adjacent-kind pair, which this module ships. The names
-//! `GeomPred::Convex` / `GeomPred::Reflex` are reserved by this note
-//! and deliberately NOT built: a wrong margin design shipped into a
-//! public API is far more expensive than a follow-up unit.
 
 use crate::say;
 use geom_core::{Band, BandError, Decide, Sign};
@@ -74,13 +65,15 @@ use crate::eval::{Evaluation, PoseValue};
 use crate::expr::{Dimension, VarEnv};
 use crate::names::InterrogateError;
 use crate::names::role::StableName;
-use crate::names::table::EntityKey;
+use crate::names::table::{EntityKey, EntityRef};
 
 // The kernel query seat's vocabulary, re-exported at its historical
 // home so this crate's public surface is unchanged (see the module
 // docs' layering note).
 pub use crate::pose::SelectionRead;
-pub use topo::query::{CurveKind, CurveKindSet, LeanUnread, SurfaceKindSet};
+pub use topo::query::{
+    CurveKind, CurveKindSet, EdgeTurn, EdgeTurnSet, LeanUnread, SurfaceKindSet, TurnUnread,
+};
 
 /// The comparison a [`GeomPred::PlaneDistance`] makes against its
 /// stated value: the SIGN trilean, never a bare float equality.
@@ -151,85 +144,49 @@ impl Lean {
     }
 }
 
+impl query::Listed for Lean {
+    const ALL: &'static [Self] = &Self::ALL;
+
+    fn place(self) -> usize {
+        self as usize
+    }
+}
+
 /// **A set of [`Lean`]s**, [`GeomPred::FaceLean`]'s comparand, so one
 /// atom asks which faces lean against the pull anywhere, which is
 /// `Against` or `Both`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
-pub struct LeanSet(u8);
+pub type LeanSet = query::SetOf<Lean>;
 
-impl core::fmt::Debug for LeanSet {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_set().entries(self.iter()).finish()
-    }
+/// **Whether `set` holds the lean of a face that is known to lean
+/// `[with, against]` the pull**, or not to, or neither (`None`): `None`
+/// where that leaves leans both in the set and out of it.
+fn holds(set: LeanSet, known: [Option<bool>; 2]) -> Option<bool> {
+    let mut possible = Lean::ALL.into_iter().filter(|lean| {
+        let ways = lean.ways();
+        (0..2).all(|way| known[way].is_none_or(|leans| leans == ways[way]))
+    });
+    let first = set.contains(possible.next()?);
+    possible
+        .all(|lean| set.contains(lean) == first)
+        .then_some(first)
 }
 
-impl LeanSet {
-    /// The set of exactly these leans. An empty set matches nothing.
-    #[must_use]
-    pub fn of(leans: impl IntoIterator<Item = Lean>) -> Self {
-        Self(leans.into_iter().fold(0, |set, lean| set | lean_bit(lean)))
-    }
-
-    /// The set of one lean.
-    #[must_use]
-    pub fn just(lean: Lean) -> Self {
-        Self::of([lean])
-    }
-
-    /// Whether `lean` is a member.
-    #[must_use]
-    pub fn contains(self, lean: Lean) -> bool {
-        self.0 & lean_bit(lean) != 0
-    }
-
-    /// Whether the set is empty (matches nothing).
-    #[must_use]
-    pub fn is_empty(self) -> bool {
-        self.0 == 0
-    }
-
-    /// The members, in [`Lean::ALL`] order.
-    pub fn iter(self) -> impl Iterator<Item = Lean> {
-        Lean::ALL.into_iter().filter(move |k| self.contains(*k))
-    }
-
-    /// **Whether the set holds the lean of a face that is known to lean
-    /// `[with, against]` the pull**, or not to, or neither (`None`):
-    /// `None` where that leaves leans both in the set and out of it.
-    fn holds(self, known: [Option<bool>; 2]) -> Option<bool> {
-        let mut possible = Lean::ALL.into_iter().filter(|lean| {
-            let ways = lean.ways();
-            (0..2).all(|way| known[way].is_none_or(|leans| leans == ways[way]))
-        });
-        let first = self.contains(possible.next()?);
-        possible
-            .all(|lean| self.contains(lean) == first)
-            .then_some(first)
-    }
-
-    /// **The way that leaves [`Self::holds`] without an answer**: the
-    /// first that is not known, and on which the answer turns for some
-    /// lean that is still possible. `None` where there is an answer.
-    fn turns_on(self, known: [Option<bool>; 2]) -> Option<usize> {
-        (0..2).find(|&way| {
-            let other = known[1 - way].map_or(vec![false, true], |leans| vec![leans]);
-            known[way].is_none()
-                && other.into_iter().any(|other| {
-                    let [out, within] = [false, true].map(|leans| {
-                        let mut known = [Some(other); 2];
-                        known[way] = Some(leans);
-                        self.holds(known)
-                    });
-                    out != within
-                })
-        })
-    }
-}
-
-/// A lean's bit in a [`LeanSet`]: its place in [`Lean::ALL`], which is
-/// declaration order.
-const fn lean_bit(lean: Lean) -> u8 {
-    1 << lean as u8
+/// **The way that leaves [`holds`] without an answer**: the first that is
+/// not known, and on which the answer turns for some lean that is still
+/// possible. `None` where there is an answer.
+fn turns_on(set: LeanSet, known: [Option<bool>; 2]) -> Option<usize> {
+    (0..2).find(|&way| {
+        let other = known[1 - way].map_or(vec![false, true], |leans| vec![leans]);
+        known[way].is_none()
+            && other.into_iter().any(|other| {
+                let [out, within] = [false, true].map(|leans| {
+                    let mut known = [Some(other); 2];
+                    known[way] = Some(leans);
+                    holds(set, known)
+                });
+                out != within
+            })
+    })
 }
 
 /// One geometric atom. A `&[GeomPred]` is their CONJUNCTION — the
@@ -313,8 +270,11 @@ pub enum GeomPred {
         /// The leans a candidate may have.
         leans: LeanSet,
     },
-    // RESERVED, unbuilt (GS-Q2): `Convex` / `Reflex`. See the module
-    // docs — the slot is named there so the door is visibly open.
+    /// KEPT: the edge turns one of these ways, by the angle its material
+    /// fills there. The sharp edges are [`EdgeTurn::Convex`] or
+    /// [`EdgeTurn::Concave`]. An empty set refuses
+    /// ([`SelectRefusal::NoTurnAsked`]). Non-edge names never match.
+    EdgeTurn(EdgeTurnSet),
 }
 
 /// Why [`select_where`](super::select_where) could not answer.
@@ -388,6 +348,19 @@ pub enum SelectRefusal {
         /// Why.
         error: LeanUnread,
     },
+    /// The body a candidate edge is on keeps no answer to which way the
+    /// edge turns, and an edge with no answer is neither in the selection
+    /// nor out of it.
+    TurnUnread {
+        /// The first candidate that could not be read.
+        name: Box<StableName>,
+        /// How many more of the names that reach the atom cannot be.
+        others: usize,
+        /// Why.
+        error: TurnUnread,
+    },
+    /// The query asks for the edges that turn one of no ways at all.
+    NoTurnAsked,
     /// A candidate's body and the face the query reads could not be put
     /// in one frame: the relative map between the two bodies' frames
     /// overflowed.
@@ -514,6 +487,38 @@ impl crate::spoken::Say for SelectRefusal {
                     )
                 )
             }
+            Self::TurnUnread {
+                name,
+                others,
+                error,
+            } => {
+                f.write_str("select: which way ")?;
+                named(f, name)?;
+                write!(f, " turns is not known: {error}. ")?;
+                match others {
+                    0 => f.write_str("It is the only edge asked about that is so.")?,
+                    1 => f.write_str("Another of the edges asked about is the same.")?,
+                    n => write!(f, "{n} others of the edges asked about are the same.")?,
+                }
+                match error {
+                    TurnUnread::Unclassed => write!(
+                        f,
+                        " {}",
+                        crate::sentence::Recourse(
+                            "put an atom that tells such edges from the rest earlier in the \
+                             query, where there is one: it leaves them unread and out of the \
+                             answer, so look at them by themselves"
+                        )
+                    ),
+                    TurnUnread::Stale | TurnUnread::NotFinished(_) => Ok(()),
+                }
+            }
+            Self::NoTurnAsked => write!(
+                f,
+                "select: the query asks for the edges that turn no way at all, and every edge \
+                 turns some way. {}",
+                crate::sentence::Recourse("name at least one of convex, smooth and concave")
+            ),
             Self::Frame { name, error } => {
                 f.write_str("select: ")?;
                 named(f, name)?;
@@ -614,8 +619,8 @@ impl From<BandError> for SelectRefusal {
 // Split out from `select_where` so the materializer reads as the
 // doctrine it implements (evaluate → resolve → store) and the
 // EXACT/DECIDED asymmetry lives in one place: every arm below except
-// `Distance` and `Lean` is a total tag read that cannot fail. Those two
-// are the only ones that touch the funnel.
+// `Distance`, `Lean` and `Turn` is a total tag read that cannot fail.
+// The first two are the only ones that touch the funnel.
 // ---------------------------------------------------------------
 
 /// An atom with its recipe references already resolved against the
@@ -651,6 +656,52 @@ pub(crate) enum Prepared<T: topo::AtRestPolicy + Decide> {
         /// The leans a candidate may have.
         leans: LeanSet,
     },
+    /// [`GeomPred::EdgeTurn`].
+    Turn {
+        /// The turns a candidate may have.
+        turns: EdgeTurnSet,
+        /// The bodies read for it.
+        read: TurnsRead<T>,
+    },
+}
+
+/// **The finished bodies a turn is read off**: a value whose held body is
+/// a leaf that is no finished body, as at a box scalar, is taken once and
+/// not once an edge, since its taker runs the whole finish.
+pub(crate) struct TurnsRead<T: topo::AtRestPolicy> {
+    /// Each taken leaf by its place among the bodies selected from.
+    taken: std::cell::RefCell<std::collections::BTreeMap<u32, Taken<T>>>,
+    /// The tolerance a leaf is taken at.
+    tol: geom_core::Tol,
+}
+
+/// What a leaf's taker answered.
+type Taken<T> = Result<std::sync::Arc<<T as topo::AtRestPolicy>::Finished>, Box<topo::NotFinished>>;
+
+impl<T: topo::AtRestPolicy + Decide> TurnsRead<T> {
+    /// Which way `edge` of `framed` turns, the body at place `at`.
+    fn turn(
+        &self,
+        framed: &crate::eval::Framed<T>,
+        at: u32,
+        edge: topo::EdgeKey,
+    ) -> Result<EdgeTurn, TurnUnread> {
+        let held = match framed.holding() {
+            crate::eval::Held::Finished(body) => Some(&**body),
+            crate::eval::Held::Leaf(leaf) => T::leaf_as_finished(leaf),
+        };
+        if let Some(body) = held {
+            return query::edge_turn(body, edge);
+        }
+        let mut taken = self.taken.borrow_mut();
+        let body = taken
+            .entry(at)
+            .or_insert_with(|| framed.holding().finished(self.tol).map_err(Box::new));
+        match body {
+            Ok(body) => query::edge_turn(&**body, edge),
+            Err(why) => Err(TurnUnread::NotFinished(why.clone())),
+        }
+    }
 }
 
 /// A planar face of the body selected from, in that body's own
@@ -718,12 +769,10 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
     let read = match query::face_lean(body, face, pull, band) {
         Ok(read) => read,
         Err(error) => {
-            return leans
-                .holds([None, None])
-                .ok_or_else(|| SelectRefusal::LeanUnread {
-                    name: Box::new(name.clone()),
-                    error,
-                });
+            return holds(leans, [None, None]).ok_or_else(|| SelectRefusal::LeanUnread {
+                name: Box::new(name.clone()),
+                error,
+            });
         }
     };
     let decided = [read.with, read.against].map(|run| {
@@ -740,10 +789,10 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
             .ok()
             .map(|decided| decided.sign == Sign::Positive)
     });
-    if let Some(held) = leans.holds(known) {
+    if let Some(held) = holds(leans, known) {
         return Ok(held);
     }
-    let turned_on = leans.turns_on(known);
+    let turned_on = turns_on(leans, known);
     let undecided = decided
         .into_iter()
         .enumerate()
@@ -764,9 +813,9 @@ fn leans_as<T: topo::AtRestPolicy + Decide>(
 /// # Errors
 ///
 /// [`SelectRefusal::NotAPlane`], [`SelectRefusal::FaceUnresolved`],
-/// [`SelectRefusal::NotALength`], [`SelectRefusal::BadValue`] — faults
-/// of the query's own references, so they surface before a single
-/// margin is taken.
+/// [`SelectRefusal::NotALength`], [`SelectRefusal::BadValue`],
+/// [`SelectRefusal::NoTurnAsked`] — faults of the query itself, so they
+/// surface before a single margin is taken.
 pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
     ev: &Evaluation<T>,
     (var, table): (crate::VarId, &super::NameTable),
@@ -799,6 +848,14 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
                     leans: *leans,
                 })
             }
+            GeomPred::EdgeTurn(turns) if turns.is_empty() => Err(SelectRefusal::NoTurnAsked),
+            GeomPred::EdgeTurn(turns) => Ok(Prepared::Turn {
+                turns: *turns,
+                read: TurnsRead {
+                    taken: std::cell::RefCell::default(),
+                    tol,
+                },
+            }),
         })
         .collect()
 }
@@ -813,12 +870,13 @@ pub(crate) fn prepare<T: topo::AtRestPolicy + Decide>(
 /// [`SelectRefusal::InBand`] when a decided margin is indeterminate,
 /// [`SelectRefusal::Unreadable`] when a decided atom cannot read the
 /// candidate's position, [`SelectRefusal::LeanUnread`] when it cannot
-/// bound a face's lean. The EXACT atoms never error: a missing
+/// bound a face's lean, [`SelectRefusal::TurnUnread`] when the body keeps
+/// no answer to an edge's turn. The EXACT atoms never error: a missing
 /// carrier, a wrong entity kind or an unreadable adjacency is an
 /// honest NO, which is what makes a purely-exact filter total.
 pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
     framed: &crate::eval::Framed<T>,
-    key: EntityKey,
+    EntityRef { body: at, key }: EntityRef,
     atoms: &[Prepared<T>],
     band: Band,
     name: &StableName,
@@ -840,6 +898,19 @@ pub(crate) fn candidate_matches<T: topo::AtRestPolicy + Decide>(
             },
             Prepared::Adjacent(a, b) => match key {
                 EntityKey::Edge(e) => query::edge_adjacent_matches(body, e, *a, *b),
+                EntityKey::Body | EntityKey::Face(_) | EntityKey::Vertex(_) => false,
+            },
+            Prepared::Turn { turns, read } => match key {
+                EntityKey::Edge(e) => match read.turn(framed, at, e) {
+                    Ok(turn) => turns.contains(turn),
+                    Err(error) => {
+                        return Err(SelectRefusal::TurnUnread {
+                            name: Box::new(name.clone()),
+                            others: 0,
+                            error,
+                        });
+                    }
+                },
                 EntityKey::Body | EntityKey::Face(_) | EntityKey::Vertex(_) => false,
             },
             Prepared::Lean { pull, on, leans } => match key {
@@ -941,6 +1012,8 @@ mod census {
             TiedDisagrees,
             Unreadable,
             LeanUnread,
+            TurnUnread,
+            NoTurnAsked,
             Frame,
             NotAPlane,
             FaceUnresolved,
@@ -977,13 +1050,16 @@ mod census {
     #[test]
     fn a_set_turns_on_a_way_that_is_undecided_where_it_has_no_answer() {
         let sides = [None, Some(false), Some(true)];
+        for (k, lean) in Lean::ALL.into_iter().enumerate() {
+            assert_eq!(query::Listed::place(lean), k, "{lean:?}");
+        }
         for bits in 0..16_u8 {
-            let set = LeanSet::of(Lean::ALL.into_iter().filter(|l| bits & lean_bit(*l) != 0));
+            let set = LeanSet::of((0..4).filter(|k| bits >> k & 1 == 1).map(|k| Lean::ALL[k]));
             for known in sides.into_iter().flat_map(|a| sides.map(|b| [a, b])) {
-                let way = set.turns_on(known);
+                let way = turns_on(set, known);
                 assert_eq!(
                     way.is_none(),
-                    set.holds(known).is_some(),
+                    holds(set, known).is_some(),
                     "{set:?} {known:?}"
                 );
                 let Some(way) = way else { continue };
@@ -991,13 +1067,13 @@ mod census {
                 let others = [false, true].map(|other| {
                     let mut known = known;
                     known[1 - way] = known[1 - way].or(Some(other));
-                    set.holds(known)
+                    holds(set, known)
                 });
                 assert!(others.contains(&None), "{set:?} {known:?} turns on {way}");
             }
         }
         let back = LeanSet::of([Lean::Against, Lean::Both]);
-        assert_eq!(back.turns_on([None, None]), Some(1));
+        assert_eq!(turns_on(back, [None, None]), Some(1));
         assert_eq!(format!("{back:?}"), "{Against, Both}");
     }
 
@@ -1022,6 +1098,12 @@ mod census {
                 name: name(),
                 error: LeanUnread::Kind(geom::SurfaceKind::Nurbs),
             },
+            SelectRefusal::TurnUnread {
+                name: name(),
+                others: 2,
+                error: TurnUnread::Unclassed,
+            },
+            SelectRefusal::NoTurnAsked,
             SelectRefusal::Frame {
                 name: name(),
                 error: geom_core::RigidMotionError::NonFinite(

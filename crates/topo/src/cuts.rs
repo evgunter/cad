@@ -729,10 +729,12 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         let piece = &stretch.pieces[0];
         // An authored record goes with the cut, moved as the wall moved it
         // and running from where the new edge starts to where it ends.
-        let declared = |ends: [T; 2]| {
-            let ends = ends.map(|t| on(line, t));
-            let moved =
-                |record| crate::replace_face::mapped_between(record, self.delta, ends, piece.edge);
+        let declared = |carrier: &geom_brep::StatedCurve<T>, [a, b]: [T; 2]| {
+            let ends = (on(line, a), on(line, b));
+            let moved = |record| {
+                let (delta, edge) = (self.delta, piece.edge);
+                crate::offset_restate::record_between(record, delta, carrier, ends, edge, band)
+            };
             piece.declared.map(moved).transpose()
         };
         let spec = |backward: bool| -> Result<EdgeCurveSpec<T>, ReplaceFaceError<T>> {
@@ -746,7 +748,7 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                     surface: chart,
                     image: None,
                     wrap: piece.wrap,
-                    declared: declared(ends)?,
+                    declared: declared(&carrier, ends)?,
                 },
                 carrier,
                 param_start: span.0,

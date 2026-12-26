@@ -167,7 +167,9 @@ fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<
         topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
     };
     let label = pair.label;
-    assert_eq!(shell(&made), Ok(()), "{label}: as it was made");
+    if let Err(e) = shell(&made) {
+        panic!("{label}: as it was made it shells, got {e:?}");
+    }
     let got = shell(&read_back(label, &made));
     let Err(topo::ShellError::Face { error, .. }) = got else {
         panic!("{label}: a face of it refuses, got {got:?}")
