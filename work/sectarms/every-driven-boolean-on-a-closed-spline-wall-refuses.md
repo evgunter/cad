@@ -129,6 +129,11 @@ to the axis through the straight and the square wall.
 | an upright half space through the seam | `PadsMeet { stop: Work }`, pads about 3e-3 | the wall's two side rows are one line, listed twice |
 | the same, 20ε off | `SplineRegionRead::Carrier`, `EntersRead::Enters` | not traced; near the band |
 
+The second line's cause is cured where the wall is smooth across the parting
+line: off the chart's seam by
+`an-edge-between-two-faces-of-one-spline-wall-refuses-when-an-op-re-reads-it`,
+and on it by `a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses`.
+
 Where the operation leaves no whole parting line (`a ∩ b`, `b − a`), the
 second line's poses build.
 

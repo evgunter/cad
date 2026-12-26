@@ -845,10 +845,18 @@ pub fn one_smooth_line<T: Decide>(
 ///   touch the sine between their normals is within the band, so normals that
 ///   agree at one point, and turn continuously at each end, agree at all.
 ///
-/// **Which end each side of the edge names is not asked.** A chart line on the
-/// seam may be stated at either, and both faces may state it at one. Two faces
-/// of one sense that meet at an edge are at its two sides, the edge running
-/// one way about the one and the other way about the other.
+/// **The band is enough here, and inside the chart it is not asked.** Off the
+/// ends one net has one tangent plane at each point, and there is nothing to
+/// compare. At the seam two rows of control meet, as two surfaces do along an
+/// edge, and nothing but a reading says how nearly.
+///
+/// **Which end each side of the edge names is not asked**, since it says
+/// nothing of where the face lies: a line on the seam may be stated at either,
+/// and both faces may state it at one. Two faces on one side of the edge are
+/// told by their senses. The edge runs one way about the one face and the other
+/// way about the other, each lying to the left as its own outward normal sees
+/// it, so two that lie on one side have opposite senses. The caller holds the
+/// two senses to be one.
 fn smooth_across_seam<T: Decide>(
     (surface, chart): (&geom::Surface<T>, &NurbsSurface<T>),
     rows: [crate::Pcurve<T>; 2],

@@ -11,7 +11,7 @@ use std::sync::Arc;
 use geom::{Curve3, Frame, NurbsCurve2, NurbsCurve3, NurbsSurface, Radius, Surface};
 use geom_brep::{EdgeDescription, FaceSense, Pcurve, PcurveCache};
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Point2, Point3, Tol, Vec3};
+use geom_core::{Band, Point2, Point3, Real, Tol, Vec3};
 
 use super::describe_edges;
 use crate::entity::EdgeKey;
@@ -393,7 +393,7 @@ fn an_edge_on_part_of_the_seam_or_across_a_crease_there_is_not_shown_smooth() {
 /// the two beside the seam.
 fn ring(n: i32, r: f64) -> (KnotVector, Vec<(f64, f64)>) {
     let at = |k: i32| {
-        let (s, c) = (std::f64::consts::TAU * (f64::from(k) + 0.5) / f64::from(n)).sin_cos();
+        let (s, c) = Real::sin_cos(std::f64::consts::TAU * (f64::from(k) + 0.5) / f64::from(n));
         (r * c, r * s)
     };
     let (a, b) = (at(0), at(n - 1));
@@ -663,15 +663,20 @@ fn a_side_that_leans_away_between_two_stations_refuses() {
 }
 
 /// **Two senses on one spline record are no one wall**: the face beyond the
-/// edge turned over is the wall folded back on itself, and refuses.
+/// edge turned over is the wall folded back on itself, two faces on one side of
+/// the edge, and refuses. On the chart's seam as off it: both faces may state
+/// the edge at one end of the chart, so their images do not tell the sides, and
+/// the senses do.
 #[test]
 fn a_wall_folded_back_on_itself_refuses() {
-    let (mut body, edge, _) = cut_at(&straight_barrel(), 0.2);
-    let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
-    let face = body.faces.get_mut(sides.minus.face).unwrap();
-    face.sense = face.sense.reversed();
-    let got = describe(&mut body, edge);
-    assert!(refused_unread(&got), "{got:?}");
+    for at in [0.2, 0.0] {
+        let (mut body, edge, _) = cut_at(&straight_barrel(), at);
+        let sides = crate::readback::edge_sides_of(&body, edge, body.get_edge(edge).unwrap());
+        let face = body.faces.get_mut(sides.minus.face).unwrap();
+        face.sense = face.sense.reversed();
+        let got = describe(&mut body, edge);
+        assert!(refused_unread(&got), "at {at}: {got:?}");
+    }
 }
 
 /// **For a surface with an implicit form the record is enough**: the
