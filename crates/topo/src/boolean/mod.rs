@@ -740,7 +740,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use geom_brep::WallRead as R;
         return Some(match read {
             R::Kind => Coincide::Sectors.subject(),
-            R::Frame | R::WindowAtEnd => return None,
+            R::Frame | R::WindowAtEnd | R::Sheet => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

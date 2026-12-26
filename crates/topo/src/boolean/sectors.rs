@@ -3840,9 +3840,18 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// An edge with no such record that its departure reads on the face is on
 /// it as well, where its direction ties: its stretch from the vertex to
 /// its next meeting with the face lies there, and a descent would ask its
-/// bend, which a spline has no bound for. No departure reads against a
-/// spline, cone or spindle face, and that each of the edge's own faces is
-/// on another surface is not checked here (the crate README's *Not yet*
+/// bend, which a spline has no bound for. That holds where each of the
+/// edge's own faces is on another surface, which is not read here: those
+/// faces and `other`'s are pairs of the same vertex search, and
+/// [`super::fan::meeting`] holds it. A pair that it lets cross is on two
+/// surfaces at the vertex; one undecided there refuses; and one with no tilt
+/// and no glue refuses where the two sectors overlap (a plane pair in
+/// [`pair_search`], any other as a [`super::fan::Coincident::Frontier`]).
+///
+/// No bound is read against a spindle sheet, whose face has no sector
+/// ([`crate::sector_face::resolve`]). Against a spline face the departure
+/// may prove nothing, and the bound's direction is then read: a tie there
+/// is [`SideCode::On`] with no bend shown (the crate README's *Not yet*
 /// beside the rule).
 pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     s: &BoolSector<T>,
@@ -4353,8 +4362,9 @@ pub(super) enum InBandDeparture {
 /// **The side code of an edge leaving a vertex against a face through
 /// it** ([`geom_brep::curve_face::carrier_distance::departure`]): the
 /// side of the face's carrier the edge leaves to past its meeting with
-/// it, against the face's outward normal there. `None` where the
-/// carrier has no distance the departure reads.
+/// it, against the face's outward normal there; on a spline face
+/// [`geom_brep::curve_face::carrier_distance::chart_departure`]'s. `None`
+/// where neither reads one.
 pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     edge: &BoundCurve<T, PartnerFace>,
     surface: &geom::Surface<T>,
@@ -4362,9 +4372,19 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
     in_band: InBandDeparture,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{DepartureRefusal, departure};
+    use geom_brep::curve_face::carrier_distance::{
+        DepartureRefusal, Leaves, chart_departure, departure,
+    };
     let span = geom_brep::curve_pair::Span::new(&edge.carrier, edge.params);
     let read = SectorPairRead::FaceDeparture;
+    if surface.spline_chart().is_some() {
+        let leaves = chart_departure(read, &span, edge.from, surface, normal.vec(), band);
+        return Ok(leaves.map(|leaves| match leaves {
+            Leaves::Above => SideCode::Out,
+            Leaves::Below => SideCode::In,
+            Leaves::On => SideCode::On,
+        }));
+    }
     let leaves = match departure(read, &span, edge.from, surface, band) {
         Ok(leaves) => leaves,
         Err(DepartureRefusal::InBand(Some(_))) if in_band == InBandDeparture::Holds => {
@@ -4382,7 +4402,7 @@ pub(super) fn departure_code<T: geom_brep::ScalarLanes>(
 
 /// The side code of an edge that `leaves` its vertex off `surface`: which
 /// side of the carrier is out, by the face's outward `normal` there. `None`
-/// where the carrier has no distance the reading reads.
+/// where the carrier has no closed-form foot (a spline).
 ///
 /// # Errors
 ///
@@ -4394,12 +4414,12 @@ fn carrier_side_code<T: geom_brep::ScalarLanes>(
     leaves: geom_brep::curve_face::carrier_distance::Leaves,
     band: Band,
 ) -> Result<Option<SideCode>, BooleanError> {
-    use geom_brep::curve_face::carrier_distance::{Leaves, distance};
+    use geom_brep::curve_face::carrier_distance::{Leaves, foot};
     let at = edge.carrier.eval(match edge.from {
         geom_brep::curve_pair::SpanEnd::Start => edge.params.0,
         geom_brep::curve_pair::SpanEnd::Stop => edge.params.1,
     });
-    let Some((_, _, along)) = distance(surface, at) else {
+    let Some((_, _, along)) = foot(surface, at) else {
         return Ok(None);
     };
     let sense = decide(
@@ -8741,6 +8761,55 @@ mod edge_on_carrier_rows {
         }
     }
 
+    /// **An edge lying in a curved face that no face of its own is glued to
+    /// is on it, and one tangent to the face is on the side it bends away
+    /// to**, at either bound: on a cone, and on a spline wall, whose bend is
+    /// not certified at the vertex. A straight edge tangent to the wall
+    /// across its rulings leaves it at second order, and an arc that bends
+    /// more than the wall does goes in.
+    ///
+    /// Red where a tie against a spline face reads `On` with nothing shown.
+    #[test]
+    fn an_edge_tangent_to_an_unglued_curved_face_reads_where_it_goes() {
+        let (b, o) = (band(), Point3::origin());
+        let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+        let line = |d: Vec3<f64>| Curve3::line(o, geom_core::UnitVec3::squared(d));
+        // Down by `k·x²` at `x`: the wall falls by `x²/5`.
+        let falling = |k: f64| nurbs([1.0; 3], [o, o + x * 0.25, o + x * 0.5 - z * (0.25 * k)]);
+        // The cone about `x + z`'s own axis whose tangent plane at the origin
+        // is `z = 0`: its ruling there runs along `x`.
+        let half = core::f64::consts::FRAC_PI_4;
+        let axis = Vec3::new(half.cos(), 0.0, -half.sin());
+        let cone_surface = geom::Surface::Cone {
+            frame: geom::Frame::new(o - x, axis, y),
+            slope: geom::ConeSlope::fixture_half_angle(half),
+        };
+        let bend = FaceBend::at(&cone_surface, geom_brep::FaceSense::ALONG, o);
+        let cone = face(cone_surface, bend);
+        let rows = [
+            (&cone, "the ruling", line(x), SideCode::On),
+            (&cone, "across the rulings", line(y), SideCode::Out),
+            (&cone, "bent in", falling(0.2), SideCode::In),
+            (&cone, "bent out", falling(-0.2), SideCode::Out),
+            (&wall(), "the ruling", line(y), SideCode::On),
+            (&wall(), "across the rulings", line(x), SideCode::Out),
+            (&wall(), "bent as the wall", falling(0.2), SideCode::On),
+            (&wall(), "bent more", falling(0.3), SideCode::In),
+            (&wall(), "bent less", falling(0.1), SideCode::Out),
+        ];
+        for (face, what, carrier, want) in rows {
+            for which in [Which::Start, Which::End] {
+                let s = leaving(&carrier, 0.9, which, NOTHING);
+                let kind = face.carried.as_deref().unwrap().face.as_ref().unwrap().kind();
+                assert_eq!(
+                    bound_code(&s, which, face, None, b).unwrap(),
+                    want,
+                    "{what} of {kind:?} at {which:?}"
+                );
+            }
+        }
+    }
+
     /// **An analytic edge in a plane reads `On` it by either route**: a line
     /// and a circle lying in the floor, by the record and by the departure
     /// with none. It pins the two routes' agreement, and holds whichever is
@@ -9161,7 +9230,8 @@ mod edge_on_carrier_rows {
     /// refuses with that pair** (a premise of the departure's `On`, held by
     /// the pair search and not by this reading): the two faces are a pair of the vertex
     /// search themselves, so a tilt between them in the band refuses the
-    /// search, whichever pair's bounds read the edge `On`. Tilted clear of
+    /// search, whichever pair's bounds read the edge `On` and whichever
+    /// operand is asked first. Tilted clear of
     /// the plane, the face is on another surface and the search answers.
     #[test]
     fn an_edge_of_a_face_undecided_against_the_plane_refuses() {
@@ -9170,7 +9240,7 @@ mod edge_on_carrier_rows {
             Point3::origin(),
             geom_core::UnitVec3::squared(Vec3::unit_x()),
         );
-        let search = |tilt: f64| {
+        let search = |tilt: f64, turned: bool| {
             let (sin, cos) = tilt.sin_cos();
             let up = Vec3::new(0.0, cos, sin);
             let lying = leaving(&edge, 1.0, Which::Start, NOTHING);
@@ -9191,27 +9261,100 @@ mod edge_on_carrier_rows {
             );
             let body = Body::new();
             let vertex = VertexKey::default();
+            let (own, floor) = (core::slice::from_ref(&own), core::slice::from_ref(&floor));
             pair_search(
                 ([&body, &body], [vertex, vertex]),
-                [&[own], core::slice::from_ref(&floor)],
+                if turned { [floor, own] } else { [own, floor] },
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
                 b,
             )
         };
-        let undecided = search(3.0 * b.zero());
-        assert!(
-            matches!(
-                undecided,
-                Err(BooleanError::Escalated {
-                    decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
-                    ..
-                })
-            ),
-            "{undecided:?}"
-        );
-        assert!(search(0.1).is_ok(), "on another surface");
+        for turned in [false, true] {
+            let undecided = search(3.0 * b.zero(), turned);
+            assert!(
+                matches!(
+                    undecided,
+                    Err(BooleanError::Escalated {
+                        decision: BooleanDecision::Coincidence(Coincide::CornerCrossing, _),
+                        ..
+                    })
+                ),
+                "{undecided:?}"
+            );
+            assert!(search(0.1, turned).is_ok(), "on another surface");
+        }
+    }
+
+    /// **A curved own face as well, and in both operand orders**: a cylinder
+    /// through an edge that lies in the plane, its tangent plane along the
+    /// edge tilted in the band, refuses the search. Tangent there, the two
+    /// are recorded a coincidence that no door glued, which the pass over the
+    /// records refuses ([`super::super::fan::Coincident::Frontier`]). Tilted
+    /// clear, the cylinder is on another surface and the search answers.
+    ///
+    /// Red where the search answers for a pair undecided, in either order.
+    #[test]
+    fn an_edge_of_a_curved_face_undecided_against_the_plane_refuses_in_both_orders() {
+        let (b, floor) = (band(), floor());
+        let x = Vec3::unit_x();
+        let edge = Curve3::line(Point3::origin(), geom_core::UnitVec3::squared(x));
+        let search = |tilt: f64, turned: bool| {
+            let (sin, cos) = tilt.sin_cos();
+            let up = Vec3::new(0.0, cos, sin);
+            let n = x.cross(up);
+            let wall = geom::Surface::Cylinder {
+                frame: geom::Frame::new(Point3::origin() - n * 2.0, x, up),
+                radius: geom_core::Size::fixture(2.0),
+            };
+            let lying = leaving(&edge, 1.0, Which::Start, NOTHING);
+            let bend = FaceBend::at(&wall, geom_brep::FaceSense::ALONG, Point3::origin());
+            let own = BoolSector {
+                carried: lying.carried,
+                ..hand_sector((x, up), n, 1.0, 1, bend)
+            };
+            let on = bound_code(&own, Which::Start, &floor, None, b).unwrap();
+            assert_eq!(on, SideCode::On, "the edge lies in the plane at any tilt");
+            let body = Body::new();
+            let vertex = VertexKey::default();
+            let (own, floor) = (core::slice::from_ref(&own), core::slice::from_ref(&floor));
+            pair_search(
+                ([&body, &body], [vertex, vertex]),
+                if turned { [floor, own] } else { [own, floor] },
+                &super::super::ReductionContacts::default(),
+                |_, _| None,
+                |_, _| None,
+                b,
+            )
+        };
+        for turned in [false, true] {
+            for tilt in [3.0 * b.zero(), -3.0 * b.zero()] {
+                let undecided = search(tilt, turned);
+                assert!(
+                    matches!(
+                        undecided,
+                        Err(BooleanError::Escalated {
+                            decision: BooleanDecision::Coincidence(..),
+                            ..
+                        })
+                    ),
+                    "{undecided:?}"
+                );
+            }
+            let tangent = search(0.0, turned).unwrap();
+            let [record] = &tangent[..] else {
+                panic!("one record of the two: {tangent:?}");
+            };
+            assert!(
+                matches!(
+                    record.coincident,
+                    Some(super::super::fan::Coincident::Frontier(_))
+                ),
+                "{record:?}"
+            );
+            assert!(search(0.1, turned).is_ok(), "on another surface");
+        }
     }
 
     /// **A bound on both faces by the record names its ray by its cosine

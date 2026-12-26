@@ -41,6 +41,7 @@ use geom_core::{
 };
 
 use crate::AnalyticRung3Refusal;
+use crate::curve_face::carrier_distance::Leaves;
 use crate::curve_face::pose;
 use crate::curve_pair::Span;
 use crate::pcurve_cache::Limb2Locus;
@@ -677,6 +678,18 @@ pub trait ValueLanes:
         reach: Self::Value,
     ) -> Result<f64, crate::ChartArmRefusal>;
 
+    /// **Which side of a spline chart a span leaves an end to**, on this
+    /// scalar's value channel ([`crate::curve_face::chart_departure`], which
+    /// says what each parameter is).
+    fn chart_departure<N: geom_core::Names>(
+        name: N,
+        carrier: &Curve3<Self::Value>,
+        span: ((Self::Value, Self::Value), crate::curve_pair::SpanEnd),
+        surface: &Surface<Self::Value>,
+        outward: Vec3<Self::Value>,
+        band: Band,
+    ) -> Option<Leaves>;
+
     /// **The reader of a spline chart's curvature arm on this scalar's
     /// value channel** ([`crate::NurbsLane::chart_arm`]), so an edge's
     /// class is read there as a build at that scalar reads it.
@@ -812,6 +825,19 @@ macro_rules! the_reader {
                 crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
             }
 
+            fn chart_departure<N: geom_core::Names>(
+                name: N,
+                carrier: &Curve3<Self>,
+                span: ((Self, Self), crate::curve_pair::SpanEnd),
+                surface: &Surface<Self>,
+                outward: Vec3<Self>,
+                band: Band,
+            ) -> Option<Leaves> {
+                crate::curve_face::chart_departure::departure(
+                    name, carrier, span, surface, outward, band,
+                )
+            }
+
             fn arm_reader() -> crate::ArmReader<Self::Value> {
                 crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
             }
@@ -851,6 +877,19 @@ where
         crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
     }
 
+    fn chart_departure<N: geom_core::Names>(
+        name: N,
+        carrier: &Curve3<Self>,
+        span: ((Self, Self), crate::curve_pair::SpanEnd),
+        surface: &Surface<Self>,
+        outward: Vec3<Self>,
+        band: Band,
+    ) -> Option<Leaves> {
+        crate::curve_face::chart_departure::departure(
+            name, carrier, span, surface, outward, band,
+        )
+    }
+
     fn arm_reader() -> crate::ArmReader<Self::Value> {
         crate::NurbsLaneOf::arm_reader(crate::NurbsLane::<Self>::certified())
     }
@@ -881,6 +920,17 @@ macro_rules! the_base {
                 reach: $base,
             ) -> Result<f64, crate::ChartArmRefusal> {
                 <$base as ValueLanes>::chart_arm(chart, p, reach)
+            }
+
+            fn chart_departure<N: geom_core::Names>(
+                name: N,
+                carrier: &Curve3<$base>,
+                span: (($base, $base), crate::curve_pair::SpanEnd),
+                surface: &Surface<$base>,
+                outward: Vec3<$base>,
+                band: Band,
+            ) -> Option<Leaves> {
+                <$base as ValueLanes>::chart_departure(name, carrier, span, surface, outward, band)
             }
 
             fn arm_reader() -> crate::ArmReader<Self::Value> {

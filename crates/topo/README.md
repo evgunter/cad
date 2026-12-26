@@ -438,10 +438,20 @@ the *one-sided cover*:
   is, where each of its own faces is decided to be on another surface.
   If one is not, the question is whether the two faces are one surface,
   and that has its own door.
-  *Not yet*: an edge lying in a spline, cone or spindle face is on it only by a glue
-  (`work/topo/a-departure-reads-no-side-of-a-spline-cone-or-spindle-face.md`);
-  and the condition on its own faces is relied on and not checked
-  (`work/topo/an-edges-on-by-lying-assumes-its-own-faces-are-elsewhere.md`).
+  - The search over the two solids' corners reads that condition. Each face
+    of the edge is itself a pair there with the face that the edge lies in.
+    Two faces that cross at the corner are on two surfaces. A pair that is
+    undecided refuses the search, and so does one that is tangent with no
+    glue where the two corners overlap.
+  - It holds for a face of every kind but a spindle sheet's. No corner of
+    such a face is read yet, so a Boolean refuses at it before it asks
+    (`src/sector_face.rs`).
+  - On a spline face it takes a proof: the edge's image in the face's chart
+    is within tolerance of the edge all along. An edge tangent to the face
+    that is not on it is read by where it goes.
+    *Not yet*: where neither is proved, the edge is read by its direction,
+    and a direction in the face's tangent plane reads as on it
+    (`work/topo/a-corner-bound-tied-against-a-spline-face-reads-on-with-no-bend-shown.md`).
 
 **A cut reads its tool as material.** `[topo.cut-material]` A tool may
 be several solids that rest on each other or overlap. Then `t − (p ⊔ q)`
