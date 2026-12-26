@@ -34,8 +34,7 @@
 //! interrogate the ENTITY a name resolves to — so they are a FILTER at
 //! the materializer, not a new pattern leaf: [`select_where`] with a
 //! conjunction of [`GeomPred`] atoms (SELECT-DESIGN §§1-2, ratified
-//! #286; the LB7 deferral this discharges). Convexity stays reserved
-//! and unbuilt (GS-Q2 — see [`GeomPred`]).
+//! #286; the LB7 deferral this discharges).
 //!
 //! # Shaped as data, not closures
 //!
@@ -1211,7 +1210,9 @@ pub fn one_body<T: topo::AtRestPolicy + Decide>(
 /// [`SelectRefusal`] — the two honesty obligations decided predicates
 /// bring (an in-band margin refuses rather than silently including or
 /// excluding; a tied name whose candidates DISAGREE cannot be
-/// half-selected), plus the static faults of a malformed query. A
+/// half-selected); an edge whose turn the body keeps no answer to
+/// ([`SelectRefusal::TurnUnread`]); and the static faults of a malformed
+/// query. A
 /// purely-EXACT `geom` produces none of them on a well-formed name
 /// table — the exception being [`SelectRefusal::Unreadable`], which a
 /// table entry pointing outside its node's payload would raise for any
@@ -1273,10 +1274,19 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
     let atoms = geompred::prepare(ev, (var, table), geom, params, tol)?;
     let band = Band::linear(tol)?;
     let mut out: Vec<StableName> = Vec::new();
-    for (name, entry) in table.iter() {
-        if !sel.matches(name) {
-            continue;
-        }
+    let read = |name: &StableName, ent: EntityRef| {
+        let unreadable = |error| SelectRefusal::Unreadable {
+            name: Box::new(name.clone()),
+            error,
+        };
+        let body = ev
+            .read_body(var, ent.body)
+            .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
+            .map_err(unreadable)?;
+        geompred::candidate_matches(body, ent, &atoms, band, name)
+    };
+    let mut names = table.iter().filter(|(name, _)| sel.matches(name));
+    while let Some((name, entry)) = names.next() {
         if atoms.is_empty() {
             out.push(name.clone());
             continue;
@@ -1290,16 +1300,21 @@ fn filtered<T: topo::AtRestPolicy + Decide>(
         let candidates: &[EntityRef] = entry.entities();
         let mut matched = 0usize;
         for ent in candidates {
-            let unreadable = |error| SelectRefusal::Unreadable {
-                name: Box::new(name.clone()),
-                error,
-            };
-            let body = ev
-                .read_body(var, ent.body)
-                .map_err(|standing| unreadable(interrogate::InterrogateError::Standing(standing)))?
-                .map_err(unreadable)?;
-            if geompred::candidate_matches(body, ent.key, &atoms, band, name)? {
-                matched += 1;
+            match read(name, *ent) {
+                Ok(matches) => matched += usize::from(matches),
+                Err(SelectRefusal::TurnUnread { name, error, .. }) => {
+                    let unread = |(name, entry): &(&StableName, &super::table::Entry)| {
+                        entry.entities().iter().any(|ent| {
+                            matches!(read(name, *ent), Err(SelectRefusal::TurnUnread { .. }))
+                        })
+                    };
+                    return Err(SelectRefusal::TurnUnread {
+                        name,
+                        others: names.filter(unread).count(),
+                        error,
+                    });
+                }
+                Err(refusal) => return Err(refusal),
             }
         }
         if matched == candidates.len() {
