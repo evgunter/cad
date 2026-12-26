@@ -93,7 +93,7 @@ mod tests {
 
     /// The cone of slope `slope` with its apex at `apex`, along `axis`.
     fn cone(apex: (f64, f64, f64), axis: Vec3<f64>, slope: f64) -> Surface<f64> {
-        let axis = UnitVec3::squared(axis);
+        let axis = UnitVec3::along(axis);
         Surface::Cone {
             frame: Frame::of_motion(&RigidMotion::squared_about_stated(
                 Point3::new(apex.0, apex.1, apex.2),
@@ -185,7 +185,7 @@ mod tests {
         }
         let off = cone((3.0 * band().zero(), 0.0, 4.0), up, 0.5);
         for circle in circle(&one, &off, (1.0, 2.0)) {
-            let predicate = circle.err().and_then(|e| e.predicate);
+            let predicate = circle.err().map(|e| e.predicate);
             assert_eq!(predicate, Some(CoaxialConesRead::Axes.erased()));
         }
     }

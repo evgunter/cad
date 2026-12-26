@@ -43,7 +43,7 @@ fn aims(body: &AtRestBody<f64>, band: Band) -> (Vec<String>, Vec<geom_core::Pred
         .verdicts
         .iter()
         .map(|v| v.predicate)
-        .chain(log.escalations.iter().filter_map(|e| e.source.predicate))
+        .chain(log.escalations.iter().map(|e| e.source.predicate))
         .collect();
     (read, predicates)
 }

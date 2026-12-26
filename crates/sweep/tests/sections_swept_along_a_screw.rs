@@ -12,9 +12,9 @@ use core::f64::consts::{PI, TAU};
 use std::collections::HashMap;
 
 use geom::surfaces::screw::general_routes_of;
-use geom_core::{Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
+use geom_core::{Band, Decide, Interval, Point2, Point3, Sym, Tol, Vec2, Vec3};
 use profile::{
-    ConstructedProfile, End, Open, PlanarChain, SketchPlane, Start, ValidatedProfile, Via,
+    ConstructedProfile, End, PlanarChain, SketchPlane, Start, ValidatedProfile, Via, start,
 };
 use sweep::{RevolveAxis, ScrewSection, ScrewSweepError, ScrewSwept, screw_sweep};
 
@@ -40,8 +40,7 @@ fn axis<T: Decide>(x: f64) -> RevolveAxis<T> {
 }
 
 fn outline<T: Decide>(at: &[(f64, f64)]) -> PlanarChain<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -73,8 +72,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
     at: &[(f64, f64)],
     plane: SketchPlane<T>,
 ) -> ValidatedProfile<T> {
-    let mut path = Open
-        .at(p2(at[0].0, at[0].1))
+    let mut path = start(p2(at[0].0, at[0].1))
         .line_to(p2(at[1].0, at[1].1), tol())
         .unwrap();
     for &(x, y) in &at[2..] {
@@ -121,9 +119,9 @@ fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, S
 const SPRING_TURN: f64 = P * P * TAU * 5.0e-3;
 
 /// Whether a screw's walls were read the general way by the one stage that
-/// has no other: which side of a body its material is on is told by a ray
-/// against each of its faces, a spline's through its cells. The ray is one
-/// for a body, and what it costs is a wall's cells, so its turns.
+/// has no other: a point against a solid holds each spline face's cells, to
+/// place a ray's crossings against its trim, and they are listed for the
+/// whole wall. The ray itself is read against the wall's section.
 fn none_but_a_ray(general: &[&str]) -> bool {
     general
         .iter()
@@ -239,6 +237,120 @@ fn a_long_spring_stands_through_every_stage() {
     }
 }
 
+/// **Points asked of a long body**, by what its section says of them: at a
+/// distance from the axis and a height over the climb that the point's own
+/// turn brings it to, `holds` says whether the section holds it. `flank` is
+/// a place of it on a side of the section, each side of which is asked
+/// close by. The points stand two climbs inside the ends, about the axis
+/// (the world's `x`), and one that the section does not settle to twenty
+/// microns is asked again elsewhere.
+///
+/// What `holds` says takes up `want` of the volume, so what the body says
+/// at every point is that volume too.
+fn asked(
+    what: &str,
+    swept: &ScrewSwept<f64>,
+    (climb, turns, reach): (f64, f64, f64),
+    holds: impl Fn(f64, f64) -> bool,
+    flank: (f64, f64),
+    want: f64,
+) {
+    let mut rng = test_utils::fuzz::start(what);
+    let replay = test_utils::fuzz::replay();
+    let at = |r: f64, turn: f64, h: f64| {
+        Point3::new(h + climb * turn / TAU, -r * turn.sin(), r * turn.cos())
+    };
+    let settled = |r: f64, h: f64| {
+        let d = 2.0e-5;
+        let here = holds(r, h);
+        let near = [(d, 0.0), (-d, 0.0), (0.0, d), (0.0, -d)];
+        near.iter()
+            .all(|(a, b)| holds((r + a).abs(), h + b) == here)
+            .then_some(here)
+    };
+    let mut points = Vec::new();
+    let whole = |rng: &mut test_utils::fuzz::Rng| climb * (2.0 + rng.below(36) as f64);
+    assert!(turns >= 40.0);
+    while points.len() < test_utils::fuzz::scaled(12) {
+        let (r, h) = (reach * rng.unit().sqrt(), climb * rng.unit());
+        if let Some(held) = settled(r, h) {
+            points.push((held, at(r, rng.range(0.0, TAU), h + whole(&mut rng))));
+        }
+    }
+    for side in [-1.0, 1.0] {
+        let (r, h) = (flank.0, flank.1 + side * 30.0 * tol().eps());
+        points.push((holds(r, h), at(r, rng.range(0.0, TAU), h + whole(&mut rng))));
+    }
+    let filled = (0..200_000)
+        .filter(|_| holds(reach * rng.unit().sqrt(), climb * rng.unit()))
+        .count() as f64
+        / 200_000.0;
+    let volume = filled * PI * reach * reach * climb;
+    assert!((volume - want).abs() <= 0.02 * want, "{what}: {volume:e}");
+    let band = Band::linear(tol()).unwrap();
+    let (solid, _) = swept.body.solids().next().expect("one solid");
+    let faces = topo::SolidFaces::of(&swept.body, solid).unwrap();
+    let ((), general) = general_routes_of(|| {
+        for (held, q) in points {
+            let says = topo::point_in_solid_faces(&faces, q, band, tol());
+            let right = match says {
+                Ok(topo::SolidContainment::In) => held,
+                Ok(topo::SolidContainment::Out) => !held,
+                _ => false,
+            };
+            assert!(right, "{what}: {q:?} is {says:?}, held {held}, {replay}");
+        }
+    });
+    assert!(none_but_a_ray(&general), "{what}: {general:?}");
+}
+
+/// *Red where* a ray misses a crossing of a long thread or finds one that is
+/// not there, or no ray settles.
+#[test]
+fn a_long_rod_says_what_it_holds() {
+    let (rod, general) = general_routes_of(|| rod::<f64>(0.0, P, 40.0));
+    assert!(none_but_a_ray(&general), "{general:?}");
+    let low = R - DEPTH;
+    let out = |h: f64| {
+        let h = (h / P).rem_euclid(1.0);
+        let fall = DEPTH / 0.3125;
+        match h {
+            h if h < 0.125 => R,
+            h if h < 0.4375 => R - fall * (h - 0.125),
+            h if h < 0.6875 => low,
+            h => low + fall * (h - 0.6875),
+        }
+    };
+    asked(
+        "a long rod",
+        &rod.unwrap(),
+        (P, 40.0, 1.2 * R),
+        |r, h| r < out(h),
+        (R - 0.5 * DEPTH, 0.281_25 * P),
+        m6_climb(),
+    );
+}
+
+/// The same of a spring.
+#[test]
+fn a_long_spring_says_what_it_holds() {
+    let (spring, general) = general_routes_of(|| spring::<f64>(40.0));
+    assert!(none_but_a_ray(&general), "{general:?}");
+    let climb = 2.0 * P;
+    let holds = |r: f64, h: f64| {
+        let h = (h / climb + 0.5).rem_euclid(1.0) - 0.5;
+        (r - 5.0e-3).abs() < 0.5 * P && (h * climb).abs() < 0.5 * P
+    };
+    asked(
+        "a long spring",
+        &spring.unwrap(),
+        (climb, 40.0, 6.5e-3),
+        holds,
+        (5.2e-3, 0.5 * P),
+        SPRING_TURN,
+    );
+}
+
 /// The start angle is where the section stands along the axis: at each of
 /// 24 about the turn, eight to a test, a rod of twenty turns builds and
 /// measures as the body turned.
@@ -327,8 +439,7 @@ fn a_bar_twists_about_an_axis_across_it() {
             .unwrap()
     };
     let ring = |at: &[(f64, f64)]| {
-        let mut path = Open
-            .at(p2::<f64>(at[0].0, at[0].1))
+        let mut path = start(p2::<f64>(at[0].0, at[0].1))
             .line_to(p2(at[1].0, at[1].1), tol())
             .unwrap();
         for &(x, y) in &at[2..] {
@@ -411,7 +522,7 @@ fn rounded_root() -> PlanarChain<f64> {
     let run = up * half.tan();
     let mid = 0.5 * P;
     let foot = R - up;
-    Open.at(p2(R, 0.0))
+    start(p2(R, 0.0))
         .line_to(p2(R, mid - end - run), tol())
         .unwrap()
         .line_to(p2(foot, mid - end), tol())
@@ -716,7 +827,7 @@ fn close_turns_of_a_shallow_screw_are_served() {
 #[test]
 fn turns_that_touch_at_a_corner_meet() {
     let (x, a, h) = (5.0e-3, 0.4e-3, 0.5 * P);
-    let start = || Open.at(p2(x, -h)).line_to(p2(x + a, 0.0), tol()).unwrap();
+    let start = || start(p2(x, -h)).line_to(p2(x + a, 0.0), tol()).unwrap();
     let lines = start()
         .line_to(p2(x, h), tol())
         .unwrap()
@@ -751,7 +862,7 @@ fn turns_that_touch_at_a_corner_meet() {
         for hand in [1.0, -1.0] {
             let e = beside(&profile, hand * P, 1.5).map(drop).unwrap_err();
             assert!(
-                matches!(&e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y] } if x != y),
+                matches!(&e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. } if x != y),
                 "{what}: {e:?}"
             );
             beside(&profile, hand * 1.05 * P, 0.1).unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -800,7 +911,7 @@ fn an_outline_that_runs_back_over_its_copy_is_refused() {
     };
     let e = screw_sweep(section, P, 1.0, tol()).map(drop).unwrap_err();
     assert!(
-        matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y] }
+        matches!(e, ScrewSweepError::TurnsMeet { turns: 1, segments: [x, y], .. }
             if (x.segment, y.segment) == (3, 0)),
         "{e:?}"
     );
@@ -811,7 +922,7 @@ fn an_outline_that_runs_back_over_its_copy_is_refused() {
 #[test]
 fn a_hole_too_near_its_section_is_refused() {
     let ring = |(x, y): (f64, f64), (a, b): (f64, f64)| {
-        Open.at(p2(x - a, y - b))
+        start(p2(x - a, y - b))
             .line_to(p2(x + a, y - b), tol())
             .unwrap()
             .line_to(p2(x + a, y + b), tol())
@@ -838,7 +949,7 @@ fn a_hole_too_near_its_section_is_refused() {
     assert!(
         matches!(
             made(gap, 0.8),
-            Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] }) if x.loop_index != y.loop_index
+            Err(ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. }) if x.loop_index != y.loop_index
         ),
         "{:?}",
         made(gap, 0.8)
@@ -952,8 +1063,8 @@ fn a_walls_stretch_bounds_its_partials() {
     }
 }
 
-/// **The guard that the stages stand under fires**: a point is found
-/// against a solid through every cell of its walls, a screw's too.
+/// **The guard that the stages stand under fires**: a point against a solid
+/// lists every cell of its walls, a screw's too.
 #[test]
 fn a_reader_of_a_screws_turns_is_seen() {
     let swept = spring::<f64>(1.0).unwrap();
@@ -975,7 +1086,7 @@ fn a_section_too_narrow_for_its_screw_is_refused() {
     let x = 2.0e-3;
     // Two arcs between two corners.
     let between = |a: Point2<f64>, over: Point2<f64>, b: Point2<f64>, back: Point2<f64>| {
-        Open.at(a)
+        start(a)
             .arc_to(Via { q: over, p: b }, tol())
             .unwrap()
             .arc_to(Via { q: back, p: Start }, tol())
@@ -1023,7 +1134,7 @@ fn a_section_too_narrow_for_its_screw_is_refused() {
         assert!(
             matches!(
                 &e,
-                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y] } if x == y
+                ScrewSweepError::TurnsMeet { turns: 0, segments: [x, y], .. } if x == y
             ),
             "{what}: {e:?}"
         );

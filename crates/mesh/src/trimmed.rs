@@ -4430,7 +4430,7 @@ pub(super) mod tests {
         ));
         let carrier = geom::Curve3::line(
             Point3::new(0.1, 0.1, 0.0),
-            geom_core::UnitVec3::checked(geom_core::Vec3::new(
+            geom_core::UnitVec3::along(geom_core::Vec3::new(
                 core::f64::consts::FRAC_1_SQRT_2,
                 core::f64::consts::FRAC_1_SQRT_2,
                 0.0,
@@ -5250,7 +5250,7 @@ pub(super) mod tests {
     /// by the section ellipse.
     fn cone_and_torus_bodies() -> Vec<(String, topo::Body<f64>)> {
         use geom_core::{Point2, Point3, Tol, Vec2, Vec3};
-        use profile::path::{Open, Start};
+        use profile::path::{Start, start};
         use profile::{ArcSweep, Center, Profile, ProfileLoop, RawLoop as _, SketchPlane};
         use sweep::{Revolution, RevolveAxis, revolve};
         let tol = Tol::witness();
@@ -5265,8 +5265,7 @@ pub(super) mod tests {
             dir: Vec2::new(0.0, dir),
         };
         let at = |x: f64, y: f64| Point2::new(x / 64.0, y / 64.0);
-        let vessel: ProfileLoop<f64> = Open
-            .at(at(0.0, 0.0))
+        let vessel: ProfileLoop<f64> = start(at(0.0, 0.0))
             .line_to(at(5.0, 0.0), tol)
             .unwrap()
             .line_to(at(5.0, 4.0), tol)

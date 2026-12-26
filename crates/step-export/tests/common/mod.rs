@@ -184,14 +184,13 @@ pub fn donut() -> Body<f64> {
 /// neck would add faces without adding that. The two bodies share a
 /// name and a globe, not a volume.
 pub fn lily_lantern() -> Body<f64> {
-    use profile::{ArcSweep, Center, Open, Start};
+    use profile::{ArcSweep, Center, Start, start};
     use sweep::{Revolution, revolve};
     let (globe, top, mouth, lip_r, lip_drop): (f64, f64, f64, f64, f64) =
         (0.44, 0.40, 0.36, 0.09, 0.16);
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     let r_mouth = (globe.powi(2) - mouth.powi(2)).sqrt();
-    let lp = Open
-        .at(Point2::new(0.0, top))
+    let lp = start(Point2::new(0.0, top))
         .line_to(Point2::new(r_top, top), Tol::witness())
         .unwrap()
         // The belly, on the globe's own carrier: past the equator, so
@@ -416,7 +415,7 @@ pub fn two_stub_complement() -> Body<f64> {
 /// on simple extrusions and diverges on boolean results — a helper that
 /// used them would silently compare the wrong pairs on precisely the
 /// most interesting bodies.
-pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
+pub fn walk_order(body: &AtRestBody<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for (_, solid) in body.solids() {
@@ -444,11 +443,11 @@ pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) 
 
 /// A solid's `shells`, its `Outer` first and its voids after in stored
 /// order: the order the writer emits them in.
-pub fn outer_first(body: &Body<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
+pub fn outer_first(body: &AtRestBody<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
     if shells.len() < 2 {
         return shells.to_vec();
     }
-    let rows = topo::classify_shells_of(&at_rest(body), shells, Tol::witness())
+    let rows = topo::classify_shells_of(body, shells, Tol::witness())
         .expect("a multi-shell solid at rest classifies");
     let is_outer = |shell: &topo::ShellKey| {
         rows.iter()

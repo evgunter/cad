@@ -1048,9 +1048,8 @@ fn a_split_on_a_faces_plane_lays_its_crossings_on_that_face() {
 fn a_corner_the_tool_passes_through_is_not_on_it_by_construction() {
     use geom_core::Point3;
     let band = geom_core::Band::linear(Tol::witness()).expect("the witness band");
-    let turn =
-        editor_core::Frame::rotate_then_translate([1.0, 2.0, 3.0], 0.4, [0.5, 0.5, 0.25], band)
-            .expect("a turn about a unit axis");
+    let turn = editor_core::rotate_then_translate([1.0, 2.0, 3.0], 0.4, [0.5, 0.5, 0.25], band)
+        .expect("a turn about a unit axis");
     let mut heights: Vec<f64> = [0.0, 1.0]
         .into_iter()
         .flat_map(|x| {
@@ -1058,7 +1057,7 @@ fn a_corner_the_tool_passes_through_is_not_on_it_by_construction() {
                 .into_iter()
                 .flat_map(move |y| [0.0, 1.0].map(|z| [x, y, z]))
         })
-        .map(|[x, y, z]| turn.affine().transform_point(Point3::new(x, y, z)).z)
+        .map(|[x, y, z]| turn.to_affine().transform_point(Point3::new(x, y, z)).z)
         .collect();
     heights.sort_by(f64::total_cmp);
     let level = heights[3];
@@ -1143,7 +1142,7 @@ fn a_placed_halfs_crossings_are_not_on_the_unplaced_face_by_construction() {
         doc,
         slab,
         upper,
-        &editor_core::Frame::translation([0.25, 0.0, 0.0]),
+        &editor_core::test_support::shift([0.25, 0.0, 0.0]),
     );
     let (doc, union) = insert(
         doc,
@@ -1400,7 +1399,7 @@ fn a_profile_junction_the_lattice_reads_as_a_corner_is_no_row() {
     let (doc, p) = profile_of(
         doc,
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: len2(c),
@@ -1452,7 +1451,7 @@ fn a_profile_junction_on_one_carrier_refuses_at_evaluation() {
     let node = Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([10.0, 0.0]))),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, rise]))),
                 ProgramStep::LineTo(ProgramTarget::Point(len2([10.001, 5.0]))),
@@ -2412,7 +2411,7 @@ fn two_copies_meeting_by_the_same_face_are_not_one_construction() {
     let doc = ProfileDoc::empty_derived("coincide-copies-same-face", Tol::witness());
     let (doc, the_box) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
     let (doc, _) = crate::fixture::place(doc, the_box);
-    let turned = editor_core::Frame::rotate_then_translate(
+    let turned = editor_core::rotate_then_translate(
         [0.0, 0.0, 1.0],
         std::f64::consts::PI,
         [2.0, 1.0, 0.0],
@@ -3819,7 +3818,7 @@ fn a_lone_revolve_reports_nothing() {
     let ring = crate::corpus::revolved(
         &mut r,
         vec![
-            ProgramStep::At(len2([0.5, 0.0])),
+            ProgramStep::Start(len2([0.5, 0.0])),
             ProgramStep::LineTo(to(1.0, 0.0)),
             ProgramStep::LineTo(to(1.0, 1.0)),
             ProgramStep::LineTo(to(0.5, 1.0)),
@@ -3913,7 +3912,7 @@ fn measure_the_stage6_axis_identities() {
                 [cross.x, cross.y, cross.z, off.x, off.y, off.z]
             };
             for placement in doc.placements() {
-                let Some(map) = solved.relative_map(placement) else {
+                let Some(map) = solved.relative(placement) else {
                     continue;
                 };
                 let carried = |line: &editor_core::pose::AxisLine<S>| {
@@ -3964,7 +3963,7 @@ fn measure_the_stage6_axis_identities() {
 
 /// **The door's proofs of `rows`, decided at `node` of `doc`**, its
 /// parts resolved through `opts`'s resolver.
-fn proofs_with(
+pub(crate) fn proofs_with(
     doc: &ProfileDoc,
     opts: &EvalOptions,
     node: RecipeNodeId,
@@ -4007,7 +4006,7 @@ fn an_instanced_shaft_mated_onto_a_revolves_axis_is_coaxial_by_construction() {
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
         let to = |x, y| ProgramTarget::Point(len2([x, y]));
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4213,7 +4212,7 @@ fn the_axis_edit_mates_the_copy_no_mate_reaches_in_either_cell_order() {
     let rect = |inner: f64, outer: f64, (lo, hi): (f64, f64)| {
         let to = |x, y| ProgramTarget::Point(len2([x, y]));
         vec![
-            ProgramStep::At(len2([inner, lo])),
+            ProgramStep::Start(len2([inner, lo])),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4392,7 +4391,7 @@ fn a_refused_bundle_states_nothing() {
     let rect = |inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)| {
         let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
         vec![
-            ProgramStep::At([inner.clone(), len(lo)]),
+            ProgramStep::Start([inner.clone(), len(lo)]),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4720,7 +4719,7 @@ fn a_stated_axis_proves_a_wall_pair_the_fold_does_not() {
     let rect = |inner: &Formula, outer: &Formula, (lo, hi): (f64, f64)| {
         let to = |x: &Formula, y| ProgramTarget::Point([x.clone(), len(y)]);
         vec![
-            ProgramStep::At([inner.clone(), len(lo)]),
+            ProgramStep::Start([inner.clone(), len(lo)]),
             ProgramStep::LineTo(to(outer, lo)),
             ProgramStep::LineTo(to(outer, hi)),
             ProgramStep::LineTo(to(inner, hi)),
@@ -4990,7 +4989,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
         };
         let pin = swept(
             vec![
-                ProgramStep::At([var("a"), zero()]),
+                ProgramStep::Start([var("a"), zero()]),
                 ProgramStep::Angle(turn(4)),
                 arc(var("a"), 4),
                 ProgramStep::Tangent,
@@ -5001,7 +5000,7 @@ fn a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one() {
         );
         let pad = swept(
             vec![
-                ProgramStep::At([zero(), var("a")]),
+                ProgramStep::Start([zero(), var("a")]),
                 ProgramStep::Angle(turn(2)),
                 arc(var("a"), 8),
                 to([-1.5, 1.5]),
@@ -5077,7 +5076,7 @@ fn a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn() {
         let half = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Start(len2([0.0, 0.0])),
                     to([0.5, 0.0]),
                     to([0.5, 1.0]),
                     to([0.0, 1.0]),
@@ -5152,7 +5151,7 @@ fn a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone() {
             revolved(
                 &mut r,
                 vec![
-                    ProgramStep::At(len2([0.25, 0.0])),
+                    ProgramStep::Start(len2([0.25, 0.0])),
                     to(0.5, len(0.0)),
                     to(0.5, outer),
                     to(0.25, inner),
@@ -5242,7 +5241,7 @@ fn a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls() {
     let pin = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::Chain(vec![
-                ProgramStep::At([
+                ProgramStep::Start([
                     Formula::zero(Dimension::Length),
                     Formula::neg(var("a")).unwrap(),
                 ]),

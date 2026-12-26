@@ -1462,12 +1462,10 @@ impl<T: Real> From<PlacedReach<T>> for SideLength<T> {
     }
 }
 
-/// Whether two points are the same, coordinate by coordinate, as their
-/// scalar reads them.
+/// Whether two points are one, coordinate by coordinate
+/// ([`Real::same_number`]).
 pub(crate) fn same_point<T: Real>(a: Point3<T>, b: Point3<T>) -> bool {
-    a.x.told_reading() == b.x.told_reading()
-        && a.y.told_reading() == b.y.told_reading()
-        && a.z.told_reading() == b.z.told_reading()
+    a.x.same_number(b.x) && a.y.same_number(b.y) && a.z.same_number(b.z)
 }
 
 impl<T: SpanLocate> EdgeReach<T> {
@@ -2903,7 +2901,7 @@ mod tests {
         }
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(0.0, 0.0, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 1.0, 0.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(1.0, 1.0, 0.0)),
         });
         let read = toward_each_face(&line, (0.0, 1200.0), None);
         let far = 1200.0 / 2f64.sqrt();
@@ -2935,7 +2933,7 @@ mod tests {
     fn an_exact_cover_reads_each_signed_coordinate_at_its_corners() {
         let line = Curve3::Line(geom::Line {
             origin: Point3::new(-3.0, 2.0, -5.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 0.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 0.0)),
         });
         let span = (Point3::new(-3.0, 2.0, -5.0), Point3::new(7.0, 2.0, -5.0));
         let read = toward_each_face(&line, (0.0, 10.0), Some(span));
@@ -3608,7 +3606,7 @@ mod tests {
         };
         let axis = Line {
             origin: Point3::new(-0.5, 0.2, 0.0),
-            dir: geom_core::UnitVec3::squared(Vec3::new(0.1, 0.3, 1.0)),
+            dir: geom_core::UnitVec3::along(Vec3::new(0.1, 0.3, 1.0)),
         };
         let here = Reach::of_span(&spline(control.to_vec()), (0.2, 0.9)).expect("covered");
         let there =

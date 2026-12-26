@@ -2103,10 +2103,10 @@ pub(super) fn decide_plain_joint_from<T: Decide>(
     };
     // `u_ref·cos + v_ref·sin` over the chart's orthonormal frame, or `x̂`:
     // unit over the reals.
-    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::checked(along(prev.x)));
+    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::along(along(prev.x)));
     let leaving = geom::Curve3::line(
         vertex,
-        geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
+        geom_core::UnitVec3::along(along(image.eval(entry_t).x)),
     );
     let reach = || {
         Some(TurnReach::exact(geom_core::Lever::curvature_radius(
@@ -2788,7 +2788,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased()
             ),
             other => panic!("a straddle of the mark, got {other:?}"),
         }
@@ -2799,7 +2799,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                Some(crate::pcurves::decision::PcurveJointRead::SingularTurn.erased())
+                crate::pcurves::decision::PcurveJointRead::SingularTurn.erased()
             ),
             other => panic!("a Zero no bound from above stands behind, got {other:?}"),
         }
