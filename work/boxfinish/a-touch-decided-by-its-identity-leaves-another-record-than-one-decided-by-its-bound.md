@@ -2,9 +2,8 @@
 id: a-touch-decided-by-its-identity-leaves-another-record-than-one-decided-by-its-bound
 kind: issue
 title: A touch decided by its identity leaves another record than one decided by its bound, so a leaf parts from its nominal at a tangent edge
-status: closed
+status: open
 opened: 2026-12-26
-closed: 2026-12-26
 priority: P1
 cost: M
 refs: [a-contact-reads-mixed-by-how-its-cover-was-cut]
@@ -37,11 +36,16 @@ turning on which factor decided it, along a cone's ruling.
 **Done when** the document certifies at ± 1e-3 with a row, and no touch that is
 decided leaves the way it was on the record.
 
-## Closed (2026-12-26)
+## What is done, and what is left (2026-12-26)
 
-A touch is one question whose record is its answer (`contact.rs` `touch`). The
-weighing of a fold's arm leaves a touch's record with the rest, and stays on a
-wedge's (`a-folds-arm-near-its-points-is-weighed-on-the-record-by-a-member-and-not-by-its-box`).
-The row that drives a round at ± 1 mm is
-`crates/editor-core/tests/a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs`.
-The document measured above needs the tangent arc's own reading as well.
+**No touch leaves the way it was decided on the record.** A touch is one question
+whose record is its answer (`contact.rs` `touch`), and the weighing of a fold's arm
+leaves its record with the rest. A round typed as a fillet certifies at ± 1 mm
+(`crates/editor-core/tests/a_corner_rounded_to_a_tolerance_certifies_over_its_box.rs`).
+
+**The document measured above does not certify at ± 1e-3 yet**, and does not reach
+its touches there: from ± 1e-5 up the extrude refuses its arc's edge on
+`CertifyRead::MappedSource`. The arc's sweep is read from a chord whose length is
+rooted beside components with a decided side, so the edge's reading holds
+`|r| − r`. PR 11301 reads the split on that side, and closes this row with a row
+that holds the document.

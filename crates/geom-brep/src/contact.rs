@@ -1418,8 +1418,13 @@ fn bound_or_identity<T: Decide>(
 /// **It is one question, and its record is the answer alone**
 /// ([`geom_core::k_stats::asked_bare`]). A member decides by the bound where
 /// a box over it needs the identity, so which of the two answered, and what
-/// bounded the reach from above, say nothing of the touch. Where neither
-/// answers, the bound's own refusal comes back.
+/// bounded the reach from above, say nothing of the touch.
+///
+/// Where neither answers, the bound's own refusal comes back, and the record
+/// holds its margin and its finality under the question's name. The two names
+/// differ where the reach's bounds disagree: the caller's
+/// ([`ContactRead::TouchStraddle`]) says which reading stopped, and the
+/// record's which question is open.
 ///
 /// A bound past the band asks no identity: a form that is zero has zero in
 /// every bound of it, so none that is wholly past the band is of one.
@@ -1433,23 +1438,31 @@ pub(crate) fn touch<T: Decide>(
         let reading = crate::Levered::first_hull_bound(magnitude);
         let decided = crate::decide_at_reach(CONTACT_TOUCH_ROWS, reading, touching, band)
             .map_err(Escalation::erased)?;
-        Ok(match decided.sign {
-            Sign::Zero => Magnitude::Zero,
-            Sign::Positive | Sign::Negative => Magnitude::Positive,
-        })
+        Ok(magnitude_said(decided.sign))
     };
     let margin = || Some(Margin::levered(magnitude, touching.above(band)?).value());
     let within = geom_core::k_stats::asked_bare(ContactRead::Touch, || {
-        let read = bound_or_identity(ContactRead::Touch, bound, identity, margin, band)?;
-        Ok(match read {
-            Magnitude::Zero => Sign::Zero,
-            Magnitude::Positive => Sign::Positive,
-        })
+        bound_or_identity(ContactRead::Touch, bound, identity, margin, band).map(said_of)
     })?;
-    Ok(match within {
+    Ok(magnitude_said(within))
+}
+
+/// What the record says of a magnitude: Zero within the band, Positive past
+/// it. [`magnitude_said`] reads it back.
+fn said_of(read: Magnitude) -> Sign {
+    match read {
+        Magnitude::Zero => Sign::Zero,
+        Magnitude::Positive => Sign::Positive,
+    }
+}
+
+/// The magnitude a sign says ([`said_of`]): off zero to either side is past
+/// the band.
+fn magnitude_said(sign: Sign) -> Magnitude {
+    match sign {
         Sign::Zero => Magnitude::Zero,
         Sign::Positive | Sign::Negative => Magnitude::Positive,
-    })
+    }
 }
 
 /// A factor's touch ([`touch`]): its form's bound, or its identity
@@ -1947,7 +1960,8 @@ fn all_touch<T: Decide>(
 /// crossing's one escalation, which is the only one where every touch was
 /// decided. Hands back the reading recorded, so an undecided piece's cause
 /// is one the log holds: the first of that reading's, or the one its cut
-/// left where no direction is decided ([`Regular`]).
+/// left where no direction is decided ([`Regular`]). A touch's may bear
+/// another name there ([`touch`]).
 fn record<T: Decide>(
     p: &Piece<T>,
     got: PieceRead,
@@ -5908,10 +5922,10 @@ mod tests {
     /// whose norms vary, a lone piece over a cone's ruling or over none. Each
     /// sine is of one sign but for a rare coefficient, an end of the edge
     /// zero or about the band, and the member lies anywhere in the box; one
-    /// in three is about the band throughout, and mostly touches. Two fixed
-    /// covers go first, one closing at an end and one along a ruling. Red
-    /// where a crossing is recorded beside a closing end, and where a touch's
-    /// record says which factor decided it.
+    /// in three is about the band throughout, and mostly touches. Four fixed
+    /// covers go first, two that cross and two that touch, one of each over a
+    /// ruling. Red where a crossing is recorded beside a closing end, and where
+    /// a touch's record says which factor decided it.
     #[test]
     fn a_box_and_its_member_that_cross_record_alike_over_rulings_and_norms() {
         struct Drawn {
@@ -6002,9 +6016,24 @@ mod tests {
             assert!(whole.is_some(), "apex {apex:?}: the box does not cross");
             assert_eq!(whole, member, "apex {apex:?}");
         }
+        // One that touches along no ruling, and one along a cone's.
+        for apex in [None, Some(End::Start)] {
+            let small = |k: f64| (0.0, k * band().zero());
+            let d = Drawn {
+                pieces: vec![vec![small(0.1), small(0.2), small(0.1)]],
+                apex,
+                norm: [1.0, 0.7],
+                arm: 0.8,
+                reach: 1.0,
+            };
+            let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
+            let member = read(&d, |(lo, hi)| 0.5 * (lo + hi));
+            let touches = whole.as_ref().is_some_and(|read| read.0.is_none());
+            assert!(touches, "apex {apex:?}: the box does not touch: {whole:?}");
+            assert_eq!(whole, member, "apex {apex:?}");
+        }
         let mut rng = test_utils::fuzz::start("contact-box-and-member");
         let (zero, escalate) = (band().zero(), band().escalate());
-        let mut touched = [0; 2];
         for _ in 0..test_utils::fuzz::scaled(750) {
             let about_the_band = (rng.below(3) == 0).then_some(2.0 * zero);
             let apex = [None, Some(End::Start), Some(End::Finish)][rng.below(3)];
@@ -6054,7 +6083,6 @@ mod tests {
             };
             let whole = read(&d, |(lo, hi)| Interval::from_bounds(lo, hi));
             if let Some(whole) = whole {
-                touched[usize::from(apex.is_some())] += u32::from(whole.0.is_none());
                 assert_eq!(
                     whole,
                     member,
@@ -6066,7 +6094,6 @@ mod tests {
                 );
             }
         }
-        assert!(touched.iter().all(|&n| n > 0), "touches drawn: {touched:?}");
     }
 
     /// **A crease that closes at its second order logs its answer alone.**
@@ -6473,21 +6500,28 @@ mod tests {
     }
 
     /// **A touch records its answer and not how it was reached**, over drawn
-    /// boxes and a member of each. A sine that is zero as a form is wider
-    /// over the box than any bound reads from some width on, and is then
-    /// proved where the member's own is read; one about the band's edges has
-    /// no proof. The reach has a cover or none, an arm folded in or none, and
-    /// the arm is shorter than the points or longer. Where both decide, the
-    /// two answer and record alike; where one does not, it leaves one
-    /// escalation, the one it hands back. Red where the bound or the identity
-    /// is recorded as itself, and where what bounds the reach is.
+    /// boxes and members of each. A sine that is zero as a form is wider over
+    /// the box than any bound reads from some width on, and is then proved
+    /// where the member's own is read; one about the band's edges has no
+    /// proof. The reach has a cover or none, and an arm folded in or none,
+    /// shorter than the points, longer, or about as long; the lengths move
+    /// with the parameter, so whether the arm binds can be open over the box.
+    /// Where a box and its member both decide, they answer and record alike;
+    /// where one does not, it leaves one escalation, whose margin and finality
+    /// are those it hands back. One fixed pose goes first for each way: a zero
+    /// by its form, one whose arm's weighing is open over the box, and a reach
+    /// whose bounds disagree. Red where the bound or the identity is recorded
+    /// as itself, where what bounds the reach is, and where the weighing's
+    /// escalation stays.
     #[test]
     fn a_touch_records_its_answer_alone_over_a_box_as_at_its_member() {
+        /// Each length at the parameter's 1, and how fast it moves with it.
+        #[derive(Clone, Copy, Debug)]
         struct Drawn {
             size: f64,
-            points: f64,
-            arm: Option<f64>,
-            cover: Option<f64>,
+            points: (f64, f64),
+            arm: Option<(f64, f64)>,
+            cover: Option<(f64, f64)>,
         }
         struct Reach<T: geom_core::Real>(Option<Lever<T>>);
         impl<T: geom_core::Real> crate::ReadAbove<T> for Reach<T> {
@@ -6495,9 +6529,10 @@ mod tests {
                 self.0
             }
         }
-        /// The answer, or `None` where it is left open.
-        fn read<T: Decide + Debug>(d: &Drawn, r: T) -> Option<Magnitude> {
-            let lever = |x: f64| geom_core::test_support::fixture_lever(c::<T>(x));
+        fn read<T: Decide + Debug>(d: &Drawn, r: T) -> Result<Magnitude, Indeterminate> {
+            let lever = |(at, moves): (f64, f64)| {
+                geom_core::test_support::fixture_lever(c::<T>(at) + c::<T>(moves) * (r - T::one()))
+            };
             let cover = Reach(d.cover.map(lever));
             let mut reach = crate::ReachBounds::lazy(lever(d.points), &cover);
             if let Some(arm) = d.arm {
@@ -6511,64 +6546,87 @@ mod tests {
             let got = touch(sine, identity, reach, band());
             let log = bracket.finish();
             let said: Vec<_> = (log.verdicts.iter().map(|v| (v.predicate, v.sign))).collect();
+            let left: Vec<_> = (log.escalations.iter())
+                .map(|e| (e.predicate(), e.source.margin, e.source.terminal_sliver))
+                .collect();
+            let touch = ContactRead::Touch.erased();
+            let at = format!("{} {d:?}", T::NAME);
             match got {
                 Ok(read) => {
-                    let sign = match read {
-                        Magnitude::Zero => Sign::Zero,
-                        Magnitude::Positive => Sign::Positive,
-                    };
-                    assert_eq!(said, [(ContactRead::Touch.erased(), sign)], "{}", T::NAME);
-                    assert!(log.escalations.is_empty(), "{}: {log:?}", T::NAME);
-                    Some(read)
+                    assert_eq!(said, [(touch, said_of(read))], "{at}");
+                    assert!(left.is_empty(), "{at}: {left:?}");
                 }
                 Err(cause) => {
-                    assert!(said.is_empty(), "{}: {said:?}", T::NAME);
-                    let left: Vec<_> = log
-                        .escalations
-                        .iter()
-                        .map(|e| Some(e.predicate()))
-                        .collect();
-                    assert_eq!(left, [Some(cause.predicate)], "{}", T::NAME);
-                    None
+                    assert!(said.is_empty(), "{at}: {said:?}");
+                    let one = [(touch, cause.margin, cause.terminal_sliver)];
+                    assert_eq!(left, one, "{at}");
+                }
+            }
+            got
+        }
+        let proved = Drawn {
+            size: 0.0,
+            points: (1.0, 0.0),
+            arm: None,
+            cover: Some((2.0, 0.0)),
+        };
+        // Within a box's width of the points, and at the member an arm past them.
+        let weighed = Drawn {
+            arm: Some((1.0, 1.0)),
+            ..proved
+        };
+        for d in [proved, weighed] {
+            assert_eq!(read(&d, 1.0003), Ok(Magnitude::Zero), "{d:?}");
+            let boxed = over_one(1e-2, |r| read(&d, r));
+            assert_eq!(boxed, Ok(Magnitude::Zero), "{d:?}");
+        }
+        let straddles = Drawn {
+            size: 0.5 * band().zero(),
+            cover: Some((1e3, 0.0)),
+            ..proved
+        };
+        for got in [
+            read(&straddles, 1.0),
+            over_one(1e-2, |r| read(&straddles, r)),
+        ] {
+            let name = got.expect_err("the two bounds disagree").predicate;
+            assert_eq!(name, ContactRead::TouchStraddle.erased());
+        }
+        let mut rng = test_utils::fuzz::start("touch-box-and-member");
+        for _ in 0..test_utils::fuzz::scaled(500) {
+            let width = [0.0, 10.0_f64.powf(rng.range(-12.0, -1.0))][rng.below(2)];
+            let points = rng.range(0.3, 3.0);
+            let mut moves = || [0.0, 0.2, 1.0][rng.below(3)] * rng.range(-1.0, 1.0);
+            let (fast, arms) = (moves(), moves());
+            let arm = match rng.below(4) {
+                0 | 1 => None,
+                2 => Some(points + width * rng.range(-1.0, 1.0)),
+                _ => Some(points * rng.range(0.2, 5.0)),
+            };
+            let far = points * rng.range(1.0, 6.0) + width;
+            let size = [0.0, 0.0, band().zero(), band().escalate()][rng.below(4)];
+            let d = Drawn {
+                size: size * rng.range(0.1, 4.0),
+                points: (points, fast),
+                arm: arm.map(|arm| (arm, arms)),
+                cover: [None, Some((far, 0.0))][rng.below(2)],
+            };
+            let boxed = over_one(width, |r| read(&d, r));
+            for at in [-1.0, 1.0, rng.range(-1.0, 1.0)] {
+                let member = read(&d, 1.0 + width * at);
+                if let (Ok(member), Ok(boxed)) = (member, boxed) {
+                    let replay = test_utils::fuzz::replay();
+                    assert_eq!(member, boxed, "{d:?}, width {width}, at {at}; {replay}");
                 }
             }
         }
-        let mut rng = test_utils::fuzz::start("touch-box-and-member");
-        let mut proved = 0;
-        for _ in 0..test_utils::fuzz::scaled(500) {
-            let size = [0.0, 0.0, band().zero(), band().escalate()][rng.below(4)];
-            let points = rng.range(0.3, 3.0);
-            let d = Drawn {
-                size: size * rng.range(0.1, 4.0),
-                points,
-                arm: [None, Some(points * rng.range(0.2, 5.0))][rng.below(2)],
-                cover: [None, Some(points * rng.range(1.0, 6.0))][rng.below(2)],
-            };
-            let width = [0.0, 10.0_f64.powf(rng.range(-12.0, -1.0))][rng.below(2)];
-            let member = read(&d, 1.0 + width * rng.range(-1.0, 1.0));
-            let boxed = over_one(width, |r| read(&d, r));
-            if let (Some(member), Some(boxed)) = (member, boxed) {
-                assert_eq!(
-                    member,
-                    boxed,
-                    "{} {} {:?} {:?}, width {width}; {}",
-                    d.size,
-                    d.points,
-                    d.arm,
-                    d.cover,
-                    test_utils::fuzz::replay()
-                );
-                proved += u32::from(d.size == 0.0 && width > 1e-3);
-            }
-        }
-        assert!(proved > 0, "no wide touch was drawn");
     }
 
-    /// **A bound past the band asks no proof**, near it or far past: the
-    /// identity, which is a walk of the form, is asked of a touch left open
-    /// and of nothing else. Red where a pair that misses asks one.
+    /// **Only a bound left open asks its identity**, which is a walk of the
+    /// form: one past the band, near it or far, asks none, nor does one
+    /// within it. Red where a pair that misses asks one.
     #[test]
-    fn a_pair_that_misses_asks_no_identity() {
+    fn only_a_bound_left_open_asks_its_identity() {
         for (size, asked) in [
             (1.5 * band().escalate(), 0),
             (1e-3, 0),
@@ -6587,6 +6645,38 @@ mod tests {
                 let _read = touch((r * c(size)).abs(), Some(&identity), reach, band());
             });
             assert_eq!(walks.get(), asked, "{size}");
+        }
+    }
+
+    /// **An identity that proves nothing leaves the bound's own refusal**: the
+    /// one that the touch leaves with no identity to ask, on the margin at
+    /// the reach's bound from below. Red where the identity's is handed back,
+    /// whose margin is at the bound from above.
+    #[test]
+    fn an_identity_that_proves_nothing_leaves_the_bounds_refusal() {
+        struct Twice;
+        impl crate::ReadAbove<Boxed> for Twice {
+            fn above(&self) -> Option<Lever<Boxed>> {
+                Some(geom_core::test_support::fixture_lever(c(2.0)))
+            }
+        }
+        for width in [0.0, 1e-3] {
+            let refusal = |asks: bool| {
+                over_one(width, |r| {
+                    let off = |_: &dyn Fn(Boxed) -> Boxed| r;
+                    let one = geom_core::test_support::fixture_lever(c::<Boxed>(1.0));
+                    let reach = crate::ReachBounds::lazy(one, &Twice);
+                    let sine = (r * c(3.0 * band().zero())).abs();
+                    touch(
+                        sine,
+                        asks.then_some(&off as Identity<'_, Boxed>),
+                        reach,
+                        band(),
+                    )
+                    .expect_err("a bound in the band")
+                })
+            };
+            assert_eq!(refusal(true), refusal(false), "width {width}");
         }
     }
 
