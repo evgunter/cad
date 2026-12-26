@@ -4247,3 +4247,14 @@ build and takes ten seconds.
   none of them SCALAR's.
 - PR 11319's code is settled and read. A trough on the plane is held where an
   end of its edge is, so no run along the edge is certified for it.
+
+### 2026-12-26 05:02Z: a P0, a wall torn at its seam finishes (SCALAR orchestrator)
+
+PR 11299's review found that a joint closes across 0.25 m on a net whose two
+seam rows agree in points and not in weights. The row said that a body could
+not carry it, by reading, and PR 11299's lane was asked to try one. It did:
+**the body passes tier 3, finishes and is given a volume**. Filed as
+[a P0 of ours](a-wall-torn-at-its-seam-by-its-weights-alone-finishes.md), and
+the lane has it now, before its follow-up. A verdict that a row calls covered
+"by reading" is run when the row is written: this is the second time that it
+was not covered.
