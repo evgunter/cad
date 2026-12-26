@@ -1021,7 +1021,7 @@ mod region_rows {
             .faces()
             .map(|(f, _)| f)
             .find(|&f| {
-                matches!(boxed.face_surface(f).unwrap(), geom::Surface::Plane { frame }
+                matches!(boxed.proven_face(f).expect_described(), geom::Surface::Plane { frame }
                     if frame.axis().x.abs() > 0.5 && frame.origin().x.abs() < 1e-12)
             })
             .expect("the box's x = 0 face");
@@ -1039,7 +1039,7 @@ mod region_rows {
                 None,
                 band,
             );
-            let plane = boxed.face_surface(plane_face).unwrap().clone();
+            let plane = boxed.proven_face(plane_face).expect_described().clone();
             let whole = table
                 .region_for(&plane, &plane)
                 .expect("the operands overlap");
