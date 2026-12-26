@@ -81,7 +81,12 @@ fn round((x, y): (f64, f64), r: f64, from: f64) -> Outline {
 
 /// A round tube skinned along a bent path that comes down over the plate a
 /// second time, its axis to `low` there.
-pub(crate) fn bent_tube(low: f64) -> Body<f64> {
+fn bent_tube(low: f64) -> Body<f64> {
+    bent_tube_from(low, TAU / 6.0)
+}
+
+/// [`bent_tube`], its rings' first joint at the angle `from`.
+pub(crate) fn bent_tube_from(low: f64, from: f64) -> Body<f64> {
     let path = [
         (0.0, 1.0, 0.0, 1.0),
         (0.1, 1.6, 0.4, 0.9),
@@ -101,7 +106,7 @@ pub(crate) fn bent_tube(low: f64) -> Body<f64> {
         })
         .collect();
     let section = || {
-        let ring = round((0.0, 0.0), 0.2, TAU / 6.0);
+        let ring = round((0.0, 0.0), 0.2, from);
         vec![bulge_loop(
             ring.into_iter()
                 .map(|(x, y, b)| (Point2::new(x, y), b))

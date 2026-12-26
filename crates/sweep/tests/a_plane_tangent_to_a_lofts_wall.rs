@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::a_touch_on_record_clears_no_more_of_its_wall::bent_tube;
+use crate::a_touch_on_record_clears_no_more_of_its_wall::bent_tube_from;
 use core::f64::consts::{PI, TAU};
 use geom_core::{NonzeroSign, Point2, Point3, Tol, Vec3};
 use profile::test_support::bulge_loop;
@@ -134,9 +134,6 @@ fn sides_of(body: &Body<f64>, origin: Point3<f64>, up: Vec3<f64>) -> Vec<Option<
         .collect()
 }
 
-/// One of a tube's three walls is not shown.
-const LOW: [Option<bool>; 3] = [None, Some(true), Some(true)];
-
 /// [`rounded`] with a round hole through it from top to bottom, whose rim
 /// comes within `gap` of a corner's edge in the plane.
 fn drilled(gap: f64) -> AtRestBody<f64> {
@@ -248,13 +245,18 @@ fn a_wall_stands_on_a_side_only_where_all_of_it_does() {
         "a wall that turns: {got:?}"
     );
 
-    // A tube that stands on its rim and comes back down, no edge of it lower
-    // than 0.01 over the plane: its belly clear, on the plane, and below it.
-    for (belly, want) in [(0.02, [Some(true); 3]), (0.0, LOW), (-0.01, LOW)] {
-        let tube = bent_tube(1.2 + belly);
-        let mut got = sides_of(&tube, Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
-        got.sort_unstable();
-        assert_eq!(got, want, "a belly {belly} over the plane");
+    // A tube that stands on its rim and comes back down, no edge of it there
+    // lower than 0.01 over the plane: its belly clear, on the plane, and below it.
+    for (belly, want) in [(0.02, 0), (0.0, 1), (-0.01, 1)] {
+        let tube = bent_tube_from(1.2 + belly, TAU / 12.0);
+        let got = sides_of(&tube, Point3::new(0.0, 0.0, 1.0), Vec3::new(0.0, 0.0, 1.0));
+        let low = got.iter().filter(|side| side.is_none()).count();
+        assert_eq!(
+            (got.len(), low),
+            (6, want),
+            "a belly {belly} over the plane"
+        );
+        assert!(!got.contains(&Some(false)), "none stands below: {got:?}");
     }
 
     // It comes back to the plane at one point past the strip, off every edge
