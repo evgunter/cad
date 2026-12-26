@@ -753,7 +753,8 @@ fn the_chart_doors_read_a_spheroid() {
     ]);
     let got = require_one_chart_branch(&surface, &over, band());
     assert!(
-        matches!(got, Err(PropsError::NotOneChartBranch { edge: 1, .. })),
+        matches!(got, Err(PropsError::NotOneChartBranch { edge: 1, what })
+            if what.starts_with("a spheroid meridian arc")),
         "{got:?}"
     );
     let area = s.measure(&[over], FaceSense::ALONG).unwrap().area;

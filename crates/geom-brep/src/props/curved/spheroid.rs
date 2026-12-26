@@ -340,6 +340,8 @@ impl<T: Decide> OnSphere<T> {
             self.arm(),
             self.by.axis.get(),
             &self.loops.concat(),
+            "a spheroid meridian arc whose stored span contains a pole, the chart \
+             singularity: the azimuth this edge holds constant jumps by π there",
             band,
         )
     }

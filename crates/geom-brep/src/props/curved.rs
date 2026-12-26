@@ -512,8 +512,9 @@ pub fn boundary_material_sign_holding<T: Decide>(
 /// every rim to sit at one of the face's two extreme levels: the
 /// cylinder's, cone's and sphere's from `min_max` over every level the
 /// parse touched (the sphere's with each meridian arc's span-derived
-/// pole extremes folded in), the torus's from its anchor meridian's
-/// stored span. One home and one band: the margins are `RimArms`-
+/// pole extremes folded in; a spheroid's is its sphere's, each edge
+/// first carried there, `spheroid`), the torus's from its anchor
+/// meridian's stored span. One home and one band: the margins are `RimArms`-
 /// levered through the same named decides as the flux lane
 /// (`FaceRead::CircleAxisClass`, `RimRead::Fit`,
 /// `props_cylinder_circle_*` and `props_cone_circle_*`,
@@ -1134,6 +1135,9 @@ fn off_surface_or<T: Decide>(
 ///   would refuse an equatorial full circle for nothing. The
 ///   rim/meridian split is `FaceRead::CircleAxisClass`, the parse's own
 ///   name and the parse's own margin.
+/// * **spheroid — the poles**, as its sphere's: the stretch between them
+///   carries poles to poles and a meridian's span to itself
+///   ([`spheroid`]).
 /// * **torus — immune.** Rims are major circles at constant `v`;
 ///   meridians are minor circles in an axial plane, and on a ring torus
 ///   (`major > minor`, the kind's convention, which its ring holds,
@@ -1250,6 +1254,8 @@ pub fn require_one_chart_branch<T: Decide>(
             crate::uniform_curvature_arm(surface),
             frame.axis(),
             outer,
+            "a sphere meridian arc whose stored span contains a pole, the chart \
+             singularity: the azimuth this edge holds constant jumps by π there",
             band,
         ),
         // A sheet's singular points end its `v` window, so no edge on
@@ -1263,7 +1269,8 @@ pub fn require_one_chart_branch<T: Decide>(
 }
 
 /// [`require_one_chart_branch`] on a sphere: no meridian's stored span
-/// holds a pole.
+/// holds a pole. One that does is refused with `over_a_pole`, which names
+/// the face's kind.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -1274,6 +1281,7 @@ fn sphere_one_chart_branch<T: Decide>(
     arm: Lever<T>,
     axis: Vec3<T>,
     outer: &[LoopEdge<T>],
+    over_a_pole: &'static str,
     band: Band,
 ) -> Result<(), PropsError> {
     // As on a cone: a definite crossing anywhere refuses first.
@@ -1309,9 +1317,7 @@ fn sphere_one_chart_branch<T: Decide>(
                 Ok(Sign::Positive) => {
                     return Err(PropsError::NotOneChartBranch {
                         edge: i,
-                        what: "a meridian arc of a sphere or a spheroid whose stored span contains a \
-                               pole, the chart singularity: the azimuth this edge \
-                               holds constant jumps by π there",
+                        what: over_a_pole,
                     });
                 }
                 Ok(_) => {}
