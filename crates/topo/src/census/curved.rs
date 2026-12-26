@@ -1555,19 +1555,18 @@ mod cover_rows {
         }
     }
 
-    /// **A half turn beside a whole one that is little wider is never read as
-    /// the other way round**: circles 4.1 and 5.05 ε in radius, too bent for
-    /// the two parts to be told for one. Red where the way round by the middle
-    /// of the edge's part is not given what the two stand apart by.
+    /// **Two half turns one inside the other are never read as the two ways
+    /// round one circle**: a few ε in radius, they are too bent for the lengths
+    /// to tell that they are one part. Red where the way round by the middle of
+    /// the edge's part is not given what the two stand apart by.
     #[test]
-    fn a_half_turn_inside_a_wider_circle_is_not_turned_about() {
+    fn a_half_turn_inside_a_wider_one_is_not_turned_about() {
         let eps = Tol::witness().eps();
-        let (own, run) = (round(5.05 * eps), round(4.1 * eps));
-        for stop in [2.9, 3.0, 3.1] {
-            let own = Span::new(&own, (0.0, core::f64::consts::TAU));
-            let run = Span::new(&run, (0.0, stop));
+        for (wide, narrow) in [(2.2, 1.7), (2.7, 1.75), (3.7, 2.75)] {
+            let (own, run) = (round(wide * eps), round(narrow * eps));
+            let (own, run) = (Span::new(&own, (0.0, 3.0)), Span::new(&run, (0.0, 3.0)));
             let read = super::runs_ahead((&own, 0.0), (&run, super::SpanEnd::Start), band());
-            assert_ne!(read, Ok(false), "to {stop}");
+            assert_ne!(read, Ok(false), "{narrow} ε in {wide} ε");
         }
     }
 

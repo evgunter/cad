@@ -62,3 +62,4 @@
   tell by their kind. Filed, both P1:
   `a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there` and
   `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope`.
+- 2026-12-26 (`censusread/runs-cover-way`): `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope` closes, at P3: a wrong way refused a slit of no width, and no body was found that it let through. `runs_ahead` reads the way off places on the two curves. Filed, both P1 and by reading: on SHELL `an-offset-section-is-run-the-way-a-splines-fitted-slope-points`, on SPLITDOOR `the-booleans-sides-beside-a-spline-edge-turn-on-its-fitted-slope`.
