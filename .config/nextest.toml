@@ -117,7 +117,7 @@ failure-output = "immediate-final"
 #    1.0 s  editor-core::all a_split_that_touches_a_rim_is_named::a_slant_that_touches_both_rims_is_named_in_both_halves
 #    3.9 s  editor-core::all a_split_that_touches_a_rim_is_named::a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each
 #    0.9 s  editor-core::all a_split_that_touches_a_rim_is_named::a_touch_at_a_bosss_foot_is_outside_the_pinched_half
-#   89   s  editor-core::all a_split_through_two_crossing_bores_is_named::a_plane_through_the_bores_meeting_names_both_halves
+#   21.7 s  editor-core::all a_split_through_two_crossing_bores_is_named::a_plane_through_the_bores_meeting_names_both_halves
 #    1.5 s  editor-core::all ops_over_an_overlapping_assemble::a_block_cut_by_a_bolt_on_its_plate_builds
 #    1.4 s  editor-core::all a_split_that_touches_a_rim_is_named::every_name_of_a_touched_rims_halves_reads_after_a_reopen
 # The contradiction instrument over the session block's bodies: most of it is
