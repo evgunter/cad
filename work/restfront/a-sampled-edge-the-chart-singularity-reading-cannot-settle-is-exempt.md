@@ -55,11 +55,25 @@ collapsed side (below). So to close it before
 those cuts refuse.
 
 **What is left (IMPORTGATE, `importgate/conic-cut-cones`, 2026-12-26).** A
-clamped spline has a proved speed bound at every scalar now, read by knot
-span (`geom::carrier_speed::ProvedSpeed`), so a sphere's pole or a cone's
-apex is read against a rational spline edge as against any other, at import
-and at rest. Exempt still:
+clamped spline has a proved speed bound at every scalar now, read over the
+32 pieces of each knot span (`geom::carrier_speed::ProvedSpeed`), so a
+sphere's pole or a cone's apex is read against a rational spline edge, at
+import and at rest. Exempt still:
 
+- a rational spline whose weights spread widely, by the budget: the ratio
+  that bounds a piece's speed is loose where its weights differ much. The
+  face then passes at rest unread, though the edge may run through the point,
+  and import refuses it. Random nets of degree 2 to 6 with a point 0 to
+  1000 ε off the curve, at ε 1e-9, none of them read wrong:
+
+  | weights spread over | nets | budget spent |
+  |---|---|---|
+  | equal | 6109 | 0 |
+  | 1e2 | 2959 | 0 |
+  | 1e6 | 3085 | 217 |
+  | 1e12 | 2933 | 1292 |
+
+  At 1e-6 the shares are the same (239 of 3138, and 1340 of 3087);
 - a conic whose slow end passes the point, by the budget: its bound is over
   the whole carrier (`sampled_near`), and `carrier_speed::speed_sup_between`
   is the local one. With it, an ellipse in band of a pole refuses where it is

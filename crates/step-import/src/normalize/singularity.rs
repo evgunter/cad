@@ -285,10 +285,11 @@ impl Read {
                 file: self.coincidence(),
             },
             Unread::Carrier {
-                why:
-                    CarrierUnread::NoSpeedBound
-                    | CarrierUnread::RationalUnderASide
-                    | CarrierUnread::Floor,
+                why: CarrierUnread::NoSpeedBound,
+                ..
+            } => unmetered_edge(id),
+            Unread::Carrier {
+                why: CarrierUnread::RationalUnderASide | CarrierUnread::Floor,
                 ..
             } => unsettled_edge(id),
             Unread::EveryPoint { .. } => vertex_off_its_circle(id),
@@ -320,6 +321,15 @@ fn unsettled_edge(id: u64) -> StepImportError {
         id,
         what: "a sphere or cone face with an edge whose distance from the surface's pole or \
                apex does not settle, so whether that point lies on the edge is a guess, and \
+               D7 forbids guessing it",
+    }
+}
+
+fn unmetered_edge(id: u64) -> StepImportError {
+    StepImportError::Topology {
+        id,
+        what: "a sphere or cone face with an edge on a spline that states no finite speed \
+               bound, so its distance from the surface's pole or apex cannot be read, and \
                D7 forbids guessing it",
     }
 }
@@ -685,7 +695,7 @@ fn first_hit(
     let edges = outer_edges(solid, fi);
     let reach = ray
         .reach_on(solid, &edges, read)
-        .ok_or(unsettled_edge(face.id))?;
+        .ok_or(unmetered_edge(face.id))?;
     let span = ray.span(reach);
     let mut best: Option<Landing> = None;
     let offer = |landings: Vec<Landing>, best: &mut Option<Landing>| {

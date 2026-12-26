@@ -83,7 +83,8 @@ Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse 
 
 The gates on the carrier's kind are gone (`require_read_carriers`, and
 `scan`'s on an apex inside an ellipse). What refuses now is an edge whose
-distance from the pole or apex does not settle (`unsettled_edge`).
+distance from the pole or apex does not settle (`unsettled_edge`), or whose
+spline states no finite speed bound to read one by (`unmetered_edge`).
 
 - An edge is split at the pole on whatever carrier it lies on, and the wrap
   tip is looked for along any carrier by the kernel's own search
@@ -100,7 +101,9 @@ distance from the pole or apex does not settle (`unsettled_edge`).
 
 Witnesses: `crates/step-import/tests/conic_cut_cones_read_back.rs` (a hex
 nut, a hex bolt, a pencil's point, and cones and frusta cut in a hyperbola,
-a parabola and an ellipse, with a seam to the apex and without), and
+a parabola and an ellipse, with a seam to the apex and without),
+`a_cone_split_along_an_open_conic_reads_back.rs` (both halves of a frustum
+split along each open conic), and
 `a_pole_inside_an_edge` in `normalize/singularity.rs`.
 
 What is left of its second sentence ("whose boundary's winding ... cannot

@@ -279,16 +279,16 @@ struct Memo<T: Real> {
     /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
     brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
     /// [`NurbsCurve3::proved_speeds`]; a 2-D curve's is never read.
-    proved_speeds: OnceLock<Option<Arc<[SpanSpeed]>>>,
+    proved_speeds: OnceLock<Option<Arc<[PieceSpeed]>>>,
 }
 
-/// One knot span's speed bound, proved
+/// The speed bound of one piece of a knot span, proved
 /// ([`NurbsCurve3::proved_speeds`]).
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct SpanSpeed {
-    /// The span's parameters.
+pub(crate) struct PieceSpeed {
+    /// The piece's parameters.
     pub(crate) ends: (f64, f64),
-    /// What `‖C′‖` nowhere on the span exceeds: finite.
+    /// What `‖C′‖` nowhere on the piece exceeds: finite.
     pub(crate) sup: f64,
 }
 
@@ -2457,30 +2457,30 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// every reader of the piece reads only that. With it, the ends it was
     /// cut at.
     ///
-    /// **An end a rounding off a knot is at that knot.** The two are then
-    /// one point of the curve, to the rounding of the end's own coordinates
-    /// and parameter ([`END_ROUNDINGS`]), and a cut between them would leave
-    /// a span of no length, which no reader can meter. A knot of a section
-    /// and an end meet so on an ordinary cut: an open conic's arc is halved
-    /// at its vertex where the cut is symmetric about the cone's seam, and
-    /// the seam crosses it there.
+    /// **An end a rounding off a knot is at that knot**: the curve between
+    /// them is no longer than the rounding of the end's own coordinates and
+    /// parameter ([`END_ROUNDINGS`]), so they are one point of it, and a cut
+    /// between them would leave a span of no length, which no reader can
+    /// meter. That length is [`Self::length_upper_bound`]'s: the speed at
+    /// the end alone is zero at a cusp, however far the knot. An end meets a
+    /// knot so wherever the point it was computed from is one the curve was
+    /// built at: an open conic is halved at its vertex, and a cone's seam
+    /// can cross it there.
     ///
     /// `None` where an end is no point, or the split refuses.
     #[must_use]
     pub fn cut_to(&self, (lo, hi): (T, T)) -> Option<(Self, (T, T))> {
         let (d0, d1) = self.knots.domain();
         let (e0, e1) = (d0.point_value()?, d1.point_value()?);
-        let knots: Vec<f64> = (self.knots.breakpoints())
-            .map(|k| k.point_value())
+        let knots: Vec<(T, f64)> = (self.knots.breakpoints())
+            .map(|k| Some((k, k.point_value()?)))
             .collect::<Option<_>>()?;
         // The end, moved onto the knot it is a rounding off, its derivative
         // kept, and its value.
         let at = |end: T| -> Option<(T, f64)> {
             let value = end.point_value()?;
-            let near = knots
-                .iter()
-                .copied()
-                .min_by(|x, y| (x - value).abs().total_cmp(&(y - value).abs()))?;
+            let (knot, near) = (knots.iter().copied())
+                .min_by(|(_, x), (_, y)| (x - value).abs().total_cmp(&(y - value).abs()))?;
             let speed = self.deriv(end).norm().point_value()?;
             let coordinates = (self.eval(end) - Point3::origin()).norm().point_value()?;
             // bare-rounding: re-pose — which knot an end is, read off the end's own rounding, owed
@@ -2488,7 +2488,10 @@ impl<T: SpanLocate> NurbsCurve3<T> {
             let rounding = END_ROUNDINGS
                 * geom_core::running::UNIT_ROUNDOFF
                 * (coordinates + speed * value.abs());
-            Some(if speed * (near - value).abs() <= rounding {
+            // The speed first: it is read already, and rules out nearly every end.
+            let one_point = speed * (near - value).abs() <= rounding
+                && self.length_upper_bound(knot, end).point_value()? <= rounding;
+            Some(if one_point {
                 // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
                 // place: the shift onto the knot, of two f64 parameters.
                 (end + T::from_f64(near - value), near)
@@ -2507,28 +2510,36 @@ impl<T: SpanLocate> NurbsCurve3<T> {
         Some((piece, (lo, hi)))
     }
 
-    /// **A bound from above on `‖C′‖` over each knot span, proved at every
-    /// scalar**: [`Self::span_speed_upper_bounds`] at `Interval`, on the
+    /// **A bound from above on `‖C′‖` over each piece of each knot span,
+    /// ascending, proved at every scalar**: [`Self::span_speed_upper_bounds`]
+    /// at `Interval`, before it keeps a span's greatest alone, on the
     /// ends of the curve's own numbers
     /// ([`geom_core::scalar_map::Reads::structure_brackets`]). In
     /// round-to-nearest the same expressions bound nothing, since their
     /// error grows with the spread of the weights. `None` where a number of
     /// the curve does not certify, or a span has no finite bound.
-    pub(crate) fn proved_speeds(&self) -> Option<Arc<[SpanSpeed]>> {
+    pub(crate) fn proved_speeds(&self) -> Option<Arc<[PieceSpeed]>> {
         session_memo(&self.memo.proved_speeds, || {
             use geom_core::scalar_map::Reads as _;
-            self.structure_brackets()?
-                .span_speed_upper_bounds()?
-                .into_iter()
-                .map(|((a, b), sup)| {
-                    let (a, b) = (a.structure_ends()?, b.structure_ends()?);
+            let c = self.structure_brackets()?;
+            let held = c.knots.values();
+            let mut pieces = Vec::new();
+            for span in c.speed_spans().cells.iter() {
+                let (a, b) = (held[span.0], held[span.0 + 1]);
+                let (lo, hi) = (a.structure_ends()?.lo(), b.structure_ends()?.hi());
+                let sups = c.span_sups(span)?;
+                for (j, sup) in sups.iter().enumerate() {
+                    let at = |j| Interval::station(a, b, j, sups.len()).structure_ends();
                     let sup = sup.structure_ends()?.hi();
-                    sup.is_finite().then_some(SpanSpeed {
-                        ends: (a.lo(), b.hi()),
+                    // Held within the span's own ends, so that the pieces
+                    // ascend from one span to the next.
+                    pieces.push(sup.is_finite().then_some(PieceSpeed {
+                        ends: (at(j)?.lo().max(lo), at(j + 1)?.hi().min(hi)),
                         sup,
-                    })
-                })
-                .collect()
+                    })?);
+                }
+            }
+            Some(pieces.into())
         })
     }
 
@@ -3337,6 +3348,31 @@ mod tests {
             let (arc, at) = net.cut_to(ends).unwrap();
             assert_eq!((arc.knot_values().domain(), at), (cut, cut), "{ends:?}");
             assert!(arc.speed_lower_bound().get() > 0.5, "{ends:?}");
+        }
+    }
+
+    /// **An end at a cusp is cut where it is**: its speed is zero, so by
+    /// the speed alone it is a rounding off every knot, and the cut would
+    /// answer the whole curve from a start 0.17 m away.
+    #[test]
+    fn an_arc_is_cut_at_a_cusp_and_not_at_a_knot_far_from_it() {
+        // `(1 + (t - 0.4)^2, (t - 0.4)^3)` on `[0, 1]`, by its blossom.
+        let blossom = |[a, b, c]: [f64; 3]| {
+            let [a, b, c] = [a - 0.4, b - 0.4, c - 0.4];
+            Point3::new(1.0 + (a * b + b * c + c * a) / 3.0, a * b * c, 0.0)
+        };
+        let whole = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
+            [[0.0; 3], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [1.0; 3]]
+                .map(blossom)
+                .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        assert!(whole.deriv(0.4).norm() < 1e-15, "a cusp");
+        for ends in [(0.4, 1.0), (0.0, 0.4)] {
+            let (arc, at) = whole.cut_to(ends).unwrap();
+            assert_eq!((arc.knot_values().domain(), at), (ends, ends));
         }
     }
 

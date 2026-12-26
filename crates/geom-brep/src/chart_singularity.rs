@@ -913,6 +913,10 @@ pub fn place_on_boundary<T: Decide>(
         .enumerate()
         .flat_map(|(l, lp)| lp.edges.iter().enumerate().map(move |(k, e)| (l, k, e)));
     climb(Answering::First, edges, |(l, k, e)| {
+        // Read before the distance is, so an edge plainly clear of the side is
+        // unread too: a pair read clear would go on to the side's own
+        // reading, which refuses a cut that builds today
+        // (`work/restfront/a-spline-wall-cut-clear-of-its-collapsed-side-refuses-at-rest.md`).
         let under_a_side = matches!(point, Singularity::Side(_))
             && matches!(&e.carrier, Curve3::Nurbs(n) if crate::props::is_rational(n));
         let near = if under_a_side {
@@ -1600,9 +1604,10 @@ impl<T: Decide> Shape<T> {
     }
 }
 
-/// **A carrier's speed bound, proved at every scalar** ([`ProvedSpeed`]),
-/// where its sup over the whole carrier is positive and finite. A sampled
-/// arm with no bound settles nothing ([`Unread::Carrier`], and a walk over
+/// **A carrier's speed bound** ([`ProvedSpeed`]: proved at every scalar on
+/// a clamped spline, and at `f64` to rounding on any other), where
+/// its sup over the whole carrier is positive and finite. A sampled arm
+/// with no bound settles nothing ([`Unread::Carrier`], and a walk over
 /// it [`Unread::Loop`]).
 fn speed_bound<T: Decide>(carrier: &Curve3<T>) -> Option<ProvedSpeed<'_, T>> {
     let speed = ProvedSpeed::of(carrier)?;

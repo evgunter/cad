@@ -67,9 +67,9 @@ pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
 }
 
 /// **A carrier's greatest speed, proved on a clamped spline at every
-/// scalar**: in outward-rounded arithmetic, once per curve, knot span by
-/// knot span ([`crate::NurbsCurve3::span_speed_upper_bounds`] at
-/// `Interval`), and one number at every scalar. [`speed_sup`] reads a
+/// scalar**: in outward-rounded arithmetic, once per curve, piece by
+/// piece of each knot span ([`crate::NurbsCurve3::span_speed_upper_bounds`]
+/// at `Interval`), and one number at every scalar. [`speed_sup`] reads a
 /// spline at its scalar, and at `f64` a rational one's is no bound at
 /// extreme weights ([`speed_range`]).
 ///
@@ -89,7 +89,7 @@ pub fn speed_sup<T: SpanLocate>(carrier: &crate::Curve3<T>) -> SupSpeed<T> {
 pub struct ProvedSpeed<'a, T: SpanLocate>(Proof<'a, T>);
 
 enum Proof<'a, T: SpanLocate> {
-    Spans(std::sync::Arc<[crate::curves::nurbs::SpanSpeed]>),
+    Pieces(std::sync::Arc<[crate::curves::nurbs::PieceSpeed]>),
     Carrier(&'a crate::Curve3<T>),
 }
 
@@ -98,7 +98,7 @@ impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
     #[must_use]
     pub fn of(carrier: &'a crate::Curve3<T>) -> Option<Self> {
         Some(Self(match carrier {
-            crate::Curve3::Nurbs(n) => Proof::Spans(n.proved_speeds()?),
+            crate::Curve3::Nurbs(n) => Proof::Pieces(n.proved_speeds()?),
             _ => Proof::Carrier(carrier),
         }))
     }
@@ -107,36 +107,36 @@ impl<'a, T: SpanLocate> ProvedSpeed<'a, T> {
     #[must_use]
     pub fn sup(&self) -> SupSpeed<T> {
         match &self.0 {
-            Proof::Spans(spans) => greatest(spans),
+            Proof::Pieces(pieces) => greatest(pieces),
             Proof::Carrier(carrier) => speed_sup(carrier),
         }
     }
 
     /// A bound from above on `|C′|` between `a` and `b`, in either order: a
-    /// clamped spline's over the knot spans they meet, since its speed can
-    /// run over many orders along it, and any other carrier's over the
-    /// whole of it.
+    /// clamped spline's over the pieces of its knot spans that they meet,
+    /// since its speed can run over many orders along it, and any other
+    /// carrier's over the whole of it.
     #[must_use]
     pub fn sup_between(&self, a: T, b: T) -> SupSpeed<T> {
-        let (Proof::Spans(spans), Some(a), Some(b)) =
+        let (Proof::Pieces(pieces), Some(a), Some(b)) =
             (&self.0, a.structure_ends(), b.structure_ends())
         else {
             return self.sup();
         };
         let (lo, hi) = (a.lo().min(b.lo()), a.hi().max(b.hi()));
-        let from = spans.partition_point(|s| s.ends.1 < lo);
-        let to = spans.partition_point(|s| s.ends.0 <= hi);
-        match spans.get(from..to) {
+        let from = pieces.partition_point(|p| p.ends.1 < lo);
+        let to = pieces.partition_point(|p| p.ends.0 <= hi);
+        match pieces.get(from..to) {
             Some(met) if !met.is_empty() => greatest(met),
-            // Past an end of the domain, which no span states.
+            // Past an end of the domain, which no piece states.
             _ => self.sup(),
         }
     }
 }
 
-/// The greatest of the bounds of `spans`, each finite.
-fn greatest<T: Real>(spans: &[crate::curves::nurbs::SpanSpeed]) -> SupSpeed<T> {
-    let sup = spans.iter().map(|s| s.sup).fold(0.0, f64::max);
+/// The greatest of the bounds of `pieces`, each finite.
+fn greatest<T: Real>(pieces: &[crate::curves::nurbs::PieceSpeed]) -> SupSpeed<T> {
+    let sup = pieces.iter().map(|p| p.sup).fold(0.0, f64::max);
     // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the greatest
     //   speed proved at `Interval`, for the `SupSpeed<T>` every other carrier answers
     SupSpeed::new(T::from_f64(sup))

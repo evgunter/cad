@@ -375,8 +375,8 @@ fn each_spans_bound_is_its_own() {
 
 /// **[`ProvedSpeed`] states at `f64` the bound certified at `Interval`**,
 /// bit for bit, over the whole of a rational spline and between two
-/// parameters; between two it reads the spans they meet and not the
-/// fastest elsewhere. Mutant: the round-to-nearest reading.
+/// parameters; between two it reads the pieces of spans they meet and not
+/// the fastest elsewhere. Mutant: the round-to-nearest reading.
 #[test]
 fn a_rational_splines_speed_is_proved_at_f64() {
     let c = curve(
@@ -400,6 +400,10 @@ fn a_rational_splines_speed_is_proved_at_f64() {
     let (a, b) = (Interval::from_f64(0.25), Interval::from_f64(0.75));
     let floor = held.deriv(a).norm().lo().max(held.deriv(b).norm().lo());
     assert!(floor <= slow && slow < whole, "{floor} {slow} {whole}");
+    // Inside one span too: a stretch reads its own pieces, not the span's
+    // fastest.
+    let span = proved.sup_between(0.0, 0.99).get();
+    assert!(slow < 0.5 * span, "{slow} {span}");
 }
 
 /// **[`ProvedSpeed`] is never low** (counterexample search): random

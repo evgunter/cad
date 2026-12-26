@@ -14,15 +14,14 @@ Found by `importgate/conic-cut-cones`, in a draw of cones (radius 0.4 to
 1e-13 and 1e-3 m, written by `step_export` and read back in the same
 process.
 
-At ε 1.37e-12, 24 of the 116 that build and are written do not come back:
+At ε 1.37e-12, 23 of the 116 that build and are written do not come back:
 
 - 18, passing between 4e-10 and 4e-8 m: "a sphere or cone face whose
   boundary's winding about the surface axis its own geometry cannot state".
-  Not traced; the walk's budget is the likely cause
-  (`crates/geom-brep/src/chart_singularity.rs`, `walk_loop`: its steps are
-  held to the carrier's speed over a whole knot span, and the ones beside
-  the apex are far shorter);
-- 2, at 2e-10 and 4e-10 m: the apex's distance to the edge does not settle
+  Not traced: the walk is `walk_loop`
+  (`crates/geom-brep/src/chart_singularity.rs`). A speed bound held over 32
+  pieces of each knot span, in place of whole spans, moved none of them;
+- 1, at 2e-10 m: the apex's distance to the edge does not settle
   (`sampled_near`, the same file);
 - 4 past the pass, in the edge's build: the section's certificate or
   its component.
@@ -40,5 +39,5 @@ the Boolean builds what import then refuses.
 
 ## Done when
 
-The walk and the distance read such an edge, by a bound that follows the
-curve inside a knot span, or in closed form for a conic.
+The walk and the distance read such an edge: in closed form for a conic, or
+by whatever the trace of the walk says it lacks.
