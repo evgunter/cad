@@ -1030,7 +1030,8 @@ fn a_bend_that_opens_on_a_flare_comes_back_on_its_circle() {
 
 /// **A flare or a bulb on a bend imports on the circle it meets it at**, at
 /// either end of the bend: touching it at the waist or round the outside,
-/// and crossing it anywhere else.
+/// and crossing it anywhere else. The circle is a row of both walls' charts
+/// either way, and is stored as that: which it does is read off the body.
 #[test]
 fn a_flare_at_either_end_of_a_bend_imports_on_its_circles() {
     let bend = turn(1000.0, 0.7, 1.0);
@@ -1066,8 +1067,22 @@ fn a_flare_at_either_end_of_a_bend_imports_on_its_circles() {
             RigidMotion::world()
         };
         let body = tapers(name, start, &legs, None);
-        let rows = made_of(&body).get("edge structural").copied();
-        assert_eq!(rows.unwrap_or_default(), 2 * touching, "{name}");
+        let rows: Vec<_> = (body.edges())
+            .filter(|(_, edge)| {
+                let curve = body.get_curve_geom(edge.curve).unwrap();
+                matches!(
+                    curve.certified().unwrap().description(),
+                    EdgeDescription::Intersection {
+                        selector: CurveSelector::Structural(_),
+                        ..
+                    }
+                )
+            })
+            .map(|(key, _)| topo::query::edge_turn(&body, key).expect("the joint has a class"))
+            .collect();
+        assert_eq!(rows.len(), 2 * (legs.len() - 1), "{name}");
+        let smooth = rows.iter().filter(|&&t| t == topo::query::EdgeTurn::Smooth);
+        assert_eq!(smooth.count(), 2 * touching, "{name}");
     }
 }
 
