@@ -78,6 +78,8 @@ Boolean refuses them
 marched section whole, past the edge's vertices, and import read every spline
 edge over its carrier's whole knot domain. It reads the edge's part off its
 vertices now (`geometry::spline_trim`), and refuses where they place none.
+Four chamfered shafts come back that did not at 1e-9, and all four at 1.37e-12;
+three of the four at 1e-6, where the fourth meets the P0 row below.
 
 **What still refuses at import**, each with a row:
 
