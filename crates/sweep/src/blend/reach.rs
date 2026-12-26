@@ -42,17 +42,17 @@
 //!   band meets the patch ([`PatchEnd`]). A cut-off, a cap or a mitre
 //!   ends the band within that plane — at a mitre, the other band's
 //!   support, but where the corner points in: there both bands run on past
-//!   it. What they take beside a turn's vertex past their own ends is one
-//!   region of its own, stated at every turn ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
+//!   it. What they take past both ends there is one region of its own
+//!   ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
 //! - A circular link is taken over the whole turn, or, where its arc
 //!   runs between two ends, over the arc's own window ([`ArcWindow`]),
 //!   closed at a cut-off by the end face's plane, and where it meets other
-//!   bands by the arc's own end. Every other bound is
-//!   a function of its meridian sheet; a support off the band's axis is
-//!   read about it with its departure as slack.
+//!   bands by the arc's own end. Every other bound is a function of its
+//!   meridian sheet; a support off the band's axis is read about it with its
+//!   departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
 //!   links over planes, its ball centred at `C`: the three supports,
 //!   outside the ball, inside the ball about `C` through `v`, the

@@ -4,7 +4,7 @@ kind: issue
 title: "blend: a hole in a pocket's floor beside a corner that points in refuses, though the fillet or chamfer does not reach it"
 status: open
 opened: 2026-12-25
-priority: P2
+priority: P1
 cost: M
 refs: [a-rounded-rim-builds-over-a-hole-beside-a-turn]
 ---
