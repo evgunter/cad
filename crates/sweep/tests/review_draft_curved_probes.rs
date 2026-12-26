@@ -1146,3 +1146,63 @@ fn review_near_touch_interval() { near_touch::<Interval>(); }
 #[test]
 #[ignore = "a review probe"]
 fn review_tori_f64() { tori::<f64>(); }
+
+/// Half a cone, its flat wall through the axis, turned about the apex: the
+/// wall's edges are two rulings before and after.
+fn half_cone<T: Lane>() {
+    let mut good = true;
+    for (slope, up) in [(0.5, true), (0.5, false), (0.15, true), (1.5, false)] {
+        for cut in [0.0, 0.8] {
+            let w = if up { 1.0 } else { -1.0 };
+            let cone = Prim::Cone { apex: [0.0, 0.0, 0.0], along: [0.0, 0.0, w], slope, len: 2.0 };
+            let raw = T::finish_raw(cone.body::<T>(1.0)).unwrap();
+            let r = 9.0;
+            let away = |x: (f64, f64), z: (f64, f64)| T::finish_raw(slab::<T>(&[&rect(x, (-r, r))], z)).unwrap();
+            let half = topo::subtract(&raw, &away((0.0, r), (-r, r)), tol()).unwrap();
+            let half: Body<T> = half.body().unwrap().body.clone();
+            let body = if cut > 0.0 {
+                let z = if up { (-1.0, cut) } else { (-cut, 1.0) };
+                let out = topo::subtract(&T::finish_raw(half).unwrap(), &away((-r, r), z), tol()).unwrap();
+                out.body().unwrap().body.clone()
+            } else { half };
+            let operand = T::finish_raw(body).unwrap();
+            let wall = on_plane(&operand, ([1.0, 0.0, 0.0], 0.0), &Pose::HOME);
+            for d in [0.01, 1.0, 5.0, 8.0, 20.0, 25.0, -0.01, -1.0, -5.0, -8.0, -20.0, -25.0] {
+                let ask = level(0.0, d);
+                let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| draft_faces(&operand, &wall, draft_of(&ask, &Pose::HOME), tol())));
+                let label = format!("half cone {slope} up {up} cut {cut} at {d}");
+                match got {
+                    Err(_) => { good = false; println!("{label}: PANIC"); }
+                    Ok(Err(e)) => println!("{label}: {} :: {e}", arm(&e)),
+                    Ok(Ok(got)) => {
+                        let (n, off) = turned_plane(([1.0, 0.0, 0.0], 0.0), &ask).unwrap();
+                        let mut rng = Rng::from_seed(9);
+                        let mut wrong = None;
+                        for _ in 0..500 {
+                            let p = [rng.range(-1.5, 1.5), rng.range(-1.5, 1.5), w * rng.range(0.0, 2.1)];
+                            let a = [cone.off(p), dot(n, p) - off, cut - w * p[2]];
+                            if a.iter().any(|x| x.abs() < 1e-4) { continue; }
+                            let inside = a[0].max(a[1]).max(if cut > 0.0 { a[2] } else { -1.0 }) < 0.0;
+                            let q = Point3::new(p[0], p[1], p[2]).map(T::from_f64);
+                            match topo::point_in_solid(&got.body, q, Band::linear(tol()).unwrap(), tol()) {
+                                Ok(SolidContainment::In) if inside => {}
+                                Ok(SolidContainment::Out) if !inside => {}
+                                Err(_) => {}
+                                Ok(is) => wrong = Some((p, is)),
+                            }
+                        }
+                        good &= wrong.is_none();
+                        println!("{label}: served, {wrong:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(good);
+}
+#[test]
+#[ignore = "a review probe"]
+fn review_half_cone_f64() { half_cone::<f64>(); }
+#[test]
+#[ignore = "a review probe"]
+fn review_half_cone_interval() { half_cone::<Interval>(); }
