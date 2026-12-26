@@ -442,7 +442,9 @@ fn bracket(from: f64, rising: bool) -> [Solid; 3] {
 /// middle first, and closed again after. Turned so that the seam runs through
 /// the circle, no such cut is made, and each op has the volume it has there.
 /// The hole stands beside the cut, or inside the circle, or runs round the
-/// circle and is met by the cut twice. *Breaks if* a hole in the new piece is
+/// circle and is met by the cut twice, or one hole stands inside the circle and
+/// one elsewhere, where a hole left on the wrong piece is lost from the result
+/// with no refusal. *Breaks if* a hole in the new piece is
 /// left on the old one, if the piece that the cut closes off within the hole is
 /// not the new one, or if closing the cut leaves behind the hole of the piece it
 /// takes away (`boolean::slit::close_cuts`).
@@ -452,7 +454,16 @@ fn a_flat_on_a_ball_leaves_its_holes_alone() {
     let one = |a: f64, b: f64, y| move |from: f64| vec![sector([from + a, from + b], y, reach)];
     let round = |rising| move |from| bracket(from, rising).to_vec();
     type Holes = Box<dyn Fn(f64) -> Vec<Solid>>;
-    let cases: [(&str, Holes); 6] = [
+    let two = |a: [f64; 2]| {
+        move |from: f64| {
+            let inside = sector([from + 3.0, from + 8.0], [-0.05, 0.05], reach);
+            vec![
+                inside,
+                sector([from + a[0], from + a[1]], [0.1, 0.2], reach),
+            ]
+        }
+    };
+    let cases: [(&str, Holes); 8] = [
         ("one past the cut", Box::new(one(100.0, 110.0, [0.1, 0.2]))),
         ("one before it", Box::new(one(-110.0, -100.0, [0.1, 0.2]))),
         (
@@ -462,6 +473,14 @@ fn a_flat_on_a_ball_leaves_its_holes_alone() {
         (
             "one inside it, before",
             Box::new(one(-9.0, -3.0, [-0.05, 0.05])),
+        ),
+        (
+            "one inside, one past the cut",
+            Box::new(two([100.0, 110.0])),
+        ),
+        (
+            "one inside, one before the cut",
+            Box::new(two([-110.0, -100.0])),
         ),
         ("one round it, open past", Box::new(round(true))),
         ("one round it, open before", Box::new(round(false))),
@@ -515,6 +534,37 @@ fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
         for from in [23.0, 60.0] {
             for (got, clear) in ops(from).into_iter().zip(clear) {
                 assert!((got - clear).abs() < 1e-6, "{hole:?}, {from}: {got}");
+            }
+        }
+    }
+}
+
+/// **A bracket's slot round a wedge's far face leaves one face behind**: the cut
+/// runs from the slot to itself, so one of its two pieces lies inside a hole of
+/// the other, and closing it takes that one. *Breaks if* the piece with the hole
+/// is taken, whose own outline then has nowhere to go.
+#[test]
+fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
+    for rising in [true, false] {
+        let ops = |from: f64| {
+            let slot = bracket(from, rising);
+            let slotted = slot.iter().fold(ball(), |b, s| less("a ball", &b, s));
+            let wedge = sector([from - 50.0, from + 50.0], [-2.0, 2.0], [0.0, 1.47]);
+            [
+                (BooleanOp::Subtract, &slotted, &wedge),
+                (BooleanOp::Subtract, &wedge, &slotted),
+                (BooleanOp::Intersect, &slotted, &wedge),
+                (BooleanOp::Union, &slotted, &wedge),
+            ]
+            .map(|(op, a, b)| {
+                let what = format!("open towards rising {rising}, {op:?}, turned {from}");
+                volume(&what, op, a, b)
+            })
+        };
+        let through_the_seam = ops(5.0);
+        for from in [60.0, 180.0] {
+            for (got, seam) in ops(from).into_iter().zip(through_the_seam) {
+                assert!((got - seam).abs() < 1e-6, "{rising}, {from}: {got}");
             }
         }
     }

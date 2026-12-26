@@ -6453,7 +6453,7 @@ impl ChordJoiner {
     /// `oldf` ([`Self::cut_hole`]), and `kept`'s loop bounds the region on
     /// the other side, promoted to a face of its own
     /// ([`Self::promote_ring`]). Otherwise `piece` is that region. The new
-    /// face takes the rings of `oldf` it holds.
+    /// face, which it returns, takes the rings of `oldf` it holds.
     fn place_piece<T: Decide + crate::props::AtRestPolicy>(
         &mut self,
         body: &mut Body<T>,
@@ -6461,7 +6461,7 @@ impl ChordJoiner {
         piece: WalledOff,
         kept: EdgeKey,
         tol: Tol,
-    ) -> Result<(), JoinError> {
+    ) -> Result<FaceKey, JoinError> {
         let invariant = |what| JoinError::SectionInvariant { face: oldf, what };
         let old = body.face(oldf).ok_or_else(|| corrupt_face(oldf))?;
         let outer = old.record().outer;
@@ -6474,7 +6474,8 @@ impl ChordJoiner {
             .ok_or_else(|| corrupt_he(plus))?
             .parent_loop;
         if !loop_holds_outer(body, oldf, outer, piece, self.band)? {
-            return self.rehome_rings(body, oldf, piece.face, held, tol);
+            self.rehome_rings(body, oldf, piece.face, held, tol)?;
+            return Ok(piece.face);
         }
         if held == outer {
             return Err(invariant(
@@ -6483,7 +6484,8 @@ impl ChordJoiner {
         }
         let cut = self.cut_hole(body, oldf, piece.face, tol)?;
         let enclosed = self.promote_ring(body, oldf, held, tol)?;
-        self.rehome_rings(body, oldf, enclosed, cut, tol)
+        self.rehome_rings(body, oldf, enclosed, cut, tol)?;
+        Ok(enclosed)
     }
 
     /// **`ring` of `oldf` promoted to a face of its own**, a fragment of
@@ -6776,6 +6778,7 @@ impl ChordJoiner {
         let (remainder, _) = he_loop(body, kept)?;
         let outer = body.get_face(oldf).ok_or_else(|| corrupt_face(oldf))?.outer;
         let mut joiner = Self::new(band);
+        let mut made = newf;
         if remainder == outer {
             joiner.rehome_rings(body, oldf, newf, remainder, tol)?;
         } else {
@@ -6783,11 +6786,10 @@ impl ChordJoiner {
                 face: newf,
                 chord: edge,
             };
-            joiner.place_piece(body, oldf, piece, edge, tol)?;
+            made = joiner.place_piece(body, oldf, piece, edge, tol)?;
         }
         joiner.finish(body)?;
-        let promoted = joiner.fragments.rows().last().map(|&(face, _)| face);
-        Ok(promoted.unwrap_or(newf))
+        Ok(made)
     }
 
     /// `cut` (module docs): retire a fully-joined null edge. The

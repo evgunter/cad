@@ -84,3 +84,10 @@ other edges where the cut lies in the seam's own plane.
 - No other cut wants it: of the `mef`s that divide a face with rings, the
   joiner's and `boolean::fate`'s home their rings already, and the cut-ins are
   made on spheres alone.
+- **It gave wrong bodies, too, with no refusal** (found by the review of
+  PR 11398). A ball with two holes, one inside a flat's circle and one elsewhere:
+  the other hole was lost from the result, whose volume came out as 4.177787 for
+  4.171434. `a_flat_on_a_ball_leaves_its_holes_alone` holds that pose.
+- Closing a cut that runs from a hole to itself takes the piece that lies in the
+  hole, and not always the new one (`slit::close_cuts`,
+  `a_bracket_round_a_wedges_far_face_closes_to_one_face`).
