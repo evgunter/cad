@@ -17,6 +17,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/",
 ];
 
+use geom::Conic as _;
+
 use super::*;
 
 /// The vertex of the face `f` at `at`, to a hundredth of ε.
@@ -495,11 +497,14 @@ fn jointed<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
 
 /// A block with two half discs of radius `r` standing up from it, which touch
 /// at the frame's centre halfway along the arc of each: its one face, of which
-/// two edges hold that point.
-fn add_kissing(body: &mut Body<f64>, r: f64) -> FaceKey {
+/// two edges hold that point, or the right one alone, the left a `gap` off it.
+fn add_kissing(body: &mut Body<f64>, r: f64, gap: f64) -> FaceKey {
     let (c, n, u, v) = frame();
     let tol = Tol::witness();
-    let at = |x: f64, y: f64| c + u * (x * r) + v * (y * r);
+    let at = |x: f64, y: f64| {
+        let gap = if x < 0.0 { gap } else { 0.0 };
+        c + u * (x * r - gap) + v * (y * r)
+    };
     let half = 0.5 * PI;
     // From the right one's top down its arc, and up the left one's.
     let arc = |x: f64, about: Vec3<f64>, (from, to): (f64, f64)| {
@@ -559,6 +564,41 @@ fn add_kissing(body: &mut Body<f64>, r: f64) -> FaceKey {
     body.mef(site, close, on, tol).unwrap().face
 }
 
+/// **A curved edge that may hold the point leaves the cone unread.** The right
+/// disc's arc of [`add_kissing`] holds the point, and the left one stands off it
+/// by half the zero, in the band and past it: two edges bound the face there, or
+/// it is not said, or one does. Red where an edge in band is taken as off it.
+#[test]
+fn a_curved_edge_in_band_of_the_point_leaves_the_cone_unread() {
+    let (c, _, u, _) = frame();
+    let zero = band().zero();
+    for (off, bounds) in [(0.5, Some(2)), (3.0, None), (1e3, Some(1))] {
+        let mut body = Body::<f64>::new();
+        let block = add_kissing(&mut body, 1.0, off * zero);
+        let geo = snapshot(&body);
+        let right = body.proven_face(block).edge_set().into_iter().find(|&e| {
+            let circle = body
+                .proven_edge(e)
+                .certified()
+                .unwrap()
+                .carrier()
+                .as_circle();
+            circle.is_some_and(|circle| (circle.center() - c).dot(u) > 0.0)
+        });
+        let at = FaceContainment::OnEdge(right.expect("the right arc"));
+        let read = match face_cone(&body, &geo, block, at, c, band()) {
+            Ok(Cone::Sectors { from, to }) => {
+                assert_eq!(from.len(), to.len());
+                Some(from.len())
+            }
+            Ok(Cone::Full) => Some(0),
+            Err(Unread::Escalated(_)) => None,
+            Err(Unread::Unbuilt) => panic!("{off} zeros off: refused, and in no band"),
+        };
+        assert_eq!(read, bounds, "{off} zeros off");
+    }
+}
+
 /// **A meeting says how its own two edges run by the point, and not how a
 /// third does.** The face of [`add_kissing`] holds the point in two edges that
 /// touch, and a coin inside one of its half discs touches both there. Placed
@@ -572,7 +612,7 @@ fn a_third_edge_at_a_meeting_is_asked_how_it_runs() {
     let (c, _, u, _) = frame();
     for side in [1.0, -1.0] {
         let mut body = Body::<f64>::new();
-        let block = add_kissing(&mut body, 1.0);
+        let block = add_kissing(&mut body, 1.0, 0.0);
         let facing = if side > 0.0 { PI } else { 0.0 };
         let coin = add_piece(
             &mut body,

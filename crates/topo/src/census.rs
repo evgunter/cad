@@ -2116,10 +2116,13 @@ impl Declared {
     /// where a confirmed pair answered for what it found.
     ///
     /// `spot` answers for everything the lane finds, so a lane reads one
-    /// touch: a point, a touch of two edges with its arc ([`Spot`]), or a run of two straight edges on one line, whose
-    /// open run lies in the closure wholly or not at all (the two cones
-    /// are the same along it), so its middle answers for it. A run of two
-    /// curved edges along one curve is asked at the meeting pass 5′'s
+    /// touch: a point, a touch of two edges with its arc ([`Spot`]), or a run of
+    /// two straight edges on one line, whose middle answers for it. That takes
+    /// the two cones to be the same along the open run, so that it lies in the
+    /// closure wholly or not at all. *Not yet* where another cell of a face
+    /// holds a point of the run, whose cone is then another there
+    /// (`work/censusread/a-run-of-two-edges-is-answered-from-its-middle-where-another-cell-may-hold-it.md`).
+    /// A run of two curved edges along one curve is asked at the meeting pass 5′'s
     /// reading found, one point of it: the faces' cones turn along a
     /// curve, so that point answers for the run's record only, and its
     /// sides are read at the run's ends too
@@ -2980,7 +2983,7 @@ fn edge_halves<T: Decide>(
 }
 
 /// `f`'s cone at `q`, which `at` placed in its closure: the bounds of every
-/// cell of the face that holds `q` ([`crate::contain::cells_at`]), of which `at`
+/// cell of the face that holds `q` ([`crate::contain::face_cells_at`]), of which `at`
 /// is one. A vertex there gives the edge ends that the face's boundary leaves
 /// it and arrives by, each departing along its tangent, and an edge that holds
 /// `q` inside it gives its two ways from there.
@@ -3007,7 +3010,7 @@ fn face_cone<T: geom_brep::ScalarLanes>(
         FaceContainment::Out => return Err(Unread::Unbuilt),
         FaceContainment::OnEdge(_) | FaceContainment::OnVertex(_) => {}
     }
-    let cells = cells_of(body, geo, (f, at), q, band)?;
+    let cells = cells_of(body, (f, at), q, band)?;
     let (mut from, mut to) = (Vec::new(), Vec::new());
     for &e in &cells.edges {
         if let Some((starts, ends)) = edge_bounds(body, geo, (f, e), q, band)? {
@@ -3026,7 +3029,7 @@ fn face_cone<T: geom_brep::ScalarLanes>(
 }
 
 /// Every cell of `f`'s boundary that holds `q`, of which `at` is one
-/// ([`crate::contain::cells_at`]).
+/// ([`crate::contain::face_cells_at`]).
 ///
 /// [`tangent_sectors`] does not ask this. It is handed the cells of its touch
 /// ([`gather`]), and those are the ones that the body's keys and the touch's
@@ -3034,13 +3037,11 @@ fn face_cone<T: geom_brep::ScalarLanes>(
 /// that no record holds, which the census reports by itself.
 fn cells_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    geo: &Geo<T>,
     (f, at): (FaceKey, FaceContainment),
     q: Point3<T>,
     band: Band,
 ) -> Result<crate::contain::CellsAt, Unread> {
-    let known = |u| matches!(at, FaceContainment::OnVertex(v) if geo.same_point(u, v));
-    crate::contain::cells_at(body, f, q, (at, known), band)
+    crate::contain::face_cells_at(body, (f, at), q, band)
         .map_err(|why| match why {
             ContainError::Escalated { diag, .. } => Unread::Escalated(diag),
             _ => Unread::Unbuilt,
@@ -3458,9 +3459,9 @@ fn materials_meet<T: geom_brep::ScalarLanes>(
     };
     match kind {
         MeetingKind::Touch { parting } => {
-            for ((f, at), e) in pair.into_iter().zip([edges.0, edges.1]) {
-                // question-mark: not-a-search — the two edges answer only where each is alone.
-                if !in_one_cell(body, geo, (f, at), e, spot.point(), band, errors)? {
+            for ((f, _), e) in pair.into_iter().zip([edges.0, edges.1]) {
+                // question-mark: not-a-search — which reading answers turns on both faces' cells.
+                if !in_one_cell(body, (f, e), spot.point(), band, errors)? {
                     return cones(Angles::Asked, errors);
                 }
             }
@@ -3477,35 +3478,21 @@ fn materials_meet<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// Whether edge `e` of face `f` is the only cell of its boundary that holds
-/// `q`, a point where `e` meets another edge.
+/// Whether edge `e` of face `f`, which holds `q`, is the only cell of its
+/// boundary that does.
 ///
 /// # Errors
 ///
-/// [`ConesUnread::Unbuilt`] where `at`, the cell that `f` was placed in, does
-/// not hold `q`, and as [`face_cone`]'s. An escalation is pushed.
+/// As [`face_cone`]'s. An escalation is pushed.
 fn in_one_cell<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    geo: &Geo<T>,
-    (f, at): (FaceKey, FaceContainment),
-    e: EdgeKey,
+    (f, e): (FaceKey, EdgeKey),
     q: Point3<T>,
     band: Band,
     errors: &mut PairFindings,
 ) -> Result<bool, ConesUnread> {
-    match cells_of(body, geo, (f, FaceContainment::OnEdge(e)), q, band) {
-        Ok(cells) => {
-            let placed = match at {
-                FaceContainment::OnEdge(e) => cells.edges.contains(&e),
-                FaceContainment::OnVertex(v) => cells.vertices.contains(&v),
-                FaceContainment::In | FaceContainment::Out => false,
-            };
-            if placed {
-                Ok(cells.edges == [e] && cells.vertices.is_empty())
-            } else {
-                Err(ConesUnread::Unbuilt)
-            }
-        }
+    match cells_of(body, (f, FaceContainment::OnEdge(e)), q, band) {
+        Ok(cells) => Ok(cells.edges == [e] && cells.vertices.is_empty()),
         Err(Unread::Escalated(cause)) => {
             errors.undecided(cause);
             Err(ConesUnread::Escalated)
@@ -3588,7 +3575,11 @@ impl From<TouchUnsaid> for ConesUnread {
 /// Where no meeting says how the edges run by `q`, two of them that touch
 /// are read by their touch and not by their tangents ([`RayReader::of`]). A
 /// meeting says it of its own two edges, so where a face has more bounds at `q`
-/// than one edge's, all are asked. An escalation is pushed where it leaves the question unread.
+/// than one edge's, all are asked.
+///
+/// # Errors
+///
+/// Where a cone or an angle is left unread. An escalation is pushed with it.
 #[allow(clippy::too_many_arguments)] // the two faces, the point and its frame, the run's state
 fn cones_meet<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
@@ -19912,7 +19903,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
         use crate::cell::Cell::{Edge, Face, Vertex};
         let (body, band) = (self.body, self.band);
-        let there = boundary_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
+        let there = solid_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
         let own = match cell {
             Face(_) => there.is_empty(),
             Edge(_) | Vertex(_) => there == [cell],
@@ -19971,8 +19962,9 @@ fn share_a_run<T: geom_brep::ScalarLanes>(
 }
 
 /// The edges and vertices of `solid` that `q` lies on, an edge by its
-/// interior; `None` where a reading refused.
-fn boundary_cells_at<T: geom_brep::ScalarLanes>(
+/// interior; `None` where a reading refused. Of a face,
+/// [`crate::contain::face_cells_at`], which says why there are two.
+fn solid_cells_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     solid: crate::SolidKey,
     q: Point3<T>,
@@ -20021,7 +20013,7 @@ pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Option<BTreeSet<FaceKey>> {
     Some(
-        boundary_cells_at(body, solid, q, band)?
+        solid_cells_at(body, solid, q, band)?
             .into_iter()
             .flat_map(|cell| match cell {
                 crate::Cell::Vertex(v) => body.faces_of_vertex_linked(v),
@@ -21853,6 +21845,37 @@ mod tests {
             let at = (prism.top_face, FaceContainment::OnVertex(prism.top[4]));
             let said = ask_a_wedge(&prism.body, at, (250.0, 40.0));
             assert_eq!(said, [below; 4], "{off} off");
+        }
+    }
+
+    /// **A vertex that the caller holds the point at is no point apart from
+    /// itself, however wide the box it stands in.** A block moved along `x` by a
+    /// box of many times the band, asked at a corner of its top. Red where the
+    /// corner is found by its position: a box less itself is twice as wide.
+    #[test]
+    fn a_boxed_corner_is_at_its_own_vertex() {
+        use geom_core::{Interval, RigidMotion};
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let block =
+            crate::test_support_fixtures::prism_z::<Interval>(&square, 0.0, 1.0, Tol::witness());
+        let wide = 1e3 * band().zero();
+        let by = Vec3::new(
+            Interval::new(-wide, wide),
+            Interval::zero(),
+            Interval::zero(),
+        );
+        let motion = RigidMotion::translation(by).unwrap();
+        let moved = crate::transform_rigid(&block.body, &motion).unwrap();
+        let geo = snapshot(&moved);
+        for corner in block.top {
+            let at = FaceContainment::OnVertex(corner);
+            let read =
+                super::face_cone(&moved, &geo, block.top_face, at, geo.vmap[&corner], band());
+            assert!(
+                matches!(&read, Ok(super::Cone::Sectors { from, to }) if from.len() == 1 && to.len() == 1),
+                "refused: {}",
+                read.is_err()
+            );
         }
     }
 
@@ -32387,7 +32410,8 @@ pub(crate) mod arc_interiors {
     /// **A touch is read of the edges that touch, and a seam fills both
     /// sides**: with a face placed on another edge than the one that meets,
     /// in either place, a touch is not read; and an edge with one face on
-    /// both sides of it, a strut, shares with whatever touches it. Red
+    /// both sides of it, a strut, shares with whatever touches it, from
+    /// either side. Red
     /// where the guard goes, or a seam's face is held to one side.
     #[test]
     fn a_touch_reads_its_own_edges_and_a_seam_fills_both_sides() {
@@ -32455,37 +32479,41 @@ pub(crate) mod arc_interiors {
             .expect("the strut")
             .edge;
         let along = (to - from).normalize();
-        let off = (v - along * v.dot(along)).normalize();
         let touch = from + (to - from) * 0.5;
-        let turn = (-off).dot(v).atan2((-off).dot(u));
-        let fb = add_piece(&mut body, touch + off * 0.1, 0.1, (turn - 1.0, turn + 1.0));
-        let eb = arc_of(&body, fb);
-        let met =
-            curved::interiors_meeting(&body, strut, eb, band(), &mut PairFindings::stand_in());
-        let met = met.flatten().expect("the strut's touch");
-        assert!(
-            matches!(met.kind, MeetingKind::Touch { .. }),
-            "{:?}",
-            met.kind
-        );
-        let pair = [
-            (fa, FaceContainment::OnEdge(strut)),
-            (fb, FaceContainment::OnEdge(eb)),
-        ];
-        let spot = Spot::of_edges((strut, eb), &met);
-        let mut errors = PairFindings::stand_in();
-        let geo = snapshot(&body);
-        let said = materials_meet(
-            &body,
-            &geo,
-            pair,
-            spot,
-            axis,
-            Facing::Same,
-            band(),
-            &mut errors,
-        );
-        assert_eq!(said, Ok(true), "a seam");
+        let strutted = body;
+        for side in [1.0, -1.0] {
+            let mut body = strutted.clone();
+            let off = (v - along * v.dot(along)).normalize() * side;
+            let turn = (-off).dot(v).atan2((-off).dot(u));
+            let fb = add_piece(&mut body, touch + off * 0.1, 0.1, (turn - 1.0, turn + 1.0));
+            let eb = arc_of(&body, fb);
+            let met =
+                curved::interiors_meeting(&body, strut, eb, band(), &mut PairFindings::stand_in());
+            let met = met.flatten().expect("the strut's touch");
+            assert!(
+                matches!(met.kind, MeetingKind::Touch { .. }),
+                "{:?}",
+                met.kind
+            );
+            let pair = [
+                (fa, FaceContainment::OnEdge(strut)),
+                (fb, FaceContainment::OnEdge(eb)),
+            ];
+            let spot = Spot::of_edges((strut, eb), &met);
+            let mut errors = PairFindings::stand_in();
+            let geo = snapshot(&body);
+            let said = materials_meet(
+                &body,
+                &geo,
+                pair,
+                spot,
+                axis,
+                Facing::Same,
+                band(),
+                &mut errors,
+            );
+            assert_eq!(said, Ok(true), "a seam, from the side {side}");
+        }
     }
 
     /// **A meeting no reading decided is not read as either**: the kiss

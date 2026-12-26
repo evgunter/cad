@@ -812,7 +812,7 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
     Ok(PrePass::Off(read))
 }
 
-/// Every cell of a face's boundary that holds a point ([`cells_at`]).
+/// Every cell of a face's boundary that holds a point ([`face_cells_at`]).
 #[derive(Default)]
 pub(crate) struct CellsAt {
     /// The vertices, each once, those of a lone-vertex loop among them.
@@ -828,21 +828,27 @@ pub(crate) struct CellsAt {
 /// edges that touch, two vertices at one place.
 ///
 /// Read by the pre-pass's own rows, so the cell that it names is among them.
-/// `at` is a cell that the caller holds `q` in, taken as read, and `known`
-/// says of a vertex that it stands at one that does. An edge with an end among
-/// the vertices is not asked: it bounds the face there by that end.
+/// `at` is a cell that the caller holds `q` in, taken as read, and so is a
+/// vertex on the same [`crate::PointKey`] as one: a posed box is no point apart
+/// from itself by its values. An edge with an end among the vertices is not
+/// asked: it bounds the face there by that end.
+///
+/// `census::solid_cells_at` gathers the same of a solid. It stays apart: it is
+/// asked of edges and not of loops, keeps no reason of a refusal, and is
+/// recorded under the census's own reads.
 ///
 /// # Errors
 ///
 /// As the pre-pass: a cell read in band refuses, since it may hold the point.
 /// `None` where an edge's own reading does not place the point.
-pub(crate) fn cells_at<T: geom_brep::ScalarLanes>(
+pub(crate) fn face_cells_at<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
-    face: FaceKey,
+    (face, at): (FaceKey, FaceContainment),
     q: Point3<T>,
-    (at, known): (FaceContainment, impl Fn(VertexKey) -> bool),
     band: Band,
 ) -> Result<Option<CellsAt>, ContainError> {
+    let key = |v| body.get_vertex(v).map(|v| v.point);
+    let known = |u| matches!(at, FaceContainment::OnVertex(v) if u == v || key(u) == key(v));
     let q = q.map(T::without_tangent);
     let boundary = |why: Indeterminate| ContainError::on(LoopDecision::Boundary, why);
     let loops = face_loops(body, face)?;
@@ -874,7 +880,7 @@ pub(crate) fn cells_at<T: geom_brep::ScalarLanes>(
         if (0..n).all(|i| held(i) || held(i + 1)) {
             continue;
         }
-        // question-mark: not-a-search — every cell that holds the point is named.
+        // question-mark: not-a-search — a loop left unread may hold the point in a cell not named.
         let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
         for (i, edge) in lp.edges.iter().enumerate() {
             if held(i) || held(i + 1) || cells.edges.contains(&lp.keys[i]) {
