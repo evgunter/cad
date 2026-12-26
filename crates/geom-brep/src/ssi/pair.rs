@@ -115,7 +115,8 @@ struct PairLane<'a> {
     ctx: MarchContext<4>,
     domain: SsiDomain,
     band: Band,
-    speeds: [f64; 4],
+    /// The pair's boxes, with the frames that they keep.
+    boxes: PairBoxes<'a, f64>,
 }
 
 /// **The section of two NURBS charts** (module docs): the boundary pass
@@ -299,7 +300,7 @@ impl core::fmt::Debug for Section<'_> {
         f.debug_struct("Section")
             .field("domain", &lane.domain)
             .field("band", &lane.band)
-            .field("speeds", &lane.speeds)
+            .field("speeds", &lane.boxes.speeds)
             .field("crossings", &pass.get().map(|p| p.crossings.len()))
             .field("branches", &banked.branches.len())
             .finish_non_exhaustive()
@@ -411,6 +412,7 @@ impl<'a> Section<'a> {
             spent: Default::default(),
         };
         let sys = ParametricPairR4::new(Chart::Nurbs(s1), Chart::Nurbs(s2));
+        let boxes = PairBoxes::new(&a, &b, speeds);
         Ok(Self {
             lane: PairLane {
                 a,
@@ -419,7 +421,7 @@ impl<'a> Section<'a> {
                 ctx,
                 domain,
                 band,
-                speeds,
+                boxes,
             },
             pass: OnceCell::new(),
             banked: Banked::new(Self::tube_of),
@@ -489,12 +491,7 @@ impl Section<'_> {
     }
 }
 
-impl<'a> PairLane<'a> {
-    /// The pair's boxes.
-    fn boxes(&self) -> PairBoxes<'a, f64> {
-        PairBoxes::new(&self.a, &self.b, self.speeds)
-    }
-
+impl PairLane<'_> {
     /// The ends' reader over this pair.
     fn ends(&self) -> Ends<'_, ParametricPairR4<'_>, 3, 4> {
         Ends::pair(
@@ -508,7 +505,7 @@ impl<'a> PairLane<'a> {
     /// The boundary pass (module docs): every crossing, in face order
     /// and as each face's walk found them.
     fn boundary_pass(&self, rows: &[PairRow], corners: &[PairCorner]) -> Result<Pass, SsiError> {
-        let pair = self.boxes();
+        let pair = &self.boxes;
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let unresolved = |cause| SsiError::PairBoundaryUnresolved {
             pieces: PAIR_BOUNDARY_PIECES.left(),
@@ -554,7 +551,7 @@ impl<'a> PairLane<'a> {
                         ((hi - width[k]).max(lo), hi)
                     }
                 }));
-                let signs = direction_over(&pair, cell).map(super::section::sign);
+                let signs = direction_over(pair, cell).map(super::section::sign);
                 let signs: Option<Vec<bool>> = signs.into_iter().collect();
                 if signs.is_some() {
                     return Some((cell, signs));
@@ -579,7 +576,7 @@ impl<'a> PairLane<'a> {
             pass.cells.push(cell);
         }
         let roots =
-            face_roots_outside(&pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
+            face_roots_outside(pair, r, PAIR_BOUNDARY_PIECES, &pass.cells).map_err(unresolved)?;
         for (q, k, high) in roots {
             pass.crossings.push(self.settle_crossing(q, k, high)?);
         }
@@ -706,7 +703,7 @@ impl<'a> PairLane<'a> {
     /// that reads; the gap is the residual there, so a chart that does not
     /// stop reads none. An end nothing reads leaves its pieces to the walk.
     fn end_caps(&self, row: &PairRow, rungs: &[[f64; 4]]) -> Vec<Box4> {
-        let pair = self.boxes();
+        let pair = &self.boxes;
         let r = Box4::of_charts(self.a.surface(), self.b.surface());
         let axes = row.axes();
         let state = |t: f64| -> [f64; 4] {
@@ -969,7 +966,7 @@ impl Section<'_> {
     /// [`SsiError::EndNotOnLocus`]).
     pub fn read_all(mut self) -> Result<PairReading, SsiError> {
         let lane = &self.lane;
-        let pair = lane.boxes();
+        let pair = &lane.boxes;
         let (root_cell, speed) = lane.root_cell();
         let seed_floor = SweepFloor::pair(
             root_cell,
@@ -986,7 +983,7 @@ impl Section<'_> {
         }
 
         // ---- the closed loops, from the subdivision's seeds ----
-        let seeds = exhaust::seed_pair(&pair, seed_floor)?;
+        let seeds = exhaust::seed_pair(pair, seed_floor)?;
         #[allow(clippy::cast_possible_truncation)]
         let seed_count = seeds.len() as u32;
         self.banked.closed_loops(&ends, seeds, &pass.cells, &[])?;
@@ -1043,10 +1040,10 @@ impl PairLane<'_> {
     /// cell, and the fastest of the four chart speeds its floors are
     /// stated at.
     fn root_cell(&self) -> (PairCell, SupSpeed<f64>) {
-        let fastest = self.speeds.iter().copied().fold(0.0, f64::max);
+        let fastest = self.boxes.speeds.iter().copied().fold(0.0, f64::max);
         let cell = PairCell {
             b: Box4::of_charts(self.a.surface(), self.b.surface()),
-            scale: self.speeds.map(|s| s / fastest),
+            scale: self.boxes.speeds.map(|s| s / fastest),
         };
         (cell, SupSpeed::new(fastest))
     }
@@ -1080,7 +1077,7 @@ impl PairLane<'_> {
                 scale: root_cell.scale,
             })
             .collect();
-        exhaust::account_pair(&self.boxes(), &cells, &regions, floor)
+        exhaust::account_pair(&self.boxes, &cells, &regions, floor)
     }
 }
 

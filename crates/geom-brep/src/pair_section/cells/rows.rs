@@ -19,6 +19,7 @@ use crate::pair_section::{
 };
 use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::four::Box4;
+use crate::ssi::own_frames::OwnFrames;
 use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -1035,7 +1036,7 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
         for (a, b) in [(1.0, 1.0 + gap), (1.0 + gap, 1.0)] {
             let (a, b) = (sheet(a), sheet(b));
             let walls = TwoWalls {
-                boxes: [NurbsBoxes::new(&a), NurbsBoxes::new(&b)],
+                walls: OwnFrames::of([&a, &b].map(|w| NurbsBoxes::new(w))),
                 past,
                 pads: (0.1, 0.1),
             };
@@ -1045,7 +1046,7 @@ fn a_cell_of_two_walls_is_cleared_where_they_stand_past_the_distance_apart() {
         }
     }
     let walls = TwoWalls {
-        boxes: [NurbsBoxes::new(&level), NurbsBoxes::new(&level)],
+        walls: OwnFrames::of([&level, &level].map(|w| NurbsBoxes::new(w))),
         past,
         pads: (0.1, 0.1),
     };

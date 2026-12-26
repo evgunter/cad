@@ -44,9 +44,10 @@ use super::{
     CarriedComponent, CarryError, CarryRefusal, ClassCarrier, ComponentShape, LoopTubeRefusal,
     NoCarrier, PadBox, PadsStop, TubeRun, Winding, farthest, parts, winds, witness_reach,
 };
-use crate::ssi::enclose::{Box3, NurbsBoxes};
+use crate::ssi::enclose::{Box3, NurbsBoxes, UvWindow};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::four::Box4;
+use crate::ssi::own_frames::OwnFrames;
 use crate::ssi::pose::Anchor;
 use crate::ssi::{SsiBranch, SsiTube};
 
@@ -196,11 +197,12 @@ pub(super) struct OneWall<'a> {
     pads: (f64, f64),
 }
 
-/// Two spline walls: a cell is a box of the product of their charts. Its
-/// image is what the first wall's enclosure holds within [`Self::past`] of
-/// the second's, and it is cleared where that is nothing.
+/// Two spline walls: a cell is a box of the product of their charts. It is
+/// cleared where the walls stand farther than [`Self::past`] apart over it,
+/// read in their own frames ([`OwnFrames::apart`]). Its image is what the
+/// first wall's enclosure holds within that distance of the second's.
 pub(super) struct TwoWalls<'a> {
-    boxes: [NurbsBoxes<'a, f64>; 2],
+    walls: OwnFrames<'a, f64>,
     /// The distance between the walls past which a cell is cleared
     /// ([`clearing`]).
     past: f64,
@@ -219,24 +221,22 @@ const TRIM: f64 = 0.25;
 const TRIMS: u32 = 4;
 
 impl TwoWalls<'_> {
-    /// Wall `i`'s enclosure over its own sides of `rect`, for a reader that
-    /// decides on it ([`NurbsBoxes::rect_box_unless`]).
-    fn on(&self, i: usize, rect: Box4, decides: impl Fn(Box3) -> bool) -> Result<Box3, CarryError> {
-        let (u, v) = (rect.0[2 * i], rect.0[2 * i + 1]);
-        let window = UvRect { u, v }
-            .window()
-            .ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
-        Ok(self.boxes[i].rect_box_unless(window, decides))
+    /// Wall `i`'s enclosure over its own sides of `rect`.
+    fn on(&self, i: usize, rect: Box4) -> Result<Box3, CarryError> {
+        Ok(self.walls.world(i).rect_box(windows(rect)?[i]))
     }
-}
 
-impl TwoWalls<'_> {
+    /// Whether the walls stand past [`Self::past`] apart over `rect`; a
+    /// wall that is not read there clears nothing.
+    fn cleared(&self, rect: Box4) -> Result<bool, CarryError> {
+        Ok(self.walls.apart(windows(rect)?, self.past) == Some(true))
+    }
+
     /// **`rect` with the second wall's sides trimmed to what can stand near
-    /// `first`**, an enclosure of the first wall's image over its own: a
-    /// strip at a side's end whose image stands past [`Self::past`] from
-    /// `first` holds no point of the arc over this cell, and is taken off.
-    fn trimmed(&self, mut rect: Box4, first: Box3) -> Result<Box4, CarryError> {
-        let clear = |b: Box3| first.definitely_disjoint(b.pad(self.past));
+    /// the first's**: a strip at a side's end that stands past
+    /// [`Self::past`] from the first wall over its own sides holds no point
+    /// of the arc over this cell, and is taken off.
+    fn trimmed(&self, mut rect: Box4) -> Result<Box4, CarryError> {
         for k in [2, 3] {
             for _ in 0..TRIMS {
                 let (lo, hi) = rect.0[k];
@@ -245,8 +245,7 @@ impl TwoWalls<'_> {
                     let mut off = rect;
                     off.0[k] = side;
                     // Ends that do not order take nothing off.
-                    let trims =
-                        side.0 < side.1 && rest.0 < rest.1 && clear(self.on(1, off, clear)?);
+                    let trims = side.0 < side.1 && rest.0 < rest.1 && self.cleared(off)?;
                     if trims {
                         rect.0[k] = rest;
                     }
@@ -265,6 +264,13 @@ impl TwoWalls<'_> {
     }
 }
 
+/// The two charts' windows of `rect`.
+fn windows(rect: Box4) -> Result<[UvWindow; 2], CarryError> {
+    let both = rect.window_a().zip(rect.window_b());
+    let (a, b) = both.ok_or_else(|| unread(LoopTubeRefusal::NotFinite))?;
+    Ok([a, b])
+}
+
 impl Walls for TwoWalls<'_> {
     type Rect = Box4;
 
@@ -276,7 +282,7 @@ impl Walls for TwoWalls<'_> {
     }
 
     fn enclosed(&self, rect: Box4, within: Option<Box3>) -> Result<Box3, CarryError> {
-        let first = self.on(0, rect, |_| false)?;
+        let first = self.on(0, rect)?;
         Ok(within.map_or(first, |w| first.meet_enclosure(w)))
     }
 
@@ -284,17 +290,16 @@ impl Walls for TwoWalls<'_> {
     /// box holding this one, so a cell whose image on the first misses it
     /// holds no point of the arc.
     fn kept(&self, rect: Box4, within: Option<Box3>) -> Result<Option<Imaged<Box4>>, CarryError> {
-        let first = self.on(0, rect, |_| false)?;
+        if self.cleared(rect)? {
+            return Ok(None);
+        }
+        let first = self.on(0, rect)?;
         if within.is_some_and(|w| first.definitely_disjoint(w)) {
             return Ok(None);
         }
         let first = within.map_or(first, |w| first.meet_enclosure(w));
-        let apart = |b: Box3| first.definitely_disjoint(b.pad(self.past));
-        if apart(self.on(1, rect, apart)?) {
-            return Ok(None);
-        }
-        let rect = self.trimmed(rect, first)?;
-        let second = self.on(1, rect, apart)?.pad(self.past);
+        let rect = self.trimmed(rect)?;
+        let second = self.on(1, rect)?.pad(self.past);
         Ok((!first.definitely_disjoint(second)).then(|| (rect, first.meet_enclosure(second))))
     }
 }
@@ -646,7 +651,7 @@ impl<'a> Enclosure<TwoWalls<'a>> {
             })
             .collect::<Vec<_>>();
         let walls = TwoWalls {
-            boxes: [NurbsBoxes::new(na), NurbsBoxes::new(nb)],
+            walls: OwnFrames::of([na, nb].map(NurbsBoxes::new)),
             past: clearing(b.certificate().hull_sup, band),
             pads: pad_a,
         };

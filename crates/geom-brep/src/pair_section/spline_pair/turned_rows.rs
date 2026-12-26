@@ -1,0 +1,149 @@
+//! **Rows on two walls held apart in their own frames**
+//! ([`OwnFrames`]), each in three
+//! placements: as it is drawn, turned 45° about `y`, and turned 0.7 rad
+//! about an axis that keeps none of the world's.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use geom::{NurbsSurface, Surface};
+use geom_core::spline::KnotVector;
+use geom_core::{Point3, Vec3};
+
+use super::carry_rows::Sheet;
+use crate::pair_section::domain_about;
+use crate::pair_section::spline_implicit::carry_rows::{band, pt, wall};
+use crate::ssi::Section;
+use crate::ssi::enclose::{NurbsBoxes, UvWindow};
+use crate::ssi::own_frames::OwnFrames;
+
+/// The three placements, each an axis and an angle.
+const PLACED: [([f64; 3], f64); 3] = [
+    ([0.0, 1.0, 0.0], 0.0),
+    ([0.0, 1.0, 0.0], std::f64::consts::FRAC_PI_4),
+    ([0.3, -0.5, 0.81], 0.7),
+];
+
+/// `net` turned by `angle` about the line through the origin along `axis`,
+/// and then moved by `by`.
+fn turned(
+    net: &NurbsSurface<f64>,
+    (axis, angle): ([f64; 3], f64),
+    by: Vec3<f64>,
+) -> NurbsSurface<f64> {
+    let [x, y, z] = axis;
+    let k = Vec3::new(x, y, z) * (1.0 / Vec3::new(x, y, z).norm());
+    let (s, c) = angle.sin_cos();
+    let turn = |p: &Point3<f64>| {
+        let v = Vec3::new(p.x, p.y, p.z);
+        let v = v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c)) + by;
+        Point3::new(v.x, v.y, v.z)
+    };
+    let [ku, kv] = [net.knot_values_u(), net.knot_values_v()].map(|k| {
+        let degree = k.structure().degree();
+        KnotVector::clamped(k.values().to_vec(), degree).unwrap()
+    });
+    let control = net.control().iter().map(turn).collect();
+    NurbsSurface::new(ku, kv, control, net.weights().to_vec()).unwrap()
+}
+
+fn net(s: &Surface<f64>) -> NurbsSurface<f64> {
+    let Surface::Nurbs(net) = s else {
+        unreachable!("the fixtures are splines")
+    };
+    (**net).clone()
+}
+
+const HOME: Vec3<f64> = Vec3::new(0.0, 0.0, 0.0);
+
+/// **A pair of walls turned together is read as it was where it was
+/// drawn**: the same arcs, over as many cells to within a quarter and a few. The bulged wall
+/// against a level sheet close under its top, against a leaning bent one,
+/// and against itself turned across it at 45°, where no one frame is
+/// square to both.
+///
+/// Red against: the world's axes read in place of the walls' own, which run
+/// out of cells under the third placement.
+#[test]
+fn a_pair_turned_in_space_is_read_as_where_it_was_drawn() {
+    let bulged = net(&wall(1.0));
+    let sheet = |c: f64, by: f64, k: f64| net(&Sheet { c, by, k }.surface());
+    let across = turned(&bulged, ([1.0, 0.0, 0.0], 0.8), Vec3::new(0.013, 0.95, 0.4));
+    let poses = [
+        ("level", sheet(1.15 - 0.15 * 0.0081, 0.0, 0.0), 2),
+        ("leaning", sheet(1.10, 0.02, 0.02), 2),
+        ("across", across, 1),
+    ];
+    for (what, other, arcs) in poses {
+        let read = PLACED.map(|by| {
+            let (a, b) = (turned(&bulged, by, HOME), turned(&other, by, HOME));
+            let domain = domain_about(a.control()[0], 8.0, 16.0);
+            let out = Section::of(&a, &b, domain, band()).unwrap().all();
+            let out = out.unwrap_or_else(|e| panic!("{what} at {by:?}: {e:?}"));
+            assert_eq!(out.branches.len(), arcs, "{what} at {by:?}");
+            out.exhaustiveness.examined
+        });
+        let (least, most) = (read.iter().min().unwrap(), read.iter().max().unwrap());
+        assert!(4 * most <= 5 * least + 32, "{what}: cells {read:?}");
+    }
+}
+
+/// Whether the walls are held apart over their whole charts, in each
+/// placement.
+fn apart(a: &NurbsSurface<f64>, b: &NurbsSurface<f64>, past: f64) -> [Option<bool>; 3] {
+    let whole = UvWindow::new(0.0, 1.0, 0.0, 1.0).unwrap();
+    PLACED.map(|by| {
+        let walls = [a, b].map(|w| turned(w, by, HOME));
+        let boxes = [&walls[0], &walls[1]].map(NurbsBoxes::new);
+        OwnFrames::of(boxes).apart([whole; 2], past)
+    })
+}
+
+/// **Two walls nearly parallel are told apart over their whole width**, by
+/// a gap a hundredth of it: their normals share a line that is all
+/// rounding, or none at all, and no direction is asked of it. The distance
+/// asked is held from both sides.
+///
+/// Red against: the world's axes, and the distance dropped.
+#[test]
+fn walls_nearly_parallel_are_apart_by_their_gap_in_every_placement() {
+    let gap = 0.02;
+    let level = net(&Sheet {
+        c: 1.0,
+        by: 0.0,
+        k: 0.0,
+    }
+    .surface());
+    for lean in [0.0, 1e-15, 1e-9, 1e-4] {
+        let other = turned(&level, ([0.0, 0.0, 1.0], lean), Vec3::new(0.0, gap, 0.0));
+        for (a, b) in [(&level, &other), (&other, &level)] {
+            assert_eq!(apart(a, b, 0.0), [Some(true); 3], "lean {lean}");
+            assert_eq!(apart(a, b, 0.9 * gap), [Some(true); 3], "lean {lean}");
+            assert_eq!(apart(a, b, 1.1 * gap), [Some(false); 3], "lean {lean}");
+        }
+    }
+}
+
+/// **A wall whose corner is a pole is read in the frame beside it.** The
+/// wall is a flat triangle, one side of its chart shrunk to its tip, so its
+/// first partial and its normal vanish there, and the window's middle
+/// stands nearest that side. A second triangle stands over it.
+///
+/// Red against: the frame taken at the pole itself, and the world's axes.
+#[test]
+fn a_wall_at_its_pole_is_read_in_a_frame_that_turns_with_it() {
+    let k = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let triangle = |y: f64| {
+        let tip = pt(0.0, y, 0.0);
+        let control = vec![tip, pt(-1.0, y, 1.0), tip, pt(1.0, y, 1.0)];
+        NurbsSurface::new(k(), k(), control, vec![1.0; 4]).unwrap()
+    };
+    let (lower, upper) = (triangle(0.0), triangle(1e-3));
+    let tip = UvWindow::new(0.0, 1.0, 0.0, 0.1).unwrap();
+    for by in PLACED {
+        let walls = [&lower, &upper].map(|w| turned(w, by, HOME));
+        let boxes = [&walls[0], &walls[1]].map(NurbsBoxes::new);
+        assert_eq!(boxes[0].own_station(tip).1, 0, "the pole's station");
+        let read = OwnFrames::of(boxes).apart([tip; 2], 0.0);
+        assert_eq!(read, Some(true), "{by:?}");
+    }
+}
