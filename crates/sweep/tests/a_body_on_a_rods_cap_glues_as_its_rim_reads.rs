@@ -252,8 +252,9 @@ fn a_bell_on_a_bowls_rim_glues_a_junction() {
 ///
 /// - a straight tube on a bend's end: the tube's axis is not the bend's, and
 ///   its cylinder crosses the bend's torus farther on;
-/// - a flare on a cone's rim: the cone's carrier is both nappes, and its other
-///   ruling may cross the torus;
+/// - a flare on a flat cone's rim: the cone's carrier is both nappes, and its
+///   other ruling crosses the tube. On a steep cone it passes the tube by, so
+///   the rim is all that the two share, and that is claimed;
 /// - half a lemon on the rod's cap. The spindle sheet is a kind of its own,
 ///   with no other sheet to meet, but no pose reading is built for it.
 ///
@@ -275,31 +276,39 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         tol,
     );
     let area = PI / 4.0;
-    // The cone's side and the flare's first direction, `(0.3, 1)`.
-    let (rho, lean) = (0.5, 0.3_f64.atan());
-    let (centre, turn) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), PI / 6.0);
-    let end = lean + turn;
-    let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
-    let cone = body(
-        "the cone",
-        vec![
-            p(0.0, -1.0, 0.0),
-            p(0.7, -1.0, 0.0),
+    // A cone `down` deep below its rim and the flare on it, `turn` round a tube
+    // of radius a half: the cone's side and the flare's first direction are
+    // `(slope, 1)`.
+    let flared = |slope: f64, down: f64, turn: f64| {
+        let (rho, lean) = (0.5, slope.atan());
+        let (centre, end) = ((1.0 + rho * lean.cos(), -rho * lean.sin()), lean + turn);
+        // How far the other nappe's ruling, `x = -(1 + slope y)`, is from the
+        // tube's centre.
+        let other = (centre.0 + 1.0 + slope * centre.1) / slope.hypot(1.0);
+        let lip = (centre.0 - rho * end.cos(), centre.1 + rho * end.sin());
+        let cone = vec![
+            p(0.0, -down, 0.0),
+            p(1.0 - slope * down, -down, 0.0),
             p(1.0, 0.0, 0.0),
             p(0.0, 0.0, 0.0),
-        ],
-        Revolution::Full,
-    );
-    let flare = body(
-        "the leaning flare",
-        vec![
+        ];
+        let flare = vec![
             p(0.0, 0.0, 0.0),
             p(1.0, 0.0, -(turn / 4.0).tan()),
             p(lip.0, lip.1, 0.0),
             p(0.0, lip.1, 0.0),
-        ],
-        Revolution::Full,
-    );
+        ];
+        let whole = |what, outline| body(what, outline, Revolution::Full);
+        (
+            whole("the cone", cone),
+            whole("the flare", flare),
+            other < rho,
+        )
+    };
+    let (flat, out, crossed) = flared(3.0, 0.2, PI / 12.0);
+    assert!(crossed, "the flat cone's other ruling crosses the tube");
+    let (steep, up, crossed) = flared(0.3, 1.0, PI / 6.0);
+    assert!(!crossed, "the steep cone's other ruling passes the tube by");
     let top = 2.0_f64.sqrt();
     let lemon = body(
         "half a lemon",
@@ -313,7 +322,7 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
     let volume = |b: &AtRestBody<f64>| topo::test_support::pinned_volume("a part", b, tol).volume;
     for (what, a, b, walls) in [
         ("a tube on a bend", &tube, &bend, (Cylinder, Torus)),
-        ("a flare on a cone", &cone, &flare, (Cone, Torus)),
+        ("a flare on a flat cone", &flat, &out, (Cone, Torus)),
         ("half a lemon", &rod(), &lemon, (Cylinder, Spindle)),
     ] {
         let mut read = topo::boolean::rim_door(a, b, tol);
@@ -325,6 +334,9 @@ fn a_junction_whose_carriers_may_meet_again_claims_the_rim_and_no_more() {
         );
         never_wrong(what, a, b, volume(a) + volume(b));
     }
+    let what = "a flare on a steep cone";
+    door(what, &steep, &up, (Cone, Torus), RimDoor::AloneAtRim);
+    never_wrong(what, &steep, &up, volume(&steep) + volume(&up));
     assert!((volume(&tube) - area).abs() < 1e-9, "the tube's own volume");
 }
 
@@ -647,17 +659,22 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 
 /// **A corner of the wall in band of the bell's surface does not unread the
 /// wall's side**: a rod cut to three heights round its turn, at the rim,
-/// `4.2e-5` past it and well under it, and a part turn of a bell over the first
+/// a little past it and well under it, and a part turn of a bell over the first
 /// and the last. The corners past the rim are in band of the bell's torus and
 /// the wall's others are decided off it, so its side is theirs, and the ruling
 /// that runs down from the rim under the bell is read off the rim. All six
-/// operations build, and leave nothing open. Red where a corner in band ends
-/// the reading of the side: it stays open, and the ruling refuses where an
-/// unread side is taken for one that holds no end off the torus.
+/// operations build, and leave the side of neither wall open. A direction at a
+/// shared corner that one reference reads in band and the next one answers may
+/// stay open beside its answer
+/// (`work/attempts/a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers.md`).
+/// Red where a corner in band ends the reading of the side: it stays open, and
+/// the ruling refuses where an unread side is taken for one that holds no end
+/// off the torus.
 #[test]
 fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
     let tol = Tol::witness();
-    let past = 4.2e-5;
+    // Where the torus falls off the wall by some two `ε`: `past²` is.
+    let past = 1.33 * tol.eps().sqrt();
     let tall = body(
         "the tall rod",
         vec![
@@ -709,8 +726,17 @@ fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
         for op in [topo::union, topo::subtract, topo::intersect] {
             let record = geom_core::k_stats::Bracket::open();
             assert!(op(x, y, tol).is_ok());
-            let open = record.finish().escalations;
-            assert!(open.is_empty(), "left open: {open:?}");
+            let read = record.finish();
+            let of_a_side =
+                |name: String| name.ends_with("::CoverSide") || name.ends_with("::CoverPoint");
+            let decided = read
+                .verdicts
+                .iter()
+                .any(|v| of_a_side(v.predicate.to_string()));
+            assert!(decided, "a wall's side is read");
+            let mut open = read.escalations.iter();
+            let open = open.find(|e| of_a_side(e.predicate().to_string()));
+            assert!(open.is_none(), "a wall's side is left open: {open:?}");
         }
     }
 }
