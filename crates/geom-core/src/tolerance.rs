@@ -537,7 +537,8 @@ impl fmt::Display for ToleranceEnvError {
             }
             ToleranceEnvErrorKind::Invalid { value }
             | ToleranceEnvErrorKind::BelowFloor { value, .. } => {
-                write!(f, " (= {value:e}) is not admissible: ")?;
+                let unit = if self.var == ENV_EPS { " m" } else { "" };
+                write!(f, " (= {value:e}{unit}) is not admissible: ")?;
             }
             ToleranceEnvErrorKind::NoHeadroom { eps, .. } => {
                 write!(f, " leaves eps = {eps:e} m below its least: ")?;
