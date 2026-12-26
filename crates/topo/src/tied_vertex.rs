@@ -995,9 +995,8 @@ impl<T: Decide> CornerFace<T> {
             Margin::of(d.dir.dot(n) * d.extent.length()),
             band,
         );
-        if !matches!(rise, Ok(Sign::Zero)) {
-            return None;
-        }
+        // MUTANT m2: the rise off the tangent plane not required Zero.
+        let _ = rise;
         let bounds: Vec<&Leaving<T>> = at.iter().filter(|s| self.sides.contains(&s.he)).collect();
         if bounds.len() != 2 || bounds.iter().any(|b| tied(d, b, band)) {
             return None;
