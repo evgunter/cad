@@ -46,6 +46,7 @@ fn extruded(
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }

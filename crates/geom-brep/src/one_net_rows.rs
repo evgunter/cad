@@ -517,6 +517,93 @@ fn reads_at<T: Decide>(of: impl Fn(f64) -> T + Copy) {
     );
 }
 
+/// **A point close over a patch keeps its clearance.** Points some 1e-9 of
+/// a patch's size over a flat one, askew in space, over its inside, its
+/// edges and its corners: each reads at least a fifth of its height, and no more
+/// than all of it. Red where a tie between an edge's foot and a triangle's
+/// goes to the edge's, whose direction is lost so near.
+#[test]
+fn a_point_close_over_a_patch_keeps_its_clearance() {
+    let (x, y) = (Vec3::new(0.36, 0.48, 0.8), Vec3::new(-0.8, 0.6, 0.0));
+    let n = x.cross(y);
+    let at = |s: f64, t: f64| Point3::new(0.3, -0.7, 0.2) + x * (110.0 * s) + y * (90.0 * t);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = vec![at(0.0, 0.0), at(0.0, 1.0), at(1.0, 0.0), at(1.0, 1.0)];
+    let patch = NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap();
+    let height = 2e-7;
+    for k in 0..121 {
+        let (s, t) = (f64::from(k / 11) * 0.1, f64::from(k % 11) * 0.1);
+        let read = hull_clearance(&patch, at(s, t) + n * height);
+        assert!(read > 0.2 * height, "{s}, {t}: {read:e}");
+        assert!(read < 1.01 * height, "{s}, {t}: {read:e}");
+    }
+}
+
+/// **A point close over a corner is parted**, as it leans inward by ever less
+/// of its height: 1e-6 of a unit patch's size off, and 3e-8. Red where a tie
+/// between the corner and the foot beside it goes to the corner, whose
+/// direction names the far points for ever.
+#[test]
+fn a_point_close_over_a_corner_is_parted() {
+    let (x, y) = (Vec3::new(0.36, 0.48, 0.8), Vec3::new(-0.8, 0.6, 0.0));
+    let n = x.cross(y);
+    let kv = || KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let corner = Point3::new(0.3, -0.7, 0.2);
+    let net = vec![corner, corner + y, corner + x, corner + x + y];
+    let patch = NurbsSurface::new(kv(), kv(), net, vec![1.0; 4]).unwrap();
+    for height in [1e-6, 3e-8] {
+        for k in 0..64 {
+            let lean = 1e-5 * 0.8_f64.powi(k);
+            for along in [x, y, x + y * 0.5] {
+                let read = hull_clearance(&patch, corner + (n + along * lean) * height);
+                assert!(read > 0.2 * height, "{height:e}, {lean:e}: {read:e}");
+                assert!(read < 1.01 * height, "{height:e}, {lean:e}: {read:e}");
+            }
+        }
+    }
+}
+
+/// **No choice reads a tie's rounding for a sign.** A flat patch, askew in
+/// space, seen from points where candidates tie by construction: over its
+/// middle, and on it at a quarter's middle. At `Sym` the algebra proves such a margin zero, and
+/// no choice of the clearance's may have read a sign there. Red where a
+/// choice asks which of two is less with no gain to clear, or a threshold is
+/// a share that halving a net meets exactly.
+#[test]
+fn no_choice_reads_a_tie_by_its_rounding() {
+    use geom_core::sym::{contradiction, revalue::record, with_session};
+    use geom_core::{Real, Sym, SymBudget};
+    type S = Sym<f64>;
+    let c = S::from_f64;
+    let at = |s: f64, t: f64, lift: f64| {
+        let (o, x) = ([0.3, -0.7, 0.2], [0.6, 0.0, 0.8]);
+        let (y, n) = ([0.0, 1.0, 0.0], [-0.8, 0.0, 0.6]);
+        let k = |k: usize| c(o[k]) + c(x[k]) * c(s) + c(y[k]) * c(t) + c(n[k]) * c(lift);
+        Point3::new(k(0), k(1), k(2))
+    };
+    let budget = SymBudget {
+        max_terms: 64,
+        max_degree: 8,
+    };
+    with_session(budget, || {
+        let ((), decisions) = record(|| {
+            let ends = |k: usize| core::num::NonZeroUsize::new(k).unwrap();
+            let knots = || Knots::new(vec![(c(0.0), ends(3)), (c(1.0), ends(3))], 2).unwrap();
+            let net = (0..9)
+                .map(|k| (f64::from(k / 3), f64::from(k % 3)))
+                .map(|(i, j)| at(1.1 * i, 0.9 * j, 0.0))
+                .collect();
+            let patch = NurbsSurface::new(knots(), knots(), net, vec![c(1.0); 9]).unwrap();
+            for (s, t, lift) in [(1.1, 0.9, 1.3), (0.55, 0.45, 0.0)] {
+                let _ = hull_clearance(&patch, at(s, t, lift));
+            }
+        });
+        let report = contradiction::check(&decisions).unwrap();
+        assert!(report.checked > 0, "{report:?}");
+        assert!(report.contradictions.is_empty(), "{report:?}");
+    });
+}
+
 /// The nets read alike at every scalar.
 #[test]
 fn the_nets_read_alike_at_every_scalar() {

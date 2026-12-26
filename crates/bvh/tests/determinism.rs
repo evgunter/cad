@@ -26,6 +26,8 @@ use proptest::prelude::*;
 /// The query site every call in this file marks under.
 const SITE: geom_core::k_stats::QuerySite =
     geom_core::k_stats::QuerySite::new("bvh_test", "the test's query");
+const PAIRS: geom_core::k_stats::SearchSite =
+    geom_core::k_stats::SearchSite::new("bvh_test_pairs", "the test's search of pairs");
 
 /// The idealized candidate set: brute-force filter, input order.
 fn brute(boxes: &[Aabb], query: &Aabb) -> Vec<usize> {
@@ -53,6 +55,28 @@ proptest! {
     ) {
         let tree = Bvh::build(&boxes);
         prop_assert_eq!(tree.overlapping(SITE, &query), brute(&boxes, &query));
+    }
+
+    /// The pairs of two trees whose boxes overlap are brute force's, in its
+    /// order, whatever the trees' shapes, and poison pairs with every box.
+    #[test]
+    fn searched_pairs_equal_brute_force(
+        mut left in prop::collection::vec(arb_box(), 0..80),
+        right in prop::collection::vec(arb_box(), 0..80),
+        poison in 0usize..160,
+    ) {
+        if let Some(b) = left.get_mut(poison) {
+            *b = Aabb::poison();
+        }
+        let keep = |i: usize, j: usize| !(i + 2 * j).is_multiple_of(5);
+        let want: Vec<(usize, usize)> = left
+            .iter()
+            .enumerate()
+            .flat_map(|(i, b)| brute(&right, b).into_iter().map(move |j| (i, j)))
+            .filter(|&(i, j)| keep(i, j))
+            .collect();
+        let (a, b) = (Bvh::build(&left), Bvh::build(&right));
+        prop_assert_eq!(a.searched_pairs(PAIRS, &b, keep), want);
     }
 
     /// Same input ⇒ bit-identical tree (Debug form pins arena layout,

@@ -38,3 +38,17 @@ witness is `Inexact`, and at an enclosure only on the turn itself, pinned
 by `a_loops_certificate_covers_past_its_turn_at_f64_alone`. So a box
 scalar that marches a loop derives there until this row's fix, and is
 never wrong.
+
+## 2026-12-25: most views whole turns off refuse at `Interval`
+
+`clamped_view` moves the opening's knots on by whole turns of the period, held
+in the scalar. At `Interval` a sum that rounds is a box, and the carrier's door
+admits only point knots (`SplineError::CarrierKnotNotAPoint`), so the view
+refuses, `PeriodicViewError::Insertion`. At 7 turns and a period of 1 that is
+about 93 % of views (the review of PR 11080). It was so before that PR, which
+moved only an end's own knot out of the question.
+
+The fix proposed above ends it for a fitted loop, whose shift is then exact.
+For any other it goes when a carrier admits a box knot
+(`an-enclosure-carrier-holds-point-weights-and-knots`, INLANE). No box scalar
+marches a loop today, so it stays P3 with the rest of the row.

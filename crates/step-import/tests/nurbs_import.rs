@@ -69,10 +69,16 @@ fn native_arc_loft() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    loft_body::<f64>(&sections, &places, 2, Tol::witness())
-        .expect("the uniformly-spaced arc loft builds natively")
-        .body
-        .into_body()
+    loft_body::<f64>(
+        &sections,
+        &places,
+        &sweep::LoftMatch::InOrder,
+        2,
+        Tol::witness(),
+    )
+    .expect("the uniformly-spaced arc loft builds natively")
+    .body
+    .into_body()
 }
 
 /// RW2 probe 1's reorder (adopted verbatim): reverse every
@@ -302,7 +308,7 @@ fn arc_loft_natively_computes_its_rational_volume() {
                 );
                 let bracket = measured.enclosure.enclosure();
                 assert!(
-                    bracket.volume_lo > 0.0,
+                    bracket.volume.expect("a certified volume").lo() > 0.0,
                     "the bracket is definitely positive: {bracket:?}"
                 );
                 return;
@@ -687,6 +693,7 @@ fn promoted_ruling_seams_reexport_as_line() {
     let native = loft_body::<f64>(
         &[common::arc_section(s), common::arc_section(s)],
         &common::stacked(&[0.0, 1.0], s),
+        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

@@ -172,6 +172,10 @@ pub mod census;
 /// corpus cuts against. Body authoring, so it routes here.
 pub mod operands;
 
+/// Two bars at rest across each other whose seat holds an arc, and the
+/// prism they are made of. Body authoring, so it routes here.
+pub mod arc_seats;
+
 /// The `Surface::Approx` surgery vocabulary — the pulled-back base,
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
@@ -317,6 +321,9 @@ pub mod touch_union;
 /// The 7–15 Gauss–Kronrod panel the volume oracles integrate with.
 pub mod quadrature;
 
+/// What a rod or a second donut in general pose adds to a donut, read
+/// line by line: a truth that reads no kernel code.
+pub mod donut_lines;
 /// The volume of a boolean of the donut and a straight rod, sliced along
 /// the donut's axis: a truth that reads no kernel code.
 pub mod donut_slices;
@@ -599,6 +606,7 @@ pub fn quintic_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[sq(1.0), sq(1.05), sq(1.15), sq(1.3), sq(1.5), sq(1.75)],
         &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         5,
         Tol::witness(),
     )
@@ -617,10 +625,16 @@ pub fn quintic_prism() -> Body<f64> {
 /// isolates the CARRIER and nothing else.
 pub fn square_prism() -> Body<f64> {
     let sq = || quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked(&[0.0, 2.0], 1.0), 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[sq(), sq()],
+        &stacked(&[0.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// **The arc prism**: three identical [`arc_section`]s stacked one
@@ -637,6 +651,7 @@ pub fn arc_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -660,10 +675,7 @@ pub fn tilted_cut_upper() -> Body<f64> {
         .expect("the disc profile validates");
     let cylinder = sweep::extrude::<f64>(
         &disc,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -776,10 +788,7 @@ pub fn bulged_extrusion() -> Body<f64> {
         .expect("the profile validates");
     sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")
@@ -926,14 +935,14 @@ pub fn stacked(z: &[f64], s: f64) -> Vec<SketchPlane<f64>> {
 /// at the door, which takes the pair. What a suite drives a door WITH,
 /// so it routes here.
 pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
-    sweep::Extrusion::Distance {
-        depth: d.abs(),
-        side: if d < 0.0 {
+    sweep::Extrusion::straight(
+        d.abs(),
+        if d < 0.0 {
             sweep::ExtrudeSide::Against
         } else {
             sweep::ExtrudeSide::Along
         },
-    }
+    )
 }
 
 /// **The session box's recourse** where the body or its cover reaches

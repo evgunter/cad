@@ -2,10 +2,12 @@
 id: main-red-a-section-edges-volume-pad-is-over-its-bar-at-1e-6
 kind: issue
 title: Main red at 1e-6: a_section_edge_imports_in_either_sense reads a volume whose pad is over the test's bar
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: E
+closed: 2026-12-24
+branch: importgate/section-pad-bar
 ---
 
 Found by IMPORTGATE's lane on PR 10467, whose branch met it after a merge
@@ -26,3 +28,18 @@ pad. The pad is what fails: the test asks for at most 1e-6 of the volume
 Not looked into: which merge moved it, or whether the bar was ever met at
 1e-6. If the pad follows ε by design, the bar should follow it too; if it
 grew, the cause is in the volume's reading.
+
+IMPORTGATE's `curved-rings` met it too, on main at `3310c470c41` with the
+same numbers. The edge is marched and fitted within ε there, which is a
+reason for its pad to follow ε. The clause that fails is `imported`'s
+`pad <= 1e-6 * want`.
+
+## Done when
+
+The row passes at all three ε.
+
+## Closed (2026-12-24)
+
+The pad follows ε by design, and the test's bar follows it now:
+`work/importgate/a-section-edge-imports-row-is-red-at-1e-6-on-its-volume-pad.md`
+has the numbers.

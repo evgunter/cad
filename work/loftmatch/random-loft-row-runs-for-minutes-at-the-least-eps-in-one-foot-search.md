@@ -1,0 +1,41 @@
+---
+id: random-loft-row-runs-for-minutes-at-the-least-eps-in-one-foot-search
+kind: issue
+title: The random loft row runs for over eight minutes at the least ε on two seeds, inside the search for a point's foot on a wall
+status: open
+opened: 2026-12-26
+---
+
+Met by ATTEMPTS on main at `9b05102b77e`, 2026-12-26, while reading
+`work/green/main-red-ten-slow-sweep-rows-no-row-holds-at-977a256b55.md`.
+
+`sweep`'s `a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume`,
+CI's build settings, run alone or nearly:
+
+| seed | ε = 1e-9 | 1e-6 | 1.37e-12 |
+|---|---|---|---|
+| `0x3825bce9da701e15` | 15.7 s | 6.4 s | 509 s, passes |
+| `0xf62b62ed7170a7f9` | not run | 7.6 s | stopped at 500 s |
+
+The nightly of 2026-12-25 (head `977a256b551`) ran the row in 30 s at the least
+ε, on a seed of its own.
+
+**Where the time goes.** Stacks taken about six minutes into the first seed's
+run, several over about a minute, stand in one place each time: the finish of a
+loft's body mints a pcurve, `nurbs_iso_derive`
+(`crates/topo/src/pcurves/mint.rs:1493`, by its closure at `:1429`) asks
+`derive_chart_foot`, and that is in `NurbsSurface::invert_within`
+(`crates/geom/src/surfaces/inversion.rs:562`), halving cells of the wall. The
+search is bounded by `INVERT_MAX_CELLS` (`1 << 16`) for each call. Whether one
+call runs to that bound, or many calls do, was not measured.
+
+**Since when is not known.** The first seed's draw has thirteen lofts that
+refused as `NotFinished` at 1e-9 on main at `e5036646f6d`, and none on
+`9b05102b77e`. So some lofts reach the finish now that did not, and PR 10888,
+which merged between the two, is the first to look at. The least ε was not run
+on the older main.
+
+Done when the row runs at the least ε in about the time that it takes at the
+default, or a line here says why the search has to be that long.
+
+`CAD_FUZZ_SEED=0x3825bce9da701e15 CAD_TOLERANCE_EPS=1.37e-12 cargo nextest run --profile ci -p sweep --ignore-default-filter -E 'test(a_random_loft_that_builds_holds_its_slices_volume)'`

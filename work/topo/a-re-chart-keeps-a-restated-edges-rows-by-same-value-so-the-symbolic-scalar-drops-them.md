@@ -57,7 +57,11 @@ The same knob taken for another question:
 **A second document** (BOXFINISH, 2026-12-24): a disc standing on another of its
 radius, turned about their axis. Its union builds over ±1e-6 with nothing open
 and parts here, 14 half-edges' rows dropped where `f64` drops 10. No box that
-holds such a union certifies until this is cured.
+holds such a union certifies until this is cured. The records part at entry 18960, of 20383
+at `f64` and 20416 over the box: `f64` reads `ChartIncidence::Cylinder` where the box
+goes on to `WedgeRead::Arm`. By caller, `site_rows` derives 34 rows at `f64` and 32
+over the box, and `fill_face` 0 and 4, since `describe_edges` finds gaps on two walls
+and mints nothing there. The box's width has no part in it.
 
 ## Closed (2026-12-24)
 

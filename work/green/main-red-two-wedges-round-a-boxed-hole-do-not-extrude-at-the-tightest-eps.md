@@ -2,8 +2,9 @@
 id: main-red-two-wedges-round-a-boxed-hole-do-not-extrude-at-the-tightest-eps
 kind: issue
 title: Main red (ε 1e-12): two wedges round a boxed hole, the fixture's brick does not extrude over a box as wide as the zero
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 ---
 
 
@@ -29,3 +30,9 @@ ever passed at this ε is being probed there (run 51581088747).
 
 Done when the row holds at ε 1e-12, by a box taken from the run's tolerance or
 by a build that carries a box this wide.
+
+**2026-12-24 (ONEROUND, `oneround/least-eps-rows`): done.** The box is
+`min(1e-12, ε/1000)` wide, which is `1e-12` at the default ε. At the least
+admitted ε, 1.37e-12, the row fails at widths from ε/8 to ε/32 (the brick, a
+wedge's cut or a later step escalates between 1.37e-12 and 2.27e-12) and
+passes at ε/64 and ε/1000.

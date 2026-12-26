@@ -32,3 +32,12 @@ reads the convexity as well.
 `revolve` is still 1.3 times the instructions it took on 2026-12-20, before
 PR 9514's whole-edge reader; this is the largest part of what is left.
 (PERF orchestrator, from the daily speed job)
+
+## Counted on ball ∪ rod (SECT, 2026-12-24)
+
+One boolean, unit ball ∪ a rod off its axis, asks `contact::identity_over`
+about its spline edges 44 times, and there are 4 distinct arcs (the same
+walls and the same ends, by a hash of the inputs): 11 reads each, 3.4 of the
+operation's 27.1 × 10⁹ instructions. So the repeats are across an operation's
+checks as well as within one. `[one-way.places]` has a fact kept with its
+support. (SECT orchestrator)

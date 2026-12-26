@@ -788,7 +788,7 @@ fn tip_wraps<T: Decide>(
     // times its sine), and the `h` of them sum to at most
     // `(π/2)·h·ε/L`, `L` the least of their levers. A mark stands a
     // quarter turn from every whole count, so the count is read
-    // (`Period::decide`) on the gap from each mark as a share of a
+    // (`Period::asked`) on the gap from each mark as a share of a
     // quarter turn among the `h` corners, levered at `L`: a side it
     // claims is past `K·ε` there, more than the sum can move it.
     let turn = Period::<T>::angle();
@@ -799,18 +799,14 @@ fn tip_wraps<T: Decide>(
     };
     let shares = T::integer(halves) * turn.half() * T::from_f64(0.5);
     let count = Period::new(turn.half())
-        .decide(
+        .asked(
             FateRead::Corner,
             whole - turned,
             |off| Margin::levered(off / shares, least),
             band,
         )
         .map_err(|stop| match stop.miss {
-            geom_core::period::BranchMiss::Undecided(diag) => BooleanError::coincidence(
-                super::Coincide::Sectors,
-                super::DeclarationRead::Moot,
-                diag,
-            ),
+            geom_core::period::BranchMiss::Undecided(why) => why.into(),
             geom_core::period::BranchMiss::OnMark(_) => unread(),
         })?;
     if count == -halves {
@@ -1350,7 +1346,7 @@ fn along_spec<T: Decide>(
             T::zero() - own.param_start,
         )
     };
-    match carrier {
+    match carrier.curve() {
         geom::Curve3::Line(_) => geom_brep::EdgeCurveSpec::segment_of_line(carrier, t0, t1),
         geom::Curve3::Circle(..) if !closed => {
             geom_brep::EdgeCurveSpec::arc_of_circle(carrier, t0, t1)

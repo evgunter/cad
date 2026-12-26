@@ -17,6 +17,7 @@ fn on_circle(x: Interval) -> Interval {
 
 /// Terms of the series [`series`] sums before enclosing its tail: at
 /// `|r| ≤ π/4` the first dropped one, `r²⁰/20!`, is below `4e-21`.
+// work-bound: unspendable — every term is summed, and the width of the tail turns on how many
 const SERIES_TERMS: u32 = 10;
 
 /// `(cos r, sin r)` over the enclosure `r`, which must lie within
