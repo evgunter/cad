@@ -4,7 +4,7 @@ kind: issue
 title: A vertex only a spline wall's root fixes refuses not-yet-supported
 status: open
 opened: 2026-11-18
-priority: P3
+priority: P0
 cost: M
 ---
 
@@ -45,3 +45,15 @@ spline carrier, in `topo::root_along`.
 
 The STEP round-trip survey met the second kind of root at ε 1e-9 on one body: a
 moved surface's root along a spline edge (`holes`, seed 2, case 21).
+
+## A hole over a loft's corner edge (2026-12-26)
+
+Priority P0, since the kernel makes these. A drill that crosses the edge
+between two spline walls of a loft leaves vertices where the loft's own
+spline edge meets the drill's cylinder, cone or sphere, and the second kind
+above is the only root there is. No such file gets this far on main: the
+edge between the drill and the wall refuses first
+(`an-imported-edge-on-a-pair-the-c5-table-does-not-build-refuses`). With that
+edge read by a scratch build, 4 of the 16 drawn bodies that reached the
+import refused here (lofts and sweeps less one drill, ε 1e-9). They were
+drills over a wall's edge and holes through more than one wall.

@@ -446,7 +446,13 @@ fn a_ringed_spline_wall_reads_back() {
     };
     let shallow = pocketed(1.001);
     let unsaid = File::of(&exported(&shallow)).unstated().text();
-    reads_back("a wall that hardly bulges", &shallow, &unsaid);
+    let body = reads_back_counted("a wall that hardly bulges", &shallow, &unsaid);
+    // What the ε of the run lets move, over the walls' 16 m².
+    let (got, want) = (volume(&body), volume(&shallow));
+    assert!(
+        (got - want).abs() < (16.0 * tol().eps()).max(1e-9 * want),
+        "a wall that hardly bulges: volume {got} against the native {want}"
+    );
 
     let native = pocketed(1.4);
     let text = exported(&native);
