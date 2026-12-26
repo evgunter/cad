@@ -17,7 +17,8 @@
 //!
 //! Q1 sketches predicates as `Result<bool, Indeterminate>`; the primitive
 //! implemented here is the full sign trichotomy
-//! `Result<Sign, Indeterminate>`. This is a deliberate generalization:
+//! `Result<Decided, OpenSign>`, whose error the deciding door names
+//! ([`Indeterminate`]). This is a deliberate generalization:
 //! side-of-surface tests need all three outcomes, and every boolean
 //! predicate is a projection of a sign ([`Sign::is_zero`] and friends
 //! compose with [`Decide::sign_within`] via `?` and `map`). Flagged for
@@ -1731,14 +1732,13 @@ impl<T, A: MissTerms> Margin<T, A> {
 
 mod sealed {
     use super::{
-        Against, Allowance, Decide, Decided, EndTerm, HullBound, OpenSign, MarginDiag, Sign,
+        Against, Allowance, Decide, Decided, EndTerm, HullBound, MarginDiag, OpenSign, Sign,
         TwoEnds, UpperBound, ZeroAsRead, one_sample, seen,
     };
 
     /// The decision of a reading under its terms, private to this module.
     pub trait Sealed: Copy {
-        fn sign_of<T: Decide>(self, reading: T, against: Against)
-        -> Result<Decided, OpenSign>;
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign>;
 
         /// Whether a reading under these terms over a box holds what each of
         /// its members reads ([`super::Margin::holds_its_members`]).
@@ -1748,21 +1748,13 @@ mod sealed {
     }
 
     impl Sealed for () {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             reading.sign_within(against)
         }
     }
 
     impl Sealed for Allowance {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             self.apply(reading).sign_within(against).map_err(|e| {
                 if self.no_smaller_bound_decides(e.margin, against.band()) {
                     e
@@ -1778,31 +1770,19 @@ mod sealed {
     }
 
     impl Sealed for HullBound {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             reading.hull_bound_within(against)
         }
     }
 
     impl Sealed for ZeroAsRead {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             reading.zero_as_read_within(against)
         }
     }
 
     impl Sealed for TwoEnds {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             match self.0 {
                 EndTerm::Bare { lo, hi } => Self::bare::<T>((lo, hi), against),
                 EndTerm::Less { lo, hi } => Self::less(reading, (lo, hi), against),
@@ -1820,11 +1800,7 @@ mod sealed {
     }
 
     impl Sealed for UpperBound {
-        fn sign_of<T: Decide>(
-            self,
-            reading: T,
-            against: Against,
-        ) -> Result<Decided, OpenSign> {
+        fn sign_of<T: Decide>(self, reading: T, against: Against) -> Result<Decided, OpenSign> {
             one_sample(|| {
                 let read = reading.sign_within(against);
                 let past = match &read {

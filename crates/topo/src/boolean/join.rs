@@ -6893,10 +6893,7 @@ mod self_check_rows {
         let gap = 3e-9_f64.sign_within(Band::new(1e-9, 1e-8).unwrap());
         let unread = crate::LoopTurnUnread {
             why: crate::LoopTurnWhy::Crosses,
-            gap: Indeterminate {
-                predicate: Some(crate::LoopTurnRead::Turn.erased()),
-                ..gap.unwrap_err()
-            },
+            gap: gap.unwrap_err().named(crate::LoopTurnRead::Turn.erased()),
         };
         let err = super::super::loop_turn_refused(unread);
         let text = err.render(geom_brep::recourse::Reading::Build);

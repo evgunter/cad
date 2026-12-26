@@ -139,7 +139,7 @@ use core::ops::{Add, Div, Mul, Neg, Sub};
 use interval_transcendentals::{DInterval, Decoration};
 
 use crate::dual::{Kink, KinkJacobian, Scale};
-use crate::predicate::{Against, Decide, Decided, OpenSign, MarginDiag, Sign};
+use crate::predicate::{Against, Decide, Decided, MarginDiag, OpenSign, Sign};
 use crate::real::{Bounds, CertifiedBounds, Real};
 use crate::tolerance::Tol;
 

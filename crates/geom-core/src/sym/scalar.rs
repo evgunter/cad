@@ -23,7 +23,7 @@
 
 use super::resting::Rests;
 use super::{Session, SymId, SymNode, SymOp, intern, mint};
-use crate::predicate::{Against, Decide, Decided, OpenSign, MarginDiag};
+use crate::predicate::{Against, Decide, Decided, MarginDiag, OpenSign};
 use crate::real::{Real, StoredHarmonic};
 use crate::spline::SpanLocate;
 

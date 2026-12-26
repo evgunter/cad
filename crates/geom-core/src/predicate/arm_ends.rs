@@ -136,7 +136,7 @@ mod tests {
     use crate::interval::Interval;
     use crate::k_stats;
     use crate::predicate::Band;
-    use crate::predicate::{Decide, Decided, OpenSign, MarginDiag, MarginTerms, Sign};
+    use crate::predicate::{Decide, Decided, MarginDiag, MarginTerms, OpenSign, Sign};
     use crate::test_support::fixture_lever;
 
     crate::decisions! {

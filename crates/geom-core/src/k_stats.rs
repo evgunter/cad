@@ -2670,9 +2670,7 @@ fn past_by<N: Names>(
         Sign::Positive => BandSide::Past,
         Sign::Zero => {
             let sign = sealed(|| read(band.into())).dropped_under("F92");
-            BandSide::Within(InBandSign(
-                sign.err().map(|open| open.named(predicate)),
-            ))
+            BandSide::Within(InBandSign(sign.err().map(|open| open.named(predicate))))
         }
         Sign::Negative => unreachable!(
             "`{predicate}` decided a length Negative (margin {margin:e}, band ({:e}, {:e}))",

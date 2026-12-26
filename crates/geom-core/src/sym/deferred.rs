@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use super::resting::{Rests, Zero};
 use super::{Beside, SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
-use crate::predicate::{Decided, OpenSign, MarginDiag, Sign};
+use crate::predicate::{Decided, MarginDiag, OpenSign, Sign};
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
 /// already in hand, or two entries a decision stands on together

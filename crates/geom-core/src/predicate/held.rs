@@ -2,8 +2,8 @@
 //! number a decision reads where a bound meets more than one reading.
 
 use super::{
-    Against, Decide, Decided, HeldBound, HullBound, OpenSign, Lever, Margin, MarginTerms,
-    Sign, UpperBound, sealed, seen,
+    Against, Decide, Decided, HeldBound, HullBound, Lever, Margin, MarginTerms, OpenSign, Sign,
+    UpperBound, sealed, seen,
 };
 use crate::k_stats::one_sample;
 use crate::real::Real;

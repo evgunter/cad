@@ -102,7 +102,6 @@ fn boundary_table_from_outside_the_crate() {
         let e = m.sign_within(b).unwrap_err();
         assert_eq!(e.margin, MarginDiag::value(m));
         assert_eq!(e.band, b);
-        assert_eq!(e.predicate, None);
         let e = (-m).sign_within(b).unwrap_err();
         assert_eq!(e.margin, MarginDiag::value(-m));
     }
@@ -207,8 +206,11 @@ fn hairline_band_admits_no_f64_indeterminate() {
 #[test]
 fn display_messages_and_error_objects() {
     let b = band();
-    let bare = 5e-9f64.sign_within(b).unwrap_err();
-    let msg = bare.to_string();
+    let other = 5e-9f64
+        .sign_within(b)
+        .unwrap_err()
+        .named(Asked::Transversality.erased());
+    let msg = other.to_string();
     assert!(msg.starts_with("margin 5e-9 lies inside "), "got: {msg}");
     assert!(msg.contains("ambiguity band"), "got: {msg}");
     // A named predicate is carried on the error object and in `Debug`;
@@ -229,7 +231,10 @@ fn display_messages_and_error_objects() {
     assert!(msg.contains("invalid"), "got: {msg}");
     // Subnormal thresholds print without panicking.
     let tiny = Band::new(5e-324, 5e-323).unwrap();
-    let sub = 2e-323f64.sign_within(tiny).unwrap_err();
+    let sub = 2e-323f64
+        .sign_within(tiny)
+        .unwrap_err()
+        .named(Asked::SideOfPlane.erased());
     assert!(sub.to_string().contains("ambiguity band"));
     // Both error types are std errors usable as trait objects.
     let boxed: Box<dyn std::error::Error> = Box::new(named);

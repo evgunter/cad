@@ -1460,10 +1460,7 @@ mod tests {
     fn a_pick_of_an_identically_zero_margin_asks_for_no_proof() {
         use crate::k_stats::{Pick, steer};
         use crate::predicate::Margin;
-        fn row<T: crate::Decide>(
-            x: Sym<T>,
-            y: Sym<T>,
-        ) -> (Result<Sign, OpenSign>, Pick, [u64; 2]) {
+        fn row<T: crate::Decide>(x: Sym<T>, y: Sym<T>) -> (Result<Sign, OpenSign>, Pick, [u64; 2]) {
             let m = x * y - y * x;
             let pick = steer(PickAsked::PickRow, Margin::of(m), "F32");
             let picked = session_counts().expect("a session").symbolic;
