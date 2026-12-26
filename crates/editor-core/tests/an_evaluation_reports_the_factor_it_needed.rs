@@ -20,7 +20,7 @@ use editor_core::eval::testing::Store;
 use editor_core::test_support::{evaluate, evaluate_to_a_stop};
 use editor_core::{
     AtRestEvidence, AuthoredNode, Axis3, Bodies, CancelToken, CheckEvidence, EvalOptions,
-    Evaluation, Formula, Frame, LoftSection, Node, ProfileDoc, RecipeNodeId, StationMove,
+    Evaluation, Formula, LoftSection, Node, ProfileDoc, RecipeNodeId, StationMove,
 };
 use geom_core::Tol;
 
@@ -71,7 +71,7 @@ fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
         })
     };
     let [cutter, block] = [0.2, 0.3].map(&mut slab);
-    let above = Frame::translation([0.0, 0.0, 0.3 * scale()]);
+    let above = editor_core::test_support::shift([0.0, 0.0, 0.3 * scale()]);
     let cutter = r.against(loft, cutter, &above);
     let bowed = r.insert(Node::Intersect {
         members: Bodies::spelled(vec![loft.into(), cutter.into()]),
