@@ -5148,7 +5148,7 @@ fn attempt_budget(budget: SymBudget, bits: u64) -> SymBudget {
 /// The number is today's means, about twice the dearest proof found
 /// (`editor_core::drive::DEFAULT_SYM_RETRY`).
 // work-bound: construction — a root whose work is past it is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
-const RING_WORK: u64 = 1 << 21;
+const RING_WORK: u64 = 3 << 20;
 
 /// **The one walk door**: `kind`'s form of `root` on `attempt` (0 the
 /// first, `k` the `k`th retry), under `rules` at the ring bound `bits`,
@@ -6871,7 +6871,7 @@ mod tests {
         for first_past in [false, true] {
             at_the_drives_dials(|| {
                 for past in [first_past, !first_past, true] {
-                    let n = if past { 16 } else { 15 };
+                    let n = if past { 18 } else { 17 };
                     let (proved, work) = asked(dear_two_ways(n, n / 2));
                     assert_eq!(work > RING_WORK, past, "the power {n}: {work}");
                     assert_eq!(proved, !past, "the power {n}");
@@ -6891,17 +6891,17 @@ mod tests {
     fn the_early_walk_and_the_doors_are_one_ask_to_the_ring() {
         let proved = |n| {
             at_the_drives_dials(|| {
-                let (x, y) = (p("x", 0.5), p("y", 0.5));
-                let m = dear_two_ways(n, n / 2) + (x - y);
+                let (z, w) = (p("z", 0.5), p("w", 0.5));
+                let m = dear_two_ways(n, n / 2) + (z - w);
                 SESSION.with(|s| {
                     let mut s = s.borrow_mut();
                     let sess = s.as_mut().unwrap();
-                    sess.record_identity(x.node(), y.node());
+                    sess.record_identity(z.node(), w.node());
                 });
                 asked(m).0
             })
         };
-        assert_eq!([13, 14].map(proved), [true, false]);
+        assert_eq!([14, 15].map(proved), [true, false]);
     }
 
     /// **An attempt's dearest product costs what the first attempt's
@@ -8962,6 +8962,29 @@ mod tests {
             assert!(ask(&mut sess, &f).1, "the entry answers");
             assert_eq!(before.lost().stopped, stopped);
         }
+    }
+
+    /// **A hit comes to what the reduction came to at a wider ring**
+    /// ([`form::Since::spent`]), and one that ran out of its allowance leaves
+    /// no entry: it may be half done. Red with a hit that notes no work, and
+    /// with the entry kept.
+    #[test]
+    fn a_reductions_work_is_noted_on_a_hit_and_half_a_one_is_not_kept() {
+        let (mut sess, _, f) = sqrt_session();
+        rational::with_coeff_bound(1024, || {
+            let mut work = || {
+                let before = form::Mark::now();
+                let hit = ask(&mut sess, &f).1;
+                (hit, before.since().spent)
+            };
+            {
+                let _none = form::Allowance::of(0);
+                assert!(!work().0);
+            }
+            let (hit, first) = work();
+            assert!(!hit && first > 0, "{first}");
+            assert_eq!(work(), (true, first));
+        });
     }
 
     /// **The whole form is in the key**: an entry planted in `f`'s

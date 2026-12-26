@@ -505,6 +505,36 @@ mod tests {
         );
     }
 
+    /// **A hit comes to what the build came to at a wider ring**, and one
+    /// that ran out of its allowance is not held: it may be half done. Red
+    /// with a hit that notes no work, and with the build held.
+    #[test]
+    fn a_closed_forms_work_is_noted_on_a_hit_and_half_a_one_is_not_held() {
+        use super::super::form::{Allowance, Mark};
+        let x = Form::poly(Poly::indet(7));
+        let atan = indet_atom(SymOp::Atan.tag(), 0, &[x.digest()]);
+        let atan2 = indet_atom(SymOp::Atan2.tag(), 0, &[x.digest(), x.digest()]);
+        let mut sess = session_with(&x, atan, atan2);
+        let mut arg = Poly::zero();
+        arg.insert(vec![(atan, 1)], Rat::new(3, 4, 0).unwrap())
+            .unwrap();
+        let arg = Form::poly(arg);
+        crate::sym::rational::with_coeff_bound(1024, || {
+            let mut work = || {
+                let before = Mark::now();
+                let built = closed_forms(&arg, &mut sess).is_some();
+                (built, before.since().spent)
+            };
+            {
+                let _none = Allowance::of(0);
+                assert!(!work().0);
+            }
+            let first = work();
+            assert!(first.0 && first.1 > 0, "{first:?}");
+            assert_eq!(work(), first);
+        });
+    }
+
     /// The argument reader takes exactly `q · atan(X)` with a dyadic
     /// `q` in range, and nothing else.
     #[test]

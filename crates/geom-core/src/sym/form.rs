@@ -1427,6 +1427,8 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
             // stopped on the way to it cost nothing.
             let Since { lost, spent } = before.since();
             let stopped = g.is_none() && lost.stopped;
+            // Read before the count is put back, which a hit notes again.
+            let half_done = spent_out();
             NOTED.set(before);
             let short = work.exhausted();
             let entry = SettledGcd {
@@ -1436,7 +1438,8 @@ fn settle_gcd(num: &Poly, k: &Poly, budget: SymBudget) -> Option<Poly> {
                     spent,
                 },
             };
-            if spent_out() {
+            if half_done {
+                entry.since.note();
                 return None;
             }
             SETTLE_GCDS.with(|m| {
@@ -2190,6 +2193,29 @@ mod lowest_terms {
         let short = mark.lost().short;
         *mark = Mark::now();
         short
+    }
+
+    /// **A gcd's hit comes to what the gcd came to at a wider ring**, and one
+    /// that ran out of its allowance is not kept: it may be half done. Red
+    /// with a hit that notes no work, and with the entry kept.
+    #[test]
+    fn a_gcds_work_is_noted_on_a_hit_and_half_a_one_is_not_kept() {
+        let (num, key) = shared_pair();
+        clear_memo();
+        with_coeff_bound(1024, || {
+            let work = || {
+                let before = Mark::now();
+                let g = settle_gcd(&num, &key, big());
+                (g, before.since().spent)
+            };
+            {
+                let _none = Allowance::of(0);
+                assert_eq!(work().0, None);
+            }
+            let (g, first) = work();
+            assert!(found(&g) && first > 0, "{g:?}, {first}");
+            assert_eq!(work(), (g, first));
+        });
     }
 
     /// **The gcd memo keys the ring's coefficient bound**: the pair's
