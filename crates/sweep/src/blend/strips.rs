@@ -12,15 +12,17 @@
 
 use std::collections::BTreeSet;
 
-use geom_core::{Decide, Real};
-use topo::{Body, Cell, EdgeKey, FaceKey};
+use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, StatedCurve};
+use geom_core::{Decide, Real, Tol};
+use topo::construction::Construct as _;
+use topo::{Body, Cell, CurveGeom, EdgeKey, FaceKey};
 
 use super::naming::BlendNaming;
 
 /// The bodies a request's carves cut their strips in, one for each carve.
 pub(super) struct Strips<T: Real> {
-    /// The blended edges, sorted.
-    requested: Vec<EdgeKey>,
+    /// The blended edges, sorted, each with whether it is convex.
+    requested: Vec<(EdgeKey, bool)>,
     /// The faces that stood before the carve under way.
     before: BTreeSet<FaceKey>,
     /// Each strip, by the blended edge that bounds it.
@@ -36,7 +38,7 @@ pub(super) struct Strips<T: Real> {
 impl<T: Decide> Strips<T> {
     /// None yet, of a request on the edges `requested`. Where the operand has
     /// no record, none is `wanted` and none is kept.
-    pub(super) fn of(mut requested: Vec<EdgeKey>, wanted: bool) -> Self {
+    pub(super) fn of(mut requested: Vec<(EdgeKey, bool)>, wanted: bool) -> Self {
         requested.sort_unstable();
         Self {
             requested,
@@ -56,8 +58,11 @@ impl<T: Decide> Strips<T> {
     }
 
     /// **The carve under way has cut its strips and merged none**: each face
-    /// it minted is one, of the support across a trimline that lies on one
-    /// surface with it. They are named in `rec`, and `body` is kept.
+    /// it minted is one, of the face across an edge that lies on one surface
+    /// with it. They are named in `rec`, and `body` is kept. A face that no
+    /// blended edge bounds is what the end of a band cuts off a cap, where
+    /// every blended edge that ends there is convex. A band that adds material
+    /// gives the cap more, and so names nothing of it.
     pub(super) fn hold(&mut self, body: &Body<T>, rec: &mut BlendNaming) {
         if !self.wanted {
             return;
@@ -78,14 +83,77 @@ impl<T: Decide> Strips<T> {
             let Some(support) = edges.iter().find_map(across) else {
                 continue;
             };
+            let crease = edges.iter().find(|e| self.convex(**e).is_some());
+            if crease.is_none() && !self.cut_off(body, &edges) {
+                continue;
+            }
             rec.strips.push((strip, support));
             members.push(Cell::Face(strip));
-            let blended = |e: &&EdgeKey| self.requested.binary_search(e).is_ok();
-            if let Some(&crease) = edges.iter().find(blended) {
+            if let Some(&crease) = crease {
                 self.creases.push((strip, crease));
             }
         }
         self.cut.push((body.clone(), members));
+    }
+
+    /// Whether the blended edge `edge` is convex; `None` for any other edge.
+    fn convex(&self, edge: EdgeKey) -> Option<bool> {
+        let at = self.requested.binary_search_by_key(&edge, |(e, _)| *e);
+        at.ok().map(|at| self.requested[at].1)
+    }
+
+    /// Whether every blended edge that ends on one of `edges` is convex, and
+    /// one does.
+    fn cut_off(&self, body: &Body<T>, edges: &[EdgeKey]) -> bool {
+        let ends = |e: EdgeKey| body.edge_vertices(e).map(|(u, w)| [u, w]);
+        let of_face: BTreeSet<_> = edges.iter().filter_map(|&e| ends(e)).flatten().collect();
+        let there = |e: EdgeKey| ends(e).is_some_and(|at| at.iter().any(|v| of_face.contains(v)));
+        let mut ending = self.requested.iter().filter(|(e, _)| there(*e)).peekable();
+        ending.peek().is_some() && ending.all(|(_, convex)| *convex)
+    }
+
+    /// **The kept bodies get the trims' own curves**: `trims` are edges that a
+    /// carve cut with a straight stand-in, and `body` has the curve of each
+    /// now. In a kept body a trim lies in one support, so it is described
+    /// there. Where that is refused, what it bounds is read in no body.
+    pub(super) fn shape(&mut self, body: &Body<T>, trims: &[EdgeKey], tol: Tol)
+    where
+        T: topo::AtRestPolicy,
+    {
+        for (kept, members) in &mut self.cut {
+            let mut cut = kept.begin_surgery();
+            for &trim in trims {
+                if cut.get_edge(trim).is_none() {
+                    continue;
+                }
+                let sides = topo::edge_faces(&cut, trim);
+                let curve = body
+                    .get_edge(trim)
+                    .and_then(|e| body.get_curve_geom(e.curve));
+                let stated = curve
+                    .and_then(CurveGeom::certified)
+                    .zip(cut.get_face(sides[0]).map(|face| face.surface));
+                let done = stated.is_some_and(|(curve, surface)| {
+                    let (param_start, param_end) = curve.params();
+                    let spec = EdgeCurveSpec {
+                        description: EdgeDescriptionSpec::Chart {
+                            surface,
+                            image: None,
+                            wrap: false,
+                            declared: None,
+                        },
+                        carrier: StatedCurve::new(curve.carrier().clone()),
+                        param_start,
+                        param_end,
+                    };
+                    cut.set_edge_curve(trim, spec, tol).is_ok()
+                });
+                if !done {
+                    members.retain(|m| !sides.iter().any(|s| Cell::Face(*s) == *m));
+                }
+            }
+            cut.sweep_and_close();
+        }
     }
 
     /// The bodies the carves cut in, each with what they cut off there.
@@ -100,15 +168,18 @@ impl<T: Decide> Strips<T> {
         self.cut.iter().any(|(_, members)| members.contains(&cell))
     }
 
-    /// The blended edges that bound the strips.
-    pub(super) fn creases(&self) -> impl Iterator<Item = EdgeKey> {
-        self.creases.iter().map(|&(_, crease)| crease)
+    /// Whether a band that adds material covers a strip.
+    pub(super) fn any_covered(&self) -> bool {
+        let mut creases = self.creases.iter().map(|&(_, crease)| crease);
+        creases.any(|crease| self.convex(crease) == Some(false))
     }
 
-    /// The blended edge that bounds the strip `cell`, where it is one.
-    pub(super) fn crease(&self, cell: Cell) -> Option<EdgeKey> {
+    /// The concave blended edge whose band covers the strip `cell`, where one
+    /// does.
+    pub(super) fn covered(&self, cell: Cell) -> Option<EdgeKey> {
         let strip = |(face, _): &&(FaceKey, EdgeKey)| Cell::Face(*face) == cell;
-        self.creases.iter().find(strip).map(|(_, crease)| *crease)
+        let (_, crease) = self.creases.iter().find(strip)?;
+        (self.convex(*crease) == Some(false)).then_some(*crease)
     }
 }
 

@@ -1245,6 +1245,35 @@ fn a_corner_that_the_request_takes_out_of_the_fill_overlaps_nothing() {
     }
 }
 
+/// A post of radius 0.5 on a plate whose top is z = 1, united: `(doc, plate,
+/// the union)`.
+fn post_on_a_plate(name: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
+    let doc = ProfileDoc::empty_derived(name, Tol::witness());
+    let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
+    let (doc, plate) = stand(doc, plate);
+    let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
+    let (doc, circle) = insert(
+        doc,
+        Node::Profile(editor_core::ProfileProgram {
+            loops: vec![circle.expect("a circle")],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, post) = insert(
+        doc,
+        Node::Extrude {
+            profile: circle.into(),
+            distance: len(2.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
+    let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
+    let (doc, post) = insert(doc, Node::Union { members });
+    (doc, plate, post)
+}
+
 /// **A fillet round a curved foot says what it reaches, or that it did not
 /// read**: a post of radius 0.5 on a plate, its foot rounded at 0.3 and so
 /// filled out to 0.8 from the axis. A block beside it with a corner in the
@@ -1260,29 +1289,7 @@ fn a_fillet_round_a_curved_foot_says_what_it_reaches() {
         ("a wall in the fill", ((0.55, 1.5), (-0.7, 1.95)), 0, true),
         ("clear", ((1.2, 1.5), (-1.0, 1.0)), 0, false),
     ] {
-        let doc = ProfileDoc::empty_derived("fillet-round-a-foot", Tol::witness());
-        let (doc, plate) = block(doc, (-2.0, 2.0), (-2.0, 2.0), 1.0);
-        let (doc, plate) = stand(doc, plate);
-        let circle = editor_core::LoopProgram::circle_split(0.0, 0.0, 0.5, 2, 0.0);
-        let (doc, circle) = insert(
-            doc,
-            Node::Profile(editor_core::ProfileProgram {
-                loops: vec![circle.expect("a circle")],
-                ids: Vec::new(),
-                on: None,
-            }),
-        );
-        let (doc, post) = insert(
-            doc,
-            Node::Extrude {
-                profile: circle.into(),
-                distance: len(2.0),
-                slide: editor_core::straight(),
-            },
-        );
-        let (doc, post) = fixture::slid(doc, plate, post, [0.0, 0.0, 0.5]);
-        let members = Bodies::spelled(vec![BodyRead::plain(plate), post.into()]);
-        let (doc, post) = insert(doc, Node::Union { members });
+        let (doc, plate, post) = post_on_a_plate("fillet-round-a-foot");
         // Beside the foot, standing off the plate by 0.02.
         let (doc, beside) = block_on(doc, plate, x, y, 1.02, 0.5);
         let members = Bodies::spelled(vec![post.into(), beside.into()]);
@@ -1835,7 +1842,7 @@ fn standing_on(
 ///   overlap is said once and the touch goes;
 /// - *half under it*: the overlap is said once, and the two faces' record
 ///   stays for the rest of the touch, with none for the trimline that crosses
-///   it;
+///   it; a piece on both walls and past the fill on one keeps that one's;
 /// - *up to the fill's edge*, by a face or by an edge that stands on the
 ///   trimline: no volume is shared, so no overlap, and the touch stays;
 /// - *on the top*, over the place where the fill's own end comes level: a touch
@@ -1875,6 +1882,12 @@ fn a_piece_resting_where_a_fill_goes_is_in_the_fill() {
             &["FF"],
         ),
         ("under, on both walls", Prism(square(1.0, 1.1), mid), 1, &[]),
+        (
+            "past the fill on one wall",
+            Prism(over((1.0, 1.8), (1.0, 1.1)), mid),
+            1,
+            &["FF"],
+        ),
         (
             "past the fill on both walls",
             Prism(square(1.0, 1.8), mid),
@@ -2065,6 +2078,39 @@ fn a_piece_resting_on_what_a_blend_takes_off_rests_there_no_longer() {
             assert_eq!(told, [(0, 0); 2], "{what}");
             assert_eq!(kinds_of(&ev, f), after, "{what}");
             assert_eq!(kinds_of(&interval, f), after, "{what}, at Interval");
+        }
+    }
+}
+
+/// PROBE
+#[test]
+fn probe_a_rest_round_a_foot() {
+    for (what, (x, y)) in [
+        ("wholly under", ((0.55, 0.7), (-0.1, 0.1))),
+        ("half under", ((0.55, 1.5), (-0.1, 0.1))),
+        ("half under, past the post", ((0.55, 1.5), (-0.7, 1.95))),
+        ("clear", ((1.2, 1.5), (-1.0, 1.0))),
+    ] {
+        let (doc, plate, post) = post_on_a_plate("rest-round-a-foot");
+        let (doc, beside) = block_on(doc, plate, x, y, 1.0, 0.5);
+        let members = Bodies::spelled(vec![post.into(), beside.into()]);
+        let (doc, asm) = insert(doc, Node::Assemble { members });
+        let foot = rim_at(&doc, asm, 1.0, 0.5);
+        for round in [true, false] {
+            let (doc, f) = blended(doc.clone(), asm, foot.clone(), 0.3, round);
+            let ev = crate::blocks::run(&doc);
+            let before = kinds_of(&ev, asm);
+            match refusal(&ev, f) {
+                Some(why) => eprintln!(
+                    "FOOT {what}, round {round}: before {before:?} refused {}",
+                    why.to_string().chars().take(500).collect::<String>()
+                ),
+                None => eprintln!(
+                    "FOOT {what}, round {round}: before {before:?} built {:?} {:?}",
+                    told_of(&doc, &ev, f),
+                    kinds_of(&ev, f)
+                ),
+            }
         }
     }
 }

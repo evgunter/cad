@@ -909,10 +909,10 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         super::consume::consume(&mut body, feature, &consuming, &mut rec, tol)?;
     }
     let sources = consuming.after_consuming();
-    let requested = verdict
-        .chains
-        .iter()
-        .flat_map(|c| c.links().map(|l| l.edge()));
+    let requested = verdict.chains.iter().flat_map(|c| {
+        c.links()
+            .map(|l| (l.edge(), l.convexity == Convexity::Convex))
+    });
     let recorded = !topo::FinishedBody::records(operand).is_empty();
     let mut strips = Strips::of(requested.collect(), recorded);
     strips.begin(&body);
@@ -1115,6 +1115,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         )
         .map_err(|e| op("band face surface", e))?;
     }
+    let trims: Vec<EdgeKey> = described.iter().map(|&(edge, ..)| edge).collect();
     for (edge, carrier, link) in described {
         let seam = match &carrier {
             ContactCarrier::Seam { turn, .. } => Some(*turn),
@@ -1132,6 +1133,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         })?;
     }
+    strips.shape(&body, &trims, tol);
 
     body.close_already_checked();
     let mut body = blended;
@@ -1243,14 +1245,10 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         })?;
     // What touches a strip that a band's added material covers is in that
     // material there, whatever the reach read of it.
-    let concave = |e: &EdgeKey| {
-        let mut links = verdict.chains.iter().flat_map(|c| c.links());
-        links.any(|l| l.edge() == *e && l.convexity == Convexity::Concave)
-    };
-    if strips.creases().any(|e| concave(&e)) {
+    if strips.any_covered() {
         let records = topo::FinishedBody::records(operand);
         for (record, strip) in records.on_removed(&rec.lineage(), &cut_in, band, T::region_lane()) {
-            if let Some(crease) = strips.crease(strip).filter(concave) {
+            if let Some(crease) = strips.covered(strip) {
                 let touch = records.rows()[record as usize].record;
                 super::reach::covered(source, crease, touch, &mut neighbours);
             }
