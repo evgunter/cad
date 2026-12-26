@@ -2,10 +2,11 @@
 id: a-pinch-carried-through-a-later-fold-step-refuses-naming
 kind: issue
 title: A union whose pinch an earlier fold step made and a later step carries refuses naming: a copy of a corner held as several meets no recorded discard between them
-status: open
+status: dispatched
 opened: 2026-10-18
 priority: P1
 cost: M
+branch: reads/carried-pinch
 ---
 
 
