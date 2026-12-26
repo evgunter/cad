@@ -7486,3 +7486,11 @@ answers at `f64` at the least tolerance, against main.
 - **Two lines tilted over an overlap of about the escalation:** the pose refuses unless one of the three conditions is false at every member. The distance between the overlap's two ends is tried before a charge for the tilt, and what f64 loses is counted first.
 - **The touch is one question now** (the bound first, then the form's identity), in `contact.rs::touch` alone. A fold's own weighing near its points is a row of its own.
 - **DESIGN `[verdicts.apart]`** (Ev, PR 11431) was told to the lanes of the separating gap and of the faces that stand clear, which read distances.
+
+## 2026-12-26 18:50Z — Three merged, and when a sliver is final
+
+- **Merged:** PR 11694 (the far conic, our main red from PR 11260), PR 11235 (two lines over a short overlap: the run is read by its length), PR 11697 (a face's least is its boundary's where the boundary bounds it: the first half of the press fit). Each on its own CI. PR 11700 (a test build's check of a held value compares two derivations that name their unknowns alike) waits for its own.
+- **A refusal under a solved place's reach is final only where the reading moved outward by the reach stays in one sliver** (review of PR 11677; main has the fault too). The rule so far put the reach back and asked for the reading alone, which holds only while the place stays put. A smaller box draws another candidate: [9, 10.6]ε was refused for good, and [10.4, 10.6]ε decides. The price, in leaves, is measured before it lands.
+- **A wall's section against a plane is one choice** for all the wall's faces that the plane crosses, and held (DESIGN `[one-way.region]`). A face's class read at its own reach is withdrawn, and with it the promise that nothing which main splits may refuse: grooved rods whose lean puts two of their faces in different classes refuse by type.
+- **A tilted overlap leaves no record of which pair of ends settled it.** The crossing's own record is what a member shares, and the way to "no run" is a route.
+- *A new row over a box is timed alone before the PR is marked ready*: PR 11697's took 0.42 s against the gate's 0.25 s, and only the gate said so.
