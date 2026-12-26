@@ -46,7 +46,7 @@
 //!     ../../crates/editor-core/tests/corpus/tour/die_composed_tour.pncad
 //! ```
 //!
-//! `ci.yml` runs exactly that line and diffs the result against the
+//! `nightly.yml` runs exactly that line and diffs the result against the
 //! committed file, so a scene change that moves the document is a red
 //! run rather than a stale asset. That gate rides the tour job's
 //! sampled row, not every code-tier run — see the PR that landed it.

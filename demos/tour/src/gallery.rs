@@ -26,16 +26,17 @@
 //! to save; they join the gallery as they are re-authored, which is
 //! per-scene library work and independent of the GUI.
 //!
-//! Everything here goes through the public doors: author, then
-//! `pncad::document::save`, whose own validation is what decides
-//! whether a scene's document is writable at all.
+//! The folder is a store ([`Workspace`]), as the viewer's own Save
+//! takes it to be: its save validates each document, and refuses two
+//! that claim one identity.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use pncad::document::{
-    CancelToken, CheckId, ChecksConfig, EvalOptions, ProfileDoc, evaluate, run_checks, save,
+    CancelToken, CheckId, ChecksConfig, EvalOptions, ProfileDoc, evaluate, run_checks,
 };
 use pncad::geom_core::Tol;
+use pncad::workspace::{Missing, Replaces, Workspace};
 
 /// Write the gallery into `dir` (default `gallery/`).
 pub fn run(dir: Option<String>, tol: Tol) {
@@ -43,6 +44,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
     std::fs::create_dir_all(&dir).expect("create the gallery directory");
 
     println!("demo-document gallery → {}", dir.display());
+    let mut store = Workspace::open(&dir).expect("the gallery's folder opens as a store");
     let mut written = 0usize;
     for (name, doc) in [
         ("bracket", crate::bracket::gallery_document(tol)),
@@ -56,7 +58,7 @@ pub fn run(dir: Option<String>, tol: Tol) {
         ("chain", crate::chain::gallery_document(tol)),
         ("clevis", crate::clevis::gallery_document(tol)),
     ] {
-        write_one(&dir, name, &doc, tol);
+        write_one(&mut store, name, &doc, tol);
         written += 1;
     }
 
@@ -88,22 +90,29 @@ pub fn run(dir: Option<String>, tol: Tol) {
 
 /// Save one document, loudly.
 ///
-/// `save` validates before it writes — a document it refuses is a
+/// The store validates before it writes. A document it refuses is a
 /// finding about that scene, not something to skip past, so this
-/// panics rather than logging and continuing.
-fn write_one(dir: &Path, name: &str, doc: &ProfileDoc, tol: Tol) {
-    // The gallery ships the STATE, and a viewer that opens it starts
-    // its own history from it.
-    let text = save(doc, tol)
-        .unwrap_or_else(|error| panic!("the {name} document does not save: {error:?}"));
-    let path = dir.join(format!("{name}.pncad"));
-    std::fs::write(&path, &text)
-        .unwrap_or_else(|error| panic!("cannot write {}: {error}", path.display()));
+/// panics rather than logging and continuing. A rerun replaces what the
+/// last one wrote.
+fn write_one(store: &mut Workspace, name: &str, doc: &ProfileDoc, tol: Tol) {
+    let path = store
+        .save_at(
+            doc,
+            format!("{name}.pncad"),
+            Replaces::Overwrite,
+            &[],
+            Missing::Refuse,
+            tol,
+        )
+        .unwrap_or_else(|error| panic!("the {name} document does not save: {error}"));
+    let bytes = std::fs::metadata(&path)
+        .unwrap_or_else(|error| panic!("cannot read back {}: {error}", path.display()))
+        .len();
     println!(
         "   {name}.pncad — {} node(s), {} placement(s), {} byte(s){}",
         doc.len(),
         doc.placements().len(),
-        text.len(),
+        bytes,
         advisory(doc, tol)
     );
 }
