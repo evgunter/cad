@@ -200,10 +200,14 @@ fn top_of(ev: &Evaluation<f64>, body: RecipeNodeId, extrude: RecipeNodeId) -> St
 fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     let base_loops = vec![
         LoopProgram::rectangle(BASE[0] / 2.0, BASE[1] / 2.0, BASE[0], BASE[1])
-            .expect("finite sides"),
+            .expect("finite sides")
+            .into(),
     ];
-    let fin_loops =
-        vec![LoopProgram::rectangle(FIRST[0], FIRST[1], FIN[0], FIN[1]).expect("finite sides")];
+    let fin_loops = vec![
+        LoopProgram::rectangle(FIRST[0], FIRST[1], FIN[0], FIN[1])
+            .expect("finite sides")
+            .into(),
+    ];
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("heatsink", tol);
     doc = apply(
         &doc,
