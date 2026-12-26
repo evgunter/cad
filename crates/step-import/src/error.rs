@@ -101,14 +101,14 @@ pub(crate) const TANGENCY_READING: SizedDecision = SizedDecision {
     no_size: None,
 };
 
-/// What [`BuildQuestion::Crossing`] asks.
-pub(crate) const CROSSING_SUBJECT: &str =
-    "whether an edge's surfaces cross along the circle that the edge is an arc of";
+/// What [`BuildQuestion::SharedCircle`] asks.
+pub(crate) const SHARED_CIRCLE_SUBJECT: &str =
+    "whether an edge's surfaces meet along the circle that the edge is an arc of";
 
-/// **Whether an edge's surfaces cross along its circle**, read at the run's
+/// **Whether an edge's surfaces meet along its circle**, read at the run's
 /// band: as [`TANGENCY_READING`], it passes only where they do.
-pub(crate) const CROSSING_READING: SizedDecision = SizedDecision {
-    lever: "move the edge's surfaces so they cross along it",
+pub(crate) const SHARED_CIRCLE_READING: SizedDecision = SizedDecision {
+    lever: "move the edge's surfaces so they meet along it",
     size: "distance",
     passes: geom_brep::recourse::SizedPass::Zero,
     side: geom_brep::recourse::RefusedSide::Lever,
@@ -137,9 +137,9 @@ pub enum BuildQuestion {
     /// ball it is marched in, which ends at the edge's own ends: another
     /// tolerance may answer it, and none is sure to.
     SectionExit,
-    /// Whether an edge's surfaces cross along the circle it is an arc of:
-    /// only their crossing there answers it.
-    Crossing,
+    /// Whether an edge's surfaces meet along the circle it is an arc of, to
+    /// cross or to touch there: only their meeting answers it.
+    SharedCircle,
 }
 
 impl BuildQuestion {
@@ -148,7 +148,7 @@ impl BuildQuestion {
         match self {
             Self::Meeting => BUILD_SUBJECT,
             Self::Tangency => TANGENCY_SUBJECT,
-            Self::Crossing => CROSSING_SUBJECT,
+            Self::SharedCircle => SHARED_CIRCLE_SUBJECT,
             Self::SectionExit => SECTION_EXIT_SUBJECT,
         }
     }
@@ -158,7 +158,7 @@ impl BuildQuestion {
         match self {
             Self::Meeting => BUILD_READING.recourse(arm, at),
             Self::Tangency => TANGENCY_READING.recourse(arm, at),
-            Self::Crossing => CROSSING_READING.recourse(arm, at),
+            Self::SharedCircle => SHARED_CIRCLE_READING.recourse(arm, at),
             Self::SectionExit => SECTION_EXIT_READING.recourse(arm, at),
         }
     }
