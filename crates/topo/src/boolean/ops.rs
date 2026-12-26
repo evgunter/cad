@@ -9238,15 +9238,17 @@ fn meridian_plane<T: Real>(
 /// circle's centre direction.
 ///
 /// The circle meets that half-plane in two points (latitudes `s₁ < s₂`,
-/// as sines). Every boundary arc of the face meets the meridian's plane
-/// at the first-harmonic door's certified roots; those inside the arc's
-/// span and on the half-plane (or at a pole) are the face's boundary
-/// hits. The cut runs from the highest hit below `s₁` to the lowest
+/// as sines). Every boundary arc of the face, a circle's or a spline's, is
+/// read across the meridian's plane by the curve × face table
+/// ([`geom_brep::curve_pair::on_surface::OnSurface::across`]); its
+/// crossings on the half-plane (or at a pole) are the face's boundary
+/// hits, each at the parameter a body stores it at
+/// ([`geom_brep::curve_face::Place::stored`]). The cut runs from the highest hit below `s₁` to the lowest
 /// above `s₂`, so nothing of the boundary lies between and the arc is
 /// inside the face. A hit at an arc's end is that vertex; one inside an
 /// arc splits it there. A hit between `s₁` and `s₂` (a hole inside the
-/// circle), no hit on a side, a carrier the door cannot read, or ends on
-/// different loops of the face refuses typed.
+/// circle), no hit on a side, an arc whose crossings the table does not
+/// read, or ends on different loops of the face refuses typed.
 ///
 /// A marched loop names no crossings ([`CutSection::Loop`]): its tube
 /// is read instead. Every piece lies in the half-plane, a piece lies
@@ -9872,8 +9874,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                 )),
             };
         // Two ends on one arc: the split keeps the arc's key on its
-        // first child, so the end farther along the arc's parameter is
-        // split first and the nearer one still lies on the key.
+        // first child, so the end farther along the arc is split first and
+        // the nearer one still lies on the key.
         let below_first = match (below_split, over_split) {
             (Some((e1, _, lo)), Some((e2, _, hi))) if e1 == e2 => lo > hi,
             _ => true,

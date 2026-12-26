@@ -144,6 +144,8 @@ mod a_curved_keel_on_the_floor_builds_its_slit_form;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_in_runs_to_a_spline_edge_of_its_sphere_face.rs"]
+mod a_cut_in_runs_to_a_spline_edge_of_its_sphere_face;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]

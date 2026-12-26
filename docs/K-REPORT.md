@@ -4142,3 +4142,15 @@ end, each piece's run), and with them the `link_plane`, `link_wedge` and
 The names' other samples are unmoved. A pool of `link_offset_tie` across
 this date is not one population: the old one holds the runs of pieces that
 nobody differentiates.
+
+## Census note (2026-12-26): the sphere cut-in's span reading leaves
+
+**Roster change: one name leaves.** `BooleanOpsRead::SphereCutSpan` said
+which way an arc's parameter rises along its edge, and which of two ends
+split on one arc is farther along it. An edge's interval always runs
+forward, and the crossing reading hands an arc's crossings over in order
+along it, so neither is asked.
+
+`BooleanOpsRead::SphereCutPole` and `InteriorCutRead::Half` gain the
+crossings of a sphere face's spline edges, each read for every point within
+the crossing's reach.

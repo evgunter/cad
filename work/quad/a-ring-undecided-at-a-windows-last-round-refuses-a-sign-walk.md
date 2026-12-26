@@ -4,7 +4,7 @@ kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
 status: open
 opened: 2026-10-22
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -116,3 +116,23 @@ harmonic disc (`rectangle_with_circle`'s ring alone, radius `1e-1` to
 A narrower fix for this half alone: read the one-loop sphere face's side
 as a count window, the way the torus's is, which no window end can leave
 undecided.
+
+## Bodies the kernel builds reach it (2026-12-26, `splitdoor/sphere-cut-in-splines`)
+
+Re-banded P1: ordinary Booleans refuse on it through the public doors.
+
+The unit ball poled on `y` (seam on `z = 0, x > 0`) ∩ the radius-0.5
+cylinder about the line `y = 0.1, z = 0.05`, `x ∈ [−2, −0.3]`, builds: its
+sphere face is a cap about `−x` with one spline loop. Less a small cap
+inside that one, it refuses `ResultInvalid { [VolumeUncomputable { source:
+Face { source: Escalated { predicate: FaceRead::RingWinding, .. } } }] }`,
+the mean width read in `[−0.244, 0.073]` at ε 1e-9. The small cap is the
+half-space `p·d ≥ cos 0.12`, `d` at latitude 0.05 on `−x`, so its rim is a
+ring of radius 0.12. The same with a cone's or a torus's cap, with a ball
+in place of the half-space, and in every op whose result keeps the ringed
+face. A ring of half angle 0.3 there decides and builds. On a ball drilled
+from `+x`, whose loops hold the seam, the 0.12 ring decides too.
+
+The refusal does not come from the cut-in: the ball of radius 0.12 about
+`d`, whose own seam crosses the unit sphere, takes none and refuses alike
+on `2c82a2e54`.

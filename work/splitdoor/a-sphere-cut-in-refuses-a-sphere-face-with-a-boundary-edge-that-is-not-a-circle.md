@@ -75,3 +75,26 @@ reader too.
 Park this behind SPIRICARM's `a-projected-boundary-on-an-analytic-chart-has-no-volume-lane`, per the measurement above. Every non-circle edge a sphere face can hold carries a projected or fitted pcurve. The drilled ball that would take the cut-in refuses earlier, at `props`' volume gate, so a routing fix here has no fixture that can reach it at tier 3. When the blocker lands, this row owes both the roots routing in `apply_cut_ins` and widening `sphere_region::sphere_face_region` past its circle roster. (SPLITDOOR orchestrator)
 
 Unparked 2026-11-04: the blocker closed in SPIRICARM's PR 6509, and a sphere face bounded by a chord now passes `props`' volume gate. `sphere_region::sphere_face_region`'s circle roster now also stops point_in_solid on such a face (`work/inside/point-in-solid-refuses-a-sphere-face-bounded-by-a-spline-chord.md`, P0), so widening it serves both rows.
+
+## Closed (2026-12-26)
+
+Re-measured at `2c82a2e54`: a ball drilled by a cylinder, a cone or a torus
+builds, and so does what each keeps of a ball. A slab whose section lay
+inside either sphere face refused every op, in both orders, at the circle
+roster.
+
+`apply_cut_ins` now reads a spline edge across the meridian's plane as it
+reads a circle's, by the curve × face table
+(`geom_brep::curve_pair::on_surface::OnSurface::across`), and splits the
+edge at the crossing's stored parameter
+(`geom_brep::curve_face::Place::stored`). A slab on either side of its
+plane, a second ball and the side of a rod build at their volumes in every
+op and order (`a_cut_in_runs_to_a_spline_edge_of_its_sphere_face`).
+
+Two refusals stand beside it, neither about an edge's kind:
+
+- a meridian that runs from one loop of the face to another:
+  `a-sphere-cut-in-refuses-where-its-meridian-runs-between-two-loops-of-the-face`;
+- a small ring on a cap that one spline loop bounds, whose winding the
+  volume does not decide at its first round:
+  `work/quad/a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk.md`.
