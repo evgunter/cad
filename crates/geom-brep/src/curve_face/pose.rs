@@ -536,11 +536,13 @@ pub(super) fn past_a_clearance<R>(
         geom_core::k_stats::answered(EdgeFacePose::Clearance, Sign::Positive);
         return read;
     }
-    let read = read.splice();
+    // Ahead of the reading behind it, as it was asked: a leaf is split or refused
+    // by the first question that it leaves open (`editor_core::drive`), and a
+    // split may show the run clear where that reading is a sliver at every width.
     if !matches!(says, Answers::Meets) && clearance.undecided().is_some() {
         let _ = clearance.rests();
     }
-    read
+    read.splice()
 }
 
 /// **Whether the run stands clear of the surface, by a bound that holds
