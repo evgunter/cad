@@ -49,7 +49,9 @@ normal.
 - 2026-12-25: `a-torus-walls-declared-seam-stops-its-offset-beside-a-crossing-wall`'s rows
   (`crates/sweep/tests/shell_pipe_tee.rs`) witness the untouched face's declared edge
   re-anchored (`an_elbows_end_moves_with_its_records`: a turned point on a torus) and the
-  per-chart door's moved wall. An inventory of 27 built bodies found declared records at
-  rest of three kinds only: a turned point on a torus, a strut on a cylinder split by its
-  profile, and an arc on a lofted wall's end rims. Still without a witness: a declared
+  per-chart door's moved wall. An inventory of 27 natively built bodies found declared
+  records at rest of three kinds: a turned point on a torus, a strut on a cylinder split by
+  its profile, and an arc on a lofted wall's end rims. A STEP import mints the first two for
+  every seam inside one surface, and a placed line on a spline wall's straight rim
+  (`step_import::adopt::mapped_self_description`). Still without a witness: a declared
   edge on a translated plane face, and the axial door's arc.

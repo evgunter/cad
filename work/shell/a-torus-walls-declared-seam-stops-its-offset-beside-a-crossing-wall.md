@@ -40,15 +40,20 @@ refusal, and shell or move now: a bent rod (`path_sweep`), and an elbow, whose
 records also end elsewhere when its cap moves.
 
 Rows: `crates/sweep/tests/shell_pipe_tee.rs`. The volume does not see a record,
-so they read each one against its edge's carrier and faces
-(`records_run_their_edges`).
+so they read each one against its edge's carrier (`records_run_their_edges`).
 
-## What the per-chart door still refuses
+A point's record is drawn without asking how its sketch plane lies. The axial
+door's rule took for granted that a strut's vector crosses the plane and that a
+turned point's plane holds the axis. A STEP import states every such record on a
+horizontal plane (`step_import::adopt::mapped_self_description`), where neither
+need hold. So the arm reads a strut's travel along its vector and a turned
+point's angle, radius and height about its axis. Rows:
+`crates/step-import/tests/an_offset_carries_an_imported_record.rs`.
 
-- A sketch arc whose edge's ends move along it. The one body found with such
-  records is a lofted cylinder, whose end rims do not reach the arm: its walls'
-  own offset stops first.
-- A sketch segment, or a swept point's strut, on an edge whose transport is no
-  rigid shift.
+## What still refuses
 
-No body built today reaches either as a whole offset, so neither is lifted.
+Each kind of record states what it needs of the moved ends, and refuses where
+they do not fit it (`offset_restate::reauthor`): a segment both ends on its
+sketch plane, an arc the moved circle about its own centre, a strut two ends on
+one line along its vector, and a turned point two ends on one circle about its
+axis. An ellipse arc always refuses. No body is known to reach any of them.
