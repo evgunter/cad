@@ -245,18 +245,23 @@ impl PoledWall {
         body
     }
 
-    /// **An egg in one wall face with a window in it**, a rectangle of the wall
-    /// over the turn `[a, b]`, clear of the seam at 0: a ring of that face and
-    /// the outline of one of its own on the same wall. The solid is
-    /// [`Self::whole`]'s. The first face is the one with the ring.
+    /// **An egg in two wall faces ([`Self::halved`] at `cuts`) with a window in
+    /// the one between them**, a rectangle of the wall over the turn `over`
+    /// inside `cuts`: a ring of that face, which is handed back, and the outline
+    /// of one of its own on the same wall. The solid is [`Self::whole`]'s.
     ///
     /// # Panics
     ///
     /// Where a construction operator refuses, or the wall is a cup or runs down.
     #[must_use]
-    pub fn windowed(&self, over: (f64, f64), tol: Tol) -> (Body<f64>, crate::FaceKey) {
+    pub fn windowed(
+        &self,
+        cuts: (f64, f64),
+        over: (f64, f64),
+        tol: Tol,
+    ) -> (Body<f64>, crate::FaceKey) {
         assert!(!self.cup() && !self.down, "an egg's window on its own rows");
-        let mut body = self.whole::<f64>(0.0, tol);
+        let mut body = self.halved(cuts, tol);
         let face = body.faces().next().unwrap().0;
         let key = body.get_face(face).unwrap().surface;
         let rise = |u| self.meridian(key, u);

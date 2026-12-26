@@ -65,13 +65,13 @@ fn a_wall_of_two_faces_has_its_volume() {
     }
 }
 
-/// **A window in an egg's one wall face is a hole of it**, and not under the
-/// other bit: there the loops turn at the poles the other way, and close on the
-/// next turn's rectangle and the window apart, two outlines.
+/// **A window in a face from pole to pole is a hole of it**, and not under the
+/// other bit: there the outline turns at the poles the other way, and closes on
+/// the wall beside the face, with the window a second outline apart from it.
 #[test]
 fn a_window_between_the_poles_is_a_hole_under_one_bit() {
     for wall in PoledWall::every_chart(false).into_iter().step_by(2) {
-        let (body, face) = wall.windowed((0.3125, 0.4375), tol());
+        let (body, face) = wall.windowed((0.25, 0.625), (0.3125, 0.4375), tol());
         let mut body = body;
         topo::mint_pcurves(&mut body, tol()).unwrap();
         // Raw door: the window's face is on its host's spline wall, off both
