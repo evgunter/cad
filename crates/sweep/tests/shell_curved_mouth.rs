@@ -506,7 +506,7 @@ fn a_cone_tip_shells_through_its_apex_on_either_nappe() {
             let surface = cup.face_surface(f);
             assert!(
                 matches!(surface, Ok(geom::Surface::Cone(held_cone))
-                    if held_cone.apex().to_array() == [0.0, apex, 0.0]),
+                    if held_cone.apex().equals_exactly(Point3::new(0.0, apex, 0.0))),
                 "{what}: the band wears the designated cone, got {surface:?}"
             );
         }

@@ -13380,26 +13380,28 @@ fn farthest_at<T: Real>(
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
-    let (anchor, size) = match *surface {
-        Surface::Plane { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cone(cone) => (cone.held_point(), cone.radius()),
-        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
-            (frame.origin(), radius.get())
+    let size = match *surface {
+        // A plane has no size, and a cone's is the radius it is held at.
+        Surface::Plane { .. } | Surface::Cone(_) => {
+            surface.cone().map_or(T::zero(), geom::Cone::radius)
         }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => radius.get(),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major_radius, minor_radius) = surface.revolved_radii();
-            let center = frame.origin();
-            (center, major_radius.abs() + minor_radius)
+            major_radius.abs() + minor_radius
         }
         // As [`chart_distance`]'s.
         Surface::Spheroid { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("farthest_at: the incidence test reads a chart with a distance")
         }
     };
+    let Some(frame) = surface.frame() else {
+        unreachable!("farthest_at: a chart with a distance has a frame")
+    };
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
         let far = farther(far, chart_distance(surface, p));
-        (far, reach.max((p - anchor).norm() + size))
+        (far, reach.max((p - frame.origin()).norm() + size))
     })
 }
 

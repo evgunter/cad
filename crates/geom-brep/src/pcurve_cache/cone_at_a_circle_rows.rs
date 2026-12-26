@@ -299,3 +299,35 @@ fn a_focal_section_is_bounded_from_the_held_circle() {
         "{from_apex:e} from the apex and {from_circle:e} from the circle"
     );
 }
+
+/// **An enclosing patch is cut for the radius it turns at**: a window of
+/// one cone takes as many pieces from the held circle as from the apex.
+#[test]
+fn an_enclosing_patch_is_cut_for_the_held_radius() {
+    for k in SLOPES {
+        let t = twice(k);
+        let pieces = |cone: geom::Cone<f64>, v: (f64, f64)| {
+            let lifted = Surface::Cone(cone).fixture_at(geom_core::lift::Certified);
+            let window = ((0.0, core::f64::consts::TAU), v);
+            let (ku, ..) =
+                super::patch::patch(super::patch::PatchClass::Enclosed, &lifted, window, band())
+                    .unwrap();
+            ku.control_count()
+        };
+        let (circle, apex) = (
+            pieces(t.circle, (-1e-3, 1e-3)),
+            pieces(t.apex, (t.slant - 1e-3, t.slant + 1e-3)),
+        );
+        assert_eq!(circle, apex, "k = {k:e}: the angle's controls");
+    }
+}
+
+/// **The scale an incidence is rounded at** holds the held radius beside
+/// the samples' distance from the held point.
+#[test]
+fn an_incidences_reach_holds_the_held_radius() {
+    let t = twice(0.25);
+    let at = t.circle.held_point() + t.circle.axis() * 0.5;
+    let (_, reach) = super::farthest_at(&Surface::Cone(t.circle), [0.0], |_| at);
+    assert!((reach - 1.5).abs() <= 1e-15, "{reach}");
+}
