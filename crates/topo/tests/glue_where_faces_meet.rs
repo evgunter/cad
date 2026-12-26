@@ -112,8 +112,11 @@ fn caps_that_no_direction_parts_are_read_by_their_boundaries() {
             .collect()
     };
     assert_eq!(read(&bars[0], &bars[1]), [Sign::Zero; 2], "crossed bars");
-    assert_eq!(read(&u, &post), [Sign::Positive; 2], "a post in a U");
-    assert_eq!(read(&frame.body, &post), [Sign::Positive; 2], "in a hole");
+    // Shown apart, the post's caps are a clear pair, and since PR 10503 the
+    // glue search's clear pair leaves no verdict on the record (it keeps the
+    // parted fact beside it, F71). The crossed bars meet, and keep theirs.
+    assert_eq!(read(&u, &post), [], "a post in a U");
+    assert_eq!(read(&frame.body, &post), [], "in a hole");
 }
 
 /// A pose of two unit-high prisms, the second moved along `x` by the pose's

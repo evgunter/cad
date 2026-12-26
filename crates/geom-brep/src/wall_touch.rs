@@ -42,8 +42,8 @@ use geom_core::{Band, Bounds as _, Interval, Point3, Real, SpanLocate, Vec3};
 
 /// **How near two carriers count as near one another about a touch**, in
 /// metres: twice the band's escalation threshold, so that past it a gap is
-/// definite with the band to spare. The one length the point-touch door,
-/// the glue door and this certificate size their near parts by.
+/// definite with the band to spare. The one length the point-touch door
+/// and this certificate size their near parts by.
 #[must_use]
 pub fn near_height(band: Band) -> f64 {
     2.0 * band.escalate()

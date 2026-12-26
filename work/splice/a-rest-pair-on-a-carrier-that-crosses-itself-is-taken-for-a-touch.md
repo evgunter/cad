@@ -1,0 +1,42 @@
+---
+id: a-rest-pair-on-a-carrier-that-crosses-itself-is-taken-for-a-touch
+kind: issue
+title: A Rest pair on a spline carrier that crosses itself is taken for a touch
+status: open
+priority: P1
+opened: 2026-12-26
+---
+
+Two faces on one carrier whose materials face opposite ways (a `Rest`
+pair) are taken to touch and never to cross. That holds on a carrier that
+does not cross itself. A spline carrier may, and then two parts of it can
+pass through each other.
+
+Two readers rest on it:
+
+- `Exempt::NoCrossings` (`crates/topo/src/boolean/ops.rs`): where the
+  crossing layer finds nothing, the section pass leaves out every pair of
+  `rest_contacts` (`crates/topo/src/boolean/mod.rs`), so a crossing of
+  those two faces is not looked for.
+- the crossing layer's cover (`GluedPairs::cover`, same file): a face
+  glued one carrier with another is certified on it.
+
+It is so for a pair the glue door found to meet and for one it left
+undecided, which is glued as if it met (`census::one_carrier::stand`).
+
+**Found by reading. No pair of solids shows a wrong body yet**; the row is
+P0 the day one does.
+
+**The pose to try.** Two solids whose walls are opposed parts of one net,
+crossing in a closed curve inside both faces, with nothing else of the two
+crossing. Such a net can come from a plain loft today: a bar that runs up,
+over and back down, its inner walls passing through each other by 20 to
+121 mm, finishes and passes tier 3. Cut it so that each piece holds one leg
+and does not cross itself, and the two pieces' walls are parts of one net
+that crosses itself. A pair with aligned materials is no `Rest` pair and is
+not left out, so the pose has to be one whose walls are opposed.
+
+**Cures to weigh**, each measured first for the unions that build today
+and would refuse: a spline `Rest` pair is left out only where its faces are
+shown apart, or the crossings of such a pair are read as any other spline
+pair's.
