@@ -104,8 +104,8 @@ value, so arithmetic over one cannot be written.
 - **Two bounds are one sweep**, each cell pair classified against both.
   `= c` is the band whose ends are both `c`.
 - **A violated clearance carries no depth.** Whether two bodies overlap
-  is the census's question, and the signed quantity is an
-  `offset` or a `least offset`.
+  is the census's question, and the signed quantity is an `offset` or a
+  `least offset`.
 - **It is pairwise.** *Not built:* a selection that means "everything
   but this" (`work/select/no-selection-means-everything-but-this.md`).
 
@@ -141,8 +141,9 @@ search.
   two axes both are whole lines, so it is how closely they pass, wherever
   that is. It has a rate where the closest point is decided to be one
   point.
-- **`offset = 0` and `least offset = 0` say that two parts touch and do not
-  enter.** `clearance = 0` does not, since it holds over an overlap too.
+- **Where two parts meet, an `offset` or a `least offset` of 0 says that
+  they touch and do not enter.** A `clearance = 0` does not, since it holds
+  over an overlap too.
 
 *Today's means* for an offset: the spread, the greatest less the least, is
 decided zero, with no floor and no fixed length. Then any number among the
