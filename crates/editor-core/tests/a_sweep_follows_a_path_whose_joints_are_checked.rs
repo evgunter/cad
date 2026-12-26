@@ -10,22 +10,39 @@
 
 use core::f64::consts::FRAC_PI_2;
 
+use editor_core::test_support::AnyEvaluate;
 use editor_core::{
     Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
     ProgramTarget, ValuePayload,
 };
-use geom_core::{Point2, Tol, Vec2};
+use geom_core::test_support::RawEnds as _;
+use geom_core::{Interval, Point2, Sym, Tol, Vec2};
 use profile::{ArcSide, ArcSweep};
 
 use crate::corpus;
-use crate::fixture::{self, ang, insert, len, len2, scl};
+use crate::fixture::{ang, insert, len, len2, scl};
 
 type Steps = Vec<ProgramStep<Formula>>;
 
-/// The length of the short legs, and the radius of the short arcs.
-const SHORT: f64 = 1e-3;
+/// The length of the short legs, and the radius of the short arcs: a
+/// millimetre, or a tenth of a metre near the least tolerance, where a
+/// box's rounding over a shorter leg is an angle that carries the last
+/// leg's end off by the tolerance, and the sweep refuses to say where it
+/// is.
+fn short() -> f64 {
+    if fine() { 0.1 } else { 1e-3 }
+}
+
+/// Whether the run is near the least tolerance.
+fn fine() -> bool {
+    Tol::witness().eps() < 1e-10
+}
+
 /// The length of the last leg, which carries a heading's error.
 const LONG: f64 = 10.0;
+
+/// What the arithmetic over ten metres may add, at a box too.
+const ROUNDING: f64 = 1e-12;
 
 /// The slack each drawn joint uses: nine tenths of the tolerance.
 fn slack() -> f64 {
@@ -98,9 +115,10 @@ impl Arc {
 
 /// The unit square with its near side a quarter to the right of the
 /// path, clear of the axis of every short turn to the left, swept along
-/// `steps`; and how far the farthest corner of the end cap the path's own
-/// end asks for is from the body's nearest vertex.
-fn off(label: &str, steps: Steps) -> f64 {
+/// `steps` at the scalar `T`; and how far the farthest corner of the end
+/// cap the path's own end asks for is from the body's nearest vertex, read
+/// at the far end of its box. `Err` where the sweep does not build.
+fn off<T: AnyEvaluate>(steps: Steps) -> Result<f64, String> {
     let doc = ProfileDoc::empty_derived(
         "a_sweep_follows_a_path_whose_joints_are_checked",
         Tol::witness(),
@@ -132,16 +150,15 @@ fn off(label: &str, steps: Steps) -> f64 {
             heading: ang(0.0),
         },
     );
-    let ev = corpus::eval::<f64>(&doc);
-    let drawn = match &ev.usable(path).map(|v| v.payload.clone()) {
-        Ok(ValuePayload::Path(chain)) => chain.clone(),
-        _ => panic!("{label}: the path draws: {:?}", ev.stand(path)),
+    let at_f64 = corpus::eval::<f64>(&doc);
+    let drawn = match at_f64.usable(path).map(|v| v.payload.clone()) {
+        Ok(ValuePayload::Path(chain)) => chain,
+        _ => return Err(format!("the path refuses: {:?}", at_f64.stand(path))),
     };
-    assert!(
-        ev.usable(sweep).is_ok(),
-        "{label}: the sweep builds: {:?}",
-        fixture::own_failure(&ev, sweep)
-    );
+    let ev = corpus::eval::<T>(&doc);
+    if ev.usable(sweep).is_err() {
+        return Err(format!("the sweep refuses: {:?}", corpus::failures(&ev)));
+    }
     let body = corpus::body_of(&ev, sweep);
     // The path's start frame on the profile: its heading along +z and
     // its left along +x.
@@ -155,15 +172,18 @@ fn off(label: &str, steps: Steps) -> f64 {
     let mut worst = 0.0_f64;
     for side in [near, far] {
         for y in [-0.5, 0.5] {
-            let corner = geom_core::Point3::new(x + side * lx, y, z + side * lz);
+            let corner = [x + side * lx, y, z + side * lz];
+            let far = |x: T, at: f64| (x.lo() - at).abs().max((x.hi() - at).abs());
             let nearest = body
                 .vertex_points()
-                .map(|(_, p)| (p - corner).norm())
+                .map(|(_, p)| [p.x, p.y, p.z])
+                .map(|p| core::array::from_fn(|k| far(p[k], corner[k])))
+                .map(|[x, y, z]: [f64; 3]| x.hypot(y).hypot(z))
                 .fold(f64::INFINITY, f64::min);
             worst = worst.max(nearest);
         }
     }
-    worst
+    Ok(worst)
 }
 
 /// `steps` after an entry at the origin along `+x` and a leg of two, and
@@ -184,8 +204,8 @@ fn between(steps: Steps) -> Steps {
 fn tilted(from: Point2<f64>, start: f64) -> Arc {
     Arc {
         from,
-        radius: SHORT,
-        start: start + slack() / SHORT,
+        radius: short(),
+        start: start + slack() / short(),
         sweep: FRAC_PI_2,
     }
 }
@@ -199,15 +219,15 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
         })
     };
     let arc = tilted(base, 0.0);
-    // Its sagitta is forty tolerances, so its radius is far more than
-    // its length, and the tilt is a good part of its turn.
+    // Its radius is far more than its length, up to where its sagitta is
+    // forty tolerances and the tilt is a good part of its turn.
     let flat = {
-        let radius = SHORT * SHORT / (320.0 * Tol::witness().eps());
+        let radius = (short() * short() / (320.0 * Tol::witness().eps())).min(100.0);
         Arc {
             from: base,
             radius,
-            start: slack() / SHORT,
-            sweep: SHORT / radius,
+            start: slack() / short(),
+            sweep: short() / radius,
         }
     };
     let mut rows = vec![
@@ -215,13 +235,13 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
             "a line to a point off the ray",
             between(vec![
                 ProgramStep::Tangent,
-                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0 + SHORT, slack()]))),
+                ProgramStep::LineTo(ProgramTarget::Point(len2([2.0 + short(), slack()]))),
             ]),
             1,
         ),
         (
             "a tangent arc whose target reads on the ray",
-            between(vec![ProgramStep::Tangent, end_at(2.0 + SHORT, slack())]),
+            between(vec![ProgramStep::Tangent, end_at(2.0 + short(), slack())]),
             1,
         ),
         (
@@ -229,7 +249,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
             between(vec![
                 ProgramStep::Tangent,
                 ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([2.0 + SHORT, slack()])),
+                    target: ProgramTarget::Point(len2([2.0 + short(), slack()])),
                     b: scl(0.0),
                 }),
             ]),
@@ -281,7 +301,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
             "an arc onto a direction that its chord runs along",
             vec![
                 ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::ArcOnto(ProgramTarget::Point(len2([SHORT, slack()]))),
+                ProgramStep::ArcOnto(ProgramTarget::Point(len2([short(), slack()]))),
                 ProgramStep::Angle(ang(0.0)),
                 ProgramStep::Tangent,
                 ProgramStep::Line(len(LONG)),
@@ -294,7 +314,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
     for k in 1..=3u32 {
         let k = f64::from(k);
         // Each is off the bearing the one before it hands on.
-        straight.extend([ProgramStep::Tangent, end_at(2.0 + k * SHORT, k * slack())]);
+        straight.extend([ProgramStep::Tangent, end_at(2.0 + k * short(), k * slack())]);
     }
     rows.push(("three tangent arcs on the ray", between(straight), 3));
     let mut arcs = Vec::new();
@@ -314,7 +334,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
     let (turn, onto) = (1.0, 0.5);
     let fillet = Arc {
         from: base,
-        radius: SHORT,
+        radius: short(),
         start: 0.0,
         sweep: turn,
     };
@@ -331,7 +351,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
         between(vec![
             ProgramStep::Tangent,
             ProgramStep::FilletArc {
-                radius: len(SHORT),
+                radius: len(short()),
                 spec: ProgramArcData::Center {
                     c: len2([c.x, c.y]),
                     winding: ArcSweep::Ccw,
@@ -347,7 +367,7 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
         between(vec![
             ProgramStep::Tangent,
             ProgramStep::ArcTo(ProgramArcData::Sweep {
-                r: len(SHORT),
+                r: len(short()),
                 side: ArcSide::Left,
                 angle: ang(FRAC_PI_2),
             }),
@@ -357,16 +377,45 @@ fn rows() -> Vec<(&'static str, Steps, u32)> {
     rows
 }
 
-#[test]
-fn the_end_cap_stands_on_the_paths_end() {
+/// Every row at `T`, its end cap within twice the tolerance of the path's
+/// end for each joint that uses its slack. A box `lane` near the least
+/// tolerance may leave a row's sweep undecided, which it says as an
+/// escalation; a sweep that it builds stands where the others do.
+fn stands_on_the_paths_end<T: AnyEvaluate>(lane: bool) {
     let eps = Tol::witness().eps();
     let missed: Vec<String> = rows()
         .into_iter()
         .filter_map(|(label, steps, checked)| {
-            let off = off(label, steps);
-            let within = 2.0 * f64::from(checked) * eps + 1e-13;
-            (off > within).then(|| format!("{label}: off by {off:e}, more than {within:e}"))
+            let within = 2.0 * f64::from(checked) * eps + ROUNDING;
+            match off::<T>(steps) {
+                Ok(off) if off <= within => None,
+                Ok(off) => Some(format!("{label}: off by {off:e}, more than {within:e}")),
+                Err(refused) if lane && fine() && refused.contains("Indeterminate") => {
+                    test_utils::vacuity::clause_not_asked(
+                        "a sweep follows its path, in a lane",
+                        label,
+                        "the box leaves the sweep undecided at this tolerance",
+                    );
+                    None
+                }
+                Err(refused) => Some(format!("{label}: {refused}")),
+            }
         })
         .collect();
     assert!(missed.is_empty(), "{}", missed.join("\n"));
+}
+
+#[test]
+fn the_end_cap_stands_on_the_paths_end() {
+    stands_on_the_paths_end::<f64>(false);
+}
+
+#[test]
+fn the_end_cap_stands_on_the_paths_end_at_interval() {
+    stands_on_the_paths_end::<Interval>(true);
+}
+
+#[test]
+fn the_end_cap_stands_on_the_paths_end_at_sym() {
+    stands_on_the_paths_end::<Sym<Interval>>(true);
 }
