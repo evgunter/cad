@@ -7,6 +7,7 @@ opened: 2026-12-24
 closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11576
 branch: shell/marched-branch-shown
 ---
 
