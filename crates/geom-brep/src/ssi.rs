@@ -161,8 +161,8 @@ pub use implicit_chart::{ImplicitSection, SectionAt, SectionReading};
 pub(crate) use implicit_chart::{PassKey, RegionRow};
 pub use march::{
     BranchEnd, BranchTip, NODE_CUBE_REACH, SSI_IDEALIZED_STEP, SSI_NEWTON_ITERS, SSI_NEWTON_TOL,
-    SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap, StepFault,
-    StepperMode, Unsettled,
+    SSI_SETTLE_RISES, SSI_STEP_DEVIATION, STEP_BOUND_MINORITY, SettleStop, StepBound, StepCap,
+    StepFault, StepperMode, Unsettled,
 };
 pub use pair::{
     AdmittedPair, PairCorner, PairReading, PairRegion, PairRow, PairRowRefusal, PairStand, Section,
