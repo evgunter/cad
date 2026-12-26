@@ -906,9 +906,10 @@ fn a_ray_beside_a_door_slabs_moving_silhouette_edge_reads_no_wrong_side() {
 /// `profile::circle` and extruded: the door builds it at every width
 /// here (cylinder walls under two-arc caps, all moving with the
 /// radius). Of each face's own aim none reads `In`. Up to a box of `1e-4`
-/// all four read `Out`. From `1e-2` the two caps' still do, as every
-/// member's own does, and the two walls' are set aside as crossing the wall
-/// that moves with the radius. Of the rays drawn about it as
+/// all four read `Out`; at `1e-2` and `0.05` the two caps' still do, and the
+/// two walls' are set aside as crossing the wall that moves with the radius;
+/// at `0.1` all four are. Every disc of one radius in the box reads `Out` at
+/// all four. Of the rays drawn about it as
 /// [`no_ray_about_a_boxed_door_body_reads_in`] draws them, half through
 /// the wall that moves with the radius, none reads `In`.
 ///
@@ -949,15 +950,14 @@ fn the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read() {
             !kinds.contains(&"IN"),
             "±{half:e}: a wrong side: {readings:?}"
         );
-        println!("±{half:e}: {} {readings:?}", tally(&readings));
-        let faces = if half < 1e-3 {
-            ["out"; 4]
-        } else {
-            ["out", "out", "aside:crossing", "aside:crossing"]
+        println!("±{half:e}: {}", tally(&readings));
+        // The two caps, then the two walls.
+        let read = match half {
+            _ if half < 1e-3 => ["out"; 4],
+            _ if half < 0.08 => ["out", "out", "aside:crossing", "aside:crossing"],
+            _ => ["aside:crossing"; 4],
         };
-        let mut sorted = kinds.clone();
-        sorted.sort_unstable_by(|a, b| b.cmp(a));
-        assert_eq!(sorted, faces, "±{half:e}: {readings:?}");
+        assert_eq!(kinds, read, "±{half:e}: {readings:?}");
         // The same aims at discs of the box, each of one radius.
         for k in 0..=4 {
             let p = lo + (hi - lo) * f64::from(k) / 4.0;
