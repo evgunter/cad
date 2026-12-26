@@ -36,13 +36,14 @@
 //!   premise: an operand is finished ([`crate::AtRestBody`]), and the
 //!   at-rest check 8 ([`crate::ValidationError::Pcurve`]) certifies every
 //!   stored image on its face. It holds of the operands cut in
-//!   mid-operation too (`Pass::CutIn`): a cut runs in a sphere's face, so an
-//!   edge on a spline wall is a finished operand's or a piece of one. A side not so certified is not held whole, which is no
-//!   finding, and its edges are asked. The row's ends are corners of the
-//!   charts, where neither face need have a vertex, and nothing is taken of
-//!   them: past an end the reading certifies a cell from the walls'
-//!   Jacobian there (`geom_brep::ssi`), and an end it does not read is left
-//!   in the section, which refuses.
+//!   mid-operation too (`Pass::CutIn`): a cut runs in a sphere's face, so
+//!   an edge on a spline wall is a finished operand's or a piece of one. A
+//!   side not so certified is not held whole, which is no finding, and its
+//!   edges are asked. The row's ends are corners of the charts, where
+//!   neither face need have a vertex, and nothing is taken of them: past an
+//!   end the reading certifies a cell from the walls' Jacobian there
+//!   (`geom_brep::ssi`), and an end it does not read is left in the
+//!   section, which refuses.
 //! - **A shared corner** is a vertex of `F` at a corner of its wall's
 //!   rectangle (a joint of its loop's lift whose chart point is exactly
 //!   two domain ends: where a row held at one meets a column held at

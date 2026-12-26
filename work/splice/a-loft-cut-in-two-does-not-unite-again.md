@@ -12,8 +12,9 @@ refs: [the-carrier-ladder-cannot-read-a-spline-carrier-so-coincident-spline-face
 ## What
 
 A lofted solid is cut by a plane into A ∖ H and A ∩ H, which both build.
-Their union refuses, on every loft and each cut tried:
-`SplineCrossingUnsettled { why: Floor }`.
+Their union refuses, on every loft and each cut tried. As first found it
+was `SplineCrossingUnsettled { why: Floor }` throughout; where it stops now
+is under Why.
 
 | cut | ε | refuses |
 |---|---|---|
@@ -142,25 +143,22 @@ meet 14. Halves that don't match were not run:
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
 face with no point near a point says nothing about it. 11 is answered by
 `edge_join::class_beside_a_spline`. 4 and 5 are answered from the glue's
-record where a vertex of each half meets, by unit rows; the pierce's corner
-still measures
-(`work/topo/two-corner-readers-of-an-edge-on-a-glued-face-ask-no-record.md`),
-and no union of a cut loft's halves has reached them outside the prototype.
-1 and 8 rest on one reading of two spline faces as one surface, by the
+record where a vertex of each half meets and where a vertex pierces a
+face. 1 and 8 rest on one reading of two spline faces as one surface, by the
 distance between their nets (`crates/topo/README.md`;
-`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). PR
-10428 makes that reading and answers 8 by it at the glue; at the merge the
+`work/sectarms/two-faces-on-one-spline-surface-are-not-read-as-one.md`). The
+crossing stage's use of it, 1, reads the glue's record
+(`crates/sweep/tests/a_cut_loft_unites_again.rs`). It answers 8 at the
+glue too, and that test's union now stops at 10; at the merge the
 cut edge is read by the certificate that names the kept record
-(`one_record::spline_cells_hold`). The crossing stage's use of
-it, 1, comes after PR 10440. 10 looks answerable by showing that the merge
-dissolves the edge. 12 is answered by reading the wall's period off its
+(`one_record::spline_cells_hold`). 10 is what
+PR 10732 answers: the merge dissolves the edge. 12 is answered by reading the wall's period off its
 net's two sides (`topo::merge_faces`, `simply_connected`), and had not been
 met on a cut loft outside the prototype before the measurement below, which
 has it in. 13 is answered by PR 10458. 16 is answered by `geom_brep::Pcurve::run_back`,
 which restates the row with the edge (`chord_join::run_back`). 14 and
-15's n-ary union have no answer yet. The
-answers to 6, 7, 9 and 12 are on main. All of 4 and on are met only once 1 is
-answered.
+15's n-ary union have no answer yet. The answers to 1, 6, 7, 9, 12, 13 and
+16 are on main.
 
 Measured 2026-12-24 on PRs 10392, 10706, 10489, 10732, 10458 and 10531
 together with the reading of 8 at the merge, no stop stepped past: three

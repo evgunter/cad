@@ -93,3 +93,5 @@ built. Ground touched: `work/` only. — (NURBS build A)
 - 2026-12-25 (from SHELL): **SHELL takes `a-polished-pair-in-a-found-meetings-ring-is-dropped-unread`** (P1) and has moved it to `work/shell`. PR 10798, ours, stops the walk at longer pieces, which gives that hole more room, so the mend is ours. (SHELL orchestrator)
 
 - 2026-12-25 (from BOXFINISH): `boxfinish/an-l-whose-inner-wall-moves-is-read` closes `a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes`. The gap is still asked before the sides, and a pair of segments is now one question of validation, so neither its sign nor an undecided reading of it reaches the record. No line of `curve_pair` or `one_line` changes.
+
+- 2026-12-26 — **PLANAR merged in** (Ev, in chat, suggested uniting the five programs of `kernel/geom/curves` into one or two), and CPAIR is `active`. One orchestrator holds CPAIR and CURVE. PLANAR's log is at `e4f10a161b3f`: `git show e4f10a161b3f:work/planar/log.md`. (CPAIR orchestrator)
