@@ -148,6 +148,10 @@ pub enum PcurveMintError {
     ///   [`crate::Body::kev_describing`](crate::construction::Construct::kev_describing) that lists it), or the band kill
     ///   of the edge ([`crate::Body::plan_released_rows`]) — mints it
     ///   whole, except on a spline chart;
+    /// - [`crate::Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and
+    ///   [`crate::Body::kev_describing`](crate::construction::Construct::kev_describing)'s listed members, whose
+    ///   own rows go where the site mint writes nothing
+    ///   (`pcurves/staleness_posture.rs`, `Completes`);
     /// - a caller's own [`crate::Body::detach_pcurve`](crate::construction::Construct::detach_pcurve);
     ///
     /// and a face that arrives half-minted any of these ways, but for a
@@ -1640,13 +1644,15 @@ pub(super) fn admit_general_image<T: AtRestPolicy>(
 /// `general_lane_rows`.
 #[cfg(test)]
 pub(super) mod mutants {
-    pub(super) const SITES: [&str; 6] = [
+    pub(super) const SITES: [&str; 8] = [
         "fit-walked-unadmitted",
         "fit-gap-as-defect",
         "every-fit-gap-is-fit-gap",
         "joint-step-unmeasured",
         "joint-exit-held",
         "open-gap-skips-the-fits",
+        "joint-box-unread",
+        "joint-box-at-its-foot",
     ];
 
     fn on(site: &str) -> bool {
@@ -1686,6 +1692,19 @@ pub(super) mod mutants {
     /// `joint_past_a_seam_rows`').
     pub(in crate::pcurves) fn joint_exit_held() -> bool {
         on("joint-exit-held")
+    }
+
+    /// The whole net's stretch the only one read, so a step on a slow part
+    /// of an uneven chart stays open (`decision::JointStep::decide`; its row
+    /// is `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_box_unread() -> bool {
+        on("joint-box-unread")
+    }
+
+    /// The step's box read at its low corner alone
+    /// (`decision::JointStep::near`; its row is `slow_side_joint_rows`').
+    pub(in crate::pcurves) fn joint_box_at_its_foot() -> bool {
+        on("joint-box-at-its-foot")
     }
 
     /// The fits' question asked of a definite gap alone, an open one
