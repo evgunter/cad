@@ -5108,6 +5108,8 @@ failure-output = "immediate-final"
 #    0.97 s  sweep::all bodies_flush_at_the_size_of_the_box::two_turned_blocks_unite
 # A flat ring's least from its axis over a box (hosted runner, alone):
 #    0.42 s  sweep::all a_flat_ring_stands_from_its_axis_by_its_bores_radius::a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box
+# A cut by a slab that touches itself and what stands on it (a cloud box, opt 0, beside other runs):
+#   1 s  topo::all a_solid_whose_faces_meet_themselves_is_cut_and_stood_on::a_cut_by_what_stands_on_a_slabs_own_touch_builds
 default-filter = """
 not (
   (binary_id(sweep::all) & test(=a_held_section_at_sym_is_the_one_derived_again::two_crossing_rods_subtract_and_intersect_at_sym)) |
@@ -5189,6 +5191,7 @@ not (
   (binary_id(sweep::all) & (test(=a_plane_through_a_lofts_edges_halves_it::a_round_loft_is_halved_through_its_axis) | test(=a_plane_through_a_lofts_edges_halves_it::a_five_walled_loft_is_halved_through_one_edge) | test(=a_plane_through_a_lofts_edges_halves_it::a_square_loft_is_halved_through_its_corners) | test(=a_plane_through_a_lofts_edges_halves_it::the_booleans_halve_a_round_loft_through_its_axis) | test(=a_plane_through_a_lofts_edges_halves_it::the_booleans_halve_two_round_frusta_through_their_axis) | test(=a_plane_through_a_lofts_edges_halves_it::the_booleans_halve_a_turned_loft_through_one_edge) | test(=a_plane_through_a_lofts_edges_halves_it::the_booleans_halve_a_square_loft_through_its_corners) | test(=a_plane_through_a_lofts_edges_halves_it::a_plane_within_the_band_of_a_lofts_edges_halves_it) | test(=a_plane_through_a_lofts_edges_halves_it::an_edge_that_comes_back_to_the_plane_is_cut_beside) | test(=a_plane_through_a_lofts_edges_halves_it::a_spline_wall_in_the_plane_refuses_by_name) | test(=a_plane_through_a_lofts_edges_halves_it::a_cut_toruss_spiric_edges_lie_in_the_plane_of_the_cut))) |
   (binary_id(verbs::all) & test(=run_door::the_split_dispatch_cuts_a_lofts_spline_walls)) |
   (binary_id(topo) & (test(=pcurves::joint_past_a_seam_rows::a_body_whose_images_part_in_band_past_the_seam_is_not_called_torn) | test(=pcurves::measured_line_rows::a_line_off_its_carrier_between_the_probed_points_gives_way_at_interval) | test(=clearance::extent_rows::a_row_that_ends_past_its_neighbours_line_is_read_up_to_it) | test(=planar_turn_rows::spline_slit_dual))) |
+  (binary_id(topo::all) & test(=a_solid_whose_faces_meet_themselves_is_cut_and_stood_on::a_cut_by_what_stands_on_a_slabs_own_touch_builds)) |
   (binary_id(topo::all) & test(=a_slit_tip_at_a_cone_apex_reads_its_full_turn::a_split_through_the_apex_reversed_or_near_the_slit_builds)) |
   (binary_id(geom-brep) & (test(=contact::tests::arc_rim_rows::a_touch_along_an_arc_is_proved_over_a_wide_box) | test(=edge_nurbs::tests::the_wall_grid_encloses_the_exact_refined_net) | test(=pair_section::spline_implicit::faces::rows::a_hard_loop_across_a_seam_reports_the_seam))) |
   (binary_id(geom-brep::all) & (test(=analytic_rung3_certificate::a_rational_carriers_tube_reads_its_whole_net) | test(=an_r3_edge_ends_at_a_node_only_within_eps::an_edge_ends_at_an_apex_only_within_eps_of_it))) |
