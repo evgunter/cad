@@ -3981,8 +3981,8 @@ mod tests {
             "knots must be carried verbatim"
         );
         assert_eq!(
-            lifted.weights_f64_interim(),
-            source.weights_f64_interim(),
+            lifted.point_weights(),
+            source.point_weights(),
             "the weights\' value channel must be carried verbatim"
         );
         for t in knot_and_span_params(&c) {
@@ -4325,8 +4325,8 @@ mod tests {
                 "knots must be carried verbatim"
             );
             assert_eq!(
-                lifted.weights_f64_interim(),
-                source.weights_f64_interim(),
+                lifted.point_weights(),
+                source.point_weights(),
                 "the weights\' value channel must be carried verbatim"
             );
             for t in super::knot_and_span_params(&c) {
