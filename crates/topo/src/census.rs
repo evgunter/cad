@@ -2989,6 +2989,11 @@ fn face_cone<T: geom_brep::ScalarLanes>(
 
 /// Every cell of `f`'s boundary that holds `q`, of which `at` is one
 /// ([`crate::contain::cells_at`]).
+///
+/// [`tangent_sectors`] does not ask this. It is handed the cells of its touch
+/// ([`gather`]), and those are the ones that the body's keys and the touch's
+/// ties say are at the point: one that stands there with neither is a contact
+/// that no record holds, which the census reports by itself.
 fn cells_of<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,

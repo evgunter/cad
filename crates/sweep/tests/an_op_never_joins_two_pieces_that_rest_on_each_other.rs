@@ -20,7 +20,7 @@ use sweep::test_support::{
 };
 use topo::{
     Assembled, AtRestBody, AtRestPolicy, Body, BooleanError, BooleanErrorKind, BooleanOp,
-    BooleanResult, Built, RestUnread, SweepStrategy,
+    BooleanResult, Built, CensusContact, RestUnread, SweepStrategy, ValidationError,
 };
 
 fn tol() -> Tol {
@@ -1399,14 +1399,19 @@ fn a_piece_that_reaches_over_a_rim_a_third_touches_by_a_corner_refuses_its_seat(
     }
 }
 
-/// **A wedge that stands on a face with its corner where two edges of that face
+/// **What stands on a face and meets the point where two edges of that face
 /// touch rests on it, and the seat answers for the touch.** Two discs that
 /// touch at the origin are made one solid by a plate, with no vertex where they
-/// touch. The wedge stands over either disc: whichever arc the point is first placed on, both bound the top
-/// there. Red where the top is read there from that arc alone: over the other
-/// disc the wedge's corner is then a finding on both arcs.
+/// touch. A wedge stands over either disc with its corner there, or a coin
+/// whose rim touches both. Whichever arc the point is first placed on, both
+/// bound the top there. Red where the top is read from that arc alone: over the
+/// other disc what stands there then has a finding of its own.
+///
+/// Counted beside the body alone, whose own touch is found again, since an
+/// assembly of bare solids carries no records. The seat has an arc and is
+/// reported as one.
 #[test]
-fn a_wedge_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
+fn what_stands_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
     // Each disc's two corners are at its least and greatest `y`.
     let discs = || [-0.5, 0.5].map(|x| prism::<f64>(&[(x, -0.5, 1.0), (x, 0.5, 1.0)], 0.0, 1.0));
     let plate = || {
@@ -1419,6 +1424,17 @@ fn a_wedge_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
     let plate_second = union(&union(&finished(left), plate()), right);
     let [left, right] = discs();
     let plate_last = union(&union(&finished(left), right), plate());
+    let touches = |solids: Body<f64>| {
+        let stood = topo::finish_assembled(Assembled::of_solids(solids), tol()).unwrap();
+        let of_faces = |contact: &CensusContact| {
+            use CensusContact::{ConformalPatch, FaceFaceTangent};
+            matches!(contact, ConformalPatch { .. } | FaceFaceTangent { .. })
+        };
+        let found = stood.findings.iter().filter(|found| {
+            matches!(found, ValidationError::UnrecordedContact { contact, .. } if !of_faces(contact))
+        });
+        found.count()
+    };
     for (order, body) in [("second", plate_second), ("last", plate_last)] {
         assert_eq!(body.solids().count(), 1, "the plate {order}");
         for over in [0.0_f64, 180.0] {
@@ -1426,11 +1442,17 @@ fn a_wedge_on_the_touch_of_a_faces_own_two_edges_is_answered_for_by_its_seat() {
                 let turn = (over + degrees).to_radians();
                 (0.3 * turn.cos(), 0.3 * turn.sin())
             };
-            let wedge = prism::<f64>(&straight(&[(0.0, 0.0), out(-20.0), out(20.0)]), 1.0, 1.0);
-            let mut two = body.clone().into_body();
-            topo::graft_disjoint_all_keyed(&mut two, &wedge).unwrap();
-            let stood = topo::finish_assembled(Assembled::of_solids(two), tol()).unwrap();
-            assert_eq!(stood.findings, [], "the plate {order}, over {over}");
+            let wedge = straight(&[(0.0, 0.0), out(-20.0), out(20.0)]);
+            let (x, _) = out(0.0);
+            let coin = vec![(x, -0.3, 1.0), (x, 0.3, 1.0)];
+            for (what, outline) in [("a wedge", wedge), ("a coin", coin)] {
+                let mut two = body.clone().into_body();
+                let alone = touches(two.clone());
+                let stands = prism::<f64>(&outline, 1.0, 1.0);
+                topo::graft_disjoint_all_keyed(&mut two, &stands).unwrap();
+                let what = format!("{what}, the plate {order}, over {over}");
+                assert_eq!(touches(two), alone, "{what}");
+            }
         }
     }
 }

@@ -98,8 +98,11 @@ The touch of two keys at one place is itself reported
   So P1 stands. An assembly is never refused for what its census finds, and two
   bars crossing with no flat flush are named by `EdgeFacePierce` contacts alone,
   whatever their outlines.
-- The triangle standing on the slab leaves nine contacts off the record beside
-  its seat. Say whether the body passes once those nine are on it too.
+- **The nine contacts are the slab's own.** The triangle standing on the slab
+  left nine contacts off the record. The slab alone reports the same nine, its
+  tips on its own walls: a graft of bare bodies carries no records. None is
+  between the two solids. With the mend the seat answers for the six touches at
+  the tips as well, so the assembly holds 1 record where it held 7.
 
 ## The mend
 
