@@ -1432,6 +1432,10 @@ pub(crate) fn chart_side<T: Decide>(
         let on = surface.value_view();
         let chain = |lift: &Lift<T>| sheet.drawn(lift);
         let on = || side::revolved::Revolved(&on);
+        if crate::review_mode() == 1 {
+            let both = base_passes_both_poles(view, surface, band);
+            return base_face_side(view, &sheet, on, chain, both, band);
+        }
         let poles = PolePasses::of(view, surface, band).filter(PolePasses::both);
         return face_side(view, &sheet, on, chain, poles, band);
     };
@@ -1439,6 +1443,74 @@ pub(crate) fn chart_side<T: Decide>(
     let on = chart.value_view();
     let chain = |lift: &Lift<T>| sheet.chain_wound(lift);
     face_side(view, &sheet, || side::Net::of(&on), chain, None, band)
+}
+
+fn base_passes_both_poles<T: Decide>(
+    view: crate::FaceView<'_, T>,
+    surface: &Surface<T>,
+    band: Band,
+) -> bool {
+    let Ok(area) = view.area_loops() else {
+        return false;
+    };
+    let body = view.body();
+    let mut met = [false; 2];
+    for half_edge in area.cycles().flat_map(|(lp, _)| lp.cycle_loop().cycle()) {
+        let Some(corner) = body.half_edge_start_point(half_edge) else {
+            continue;
+        };
+        let v = || {
+            let stored = body.pcurve(half_edge)?;
+            let (start, end) = stored.params();
+            let on = body.get_edge(body.get_half_edge(half_edge)?.edge)?;
+            let entry = if on.he_plus == half_edge { start } else { end };
+            Some(stored.pcurve().eval(entry).y)
+        };
+        let Some(at) = at_poles(surface, corner, v, band) else {
+            return false;
+        };
+        for (met, at) in met.iter_mut().zip(at) {
+            *met |= at != Some(false);
+        }
+    }
+    met == [true; 2]
+}
+fn base_face_side<T: Decide, C: side::Chart<T::Value>>(
+    view: crate::FaceView<'_, T>,
+    sheet: &TrimChart<T>,
+    on: impl Fn() -> C,
+    chain: impl Fn(&Lift<T>) -> Result<WoundChain<C::Stretch>, SplineTrimGap>,
+    both: bool,
+    band: Band,
+) -> Result<Sign, ChartSideUnread> {
+    let body = view.body();
+    let area = view.area_loops().map_err(|_| ChartSideUnread::NoOutline)?;
+    let mut read = Vec::new();
+    for (lp, _) in area.cycles() {
+        let lift = Lift::read(body, lp.key())
+            .map_err(|_| ChartSideUnread::Refused(CurvedSideWhy::Unlifted))?;
+        let wound = chain(&lift).map_err(ChartSideUnread::of_chain)?;
+        let rows = TrimChart::edges(body, &lift, &wound.rows).map_err(ChartSideUnread::of_chain)?;
+        read.push((wound, rows));
+    }
+    let decks: Vec<_> = read.iter().map(|(wound, _)| wound.deck).collect();
+    let strip = strip_channel(&decks, sheet.periods.map(|p| p.is_some()))?;
+    let loops: Vec<_> = read
+        .iter()
+        .map(|(wound, rows)| side::Loop {
+            pieces: &wound.pieces,
+            rows,
+        })
+        .collect();
+    if both && loops.len() == 1 {
+        return Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles));
+    }
+    let side = loops_side(sheet, on(), &loops, strip, band).map_err(ChartSideUnread::Refused)?;
+    if both {
+        let alone = |k: usize| loops_side(sheet, on(), &loops[k..=k], None, band);
+        one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+    }
+    Ok(side)
 }
 
 /// **How the surface cycles of a face pass the two singular points of its
@@ -1494,7 +1566,7 @@ impl PolePasses {
             let at = at_poles(surface, corner, v, band)?;
             told &= !at.contains(&None);
             let at = at.map(|at| at != Some(false));
-            let cycle = walks.iter().position(|w| w.entered().contains(&half_edge));
+            let cycle = walks.iter().position(|w| if crate::review_mode() == 2 { w.members().contains(&half_edge) } else { w.entered().contains(&half_edge) });
             for pole in 0..2 {
                 met[pole] |= at[pole];
                 if let Some(cycle) = cycle {
@@ -1521,7 +1593,7 @@ impl PolePasses {
     /// each told: neither side of the cycle holds a point, so it encodes no
     /// side.
     pub(crate) fn one_each(&self) -> bool {
-        self.told && self.corners == [[1; 2]]
+        (self.told || crate::review_mode() == 5) && self.corners == [[1; 2]]
     }
 }
 
@@ -1604,10 +1676,10 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
         Ok((wound, rows))
     };
     match poles {
-        Some(poles) if !poles.told || poles.one_each() => {
+        Some(poles) if (!poles.told && crate::review_mode() != 5) || poles.one_each() => {
             Err(ChartSideUnread::Refused(CurvedSideWhy::BothPoles))
         }
-        Some(poles) if poles.inside == [false; 2] => {
+        Some(poles) if poles.inside == [false; 2] || crate::review_mode() == 3 => {
             let walks = poles.walks.iter();
             let cycles: Vec<_> = walks
                 .map(|walk| read(Lift::read_surface_cycle(body, view.key(), walk)))
@@ -1615,7 +1687,10 @@ fn face_side<T: Decide, C: side::Chart<T::Value>>(
             let (strip, side) = chains_side(sheet, on(), &cycles, band)?;
             let decks: Vec<_> = cycles.iter().map(|(wound, _)| wound.deck).collect();
             let alone = |k: usize| loops_side(sheet, on(), &[as_loop(&cycles[k])], None, band);
-            one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+            let corners: usize = poles.corners.iter().map(|c| c[0]).sum();
+            if !(crate::review_mode() == 6 || crate::review_mode() == 4 && corners > 1) {
+                one_outline(&decks, strip, side, alone).map_err(ChartSideUnread::Refused)?;
+            }
             Ok(side)
         }
         // The cycles alone do not close about a pole inside the face.
