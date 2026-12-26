@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.
@@ -329,13 +329,14 @@ pub enum StepArg {
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only), or an
-    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
-    /// `ellipse`'s.
+    /// A `toward` director's x component (Scalar — ratio only), or
+    /// another written direction's, the same: `ellipse_to`'s `along`,
+    /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
     DirX,
     /// That director's y component.
     DirY,
-    /// The `angle(θ)` director.
+    /// The `angle(θ)` director, or the angle `arc_onto`'s target arrives
+    /// along.
     AngleVal,
     /// The `turn(δ)` rotation.
     TurnVal,
@@ -3972,8 +3973,8 @@ impl<P, S: Slot> Node<P, S> {
         }
     }
 
-    /// The role of the read at `seat`, writable: what a re-point of
-    /// that read clears, since the read it writes is replaced whole.
+    /// The role of the read at `seat`, writable; `None` where the seat
+    /// takes none.
     pub(crate) fn seat_role_mut(
         &mut self,
         seat: crate::OperandSlot,
@@ -4016,6 +4017,24 @@ pub type AuthoredNode<P = crate::ProfileProgram> =
     Node<<P as crate::program::ProfilePayload>::Authored, crate::Formula>;
 
 impl<P: crate::program::ProfilePayload> Node<P> {
+    /// **The read at `seat` as the document holds it**, written back
+    /// unchanged: its variable and each of its indices by itself, as
+    /// [`Self::authored`] writes them, and its role. `None` where the
+    /// node has no such seat. An edit that sends the read elsewhere
+    /// writes [`crate::SeatRead::over`] of it, which keeps the part the
+    /// seat takes.
+    #[must_use]
+    pub fn seat_read(&self, seat: crate::OperandSlot) -> Option<crate::SeatRead> {
+        let (_, var) = (self.operand_rows().into_iter()).find(|&(at, _)| at == seat)?;
+        let read = crate::Operand::Var(var);
+        if let Some(role) = self.seat_role(seat) {
+            return Some(crate::pose::RoleRead::through(read, role).into());
+        }
+        let at = self.body_read(seat).map_or(&[][..], |body| &body.at);
+        let count = |&index: &VarId| crate::Formula::var(index, Dimension::Count);
+        Some(crate::BodyRead::indexed(read, at.iter().map(count).collect()).into())
+    }
+
     /// **This node re-authored**: every slot a formula reading its
     /// variable by id ([`crate::Formula::var`]), at the dimension the
     /// slot's address reads it at, its profile's payload re-authored
@@ -4378,16 +4397,8 @@ impl<P> Node<P, crate::Formula> {
         target: impl Into<crate::Operand>,
         constraints: Vec<crate::mate::Constraint<crate::Formula>>,
     ) -> Self {
-        let crate::BodyRead { read, at } = source.into();
-        let source = crate::BodyRead {
-            read: match read {
-                read @ crate::Operand::Source(_) => read,
-                read => crate::Operand::source(crate::BodyRead::plain(read)),
-            },
-            at,
-        };
         Node::Place {
-            source,
+            source: source.into().sourced(),
             target: target.into(),
             constraints,
         }
@@ -4850,7 +4861,7 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),

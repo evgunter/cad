@@ -597,7 +597,7 @@ fn a_construction_reads_a_world_copy_at_the_door_and_at_load() {
         DocEdit::SetParam {
             node: fused,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Member(0)),
-            value: editor_core::SlotValue::Read(copy.into()),
+            value: copy.into(),
             fresh: Vec::new(),
         },
     );

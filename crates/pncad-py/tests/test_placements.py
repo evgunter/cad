@@ -27,7 +27,7 @@ from pncad import (
     Mate,
     MateValue,
     Node,
-    Open,
+    start,
     Orientation,
     Placed,
     Pose2Def,
@@ -107,7 +107,7 @@ def die_tool_document():
     # (the constant zero, not a written 0 m).
     axis = Pose2Def.moved("y")
     half_disc = (
-        Open.at((0 * m, -PIP_R * m))
+        start((0 * m, -PIP_R * m))
         .arc_to(Bulge((0 * m, PIP_R * m), 1.0))
         .line_to(Start)
     )

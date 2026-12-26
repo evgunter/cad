@@ -79,7 +79,7 @@ fn a_free_paths_arc_is_refused_a_millimetre_past_the_box_and_admitted_inside() {
         &mut session,
         SessionOp::AddPath {
             chain: common::shape(&[
-                Step::At(Point2::new(0.0, 0.0)),
+                Step::Start(Point2::new(0.0, 0.0)),
                 Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
                 Step::Tangent,
                 Step::ArcTo(ArcData::End {

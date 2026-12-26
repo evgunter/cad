@@ -24,7 +24,7 @@
 //!
 //! The pair algebra is bound-coded: a sector's side of a partner face is
 //! read off its bounds, which holds where the side is monotone across
-//! the sector. [`super::sectors::pair_sectors`] refines each vertex's
+//! the sector. [`super::sectors::PairStars::sectors`] refines each vertex's
 //! star at its partner faces' extremes ([`crate::star::Star::refine`]) so
 //! that it is.
 

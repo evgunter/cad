@@ -223,11 +223,14 @@
 //!   pcurves are not read: the importer mints its own and certifies the
 //!   3-D curve on both faces.
 //! - **Assemblies**: each path of `ITEM_DEFINED_TRANSFORMATION`s from a
-//!   part up to the root places one copy of the part, by the motions
+//!   part up to the root places one copy of the part, its solids or
+//!   its wireframe's curves, by the motions
 //!   composed along it. The first placement of a pair is read in the
 //!   placed representation's unit and the second in its holder's. A
 //!   transformation stated as an operator (which can mirror or scale) and
-//!   a `MAPPED_ITEM` refuse typed, and so does a file whose placements ask
+//!   a `MAPPED_ITEM` refuse typed, and so do a pair whose placements the
+//!   two representations list the other way round and that places a part
+//!   apart when it is read so ([`StepImportError::PlacementsCrossed`]) and a file whose placements ask
 //!   for more copies than one import makes
 //!   ([`StepImportError::AssemblySpent`]).
 //! - **Edge sense**: `EDGE_CURVE` `same_sense` `.F.` composes into the
@@ -601,6 +604,23 @@ pub enum NormalizationKind {
         /// reading where two units read the pair.
         moved_by: f64,
     },
+    /// **An assembly's pair of placements listed crosswise, read as its
+    /// record states it** (`[import]`, `[tolerance.boundary]`): each of the
+    /// two representations lists the other's placement, so the lists state
+    /// the inverse motion. The file's band does not tell the two motions
+    /// apart, so the import took the record's, and some point of the
+    /// session box still moves by the choice. Two that the band tells apart refuse
+    /// ([`StepImportError::PlacementsCrossed`]). Keyed as
+    /// [`Self::PlacementSnappedToIdentity`] is, with an empty census pair;
+    /// a pair may have both rows.
+    PlacementReadAsStated {
+        /// The `ITEM_DEFINED_TRANSFORMATION` whose pair it is.
+        transform: u64,
+        /// The move (metres): the farthest a point of the session box
+        /// stands from where the lists' reading would put it, by the
+        /// farther reading where two units read the pair.
+        moved_by: f64,
+    },
     /// **Two surface records of one locus, made one** (`[import]`,
     /// `crates/topo/README.md` `[topo.one-record]`): on one solid, the
     /// two are of one set, records whose faces facing one way read as one
@@ -758,6 +778,7 @@ pub enum SingularityFound {
 /// reconcile the file's counts with the body's. An **interpretation
 /// move** ([`NormalizationKind::OneRecord`],
 /// [`NormalizationKind::PlacementSnappedToIdentity`],
+/// [`NormalizationKind::PlacementReadAsStated`],
 /// [`NormalizationKind::CurvePromoted`]) changes what the file's
 /// statements are read as, by at most the distance it reports (a face
 /// carried onto another record, a placement read as the identity, a
@@ -768,7 +789,8 @@ pub struct StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states; where the
     /// kind names no face, the entity it does: an
     /// `ITEM_DEFINED_TRANSFORMATION`
-    /// ([`NormalizationKind::PlacementSnappedToIdentity`]),
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`],
+    /// [`NormalizationKind::PlacementReadAsStated`]),
     /// a curve ([`NormalizationKind::CurvePromoted`]). The ledger's own row
     /// type is filed
     /// (`work/importgate/the-move-ledger-wants-its-own-row-type.md`).
@@ -860,6 +882,68 @@ pub struct WireframeCurve {
     /// domain, a closed circle's period, a stated `LINE` or `CIRCLE` as
     /// the file states it.
     pub span: Option<(f64, f64)>,
+}
+
+impl WireframeCurve {
+    /// How many points the carrier stores, each with a weight or a knot: a
+    /// spline's, and none for any other.
+    pub(crate) fn stored_points(&self) -> usize {
+        match &self.carrier {
+            geom::Curve3::Nurbs(n) => n.weights().len(),
+            geom::Curve3::Periodic(n) => n.knot_count(),
+            geom::Curve3::Line(_)
+            | geom::Curve3::Circle(_)
+            | geom::Curve3::Ellipse(_)
+            | geom::Curve3::Spiric { .. } => 0,
+        }
+    }
+
+    /// Whether the curve stands at finite numbers: its cover over its span
+    /// is bounded, and a whole line's is over its first unit.
+    fn is_finite(&self) -> bool {
+        use geom::cover::{CoverSpan, ParamWindow};
+        let over = |(from, to)| {
+            let window = ParamWindow::new(from, to);
+            self.carrier.cover_over(window).is_ok()
+        };
+        match self.span {
+            Some(span) => over(span),
+            None => match self.carrier.cover_over(CoverSpan::Whole) {
+                Ok(_) => true,
+                Err(refused) => refused.unbounded_only() && over((0.0, 1.0)),
+            },
+        }
+    }
+
+    /// The copy of this curve that `instance` places.
+    fn placed(&self, instance: &entities::Instanced, eps_in: f64) -> Result<Self, StepImportError> {
+        let Some(entities::Placed {
+            map: Some(motion),
+            transform,
+            ..
+        }) = instance.placed
+        else {
+            return Ok(self.clone());
+        };
+        let (carrier, stretch) =
+            topo::transform::carrier_at(&motion, &self.carrier).map_err(|source| {
+                StepImportError::Placement {
+                    transform,
+                    source,
+                    file: geom_core::FileCoincidence::new(eps_in),
+                }
+            })?;
+        let span = self.span.map(|(from, to)| (stretch * from, stretch * to));
+        let moved = Self { carrier, span };
+        if !moved.is_finite() {
+            return Err(StepImportError::Structure {
+                id: transform,
+                what: "an assembly placement that takes a curve of the wireframe to a point \
+                       that is not a finite number",
+            });
+        }
+        Ok(moved)
+    }
 }
 
 /// Per-call import options (D7's ε_in override door).
@@ -960,8 +1044,11 @@ pub enum StepImport {
     /// adopt, so there is nothing a `Body` could honestly represent; a
     /// disposition, not a skip.
     Wireframe {
-        /// The curve-set's curves in file order. A carrier that stays as
-        /// stated is exact (control points / knots / weights bitwise).
+        /// The curve-set's curves in file order: the set once where the
+        /// file's assembly places nothing, and otherwise once for each
+        /// path that places it, in the paths' order, moved by the motion
+        /// composed along the path. A carrier that stays as stated is
+        /// exact (control points / knots / weights bitwise).
         /// D7 stage-1 CURVE recognition runs on this lane too, so a
         /// carrier that CERTIFIES is handed back as its analytic kind,
         /// with the parameter range of it the file's carrier covers
@@ -1133,8 +1220,8 @@ fn import_bytes(
             let mut placed_cells = Vec::with_capacity(model.instances.len());
             for index in 0..model.instances.len() {
                 let instance = &model.instances[index];
-                let spec = &solids[instance.solid];
-                let part_eps_in = model.eps_in[instance.solid];
+                let spec = &solids[instance.item];
+                let part_eps_in = model.eps_in[instance.item];
                 let file = geom_core::FileCoincidence::new(part_eps_in);
                 let motion = match &instance.placed {
                     Some(entities::Placed {
@@ -1153,7 +1240,7 @@ fn import_bytes(
                            to compose",
                 };
                 let one =
-                    match finished.get(&instance.solid) {
+                    match finished.get(&instance.item) {
                         Some((source, at)) => {
                             let relative = |m: &geom_core::RigidMotion<f64>| {
                                 at.map_or(Ok(*m), |at| at.inverse().and_then(|i| m.compose(i)))
@@ -1187,8 +1274,8 @@ fn import_bytes(
                                 let later: std::collections::BTreeSet<usize> = model.instances
                                     [index + 1..]
                                     .iter()
-                                    .map(|later| later.solid)
-                                    .filter(|s| *s != instance.solid && !finished.contains_key(s))
+                                    .map(|later| later.item)
+                                    .filter(|s| *s != instance.item && !finished.contains_key(s))
                                     .collect();
                                 let (solids, eps_in) = (&solids, &model.eps_in);
                                 let shells = later.into_iter().flat_map(|s| {
@@ -1207,7 +1294,7 @@ fn import_bytes(
                             } = built_one;
                             normalizations.extend(moves);
                             holders.extend(held);
-                            cells.insert(instance.solid, origins);
+                            cells.insert(instance.item, origins);
                             let one =
                                 match &motion {
                                     Some((m, transform)) => topo::transform_rigid(&built, m)
@@ -1221,7 +1308,7 @@ fn import_bytes(
                             if topo::per_part_gate_owed(model.instances.len()) {
                                 let one = gate(one, Some(spec.id), tol, file)?;
                                 finished.insert(
-                                    instance.solid,
+                                    instance.item,
                                     (one.clone(), motion.as_ref().map(|(m, _)| *m)),
                                 );
                                 one.into_body()
@@ -1237,7 +1324,7 @@ fn import_bytes(
                         file,
                     }
                 })?;
-                placed_cells.push(cells[&instance.solid].grafted(&keys));
+                placed_cells.push(cells[&instance.item].grafted(&keys));
                 // The A7 record, minted where the instance is: `index`
                 // is the graft order, and the graft appends one solid
                 // per call, so it IS the shipped body's `solids()`
@@ -1320,7 +1407,11 @@ fn import_bytes(
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
-            curves: curves.clone(),
+            curves: model
+                .instances
+                .iter()
+                .map(|instance| curves[instance.item].placed(instance, eps_in))
+                .collect::<Result<_, _>>()?,
             eps_in,
             normalizations: ledger(&model),
         }),
