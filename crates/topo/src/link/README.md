@@ -8,6 +8,31 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A planar face at the point
+
+A planar face is read by its *piece*: the part of it that `p` sees, a fan
+through every vertex of the face and out to its boundary (`face_piece`).
+Its points are the face's own, so a crossing read at them is confirmed
+where the faces are.
+
+A piece says more than a touch needs, and can leave a clear touch in band.
+Building it places every other edge of the face about `p`: a point a band
+or two off the centre of a square sees two opposite corners along one line,
+as nearly as it can tell. And its rays run no farther than a corner near
+`p`, over which little reads clear.
+
+Where the pieces leave a touch in band, it is read again with every planar
+face as its *whole sector* (`cleared_fan`): all of the face about `p`, or
+what lies between the edges that hold `p`. `Faces::in_turn` is that order,
+for one solid and for two. Within the distance to its nearest other edge the
+sector is the face itself, so its cone rests or crosses as the face does
+there, and a crossing is confirmed no farther out. Its rays run at least
+that far, so a coincidence read on them holds over the whole of that disc.
+What the faces do beyond it is no part of this touch: it is another touch,
+or a pierce, with its own site. An edge that does not hold `p` and is not
+clear of it by more than the band leaves the face no such disc, and the
+touch keeps the cause that the pieces gave.
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
@@ -286,6 +311,50 @@ be between the arc and its chord (`chords_clear`).
 A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is
 off the edge, and the dip then at most doubles, to `z/(2K)`.
+
+*Each verdict has a reach of its own* (`ChordReach`), and a reading says
+nothing but the verdict of its reach. `F` may be a face that ends short of
+`q`, of the same solid or of another.
+
+- *At rest* (`RestReach`), `ℓ` is half the lesser of the arc's own
+  clearance and `ρ`. The argument above puts the arc on the empty side of
+  `F`'s whole *plane*, to within the band, so where `F` ends does not
+  matter. A `q` nearer than that is no rest: the arc may come back through
+  `F` past it.
+- *A crossing* (`CrossingReach`) needs `q` over `F` itself, so `ℓ` is also
+  at most half the radius about `p` that `F` fills. The arc falls away as
+  the square of the distance, and its chord as the distance, so a chord
+  drawn in to `F`'s end stands far deeper there than the arc does. A post
+  `2r` wide under the crown of a wide bore would read as in the bore's
+  wall, where the two overlap by `r²/2ρ`, inside the band.
+
+*A crossing needs `q` behind `F`, and not the tangent.* The arc starts
+at `p` in `F`'s plane, to within `z`, and none of it to `q` is farther
+from `p` than `q` is, so it is over `F`. If `q` is decidedly behind, the
+arc goes in through `F`: at `p`, or, where its tangent leaves `F`
+outward, at the one other point where a circle meets `F`'s line. Right
+behind `F` there is the other solid's material, and the arc bounds its
+own solid's material, so the two materials meet. This holds however thin
+the other solid is behind `F`, where `q` itself may stand past it. It
+asks nothing of the tangent, which may be off `F`, in the band or
+behind.
+
+A crossing is looked for twice, since one `q` can miss it:
+
+- as far out as the bounds above allow, which finds a wall that goes in and
+  stays in;
+- no farther than where the arc runs level with `F`, its deepest, which
+  finds a wall that dips in and is back out before the first `q`.
+
+If both the tangent and `q` read zero, the sheet lies on `F` as far as `F`
+was read, and it refuses.
+
+*Not yet*: the reading asks for more than that argument does, so a crossing
+may go unread. `F`'s fill is one radius about `p`, which `F`'s nearest end
+limits, across the edge or along it, though only `F` over the arc counts.
+And every ruled wall of the edge has to read, clear of the others' lenses,
+though one arc behind `F` is enough
+(`work/censusread/a-ruled-edges-crossing-is-read-only-near-it-where-the-face-is-short.md`).
 
 ## Causes of a refusal
 

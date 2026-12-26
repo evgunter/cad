@@ -2,11 +2,12 @@
 id: carrier-coincidence-is-decided-by-seven-readings
 kind: issue
 title: Whether two faces share a carrier is decided by seven readings, one with a runtime datum fallback and one that reads an unread pair as no merge
-status: open
+status: parked
 opened: 2026-10-14
 priority: P1
 cost: M
 design: true
+blocked_on: [10986, 7948]
 ---
 
 Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.

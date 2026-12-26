@@ -122,7 +122,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         .iter()
         .fold((first, first), |(lo, hi), &(s, _)| (lo.min(s), hi.max(s)));
     let start = super::edge_gap::start(ray, (lo, hi), rows, band);
-    if start == Start::Behind {
+    if matches!(start, Start::Behind) {
         return Folded::Nothing;
     }
     if found.len() > 1 {
@@ -137,7 +137,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
         }
     }
     let at = geom::mid_param(lo, hi);
-    if start == Start::Straddles {
+    if matches!(start, Start::Straddles) {
         return Folded::AtStart;
     }
     let mut met: Option<Gap> = None;
@@ -227,7 +227,9 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
                 continue;
             };
             // A carrier the ray definitely misses holds no point of the
-            // edge within the band of the ray.
+            // edge within the band of the ray: the ray is read more than `Kε`
+            // off the carrier (`WallRoots::Miss`), and the edge is within `ε`
+            // of it, which leaves more than `ε` between them as `K > 2`.
             if missed.contains(&face) || missed.contains(&other) {
                 meets.read.insert(e);
                 meets.clear.insert(e);

@@ -2,11 +2,12 @@
 id: face-normal-readers-off-the-door-take-the-raw-sign-of-a-cone-points-height
 kind: issue
 title: Readers of a cone face's normal beside the normal door take its nappe from the point's own height, and two of them mix that with the door's answer
-status: open
+status: parked
 opened: 2026-12-25
 priority: P2
 cost: M
 refs: [cone-nappe-is-decided-in-five-places, a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe]
+blocked_on: [cone-nappe-is-decided-in-five-places]
 ---
 
 Found by the sweep of `honeone/cone-normal-nappe` and by its review, by reading. No run shows a wrong result.

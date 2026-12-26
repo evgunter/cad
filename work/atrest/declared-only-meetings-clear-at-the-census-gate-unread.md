@@ -185,14 +185,14 @@ sense."
 
 Built: `records_on_their_word` is gone. A recorded touch, and one a
 confirmed face pair answers for, is read by the touch analysis and refused
-where it crosses or does not decide (`Backing::Records`). A recorded line
+where it crosses or does not decide (`VouchedBy::Records`). A recorded line
 edge in another solid's face is read for its sides as well. The I-profile
 through the slab is refused under its four confirmed seats.
 
 Left, and why the row stays open:
 
 - a touch whose curved face or edge no reading reaches is still held on its
-  record at the census (`Backing::Records`, and `read_self_touches` inside
+  record at the census (`VouchedBy::Records`, and `read_self_touches` inside
   one solid);
 - a vertex-on-face record still clears a whole curved face at arm 1 (the log
   above).

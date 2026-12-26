@@ -413,17 +413,9 @@ pub(super) fn conic_quadric_method<T: Decide>(
             }
         },
         Formed::Ladder => match *surface {
-            geom::Surface::Cone {
-                frame, half_angle, ..
-            } => {
+            geom::Surface::Cone { frame, slope, .. } => {
                 let (apex, axis) = (frame.origin(), frame.axis_unit());
-                cone_ladder(
-                    &conic,
-                    (apex, axis, half_angle.get()),
-                    (t0, t1),
-                    surface,
-                    band,
-                )?
+                cone_ladder(&conic, (apex, axis, slope), (t0, t1), surface, band)?
             }
             _ => {
                 let surface_of = crate::conic_distance::Surface::of(surface).ok_or(DESYNC)?;
@@ -515,7 +507,11 @@ fn ladder_frame<T: Decide>(
 /// "Against a cone").
 pub(super) fn cone_form<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
+    (apex, axis, slope): (
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+        geom::ConeSlope<T>,
+    ),
 ) -> crate::ConicForm<T> {
     crate::conic_cone_form(
         conic,
@@ -523,7 +519,7 @@ pub(super) fn cone_form<T: Decide>(
             origin: apex,
             dir: axis,
         },
-        half_angle,
+        slope,
     )
 }
 
@@ -538,12 +534,16 @@ pub(super) fn cone_noise<T: Decide>(h: &crate::ConicForm<T>) -> T {
 /// residual.
 fn cone_ladder<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, axis, half_angle): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
+    (apex, axis, slope): (
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+        geom::ConeSlope<T>,
+    ),
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
-    let h = cone_form(conic, (apex, axis, half_angle));
+    let h = cone_form(conic, (apex, axis, slope));
     let noise = cone_noise(&h);
     let placed = |theta: T| {
         crate::conic_cone_residual(
@@ -552,7 +552,7 @@ fn cone_ladder<T: Decide>(
                 origin: apex,
                 dir: axis,
             },
-            half_angle,
+            slope,
             theta,
         )
     };
@@ -607,7 +607,11 @@ fn deflated<T: Decide>(h: &crate::ConicForm<T>, theta_a: T) -> (T, T, (T, T), T,
 /// coefficients, whose noise a square root would amplify past any band.
 pub(super) fn apex_spread<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (apex, _, _): (geom_core::Point3<T>, geom_core::UnitVec3<T>, T),
+    (apex, _, _): (
+        geom_core::Point3<T>,
+        geom_core::UnitVec3<T>,
+        geom::ConeSlope<T>,
+    ),
     h: &crate::ConicForm<T>,
     theta_a: T,
 ) -> T {
@@ -641,17 +645,14 @@ pub(super) fn through_the_apex<T: Decide>(
     apex: super::pose::Singular<T>,
     band: Band,
 ) -> Result<Walked<T>, &'static str> {
-    let geom::Surface::Cone {
-        frame, half_angle, ..
-    } = *surface
-    else {
+    let geom::Surface::Cone { frame, slope, .. } = *surface else {
         return Err("a singular point of a surface that is not a cone");
     };
     let conic = span.carrier().conic().ok_or(DESYNC)?;
     Ok(
         match deflated_roots(
             &conic,
-            (frame.axis_unit(), half_angle.get()),
+            (frame.axis_unit(), slope),
             span.params(),
             apex,
             band,
@@ -666,15 +667,15 @@ pub(super) fn through_the_apex<T: Decide>(
 }
 
 /// [`through_the_apex`]'s reading of the deflated form's roots on
-/// `conic` against the cone `(axis, half_angle)` about `apex`.
+/// `conic` against the cone `(axis, slope)` about `apex`.
 fn deflated_roots<T: Decide>(
     conic: &dyn geom::Conic<T>,
-    (axis, half_angle): (geom_core::UnitVec3<T>, T),
+    (axis, slope): (geom_core::UnitVec3<T>, geom::ConeSlope<T>),
     (t0, t1): (T, T),
     apex: super::pose::Singular<T>,
     band: Band,
 ) -> Result<CircleRoots<T>, Unsettled> {
-    let h = cone_form(conic, (apex.point, axis, half_angle));
+    let h = cone_form(conic, (apex.point, axis, slope));
     let two = T::from_f64(2.0);
     let mid = geom::mid_param(t0, t1);
     let near_mid = |theta: T| geom::conic_period().near(theta, mid);
@@ -714,7 +715,7 @@ fn deflated_roots<T: Decide>(
                 origin: apex.point,
                 dir: axis,
             },
-            half_angle,
+            slope,
             theta,
         )
     };

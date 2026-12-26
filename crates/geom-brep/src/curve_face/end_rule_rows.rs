@@ -474,7 +474,7 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let rim = Curve3::circle(
         Point3::new(0.0, 0.0, 1.0),
@@ -813,7 +813,13 @@ fn a_run_between_two_points_stays_leaves_or_is_undecided() {
             geom_core::Size::fixture(1.0),
         ));
         let turn = |under: f64| under.signum() * (2.0 * under.abs() * eps()).sqrt();
-        between(&plane, &circle, (turn(from), turn(to)), band())
+        between(
+            &plane,
+            &circle,
+            (turn(from), turn(to)),
+            super::carrier_distance::Root::Held,
+            band(),
+        )
     };
     assert!(matches!(read(0.9, -0.9, 0.9), Between::Stays));
     assert!(matches!(read(5.0, -5.0, 5.0), Between::Undecided(Some(_))));
@@ -838,7 +844,13 @@ fn a_run_whose_middle_is_on_the_surface_is_not_read_as_staying_by_it() {
         geom_core::Size::fixture(1.0),
     ));
     let quarter = core::f64::consts::FRAC_PI_2;
-    let got = between(&plane, &circle, (quarter, 5.0 * quarter), band());
+    let got = between(
+        &plane,
+        &circle,
+        (quarter, 5.0 * quarter),
+        super::carrier_distance::Root::Held,
+        band(),
+    );
     assert!(matches!(got, Between::Leaves), "{got:?}");
 }
 
@@ -855,7 +867,7 @@ fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
     use super::carrier_distance::{Between, between};
     let cone = Surface::Cone {
         frame: frame(),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     };
     let ruling = Vec3::new(1.0, 0.0, 1.0) * core::f64::consts::FRAC_1_SQRT_2;
     let circle = Curve3::circle(
@@ -865,7 +877,13 @@ fn a_circle_touching_a_cone_is_not_read_as_staying_on_it() {
         ruling * -1.0,
     );
     let end = 0.1 * (4.0 * 2.0 * core::f64::consts::SQRT_2 * band().zero()).sqrt();
-    let got = between(&cone, &circle, (-end, end), band());
+    let got = between(
+        &cone,
+        &circle,
+        (-end, end),
+        super::carrier_distance::Root::Held,
+        band(),
+    );
     assert!(matches!(got, Between::Undecided(Some(_))), "{got:?}");
 }
 
@@ -895,7 +913,13 @@ fn a_run_whose_far_end_is_off_leaves_from_either_end() {
     let read = |turn: f64| {
         let line = Curve3::line(Point3::origin(), UnitVec3::squared(dir * turn))
             .fixture_at(geom_core::lift::Stated(&point));
-        between(&plane, &line, (root, point(-turn)), band())
+        between(
+            &plane,
+            &line,
+            (root, point(-turn)),
+            super::carrier_distance::Root::Held,
+            band(),
+        )
     };
     for turn in [1.0, -1.0] {
         let got = read(turn);

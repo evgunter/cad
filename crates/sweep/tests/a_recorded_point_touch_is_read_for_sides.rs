@@ -6,7 +6,7 @@
 use geom_core::test_support::{RawEnds as _, rigid};
 use geom_core::{Affine3, CertifiedBounds, Interval, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::{ProfileLoop, RawLoop as _, SketchPlane};
-use sweep::test_support::{ball_poled_z_at, brick, extruded};
+use sweep::test_support::{ball_poled_z_at, brick, extruded, prism_on, sketch_from_axes};
 use topo::{
     AtRestBody, AtRestPolicy, Body, Cell, CertifiedPolicy, ContactRecords, FaceKey, SolidKey,
     ValidationError,
@@ -227,7 +227,7 @@ fn seats(body: &Body<f64>) -> ContactRecords {
         .faces()
         .filter_map(|(f, face)| {
             let geom::Surface::Plane { frame } = body.face_surface(f).unwrap() else {
-                panic!("a prism's faces are planes")
+                return None;
             };
             let up = frame.axis().y * if face.sense.same_sense() { 1.0 } else { -1.0 };
             let y = frame.origin().y;
@@ -249,7 +249,9 @@ fn seats(body: &Body<f64>) -> ContactRecords {
 /// A slab 10 wide and 1 thick, and a beam's end seated on it: at rest, or an
 /// I-profile whose head and foot are both seated on it and whose web runs
 /// through it. No vertex is inside either solid and no edge pierces a face:
-/// only the sides where the seats end say that the web is in the slab.
+/// only the sides where the seats end say that the web is in the slab, or,
+/// where the slab is a round one inside the I-profile's length, the sides of
+/// the web's edges along its faces.
 #[test]
 fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     let slab = prism(
@@ -280,17 +282,153 @@ fn a_confirmed_seat_does_not_answer_for_the_web_through_it() {
     for (door, found) in read(&seated, records) {
         assert!(found.is_empty(), "a seated beam, at the {door}: {found:?}");
     }
-    let through = two(&slab, &prism(&web, (0.0, 2.0)));
-    let records = seats(&through);
-    assert_eq!(
-        records.rows().len(),
-        4,
-        "the head's two seats and the foot's"
+    let round = vec![(Point2::new(0.1, 1.0), 1.0), (Point2::new(1.9, 1.0), 1.0)];
+    let down = sketch_from_axes(
+        Point3::new(0.0, 1.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        tol(),
     );
-    let [(_, census), _] = read(&through, records);
-    let named = |e: &ValidationError| matches!(e, ValidationError::TouchInterference { .. });
-    assert!(
-        census.iter().any(named),
-        "a web through the slab: {census:?}"
+    let round = finished(prism_on(down, round, 1.0, tol()));
+    for (what, slab) in [("the slab", slab), ("a round slab", round)] {
+        let through = two(&slab, &prism(&web, (0.0, 2.0)));
+        let records = seats(&through);
+        assert_eq!(
+            records.rows().len(),
+            4,
+            "{what}: the head's two seats and the foot's"
+        );
+        let [(_, census), _] = read(&through, records);
+        let named = |e: &ValidationError| matches!(e, ValidationError::TouchInterference { .. });
+        assert!(census.iter().any(named), "a web through {what}: {census:?}");
+    }
+}
+
+/// `body` and `part` assembled, and what the census says of the pair.
+fn assembled(body: &AtRestBody<f64>, part: &AtRestBody<f64>) -> Vec<ValidationError> {
+    let mut j = topo::Assembled::<f64>::new();
+    j.graft_finished(body, None, tol()).unwrap();
+    j.graft_finished(part, None, tol()).unwrap();
+    topo::finish_assembled(j, tol()).unwrap().findings
+}
+
+/// **A staple across a bar rests, however near its crown's height is to its
+/// seat's width.** The legs stand clear of the bar on either side, so the
+/// faces beside the seat's end run past the bar's top, and the edges that
+/// meet there are read by themselves. Which reading takes them turns on
+/// whether a wall runs as far as the edge is long: 5 up against 5 across,
+/// in the band of each other or not, and either reading finds the rest.
+#[test]
+fn a_staple_as_high_as_its_seat_is_wide_rests_on_its_bar() {
+    let bar = block((-2.0, 2.0), (-1.0, 0.0), (-4.0, 4.0));
+    for past in [0.0, 3.0, 9.0, 1e3] {
+        let crown = 5.0 + past * tol().eps();
+        let staple = prism(
+            &[
+                (-3.0, -0.5),
+                (-2.5, -0.5),
+                (-2.5, 0.0),
+                (2.5, 0.0),
+                (2.5, -0.5),
+                (3.0, -0.5),
+                (3.0, crown),
+                (-3.0, crown),
+            ],
+            (-0.5, 0.5),
+        );
+        let found = assembled(&bar, &staple);
+        assert!(found.is_empty(), "a crown 5 + {past} eps high: {found:?}");
+    }
+}
+
+/// **A hook whose end runs by a plate's reflex corner rests on the plate.**
+/// The plate's top has a notch whose point stands in the hook's seat, in the
+/// band of the seat's edge or just past it. So the corner's faces see the
+/// seat's edge too near to place, or over no more than those few bands, where
+/// little reads clear. The hook's legs stand clear of the plate on either
+/// side, and its seat lies on the top.
+#[test]
+fn a_hook_whose_end_runs_by_a_reflex_corner_rests_on_its_plate() {
+    let down = sketch_from_axes(
+        Point3::new(0.0, 0.0, 0.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        tol(),
     );
+    let plan = [
+        (-2.0, -3.0),
+        (2.0, -3.0),
+        (2.0, 3.0),
+        (0.0, 1.0),
+        (-2.0, 3.0),
+    ];
+    let plan = plan.map(|(x, z)| (Point2::new(x, z), 0.0));
+    let plate = finished(prism_on(down, plan.to_vec(), 1.0, tol()));
+    for past in [-0.5, 0.0, 0.5, 20.0, 1e3] {
+        let hook = prism(
+            &[
+                (-3.0, -0.5),
+                (-2.5, -0.5),
+                (-2.5, 0.0),
+                (2.5, 0.0),
+                (2.5, -0.5),
+                (3.0, -0.5),
+                (3.0, 1.0),
+                (-3.0, 1.0),
+            ],
+            (-1.0, 1.0 + past * tol().eps()),
+        );
+        let found = assembled(&plate, &hook);
+        assert!(found.is_empty(), "{past} eps past the corner: {found:?}");
+    }
+}
+
+/// A pyramid on its tip at `(x, 1, 0)`, rising to `z = 1`.
+fn on_its_tip(x: f64) -> AtRestBody<f64> {
+    use topo::test_support::meeting::{Pose, posed_pyramid};
+    let base = [
+        [x - 0.2, 1.35, 1.0],
+        [x + 0.3, 1.1, 1.0],
+        [x - 0.15, 0.7, 1.0],
+    ];
+    posed_pyramid(&base, [x, 1.0, 0.0], &Pose::rest(), tol())
+}
+
+fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    match topo::union(a, b, tol()).unwrap() {
+        topo::BooleanResult::Body(united) => united.body,
+        topo::BooleanResult::Empty => panic!("a union of two solids is a body"),
+    }
+}
+
+/// **A pyramid on its tip near the centre of a block's top unites with it,
+/// and the union's census is clean.** The tip sees the top's opposite corners
+/// along one line, in the band of it, so nothing there says which comes first
+/// around the tip, and nothing has to. A tooth of the same solid that goes
+/// into the block beside the tip is still found, however near: the tip's
+/// reading answers for the tip.
+#[test]
+fn a_pyramid_on_its_tip_near_the_centre_of_a_face_unites_clean() {
+    let block = block::<f64>((0.0, 2.0), (0.0, 2.0), (-1.0, 0.0));
+    let eps = tol().eps();
+    for off in [0.0, 1.5 * eps, 3.0 * eps, 0.1] {
+        let x = 1.0 + off;
+        let pyramid = on_its_tip(x);
+        let body = united(&block, &pyramid);
+        let census = body.validate_pseudomanifold(body.records(), tol());
+        assert!(census.is_ok(), "{off:e} off the centre: {census:?}");
+        for beside in [20.0 * eps, 1e-3, 0.1] {
+            let tooth = finished(brick(
+                (x + beside, x + beside + 0.1),
+                (0.9, 1.1),
+                (-0.5, 1.0),
+                tol(),
+            ));
+            let found = assembled(&block, &united(&pyramid, &tooth));
+            assert!(
+                !found.is_empty(),
+                "{off:e} off the centre, a tooth {beside:e} beside the tip"
+            );
+        }
+    }
 }

@@ -1,13 +1,12 @@
 //! **A stretch of a span within the band of a face's carrier, read
 //! against the face's trim** (C5's curve × face clause,
 //! `crates/geom-brep/README.md`): the one reading of a run of the span
-//! that the face's boundary reaches, shared by the off-face reading
+//! that the face's boundary reaches, for the off-face reading
 //! ([`super::carrier_touch::off_face`], which the face reading's windows
-//! read too) and an end's meeting by its run
-//! ([`super::face_reading::joined_on_face`]), wherever the boundary
-//! reaches a cluster's ball. The run is walked by the off-face reading's
-//! one walk ([`super::carrier_touch::Walk::read_run`]); this module is
-//! what the walk makes of each piece.
+//! read too), wherever the boundary reaches a cluster's ball. The run is
+//! walked by the off-face reading's one walk
+//! ([`super::carrier_touch::Walk::read_run`]); this module is what the walk
+//! makes of each piece.
 //!
 //! The face's side of the run is read at the span's meetings with the
 //! face's boundary and between them:
@@ -15,8 +14,8 @@
 //! - **The boundary pass** ([`geom_brep::curve_face::located_stretched`])
 //!   reads the span against each boundary cell, each meeting carrying its
 //!   stretch ([`geom_brep::curve_face::stretch`]). A member the pass
-//!   cannot read whose window reaches the run leaves the run unread, with
-//!   the pass's own why ([`RunOutcome::Unread`]).
+//!   cannot read whose window reaches the run leaves the run unread
+//!   ([`RunOutcome::Unread`]).
 //! - **An end's piece**: the run from a span end to the farthest
 //!   [`Stretch::within`] of the meetings at that end is the end's, where
 //!   no other meeting (one strictly inside the span, or one at the other
@@ -96,20 +95,11 @@
 //! A carrier with no closed-form distance and foot (a spline) reads no
 //! run, and the reading holds.
 //!
-//! **A run held, and a run no piece of which places, carry why**, by type
-//! ([`MeetFault`]): a surface or a band the reading is not built for is a
-//! pose with no reading; the walk's floor, its budget, and a parameter the
-//! order cannot place are unsettled; a foot the placement reads in band is
-//! that decision's escalation, with its margin. None of them says anything
-//! against the face.
-
 use core::convert::Infallible;
 
 use geom_brep::curve_face::stretch::Stretch;
 use geom_brep::curve_face::{BoundaryMeeting, BoundaryRefusal, ascending};
-use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, Span, SpanEnd, compare};
-use geom_brep::roots::Unsettled;
-use geom_core::ladder::{Evidence, Refusal};
+use geom_brep::curve_pair::{Hit, MeetKind, Span, SpanEnd, compare};
 use geom_core::{Band, Decide, Margin, Sign};
 
 use super::BooleanError;
@@ -138,12 +128,6 @@ geom_core::decisions! {
 // work-bound: cap — the run has no side, and the face reading refuses the window on what its pieces read
 const PLACEMENT_TRIES: usize = 8;
 
-/// The surface has no nearest point to a point of the run (a surface with no
-/// closed-form distance, or a point on its medial axis).
-pub(super) const NO_NEAREST_POINT: MeetFault = MeetFault::Unsupported {
-    pose: "a run at a point with no nearest point on the face's surface",
-};
-
 /// **What a piece of a run is to the face** ([`RunOutcome::Read`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Side {
@@ -158,14 +142,14 @@ pub(super) enum Side {
     Out,
     /// In a run placed `In` the face.
     In,
-    /// In a run no placement read `In` or `Out`: why ([`run_side`]).
-    Unplaced(MeetFault),
+    /// In a run no placement read `In` or `Out` ([`run_side`]).
+    Unplaced,
 }
 
 /// **A run read against the face's trim**: its pieces, ascending, each
 /// with its [`Side`].
 pub(super) struct RunRead<T> {
-    pieces: Vec<((T, T), Side)>,
+    pub(super) pieces: Vec<((T, T), Side)>,
 }
 
 impl<T: Decide> RunRead<T> {
@@ -176,117 +160,6 @@ impl<T: Decide> RunRead<T> {
             .iter()
             .all(|(_, side)| matches!(side, Side::End | Side::Clear | Side::Out))
     }
-
-    /// **Where every parameter of `[lo, hi]` stands against the run**:
-    /// the side of the one piece proved to hold all of it, or past the
-    /// run where both ends are proved past it on one side.
-    pub(super) fn at_every(&self, (lo, hi): (T, T)) -> At {
-        if let Some(&(_, side)) = self
-            .pieces
-            .iter()
-            .find(|(piece, _)| holds(*piece, (lo, hi)))
-        {
-            return At::On(side);
-        }
-        match (self.at(lo), self.at(hi)) {
-            (At::Past, At::Past)
-                if self
-                    .pieces
-                    .first()
-                    .is_none_or(|&((first, _), _)| before(hi, first))
-                    || self
-                        .pieces
-                        .last()
-                        .is_none_or(|&((_, last), _)| before(last, lo)) =>
-            {
-                At::Past
-            }
-            _ => At::Unproved,
-        }
-    }
-
-    /// **A joined end's root in `[lo, hi]` read against the run from the
-    /// end at `at`** ([`Toward`]).
-    pub(super) fn toward_end(&self, (lo, hi): (T, T), at: T) -> Toward {
-        match self.at_every((lo, hi)) {
-            At::Past | At::On(Side::End | Side::Out | Side::Clear) => Toward::Off,
-            At::Unproved => Toward::UNORDERED,
-            At::On(Side::Unplaced(why)) => Toward::Unproved(why),
-            At::On(Side::In | Side::Meeting) => {
-                let Some(k) = self
-                    .pieces
-                    .iter()
-                    .position(|(piece, _)| holds(*piece, (lo, hi)))
-                else {
-                    return Toward::UNORDERED;
-                };
-                let between = if before(at, lo) {
-                    &self.pieces[..k]
-                } else if before(hi, at) {
-                    &self.pieces[k + 1..]
-                } else {
-                    return Toward::UNORDERED;
-                };
-                if between
-                    .iter()
-                    .all(|(_, side)| matches!(side, Side::In | Side::End))
-                {
-                    Toward::OnFace
-                } else {
-                    Toward::Across
-                }
-            }
-        }
-    }
-
-    /// **Where `t` stands against the run** ([`At`]).
-    pub(super) fn at(&self, t: T) -> At {
-        if let Some(&(_, side)) = self.pieces.iter().find(|(piece, _)| holds(*piece, (t, t))) {
-            return At::On(side);
-        }
-        let past = match (self.pieces.first(), self.pieces.last()) {
-            (Some(&((lo, _), _)), Some(&((_, hi), _))) => before(t, lo) || before(hi, t),
-            _ => true,
-        };
-        if past { At::Past } else { At::Unproved }
-    }
-}
-
-/// **Where a parameter stands against a read run** ([`RunRead::at`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum At {
-    /// In the piece proved to hold it, of this side.
-    On(Side),
-    /// Proved past the run's pieces, or the run has none.
-    Past,
-    /// Neither proved in a piece nor past them: the order cannot place it.
-    Unproved,
-}
-
-/// **Where a joined end's root stands against the run from its end**
-/// ([`RunRead::toward_end`]).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Toward {
-    /// Past the run, or in a piece that is the end's, off the face, or
-    /// clear of the carrier.
-    Off,
-    /// In a piece the face holds or a boundary meeting's `within`, every
-    /// piece between it and the end the face's or the end's: the run lies
-    /// on the closed face up to the end.
-    OnFace,
-    /// In a piece the face holds or a boundary meeting's `within`, with a
-    /// boundary meeting, or a piece the face does not hold, between it
-    /// and the end.
-    Across,
-    /// Not proved in one piece ([`Self::UNORDERED`]), or in a run no
-    /// placement read: why.
-    Unproved(MeetFault),
-}
-
-impl Toward {
-    /// The root's parameters are not proved to stand in one piece: its
-    /// place is not one at every candidate.
-    const UNORDERED: Self = Self::Unproved(MeetFault::Unsettled(Unsettled::Reach));
 }
 
 /// **What the run reading answers** ([`super::carrier_touch::Walk::read_run`]).
@@ -294,12 +167,10 @@ pub(super) enum RunOutcome<T> {
     /// Every piece read.
     Read(RunRead<T>),
     /// A piece not read down to the tangency floor or within the walk's
-    /// budget, or a surface, boundary or band the reading does not read:
-    /// which (module docs).
-    Held(MeetFault),
-    /// A boundary member the pass could not read reaches the run: the
-    /// pass's own why.
-    Unread(BoundaryRefusal),
+    /// budget, or a surface, boundary or band the reading does not read.
+    Held,
+    /// A boundary member the pass could not read reaches the run.
+    Unread,
 }
 
 impl<T: Decide> RunOutcome<T> {
@@ -354,9 +225,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
         band: Band,
     ) -> Result<Result<Self, RunOutcome<T>>, BooleanError> {
         if band.zero() > 0.25 * band.escalate() {
-            return Ok(Err(RunOutcome::Held(MeetFault::Unsupported {
-                pose: "a run within a band whose zero is not a quarter of its escalation",
-            })));
+            return Ok(Err(RunOutcome::Held));
         }
         let (t0, t1) = ascending(span.params());
         let (lo, hi) = ascending(window);
@@ -365,9 +234,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
             return Ok(Err(RunOutcome::Read(RunRead { pieces: Vec::new() })));
         }
         let Some(boundary) = crate::face_boundary::face_boundary(y, face)? else {
-            return Ok(Err(RunOutcome::Held(MeetFault::Unsupported {
-                pose: "a run beside a face with an edge that has no certified curve",
-            })));
+            return Ok(Err(RunOutcome::Held));
         };
         let (spans, lone) = (boundary.courses(), boundary.lone_points());
         let located = geom_brep::curve_face::located_stretched(span, &spans, &lone, band);
@@ -376,7 +243,7 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
                 BoundaryRefusal::Met(MeetKind::Fault { what }) => {
                     Err(BooleanError::ClassificationInvariant { what })
                 }
-                why => Ok(Err(RunOutcome::Unread(why))),
+                _ => Ok(Err(RunOutcome::Unread)),
             };
         }
         Ok(Ok(Self {
@@ -484,10 +351,9 @@ impl<T: geom_brep::ScalarLanes> RunWalk<T> {
 
 /// **A run placed once** (module docs): the foot of one of its pieces'
 /// middles placed by the face's placement, the longest piece first, `In`
-/// or `Out`; a foot read on the trim or in band moves to the next piece.
-/// Where none places, the run is `Unplaced` by the refusal that
-/// [`Evidence`] ranks first of all its pieces': a reached cap, else a limit, else a margin in
-/// band, else an unsettled reading, a foot read on the trim among them.
+/// or `Out`; a foot read on the trim or in band, or not read, moves to the
+/// next piece, which reads the same side. Where none places, the run is
+/// `Unplaced`.
 ///
 /// # Errors
 ///
@@ -503,46 +369,28 @@ fn run_side<T: geom_brep::ScalarLanes>(
 ) -> Result<Side, BooleanError> {
     // The longest first: ordered by the negated length.
     let run = proved_order(run, |p| -(p.1 - p.0).abs());
-    let mut kept = Evidence::default();
     for (a, b) in run.into_iter().take(PLACEMENT_TRIES) {
         let Some((_, foot, _)) = foot(surface, carrier.eval(geom::mid_param(a, b))) else {
-            kept.keep(Refusal::Limit, NO_NEAREST_POINT);
             continue;
         };
         let held = crate::held::Held::constructed(foot, "the foot of a run within the band");
-        let refusal = match crate::contain::placement_on_carrier(y, face, held, band) {
+        match crate::contain::placement_on_carrier(y, face, held, band) {
             Ok((CurvedPlacement::Trim(Some(FaceContainment::Out)), _, _)) => return Ok(Side::Out),
             Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), _, _)) => return Ok(Side::In),
             Err(crate::contain::ContainError::StaleFace(face)) => {
                 crate::contain::driver_face_stale(face)
             }
-            // The foot read on the trim: no side, and no margin.
-            Ok(_) => Ok(Refusal::Unsettled),
-            Err(e) => e.refusal(),
-        };
-        // Each refusal moves to the next piece of the run, which reads the
-        // same side.
-        let why = match refusal {
-            Ok(Refusal::Margin(diag)) => MeetFault::Escalated(diag),
-            Ok(Refusal::Limit) => MeetFault::Unsupported {
-                pose: "a run whose foot the face's placement has no reading for",
-            },
-            // A `MeetFault` has no kind in band without a margin, and none
-            // for a reached cap: such a refusal is ranked as it stands and
-            // said as unsettled, which claims no lever it does not have.
-            Ok(Refusal::InBand | Refusal::Unsettled | Refusal::Capped(_)) | Err(_) => {
-                MeetFault::Unsettled(Unsettled::Reach)
+            Err(e) if e.refusal().is_err() => {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a run's foot read by a placement that aborts",
+                });
             }
-        };
-        kept.keep_or_abort(refusal, why)
-            .map_err(|_| BooleanError::ClassificationInvariant {
-                what: "a run's foot read by a placement that aborts",
-            })?;
+            // discard: not-a-search — whether a foot places the run is a yes or a no: where none
+            // does, the run is not off the face, and the caller refuses on its own window's why.
+            Ok(_) | Err(_) => {}
+        }
     }
-    let Some(why) = kept.refusal() else {
-        unreachable!("a run holds a piece, which placed or was kept")
-    };
-    Ok(Side::Unplaced(why))
+    Ok(Side::Unplaced)
 }
 
 /// **The pass's meetings as the reading cuts the span by them**: each
@@ -664,11 +512,6 @@ impl<T: Decide> Cut<T> {
     }
 }
 
-/// Whether the run `(lo, hi)` is proved to hold the piece `(a, b)`.
-fn holds<T: Decide>((lo, hi): (T, T), (a, b): (T, T)) -> bool {
-    not_after(lo, a) && not_after(b, hi)
-}
-
 /// Whether `t` is proved outside the run from the end at `at` to `reach`,
 /// `at` itself excluded and `reach` included: a parameter the order
 /// cannot place counts as inside.
@@ -698,7 +541,7 @@ fn proved_order<I, T: Decide>(v: Vec<I>, key: impl Fn(&I) -> T) -> Vec<I> {
 }
 
 /// Whether `s` is proved before `t`.
-fn before<T: Decide>(s: T, t: T) -> bool {
+pub(super) fn before<T: Decide>(s: T, t: T) -> bool {
     compare(StretchReadingRead::Order, s, t) == Some(Sign::Negative)
 }
 

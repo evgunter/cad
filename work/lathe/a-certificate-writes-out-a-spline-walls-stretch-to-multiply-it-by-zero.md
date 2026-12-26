@@ -2,10 +2,11 @@
 id: a-certificate-writes-out-a-spline-walls-stretch-to-multiply-it-by-zero
 kind: issue
 title: A certificate writes a spline wall's stretch bound out in full to multiply it by a slack of zero, so a loft at a symbol takes minutes
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 Found by LATHE's `lathe/quotient-degree` lane, looking for why `loft_body` takes
@@ -66,3 +67,16 @@ piece**, and LATHE builds it on top of PR 10923, to land after it.
 - The verdicts at `f64` are main's, or each that moves is listed.
 - No body over a parameter box is lost.
 - The bodies above are timed again, with 3.0/2.9 held by a row.
+
+## Built, 2026-12-25 (PR 11061)
+
+A spline chart's sup stretch is read by its two ends over the box
+(`SupSpeedEnds`). The iso envelopes take the upper end as a held bound, and
+the metering decisions read both (`Margin::metered_sup_between`), so a gap
+that one member closes and another does not is open over their box. On main's loft, seconds at `Sym<f64>`, before and
+after: 1.0/0.9 5.4 and 5.0, 2.0/1.0 12.4 and 9.0, 3.0/2.9 55.2 and 2.4. At
+`Sym<Interval>` a straight loft went from 4.6 to 0.56. At points no decision
+moved by a bit, and over enclosures no sign moved.
+
+`Period::decide` still takes the stretch in `T` for a closed net's marks: a
+margin there is half a period from zero, so no expression is built.

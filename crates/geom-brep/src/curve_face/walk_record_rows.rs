@@ -142,6 +142,57 @@ fn a_closed_edge_leaves_its_vertex_to_both_sides() {
     hold(Interval::from_bounds(0.1, 0.1), "Interval");
 }
 
+/// **The ball cull leaves nothing beside a touch that the walk read**, in both
+/// lanes and over a box. The circle touches the wall, so the cull's margin is
+/// the band's own edge, and the last digits of the wall's radius say which side
+/// of it is read. The walk read the touch at zero, so no member was culled:
+/// where the span stops short of the touch, and where its departure is read past
+/// the window. Red where only a meeting found speaks for the conic.
+#[test]
+fn the_cull_leaves_nothing_beside_a_touch() {
+    fn hold<T: crate::ScalarLanes>(d: T, what: &str) {
+        let (got, log): (Crossed<T>, _) =
+            of_flare(d, (0.0, 0.485), |span, wall| cross(span, wall, band()));
+        assert!(got.is_ok_and(|c| c.meetings.is_empty()), "{what}: a miss");
+        assert_eq!(
+            open(&log),
+            Vec::<String>::new(),
+            "{what}: short of the touch"
+        );
+        let (got, log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
+            departure(super::CrossRead::Apart, span, SpanEnd::Stop, wall, band())
+        });
+        assert!(matches!(got, Ok(Leaves::Above)), "{what}: {got:?}");
+        assert_eq!(open(&log), Vec::<String>::new(), "{what}: from the touch");
+    }
+    for d in [0.0, 4.5e-16, -4.5e-16, -2e-15] {
+        hold(d, &format!("f64, {d:e}"));
+        hold(Interval::from_bounds(d, d), &format!("a point box, {d:e}"));
+    }
+    let width = 1e-4 * band().zero();
+    hold(
+        Interval::from_bounds(-width, width),
+        "a box about the touch",
+    );
+}
+
+/// **It stays where no point was read on the surface**: the wall drawn back
+/// three zero bands, so the circle nowhere comes within the zero of it, and a
+/// member that far again is culled. Red where the walk speaks for the conic
+/// whatever it read.
+#[test]
+fn the_cull_stays_beside_a_near_miss() {
+    let back = -3.0 * band().zero();
+    let (_, log): (Crossed<f64>, _) =
+        of_flare(back, (0.0, 0.485), |span, wall| cross(span, wall, band()));
+    let left = open(&log);
+    assert!(
+        left.iter()
+            .any(|name| name.ends_with("EdgeFacePose::Clearance")),
+        "{left:?}"
+    );
+}
+
 /// **A refusal on the window leaves what the walk went without**, one reading
 /// for its one window. The same span read whole: the touch is on it. Red where
 /// a refusal drops its window's readings, and where each cut tried is its own.
@@ -325,27 +376,32 @@ fn a_window_holds_what_the_wider_pieces_went_without() {
     assert!(from_a_wider_piece > 0, "no placing asks the question");
 }
 
-/// **A window holds nothing of another's.** Two touches half a turn apart,
-/// the residual in the gap about the first and zero about the second: no box
-/// splits the second's reading. Red where each window holds all that the walk
-/// left undecided, or what the reading of its own side did.
+/// **A window holds nothing of another's, nor of its own side.** Two touches half
+/// a turn apart, the residual in the gap about the first and zero about the
+/// second: no box splits the second's reading. Read at the witness ε, and at the
+/// least one, where the side that the second keeps to is left undecided. Red
+/// where each window holds all that the walk left undecided, and where it holds
+/// what the reading of its side did.
 #[test]
 fn a_window_holds_nothing_of_another() {
-    let at = 1.3;
-    let residual = |t: f64| {
-        let off = |a: f64| geom_core::period::Period::angle().near(t - a, 0.0).abs();
-        match (off(at) < 0.01, off(at + PI) < 0.01) {
-            (true, _) => in_the_gap(),
-            (_, true) => 0.0,
-            _ => 1.0 - (2.0 * (t - at)).cos(),
+    let least = Band::new(1.37e-12, 1.37e-11).unwrap();
+    for band in [band(), least] {
+        let at = 1.3;
+        let residual = |t: f64| {
+            let off = |a: f64| geom_core::period::Period::angle().near(t - a, 0.0).abs();
+            match (off(at) < 0.01, off(at + PI) < 0.01) {
+                (true, _) => 3.0 * band.zero(),
+                (_, true) => 0.0,
+                _ => 1.0 - (2.0 * (t - at)).cos(),
+            }
+        };
+        let (got, _) = touching_at((2.0, at, 16.0), &residual, band);
+        let held = got.unwrap();
+        assert_eq!(held.len(), 2, "{held:?}");
+        for (why, open, _) in held {
+            let gap = matches!(why, RootRefusal::Touch(_));
+            assert_eq!(open.is_some(), gap, "{why:?}");
         }
-    };
-    let (got, _) = touching(2.0, at, &residual);
-    let held = got.unwrap();
-    assert_eq!(held.len(), 2, "{held:?}");
-    for (why, open, _) in held {
-        let gap = matches!(why, RootRefusal::Touch(_));
-        assert_eq!(open.is_some(), gap, "{why:?}");
     }
 }
 

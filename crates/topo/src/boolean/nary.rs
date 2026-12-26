@@ -38,6 +38,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use geom_core::k_stats::{CandidateRead, SearchSite, mark_search, try_candidate};
 use geom_core::{Band, Bounds, Decide, Real, Tol};
 
 use super::holdings::{Held, HeldRefusal, Holdings};
@@ -362,7 +363,17 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// exactly the member faces whose area it holds, or why that could
     /// not be read (module docs).
     pub holdings: Holdings,
+    /// Per discard row of [`Self::body`]'s naming whose region several member
+    /// faces hold between them, the part that each holds
+    /// ([`super::HeldPart`]), or why it could not be read; empty for a region
+    /// that one member face holds whole.
+    pub parts: Vec<LostParts<T>>,
 }
+
+/// The parts of one lost region, by the member face that holds each
+/// ([`NaryStep::parts`]).
+pub type LostParts<T> =
+    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -786,7 +797,10 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
     let mut judged = Vec::new();
     if pairwise {
         let ranks: Vec<u32> = members.iter().map(|m| m.rank).collect();
-        for (a, b) in judged_pairs(&hulls, &ranks).filter(|&(a, b)| !apart.holds(a, b)) {
+        mark_search(JUDGED_PAIRS);
+        for (place, (a, b)) in
+            judged_pairs(&hulls, &ranks).filter(|&(_, (a, b))| !apart.holds(a, b))
+        {
             // A subtract judges its kept body against a tool as that cut,
             // the kept body its operand A, and two tools as their union:
             // the verdicts are the carriers' own, and the tools are fused
@@ -797,15 +811,22 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
                 NaryOp::Subtract => (a, b, BooleanOp::Union),
                 NaryOp::Union | NaryOp::Intersect => (a, b, op.op()),
             };
-            let judgement = boolean_op_given(
-                pair_op,
-                members[a].body,
-                members[b].body,
-                &BooleanInputs::of(members[a].body, members[b].body),
-                None,
-                sweep,
-                tol,
-            )
+            let judgement = try_candidate(JUDGED_PAIRS, place, || {
+                let judgement = boolean_op_given(
+                    pair_op,
+                    members[a].body,
+                    members[b].body,
+                    &BooleanInputs::of(members[a].body, members[b].body),
+                    None,
+                    sweep,
+                    tol,
+                )?;
+                let read = match &judgement {
+                    BooleanResult::Body(body) => judged_read(pair_op, body),
+                    BooleanResult::Empty => CandidateRead::Stands,
+                };
+                Ok((read, judgement))
+            })
             .map_err(|error| {
                 refused(NaryRefusal::Judgement {
                     a,
@@ -896,11 +917,13 @@ fn run_members<T: Decide + Bounds + AtRestPolicy>(
             )
         });
         holdings = lift(op, &holdings, member, &body, members, band);
+        let parts = lost_parts(op, &body, &holdings, members, band);
         steps.push(NaryStep {
             member,
             body,
             restated,
             holdings: holdings.clone(),
+            parts,
         });
     }
     Ok(())
@@ -1082,7 +1105,7 @@ fn one_description_per_class<T: Decide + AtRestPolicy>(
 /// that face; an accumulation face holds what `prev` says it does where
 /// that is one member face, and otherwise those of them the region in
 /// question meets in area ([`region_meeting`]): the finished face's own, or a
-/// discarded face's ([`super::LostRegion`]). A line a face was divided
+/// discarded face's ([`super::LostRegion`]). A line a face was parted
 /// along holds no area, and is held by every one of them it touches.
 /// A refusal in `prev`, or in the step's own holdings, carries to every
 /// face read through it.
@@ -1258,29 +1281,92 @@ fn lift<T: Decide + crate::AtRestPolicy>(
     Holdings::from_parts(faces, lost, uncut)
 }
 
-/// [`judged_pairs`]' hull test.
-const HULLS_MEET: geom_core::k_stats::TestSite =
-    geom_core::k_stats::TestSite::new("nary_hulls_meet", "two members' hulls meet");
+/// The parts of each region that `step` lost, in the order of its discard rows
+/// ([`NaryStep::parts`]), whose member faces `holdings` gives.
+fn lost_parts<T: Decide + crate::AtRestPolicy>(
+    op: NaryOp,
+    step: &BooleanBody<T>,
+    holdings: &Holdings,
+    members: &[NaryMember<'_, T>],
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&super::DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = step.lost.of(row);
+        let part = |&m: &MemberFace| {
+            let cell = RegionCell::Face(m.1);
+            let face = CarrierRegion::new(members[m.0].body, cell, op.holds_turned(m.0));
+            (m, super::HeldPart::of(region.region(), face, band))
+        };
+        faces.iter().map(part).collect()
+    };
+    let rows = step.naming.discards.iter();
+    rows.zip(holdings.lost_rows()).map(parts).collect()
+}
+
+/// [`judged_pairs`]' search.
+const JUDGED_PAIRS: SearchSite = SearchSite::new(
+    "nary_judged_pairs",
+    "the members whose hulls meet, judged against each other",
+);
+
+/// **Whether a judgement found its two members meeting**: it is clear
+/// where the two stand apart, so that the fold takes nothing from it. It
+/// glues no pair, records no coincidence, classifies no edge of either
+/// member and lists no vertex whose partner it could not read, and what it
+/// built is the two side by side, or the kept body whole. A member inside
+/// the other is no such pair. It is the judgement that
+/// [`nary_boolean_apart`] leaves out for a pair certified apart, whose run
+/// is the same without it.
+fn judged_read<T: AtRestPolicy>(op: BooleanOp, body: &super::BooleanBody<T>) -> CandidateRead {
+    use super::BooleanResultKind as Kind;
+    // Whole, so that a field to come is weighed here. The body and its
+    // holdings say where the two lie, which is what `kind` sums up.
+    // The fold drops a judgement's lost regions.
+    let super::BooleanBody {
+        body: _,
+        kind,
+        naming,
+        coincidences,
+        verdicts,
+        holdings: _,
+        lost: _,
+        // Asked for only at the vertex of an edge class or of an unread
+        // partner, and a pair apart has neither.
+        dissolved: _,
+    } = body;
+    let side_by_side = match op {
+        BooleanOp::Union => *kind == Kind::Assembly,
+        BooleanOp::Subtract => *kind == Kind::OperandA,
+        BooleanOp::Intersect => false,
+    };
+    let apart = side_by_side
+        && verdicts.is_empty()
+        && coincidences.is_empty()
+        && naming.edge_classes.is_empty()
+        && naming.unread_partners.is_empty();
+    CandidateRead::of(!apart)
+}
 
 /// **The member pairs judged, as (operand A, operand B), in the order
 /// judged**: each pair whose boxes `hulls` meet, in list order, its
 /// operand A the member of the lesser rank, the earlier listed on a
 /// tie. So one pair is one run of the pair boolean in every member
-/// order.
+/// order. Beside it, the pair's place in the list.
 fn judged_pairs<'h>(
     hulls: &'h [bvh::Aabb],
     ranks: &'h [u32],
-) -> impl Iterator<Item = (usize, usize)> + 'h {
+) -> impl Iterator<Item = ([usize; 2], (usize, usize))> + 'h {
     (0..hulls.len()).flat_map(move |p| {
         (p + 1..hulls.len())
-            // The hull test prunes which pair booleans run, and decides
-            // nothing: its outcome is marked, so two member lists whose
-            // pruning differs part there rather than at a pair's
-            // decisions about another pair.
-            .filter(move |&q| {
-                geom_core::k_stats::mark_outcome(HULLS_MEET, hulls[p].overlaps(&hulls[q]))
+            .filter(move |&q| hulls[p].overlaps(&hulls[q]))
+            .map(move |q| {
+                let pair = if ranks[q] < ranks[p] { (q, p) } else { (p, q) };
+                ([p, q], pair)
             })
-            .map(move |q| if ranks[q] < ranks[p] { (q, p) } else { (p, q) })
     })
 }
 
@@ -1511,7 +1597,7 @@ fn tool_parts<T: Decide + AtRestPolicy>(
             (true, true) => {
                 return Err(BooleanError::TouchesItself {
                     operand: Operand::B,
-                    record: carried.record,
+                    record: Some(carried.record),
                     faces: [x, y],
                 });
             }
@@ -1894,6 +1980,7 @@ mod tests {
                         .unwrap_or_default()
                 },
                 &|s| groups.get(&s).copied(),
+                geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
             );
             assert_eq!(
                 recorded.records.face_face().count(),
@@ -1965,7 +2052,9 @@ mod tests {
         let ranks = [2, 0, 1, 0];
         let met = vec![at(0.0); 4];
         assert_eq!(
-            judged_pairs(&met, &ranks).collect::<Vec<_>>(),
+            judged_pairs(&met, &ranks)
+                .map(|(_, pair)| pair)
+                .collect::<Vec<_>>(),
             [(1, 0), (2, 0), (3, 0), (1, 2), (1, 3), (3, 2)],
             "every pair, in list order, its lesser rank as A, the listed-first on a tie"
         );

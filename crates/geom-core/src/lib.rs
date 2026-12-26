@@ -98,15 +98,16 @@ pub use param::{bracket_mid, mid_param};
 pub use predicate::{
     Allowance, Arithmetic, ArmEnds, Band, BandError, BandField, BandWidth, COINCIDENCE_RECOURSE,
     Culprit, DAMAGED_FILE_ENDING, DEFAULT_K, DIRECTION_LENGTH_SUBJECT, Decide, Decided, EdgeReach,
-    EndingKind, ErrorTextReading, FileCoincidence, Floor, Held, HeldHullBound, HeldTerms,
-    HullBound, Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed,
+    EndingKind, ErrorTextReading, FileCoincidence, Floor, Held, HeldHullBound, HeldLowerBound,
+    HeldTerms, HullBound, Indeterminate, IndeterminatePayload, IndeterminateUnder, InfSpeed,
     KERNEL_DEFECT_ENDING, KERNEL_LIMIT_LAST_RESORT, KERNEL_LIMIT_RECOURSE,
     KERNEL_OR_FILE_DEFECT_ENDING, Lever, MOVE_RECOURSE, Margin, MarginDiag, MarginKind,
     MarginTerms, MissReading, MissSource, MissTerms, MissingRecourse, NOT_YET_ENDING, NonzeroSign,
     RANGE_ENDING, RANGE_RECOURSE, Recourse, RefusedReading, SPLIT_PLANE_RECOURSE, Sign, SizedPass,
-    SizedWords, StoredCulprit, Story, SupSpeed, TwoEnds, UNNAMED_DECISION, UNNAMED_PREDICATE,
-    UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE, UNREADABLE_STORED_MARGIN_NOTE,
-    UndecidedRefusal, UnderTail, UpperBound, floor_note, lever_recourse, noted,
+    SizedWords, StoredCulprit, Story, SupSpeed, SupSpeedEnds, TwoEnds, UNNAMED_DECISION,
+    UNNAMED_PREDICATE, UNREADABLE_FILE_MARGIN_NOTE, UNREADABLE_MARGIN_NOTE,
+    UNREADABLE_STORED_MARGIN_NOTE, UndecidedRefusal, UnderTail, UpperBound, floor_note,
+    lever_recourse, noted,
 };
 pub use quantity::{self, Notation};
 pub use readable::Readable;
@@ -114,8 +115,8 @@ pub use real::{
     Admission, AxisFoot, Bounds, CertifiedBounds, CertifiedEnclosure, Certifies, ConeFoot,
     Expression, NoExpression, NoLane, ProvedZero, Real, StoredHarmonic, TangentTransport,
     Unadmitted, Uncertified, Witness, fold_signed_zero, is_exact_zero, is_finite_length,
-    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_tube_stand,
-    poison, pow2, radius_gap, width,
+    is_underflowed_length, is_zero_length, plain_axis_foot, plain_cone_foot, plain_slope_sin_cos,
+    plain_sphere_offset, plain_tube_stand, poison, pow2, radius_gap, width,
 };
 pub use running::{Rounded, SHORT_CHAIN_ULPS, UNIT_ROUNDOFF, rounding_charge};
 pub use scalar_map_derive::MapScalar;

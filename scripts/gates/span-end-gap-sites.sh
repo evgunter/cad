@@ -51,7 +51,7 @@
 #   own-meter     a lane that levers the gap by a slope of its own (its
 #                 doc says why), not by the carrier's speed
 #
-# WHAT IS READ: `Margin::metered(`, `Margin::metered_sup(` and
+# WHAT IS READ: `Margin::metered(`, `Margin::metered_sup(`, its `_between` and
 # `Margin::metered_inf(` whose first argument, read to its own comma with
 # brackets balanced, is a difference at its own depth (`a − b`, outer
 # parentheses off) of which EXACTLY ONE side holds exactly one span end's
@@ -83,7 +83,7 @@ import os, re, sys
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import site_scan  # noqa: E402
 
-CALL = re.compile(r"Margin::(metered(?:_sup|_inf)?)\(")
+CALL = re.compile(r"Margin::(metered(?:_sup(?:_between)?|_inf)?)\(")
 END = re.compile(r"(?<![\w.])(?:self\.)?(?:t0|t1|lo|hi|t_lo|t_hi|start|end|span\.0|span\.1|u0|u1|v0|v1|w0|w1|tau)(?![\w(])")
 
 
@@ -199,7 +199,7 @@ plant_marked() {
 # argument still covers it, and a second call under the next statement
 # does not.
 plant_marked_split() {
-  printf 'pub fn gap(t: f64, t0: f64) -> Sign {\n    decide(\n        "gap",\n        // span-end-gap: sup — at the sup speed\n        Margin::metered_sup(\n            t - t0,\n            s,\n        ),\n        band,\n    )\n}\n' >> "$1/crates/clean/src/lib.rs"
+  printf 'pub fn gap(t: f64, t0: f64) -> Sign {\n    decide(\n        "gap",\n        // span-end-gap: sup — at the sup speed\n        Margin::metered_sup_between(\n            t - t0,\n            s,\n        ),\n        band,\n    )\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 plant_second_unmarked() {

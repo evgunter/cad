@@ -1,9 +1,10 @@
 //! **An arm read over a box, by its two ends** (the crate README, "Levers
-//! and extents", DL5.2): [`ArmEnds`], and the margin a decision reads at
-//! both.
+//! and extents", DL5.2): [`ArmEnds`], and [`SupSpeedEnds`] for a parameter's
+//! metres, each with the margin a decision reads at both.
 
-use super::{EndTerm, Lever, Margin, TwoEnds};
+use super::{EndTerm, Lever, Margin, SupSpeed, TwoEnds};
 use crate::real::Real;
+use crate::spline::SpanLocate;
 
 /// **A lever arm over a box**: the least arm of any member, and the
 /// longest. A bound answers only on the side that it bounds, so a definite
@@ -50,7 +51,70 @@ impl ArmEnds {
     }
 }
 
+/// **A sup speed over a box**, by its two ends: the least and the greatest
+/// that the bound is at a member. Neither the bound's tangent nor its
+/// expression goes with them, since a bound certifies and does not flow
+/// (DL5.2). At a point the two are the bound itself.
+///
+/// - What is metered for an envelope takes the greatest
+///   ([`SupSpeedEnds::greatest`]).
+/// - A decision reads both ([`Margin::metered_sup_between`]): the greatest
+///   alone shows what is in the band for every member, and nothing past it.
+///
+/// Both ends are NaN where the speed certifies none, and an infinite one
+/// makes no number beside a span of zero, so either refuses.
+#[derive(Debug, Clone, Copy)]
+pub struct SupSpeedEnds {
+    least: SupSpeed<f64>,
+    greatest: SupSpeed<f64>,
+}
+
+impl SupSpeedEnds {
+    /// `rate`'s ends over the box it is computed on.
+    pub fn of<T: SpanLocate>(rate: SupSpeed<T>) -> Self {
+        let (least, greatest) = rate
+            .get()
+            .structure_ends()
+            .map_or((f64::NAN, f64::NAN), crate::Ends::pair);
+        Self {
+            least: SupSpeed::new(least),
+            greatest: SupSpeed::new(greatest),
+        }
+    }
+
+    /// The bound for every member of the box.
+    #[must_use]
+    pub fn greatest(self) -> SupSpeed<f64> {
+        self.greatest
+    }
+}
+
+impl From<SupSpeed<f64>> for SupSpeedEnds {
+    /// One number for every member.
+    fn from(rate: SupSpeed<f64>) -> Self {
+        Self {
+            least: rate,
+            greatest: rate,
+        }
+    }
+}
+
 impl<T: Real> Margin<T> {
+    /// Door: [`Margin::metered_sup`] at **a sup speed read over a box**:
+    /// `span · rate`, decided where the least and the greatest speed give
+    /// one sign. A `Zero` holds of the metres themselves. A definite sign
+    /// says only that every member's bound is past the band, as it does at
+    /// [`Margin::metered_sup`].
+    pub fn metered_sup_between(span: T, rate: SupSpeedEnds) -> Margin<T, TwoEnds> {
+        Margin {
+            reading: span,
+            terms: TwoEnds(EndTerm::Scale {
+                lo: rate.least.0,
+                hi: rate.greatest.0,
+            }),
+        }
+    }
+
     /// Door: [`Margin::levered_at`] at **an arm read over a box**:
     /// `x · arm`, decided where the least and the longest arm give one
     /// sign.
@@ -151,6 +215,39 @@ mod tests {
             let got = read(Margin::levered_between(1.0, between(lo, hi))).unwrap_err();
             assert_eq!(got.margin, MarginDiag::INVALID);
         }
+    }
+
+    /// **A gap metered at a box's sup speed is decided by its members**:
+    /// zero where the greatest speed keeps it in the band, definite where
+    /// the least takes it past, and open between. The ends are the box's at
+    /// `Interval` and the value's at a dual, and a speed that is no number
+    /// has none.
+    #[test]
+    fn a_gap_at_a_boxs_sup_speed_is_decided_where_its_members_agree() {
+        use crate::{Dual64, SupSpeed};
+        fn over<T: crate::spline::SpanLocate>(rate: T) -> SupSpeedEnds {
+            SupSpeedEnds::of(SupSpeed::new(rate))
+        }
+        let boxed = over(Interval::from_bounds(1.0, 100.0));
+        assert_eq!(boxed.greatest().get(), 100.0);
+        for x in [Interval::from_f64, |x: f64| Interval::from_bounds(x, x)] {
+            let at = |gap: f64| read(Margin::metered_sup_between(x(gap), boxed));
+            assert_eq!(at(1e-12).unwrap().sign, Sign::Zero);
+            assert_eq!(at(-1e-7).unwrap().sign, Sign::Negative);
+            let parted = at(5e-10).unwrap_err();
+            assert!(!parted.terminal_sliver, "a member closes and one does not");
+        }
+        // The same gap at each member's own speed.
+        let member = |rate: f64| read(Margin::metered_sup_between(5e-10, over(rate)));
+        assert_eq!(member(1.0).unwrap().sign, Sign::Zero);
+        assert_eq!(member(100.0).unwrap().sign, Sign::Positive);
+        assert_eq!(over(Dual64::new(2.0, 7.0)).greatest().get(), 2.0);
+        for rate in [f64::NAN, f64::INFINITY] {
+            let refused = read(Margin::metered_sup_between(0.0, over(rate))).unwrap_err();
+            assert!(refused.margin.is_invalid(), "{rate}");
+        }
+        let unbounded = over(Interval::from_bounds(1.0, f64::INFINITY));
+        assert!(read(Margin::metered_sup_between(Interval::zero(), unbounded)).is_err());
     }
 
     /// **A refusal over two ends is final only where every member's margin
