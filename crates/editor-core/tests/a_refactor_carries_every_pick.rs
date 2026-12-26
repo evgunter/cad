@@ -588,7 +588,7 @@ fn a_part_instanced_twice_keeps_the_other_instances_picks() {
 }
 
 /// A part that instances the bolted part, and lists its copy: a step in
-/// that part's ids crosses as it is, though the outer part has the same id.
+/// that part's ids crosses as it is.
 #[test]
 fn a_pick_into_a_nested_part_is_kept() {
     let (part, mid) = bolted("pick-nested");
@@ -1429,7 +1429,11 @@ fn a_copy_of_one_member_of_a_row_is_kept() {
         let (doc, u) = union(doc, vec![c.into(), y.into()]);
         let whole = out(&doc, u);
         let doc = paint(product(doc, whole), whole, from(u, c, top));
-        flattened(&doc, placement, &PartStore::default());
+        let after = flattened(&doc, placement, &PartStore::default());
+        if let Some(name) = name {
+            let read = after.source(after.var_named("S").unwrap()).unwrap().read;
+            assert_eq!(Some(read), after.var_named(name), "S reads {name}");
+        }
         match editor_core::flatten(&product(doc, c), placement, Tol::witness()) {
             Err(FlattenError::ProductOfMember { placement: said }) => {
                 assert_eq!(said.id(), placement);
@@ -1440,31 +1444,400 @@ fn a_copy_of_one_member_of_a_row_is_kept() {
 }
 
 /// A split writes what it carries as an inline does: a selection over a pick
-/// goes with the measure that reads it.
+/// goes with the measure that reads it, through named sources too.
 #[test]
 fn a_selection_over_a_pick_goes_with_a_cut() {
-    let part = part("split-pick");
-    let whole = part.doc.product().unwrap();
-    let (doc, c) = at(part.doc.clone(), whole, [0.0, 3.0, 0.0]);
-    let (doc, _) = gap(doc, pick(c, &[part.b]), cap(part.bolt));
-    let cut = (doc.ids().into_iter())
-        .filter(|&id| id != RecipeNodeId::WORLD)
-        .collect();
-    let (doc, kept, _) = side_block(doc, 0.7, 9.0);
-    let doc = product(doc, kept);
-    let split = editor_core::split(
-        &doc,
-        &cut,
-        editor_core::DocumentId::derive("split-pick-part"),
+    for through_sources in [false, true] {
+        let part = part("split-pick");
+        let whole = part.doc.product().unwrap();
+        let (doc, c) = at(part.doc.clone(), whole, [0.0, 3.0, 0.0]);
+        let (doc, read) = if through_sources {
+            let (doc, s1) = source(doc, "S1", c);
+            let (doc, _) = gap(doc, pick(s1, &[part.b]), cap(part.bolt));
+            source(doc, "S2", s1)
+        } else {
+            (doc, c)
+        };
+        let (doc, _) = gap(doc, pick(read, &[part.b]), cap(part.bolt));
+        let cut = (doc.ids().into_iter())
+            .filter(|&id| id != RecipeNodeId::WORLD)
+            .collect();
+        let (doc, kept, _) = side_block(doc, 0.7, 9.0);
+        let split = cut_out(&product(doc, kept), &cut);
+        if through_sources {
+            let [s1, s2] = ["S1", "S2"].map(|name| split.part.var_named(name).unwrap());
+            assert_eq!(split.part.source(s2).unwrap().read, s1);
+        }
+        let measures: Vec<String> = (tells(&split.part, &PartStore::default(), &[]).into_iter())
+            .filter(|line| line.contains("measure") || line.contains("REFUSED"))
+            .collect();
+        let read = if through_sources { 2 } else { 1 };
+        assert_eq!(measures, vec!["a measure of 39.000000"; read]);
+    }
+}
+
+/// `cut` of `doc` split out of it.
+fn cut_out(
+    doc: &ProfileDoc,
+    cut: &std::collections::BTreeSet<RecipeNodeId>,
+) -> editor_core::SplitOutcome {
+    editor_core::split(
+        doc,
+        cut,
+        editor_core::DocumentId::derive("cut-out-part"),
         Tol::witness(),
         None,
         &editor_core::Stop::default(),
     )
-    .unwrap_or_else(|e| panic!("{e}"));
-    let measures = |doc: &ProfileDoc| -> Vec<String> {
-        (tells(doc, &PartStore::default(), &[]).into_iter())
-            .filter(|line| line.contains("measure") || line.contains("REFUSED"))
-            .collect()
+    .unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// What stands over the named sources `S1`, `S2` and `S3` of a copy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Chain {
+    /// `PS`, a source of an unnamed pick of `S3`, and `APS` over it.
+    SourceOfAPick,
+    /// The same, of a named pick `P`.
+    SourceOfANamedPick,
+}
+
+/// `doc` with sources over sources of its copy `c`, each named: `S1` of the
+/// copy, `S2` of it, `S3` and `A3` of that, and what `kind` says over a pick
+/// of `S3`. A measure and two unions read them, or with `unread` nothing.
+fn chain(
+    doc: ProfileDoc,
+    c: VarId,
+    (b, face, whole): (VarId, StableName, StableName),
+    (kind, unread): (Chain, bool),
+) -> ProfileDoc {
+    let (doc, s1) = source(doc, "S1", c);
+    let (doc, s2) = source(doc, "S2", s1);
+    let (doc, s3) = source(doc, "S3", s2);
+    let (doc, _) = source(doc, "A3", s2);
+    let picked = pick(s3, &[b]);
+    let (doc, picked) = match kind {
+        Chain::SourceOfAPick => (doc, picked),
+        Chain::SourceOfANamedPick => {
+            let (doc, p) = named(doc, picked, "P");
+            (doc, p.into())
+        }
     };
-    assert_eq!(measures(&split.part), ["a measure of 39.000000"]);
+    let (doc, copy) = at(doc, picked, [0.0; 3]);
+    let seat = doc.operation_of(copy).unwrap();
+    let ps = doc.copied_read(seat).unwrap();
+    let doc = delete(rename(doc, ps, "PS"), seat);
+    let (doc, last) = source(doc, "APS", ps);
+    if unread {
+        return doc;
+    }
+    let (doc, _) = gap(doc, s1, whole.clone());
+    let (doc, _) = gap(doc, last, face.clone());
+    let (doc, y, _) = side_block(doc, 0.7, 0.0);
+    let (doc, u) = union(doc, vec![s2.into(), y.into()]);
+    let body = out(&doc, u);
+    let doc = paint(doc, body, from(u, s2, whole));
+    let (doc, u) = union(doc, vec![y.into(), last.into()]);
+    let body = out(&doc, u);
+    let doc = paint(doc, body, from(u, last, face));
+    product(doc, body)
+}
+
+/// Each source of a [`chain`] reads the one it read.
+fn linked(after: &ProfileDoc) {
+    let held = |name: &str| after.var_named(name);
+    for (over, under) in [
+        ("S2", "S1"),
+        ("S3", "S2"),
+        ("A3", "S2"),
+        ("PS", "P"),
+        ("APS", "PS"),
+    ] {
+        let read = after.source(held(over).unwrap()).unwrap().read;
+        if let Some(under) = held(under) {
+            assert_eq!(read, under, "{over}");
+        }
+    }
+}
+
+const CHAINS: [(Chain, bool); 4] = [
+    (Chain::SourceOfAPick, false),
+    (Chain::SourceOfAPick, true),
+    (Chain::SourceOfANamedPick, false),
+    (Chain::SourceOfANamedPick, true),
+];
+
+/// Sources over sources of the copy, with a pick under some, keep their
+/// names and what each reads.
+#[test]
+fn a_chain_of_named_sources_through_a_pick_is_kept_by_an_inline() {
+    for case in CHAINS {
+        println!("{case:?}");
+        let (part, host) = bolted("chain");
+        let of = (part.b, cap(part.bolt), part.whole_cap());
+        for after in kept(&chain(host.doc.clone(), host.c, of, case), &host) {
+            linked(&after);
+        }
+    }
+}
+
+/// So does a flatten, of a copy of a list and of a copy of a copy.
+#[test]
+fn a_chain_of_named_sources_through_a_pick_is_kept_by_a_flatten() {
+    for of_a_copy in [false, true] {
+        for case in CHAINS {
+            println!("{of_a_copy} {case:?}");
+            let s = scene("chain-flatten");
+            let copied = if of_a_copy { s.x } else { s.m };
+            let (doc, c) = into(s.doc, copied, VarId::WORLD, None);
+            let list = doc.operation_of(s.m).unwrap();
+            let of = (s.b, cap(s.bolt), from(list, s.b, cap(s.bolt)));
+            let doc = chain(doc, c, of, case);
+            let doc = if case.1 { product(doc, c) } else { doc };
+            let placement = doc.operation_of(c).unwrap();
+            linked(&flattened(&doc, placement, &PartStore::default()));
+        }
+    }
+}
+
+/// And so does an inline of the part that holds them, read there or not.
+#[test]
+fn a_chain_of_named_sources_through_a_pick_crosses_with_its_part() {
+    for case in CHAINS {
+        println!("{case:?}");
+        let inner = part("chain-in-part");
+        let whole = inner.doc.product().unwrap();
+        let (doc, c) = at(inner.doc.clone(), whole, [0.0, 3.0, 0.0]);
+        let list = doc.operation_of(whole).unwrap();
+        let of = (
+            inner.b,
+            cap(inner.bolt),
+            from(list, inner.b, cap(inner.bolt)),
+        );
+        let doc = product(chain(doc, c, of, case), c);
+        let before = tells(&doc, &PartStore::default(), &names(&doc));
+        let host = host("chain-in-part-host", PartStore::default(), &doc);
+        for after in kept(&host.doc, &host) {
+            assert_eq!(tells(&after, &host.store, &names(&doc)), before);
+            linked(&after);
+        }
+    }
+}
+
+/// The copy is an entry of a list, and of a list in a list, each copied and
+/// picked down to it and through it, while a measure reads its face.
+#[test]
+fn steps_through_lists_of_the_copy_are_kept() {
+    let steps = |doc: ProfileDoc, c: VarId, b: VarId, face: StableName| {
+        let (doc, y, _) = side_block(doc, 0.7, -3.0);
+        let (doc, z, _) = side_block(doc, 0.9, -5.0);
+        let (doc, _) = gap(doc, c, face.clone());
+        let (doc, l1) = assemble(doc, vec![c.into(), y.into()]);
+        let (doc, l2) = assemble(doc, vec![z.into(), c.into(), l1.into()]);
+        let (doc, k1) = at(doc, l1, [0.0, 7.0, 0.0]);
+        let (doc, k2) = at(doc, l2, [0.0, 14.0, 0.0]);
+        let mut doc = doc;
+        for (n, copy, head) in [
+            ("A", k1, vec![c]),
+            ("B", k2, vec![c]),
+            ("C", k2, vec![l1, c]),
+        ] {
+            let down: Vec<VarId> = head.iter().copied().chain([b]).collect();
+            doc = named(doc, pick(copy, &head), &format!("{n}Whole")).0;
+            doc = named(doc, pick(copy, &down), &format!("{n}Bolt")).0;
+        }
+        let (doc, _) = named(doc, pick(k2, &[l1, y]), "Side");
+        let [n1, n2] = [l1, l2].map(|list| doc.operation_of(list).unwrap());
+        let (doc, _) = gap(doc, l2, from(n2, l1, from(n1, c, face.clone())));
+        let (doc, _) = gap(doc, k1, from(n1, c, face));
+        product(doc, k2)
+    };
+    let (part, host) = bolted("steps");
+    kept(
+        &steps(host.doc.clone(), host.c, part.b, part.whole_cap()),
+        &host,
+    );
+    for of_a_copy in [false, true] {
+        let s = scene("steps-flatten");
+        let list = s.doc.operation_of(s.m).unwrap();
+        let copied = if of_a_copy { s.x } else { s.m };
+        let (doc, c) = into(s.doc, copied, VarId::WORLD, None);
+        let doc = steps(doc, c, s.b, from(list, s.b, cap(s.bolt)));
+        flattened(&doc, doc.operation_of(c).unwrap(), &PartStore::default());
+    }
+}
+
+/// A named face of a union over the copy, which nothing reads, is named by
+/// what the union reads.
+#[test]
+fn a_named_face_of_a_union_that_nothing_reads_is_kept() {
+    let (part, host) = bolted("union-unread");
+    let (doc, y, _) = side_block(host.doc.clone(), 0.7, 0.0);
+    let (doc, u) = union(doc, vec![host.c.into(), y.into()]);
+    let whole = out(&doc, u);
+    let through = from(u, host.c, part.whole_cap());
+    let (doc, _) = unread_selection(doc, whole.into(), through);
+    kept(&product(doc, whole), &host);
+}
+
+/// A family of lists, `{k: b[k] ⊔ q[k]}` with each member 4 further along
+/// `y`, or of moved copies of them, and the world's copy of the one at 1.
+/// Every read of a piece of that copy would lose the index, so it refuses.
+#[test]
+fn a_pick_of_a_copy_of_one_member_of_a_family_refuses() {
+    for of_copies in [false, true] {
+        println!("{of_copies}");
+        let (doc, bolt) = block(ProfileDoc::empty_derived("lists", Tol::witness()), 0.2, 1.0);
+        let (doc, post) = block(doc, 0.5, 3.0);
+        let (doc, n) = space(doc);
+        let (doc, k) = fixture::index(doc, "k", 3);
+        let here = || vec![editor_core::Formula::var(k, editor_core::Dimension::Count)];
+        let placed = |doc: ProfileDoc, read, moves| {
+            let bundle = editor_core::Placed::of(&doc, Vec::new(), moves).bundle();
+            let (doc, id) = insert(doc, Node::place(read, Operand::Var(n), bundle));
+            let doc = fixture::yielded(doc, id);
+            let copy = out(&doc, id);
+            (doc, copy)
+        };
+        let along = || {
+            let by = editor_core::Formula::mul(fixture::scalar_of(k), len(4.0)).unwrap();
+            vec![(editor_core::Coord::slide(editor_core::TargetAxis::Y), by)]
+        };
+        let (doc, b) = placed(doc, BodyRead::plain(bolt), along());
+        let (doc, q) = placed(doc, BodyRead::plain(post), along());
+        let of = [b, q].map(|v| BodyRead {
+            read: Operand::Var(v),
+            at: here(),
+        });
+        let members = Bodies::spelled(of.to_vec());
+        let (doc, list) = insert(doc, Node::Assemble { members });
+        let doc = fixture::yielded(doc, list);
+        let lists = out(&doc, list);
+        let (doc, family) = if of_copies {
+            let up = (
+                editor_core::Coord::slide(editor_core::TargetAxis::Z),
+                len(1.0),
+            );
+            let read = BodyRead {
+                read: Operand::Var(lists),
+                at: here(),
+            };
+            placed(doc, read, vec![up])
+        } else {
+            (doc, lists)
+        };
+        let node = Node::place(
+            BodyRead::member(family, &[1]),
+            Operand::Var(VarId::WORLD),
+            editor_core::stand().bundle(),
+        );
+        let (doc, placement) = insert(doc, node);
+        let c = out(&doc, placement);
+        let (doc, y, _) = side_block(doc, 0.7, 30.0);
+        let doc = product(at(doc, c, [0.0, 0.0, 20.0]).0, y);
+        flattened(&doc, placement, &PartStore::default());
+        let (listed, all) = assemble(doc.clone(), vec![pick(c, &[b]), y.into()]);
+        let listed = product(listed, all);
+        let (named, _) = named(doc, pick(c, &[b]), "Bolt");
+        for doc in [listed, named] {
+            match editor_core::flatten(&doc, placement, Tol::witness()) {
+                Err(FlattenError::PickOfMember { placement: said }) => {
+                    assert_eq!(said.id(), placement);
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+    }
+}
+
+/// A family's own placement names its copies' entities as its members, and
+/// no name says that once it is gone. A document that holds such a name
+/// refuses, and one that reads the copies by nothing of theirs is kept.
+#[test]
+fn a_name_that_a_familys_placement_gives_refuses() {
+    let s = scene("family-names");
+    let (doc, k, row) = fixture::row(s.doc, s.bolt, ("k", 2), editor_core::TargetAxis::X, 2.0);
+    let here = fixture::member_here(&doc, row.into());
+    let node = Node::place(here, Operand::Var(s.n), editor_core::stand().bundle());
+    let (doc, inner) = insert(doc, node);
+    let doc = fixture::yielded(doc, inner);
+    let here = fixture::member_here(&doc, inner.into());
+    let node = Node::place(
+        here,
+        Operand::Var(VarId::WORLD),
+        editor_core::stand().bundle(),
+    );
+    let (doc, placement) = insert(doc, node);
+    let doc = fixture::yielded(doc, placement);
+    let c = out(&doc, placement);
+    let members = Bodies::spelled(vec![BodyRead::member(c, &[0]), BodyRead::member(c, &[1])]);
+    let (doc, u) = insert(doc, Node::Union { members });
+    let whole = out(&doc, u);
+    let doc = product(doc, whole);
+    flattened(&doc, placement, &PartStore::default());
+    let of = cap(s.bolt).into();
+    let member = fname(
+        placement,
+        RoleSeg::Member {
+            at: vec![(k, 1)],
+            of,
+        },
+    );
+    let painted = paint(doc, whole, from(u, c, member));
+    match editor_core::flatten(&painted, placement, Tol::witness()) {
+        Err(FlattenError::MemberNameUncarried {
+            placement: said, ..
+        }) => assert_eq!(said.id(), placement),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A cut beside a union whose names say a source or a pick keeps them, with
+/// its measure and its paint, in the remainder.
+#[test]
+fn a_cut_beside_names_keyed_by_a_source_and_a_pick_keeps_them() {
+    for by_pick in [false, true] {
+        for by_name in [false, true] {
+            println!("{by_pick} {by_name}");
+            let part = part("cut-beside");
+            let whole = part.doc.product().unwrap();
+            let (doc, c) = at(part.doc.clone(), whole, [0.0, 3.0, 0.0]);
+            let (read, face) = if by_pick {
+                (pick(c, &[part.b]), cap(part.bolt))
+            } else {
+                (Operand::source(BodyRead::plain(c)), part.whole_cap())
+            };
+            let (doc, read) = match (by_name, by_pick) {
+                (false, _) => (doc, read),
+                (true, true) => {
+                    let (doc, p) = named(doc, read, "P");
+                    (doc, p.into())
+                }
+                (true, false) => {
+                    let (doc, s) = source(doc, "S", c);
+                    (doc, s.into())
+                }
+            };
+            let (doc, y) = block(doc, 0.3, 0.7);
+            let (doc, y) = at(doc, y, [0.0, 3.0, 0.0]);
+            let (doc, u) = union(doc, vec![read, y.into()]);
+            let through = from(u, first_read(&doc, u), face);
+            let body = out(&doc, u);
+            let (doc, _) = gap(doc, body, through.clone());
+            let doc = product(paint(doc, body, through), body);
+            let before: Vec<RecipeNodeId> = doc.ids();
+            let (doc, _, _) = side_block(doc, 0.7, 9.0);
+            let cut = (doc.ids().into_iter())
+                .filter(|id| !before.contains(id))
+                .collect();
+            let doc = product(doc, body);
+            let split = cut_out(&doc, &cut);
+            let mut store = PartStore::default();
+            store.insert(split.part.clone(), Tol::witness());
+            let held = names(&doc);
+            assert_eq!(
+                tells(&split.remainder, &store, &held),
+                tells(&doc, &store, &held)
+            );
+        }
+    }
 }

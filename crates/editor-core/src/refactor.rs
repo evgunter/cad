@@ -83,10 +83,9 @@
 //! definitions that read it), goes with them: the part carries it, a pick
 //! written afresh over the carried copy, and the remainder deletes it.
 //! One the remainder keeps is carried where it is a source crossing whole
-//! or reading through one, and refuses otherwise
-//! ([`SplitError::NamedReadUncarried`], saying why): a pick, or a source
-//! of a piece, would need a pick written in a definition, which none
-//! writes. Inline carries every variable of the part
+//! or reading through one, and a pick, or a source of a piece, refuses
+//! ([`SplitError::NamedReadUncarried`], saying why): split writes it by a
+//! definition, which writes no pick. Inline carries every variable of the part
 //! under an id the host mints, the named definitions that nothing
 //! reads among them, and refuses a name the host already
 //! holds ([`InlineError::VarNameConflict`]): two variables are never
@@ -483,6 +482,9 @@ fn carry<E>(
     let mut bundles: Vec<(RecipeNodeId, RecipeNodeId, Vec<crate::mate::Constraint>)> = Vec::new();
     // Carried yields, each written once its node reads its binder.
     let mut yields: Vec<(VarId, VarId)> = Vec::new();
+    // Carried sources, each defined over the source it reads once every
+    // node is in.
+    let mut links: Vec<(VarId, VarId)> = Vec::new();
     let binders = source.binders();
     let is_space = |id: &RecipeNodeId| source.node(*id).is_some_and(Node::is_new_space);
     let olds: Vec<RecipeNodeId> = olds
@@ -535,19 +537,15 @@ fn carry<E>(
         if let Some(constraints) = bare.bundle_mut() {
             constraints.clear();
         }
-        let (carried, selects) = remap_with_selects(
-            source,
-            &bare,
-            vars,
-            NameMaps {
-                nodes: &node_map,
-                steps: &step_map,
-                sections: &section_map,
-                struts: &strut_map,
-                reads: &out_map,
-            },
-        )
-        .map_err(&refuse)?;
+        let maps = NameMaps {
+            nodes: &node_map,
+            steps: &step_map,
+            sections: &section_map,
+            struts: &strut_map,
+            reads: &out_map,
+        };
+        links.extend(carry_chained(source, target, vars, maps, &bare).map_err(&edit)?);
+        let (carried, selects) = remap_with_selects(source, &bare, vars, maps).map_err(&refuse)?;
         let (mut authored, fresh) = vars.author(&carried, &selects);
         if let Some(constraints) = authored.bundle_mut() {
             *constraints = crate::mate::pin::Placed::identity().bundle();
@@ -679,6 +677,7 @@ fn carry<E>(
                 },
                 new,
                 &bundle,
+                &mut links,
             )
             .map_or_else(
                 |error| match error {
@@ -709,6 +708,7 @@ fn carry<E>(
             },
             new,
             &bundle,
+            &mut links,
         )
         .map_err(|error| match error {
             BundleMiss::Remap(error) => miss(old, error),
@@ -726,6 +726,7 @@ fn carry<E>(
             target.report(row);
         }
     }
+    moved_reads::link(target, links, &edit)?;
     Ok((node_map, step_map, section_map, strut_map, out_map))
 }
 
@@ -771,11 +772,13 @@ fn carry_bundle(
     maps: NameMaps<'_>,
     new: RecipeNodeId,
     bundle: &[crate::mate::Constraint],
+    links: &mut Vec<(VarId, VarId)>,
 ) -> Result<(), BundleMiss> {
     let whole = Node::Datum {
         target: VarId::WORLD,
         constraints: bundle.to_vec(),
     };
+    links.extend(carry_chained(source, target, vars, maps, &whole).map_err(BundleMiss::Edit)?);
     let (carried, selects) =
         remap_with_selects(source, &whole, vars, maps).map_err(BundleMiss::Remap)?;
     let (authored, fresh) = vars.author(&carried, &selects);
@@ -812,6 +815,19 @@ fn carry_bundle(
     Ok(())
 }
 
+/// The body `var` reaches down every source and pick: what no source and
+/// no pick defines.
+fn reached_body(doc: &ProfileDoc, mut var: VarId) -> VarId {
+    loop {
+        // A chain of sources that repeats, which no load admits, ends here.
+        var = doc.source_root(var).unwrap_or(var);
+        match doc.pick(var) {
+            Some(pick) => var = pick.placement,
+            None => return var,
+        }
+    }
+}
+
 /// **`node` remapped for the target, with each selection it reads
 /// authored afresh there** — the selection's body re-pointed and its
 /// names rewritten through the maps — or read by the id an earlier
@@ -846,22 +862,15 @@ fn remap_with_selects(
     // id, and the insert reads it as the variable authored afresh in
     // the target (or as the one an earlier reader carried).
     let pose = |var: VarId| pose_def(source, var).is_some();
-    // A source crosses with its reader as a selection does: its body
-    // read is carried, down any source it reads.
-    // A pick crosses with its reader as a selection does: the copy it
-    // reaches into is carried ([`Doc::pick_path`]).
+    // A source or a pick crosses with its reader as a selection does: the
+    // body it reaches is carried.
     let rd_body = |slot: crate::OperandSlot, var: VarId| {
-        let copy = source.pick_path(var).map_or(var, |(copy, _)| copy);
-        rd_output(slot, copy)
-    };
-    let sourced = |slot: crate::OperandSlot, var: VarId| {
-        rd_body(slot, source.through_sources(var).read).map(|_| var)
+        rd_output(slot, reached_body(source, var)).map(|_| var)
     };
     let rd = |slot: crate::OperandSlot, var: VarId| match source.selection(var) {
-        Some(select) => sourced(slot, select.body.read).map(|_| var),
+        Some(select) => rd_body(slot, select.body.read).map(|_| var),
         None if pose(var) || pose2_def(source, var).is_some() => Ok(var),
-        None if source.source(var).is_some() => sourced(slot, var),
-        None if source.pick(var).is_some() => rd_body(slot, var).map(|_| var),
+        None if source.source(var).is_some() || source.pick(var).is_some() => rd_body(slot, var),
         None => rd_output(slot, var),
     };
     let mut carried = remap_node(node, &rd)?;
@@ -1098,6 +1107,74 @@ fn repointed(
     }
 }
 
+/// **The named sources and picks under a chain of sources that `node`
+/// reads**, each carried by a seat made for it before `node` is: a source
+/// written in place over a source is that source, so `node`'s own insert
+/// would write one definition for the whole chain. Answers what to
+/// [`link`](moved_reads::link). One that does not remap is left to `node`,
+/// which refuses it.
+fn carry_chained(
+    source: &ProfileDoc,
+    target: &mut Recording<'_, ProfileProgram>,
+    vars: &mut VarCarry<'_>,
+    maps: NameMaps<'_>,
+    node: &Node<ProfileProgram>,
+) -> Result<Vec<(VarId, VarId)>, EditError> {
+    let mut reached: BTreeSet<VarId> = BTreeSet::new();
+    let mut frontier: Vec<VarId> = node.operand_rows().iter().map(|&(_, var)| var).collect();
+    while let Some(var) = frontier.pop() {
+        if source.var(var).is_some() && reached.insert(var) {
+            frontier.extend(source.definition_reads(var));
+        }
+    }
+    let over_a_source =
+        |&var: &VarId| (source.source(var)).is_some_and(|body| source.source(body.read).is_some());
+    let mut links = Vec::new();
+    if !reached.iter().any(over_a_source) {
+        return Ok(links);
+    }
+    for var in source.definition_order() {
+        let body = source.source(var).is_some() || source.pick(var).is_some();
+        if body
+            && reached.contains(&var)
+            && source.var_name(var).is_some()
+            && !vars.map.contains_key(&var)
+            && let Some(read) = seated_operand(source, vars, maps, var)
+        {
+            links.extend(carry_body(source, target, vars, var, read, &|error| error)?);
+        }
+    }
+    Ok(links)
+}
+
+/// `var` as a seat made for it in the target reads it.
+fn seated_operand(
+    source: &ProfileDoc,
+    vars: &VarCarry<'_>,
+    maps: NameMaps<'_>,
+    var: VarId,
+) -> Option<crate::Operand> {
+    let seat = crate::measure::MeasurePrimitive::Distance { a: var, b: var };
+    remap_with_selects(source, &Node::Measure { primitive: seat }, vars, maps)
+        .ok()
+        .and_then(|(_, mut selects)| selects.remove(&var))
+}
+
+/// The source or pick `var` carried as `read`, by a seat, under its name.
+fn carry_body<E>(
+    source: &ProfileDoc,
+    target: &mut Recording<'_, ProfileProgram>,
+    vars: &mut VarCarry<'_>,
+    var: VarId,
+    read: crate::Operand,
+    refused: &dyn Fn(EditError) -> E,
+) -> Result<Option<(VarId, VarId)>, E> {
+    let indices = source.member_rank(var).unwrap_or(0);
+    moved_reads::body_by_seat(target, read, indices, refused, &mut |target, made| {
+        name_selections(source, target, vars, [var], [made]).map_err(refused)
+    })
+}
+
 /// **Each named definition of `source` that no carried node reads and a
 /// seat alone writes**: a source, a pick, a selection or a pose, written in
 /// the target by a seat made for it, under its name. A source or a pick
@@ -1125,22 +1202,17 @@ fn carry_unread<E>(
         {
             continue;
         }
-        let seat = crate::measure::MeasurePrimitive::Distance { a: var, b: var };
-        let operand = remap_with_selects(source, &Node::Measure { primitive: seat }, vars, maps)
-            .ok()
-            .and_then(|(_, mut selects)| selects.remove(&var));
-        let mut named = |current: &mut Recording<'_, ProfileProgram>, made| {
-            name_selections(source, current, vars, [var], [made]).map_err(refused)
-        };
+        if body && source.unresolved_read(reached_body(source, var)).is_some() {
+            continue;
+        }
+        let read = seated_operand(source, vars, maps, var).ok_or_else(|| uncarried(var))?;
         if body {
-            let Some(read) = operand else { continue };
-            let indices = source.member_rank(var).unwrap_or(0);
-            links.extend(moved_reads::body_by_seat(
-                current, read, indices, refused, &mut named,
-            )?);
+            links.extend(carry_body(source, current, vars, var, read, refused)?);
         } else {
-            let read = operand.ok_or_else(|| uncarried(var))?;
             let gone = || uncarried(var);
+            let mut named = |current: &mut Recording<'_, ProfileProgram>, made| {
+                name_selections(source, current, vars, [var], [made]).map_err(refused)
+            };
             moved_reads::observed_by_seat(
                 current,
                 (source, var),
@@ -2090,12 +2162,12 @@ pub enum InlineError {
         /// The name.
         name: crate::doc::VarName,
     },
-    /// The referenced document holds a named pose or selection that nothing
-    /// in it reads, and none of the seats inline makes to write one again
-    /// takes it: a direction, a pivot or a flag, a line of a profile, a
-    /// face's chart, or a read of a body that is gone.
+    /// The referenced document holds a named definition that no node in it
+    /// reads, and none of the seats inline makes to write one again takes
+    /// it: a direction, a pivot or a flag, a line of a profile, a face's
+    /// chart, or a selection or a pose of a body that is gone.
     UnreadInPart {
-        /// The pose or selection, spoken from the referenced document.
+        /// The definition, spoken from the referenced document.
         var: SpokenVar,
     },
     /// The referenced document's spliced recipe reads a variable that
@@ -5522,13 +5594,7 @@ pub fn inline(
     let mut selects: BTreeMap<VarId, crate::Operand> = BTreeMap::new();
     // A pose reads the face of a pick by the name the whole copy has for
     // it, so a side over a pick of the copy is one over what is copied.
-    let of_copy = |mut body: VarId| loop {
-        body = doc.through_sources(body).read;
-        match doc.pick(body) {
-            Some(pick) => body = pick.placement,
-            None => return body == copies,
-        }
-    };
+    let of_copy = |body: VarId| reached_body(doc, body) == copies;
     let of_its_own = |var: VarId| {
         selections_under(doc, var)
             .iter()
@@ -5936,6 +6002,22 @@ pub enum FlattenError {
         /// The placement.
         placement: SpokenNode,
     },
+    /// A pick reaches into the copy, which is of one member of a family.
+    /// The pick would be of that member's own list or copy, and a pick is
+    /// written of a whole copy.
+    PickOfMember {
+        /// The placement.
+        placement: SpokenNode,
+    },
+    /// A name that the placement gives as a family's, of an entity of one
+    /// of its copies: nothing spells that entity by it once the placement
+    /// is gone.
+    MemberNameUncarried {
+        /// The placement.
+        placement: SpokenNode,
+        /// The name.
+        name: SpokenName,
+    },
     /// The copy has appearance, and what it copies is no operation's output
     /// (a pick, or one member of a family), which holds none.
     AppearanceUncarried {
@@ -6063,6 +6145,36 @@ impl crate::Say for FlattenError {
                     Recourse(&sentence!(
                         "set the product to another body (SetProduct), then flatten"
                     ))
+                )
+            ),
+            Self::PickOfMember { placement } => say!(
+                f,
+                "flatten: ",
+                by.mention(placement),
+                sentence!(
+                    " copies one member of a family, and a pick reads a piece of that copy: \
+                 a pick reads a whole copy, and no member of a family. ",
+                    Recourse(&sentence!(
+                        "read ",
+                        by.mention(placement),
+                        "'s copy whole where a piece of it is read, then flatten"
+                    ))
+                )
+            ),
+            Self::MemberNameUncarried { placement, name } => say!(
+                f,
+                "flatten: ",
+                Said(&name, by),
+                sentence!(
+                    " is named as a member of ",
+                    by.mention(placement),
+                    sentence!(
+                        "'s copies, which go with it, and nothing holds that name after. ",
+                        Recourse(&sentence!(
+                            "clear what this document sets on that name (ClearAppearance), or \
+                         re-point what reads it at another entity (Rebind), then flatten"
+                        ))
+                    )
                 )
             ),
             Self::AppearanceUncarried { placement } => say!(
@@ -6309,6 +6421,27 @@ pub fn flatten(
     if of_member && doc.product().is_some_and(|product| reads.moves(product)) {
         return Err(FlattenError::ProductOfMember {
             placement: doc.spoken(placement),
+        });
+    }
+    if of_member && (doc.vars().keys()).any(|&var| doc.pick(var).is_some() && reads.moves(var)) {
+        return Err(FlattenError::PickOfMember {
+            placement: doc.spoken(placement),
+        });
+    }
+    // A whole copy's body name has its own refusal, by its reader.
+    let of_a_member = |carrier: &NameCarrier<'_>| {
+        let name = carrier.name();
+        shape_of(name).is_some()
+            && doc
+                .read_of(*carrier)
+                .spells(name)
+                .nodes
+                .contains(&placement)
+    };
+    if let Some(carrier) = doc.name_carriers().find(of_a_member) {
+        return Err(FlattenError::MemberNameUncarried {
+            placement: doc.spoken(placement),
+            name: doc.spoken_name(carrier.name()),
         });
     }
     let mut current = Recording::start(doc, tol);

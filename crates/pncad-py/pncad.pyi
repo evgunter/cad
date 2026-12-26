@@ -889,7 +889,10 @@ class FlattenError(PncadError):
     no node reads),
     `both_named` (`name` the copy's, `param` the shape's),
     `product_of_member` (`node` copies one member of a family, and the
-    product reads the copy), `appearance_uncarried` (`node`'s copy has
+    product reads the copy), `pick_of_member` (`node` copies one member
+    of a family, and a pick reaches into the copy),
+    `member_name_uncarried` (`node` places a family, and `name` says an
+    entity as a member of it), `appearance_uncarried` (`node`'s copy has
     appearance and is of a pick or of one member of a family, which hold
     none),
     `unknown_node`, or `flatten_edit`."""

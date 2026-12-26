@@ -279,8 +279,9 @@ nothing else copies out of, moves the space's contents into the target,
 and deletes both. Anything else refuses. What read the copy reads what it
 copied, by inline's rule. It refuses too where what was copied cannot hold
 what the copy does: its name where both have one, its appearance where
-that is a pick or one member of a family, and the product's read where it
-is such a member.
+that is a pick or one member of a family, and the product's read, or a
+pick's, where it is such a member. A name that says an entity as a member
+of the placement's own family refuses too, since nothing says it after.
 
 *Acceptance.* Split-then-evaluate equals the unsplit evaluation at
 structural and name-resolution identity, up to the order of copies.

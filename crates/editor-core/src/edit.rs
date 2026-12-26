@@ -8136,7 +8136,7 @@ fn standing_var<P>(
 /// document holds, at its kind; it does not read itself back (VR3);
 /// and no variable's expansion outgrows [`DEFINITION_NODE_BOUND`].
 /// A free definition reads nothing and passes.
-fn check_definition<P: crate::program::ProfilePayload>(
+fn check_definition<P: Clone + crate::program::ProfilePayload>(
     new: &Doc<P>,
     id: VarId,
 ) -> Result<(), EditError> {
@@ -8195,7 +8195,9 @@ fn check_definition<P: crate::program::ProfilePayload>(
 ///   node's input rules ([`check_node_inputs`]).
 /// - Then the **load's own whole-document check**
 ///   (`persist::check::validate_document`, the function `load` and
-///   `save` run) of the document as redefined, its first fault refused
+///   `save` run) of the document as redefined, less the anonymous
+///   variables that only the definition replaced read, which go with the
+///   edit (VR7), its first fault refused
 ///   as [`EditError::SourceReaderRefused`]. A source's readers are of
 ///   every kind a document holds (a placement, a further source, a
 ///   selection, a pose, a pick, a delete's hand-over), and a list of
@@ -8204,7 +8206,7 @@ fn check_definition<P: crate::program::ProfilePayload>(
 ///   refuses, by construction. A payload no load reads (a test's own
 ///   profile type, [`crate::program::ProfilePayload::evaluable`]) has no load
 ///   check to ask.
-pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
+pub(crate) fn check_source_readers<P: Clone + crate::program::ProfilePayload>(
     new: &Doc<P>,
     id: VarId,
 ) -> Result<(), EditError> {
@@ -8240,7 +8242,11 @@ pub(crate) fn check_source_readers<P: crate::program::ProfilePayload>(
             check_node_inputs(new, node_id, node)?;
         }
     }
-    if let Some(doc) = P::evaluable(new)
+    let mut kept = std::borrow::Cow::Borrowed(new);
+    for var in new.unread_anonymous_vars() {
+        kept.to_mut().vars_mut().remove(&var);
+    }
+    if let Some(doc) = P::evaluable(&kept)
         && let Err(reader) = crate::persist::check::validate_document(doc)
     {
         return Err(EditError::SourceReaderRefused {

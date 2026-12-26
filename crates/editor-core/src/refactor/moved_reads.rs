@@ -610,11 +610,8 @@ pub(super) fn body_by_seat<E>(
         && let Operand::Var(source) = body.read
         && current.doc().source(source).is_some()
     {
+        over = Some(source);
         let through = current.doc().through_sources(source);
-        // A source of one member stays a read of that member: redefined, it
-        // would leave the member's index to no one
-        // (`work/edits/a-source-of-a-member-redefined-strands-its-index.md`).
-        over = (!through.is_indexed()).then_some(source);
         let read = written_again(current.doc(), through.read);
         body = current.doc().written_body(&through, read);
     }

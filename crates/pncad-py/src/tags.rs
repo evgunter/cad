@@ -3116,6 +3116,8 @@ pub fn flatten_error_tag(err: &FlattenError) -> &'static str {
         FlattenError::SelectionSpansMembers { .. } => "selection_spans_members",
         FlattenError::BothNamed { .. } => "both_named",
         FlattenError::ProductOfMember { .. } => "product_of_member",
+        FlattenError::PickOfMember { .. } => "pick_of_member",
+        FlattenError::MemberNameUncarried { .. } => "member_name_uncarried",
         FlattenError::AppearanceUncarried { .. } => "appearance_uncarried",
         FlattenError::UnreadUncarried { .. } => "unread_uncarried",
         FlattenError::Edit { .. } => "flatten_edit",
