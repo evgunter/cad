@@ -129,6 +129,48 @@ fn a_rounded_block_drafts_with_its_rounds_at_interval() {
     a_rounded_block::<Interval>();
 }
 
+/// The same block, each of its rounds of its own radius.
+fn an_unevenly_rounded_block<T: Lane>() {
+    let (w, d) = (4.0, 3.0);
+    let radii = [0.2, 0.5, 0.9, 1.3];
+    let q = (PI / 8.0).tan();
+    let [a, b, c, e] = radii;
+    let outline = [
+        (a, 0.0, 0.0),
+        (w - b, 0.0, q),
+        (w, b, 0.0),
+        (w, d - c, q),
+        (w - c, d, 0.0),
+        (e, d, q),
+        (0.0, d - e, 0.0),
+        (0.0, a, q),
+    ];
+    for (z0, angle) in [(0.0, TWO), (1.0, 5.0 * DEG), (2.0, -TWO)] {
+        let body = bulged::<T>(&[&outline], (0.0, 2.0));
+        let all = walls(&body);
+        assert_eq!(all.len(), 8);
+        let want = over((0.0, 2.0), |z| {
+            let i = (z - z0) * angle.tan();
+            let off: f64 = radii
+                .iter()
+                .map(|r| (1.0 - PI / 4.0) * (r - i).powi(2))
+                .sum();
+            (w - 2.0 * i) * (d - 2.0 * i) - off
+        });
+        drafts_to(body, &all, z0, angle, want);
+    }
+}
+
+#[test]
+fn a_block_with_uneven_rounds_drafts() {
+    an_unevenly_rounded_block::<f64>();
+}
+
+#[test]
+fn a_block_with_uneven_rounds_drafts_at_interval() {
+    an_unevenly_rounded_block::<Interval>();
+}
+
 /// A round bar, and a round hole through a block: each a whole turn.
 fn whole_turns<T: Lane>() {
     let circle = |x: f64, y: f64, r: f64| [(x - r, y, 1.0), (x + r, y, 1.0)];
@@ -186,7 +228,7 @@ fn an_outline_of_arcs<T: Lane>() {
         (2.0 - c - h, 2.0, 0.0),
         (0.0, 2.0, 0.0),
     ];
-    for (z0, angle) in [(0.0, TWO), (1.0, -4.0 * DEG)] {
+    for (z0, angle) in [(0.0, TWO), (0.4, 7.0 * DEG), (1.0, -4.0 * DEG)] {
         let body = bulged::<T>(&[&outline], (0.0, 1.0));
         let all = walls(&body);
         assert_eq!(all.len(), 8);
@@ -222,7 +264,7 @@ fn a_slot<T: Lane>() {
         (3.0, 1.5 + r, 0.0),
         (1.0, 1.5 + r, 1.0),
     ];
-    for (z0, angle) in [(2.0, -TWO), (0.5, 6.0 * DEG)] {
+    for (z0, angle) in [(0.0, TWO), (0.5, 6.0 * DEG), (2.0, -TWO)] {
         let body = bulged::<T>(
             &[
                 &[
@@ -528,6 +570,55 @@ fn a_bar_that_runs_out_refuses_and_says_where() {
         "{said}"
     );
     drop(draft_faces(&bar, &outside, from_level(1.0, angle), tol()).expect("from its middle"));
+}
+
+/// A bar whose radius at one end is above zero and within the band is
+/// undecided, at whichever end it narrows and wherever between them the
+/// neutral plane is. Past the band it drafts, down to a small end.
+#[test]
+fn a_bar_that_ends_within_the_band_of_nothing_is_undecided() {
+    let r = 0.1;
+    let bar = at_rest(bulged::<f64>(
+        &[&[(-r, 0.0, 1.0), (r, 0.0, 1.0)]],
+        (0.0, 2.0),
+    ));
+    let outside = round(&bar);
+    let band = tol().k() * tol().eps();
+    for (z0, run) in [(0.0, 2.0), (0.5, 1.5), (1.5, -1.5), (2.0, -2.0)] {
+        // `r − run·tan α` at the narrow end.
+        let leaves = |left: f64| from_level::<f64>(z0, ((r - left) / run).atan());
+        let (error, said) = refused(&bar, &outside, leaves(band / 2.0));
+        assert!(
+            matches!(
+                error,
+                DraftError::Undecided {
+                    question: DraftQuestion::Radius,
+                    ..
+                }
+            ),
+            "{z0}: {said}"
+        );
+        let (error, said) = refused(&bar, &outside, leaves(-2.0 * band));
+        assert!(matches!(error, DraftError::RunsOut { .. }), "{z0}: {said}");
+        drop(draft_faces(&bar, &outside, leaves(0.01), tol()).expect("a small end"));
+    }
+}
+
+/// The neutral plane has to cross a round wall, as it has a flat one.
+#[test]
+fn a_neutral_plane_past_a_bar_refuses() {
+    let bar = at_rest(bulged::<f64>(
+        &[&[(-0.5, 0.0, 1.0), (0.5, 0.0, 1.0)]],
+        (0.0, 1.0),
+    ));
+    let outside = round(&bar);
+    for z0 in [-0.5, 1.5] {
+        let (error, said) = refused(&bar, &outside, from_level(z0, TWO));
+        assert!(
+            matches!(error, DraftError::PivotMissesWall { .. }),
+            "{said}"
+        );
+    }
 }
 
 /// A wall and the round it runs into are drafted together or not at all,
