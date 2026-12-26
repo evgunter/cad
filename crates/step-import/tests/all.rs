@@ -233,10 +233,10 @@ mod split_iso_side;
 mod tcost_k3_import_certificate;
 #[path = "the_interpretation_layer_reads_the_file_at_its_band.rs"]
 mod the_interpretation_layer_reads_the_file_at_its_band;
-#[path = "touch_probe.rs"]
-mod touch_probe;
 #[path = "tier_gate.rs"]
 mod tier_gate;
+#[path = "touch_probe.rs"]
+mod touch_probe;
 #[path = "two_records_of_one_round_surface_become_one.rs"]
 mod two_records_of_one_round_surface_become_one;
 

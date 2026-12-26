@@ -118,8 +118,10 @@
 //!    census over the assembled body, each solid its own group, records
 //!    every touch between two solids as a row of its own Zero and a
 //!    record citing it (`topo::record_at_rest`), which ship on
-//!    [`StepImport::Solid`]; a touch inside one solid, or two solids
-//!    that overlap, refuse.
+//!    [`StepImport::Solid`]. What the census finds between two solids and
+//!    does not record (an overlap, a pair it cannot read) ships beside
+//!    them and refuses nothing, as at a native `⊔`; a finding inside one
+//!    solid, or that names no two, refuses.
 //!
 //! # Two tolerances (D7)
 //!
@@ -901,6 +903,13 @@ pub enum StepImport {
         /// document's variables, so each is an `unproven-coincidence`
         /// finding where a document reads it (D7, D10).
         coincidences: Vec<topo::OwnRow>,
+        /// **What the census found between two of `body`'s solids and did
+        /// not record**, as a native `⊔` hands it back
+        /// ([`topo::Censused::findings`]): two solids that overlap, or a
+        /// pair it could not read, with every touch between those two.
+        /// `body` is then at [`topo::Bar::Tier3`]. Empty where every
+        /// meeting of two solids is recorded.
+        findings: Vec<topo::ValidationError>,
     },
     /// The file carried a `GEOMETRIC_CURVE_SET` wireframe and no
     /// solid: the reconstructed carriers, exact. **No body is
@@ -1228,11 +1237,13 @@ fn import_bytes(
             // is the unit a touch is between. A touch between two solids
             // is a row and a record citing it, confirmed on the census's
             // next pass, so an imported assembly whose parts touch
-            // certifies; a touch inside one solid is its defect, and
-            // two solids that overlap refuse. The per-solid gates above stay
+            // certifies; what it finds between two solids and does not
+            // record is a finding of the result, and one inside a solid
+            // is that solid's defect. The per-solid gates above stay
             // tier 3: contact is an aggregate-body fact, and the
             // aggregate census sweeps every entity of every instance.
-            let (body, coincidences) = gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
+            let (body, coincidences, findings) =
+                gate3(body, tol, geom_core::FileCoincidence::new(eps_in))?;
             normalizations.retain(|n| promotion_carried(n, &holders));
             Ok(StepImport::Solid {
                 body,
@@ -1240,6 +1251,7 @@ fn import_bytes(
                 normalizations,
                 instances: record,
                 coincidences,
+                findings,
             })
         }
         entities::Shape::Wireframe(ref curves) => Ok(StepImport::Wireframe {
@@ -1311,6 +1323,14 @@ fn gate(
     })
 }
 
+/// What [`gate3`] hands back: the finished body, the rows its records
+/// cite, and the findings between its solids.
+type Gated = (
+    topo::AtRestBody<f64>,
+    Vec<topo::OwnRow>,
+    Vec<topo::ValidationError>,
+);
+
 /// The aggregate subject's gate: the `⊔`'s finish
 /// ([`topo::finish_assembled`], each solid its own arrival), whose
 /// census records the contacts it finds between the body's solids on
@@ -1337,7 +1357,7 @@ fn gate3(
     body: topo::Body<f64>,
     tol: Tol,
     file: geom_core::FileCoincidence,
-) -> Result<(topo::AtRestBody<f64>, Vec<topo::OwnRow>), StepImportError> {
+) -> Result<Gated, StepImportError> {
     let instance: std::collections::BTreeMap<topo::SolidKey, u32> =
         body.solids().map(|(solid, _)| solid).zip(0..).collect();
     let topo::Censused {
@@ -1351,13 +1371,14 @@ fn gate3(
             file,
         }
     })?;
-    let rows = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
-    Ok((finished, rows))
+    let (rows, findings) = gate3_findings(&finished, tol, &instance, rows, findings, file)?;
+    Ok((finished, rows, findings))
 }
 
 /// The aggregate gate's findings over what its census decided, the
-/// flush pairs between instances included: its rows where there are no
-/// findings, else the gate's refusal.
+/// flush pairs between instances included: its rows, and its findings
+/// where each is between two solids. One inside a solid, or that names
+/// no two, is no `⊔`'s to report, and refuses.
 fn gate3_findings(
     body: &topo::Body<f64>,
     tol: Tol,
@@ -1365,7 +1386,7 @@ fn gate3_findings(
     mut rows: Vec<topo::OwnRow>,
     mut findings: Vec<topo::ValidationError>,
     file: geom_core::FileCoincidence,
-) -> Result<Vec<topo::OwnRow>, StepImportError> {
+) -> Result<(Vec<topo::OwnRow>, Vec<topo::ValidationError>), StepImportError> {
     // The flush pairs between instances are rows of their own, which no
     // record cites.
     let flush = match geom_core::Band::linear(tol) {
@@ -1381,9 +1402,12 @@ fn gate3_findings(
         },
     };
     topo::with_flush_findings(&mut findings, flush.findings);
-    if findings.is_empty() {
+    let between_two = |finding: &topo::ValidationError| {
+        topo::census_finding_solids(body, finding).is_some_and(|(x, y)| x != y)
+    };
+    if findings.iter().all(between_two) {
         rows.extend(flush.rows);
-        Ok(rows)
+        Ok((rows, findings))
     } else {
         Err(StepImportError::TierInvalid {
             solid: None,
@@ -1398,8 +1422,8 @@ fn gate3_findings(
 /// caps read one carrier in band, and each pair of side walls lies on one
 /// plane facing the same way with its boundaries a band apart, so where
 /// they meet does not read. The census's aligned face-pair arm and the
-/// flush door both read each wall pair, by one reading, and the gate's
-/// refusal names it once. Red if the gate adds the flush door's finding
+/// flush door both read each wall pair, by one reading, and the gate
+/// names it once. Red if the gate adds the flush door's finding
 /// beside the census's own.
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic)]
@@ -1420,9 +1444,7 @@ mod gate3_rows {
         )
         .expect("the cube grafts above the other");
         let file = geom_core::FileCoincidence::new(tol.eps());
-        let Err(StepImportError::TierInvalid { errors, .. }) = gate3(body, tol, file) else {
-            panic!("the stacked cubes' undecided pairs refuse the gate");
-        };
+        let (_, _, errors) = gate3(body, tol, file).expect("findings between two solids");
         let pairs: Vec<[topo::FaceKey; 2]> = errors
             .iter()
             .filter_map(|e| match *e {
