@@ -504,7 +504,7 @@ fn row<T: Scalar>(scalar: &str, verb: Verb, w: &Witness<T>, r: f64) {
             "{what}: the band over the arcs is a torus or a frustum, got {surface:?}"
         );
         let frame = match surface {
-            geom::Surface::Torus { frame, .. } => frame,
+            geom::Surface::Torus { frame, .. } => *frame,
             geom::Surface::Cone(cone) => cone.held_frame(),
             _ => unreachable!("matched a torus or a cone above"),
         };

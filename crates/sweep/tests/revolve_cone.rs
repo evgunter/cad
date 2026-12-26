@@ -50,7 +50,8 @@ fn a_revolved_wall_stores_its_run_over_its_rise() {
         assert_eq!(
             cone.slope().get().to_bits(),
             (run / rise).to_bits(),
-            "{run} over {rise}: stored {slope:?}"
+            "{run} over {rise}: stored {:?}",
+            cone.slope()
         );
     }
 }

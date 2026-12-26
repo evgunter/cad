@@ -2077,6 +2077,11 @@ fn an_enclosing_patch_holds_its_chart() {
         geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
         geom::ConeSlope::fixture_half_angle(0.6),
     ));
+    let held_at_a_circle = Surface::Cone(geom::Cone::at_circle(
+        geom::Frame::new(Point3::new(0.1, 0.2, 0.3), Vec3::unit_z(), Vec3::unit_x()),
+        geom::Radius::fixture(1.5, geom_core::Tol::witness()),
+        geom::ConeSlope::fixture(1e-4),
+    ));
     let sphere = Surface::Sphere {
         frame: geom::Frame::new(Point3::new(1.0, -2.0, 0.5), Vec3::unit_y(), Vec3::unit_z()),
         radius: geom::Radius::fixture(3.0, geom_core::Tol::witness()),
@@ -2106,6 +2111,11 @@ fn an_enclosing_patch_holds_its_chart() {
             ((0.0, 3.0), (-1e-3, 1e-3)),
         ),
         ("a wide cone window", cone, ((-9.0, 9.0), (2.0, 5.0))),
+        (
+            "a slender cone about the circle it is held at",
+            held_at_a_circle,
+            ((0.0, TAU), (-1.0, 1.0)),
+        ),
         (
             "a sphere's pole",
             sphere.clone(),

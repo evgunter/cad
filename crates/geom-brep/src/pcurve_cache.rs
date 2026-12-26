@@ -17165,6 +17165,9 @@ mod closed_image_rows;
 pub(crate) mod closed_seam_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
+mod cone_at_a_circle_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod cone_line_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]

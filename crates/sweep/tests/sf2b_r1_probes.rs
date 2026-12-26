@@ -250,7 +250,6 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
     let Surface::Cone(held_cone) = moved else {
         panic!("a cone's offset is a cone");
     };
-    let carrier_frame = held_cone.held_frame();
     let apex = held_cone.apex();
     // The raw mint slides the apex UP for d = −t, so the radius at any
     // station below it GROWS: the mint answered the OPPOSITE nappe.
@@ -276,7 +275,7 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
     let Surface::Cone(cone) = corrected else {
         panic!("a cone's offset is a cone");
     };
-    let apex_c = held_cone.apex();
+    let apex_c = cone.apex();
     let shrunk = apex_c.y * tan_a;
     println!("[r1p3] corrected sign: base radius {r0} -> {shrunk}");
     assert!(

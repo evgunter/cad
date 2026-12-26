@@ -84,13 +84,11 @@ fn cone_face_with_tan(body: &Body<f64>, tan_a: f64) -> FaceKey {
         .find(|(fk, _)| {
             matches!(
                 body.face_surface(*fk),
-                Ok(Surface::Cone(cone)) if (slope.get() - tan_a).abs() < 1e-9
+                Ok(Surface::Cone(cone)) if (cone.slope().get() - tan_a).abs() < 1e-9
             )
         })
         .map(|(k, _)| k)
-        .unwrap_or_else(|| {
-            panic!("no cone face with tan alpha = { let slope = cone.slope();tan_a}")
-        })
+        .unwrap_or_else(|| panic!("no cone face with tan alpha = {tan_a}"))
 }
 
 /// The face whose cylinder carries `radius`.

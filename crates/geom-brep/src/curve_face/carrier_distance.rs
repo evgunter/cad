@@ -1470,13 +1470,11 @@ fn cone_reach<T: Decide>(
     run: (T, T),
     band: Band,
 ) -> Option<MedialDistance<T>> {
-    let frame = surface
-        .frame()
-        .filter(|_| surface.kind() == geom::SurfaceKind::Cone)?;
+    let cone = surface.cone()?;
     let speed = geom::carrier_speed::speed_sup_between(carrier, run.0, run.1);
-    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - frame.origin();
-    let off_axis = from_apex.cross(frame.axis()).norm();
-    let up = from_apex.dot(frame.axis()).abs();
+    let from_apex = carrier.eval(geom::mid_param(run.0, run.1)) - cone.apex();
+    let off_axis = from_apex.cross(cone.axis()).norm();
+    let up = from_apex.dot(cone.axis()).abs();
     Some(MedialDistance::Bounded(
         off_axis.min(up) - geom_core::bisect::reach(speed, run) - band.escalate_width().at::<T>(),
     ))

@@ -126,7 +126,7 @@ fn a_plane_moved_to_the_apex_band_plans_the_ellipse_it_cuts() {
     else {
         panic!("the frustum's wall is a cone");
     };
-    let (apex, axis) = (cone.apex(), cone.axis());
+    let (apex, axis, slope) = (cone.apex(), cone.axis(), cone.slope());
 
     // The face's outward normal faces the apex, so a positive offset
     // closes the gap.
@@ -826,9 +826,9 @@ fn a_box_face_through_a_virtual_apex_builds_every_op() {
             .faces()
             .find_map(|(f, _)| match surface_of(&boxed, f) {
                 Surface::Plane { frame, .. }
-                    if (apex - held_cone.apex()).dot(frame.axis()).abs() < 1e-9 =>
+                    if (apex - frame.origin()).dot(frame.axis()).abs() < 1e-9 =>
                 {
-                    let (origin, normal) = (held_cone.apex(), frame.axis());
+                    let (origin, normal) = (frame.origin(), frame.axis());
                     Some((origin, normal))
                 }
                 _ => None,
@@ -924,7 +924,7 @@ fn a_box_face_moved_within_eps_of_a_virtual_apex_builds_every_op() {
             let (origin, normal) = boxed
                 .faces()
                 .filter_map(|(f, _)| match surface_of(&boxed, f) {
-                    Surface::Plane { frame, .. } => Some((held_cone.apex(), frame.axis())),
+                    Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
                     _ => None,
                 })
                 .min_by(|x, y| {
@@ -1075,7 +1075,7 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
                 let (origin, normal) = boxed
                     .faces()
                     .filter_map(|(f, _)| match surface_of(&boxed, f) {
-                        Surface::Plane { frame, .. } => Some((held_cone.apex(), frame.axis())),
+                        Surface::Plane { frame, .. } => Some((frame.origin(), frame.axis())),
                         _ => None,
                     })
                     .min_by(|x, y| {

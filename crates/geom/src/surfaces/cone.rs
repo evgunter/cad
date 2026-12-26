@@ -27,7 +27,7 @@
 
 use core::fmt;
 
-use geom_core::lift::Lift;
+use geom_core::lift::{Lift, TryLift};
 use geom_core::{Point3, Real, UnitVec3, Vec3};
 
 use super::{ConeSlope, Radius, SurfaceJet};
@@ -258,6 +258,23 @@ impl<T: Real> Cone<T> {
             },
             slope: self.slope.lifted(lift),
         }
+    }
+
+    /// **This cone at another scalar, about `frame`**, its sizes by the
+    /// lift `lift`, which keeps where it is held; `None` where the lift
+    /// takes one of them to no size.
+    #[must_use]
+    pub fn try_lifted<U: Real>(
+        &self,
+        lift: &impl TryLift<T, U>,
+        frame: Frame<U>,
+    ) -> Option<Cone<U>> {
+        let hold = match self.hold {
+            ConeHold::Apex => ConeHold::Apex,
+            ConeHold::Circle(radius) => ConeHold::Circle(radius.try_lifted(lift)?),
+        };
+        let slope = self.slope.try_lifted(lift)?;
+        Some(Cone { frame, hold, slope })
     }
 }
 

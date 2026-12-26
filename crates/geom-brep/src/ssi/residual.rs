@@ -200,7 +200,12 @@ impl ImplicitForm {
         let stored = surface
             .frame()
             .ok_or("only an analytic surface has a chart frame")?;
-        let (origin, frame) = certified_frame(&stored);
+        let (held, frame) = certified_frame(&stored);
+        // A cone's canonical form stands about its apex, derived on the
+        // enclosure: at `f64` its rounding would go unbounded.
+        let origin = geom_core::scalar_map::Included::included::<Interval>(surface)
+            .cone()
+            .map_or(held, |cone| cone.apex() - geom_core::Point3::origin());
         if !frame
             .iter()
             .all(|v| v.x.is_certified() && v.y.is_certified() && v.z.is_certified())

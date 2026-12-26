@@ -103,7 +103,6 @@ fn both_doors_mint_the_turned_offset_on_both_nappes() {
             let Surface::Cone(cone) = &want else {
                 panic!("a cone's offset is a cone");
             };
-            let carrier_frame = cone.held_frame();
             let b = cone.apex();
             let mut work = body.clone();
             let moves = moves_by(charts(&work), -d);
@@ -442,14 +441,7 @@ fn the_displacement_moves_the_face_along_its_own_outward_normal() {
         assert_eq!(nappe, want);
         let (sin_a, cos_a) = slope.sin_cos();
         for d_face in [-T, T] {
-            let action = ConeOffset::new(
-                geom::Line {
-                    origin: apex,
-                    dir: geom::stated_direction(axis),
-                },
-                slope,
-                nappe.turn(d_face),
-            );
+            let action = ConeOffset::new(cone, nappe.turn(d_face));
             for p in corners(&body, face) {
                 let w = p - apex;
                 let s = if w.dot(axis) < 0.0 { -1.0 } else { 1.0 };

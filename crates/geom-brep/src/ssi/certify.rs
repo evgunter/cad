@@ -3596,15 +3596,10 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            Surface::Cone(geom::Cone::at_apex(
-                mid,
-                slope
-                    .try_lifted(&geom_core::lift::CertifiedPoint)
-                    .ok_or_else(inexact)?,
-            ))
-        }
+        Surface::Cone(cone) => Surface::Cone(
+            cone.try_lifted(&geom_core::lift::CertifiedPoint, mid)
+                .ok_or_else(inexact)?,
+        ),
         Surface::Sphere { radius, .. } => Surface::Sphere {
             frame: mid,
             radius: radius
