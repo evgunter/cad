@@ -4188,6 +4188,10 @@ pub struct PlacementProposal {
     /// an expression. A removed row's number goes with the row that showed
     /// it.
     pub offsets_gone: Vec<Formula>,
+    /// **The variables by name that a side kept as it was written no longer
+    /// reads**: a face that one names is read itself in the flag it makes
+    /// with an edge of its own.
+    pub names_gone: Vec<VarId>,
     /// **The pairs that do not meet where their mate stands the copy**, by
     /// their rows, and the angle they stand apart by, in radians: a mate
     /// holds its first pair whole, and a later edit may turn the bodies'
@@ -7803,10 +7807,12 @@ impl PlacementEditor {
                 },
             ));
         }
+        let names_gone = pairs::names_gone(&draft, doc, &mates);
         let apart = pairs::pairs_apart(&draft, (doc, ev, tol), &mates);
         Ok(PlacementProposal {
             door: draft.door.clone(),
             offsets_gone,
+            names_gone,
             apart,
             mates,
             values,

@@ -405,6 +405,45 @@ fn negated(by: &Formula) -> Result<Formula, pncad::document::DimensionError> {
     }
 }
 
+/// [`PlacementProposal::names_gone`] of `mates`.
+pub(super) fn names_gone(
+    draft: &DraftInputs,
+    doc: &Doc<ProfileProgram>,
+    mates: &[ProposedMate],
+) -> Vec<VarId> {
+    fn names(doc: &Doc<ProfileProgram>, read: &Operand, out: &mut Vec<VarId>) {
+        match written_side(doc, read) {
+            Operand::Var(var) if doc.var_name(var).is_some() => out.push(var),
+            Operand::Pose(def) => {
+                for (_, read, _, _) in def.reads() {
+                    names(doc, read, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let named = |side: &RoleRead<Operand>| {
+        let mut out = Vec::new();
+        names(doc, &side.read, &mut out);
+        out
+    };
+    let mut gone = Vec::new();
+    for mate in mates {
+        for (side, now) in [(MateSide::On, &mate.mate.on), (MateSide::To, &mate.mate.to)] {
+            let now = named(now);
+            for row in mate.rows.iter().map(|&at| &draft.rows[at]) {
+                let was = row.side(side).written().map(|(read, _)| named(read));
+                for var in was.into_iter().flatten() {
+                    if !now.contains(&var) && !gone.contains(&var) {
+                        gone.push(var);
+                    }
+                }
+            }
+        }
+    }
+    gone
+}
+
 /// [`PlacementProposal::apart`] of `mates`.
 pub(super) fn pairs_apart(
     draft: &DraftInputs,

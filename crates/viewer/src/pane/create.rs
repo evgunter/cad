@@ -1136,7 +1136,8 @@ pub(crate) fn dropped_equation(
 
 /// **What `proposal` lets go of, said as it lands**
 /// ([`crate::placement::PlacementProposal::lets_go`]): each number or
-/// formula by the name of what it set; `None` where nothing goes.
+/// formula by the name of what it set, and each variable that a side read
+/// by name; `None` where nothing goes.
 fn goes_said(
     doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
     notation: Notation,
@@ -1147,6 +1148,7 @@ fn goes_said(
             let written = crate::placement::value_text(doc, by);
             crate::props::formula_equation(doc, by, Some(name), &written, notation).to_string()
         })
+        .chain((proposal.names_gone.iter()).filter_map(|&var| Some(doc.var_name(var)?.to_string())))
         .collect();
     let said = said.join(", ");
     (!said.is_empty()).then(|| {

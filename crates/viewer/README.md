@@ -1845,7 +1845,8 @@ decisions are:
     that sets nothing any more, one in a removed pair's offset among them,
     and the offset of a whole mate that no pair left runs along. A number
     that the copy goes on standing by, under another name too, is kept as it
-    was typed.
+    was typed. A face that a variable names is read itself in the flag that it
+    makes with its edge, and the name is said to go.
 - **Two mates that no one mate says are refused where they are written**,
   whether they agree or not, and the panel says which of these it is
   (`src/one_mate.rs`):

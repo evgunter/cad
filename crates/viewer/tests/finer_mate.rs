@@ -1396,8 +1396,25 @@ fn an_edge_of_a_named_face_joins_the_rest() {
     scene.mated(&[REST]);
     scene.name_the_target("deck");
     let mut tool = scene.editor();
+    // Beside a side, the name stays in what the mate reads.
+    let names_gone = |scene: &Scene, tool: &PlacementEditor| {
+        let (doc, ev) = scene.session.landed_pair().expect("landed");
+        let proposal = (tool.proposal(doc, ev, scene.session.tol())).expect("a bundle");
+        let names = proposal
+            .names_gone
+            .iter()
+            .filter_map(|&var| doc.var_name(var));
+        names.map(ToString::to_string).collect::<Vec<_>>()
+    };
+    let mut beside = tool.clone();
+    let level = scene.faces(RIGHT_LEVEL);
+    scene.give(&mut beside, level);
+    assert_eq!(names_gone(&scene, &beside), Vec::<String>::new());
+    // A flag of the face with its edge reads the face, and says that it does.
     let edges = scene.front_edges();
-    scene.pick_pair(&mut tool, edges);
+    scene.give(&mut tool, edges);
+    assert_eq!(names_gone(&scene, &tool), ["deck"]);
+    scene.lands(&mut tool);
     assert_eq!(scene.counts(), (1, 1));
     assert!(scene.holds(REST, -1.0) && scene.holds(FRONT_LEVEL, 1.0));
 }
