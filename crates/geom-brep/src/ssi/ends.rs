@@ -2183,7 +2183,8 @@ mod tests {
     /// [`slow_rise`]'s first arm ended at its third's crossing, at 0.95
     /// and 1.5 ε; a circle that goes a tenth of a millimetre over the side
     /// of a wall a millimetre wide, ended where it comes back in and where
-    /// it next leaves; and a saddle half an ε from the plane, one arm ended
+    /// it next leaves, which is what the match takes where the exit is
+    /// missing, passing over the nearer one; and a saddle half an ε from the plane, one arm ended
     /// at both of the other's. The first two are certified ended at their
     /// own crossings. The saddle is refused there too, its arms being
     /// within ε of a crossing of themselves.
@@ -2241,8 +2242,19 @@ mod tests {
             .collect();
         let own = ended(&circle, &flat, &states, [cx + half, 1.0]);
         assert!(own.is_ok(), "{:?}", own.err());
-        for other in [[cx - half, 1.0], [0.0, at(cx)[1]]] {
-            assert!(ended(&circle, &flat, &states, other).is_err(), "{other:?}");
+        let (back, last) = ([cx - half, 1.0], [0.0, at(cx)[1]]);
+        let step = (states[states.len() - 1], at(1.02 * cx));
+        let all = [last, back, [cx + half, 1.0]];
+        let on = (&circle, &flat);
+        assert_eq!(matched(on, step, &all, &[false; 3]), Some(2));
+        assert_eq!(matched(on, step, &all[..2], &[false; 2]), Some(0));
+        for other in [back, last] {
+            let refused = ended(&circle, &flat, &states, other);
+            assert!(
+                matches!(refused, Err(SsiError::RefinementExhausted { .. })),
+                "{other:?}: {:?}",
+                refused.err()
+            );
         }
 
         let (h, c) = (2.0 * eps.sqrt(), 0.5 * eps);
