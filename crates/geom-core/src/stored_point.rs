@@ -359,7 +359,7 @@ mod rows {
 
     /// The plane `n·p = offset` of the unit normal along `n`.
     fn unit(n: [f64; 3]) -> UnitVec3<f64> {
-        UnitVec3::squared(v(n))
+        UnitVec3::along(v(n))
     }
 
     /// **A plane that no point is stated for is held at its foot, bit for
@@ -414,7 +414,7 @@ mod rows {
     fn a_plane_nearly_along_a_face_is_held_as_sharply_as_it_is_known() {
         use crate::Interval;
         let n = Vec3::new(1.0, 1e-6, 0.0).map(Interval::from_f64);
-        let n = UnitVec3::squared(n);
+        let n = UnitVec3::along(n);
         let offset = Interval::from_bounds(1000.0, 1000.001);
         let held = of_offset_plane(n, offset);
         for c in [held.x, held.y, held.z] {
