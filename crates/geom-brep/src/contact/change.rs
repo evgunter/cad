@@ -233,6 +233,18 @@ pub(crate) fn place_at<T: Decide>(
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
 }
 
+/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// to be within the band, measured along the edge (C7, "An edge's ends are
+/// its vertices"), as a stretch between two breakpoints is
+/// ([`super::stretches`]).
+pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
+    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
+        [(span.0, t), (t, span.1)]
+            .into_iter()
+            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+    })
+}
+
 /// **How far a face goes from the edge between the carrier's `t` and the edge's
 /// `end`**, at most: its farthest point there from the edge's point at its
 /// own height, in metres. Read where the face's chart runs along the edge

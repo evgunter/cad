@@ -92,7 +92,7 @@
 
 mod change;
 
-pub(crate) use change::{ChangeThere, changes_over, place_at, reach_past};
+pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -128,8 +128,8 @@ geom_core::decisions! {
         RowOnPlane,
         /// Which way an edge runs along a spline wall's row.
         RowWay,
-        /// Where a breakpoint lies on the edge, against an end of it or
-        /// another curve's breakpoint; and that the edge runs past the band
+        /// Where a breakpoint, or a change of the crease, lies on the edge,
+        /// against an end of it or another curve's breakpoint; and that the edge runs past the band
         /// along a spline carrier.
         RowSpan,
         /// Whether a stretch of a knot span at an end of the edge is read,

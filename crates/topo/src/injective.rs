@@ -72306,6 +72306,89 @@ mod margin_reach_rows {
         assert_eq!(held(&[Concave, Convex], &[1]), Ok(()), "beside one alone");
     }
 
+    /// **A pair along both pieces of an edge that turns is certified by
+    /// neither's crease.** One fold, half a radian, whose shared edge is two
+    /// pieces end to end, and cells that lie across their join, so each
+    /// face's zero side is along both. The turn the carrier reads is
+    /// concave. Two concave pieces certify the pair and two convex ones
+    /// contradict it; one of each leaves it uncertified, whichever comes
+    /// first and whichever face does. Red if the side is held to no turn, if
+    /// a crease of the other turn is passed over, or if one piece that agrees
+    /// answers for both.
+    #[test]
+    fn a_pair_along_both_ways_an_edge_turns_is_not_certified() {
+        use crate::EdgeClass as C;
+        use geom_brep::Convexity::{self, Concave, Convex};
+        let phi = 0.5_f64;
+        let (o, mid, end) = ([0.0; 3], [0.5, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        let read = |turns: [Convexity; 2], swap: bool| {
+            let rims = |backward: bool| {
+                let mut near = line(1, [1, 6], o, mid);
+                let mut far = line(2, [6, 2], mid, end);
+                near.uses[0].plus = !backward;
+                far.uses[0].plus = !backward;
+                vec![near, far]
+            };
+            let classed = |b: Boundary| {
+                b.with_class(key(1), C::Crease(turns[0]))
+                    .with_class(key(2), C::Crease(turns[1]))
+            };
+            let x = classed(boundary(
+                rims(false),
+                &[
+                    (1, o),
+                    (6, mid),
+                    (2, end),
+                    (3, [1.0, 1.0, 0.0]),
+                    (4, [0.0, 1.0, 0.0]),
+                ],
+            ));
+            let mut y = classed(boundary(
+                rims(true),
+                &[(1, o), (6, mid), (2, end), (5, [0.5, phi.cos(), phi.sin()])],
+            ));
+            y.sense = geom_brep::FaceSense::AGAINST;
+            let (sx, sy) = (floor(), folded(phi));
+            let here = Local {
+                edges: vec![0, 1],
+                vertices: vec![key(6)],
+            };
+            let near = Near {
+                edges: vec![(0, 0), (1, 1)],
+                vertices: vec![key(6)],
+            };
+            let cell = ((0.4, 0.6), (0.0, 0.1));
+            let (a, b) = (piece(1, &sx, &x, &here, cell), piece(2, &sy, &y, &here, cell));
+            if swap {
+                certify_pair(&b, &a, &near, band())
+            } else {
+                certify_pair(&a, &b, &near, band())
+            }
+        };
+        for swap in [false, true] {
+            let got = read([Concave; 2], swap);
+            assert!(matches!(got, Outcome::Certified { .. }), "{swap}: {got:?}");
+            let got = read([Convex; 2], swap);
+            assert!(
+                matches!(got, Outcome::Refuse(EngineRefusal::TurnContradicted { .. })),
+                "{swap}: {got:?}"
+            );
+            for mixed in [[Concave, Convex], [Convex, Concave]] {
+                let got = read(mixed, swap);
+                assert!(
+                    matches!(
+                        got,
+                        Outcome::Refuse(EngineRefusal::Uncertified {
+                            arm: CertificateArm::Departure,
+                            ..
+                        })
+                    ),
+                    "{mixed:?}, folded face first {swap}: {got:?}"
+                );
+            }
+        }
+    }
+
     /// **The class tier 3 kept decides which arguments run.** One fold,
     /// half a radian, far past the band, under each class, each in both
     /// pair orders:
