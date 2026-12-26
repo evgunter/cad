@@ -94,7 +94,15 @@ iteration proposes a solution at each piece of the way, and a containment
 `K(X) ⊆ int X` (Krawczyk or Hansen–Sengupta), on a box carried along with
 the solution, proves that it is the only one there and that the Jacobian
 is regular throughout. The number of pieces is bounded, and past it the
-call refuses. The margin is a named trilean, and a small one refuses.
+call refuses. The containment is strict and rounded outward, so it either
+proves this or proves nothing, and what is not proved refuses.
+
+**A proved solution is used only where it is known within ε.** The proof
+says that one solution lies in a box, and where relations nearly repeat
+one another that box can be wide. How far a solved point can be from
+where it is computed is a length, decided against ε by a named trilean
+([verdicts]). One not shown to be within ε refuses, and names the
+relations that nearly repeat.
 
 - *The way is part of the rule.* Where the values can circle a place at
   which solutions meet, two ways round it end at different solutions, so
