@@ -1,7 +1,7 @@
 ---
-id: a-meeting-on-a-closed-charts-seam-is-not-isolated
+id: a-meeting-on-an-open-spline-charts-edge-is-not-isolated
 kind: issue
-title: The spline-face arm isolates no meeting on its chart's domain edge, so a span crossing a closed chart's seam, or ending on an open chart's edge, refuses
+title: The spline-face arm isolates no meeting on an open chart's domain edge, so a span crossing there refuses
 status: open
 opened: 2026-10-27
 priority: P2
@@ -26,25 +26,18 @@ crossing on a closed chart's seam
 (`review_r2_a_crossing_on_a_closed_charts_seam_near_an_end_is_not_dropped`).
 The skip is gone, so both cases now refuse, and nothing is dropped.
 
-What remains is the refusal:
-- **a closed chart's seam** (a revolved NURBS face, a loft closed round
-  its section): the domain's edge is interior to the face, and a span
-  crossing the face there refuses;
-- **an open chart's edge**: a span whose end lies on the face's
-  boundary, a fragment the boundary pass split there among them, has
-  its end's meeting on the domain edge, and refuses for want of a box
-  that isolates it.
+What remains is the refusal on **an open chart's edge**: a span that meets
+the edge inside itself, not at an end, refuses for want of a box that isolates
+the meeting. An end on the edge is the end's box's to read (`holds_an_end`),
+and a crossing on **a closed chart's seam** is read across it, in the chart's
+cover (`Cover`, `closed_wall_rows.rs`).
 
 ## The likely fix
 
-Read a closed channel's boxes across the seam, the chart continued a
-period on (the copies the spline trim already reads a query at,
-`topo/src/spline_trim.rs` `Trim::copies`), so a
-box straddling the seam is two windows of one box. On an open chart's
-edge, isolate the end's meeting on the chart continued past its domain
-(its end Bézier cells' polynomials), or accept a floor box decided
-within the band of the boundary edge the boundary pass read at that
-end.
+Isolate the meeting on the chart continued past its domain (its end Bézier
+cells' polynomials, as `NurbsBoxes::jet_carried` reads them), or accept a
+floor box decided within the band of the boundary edge the boundary pass read
+there.
 
 Moved from SPLICE to SPLICEFACE on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 

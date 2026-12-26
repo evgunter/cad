@@ -493,6 +493,56 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// `SURFACE_OF_REVOLUTION` for a kernel spheroid: its half meridian at
+    /// `u = 0`, turned about its polar axis.
+    ///
+    /// `surface_of_revolution`: S(u, v) is `swept_curve(v)` turned by `u`
+    /// right-handed about `axis_position`, and its normal is `∂u × ∂v`. So
+    /// `u` is the kernel's, and a meridian that runs from the south pole to
+    /// the north gives the kernel's normal, outward, which is what
+    /// `same_sense` is written against. The crate docs say why the meridian
+    /// is no `ELLIPSE`.
+    fn spheroid_surface(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let meridian = self.half_meridian(frame, radii)?;
+        let location = self.cartesian_point(frame.origin(), "spheroid centre")?;
+        let direction = self.direction(frame.axis_unit(), "spheroid axis")?;
+        let turned_about = self.emit(&format!("AXIS1_PLACEMENT('', #{location}, #{direction})"));
+        Ok(self.emit(&format!(
+            "SURFACE_OF_REVOLUTION('', #{meridian}, #{turned_about})"
+        )))
+    }
+
+    /// A spheroid's meridian through `u_ref` from its south pole to its
+    /// north, as one rational cubic Bézier span on `[0, 1]`. With `a` the
+    /// equatorial radius, `c` the polar and `q = v(1 − v)`, it stands
+    /// `a·2q / (1 − 2q)` off the axis and `c·(2v − 1) / (1 − 2q)` along it,
+    /// which is the half ellipse exactly.
+    ///
+    /// One span, because Open CASCADE's volume integral runs across an
+    /// interior knot: two quadratic spans are as exact, and it measures the
+    /// whole spheroid 2.3e-4 short from them.
+    fn half_meridian(
+        &mut self,
+        frame: &geom::Frame<f64>,
+        radii: geom::SpheroidRadii<f64>,
+    ) -> Result<u64, StepExportError> {
+        let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3)
+            .unwrap_or_else(|e| unreachable!("one cubic span is a knot vector: {e}"));
+        let control = [
+            (0.0, -polar),
+            (2.0 * equatorial, -polar),
+            (2.0 * equatorial, polar),
+            (0.0, polar),
+        ]
+        .map(|(off, along)| frame.at_local((off, 0.0, along)));
+        self.b_spline_curve(&knots, &control, &[1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0])
+    }
+
     /// `EDGE_LOOP` of `ORIENTED_EDGE`s for one loop, wrapped as
     /// `FACE_OUTER_BOUND` (outer) or `FACE_BOUND` (ring), with
     /// orientation `.T.`: the stored traversal direction is already
@@ -613,12 +663,12 @@ impl<'a> Writer<'a> {
             self.body.face_surface(face_key).ok(),
             format_args!("a surface for face {face_key:?}"),
         );
-        // The surface printers: every ELEMENTARY_SURFACE of the
-        // kernel's closed enum maps to its exact AP214 twin, the
-        // kernel frame going in verbatim as the placement (see
-        // [`Self::axis2_placement`]) — never a B-spline approximation
-        // of an analytic kind (crate docs). A DESCRIBED NURBS surface
-        // prints natively since M6-3 (`Self::b_spline_surface`, the
+        // The surface printers: every analytic kind that prints maps to
+        // its exact AP214 twin, the kernel frame going in verbatim as the
+        // placement (see [`Self::axis2_placement`]) — never a B-spline
+        // approximation of an analytic kind (crate docs; a spheroid's
+        // half meridian is an exact one). A DESCRIBED
+        // NURBS surface prints natively (`Self::b_spline_surface`, the
         // loft walls).
         // The analytic arms' placement is the surface's own frame.
         let frame = || {
@@ -682,6 +732,8 @@ impl<'a> Writer<'a> {
                 let r = fmt_real(radius.get(), "sphere radius")?;
                 self.emit(&format!("SPHERICAL_SURFACE('', #{placement}, {r})"))
             }
+            // AP214 names no spheroid: `Self::spheroid_surface`.
+            Surface::Spheroid { radii, .. } => self.spheroid_surface(&frame(), radii)?,
             // `toroidal_surface`: S(u, v) = centre + (R + r·cos v)·(cos
             // u·x + sin u·y) + r·sin v·z — the kernel's `Torus`
             // formula field for field (major azimuth u about `axis`,
@@ -730,14 +782,6 @@ impl<'a> Writer<'a> {
                 }
                 self.screw_bound = Some(self.screw_bound.map_or(bound, |worst| worst.max(bound)));
                 self.b_spline_surface(wall.fit())?
-            }
-            // AP214 has no spheroid; its twin is a `SURFACE_OF_REVOLUTION`
-            // of an ellipse arc, whose printer is not written yet.
-            Surface::Spheroid { .. } => {
-                return Err(StepExportError::UnsupportedSurface {
-                    face: face_key,
-                    kind: surface.kind().name(),
-                });
             }
             // AP214's twin is `DEGENERATE_TOROIDAL_SURFACE`, whose
             // printer is not written yet.

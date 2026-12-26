@@ -18,7 +18,7 @@ fn legs_off_an_odd_start_are_square() {
     let tol = Tol::witness();
     for (x, y, long) in [(0.01234, 0.00567, 0.05), (0.0125, 0.0025, 0.0101)] {
         let mut steps = vec![
-            Step::At(Point2::new(x, y)),
+            Step::Start(Point2::new(x, y)),
             Step::LineTo(Target::Point(Point2::new(x + long, y))),
         ];
         let mut last = [x + long, y];
