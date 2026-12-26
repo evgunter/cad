@@ -4365,6 +4365,24 @@ fn combine(node: &SymNode, kids: [&Form; 3], sess: &mut Session, early: bool) ->
             if folds {
                 return Some(Form::zero());
             }
+            // atan2(Y, 0) is a quarter turn either way for a `Y` whose sign
+            // is a fact of its form: strictly, since atan2(0, 0) is none
+            // (`trig`'s module docs).
+            if early && sess.rules.trig_of_atan && node.op == SymOp::Atan2 && b.is_zero() {
+                let half = if manifest::positive(a, sess) {
+                    1
+                } else if manifest::negative(a, sess) {
+                    -1
+                } else {
+                    0
+                };
+                if half != 0 {
+                    return Some(Form::poly(Poly::term(
+                        vec![(INDET_PI, 1)],
+                        Rat::new(half, 2, 0)?,
+                    )));
+                }
+            }
             // **The decision read at `min`/`max`**, behind every fold
             // above that reads no value (`SymRules::decision_read`):
             // `max(A, B)` IS `select(B − A, A, B)`, so the arm is the
@@ -8773,6 +8791,56 @@ mod tests {
             ]
         });
         assert_eq!(rows, ["numeric"; 5]);
+    }
+
+    /// **`atan2(Y, 0)` is a quarter turn where the form of `Y` has a sign**,
+    /// and so the lesser of it and a zero is the zero, which is how a
+    /// rounded corner's arc states its start. It folds nothing for a `Y`
+    /// that may vanish or be negative (a parameter, its square, a root), nor
+    /// for a second operand that is zero in value alone.
+    #[test]
+    fn rule_d_folds_atan2_over_the_zero_form_where_the_first_has_a_sign_and_nothing_else() {
+        let half_pi = || Sym::pi() / Sym::from_f64(2.0);
+        let (rows, counts) = with_session(budget(), || {
+            let x = p("x", 0.37);
+            let zero = Sym::zero();
+            let r = Sym::from_f64(0.2);
+            let y = x * x + Sym::from_f64(1.0);
+            [
+                how((r * r).atan2(zero) - half_pi()),
+                how(y.atan2(zero) - half_pi()),
+                how((zero - y).atan2(zero) + half_pi()),
+                how(y.sqrt().atan2(zero) - half_pi()),
+            ]
+        });
+        assert_eq!(rows, ["proven"; 4], "{counts:?}");
+        let (rows, _) = with_session(budget(), || {
+            let x = p("x", 0.37);
+            let x2 = p("x2", 0.37);
+            let zero = Sym::zero();
+            [
+                how(x.atan2(zero) - half_pi()),
+                how((x * x).atan2(zero) - half_pi()),
+                how(x.sqrt().atan2(zero) - half_pi()),
+                how((x * x + Sym::from_f64(1.0)).atan2(x - x2) - half_pi()),
+            ]
+        });
+        assert_eq!(rows, ["numeric"; 4]);
+        // Over a box the arc's start is read at its one arm: a zero that the
+        // tier proves.
+        let (proven, _) = with_session(budget(), || {
+            let x = over("x", 0.1, 0.4);
+            let y = x * x + Sym::from_f64(1.0);
+            // A `min` takes no arm before the session has decided.
+            let _ = y.sign_within(band());
+            let before = session_counts().expect("inside a session").symbolic;
+            let zero = Sym::zero();
+            let start = y.atan2(zero).min(zero.atan2(y.sqrt()));
+            let read = crate::k_stats::decide(SymAsked::SymTest, Margin::of(start), band());
+            let after = session_counts().expect("inside a session").symbolic;
+            (read, after - before)
+        });
+        assert_eq!(proven, (Ok(Sign::Zero), 1));
     }
 
     /// **Rule D's third fold: `sin`/`cos` at an exact half-multiple of

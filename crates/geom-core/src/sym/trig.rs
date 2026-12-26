@@ -156,6 +156,12 @@
 //! not the zero form (a numeric zero is a coincidence, not a form),
 //! and any `N` that is non-negative only in value.
 //!
+//! **Its twin: `atan2(Y, 0) = ±π/2` for a `Y` positive or negative by its
+//! syntax.** The point `(0, Y)` is a quarter turn round either way. Here the
+//! sign has to be strict (`manifest::positive`, `manifest::negative`):
+//! `atan2(0, 0)` is `0` and no quarter turn. The second operand is the zero
+//! form, as the first is above.
+//!
 //! **The third fold: `sin`/`cos` at an exact half-multiple of π**
 //! (`fold_at_half_pi`) — what the branch-stabilized azimuth leaves
 //! behind on a definitely-negative frame, where the phase is
