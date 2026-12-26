@@ -191,9 +191,13 @@ pub(crate) fn faces_stand_apart<T: geom_brep::ScalarLanes>(
 /// - **The slab that an aimed cover adds**, between the face's supports along
 ///   the aim and as wide as its carrier's ball. The supports are the cover's
 ///   boundary's and those of the carrier's crests, less each crest placed
-///   definitely out of the face. A crest inside the feet is never placed out:
-///   the placement is past Kε from the boundary, and the feet are within 2ε of
-///   it. So the region's greatest is at a crest that the supports hold or at a
+///   definitely out of the face. A crest inside the feet is never placed out.
+///   A sphere's and a torus's region answer *outside* only of a point past Kε
+///   from every edge (one in the band of an edge refuses), and by a path on the
+///   surface whose every decision is definite ([`crate::ray_walk`],
+///   `sphere_region`, `torus_region`: `contains`). The feet are within 2ε of the
+///   edges, so moving the boundary to them does not cross the point, and leaves
+///   its side as it was. So the region's greatest is at a crest that the supports hold or at a
 ///   foot, past them by at most 2ε. `b` is within the supports on a curved edge.
 ///   The foot brought back to them along the aim is then no farther from `b`
 ///   than `f` is. On a straight edge, which a sphere admits where it is a chord
