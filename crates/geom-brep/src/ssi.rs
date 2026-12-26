@@ -818,7 +818,7 @@ pub enum SsiError {
     /// The pair's pose, or its closed-form section, which seeds the march
     /// and counts its branches, ran out of a cap of the kernel's
     /// ([`crate::SectionError::Spent`]). It reads the pair's region and
-    /// never the caller's domain, so no knob of the door moves it, as the
+    /// never the sizes its caller names, so no knob moves it, as the
     /// seeding subdivision's ([`Self::CellBudget`]) does.
     SectionSpent(geom_core::work::RanOut),
     /// Limb 2 has no certified net of the carrier over a span of its

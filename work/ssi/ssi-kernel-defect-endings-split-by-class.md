@@ -40,3 +40,5 @@ payload, and `edge_nurbs.rs` re-types the arms it keeps.
 Re-check each `likely` or `unsure` argument before acting on it. One that fails moves the site to class 1.
 
 - 2026-11-02 — moved from SSIMARCH to SSIARITH by `git mv` when SSIMARCH merged into SSIARITH, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SSIMARCH had fallen far under it).
+
+- 2026-12-26 — `DomainUnreadable`'s reproduction is gone: no door in space takes a box, so the cube is of the ball the pair's pose gives, which `SsiScale` does not size. Whether a session's operands can still give a ball whose cube overflows is to be read again from there. `BranchOpenEnd` is gone too: an end at the region is where the branch crosses its sphere, and decides no margin.
