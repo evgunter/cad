@@ -113,7 +113,7 @@ impl<T: Real> Circles<T> {
 
     /// The radical line's signed distance `a` from the first centre
     /// along the line of centres, `r₁ − (r₁ + r₂ − d)(d − r₁ + r₂)/2d`:
-    /// the foot of the common chord, and an internal tangency's contact
+    /// the foot of the common chord, and an exact tangency's contact
     /// point. `d` must be definitely positive.
     #[must_use]
     pub fn radical(self) -> T {
@@ -190,11 +190,24 @@ where
         (self.c2 - self.c1) / self.pair.d
     }
 
-    /// The radical foot, `c₁ + û·a` on the line of centres: an internal
-    /// tangency's contact point. `d` must be definitely positive.
+    /// The radical foot, `c₁ + û·a` on the line of centres: an exact
+    /// tangency's contact point ([`Self::contact`] for one decided).
+    /// `d` must be definitely positive.
     #[must_use]
     pub fn foot(self) -> P {
         self.c1 + self.direction() * self.pair.radical()
+    }
+
+    /// **Where the circles touch**: the first's own point on the line of
+    /// centres, `c₁ ± û·r₁`, on the side of the radical foot. It lies on
+    /// the first circle, and off the second by the clearance the tangency
+    /// was decided on, whatever the centres' distance. The foot itself
+    /// leaves both by that clearance times `r₁/d`, which two nested circles
+    /// of almost one radius make large. `d` must be definitely positive.
+    #[must_use]
+    pub fn contact(self) -> P {
+        let r1 = self.pair.r1.abs();
+        self.c1 + self.direction() * self.pair.radical().select_le_zero(-r1, r1)
     }
 
     /// The ends of the chord of half-length `h` through the radical

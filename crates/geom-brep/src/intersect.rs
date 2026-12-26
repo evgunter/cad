@@ -4189,14 +4189,20 @@ pub fn cone_torus_section<T: Decide>(
         (frame, slope),
         (center, axis, ring),
         lever.into().below(),
+        &BOTH_NAPPES,
         band,
     )
     .map(|(section, _)| section)
 }
 
-/// [`cone_torus_section`], with the rows it decided `Zero` that its
-/// section stands on ([`CoaxialConeRows`]): one reading, the same
-/// decisions in the same order.
+/// A cone's nappes, each by whether it opens along the cone's axis, in the
+/// order a section reads them.
+pub(crate) const BOTH_NAPPES: [bool; 2] = [true, false];
+
+/// [`cone_torus_section`] on `nappes`, with the rows it decided `Zero` that
+/// its section stands on ([`CoaxialConeRows`]): of [`BOTH_NAPPES`] one
+/// reading, the same decisions in the same order; of one, that nappe's
+/// alone.
 ///
 /// # Errors
 ///
@@ -4204,6 +4210,7 @@ pub fn cone_torus_section<T: Decide>(
 pub(crate) fn cone_torus_section_read<T: Decide>(
     cone: &Surface<T>,
     torus: &Surface<T>,
+    nappes: &[bool],
     lever: impl Into<LeverBounds<T>>,
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
@@ -4225,6 +4232,7 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
         (frame, slope),
         (torus_frame.origin(), torus_frame.axis(), ring),
         lever.into().below(),
+        nappes,
         band,
     )
 }
@@ -4232,11 +4240,12 @@ pub(crate) fn cone_torus_section_read<T: Decide>(
 /// [`cone_torus_section`]'s reading, past the kinds: the cone by its apex,
 /// slope and frame (its own, which each circle is placed on), the
 /// torus by its centre, axis and ring,
-/// `below` the lever's lower bound.
+/// `below` the lever's lower bound, on `nappes`.
 fn coaxial_cone_torus<T: Decide>(
     (frame, slope): (Frame<T>, geom::ConeSlope<T>),
     (center, torus_axis, ring): (Point3<T>, Vec3<T>, geom::RingTorus<T>),
     below: geom_core::Lever<T>,
+    nappes: &[bool],
     band: Band,
 ) -> Result<(ConeTorusSection<T>, CoaxialConeRows), SectionError> {
     let (apex, a) = (frame.origin(), frame.axis());
@@ -4303,7 +4312,8 @@ fn coaxial_cone_torus<T: Decide>(
         apex: None,
         tangent: Vec::new(),
     };
-    for s in [T::one(), -T::one()] {
+    for &opens in nappes {
+        let s = if opens { T::one() } else { -T::one() };
         let d = (big_r * s * cos_a - c * sin_a).abs();
         let foot = big_r * sin_a + s * c * cos_a;
         let reach = r - d;

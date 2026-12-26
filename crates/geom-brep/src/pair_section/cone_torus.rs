@@ -49,12 +49,13 @@ use geom_core::{
     rounding_charge,
 };
 
+use super::coaxial::{CoaxialTouches, Nappes};
 use super::gap::Spine;
 use super::torus::{AxisPose, Ring, TorusGap, TorusPoseRefusal, Turn, axis_pose, lever};
 use super::{Components, PairPose, PairSection, ZeroVerdict};
 use crate::ExtentBall;
 use crate::aperture::{ApertureRefusal, decided_open};
-use crate::intersect::{SectionError, cone_torus_section_read};
+use crate::intersect::{BOTH_NAPPES, SectionError, cone_torus_section_read};
 
 geom_core::decisions! {
     /// What a cone against a torus reads of the cone's apex and aperture.
@@ -383,10 +384,10 @@ fn axes<T: Decide>(ring: Ring<T>, cone_axis: geom::Line<T>, band: Band) -> AxisP
     )
 }
 
-/// **Every circle a cone and a torus on its axis touch along**, each with
-/// the margins that decided it, and whether the two meet anywhere else:
-/// the cone is both its nappes, and a torus one nappe touches can cross or
-/// touch the other. No circle for a torus off the axis, whose critical gap
+/// **Every circle a cone and a torus on its axis touch along** on
+/// `nappes`, each with the margins that decided it, and whether the two
+/// meet anywhere else there: a torus one nappe touches can cross or touch
+/// the other. No circle for a torus off the axis, whose critical gap
 /// is not read here, so an undecided one refuses nothing.
 ///
 /// # Errors
@@ -396,9 +397,10 @@ fn axes<T: Decide>(ring: Ring<T>, cone_axis: geom::Line<T>, band: Band) -> AxisP
 pub(super) fn coaxial_touches<T: Decide>(
     cone: &Surface<T>,
     torus: &Surface<T>,
+    nappes: Nappes,
     band: Band,
-) -> Result<super::CoaxialTouches<T>, SectionError> {
-    let none = super::CoaxialTouches::none;
+) -> Result<CoaxialTouches<T>, SectionError> {
+    let none = CoaxialTouches::none;
     let (Some(cone_axis), Some(ring)) = (cone.axis_line(), Ring::of(torus)) else {
         return Ok(none());
     };
@@ -410,10 +412,14 @@ pub(super) fn coaxial_touches<T: Decide>(
         AxisPose::Parallel { .. } | AxisPose::Other => return Ok(none()),
     }
     let below = lever(cone_axis.origin, ring.ball());
-    let (section, rows) = cone_torus_section_read(cone, torus, below, band)?;
+    let read: &[bool] = match nappes {
+        Nappes::Both => &BOTH_NAPPES,
+        Nappes::One { opens } => &[opens],
+    };
+    let (section, rows) = cone_torus_section_read(cone, torus, read, below, band)?;
     let touched_on = rows.tangent.iter().map(|&m| rows.coaxial.jointly(m));
-    Ok(super::CoaxialTouches {
-        meet_elsewhere: !section.crossing.is_empty(),
+    Ok(CoaxialTouches {
+        meet_elsewhere: !section.crossing.is_empty() || rows.apex.is_some(),
         circles: section.tangent.into_iter().zip(touched_on).collect(),
     })
 }

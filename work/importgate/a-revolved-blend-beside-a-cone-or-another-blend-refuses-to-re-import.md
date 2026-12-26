@@ -72,17 +72,21 @@ loop. Since PR 10467 its re-import (ε 1e-9) passes the loop's bends and
 stops here: `NotYetSupported { entity: Edge, what: "a tangency of its torus
 and its cone with no closed-form locus" }`, the bulb's own blend beside its
 cone. The tour's run writes the file and does not read it back.
+
 ## Closed
 
 `geom_brep::coaxial_tangent` reads cone × torus, cone × sphere and
 torus × torus, and still promises that the pair meets on the one circle
 and nowhere else: a torus that touches one nappe and meets the other
-answers `None` there. `geom_brep::coaxial_tangent_circles` gives every
-circle the two touch along and promises nothing more, and import reads
-that one, so a dish whose cone's other nappe crosses its rim's torus
-comes back too. Both profiles above, the bulb, and four more parts
+answers `None` there. `geom_brep::coaxial_tangent_circle_by` gives the
+circle the two touch along by a given point and promises nothing more,
+and import reads that one, so a dish whose cone's other nappe crosses
+its rim's torus comes back too. Both profiles above, the bulb, and four more parts
 re-import at ε 1e-6, 1e-9 and 1.37e-12 at their closed forms, with their face
 kinds unchanged
 (`crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs`).
 A spindle torus has no section arm and no STEP export
 (`work/export/a-spindle-sheet-exports-as-degenerate-toroidal-surface.md`).
+The joined Klein bottle's file has not been read back since: the bulb's
+blend, where it stopped, is what `the_klein_bottles_bulb_imports_as_built`
+holds.

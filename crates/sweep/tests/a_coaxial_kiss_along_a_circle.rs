@@ -659,6 +659,162 @@ fn a_hair_off_the_circle_answers_one_kind_in_both_orders() {
     }
 }
 
+/// **A ball a hair smaller than its cone, and a ring a hair thinner than
+/// its neighbour, answer as the ball in the bore does**
+/// ([`a_hair_off_the_circle_answers_one_kind_in_both_orders`]), the ball
+/// on a ring with them: inside the zero band the kiss, with its walls'
+/// record; in the band's gap every op refuses on the pair's pose; past it
+/// every op builds at its closed form.
+#[test]
+fn a_hair_off_a_cone_or_a_ring_answers_one_kind_in_both_orders() {
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    type Thinner = fn(f64) -> (Body<f64>, f64);
+    let thinner: [(&str, Thinner); 3] = [
+        ("a ball in a countersink", |d| {
+            (ball(0.5 - d, 1.0), ball_volume(0.5 - d))
+        }),
+        ("a ring resting on a ring", |d| {
+            (torus(2.0, 0.5 - d, 0.0), ring_volume(2.0, 0.5 - d))
+        }),
+        ("a ball resting on a ring of its own radius", |d| {
+            (ball(0.5 - d, 0.6), ball_volume(0.5 - d))
+        }),
+    ];
+    for turned in [false, true] {
+        for (name, thinner) in thinner {
+            let still = || {
+                cone_and_ring_poses()
+                    .into_iter()
+                    .find(|pose| pose.name == name)
+                    .expect("the kiss is among the poses")
+            };
+            for k in [0.1, 3.0, 30.0, 1000.0] {
+                let (a, va) = thinner(k * zero);
+                let a = at_rest("A", a, turned);
+                let b = at_rest("B", still().b, turned);
+                let vb = still().volumes.1;
+                for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
+                    let label = format!("{name}, δ = {k}·zero, turned {turned}, {op}");
+                    match (k, &got) {
+                        (0.1, Ok(BooleanResult::Body(r))) if op.contains('∪') => {
+                            let walls =
+                                |kind: &ContactKind| matches!(kind, ContactKind::FaceFace(..));
+                            assert_eq!(
+                                r.contacts().kinds().filter(walls).count(),
+                                1,
+                                "{label}: the walls' record"
+                            );
+                        }
+                        (3.0, _) => assert!(
+                            matches!(
+                                got.as_ref().err().and_then(topo::BooleanError::escalated),
+                                Some((
+                                    topo::BooleanDecision::Coincidence(
+                                        topo::Coincide::TangentLocus,
+                                        _
+                                    ),
+                                    _
+                                ))
+                            ),
+                            "{label}: escalates on the coaxial pose, got {got:?}"
+                        ),
+                        _ => answers_apart(&label, got, want),
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **Faces that stop short of where their carriers all but touch answer
+/// at their closed forms**: each pair's carriers stand `k` of the zero
+/// band off a touch along a circle, or a kiss with its axes `k` apart, so
+/// no reading of the whole carriers decides it, and neither face comes to
+/// that circle. The two solids are apart, and every op builds, both orders.
+/// Turned off the axes, where the faces' boxes overlap and the glue door
+/// reads each pair.
+#[test]
+fn faces_short_of_the_circle_answer_whatever_their_carriers_do() {
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    let lower_half = |big: f64, r: f64, z: f64| {
+        let ends = vec![
+            (Point2::new(big - r, z), 1.0),
+            (Point2::new(big + r, z), 0.0),
+        ];
+        (revolved(bulge_loop(ends), 0.0), 0.5 * ring_volume(big, r))
+    };
+    let upper_half = |big: f64, r: f64, z: f64| {
+        let ends = vec![
+            (Point2::new(big + r, z), 1.0),
+            (Point2::new(big - r, z), 0.0),
+        ];
+        (revolved(bulge_loop(ends), 0.0), 0.5 * ring_volume(big, r))
+    };
+    // The ball's part below `cut`.
+    let ball_below = |r: f64, z: f64, cut: f64| {
+        let wide = (r * r - (cut - z).powi(2)).sqrt();
+        let bulge = (((cut - z).atan2(wide) + FRAC_PI_2) / 4.0).tan();
+        let ends = vec![
+            (Point2::new(0.0, z - r), bulge),
+            (Point2::new(wide, cut), 0.0),
+            (Point2::new(0.0, cut), 0.0),
+        ];
+        let deep = cut - (z - r);
+        let volume = PI * deep * deep * (3.0 * r - deep) / 3.0;
+        (revolved(bulge_loop(ends), 0.0), volume)
+    };
+    // The cone of half angle 30° with its apex at the origin, from `lo` to
+    // `hi`: the ball about `(0, 0, 1)` of radius 0.5 touches it at 0.75.
+    let slope = (PI / 6.0).tan();
+    let frustum = |lo: f64, hi: f64| {
+        let outline = [(0.0, lo), (lo * slope, lo), (hi * slope, hi), (0.0, hi)];
+        (
+            turned_outline(&outline),
+            frustum_volume(lo * slope, hi * slope, hi - lo),
+        )
+    };
+    let (out, up) = 0.8_f64.sin_cos();
+    let off = [
+        (3.0, 0.0),
+        (-3.0, 0.0),
+        (9.0, 0.0),
+        (-9.0, 0.0),
+        (0.0, 3.0),
+        (0.0, 9.0),
+    ];
+    for (gap, aside) in off.map(|(gap, aside)| (gap * zero, aside * zero)) {
+        let apart = 0.7 + gap;
+        for (name, (a, va), (b, vb)) in [
+            (
+                "a ball's lower part under a frustum",
+                ball_below(0.5 - gap, 1.0, 0.675),
+                frustum(0.9, 1.4),
+            ),
+            (
+                "half a ring under half a ring",
+                lower_half(2.0, 0.4, 0.0),
+                upper_half(2.0 + apart * up, 0.3, apart * out),
+            ),
+            (
+                "half a ring under a ball",
+                lower_half(1.5, 0.3, 0.0),
+                (
+                    ball(1.5 - gap, (3.24_f64 - 2.25).sqrt()),
+                    ball_volume(1.5 - gap),
+                ),
+            ),
+        ] {
+            let a = moved(a, &Affine3::translation(Vec3::new(aside, 0.0, 0.0)));
+            let a = at_rest("A", a, true);
+            let b = at_rest("B", b, true);
+            for (op, got, want) in every_op_both_orders(&a, &b, (va, vb, 0.0), tol()) {
+                let label = format!("{name}, {gap:e} off and {aside:e} aside, {op}");
+                answers_apart(&label, got, want);
+            }
+        }
+    }
+}
+
 /// **A torus whose own parallel edge lies on the circle**: its profile's
 /// vertices at the tube's top and bottom put an edge on the circle the
 /// torus touches the plate along, or the slab it is sunk in. That edge is
@@ -918,9 +1074,11 @@ fn a_coaxial_cylinder_and_torus_refuse_typed() {
 /// ring on a frustum's wall and inside it, and a ring under a dish
 /// standing on its wall, with the dish's cone's other nappe passing
 /// through the ring's tube. A cone's seam ruling crosses the circle, a straight edge
-/// within reach of the torus, so the glue door glues no circle on the
-/// first two; on the third the carriers cross besides, and the pose
-/// reading certifies no circle to glue (`geom_brep::coaxial_tangent`).
+/// within reach of the torus, so the glue door glues no circle on any of
+/// them. On the third the pose reading certifies none either, the carriers
+/// crossing besides (`geom_brep::coaxial_tangent`): that is held at the
+/// reading, where the seam does not stand in the way
+/// (`crates/geom-brep/tests/a_coaxial_pair_touches_along_its_meridians_tangent_points.rs`).
 /// Each pair is met unglued, by its order ([`refuses_by_its_order`]).
 /// Every op, both orders, at rest and turned
 /// (`work/tang/the-line-torus-guard-refuses-buildable-coaxial-cylinder-torus-poses.md`).

@@ -750,7 +750,7 @@ impl<T: Decide> SphereTorusPose<T> {
     /// **The parallel the coaxial tangency touches along**, where the pose
     /// is coaxial and its tube row decided `Zero`: the contact point of
     /// the tube circle and the sphere's meridian in their half-plane
-    /// ([`geom_core::CirclesAt::foot`], external and internal alike),
+    /// ([`geom_core::CirclesAt::contact`], external and internal alike),
     /// swept about the axis. `None` for every other pose.
     ///
     /// # Errors
@@ -773,7 +773,7 @@ impl<T: Decide> SphereTorusPose<T> {
         );
         let p = Circles::new((c2 - c1).norm(), ring.r(), self.radius)
             .at(c1, c2)
-            .foot();
+            .contact();
         let rho = crate::intersect::section_size(p.x, "tangent parallel's radius")?;
         Ok(Some(ring.parallel(rho, p.y)))
     }
@@ -1253,8 +1253,9 @@ struct ToriAxes<T: Real> {
 
 impl<T: Decide> ToriAxes<T> {
     /// Whether the two are one surface ([`tori_coincide`]), then the axis
-    /// pose of the second over the smaller ball; `None` where either is
-    /// no torus.
+    /// pose of the torus with the smaller ball against the other, over that
+    /// ball: the same reading in either order, the rings and the parallel
+    /// pose's direction in the order asked. `None` where either is no torus.
     fn read(a: &Surface<T>, b: &Surface<T>, band: Band) -> Option<Result<Self, TorusPoseRefusal>> {
         let (r1, r2) = (Ring::of(a)?, Ring::of(b)?);
         Some((|| {
@@ -1267,26 +1268,40 @@ impl<T: Decide> ToriAxes<T> {
             // reach, and where the comparison is not decided either
             // serves.
             let (b1, b2) = (r1.ball(), r2.ball());
-            let ball = match geom_core::k_stats::decide(
+            let second_smaller = match geom_core::k_stats::decide(
                 TorusPairRead::SmallerBall,
                 Margin::of(b2.radius() - b1.radius()),
                 band,
             ) {
-                Ok(Sign::Negative) => b2,
-                Ok(Sign::Positive | Sign::Zero) | Err(_) => b1,
+                Ok(Sign::Negative) => true,
+                Ok(Sign::Positive | Sign::Zero) | Err(_) => false,
             };
-            let (c2, a2) = (r2.center, r2.axis);
+            let (large, small, ball) = if second_smaller {
+                (r1, r2, b2)
+            } else {
+                (r2, r1, b1)
+            };
+            let (c2, a2) = (small.center, small.axis);
             // The centre's height is read off `c2` itself, which the turn
             // onto the torus axis lifts by its station from the pivot
             // times `1 − cos`, at most `sin²`.
             let turn = |t: &Turn<T>| (c2 - t.at).dot(a2.get()).abs() * t.tilt.powi(2);
             let axes = axis_pose(
-                r1.frame().axis_line(),
-                r2.frame().axis_line(),
+                large.frame().axis_line(),
+                small.frame().axis_line(),
                 turn,
                 ball,
                 band,
             );
+            // From the first's axis to the second's.
+            let axes = match axes {
+                AxisPose::Parallel { e, toward, slack } if !second_smaller => AxisPose::Parallel {
+                    e,
+                    toward: -toward,
+                    slack,
+                },
+                axes => axes,
+            };
             Ok(Self {
                 rings: [r1, r2],
                 ball,
@@ -1297,9 +1312,12 @@ impl<T: Decide> ToriAxes<T> {
 }
 
 /// The two tube circles of coaxial tori, in the half-plane where the
-/// first's centre is `(R₁, 0)`.
+/// first's centre is `(R₁, 0)`. The centres' height apart is the mean of
+/// it along either axis, so the two orders read one number.
 fn coaxial_tubes<T: Decide>([r1, r2]: [Ring<T>; 2]) -> ([Point2<T>; 2], Circles<T>) {
-    let z2 = (r2.center - r1.center).dot(r1.axis.get());
+    let between = r2.center - r1.center;
+    let (along, across) = (between.dot(r1.axis.get()), between.dot(r2.axis.get()));
+    let z2 = ((along.abs() + across.abs()) * T::from_f64(0.5)).copysign(along);
     let centers = [
         Point2::new(r1.big_r(), T::zero()),
         Point2::new(r2.big_r(), z2),
@@ -1338,7 +1356,8 @@ fn coaxial_tube_rows<T: Decide>(
 
 /// **The parallel two coaxial tori touch along**: the contact point of
 /// their tube circles in the half-plane, external and internal alike
-/// ([`geom_core::CirclesAt::foot`]), swept about the axis.
+/// ([`geom_core::CirclesAt::contact`]), swept about the axis: on the
+/// first tube, and off the second by the tube row's own margin.
 ///
 /// # Errors
 ///
@@ -1347,7 +1366,7 @@ fn coaxial_tube_rows<T: Decide>(
 /// axis in real numbers, which no row decides at the contact.
 fn tori_tangent_parallel<T: Decide>(rings: [Ring<T>; 2]) -> Result<Curve3<T>, SectionError> {
     let ([c1, c2], tubes) = coaxial_tubes(rings);
-    let p = tubes.at(c1, c2).foot();
+    let p = tubes.at(c1, c2).contact();
     let rho = crate::intersect::section_size(p.x, "tangent parallel's radius")?;
     Ok(rings[0].parallel(rho, p.y))
 }

@@ -3201,10 +3201,10 @@ fn an_off_axis_cone_torus_routes_to_the_general_rung() {
 /// torus's tube from inside, and one crossing it (`st_anytube`).
 #[test]
 fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
-    let coaxial_tangent_circle = |a: &Surface<f64>,
-                                  b: &Surface<f64>,
-                                  extent: geom_core::Lever<f64>,
-                                  band: geom_core::Band| {
+    let touch = |a: &Surface<f64>,
+                 b: &Surface<f64>,
+                 extent: geom_core::Lever<f64>,
+                 band: geom_core::Band| {
         geom_brep::coaxial_tangent(a, b, extent, band).map(|t| t.map(|t| t.circle))
     };
     let axis = Vec3::new(0.0, 0.0, 1.0);
@@ -3226,11 +3226,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             );
         }
     };
-    let touching = coaxial_tangent_circle(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
+    let touching = touch(&cylinder, &sphere(1.0), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of the cylinder's radius touches it along its equator");
     on_both(&touching, &cylinder, &sphere(1.0));
-    let crossing = coaxial_tangent_circle(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
+    let crossing = touch(&cylinder, &sphere(1.5), fixture_lever(1.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         crossing.is_none(),
@@ -3240,11 +3240,11 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.5), axis, u_ref),
         ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
     };
-    let inside = coaxial_tangent_circle(&sphere(2.0), &torus, fixture_lever(4.0), band())
+    let inside = touch(&sphere(2.0), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies")
         .expect("a sphere of radius R − r touches the tube from inside along one parallel");
     on_both(&inside, &sphere(2.0), &torus);
-    let through = coaxial_tangent_circle(&sphere(2.5), &torus, fixture_lever(4.0), band())
+    let through = touch(&sphere(2.5), &torus, fixture_lever(4.0), band())
         .expect("the coaxial pose classifies");
     assert!(
         through.is_none(),
@@ -3261,12 +3261,12 @@ fn a_coaxial_tangent_circle_is_built_only_where_the_pose_reads_tangent() {
             Vec3::unit_y(),
         ),
     };
-    let crown = coaxial_tangent_circle(&cap(0.0), &torus, fixture_lever(4.0), band())
+    let crown = touch(&cap(0.0), &torus, fixture_lever(4.0), band())
         .expect("the square pose classifies")
         .expect("a plane on the tube's top touches it along a circle");
     on_both(&crown, &cap(0.0), &torus);
     let tilted = cap(0.5 * eps());
-    let got = coaxial_tangent_circle(&tilted, &torus, fixture_lever(4.0), band());
+    let got = touch(&tilted, &torus, fixture_lever(4.0), band());
     assert!(
         matches!(&got, Err(SectionError::Escalated(d)) if d.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusNormal.erased())),
         "an in-band tilt leaves the tangency undecided: {got:?}"

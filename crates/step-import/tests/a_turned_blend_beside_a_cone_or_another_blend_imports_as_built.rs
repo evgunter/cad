@@ -2,7 +2,7 @@
 //! as it was built**: a meridian whose arcs run tangent into a taper or
 //! into another arc revolves to a cone, torus or sphere tangent to its
 //! neighbour along a circle about the shared axis
-//! (`geom_brep::coaxial_tangent_circles`). Import states that edge as the
+//! (`geom_brep::coaxial_tangent_circle_by`). Import states that edge as the
 //! pair's tangency, and the body that comes back has the built body's
 //! census, face kinds and closed-form volume.
 //!
@@ -315,6 +315,67 @@ fn a_wedge_ring_both_nappes_touch_imports_as_built() {
     imports_as_built("a wedge ring whose rim both nappes touch");
 }
 
+/// `text` with the tube radius of its torus `of`, counted from 0, moved.
+fn tube_moved(text: &str, of: usize, by: f64) -> String {
+    let (at, _) = text
+        .match_indices("TOROIDAL_SURFACE(")
+        .nth(of)
+        .expect("a torus of the file");
+    let end = at + text[at..].find(')').expect("the torus's arguments end");
+    let radius = text[..end].rfind(',').expect("the tube radius is last") + 1;
+    let stated: f64 = text[radius..end].trim().parse().expect("a tube radius");
+    format!("{}{:?}{}", &text[..radius], stated + by, &text[end..])
+}
+
+/// **Two arcs of almost one radius miss by what the file is out, and no
+/// more**: a smaller arc run tangent into a larger one that turns the same
+/// way, either torus's tube radius then moved. Within the zero band the
+/// part imports, however near the two radii are; in the band's gap it
+/// refuses, stating the miss itself.
+#[test]
+fn two_nested_arcs_miss_by_no_more_than_the_file_is_out() {
+    use Run::{Arc, Line};
+    let tol = Tol::witness();
+    let (s, c) = FRAC_PI_4.sin_cos();
+    for thinner in [0.2, 0.002] {
+        let name = format!("two arcs, {thinner} apart");
+        let inner = (0.6 + thinner * c, 0.5 + thinner * s);
+        let small = 0.4 - thinner;
+        let runs = [
+            Line((0.0, 0.0)),
+            Line((1.0, 0.0)),
+            Arc((0.6, 0.5), 0.4, 0.0, FRAC_PI_4),
+            Arc(inner, small, FRAC_PI_4, FRAC_PI_2),
+            Line((inner.0, inner.1 + small)),
+            Line((0.0, inner.1 + small)),
+        ];
+        let text = export(&name, &turned(&name, &runs, tol), tol);
+        for of in [0, 1] {
+            for widths in [0.2, -0.5, 3.0] {
+                let by = widths * tol.eps();
+                let moved = tube_moved(&text, of, by);
+                let got = import_step(&moved, &common::own_import_options(), tol);
+                let what = format!("{name}, torus {of} moved {by:e}");
+                if widths < 1.0 {
+                    assert!(got.is_ok(), "{what}: imports, got {:?}", got.map(|_| ()));
+                    continue;
+                }
+                let Err(StepImportError::Interpretation {
+                    refusal: InterpretationRefusal::SectionInBand { length, .. },
+                    ..
+                }) = &got
+                else {
+                    panic!("{what}: in band, got {:?}", got.map(|_| ()));
+                };
+                assert!(
+                    (length - by.abs()).abs() < 1e-2 * by.abs(),
+                    "{what}: the miss stated is {length:e}"
+                );
+            }
+        }
+    }
+}
+
 /// **A pair the file states tangent and its own numbers leave short of it
 /// refuses typed**: the taper's fillet, its torus's tube radius moved
 /// either way. In the band the section is undecided at the distance it was
@@ -328,17 +389,8 @@ fn a_fillet_that_misses_its_taper_by_a_hair_refuses_typed() {
         .find(|(part, ..)| *part == name)
         .expect("a part of the table");
     let text = export(name, &turned(name, &runs, tol), tol);
-    let at = text.find("TOROIDAL_SURFACE(").expect("the fillet's torus");
-    let end = at + text[at..].find(')').expect("the torus's arguments end");
-    let radius = text[..end].rfind(',').expect("the tube radius is last") + 1;
-    let stated: f64 = text[radius..end].trim().parse().expect("a tube radius");
     for widths in [3.0, -3.0, 1e3, -1e3] {
-        let moved = format!(
-            "{}{:?}{}",
-            &text[..radius],
-            stated + widths * tol.eps(),
-            &text[end..]
-        );
+        let moved = tube_moved(&text, 0, widths * tol.eps());
         let got = import_step(&moved, &common::own_import_options(), tol).map(|_| "a body");
         let Err(StepImportError::Interpretation { refusal, .. }) = &got else {
             panic!("{widths} band widths off: refuses to read the edge, got {got:?}");

@@ -17,7 +17,7 @@
 //!    ε: the section nearest the printed carrier ([`topo::section_near`],
 //!    the pair section for the pairs it serves,
 //!    [`geom_brep::crossing_section_circles`] first), the tangent locus
-//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circles`],
+//!    ([`geom_brep::tangent_locus`], [`geom_brep::coaxial_tangent_circle_by`],
 //!    [`geom_brep::shared_section_circle`]),
 //!    the wall's own iso ([`geom_brep::boundary_iso_u`]), the surface's own
 //!    seam generator. The printed carrier is then read on the built one
@@ -1546,17 +1546,12 @@ fn tangent(
         // stands normal to that axis, where the row is Positive at any
         // extent past the band, so no import's outcome turns on the bound.
         //
-        // The edge is the circle its printed middle stands nearest: a torus
-        // can touch both nappes of a cone.
+        // The edge is the circle by its printed middle: a torus can touch
+        // both nappes of a cone, or touch one and stand in the band of the
+        // other, which says nothing of this edge.
         let mid = spec.carrier.mid_point(spec.t0, spec.t1);
-        let gap = |c: &Curve3<f64>| distance_to(c, mid, file).upper;
-        let nearest = |circles: Vec<Curve3<f64>>| {
-            circles.into_iter().min_by(|a, b| gap(a).total_cmp(&gap(b)))
-        };
         let circle_at =
-            |band| match geom_brep::coaxial_tangent_circles(sa, sb, extent.above(), band)
-                .map(nearest)
-            {
+            |band| match geom_brep::coaxial_tangent_circle_by(sa, sb, mid, extent.above(), band) {
                 Ok(Some(circle)) => Ok(Some((Description::Tangent, circle))),
                 Ok(None) => geom_brep::shared_section_circle(sa, sb, band)
                     .map(|circle| circle.map(|circle| (Description::SharedRow, circle)))

@@ -72,7 +72,7 @@ Two neighbours of that mutant survive the whole suite as well, and no
 row can turn on either as the readers stand. Both are said at their
 sites.
 
-- **`coaxial_tangent_circles` handed `extent.below()`** (in `tangent`).
+- **`coaxial_tangent_circle_by` handed `extent.below()`** (in `tangent`).
   The one row there that reads the extent is the torus's axis fork,
   `pt_axis_in_plane`, which takes its Zero for the meridian pose, so the
   contract's bound is from above. The tangent arm is reached only where
@@ -82,7 +82,7 @@ sites.
   moves `pt_axis_normal`, levered at the torus's own `R + r`, and never
   a reading at the extent.
 - **`above` without the cone apexes' reach.** No cone arm reads `above`:
-  `coaxial_tangent_circles` reads a cone against a sphere or a torus, its
+  `coaxial_tangent_circle_by` reads a cone against a sphere or a torus, its
   angles levered from the apex over the partner's own ball, and takes
   nothing from the extent.
 

@@ -336,10 +336,10 @@ pub use pair_section::{
     SiteFoot, SiteMargin, SiteQuestion, SiteReading, SiteRefusal, SpanEnd, SphereTorusPose,
     SplineImplicitPose, SplinePairPose, SquareWall, SsiLane, SsiLaneOf, StStance, TorusCoincidence,
     TorusCoincidenceRead, TorusData, TorusDatum, TorusDisplacement, TorusGap, TorusPoseRefusal,
-    TorusQuestion, TorusTorusPose, TtStance, TubeBox, Turn, Winding, WindsRefusal, ZeroKind,
-    ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circles, coaxial_tangent_kinds,
-    line_tilt, pair_section, plane_torus_closed_form, spline_pair_section, square_part,
-    tori_coincide,
+    TorusQuestion, TorusTorusPose, TouchSite, TtStance, TubeBox, Turn, Winding, WindsRefusal,
+    ZeroKind, ZeroVerdict, axis_pose, coaxial_tangent, coaxial_tangent_circle_by,
+    coaxial_tangent_kinds, coaxial_touch_sites, line_tilt, pair_section, plane_torus_closed_form,
+    spline_pair_section, square_part, tori_coincide,
 };
 /// [`CarryError`]'s and [`CarryRefusal`]'s compiler-derived kinds, for a
 /// roster that samples every arm.
