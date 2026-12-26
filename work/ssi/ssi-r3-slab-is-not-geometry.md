@@ -2,11 +2,11 @@
 id: ssi-r3-slab-is-not-geometry
 kind: issue
 title: ssi: the ℝ³ lane ends an open branch at the caller's slab, which is not geometry, so slab-face flushes and slab-corner touches are artefacts of the box
-status: open
+status: dispatched
 opened: 2026-10-02
 priority: P1
 cost: M
-design: true
+branch: ssi/region-bounds-the-search
 ---
 
 
@@ -93,3 +93,13 @@ reaches one.
 - 2026-12-23 — P1, from P2: the box is not geometry and can
   still cut a branch, so `crates/geom-brep/README.md` C3 states an exception
   to its rule.
+
+## 2026-12-26: C3 decides it (SSI orchestrator)
+
+`crates/geom-brep/README.md` C3 as ratified answers "Open" above: two
+analytic surfaces are searched in a ball that holds their whole section
+where the pose gives one, cut by the operation's region, and a branch
+ends there, on a spline's rectangle, or at a node. So no door takes a box
+from its caller. What is left is a build: the domain is derived from the
+pose and the region, a pair whose ball holds its section can meet no
+boundary at all, and C3's *Not yet* on the caller's box goes with it.

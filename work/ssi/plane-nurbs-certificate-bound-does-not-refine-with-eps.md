@@ -2,10 +2,11 @@
 id: plane-nurbs-certificate-bound-does-not-refine-with-eps
 kind: issue
 title: The edge lanes re-prove limbs 1 and 2 on a spline chart instead of reading them off the pcurve row's certificate
-status: open
+status: dispatched
 opened: 2026-09-15
 priority: P1
 cost: H
+branch: ssi/edge-reads-its-row
 ---
 
 Trimmed 2026-12-24 to what Ev decided on PR 8918 (2026-12-11). The row was filed because limb 2's bound came from an image on a fixed sample schedule and did not refine with epsilon. PR 7537 deleted that image: a carrier's image on a spline wall is now one function, `geom_brep::carrier_image`, which refines to its share of the band. The older measurements are of the deleted image and are in git (`git log --follow`).

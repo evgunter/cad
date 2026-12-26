@@ -6,7 +6,6 @@ status: open
 opened: 2026-12-14
 priority: P3
 cost: M
-refs: [the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell]
 ---
 
 Split out of `the-chart-sweeps-first-order-box-reads-its-derivative-off-the-whole-span-cell`
