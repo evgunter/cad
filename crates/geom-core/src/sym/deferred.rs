@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use super::resting::{Rests, Zero};
 use super::{Beside, SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
-use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
+use crate::predicate::{Decided, MarginDiag, OpenSign, Sign};
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
 /// already in hand, or two entries a decision stands on together
@@ -104,9 +104,9 @@ pub fn with_deferred_session<R>(
 pub(super) fn defer(
     node: SymId,
     rests: Rests,
-    numeric: Result<Decided, Indeterminate>,
+    numeric: Result<Decided, OpenSign>,
     beside: Beside,
-) -> Option<Result<Decided, Indeterminate>> {
+) -> Option<Result<Decided, OpenSign>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let list = slot.as_mut()?.deferred.as_mut()?;
