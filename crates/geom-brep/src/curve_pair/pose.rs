@@ -3630,13 +3630,17 @@ fn subdivided<T: Decide>(
 }
 
 /// **How far `to` stands off the nearer of the two conics' tangents at
-/// `from`** (module docs, "A root at a found meeting").
+/// `from`**, for two conics given in one plane (module docs, "A root at a found meeting").
 fn rise<T: Decide>(
     (ka, kb): (&dyn Conic<T>, &dyn Conic<T>),
     from: &Candidate<T>,
     to: &Candidate<T>,
 ) -> T {
-    let off = |run: Vec3<T>| (to.point - from.point).cross(run).norm() / run.norm();
+    // Along the tangent's normal in the plane that holds both.
+    let off = |run: Vec3<T>| {
+        let up = ka.axis().cross(run).normalize();
+        (to.point - from.point).dot(up).abs()
+    };
     off(ka.derivative_at(from.ta)).min(off(kb.derivative_at(from.tb)))
 }
 
@@ -4054,6 +4058,7 @@ impl<T: Decide> Range<T> {
     /// root of its rounding, and say nothing. An extreme that is not told from
     /// the charge is past it.
     fn rootless(&self, size: T) -> bool {
+        // bare-rounding: pose — whether two curves touch is read at rounding's zero, owed a decision at the band.
         let charge = geom_core::rounding_charge(size);
         let below = |x: T| {
             first_road(Sign::Negative, || {
