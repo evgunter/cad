@@ -732,6 +732,37 @@ pub(crate) mod raw_door {
         Ok((reading, certificate.spend.spent - reading))
     }
 
+    /// **`questions` asked in turn of one certificate of `body`**
+    /// (`topo::test_support::asked_in_turn`): the last one's stop, the
+    /// enclosure it leaves, and the work that refining took in all.
+    ///
+    /// # Errors
+    ///
+    /// As [`mass_properties`], of any of them.
+    ///
+    /// # Panics
+    ///
+    /// On no question.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn asked_in_turn(
+        body: &Body<f64>,
+        tol: Tol,
+        questions: &[Question<f64>],
+    ) -> Result<(Stop, MassProperties<f64>, usize), MassPropsError> {
+        let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
+        let faces = crate::query::all_faces(body);
+        let Some((first, later)) = questions.split_first() else {
+            unreachable!("its caller asks a question")
+        };
+        let (mut stop, mut certificate) = measure_to(body, &faces, band, tol, *first)?;
+        for question in later {
+            certificate.ask(question.budget)?;
+            stop = certificate.settle_to(question.settle)?;
+        }
+        let refined = (certificate.runs.iter()).map(|run| run.refined).sum();
+        Ok((stop, certificate.props(), refined))
+    }
+
     /// [`mass_properties_structural`]'s closed-form walk over any body
     /// (`topo::test_support::measure_unvalidated_structural`).
     ///
@@ -900,9 +931,17 @@ fn across(read: Interval) -> f64 {
 /// its own share, and a unit of area width what lifting the least area does,
 /// half of it in the mean, since the width comes off either end. Where no
 /// area is shown positive no width of flux meets it, and the area is all it
-/// waits on.
+/// waits on. A flux or an area with no bound yet is weighed against nothing:
+/// the length has none either until every one of them is read to a bound.
 fn resolution_waits<T: AtRestPolicy>(runs: &[FaceRun<T>], len: f64) -> Option<Waits> {
     let (flux, area) = whole_width(runs);
+    if !(across(flux).is_finite() && across(area).is_finite()) {
+        return Some(Waits {
+            flux: 1.0,
+            area: 1.0,
+            of: None,
+        });
+    }
     let meets = |area| {
         geom_brep::props::quad::mean_boundary_displacement(flux, area).is_ok_and(|w| w <= len)
     };
@@ -1892,8 +1931,12 @@ impl Unit {
 /// **The size is read off the faces and not off the question**
 /// ([`FaceRun::refined`]): what their first reading cost is no reason to
 /// refine more of them, and a question that goes on where another left them
-/// takes the batch that the other would have taken there, so one asked in
-/// two parts is walked as it is asked whole.
+/// takes the batch that the other would have taken there. So a question asked
+/// in parts is walked as it is asked whole, wherever its parts wait on what the
+/// whole does. Where they do not, the two may refine in another order and stop
+/// at other rounds, each sound: a gate that walks each solid alone, beside a
+/// resolution over them all, and a question that weighs an area another did
+/// not ([`Waits`]).
 fn widest_first<T: Real>(runs: &[FaceRun<T>], spend: Spend, waits: Waits) -> (Vec<Unit>, usize) {
     let mut open: Vec<Unit> = runs
         .iter()
@@ -6706,17 +6749,32 @@ impl<T: Real> FaceRun<T> {
             } => {
                 // A round that reads the area with the flux can be worth it for
                 // the area alone, the flux at its floor.
-                let area = match (held, self.contribution.enclosure()) {
-                    (None, Some((_, area))) => {
-                        let floor =
-                            geom_brep::props::quad::at_floor(work.area_removable, across(area));
-                        if floor { 0.0 } else { work.area_removable }
+                // What the round takes off a reading with no bound has none
+                // either, however its terms were summed.
+                let worth = |weight: f64, removes: f64, read: Interval| {
+                    if weight == 0.0 {
+                        0.0
+                    } else if !across(read).is_finite() {
+                        f64::INFINITY
+                    } else if geom_brep::props::quad::at_floor(removes, across(read)) {
+                        0.0
+                    } else {
+                        weight * removes
                     }
-                    _ => 0.0,
                 };
-                let of_area = waits.area * area;
+                let (of_flux, of_area) = match self.contribution.enclosure() {
+                    Some((flux, area)) => (
+                        worth(waits.flux, work.removable, flux),
+                        if held.is_none() {
+                            worth(waits.area, work.area_removable, area)
+                        } else {
+                            0.0
+                        },
+                    ),
+                    None => (0.0, 0.0),
+                };
                 if let Some(round) = self.next_round() {
-                    let gain = waits.flux * work.removable + of_area;
+                    let gain = of_flux + of_area;
                     open(Part::Whole, round, gain, work.next_cost);
                 } else if of_area > 0.0 {
                     open(Part::Whole, ran + 1, of_area, work.next_cost);
@@ -14614,6 +14672,7 @@ mod own_sum_limit_rows {
     fn run(flux: Interval, quadrature: bool) -> FaceRun<Interval> {
         let area = Interval::from_bounds(1.0, 1.0);
         FaceRun {
+            refined: 0,
             face: FaceKey::null(),
             contribution: if quadrature {
                 FaceFlux::Quadrature { flux, area }

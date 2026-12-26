@@ -19,7 +19,6 @@ use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, grid_column, grid_vec, norm, norm_hi,
     normal_partials, range_spans, widen,
 };
-use super::run::FLOOR_SHARE;
 use crate::props::PropsError;
 use crate::props::bracket::{AbsEnclosure as _, lo_or_refuse, mid, pt};
 
@@ -546,7 +545,7 @@ impl Block {
 
     /// The step that buys the most, the width it takes off and its work;
     /// `None` where what is left is rounding, by the walk's own floor
-    /// ([`FLOOR_SHARE`]).
+    /// ([`super::run::at_floor`]).
     fn finer(&self) -> Option<Step> {
         let [by_u, by_v, by_polygon] = self.by;
         let cut = self.work.saturating_mul(2);
@@ -558,7 +557,9 @@ impl Block {
         ];
         steps
             .into_iter()
-            .filter(|&(_, gain, _, can)| can && gain > FLOOR_SHARE * self.area.width())
+            .filter(|&(_, gain, _, can)| {
+                can && gain > 0.0 && !super::run::at_floor(gain, self.area.width())
+            })
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(finer, gain, work, _)| Step { finer, gain, work })
     }

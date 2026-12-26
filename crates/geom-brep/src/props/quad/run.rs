@@ -756,10 +756,11 @@ impl CellRead {
 }
 
 /// Whether refining stopped paying on a reading `width` wide of which a finer
-/// one removes `removable`: at most [`FLOOR_SHARE`] of it.
+/// one removes `removable`: at most [`FLOOR_SHARE`] of it. One with no bound
+/// yet, of which a finer read removes no less, is not at its floor.
 #[must_use]
 pub fn at_floor(removable: f64, width: f64) -> bool {
-    removable * FLOOR_SHARE_INV <= width
+    removable < f64::INFINITY && removable * FLOOR_SHARE_INV <= width
 }
 
 /// **A rectangle face read per knot-span cell** — the cells a call read
@@ -902,7 +903,9 @@ const YIELD_BITS: u32 = 3;
 pub fn yield_rank(removable: f64, next_cost: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     let y = removable / next_cost.max(1) as f64;
-    if y.is_finite() && y > 0.0 {
+    if y == f64::INFINITY {
+        y
+    } else if y > 0.0 {
         f64::from_bits(y.to_bits() & !((1u64 << (52 - YIELD_BITS)) - 1))
     } else {
         0.0
@@ -1404,6 +1407,11 @@ mod tests {
         );
         assert_eq!(yield_rank(0.0, 1), 0.0, "nothing removable ranks last");
         assert_eq!(yield_rank(f64::NAN, 1), 0.0, "no yield ranks last");
+        assert_eq!(
+            yield_rank(f64::INFINITY, 9),
+            f64::INFINITY,
+            "a reading with no bound ranks first"
+        );
     }
 
     #[test]
@@ -1414,6 +1422,7 @@ mod tests {
             (0.0, LaneStop::Floor),
             (FLOOR_SHARE * 1.000_01, LaneStop::Refinable),
             (0.5, LaneStop::Refinable),
+            (f64::INFINITY, LaneStop::Refinable),
         ] {
             let mut run = Run::enter(RoundWindow::schedule(usize::MAX), &cost);
             assert_eq!(
