@@ -542,7 +542,11 @@ impl<T: Decide> Quadric<T> {
         if rise != Sign::Zero {
             // On a cone the turn is read at `to`'s radius, which says nothing of
             // the arc's length at `from`'s.
-            let pieces = if turn == Sign::Zero && matches!(self, Self::Cylinder { .. }) {
+            let pieces = if !OLD.load(core::sync::atomic::Ordering::Relaxed)
+                && std::env::var_os("OLDPIECE").is_none()
+                && turn == Sign::Zero
+                && matches!(self, Self::Cylinder { .. })
+            {
                 vec![piece(from, to, to)]
             } else {
                 let round = parallel(
@@ -595,6 +599,8 @@ impl<T: Decide> Quadric<T> {
         }
     }
 }
+
+pub(crate) static OLD: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
 /// **The corners of the ruled paths** from `from` to `to` on the
 /// cylinder or cone about `line`: `to`'s parallel at `from`'s azimuth,
@@ -2950,6 +2956,120 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn probe_parallel_runs() {
+        use core::sync::atomic::Ordering::Relaxed;
+        let cylinder = geom::Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let quadric = Quadric::of(&cylinder).unwrap();
+        let at = |u: f64, z: f64| Point3::new(u.cos(), u.sin(), z);
+        let mut rng = test_utils::fuzz::start("probe_parallel_runs");
+        let (e, k) = (band().zero(), band().escalate());
+        let mut tally = std::collections::BTreeMap::<(String, String, String), usize>::new();
+        for _ in 0..20000 {
+            let (h0, t0, h1, t1) = (
+                rng.range(-1.0, -0.3),
+                rng.range(-0.8, 0.8),
+                rng.range(2.0, 3.0),
+                rng.range(-0.8, 0.8),
+            );
+            let flat = rng.below(3) == 0;
+            let (t0, t1) = if flat { (0.0, 0.0) } else { (t0, t1) };
+            let (u0, u1) = (rng.range(-1.0, 0.0), rng.range(0.3, 1.4));
+            let low = |u: f64| h0 + t0 * u.cos();
+            let high = |u: f64| h1 + t1 * u.cos();
+            let mut arcs = Vec::new();
+            for (h, t) in [(h0, t0), (h1, t1)] {
+                let c = if flat {
+                    geom::Curve3::circle(
+                        Point3::new(0.0, 0.0, h),
+                        Vec3::unit_z(),
+                        geom_core::Size::fixture(1.0),
+                        Vec3::unit_x(),
+                    )
+                } else {
+                    tilted_section(h, t).0
+                };
+                arcs.push(LoopArc::of(&c, (u0, u1)).unwrap());
+            }
+            for u in [u0, u1] {
+                let ruling = geom::Curve3::Line(geom::Line {
+                    origin: at(u, 0.0),
+                    dir: geom_core::UnitVec3::exact_z(),
+                });
+                arcs.push(LoopArc::of(&ruling, (low(u), high(u))).unwrap());
+            }
+            let near = rng.below(4);
+            let u = match near {
+                0 => [u0, u1][rng.below(2)] + rng.range(-3.0, 3.0) * k,
+                _ => rng.range(-1.5, 2.0),
+            };
+            let hair = match rng.below(3) {
+                0 => 0.0,
+                1 => rng.range(-0.99, 0.99) * e,
+                _ => rng.range(-3.0, 3.0) * k,
+            };
+            let z = |rng: &mut test_utils::fuzz::Rng, u: f64| match rng.below(4) {
+                0 => rng.range(low(u), high(u)),
+                1 => low(u) - rng.range(0.01, 1.0),
+                2 => high(u) + rng.range(0.01, 1.0),
+                _ => [low(u), high(u)][rng.below(2)] + rng.range(-2.0, 2.0) * k,
+            };
+            let (za, zb) = (z(&mut rng, u), z(&mut rng, u + hair));
+            if (za - zb).abs() < 1e-3 {
+                continue;
+            }
+            for (a, b) in [((u, za), (u + hair, zb)), ((u + hair, zb), (u, za))] {
+                let clear = |(u, z): (f64, f64)| {
+                    (u - u0).abs() > 4.0 * k
+                        && (u - u1).abs() > 4.0 * k
+                        && (z - low(u)).abs() > 4.0 * k
+                        && (z - high(u)).abs() > 4.0 * k
+                };
+                let inside = |(u, z): (f64, f64)| u > u0 && u < u1 && z > low(u) && z < high(u);
+                let judged = clear(a) && clear(b);
+                let read = |old: bool| {
+                    OLD.store(old, Relaxed);
+                    let out = match quadric.paths((at(a.0, a.1), at(b.0, b.1)), band()) {
+                        Err(_) => "nopath".to_string(),
+                        Ok(paths) => paths
+                            .iter()
+                            .map(|p| match path_parity(p, &arcs, None, band()) {
+                                Ok(Some(v)) if judged => {
+                                    if v == (inside(a) != inside(b)) {
+                                        "right"
+                                    } else {
+                                        "WRONG"
+                                    }
+                                }
+                                Ok(Some(v)) if v == (inside(a) != inside(b)) => "true",
+                                Ok(Some(_)) => "FALSE",
+                                Ok(None) => "nothing",
+                                Err(_) => "open",
+                            })
+                            .collect::<Vec<_>>()
+                            .join("+"),
+                    };
+                    OLD.store(false, Relaxed);
+                    out
+                };
+                let turn = if hair.abs() < e { "none" } else { "some" };
+                *tally
+                    .entry((
+                        format!("turn {turn} {}", if judged { "clear" } else { "near" }),
+                        read(true),
+                        read(false),
+                    ))
+                    .or_default() += 1;
+            }
+        }
+        for (k, n) in tally {
+            eprintln!("RUNS {k:?} {n}");
         }
     }
 

@@ -74,3 +74,89 @@ fn a_rod_two_long_and_a_quarter_ball_leave_nothing_open() {
     });
     assert!(open.is_empty(), "a rod two long, within {half}: {open:?}");
 }
+
+#[test]
+fn probe_stepped() {
+    let budget = SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let half: f64 = std::env::var("HALF").map_or(1e-6, |h| h.parse().unwrap());
+    let (lo, hi) = (-2.0 - half, -2.0 + half);
+    let (open, _) = with_session(budget, || {
+        let sym = ParamSymbol::new(test_utils::symbol_id("deep"));
+        let deep = Sym::param_over(sym, Interval::from_bounds(lo, hi), lo, hi);
+        let tol = Tol::witness();
+        let k = Boxed::from_f64;
+        let turned = |what: &str, outline: Vec<(Boxed, Boxed, f64)>, turn| {
+            let outline = outline
+                .into_iter()
+                .map(|(x, y, b)| (Point2::new(x, y), k(b)))
+                .collect();
+            finished(what, revolved_about_y_at(outline, turn, tol), tol)
+        };
+        let top = 4.2e-5;
+        let bracket = geom_core::k_stats::Bracket::open();
+        let mut rod = turned(
+            "rod",
+            vec![
+                (k(0.0), deep, 0.0),
+                (k(1.0), deep, 0.0),
+                (k(1.0), k(top), 0.0),
+                (k(0.0), k(top), 0.0),
+            ],
+            Revolution::Full,
+        );
+        for (y, turn) in [(0.0, 2.0 * PI - 1.9), (-0.2, 0.35), (-0.2, -0.5)] {
+            let cut = turned(
+                "cut",
+                vec![
+                    (k(0.0), k(y), 0.0),
+                    (k(3.0), k(y), 0.0),
+                    (k(3.0), k(2.0), 0.0),
+                    (k(0.0), k(2.0), 0.0),
+                ],
+                Revolution::Partial(k(turn)),
+            );
+            rod = match topo::subtract(&rod, &cut, tol) {
+                Ok(topo::BooleanResult::Body(b)) => {
+                    topo::test_support::finished("the cut rod", b.body, tol)
+                }
+                o => panic!("cut {:?}", o.map(|_| ())),
+            };
+        }
+        let mut seen = std::collections::BTreeMap::<String, usize>::new();
+        for e in bracket.finish().escalations {
+            *seen
+                .entry(format!("CUTS {:?}", e.source.predicate))
+                .or_default() += 1;
+        }
+        let (sin, cos) = (PI / 3.0).sin_cos();
+        let bell = turned(
+            "bell",
+            vec![
+                (k(0.0), k(0.0), 0.0),
+                (k(1.0), k(0.0), -(PI / 12.0).tan()),
+                (k(1.5 - 0.5 * cos), k(0.5 * sin), 0.0),
+                (k(0.0), k(0.5 * sin), 0.0),
+            ],
+            Revolution::Partial(k(0.7)),
+        );
+        let bracket = geom_core::k_stats::Bracket::open();
+        let ok = topo::union(&rod, &bell, tol)
+            .map(|_| ())
+            .map_err(|e| format!("{e:?}").chars().take(300).collect::<String>());
+        eprintln!("STEPPED union {ok:?}");
+        for e in bracket.finish().escalations {
+            let n = seen
+                .entry(format!("UNION {:?}", e.source.predicate))
+                .or_default();
+            *n += 1;
+            if *n == 1 {
+                eprintln!("  first {:.400}", format!("{:?}", e.source));
+            }
+        }
+        seen
+    });
+    eprintln!("STEPPED {half:e} {open:#?}");
+}
