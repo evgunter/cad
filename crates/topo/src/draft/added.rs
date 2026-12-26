@@ -108,6 +108,7 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
 ) -> AddedMaterial {
     let solids: Vec<SolidKey> = after.solids().map(|(solid, _)| solid).collect();
     let boxed = |body: &Body<T>, faces: &mut dyn Iterator<Item = FaceKey>| {
+        // cover-reader: prunes — two solids whose faces' boxes are apart share no box to read; a bigger box is only read further
         faces
             .map(|f| crate::boxes::face_box(body, f, 0.0, band))
             .reduce(|a, b| a.hull(&b))
@@ -434,6 +435,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> 
                     .into_iter()
                     .map(|v| point_at(after, v)),
             );
+            // cover-reader: examines — the crests are places to look at, each decided where it is read
             on.extend(crate::cover::face_extreme_points(after, face, self.band));
             for (_, cycle) in after.proven_face(face).cycles() {
                 for he in cycle {

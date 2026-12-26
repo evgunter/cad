@@ -25,6 +25,7 @@ test_utils::gated_to![
     "crates/topo/src/flat_region.rs",
     "crates/topo/src/made.rs",
     "crates/topo/src/solid_contain.rs",
+    "crates/sweep/tests/common/",
 ];
 
 fn tol() -> Tol {
@@ -227,7 +228,7 @@ fn an_overlap_the_operand_holds_is_not_said_again() {
     for (other, want) in [(within(), Said::Clear), (through(), Said::Overlap)] {
         let held = beside(&[block(), other.clone()]);
         assert!(!held.findings.is_empty(), "the operand's own overlap");
-        assert_eq!(said(&leaned_at(&[other.clone()], 0.5)), want);
+        assert_eq!(said(&leaned_at(std::slice::from_ref(&other), 0.5)), want);
         // Leaning in, the wall takes material away.
         assert_eq!(said(&leaned_at(&[other], -0.5)), Said::Clear);
     }
@@ -398,7 +399,7 @@ fn a_wall_nearly_flush_with_a_leaning_neighbour() {
         assert_eq!(said(&out.made), want, "{short}: {:?}", out.made);
         if touches {
             assert!(
-                FinishedBody::records(&out.body).len() > 0,
+                !FinishedBody::records(&out.body).is_empty(),
                 "the seat is recorded: {:?}",
                 out.made
             );

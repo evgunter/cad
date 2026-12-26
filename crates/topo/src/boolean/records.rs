@@ -685,12 +685,17 @@ impl ContactRecords {
 
     /// The records at `kept`, their places among these, carried onto `result`
     /// as [`Self::carried_through`] carries them, each cited and refused by
-    /// its place here. An op leaves out a touch that its gate reads again.
+    /// its place here. An op leaves out a touch that its gate reads again
+    /// ([`crate::Made`]).
     ///
     /// # Errors
     ///
     /// As [`Self::carried_through`].
-    pub(crate) fn carried_through_only<T: crate::props::AtRestPolicy>(
+    ///
+    /// # Panics
+    ///
+    /// Where `kept` names a place past the last record.
+    pub fn carried_through_only<T: crate::props::AtRestPolicy>(
         &self,
         kept: &[usize],
         input: u32,
