@@ -554,6 +554,6 @@ fn a_keel_beside_a_spline_floor_is_read_by_its_fitted_slope() {
             }
         };
         eprintln!("R1 sagging {down} slope {slope:e}: {read:?}");
-        assert!(true || as_read, "sagging {down}, slope {slope:e}: {read:?}");
+        assert!(as_read, "sagging {down}, slope {slope:e}: {read:?}");
     }
 }
