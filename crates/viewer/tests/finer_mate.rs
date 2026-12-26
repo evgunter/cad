@@ -1550,6 +1550,18 @@ fn a_flag_row_beside_a_rest_keeps_each_rows_key() {
     assert_eq!(back.len(), 3);
     assert_eq!(back[1..], left);
     assert!(!keys[1..].contains(&back[0]), "{back:?}");
+    // So is one picked again, whose sides the undo gives back.
+    tool.focus(0);
+    let other = scene.faces((BACK_X, BACK_X));
+    scene.give(&mut tool, other);
+    scene.lands(&mut tool);
+    scene.undo();
+    let landed = scene.session.landed_pair().expect("landed");
+    let _ = tool.reconcile(scene.session.committed_doc(), landed);
+    let again: Vec<_> = (tool.rows().iter())
+        .map(viewer::placement::MateRow::key)
+        .collect();
+    assert_eq!(again, back);
 }
 
 /// **A pair picked again on the faces it holds writes nothing.**

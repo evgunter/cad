@@ -3067,10 +3067,14 @@ impl MateRow {
         self.seat(side, MateSideDraft::Given(holds));
     }
 
-    /// **`side` given what `loaded`, the row as the bundle holds it, reads
-    /// there already**: it is as it was written, so the pick changes nothing.
-    fn given_again(&mut self, side: MateSide, loaded: &Self) {
-        let drawn = |row: &Self| {
+    /// **Each side given what `loaded`, the row as the bundle holds it,
+    /// reads there already**: it is as it was written, so a pick of what the
+    /// row holds changes nothing.
+    fn given_again(&mut self, loaded: &Self) {
+        if self.kind != loaded.kind {
+            return;
+        }
+        let drawn = |row: &Self, side| {
             let view = row.side(side);
             let seats = view.seats().iter();
             seats
@@ -3080,15 +3084,16 @@ impl MateRow {
                 })
                 .collect::<Option<Vec<_>>>()
         };
-        if self.kind != loaded.kind || drawn(self).is_none() || drawn(self) != drawn(loaded) {
-            return;
+        let flip = self.flip();
+        for (side, held) in [(MateSide::On, &loaded.on), (MateSide::To, &loaded.to)] {
+            let now = drawn(self, side);
+            if now.is_some() && now == drawn(loaded, side) {
+                *self.side_mut(side) = held.clone();
+            }
         }
-        *self.side_mut(side) = match side {
-            MateSide::On => loaded.on.clone(),
-            MateSide::To => loaded.to.clone(),
-        };
-        if self.flip() == loaded.flip() && self.on == loaded.on && self.to == loaded.to {
-            (self.flip, self.over) = (loaded.flip, None);
+        // The sense stands as it was given, whatever it was given over.
+        if self.flip.is_some() && self.over.is_some() {
+            (self.flip, self.over) = (Some(flip), None);
         }
     }
 
@@ -4293,6 +4298,7 @@ impl ProposalInputs {
 struct DraftInputs {
     door: PlaceDoor,
     rows: Vec<MateRow>,
+    loaded_rows: Vec<MateRow>,
     wholes: Vec<WholeOffset>,
     typed: Vec<(Coord, Formula)>,
     target: PlaceTarget,
@@ -6336,12 +6342,6 @@ impl PlacementEditor {
                 let misfit = draft.active.is_some_and(|at| draft.misfit(at, side));
                 let row = draft.active_row(&mut self.made, kind);
                 row.give(side, HeldPick::new(doc, pick), misfit);
-                let key = row.key;
-                if let Some(loaded) = draft.loaded_rows.iter().find(|row| row.key == key)
-                    && let Some(row) = draft.rows.iter_mut().find(|row| row.key == key)
-                {
-                    row.given_again(side, loaded);
-                }
             }
             Change::PickDatum(datum, said, kind) => {
                 draft
@@ -7484,7 +7484,7 @@ impl PlacementEditor {
                 door,
                 said: _,
                 rows,
-                loaded_rows: _,
+                loaded_rows,
                 wholes,
                 typed,
                 active: _,
@@ -7500,6 +7500,7 @@ impl PlacementEditor {
             DraftInputs {
                 door: door.clone(),
                 rows: rows.clone(),
+                loaded_rows: loaded_rows.clone(),
                 wholes: wholes.clone(),
                 typed: typed.clone(),
                 target: target.clone(),
@@ -7529,6 +7530,9 @@ impl PlacementEditor {
         // Each entity is read as `ev` holds it.
         for row in &mut draft.rows {
             row.read_carriers(doc, ev);
+            if let Some(loaded) = draft.loaded_rows.iter().find(|held| held.key == row.key) {
+                row.given_again(loaded);
+            }
         }
         // Two that make no pose are refused as they are picked, before the
         // row's other side is.
