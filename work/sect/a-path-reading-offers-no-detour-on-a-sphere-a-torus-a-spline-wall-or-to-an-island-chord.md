@@ -97,7 +97,5 @@ other body turned about `y`, these refuse the same `SectionInvariant` at
 Poled on `x`, on `y` or aslant, the ball and the cone unite and meet. That
 the missing detour is the cause is read off the message, not traced.
 
-The ring re-homing on a sphere is no longer reached by a ball cut in
-three: a face whose piece is a sliver along the cut now places its rings
-by that, at every pole
-(`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
+A ball cut in three re-homes a ring on the sphere past a chord, and builds
+at every pole (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).

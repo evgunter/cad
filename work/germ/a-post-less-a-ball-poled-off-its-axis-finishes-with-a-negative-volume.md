@@ -72,3 +72,28 @@ been run on the post above.
 
 **The cure** is to cut the circle in, as the pole on the axis already
 does, and not the order of the two refusals.
+
+## Read 2026-12-26 (nothing run)
+
+Does the side reading the row names decide this face? Not its pole half. In
+`crates/geom-brep/src/props/curved.rs`, `side_of_sphere_loops` (what
+`sphere_loop_side` calls) reads the poles (`pole_free_side`, `pole_side`) only
+for a face of ONE loop. A face of two or more loops takes the side whose
+`claimed_area` is positive, "with no chart pole involved". The zone has two
+loops in the row's account, so if it reaches the integral as one face with
+two loops, `pole_side` is not asked for it at any pole.
+`sphere_face` also refuses a holed face whose bit disagrees with that side
+(`PropsError::SenseInverted`), before it integrates. So a wrong bit on such a
+zone alone should show as that refusal, and not as a negative volume.
+Next step: look at which loops and which shells the result holds with the
+pole off the axis, before the mass properties.
+
+A second reading, of what the finding reports: `NegativeVolume` is not only
+the volume's sign. `plus_v_errors` (`crates/topo/src/validate.rs`) raises it in
+two places: where the walked volume is certified negative
+(`PlusVVerdict::Refuse`), and, where it is not, where `side_at_infinity`
+(`crates/topo/src/side_reader.rs`) reads `In`, which an aimed ray decides from a
+face's sense before the volume is asked. Both write the same finding, so the
+refusal in this row does not say which of the two spoke. The first thing to
+print is the solid's `PlusVVerdict`: `Refuse` puts the fault in the loops or
+their integral, `Pass` puts it in the senses or the ray's reading.

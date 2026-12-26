@@ -53,3 +53,16 @@ A ball combined with a half of itself reaches the pierce's refusal, with a
 closed-form volume as an oracle that does not read the tip
 (`a-ball-with-its-own-half-refuses-at-the-rims-one-vertex`). The planner's
 side is still not reached.
+
+## Read 2026-12-26 (nothing run)
+
+Both policies are still in the code. The planner (`boolean/insert.rs`, the
+one non-test caller of `strut_faces_first`) falls to `walk_faces_first` on
+`None`; the pierce (`boolean/vtxfac.rs`) refuses
+`CurvedBooleanUnsupported` where `strut_at_closed_edge` says yes. The two ask
+one classifier, `strut_facing`, so they agree on which pose it is and differ
+only in what they do with it. The pierce's comment still says that no row
+reaches the pose. It also says that the pierce mints by the orbit's tip alone
+(`site.tip()`), so lifting its refusal would answer from the tip, and the
+planner answers from the sector walk: one policy needs a choice between those
+two sources, not only the removal of one branch.

@@ -480,20 +480,31 @@ fn a4_inference_on_demoted_bounds() {
     }
 }
 
-/// A6: prefixed ANGLE refuses end-to-end; other length prefixes scale
+/// A6: prefixed ANGLE refuses where an angle is stated; other length prefixes scale
 /// (the "prefix is data" claim); a second, different length scale
 /// refuses.
 #[test]
 fn a6_unit_edges() {
     let orig = fixture("box");
-    // (a) prefixed radian
-    let t = orig.replace("SI_UNIT($,.RADIAN.)", "SI_UNIT(.MILLI.,.RADIAN.)");
-    assert_ne!(t, orig);
-    match import_step(&t, &ImportOptions::default(), Tol::witness()) {
+    // (a) prefixed radian: the block states no angle, so nothing asks
+    // for the unit; a cone does, and names it.
+    let prefixed = |text: &str| {
+        let t = text.replace("SI_UNIT($,.RADIAN.)", "SI_UNIT(.MILLI.,.RADIAN.)");
+        assert_ne!(t, text);
+        import_step(&t, &ImportOptions::default(), Tol::witness())
+    };
+    if let Err(e) = prefixed(&orig) {
+        panic!("a unit that nothing is stated in refuses: {}", e.render());
+    }
+    match prefixed(&fixture("cone_trunc")) {
         Err(StepImportError::UnsupportedUnit { id, .. }) => {
-            assert_eq!(id, 167, "the refusal names the prefixed radian");
+            assert_eq!(id, 70, "the refusal names the prefixed radian");
         }
-        other => panic!("a prefixed radian must refuse as a unit, got {other:?}"),
+        Err(e) => panic!(
+            "a prefixed radian must refuse as a unit, got {}",
+            e.render()
+        ),
+        Ok(_) => panic!("a cone in a prefixed radian must refuse"),
     }
     // (b) MICRO length: volume must scale by 1e-18 vs MILLI's 1e-9.
     let t = orig.replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT(.MICRO.,.METRE.)");
