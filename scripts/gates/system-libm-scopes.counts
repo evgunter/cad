@@ -70,6 +70,7 @@ crates/geom/src/surfaces/elliptic.rs 1
 crates/geom/src/surfaces/radius.rs 1
 crates/geom/src/surfaces/ring.rs 1
 crates/geom/src/surfaces/sheet.rs 1
+crates/geom/src/surfaces/spheroid.rs 1
 crates/mesh/src/sizing.rs 1
 crates/mesh/src/tessellate.rs 2
 crates/profile/src/gate.rs 1

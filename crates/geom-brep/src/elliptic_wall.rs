@@ -147,6 +147,7 @@ pub fn found_within<T: Real>(section: SectionAxes<T>) -> T {
 /// [`found_within`] each move takes the miss to about its cube, and three
 /// leave rounding; a move more or fewer costs no enclosure its truth, only its
 /// width.
+// work-bound: unspendable — every move is made that is defined, and how near the wall point is turns on how many
 const NEAREST_MOVES: usize = 4;
 
 /// **What the wall has nearest a point** ([`Nearest`]), its signed distance

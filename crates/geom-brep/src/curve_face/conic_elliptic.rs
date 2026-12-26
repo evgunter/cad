@@ -41,6 +41,7 @@ pub const ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL: Route = Route {
 /// wall settles in a few, and one that crosses it leaves two or three a
 /// level about each crossing. What spends the budget is a span that keeps
 /// within the band of the wall along a run, no piece of which is clear.
+// work-bound: cap — the span is not shown clear of the wall, and its pose refuses
 const CLEAR_BUDGET: Cap = Cap::new(
     &Counted {
         name: "clear_of_an_elliptic_wall",
@@ -54,6 +55,7 @@ const CLEAR_BUDGET: Cap = Cap::new(
 /// and a turn halved so often is `6e-12` of its radius long: `2e-17` m for a
 /// rim of a metre beside a sharp end of a micrometre, far inside any band.
 /// So a piece that is not clear there is not going to be.
+// work-bound: cap — the piece is not shown clear of the wall, and the span's pose refuses
 const HALVINGS: Cap = Cap::new(
     &Counted {
         name: "clear_of_an_elliptic_wall_halvings",
