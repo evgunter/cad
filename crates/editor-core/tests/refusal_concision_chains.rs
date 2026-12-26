@@ -671,8 +671,8 @@ fn every_node_refusal_renders_within_the_budget() {
 }
 
 use editor_core::{
-    EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError, resolve::Diagnosis,
-    witness::BifurcationKind,
+    EvalError, FaceLoopFault, ParamBoxError, PathSweepRefusal, ResolveError, SeedError,
+    resolve::Diagnosis, witness::BifurcationKind,
 };
 
 test_utils::f6_variants! {
@@ -706,6 +706,14 @@ test_utils::f6_variants! {
 test_utils::f6_variants! {
     /// `PathSweepRefusal`'s arms, for the `PathSweep/` rows.
     const PATH_SWEEP_REFUSAL: PathSweepRefusal = [Cusp, EllipseLeg, Corner, Bend, Build];
+}
+
+test_utils::f6_variants! {
+    /// `FaceLoopFault`'s arms, for the `FaceLoop/` rows.
+    const FACE_LOOP_FAULT: FaceLoopFault = [
+        NotOnAFace, OtherBody, Unevaluated, OnTheOutline, NotOnTheFace, SeveralLoops, PartlyOff,
+        Unfollowed, Curve, Unread, Joint, Winding, AllCusps, AnotherWalk,
+    ];
 }
 
 test_utils::f6_variants! {
@@ -1054,6 +1062,7 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("ParamBoxError", PARAM_BOX_ERROR.identifiers()),
         ("SeedError", SEED_ERROR.identifiers()),
         ("PathSweepRefusal", PATH_SWEEP_REFUSAL.identifiers()),
+        ("FaceLoopFault", FACE_LOOP_FAULT.identifiers()),
         ("ResolveError", RESOLVE_ERROR.identifiers()),
         ("Diagnosis", DIAGNOSIS.identifiers()),
         ("BifurcationKind", BIFURCATION_KIND.identifiers()),

@@ -11,14 +11,14 @@ unit's body is its spec.
    `topo::face_loop_joints`, the joint at each vertex of a face's loop,
    corner or tangent, at every lane.
 2. **U2** `a-profile-on-a-face-holds-that-faces-outline-or-a-hole` (H,
-   open): `LoopProgram::Boundary(Outer | Through(edge))`, its
+   closed): `LoopEntry::OfFace(Outline | Hole { edge })`, its
    read, its lowering at each lane, its typed refusals, and the names
    of the walls it sweeps (step id plus source edge).
 
-Off this slate, parked on U2: the click, on VSEAM
+Off this slate, open since U2: the click, on VSEAM
 (`a-click-on-an-edge-of-the-sketched-face-writes-its-loop`, M), and the
 Python spelling, on PYDOOR (`a-faces-loop-has-no-python-spelling`,
-P2, E). The parent row is parked on U2 and the click.
+P2, E). The parent row is parked on the click.
 
 ## What runs beside it
 
@@ -31,10 +31,8 @@ P2, E). The parent row is parked on U2 and the click.
   (REFS and BORDERS, PRs 10510 and 11176). U2's hole read meets it at a rim that
   a keyway splits: first check 1 is measured on today's main.
 - **What U2's lowering writes at a tangent joint:** `Step::Tangent`, then
-  `Step::LineTo` or `Step::ArcTo(End)`. PR 7251's build has deleted
-  `Step::ContinueTo` and `Step::TangentArcTo`, so nothing is left to
-  wait for there. SELFREF adds document
-  reads to the same resolve hop and is told likewise.
+  `Step::LineTo` or `Step::ArcTo(Center)`. SELFREF adds document reads to
+  the same resolve hop and is told of it.
 - **Re-baselines U2 will meet:** `circle-lowers-to-one-segment`
   (PROFILE, parked) turns a pipe's two-arc rim into one closed edge.
   U2's lowering then writes one `circle` where it wrote two arcs, and

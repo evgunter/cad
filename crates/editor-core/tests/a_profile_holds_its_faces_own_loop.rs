@@ -32,7 +32,8 @@ use crate::a_faces_loop_as_a_reader_meets_it::{
     Fixture, NARROW, a_pipe, at_interval, body, circle, cut, end_cap, extruded, filleted_box,
     in_the_replay, keyed_pipe, loops, over_the_box, resolves, run, set, slot, table,
 };
-use crate::fixture::{against, ang, insert, len, revolve_about, slid, step, stood};
+use crate::fixture::resolver::{PartStore, with_resolver};
+use crate::fixture::{against, ang, insert, len, place, revolve_about, slid, step, stood};
 
 type Held = LoopEntry<Formula>;
 
@@ -903,4 +904,44 @@ fn an_ellipses_side_is_drawn_on_its_ellipse() {
     };
     let refusal = ev.node_error(parts).unwrap().kind.to_string();
     assert!(refusal.contains("is an ellipse arc"), "{refusal}");
+}
+
+/// **A part's face lends its loops where a copy of the part stands**, and
+/// what is swept from one cites its edges as the copy's (N1), so that an
+/// operation put in after the copy, which marks them, renames no wall.
+#[test]
+fn a_placed_parts_face_lends_its_loops_as_the_copys() {
+    let mut store = PartStore::new();
+    let (part, pipe) = a_pipe();
+    let bore = loops(&run(&part), pipe, &end_cap(pipe))[1].1.clone();
+    let part = store.insert(place(part, pipe).0, Tol::witness());
+    let host = ProfileDoc::empty_derived("own-loop-host", Tol::witness());
+    let (host, copy) = insert(host, crate::fixture::mated_instance(part));
+    let opts = with_resolver(store);
+    let held = vec![OUTLINE, hole(copy, &bore[0])];
+    let (body, cancel) = (
+        BodyRead::plain(Operand::output(copy, 0)),
+        CancelToken::new(),
+    );
+    let on = OnFace::nearest();
+    let tol = Tol::witness();
+    let drawn =
+        editor_core::draw_on_face(&host, body, end_cap(pipe), held, on, &opts, &cancel, tol)
+            .unwrap();
+    let (doc, swept) = raised(drawn.doc, drawn.profile, 0.5);
+    let ev: Evaluation<f64> = evaluate(&doc, None, &cancel, &opts, tol);
+    near(
+        volume(&ev, swept),
+        PI * 0.64 * 0.5,
+        "the copy's cap, raised",
+    );
+    let sides = walls(&ev, swept);
+    assert_eq!(sides.len(), 4, "{sides:?}");
+    for edge in sides.iter().flat_map(|(_, edges)| edges) {
+        assert_eq!(edge.node, copy);
+        assert!(
+            matches!(edge.path.as_slice(), [RoleSeg::Copy(_)]),
+            "{edge:?}"
+        );
+    }
 }

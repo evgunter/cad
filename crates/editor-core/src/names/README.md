@@ -263,6 +263,9 @@ author wrote one thing, the loop, and the body says what is in it.
   from several is said by each of those (N3), so joining them renames no
   wall that stood over them all. Two corners between the same edges in the
   same order are a tie, and so are the two halves that a circle is swept as.
+  *Not yet:* a mirror turns the walk round and marks no name, so on a loop of
+  two sides each corner's name is the other's on the mirrored face
+  (`work/refs/a-mirrored-faces-two-sided-loop-swaps-its-corners-names.md`).
 - **Without the body, the text answers what it knows**: that the step is
   there, and that its pieces are edges of the face. So an edit that keeps
   the step takes nothing from it, and one that drops it says at once whose

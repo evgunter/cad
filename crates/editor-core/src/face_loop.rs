@@ -197,7 +197,11 @@ impl core::fmt::Display for FaceLoopFault {
                  clearly smoothly"
             }
             Self::Winding(why) => {
-                write!(f, "which way a round side turns cannot be told ({why})")?;
+                write!(
+                    f,
+                    "which way a round side turns cannot be told ({})",
+                    why.payload()
+                )?;
                 "narrow the range the variables are read over"
             }
             Self::AllCusps => {

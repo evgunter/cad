@@ -157,8 +157,8 @@ impl core::fmt::Display for LoopJointRefusal {
                 edge,
             } => write!(
                 f,
-                "{lk} passes {edge} twice (a slit or a wrap seam), leaving {vertex}: one face \
-                 lies across both passes"
+                "{lk} passes {edge} twice (a slit or a wrap seam) as it leaves {vertex}, so one \
+                 face lies across both passes"
             ),
             Self::Valence {
                 vertex,
