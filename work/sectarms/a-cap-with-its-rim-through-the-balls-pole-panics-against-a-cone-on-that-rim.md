@@ -2,8 +2,9 @@
 id: a-cap-with-its-rim-through-the-balls-pole-panics-against-a-cone-on-that-rim
 kind: issue
 title: A cap whose rim runs through the ball's pole panics against a cone on that rim (site_walks, a null edge)
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-26
 priority: P0
 ---
 
@@ -37,3 +38,11 @@ traced further.
 ## Done when
 
 The three build with the volumes above, or refuse typed.
+
+## Closed
+
+Main stopped panicking with f62e6917e08 (a null edge adds no arc to a site
+mint's reach), and refused `SectionLoopUndecided`. PR 10944 reads that
+chord, and all six orders build at every pole and at the three ε
+(`a_cap_and_a_cone_on_its_rim_keep_the_circle_they_cross_in`,
+`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).

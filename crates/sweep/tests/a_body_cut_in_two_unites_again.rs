@@ -445,31 +445,43 @@ fn below(body: &AtRestBody<f64>, y: f64) -> AtRestBody<f64> {
 /// **A cap and a cone on its rim**: the cone stands on the cap's own flat
 /// circle, and leaves the sphere again higher up. The chord along the rim
 /// divides the sphere's face with that upper circle a ring of it, and the
-/// ring goes with the face it lies in, at every pole.
+/// ring goes with the face it lies in, at every pole. From 0.6 the rim
+/// runs through the last pole.
 ///
 /// Red where a chord standing alone as its match's second leaves the
 /// other rings of the face where they were: at two of the poles the
 /// sphere's outer piece keeps a ring that bounds nothing of it.
 #[test]
 fn a_cap_and_a_cone_on_its_rim_keep_the_circle_they_cross_in() {
-    // On `0.3 < y < top` the sphere stands outside the cone: the squared
-    // radii part by `k (y − 0.3)(top − y)`.
-    let slope = 0.91 / 0.64;
-    let k = 1.0 + slope;
-    let top = 2.0 * slope * 1.1 / k - 0.3;
-    let outside = PI * k * (top - 0.3f64).powi(3) / 6.0;
-    let (cap, cone_volume) = (cap(0.3), PI * 0.91 * 0.8 / 3.0);
-    for pole in POLES {
-        let a = above(&ball_at(1.0, 0.0, pole), 0.3);
-        let b = cone_at(0.91f64.sqrt(), 0.3, 1.1);
+    for ((base, apex), pole) in [(0.3f64, 1.1), (0.6, 1.4)]
+        .into_iter()
+        .flat_map(|cone| POLES.map(|pole| (cone, pole)))
+    {
+        // On `base < y < top` the sphere stands outside the cone: the
+        // squared radii part by `k (y − base)(top − y)`.
+        let (squared, height) = (1.0 - base * base, apex - base);
+        let slope = squared / (height * height);
+        let k = 1.0 + slope;
+        let top = 2.0 * slope * apex / k - base;
+        let outside = PI * k * (top - base).powi(3) / 6.0;
+        let (cap, cone_volume) = (cap(base), PI * squared * height / 3.0);
+        let a = above(&ball_at(1.0, 0.0, pole), base);
+        let b = cone_at(squared.sqrt(), base, apex);
         let joined = cone_volume + outside;
+        let within = cap - outside;
         for (op, out, want) in [
             ("cap ∖ cone", topo::subtract(&a, &b, tol()), outside),
-            ("cap ∩ cone", topo::intersect(&a, &b, tol()), cap - outside),
+            (
+                "cone ∖ cap",
+                topo::subtract(&b, &a, tol()),
+                cone_volume - within,
+            ),
+            ("cap ∩ cone", topo::intersect(&a, &b, tol()), within),
+            ("cone ∩ cap", topo::intersect(&b, &a, tol()), within),
             ("cap ∪ cone", topo::union(&a, &b, tol()), joined),
             ("cone ∪ cap", topo::union(&b, &a, tol()), joined),
         ] {
-            assert_body(&format!("{op}, poled {pole:?}"), out, want);
+            assert_body(&format!("{op} from {base}, poled {pole:?}"), out, want);
         }
     }
 }
