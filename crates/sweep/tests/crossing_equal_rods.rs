@@ -671,38 +671,3 @@ fn a_rim_whose_bisector_window_is_refused_escalates_on_it() {
         );
     }
 }
-
-/// **Two crossing rods are cut and shared at the symbolic scalar as at `f64`**:
-/// their walls meet in swept loops, whose witness is a place that the section
-/// mints, and the section is asked for more than once. Red in a test build
-/// where the check of a held section names what it mints apart from the section
-/// that it checks.
-#[test]
-fn crossing_rods_build_at_the_symbolic_scalar() {
-    use geom_core::sym::{SymBudget, with_session};
-    type Outcome = Result<usize, String>;
-    fn ops<T: geom_core::Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>() -> [Outcome; 2] {
-        let tol = Tol::witness();
-        let c = geom_core::test_support::fixture::<T>;
-        let rod = |r: f64| {
-            let round = [-r, r].map(|x| (Point2::new(c(x), c(0.0)), c(1.0)));
-            sweep::test_support::prism_at(round.to_vec(), c(-2.0), c(4.0), tol)
-        };
-        let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), c(FRAC_PI_2));
-        let turn = geom_core::test_support::rigid(&turn, tol);
-        let across = topo::transform_rigid(&rod(0.5), &turn).unwrap();
-        let [a, b] = [rod(1.0), across].map(|b| topo::finish(topo::Built::of(b), tol).unwrap());
-        [topo::subtract(&a, &b, tol), topo::intersect(&a, &b, tol)].map(|built| match built {
-            Ok(BooleanResult::Body(b)) => Ok(b.body.faces().count()),
-            Ok(_) => Ok(0),
-            Err(e) => Err(format!("{e:?}")),
-        })
-    }
-    let budget = SymBudget {
-        max_terms: 256,
-        max_degree: 16,
-    };
-    let plain = ops::<f64>();
-    assert!(plain.iter().all(Result::is_ok), "{plain:?}");
-    assert_eq!(with_session(budget, ops::<geom_core::Sym<f64>>).0, plain);
-}

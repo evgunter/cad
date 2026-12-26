@@ -513,6 +513,51 @@ mod tests {
     use crate::boolean::Operand;
     use crate::entity::HalfEdgeKey;
 
+    /// **A section whose witness is a place it minted is held at the symbolic
+    /// scalars**: two walls that cross, whose section names a point of each loop
+    /// at an angle that its sweep chose, read twice. Red where the check of
+    /// a held section names what it mints apart from the section that it checks.
+    #[test]
+    fn a_section_that_mints_its_witness_is_the_one_derived_again() {
+        use geom::{Frame, Radius, Surface};
+        use geom_core::sym::{MintScope, Sym, SymBudget, with_session};
+        use geom_core::{Band, Interval, Point3, Tol, Vec3};
+        fn read<T: crate::props::AtRestPolicy>() -> usize {
+            let tol = Tol::witness();
+            let wall = |axis: Vec3<T>, u: Vec3<T>, r: f64| Surface::Cylinder {
+                frame: Frame::new(Point3::origin(), axis, u),
+                radius: Radius::fixture(T::from_f64(r), tol),
+            };
+            let (x, z) = (Vec3::unit_x(), Vec3::unit_z());
+            let (a, b) = (wall(z, x, 1.0), wall(x, z, 0.5));
+            let mut keys = crate::body::Body::<T>::new();
+            let (ka, kb) = (keys.add_surface(a.clone()), keys.add_surface(b.clone()));
+            let band = Band::linear(tol).expect("a band");
+            let region = geom_brep::ExtentBall::unsourced(Point3::origin(), T::from_f64(4.0));
+            let mut table = SectionTable::<T>::reader(None, Some(region), band);
+            // The asker's own names go on between the reads.
+            let _asker = MintScope::current().child(&[7]).enter();
+            let mut loops = 0;
+            for _ in 0..2 {
+                let _ = T::from_place(0.25);
+                let read = table.read((ka, &a), (kb, &b)).expect("the kinds are built");
+                let section = read.as_ref().expect("the walls cross");
+                match section.components() {
+                    geom_brep::Components::Counted(all) => loops = all.len(),
+                    other => unreachable!("{other:?}"),
+                }
+            }
+            loops
+        }
+        let budget = SymBudget {
+            max_terms: 256,
+            max_degree: 16,
+        };
+        assert_eq!(read::<f64>(), 2);
+        assert_eq!(with_session(budget, read::<Sym<f64>>).0, 2);
+        assert_eq!(with_session(budget, read::<Sym<Interval>>).0, 2);
+    }
+
     /// A body, and two of its faces on different surfaces: built twice
     /// alike, its keys coincide across the two builds.
     fn twins() -> (crate::body::Body<f64>, crate::FaceKey, crate::FaceKey) {
