@@ -141,15 +141,41 @@ pub fn on_table<R>(table: &std::sync::Arc<geom_core::sym::DriveMemo>, f: impl Fn
     geom_core::sym::with_session_memo_retry(dials.budget(), dials.rules, dials.retry, table, f).0
 }
 
-/// **`doc` evaluated over `prior`**: what the memo reuses by key.
+/// **`doc` evaluated under `o`, over `prior` where there is one**: a
+/// session's next evaluation. Only a run over a prior can serve a stale
+/// result, since one with none computes every node.
+pub fn run_after(
+    doc: &editor_core::ProfileDoc,
+    prior: Option<&Evaluation<f64>>,
+    o: &EvalOptions,
+) -> Evaluation<f64> {
+    evaluate::<f64>(doc, prior, &CancelToken::new(), o, Tol::witness())
+}
+
+/// **`doc` evaluated over `prior`** at the default options: what the
+/// memo reuses by key.
 pub fn run_with_prior(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        Some(prior),
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
+    run_after(doc, Some(prior), &EvalOptions::default())
+}
+
+/// The default options, with the nodes evaluated in parallel or not.
+pub fn parallel(parallel: bool) -> EvalOptions {
+    EvalOptions {
+        parallel,
+        ..EvalOptions::default()
+    }
+}
+
+/// **The default options under the idealized sweep**, for a suite whose
+/// subject is the verdict log: this sweep keeps a scenario that crosses
+/// an interaction boundary (overlapping ↔ disjoint) verdict-rich on
+/// both sides. The realized sweep prunes the disjoint side's pair space
+/// empty, which is its job, and `m4_pr4_banked` pins that under both.
+pub fn idealized() -> EvalOptions {
+    EvalOptions {
+        boolean_sweep: topo::SweepStrategy::Idealized,
+        ..EvalOptions::default()
+    }
 }
 
 /// **Every placement whose bundle holds a mate**, in document order:

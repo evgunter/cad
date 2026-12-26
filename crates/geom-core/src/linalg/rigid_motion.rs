@@ -1676,8 +1676,8 @@ fn along_as_stored<T: SpanLocate>(a: Vec3<T>, x: Vec3<T>) -> bool {
     };
     let c = a.cross(x);
     [c.x, c.y, c.z].into_iter().all(|c| {
-        c.unasked_ends()
-            .is_some_and(|(lo, hi)| lo <= 0.0 && 0.0 <= hi)
+        c.structure_ends()
+            .is_some_and(|c| c.lo() <= 0.0 && 0.0 <= c.hi())
     })
 }
 

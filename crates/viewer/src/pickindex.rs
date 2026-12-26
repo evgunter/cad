@@ -84,7 +84,7 @@ use pncad::select::{
     UnnamedEntity, pick_face,
 };
 // The kernel's band order over the front and a mark beside it: a
-// DIRECT edge rather than a re-export on the façade's root, the ruling
+// DIRECT edge rather than a re-export on the façade's root, the rule
 // `pncad`'s own crate docs state for a door the façade does not carry.
 use editor_core::resolve::{Mark, mark_in_front, pick_front};
 

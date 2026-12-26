@@ -50,3 +50,20 @@ owed here has a candidate home already: `ArcWindow::extent`, read by
 `rate::trig_range`, or each says what it needs that `extent` does not
 give. Priced as before (not re-measured): four implementations of one
 logic across two crates.
+
+## Read 2026-12-26 (nothing run)
+
+`rate::trig_range` (`crates/geom-brep/src/pcurve_cache/rate.rs`) is not an
+implementation of its own: it calls `harmonic_span_box` with a zero centre
+and a zero linear part and returns that box's `u` pair, and `harmonic_rate`
+beside it does the same for the derivative. So the implementations left are
+`harmonic_span_box` (through `coefficient_span`), `harmonic_range`,
+`harmonic_enclosure` and `ArcWindow::extent`; the middle two share one
+crest test, `harmonic_extremes`.
+
+What `harmonic_span_box` gives that the range of `c + a·cos t + b·sin t`
+does not: a linear coefficient (`l·t`, summed as a separate box), and a
+channel whose `a` and `b` are zero in value read without a root, so that it
+keeps a tangent (`coefficient_span`'s docs say why). Its docs also claim
+restriction-monotone boxes, pinned by `tests/chart_box_span.rs`. A move
+onto `ArcWindow::extent` has to keep those three.

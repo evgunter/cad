@@ -43,3 +43,17 @@ closed-group / patch chain, `face_placement`'s `_ =>` delegation, and
 the three planar entries.
 
 - 2026-12-24 — P2, cost M, where it had no band: DESIGN D3 asks for one reading per question. What is left is the sphere's chain, `face_placement`'s `_ =>` delegation and the three planar entries, and no wrong answer is known.
+
+## Read 2026-12-26 (nothing run)
+
+- `face_placement`'s `_ =>` delegation has moved, not gone. It is now in
+  `contain::asked_by_value` (a plane arm, and `_ => curved_face_by_value`),
+  which `face_placement_charted` reaches through `placement_unheld`.
+- The curved side of point-in-face has one choice of region by surface kind,
+  `contain::FaceRegion::of` (sphere, torus, ruled), which the last step of
+  each analytic arm (`contain::trimmed`) reads.
+- `face_geo`'s catch-all is gone too: `solid_contain::ray_crosses` lists the
+  kinds without a wildcard, and `uncrossable` refuses by it.
+- The planar entries are still several: `contain::contfp` with
+  `contfp_decided`, `solid_contain::point_in_face` with `point_in_face_near`,
+  `containment::point_in_loop`. `face_geo`'s sphere arm was not read here.
