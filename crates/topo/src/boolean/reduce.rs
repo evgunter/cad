@@ -188,6 +188,11 @@ geom_core::decisions! {
         JunctionWindowsApart,
         /// A touch lies in a stretch of an edge near a face.
         TouchInStretch,
+        /// A stretch of an edge near a face holds an end of the edge.
+        StretchToEnd,
+        /// An edge on a torus runs round its tube, across the circle about
+        /// its axis that the face is touched along.
+        RoundTheTube,
     }
 }
 
@@ -3017,12 +3022,17 @@ fn touch_on_glued_locus<T: Decide + crate::props::AtRestPolicy>(
     }
 }
 
+/// The parent face of an edge that was glued tangent with another, and the
+/// curve it was glued along.
+type GluedLocus<T> = (FaceKey, geom::Curve3<T>);
+
 /// **An edge read against the curve a parent face of it was glued tangent
 /// with `face` along** ([`super::GluedPairs::tangent_locus`]), as two
 /// curves ([`geom_brep::curve_pair::meet`]). The two carriers meet on that
 /// curve alone, so these are the edge's meetings with `face`'s carrier.
 ///
-/// With them, whether meetings read as points account for all of the edge
+/// With them, the curve and the face the edge lies on that was glued along
+/// it, for whether meetings read as points account for all of the edge
 /// that comes near the curve ([`one_approach_a_meeting`]).
 ///
 /// # Errors
@@ -3034,20 +3044,20 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
     face: FaceKey,
     declared: &super::GluedPairs<T>,
     band: Band,
-) -> Result<(LocusMeetings<T>, bool), BooleanError> {
+) -> Result<(LocusMeetings<T>, Option<GluedLocus<T>>), BooleanError> {
     let view = x.proven_edge(edge_key);
     let glued = covering_parents(x, x_is, view.record(), face, declared).find_map(|(f, _)| {
         let locus = declared.tangent_locus(x_is, f, x_is.other(), face)?;
-        Some((x.proven_face(f).expect_described().kind(), locus))
+        Some((f, locus))
     });
     let Some((on, locus)) = glued else {
-        return Ok((LocusMeetings::Unread, false));
+        return Ok((LocusMeetings::Unread, None));
     };
     let curve = certified(view)?;
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), curve.params());
     Ok((
         span_on_locus(&span, (&locus, window(&locus, x, view)), band)?,
-        one_approach_a_meeting(curve.carrier(), on, &locus),
+        Some((on, locus)),
     ))
 }
 
@@ -3080,7 +3090,8 @@ fn locus_meetings<T: Decide + crate::props::AtRestPolicy>(
 ///
 /// # Errors
 ///
-/// `frontier`'s, where a stretch is not accounted for, the edge is in band
+/// `frontier`'s, where a stretch is not accounted for, whether it holds an
+/// end or its edge comes near once a meeting is undecided, the edge is in band
 /// of the carrier over its whole length and not along the curve, a
 /// crossing is read, which the cover rules out, or a touch is not placed in
 /// the face's trim. A landing's or a ball's escalation;
@@ -3100,13 +3111,13 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
     use geom_brep::curve_face::{Crossings, MeetingKind, OnSpan, Pose};
     let curve = certified(x.proven_edge(edge_key))?;
     let (t0, t1) = curve.params();
-    let (met, account) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
-    let (account, touches) = match met {
+    let (met, glued) = locus_meetings((x, x_is, edge_key), face, declared, band)?;
+    let (glued, touches) = match met {
         // The edge lies on the carrier, and touches it at no point apart
         // from its ends.
         LocusMeetings::Along => return Ok(None),
-        LocusMeetings::Points { inside, .. } => (account, inside),
-        LocusMeetings::Unread => (false, Vec::new()),
+        LocusMeetings::Points { inside, .. } => (glued, inside),
+        LocusMeetings::Unread => (None, Vec::new()),
     };
     let mut stretches = Vec::new();
     let meetings = match answer {
@@ -3142,20 +3153,39 @@ fn touch_inside<T: Decide + Bounds + crate::props::AtRestPolicy>(
         };
         Ok(!past(lo, t)? && !past(t, hi)?)
     };
+    // Whether the stretch holds the edge's end at `t`, read as a length: a
+    // touch's arc can run out past the end, and a stretch read to the end
+    // itself has that end's parameter, which an enclosure cannot order
+    // against itself.
+    let speed = geom::carrier_speed::speed_sup(curve.carrier());
+    let holds_end = |(lo, hi): (T, T), t: T| -> Result<bool, BooleanError> {
+        let short = |by: T| {
+            geom_core::k_stats::decide(
+                ReduceUnraisedRead::StretchToEnd,
+                Margin::metered_sup(by, speed),
+                band,
+            )
+            .map(|sign| sign == Sign::Positive)
+            .map_err(|_| frontier())
+        };
+        Ok(!short(lo - t)? && !short(t - hi)?)
+    };
     let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
     for stretch in stretches {
-        // Asked only where an end or a meeting can account for the stretch:
-        // a stretch may stop at the very end it is asked about, whose order
-        // no enclosure tells.
-        let mut held = false;
-        if account {
-            let ends = [holds(stretch, t0)?, holds(stretch, t1)?];
-            held = (0..2).any(|i| on[i] && ends[i]);
-            for &(t, _) in &touches {
-                held |= holds(stretch, t)?;
-            }
+        let mut held = (on[0] && holds_end(stretch, t0)?) || (on[1] && holds_end(stretch, t1)?);
+        for &(t, _) in &touches {
+            held |= holds(stretch, t)?;
         }
-        if !held && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)? {
+        let accounted = match &glued {
+            Some((on, locus)) if held => {
+                let on = x.proven_face(*on).expect_described();
+                one_approach_a_meeting(curve.carrier(), on, locus, band).map_err(|_| frontier())?
+            }
+            _ => false,
+        };
+        if !accounted
+            && !super::face_reading::window_off_face(y, face, surface, &span, stretch, band)?
+        {
             return Err(frontier());
         }
     }
@@ -3311,8 +3341,8 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
         .ok_or_else(frontier)
 }
 
-/// Whether an edge on `carrier`, on a surface of kind `on` tangent to
-/// another along `locus`, comes near `locus` once for each time it meets
+/// Whether an edge on `carrier`, on a surface `on` tangent to another
+/// along `locus`, comes near `locus` once for each time it meets
 /// it, and once at most where it meets it nowhere.
 ///
 /// - A line does. Across a straight `locus` its offset is linear, and so
@@ -3328,23 +3358,63 @@ fn covered_ends<T: Decide + crate::props::AtRestPolicy>(
 ///   circle runs round. Its height over the circle's plane is a sinusoid,
 ///   and how far a point of the surface is from the circle, along the
 ///   meridian, grows with its height on either side.
+/// - A circle round a torus's tube does against a circle about the torus's
+///   axis. Its plane holds the axis, so the nearest point of `locus` to any
+///   of it is the one it crosses `locus` at, and the chord to that point
+///   grows with the angle round the tube, on either side, to the far side.
 /// - In the circle's own plane an ellipse does not: it can come near the
 ///   circle on two sides and meet it on one. No conic there is said to, nor
-///   one on a torus, where the distance along the meridian does not grow
-///   with the height all the way.
+///   any other one on a torus, where the distance along the meridian does
+///   not grow with the height all the way.
+///
+/// # Errors
+///
+/// Whether a circle on a torus runs round its tube, undecided.
 fn one_approach_a_meeting<T: Decide>(
     carrier: &geom::Curve3<T>,
-    on: geom::SurfaceKind,
+    on: &geom::Surface<T>,
     locus: &geom::Curve3<T>,
-) -> bool {
-    use geom::SurfaceKind::{Cone, Cylinder, Sphere};
+    band: Band,
+) -> Result<bool, geom_core::decision::Escalation<ReduceUnraisedRead>> {
+    use geom::Surface::{Cone, Cylinder, Sphere};
     match carrier {
-        geom::Curve3::Line(..) => true,
-        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..) => {
-            locus.as_line().is_some() || matches!(on, Cylinder | Sphere | Cone)
+        geom::Curve3::Line(..) => Ok(true),
+        geom::Curve3::Circle(..) | geom::Curve3::Ellipse(..)
+            if locus.as_line().is_some()
+                || matches!(on, Cylinder { .. } | Sphere { .. } | Cone { .. }) =>
+        {
+            Ok(true)
         }
-        _ => false,
+        geom::Curve3::Circle(tube) => round_the_tube(tube, on, locus, band),
+        _ => Ok(false),
     }
+}
+
+/// Whether `tube` is a circle round the tube of the torus `on` that it
+/// lies on, and `locus` a circle about the torus's axis: the one's axis
+/// square to the torus's and the other's along it, each lean as far as it
+/// moves its circle's points, read together.
+///
+/// # Errors
+///
+/// That reading, undecided.
+fn round_the_tube<T: Decide>(
+    tube: &geom::Circle<T>,
+    on: &geom::Surface<T>,
+    locus: &geom::Curve3<T>,
+    band: Band,
+) -> Result<bool, geom_core::decision::Escalation<ReduceUnraisedRead>> {
+    let geom::Curve3::Circle(about) = locus else {
+        return Ok(false);
+    };
+    let (geom::Surface::Torus { .. }, Some(axis)) = (on, on.axis_line()) else {
+        return Ok(false);
+    };
+    let axis = axis.dir.get();
+    let lean = tube.axis().dot(axis).abs() * tube.radius()
+        + about.axis().cross(axis).norm() * about.radius();
+    geom_core::k_stats::decide(ReduceUnraisedRead::RoundTheTube, Margin::of(lean), band)
+        .map(|sign| sign == Sign::Zero)
 }
 
 /// **The event of an edge's touches on the glued locus**, each at its

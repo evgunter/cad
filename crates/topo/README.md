@@ -421,9 +421,10 @@ the *one-sided cover*:
     near the curve nowhere but where it meets it, or once if it never
     does. That holds of a straight edge. It holds of a circle or an ellipse
     against a straight line, and against a circle that runs round the
-    cylinder, sphere or cone it lies on. In the circle's own plane, or on
-    a torus, it is not known to hold, and the edge refuses unless each
-    stretch is off the face.
+    cylinder, sphere or cone it lies on, and of a circle round a torus's
+    tube against one about the torus's axis. In the circle's own plane, or
+    for any other curve on a torus, it is not known to hold, and the edge
+    refuses unless each stretch is off the face.
   - A straight edge against a cylinder or a sphere, with an end that
     touches, is read by its ends alone and not against that curve. It is
     in the band over one stretch, and the end's record stands for all of

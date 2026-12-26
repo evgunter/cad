@@ -16,7 +16,7 @@ Found by `importgate/build` (PR 7128).
 
 An imported tangent edge's carrier is built as the pair's tangent locus:
 `geom_brep::tangent_locus` (a plane and a cylinder, two parallel
-cylinders), `geom_brep::coaxial_tangent_circle` (the parallel of a
+cylinders), `geom_brep::coaxial_tangent_circle_by` (a parallel of a
 coaxial pair), `geom_brep::shared_section_circle` (two tubes) or
 `geom_brep::shared_ruling` (a cone and a plane, a cylinder or a cone). A tangency of any other pose or pair, and a tangency
 against a spline wall (which the file band reads from the section's

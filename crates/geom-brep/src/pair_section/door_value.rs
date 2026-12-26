@@ -55,8 +55,8 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError, SectionPoseRead,
-    cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
+    BOTH_NAPPES, CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError,
+    SectionPoseRead, cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
 };
 
 /// **What a pair the value reads elsewhere was listed from**: the
@@ -192,7 +192,8 @@ fn coaxial<T: Decide>(
                 )
             }
             Partner::Torus => {
-                let (section, rows) = cone_torus_section_read(cone, other, lever, band)?;
+                let (section, rows) =
+                    cone_torus_section_read(cone, other, &BOTH_NAPPES, lever, band)?;
                 (
                     section.crossing,
                     section.tangent,

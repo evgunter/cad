@@ -87,7 +87,7 @@ both orders, at ε 1e-9, 1e-6 and 1e-12 (the same at each row):
 Fixed at that reader: the no-crossings section pass answers a glued
 junction whose held section is the one parallel the carriers are
 tangent along, read by the pair's own coaxial pose
-(`geom_brep::coaxial_tangent_circle`, through
+(`geom_brep::PairPose::tangent_parallel`, through
 `section_cert::lone_tangent_parallel`; `ops::Exempt::NoCrossings`). A
 tangent pose's one listed component is no count on its own
 (`work/secttorus/torus-torus-tangent-arm-counts-a-stand-in-loop.md`),

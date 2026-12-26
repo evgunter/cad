@@ -46,7 +46,7 @@ tube 0.275, centred at (1.2, 0, 3) and (1.2, 0, 0.6). The loop fitted by
 
 `tangent` in `crates/step-import/src/build.rs` builds a tangent edge's
 carrier from `geom_brep::tangent_locus` (planes and cylinders, a ruling) or
-`geom_brep::coaxial_tangent_circle` (a pair on one axis). Two legs of a
+`geom_brep::coaxial_tangent_circle_by` (a pair on one axis). Two legs of a
 sweep share neither a ruling nor an axis.
 
 ## The locus

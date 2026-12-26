@@ -3351,54 +3351,75 @@ fn a_boss_typed_tangent_to_a_cylinder_glues_one_unproven_tangency() {
     certifies_at_interval(&cd);
 }
 
-/// **Where a stage-6 scene's union refuses today** (INTENT stage 6):
-/// the scenes beside the corpus registry, each refused at its union, by
-/// kind.
+/// **Ev's cone on a sphere unions along the circle the two touch on**
+/// (INTENT stage 6, `cone_on_sphere`): the boolean glues the cone's wall
+/// to the ball's along the cone's base rim, so the union is one body of
+/// two walls, at its exact volume, and at `Interval` it certifies as the
+/// `f64` body, at every ε. The door reads the walls' tangency there and
+/// the base rim's vertex on the ball, each unproven: the four numbers
+/// that make them meet were typed.
 ///
-/// - `cone_on_sphere`: a cone typed tangent to a sphere along a circle;
-///   `CurvedPierceUnsupported`, or an escalation on the conic–quadric
-///   reading that comes before it, at the edge and the face where the
-///   door reads the touch in the band's gap (at `1e-9`,
-///   `geom_brep::ConicQuadricRead::SubSide`; at `1e-12`, `geom_brep::ConicQuadricRead::Disc`).
+/// At a dual the union refuses `TangencyUnsupported`, as every glued
+/// tangency does there: a dual has no lane to certify the witness
+/// through. That keeps the scene beside the corpus registry, whose
+/// documents are green in every lane.
 ///
-/// `shaft_and_bearing_ball` and `shaft_and_bearing_rounded` left this
-/// row when the join's carried lane came to chord a coaxial pair's
-/// circles
-/// ([`the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`]).
-///
-/// Red once a union passes: that scene then joins the registry and its
-/// rows are pinned like the others.
+/// Red if the union stops building in either lane, if its volume moves,
+/// if a row changes in number, kind or proof, or once a dual builds it:
+/// the scene then meets the registry's bar.
 #[test]
-fn the_curved_stage6_scenes_refuse_at_their_unions() {
-    use editor_core::NodeErrorKind::Boolean;
-    use geom_brep::ConicQuadricRead as R;
-    use topo::BooleanError as B;
-    let refused = |cd: crate::corpus::CorpusDoc, kind: &dyn Fn(&B) -> bool| {
-        let ev = run(&cd.doc);
-        let union = cd.result.expect("a scene's head is its union");
-        match failure(&ev, union) {
-            Some(Boolean { error: e, .. }) => assert!(kind(e), "{}: {e:?}", cd.name),
-            other => panic!("{}'s union refuses as a boolean: {other:?}", cd.name),
-        }
+fn a_cone_typed_tangent_to_a_sphere_unions_along_its_rim() {
+    let cd = crate::corpus::cone_on_sphere::document();
+    let union = cd.result.expect("a scene's head is its union");
+    let ev = run(&cd.doc);
+    let Ok(v) = ev.usable(union) else {
+        panic!("the union builds at f64: {:?}", failure(&ev, union));
     };
-    refused(crate::corpus::cone_on_sphere::document(), &|e| {
-        let diag = match e {
-            B::CurvedPierceUnsupported { .. } => return true,
-            B::CurvedPierceEscalated { asked, .. } => Some(asked.reading()),
-            _ => e.escalated().map(|(_, diag)| diag),
-        };
-        diag.and_then(|diag| diag.decided::<R>())
-            .is_some_and(|read| {
-                !matches!(
-                    read,
-                    R::ConeRootSlack
-                        | R::ConeApex
-                        | R::ConeDeflatedDepth
-                        | R::ConeDeflatedSide
-                        | R::ConeDeflatedClear
-                )
-            })
-    });
+    let body = topo::test_support::finished(
+        cd.name,
+        v.payload.output_body(0).expect("one body").body().clone(),
+        Tol::witness(),
+    );
+    assert_eq!(
+        (
+            body.faces().count(),
+            body.edges().count(),
+            body.vertices().count()
+        ),
+        (2, 3, 3),
+        "two walls, the rim, a seam each; the ball's pole, the apex, the rim's vertex"
+    );
+    let got = topo::test_support::pinned_volume(cd.name, &body, Tol::witness()).volume;
+    let want = crate::corpus::cone_on_sphere::union_volume();
+    assert!(
+        (got - want).abs() <= 1e-9 * want,
+        "the union's volume {got} against {want}"
+    );
+    assert_eq!(
+        door_lines(&cd).1,
+        [
+            "SurfaceTangent TangentWitness unproven/Numeric/OneConstruction",
+            "OnCarrier VertexFusion unproven/Numeric/OneConstruction",
+        ],
+    );
+    let iv = crate::corpus::eval::<geom_core::Interval>(&cd.doc);
+    match iv.usable(union) {
+        Ok(v) => matches_f64(&cd, v),
+        _ => panic!(
+            "the union certifies at Interval: {:?}",
+            crate::corpus::failures(&iv)
+        ),
+    }
+    let dual = crate::corpus::eval::<geom_core::Dual64>(&cd.doc);
+    assert!(
+        matches!(
+            dual.node_error(union).map(|e| &e.kind),
+            Some(editor_core::NodeErrorKind::Boolean { error, .. })
+                if error.kind() == topo::BooleanErrorKind::TangencyUnsupported
+        ),
+        "the union refuses at a dual: {:?}",
+        dual.node_error(union)
+    );
 }
 
 /// **The rounded mouth's union volume**: the housing ring `ρ ∈ [1/2, 1]`,
