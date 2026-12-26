@@ -5161,8 +5161,11 @@ fn same_sheet<T: Real>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
 ///
 /// A yes to two frames that part at some member would state a bound that
 /// member breaks, so it has to be one datum and not two alike; at
-/// `Interval` that question's own gap is this reader's. A no only drops a
-/// clearing term, and the cell is read in space.
+/// `Interval` that question's own gap is this reader's. A frame with no
+/// reading is none, itself included: two refusals are one answer to that
+/// question, and a sheet bound does not read the axis, so it would not
+/// refuse with it. A no only drops a clearing term, and the cell is read in
+/// space.
 fn same_frame<T: Real>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     let data = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
@@ -5170,7 +5173,7 @@ fn same_frame<T: Real>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
     data(x)
         .into_iter()
         .zip(data(y))
-        .all(|(a, b)| a.same_number(b))
+        .all(|(a, b)| !a.is_poison() && a.same_number(b))
 }
 
 /// Two readings of one clearance, either of which certifies it: the better
@@ -6887,6 +6890,22 @@ mod same_frame_rows {
             [x, (x + x) - x].map(|u| same_frame(frame(x), frame(u)))
         });
         assert_eq!(same, [true, false]);
+    }
+
+    /// **Two refused frames are not one**, nor is one its own copy, at
+    /// `f64` and over a box: the bound read in a sheet does not read the
+    /// frame's axis, so it would state a number for a frame that names
+    /// nothing. Red where two refusals make a frame.
+    #[test]
+    fn two_refused_frames_are_not_one() {
+        assert!(!same_frame(frame(f64::NAN), frame(f64::NAN)));
+        let same = over_a_box(|| {
+            let none = || Sym::<Interval>::from_f64(-1.0).sqrt();
+            let frames = [none(), none() + param(0x5a_e3)].map(frame);
+            assert!(frames[1].origin.x.is_poison(), "the frame is refused");
+            [(0, 0), (0, 1), (1, 1)].map(|(a, b)| same_frame(frames[a], frames[b]))
+        });
+        assert_eq!(same, [false; 3]);
     }
 
     /// **Two axes that move apart over one bracket are two frames.** Read

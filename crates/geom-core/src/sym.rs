@@ -5823,7 +5823,9 @@ impl<T: Real> Real for Sym<T> {
     /// vertex and the end its carrier evaluates). Brackets that agree say
     /// nothing alone; they only spare the question where they do not. A
     /// margin whose number bounds another real than its node's
-    /// (`scalar::NumberOf`) is one with a copy of it alone.
+    /// (`scalar::NumberOf`) is one with nothing past a point, its copy
+    /// included: two bounds of two reals can share an identity and a
+    /// bracket, and nothing held there tells them apart.
     fn same_number(self, other: Self) -> bool {
         let (a, b) = (self.own_number(), other.own_number());
         let Some((x, y)) = read::LaneBox::over_a_box(a).zip(read::LaneBox::over_a_box(b)) else {
@@ -5832,16 +5834,18 @@ impl<T: Real> Real for Sym<T> {
         if x.point_value().is_some_and(|v| y.point_value() == Some(v)) {
             return true;
         }
+        let refused = (self.is_poison(), other.is_poison());
+        if refused.0 || refused.1 {
+            return refused.0 && refused.1;
+        }
         if self.bounds_another_real() || other.bounds_another_real() {
-            // The number is another real's than the node's, so the two
-            // expressions prove nothing of it: a copy is all it has.
-            return self.node() == other.node() && x.same_number(y);
+            return false;
         }
         if self.node() == other.node() {
             return true;
         }
         if x.is_poison() || y.is_poison() {
-            return self.is_poison() && other.is_poison();
+            return false;
         }
         x.same_number(y)
             && (self - other)

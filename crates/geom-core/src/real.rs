@@ -820,8 +820,8 @@ pub trait Real:
     /// projection a refusal payload takes of a scalar
     /// ([`crate::Told`]). The reading has no accessor, so no code outside
     /// this crate takes a number from it; whether two values are one is
-    /// [`Real::same_number`]'s to say, not two readings'. Declared, never defaulted: a new scalar says what
-    /// a person reads of it.
+    /// [`Real::same_number`]'s to say, not two readings'. Declared, never
+    /// defaulted: a new scalar says what a person reads of it.
     fn told_reading(&self) -> crate::told::Reading;
 
     /// **Whether the two are one real number, at every member the scalar
@@ -845,8 +845,10 @@ pub trait Real:
     ///   (`work/readreach/equal-wide-enclosures-are-read-as-one-value-by-six-readers.md`).
     ///
     /// Two refusals (NaN, poison, an enclosure that does not certify) are
-    /// one answer, and a refusal beside a number is two: neither refusal
-    /// has a real, and what a caller computes from either refuses too.
+    /// one answer, and a refusal beside a number is two. Neither refusal has
+    /// a real, so a yes there claims nothing: a caller whose result does not
+    /// read the value, and so would not refuse with it, asks for a reading
+    /// itself ([`Real::is_poison`]).
     ///
     /// A no is no proof that the two differ: one real computed two ways is
     /// two here, so a caller's no has to be a sound path as well.
