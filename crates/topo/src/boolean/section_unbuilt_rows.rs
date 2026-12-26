@@ -202,25 +202,8 @@ fn a_cap_reached_under_a_germ_pairs_section_stands_as_the_kernels_limit() {
     }
 }
 
-/// **The spans of a door-ended arm's text a filed row owns**, admitted
-/// the shared way (`test_utils::refusal::problems_admitting`): an
-/// admission whose span the text no longer holds is itself a problem.
-const ADMITTED: &[Admission<'static>] = &[
-    Admission {
-        row: "March",
-        span: "ssi:",
-        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
-    },
-    Admission {
-        row: "SideRow",
-        span: "ssi:",
-        filed: "work/ssi/ssi-refusals-reach-the-boolean-under-their-stage-prefix.md",
-    },
-];
-
-/// **The door-ended arms a filed row owns a missing recourse for.** An
-/// admission masks a span of text, and a missing recourse has none, so
-/// these are named apart: the row must still state no recourse, or its
+/// **The door-ended arms a filed row owns a missing recourse for.** The
+/// row must still state no recourse, or its
 /// entry is a problem.
 const NO_RECOURSE_FILED: &[(&str, &str)] = &[(
     "Refused",
@@ -241,7 +224,7 @@ fn every_section_unbuilt_arm_ends_on_one_recourse() {
         }
         .render(Reading::Build);
         let filed = NO_RECOURSE_FILED.iter().find(|(row, _)| *row == name);
-        let found = test_utils::refusal::problems_admitting(&name, &text, &[], false, ADMITTED);
+        let found = test_utils::refusal::problems(&name, &text, &[], false);
         let unstated = format!("{name} states no recourse: {text}");
         match filed {
             Some((_, item)) if !found.contains(&unstated) => problems.push(format!(
@@ -257,9 +240,5 @@ fn every_section_unbuilt_arm_ends_on_one_recourse() {
             problems.push(format!("the entry for {row} names no sampled row ({item})"));
         }
     }
-    problems.extend(test_utils::refusal::unclaimed_admissions(
-        ADMITTED,
-        names.iter().map(String::as_str),
-    ));
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }

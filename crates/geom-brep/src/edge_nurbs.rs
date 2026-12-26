@@ -616,11 +616,10 @@ impl TubeRefusal {
     }
 }
 
-/// The SSI door's payload, without the door's own `ssi: ` lead.
+/// The SSI door's payload.
 impl core::fmt::Display for TubeRefusal {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        let text = self.ssi().to_string();
-        f.write_str(text.strip_prefix("ssi: ").unwrap_or(&text))
+        write!(f, "{}", self.ssi())
     }
 }
 
