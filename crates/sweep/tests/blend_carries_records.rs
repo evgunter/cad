@@ -9,6 +9,7 @@ use geom_core::{Point3, Tol};
 use sweep::blend::build::{Blended, fillet_edges};
 use sweep::chamfer::chamfer_edges;
 use sweep::test_support::finished;
+use topo::test_support::unconfirmed::holding;
 use topo::{Backing, BooleanBody, BooleanResult, ContactRecords, union, validate_pseudomanifold};
 
 /// The blend size, meters.
@@ -206,8 +207,7 @@ fn a_record_on_the_blended_edge_is_consumed() {
 /// piece, and the result passes at rest. Red on the carry that reads the
 /// rim by its key: the key is dead, and the record is refused
 /// `Unmapped`. A bookkeeping record on the rim (no touch) refuses
-/// stale: the blend names no cell it removed, so the carved span
-/// consumes nothing.
+/// stale: it lies neither on the piece nor on the span carved away.
 #[test]
 fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
     let a = finished(
@@ -234,9 +234,9 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
     let y = edge_between(&base.body, corner, Point3::new(0.0, 1.0, 0.0));
     let z = edge_between(&base.body, corner, Point3::new(0.0, 0.0, 1.0));
     // A bookkeeping record on the rim, against a's far corner (no
-    // touch): it lands nowhere and the blend removed nothing named, so
-    // it refuses. Red where a division consumes a record it removed
-    // nothing under.
+    // touch): it lands nowhere, and not on the span the turn removed
+    // either, so it refuses. Red where a division consumes a record it
+    // removed nothing under.
     let rim = edge_between(&base.body, corner, Point3::new(1.0, 0.0, 0.0));
     let far = base
         .body
@@ -252,6 +252,9 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
         topo::Contact::new(&base.body, topo::Cell::Vertex(far), topo::Cell::Edge(rim)).unwrap(),
         topo::Cites::decided(7),
     )]);
+    let operand = holding(&base.body, records);
+    refuses_stale("fillet", fillet_edges(&operand, &[y, z], R, tol()), 3);
+    refuses_stale("chamfer", chamfer_edges(&operand, &[y, z], R, tol()), 3);
     for (what, out) in [
         (
             "fillet",
@@ -263,11 +266,6 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
         ),
     ] {
         let remnants = &out.naming.meridian_remnants;
-        assert_eq!(
-            carried_through(&out, &records),
-            Err(topo::CarryRefusal::Stale { record: 3 }),
-            "{what}: the bookkeeping record on the rim refuses stale"
-        );
         let carried = carried_through(&out, base.contacts())
             .unwrap_or_else(|refusal| panic!("{what}: the records land: {refusal:?}"));
         let before: Vec<_> = base.contacts().vertex_edge().collect();
@@ -292,11 +290,9 @@ fn a_turns_third_edge_lands_a_resting_corners_record_on_the_surviving_piece() {
 /// bookkeeping record (the far cube's top corner against `a`'s bottom
 /// face, no touch) through a fillet and a chamfer of `a`'s bottom front
 /// edge, whose support the bottom face is: the face is divided into
-/// itself and the trimline, and the blend names no cell it removed, so
-/// the record, landing on no pair, refuses `Stale`. Red where a
-/// division consumes a record it removed nothing under. The blend
-/// refuses a real touch inside its strip before any carry
-/// (`work/band/a-blend-refuses-a-touch-in-its-strip-so-no-real-touch-reaches-its-consumption.md`).
+/// itself and the trimline, and the strip between that and the edge is
+/// removed. The record touches neither, so it refuses `Stale`. Red where a
+/// division consumes a record it removed nothing under.
 #[test]
 fn a_record_touching_nothing_on_a_support_face_refuses_stale() {
     let base = kiss();
@@ -338,29 +334,18 @@ fn a_record_touching_nothing_on_a_support_face_refuses_stale() {
         .unwrap(),
         topo::Cites::decided(7),
     )]);
-    for (what, out) in [
-        (
-            "fillet",
-            fillet_edges(&base.body, &[edge], R, tol()).expect("the fillet builds"),
-        ),
-        (
-            "chamfer",
-            chamfer_edges(&base.body, &[edge], R, tol()).expect("the chamfer builds"),
-        ),
-    ] {
-        assert!(
-            matches!(
-                out.lineage().fate(topo::Cell::Face(bottom)),
-                topo::Fate::Divided(topo::Division { ref removed, .. }) if removed.is_empty()
-            ),
-            "{what}: the bottom is a support face, divided with nothing removed"
-        );
-        assert_eq!(
-            carried_through(&out, &records),
-            Err(topo::CarryRefusal::Stale { record: 1 }),
-            "{what}: the record touching nothing refuses stale"
-        );
-    }
+    let operand = holding(&base.body, records);
+    refuses_stale("fillet", fillet_edges(&operand, &[edge], R, tol()), 1);
+    refuses_stale("chamfer", chamfer_edges(&operand, &[edge], R, tol()), 1);
+}
+
+/// Asserts that the blend `out` refuses record `at` of its operand as stale.
+fn refuses_stale(what: &str, out: Result<Blended<f64>, sweep::blend::BlendRefusal>, at: u32) {
+    let refused = out.map(drop).expect_err("the record holds no touch");
+    let sweep::blend::BlendError::Carry { refusal } = refused.error else {
+        panic!("{what}: the carry refuses: {:?}", refused.error)
+    };
+    assert_eq!(refusal, topo::CarryRefusal::Stale { record: at }, "{what}");
 }
 
 /// **The blend's own gate reads the records its carry lands.** A
@@ -395,6 +380,103 @@ fn the_blend_refuses_a_carried_record_its_gate_does_not_confirm() {
                 "{what}: the blend refuses at its gate: {:?}",
                 other.map(|_| ())
             ),
+        }
+    }
+}
+
+/// What rests on what a blend removes, for
+/// [`a_touch_on_what_a_blend_removes_goes_with_it`].
+type Resting = (
+    &'static str,
+    BooleanBody<f64>,
+    Vec<topo::EdgeKey>,
+    &'static [&'static str],
+);
+
+/// **A touch on what a blend removes goes with it, and the rest of it stays.**
+/// Against a unit cube:
+///
+/// - a cube kissing it along `x = y = 1`, whose top is level with it, under a
+///   blend of either cube's kissing edge: the edges' touch and their ends' go;
+/// - a cube balanced on its corner on the strip of the top that a blend of the
+///   top front edge takes: the corner's touch goes;
+/// - a cube along its front bottom edge, a corner of it at `x = 0.05`, under a
+///   blend of the two other edges at the origin. The turn there cuts that edge
+///   back to `x = 0.1`, so the corner's touch goes and the edges' stays. The
+///   cube's far corner stands past the other's: its touch, the other way round,
+///   stays too.
+///
+/// Red where the blend refuses the touch, and where a record is kept on what
+/// is gone.
+#[test]
+fn a_touch_on_what_a_blend_removes_goes_with_it() {
+    let boxed = |lo: [f64; 3], hi: [f64; 3]| {
+        let at = |p: [f64; 3]| Point3::new(p[0], p[1], p[2]);
+        finished("a box", brick(at(lo), at(hi)), tol())
+    };
+    let cube = boxed([0.0; 3], [1.0; 3]);
+    let beside = |b: &<f64 as topo::AtRestPolicy>::Finished| match union(&cube, b, tol()) {
+        Ok(BooleanResult::Body(r)) => r,
+        other => panic!("the union builds: {other:?}"),
+    };
+    let (o, x) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+    let up = |p: Point3<f64>| Point3::new(p.x, p.y, p.z + 1.0);
+    let mut cases: Vec<Resting> = Vec::new();
+
+    let near = |a: Point3<f64>, b: Point3<f64>| (a - b).norm() < 1e-9;
+    let kiss = Point3::new(1.0, 1.0, 0.0);
+    let both = || beside(&boxed([1.0, 1.0, 0.0], [2.0, 2.0, 1.0]));
+    let kissing = edges_with_corners(&both().body, |c| near(c, kiss) || near(c, up(kiss)));
+    assert_eq!(kissing.len(), 2, "one edge of each cube");
+    for edge in kissing {
+        cases.push(("a kissing edge", both(), vec![edge], &[]));
+    }
+
+    let tilted = |a: f64, b: f64, c: f64| {
+        Point3::new(
+            0.5 + 0.9 * a - 0.2 * b - 0.3 * c,
+            0.05 + 0.1 * a + 0.8 * b - 0.4 * c,
+            1.0 + 0.3 * a + 0.45 * b + 0.85 * c,
+        )
+    };
+    let tilted = topo::test_support::mapped_cube(tilted, tol());
+    let balanced = beside(&finished("a tilted cube", tilted, tol()));
+    let front = edge_between(&balanced.body, up(o), up(x));
+    cases.push(("a corner on the strip", balanced, vec![front], &[]));
+
+    let along = beside(&boxed([0.05, -1.0, -1.0], [1.05, 0.0, 0.0]));
+    let y = edge_between(&along.body, o, Point3::new(0.0, 1.0, 0.0));
+    let z = edge_between(&along.body, o, up(o));
+    let kept = &["edge-edge", "vertex-edge"];
+    cases.push(("a corner on the turn's cut", along, vec![y, z], kept));
+
+    let kind = |cell| match cell {
+        topo::Cell::Vertex(_) => "vertex",
+        topo::Cell::Edge(_) => "edge",
+        topo::Cell::Face(_) => "face",
+    };
+    for (what, base, edges, kept) in cases {
+        assert!(
+            base.contacts().len() > kept.len(),
+            "{what}: a touch to lose"
+        );
+        for (verb, out) in [
+            ("fillet", fillet_edges(&base.body, &edges, R, tol())),
+            ("chamfer", chamfer_edges(&base.body, &edges, R, tol())),
+        ] {
+            let out = out.unwrap_or_else(|e| panic!("{what}, {verb}: {:?}", e.error));
+            assert_eq!(out.body.solids().count(), 2, "{what}, {verb}");
+            // The records carried; what the blend made and found touching is
+            // its own.
+            let carried = |r: &&topo::Cited<topo::Contact>| {
+                r.cites.iter().any(|c| matches!(c, Backing::Carried { .. }))
+            };
+            let mut rows: Vec<String> = (out.body.records().rows().iter())
+                .filter(carried)
+                .map(|r| r.record.cells().map(kind).join("-"))
+                .collect();
+            rows.sort_unstable();
+            assert_eq!(rows, kept, "{what}, {verb}");
         }
     }
 }

@@ -1045,7 +1045,7 @@ fn reread_on_parted<T: Decide + crate::props::AtRestPolicy>(
             .unwrap_or_else(|e| unreachable!("each face is stated once: {e:?}"));
     }
     let cells: Vec<[Cell; 2]> = rows.iter().map(|(record, _)| record.cells()).collect();
-    let super::records::Landings { landed, .. } = super::records::landings(
+    let landed = super::records::landings(
         &cells,
         &lineage,
         (&[body], &[]),

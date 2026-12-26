@@ -305,6 +305,11 @@ pub struct BlendNaming {
     /// ([`super::strips`]). Named only where the operand has a record to
     /// carry.
     pub strips: Vec<(FaceKey, FaceKey)>,
+    /// Each piece that a carve cut off a source edge and killed, with that
+    /// edge: the other side of the cut from a [`Self::meridian_remnants`]
+    /// row, an edge of the body the carve cut it in, as a strip is a face of
+    /// it. Named only where the operand has a record to carry.
+    pub spans: Vec<(EdgeKey, EdgeKey)>,
     /// What the blend retired from the source.
     pub dead: Retired,
 
@@ -349,6 +354,7 @@ impl BlendNaming {
             contact_fates: Vec::new(),
             contact_substitutions: Vec::new(),
             strips: Vec::new(),
+            spans: Vec::new(),
             dead: Retired::default(),
             edge_joins: Vec::new(),
             source: topo::SourceGeometry::default(),
@@ -432,7 +438,11 @@ impl BlendNaming {
         for &(v, source, _) in &self.meridian_splits {
             piece(source, Cell::Vertex(v), true);
         }
-        for (source, division) in carved {
+        for (source, mut division) in carved {
+            let spans = self.spans.iter().filter(|(_, of)| *of == source);
+            let spans = spans.map(|&(span, _)| Cell::Edge(span));
+            // A piece that a band grew into its slit is kept, not removed.
+            division.removed = spans.filter(|s| !division.pieces.contains(s)).collect();
             lineage = remove(lineage, Cell::Edge(source), Fate::Divided(division));
         }
         let mut supports: Vec<(topo::FaceKey, Vec<Cell>)> = Vec::new();
@@ -494,10 +504,10 @@ impl BlendNaming {
         &self,
         records: &topo::ContactRecords,
         body: &topo::Body<T>,
-        removed: &[&topo::Body<T>],
+        removed: &[(&topo::Body<T>, Vec<topo::Cell>)],
         band: geom_core::Band,
         region: Option<T::RegionLane>,
-    ) -> Result<(topo::ContactRecords, Vec<(u32, topo::Cell)>), topo::CarryRefusal> {
+    ) -> Result<topo::ContactRecords, topo::CarryRefusal> {
         records.carried_through_removing(0, &self.lineage(), body, removed, band, region)
     }
 }

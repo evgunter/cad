@@ -465,7 +465,7 @@ fn a_lineage_gap_beside_a_removal_refuses_unmapped() {
             0,
             &lineage,
             &base.body,
-            &[&base.body],
+            &[(&base.body, vec![bottom])],
             band(),
             Some(topo::RegionLane::certified()),
         ),
@@ -533,7 +533,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
             0,
             &lineage,
             &base.body,
-            &[&base.body],
+            &[(&base.body, vec![removed])],
             band(),
             Some(topo::RegionLane::certified()),
         )
@@ -544,7 +544,7 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
         "a removal away from the touch refuses the gap"
     );
     assert_eq!(
-        carry(x).map(|(r, _)| r.len()),
+        carry(x).map(|r| r.len()),
         Ok(0),
         "a removal under the touch consumes it"
     );
@@ -562,6 +562,54 @@ fn a_record_is_consumed_only_where_it_lands_on_a_removed_member() {
             Err(topo::CarryRefusal::Unread { record: 0, .. })
         ),
         "a removed member with no body to read it in is unread"
+    );
+}
+
+/// **A removed member is read in the body that the op names for it, and a
+/// record that also lands is still said to touch it.** The edge kiss's
+/// edge–edge record, its first edge divided into itself with a removed member.
+/// The kiss edge as the member: the record lands, and
+/// [`ContactRecords::on_removed`] says it touches the member. The top front
+/// edge, which the other cube does not meet: it says nothing. A body that holds
+/// the member's key and is not named for it reads nothing of it: a carry that
+/// needs it refuses `Unread`. Red where only a consumed record is said, and
+/// where any body holding the key is read.
+#[test]
+fn a_removed_member_is_read_where_the_op_names_it() {
+    let (base, ee) = edge_kiss();
+    let [x, _] = base.contacts().rows()[ee as usize].cells();
+    let one: ContactRecords = [base.contacts().rows()[ee as usize].clone()]
+        .into_iter()
+        .collect();
+    let edge = |z: f64| {
+        let end = |x: f64| Point3::new(x, 0.0, z);
+        edge_at(&base.body, end(0.0), end(1.0))
+    };
+    let (bottom, top) = (edge(0.0), edge(1.0));
+    let lineage = |piece: Cell, removed: Cell| {
+        let fate = divided(vec![piece], vec![removed]);
+        topo::Lineage::new().with(x, fate).unwrap()
+    };
+    let certified = Some(topo::RegionLane::certified());
+    for (removed, touched) in [(x, vec![(0, x)]), (top, vec![])] {
+        let lineage = lineage(x, removed);
+        let there = [(&*base.body, vec![removed])];
+        let carried =
+            one.carried_through_removing(0, &lineage, &base.body, &there, band(), certified);
+        assert_eq!(carried.map(|r| r.len()), Ok(1), "it lands on the piece");
+        assert_eq!(
+            one.on_removed(&lineage, &there, band(), certified),
+            touched,
+            "and is said where it touches what was removed"
+        );
+    }
+    let lineage = lineage(bottom, x);
+    let unnamed = [(&*base.body, vec![top])];
+    let carried =
+        one.carried_through_removing(0, &lineage, &base.body, &unnamed, band(), certified);
+    assert!(
+        matches!(carried, Err(topo::CarryRefusal::Unread { record: 0, .. })),
+        "a body not named for the member does not read it: {carried:?}"
     );
 }
 

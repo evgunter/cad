@@ -1194,12 +1194,19 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     rec.source = topo::SourceGeometry::of(source);
     // The operand's records ride the blended body through the blend's
     // lineage, and the door's finish confirms each where it lands.
-    let cut_in: Vec<&Body<T>> = (!contact_carves.is_empty())
-        .then_some(source)
+    rec.spans
+        .retain(|(span, _)| strips.holds(topo::Cell::Edge(*span)));
+    let of_contacts = rec.contact_fates.iter().filter_map(|(_, fate)| match fate {
+        topo::Fate::Divided(division) => Some(division.removed.iter().copied()),
+        _ => None,
+    });
+    let of_contacts: Vec<topo::Cell> = of_contacts.flatten().collect();
+    let cut_in: Vec<(&Body<T>, Vec<topo::Cell>)> = (!contact_carves.is_empty())
+        .then_some((source, of_contacts))
         .into_iter()
         .chain(strips.bodies())
         .collect();
-    let (carried, consumed) = rec
+    let carried = rec
         .carry_contacts(
             topo::FinishedBody::records(operand),
             &body,
@@ -1234,16 +1241,19 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 refusal => BlendError::Carry { refusal },
             }
         })?;
-    // What touched a strip that a band's added material covers is in that
-    // material, whatever the reach read of it.
-    for &(record, strip) in &consumed {
-        let concave = |e: &EdgeKey| {
-            let mut links = verdict.chains.iter().flat_map(|c| c.links());
-            links.any(|l| l.edge() == *e && l.convexity == Convexity::Concave)
-        };
-        if let Some(crease) = strips.crease(strip).filter(concave) {
-            let row = &topo::FinishedBody::records(operand).rows()[record as usize];
-            super::reach::covered(source, crease, row.record, &mut neighbours);
+    // What touches a strip that a band's added material covers is in that
+    // material there, whatever the reach read of it.
+    let concave = |e: &EdgeKey| {
+        let mut links = verdict.chains.iter().flat_map(|c| c.links());
+        links.any(|l| l.edge() == *e && l.convexity == Convexity::Concave)
+    };
+    if strips.creases().any(|e| concave(&e)) {
+        let records = topo::FinishedBody::records(operand);
+        for (record, strip) in records.on_removed(&rec.lineage(), &cut_in, band, T::region_lane()) {
+            if let Some(crease) = strips.crease(strip).filter(concave) {
+                let touch = records.rows()[record as usize].record;
+                super::reach::covered(source, crease, touch, &mut neighbours);
+            }
         }
     }
     // The cells the blend made are read against the other solids, and what
@@ -4717,6 +4727,7 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
     };
     rec.meridian_remnants.retain(|(piece, _)| *piece != edge);
     rec.meridian_remnants.push((far, source));
+    rec.spans.push((near, source));
     Ok(SplitFragments {
         near,
         far,
@@ -6966,6 +6977,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         contact_fates: _,
         contact_substitutions: _,
         strips,
+        spans,
         dead:
             super::naming::Retired {
                 faces: _,
@@ -6989,6 +7001,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
                 .flat_map(|(_, e, b)| core::iter::once(e).chain(b)),
         )
         .chain(meridian_remnants.iter().map(|(_, e)| e))
+        .chain(spans.iter().map(|(_, e)| e))
         .chain(
             slits
                 .iter()

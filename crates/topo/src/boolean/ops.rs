@@ -1783,7 +1783,7 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     merged.joins = joins;
     let lineage = merged.lineage();
     let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
-    let super::records::Landings { landed, .. } = super::records::landings(
+    let landed = super::records::landings(
         &cells,
         &lineage,
         (&[&*body], &[]),
@@ -5668,6 +5668,7 @@ fn carried<T: Decide + AtRestPolicy>(
         }
         let mut removed = super::records::RemovedIn {
             body: clones[s],
+            members: None,
             cells: BTreeMap::new(),
         };
         for (x, row) in cells {
@@ -5688,7 +5689,7 @@ fn carried<T: Decide + AtRestPolicy>(
                 .unwrap_or_else(|e| unreachable!("each cell is stated once: {e:?}"));
         }
         let pairs: Vec<[Cell; 2]> = rows.iter().map(|&(c, _)| c).collect();
-        let super::records::Landings { landed, .. } = super::records::landings(
+        let landed = super::records::landings(
             &pairs,
             &lineage,
             (&[body], core::slice::from_ref(&removed)),
@@ -7333,6 +7334,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
                     in_clones.insert(cells[1 - i], there((other_side, others))?);
                     removed = Some(super::records::RemovedIn {
                         body: joint,
+                        members: None,
                         cells: in_clones,
                     });
                     there((ends[i].0, gone))?
@@ -7353,7 +7355,7 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
             (cells, lineage)
         }
     };
-    let super::records::Landings { landed, .. } = super::records::landings(
+    let landed = super::records::landings(
         &[row],
         &lineage,
         (&[body], removed.as_slice()),

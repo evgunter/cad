@@ -1134,11 +1134,11 @@ fn removed_member_read(
         0,
         &lineage,
         &body,
-        &[&body],
+        &[(&body, vec![rf])],
         geom_core::Band::linear(tol).unwrap(),
         region,
     )
-    .map(|(c, _)| c.cell_pairs().count())
+    .map(|c| c.cell_pairs().count())
 }
 
 /// **A removed member consumes a record only where the touch is found
@@ -1175,4 +1175,44 @@ fn a_removed_member_consumes_only_where_the_touch_is_found_on_it() {
         ),
         "an unread removed member refuses"
     );
+}
+
+/// **A cell minted on the bound of a resting piece takes no record beside the
+/// piece's own.** Q rests on P's top, z = 0, over P's edge at x = 1. P's top is
+/// divided, by a hand lineage, with that edge as the cell minted in it. Where
+/// the piece is P's top itself, whose rest on Q the edge bounds, the record
+/// lands on the two faces alone. Where the piece is an edge that Q does not
+/// reach, the minted edge holds what is left of the touch, and takes the
+/// record. Red where the minted edge takes a second record of one rest, and
+/// where a minted cell never takes one.
+#[test]
+fn a_cell_minted_on_a_resting_pieces_bound_takes_no_record_of_its_own() {
+    let tol = Tol::witness();
+    let mut body: Body<f64> = common::brick((0.0, 1.0), (0.0, 1.0), (-1.0, 0.0), tol);
+    let q: Body<f64> = common::brick((0.5, 1.5), (0.2, 0.8), (0.0, 1.0), tol);
+    topo::graft_disjoint_all_keyed(&mut body, &q).unwrap();
+    let top = z0_face(&body, 0.5, true);
+    let rest = z0_face(&body, 1.0, false);
+    let bound = Cell::Edge(edge_between(&body, [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]));
+    let far = Cell::Edge(edge_between(&body, [0.0, 0.0, 0.0], [0.0, 1.0, 0.0]));
+    let one = common::records(&body, [(top, rest)]);
+    let landed = |piece: Cell| {
+        let fate = topo::Fate::Divided(topo::Division {
+            pieces: vec![piece],
+            minted: vec![bound],
+            removed: vec![],
+        });
+        let lineage = topo::Lineage::new().with(top, fate).unwrap();
+        let band = geom_core::Band::linear(tol).unwrap();
+        let certified = Some(topo::RegionLane::certified());
+        let carried = one
+            .carried_through(0, &lineage, &body, band, certified)
+            .expect("the record lands");
+        let rows = carried.rows().iter();
+        rows.map(|r| r.record.cells()).collect::<Vec<_>>()
+    };
+    let faces = topo::Contact::new(&body, top, rest).unwrap().cells();
+    let line = topo::Contact::new(&body, bound, rest).unwrap().cells();
+    assert_eq!(landed(top), [faces], "the piece's rest holds its bound");
+    assert_eq!(landed(far), [line], "no piece rests: the minted edge does");
 }

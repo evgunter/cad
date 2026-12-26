@@ -25,7 +25,10 @@ pub(super) struct Strips<T: Real> {
     before: BTreeSet<FaceKey>,
     /// Each strip, by the blended edge that bounds it.
     creases: Vec<(FaceKey, EdgeKey)>,
-    cut: Vec<Body<T>>,
+    /// Each body a carve cut in, with the strips and the edge pieces cut there.
+    cut: Vec<(Body<T>, Vec<Cell>)>,
+    /// How many edge pieces the record names that an earlier carve cut.
+    spans: usize,
     /// Whether the operand has a record to carry.
     wanted: bool,
 }
@@ -40,6 +43,7 @@ impl<T: Decide> Strips<T> {
             before: BTreeSet::new(),
             creases: Vec::new(),
             cut: Vec::new(),
+            spans: 0,
             wanted,
         }
     }
@@ -58,6 +62,10 @@ impl<T: Decide> Strips<T> {
         if !self.wanted {
             return;
         }
+        let spans = rec.spans.get(self.spans..).unwrap_or_default();
+        let spans = spans.iter().filter(|(s, _)| body.get_edge(*s).is_some());
+        let mut members: Vec<Cell> = spans.map(|&(span, _)| Cell::Edge(span)).collect();
+        self.spans = rec.spans.len();
         let on = |face: FaceKey| body.get_face(face).map(|f| f.surface);
         for (strip, _) in body.faces().filter(|(f, _)| !self.before.contains(f)) {
             let edges = edges_of(body, strip);
@@ -71,17 +79,30 @@ impl<T: Decide> Strips<T> {
                 continue;
             };
             rec.strips.push((strip, support));
+            members.push(Cell::Face(strip));
             let blended = |e: &&EdgeKey| self.requested.binary_search(e).is_ok();
             if let Some(&crease) = edges.iter().find(blended) {
                 self.creases.push((strip, crease));
             }
         }
-        self.cut.push(body.clone());
+        self.cut.push((body.clone(), members));
     }
 
-    /// The bodies the strips are faces of.
-    pub(super) fn bodies(&self) -> impl Iterator<Item = &Body<T>> {
-        self.cut.iter()
+    /// The bodies the carves cut in, each with what they cut off there.
+    pub(super) fn bodies(&self) -> impl Iterator<Item = (&Body<T>, Vec<Cell>)> {
+        self.cut
+            .iter()
+            .map(|(body, members)| (body, members.clone()))
+    }
+
+    /// Whether `cell` is a cell a carve cut off in one of [`Self::bodies`].
+    pub(super) fn holds(&self, cell: Cell) -> bool {
+        self.cut.iter().any(|(_, members)| members.contains(&cell))
+    }
+
+    /// The blended edges that bound the strips.
+    pub(super) fn creases(&self) -> impl Iterator<Item = EdgeKey> {
+        self.creases.iter().map(|&(_, crease)| crease)
     }
 
     /// The blended edge that bounds the strip `cell`, where it is one.
