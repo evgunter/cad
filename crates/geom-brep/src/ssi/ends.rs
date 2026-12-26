@@ -701,10 +701,11 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// Three walls pass the filter with another end than the branch's own,
     /// and the certificate refuses it on each:
     ///
-    /// - one that rises by no more than ε from one branch past every
-    ///   sample, and drops through the branch between just before the
-    ///   other. The other's end is matched where the branch's own is
-    ///   missing;
+    /// - one within ε of the partner at every sample between two branches
+    ///   that run the same way, wherever the one between them stands: a
+    ///   slow rise and a drop just before the far branch, or just after
+    ///   the near one. The far one's end is matched where the branch's own
+    ///   is missing;
     /// - one that the locus leaves far over a side, to come back within
     ///   the step. The follow to where it comes back is cut on the bulge,
     ///   off the wall, and does not settle, so where the first exit is
