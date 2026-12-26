@@ -3454,7 +3454,7 @@ pub fn spiric_cap_in<T: geom_core::Decide + crate::props::AtRestPolicy>(
     via: &[(f64, f64)],
     tol: Tol,
 ) -> (Body<T>, EdgeKey, Vec<EdgeKey>) {
-    let k = T::from_f64;
+    let k = geom_core::test_support::fixture::<T>;
     let point = |x: f64, y: f64, z: f64| Point3::new(k(x), k(y), k(z));
     let dir = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
     let spiric = Curve3::Spiric {

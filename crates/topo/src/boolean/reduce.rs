@@ -11478,6 +11478,8 @@ mod spline_face_rows {
     #[test]
     fn an_edge_no_arm_reads_leaves_the_test_open() {
         use geom_core::{Bounds, Decide, Interval, ParamSymbol, RigidMotion, Sym, SymBudget};
+        // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls sweep_direction, which
+        // carries the bound; reads no bracket of its own
         fn swept<T: Decide + Bounds + crate::props::AtRestPolicy>(v: T) -> (bool, Vec<String>) {
             let tol = Tol::witness();
             let mut wall = Body::<T>::new();

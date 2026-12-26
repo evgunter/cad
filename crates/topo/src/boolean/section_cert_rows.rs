@@ -3721,6 +3721,8 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
 fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
     use geom_core::k_stats::Bracket;
     use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
+    // carries the bound; reads no bracket of its own
     fn left<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(v: T) -> Vec<String> {
         let tol = Tol::witness();
         let near = 1.0 + 0.5 * (band().zero() + band().escalate());
@@ -3786,6 +3788,8 @@ fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
 fn a_refusal_that_reads_nothing_leaves_the_test_open() {
     use geom_core::k_stats::Bracket;
     use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
+    // carries the bound; reads no bracket of its own
     fn walked<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
         v: T,
     ) -> (Vec<Refusal>, Vec<String>) {
