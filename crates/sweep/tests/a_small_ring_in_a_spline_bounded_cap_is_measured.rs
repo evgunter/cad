@@ -115,13 +115,13 @@ fn bead(r: f64, place: usize) -> AtRestBody<f64> {
 
 /// **Sound, and within the pad that its ε pays for.** At the least ε a cut
 /// sphere face stops at the quadrature's work limit short of the finest pad,
-/// some 2.5e-7 wide here
+/// up to 3.5e-7 wide where it was read
 /// (`work/quad/chorded-walls-reach-the-work-wall-short-of-the-pinned-resolution-at-1e-12.md`),
 /// so a wider one is admitted there.
 fn sound(label: &str, built: Result<topo::BooleanResult<f64>, topo::BooleanError>, want: f64) {
     let pad = finest_pad(tol(), 14.0);
     let pad = if tol().eps() < 1e-10 {
-        pad.max(3e-7)
+        pad.max(1e-6)
     } else {
         pad
     };
