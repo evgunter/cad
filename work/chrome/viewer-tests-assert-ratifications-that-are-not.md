@@ -56,3 +56,12 @@ unverdicted: `grep -niI ratif crates/viewer/README.md`, sorted by the
 census's test (find the clause, then the commit).
 
 Moved from VDOC to CHROME on 2026-11-20, by `git mv`, when VDOC merged into CHROME: VDOC held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CHROME carries.
+
+## Closed
+
+The README half has no member left. `grep -niI ratif
+crates/viewer/README.md` finds nothing: the rewrite at `05fadff1e8a`
+(2026-12-23) took every such line out. The three test-file fixes above
+still stand. One of them, on the checks badge in `frame_policy.rs`, cited
+a README sentence that the same rewrite removed, and now cites
+`frame::Affordance::Opens`, where the argument is written.
