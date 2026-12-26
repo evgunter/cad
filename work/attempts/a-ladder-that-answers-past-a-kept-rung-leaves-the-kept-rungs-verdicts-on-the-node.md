@@ -298,6 +298,16 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     band's zero either way, so those rows draw their places about the band's
     edges (`turning`): with the harness's own widths few bodies build, and with
     its own places no reading turns.
+- 2026-12-26 — **Part 2, the fourth group, outside `topo`** (`attempts/ladder-answers-1`):
+  `chart_singularity`'s `Sides::holds` and `sphere_region_material_sign`, a
+  question each.
+  - `Sides::holds` kept a loop's walk that it could not read, for the next point
+    of the same face. What the walk left undecided was then on the first point's
+    reading alone, and the second refused with no trace of why. An unread walk is
+    walked again now (`an_undecided_walk_is_on_each_points_question`).
+  - `profile`'s two (`arc_arc`'s ends, `touches_past_corners`) need nothing:
+    their one reader is `judge_pair`'s question (`Gate::SegmentsMeet`).
+  - *Not yet*: `edge_wedge`'s `carry`, asked once at `covers`.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the

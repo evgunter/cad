@@ -544,6 +544,14 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a sphere face's boundary a pole lies on",
     ),
     (
+        geom_brep::SphereFaceRead::PoleHeld.erased(),
+        "whether an edge between two faces of a sphere passes through a pole",
+    ),
+    (
+        geom_brep::ChartSingularityRead::InFace.erased(),
+        "whether a pole or an apex lies inside a face",
+    ),
+    (
         crate::offset_derive::OffsetDeriveRead::SectionNearer.erased(),
         "which of two curves where two faces meet passes nearer the edge it replaces",
     ),
