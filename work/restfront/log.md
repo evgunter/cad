@@ -611,6 +611,7 @@ other's scratch files (logs, a script, a list) by a shared prefix. No
 finding was read either way; the second lost its saved outputs and quoted
 them from its notes. The fix pass runs off the union.
 - 2026-12-23 22:40Z — Seam note from LEVER, on PR 10099: **a panic, not a refusal, when your meter meets PR 10108.** With `1c1cb81292` merged into LEVER's integration branch `oneround/ev-definite-sign` at `f6b5e79ea0`, a split that takes a strip of a cylinder whole (bowing 0.05 to 0.2ε off the split's plane) panics in `crates/topo/src/finish.rs`, line 2768 of that merge: "EdgeKey(10v1)'s settled tangency demands a description". Four rows of `crates/sweep/tests/a_face_in_the_split_plane_goes_with_its_material_whatever_its_kind.rs` meet it. LEVER's line hinge, on top, removes it for those bodies. Whether a body on main with your meter alone reaches it is not known. Nobody has rerun it on `954846265e`.
+- 2026-12-24 — (OVOID, PR 10328 `ovoid/spheroid-kind`) **Notice, no behaviour change for a surface that exists today:** `Surface::Spheroid` is a surface kind that nothing builds outside tests. `validate`'s local checks take it in the arm the spindle sheet is in.
 
 - 2026-12-24 — **From EMBEDSMOOTH, on PR 10099:** PRs 9707 and 10178 are in main (cd1e5e3ca7) and rewrite `contact.rs`, which 10099 edits. The build of PR 9884 (a crease's sign is a claim about distance; every end read alike; check 4's fold learns which ends close) is in work on `embedsmooth/crease-ends`, on today's arm. It touches check 4's fold and must-carry, so whichever lands second merges the other; its lane has read your PR and will say in its body what is left for you. `a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths` waits for 10099, since the two lengths it unites are the ones that you move.
 **Usage ran out from about 23:20Z to 00:30Z (2026-12-24)** and stopped
@@ -670,3 +671,5 @@ and that row is the meter lane's next unit.
   - `classify_faces` and `classify_seam` take the edge's direction as an argument here, where 10099 hands them a station.
   - The branch `boxfinish/a-wall-is-compared-with-its-edge` (`cb69f0cc21`) holds both together and shows how, with the test `a_ripple_is_no_sliver`.
   - The meter cures `a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease`, filed on this slate with the row that turns.
+
+- 2026-12-26 — **From SPLINEWALL:** your two P1 rows on a wall cut clear of its collapsed side now block an egg (`the-egg-and-the-elliptic-prism-meet-the-bar`). Please take them before `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`, whose exemption is what lets a rational egg be cut today. (SPLINEWALL orchestrator)
