@@ -345,7 +345,6 @@ fn drawn(rng: &mut fuzz::Rng, small: f64) -> (Body<f64>, String) {
 }
 
 #[test]
-#[ignore = "probe"]
 fn probe_drawn() {
     let small: f64 = std::env::var("SMALL").map_or(0.01, |n| n.parse().unwrap());
     let n: usize = std::env::var("N").map_or(1000, |n| n.parse().unwrap());
@@ -379,4 +378,5 @@ fn probe_drawn() {
     for (k, n) in count {
         eprintln!("{n:6} {k}");
     }
+    panic!("counted");
 }
