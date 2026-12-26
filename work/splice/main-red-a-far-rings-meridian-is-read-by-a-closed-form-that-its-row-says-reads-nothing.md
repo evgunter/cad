@@ -2,7 +2,8 @@
 id: main-red-a-far-rings-meridian-is-read-by-a-closed-form-that-its-row-says-reads-nothing
 kind: issue
 title: "Main red at 1e-9: a 450 m ring's meridian three kilometres out is read by a closed form now, and the_closed_forms_answer_where_the_enclosure_alone_refuses says nothing reads it"
-status: open
+status: closed
+closed: 2026-12-26
 opened: 2026-12-26
 priority: P1
 cost: E
@@ -27,13 +28,7 @@ moved it, and whether the closed form's bound on the meridian is sound there.
 The row's last lines say that limb 2's bound at that pose is under the
 carrier's own width.
 
-**The merge, by bisection (2026-12-26):** green at `fd7b8c17a34`, red at the
-next that touches the crate, `6b26d0a235c`, PR 11570 ("Nine world-difference
-decisions lose their rounding charge"). Whether the reading is sound without
-the charge is still not read. The same red is filed as
-[[main-red-a-far-long-torus-meridian-is-kept-by-a-closed-form-now]].
+## Closed: the same red as another row
 
-## Done when
-
-The merge is named, and either the closed form's answer there is shown sound
-and the row's list takes it, or the reader refuses it again.
+[[main-red-a-far-long-torus-meridian-is-kept-by-a-closed-form-now]] is this
+red, and has the merge that moved it.

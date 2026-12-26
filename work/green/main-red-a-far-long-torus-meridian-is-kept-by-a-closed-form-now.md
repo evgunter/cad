@@ -23,6 +23,12 @@ run of the crate's whole slow set, and it fails there with the same figures.
 Not read further: which commit moved it, and whether the new answer is a
 sound reading or only one that clears.
 
+**The merge, by bisection at 1e-9 (2026-12-26, PR 10689's lane):** green at
+`fd7b8c17a34`, red at the next merge that touches the crate or those under it,
+`6b26d0a235c`, PR 11570 ("Nine world-difference decisions lose their rounding
+charge"). So the pin likely holds the answer from before that charge went.
+Whether the reading is sound without it was not read.
+
 ## Done when
 
 The commit is named and its answer for the meridian is shown sound, with the
