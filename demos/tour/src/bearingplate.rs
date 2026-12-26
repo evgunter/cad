@@ -467,7 +467,7 @@ pub fn stop(tol: Tol) -> TourStop {
         note: Some(note),
         view: View {
             elev: 24.0,
-            azim: -130.0,
+            azim: -50.0,
             up: 'z',
         },
         bodies: vec![
