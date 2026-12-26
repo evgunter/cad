@@ -4322,12 +4322,17 @@ the lanes report.
    review, merge, and a line for PR 11204 under "Later escapes, single
    reviews" in `docs/OPUS-FIRST-LOG.md`.
 3. **P1, a torus that a groove only touches**: PR 11325 is **not to be merged as
-   it is**. Its review built a turned pair of faces that passes tier 3 at ε 1e-6
-   (`scalar/review-a-torus-that-a-groove-only-touches`, `review_probe`). A zero
-   *mean width* over the whole rim does not say that nothing lies between its
-   sides. Wanted: the region is the whole torus only where each edge of its
-   rim runs, within the band, along other edges of that rim the other way, end to
-   end; an edge pair that does not decide leaves the count unresolved.
+   it is**. The review's report is `briefs/reports/review-pr-11325.md` on
+   `scalar/briefs`: eight findings, five of them wanted in the mend. The worst: a
+   turned body passes tier 3 at ε 1e-6 with a wrong volume (7.538 for 7.266). Its
+   seams were taken out in a test; with seams every turned body was refused, but
+   by check 6 or the pinch check and not by the count, which read one for two on
+   an ordinary seamed body too. A zero *mean width* over the whole rim does not
+   say that nothing lies between its sides. Wanted: the region is the whole torus
+   only where each edge of its rim runs, within the band, along other edges of
+   that rim the other way, end to end; an edge pair that does not decide leaves
+   the count unresolved. The review's row on its branch
+   (`scalar/review-a-torus-that-a-groove-only-touches`) was not yet seen red.
 4. **P1, a bend refused at `Sym` ± 1e-6**, the second red of PR 11092: PR 11343,
    draft, head `1ba9d8716bb`. The census takes the area that the closed form
    read, and the lane's for the rest. Over `sweep`'s fast set and 588 of its slow
