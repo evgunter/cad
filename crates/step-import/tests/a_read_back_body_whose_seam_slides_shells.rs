@@ -157,12 +157,27 @@ fn a_read_back_seam_that_slides_past_another_shells() {
     });
 }
 
+/// Holds `pair` to a refusal that `named` knows, once it is read back, where
+/// the body as it was made shells. A cut comes off, and the two arcs that it
+/// parted are splines of their own in the file, which do not join
+/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
+fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<f64>) -> bool) {
+    let made = drawn(pair, 0.0);
+    let shell = |body: &AtRestBody<f64>| {
+        topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
+    };
+    let label = pair.label;
+    assert_eq!(shell(&made), Ok(()), "{label}: as it was made");
+    let got = shell(&read_back(label, &made));
+    let Err(topo::ShellError::Face { error, .. }) = got else {
+        panic!("{label}: a face of it refuses, got {got:?}")
+    };
+    assert!(named(&error), "{label}: {error:?}");
+}
+
 /// **A seam that leaves the loop refuses on its join**: the run's, 5.95 mm
 /// off the axis of a branch of 6 mm, and on the inset walls 5.65 mm off one
-/// of 5.5. The seam comes off, and the two arcs that it parted are splines
-/// of their own in the file, which do not join
-/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
-/// The body as it was made shells.
+/// of 5.5.
 #[test]
 fn a_read_back_seam_that_leaves_the_loop_refuses_its_join() {
     let pair = Pair {
@@ -176,31 +191,22 @@ fn a_read_back_seam_that_leaves_the_loop_refuses_its_join() {
         half: HALF,
         wall: 0.0005,
     };
-    let made = drawn(&pair, 0.0);
-    let shell = |body: &AtRestBody<f64>| {
-        topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
-    };
-    assert!(shell(&made).is_ok(), "the body as it was made shells");
-    let got = shell(&read_back(pair.label, &made));
-    let Err(topo::ShellError::Face { error, .. }) = got else {
-        panic!("a face of it refuses: {got:?}")
-    };
-    assert!(
+    a_read_back_body_refuses(&pair, |error| {
         matches!(
-            *error,
+            error,
             topo::ReplaceFaceError::Join {
                 refusal: topo::JoinRefusal::CarrierUnsupported { closed: false, .. },
             }
-        ),
-        "{error:?}"
-    );
+        )
+    });
 }
 
-/// **Two seams pass each other on a thin slanted loop**, whose arc round
-/// the tip outruns the ball its section is first read over.
+/// **Two seams that pass each other on a thin slanted loop refuse by the
+/// cut**, and not as corners that pass: the corner that the hole's seam left
+/// slides past the run's, and it is no corner of the solid.
 #[test]
-fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
-    a_read_back_body_shells(&Pair {
+fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
+    let pair = Pair {
         label: "a slanted hole",
         turn: 0.1,
         spin: 0.6,
@@ -210,5 +216,14 @@ fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
         hole: true,
         half: 0.080,
         wall: 0.0005,
+    };
+    a_read_back_body_refuses(&pair, |error| {
+        matches!(
+            error,
+            topo::ReplaceFaceError::CutNotLaid {
+                why: topo::CutTrouble::Unread(_),
+                ..
+            }
+        )
     });
 }

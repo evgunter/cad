@@ -572,6 +572,22 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         })
     }
 
+    /// **The refusal of an `edge` that turned over because it ends at a
+    /// corner the cuts alone made**, or `None` for any other edge. Such a
+    /// corner is no corner of the solid and is joined away with the cuts; one
+    /// between two arcs stated on curves of their own, as a file states them,
+    /// is left, and where the move puts it says nothing of the walls.
+    pub(crate) fn unjoined(&self, body: &Body<T>, edge: EdgeKey) -> Option<ReplaceFaceError<T>> {
+        let (a, b) = body.edge_vertices(edge)?;
+        let left = |v: &VertexKey| self.freed.contains(v) && on_one_pair(body, *v);
+        (left(&a) || left(&b)).then(|| {
+            refused(
+                self.line.pieces[0].sides[0],
+                CutTrouble::Unread("how two arcs that the cut parted run on into each other"),
+            )
+        })
+    }
+
     /// The faces of `faces` that still stand.
     pub(crate) fn standing(&self, faces: &[FaceKey]) -> Vec<FaceKey> {
         let died = |f: &FaceKey| self.dead.iter().any(|(d, _)| d == f);

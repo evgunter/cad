@@ -2618,7 +2618,14 @@ fn round_a_cut<T: Decide + crate::props::AtRestPolicy>(
     let left: Vec<(&[FaceKey], T)> = left.iter().map(|(f, d)| (&f[..], *d)).collect();
     let StagedMove {
         need, mut trace, ..
-    } = offset_charts_staged(&mut work, &left, band, tol, allowance, false)?;
+    } = offset_charts_staged(&mut work, &left, band, tol, allowance, false).map_err(|error| {
+        match error {
+            ReplaceFaceError::MovedCornersPass { edge, .. } => {
+                taken.unjoined(&work, edge).unwrap_or(error)
+            }
+            error => error,
+        }
+    })?;
     let laid = taken.lay(&mut work, &mut trace, band, tol);
     // A refusal names a face and an edge as the caller's body has them.
     let laid = laid.map_err(|error| match error {
