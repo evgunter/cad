@@ -354,10 +354,8 @@ fn a_boss_nearly_flush_with_a_corner_is_right_or_refused() {
     let undecided: Refusal = |e| {
         matches!(
             e,
-            BooleanError::Escalated {
-                decision: BooleanDecision::Containment { .. },
-                ..
-            }
+            BooleanError::Escalated(asked)
+                if matches!(asked.decision(), BooleanDecision::Containment { .. })
         )
     };
     let apart: Refusal = |e| matches!(e, BooleanError::SplineCrossingUnsettled { .. });
