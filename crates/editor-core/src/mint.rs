@@ -45,7 +45,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
-use crate::program::LoopProgram;
+use crate::program::LoopEntry;
 use crate::var::{VarId, VarKind};
 
 /// The document's mint: the chain the next minting edit extends and
@@ -225,7 +225,7 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// The profile.
         node: RecipeNodeId,
         /// The new loops.
-        loops: Vec<LoopProgram<S>>,
+        loops: Vec<LoopEntry<S>>,
         /// The kept ids.
         ids: &'a [Vec<Option<StepId>>],
     },
@@ -346,7 +346,7 @@ impl<'a> MintingEdit<'a, crate::program::ProfileProgram> {
     /// The `SetProgram` of `loops` on `node`.
     fn set_program(
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         ids: &'a [Vec<Option<StepId>>],
     ) -> Self {
         Self::SetProgram {
@@ -830,7 +830,7 @@ impl Mint {
     pub(crate) fn set_program(
         &mut self,
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         shape: &[Vec<Option<StepId>>],
     ) -> Vec<Vec<StepId>> {
         let flat: Vec<Option<StepId>> = shape.iter().flatten().copied().collect();
@@ -1177,7 +1177,7 @@ mod tests {
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap();
         let steps = square.authored_steps();
         let node = Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         });
@@ -1202,10 +1202,10 @@ mod tests {
         );
     }
 
-    const PIN_NODE: &str = "1:5477de21201adbb2";
-    const PIN_FIRST: &str = "2:3e43cddf2fab65c3";
-    const PIN_LAST: &str = "6:3bf5529b4bc59ddb";
-    const PIN_CHAIN: &str = "3bf5529b4bc59ddb606975d29e455c523039e6fb80bd22d4f640ee472e351c5f";
+    const PIN_NODE: &str = "1:86735457ec01b362";
+    const PIN_FIRST: &str = "2:c04b93d4430d882e";
+    const PIN_LAST: &str = "6:a17edc3e2147d6c8";
+    const PIN_CHAIN: &str = "a17edc3e2147d6c8fb3452cc2f7bd484f78f22ec3a8e3b654471dc3d7dc2cf8a";
 
     const LEN: VarKind = VarKind::Length;
 

@@ -157,14 +157,17 @@ fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
         Node::Profile(ProfileProgram {
             ids: Vec::new(),
             on: None,
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([len(0.0), len(0.0)]),
-                ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
-                ProgramStep::Tangent,
-                ProgramStep::Line(len(1.0)),
-                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([len(0.0), len(0.0)]),
+                    ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
+                    ProgramStep::Tangent,
+                    ProgramStep::Line(len(1.0)),
+                    ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
         }),
     );
     let text = save(&doc, Tol::witness()).expect("saves");
@@ -183,7 +186,9 @@ fn a_stored_line_off_a_leg_end_loads_and_refuses_at_that_step() {
         .as_object_mut()
         .and_then(|nodes| nodes.values_mut().find_map(|n| n.get_mut("Profile")))
         .expect("the profile is an object");
-    let chain = profile["loops"][0]["Chain"].as_array_mut().unwrap();
+    let chain = profile["loops"][0]["Drawn"]["Chain"]
+        .as_array_mut()
+        .unwrap();
     assert_eq!(chain.remove(2), "Tangent");
     profile["ids"][0].as_array_mut().unwrap().remove(2);
     assert_eq!(
@@ -296,11 +301,11 @@ const OLDER_SHAPED: &str = concat!(
     "d7bb3bdcb7\"},{\"var\":\"17:81ce999350e904b5\"},{\"var\":\"18:17f56160ae79b3",
     "81\"},{\"node\":\"19:d301f272079c5ac3\"},{\"var\":\"20:2e7c9215bee53fb4\"},{",
     "\"var\":\"21:acadf5efac0ad883\"}]},\"nodes\":{\"9:b5f34a51587e847a\":{\"Prof",
-    "ile\":{\"loops\":[{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
+    "ile\":{\"loops\":[{\"Drawn\":{\"Chain\":[{\"At\":[\"1:b639d844bab8e826\",\"2:74af9d633a",
     "64b77a\"]},{\"LineTo\":{\"Point\":[\"3:e49b83e35d1cfaf8\",\"4:9c83dccc6e32d7",
     "b3\"]}},{\"LineTo\":{\"Point\":[\"5:d786bf1ceccb8f00\",\"6:23ee116d75b4556b",
     "\"]}},{\"LineTo\":{\"Point\":[\"7:455ba71f3c08cba1\",\"8:4665cdc912ba37b9\"]",
-    "}},{\"LineTo\":\"Start\"}]}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
+    "}},{\"LineTo\":\"Start\"}]}}],\"ids\":[[\"10:f91a0724eaf428d4\",\"11:1727f417",
     "43e500c9\",\"12:40ebf48fc1ce9abb\",\"13:5515fee17d00383e\",\"14:74e05563fbf6",
     "73eb\"]]}},\"19:d301f272079c5ac3\":{\"Extrude\":{\"profile\":\"15:11be59149c",
     "f7b592\",\"distance\":\"16:a2264ed7bb3bdcb7\",\"slide\":[\"17:81ce999350e904",

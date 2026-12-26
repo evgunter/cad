@@ -24,13 +24,16 @@ use geom_core::Tol;
 /// A square profile `[o,s]²` on its own xy, as a loop program.
 fn square(o: f64, s: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(o), len(o)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::At([len(o), len(o)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })

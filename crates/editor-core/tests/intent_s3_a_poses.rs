@@ -49,10 +49,13 @@ fn cylinder() -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

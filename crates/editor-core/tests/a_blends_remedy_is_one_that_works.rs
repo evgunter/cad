@@ -9,8 +9,8 @@
 use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DocumentId, EvalOptions, Evaluation, Failure, FailureLever,
-    Formula, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker, StableName,
-    apply,
+    Formula, LoopEntry, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, Speaker,
+    StableName, apply,
 };
 use geom_core::{Notation, Tell, Tol};
 
@@ -48,7 +48,7 @@ fn mm(x: f64) -> Formula {
 /// edges.
 fn solid(
     tag: &str,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
     let (doc, profile) = mint(
@@ -167,7 +167,7 @@ fn blend(
 /// which is not offered, is refused at the second blend.
 #[test]
 fn two_bands_too_big_for_a_face_are_told_the_size_that_builds() {
-    let (doc, plate, edges) = solid("remedy-two", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-two", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
@@ -222,7 +222,7 @@ fn two_bands_too_big_for_a_face_are_told_the_size_that_builds() {
 fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
     let (doc, plate, edges) = solid(
         "remedy-rim",
-        vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
+        vec![rect(80.0, 50.0).into(), circle(40.0, 25.0, 5.0).into()],
         6.0,
     );
     let top = cap(&edges, "End");
@@ -244,7 +244,7 @@ fn a_whole_rim_too_big_for_its_face_states_a_size_that_builds() {
 fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
     let (doc, plate, edges) = solid(
         "remedy-half-rim",
-        vec![rect(80.0, 50.0), circle(40.0, 25.0, 5.0)],
+        vec![rect(80.0, 50.0).into(), circle(40.0, 25.0, 5.0).into()],
         100.0,
     );
     let top = cap(&edges, "End");
@@ -285,7 +285,7 @@ fn half_a_rim_is_told_that_no_smaller_size_builds_and_to_take_the_whole() {
 /// searched for.
 #[test]
 fn a_chamfer_wider_than_a_boss_states_a_size_that_builds() {
-    let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0)], 20.0);
+    let (doc, boss, edges) = solid("remedy-boss", vec![circle(0.0, 0.0, 10.0).into()], 20.0);
     let top = cap(&edges, "End");
     assert_eq!(top.len(), 2, "the premise: a rim of two arcs");
     let at = |size| blend((&doc, boss), &top, size, true).2;
@@ -318,7 +318,7 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
         (0.0, 0.06),
     ];
     let ell = LoopProgram::polygon(outline).expect("finite corners");
-    let (doc, ell, edges) = solid("remedy-ell", vec![ell], 40.0);
+    let (doc, ell, edges) = solid("remedy-ell", vec![ell.into()], 40.0);
     let bottom = cap(&edges, "Start");
     assert_eq!(bottom.len(), 6, "the premise: six sides");
     let two = [bottom[0].clone(), bottom[2].clone()];
@@ -366,7 +366,7 @@ fn a_band_that_stops_at_an_inner_corner_is_told_to_take_the_corners_edges() {
 /// size and was asked for none.
 #[test]
 fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
-    let (doc, plate, edges) = solid("remedy-unread", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-unread", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))
@@ -400,7 +400,7 @@ fn a_run_whose_refusals_nobody_reads_searches_for_no_size() {
 /// builds stated, or was canceled and holds nothing at the blend.
 #[test]
 fn a_canceled_search_leaves_no_refusal_without_its_size() {
-    let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0)], 6.0);
+    let (doc, plate, edges) = solid("remedy-cancel", vec![rect(80.0, 50.0).into()], 6.0);
     let vertical: Vec<_> = edges
         .into_iter()
         .filter(|name| format!("{name:?}").contains("LateralEdge"))

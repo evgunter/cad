@@ -42,7 +42,7 @@ fn a_turns_vertex_moves_with_the_lofts_height() {
     ]
     .map(|loop_| {
         r.insert(Node::Profile(ProfileProgram {
-            loops: vec![loop_],
+            loops: vec![loop_.into()],
             ids: Vec::new(),
             on: None,
         }))

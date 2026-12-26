@@ -68,16 +68,22 @@ fn plate(
     hole: Option<[f64; 3]>,
     height: f64,
 ) -> (ProfileDoc, RecipeNodeId, Vec<StableName>) {
-    let mut loops = vec![LoopProgram::Rectangle {
-        centre: [mm(40.0), mm(25.0)],
-        width: mm(80.0),
-        height: mm(50.0),
-    }];
+    let mut loops = vec![
+        LoopProgram::Rectangle {
+            centre: [mm(40.0), mm(25.0)],
+            width: mm(80.0),
+            height: mm(50.0),
+        }
+        .into(),
+    ];
     if let Some([x, y, r]) = hole {
-        loops.push(LoopProgram::Circle {
-            centre: [mm(x), mm(y)],
-            radius: mm(r),
-        });
+        loops.push(
+            LoopProgram::Circle {
+                centre: [mm(x), mm(y)],
+                radius: mm(r),
+            }
+            .into(),
+        );
     }
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),

@@ -28,7 +28,7 @@ pub fn document() -> CorpusDoc {
     let plate_loop =
         LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap();
     let plate_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -47,7 +47,7 @@ pub fn document() -> CorpusDoc {
     // circle).
     let boss_loop = LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap();
     let boss_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![boss_loop],
+        loops: vec![boss_loop.into()],
         ids: Vec::new(),
         on: None,
     }));

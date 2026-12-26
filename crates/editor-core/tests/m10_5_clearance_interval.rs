@@ -287,7 +287,11 @@ pub(crate) fn translated(r: &mut Recorder, input: RecipeNodeId, by: Formula) -> 
 /// A prism over a literal polygon, extruded a literal depth.
 pub(crate) fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(points.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -416,7 +420,7 @@ pub(crate) fn tube() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         radius: len(radius),
     };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![circle(1.0), circle(0.5)],
+        loops: vec![circle(1.0).into(), circle(0.5).into()],
         ids: Vec::new(),
         on: None,
     }));

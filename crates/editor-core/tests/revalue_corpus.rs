@@ -1947,12 +1947,15 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     let (doc, outline) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(-3.0), len(-0.5)],
-                [len(-2.0), len(-0.5)],
-                [len(-2.0), len(0.5)],
-                [len(-3.0), len(0.5)],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(-3.0), len(-0.5)],
+                    [len(-2.0), len(-0.5)],
+                    [len(-2.0), len(0.5)],
+                    [len(-3.0), len(0.5)],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1968,10 +1971,13 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(1.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(1.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -2020,12 +2026,15 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         &doc,
         BodyRead::plain(Operand::output(cylinder, 0)),
         cap,
-        vec![LoopProgram::polygon_expr([
-            [len(-0.2), len(-0.2)],
-            [len(0.2), len(-0.2)],
-            [len(0.2), len(0.2)],
-            [len(-0.2), len(0.2)],
-        ])],
+        vec![
+            LoopProgram::polygon_expr([
+                [len(-0.2), len(-0.2)],
+                [len(0.2), len(-0.2)],
+                [len(0.2), len(0.2)],
+                [len(-0.2), len(0.2)],
+            ])
+            .into(),
+        ],
         OnFace {
             slides: [len(0.0), len(0.0)],
             traced: Vec::new(),

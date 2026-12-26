@@ -34,7 +34,7 @@ fn half_discs(split: Option<f64>) -> (ProfileDoc, RecipeNodeId) {
         let (d, p) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![half_disc],
+                loops: vec![half_disc.into()],
                 ids: Vec::new(),
                 on: None,
             }),

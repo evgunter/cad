@@ -71,7 +71,7 @@ fn a_knife_edge_refusal_names_the_edge_by_its_stable_name() {
     let (doc, profile) = mint(
         &ProfileDoc::empty(DocumentId::derive("knife-named"), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![cusp_lune()],
+            loops: vec![cusp_lune().into()],
             ids: Vec::new(),
             on: None,
         }),

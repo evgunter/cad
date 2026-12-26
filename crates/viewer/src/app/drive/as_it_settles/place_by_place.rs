@@ -68,7 +68,11 @@ fn rings_and_a_block() -> Doc<ProfileProgram> {
     for ring in 0..8 {
         let major = 0.04 + 0.01 * f64::from(ring);
         let section = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(major, 0.0, 0.01).expect("a circle")],
+            loops: vec![
+                LoopProgram::circle(major, 0.0, 0.01)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

@@ -139,7 +139,7 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         }),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -150,10 +150,13 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
         slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(HALF_L), len(0.0)],
-            radius: plen("bore_r"),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(HALF_L), len(0.0)],
+                radius: plen("bore_r"),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));

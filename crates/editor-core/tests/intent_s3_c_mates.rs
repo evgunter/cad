@@ -1783,7 +1783,11 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(cx, 0.0, 0.5).expect("a circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(cx, 0.0, 0.5)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

@@ -47,7 +47,7 @@ use super::{CorpusDoc, Recorder};
 /// One quad section from its four corners, drawn on its own plane.
 fn section(r: &mut Recorder, pts: [(f64, f64); 4]) -> RecipeNodeId {
     r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(pts).unwrap()],
+        loops: vec![LoopProgram::polygon(pts).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }))

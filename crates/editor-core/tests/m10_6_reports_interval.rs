@@ -78,7 +78,8 @@ fn plate(law: Distribution) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

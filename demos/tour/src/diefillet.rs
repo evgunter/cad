@@ -270,7 +270,11 @@ fn cube_node(a: &mut Author, tol: Tol) -> RecipeNodeId {
     // ---- the sharp cube, [0, L]³ ----
     let cube_p = a.insert(
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap()],
+            loops: vec![
+                LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)])
+                    .unwrap()
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -292,7 +296,7 @@ fn pipped_node(a: &mut Author, cube: RecipeNodeId, tol: Tol) -> RecipeNodeId {
     // ---- the master ball, poled along its own +y ----
     let ball_p = a.insert(
         Node::Profile(ProfileProgram {
-            loops: vec![half_disc()],
+            loops: vec![half_disc().into()],
             ids: Vec::new(),
             on: None,
         }),

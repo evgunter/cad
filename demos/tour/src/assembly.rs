@@ -456,12 +456,15 @@ fn prism_part(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [zero.clone(), zero.clone()],
-                [width.clone(), zero.clone()],
-                [width, height.clone()],
-                [zero.clone(), height],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [zero.clone(), zero.clone()],
+                    [width.clone(), zero.clone()],
+                    [width, height.clone()],
+                    [zero.clone(), height],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

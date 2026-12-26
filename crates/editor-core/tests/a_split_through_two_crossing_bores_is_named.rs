@@ -26,7 +26,7 @@ fn solid(
     at: &Frame,
 ) -> (ProfileDoc, RecipeNodeId) {
     let section = Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     });

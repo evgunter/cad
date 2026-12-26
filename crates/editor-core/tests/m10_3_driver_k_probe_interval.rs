@@ -83,7 +83,8 @@ fn slab(nominal: f64, half: f64) -> ProfileDoc {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite square corners"),
+                .expect("finite square corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

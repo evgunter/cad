@@ -888,7 +888,7 @@ pub fn plate_with_hole(tol: Tol) -> Result<(Doc<ProfileProgram>, RecipeNodeId), 
     };
     let doc: Doc<ProfileProgram> = Doc::empty_derived("gui-0-plate", tol);
     let profile = ProfileProgram {
-        loops: vec![outline, hole],
+        loops: vec![outline.into(), hole.into()],
         ids: Vec::new(),
         on: None,
     };

@@ -102,7 +102,7 @@ fn a_half_discs_corners_are_named_and_keep_their_names_across_an_edit() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),

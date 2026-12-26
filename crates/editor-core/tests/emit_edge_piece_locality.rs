@@ -309,15 +309,18 @@ pub(crate) fn d_rod(doc: ProfileDoc, end: (f64, f64)) -> (ProfileDoc, editor_cor
     let (doc, d) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([len(0.3), len(0.0)]),
-                ProgramStep::ArcTo(ProgramArcData::Center {
-                    c: [len(0.0), len(0.0)],
-                    winding: profile::ArcSweep::Ccw,
-                    target: ProgramTarget::Point([len(end.0), len(end.1)]),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([len(0.3), len(0.0)]),
+                    ProgramStep::ArcTo(ProgramArcData::Center {
+                        c: [len(0.0), len(0.0)],
+                        winding: profile::ArcSweep::Ccw,
+                        target: ProgramTarget::Point([len(end.0), len(end.1)]),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

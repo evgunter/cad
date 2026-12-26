@@ -426,7 +426,11 @@ fn a_face_that_is_no_plane_refuses() {
     let (doc, p) = insert(
         ProfileDoc::empty_derived("lib_sel1_geoselect_cylinder", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 0.5)
+                    .expect("finite")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

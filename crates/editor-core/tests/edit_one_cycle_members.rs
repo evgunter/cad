@@ -51,10 +51,13 @@ fn rod(
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(y), len(z)],
-                radius: len(A),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(y), len(z)],
+                    radius: len(A),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

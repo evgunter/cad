@@ -168,7 +168,11 @@ fn a_disc_standing_on_another_unions_over_a_box_on_its_turn() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::circle_split(0.0, 0.0, 1.0, 2, phase).unwrap()],
+                loops: vec![
+                    LoopProgram::circle_split(0.0, 0.0, 1.0, 2, phase)
+                        .unwrap()
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

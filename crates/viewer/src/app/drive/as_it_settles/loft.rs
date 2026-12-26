@@ -17,7 +17,7 @@ fn lofting() -> (Bench, [RecipeNodeId; 2]) {
     let had = bench.driver.session().doc().ids();
     for side in [0.04, 0.02] {
         let square = crate::test_support::rectangle_loop([0.0, 0.1], side, side);
-        let loops = vec![square];
+        let loops = vec![square.into()];
         bench.ops(vec![SessionOp::AddProfile { loops }]);
     }
     bench.driver.settle().expect("settles");

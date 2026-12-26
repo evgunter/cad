@@ -144,7 +144,11 @@ fn torus_on_cylinder() -> ProfileDoc {
     });
     r.place(body);
     let disc = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.0).unwrap()],
+        loops: vec![
+            LoopProgram::circle_split(0.0, 0.0, 3.0, 3, 0.0)
+                .unwrap()
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -163,7 +167,9 @@ fn boss_on_plate() -> ProfileDoc {
     let mut r = Recorder::new();
     let plate = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -175,7 +181,11 @@ fn boss_on_plate() -> ProfileDoc {
     });
     r.place(body);
     let boss = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap()],
+        loops: vec![
+            LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0)
+                .unwrap()
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -194,7 +204,11 @@ fn tangent_cylinders() -> ProfileDoc {
     let mut r = Recorder::new();
     for cx in [0.0, 2.0] {
         let disc = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(cx, 0.0, 1.0, 3, 0.0).unwrap()],
+            loops: vec![
+                LoopProgram::circle_split(cx, 0.0, 1.0, 3, 0.0)
+                    .unwrap()
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -214,7 +228,7 @@ fn loft_with_brick() -> ProfileDoc {
     let mut r = Recorder::new();
     let section = |r: &mut Recorder, pts: [(f64, f64); 4]| {
         r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(pts).unwrap()],
+            loops: vec![LoopProgram::polygon(pts).unwrap().into()],
             ids: Vec::new(),
             on: None,
         }))
@@ -240,7 +254,9 @@ fn loft_with_brick() -> ProfileDoc {
     r.place(body);
     let brick = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]).unwrap(),
+            LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -270,7 +286,8 @@ fn grazing_notch() -> ProfileDoc {
                 (1.0, 2.0),
                 (0.0, 2.0),
             ])
-            .unwrap(),
+            .unwrap()
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -283,7 +300,9 @@ fn grazing_notch() -> ProfileDoc {
     r.place(body);
     let brick = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)]).unwrap(),
+            LoopProgram::polygon([(1.25, 1.25), (1.75, 1.25), (1.75, 1.75), (1.25, 1.75)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -312,7 +331,7 @@ fn wedge_on_a_side() -> ProfileDoc {
     ];
     for (outline, height, up) in solids {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(outline).unwrap()],
+            loops: vec![LoopProgram::polygon(outline).unwrap().into()],
             ids: Vec::new(),
             on: None,
         }));

@@ -229,10 +229,13 @@ fn a_slide_is_written_as_the_depth_is() {
 /// refusal.
 fn disc_refuses(distance: f64, slide: [f64; 2]) -> (NodeErrorKind, String) {
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: len2([0.0, 0.0]),
-            radius: len(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: len2([0.0, 0.0]),
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });

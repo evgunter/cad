@@ -55,7 +55,11 @@ fn slab(doc: &mut ProfileDoc, cx: f64, h: f64, dz: f64, tol: Tol) -> RecipeNodeI
     let profile = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h).expect("finite sides")],
+            loops: vec![
+                LoopProgram::rectangle(cx, 0.0, 2.0 * h, 2.0 * h)
+                    .expect("finite sides")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),

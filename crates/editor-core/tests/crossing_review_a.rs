@@ -50,7 +50,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(outline)],
+            loops: vec![LoopProgram::Chain(outline).into()],
             ids: Vec::new(),
             on: None,
         }),

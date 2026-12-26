@@ -8219,7 +8219,9 @@ mod sentence_tests {
         let mut session = DocSession::inline(doc, pncad::tolerance::witness());
         session.perform(SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         });
         let added = *session

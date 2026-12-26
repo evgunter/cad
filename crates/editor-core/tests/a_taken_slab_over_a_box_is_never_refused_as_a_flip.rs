@@ -35,7 +35,7 @@ fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square()],
+        loops: vec![unit_square().into()],
         ids: Vec::new(),
         on: None,
     }));

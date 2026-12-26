@@ -127,7 +127,7 @@ fn sharp_lid_in(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lid_meridian(bore)],
+            loops: vec![lid_meridian(bore).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -681,7 +681,8 @@ fn a_split_carries_a_held_slits_band() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

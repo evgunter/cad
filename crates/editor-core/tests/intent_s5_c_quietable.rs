@@ -16,8 +16,8 @@ use crate::corpus;
 use crate::fixture::{ang, in_world, insert, len, len2, place, scl, slid, square};
 use editor_core::{
     AssertionRelation, Bodies, ChecksConfig, FaceSite, Formula, Frame, InterferenceFinding,
-    LoopProgram, MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, Severity, enforce_checks,
+    LoopEntry, LoopProgram, MeasurePrimitive, Node, Overlap, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity, enforce_checks,
 };
 use geom_core::Tol;
 
@@ -45,7 +45,7 @@ fn refused_at_error(doc: &ProfileDoc) -> bool {
     enforce_checks(&report(doc), &error).is_err()
 }
 
-fn prism(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>, h: f64) -> (ProfileDoc, RecipeNodeId) {
+fn prism(doc: ProfileDoc, loops: Vec<LoopEntry<Formula>>, h: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -68,7 +68,7 @@ fn circle(cx: f64, cy: f64, r: f64) -> LoopProgram<Formula> {
     LoopProgram::<Formula>::circle(cx, cy, r).expect("a literal circle")
 }
 
-fn outline(h: f64) -> LoopProgram<Formula> {
+fn outline(h: f64) -> LoopEntry<Formula> {
     crate::fixture::desc(vec![square(0.0, 0.0, h)])
         .loops
         .remove(0)
@@ -311,7 +311,7 @@ fn an_overlap_a_familys_copy_bounds_carries_the_familys_gap() {
 #[test]
 fn a_blind_bore_pin_is_quietable_and_refuses_until_quieted() {
     let doc = ProfileDoc::empty_derived("s5c-q-blind", Tol::witness());
-    let (doc, holed) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
+    let (doc, holed) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
     let (doc, floor) = prism(doc, vec![outline(1.0)], 0.5);
     let (doc, floor) = slid(doc, holed, floor, [0.0, 0.0, -0.5]);
     let (doc, plate) = insert(
@@ -320,7 +320,7 @@ fn a_blind_bore_pin_is_quietable_and_refuses_until_quieted() {
             members: Bodies::spelled(vec![holed.into(), floor.into()]),
         },
     );
-    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505).into()], 1.7);
     let (doc, _) = place(doc, plate);
     let (doc, _) = in_world(doc, pin, &Frame::translation([0.0, 0.0, -0.2]));
     assert_eq!(holds_the_rule("blind bore", &doc), vec![true]);
@@ -338,7 +338,7 @@ fn a_blind_bore_pin_is_quietable_and_refuses_until_quieted() {
 #[test]
 fn a_blind_bore_pin_in_a_turned_frame_is_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-blind-turned", Tol::witness());
-    let (doc, holed) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
+    let (doc, holed) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
     let (doc, floor) = prism(doc, vec![outline(1.0)], 0.5);
     let (doc, floor) = slid(doc, holed, floor, [0.0, 0.0, -0.5]);
     let (doc, plate) = insert(
@@ -347,7 +347,7 @@ fn a_blind_bore_pin_in_a_turned_frame_is_quietable() {
             members: Bodies::spelled(vec![holed.into(), floor.into()]),
         },
     );
-    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.7);
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505).into()], 1.7);
     let turned = |z: f64| Frame {
         columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
         translation: [3.0, 1.0, 2.0 + z],
@@ -375,9 +375,9 @@ fn a_coaxial_press_fit_is_quietable() {
 #[test]
 fn a_headed_press_fit_is_not_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-headed", Tol::witness());
-    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
-    let (doc, shank) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.5);
-    let (doc, head) = prism(doc, vec![circle(0.0, 0.0, 0.8)], 0.2);
+    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
+    let (doc, shank) = prism(doc, vec![circle(0.0, 0.0, 0.505).into()], 1.5);
+    let (doc, head) = prism(doc, vec![circle(0.0, 0.0, 0.8).into()], 0.2);
     let (doc, head) = slid(doc, shank, head, [0.0, 0.0, 1.5]);
     let (doc, pin) = insert(
         doc,
@@ -423,7 +423,7 @@ fn revolved(doc: ProfileDoc, chain: Vec<ProgramStep<Formula>>) -> (ProfileDoc, R
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(chain)],
+            loops: vec![LoopProgram::Chain(chain).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -963,7 +963,7 @@ fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
         let (doc, foot) = prism(doc, crate::fixture::desc(vec![foot]).loops, 0.3);
         let turn = std::f64::consts::FRAC_PI_6 + turn;
         let (doc, rod, stood) = if halved {
-            let (doc, rod) = prism(doc, vec![circle(0.0, 0.0, 0.2)], 1.0);
+            let (doc, rod) = prism(doc, vec![circle(0.0, 0.0, 0.2).into()], 1.0);
             let (s, c) = turn.sin_cos();
             let lying = Frame {
                 columns: [[c, 0.0, -s], [-s, 0.0, -c], [0.0, 1.0, 0.0]],
@@ -1043,8 +1043,8 @@ fn press_with_arm(arm: Arm) -> ProfileDoc {
     let doc = ProfileDoc::empty_derived("s5c-q-arm", Tol::witness());
     let polygon = |points| crate::fixture::desc(vec![points]).loops;
     let square = |lo: f64, hi: f64| polygon(vec![(lo, lo), (hi, lo), (hi, hi), (lo, hi)]);
-    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
-    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.9);
+    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505).into()], 1.9);
     let (doc, bar) = prism(doc, square(-0.6, 1.5), 0.5);
     let (doc, post) = prism(doc, square(1.1, 1.5), 1.3);
     let (doc, ridge) = prism(doc, polygon(vec![(0.0, 0.0), (0.2, 0.3), (-0.2, 0.3)]), 0.8);
@@ -1133,11 +1133,15 @@ fn two_press_fits_between_one_pair_are_not_quietable() {
     let doc = ProfileDoc::empty_derived("s5c-q-two", Tol::witness());
     let (doc, plate) = prism(
         doc,
-        vec![outline(1.0), circle(-0.5, 0.0, 0.2), circle(0.5, 0.0, 0.2)],
+        vec![
+            outline(1.0),
+            circle(-0.5, 0.0, 0.2).into(),
+            circle(0.5, 0.0, 0.2).into(),
+        ],
         1.0,
     );
-    let (doc, left) = prism(doc, vec![circle(-0.5, 0.0, 0.205)], 2.0);
-    let (doc, right) = prism(doc, vec![circle(0.5, 0.0, 0.205)], 2.0);
+    let (doc, left) = prism(doc, vec![circle(-0.5, 0.0, 0.205).into()], 2.0);
+    let (doc, right) = prism(doc, vec![circle(0.5, 0.0, 0.205).into()], 2.0);
     let (doc, right) = slid(doc, left, right, [0.0, 0.0, 0.0]);
     let (doc, pins) = insert(
         doc,
@@ -1167,8 +1171,8 @@ fn tilted_press(
     use crate::fixture::{fname, piece};
     use geom_core::linalg::{Affine3, Mat3, Vec3};
     let doc = ProfileDoc::empty_derived("s5c-q-tilted", Tol::witness());
-    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
-    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, pin_r)], 2.0);
+    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5).into()], 1.0);
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, pin_r).into()], 2.0);
     let (doc, p) = in_world(doc, plate, &Frame::from_affine(pose));
     let down = Affine3::from_parts(Mat3::identity(), Vec3::new(0.0, 0.0, -0.5));
     let (doc, q) = in_world(doc, pin, &Frame::from_affine(pose * down));

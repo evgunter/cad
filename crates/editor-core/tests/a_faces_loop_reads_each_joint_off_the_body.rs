@@ -29,8 +29,8 @@ use editor_core::names::{EntityKey, Entry};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EntityKind, EvalOptions, Evaluation, Formula, FreeVar,
-    LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData, RecipeNodeId,
-    RoleSeg, StableName, VarDecl, VarName,
+    LoopEntry, LoopProgram, Node, NodeStanding, ProfileDoc, ProfileProgram, ProgramArcData,
+    RecipeNodeId, RoleSeg, StableName, VarDecl, VarName,
 };
 use geom_core::{Band, Interval, Sym, SymRules, Tol};
 use topo::{JointRead, LoopJointKind, LoopRole};
@@ -60,7 +60,7 @@ fn var(doc: ProfileDoc, name: &'static str, value: f64) -> (ProfileDoc, Formula)
 /// `loops` drawn on the document's own xy and extruded `distance`.
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     distance: Formula,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
@@ -106,11 +106,14 @@ fn a_box() -> Fixture {
     let (doc, d) = var(doc, "d", 1.0);
     let (doc, node) = extruded(
         doc,
-        vec![LoopProgram::Rectangle {
-            centre: [len(0.0), len(0.0)],
-            width: w,
-            height: h,
-        }],
+        vec![
+            LoopProgram::Rectangle {
+                centre: [len(0.0), len(0.0)],
+                width: w,
+                height: h,
+            }
+            .into(),
+        ],
         d,
     );
     Fixture {
@@ -131,7 +134,7 @@ fn a_pipe() -> Fixture {
         centre: [len(0.0), len(0.0)],
         radius,
     };
-    let (doc, node) = extruded(doc, vec![circle(big), circle(small)], d);
+    let (doc, node) = extruded(doc, vec![circle(big).into(), circle(small).into()], d);
     Fixture {
         doc,
         node,
@@ -161,7 +164,7 @@ fn a_stadium() -> Fixture {
             target: ProgramTarget::StartArriving,
         }),
     ]);
-    let (doc, node) = extruded(doc, vec![chain], len(1.0));
+    let (doc, node) = extruded(doc, vec![chain.into()], len(1.0));
     Fixture {
         doc,
         node,
@@ -189,7 +192,7 @@ fn a_lune() -> Fixture {
         }),
     ]);
     let doc = ProfileDoc::empty_derived("joint-lune", Tol::witness());
-    let (doc, node) = extruded(doc, vec![chain], len(1.0));
+    let (doc, node) = extruded(doc, vec![chain.into()], len(1.0));
     Fixture {
         doc,
         node,

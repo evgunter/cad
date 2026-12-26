@@ -16,8 +16,9 @@
 use std::path::PathBuf;
 
 use pncad::document::{
-    Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopProgram, Maintenance,
-    Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId, VarKind, VarName,
+    Coord, Doc, DocEdit, DocumentId, Formula, Frame, FreeVar, Label, LoopEntry, LoopProgram,
+    Maintenance, Mate, MateRef, Operand, ProfileProgram, RecipeNodeId, SlotId, StepId, VarId,
+    VarKind, VarName,
 };
 use pncad::prelude::StableName;
 use pncad::quantity::UnitDef;
@@ -762,8 +763,8 @@ pub enum SessionOp {
     /// display frame of its own, the identity until it is free-moved
     /// (IDENTITY DI5).
     AddProfile {
-        /// The loop programs, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks, in description order.
+        loops: Vec<LoopEntry<Formula>>,
     },
     /// **Insert one path** — New path's committed edit: a `Node::Path`
     /// whose one chain is `chain`, written in the steps a profile's loops
@@ -872,8 +873,8 @@ pub enum SessionOp {
         /// The committed program the editor's program was loaded
         /// from, as written ([`crate::sketch::written_program`]).
         base: ProfileProgram<Formula>,
-        /// The loop programs the editor holds, in description order.
-        loops: Vec<LoopProgram<Formula>>,
+        /// The loops and blocks the editor holds, in description order.
+        loops: Vec<LoopEntry<Formula>>,
         /// Per loop, per step: the committed step it keeps, or `None`
         /// for a new one (`DocEdit::SetProgram`'s `ids`).
         ids: Vec<Vec<Option<StepId>>>,

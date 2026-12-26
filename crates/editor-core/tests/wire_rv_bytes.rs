@@ -136,10 +136,14 @@ fn steps() -> Vec<ProgramStep<Formula>> {
 fn program() -> ProfileProgram<Formula> {
     ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(steps()),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
-            LoopProgram::ellipse([3.0, 3.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
+            LoopProgram::Chain(steps()).into(),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
+                .unwrap()
+                .into(),
+            LoopProgram::ellipse([3.0, 3.0], [3.0, 4.0], 0.25, 0.75)
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

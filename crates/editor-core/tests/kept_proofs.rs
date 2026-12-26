@@ -1003,10 +1003,13 @@ fn a_member_left_out_of_a_list_asks_again_the_rows_of_its_union() {
 /// its wall.
 fn disc(r: &mut crate::corpus::Recorder) -> (RecipeNodeId, editor_core::StableName) {
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Circle {
-            centre: fixture::len2([0.0, 0.0]),
-            radius: len(0.5),
-        }],
+        loops: vec![
+            editor_core::LoopProgram::Circle {
+                centre: fixture::len2([0.0, 0.0]),
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -1201,7 +1204,7 @@ fn a_line_of_another_profile_is_cut_with_the_profile_that_draws_it() {
             editor_core::ProgramTarget::Start,
         ));
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(frame),
@@ -1839,7 +1842,7 @@ mod review_10773_b {
                 .chain([ProgramStep::LineTo(ProgramTarget::Start)])
                 .collect();
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: Some(DrawnOn {
                     frame: Operand::Var(frame),

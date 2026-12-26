@@ -194,7 +194,7 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain],
+        loops: vec![chain.into()],
         ids: Vec::new(),
         on: None,
     }));

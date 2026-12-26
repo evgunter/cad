@@ -23,7 +23,9 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     let mut r = Recorder::new();
     let cone_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -36,7 +38,9 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     ));
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)]).unwrap(),
+            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

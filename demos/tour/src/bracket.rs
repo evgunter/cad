@@ -135,7 +135,8 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::from_recorded(&outline(tol).program)
-                    .expect("a literal recording lifts"),
+                    .expect("a literal recording lifts")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,

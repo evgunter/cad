@@ -30,7 +30,7 @@ any member:
 
 The answer is a construction fact about the names, so it plausibly
 belongs to the program's structure: the piece order a program's
-structure draws is `profile::chain_shape` (`ProfileProgram::structure`
+structure draws is `profile::chain_shape` (`ProfileProgram::partition`
 reads it), from which a piece's end vertex is the next piece's start.
 Which one applies (structural adjacency, or per-member pieces) is this
 row's question; the 7082 strand-report widening (runs and corners at
@@ -57,5 +57,5 @@ family index outside a block likely still refuses there (that refusal was
 not traced).
 
 The structural side has a candidate now: `ProfileProgram::partition` is
-"the partition this program's structure draws at generic values", beside
-`structure`. Whether it answers which vertex ends which run was not read.
+"the partition this program's structure draws at generic values", and its
+`possible_pieces` the set of them. Whether it answers which vertex ends which run was not read.

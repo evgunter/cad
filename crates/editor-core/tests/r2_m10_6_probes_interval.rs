@@ -147,7 +147,8 @@ fn straddling_assertion() -> (ProfileDoc, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -292,10 +293,13 @@ fn pins(d: f64, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r_ = Recorder::new();
     let mut pin = |cx: f64| {
         let profile = r_.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(cx), len(0.0)],
-                radius: len(r),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(cx), len(0.0)],
+                    radius: len(r),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));
@@ -405,7 +409,8 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
                 (2.0, 2.0),
                 (0.0, 2.0),
             ])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -418,7 +423,8 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
     let block_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(2.2, 0.1), (2.8, 0.1), (2.8, 0.7), (2.2, 0.7)])
-                .expect("finite corners"),
+                .expect("finite corners")
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

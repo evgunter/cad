@@ -305,12 +305,14 @@ mod interference {
         let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
             .loops
             .remove(0);
-        let mut loops = vec![outline, circle(0.5)];
+        let mut loops = vec![outline, circle(0.5).into()];
         loops.extend(holes.iter().map(|&(cx, cy, r)| {
-            LoopProgram::<Formula>::circle(cx, cy, r).expect("a literal circle")
+            LoopProgram::<Formula>::circle(cx, cy, r)
+                .expect("a literal circle")
+                .into()
         }));
         let (doc, plate) = prism(doc, loops, 1.0);
-        let (doc, pin) = prism(doc, vec![circle(pin_r)], 2.0);
+        let (doc, pin) = prism(doc, vec![circle(pin_r).into()], 2.0);
         let (doc, p) = place(doc, plate);
         let (doc, q) = stand(doc, pin, -0.5);
         let lateral = |doc: &ProfileDoc, node, l| {
@@ -409,7 +411,11 @@ mod interference {
             let (doc, profile) = insert(
                 doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::<Formula>::circle(cx, cy, r).expect("a circle")],
+                    loops: vec![
+                        LoopProgram::<Formula>::circle(cx, cy, r)
+                            .expect("a circle")
+                            .into(),
+                    ],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -538,8 +544,8 @@ mod interference {
         let outline = crate::fixture::desc(vec![square(0.0, 0.0, 1.0)])
             .loops
             .remove(0);
-        let (doc, plate) = prism(doc, vec![outline, circle(0.5)], 1.0);
-        let (doc, pin) = prism(doc, vec![circle(0.505)], 1.0);
+        let (doc, plate) = prism(doc, vec![outline, circle(0.5).into()], 1.0);
+        let (doc, pin) = prism(doc, vec![circle(0.505).into()], 1.0);
         let (doc, _) = place(doc, plate);
         let (doc, _) = place(doc, pin);
         let _ = piece;

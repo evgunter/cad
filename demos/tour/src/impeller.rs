@@ -156,7 +156,11 @@ fn build_doc(tol: Tol) -> Recipe {
     let hub_p = insert(
         &mut doc,
         Box::new(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, HUB_R).expect("a finite radius")],
+            loops: vec![
+                LoopProgram::circle(0.0, 0.0, HUB_R)
+                    .expect("a finite radius")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })),
@@ -181,7 +185,7 @@ fn build_doc(tol: Tol) -> Recipe {
     let blade_p = insert(
         &mut doc,
         Box::new(Node::Profile(ProfileProgram {
-            loops: vec![blade],
+            loops: vec![blade.into()],
             ids: Vec::new(),
             on: None,
         })),

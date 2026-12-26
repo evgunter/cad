@@ -609,7 +609,7 @@ fn carry<E>(
             }
             let images = in_id_order(&from.ids, &to.ids);
             if images != to.ids {
-                let loops = to.loops.iter().map(crate::LoopProgram::authored).collect();
+                let loops = to.loops.iter().map(crate::LoopEntry::authored).collect();
                 target
                     .apply(DocEdit::SetProgram {
                         node: new,

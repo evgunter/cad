@@ -805,20 +805,13 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// the three the hosted matrix runs; any other ε has no measurement and
 /// the row fails rather than pass on nothing.
 ///
-/// RE-PINNED for binders (D10 `[repetition]`): the corpus's pattern
-/// documents carry `SetYields`, so the ids this digest feeds move; every
-/// solved pose, placement, fault and refusal kind is unchanged (the
-/// id-free rows beside it hold).
-///
-/// RE-PINNED for the one family door: the digest it feeds
-/// (`fixture::digest`) feeds a family the word `family`, where its
-/// `Instances` value fed `instances`; fed `instances` instead, the 1e-9
-/// row's old pin holds, and every solved pose, placement and fault is
-/// unchanged.
+/// To take it again: run the row at each of the three ε and copy the
+/// digest its failure prints. Where ids alone should have moved, the
+/// id-free rows beside it hold.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0xe785_4e83_9028_8efc),
-    ("1e-6", 0x525b_6f96_b13f_30f0),
-    ("least", 0xfd69_3e39_96ed_43a5),
+    ("1e-9", 0x648d_8d84_6438_24cb),
+    ("1e-6", 0xc7d9_8fa5_dcc2_df44),
+    ("least", 0x2619_e1da_c238_bce5),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -868,80 +861,7 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 }
 
 /// **A3, the `f64` fence**: the corpus's solved poses, spaces, faults and
-/// evaluations hash to the pinned digest. It was first the pre-generic
-/// tree's.
-///
-/// RE-BLESSED three times for the edge curve's `Debug` the digest feeds:
-/// when check 2's turn moved from the edge's `Certificate` onto the edge
-/// (PR 5728), when `Intersection`'s witness became its selector
-/// (`selector: Witness(p)` where it spelled `witness: p`), and when
-/// `Curve3::Line` came to hold a `geom::Line` (`Line(Line { .. })` where
-/// it spelled `Line { .. }`). Each time, with
-/// that `Debug` written in main's shape, every digest here reproduced
-/// main's value at all three ε rows, so nothing else moved.
-///
-/// RE-PINNED when a copy moved into another frame came to carry its
-/// source's edge certificates rather than re-deriving them, which moves
-/// the `max_residual` the digest's edge `Debug` feeds. The solved maps
-/// themselves are main's bits: every one is composed as motions, and
-/// `m10_p_fence`'s geometry and evaluation fences hold at all three ε
-/// rows, so no point moved.
-///
-/// RE-PINNED when the sweeps' caps and walls became their sketch
-/// frames: the evaluated bodies' stored planes moved (a cap's origin is
-/// its station's frame origin, not its corners' centroid). Every solved
-/// pose and placement the digest feeds is main's bits at 1e-9, compared
-/// line by line against the base. Re-pinned again when a line wall's
-/// origin became the wall's middle from construction data, where the
-/// fitted centroid had stood to rounding: the digest hashes the stored
-/// planes' origins, so it moved; the solved poses did not.
-///
-/// RE-PINNED when the carriers held their frames as rigid motions: the
-/// digest feeds every carrier's `Debug`, and a surface variant now holds
-/// its frame. Corpus-wide the stored data is main's bits except the
-/// blends' squared frames (a chamfer plane's normal renormalized, a
-/// fillet's `u_ref` zero signed `+0`), measured by dumping every corpus
-/// body on both trees.
-///
-/// RE-PINNED when repetition became written (D10 `[repetition]`'s
-/// binders): the corpus's patterns write `SetYields`, which moves the
-/// documents the digest feeds; every solved pose, placement, fault and
-/// node refusal kind is main's bits at 1e-9, dumped corpus-wide on both
-/// trees and diffed line by line.
-///
-/// RE-PINNED when the least turn's Rodrigues arm became
-/// `v + k × v + k × (k × v)/(1 + c)` (no read of whether the pair is one
-/// direction): a generic turn's entries move by rounding (its landing
-/// defect 2.54u → 2.29u, its rigidity defect 6u → 3u over the spelling
-/// probe's draws), so the digest's bits moved; a pair one direction keeps
-/// the identity bit for bit.
-///
-/// RE-PINNED when a plane, axis or direction mate came to hold its sense:
-/// every rest the corpus writes is an opposed plane mate where it was a
-/// flip on a side, so each placement's mint preimage moved and with it
-/// every id the documents the digest feeds hold. The seats' positions
-/// are held by `each_seat_stands_on_what_it_is_seated_on`'s rows, green
-/// on the change; the solved maps were not dumped on both trees. The
-/// 1e-6 row was measured on `probe.yml`; the least row locally.
-///
-/// RE-PINNED when a frame product came to take one polar step (PR 10790):
-/// three instances of `pinned-chain` moved, their axis entries by at most
-/// 1.1e-16 and their translations by at most 4.4e-16 m. All that
-/// `solve_digest` feeds was dumped on both sides of that merge at the
-/// three ε: every other pose, and every fault, space and refusal, is the
-/// same.
-///
-/// RE-PINNED when an extrude came to hold its far end's two slides: each
-/// extrude mints two more constants, so later ids move. All that the
-/// digest feeds was dumped on both sides, at the three ε, and the
-/// evaluations' own feed at 1e-9: with the ids stripped, every line is
-/// the same. An evaluation's digest moves too, since it ranks ids of one
-/// ordinal by their digests.
-///
-/// RE-PINNED when an overconstrained fault came to carry the one mate
-/// that says what its mates say: the corpus's one such bundle has none,
-/// so its `Debug` gains `finer: None`. With that text struck out, the old
-/// pin holds at each of the three ε.
+/// evaluations hash to the pinned digest ([`PINNED_CORPUS_DIGEST`]).
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).

@@ -1848,7 +1848,9 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let (next, profile) = insert(
     &doc,
     Node::Profile(ProfileProgram {
-        loops: vec![outline, hole],
+        // The list holds entries: a drawn loop goes in by `.into()`, and
+        // a loop repeated over an index is a `LoopEntry::Each`.
+        loops: vec![outline.into(), hole.into()],
         ids: Vec::new(),
         on: None,
     }),
@@ -1895,7 +1897,7 @@ use pncad::document::straight;
 #     let applied = apply(doc, &DocEdit::InsertNode { node: Box::new(node), fresh: Vec::new() }, tol).expect("applies");
 #     (applied.doc, applied.record.minted.expect("minted"))
 # };
-# let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline, hole], ids: Vec::new(), on: None }));
+# let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline.into(), hole.into()], ids: Vec::new(), on: None }));
 # doc = next;
 # let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 # doc = next;
@@ -1975,7 +1977,7 @@ let mut insert = |doc: &Doc<ProfileProgram>, node| {
 let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)])
     .expect("finite corners");
 let (next, profile) = insert(&doc, Node::Profile(ProfileProgram {
-    loops: vec![outline, hole(1.0, 1.0), hole(2.2, 1.0)],
+    loops: vec![outline.into(), hole(1.0, 1.0).into(), hole(2.2, 1.0).into()],
     ids: Vec::new(),
     on: None,
 }));
@@ -1990,7 +1992,8 @@ doc = next;
 let (next, tab_p) = insert(&doc, Node::Profile(ProfileProgram {
     loops: vec![
         LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-            .expect("finite corners"),
+            .expect("finite corners")
+            .into(),
     ],
     ids: Vec::new(),
     on: None,

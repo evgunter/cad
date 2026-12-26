@@ -140,7 +140,7 @@ fn doc_of(program: LoopProgram<Formula>) -> ProfileDoc {
 fn edits_of(program: LoopProgram<Formula>) -> [DocEdit<ProfileProgram>; 1] {
     [DocEdit::InsertNode {
         node: Box::new(Node::Profile(ProfileProgram {
-            loops: vec![program],
+            loops: vec![program.into()],
             ids: Vec::new(),
             on: None,
         })),
@@ -336,12 +336,12 @@ fn two_notations_of_one_leg_are_one_program_and_one_geometry() {
         "the two recordings really do say different things about their notation"
     );
     let a = ProfileProgram {
-        loops: vec![millimetres.clone()],
+        loops: vec![millimetres.clone().into()],
         ids: Vec::new(),
         on: None,
     };
     let b = ProfileProgram {
-        loops: vec![metres.clone()],
+        loops: vec![metres.clone().into()],
         ids: Vec::new(),
         on: None,
     };

@@ -25,14 +25,17 @@ fn doc(first: ProgramTarget<Formula>) -> (ProfileDoc, RecipeNodeId, RecipeNodeId
     let (doc, profile) = fixture::insert(
         ProfileDoc::empty_derived("review_2_11210", Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.1, -0.7])),
-                toward(3.0, 0.7),
-                ProgramStep::LineTo(first),
-                toward(-0.3, 1.0),
-                ProgramStep::LineTo(ProgramTarget::AtY(len(Y))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.1, -0.7])),
+                    toward(3.0, 0.7),
+                    ProgramStep::LineTo(first),
+                    toward(-0.3, 1.0),
+                    ProgramStep::LineTo(ProgramTarget::AtY(len(Y))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
