@@ -49,3 +49,7 @@ B, round 5: three forms, `offset(b, from a)`, `nearest(b, from a)` signed and a 
 B, round 5: harness 309,158 tokens in all.
 
 C, round 5: two words, `offset(b, from a)` and `clearance(b, a)`, and the mark `whole`; a clearance with a whole operand has a value and a sign. Harness 324,938 in all. By message, cumulative: {'claude-opus-5-6'} {'input_tokens': 62, 'cache_creation_input_tokens': 583177, 'cache_read_input_tokens': 5270359, 'output_tokens': 75652} 2026-12-25T23:33:35.521Z 2026-12-26T01:48:45.788Z
+
+A, round 5: `offset(b, from a)` and `least offset(b, from a)`, both values, and `clearance` a verdict; gives up `distance` and `gap`. By message, cumulative: {'claude-fable-5-2'} {'input_tokens': 82, 'cache_creation_input_tokens': 440520, 'cache_read_input_tokens': 5056034, 'output_tokens': 83374} 2026-12-25T23:33:35.521Z 2026-12-26T01:48:58.610Z
+
+**Concluded after round 5.** All three agree on the three forms, on `offset(b, from a)` in one direction, on a signed value for the closest point off a carrier, on `clearance` as it stands, and that `clearance = 0` cannot quiet a contact. Left: the word for the closest-point form (A `least offset`, B `nearest`, C `clearance` with a `whole` operand; A and B name each other's or C's as signable, and B puts `least offset` second). The orchestrator takes `least offset` to Ev, with the others stated.
