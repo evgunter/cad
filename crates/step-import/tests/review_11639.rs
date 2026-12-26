@@ -254,3 +254,46 @@ fn a_square_bar_cut_and_united_is_the_bar_again() {
     let n = |b: &B| (b.faces().count(), b.edges().count(), b.vertices().count());
     assert_eq!(n(&e), n(&a), "the united bar is the bar as it was swept");
 }
+
+/// Every shared row split at drawn places, and where a child's middle stands
+/// on a chart's own cut, each child validated and its row checked.
+#[test]
+fn rows_split_anywhere() {
+    let mut x = 0x9e37_79b9_u64;
+    let mut draw = || { x ^= x << 13; x ^= x >> 7; x ^= x << 17; (x % 1_000_003) as f64 / 1_000_003.0 };
+    let (mut done, mut bad) = (0, 0);
+    let mut v = vec![];
+    for s in [0.0, 0.4, 1.3, 2.9, 3.6, 5.1] {
+        v.push((format!("pipe {s}"), pipe(vec![circ(0.0, 0.25, s)], &[line(0.7), bend(1.0, 1.0), bend(-1.0, 0.8)])));
+        v.push((format!("reverse {s}"), pipe(vec![circ(0.0, 0.25, s)], &[bend(-1.0, 1.0), line(0.7)])));
+    }
+    v.push(("flat".into(), pipe(vec![flat(-2.0, 0.03)], &[line(1.0), bend(1.0, 1.0)])));
+    v.push(("rrect".into(), pipe(vec![rrect()], &[line(0.8), bend(0.9, 1.2)])));
+    let all: Vec<_> = v.into_iter().flat_map(|(n, b)| {
+        let mut o = vec![(format!("{n} mir"), mirrored(&b)), (format!("{n} moved"), mv(&b, mul(shift(3.0, -2.0, 1.0), rx(1.1))))];
+        if let Some(r) = back(&b) { o.push((format!("{n} read"), r)); }
+        o.push((n, b)); o
+    }).collect();
+    for (n, b) in &all {
+        let b = b.clone().into_body();
+        for e in b.edges().map(|(k, _)| k).filter(|&e| kind(b.stored_curve(e).unwrap().description()) == "row").collect::<Vec<_>>() {
+            let (t0, t1) = b.stored_curve(e).unwrap().params();
+            let mut ts: Vec<f64> = (0..6).map(|_| t0 + (t1 - t0) * (0.02 + 0.96 * draw())).collect();
+            // A child's middle on a multiple of a quarter turn.
+            for q in -8..=16 { let m = f64::from(q) * FRAC_PI_2; ts.push(2.0 * m - t0); ts.push(2.0 * m - t1); }
+            for t in ts.into_iter().filter(|&t| t > t0 + 0.02 * (t1 - t0) && t < t1 - 0.02 * (t1 - t0)) {
+                let mut c = b.clone();
+                match c.split_edge(e, t, tol()) {
+                    Err(x) => { bad += 1; println!("@split {n} {e:?} [{t0},{t1}] at {t} | no | {}", short(format!("{x}"))); }
+                    Ok(_) => {
+                        done += 1;
+                        let s = state(&c);
+                        if ["WRONGPAIR", "ENDOFF", "ROWOFF", "LIFTED"].iter().any(|w| s.contains(w)) || (s.contains("INVALID") && topo::validate_geometric(&b, tol()).is_ok()) { bad += 1; println!("@split {n} at {t} | bad | {s}"); }
+                    }
+                }
+            }
+        }
+    }
+    println!("@splits done {done} bad {bad}");
+    assert_eq!(bad, 0);
+}
