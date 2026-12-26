@@ -692,3 +692,16 @@ sweep's may still come, and is its author's to mend.
 - **Cylinder into cone (PR 11600)** is built. Its review waits for PR
   11527's fixes, since both use the reading that finding 1 is about.
 - **PR 11619**: main was red on the system-libm scopes, from PR 11569.
+
+**2026-12-26, the reviews of several regions** (PR 10225): both
+APPROVE-WITH-FIXES, no MAJOR, and the fix pass is out.
+- Two reviewers and the author had each read the list of edits that take a
+  cap, and the author's had two entries where the rule makes three. The page
+  now gets the rule (even depth) in place of a list.
+- The author picked its slow tests by name and missed one that it turned
+  red. A unit that changes what names say runs the whole slow set.
+- **Decision: the cap's name stays as it is for text.** A step that opens
+  several regions will add a piece number, spelled only there, so files saved
+  from now on do not change. The alternative was to add the number at once.
+- **A cut through with many regions grows about eightfold per doubling** (55 s
+  at 100 squares, release). It limits a page of text, and gets a row.
