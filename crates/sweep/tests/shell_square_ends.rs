@@ -308,10 +308,11 @@ fn a_wedge_with_a_leaning_round_wall_opens_with_an_upright_stretch() {
     // Each: its foot's radius, its wall's top, the wall's bulge, and how far
     // out the wall's offset reaches at a height.
     type Offset<'a> = Box<dyn Fn(f64, f64) -> f64 + 'a>;
+    type Wedge<'a> = (&'a str, f64, (f64, f64), f64, Offset<'a>);
     let cone = |foot: f64, lean: f64| -> Offset<'_> {
         Box::new(move |y, t| foot + lean * y - t * slope.hypot(1.0))
     };
-    let cases: [(&str, f64, (f64, f64), f64, Offset<'_>); 3] = [
+    let cases: [Wedge<'_>; 3] = [
         ("widening", 0.012, (0.02, 0.03), 0.0, cone(0.012, slope)),
         ("narrowing", 0.02, (0.012, 0.03), 0.0, cone(0.02, -slope)),
         (
@@ -696,4 +697,289 @@ fn an_l_shaped_tray_with_drafted_walls_opens() {
         let want = leaned(0.0, 0.0) - leaned(t, t) - past;
         opens(&format!("L, lean {k}"), &body, &top, t, want);
     }
+}
+
+/// `cup` is valid, and the volume its mesh bounds is its own.
+fn holds_together(what: &str, cup: &AtRestBody<f64>) -> f64 {
+    let tol = Tol::witness();
+    assert_eq!(topo::validate_geometric(cup, tol), Ok(()), "{what}: tier 3");
+    let volume = topo::mass_properties(cup, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap_or_else(|e| panic!("{what}: {e:?}"))
+        .enclosure
+        .volume;
+    let mesh = mesh::tessellate(cup, 1e-5, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+    assert_eq!(
+        mesh::validate::check_mesh(&mesh),
+        Ok(()),
+        "{what}: the mesh"
+    );
+    let meshed = mesh::validate::signed_volume(&mesh);
+    assert!(
+        (meshed - volume).abs() < 0.01 * volume,
+        "{what}: the mesh holds {meshed}, the body {volume}"
+    );
+    volume
+}
+
+/// `a` with `b` beside it, on it or in it, as one body.
+fn with(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    let both = topo::union(a, b, Tol::witness()).expect("the union");
+    both.body().expect("a body").body.clone()
+}
+
+/// The box between two corners, in millimetres.
+fn block(low: [f64; 3], high: [f64; 3]) -> AtRestBody<f64> {
+    let sides = [0, 1, 2].map(|i| (low[i] * 1e-3, high[i] * 1e-3));
+    posed_box("the block", sides, &Pose::rest(), Tol::witness())
+}
+
+/// **Any set of a body's faces opens, but one that parts it in two.** Opened
+/// faces that share edges leave spurs, slits and whole loops of edges between
+/// them, and a corner that only opened faces meet at is a loop of no edges.
+/// A box's openings are held to its own product of lengths.
+#[test]
+fn every_set_of_faces_opens() {
+    let tol = Tol::witness();
+    let (sides, t) = ([40.0, 30.0, 20.0], 2.0);
+    let turned = |outline: &[(f64, f64, f64)], angle: f64| {
+        let built = revolved_about_y(drawn(outline), Revolution::Partial(angle), tol);
+        finished("the wedge", built, tol)
+    };
+    let disc = [(0., 0., 0.), (20., 0., 0.), (20., 25., 0.), (0., 25., 0.)];
+    let ring = [(8., 0., 0.), (20., 0., 0.), (20., 25., 0.), (8., 25., 0.)];
+    let bodies = [
+        ("a box", block([0.0; 3], sides), 3),
+        (
+            "a triangular prism",
+            bar(&[(0., 0.), (40., 0.), (20., 30.)], 0.02),
+            1,
+        ),
+        ("a quarter cylinder", turned(&disc, PI / 2.0), 1),
+        ("a half cylinder", turned(&disc, PI), 1),
+        ("a half ring", turned(&ring, PI), 3),
+    ];
+    for (what, body, parted) in bodies {
+        let faces: Vec<_> = body.faces().map(|(face, _)| face).collect();
+        let mut refused = 0;
+        for set in 1_u32..(1 << faces.len()) - 1 {
+            let opened: Vec<_> = (0..faces.len())
+                .filter(|i| (set >> i) & 1 == 1)
+                .map(|i| faces[i])
+                .collect();
+            let what = format!("{what}, set {set:b}");
+            let cup = match open(&body, &opened, t * 1e-3) {
+                Ok(cup) => cup.body,
+                Err(ShellError::OpenFacesDisconnect { .. }) => {
+                    refused += 1;
+                    continue;
+                }
+                Err(e) => panic!("{what}: {e}"),
+            };
+            let volume = holds_together(&what, &cup);
+            if what.starts_with("a box") {
+                let mut hollow = sides;
+                for (face, _) in body.faces().filter(|(face, _)| !opened.contains(face)) {
+                    let Ok(geom::Surface::Plane { frame }) = body.face_surface(face) else {
+                        panic!("a box has flat sides")
+                    };
+                    let n = frame.axis();
+                    for (side, along) in hollow.iter_mut().zip([n.x, n.y, n.z]) {
+                        *side -= t * along.abs();
+                    }
+                }
+                let want = sides.iter().product::<f64>() - hollow.iter().product::<f64>();
+                assert!(
+                    (volume * 1e9 - want).abs() < 1e-6 * want,
+                    "{what}: {volume}, want {want}"
+                );
+            }
+        }
+        assert_eq!(refused, parted, "{what}: the sets that part it");
+    }
+}
+
+/// **A round bar drawn with several arcs opens at a slanted cut**, as one drawn
+/// with a circle does, and to the same volume: its one wall is parted by
+/// seams, and has one end.
+#[test]
+fn a_round_bar_of_several_arcs_with_a_slanted_mouth_opens() {
+    let (r, up) = (15.0_f64, 35.0);
+    for arcs in [2, 3] {
+        let turn = 2.0 * PI / f64::from(arcs);
+        let outline: Vec<_> = (0..arcs)
+            .map(|k| {
+                let at = turn * f64::from(k) + 0.3;
+                (r * at.cos(), r * at.sin(), turning(turn))
+            })
+            .collect();
+        for (degrees, t) in [(2_f64, 2.0), (20.0, 0.5), (45.0, 2.0)] {
+            let k = degrees.to_radians().tan();
+            let body = slanted(drawn(&outline), up * 1e-3, k, true);
+            let inner = r - t;
+            let want = PI * ((r * r - inner * inner) * up + inner * inner * t);
+            opens(
+                &format!("{arcs} arcs, {degrees} degrees, t = {t}"),
+                &body,
+                &slanted_mouth(&body),
+                t * 1e-3,
+                want * 1e-9,
+            );
+        }
+    }
+}
+
+/// **What a leaning wall's end puts outside the body is asked of the other
+/// solids too.** The trough's walls lean out at 45 degrees, so at 2 mm their
+/// ends rise 1.41 mm over its mouth: into a lid 0.2 mm above it, and round a
+/// grain that stands wholly inside one. Neither is there 5 mm up.
+#[test]
+fn an_end_that_runs_into_another_solid_refuses() {
+    let trough = bar(&[(0., 0.), (30., 0.), (40., 10.), (-10., 10.)], 0.04);
+    let mouth = |body: &AtRestBody<f64>| on_plane(body, (0., 10.), (0., 1.));
+    let lid = |gap: f64| block([-20., 10. + gap, -10.], [50., 20., 50.]);
+    let grain = |gap: f64| block([-8.7, 10. + gap, 20.], [-8.5, 10.2 + gap, 20.2]);
+
+    let body = with(&trough, &lid(0.2));
+    match open(&body, &mouth(&body), 2e-3) {
+        Err(ShellError::RimCrosses { face, .. }) => assert_eq!(vec![face], mouth(&body)),
+        other => panic!("the ends run into the lid: {:?}", other.map(|_| ())),
+    }
+    let body = with(&trough, &grain(0.5));
+    match open(&body, &mouth(&body), 2e-3) {
+        Err(ShellError::RimHolds { face, shell }) => {
+            assert_eq!(vec![face], mouth(&body));
+            assert!(shell_volume(&body, shell) < 1e-10, "it names the grain");
+        }
+        other => panic!("the grain is inside the end: {:?}", other.map(|_| ())),
+    }
+    for (what, other) in [("the lid", lid(5.0)), ("the grain", grain(5.0))] {
+        let body = with(&trough, &other);
+        let alone = open(&trough, &mouth(&trough), 2e-3).unwrap().body;
+        let cup = open(&body, &mouth(&body), 2e-3).unwrap().body;
+        let volumes = [&alone, &other, &cup].map(|body| holds_together(what, body));
+        let off = volumes[0] + volumes[1] - volumes[2];
+        assert!(off.abs() < 1e-6 * volumes[2], "{what}: {volumes:?}");
+    }
+}
+
+/// The volume of the box round `shell`'s faces.
+fn shell_volume(body: &AtRestBody<f64>, shell: topo::ShellKey) -> f64 {
+    let mut sides = [(f64::INFINITY, f64::NEG_INFINITY); 3];
+    for (_, half) in body.half_edges() {
+        let r#loop = body.get_loop(half.parent_loop).unwrap();
+        if body.get_face(r#loop.face).unwrap().shell != shell {
+            continue;
+        }
+        let p = topo::readback::vertex_point(body, half.start).unwrap();
+        for (side, x) in sides.iter_mut().zip([p.x, p.y, p.z]) {
+            *side = (side.0.min(x), side.1.max(x));
+        }
+    }
+    sides.iter().map(|(low, high)| high - low).product()
+}
+
+/// **A solid that rests on an opening's rim stays there.** The box's walls
+/// end in the plane it rests on, and the contact is on the body's record.
+#[test]
+fn a_solid_that_rests_on_the_rim_does_not_stop_the_opening() {
+    let tray = block([0.0; 3], [40., 30., 20.]);
+    let body = with(&tray, &block([-5., 10., 20.], [10., 20., 25.]));
+    let mouth: Vec<_> = body
+        .faces()
+        .map(|(face, _)| face)
+        .filter(|&face| match body.face_surface(face) {
+            Ok(geom::Surface::Plane { frame }) => {
+                frame.axis().z > 0.999 && (frame.origin().z - 0.02).abs() < 1e-12
+            }
+            _ => false,
+        })
+        .collect();
+    assert_eq!(body.solids().count(), 2, "it rests, and is not joined");
+    assert_eq!(mouth.len(), 1);
+    let cup = open(&body, &mouth, 2e-3).unwrap_or_else(|e| panic!("{e}"));
+    let want = 40. * 30. * 20. - 36. * 26. * 18. + 15. * 10. * 5.;
+    let got = holds_together("the tray and its block", &cup.body);
+    assert!((got * 1e9 - want).abs() < 1e-6 * want, "{got}, want {want}");
+}
+
+/// **An inner side that grows past the opening is asked as the end is.** The
+/// wall leans at 45 degrees under an arm's tip: at 3 mm its end stops short of
+/// the tip, and its inner side, carried on to meet the end, runs through it.
+#[test]
+fn an_inner_side_that_runs_into_the_body_refuses() {
+    let bracket = |tip: f64| {
+        let outline = [
+            (-10., 10.),
+            (8., -8.),
+            (40., -8.),
+            (40., 40.),
+            (tip, 40.),
+            (tip, 10.2),
+            (25., 14.),
+            (25., 5.),
+            (14., 5.),
+            (14., 10.),
+        ];
+        let mut body = bar(&outline, 0.06);
+        for z in [-10., 40.] {
+            let cut = block([-20., 10., z], [24., 50., z + 30.]);
+            let left = topo::subtract(&body, &cut, Tol::witness()).expect("the cut");
+            body = left.body().expect("a body").body.clone();
+        }
+        body
+    };
+    let ledge = |body: &AtRestBody<f64>| on_plane(body, (0., 10.), (0., 1.));
+    for tip in [-7.7, -7.0] {
+        let body = bracket(tip);
+        match open(&body, &ledge(&body)[..1], 3e-3) {
+            Err(ShellError::RimCrosses { .. }) => {}
+            other => panic!("tip at {tip}: {:?}", other.map(|_| ())),
+        }
+    }
+    let body = bracket(-3.0);
+    let cup = open(&body, &ledge(&body)[..1], 3e-3).unwrap_or_else(|e| panic!("{e}"));
+    holds_together("the tip clear of it", &cup.body);
+}
+
+/// **Where the band cannot tell an end from what is over it, the opening
+/// refuses**, and says that rather than a crossing.
+#[test]
+fn an_end_within_the_band_of_the_body_refuses_undecided() {
+    let gap = 5e-6;
+    let outline = [
+        (-3., 10.),
+        (0., 0.),
+        (40., 0.),
+        (40., 30.),
+        (-2.5, 30.),
+        (-2.5, 10.15 + gap),
+        (25., 18.4 + gap),
+        (25., 5.),
+        (20., 5.),
+        (20., 10.),
+    ];
+    let body = bar(&outline, 0.04);
+    match open(&body, &on_plane(&body, (0., 10.), (0., 1.)), 1e-3) {
+        Err(ShellError::RimUncertified { .. }) => {}
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+}
+
+/// **A pair left undecided at a vertex it shares does not stop an opening.**
+/// Beside a step of a few micrometres an end and the next wall's inner side
+/// meet at a corner where the inner side has a straight angle, and the
+/// embedding question finds no plane between them there.
+#[test]
+fn a_step_of_a_few_micrometres_opens() {
+    let outline = [
+        (19.3952, 1.6026),
+        (4.3295, 20.3618),
+        (-16.7106, 0.3833),
+        (1.6766, -12.5325),
+    ];
+    let body = bar(&outline, 0.01375);
+    let side = on_plane(&body, outline[0], (20.3618 - 1.6026, 19.3952 - 4.3295));
+    assert_eq!(side.len(), 1);
+    let cup = open(&body, &side, 1e-3).unwrap_or_else(|e| panic!("{e}"));
+    holds_together("the bar", &cup.body);
 }
