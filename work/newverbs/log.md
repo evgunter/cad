@@ -546,3 +546,7 @@ Nothing dispatched.
   written for one kind of operand, was false for the second kind that
   joined.
 - 2026-12-26 — The line unit (PR 10761, `9c37cf35e9`) is in its one review.
+- 2026-12-26 — **Draft is in the viewer** (PR 10712), so a mould draft can
+  be made in the kernel, a document, Python and the viewer. Left of the
+  draft: walls beside curved faces, and the checker that a part releases
+  from its mould (`docs/DRAFT-DESIGN.md` DR6).
