@@ -384,10 +384,7 @@ fn elbow((r, ring): (f64, f64), bend_first: bool, turned: f64) -> Elbow {
 /// **An elbow is cut across both halves of its joint**, and drilled.
 #[test]
 fn an_elbow_is_cut_across_both_halves_of_its_joint() {
-    cuts(
-        [elbow(SIZES[0], false, 0.0), elbow(SIZES[4], true, 0.7)],
-        &BOTH,
-    );
+    cuts([elbow(SIZES[4], true, 0.7)], &BOTH);
 }
 
 /// **Elbows of every size are cut across either half of their joints**,

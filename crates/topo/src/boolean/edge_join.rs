@@ -2150,12 +2150,14 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
             return Err(desync("a joined edge is scaffolding at rest"));
         }
     };
-    Ok(geom_brep::EdgeCurveSpec {
+    let spec = geom_brep::EdgeCurveSpec {
         description,
         carrier: carrier.clone(),
         param_start: a,
         param_end: b,
-    })
+    };
+    // The kept piece's row was placed over that piece alone.
+    Ok(body.placed_spec(crate::EdgeSubject::Keyed(join.kept), spec, band)?)
 }
 
 /// Joins at `w` (module docs): `gone` dies with `w` through `kev`, and
@@ -5326,6 +5328,23 @@ mod far {
     /// The wire `a` then `b`, joined at the vertex between them: `a` kept,
     /// run on up its carrier, or with `back` `b` kept, run on down it.
     fn wire(a: &Leg, b: &Leg, back: bool) -> (Body<f64>, crate::VertexKey, Join<f64>) {
+        wire_by(a, b, back, |_, _, carrier, (t0, t1)| {
+            geom_brep::CurveSelector::Witness(carrier.eval(geom::mid_param(t0, t1)))
+        })
+    }
+
+    /// [`wire`], each leg's locus selected by `by`.
+    fn wire_by(
+        a: &Leg,
+        b: &Leg,
+        back: bool,
+        by: impl Fn(
+            &Body<f64>,
+            geom_brep::SurfacePair,
+            &Curve3<f64>,
+            (f64, f64),
+        ) -> geom_brep::CurveSelector<f64>,
+    ) -> (Body<f64>, crate::VertexKey, Join<f64>) {
         let tol = Tol::witness();
         let mut body = fresh_keyed_body::<f64>();
         let seed = body
@@ -5333,12 +5352,11 @@ mod far {
             .unwrap();
         let leg = |body: &mut Body<f64>, site, (on, carrier, (t0, t1)): &Leg| {
             let [f, g] = on.clone().map(|s| body.add_surface(s));
+            let pair = geom_brep::SurfacePair::new(f, g);
             let spec = geom_brep::EdgeCurveSpec {
                 description: geom_brep::EdgeDescriptionSpec::Intersection {
-                    pair: geom_brep::SurfacePair::new(f, g),
-                    selector: geom_brep::CurveSelector::Witness(
-                        carrier.eval(geom::mid_param(*t0, *t1)),
-                    ),
+                    pair,
+                    selector: by(body, pair, carrier, (*t0, *t1)),
                 },
                 carrier: geom_brep::StatedCurve::new(carrier.clone()),
                 param_start: *t0,
@@ -5482,6 +5500,65 @@ mod far {
                     assert!(off < 1e-9, "{kind} [{t0}, {tw}, {t1}] {back}: {off}");
                 }
             }
+        }
+    }
+
+    /// **A kept piece's shared row is placed over the joined span**: the
+    /// circle a cylinder and a ball meet in, a row of both walls, cut where
+    /// a piece stands a turn away in the walls' charts from the whole. Red
+    /// where the kept piece's own row is stated.
+    #[test]
+    fn a_kept_pieces_row_is_placed_over_the_joined_span() {
+        let tol = Tol::witness();
+        let o = Point3::origin();
+        let z = geom::Frame::new(o, Vec3::unit_z(), Vec3::unit_x());
+        let walls = [
+            Surface::Cylinder {
+                frame: z,
+                radius: geom::Radius::fixture(1.0, tol),
+            },
+            Surface::Sphere {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.75),
+                    Vec3::unit_z(),
+                    Vec3::unit_x(),
+                ),
+                radius: geom::Radius::fixture(1.25, tol),
+            },
+        ];
+        let circle = Curve3::Circle(geom::Circle::new(z, Size::fixture(1.0)));
+        let row = |body: &Body<f64>, pair: geom_brep::SurfacePair, span| {
+            let [a, b] = pair.keys().map(|key| {
+                let wall = body.get_surface(key).unwrap();
+                let image = geom_brep::Pcurve::iso_column(0.0, (0.0, 1.0), (0.0, 1.0))
+                    .placed_again(&circle, span, wall, band())
+                    .unwrap();
+                (key, image)
+            });
+            let row = geom_brep::SharedRow::new(pair, a, b).unwrap();
+            geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(row))
+        };
+        for (t0, tw, t1, back) in [(1.2, 5.5, 6.5, true), (3.2, 4.4, 8.2, false)] {
+            let leg = |span| (walls.clone(), circle.clone(), span);
+            let (body, w, join) = wire_by(
+                &leg((t0, tw)),
+                &leg((tw, t1)),
+                back,
+                |body, pair, _, span| row(body, pair, span),
+            );
+            let kept = body.proven_edge(join.kept).certified().unwrap();
+            let geom_brep::EdgeDescription::Intersection { pair, selector } = kept.description()
+            else {
+                panic!("a leg is an intersection")
+            };
+            let want = format!("{:?}", row(&body, *pair, (t0, t1)));
+            assert_ne!(format!("{selector:?}"), want, "the piece is a turn away");
+            let spec = joined_spec(&body, w, &join, band()).unwrap();
+            let geom_brep::EdgeDescriptionSpec::Intersection { selector, .. } = spec.description
+            else {
+                panic!("a joined row stays one")
+            };
+            assert_eq!(format!("{selector:?}"), want, "[{t0}, {tw}, {t1}]");
         }
     }
 
