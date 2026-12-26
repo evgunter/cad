@@ -12,6 +12,8 @@
 
 mod common;
 
+#[path = "bearingplate.rs"]
+mod bearingplate;
 #[path = "blend1_r1_wall6_probes.rs"]
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
@@ -58,6 +60,8 @@ mod scene_body_delta;
 mod skinned;
 #[path = "snowman.rs"]
 mod snowman;
+#[path = "soapdish.rs"]
+mod soapdish;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]
