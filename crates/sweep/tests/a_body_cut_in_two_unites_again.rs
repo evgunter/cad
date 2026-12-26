@@ -681,7 +681,7 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
     for pole in POLES {
         let (drum, tall) = (|| drum_at(r, -0.3, 0.3), || drum_at(r, -0.3, 2.0));
         // At `Z` the join reads no side of the tall drum's rim, and refuses.
-        if pole != Z {
+        if pole.z < 1.0 {
             poses.push(("ball ∖ tall drum", pole, ball(pole), tall()));
         }
         poses.push(("foot ∖ tall drum", pole, below(&ball(pole), 0.3), tall()));
