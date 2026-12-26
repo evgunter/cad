@@ -83,7 +83,8 @@ is checked against what was meant.
   `[intent.statements]` Dependency is reading a variable ([operations]);
   location is a placement ([placement]); that two things coincide is
   said either by constructing them as one, which proves it, or by
-  asserting a bound, which claims it and is checked ([assertions]).
+  asserting a bound, which claims it and is checked ([assertions]);
+  what fixes a number that was only drawn is a relation ([sketches]).
   Nothing else carries dependency or intent, and nothing restates what a
   construction already says.
 - **Geometry follows the values.** `[intent.geometry]` What the kernel
@@ -1524,8 +1525,10 @@ suits the slot. How variables are stored is
 **Free and defined.** A variable is **free** (a value, its written unit
 ([units]) and optionally a distribution) or **defined**: by an `Expr`
 over other variables, by a selection of a `Body` variable, as a read of
-a body (a source, a pick), or as an output of an operation. Poses are
-only defined, spaces only minted, and a `Text` only free. A
+a body (a source, a pick), or as an output of an operation. A `Length`,
+an `Angle` or a `Scalar` that one profile's steps read may instead be
+**sketched**: drawn, and fixed by that profile's relations ([sketches]).
+Poses are only defined, spaces only minted, and a `Text` only free. A
 `Font` is free, or is read from another document ([variables.elsewhere]).
 
 **A value from another document.** `[variables.elsewhere]` What many
@@ -1616,6 +1619,82 @@ placement's alone.
   line of the profile, the same line wherever along it its point sits.
   Where the profile is drawn on a frame, a 2-D pose lifts to a pose of
   that frame's space; a free profile's lifts nowhere (PATHS-DESIGN §1b).
+
+### Drawn numbers and relations `[sketches]`
+
+*From:* [intent.stored], [intent.statements], [one-way],
+[intrinsic.no-guess], [loud-failure].
+
+*Not yet built:* this section
+(`work/doctail/a-sketch-has-no-constraint-solver.md`,
+`work/doors/the-viewer-has-no-sketcher.md`). How it is kept is
+`crates/editor-core/README.md` (W1–W9).
+
+**A number that was drawn is not a number that was meant, and the
+document tells the two apart.** `[sketches.drawn]` A person draws
+roughly and then says what matters: these are parallel, this is 20 mm
+wide. So a number in a profile's step may be **sketched**, which says
+that it was only drawn and that something else fixes it. What fixes it
+is a **relation**, an equation between measures of the profile's own
+pieces: distances, angles, lengths, radii. A dimension in one is an
+ordinary variable ([variables]).
+
+- **There is one way to write an outline.** A sketch is a profile in its
+  steps, like any other. It gains or loses a relation without being
+  written again, and its pieces keep their names whatever is solved.
+- **What a step can construct is constructed.** A tangent joint is the
+  step's own word. A relation says what no step says, and a claim that
+  should only be checked is an assertion ([assertions]).
+- **A measure that has a sign or a direction is read with it**, so a
+  relation says which side it means wherever it can.
+- **A relation is a statement of the document's**
+  ([coincidence.structural]).
+
+**What is built rests on nothing unsaid.** `[sketches.fixed]` A profile
+with a sketched number that nothing fixes does not build, and neither
+does one whose relations say more than there is to fix. A refusal names
+the numbers left over, or the whole set of relations that say too much,
+and never the last one written. A person who wants a number left where
+they drew it says that: it is **held**, a statement of its own that the
+editor can write and show, and not a dimension.
+
+**The figure that was accepted is the witness to which solution is
+meant.** `[sketches.drawing]` Relations often have several solutions (a
+triangle given by its three sides stands above its base or below it), and
+nothing in them says which. So the document keeps the **drawing**: the
+sketched numbers as the person last left them, and the values that the
+profile read then. It is a *witness*, as an edge's is ([edges]): one point
+of the branch that is meant. It picks among solutions and never says what
+a number is.
+
+- **The solution built is joined to the witness by a homotopy**: as the
+  values move from the witness's to today's, one solution moves with them
+  from the witness to what is built, and it is proved to be the only one
+  near by all the way. Two ways of moving the values can lead to different
+  solutions, so the way is part of the rule: today a straight line, for
+  every value at once. So what is built is a function of the document
+  alone, and never of the edits that led to it.
+- **A rough drawing is a witness too**, to the same relations each missed
+  by some amount. Those misses are values like the others, and go to
+  nothing along the way.
+- **Values move and choices hold.** The way an arc turns, or which of two
+  fillets was drawn, is written in the step where the step has a word for
+  it, and is taken from the drawing otherwise. Evaluation lists each
+  choice that only the drawing made.
+- **Where two solutions meet on the way, or a choice stops existing, it
+  refuses** and says where. It never jumps to another solution, and
+  "did not converge" is never a diagnosis.
+- **Only an act of the person writes the drawing**: drawing, dragging,
+  changing the relations, or asking for it. A changed value does not, and
+  no evaluation does. After such an act the drawing holds solved numbers.
+  It is the one place where a document stores what could be computed,
+  since nothing else says which solution its author accepted.
+
+**The solve is part of evaluation.** `[sketches.solve]` It is
+deterministic ([determinism]) and its answer is numbers that pass through
+the profile's own replay and checks. Today's means is a solver of our own:
+exact elimination of what is linear, then Newton's method with an interval
+proof.
 
 ### Operations `[operations]`
 
@@ -2035,6 +2114,10 @@ document's constructions and statements generate:
   trace and swept by a motion in the symmetry that face's construction
   states is tangent to the face along the swept curve. One whose frame's
   plane contains an axis of that symmetry is tangent at the crossing.
+- **A relation of a sketch** that makes two poses one, or puts one at a
+  stated distance or angle from another, states that they are so built,
+  as a mate does, wherever the profile builds. One that equates two
+  lengths makes no two poses one. *Not yet* ([sketches]).
 
 *The second rung is an identity in the variables.* It evaluates the
 construction's own code with every variable a symbol, so each output
@@ -2611,7 +2694,7 @@ cost.
 - **Viewport**: LOD, silhouettes, section views, snapping, navigation.
 - **The interactive sketcher**, the largest single item: dragging,
   dimensions, constraint inference and over-/under-constraint feedback.
-  It makes [open.sketch-solver]'s solver mandatory.
+  What it draws is ruled in [sketches].
 - **Recipe graph UI**: rollback, reorder, suppress, edit in place.
 - **Error UX**: a typed error ([tolerance.typed-failure]) must become
   "this fillet fails *here*", with the entity highlighted.
@@ -2668,29 +2751,6 @@ back no record, and the lint is their only reader. Is that record part
 of the model's output, or lint evidence the pipeline should not be
 producing?
 
-### The sketch constraint solver: build or bind `[open.sketch-solver]`
-
-No solver is in the tree. **ezpz** (Zoo, MIT) is a pure-Rust solver in
-production, pre-1.0, and the strongest option. **libslvs** is GPLv3 with
-dead bindings, **planegcs** has no Rust bindings, and **ISOtope**
-(archived, non-OSI) is the best writeup of the constraint-as-energy
-math, for reference only. No solver in Rust diagnoses degrees of
-freedom, so that is ours to build regardless.
-
-Leading answer: adopt ezpz when constraint-driven sketches have a
-consumer, and fall back to our own on `levenberg-marquardt` or `faer`. A
-solver sits *upstream* of the certified core (its output is numbers that
-pass through our construction and checks), so an arm's length dependency
-stays principled.
-
-- **Sketch DOF diagnosis is two named layers, never conflated.** The
-  **structural layer** (DOF counting, graph decomposition: exact,
-  combinatorial, float-free) diagnoses over- and under-constraint. What
-  it leaves, a sketch that is well constrained in general and degenerate
-  at its values, is a Jacobian-rank fact at the witness, caught by GQ1's
-  bifurcation margin under its own name ("degenerate configuration" ≠
-  "over-constrained"). "Solver didn't converge" is never a diagnosis.
-
 ### The project's name `[open.name]`
 
 Pending (`docs/NAME-CANDIDATES.md`); a placeholder is acceptable,
@@ -2735,7 +2795,7 @@ pages condense have notes in `docs/doc-ledger/`. Live work is on
 | `crates/sweep/README.md` | ARMS3-DESIGN A3-1…A3-3, the sphere×sphere fillet and run-outs; the blend vocabulary V1–V4 | #992 |
 | `crates/verbs/README.md` | VERB-SEAT-DESIGN S1–S4, V1–V4, P1, one verb vocabulary | #1388, #1870, #1983, #1997, #5457 |
 | `crates/mesh/README.md` | `[mesh.sizing]`, the mesher's sizing rule | #5708 |
-| `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, the witness mechanism; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
+| `crates/editor-core/README.md` | SOLVER-DESIGN W1–W9, how [sketches] is kept; PROFILE-LIFT-DESIGN PP1–PP6, the profile-parameter lift; GROUP-BOOLEAN-DESIGN, a union over copies | #79; #1151, with a recorded hedge; #496, option A′ |
 | `crates/editor-core/src/names/README.md` | NAMING-DESIGN N1–N7, persistent naming | #74 |
 | `crates/editor-core/VARIABLES.md` | VARIABLES-DESIGN VR1–VR9, how a variable is represented | yes |
 | `crates/editor-core/REFERENCES.md` | DM1–DM8, what a recipe reference may be | 2026-09-04, amended to 2026-09-16 |
@@ -2788,7 +2848,7 @@ serde-free (`scripts/gates/kernel-serde-free.sh`).
 | Dual numbers | `num-dual` | Test oracle only; duals are the in-house `Dual<T>` |
 | NURBS | `curvo`, `nalgebra` | Test oracle only, git-pinned at the audited commit |
 | STEP | `truck-stepio`, `ruststep` | Test oracles only: they parse back what the in-house writer emits |
-| Sketch constraints | `ezpz` | Not adopted ([open.sketch-solver]) |
+| Sketch constraints | `ezpz` | Test oracle at most ([sketches.solve]) |
 | Persistent collections | `imbl` or `rpds` | Candidates; nothing has needed them. Not `im`, which is unmaintained with an open soundness advisory |
 | Polygon booleans, display triangulation | `i_overlay`, `earcut` | Candidates |
 
@@ -2852,8 +2912,8 @@ Where the clauses of this document at commit `95c77e152a` now live.
 | D10 | the principle is [intent]; "Variables" is [variables]; "Operations" is [operations]; "Repetition" is [repetition]; "Spaces and placement" is [placement]; "Coincidence" is [coincidence]; "Booleans" is [coincidence.booleans]; "Assertions" is [assertions]; the clauses it superseded are retired (`docs/doc-ledger/intent-leaves-the-tracker.md`) |
 | Q1 | [scalars] and [verdicts] |
 | Q2, Q4, Q6, Q7, Q8 (resolved) | [tolerance], [tolerance.units] and [units], [recipe], [determinism], OFFSET-DESIGN O1–O6 |
-| Q3 | [open.sketch-solver] |
+| Q3 | [sketches.solve] |
 | Q5 | the `curvo` paragraph under [Crate landscape](#crate-landscape) |
 | Q9 | [open.name]; the license is dual MIT OR Apache-2.0 |
 | Roadmap | [Milestones](#milestones); its standing outcomes: bit-identity coincidence checking's retirement is dropped as long settled (the `bit-identity-consumer` gate keeps it), and K = 10 is in [verdicts] |
-| Banked principles | naming localized to predicate flips → [identity]; content-keyed cache transfer → [determinism]; coincidence is a margined verdict → [verdicts]; the evaluation service generic over `Real` → [scalars]; ε and persistence → [tolerance]; fillet validity → [verdicts]; SSI completeness → [edges]; non-manifold results → [topology]; the total expression sublanguage and bit-exact persisted floats → [recipe]; sketch DOF diagnosis → [open.sketch-solver]; flags → [Beyond the kernel](#beyond-the-kernel-the-usability-gap) |
+| Banked principles | naming localized to predicate flips → [identity]; content-keyed cache transfer → [determinism]; coincidence is a margined verdict → [verdicts]; the evaluation service generic over `Real` → [scalars]; ε and persistence → [tolerance]; fillet validity → [verdicts]; SSI completeness → [edges]; non-manifold results → [topology]; the total expression sublanguage and bit-exact persisted floats → [recipe]; sketch DOF diagnosis → [sketches.fixed]; flags → [Beyond the kernel](#beyond-the-kernel-the-usability-gap) |
