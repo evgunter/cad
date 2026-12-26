@@ -30,6 +30,9 @@ turns about an axis through the origin and then translates, and `less` is
 **A row shows it already**: in `sweep`'s slow set,
 `a_body_on_a_rods_cap_glues_as_its_rim_reads::a_rod_cut_by_a_cylinder_across_it_glues_a_junction_on_its_cap`
 panics with the same words (its way there was not traced).
+So does, in the same set,
+`the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod`
+(a unit ball united with a rod turned across it), by the way below.
 
 **What happens**: `Held::agreed` (`crates/geom-core/src/ladder.rs`) panics
 with "a point ladder's rung left a reading over a box (climb_agreeing says
