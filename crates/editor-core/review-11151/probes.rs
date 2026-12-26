@@ -771,3 +771,33 @@ fn review_a_piece_that_only_touches_the_arc() {
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
+
+/// Confirming review: the tall slab across the L's corner, running on far
+/// below and out one side of it, that the kernel's own probe finds unsaid.
+#[test]
+fn confirm_a_tall_slab_across_the_corner_is_said() {
+    let mut bad = Vec::new();
+    for (lo, hi) in [(-0.6, 0.6), (-0.6, 3.0), (-3.0, 0.6), (-2.0, 2.0)] {
+        for z in [(0.25, 0.75), (-0.5, 1.5), (-3.0, 1.2), (-0.2, 4.0)] {
+            let s = 0.5f64.sqrt();
+            let o: Vec<(f64, f64)> = [(lo, 0.1), (hi, 0.1), (hi, 0.15), (lo, 0.15)]
+                .map(|(u, n): (f64, f64)| (1.0 + (n + u) * s, 1.0 + (n - u) * s))
+                .to_vec();
+            let o: Vec<_> = o.into_iter().rev().collect();
+            let (doc, l) = ell(ProfileDoc::empty_derived("tall-slab", Tol::witness()));
+            let (doc, q) = piece_on(doc, l, vec![o], z);
+            let members = Bodies::spelled(vec![l.into(), q.into()]);
+            let (doc, asm) = insert(doc, Node::Assemble { members });
+            let corner = edge_named(&doc, asm, [1.0, 1.0, 0.0], [1.0, 1.0, 1.0]);
+            for round in [true, false] {
+                let (doc, f) = blended(doc.clone(), asm, vec![corner.clone()], 0.5, round);
+                let told = told_at_both(&doc, f);
+                println!("SLAB u ({lo}, {hi}) z {z:?} round {round}: (overlaps, undecided) at f64, Interval {told:?}");
+                if told.iter().any(|t| *t == (0, 0)) {
+                    bad.push(format!("u ({lo}, {hi}) z {z:?} round {round}: {told:?}"));
+                }
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

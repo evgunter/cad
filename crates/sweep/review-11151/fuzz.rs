@@ -787,3 +787,41 @@ fn a_turned_box_clear_of_the_l_is_said() {
     println!("{} silent of {over} overlapping", bad.len());
     assert!(bad.is_empty());
 }
+
+/// Small cubes all through what a turn of two concave base edges adds, its
+/// mitre too, at plan angles sharp and blunt: each is wholly in the added
+/// material, by all 8 corners read in the piece blended alone and out of it
+/// before, and each is to be said.
+#[test]
+fn small_cubes_in_a_turns_mitre_are_said() {
+    let mut bad = Vec::new();
+    for phi in [0.95, 1.024, 1.3, 1.5707963267948966, 2.0] {
+        for round in [false, true] {
+            let mut rng = Rng(11);
+            let (b, e) = mix::inset_at::<f64>(phi);
+            let Ok(p) = piece(&mut rng, "turn".into(), b, e[1..].to_vec(), round, 0.1, 4000) else {
+                println!("phi {phi} round {round}: not built alone");
+                continue;
+            };
+            let (mut n, mut silent, mut far) = (0, 0, Vec::new());
+            for x in p.fill.iter().step_by(env("PROBE_STEP", 60) as usize) {
+                let h = 0.002;
+                let c = [-h, h];
+                let all = c.iter().all(|a| c.iter().all(|b| c.iter().all(|d| {
+                    let at = Point3::new(x[0] + a, x[1] + b, x[2] + d);
+                    topo::point_in_solid(now(&p), at, band(), tol()) == Ok(topo::SolidContainment::In)
+                        && topo::point_in_solid(&p.body, at, band(), tol()) == Ok(topo::SolidContainment::Out)
+                })));
+                if !all { continue }
+                let q = at_rest(&brick::<f64>((x[0] - h, x[0] + h), (x[1] - h, x[1] + h), (x[2] - h, x[2] + h), tol()), tol());
+                let q = Piece { what: String::new(), body: q, edges: vec![], alone: None, fill: vec![] };
+                let Ok((said, _)) = blend_all(&[&p, &q], round, 0.1) else { continue };
+                n += 1;
+                if said.is_empty() { silent += 1; far.push(*x); }
+            }
+            println!("phi {phi} round {round}: {silent} silent of {n}; {:.3?}", far.first());
+            if silent > 0 { bad.push((phi, round, silent, n)); }
+        }
+    }
+    assert!(bad.is_empty(), "{bad:?}");
+}
