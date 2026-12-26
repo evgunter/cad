@@ -23,6 +23,8 @@ branches that end at the seam are still listed as arcs with two ends there
   a branch, so the curve is several arcs, and none of them goes round. A steep
   plane that cuts a disc out of the wall across its seam is the ordinary case:
   its loop is two arcs that meet twice at the seam.
+  Driven: the 16-sided barrel, one face, split by `x = 1.08`, refuses
+  `PadsMeet` with a gap of zero, the two arcs' tubes meeting where they do.
 - **A partner that is a spline.** The pair's reading
   (`crates/geom-brep/src/pair_section/spline_pair.rs`) makes no ring.
 
