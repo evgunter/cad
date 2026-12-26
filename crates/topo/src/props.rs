@@ -980,10 +980,17 @@ fn round_hook<T: AtRestPolicy>(
             FaceRead::Resume(window, held) => whole(window, Some(held)),
             FaceRead::Zero => match cells(CellRounds::Every(0))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
-                None => whole(RoundWindow::at(0), None),
+                None => whole(RoundWindow::first_enclosure(), None),
             },
             FaceRead::Entered(face) => lane
-                .entered_face_rounds(face, sense, band, RoundWindow::at(0), about, resolution)
+                .entered_face_rounds(
+                    face,
+                    sense,
+                    band,
+                    RoundWindow::first_enclosure(),
+                    about,
+                    resolution,
+                )
                 .map(|run| Some(LaneReading::Whole(run))),
             FaceRead::Cells(rounds) => match cells(CellRounds::Each(rounds))? {
                 Some(read) => Ok(Some(LaneReading::Cells(read))),
@@ -996,7 +1003,7 @@ fn round_hook<T: AtRestPolicy>(
 /// **The measurement door** (`[tolerance.measure]`): `faces` measured
 /// through the scalar's own lane until the question's predicate resolves over their
 /// enclosure, until refinement stops paying on every face it could
-/// refine, or until its budget runs out. It reads every face's round 0,
+/// refine, or until its budget runs out. It reads every face once,
 /// whatever that costs ([`Budget`]), then refines
 /// widest first across the faces ([`walk_set`]), and answers the
 /// narrowest enclosure each face reached, why the measurement stopped,
@@ -3441,11 +3448,12 @@ enum FaceRead<'r, T: Real> {
     /// from an earlier read ([`HeldFace`]), the face read whole.
     Resume(RoundWindow, HeldFace),
     /// A walk's first reading: every knot-span cell at round 0 where the
-    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]),
-    /// else round 0 whole.
+    /// face is on the rectangle lane ([`QuadLaneOf::cut_face_cells`]), else
+    /// the face whole at the first round that encloses it
+    /// ([`RoundWindow::first_enclosure`]).
     Zero,
     /// A walk's first reading of a face check 6 entered to read its side:
-    /// round 0 whole, over those entries.
+    /// the same, whole, over those entries.
     Entered(&'r EnteredFace<T>),
     /// The rectangle lane's cells at the rounds asked, one slot per cell.
     Cells(&'r [Option<usize>]),
@@ -6233,7 +6241,7 @@ impl FaceCells {
 /// unit, `geom_brep::props::quad::KERNEL_QUESTION_WORK`'s.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct FaceWork {
-    /// The work of its round 0: its share of reading the surface once.
+    /// The work of its first reading: its share of reading the surface once.
     reading: usize,
     /// The work its lane's last call spent.
     spent: usize,
@@ -6367,8 +6375,8 @@ impl<T: Real> FaceRun<T> {
         }
     }
 
-    /// The work of the face's round 0: its share of reading the surface
-    /// once.
+    /// The work of the face's first reading ([`FaceRead::Zero`]): its share
+    /// of reading the surface once.
     fn reading(&self) -> usize {
         match &self.state {
             FaceState::Quad { work, .. } => work.reading,

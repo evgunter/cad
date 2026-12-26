@@ -99,15 +99,18 @@ impl<T: Real> Settle<T> {
 /// questions state a fixed constant instead, for what they spend refining
 /// past that reading. No budget refuses the reading.
 ///
-/// The reading is every measured face's first round, counted in weighted
-/// cell evaluations (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s
-/// unit), so it depends on the geometry and not on how the surface is
-/// cut into faces. At a door that reads the surface
-/// ([`crate::mass_properties`]) a budget of one reading reads it and
-/// refines nothing. A continuation ([`crate::SignCertificate::measure`],
-/// [`crate::AtRestBody::measure`]) is a new question on a surface already
-/// read, whose rounds already run cost it nothing, so the same budget
-/// buys one reading's worth of refinement past where the faces stand.
+/// The reading is every measured face's first round, and where a ring is
+/// undecided there the rounds that decide it, since the face has no enclosure
+/// before (`geom_brep::props::quad::RoundWindow::first_enclosure`). It is
+/// counted in weighted cell evaluations
+/// (`geom_brep::props::quad::KERNEL_QUESTION_WORK`'s unit), so it depends on
+/// the geometry and not on how the surface is cut into faces. At a door that
+/// reads the surface ([`crate::mass_properties`]) a budget of one reading
+/// reads it and refines nothing. A continuation
+/// ([`crate::SignCertificate::measure`], [`crate::AtRestBody::measure`]) is a
+/// new question on a surface already read, whose rounds already run cost it
+/// nothing, so the same budget buys one reading's worth of refinement past
+/// where the faces stand.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Budget(Spendable);
 

@@ -1156,6 +1156,49 @@ fn tiny_and_near_full_faces_hold_or_refuse() {
     );
 }
 
+/// **A face of one loop is first read at the round that decides its side**:
+/// round 0 leaves a small disc's area, or the area outside the loop round
+/// everything but it, straddling the band, and says so; the first reading
+/// ([`RoundWindow::first_enclosure`]) goes on until it is decided, no
+/// further, and holds the closed form.
+#[test]
+fn a_one_loop_face_is_first_read_where_its_side_is_decided() {
+    let ball = Ball::tilted(Point3::new(0.4, -0.2, 0.3), 0.7);
+    let about = Point3::new(0.1, 0.5, -0.2);
+    let band = Band::linear(Tol::witness()).unwrap();
+    // A disc whose mean width is within the band is a sliver at any round.
+    let clear = |t: &f64| t * ball.r > 1e3 * band.zero();
+    for theta in [1e-2, 1e-3, 1e-4].into_iter().filter(clear) {
+        for (whole, along) in [(false, true), (true, false)] {
+            let area = if whole {
+                ball.sphere_area() - ball.cap(theta)
+            } else {
+                ball.cap(theta)
+            };
+            let loops = [vec![tilted(ball, (1.0, 0.2), theta, along)]];
+            let face = sphere_face(ball, true, &loops, about, Name::Own).unwrap();
+            let read = |window| {
+                rotational_cut_face_rounds::<f64>(&face, band, window, &mut |_, _| Ok(false))
+            };
+            let label = format!("disc {theta}, its outside {whole}");
+            let at0 = read(RoundWindow::at(0));
+            assert!(
+                matches!(&at0, Err(PropsError::Escalated { cause, .. })
+                    if super::super::super::run::refinable(cause)),
+                "{label}: round 0 leaves the side undecided: {at0:?}"
+            );
+            let first = read(RoundWindow::first_enclosure()).unwrap();
+            assert!(first.rounds > 1, "{label}: {first:?}");
+            encloses(first.bounds.area, area, &label);
+            let before = read(RoundWindow::at(first.rounds - 2));
+            assert!(
+                before.is_err(),
+                "{label}: decided a round before: {before:?}"
+            );
+        }
+    }
+}
+
 /// **A circle grazing a pole ever closer, and through it**: holds or
 /// refuses typed, never guesses.
 #[test]
