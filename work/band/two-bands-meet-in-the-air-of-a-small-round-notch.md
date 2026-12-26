@@ -1,7 +1,7 @@
 ---
 id: two-bands-meet-in-the-air-of-a-small-round-notch
 kind: issue
-title: "blend: a face with a small round notch refuses its whole rim at four fifths of the size that main built"
+title: "blend: a face with a small round notch refuses its whole rim from half the size at which it closes"
 status: open
 opened: 2026-12-26
 priority: P1
@@ -11,13 +11,13 @@ refs: [a-rounded-rim-builds-over-a-hole-beside-a-turn]
 
 The two sides beside a half-round notch each end at a sharp corner on its
 mouth. Their bands do not meet in the solid, and the whole rim refuses at
-about 0.8 of the size at which the face closes: *the band of another chain of
+about half the size at which the face closes: *the band of another chain of
 the request cannot be certified clear*.
 
-| outline (x, y; bulge) | closes at | main built to | builds to |
+| outline (x, y; bulge) | closes at | main built to, before | builds to |
 |---|---|---|---|
-| (-0.7, -1; 0) (0.7, -1; 0) (0.12, 0.6; -1) (-0.12, 0.6; 0) | 0.165 | 0.149 | 0.122 |
-| the same with the mouth 0.4 across | 0.255 | 0.238 | 0.197 |
+| (-0.7, -1; 0) (0.7, -1; 0) (0.12, 0.6; -1) (-0.12, 0.6; 0) | 0.233 | 0.149 | 0.122 |
+| the same with the mouth 0.4 across | 0.357 | 0.238 | 0.197 |
 
 Both verbs, as a plate and as a pocket's floor, on a ladder of steps of a
 tenth. Found by the review of PR 11308.
