@@ -5903,7 +5903,10 @@ pub enum BooleanError {
     /// or a reading of the gate's the class does not take
     /// ([`crate::Body::one_record`] lists them).
     ///
-    /// An abort: a kernel fault (row 4).
+    /// An abort: a kernel fault (row 4). Where the source is
+    /// [`EulerOpError::OutlivesMerge`], an edge the merge left between two
+    /// faces of one spline record that nothing describes there, it is a
+    /// limit (row 2).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
@@ -6914,7 +6917,10 @@ impl BooleanError {
             } else {
                 Refusal::Limit
             }),
-            Self::EdgeUndescribed { fitted: true, .. } => Ok(Refusal::Limit),
+            Self::EdgeUndescribed { fitted: true, .. }
+            | Self::OneRecordUncertified {
+                source: EulerOpError::OutlivesMerge { .. },
+            } => Ok(Refusal::Limit),
             Self::KnownRowUncertified { error, .. } => {
                 // reads-at: build — a known row is certified at the Boolean that built it
                 error.standing(geom_brep::recourse::Reading::Build)
@@ -8043,6 +8049,9 @@ impl BooleanError {
                     "the Boolean could not carry {whose} onto its result: {refusal}"
                 )
             }
+            Self::OneRecordUncertified {
+                source: source @ EulerOpError::OutlivesMerge { .. },
+            } => write!(f, "{source}. {}", geom_core::NOT_YET_ENDING),
             Self::OneRecordUncertified { source } => write!(
                 f,
                 "a face the Boolean decided one carrier with its partner does not certify on \
@@ -10610,7 +10619,7 @@ pub(in crate::boolean) fn touch_reach_of<T: geom_brep::ScalarLanes>(
                     locus,
                     (t0, t1),
                     (band, true),
-                    |_, why, held: &mut Vec<Option<Indeterminate>>| held.push(in_band(why)),
+                    |_, why: FaceUnread, held: &mut Vec<_>| held.push(why.reading()),
                 )
                 .map(|runs| {
                     runs.into_iter()
@@ -10700,22 +10709,6 @@ pub(in crate::boolean) struct RunSides<T: geom_core::Real> {
     pub(in crate::boolean) across: geom_core::Vec3<T>,
     /// The run along `across`, then against it.
     pub(in crate::boolean) runs: [geom_brep::SharedRun<T>; 2],
-}
-
-/// The reading in band a face left a tangent line's run unread on
-/// ([`touch_reach_of`]): a station placed in band of its boundary, or the
-/// boundary pass meeting the line in band; `None` for any other.
-fn in_band(why: FaceUnread) -> Option<Indeterminate> {
-    use geom_brep::curve_face::BoundaryRefusal;
-    use geom_brep::curve_pair::MeetKind;
-    match why {
-        FaceUnread::Placement(crate::contain::ContainError::Escalated { diag, .. })
-        | FaceUnread::Boundary(
-            BoundaryRefusal::Escalated(diag)
-            | BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)),
-        ) => Some(diag),
-        _ => None,
-    }
 }
 
 /// A tangent line's runs through both faces' interiors, each by its two
@@ -12207,6 +12200,7 @@ mod tests {
     use crate::contain::ContainRead;
     use crate::line_runs::{STATION_OFF_CARRIER, UNCERTIFIED_BOUNDARY, station_place};
     use geom_core::COINCIDENCE_RECOURSE;
+    use geom_core::ladder::{Aborts, Refusal};
 
     /// Two cylinder-wall sheets on two bodies: a unit wall about the
     /// origin over angles `wall`, z in [0, 1], and a bore of radius 1 − `d`
@@ -12276,6 +12270,43 @@ mod tests {
             read,
             Err(TangencyFailure::Refused(BooleanError::Escalated(diag))) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::Contact, _)) && predicate.is_none_or(|p| diag.predicate == Some(p))
         )
+    }
+
+    /// **An edge that outlives a merge is the kernel's limit, and any other
+    /// refusal of the act its defect**, in what each stands as and in how
+    /// each ends, from the merge, from a Boolean and as a finding at rest.
+    /// Red where both take the defect's words in any of the three.
+    #[test]
+    fn an_edge_that_outlives_a_merge_is_a_limit_and_no_defect() {
+        let edge = EdgeKey::default();
+        let error = geom_brep::CertifyError::Unimplemented;
+        let faces = [FaceKey::default(); 2];
+        let limit = EulerOpError::OutlivesMerge {
+            edge,
+            faces,
+            error: Box::new(error),
+        };
+        let defect = EulerOpError::DescriptionUncertified {
+            edge: crate::euler::EdgeSubject::Keyed(edge),
+            error,
+        };
+        for (error, stands, ends) in [
+            (limit, Ok(Refusal::Limit), geom_core::NOT_YET_ENDING),
+            (defect, Err(Aborts), KERNEL_DEFECT_ENDING),
+        ] {
+            let merge = MergeCoplanarError::OneRecordUncertified { error };
+            let build = geom_brep::recourse::ReadAt::Run(geom_brep::recourse::Reading::Build);
+            let words = geom_brep::recourse::read_at(&merge, Some(build)).to_string();
+            assert!(words.ends_with(ends), "{words}");
+            let found = crate::ValidationError::MergeUndecidedAtRest {
+                edge,
+                refusal: Box::new(merge.clone()),
+            };
+            assert_eq!(found.refusal(), stands, "{found}");
+            let said = BooleanError::from(merge);
+            assert_eq!(said.refusal(), stands, "{said}");
+            assert!(said.to_string().ends_with(ends), "{said}");
+        }
     }
 
     /// **The glue door levers a tangency's second order at how far both
