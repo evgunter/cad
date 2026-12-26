@@ -409,6 +409,9 @@ struct Form<T> {
     c: Vec<T>,
 }
 
+/// One cell's gradients of the two residuals ([`Walk::gradients`]).
+type Gradients<T> = [Form<T>; 4];
+
 impl<T: Real> Form<T> {
     fn at(&self, i: usize, j: usize) -> T {
         self.c[i * (self.dv + 1) + j]
@@ -717,15 +720,17 @@ impl<T: Decide> Walk<T> {
     /// partials turn together.
     fn one_to_one(&self, region: &Region<T>) -> Option<Sign> {
         let Frame { n1, n2, .. } = self.frame;
-        let parts: Vec<[Form<T>; 4]> = region
+        let parts: Vec<Gradients<T>> = region
             .parts
             .iter()
             .map(|part| self.gradients(part, [n1, n2]))
             .collect();
-        let tests: [fn(&[[Form<T>; 4]]) -> Result<Sign, AttemptEnd>; 2] =
-            [Self::cones_apart, Self::turn_together];
+        let tests = [LinePatchRead::Cone, LinePatchRead::Turning];
         let read = read_in_turn(LinePatchRead::OneToOne, tests, |test| {
-            let read = test(&parts);
+            let read = match test {
+                LinePatchRead::Turning => Self::turn_together(&parts),
+                _ => Self::cones_apart(&parts),
+            };
             Ok::<_, core::convert::Infallible>(read.map_err(|ending| Ended { ending, report: () }))
         });
         read.ok().and_then(Result::ok)
@@ -733,8 +738,8 @@ impl<T: Decide> Walk<T> {
 
     /// The boxes of four numbers read off every part's forms.
     fn boxes<const N: usize>(
-        parts: &[[Form<T>; 4]],
-        of: impl Fn(&[Form<T>; 4]) -> [Vec<T>; N],
+        parts: &[Gradients<T>],
+        of: impl Fn(&Gradients<T>) -> [Vec<T>; N],
     ) -> Option<[(T, T); N]> {
         let mut boxes: [Option<(T, T)>; N] = [None; N];
         for forms in parts {
@@ -749,7 +754,7 @@ impl<T: Decide> Walk<T> {
     /// **The cone test** (module docs): the sign of the corner
     /// determinants of the gradient boxes met over every part, where every
     /// one is proved that sign.
-    fn cones_apart(parts: &[[Form<T>; 4]]) -> Result<Sign, AttemptEnd> {
+    fn cones_apart(parts: &[Gradients<T>]) -> Result<Sign, AttemptEnd> {
         let [a_u, a_v, b_u, b_v] =
             Self::boxes(parts, |f| f.each_ref().map(|f| f.c.clone())).ok_or(AttemptEnd::Unread)?;
         let mut sign = None;
@@ -785,7 +790,7 @@ impl<T: Decide> Walk<T> {
     /// the symmetric part of `J·B` is in `x·(J·B)·x`, and it is definite
     /// where its entries `a`, `b` on the diagonal are of one sign and the
     /// other's square is less than `a·b`.
-    fn turn_together(parts: &[[Form<T>; 4]]) -> Result<Sign, AttemptEnd> {
+    fn turn_together(parts: &[Gradients<T>]) -> Result<Sign, AttemptEnd> {
         let middle = |k: usize| {
             let all = parts.iter().flat_map(|f| &f[k].c);
             let (n, sum) = all.fold((0.0, 0.0), |(n, sum), x| {
@@ -843,7 +848,7 @@ impl<T: Decide> Walk<T> {
     /// derivatives are over its own unit parameters, so each is scaled by
     /// the part's rectangle into the chart's parameters, the one scale
     /// every part's gradients are read at.
-    fn gradients(&self, cell: &Cell<T>, normals: [Vec3<T>; 2]) -> [Form<T>; 4] {
+    fn gradients(&self, cell: &Cell<T>, normals: [Vec3<T>; 2]) -> Gradients<T> {
         let (pu, pv) = (self.pu, self.pv);
         // Weights scaled to at most one, so each numerator is at most the
         // gradient over the cell.

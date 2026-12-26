@@ -169,8 +169,8 @@ impl ScrewNet {
     /// each its span of the section and its span of the turn, ascending:
     /// the points `origin + t·dir`, for `dir` of about unit length and `t`
     /// in `over`. Every other part of the stored wall is proved further
-    /// than that from every one of them (module docs). `None` where a number that it
-    /// needs is not finite.
+    /// than that from every one of them (module docs). `None` where a number
+    /// that it needs is not finite.
     #[must_use]
     pub fn near_line(
         &self,
@@ -270,6 +270,7 @@ impl Line {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used)]
 mod rows {
     use super::super::tests::cases;
     use super::super::{fit_section, turn_spans, wall};
@@ -317,7 +318,7 @@ mod rows {
             assert!(skewed.skew() > 0.2, "{name}: {:e}", skewed.skew());
             let (u, ends) = (fit.knot_values_u(), fit.knot_values_v().domain());
             let along = u.structure().control_count() - DEGREE;
-            let mid = 0.5 * (u.domain().0 + u.domain().1) / along as f64;
+            let mid = 0.5 * (u.domain().0 + u.domain().1) / int(along);
             let up = s.screw.frame.axis() * s.screw.climb.signum();
             for (what, net, reach, scale) in [
                 ("asked", &plain, within, 1.0),
