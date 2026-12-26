@@ -16,7 +16,7 @@ use geom_core::{Interval, Tol};
 type Steps = Vec<ProgramStep<Formula>>;
 
 fn at(x: f64, y: f64) -> ProgramStep<Formula> {
-    ProgramStep::At(len2([x, y]))
+    ProgramStep::Start(len2([x, y]))
 }
 fn toward(dx: f64, dy: f64) -> ProgramStep<Formula> {
     ProgramStep::Toward {

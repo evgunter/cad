@@ -2701,7 +2701,8 @@ pub fn is_analytic<T: Real>(surface: &Surface<T>) -> bool {
 
 /// **The analytic kind whose closed forms are not built, where `surface`
 /// is of one**: it has an implicit form and a chart ([`is_analytic`]), and
-/// no edge certificate, chart image, wedge or measure is written on it.
+/// no edge certificate, chart image or wedge is written on it. A measure
+/// may be, and answers for itself ([`crate::props`]).
 /// A door that reads any of those asks this before it reads a margin, so
 /// its refusal names the kind and not a reading that nothing took. `None`
 /// for a spline, which the spline lanes read.
