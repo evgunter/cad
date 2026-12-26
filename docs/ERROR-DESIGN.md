@@ -76,7 +76,7 @@ the nominal, in its dimension, and a bounded form contains the nominal.
 
 **`Measure { primitive }` reads the bodies its references name and
 defines one quantity**, whose kind is the primitive's: `offset` and
-`least offset` a length, `angle` an angle, `solids` a count. *Not built:* a
+`distance` a length, `angle` an angle, `solids` a count. *Not built:* a
 measurement of a mass property
 (`work/atrest/a-mass-property-cannot-be-measured-in-a-document.md`). It
 is an ordinary step, so it is persisted, named, cached and evaluated at
@@ -86,9 +86,9 @@ Arithmetic on measurements is a definition over their outputs (VR4). The
 output is observed: only an assertion reads it, directly or through a
 definition (DESIGN D10).
 
-**A clearance is a requirement, not a measurement.** An assertion bounds
-`clearance(a, b)` from below, from above, or both, and no node holds the
-value, so arithmetic over one cannot be written.
+**A `min distance` between two parts, their clearance, is a requirement and
+not a measurement.** An assertion bounds it from below, from above, or both,
+and no node holds the value, so arithmetic over one cannot be written.
 
 - **Each side selects a set of points**: a body its material, a face
   itself. The clearance is the distance between the sets. So material
@@ -104,62 +104,59 @@ value, so arithmetic over one cannot be written.
 - **Two bounds are one sweep**, each cell pair classified against both.
   `= c` is the band whose ends are both `c`.
 - **A violated clearance carries no depth.** Whether two bodies overlap
-  is the census's question, and the signed quantity is an `offset` or a
-  `least offset`.
+  is the census's question, and the signed quantity is an `offset`.
 - **It is pairwise.** *Not built:* a selection that means "everything
   but this" (`work/select/no-selection-means-everything-but-this.md`).
 
-**How far one part is from another is asked in three ways**, by two
-questions: of every point of `b` or of its closest, and off `a` carried on
-past its edges or off `a` as it ends. Write `⟨a⟩` for `a` carried on, its
-whole plane, axis, cylinder or sphere. Write `s(q, ⟨a⟩)` for the distance
-from a point `q` to the nearest point of `⟨a⟩`, positive outside `a`'s
-material, negative inside it, and unsigned where `a` is an axis or a point.
+**How far one part is from another is a set of numbers, and a measure
+says which of them it means.** An operand is a set of points. Write `⟨a⟩`
+for `a` carried on past its edges: its whole plane, axis, cylinder or
+sphere.
 
-| Written | Says | Means |
-|---|---|---|
-| `offset(b, from a) = h` | all of `b` stands `h` off `a` | `s(q, ⟨a⟩) = h` for every `q ∈ b` |
-| `least offset(b, from a) = h` | the closest point of `b` stands `h` off `a` | `min { s(q, ⟨a⟩) : q ∈ b } = h` |
-| `clearance(a, b) ≥ h` | the two parts are nowhere closer than `h` | `min { d(p, q) : p ∈ a, q ∈ b } ≥ h` |
+| Family | The numbers |
+|---|---|
+| `offset(b, from a)` | `s(q, ⟨a⟩)` for `q ∈ b`: how far `q` stands from the nearest point of `⟨a⟩`, positive outside `a`'s material, negative inside it, and unsigned where `a` has no side |
+| `distance(a, b)` | `d(p, q)` for `p ∈ a` and `q ∈ b`, the two parts as they end |
 
-**The first two are values and the third is a verdict**, because a carrier
-is a formula, and the closest points of two parts are not known without a
-search.
+**`min` and `max` name the least and the greatest.** The bare word is for
+where the two are one number, to within ε, and refuses elsewhere, giving
+both. Two flat faces can have a bare `offset`. A bare `distance` is between
+two points, since no two larger parts have one.
 
-- **An `offset` is one number that is true, to within ε, of every point,
-  or it refuses** and gives the least and the greatest offset and the
-  angle. The number is their mean. So neither it nor the verdict depends
-  on how a face was made or where it was drawn.
+- **An offset is a height, and does not ask that `b` lies over `a`.** A
+  boss's top has a height over the face around it, though that face ends
+  where the boss stands, and two faces can be flush side by side. Who means
+  nearness writes a distance.
 - **It goes one way.** The boss at the end of a beam has an offset from
-  the beam, and the beam may have none from the boss. Who means both writes
-  both.
-- **It does not ask that `b` lies over `a`.** A boss's top has a height
-  over the face around it, though that face ends where the boss stands, and
-  two faces can be flush side by side. Who means "over it" as well asserts
-  the `clearance` too: an offset and a clearance of the same size say both.
-- **Where `a` or `b` is round**, `b` is tangent, all along, to the surface
-  that lies `h` off `a`, as a flat face lies in it. So `q` runs over the
-  points of `b` where the two would be tangent.
-- **A `least offset` reports where its closest point is.** It is for an
-  edge, a vertex or an axis. Zero touches, and negative goes in. Between
-  two axes both are whole lines, so it is how closely they pass, wherever
-  that is. It has a rate where the closest point is decided to be one
-  point.
-- **Where two parts meet, an `offset` or a `least offset` of 0 says that
-  they touch and do not enter.** A `clearance = 0` does not, since it holds
-  over an overlap too.
+  the beam, and the beam may have none from the boss.
+- **A round part has a least and a greatest offset**, not one. A rod
+  resting on a plate has `min offset = 0`. A round wall is one operand,
+  however many faces it was built in.
+- **An operand ends where its part does**, an axis read off a face
+  included. `whole axis` is the endless line, and is written out. So two
+  struts whose axes meet beyond both have `min distance(whole axis of a,
+  whole axis of b) = 0`.
+- **Offsets are values, since a carrier is a formula, and so are the
+  distances between points and whole axes.** Between two parts a distance
+  is a requirement, as above. `max distance` between parts is *not built*.
+- **The number of a bare offset is the mean**, so that neither it nor the
+  verdict depends on how a face was made or where it was drawn.
+- **Where two parts meet, an offset of 0 says that they touch and do not
+  enter.** A `min distance` of 0 does not, since it holds over an overlap
+  too.
 
-*Today's means* for an offset: the spread, the greatest less the least, is
-decided zero, with no floor and no fixed length. Then any number among the
-offsets is true of all of them, wherever it is read. That refuses some
+*Today's means* for a bare offset: the spread, the greatest less the least,
+is decided zero, with no floor and no fixed length. Then any number among
+the offsets is true of all of them, wherever it is read. That refuses some
 faces of which a number is true, by at most a factor of 2 in the tilt, and
 a bound on the spread errs towards refusing. The mean is read at `b`'s area
-centroid, and along an axis at the centroid's place on it.
+centroid, and along an axis at the centroid's place on it. A `min` or a
+`max` refuses where `b`'s extreme point has no formula.
 
-*Not yet:* the code has `distance` and `gap` in place of the first two, and
-each answers now for every point and now for the closest. It levers the
-tilt at both faces' reach from where their carriers are stored, and reads
-the number there (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
+*Not yet:* the code has `gap`, `distance` and `clearance`, and each of the
+first two answers now for every point and now for the closest. It levers
+the tilt at both faces' reach from where their carriers are stored, and
+reads the number there (`work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`).
 
 ## E4 — A sensitivity says where it holds
 
@@ -176,10 +173,12 @@ reported bare.** It carries a certificate, a leaf certified over the box
 asked about, or it is marked `local_only`. Extrapolating across a change
 of topology is the usual lie of a stackup.
 
-**A measure's sensitivity is the rate of its mean** (E3). A parameter
+**A bare offset's sensitivity is the rate of its mean** (E3). A parameter
 that leans the parts moves their points at different rates, and the
 measure ends where the lean passes ε over them. So a rate of 0 is true
-while the measure exists, and says nothing of a larger lean.
+while the measure exists, and says nothing of a larger lean. A `min` or a
+`max` outlives the lean. Where several points are the extreme it has a
+rate on each side (DESIGN `[scalars]`), and both are reported.
 
 A derivative over a leaf may prune (E7) and bound contributions (E5),
 and never refuses (E9). *Not built:* any derivative over a box

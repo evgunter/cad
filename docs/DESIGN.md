@@ -2023,7 +2023,7 @@ one space ([placement.spaces]).
 **An assertion checks and never places.** `Assert { measure, relation,
 bound }` (`≤`, `≥`, `=`, the bound a variable) states a relation the
 author claims and the kernel checks. It is reported, and never refuses
-the build. Its subject may be `clearance(a, b)` between two selections,
+the build. Its subject may be `min distance(a, b)` between two selections,
 decided by ERROR-DESIGN E7's sweep at the bound without computing the
 minimum.
 
@@ -2061,18 +2061,21 @@ ERROR-DESIGN E3:
 
 | Finding | A holding assertion that says it |
 |---|---|
-| contact | `offset = 0` between the finding's two cells as its record carries them, whatever their dimension and wherever they lie, or `least offset = 0` where they touch at one point |
+| contact | between the finding's two cells as its record carries them, whatever their dimension and wherever they lie: `offset = 0` over two flat faces, and `min offset = 0` where one is round, or an edge or a vertex (`max`, where the far side is what touches, as between two rods nested) |
 | flush pair | `offset = 0` over the two faces, read on their sides |
-| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap, where every face bounding it lies between the carriers of an asserted pair |
+| interference | `offset ≤ b` or `= b`, `b` negative, over an opposed pair of faces that bound the overlap (for a round one, the `min` or `max` that its contact is said by), where every face bounding it lies between the carriers of an asserted pair |
 | poses that coincide (a centre on an axis, two axes that are one, a vertex on a split's plane) | `offset = 0` between them |
-| two axes that meet | `least offset = 0` between them |
+| two axes that meet | `min distance = 0` between the whole axes |
 | more pieces than stated | `solids(x) = n`, `n` the count found |
 
 - An assertion about two bodies meeting reads the offset's output
   directly and admits only values of the finding's sign. A contact, a
   flush pair, coinciding poses and meeting axes are quieted by `= 0`
-  alone: a bound there is a tolerance, not the statement. A clearance
-  has no sign, so it quiets none.
+  alone: a bound there is a tolerance, not the statement. A distance between
+  parts has no sign, so it quiets no contact.
+- Over two flat faces only the bare offset says a finding. A face that
+  leans can have a `min offset` below 0 beside the other, where nothing
+  overlaps.
 - An offset reads each face's material side, so a tangency between opposed
   faces (a rod resting on a plate) is a contact it can state. It reads
   bodies of one space, so it quiets only findings between those.

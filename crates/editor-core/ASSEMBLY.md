@@ -424,7 +424,7 @@ for the pair, loud, which nothing quiets.
 **Quiet is an assertion about this very row:**
 
 - **A contact or a flush pair** is quieted by a holding `offset = 0`, or
-  `least offset = 0` where they touch at one point (ERROR-DESIGN E3), whose
+  the `min` or `max offset` that touches (DESIGN `[assertions.quiet]`), whose
   two selections are the row's two cells, each at the read its arrival
   came through. It matches cells, so another contact of the same two
   copies stays loud.

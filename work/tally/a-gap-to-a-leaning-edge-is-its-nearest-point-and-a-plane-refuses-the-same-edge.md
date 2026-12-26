@@ -31,6 +31,6 @@ contact while `gap` refuses in both orders, so no assertion says it.
 ## Closed
 
 ERROR-DESIGN E3 has a form for each meaning: `offset` for every point of the
-edge, and `least offset` for its closest. The build is in
+edge, and `min offset` for its closest. The build is in
 `work/lever/a-measure-is-read-where-its-faces-carriers-are-stored.md`, and the
 neighbour above is named there as not covered.

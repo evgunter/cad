@@ -24,9 +24,10 @@ The question is whether both claims should exist, and if so, what each means tha
 
 ## The answer (ERROR-DESIGN E3, PR 11282)
 
-Both claims stay, and they say two things. Over a contact, `offset = 0` and
-`least offset = 0` say that the parts touch and do not enter. `clearance = 0` says only that no
+Both claims stay, and they say two things. Over a contact, an
+`offset` or `min offset` of 0 says that the parts touch and do not enter.
+`min distance = 0`, as a clearance is now written, says only that no
 space is left between them, which is true of an overlap as well, so it quiets
-no contact. What is left is the tool's part: where someone writes `clearance =
-0` over a found contact, it says so, and offers the form that the finding
+no contact. What is left is the tool's part: where someone writes `min
+distance = 0` over a found contact, it says so, and offers the form that the finding
 would mint.
