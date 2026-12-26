@@ -290,7 +290,8 @@ fn asked(
     let volume = filled * PI * reach * reach * climb;
     assert!((volume - want).abs() <= 0.02 * want, "{what}: {volume:e}");
     let band = Band::linear(tol()).unwrap();
-    let faces = topo::SolidFaces::of_body(&swept.body).unwrap();
+    let (solid, _) = swept.body.solids().next().expect("one solid");
+    let faces = topo::SolidFaces::of(&swept.body, solid).unwrap();
     let ((), general) = general_routes_of(|| {
         for (held, q) in points {
             let says = topo::point_in_solid_faces(&faces, q, band, tol());
