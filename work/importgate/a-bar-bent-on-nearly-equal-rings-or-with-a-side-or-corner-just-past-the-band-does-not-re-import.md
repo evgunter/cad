@@ -38,7 +38,7 @@ section's: two cones of one aperture on parallel axes.)
 The square's miss times d is constant, about 1e-16 m²: one rounding, divided by the
 distance between the two axes. A joint's line is placed from the line
 through the two axes, which turns freely as they near each other. The pipe
-of two nearly equal bends (PR 10588) refused by the same loss in the
+of two nearly equal bends refused by the same loss, until PR 10588, in the
 section circle's reading. Here it is in `geom_brep::tangent_locus`, for
 the square's cylinders, and in `geom_brep::shared_ruling`, for the
 hexagon's cones. PR 10588 changes neither.
