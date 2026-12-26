@@ -48,3 +48,16 @@ way for `climb`'s caller to say "a lane choice", distinct from
 `Answering::Any`. One row should drive a document through a mint whose
 pick reads in band and assert the leaf is not classified undecided.
 `pcurve_loop_pole_gap` keeps its live splice.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. `first_within` (`geom-brep/src/edge_nurbs.rs`) climbs
+`Answering::First`, and its doc says that where a later candidate decides
+Zero "the in-band one's escalation stays live". `probe_pick` is a plain
+call of it. It takes no argument that says whether the pick is a lane
+choice or a structural read.
+
+The structural caller, `PcurveJointRead::PoleGap`, is now in
+`topo/src/pcurves/decision.rs`. Both kinds of caller share the one
+function, so the distinction has to come in as an argument or as a second
+function beside `first_within`.
