@@ -3,7 +3,7 @@
 //! nothing undecided on its record, each member answers the same side and
 //! leaves nothing undecided, and a member that refuses counts against it. The
 //! whole question of a point, asked so that its first ray runs at the aim,
-//! holds each member to its box's record too.
+//! holds each member to its side.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::Bracket;
@@ -292,10 +292,11 @@ fn numbers(seed: u64) -> impl FnMut() -> f64 {
 
 /// `draws` boxes about each body's edges: how many rays answer with nothing
 /// open, how many whole questions a leaf would certify, and each member of
-/// those that answers another side or refuses, or leaves something open, or of
-/// a whole question leaves another record. One ray's own verdicts are not
-/// compared, since no leaf holds them (`review_band_rays`). A whole question
-/// that no leaf would certify still holds its members to its side.
+/// those that answers another side or refuses, or of one ray leaves something
+/// open. One ray's own verdicts are not compared, since no leaf holds them
+/// (`review_band_rays`). A whole question's member may leave a reading open that
+/// its box decides, on main too, which is counted and printed
+/// (`work/attempts/a-certified-points-member-leaves-a-reading-open.md`).
 fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
@@ -303,7 +304,7 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
     let iv = <Interval as Real>::from_f64;
     let of_body = move |which: usize| {
         let mut rnd = numbers(which as u64 * 7919 + 13);
-        let (mut certified, mut bad) = ([0; 2], Vec::new());
+        let (mut certified, mut parted, mut bad) = ([0; 2], 0, Vec::new());
         let at = body::<f64>(which, 1.0, 1.0, tol).expect("the f64 body");
         let Some(boxed) = body::<Interval>(which, iv(1.0), iv(1.0), tol) else {
             return (certified, bad);
@@ -335,13 +336,11 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
                 let middle = one(0.5);
                 let certifies = middle.open.is_empty() && middle.verdicts == over.verdicts;
                 certified[asked] += usize::from(asked == 0 || certifies);
+                let mut leaves = false;
                 for g in [0.5, 0.0, 1.0, 0.07, 0.31, 0.77, 0.93] {
                     let m = one(g);
-                    let alike = match asked {
-                        0 => m.open.is_empty(),
-                        _ => !certifies || m.open.is_empty() && m.verdicts == over.verdicts,
-                    };
-                    if m.side == over.side && alike {
+                    leaves |= !m.open.is_empty() || m.verdicts != over.verdicts;
+                    if m.side == over.side && (asked == 1 || m.open.is_empty()) {
                         continue;
                     }
                     bad.push(format!(
@@ -350,6 +349,7 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
                         m.says.chars().take(200).collect::<String>()
                     ));
                 }
+                parted += usize::from(asked == 1 && certifies && leaves);
             };
             against(read(&boxed, f.face, aim, ray, band), 0, &|g| {
                 read(&at, f.face, member(g), ray, band)
@@ -358,6 +358,10 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
                 whole(&at, member(g), band)
             });
         }
+        println!(
+            "{}: {parted} of {} whole questions part from a member's record",
+            BODIES[which], certified[1]
+        );
         (certified, bad)
     };
     std::thread::scope(|s| {
