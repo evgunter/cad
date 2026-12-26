@@ -624,10 +624,6 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
         PlaneNurbsRefusal::WrongLane {
             expected: "a spline chart as the wall",
         },
-        PlaneNurbsRefusal::Tube(geom_brep::edge_nurbs::TubeRefusal::LadderEmpty {
-            extent: 2.0,
-            floor: 1e-8,
-        }),
         PlaneNurbsRefusal::Tube(geom_brep::edge_nurbs::TubeRefusal::ProbeSilent {
             rungs: 20,
             refused: 3,
@@ -3661,9 +3657,6 @@ mod tests {
             ending,
         };
         let tube = |t: TubeRefusal| match t {
-            TubeRefusal::LadderEmpty { extent, floor } => {
-                SsiError::TubeLadderEmpty { extent, floor }
-            }
             TubeRefusal::ProbeSilent { rungs, refused } => {
                 SsiError::TubeProbeSilent { rungs, refused }
             }

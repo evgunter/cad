@@ -512,22 +512,23 @@ fn relative_rungs(speed: f64, second: f64, third: f64, cubic: bool) -> [f64; 2] 
     [quad, cub]
 }
 
-/// The idealized stepper's fixed step, as a fraction of the caller's
-/// named extent, clipped by the domain's diagonal where that is
+/// The idealized stepper's fixed step, as a fraction of the side of the
+/// domain traced in, clipped by the domain's diagonal where that is
 /// shorter. Tiny by construction: the tangent-line step's own
-/// truncation is `O(h²κ)`, so at a thousandth of the feature extent it
-/// is far below ε on anything with sane curvature, and Newton removes
-/// what remains.
+/// truncation is `O(h²κ)`, and Newton removes it.
 pub const SSI_IDEALIZED_STEP: f64 = 1.0e-3;
 
 /// Which stepper — the realized third-order approximant or the
 /// idealized tangent-line spec (module docs, PERF-PLAN §4.4).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StepperMode {
     /// The Hoffmann third-order Frenet approximant with adaptive step.
     Realized,
     /// Tangent-line steps of fixed tiny length — the differential spec.
-    Idealized,
+    Idealized {
+        /// The step's length, in metres.
+        step: f64,
+    },
 }
 
 impl StepperMode {
@@ -535,7 +536,7 @@ impl StepperMode {
     pub fn name(self) -> &'static str {
         match self {
             Self::Realized => "realized (third-order Frenet approximant)",
-            Self::Idealized => "idealized (tangent-line, fixed tiny step)",
+            Self::Idealized { .. } => "idealized (tangent-line, fixed tiny step)",
         }
     }
 }
@@ -560,8 +561,7 @@ pub enum StepCap {
     /// The domain box's diagonal, in state units: the longest step any
     /// march takes.
     Diagonal,
-    /// The idealized stepper's fixed step, [`SSI_IDEALIZED_STEP`] of the
-    /// caller's feature extent.
+    /// The idealized stepper's fixed step ([`SSI_IDEALIZED_STEP`]).
     Idealized,
 }
 
@@ -1462,7 +1462,7 @@ pub(crate) struct MarchContext<const N: usize> {
     /// The domain box in state coordinates, `[lo, hi]` per coordinate.
     pub domain: [[f64; 2]; N],
     /// The caller's named feature extent, in meters — the lever arm of
-    /// last resort and the scale of the idealized step.
+    /// last resort.
     pub extent: f64,
     /// The candidate generator's step tolerance. Derived from the run
     /// band on every certifying door — see [`MarchTol`].
@@ -1651,9 +1651,9 @@ where
         let mut halved = 0usize;
         let mut out_of_budget = false;
         let (dx, h_meters, bound) = match mode {
-            StepperMode::Idealized => {
+            StepperMode::Idealized { step } => {
                 // The spec: a tangent line of fixed tiny length.
-                let idealized = (SSI_IDEALIZED_STEP * ctx.extent) / speed;
+                let idealized = step / speed;
                 let (h, held) = if ctx.diagonal() < idealized {
                     (ctx.diagonal(), StepCap::Diagonal)
                 } else {
@@ -2369,6 +2369,11 @@ pub(crate) mod tests {
     use crate::ssi::BandVerdict;
     use geom_core::{Band, Point3, Vec3};
 
+    /// The idealized stepper at the step of a unit domain.
+    const IDEALIZED: StepperMode = StepperMode::Idealized {
+        step: super::SSI_IDEALIZED_STEP,
+    };
+
     /// A two-plane system in ℝ³ whose locus is the `x` axis, with the
     /// chart speed, the order-2 and order-3 right-hand sides, the `x`
     /// coordinate scale and the curvature dictated by the row. The
@@ -2628,7 +2633,7 @@ pub(crate) mod tests {
                     max_steps,
                     ..unit_ctx(band)
                 },
-                StepperMode::Idealized,
+                IDEALIZED,
                 band,
             )
         };
@@ -2675,7 +2680,7 @@ pub(crate) mod tests {
             &super::SlabExit,
             [0.0, 0.0, 0.0],
             ctx.rest(&first),
-            StepperMode::Idealized,
+            IDEALIZED,
             -1.0,
             band,
         );
@@ -2713,7 +2718,7 @@ pub(crate) mod tests {
                 &super::SlabExit,
                 [0.0; 3],
                 unit_ctx(band),
-                StepperMode::Idealized,
+                IDEALIZED,
                 1.0,
                 band,
             );
@@ -2723,7 +2728,7 @@ pub(crate) mod tests {
                     speed: named,
                     fault: StepFault::SpeedUnusable,
                 }) => {
-                    assert_eq!(mode, StepperMode::Idealized.name());
+                    assert_eq!(mode, IDEALIZED.name());
                     assert_eq!(named.to_bits(), speed.to_bits(), "the speed it names");
                     let ending = SsiError::StepUnusable {
                         mode,
@@ -2768,8 +2773,8 @@ pub(crate) mod tests {
             ..unit_ctx(band)
         };
         let rows = [
-            (1.0e-300, StepperMode::Idealized, unit_ctx(band), 0.0, None),
-            (1.0e-320, StepperMode::Idealized, unit_ctx(band), 0.0, None),
+            (1.0e-300, IDEALIZED, unit_ctx(band), 0.0, None),
+            (1.0e-320, IDEALIZED, unit_ctx(band), 0.0, None),
             (
                 f64::from_bits(1),
                 StepperMode::Realized,
@@ -2786,7 +2791,7 @@ pub(crate) mod tests {
             ),
             (
                 1.0e300,
-                StepperMode::Idealized,
+                IDEALIZED,
                 unit_ctx(band),
                 0.5,
                 Some(StepFault::DoesNotMove),
@@ -2849,7 +2854,7 @@ pub(crate) mod tests {
                     kappa: f64::NAN,
                     ..FixedSpeedR3::at_speed(1.0)
                 },
-                StepperMode::Idealized,
+                IDEALIZED,
                 TraceDecision::TransversalityArm,
             ),
             (
@@ -2873,7 +2878,7 @@ pub(crate) mod tests {
                     x_scale: f64::NAN,
                     ..FixedSpeedR3::at_speed(1.0)
                 },
-                StepperMode::Idealized,
+                IDEALIZED,
                 TraceDecision::BranchOpenEnd,
             ),
         ];
@@ -3340,7 +3345,7 @@ pub(crate) mod tests {
                 &super::SlabExit,
                 [0.0, 0.5, 0.0],
                 ctx,
-                StepperMode::Idealized,
+                IDEALIZED,
                 1.0,
                 band,
             )

@@ -759,7 +759,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
 ///
 /// Total and comparison-free (`max` is the [`Real`] lattice operation).
 pub fn edge_extent_inf<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> Lever<T> {
-    Lever::of_consumed_extent(extent_inf(carrier, t0, t1, chord(carrier, t0, t1)))
+    Lever::of_consumed_extent(span_size(carrier, t0, t1))
 }
 
 /// The unit directions [`edges_extent_inf`] reads a point set's width
@@ -831,6 +831,14 @@ pub fn edges_extent_inf<'a, T: SpanLocate + 'a>(
 /// The chord between the carrier's points at the span's two ends.
 fn chord<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> T {
     carrier.eval(t0).distance(carrier.eval(t1))
+}
+
+/// **How large an arc is**: how far apart two points of it known to lie on
+/// it stand, no farther than its diameter ([`edge_extent_inf`]'s reading). A
+/// size, for a reader that scales a region to the arc; the lever of a datum
+/// read over it is [`edge_extent_inf`].
+pub(crate) fn span_size<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T) -> T {
+    extent_inf(carrier, t0, t1, chord(carrier, t0, t1))
 }
 
 fn extent_inf<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {

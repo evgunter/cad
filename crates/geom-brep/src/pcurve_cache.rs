@@ -6017,7 +6017,6 @@ fn ssi_refusal(e: crate::ssi::SsiError) -> PcurveCertifyError {
         | E::RefinementExhausted { .. }
         | E::TubeStraddles { .. }
         | E::FootPointInconclusive { .. }
-        | E::TubeLadderEmpty { .. }
         | E::TubeProbeSilent { .. }
         | E::NodeGradesExhausted { .. }
         | E::ChartSpeed(_)

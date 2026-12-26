@@ -611,7 +611,7 @@ pub(crate) struct Pass<'a, P> {
     /// The section floor, in metres.
     pub floor: f64,
     /// The feature extent, in metres: the lever arm of the pass's
-    /// decisions and the tube ladder's scale.
+    /// decisions.
     pub extent: f64,
     /// The run band.
     pub band: Band,
@@ -709,12 +709,20 @@ impl<P: Partner> Pass<'_, P> {
         self.partner.at_point(p)
     }
 
-    /// The ladder's rungs: the tube ladder's radii, widest first, each
-    /// crossed into chart pads per axis.
-    fn rungs(&self) -> Vec<(f64, f64)> {
-        super::certify::tube_ladder(self.extent, self.band)
-            .map(|r| self.speeds.pad(r))
-            .collect()
+    /// **How deep the pass reads in from a side along `axis`**, widest first:
+    /// the tube ladder ([`super::certify::tube_ladder`]) scaled to the wall's
+    /// own domain there, in metres at the chart's sup speed, each rung with its
+    /// pads in chart units. So the widest strip is an eighth of the domain,
+    /// whatever the wall's shape: a closed wall is as long as its lap, which no
+    /// distance in space says.
+    pub(crate) fn rungs(&self, axis: ChartAxis) -> impl Iterator<Item = (f64, (f64, f64))> {
+        let (speeds, (u, v)) = (self.speeds, self.domain());
+        let (speed, (lo, hi)) = match axis {
+            ChartAxis::U => (speeds.u, u),
+            ChartAxis::V => (speeds.v, v),
+        };
+        super::certify::tube_ladder(speed.get() * (hi - lo), self.band)
+            .map(move |r| (r, speeds.pad(r)))
     }
 
     /// A strip along `side`, `pad` deep into the domain.
@@ -796,8 +804,7 @@ impl<P: Partner> Pass<'_, P> {
             u: (u0, u1),
             v: (v0, v1),
         };
-        let rungs =
-            super::certify::tube_ladder(self.extent, self.band).map(|r| (r, self.speeds.pad(r)));
+        let rungs = self.rungs(side.fixed);
         let mut classified = false;
         let mut clear = None;
         let mut covered = false;
@@ -913,13 +920,20 @@ impl<P: Partner> Pass<'_, P> {
         corner: ChartCorner,
         (phi, zero): (Interval, bool),
     ) -> Result<CornerClass, SsiError> {
-        let rungs = self.rungs();
-        let Some(&last_pad) = rungs.last() else {
-            return Err(SsiError::TubeLadderEmpty {
-                extent: self.extent,
-                floor: super::certify::SSI_TUBE_RADIUS * self.band.zero(),
-            });
+        // A cell is as deep along each axis as that axis's own rung, and stays
+        // at the axis's last where the other's ladder runs further.
+        let along = |axis| self.rungs(axis).map(|(_, pad)| pad).collect::<Vec<_>>();
+        let (us, vs) = (along(ChartAxis::U), along(ChartAxis::V));
+        let (Some(&last_u), Some(&last_v)) = (us.last(), vs.last()) else {
+            unreachable!("a tube ladder has its widest rung")
         };
+        let last_pad = (last_u.0, last_v.1);
+        let rungs: Vec<(f64, f64)> = (0..us.len().max(vs.len()))
+            .map(|k| {
+                let (u, v) = (us.get(k).unwrap_or(&last_u), vs.get(k).unwrap_or(&last_v));
+                (u.0, v.1)
+            })
+            .collect();
         let first = rungs.iter().position(|pad| {
             let (pu, pv) = self.partials(self.corner_cell(corner, *pad));
             one_signed(pu) && one_signed(pv)

@@ -73,8 +73,8 @@ use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::{AnalyticRung3Refusal, ChartImages, PlaneNurbsRefusal, Run, SplinePair};
 use crate::ssi::SsiError;
 use crate::ssi::certify::{
-    Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
-    narrow_rung,
+    Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, carrier_size, certify_branch,
+    certify_located, narrow_rung,
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::pose::Anchor;
@@ -705,7 +705,7 @@ impl LocusCertificate<f64> {
 
     /// **This certificate with its narrow rung asked** (C2): the carry is
     /// the reader of that rung, so the carry asks it
-    /// (`ssi::certify::narrow_rung`), over the march's own box, extent and
+    /// (`ssi::certify::narrow_rung`), over the march's own box and
     /// band. A search nobody carries, and an edge at rest, never pay for
     /// it. `None` for a certificate no ℝ³ march proved.
     pub(crate) fn narrowed(&self) -> Option<Self> {
@@ -721,14 +721,14 @@ impl LocusCertificate<f64> {
         let &Prover::March { limbs, region } = by else {
             return None;
         };
-        let SearchRegion { slab, extent } = region;
+        let slab = region.slab;
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
         let narrow = narrow_rung(
             &self.net(),
             (a, b),
-            (slab, extent, *band),
+            (slab, carrier_size(carrier, *span), *band),
             (radius, limbs.tube_boxes),
             nodes,
         );

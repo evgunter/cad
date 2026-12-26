@@ -48,3 +48,4 @@ What the row does not land:
 Ev approved PR 9594 on 2026-12-19. The unit is `oneround/spline-tube-check`, off PR 7948's branch: an audit of what each lane's whole-span transversality rests on, then the pins.
 
 - 2026-12-22: moved from ONEROUND (`work/oneround/`) to LEVER by `git mv`, id unchanged, when ONEROUND split along its question (Ev, in chat, 2026-12-22).
+- 2026-12-26: `work/ssi/a-certified-tube-and-the-idealized-step-are-sized-by-a-levers-length.md` lands on the same calls. The lever handed to `certify_branch` no longer sizes the tube, which is scaled to the carrier itself (`ssi::certify::carrier_size`), so what is left of it there is the clearance's lever and a node cube's size.

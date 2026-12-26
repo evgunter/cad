@@ -195,33 +195,16 @@ fn the_interval_route_certifies_every_arc_at_a_1e_12_band() {
     }
 }
 
-/// PROBE 4 (claim C2): a structural tube refusal carries no margin.
-/// Where the tube ladder is empty, reachable on a legal body whose
-/// feature extent is under `64·ε`, the certificate measured nothing, so
-/// it refuses as `SsiError::TubeLadderEmpty`: it names the ladder,
-/// carries no magnitude, and shows no NaN to a consumer, where a limb
-/// refusal would say a limb exceeded ε on a number nothing measured.
+/// PROBE 4 (claim C2): an arc smaller than `64ε` is certified. An eighth
+/// of its size is under the tube ladder's floor, so its tube is the floor
+/// rung, which holds the arc's certified residual whatever its length. The
+/// radius keeps the arc's metre span above ε, or the
+/// `geom_brep::PcurveInterval::Meter` check answers first.
 #[test]
-fn a_structural_tube_refusal_reports_an_honest_typed_shape() {
-    // extent ≈ the arc's control-net diameter; the ladder is empty once
-    // `extent/8 < 8·ε`, i.e. extent < 64·ε = 6.4e-5 m here. The radius
-    // also has to keep the arc's METRE span above ε, or the earlier
-    // `geom_brep::PcurveInterval::Meter` check answers first — 1e-5 m clears both.
-    let err = certify_at::<f64>(1.0e-5, ARC, loose_band())
-        .expect_err("a 10-micron arc has no certifiable uniqueness tube at a 1e-6 band");
-    assert!(
-        matches!(err, SsiError::TubeLadderEmpty { .. }),
-        "a structural refusal is the empty ladder's, measuring nothing: {err:?}"
-    );
-    let rendered = err.to_string();
-    assert!(
-        !rendered.contains("NaN"),
-        "no manufactured NaN may reach a consumer: {rendered}"
-    );
-    assert!(
-        rendered.contains("ladder"),
-        "the refusal must name the empty ladder as its cause: {rendered}"
-    );
+fn an_arc_smaller_than_the_ladders_floor_is_certified() {
+    let cert = certify_at::<f64>(1.0e-5, ARC, loose_band())
+        .unwrap_or_else(|e| panic!("a 10-micron arc at a 1e-6 band: {e:?}"));
+    assert_eq!(cert.tube.radius(), 8.0e-6, "the floor rung: {cert:?}");
 }
 
 /// PROBE 5 (the escalation payload at the interval scalar): at

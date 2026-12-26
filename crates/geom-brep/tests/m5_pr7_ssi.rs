@@ -5320,7 +5320,7 @@ fn a_loop_whose_seeds_newton_carries_into_its_tube_is_found_once() {
 /// extent lengthens, so the ending names the domain, which cuts an open
 /// branch's step count, and the tolerance as the last resort, and no
 /// extent. The idealized step's cap has its own row
-/// (`the_idealized_steppers_spent_budget_names_the_extent`), and the
+/// (`the_idealized_step_is_the_domains`), and the
 /// domain's diagonal ends an open branch in one step, so no other cap
 /// spends the budget. The row runs at a band of its own, so the rung
 /// under test does not move with the run's ε.
@@ -5456,40 +5456,29 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
 
-/// **The idealized stepper's spent budget names the extent.** The
-/// idealized step is a thousandth of the caller's feature extent, so at
-/// an extent of 0.015 m the threaded cylinder's north loop, about 0.5 m
-/// round, takes some 33 000 steps of 15 µm, which clear the band at
-/// every ε and spend the step budget, held by that step
-/// (`StepCap::Idealized`); the ending names the extent. At the slab's
-/// own 2 m extent the step is 2 mm and the loop is traced.
+/// **The idealized step is the domain's, whatever extent the caller
+/// names.** It is a thousandth of the slab's side, so the threaded
+/// cylinder's north loop, about 0.5 m round, is traced point for point
+/// alike at the slab's own extent and at one of 0.015 m.
+///
+/// Red against the step scaled to the extent: at 0.015 m that spends the
+/// step budget.
 #[test]
-fn the_idealized_steppers_spent_budget_names_the_extent() {
-    use geom_brep::recourse::Reading;
-    use geom_brep::ssi::{StepBound, StepCap};
+fn the_idealized_step_is_the_domains() {
     let (s, c) = (sphere(), threaded_cylinder());
     let seed = Point3::new(0.11, 0.0, 0.994);
     let dom = SsiDomain {
         extent: 0.015,
         ..slab()
     };
-    match ssi::idealized_trace_r3(&c, &s, seed, dom, band()) {
-        Err(ref err @ SsiError::StepBudget { bound, .. }) => {
-            assert_eq!(bound, StepBound::Cap(StepCap::Idealized), "{err}");
-            let shown = err.render(Reading::Build);
-            assert!(
-                shown.contains("held short by the idealized step")
-                    && shown.contains("Recourse: name a feature extent near the size")
-                    && !shown.contains("crossing"),
-                "{shown}"
-            );
-        }
-        other => panic!("extent 0.015: expected the step budget, got {other:?}"),
-    }
-    let (points, end) = ssi::idealized_trace_r3(&c, &s, seed, slab(), band())
-        .unwrap_or_else(|e| panic!("the slab's extent: {e}"));
+    let traced = |dom| {
+        ssi::idealized_trace_r3(&c, &s, seed, dom, band())
+            .unwrap_or_else(|e| panic!("the loop is traced: {e}"))
+    };
+    let ((points, end), (fine, _)) = (traced(slab()), traced(dom));
     assert_eq!(end, BranchEnd::Closed, "the north loop closes");
-    assert!(points.len() > 100, "{} points", points.len());
+    assert!(points.len() > 50, "{} points", points.len());
+    assert_eq!(format!("{points:?}"), format!("{fine:?}"), "one step");
 }
 
 /// **A branch cut short by its domain names a domain holding more of
@@ -5534,39 +5523,88 @@ fn a_branch_cut_short_by_its_domain_names_a_domain_holding_more_of_it() {
     assert_eq!(out.branches.len(), 1, "a 0.3 mm cube: {out:?}");
 }
 
-/// **A marched door reaches an empty tube ladder.** The ladder's widest
-/// rung is an eighth of the feature extent and its floor 8ε, so it is
-/// empty below an extent of 64ε, and the extent sizes no realized step:
-/// a branch whose steps clear the band still reaches the certificate.
-/// The plane `x = w/2` across a flat wall `w` = 0.2 µm square, at
-/// ε 1e-9 and an extent of 5e-8 m, refuses `TubeLadderEmpty`; at 1e-7 m
-/// the ladder has rungs and the branch certifies. (The seeding floor is
-/// an extent's sixty-fourth too, so a branch many extents long spends
-/// the cell budget before it is marched.)
-#[test]
-fn a_marched_door_reaches_an_empty_tube_ladder() {
-    let w = 2e-7;
-    let plane = edge_plane(w / 2.0);
-    let dom = |extent: f64| SsiDomain {
-        center: Point3::new(0.0, 0.0, 0.0),
-        half_extent: 2.0 * w,
-        extent,
+/// The substrate cut ([`cutting_plane`], [`certifiable_wall`]) at `s`
+/// times its size, in a domain scaled with it, under a feature extent of
+/// `extent · s`.
+fn substrate_cut_at(s: f64, extent: f64) -> Result<geom_brep::SsiOutcome, SsiError> {
+    let scaled = |p: Point3<f64>| Point3::new(p.x * s, p.y * s, p.z * s);
+    let wall = wall_from_cols(certifiable_cols());
+    let wall = NurbsSurface::new(
+        wall.knots_u_f64_interim().clone(),
+        wall.knots_v_f64_interim().clone(),
+        wall.control().iter().map(|p| scaled(*p)).collect(),
+        wall.weights().to_vec(),
+    )
+    .unwrap();
+    let Surface::Plane { frame } = cutting_plane() else {
+        panic!("a plane")
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(scaled(frame.origin()), frame.axis(), frame.u_ref()),
+    };
+    let unit = wall_domain();
+    let dom = SsiDomain {
+        center: scaled(unit.center),
+        half_extent: unit.half_extent * s,
+        extent: extent * s,
         floor_scale: 1.0,
     };
-    let b = band_at(1e-9);
-    match ssi::plane_nurbs_ssi(&plane, &flat_wall(w, w), dom(5e-8), b) {
-        Err(SsiError::TubeLadderEmpty { extent, floor }) => {
-            assert_eq!(extent, 5e-8);
+    ssi::plane_nurbs_ssi(&plane, &wall, dom, band())
+}
+
+/// **A tube is scaled to its branch, and not to the extent the caller
+/// names.** The substrate cut at 1 mm, 1 m and 100 m, each under two
+/// feature extents: every one certifies its one branch, and on the metre's
+/// rung times the model's scale.
+///
+/// Red against a ladder scaled to the extent, which lays another ladder
+/// at each extent.
+#[test]
+fn a_tubes_ladder_scales_with_its_branch_alone() {
+    let rung_at = |s: f64, extent: f64| {
+        let out = substrate_cut_at(s, extent)
+            .unwrap_or_else(|e| panic!("at {s:e}, extent {extent}: {e}"));
+        assert_eq!(out.branches.len(), 1, "at {s:e}, extent {extent}");
+        match out.branches[0].certificate().tube {
+            SsiTube::Chart { rung, .. } => rung / s,
+            ref other => panic!("a chart tube: {other:?}"),
+        }
+    };
+    let metre = rung_at(1.0, 1.5);
+    for s in [1e-3, 1.0, 100.0] {
+        for extent in [1.5, 0.4] {
+            let rung = rung_at(s, extent);
             assert!(
-                floor > extent / 8.0,
-                "floor {floor:e} above the widest rung"
+                (rung / metre - 1.0).abs() < 1e-3,
+                "at {s:e}, extent {extent}: rung {rung:e} of the metre's {metre:e}"
             );
         }
-        other => panic!("extent 5e-8: expected the empty ladder, got {other:?}"),
     }
-    let out = ssi::plane_nurbs_ssi(&plane, &flat_wall(w, w), dom(1e-7), b)
-        .unwrap_or_else(|e| panic!("extent 1e-7: {e}"));
-    assert_eq!(out.branches.len(), 1, "extent 1e-7: {out:?}");
+}
+
+/// **A branch smaller than `64ε` is offered the ladder's floor.** An
+/// eighth of it is under `8ε`, so its tube is the floor rung. The plane
+/// `x = w/2` across a flat wall `w` square certifies at ε 1e-9, at `w` of
+/// 50 nm as at 0.1 µm, whatever feature extent the caller names.
+///
+/// Red against a ladder scaled to the extent, which has no rung under an
+/// extent of `64ε`.
+#[test]
+fn a_branch_smaller_than_the_ladders_floor_is_certified() {
+    for w in [5e-8, 1e-7] {
+        for extent in [5e-8, 1e-7] {
+            let dom = SsiDomain {
+                center: Point3::new(0.0, 0.0, 0.0),
+                half_extent: 2.0 * w,
+                extent,
+                floor_scale: 1.0,
+            };
+            let out =
+                ssi::plane_nurbs_ssi(&edge_plane(w / 2.0), &flat_wall(w, w), dom, band_at(1e-9))
+                    .unwrap_or_else(|e| panic!("{w:e} at {extent:e}: {e}"));
+            assert_eq!(out.branches.len(), 1, "{w:e} at {extent:e}: {out:?}");
+        }
+    }
 }
 
 /// The flat wall `z = α·x` over `y ∈ [0, ½]`, its `u` lines parameterised

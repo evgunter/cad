@@ -213,12 +213,12 @@ geom_core::decisions! {
     }
 }
 
-/// The **largest** tube radius tried, as a fraction of the caller's
-/// named extent. The ladder halves from here.
+/// The **largest** tube radius tried, as a fraction of the size of what
+/// the tube is laid round ([`carrier_size`]). The ladder halves from here.
 pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
-/// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
+/// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of that size.
 ///
 /// It is part of the construction, and no factor may reach it
 /// (`docs/DESIGN.md` `[failure]`):
@@ -252,13 +252,49 @@ pub const SSI_TUBE_RADIUS: f64 = 8.0;
 /// (D9): no value branch chooses it, the first rung that certifies
 /// wins, and if none does the operation refuses typed rather than
 /// shipping a carrier whose component-selection claim is unproved.
-pub(crate) fn tube_ladder(extent: f64, band: Band) -> impl Iterator<Item = f64> {
+///
+/// `size` is read from the geometry the region lies about, a carrier's
+/// ([`carrier_size`]) or a wall's along one axis of its chart
+/// ([`super::boundary::Pass::rungs`]), and is no lever: every rung is proved,
+/// so it decides how wide a neighborhood is offered, and no verdict's margin
+/// is metered by it.
+///
+/// **The widest rung is never under the floor.** What is smaller than `64ε`
+/// has an eighth under the floor, and is offered the floor alone: a tube of
+/// that radius holds the carrier's certified residual whatever its length.
+pub(crate) fn tube_ladder(size: f64, band: Band) -> impl Iterator<Item = f64> {
     let floor = SSI_TUBE_RADIUS * band.zero();
-    (0..SSI_TUBE_RUNGS).filter_map(move |k| {
-        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
-        let r = SSI_TUBE_RADIUS_MAX * extent / (2.0f64).powi(k as i32);
-        if r >= floor { Some(r) } else { None }
-    })
+    let widest = (SSI_TUBE_RADIUS_MAX * size).max(floor);
+    (0..SSI_TUBE_RUNGS)
+        .map(move |k| {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+            let halvings = (2.0f64).powi(k as i32);
+            widest / halvings
+        })
+        .take_while(move |r| *r >= floor)
+}
+
+/// **How large a carrier is over the span its tube is laid along**, in
+/// metres: how far apart its own points stand there
+/// ([`crate::extent::span_size`]), a spline's over its knot domain and any
+/// other carrier's over `params` ([`crate::carrier_net::carrier_span`]).
+///
+/// It is a function of the carrier alone, so a search and the edge at rest
+/// lay one ladder. It reads the curve and not its net, whose ball a weight
+/// can throw far past the curve, and it grows with the model.
+// sole-bounds: payload — the upper end of a carrier's size, which scales a ladder of proved radii and
+// decides nothing
+pub(crate) fn carrier_size<T: geom_core::SpanLocate + Bounds>(
+    carrier: &Curve3<T>,
+    params: (T, T),
+) -> f64 {
+    let (t0, t1) = match carrier {
+        Curve3::Nurbs(net) => net.knot_values().domain(),
+        _ => params,
+    };
+    crate::extent::span_size(carrier, t0, t1)
+        .ends()
+        .map_or(f64::NAN, Ends::hi)
 }
 
 /// How many spans the box chain of limb 3 cuts a spline carrier into
@@ -3719,7 +3755,7 @@ pub(crate) fn counted_chain(
 pub(crate) fn narrow_rung(
     carrier: &NurbsCurve3<f64>,
     (s1, s2): (&Surface<f64>, &Surface<f64>),
-    (slab, extent, band): (Box3, f64, Band),
+    (slab, size, band): (Box3, f64, Band),
     tube: (f64, u32),
     nodes: CubeHalves,
 ) -> NarrowRung {
@@ -3729,7 +3765,7 @@ pub(crate) fn narrow_rung(
         Box3::between(p, p)
     });
     let base = CoverBase::of(carrier);
-    narrowest_proving((extent, band), tube, |radius| {
+    narrowest_proving((size, band), tube, |radius| {
         probe_tube_analytic(
             &base,
             (s1, s2),
@@ -3922,7 +3958,7 @@ impl core::fmt::Display for OneArcRefusal {
 /// node's share of the distance until the rung is narrower, so the same
 /// window comes back at rung after rung, and is not read again.
 fn chart_ladder<T: Decide>(
-    (widest, extent): (f64, T),
+    (size, extent): (f64, T),
     band: Band,
     windows: impl Fn(f64, ChartLayout) -> Option<Vec<ChartWindow>>,
     refuses: impl Fn(&ChartWindow) -> bool,
@@ -3933,7 +3969,7 @@ fn chart_ladder<T: Decide>(
     let mut last: Option<ChartWindow> = None;
     let mut climbed = |layout| {
         climb_tube(
-            (widest, extent),
+            (size, extent),
             band,
             ChainRead::ToRefusal,
             |radius, read| {
@@ -3970,21 +4006,16 @@ fn chart_ladder<T: Decide>(
 }
 
 /// Whether a chart ladder's refusal can answer otherwise over another
-/// layout of its chain ([`chart_ladder`]). Two cannot:
-///
-/// - [`SsiError::TubeLadderEmpty`]: every rung fell below the floor,
-///   decided from the extent and the band before any chain is laid;
-/// - [`super::TubeDegeneracy::PcurveTangentUnusable`]: read at every
-///   span midpoint before any window ([`probe_tube_chart`]), so the same
-///   for any layout.
-///
-/// Every other refusal reads the windows (their margins, their one-arc
-/// walk, the clearance they leave), so a window per span may answer it.
+/// layout of its chain ([`chart_ladder`]). One cannot:
+/// [`super::TubeDegeneracy::PcurveTangentUnusable`], read at every span
+/// midpoint before any window ([`probe_tube_chart`]), so the same for any
+/// layout. Every other refusal reads the windows (their margins, their
+/// one-arc walk, the clearance they leave), so a window per span may answer
+/// it.
 fn layout_can_change(e: &SsiError) -> bool {
     !matches!(
         e,
-        SsiError::TubeLadderEmpty { .. }
-            | SsiError::TubeDegenerate(super::TubeDegeneracy::PcurveTangentUnusable)
+        SsiError::TubeDegenerate(super::TubeDegeneracy::PcurveTangentUnusable)
     )
 }
 
@@ -4011,7 +4042,7 @@ pub(crate) struct SpansOnly {
     pub(crate) carrier: NurbsCurve3<f64>,
     /// Its pcurve on the wall.
     pub(crate) pcurve: NurbsCurve2<f64>,
-    /// The extent the ladder's widest rung is read from.
+    /// The feature extent, the clearance's lever.
     pub(crate) extent: f64,
     /// The band.
     pub(crate) band: Band,
@@ -4314,23 +4345,12 @@ impl Tally {
 ///
 /// As [`limb_three`].
 fn climb_tube<T: Decide>(
-    (widest, extent): (f64, T),
+    (size, extent): (f64, T),
     band: Band,
     first: ChainRead,
     mut probe: impl FnMut(f64, ChainRead) -> Result<Probed, SsiError>,
 ) -> Result<(Rung, f64), SsiError> {
-    // The ladder is materialised so its EMPTINESS is a distinguishable
-    // outcome. An empty ladder means every rung fell below the floor —
-    // a structural fact about extent against ε, decided before any box
-    // is probed — and it must refuse as itself rather than fall through
-    // to the no-rung-answered path below with a manufactured margin.
-    let ladder: Vec<f64> = tube_ladder(widest, band).collect();
-    if ladder.is_empty() {
-        return Err(SsiError::TubeLadderEmpty {
-            extent: widest,
-            floor: SSI_TUBE_RADIUS * band.zero(),
-        });
-    }
+    let ladder: Vec<f64> = tube_ladder(size, band).collect();
     let mut tally = Tally::default();
     // The rungs passed by since the narrowest that answered.
     let mut passed: Vec<f64> = Vec::new();
@@ -4431,11 +4451,11 @@ fn climb_tube<T: Decide>(
 /// are certified whatever their size, and the one banded decision stays
 /// the tube's ([`tube_transversality`]).
 fn narrowest_proving(
-    (widest, band): (f64, Band),
+    (size, band): (f64, Band),
     (radius, boxes): (f64, u32),
     probe: impl Fn(f64) -> Option<Rung>,
 ) -> NarrowRung {
-    let below: Vec<f64> = tube_ladder(widest, band).filter(|r| *r < radius).collect();
+    let below: Vec<f64> = tube_ladder(size, band).filter(|r| *r < radius).collect();
     below
         .into_iter()
         .rev()
@@ -4830,7 +4850,8 @@ pub(crate) fn located_image_refusal(
 /// escalated.
 ///
 /// `extent` is the caller's named feature extent, which levers limb 3's
-/// transversality clearance and sets the tube ladder's widest rung.
+/// transversality clearance and sizes a node's cube. The tube ladder is
+/// scaled to the carrier's own size ([`carrier_size`]).
 ///
 /// The tolerance is `band`'s and only `band`'s. A linear band's
 /// `zero()` **is** the run's ε, and every threshold this function
@@ -4919,9 +4940,9 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
     let ends = crate::carrier_net::carrier_span(carrier, params)
         .ends
         .map(|end| Box3::point_of(end.on(carrier)));
-    // The extent levers the clearance; its upper end is the ladder's
-    // widest rung.
-    let widest = extent.ends().map_or(f64::NAN, Ends::hi);
+    // The extent levers the clearance; the ladder's scale is the carrier's
+    // own size.
+    let size = carrier_size(carrier, params);
     // The carrier's point where an image is cut at a seam: an end both
     // pieces' tubes are held to, wherever the cut had been.
     let at_cut = |t: f64| Box3::point_of(carrier.eval_at(t));
@@ -4939,7 +4960,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     (s1, s2),
                     (band, extent.ends().map_or(f64::NAN, Ends::hi)),
                 );
-                limb_three((widest, extent), band, |radius| {
+                limb_three((size, extent), band, |radius| {
                     Ok(probe_tube_analytic(
                         &base,
                         (s1, s2),
@@ -4984,7 +5005,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 let refuses =
                     |w: &ChartWindow| super::one_arc::refuses_window(n.boxes(), phi, w, band);
                 chart_ladder(
-                    (widest, extent),
+                    (size, extent),
                     band,
                     windows,
                     refuses,
@@ -5017,7 +5038,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                     None => vec![(pa, pb)],
                     Some(pieces) => pieces.iter().map(|[a, b]| (a, b)).collect(),
                 };
-                limb_three((widest, extent), band, |radius| {
+                limb_three((size, extent), band, |radius| {
                     let pads = (na.speeds().pad(radius), nb.speeds().pad(radius));
                     one_rung(pieces.iter().copied(), |piece| {
                         Ok(probe_tube_pair(piece, (na, nb), (radius, pads), band))
@@ -5891,11 +5912,11 @@ mod tests {
             // second quantity the ladder consults.
             let band = Band::new(zero, 2.0 * zero).unwrap();
             let floor = SSI_TUBE_RADIUS * zero;
-            // An extent chosen so the floor BINDS: the ladder's last
+            // A size chosen so the floor BINDS: the ladder's last
             // possible rung is below it, so the row is about where the
             // ladder stops rather than about it running out of rungs.
-            let extent = 1.0e6 * zero;
-            let rungs: Vec<f64> = tube_ladder(extent, band).collect();
+            let size = 1.0e6 * zero;
+            let rungs: Vec<f64> = tube_ladder(size, band).collect();
             assert!(
                 !rungs.is_empty(),
                 "the ladder must offer a rung at {zero:e}"
@@ -5910,17 +5931,15 @@ mod tests {
                 "the ladder stopped at {last:e} m with room above the floor {floor:e} m \
                  — it is floored at some other tolerance"
             );
-            // An extent whose WIDEST rung is already under the floor
-            // offers nothing at all: limb 3 refuses rather than proving
-            // one-arc-ness over a tube thinner than the carrier's own
+            // A size whose eighth is under the floor is offered the floor
+            // alone, and never a tube thinner than the carrier's own
             // certified residual.
+            for small in [0.0, floor, 7.9 * floor] {
+                assert_eq!(tube_ladder(small, band).collect::<Vec<_>>(), [floor]);
+            }
             assert!(
-                tube_ladder(floor, band).next().is_none(),
-                "a tube at the floor's own scale must not be certifiable"
-            );
-            assert!(
-                (rungs[0] - SSI_TUBE_RADIUS_MAX * extent).abs() <= f64::EPSILON * extent,
-                "the widest rung is the named fraction of the extent"
+                (rungs[0] - SSI_TUBE_RADIUS_MAX * size).abs() <= f64::EPSILON * size,
+                "the widest rung is the named fraction of the size"
             );
         }
     }

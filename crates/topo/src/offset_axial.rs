@@ -3384,7 +3384,7 @@ fn uncertified_arc<T: Real>(
 /// ([`geom_brep::AnalyticRung3Refusal::tube_straddled`]), or a decided
 /// one-arc shortfall. A band escalation (`Escalated`, a one-arc proof left undecided) is the
 /// input's ambiguity at the tolerance and keeps its own ending, and so
-/// do an empty ladder (the extent's recourse), a silent ladder with
+/// do a silent ladder with
 /// nothing refused and a degenerate tube, which are no reading of the arc.
 fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
     use geom_brep::AnalyticRung3Refusal as A;
@@ -3400,7 +3400,7 @@ fn tube_failed(refusal: &geom_brep::AnalyticRung3Refusal) -> bool {
                 | geom_brep::ssi::OneArcRefusal::EndUndecided { .. }
         ),
         A::Tube(TubeRefusal::ProbeSilent { refused, .. }) => *refused > 0,
-        A::Tube(TubeRefusal::LadderEmpty { .. } | TubeRefusal::Degenerate(_))
+        A::Tube(TubeRefusal::Degenerate(_))
         | A::Escalated { .. }
         | A::Limb { .. }
         | A::KernelLimit { .. }
@@ -4297,7 +4297,7 @@ mod tests {
     /// tube could not certify the arc** ([`tube_failed`]): each refusal
     /// handed to [`uncertified_arc`] on an edge the door minted, which
     /// becomes [`ReplaceFaceError::TogetherConicArc`] or stands as handed.
-    /// Red if a band escalation, an empty or silent-unrefused ladder, or
+    /// Red if a band escalation, a silent-unrefused ladder, or
     /// a degenerate tube is folded into the conic arc's not-yet, or if a
     /// refused tube, a decided sliver or an escalation on an enclosure
     /// that holds zero is not; and the edge must be one the
@@ -4418,14 +4418,6 @@ mod tests {
                         ..undecided
                     },
                 },
-                false,
-            ),
-            (
-                "an empty ladder",
-                A::Tube(TubeRefusal::LadderEmpty {
-                    extent: 1e-9,
-                    floor: 1e-8,
-                }),
                 false,
             ),
             (

@@ -566,18 +566,10 @@ impl core::fmt::Display for CarrierDomainRefusal {
 }
 
 /// **A refusal of the uniqueness tube a lane carries whole**: the SSI
-/// door's own arm ([`SsiError::TubeLadderEmpty`],
-/// [`SsiError::TubeProbeSilent`], [`SsiError::TubeDegenerate`]), copied
+/// door's own arm ([`SsiError::TubeProbeSilent`], [`SsiError::TubeDegenerate`]), copied
 /// so the lane's refusal stays `Copy` and ends as that door ends it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum TubeRefusal {
-    /// [`SsiError::TubeLadderEmpty`].
-    LadderEmpty {
-        /// The extent the ladder scaled from, in metres.
-        extent: f64,
-        /// The ladder floor the tolerance sets, in metres.
-        floor: f64,
-    },
     /// [`SsiError::TubeProbeSilent`].
     ProbeSilent {
         /// How many rungs were offered.
@@ -593,9 +585,6 @@ impl TubeRefusal {
     /// The tube's refusal `e`, or `None` for any other SSI refusal.
     fn of(e: &SsiError) -> Option<Self> {
         match *e {
-            SsiError::TubeLadderEmpty { extent, floor } => {
-                Some(Self::LadderEmpty { extent, floor })
-            }
             SsiError::TubeProbeSilent { rungs, refused } => {
                 Some(Self::ProbeSilent { rungs, refused })
             }
@@ -607,7 +596,6 @@ impl TubeRefusal {
     /// The SSI door's refusal this is.
     fn ssi(self) -> SsiError {
         match self {
-            Self::LadderEmpty { extent, floor } => SsiError::TubeLadderEmpty { extent, floor },
             Self::ProbeSilent { rungs, refused } => SsiError::TubeProbeSilent { rungs, refused },
             Self::Degenerate(d) => SsiError::TubeDegenerate(d),
         }

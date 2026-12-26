@@ -551,38 +551,11 @@ pub enum SsiError {
         /// ([`crate::recourse::Unsized::residual_in_file`]).
         margin: MarginDiag,
     },
-    /// Limb 3 never ran: the tube ladder is EMPTY. Every rung radius
-    /// `SSI_TUBE_RADIUS_MAX·extent / 2^k` sits below the ladder floor
-    /// `SSI_TUBE_RADIUS·ε`, which happens when the feature extent is
-    /// small against the run's tolerance — a structural fact about the
-    /// pairing of geometry and ε, decided before any box is probed.
-    ///
-    /// It is NOT a limb exceedance, and it does not carry a margin:
-    /// nothing was measured.
-    ///
-    /// The marched doors reach it where the feature extent is below 64ε
-    /// and a branch's steps still clear the band, since the extent sizes
-    /// no realized step, on a branch only a few extents long, since the
-    /// seeding floor is an extent's sixty-fourth (`m5_pr7_ssi.rs`'s
-    /// `a_marched_door_reaches_an_empty_tube_ladder`); so does
-    /// [`certify_rung3`] with a declared carrier. The
-    /// pcurve cache reports it in a sentence of its own, and the plane ×
-    /// NURBS edge lane carries it through as its own arm
-    /// (`edge_nurbs`'s `LadderEmpty`).
-    TubeLadderEmpty {
-        /// The extent the ladder was scaled from (meters): the caller's
-        /// extent at [`certify_rung3`], the domain's
-        /// feature extent at the marched doors.
-        extent: f64,
-        /// The floor every rung fell below (meters).
-        floor: f64,
-    },
-    /// Limb 3 ran and never got an answer: the ladder had rungs, but
-    /// no rung measured a margin. A rung is silent where its chain is
+    /// Limb 3 ran and never got an answer: no rung of its ladder measured
+    /// a margin. A rung is silent where its chain is
     /// empty or broken, or where a box's transversality enclosure is
     /// refused (an operand with no enclosure arm, or a poisoned box).
-    /// It carries no margin, like [`SsiError::TubeLadderEmpty`]; the
-    /// distinction between them is whether any radius was tried.
+    /// It carries no margin, since nothing was measured.
     TubeProbeSilent {
         /// How many rungs were offered and answered with nothing.
         rungs: u32,
@@ -1142,12 +1115,6 @@ impl core::fmt::Display for SsiError {
                     limb.name()
                 ),
             },
-            Self::TubeLadderEmpty { extent, floor } => write!(
-                f,
-                "ssi: the uniqueness tube's radius ladder is empty — every rung scaled \
-                 from the {extent:e} m extent falls below the {floor:e} m ladder \
-                 floor the tolerance sets, so limb 3 never ran and nothing was measured"
-            ),
             Self::TubeProbeSilent { rungs, refused } => write!(
                 f,
                 "ssi: none of the uniqueness tube's {rungs} ladder rungs measured a \
@@ -1869,7 +1836,7 @@ impl SsiError {
             ),
             Self::ExhaustivenessInconclusive(_) => End::lever(EXHAUSTIVENESS_RECOURSE),
             Self::CellBudget { .. } => End::lever(CELL_BUDGET_RECOURSE),
-            // The idealized step is the extent's. The diagonal ends an
+            // The idealized step is the domain's. The diagonal ends an
             // open branch in one step, so its spending the budget is the
             // kernel's. A curvature-held count
             // goes as the curvature against the tolerance: the domain
@@ -1896,8 +1863,6 @@ impl SsiError {
             Self::StepRefinementFailed { unsettled, .. } => {
                 End::Unsized(Unsized::Fit, stopped(unsettled.arm()))
             }
-            // `r >= floor` is decided exactly, so the extent alone.
-            Self::TubeLadderEmpty { .. } => End::Sized(TUBE_EXTENT, RefusedArm::SignCertain(None)),
             Self::TubeDegenerate(TubeDegeneracy::WallConstantAcrossLocus) => {
                 End::lever(WALL_COLLAPSED_RECOURSE)
             }
@@ -2713,7 +2678,7 @@ const SIDE_SIGN_BUDGET_RECOURSE: &str = "Recourse: move the plane clearly off th
 fn step_cap_words(cap: StepCap) -> &'static str {
     match cap {
         StepCap::Diagonal => "the domain's diagonal",
-        StepCap::Idealized => "the idealized step, a thousandth of the feature extent",
+        StepCap::Idealized => "the idealized step, a thousandth of the domain's side",
     }
 }
 
@@ -2751,27 +2716,9 @@ const STEP_BUDGET_CURVATURE_RECOURSE: &str = concat!(
 );
 
 /// [`SsiError::StepBudget`]'s ending where the idealized step held the
-/// steps short: it is a thousandth of the caller's feature extent.
-const STEP_BUDGET_IDEALIZED_RECOURSE: &str = "Recourse: name a feature extent near the size of the \
-     feature traced; the idealized step is a thousandth of it";
-
-const _: () = assert!(
-    certify::SSI_TUBE_RADIUS_MAX * 8.0 == 1.0,
-    "TUBE_EXTENT's lever says eight times the floor"
-);
-
-/// The tube ladder's widest rung against its floor
-/// ([`SsiError::TubeLadderEmpty`]): `SSI_TUBE_RADIUS_MAX · extent`, an
-/// eighth of the extent, must reach the floor the payload names.
-/// Decided exactly, before any probe, so it ends in the lever alone.
-const TUBE_EXTENT: SizedDecision = SizedDecision {
-    lever: "name a feature extent of at least eight times the ladder floor, near the size of the \
-            feature traced",
-    size: "feature extent",
-    passes: SizedPass::Positive,
-    side: RefusedSide::Lever,
-    no_size: None,
-};
+/// steps short: it is a thousandth of the side of the domain traced in.
+const STEP_BUDGET_IDEALIZED_RECOURSE: &str = "Recourse: name a domain near the size of the \
+     feature traced; the idealized step is a thousandth of its side";
 
 /// [`SsiError::PairBoundaryUnresolved`]'s ending: the section touches
 /// or runs along a side, or passes through a corner, of either chart's
@@ -5025,7 +4972,9 @@ pub fn idealized_trace_r3(
         max_steps: SSI_MAX_STEPS,
         spent: Default::default(),
     };
-    let trace = march_both(&sys, seed.to_array(), ctx, StepperMode::Idealized, band)?;
+    let step = SSI_IDEALIZED_STEP * (2.0 * domain.half_extent);
+    let mode = StepperMode::Idealized { step };
+    let trace = march_both(&sys, seed.to_array(), ctx, mode, band)?;
     let pts = trace_points::<2, 3, _, _>(&sys, &trace);
     Ok((pts, trace.end))
 }
@@ -5872,7 +5821,6 @@ mod ending_tests {
         }
 
         // Sign-certain: the lever alone, never a tolerance.
-        let tube_extent = format!("Recourse: {}", super::TUBE_EXTENT.lever);
         let roster = roster();
         let ending_of = |name: &str| {
             let (_, error) = roster.iter().find(|(n, _)| *n == name).unwrap();
@@ -5943,7 +5891,6 @@ mod ending_tests {
                 KERNEL_LIMIT_RECOURSE,
                 KERNEL_OR_FILE_DEFECT_ENDING,
             ),
-            ("tube ladder", tube_extent.as_str(), tube_extent.as_str()),
             (
                 "tube probe",
                 KERNEL_DEFECT_ENDING,
@@ -6098,7 +6045,7 @@ mod ending_tests {
     }
 
     /// How many arms [`SsiError`] has: [`arm`]'s numbering.
-    const ARMS: usize = 56;
+    const ARMS: usize = 55;
 
     /// Each arm's number. No wildcard: a new arm does not compile until
     /// it is numbered, and [`each_ssi_ending_is_its_decisions`] then
@@ -6118,7 +6065,6 @@ mod ending_tests {
             SsiError::StepRefinementFailed { .. } => 10,
             SsiError::SelfCrossingLocus { .. } => 11,
             SsiError::CertificateLimb { .. } => 12,
-            SsiError::TubeLadderEmpty { .. } => 13,
             SsiError::TubeProbeSilent { .. } => 14,
             SsiError::TubeStraddles { .. } => 15,
             SsiError::FootPointInconclusive { .. } => 16,
@@ -6160,7 +6106,7 @@ mod ending_tests {
             SsiError::CarrierDomain(_) => 52,
             SsiError::WallImage(_) => 53,
             SsiError::HermiteCandidate { .. } => 54,
-            SsiError::SectionSpent(_) => 55,
+            SsiError::SectionSpent(_) => 13,
         }
     }
 
@@ -6258,7 +6204,7 @@ mod ending_tests {
             (
                 "step budget, idealized",
                 SsiError::StepBudget {
-                    mode: super::StepperMode::Idealized.name(),
+                    mode: super::StepperMode::Idealized { step: 1e-3 }.name(),
                     budget: SSI_MAX_STEPS,
                     bound: StepBound::Cap(StepCap::Idealized),
                 },
@@ -6360,7 +6306,7 @@ mod ending_tests {
             (
                 "seed",
                 SsiError::SeedRefinementFailed {
-                    mode: super::StepperMode::Idealized.name(),
+                    mode: super::StepperMode::Idealized { step: 1e-3 }.name(),
                     unsettled: stalled(),
                 },
             ),
@@ -6422,13 +6368,6 @@ mod ending_tests {
                 SsiError::CertificateLimb {
                     limb: SsiLimb::HullSupChart,
                     margin: MarginDiag::value(3e-9),
-                },
-            ),
-            (
-                "tube ladder",
-                SsiError::TubeLadderEmpty {
-                    extent: 1e-8,
-                    floor: 8e-9,
                 },
             ),
             (
