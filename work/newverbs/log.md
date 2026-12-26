@@ -766,3 +766,10 @@ a ball, in about one turn in sixty. That is PR 11650's code and not main's as
 far as I read it; the author lists every such place, main's included. Also to
 mend: proofs lost when a part is turned, rounded steps on both sides of a
 plate, and round pins that take a minute. It comes before the rounds unit.
+
+**2026-12-26, a line meets a thread in its section** (PR 10761, on main). Its
+gate was red on one count of its own (a reader of held weights, products and
+sums), mended before the merge. The rest was main's: a chord site at 1e-6, and
+two seam rows of geom-brep over the second's bar, which another PR's gate also
+shows; they run in the slow set now. The 1.37e-12 rows of sweep did not finish
+on the last heads.

@@ -2,8 +2,9 @@
 id: a-line-meets-a-screw-wall-in-its-flat-section
 kind: unit
 title: A line meets a screw wall in its flat section, and does not search every turn
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
