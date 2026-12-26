@@ -4352,7 +4352,7 @@ pub(crate) fn contact_held<T: Decide>(
         (Surface::Plane { .. }, Surface::Plane { .. })
     );
     // One value, and a point: two boxes alike may hold two surfaces.
-    let one = |x: T, y: T| x.same_value(y) && (x - x).same_value(T::zero());
+    let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
     let anywhere = planes || plus.shares_content_by(minus, one);
     let arc = faces
         .iter()
