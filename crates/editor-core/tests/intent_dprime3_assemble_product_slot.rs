@@ -707,11 +707,6 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
     );
 }
 
-/// How a cut that holds a point where two of its tool's parts meet refuses
-/// (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
-const PARTS_MEET: &str = "stands where parts of the cutting tool meet. Recourse: unite the \
-                          tool's parts first, and cut with the union";
-
 /// **A cut by `parts` put together as an `Assemble`**, in one document:
 /// the assembly, its cut from `from`, the union of the same parts, which is
 /// the same material, and `from` cut by that.
@@ -840,11 +835,62 @@ impl Fused {
 
     /// Each name of the cut and where the cells it names stand.
     fn placed_names(&self, ev: &Evaluation<f64>) -> BTreeMap<StableName, BTreeSet<String>> {
-        let body = body_of(ev, self.cut);
-        fixture::table(ev, self.cut)
+        Self::placed(ev, self.cut)
+    }
+
+    /// Each name of `node` and where the cells it names stand.
+    fn placed(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, BTreeSet<String>> {
+        let body = body_of(ev, node);
+        fixture::table(ev, node)
             .iter()
             .map(|(name, entry)| (name.clone(), corners(&body, entry)))
             .collect()
+    }
+
+    /// **How many points that uniting the parts made the cut holds**, checked
+    /// to be the points that the cut by their union names for the union's own
+    /// vertex, each in every order of the parts, and each named for the same
+    /// edges of the parts with the same senses.
+    fn points(&self, at: &str) -> usize {
+        let crossings = |node: RecipeNodeId, names: &BTreeMap<StableName, BTreeSet<String>>| {
+            let mut out = BTreeMap::new();
+            for (name, at) in names {
+                let mut name = name;
+                if node == self.by_union {
+                    let [RoleSeg::From { read, of }] = name.path.as_slice() else {
+                        continue;
+                    };
+                    if self.doc.output(self.union, 0) != Some(*read) {
+                        continue;
+                    }
+                    name = of;
+                }
+                let [RoleSeg::EdgeCrossing(run)] = name.path.as_slice() else {
+                    continue;
+                };
+                // Each line by the part's edge that it is.
+                let line = |l: &RunLine| {
+                    let edge = if node == self.by_union {
+                        l.line.path.clone()
+                    } else {
+                        let [RoleSeg::From { read, of }] = l.line.path.as_slice() else {
+                            panic!("a line of the tool's: {l:?}")
+                        };
+                        assert_eq!(self.doc.output(self.seat, 0), Some(*read), "{l:?}");
+                        of.path.clone()
+                    };
+                    (edge, l.sense.clone())
+                };
+                let lines: BTreeSet<_> = run.iter().map(line).collect();
+                assert_eq!(out.insert(at.clone(), lines), None, "one name a point");
+            }
+            out
+        };
+        let named = crossings(self.cut, &self.one_table(at));
+        let ev = run(&self.doc, &EvalOptions::default());
+        let united = Self::placed(&ev, self.by_union);
+        assert_eq!(named, crossings(self.by_union, &united), "{at}");
+        named.len()
     }
 
     /// Why the cut refuses in each order of the parts.
@@ -1029,21 +1075,19 @@ fn an_edge_through_a_fused_seam_is_an_edge_crossing_of_both() {
     assert_eq!(runs, [(2, vec!["(0.05 0.2 0.2)".to_owned()])], "{names:#?}");
 }
 
-/// **A bolt that overhangs its plate's edge.** Where the block holds the
-/// point at which the bolt's bottom rim crosses the plate's top rim, the
-/// cut refuses by name, saying how to go round it. Where it does not, the
-/// cut is named, the plate's rim beyond the bolt by the plate's own edge.
+/// **A square bolt that overhangs its plate's edge.** Where the block holds
+/// the point at which the bolt's bottom rim crosses the plate's top rim, the
+/// cut names it for the two rims, as the parts' union does. Where it does
+/// not, the plate's rim beyond the bolt is named by the plate's own edge.
 ///
 /// *Breaks if* the point the fusing made panics or takes a name that says
 /// nothing of its two rims, or a piece of the plate's edge with the bolt
 /// between it and the edge's own key is lost.
 #[test]
-fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing() {
+fn a_bolt_over_its_plates_edge_is_named_where_their_rims_cross() {
     let bolt = [([1.05, 0.0, 0.2], 0.2, 0.5)];
     let holds = Fused::of("dprime3-over", &bolt, ([1.0, 0.2, 0.1], 0.1, 0.3));
-    for why in holds.refusals() {
-        assert!(why.ends_with(PARTS_MEET), "{why}");
-    }
+    assert_eq!(holds.points("over the edge"), 1);
     for y in [-0.6, 0.6] {
         let beyond = Fused::of("dprime3-beyond", &bolt, ([1.0, y, 0.1], 0.1, 0.3));
         beyond.names("beyond the bolt");
@@ -1053,9 +1097,7 @@ fn a_bolt_over_its_plates_edge_refuses_only_where_the_block_holds_the_crossing()
 /// **A bar over the edges of what it lies on.** Its long bottom edges cross
 /// a support's rim more than once, so uniting the parts splits each of them
 /// again and again: a piece is split off a piece. A block that holds the
-/// bar's end alone is named. One that holds the bar's whole length holds the
-/// points where its rims cross a support's too, and refuses by name, saying how
-/// to go round it.
+/// bar's whole length holds the points where its rims cross a support's too.
 ///
 /// *Breaks if* a piece of a piece is given two parents, which panics: the
 /// record of its split says the piece before it, and the tool's edge it is
@@ -1071,13 +1113,12 @@ fn a_bar_over_its_supports_edges_is_a_piece_of_a_piece() {
         support([-0.25, 0.25]),
         support([1.0, 1.5]),
     ];
-    for (label, parts) in [("one", &one[..]), ("three", &three[..])] {
+    for (label, parts, made) in [("one", &one[..], 4), ("three", &three[..], 12)] {
         let clear = [[1.6, 2.5], [-0.4, 0.4], [0.1, 0.3]];
         Fused::of_boxes("dprime3-bar", parts, clear).names(label);
         let wide = [[-3.0, 3.5], [-0.4, 0.4], [0.1, 0.3]];
-        for why in Fused::of_boxes("dprime3-bar-wide", parts, wide).refusals() {
-            assert!(why.ends_with(PARTS_MEET), "{label}: {why}");
-        }
+        let wide = Fused::of_boxes("dprime3-bar-wide", parts, wide);
+        assert_eq!(wide.points(label), made, "{label}");
     }
 }
 
@@ -1346,6 +1387,60 @@ fn a_copy_of_a_joined_tool_is_named_in_every_order() {
     assert_eq!(cut.lies("a copied tool", seam), Lies::Seam);
     cut.cut = second;
     cut.one_table("one of a row of cuts");
+
+    let parts = [
+        [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]],
+        [[-0.2, 1.0], [-0.2, 0.2], [0.2, 0.5]],
+    ];
+    let from = [[-1.0, 0.9], [-1.0, 1.0], [0.1, 0.4]];
+    let mut cut = Fused::of_boxes("dprime3-point-row", &parts, from);
+    let (doc, _, row) = fixture::linear(cut.doc.clone(), cut.cut, [1.0, 0.0, 0.0], 5.0, 2);
+    (cut.doc, cut.cut) = fixture::member(doc, row, 1);
+    cut.one_table("points in one of a row of cuts");
+}
+
+/// **A point that uniting the parts made is a vertex of the tool, wherever
+/// the block meets it.** A bar over a plate's edge, cut from blocks with that
+/// point inside them, on a face, on an edge, and on a face and an edge at two
+/// such points: each is named for the two rims alone, and not for the block.
+/// Where the block has its own corner there, the corner keeps the block's name,
+/// as it does when the parts are united first.
+///
+/// *Breaks if* what the block has there is cited, or is read first.
+#[test]
+fn a_point_the_parts_make_is_named_alike_wherever_the_block_meets_it() {
+    let parts = [
+        [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]],
+        [[-0.2, 1.0], [-0.2, 0.2], [0.2, 0.5]],
+    ];
+    for (at, from, made) in [
+        ("inside", [[-1.0, 0.9], [-1.0, 1.0], [0.1, 0.4]], 2),
+        ("on a face", [[-1.0, 0.6], [-1.0, 1.0], [0.1, 0.4]], 2),
+        ("on an edge", [[-1.0, 0.6], [-1.0, 1.0], [0.2, 0.5]], 2),
+        (
+            "on an upright edge",
+            [[0.0, 0.6], [0.2, 1.0], [0.1, 0.4]],
+            1,
+        ),
+    ] {
+        let cut = Fused::of_boxes("dprime3-point", &parts, from);
+        assert_eq!(cut.points(at), made, "{at}");
+    }
+    let from = [[0.6, 2.0], [0.2, 1.0], [0.2, 0.4]];
+    let cut = Fused::of_boxes("dprime3-point-corner", &parts, from);
+    assert_eq!(cut.points("at a corner"), 0);
+    let names = cut.one_table("at a corner");
+    let corner = BTreeSet::from(["(0.6 0.2 0.2)".to_owned()]);
+    let of_block = |name: &StableName| {
+        matches!(name.path.as_slice(), [RoleSeg::From { read, .. }]
+            if cut.doc.output(cut.from, 0) == Some(*read))
+    };
+    assert!(
+        (names.iter()).any(|(name, at)| {
+            name.kind == EntityKind::Vertex && *at == corner && of_block(name)
+        }),
+        "{names:#?}"
+    );
 }
 
 /// **Two round posts of one radius, one on the other**, refuse where the cut

@@ -9,17 +9,21 @@
 //! The key that an edge of the material kept says nothing here: a join
 //! runs several of the tool's edges, or one of them and a seam, into an
 //! edge that keeps the key of one.
+//!
+//! A vertex that the fusing made is read here too, by the tool's edges that
+//! the material has there and which side of the vertex it has each on
+//! ([`ToolEdges::crossing`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_core::{Band, Decide, Point3};
-use topo::{Body, EdgeKey, FaceKey, Operand};
+use topo::{Body, EdgeKey, FaceKey, Operand, ToolVertex, VertexKey};
 
 use super::discriminate::NameRead;
-use super::emit::{NamingError, lost_held, read_held};
+use super::emit::{NamingError, edge_ends, lost_held, read_held, vertex_point};
 use super::emit_topo::{
     CarrierArc, Cover, EdgeCarrier, carrier_arc, chord_within, edge_holds_as, joined_along,
-    joined_candidates, live_edge_sides,
+    joined_candidates, live_edge_sides, live_vertex_edges, live_vertex_faces,
 };
 
 /// The edges of a cut's fused tool, by their keys as operand B of its
@@ -30,6 +34,8 @@ pub(super) struct ToolEdges<'n, T: Decide> {
     naming: &'n topo::BooleanNaming,
     /// Each edge of the material that the folds ended with.
     edges: BTreeMap<EdgeKey, MaterialEdge<'n, T>>,
+    /// Each vertex of the material that the folds ended with.
+    vertices: BTreeMap<VertexKey, MaterialVertex<'n, T>>,
     /// The faces of the solids that were fused.
     fused: BTreeSet<FaceKey>,
     bnd: Band,
@@ -44,6 +50,25 @@ struct MaterialEdge<'n, T: Decide> {
     /// whose loop runs the edge as stored first.
     sides: [Vec<FaceKey>; 2],
 }
+
+/// One vertex of the material a cut read its tool as.
+struct MaterialVertex<'n, T: Decide> {
+    /// Its fold's last body, and its key there.
+    body: &'n Body<T>,
+    vertex: VertexKey,
+    /// Whether it is none of the tool's.
+    made: bool,
+    /// The edges of the material there.
+    edges: Vec<EdgeKey>,
+    /// The tool's faces that the material's faces there hold.
+    faces: BTreeSet<FaceKey>,
+}
+
+/// **The edges of a cut's tool that cross at a vertex of its material**
+/// ([`ToolEdges::crossing`]), each with whether the material has it on each
+/// side of the vertex: before it, along the edge as the tool stores it, and
+/// after it.
+pub(super) type Crossing = BTreeMap<EdgeKey, [bool; 2]>;
 
 impl<T: Decide> MaterialEdge<'_, T> {
     /// Whether its two faces hold faces `f` and `g`, one each: as they
@@ -101,6 +126,7 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         bnd: Band,
     ) -> Result<Self, NamingError> {
         let (mut edges, mut fused) = (BTreeMap::new(), BTreeSet::new());
+        let mut vertices = BTreeMap::new();
         for fold in folds {
             for step in &fold.steps {
                 for row in 0..step.holdings.lost_rows().len() {
@@ -119,6 +145,25 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
                     .collect();
                 fused.extend(faces.iter().copied());
                 held.insert(f, faces);
+            }
+            let keys: BTreeMap<EdgeKey, EdgeKey> = fold.edges.iter().copied().collect();
+            for &(vertex, of) in &fold.vertices {
+                let (key, made) = match of {
+                    ToolVertex::Own(key) => (key, false),
+                    ToolVertex::Made(key) => (key, true),
+                };
+                let live = "its fold lists it as a vertex of the body it ended with";
+                let star = live_vertex_edges(&last.body, vertex, live);
+                let around = live_vertex_faces(&last.body, vertex, live);
+                let holds = |f: FaceKey| held.get(&f).into_iter().flatten().copied();
+                let at = MaterialVertex {
+                    body: &last.body,
+                    vertex,
+                    made,
+                    edges: star.iter().map(|e| keyed(&keys, *e)).collect(),
+                    faces: around.into_iter().flat_map(holds).collect(),
+                };
+                vertices.insert(key, at);
             }
             for &(edge, key) in &fold.edges {
                 let (f, g) = live_edge_sides(
@@ -139,6 +184,7 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
             tool,
             naming,
             edges,
+            vertices,
             fused,
             bnd,
         })
@@ -336,6 +382,71 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         )
     }
 
+    /// Whether the fusing made `key`, a vertex of operand B's clone: the
+    /// tool has none of that key.
+    pub(super) fn made(&self, key: VertexKey) -> bool {
+        self.vertices.get(&key).is_some_and(|v| v.made)
+    }
+
+    /// The tool's faces that the material's faces at `key`, a vertex of
+    /// operand B's clone that the fusing made, hold; `None` for any other.
+    pub(super) fn made_faces(&self, key: VertexKey) -> Option<&BTreeSet<FaceKey>> {
+        let v = self.vertices.get(&key).filter(|v| v.made)?;
+        Some(&v.faces)
+    }
+
+    /// **The tool's edges that cross at `key`, a vertex of the material**:
+    /// those that the material's edges there lie along
+    /// ([`Self::lies`]). A seam there is no line of its own where its faces
+    /// bound one of those edges (N2, as at a union).
+    ///
+    /// The material has an edge of the tool on just the sides of the vertex
+    /// on which it lies outside every other of the tool's solids. On the
+    /// others it lies in one's closed body, inside it or on its face, where
+    /// the uniting took the edge.
+    ///
+    /// `None` where no fold ended with the vertex, where an edge there is
+    /// one that nothing tells of the tool ([`Lies::Untold`]), and where a
+    /// seam there is a line of its own.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::lies`] and [`Self::at`].
+    pub(super) fn crossing(&self, key: VertexKey) -> Result<Option<Crossing>, NamingError> {
+        let Some(at) = self.vertices.get(&key) else {
+            return Ok(None);
+        };
+        let p = vertex_point(at.body, at.vertex);
+        let (mut rims, mut seams) = (Crossing::new(), Vec::new());
+        for &e in &at.edges {
+            let on = match self.lies(e)? {
+                Some(Lies::Within(on)) => vec![on],
+                Some(Lies::Along { on, .. }) => self.at(&on, p)?,
+                Some(Lies::Untold) | None => return Ok(None),
+            };
+            let m = &self.edges[&e];
+            if on.is_empty() {
+                seams.push(&m.sides);
+            }
+            let (start, end) = edge_ends(m.body, m.edge);
+            for on in on {
+                let sides = rims.entry(on.edge).or_default();
+                if start == at.vertex {
+                    sides[usize::from(on.same_way)] = true;
+                }
+                if end == at.vertex {
+                    sides[usize::from(!on.same_way)] = true;
+                }
+            }
+        }
+        let bounded: BTreeSet<FaceKey> = rims
+            .keys()
+            .flat_map(|&r| <[FaceKey; 2]>::from(self.faces(r)))
+            .collect();
+        let line = |s: &&[Vec<FaceKey>; 2]| !s.iter().flatten().any(|f| bounded.contains(f));
+        Ok((!seams.iter().any(line)).then_some(rims))
+    }
+
     /// Those of `on` that hold point `p`.
     ///
     /// # Errors
@@ -350,6 +461,14 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
         }
         Ok(out)
     }
+}
+
+/// The key as operand B of `e`, an edge of the body a fold ended with.
+fn keyed(keys: &BTreeMap<EdgeKey, EdgeKey>, e: EdgeKey) -> EdgeKey {
+    let Some(&key) = keys.get(&e) else {
+        unreachable!("edge {e:?} of a fold's last body is not in the fold's list of its edges")
+    };
+    key
 }
 
 /// An edge of a cut's fused tool lies along an edge of the tool by its

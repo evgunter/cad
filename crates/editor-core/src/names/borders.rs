@@ -1650,6 +1650,7 @@ mod tests {
         let fold = topo::ToolFold {
             steps: run.steps.into_iter().map(step).collect(),
             edges,
+            vertices: Vec::new(),
         };
         let mut tools = Obstacles::<topo::MemberFace, f64>::new();
         tools.record_tool(&[fold], &naming, |f| f).unwrap();

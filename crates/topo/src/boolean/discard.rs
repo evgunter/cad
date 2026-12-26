@@ -90,6 +90,21 @@ pub struct ToolFold<T: geom_core::Real> {
     /// `BooleanNaming::graft_edges`, and what `BooleanNaming::operand_edge`
     /// reads.
     pub edges: Vec<(EdgeKey, EdgeKey)>,
+    /// Each vertex of the last step's body, with what it is of the tool.
+    pub vertices: Vec<(VertexKey, ToolVertex)>,
+}
+
+/// What a vertex of the material a cut read its tool as is of the tool, by
+/// its key as operand B of the cut's naming. A key of that naming does not
+/// say which of the two it is, so it is read here first and only then of
+/// the tool.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ToolVertex {
+    /// This vertex of the tool.
+    Own(VertexKey),
+    /// None of the tool's: the fusing made it. The tool holds no vertex of
+    /// this key.
+    Made(VertexKey),
 }
 
 /// One step of a [`ToolFold`]. The member faces are the tool's own, by key;

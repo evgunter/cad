@@ -29,7 +29,7 @@ use super::role::{
 };
 use super::seam_pair;
 use super::table::{EdgeDescent, EntityKey, EntityRef, Entry, NameTable, Stretch};
-use super::tool_edges::{Lies, On, ToolEdges};
+use super::tool_edges::{Crossing, Lies, On, ToolEdges};
 use crate::node::RecipeNodeId;
 use geom_core::Tol;
 
@@ -1912,6 +1912,7 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     }
     name_held_faces(&mut t, &mut tie, body, &held_faces, &obstacles, bnd)?;
     tie.flush(&mut t)?;
+    let tool_edges = ToolEdges::of(lost.fused(), naming, b.body, bnd)?;
     // An operand corner the result holds as several vertices: each
     // copy's divider walls (N2), read through the faces' obstacles. The
     // corner's faces are its parent, and its pieces are the faces that
@@ -1919,6 +1920,12 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
     let corner_walls = |sides: &BTreeSet<OpSide<VertexKey>>, copies: &[VertexKey]| {
         let mut parent: BTreeSet<OpSide<FaceKey>> = BTreeSet::new();
         for &side in sides {
+            if let OpSide::B(k) = side
+                && let Some(faces) = tool_edges.made_faces(k)
+            {
+                parent.extend(faces.iter().map(|&f| OpSide::B(f)));
+                continue;
+            }
             let (op, k) = side.of(a, b);
             let faces = live_vertex_faces(
                 op.body,
@@ -1932,7 +1939,6 @@ pub(crate) fn name_boolean<T: geom_brep::ScalarLanes>(
         obstacles.split_corner(body, &parent, copies, &pieces, &wall)
     };
 
-    let tool_edges = ToolEdges::of(lost.fused(), naming, b.body, bnd)?;
     let (edge_groups, side_holds, descent) = name_boolean_edges(
         node,
         op,
@@ -3170,9 +3176,13 @@ fn name_boolean_vertices<T: Decide>(
     // longer one: it has no identity of its own, so the vertex a cut
     // leaves at its point is named as a point of its edge's interior, as
     // one a hair away would be. Where the result vertex is still one, its
-    // edge names it (`emit::finish`).
+    // edge names it (`emit::finish`). Nor does a vertex that the fusing of a
+    // cut's tool made, which the tool's table knows nothing of.
     let named_in_at =
         |v: VertexKey, side: OpSide<VertexKey>| -> Result<Option<Upstream>, NamingError> {
+            if matches!(side, OpSide::B(k) if tool_edges.made(k)) {
+                return Ok(None);
+            }
             let (op, k) = side.of(a, b);
             let name = op.table.name_of(&ent(0, EntityKey::Vertex(k)));
             if name.is_none()
@@ -3205,6 +3215,8 @@ fn name_boolean_vertices<T: Decide>(
     }
     let mut corners: BTreeMap<(NameRef, ParentEntities<OpSide<VertexKey>>), Corner> =
         BTreeMap::new();
+    // The corners that are points the fusing of a cut's tool made.
+    let mut points: BTreeSet<OpSide<VertexKey>> = BTreeSet::new();
     for (v, _) in body.vertices() {
         // A vertex that is one of an operand's own vertices is that
         // vertex (N2), read at every operand key the boolean leaves at
@@ -3235,6 +3247,23 @@ fn name_boolean_vertices<T: Decide>(
                 contact_identity(v, &keys, &naming.reduction_contacts, named_in)?
         {
             identity = Some(identity_of(side, u));
+        }
+        // Else it is the point that the fusing of a cut's tool left there,
+        // which is a vertex of the tool's material as a corner is of the
+        // tool: named for the tool's own lines through it, whatever of the
+        // other operand meets it.
+        if identity.is_none() {
+            for k in keys.iter().filter(|(o, _)| *o == topo::Operand::B) {
+                if let Some(of) = tool_edges.crossing(k.1)?
+                    && let Some((name, tied)) = tool_point(node, (v, &of), a, b, bnd)?
+                {
+                    let side = OpSide::B(k.1);
+                    let parent = side.map(EntityKey::Vertex).parent();
+                    identity = Some((name, Lineage::minted(tied), parent, side));
+                    points.insert(side);
+                    break;
+                }
+            }
         }
         if let Some((name, lineage, parent, side)) = identity {
             let at = corners
@@ -3612,6 +3641,19 @@ fn name_boolean_vertices<T: Decide>(
         let slot = groups.entry(seg).or_insert((false, Vec::new()));
         slot.0 |= from_tie;
         slot.1.push(v);
+    }
+    // Two points at which the same lines cross in the same senses tie (N4),
+    // as they do in the union's own table.
+    let mut named: BTreeMap<NameRef, usize> = BTreeMap::new();
+    for (name, sides) in corners.keys() {
+        if sides.iter().flatten().any(|s| points.contains(s)) {
+            *named.entry(name.clone()).or_default() += 1;
+        }
+    }
+    for ((name, _), c) in &mut corners {
+        if named.get(name).is_some_and(|&n| n > 1) {
+            c.held.lineage = Lineage::minted(true);
+        }
     }
     let mut held = Vec::with_capacity(corners.len());
     for ((_, sides), c) in corners {
@@ -4048,6 +4090,61 @@ fn senses_at<'n, T: Decide>(
         out.push(EdgeSense { side, name, sense });
     }
     Ok((out, fused.into_values().collect()))
+}
+
+/// **The name of a point that the fusing of a cut's tool made**, `v` in
+/// the cut's result, where the tool's edges `of` cross (N2,
+/// `names/README.md`): their `EdgeCrossing`, as a union of the tool's parts
+/// names it, with whether it descends from a tie. Each edge's sense is
+/// against the closed bodies of the tool's other solids, which hold just the
+/// sides of the vertex on which the material has not got the edge
+/// ([`ToolEdges::crossing`]). `None` where fewer than two lines cross.
+///
+/// # Errors
+///
+/// As [`sense_of`] and [`sense_along_line`].
+fn tool_point<T: Decide>(
+    node: RecipeNodeId,
+    (v, of): (VertexKey, &Crossing),
+    a: &OperandCtx<'_, T>,
+    b: &OperandCtx<'_, T>,
+    bnd: geom_core::Band,
+) -> Result<Option<(NameRef, bool)>, NamingError> {
+    let (side, mut tied) = (topo::Operand::B, false);
+    let cite = |n: &NameRef| OpSide::on(side, ()).cite(node, a, b, n);
+    let (mut edges, mut senses) = (BTreeSet::new(), Vec::with_capacity(of.len()));
+    for (&edge, has) in of {
+        let up = upstream_name(b.table, b.node, ent(0, EntityKey::Edge(edge)))?;
+        tied |= up.tied;
+        let [before, after] = has.map(|has| BTreeSet::from([!has]));
+        let sense = edge_reading(b.body, b.table, edge, &up.name)
+            .read(stored_sense(v, &before, &after)?, |s| {
+                cite(&NameRef::new(s.clone()))
+            })
+            .ok();
+        let name = (*up.name).clone();
+        senses.push(EdgeSense { side, name, sense });
+        edges.insert(up.name);
+    }
+    let edges: Vec<NameRef> = edges.into_iter().collect();
+    let lines = flush_lines(&edges, b, bnd)?;
+    if lines.len() < 2 {
+        return Ok(None);
+    }
+    let mut run = Vec::with_capacity(lines.len());
+    for on in lines {
+        let mut read = Vec::with_capacity(on.len());
+        for e in &on {
+            read.push((edge_line(&cite(e)), sense_of(v, &senses, side, e)?));
+        }
+        run.push(RunLine {
+            line: line_name(node, read.iter().map(|(l, _)| l.clone())),
+            sense: sense_along_line(v, read)?,
+        });
+    }
+    run.sort();
+    let name = name1(EntityKind::Vertex, node, RoleSeg::EdgeCrossing(run));
+    Ok(Some((NameRef::new(name), tied)))
 }
 
 /// The refusal of a point where the parts of a cut's fused tool meet.
@@ -5889,7 +5986,7 @@ pub(super) const UNSIDED: &str = "a crossed seam edge's two faces match its side
 /// broken orbit): `held` says why the caller holds it live, in a body
 /// every door keeps tier-1-valid.
 #[track_caller]
-fn live_vertex_edges<T: geom_core::Real>(
+pub(super) fn live_vertex_edges<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     held: &'static str,
@@ -5908,7 +6005,7 @@ fn live_vertex_edges<T: geom_core::Real>(
 /// broken orbit): `held` says why the caller holds it live, in a body
 /// every door keeps tier-1-valid.
 #[track_caller]
-fn live_vertex_faces<T: geom_core::Real>(
+pub(super) fn live_vertex_faces<T: geom_core::Real>(
     body: &Body<T>,
     v: VertexKey,
     held: &'static str,
