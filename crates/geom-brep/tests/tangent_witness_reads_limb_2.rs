@@ -4,8 +4,7 @@
 //! Villarceau circle and a coaxial latitude each lie on the torus exactly,
 //! and limb 2 bounds each within ε of it and of its partner; a meridian
 //! lifted a hundred ε off (`1e-7` m at the default row) is limb 2's
-//! measured miss. The edge certificate then reads the meridian to the
-//! drift gate (the circle is off the torus's axis) and certifies the
+//! measured miss. The edge certificate then certifies the meridian and the
 //! coaxial latitude.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -153,17 +152,15 @@ fn certify(partner: Surface<f64>, circle: Curve3<f64>) -> Result<EdgeCurve<f64>,
 }
 
 #[test]
-fn the_certificate_reads_the_meridian_to_the_drift_gate_and_certifies_the_equator() {
-    let (ball, circle) = meridian(0.0);
-    match certify(ball, circle) {
-        Err(CertifyError::TangentDriftUnargued {
-            surface: geom::SurfaceKind::Torus,
-        }) => {}
-        other => panic!("the meridian is off the torus's axis: {other:?}"),
+fn the_certificate_certifies_the_meridian_and_the_equator() {
+    for (what, (partner, circle)) in [
+        ("meridian", meridian(0.0)),
+        ("meridian within the band", meridian(0.4 * band().zero())),
+        ("equator", equator()),
+    ] {
+        let got = certify(partner, circle);
+        assert!(got.is_ok(), "the {what} certifies: {got:?}");
     }
-    let (bore, circle) = equator();
-    let got = certify(bore, circle);
-    assert!(got.is_ok(), "the coaxial equator certifies: {got:?}");
 }
 
 /// **A small torus's limb 2 reads its lever as the length it is**: a

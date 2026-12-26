@@ -742,10 +742,16 @@ two surfaces' curvatures across the curve. So `κ_rel` is the margin.
   `1/κ_rel`;
 - `κ_rel` being clear of zero.
 
-Between the samples, C2's bounds and tube do the same work. *Not yet*:
-off the axis of a torus or a cone, nothing bounds how `κ_rel` drifts
-between samples, and it refuses (`TangentDriftUnargued`;
-`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`).
+Between the samples, C2's bounds and tube do the same work: the least
+sampled `|κ_rel|`, less the most that `κ_rel` can change from one sample
+to the next, has to be clear of zero (`tangent_span_bounds`; the bound
+for a circle is derived below).
+
+Each surface's curvature across the curve is read in that surface's own
+tangent plane, along `n × τ` with `n` its own normal and `τ` the curve's
+tangent. Where the surfaces touch the two directions are one. Beside a
+touch each reading is still a normal curvature of its surface, so it has
+a rate that can be bounded, and the two surfaces' order does not matter.
 
 **Readings of different equations are never added together**, because
 each is a defect of its own equation and not a distance to the curve.
@@ -885,6 +891,125 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 
 *Not yet*: no description names a surface that its face touches
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+
+#### How far `κ_rel` drifts along a circle
+
+`tangent/drift.rs` bounds `|dκ/dt|` for one surface's curvature `κ` across
+a circle, and the drift between two samples is the step times the two
+surfaces' sum. One bound serves every pose of the circle. This is its
+argument.
+
+**What it supposes.** Over the whole window `h` of the parameter that is
+being certified, the circle stands within ε of the surface, ε the band's
+zero threshold. That is C2's limb 2 of the circle against that surface,
+over the same window in the same parameter. Limb 2 bounds a distance and
+reads neither `κ_rel` nor this bound, so nothing here is circular. The
+edge certificate and the contact table each decide it themselves for both
+surfaces, and answer a tangency only where it holds. The second-order walk
+(`WalkSpan`) reads an edge, or a rim, that its two faces already hold within
+ε.
+
+**Setup.** The circle has radius `c`, unit axis `m`, and in-plane unit
+vectors `û` and `v̂`. Write `e(t) = û cos t + v̂ sin t` and `τ = e′`. The surface is
+turned about the unit axis `a` through `o`. From `o` the circle's point is
+`w = w₀ + c·e`, at height `z` along `a` and distance `ρ` from it, and its
+velocity has size `c`. Split that velocity three ways: `Θ` round the
+axis, `Φ` along the profile, and `s′` along the surface's normal, `s` being
+the signed distance to the surface. So `c² = Θ² + Φ² + s′²`. The surfaces'
+implicit forms have the parallel offsets for level sets, so off the
+surface by `s` every curvature below is that of the parallel surface
+through the point.
+
+**The rate.** The principal directions are the profile's, with curvature
+`κ_φ`, and the parallel's, with `κ_θ`. The direction `n × τ` is square to
+the velocity's part in the tangent plane, so Euler's formula gives, with
+`V² = Θ² + Φ² = c² − s′²`,
+
+    κ  = (κ_φ Θ² + κ_θ Φ²) / V²
+    κ′ = κ_φ′ Θ²/V² + κ_θ′ Φ²/V² + (κ_φ − κ_θ)·(2ΘΦ/V²)·(Θ′Φ − ΘΦ′)/V²
+
+This is exact: how the surface's Hessian changes from point to point is in
+`κ_φ′` and `κ_θ′`. Along a parallel `Φ` is zero, along a meridian `Θ` is, so
+the last term vanishes at both. No pose is recognised for that: each factor
+is bounded from the pose, and is zero there and small beside it.
+
+**The factors.** For a fixed vector `x`, `x·e` and `x·τ` are at most
+`amp(x) = √((x·û)² + (x·v̂)²)`. With `w₀⊥` the part of `w₀` square to `a`,
+and because `|û⊥|² + |v̂⊥|² = 2 − amp(a)²`:
+
+- `Z = c·amp(a)` bounds `z′ = c a·τ` and `z″ = −c a·e`.
+- `P = c·amp(w₀⊥)`. The product `ρρ′ = w⊥·w′⊥` is a first harmonic of size
+  at most `P` and a second of at most `Z²/2`, so `|ρρ′| ≤ P + Z²/2` and
+  `|(ρρ′)′| ≤ P + Z²`.
+- `G = c·amp(a × w₀)`. The product `ρΘ = a·(w × w′)` is a first harmonic
+  of size at most `G` and the constant `c² a·m`, so `|ρΘ| ≤ G + c²|a·m|` and
+  `|(ρΘ)′| ≤ G`.
+- `ρ² ≥ |w₀⊥|² + c² − 2P − Z²`: the mean of `ρ²` is `|w₀⊥|² + c² − Z²/2`
+  and its harmonics are at most `2P` and `Z²/2`.
+
+From these, with `|ρ′| ≤ min(c, |ρρ′|/ρ)` and `|Θ| ≤ min(c, |ρΘ|/ρ)`:
+
+- `M = min(c, √(ρ′² + Z²))` bounds the speed `|(ρ′, z′)|` in the plane of
+  the profile, whose two parts are `Φ` and `s′`. So `|Φ| ≤ M` and
+  `|Φ s′| ≤ M²/2`.
+- `|ρ″| ≤ (|(ρρ′)′| + ρ′²)/ρ` and `|Θ′| ≤ (|(ρΘ)′| + |Θρ′|)/ρ`.
+- `Φ` is `(ρ′, z′)` along the profile's tangent, which turns at the rate
+  `κ_φΦ`. So `|Φ′| ≤ √(ρ″² + Z²) + κ_φ M²/2`.
+
+**The surfaces.** `r′ = r − ε` is the least radius that a torus's tube has
+at the circle, `R` its ring radius, and `α` a cone's half-angle.
+
+| | `κ_φ` | `\|κ_φ − κ_θ\|` | `\|κ_φ′\|` | `\|κ_θ′\|` | `ρ` is at least the floor above, and |
+|---|---|---|---|---|---|
+| cylinder | 0 | `1/ρ` | 0 | `\|ρ′\|/ρ²` | `r − ε` |
+| cone | 0 | `cos α/ρ` | 0 | `cos α·\|ρ′\|/ρ²` | that floor less `ε/cos α` |
+| torus | `1/r′` | `R/(r′ρ)` | `M/r′²` | `M·max(R/r′, 1)/ρ²` | `R − r − ε` |
+
+- *The torus.* At the angle `φ` round a tube of radius `q`, `ρ = R + q cos φ`
+  and `κ_θ = cos φ/ρ`, so `κ_φ − κ_θ = R/(qρ)`. Differentiating, `Φ` moves
+  `κ_θ` at `−R sin φ/(qρ²)` and `s′` at `−cos²φ/ρ²`. The two parts are square
+  to each other, so together they move it by at most
+  `M·√((R/q)² sin²φ + cos⁴φ)/ρ²`.
+- *The cone.* The implicit form changes branch on the plane through the
+  apex square to the axis. A point within ε of the cone meets that plane
+  only at `ρ ≤ ε/cos α`, and the floor taken off keeps the circle clear of
+  it.
+- *The plane* has no curvature.
+- *The sphere* has `κ = 1/|w|` in every direction, so
+  `|κ′| ≤ c·amp(w₀)/|w|³`, with `|w|` at least `√(|w₀|² + c² − 2c·amp(w₀))`
+  and `r − ε`.
+
+**`V²` from below.** This is the one place, beside the floors, where the
+supposition enters. A distance has a unit gradient, and its Hessian is at
+most `κ̂ = max(|κ_φ|, |κ_θ|)`, so `|s″| ≤ N = c²κ̂ + c`. The window holds
+`[t, t + δ]` or `[t − δ, t]` for any `δ ≤ h/2`, and `|s| ≤ ε` at both ends of
+it, so Taylor gives `|s′| ≤ 2ε/δ + Nδ/2`. The better of `δ = h/2` and
+`δ = 2√(ε/N)` gives
+
+    |s′| ≤ max(4ε/h, √(εN)) + √(εN),   V² ≥ c² − s′².
+
+**Where a floor reaches zero** the bound is infinite or no number, and the
+tube refuses, typed. That is a circle that may meet the axis or an apex, a
+torus whose tube fills its ring to within ε, and an edge so short (about
+`4ε`) that standing within ε says nothing of its direction.
+
+**How tight it is.** Along the meridian of a pipe's bend (`R = 1`,
+`r = 0.25`) the true rate reaches 1.13 a radian and the bound is
+`R/(R − r)² = 1.78`. Beside a parallel or a meridian it stays that close.
+It is loose, by tens, along a circle that lies on a torus as neither (a
+Villarceau circle), and no tangency is lost by that. Two different planes,
+cylinders, cones, spheres and ring tori that touch along a whole circle
+touch along a line of curvature of both. Surfaces that meet at a constant
+angle share their lines of curvature (Joachimsthal); every circle on the
+first four kinds is one; and two tori that touched along a Villarceau
+circle of each would each have its spine at a constant distance from that
+circle along their one normal, where the only planar such curve is the one
+torus's own.
+
+**At `f64`** the bound is rounded as every margin is, and is no
+enclosure. At `Interval` each amplitude, floor and quotient is an
+enclosure, so the drift's upper end is a bound.
+`tests/off_coaxial_drift_oracle.rs` holds sampled drifts to it at both.
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the

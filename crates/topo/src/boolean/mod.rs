@@ -11322,15 +11322,13 @@ pub(in crate::boolean) fn verify_distinct<T: Decide + crate::props::AtRestPolicy
         }
         // A pair in the lane whose bound between samples does not reach
         // the band (the witness's limb 2, the touch, the drift on the
-        // finest schedule), whose drift has no argument, whose faces' run
-        // off the locus does not read, or whose scalar has no lane to read
+        // finest schedule), whose faces' run off the locus does not read, or whose scalar has no lane to read
         // the witness through, is the lane's to
         // refuse, typed, rather than no tangency: it never meets a later
         // stage unglued (C8).
         TangentVerdict::NotCertifiable(
             Uncertified::SagUnreached
             | Uncertified::WitnessUnbounded
-            | Uncertified::DriftUnargued(_)
             | Uncertified::NoLane
             | Uncertified::RunUnread
             | Uncertified::RunStraddles,

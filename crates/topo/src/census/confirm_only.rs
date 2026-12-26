@@ -453,18 +453,16 @@ mod tests {
         ));
     }
 
-    /// **A record on a pair the drift gate stops refuses at a gate.**
+    /// **A record on a pair whose bound does not reach refuses at a gate.**
     /// The finding is built by hand, as the census raises it from the
     /// certifier's refusal (its clause and its reach): no door mints a
     /// record on such a pair, since the Boolean refuses to decide one
-    /// (`TangencyUnsupported`). The drift gate is raised after the
-    /// sample loop and both witnesses were read, so it is a reading
-    /// that ran, like the bounds the schedule did not reach; only the
-    /// lane's own boundary and a scalar with no lane read nothing. Red
-    /// where the drift gate is classed as no lane: a gate would hold
-    /// the record on its citation.
+    /// (`TangencyUnsupported`). A bound the schedule ran to and did not
+    /// reach is a reading that ran; only the lane's own boundary and a
+    /// scalar with no lane read nothing. Red where such a bound is classed
+    /// as no lane: a gate would hold the record on its citation.
     #[test]
-    fn a_record_on_a_pair_the_drift_gate_stops_refuses() {
+    fn a_record_on_a_pair_whose_bounds_did_not_reach_refuses() {
         use crate::contact::Uncertified;
         let raised = |why: Uncertified| ValidationError::CensusUnsupported {
             subject: CensusSubject::Entity(crate::EntityId::Face(crate::FaceKey::default())),
@@ -473,12 +471,7 @@ mod tests {
                 reach: why.reach(),
             }),
         };
-        for why in [
-            Uncertified::DriftUnargued(geom::SurfaceKind::Torus),
-            Uncertified::DriftUnargued(geom::SurfaceKind::Cone),
-            Uncertified::SagUnreached,
-            Uncertified::WitnessUnbounded,
-        ] {
+        for why in [Uncertified::SagUnreached, Uncertified::WitnessUnbounded] {
             assert!(
                 matches!(reading(&raised(why)), Reading::NotConfirmed),
                 "{why:?} is a reading that ran and did not decide"

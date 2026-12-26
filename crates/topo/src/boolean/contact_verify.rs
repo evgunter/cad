@@ -165,7 +165,6 @@ pub fn rest_pair_verdict<T: geom_brep::ScalarLanes>(
 /// - **is not certifiable**, every other reading decided: limb 2's bound
 ///   not reaching the band ([`Uncertified::WitnessUnbounded`]), a scalar
 ///   with no lane to read it through ([`Uncertified::NoLane`], a dual), a
-///   circle off a torus's or cone's axis ([`Uncertified::DriftUnargued`]),
 ///   or the drift still beyond the band on the finest schedule.
 ///
 /// Limb 2 and the drift are the edge certifier's own readings, so the
@@ -490,9 +489,8 @@ enum Claim {
 /// (`k_stats::splice_superseded`). Every sample decided, the witness
 /// between samples is C2's limb 2 against each surface and the touch the
 /// pair's signed separation ([`span_witness`]), read once over the
-/// locus. Then the drift refuses where it has no argument
-/// ([`Uncertified::DriftUnargued`]), and past the finest schedule where
-/// it does not reach: an in-band reading is that reading, and one beyond
+/// locus. Then the drift refuses past the finest schedule where it does
+/// not reach: an in-band reading is that reading, and one beyond
 /// the band is the certificate not reaching the span
 /// ([`Uncertified::SagUnreached`]).
 #[allow(clippy::too_many_arguments)]
@@ -588,35 +586,28 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
     claim: Claim,
     band: Band,
 ) -> TangentVerdict {
-    // Off the axis of a torus or cone the drift has no argument, so no
-    // pass reads it, and no finer schedule is read for it.
-    let mut argued = None;
     let mut halvings = 0;
     let settled = loop {
         let samples = (CERT_SAMPLES - 1) * (1 << halvings) + 1;
-        // The drift reads the carrier and the step and never where the
-        // span stands on it, so the schedule's first span bounds every
-        // one.
-        let span_end = schedule_param(t0, t1, CERT_SAMPLES - 1, samples);
-        let Some(bounds) = tangent_span_bounds(s1, s2, carrier, t0, span_end) else {
+        // The drift supposes the witness's limb 2 over the whole span,
+        // which [`span_witness`] decides before any touch is answered.
+        let Some(bounds) = tangent_span_bounds(s1, s2, carrier, (t0, t1), samples, band) else {
             return TangentVerdict::NotCertifiable(Uncertified::NoSpanBounds);
         };
-        let argued = *argued.get_or_insert_with(|| bounds.argued_drift(band));
         let mut sag_logs = Vec::new();
         let (pass, log) = geom_core::k_stats::detached(|| {
             tangent_pass(
                 (s1, sense1),
                 (s2, sense2),
                 (carrier, t0, t1, samples),
-                argued.unwrap_or_else(|_| T::zero()),
+                bounds.kappa_drift,
                 (extent, second),
                 claim,
                 band,
                 &mut sag_logs,
             )
         });
-        let refine =
-            matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS && argued.is_ok();
+        let refine = matches!(pass, Err(Unsettled::Sag(..))) && halvings < REFINE_HALVINGS;
         // The drift's own runs: what a drift-only answer rests on, and
         // nothing a refusal or a finer pass does.
         for sag_log in sag_logs {
@@ -648,9 +639,6 @@ fn tangent_table_at<T: Decide + crate::props::AtRestPolicy>(
         Ok(touch) => touch,
         Err(verdict) => return verdict,
     };
-    if let Some(Err(surface)) = argued {
-        return TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(surface));
-    }
     match settled {
         None => TangentVerdict::Touch(touch),
         Some(reading) => reading.map_or(
@@ -1272,19 +1260,16 @@ mod tests {
     }
 
     /// **Two tubes sharing a meridian: the witness clears through limb
-    /// 2, and the certificate stops at the drift gate.** Two tubes of one
+    /// 2, and they touch along it away from its poles.** Two tubes of one
     /// minor radius whose spines kiss at `(1, 0, 0)` share the meridian
     /// circle there, the G1 tube chain's junction: every point of it lies
     /// on both tori, so limb 2 against each clears on any span, and the
-    /// touch with it. The circle is off both tori's axes, where the drift
-    /// bound has no argument, so a span every sample of which decides is
-    /// not certifiable on that ground, the first torus named, and no
-    /// finer schedule is read for it. The whole circle passes through the
+    /// touch with it. The whole circle passes through the
     /// meridian's poles, where the two tubes osculate (`κ_rel` exactly
     /// zero at a sample), and that second-order reading answers first, as
     /// an escalation.
     #[test]
-    fn a_shared_meridian_clears_its_witness_and_stops_at_the_drift_gate() {
+    fn a_shared_meridian_touches_between_its_poles() {
         let b = band();
         let torus = |x: f64| Surface::Torus {
             frame: geom::Frame::new(
@@ -1314,13 +1299,10 @@ mod tests {
             tangency_reading(&near, true, &far, true, &meridian, (t0, t1), None, b)
         };
         let span = read(-0.5 * arc, 0.5 * arc);
-        assert_eq!(
-            span,
-            TangentVerdict::NotCertifiable(Uncertified::DriftUnargued(geom::SurfaceKind::Torus)),
-            "the arc about the equator stops at the drift gate"
+        assert!(
+            matches!(span, TangentVerdict::Touch(_)),
+            "the arc about the equator is a touch: {span:?}"
         );
-        // The lane's other `NotCertifiable` is the contact's own refusal,
-        // not the drift's: a carrier outside the lane.
         let outside = geom::Curve3::line(
             Point3::new(1.1, 0.0, 0.0),
             geom::stated_direction(Vec3::new(0.0, 0.0, 1.0)),
@@ -1546,7 +1528,7 @@ mod tests {
             // second-order sagitta in band.
             let p = along.eval(-1.0);
             let jet = tangent_jet(&pin, &bore, p, Vec3::new(0.0, 0.0, 1.0));
-            let drift = tangent_span_bounds(&pin, &bore, &along, -1.0, 1.0)
+            let drift = tangent_span_bounds(&pin, &bore, &along, (-1.0, 1.0), CERT_SAMPLES, b)
                 .unwrap()
                 .kappa_drift;
             let so = 0.5 * (jet.kappa_rel.abs() - drift);

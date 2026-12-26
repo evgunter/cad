@@ -25,17 +25,11 @@
 
 use geom::Curve3;
 use geom::Surface;
-use geom_core::{Decided, Lever, Margin, Point3, Real, Sign, UnitVec3, Vec3};
+use geom_core::{Decided, Lever, Margin, Point3, Real, Sign, Vec3};
 
 use crate::Levered;
 
-geom_core::decisions! {
-    /// What bounds a tangent certificate's drift.
-    pub enum TangentRead {
-        /// The two surfaces are coaxial, so the drift is zero.
-        DriftCoaxial,
-    }
-}
+mod drift;
 
 /// The per-sample jet data of a candidate tangency between `s1` and
 /// `s2` at `p`, along locus tangent `tangent`.
@@ -46,30 +40,27 @@ pub struct TangentJet<T: Real> {
     /// (normal-parallelism) defect. ~0 on a genuine tangency.
     pub sin_theta: T,
     /// The relative transverse curvature `κ₁ − κ₂` (1/meters), each
-    /// `κᵢ = σᵢ·d̂ᵀ(∇²Fᵢ)d̂ / |∇Fᵢ|` along `d̂ = n̂ × τ̂` (`n̂` the
-    /// first surface's unit normal), `σᵢ = ±1` the sign of `∇Fᵢ · n̂`;
-    /// a spline face reads `−II(d̂,d̂)/I(d̂,d̂)` of its chart in that
-    /// place, the same normal curvature.
-    /// At a tangency `d̂` lies in both tangent planes and each `κᵢ` is
-    /// that surface's normal curvature along it, signed against the
-    /// shared normal: its magnitude bounded away from zero is the
-    /// curvature difference, its collapse means the surfaces
-    /// under-determine the locus. Off a tangency `d̂` is not tangent
-    /// to the second surface and `κ₂` is a Hessian form that depends
-    /// on the implicit's normalisation, not a curvature; it stays
-    /// finite on every non-singular pair, so `1/|κ_rel|` is a
-    /// radius-scale lever and `sin θ / |κ_rel|` stays at or above
-    /// `sin θ` times a length of the surfaces' own scale.
+    /// `κᵢ = σᵢ·d̂ᵢᵀ(∇²Fᵢ)d̂ᵢ / |∇Fᵢ|` along `d̂ᵢ ∥ n̂ᵢ × τ̂`, `n̂ᵢ` that
+    /// surface's own unit normal, so each is its surface's normal
+    /// curvature across the locus, on the surface and off it.
+    /// `σᵢ = ±1` is the sign of `∇Fᵢ · n̂₁`; a spline face reads
+    /// `−II(d̂,d̂)/I(d̂,d̂)` of its chart in that place, the same normal
+    /// curvature.
+    /// At a tangency the two directions are one, and the reading's
+    /// magnitude bounded away from zero is the curvature difference; its
+    /// collapse means the surfaces under-determine the locus.
+    /// The magnitude is no larger than the surfaces' own principal
+    /// curvatures give, so where it is not zero `sin θ / |κ_rel|` stays at
+    /// or above `sin θ` times a length of their own scale, and it is the
+    /// same in either argument order.
     ///
     /// **Off a tangency `κ_rel` says nothing about osculation**, so a
     /// caller must not read a small or undecided `κ_rel` as one before
-    /// the first-order defect has been ruled out. `d̂` is built from
-    /// `s1`'s normal, so the reading depends on the argument order (a
-    /// plane crossing a cylinder at a right angle along a circle reads
-    /// `|κ_rel| = 1/r` with the plane first and `0` with the cylinder
-    /// first, `d̂` then being the ruling); and where the normals are
-    /// perpendicular `∇F₂ · n̂` straddles zero at `Interval`, so `σ₂`
-    /// hulls to `[−1, 1]` and `κ_rel`'s enclosure straddles zero.
+    /// the first-order defect has been ruled out: a plane crossing a
+    /// cylinder at a right angle along a circle reads zero, the
+    /// cylinder's direction across the circle being its ruling. Where the
+    /// normals are perpendicular `∇F₂ · n̂₁` straddles zero at `Interval`,
+    /// so `σ₂` hulls to `[−1, 1]`.
     pub kappa_rel: T,
 }
 
@@ -238,18 +229,17 @@ pub(crate) fn jet_of<T: Real>(
 ) -> TangentJet<T> {
     let g1 = f1.normal(p);
     let g2 = f2.normal(p);
-    let ((n_hat, n1), (_, n2)) = (g1.direction_and_length(), g2.direction_and_length());
+    let ((n1_hat, n1), (n2_hat, n2)) = (g1.direction_and_length(), g2.direction_and_length());
     let sin_theta = normal_sine(g1, g2);
-    // The shared normal (f1's side) and the transverse in-tangent-plane
-    // direction d̂ = n̂ × τ̂.
-    let d = n_hat.cross(tangent.normalize());
-    let d_hat = d.normalize();
-    // κᵢ = σᵢ·(the face's bend along d̂ against its own normal) (docs on
+    // The direction across the locus in each surface's own tangent plane.
+    let tau = tangent.normalize();
+    let across = |n_hat: Vec3<T>| n_hat.cross(tau).normalize();
+    // κᵢ = σᵢ·(the face's bend along d̂ᵢ against its own normal) (docs on
     // `kappa_rel`), both spelled alike so a surface against itself reads
-    // κ_rel = 0 exactly; σ₁ = +1 because n̂ is f1's own normal.
-    let k1 = f1.bend(p, d_hat, n1);
+    // κ_rel = 0 exactly; σ₁ = +1 because n̂₁ is f1's own normal.
+    let k1 = f1.bend(p, across(n1_hat), n1);
     // copysign-mint: asked — the jet: the orientation sign of the second surface's normal curvature
-    let k2 = f2.bend(p, d_hat, n2) * g2.dot(n_hat).unit_sign();
+    let k2 = f2.bend(p, across(n2_hat), n2) * g2.dot(n1_hat).unit_sign();
     TangentJet {
         sin_theta,
         kappa_rel: k1 - k2,
@@ -284,46 +274,8 @@ pub fn curve_touch_kappa<T: geom_core::spline::SpanLocate>(
 #[derive(Clone, Copy, Debug)]
 pub struct TangentSpanBounds<T: Real> {
     /// Certified bound on how far `|κ_rel|` can drift between
-    /// adjacent samples: `Δstep · sup|dκ/dt|`, from the Gauss map's
-    /// `1/arm` Lipschitz bound folded with the constant Hessians.
+    /// adjacent samples: `Δstep · sup|dκ/dt|`, the two operands' summed.
     pub kappa_drift: T,
-    /// A torus or cone operand the circle carrier is off the axis of,
-    /// and by how much (`dev`, [`circle_span_bounds`]): there the drift
-    /// term has no soundness argument, its `∇³F` term uncharged
-    /// (`work/tang/the-off-coaxial-torus-and-cone-drift-bound-has-no-soundness-argument.md`),
-    /// so a certificate resting on [`Self::kappa_drift`] reads it
-    /// through [`Self::argued_drift`]. One entry per operand, in the
-    /// pair's order.
-    pub off_axis: [Option<(geom::SurfaceKind, T)>; 2],
-}
-
-impl<T: geom_core::Decide> TangentSpanBounds<T> {
-    /// [`Self::kappa_drift`] where it has a soundness argument: every
-    /// torus or cone operand coaxial with the carrier, its `dev` decided
-    /// zero at `band` (`TangentRead::DriftCoaxial`). Otherwise the operand
-    /// whose drift is unargued, its defect decided past the band or in
-    /// it: neither is a reading of the input, only of where the drift
-    /// bound has an argument.
-    ///
-    /// # Errors
-    ///
-    /// The off-axis operand's kind.
-    pub fn argued_drift(&self, band: geom_core::Band) -> Result<T, geom::SurfaceKind> {
-        for (kind, dev) in self.off_axis.into_iter().flatten() {
-            match crate::dihedral::decide_reported(
-                TangentRead::DriftCoaxial,
-                geom_core::Margin::of(dev),
-                band,
-            ) {
-                Ok(geom_core::Decided {
-                    sign: geom_core::Sign::Zero,
-                    ..
-                }) => {}
-                _ => return Err(kind),
-            }
-        }
-        Ok(self.kappa_drift)
-    }
 }
 
 /// **THE certified-lane predicate** (C12.1, one place): is this
@@ -340,8 +292,8 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// per-sample verdict). The four read this one predicate, so the set
 /// each gates on is one set. It is a set of (carrier kind, surface
 /// kinds) triples, and a triple inside it is not thereby certifiable: a
-/// torus's meridian against its band is in the lane, and its witness
-/// certificate refuses (below). What reads per station cannot see that
+/// torus's meridian against its band is in the lane, and no witness
+/// certificate passes on it (below). What reads per station cannot see that
 /// either: the stations are interior, and the meridian's `κ_rel`
 /// vanishes at an end. The lane gates only that intrinsic answer: the rule and
 /// tier 3 both read the second order on every definitely-smooth pair,
@@ -378,19 +330,16 @@ impl<T: geom_core::Decide> TangentSpanBounds<T> {
 /// configuration (`tests/review_pr12_meridian_probe.rs`): a sphere
 /// centred on a torus's spine circle is tangent to the torus along a
 /// whole MERIDIAN (minor) circle, whose axis is perpendicular to the
-/// torus's. The class is real, it is jet-determinate, and it is INSIDE
-/// this lane. Its witness reads C2's limb 2 like any carrier's, and
-/// clears; its drift off the torus's axis has no soundness argument
-/// ([`TangentSpanBounds::argued_drift`]), so its certificate refuses
-/// there, typed, instead of certifying something it has not bounded:
-/// **in-lane but uncertifiable**. A blend's section is of this class:
-/// where a rounded outline's line link meets an arc link, the cylinder
-/// band and the torus band meet G1 along the rolling ball's section,
-/// the torus's meridian, and `κ_rel` vanishes where the section meets
-/// the cap, so no witness certificate can pass there. The section is a
-/// row of both bands' charts, known in advance; the shared row
-/// (`crate::row_contact`) is the structural selector that states it,
-/// and asks no jet margin of it.
+/// torus's. The class is real, it is jet-determinate, and the one drift
+/// bound serves it, as it serves a circle in any other pose
+/// (`crates/geom-brep/README.md`, "How far `κ_rel` drifts along a
+/// circle"). In the lane is not certifiable: where a rounded outline's
+/// line link meets an arc link, the cylinder band and the torus band meet
+/// G1 along the rolling ball's section, the torus's meridian, and `κ_rel`
+/// vanishes where the section meets the cap, so no witness certificate
+/// can pass there. The section is a row of both bands' charts, known in
+/// advance; the shared row (`crate::row_contact`) is the structural
+/// selector that states it, and asks no jet margin of it.
 pub fn tangent_certificate_lane<T: Real>(
     carrier: &Curve3<T>,
     s1: &Surface<T>,
@@ -413,23 +362,31 @@ pub fn tangent_certificate_lane<T: Real>(
     }
 }
 
-/// The span bounds for `carrier` over `[t0, t1]` at the 9-sample
-/// schedule (docs on [`TangentSpanBounds`]).
+/// The span bounds for `carrier` over `[t0, t1]` read at `samples`
+/// evenly spaced samples, its ends included (docs on
+/// [`TangentSpanBounds`]).
+///
+/// **What the bound supposes**: that the carrier stands within `band`'s
+/// zero threshold of each surface over the whole of `[t0, t1]`. That is
+/// C2's limb 2 for the carrier against each surface, which reads neither
+/// `κ_rel` nor this bound. Each certificate decides it for itself beside
+/// the drift, and a carrier that fails it is refused there.
 pub fn tangent_span_bounds<T: Real>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
+    (t0, t1): (T, T),
+    samples: u32,
+    band: geom_core::Band,
 ) -> Option<TangentSpanBounds<T>> {
-    let step = (t1 - t0) / T::integer(crate::certify::CERT_SAMPLES - 1);
-    tangent_step_bounds(s1, s2, carrier, step)
+    let step = (t1 - t0) / T::integer(samples - 1);
+    tangent_step_bounds(s1, s2, carrier, t1 - t0, step, band)
 }
 
 /// [`tangent_span_bounds`] for samples `step` apart in `carrier`'s
-/// parameter: no bound reads the span's ends, only how far apart the
-/// samples it stands between are (a closed rim's walk reads its phases
-/// at a step of its own).
+/// parameter over a `window` of it: no bound reads where the window
+/// stands, only how long it is and how far apart the samples are (a
+/// closed rim's walk reads its phases at a step of its own).
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
@@ -438,22 +395,26 @@ pub(crate) fn tangent_step_bounds<T: Real>(
     s1: &Surface<T>,
     s2: &Surface<T>,
     carrier: &Curve3<T>,
+    window: T,
     step: T,
+    band: geom_core::Band,
 ) -> Option<TangentSpanBounds<T>> {
     if !tangent_certificate_lane(carrier, s1, s2) {
         return None;
     }
     if let Curve3::Circle(circle) = carrier {
         let f = circle.frame();
-        return circle_span_bounds(
-            s1,
-            s2,
-            f.origin(),
-            f.axis_unit(),
-            circle.radius(),
-            f.u_ref(),
-            step,
-        );
+        let run = drift::CircleRun {
+            center: f.origin(),
+            axis: f.axis_unit(),
+            u: f.u_ref(),
+            radius: circle.radius(),
+            window: window.abs(),
+            eps: T::from_f64(band.zero()),
+        };
+        return Some(TangentSpanBounds {
+            kappa_drift: step.abs() * (run.curvature_rate(s1)? + run.curvature_rate(s2)?),
+        });
     }
     let dir = carrier.as_line()?.dir;
     // Per surface, `sup |dκ/dt|`.
@@ -492,146 +453,6 @@ pub(crate) fn tangent_step_bounds<T: Real>(
         }
     };
     Some(TangentSpanBounds {
-        kappa_drift: step * (drift_of(s1)? + drift_of(s2)?),
-        off_axis: [None, None],
-    })
-}
-
-/// The component of `x` orthogonal to `a`.
-fn perp<T: Real>(x: Vec3<T>, a: UnitVec3<T>) -> Vec3<T> {
-    let a = a.get();
-    x - a * x.dot(a)
-}
-
-/// `√(p² + q²)` — the amplitude of the harmonic `p·cos t + q·sin t`.
-fn amp<T: Real>(p: T, q: T) -> T {
-    (p.powi(2) + q.powi(2)).sqrt()
-}
-
-/// The **circle arm** of [`tangent_span_bounds`] (docs on
-/// [`tangent_certificate_lane`]), for the carrier
-/// `C(t) = c₀ + (û·cos t + v̂·sin t)·R_c`, `v̂ = axis × û`.
-///
-/// **`kappa_drift`**: `κ_rel` is an isometry invariant, so it is
-/// CONSTANT along any carrier motion that is a symmetry flow of both
-/// surfaces (the equivariance principle, applied rather than
-/// assumed). Per surface we measure `dev`, the sup over the span of
-/// how far the carrier's velocity departs from that surface's
-/// Killing field — rotation about its axis (through its axis point)
-/// for sphere/cylinder/torus/cone, plus free translation along the axis
-/// for a cylinder, everything for a plane — and reuse the line arm's
-/// `8·(motion)/r²` accounting with `dev` in place of the motion.
-/// Coaxial ⇒ `dev = 0` ⇒ zero drift, EXACTLY. Off the axis of a torus
-/// or a cone the accounting has no argument (its Hessian is not
-/// constant), so that operand's `dev` rides the bounds as
-/// [`TangentSpanBounds::off_axis`].
-fn circle_span_bounds<T: Real>(
-    s1: &Surface<T>,
-    s2: &Surface<T>,
-    center: Point3<T>,
-    axis: UnitVec3<T>,
-    radius: T,
-    u_ref: Vec3<T>,
-    step: T,
-) -> Option<TangentSpanBounds<T>> {
-    let u = u_ref;
-    let v = axis.get().cross(u_ref);
-    let rc = radius;
-    let two = T::from_f64(2.0);
-    let eight = T::from_f64(8.0);
-    // The Killing-field deviation for rotation about `a` through `o`,
-    // optionally quotienting the free translation along `a`.
-    //
-    // **Both angular directions**: rotation about an axis is a
-    // one-parameter group, so `−a·(p − o)` is as much a Killing field of
-    // the surface as `+a·(p − o)` is — a carrier circle traversed
-    // CLOCKWISE about a cylinder's stored axis is the same coaxial
-    // configuration as one traversed counterclockwise, and only the sign
-    // of the stored `axis` field differs. Both are valid bounds, so the
-    // smaller is taken, and the coaxial configuration yields EXACTLY
-    // zero either way round.
-    let dev_rot = |a: UnitVec3<T>, o: Point3<T>, slide: bool| -> T {
-        let fix = |x: Vec3<T>| if slide { perp(x, a) } else { x };
-        let a = a.get();
-        let dev = |s: T| -> T {
-            let d0 = fix(a.cross(center - o) * s);
-            let d1 = fix(v - a.cross(u) * s);
-            let d2 = fix(u + a.cross(v) * s);
-            d0.norm() + rc * (d1.norm() + d2.norm())
-        };
-        dev(T::one()).min(dev(-T::one())).min(rc)
-    };
-    // Per surface: the drift, and the `dev` of an operand whose drift
-    // has no argument off its axis.
-    let bounds_of = |s: &Surface<T>| -> Option<(T, Option<T>)> {
-        match *s {
-            // A plane's Hessian is zero: it contributes no curvature
-            // drift at all.
-            Surface::Plane { .. } => Some((T::zero(), None)),
-            Surface::Sphere {
-                frame: carrier_frame,
-                radius: r,
-                ..
-            } => {
-                // A sphere is invariant under EVERY rotation about its
-                // centre, so the honest Killing field is the one about
-                // the CIRCLE's axis through the sphere centre: the
-                // frame terms cancel identically (`v̂ = a × û`), and
-                // `dev` collapses to the distance from the sphere
-                // centre to the circle's axis line — exactly the
-                // coaxiality defect.
-                let drift = eight * dev_rot(axis, carrier_frame.origin(), false) / r.get().powi(2);
-                Some((drift, None))
-            }
-            Surface::Cylinder {
-                frame, radius: r, ..
-            } => {
-                let drift =
-                    eight * dev_rot(frame.axis_unit(), frame.origin(), true) / r.get().powi(2);
-                Some((drift, None))
-            }
-            Surface::Torus { frame, ring, .. } => {
-                let major_radius = ring.major_radius();
-                let minor_radius = ring.minor_radius();
-                // The torus Hessian is not bounded by 1/r_minor alone:
-                // the major-direction term adds `|d|/|w| ≤ r/(R − r)`,
-                // so the effective radius is `r·(R − r)/R`.
-                let r_eff = minor_radius * (major_radius - minor_radius) / major_radius;
-                let dev = dev_rot(frame.axis_unit(), frame.origin(), false);
-                Some((eight * dev / r_eff.powi(2), Some(dev)))
-            }
-            // A cone is invariant under rotation about its axis through
-            // its APEX and under nothing else — no free translation, so
-            // the slide quotient is off. Its curvature lever arm is the
-            // carrier's least distance from the axis,
-            // `√(g₀ − A₁ − A₂)` for `g = |w|²`'s harmonic amplitudes,
-            // `R_c` on a coaxial carrier.
-            Surface::Cone { frame, .. } => {
-                let (apex, a) = (frame.origin(), frame.axis_unit());
-                let e = perp(center - apex, a);
-                let up = perp(u, a);
-                let vp = perp(v, a);
-                let g1 = two * rc * amp(e.dot(up), e.dot(vp));
-                let g2 =
-                    rc.powi(2) * amp((up.norm_squared() - vp.norm_squared()) / two, up.dot(vp));
-                let g0 =
-                    e.norm_squared() + rc.powi(2) * (up.norm_squared() + vp.norm_squared()) / two;
-                let g_lo = (g0 - g1 - g2).max(T::zero()).sqrt();
-                let dev = dev_rot(a, apex, false);
-                Some((eight * dev / g_lo.powi(2), Some(dev)))
-            }
-            // No closed form for the spline stand-in or the description
-            // behind it.
-            Surface::Spheroid { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
-        }
-    };
-    let (da, off_a) = bounds_of(s1)?;
-    let (db, off_b) = bounds_of(s2)?;
-    Some(TangentSpanBounds {
-        kappa_drift: step * (da + db),
-        off_axis: [off_a.map(|d| (s1.kind(), d)), off_b.map(|d| (s2.kind(), d))],
+        kappa_drift: step.abs() * (drift_of(s1)? + drift_of(s2)?),
     })
 }

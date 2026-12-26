@@ -1920,12 +1920,14 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
         s1: &'f Surface<T>,
         s2: &'f Surface<T>,
         carrier: &geom::Curve3<T>,
-        t0: T,
-        t1: T,
+        (t0, t1): (T, T),
+        band: Band,
     ) -> Self {
         let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
+        let bounds =
+            crate::tangent_span_bounds(s1, s2, carrier, (t0, t1), crate::CERT_SAMPLES, band);
         Self {
-            drift: crate::tangent_span_bounds(s1, s2, carrier, t0, t1).map(|b| b.kappa_drift),
+            drift: bounds.map(|b| b.kappa_drift),
             ends: Some([
                 (Station::on(carrier, t0), faces),
                 (Station::on(carrier, t1), faces),
@@ -1939,9 +1941,11 @@ impl<'f, T: Decide> WalkSpan<'f, T> {
         s2: &Surface<T>,
         carrier: &geom::Curve3<T>,
         step: T,
+        band: Band,
     ) -> Self {
+        let turn = T::tau();
         Self {
-            drift: crate::tangent::tangent_step_bounds(s1, s2, carrier, step)
+            drift: crate::tangent::tangent_step_bounds(s1, s2, carrier, turn, step, band)
                 .map(|b| b.kappa_drift),
             ends: None,
         }
@@ -2265,7 +2269,7 @@ pub fn must_carry_over_edge<T: Decide>(
     }
     let bend = match second_order_walk(
         reads.into_iter().map(|read| (read.station, read.faces, ())),
-        &WalkSpan::along(s1, s2, carrier, t0, t1),
+        &WalkSpan::along(s1, s2, carrier, (t0, t1), band),
         reach,
         band,
         &mut (),
@@ -4023,7 +4027,7 @@ mod tests {
         let faces = [FaceJet::Implicit(&s1), FaceJet::Implicit(&s2)];
         second_order_walk(
             interior_stations(&axis, f(0.0), f(1.0)).map(|(_, station)| (station, faces, ())),
-            &WalkSpan::along(&s1, &s2, &axis, f(0.0), f(1.0)),
+            &WalkSpan::along(&s1, &s2, &axis, (f(0.0), f(1.0)), band()),
             crate::ReachBounds::exact(fixture_lever(f(1.0))),
             band(),
             script,
@@ -6269,9 +6273,16 @@ mod bend_rows {
             (FRAC_PI_2 - 0.05, 3.0 * FRAC_PI_2 + 0.05),
             (FRAC_PI_2 - 0.15, PI),
         ] {
-            let drift = crate::tangent_span_bounds(&pipe(), &bend(), &rim, t0, t1)
-                .expect("the pair is in the certificate's lane")
-                .kappa_drift;
+            let drift = crate::tangent_span_bounds(
+                &pipe(),
+                &bend(),
+                &rim,
+                (t0, t1),
+                crate::CERT_SAMPLES,
+                band(),
+            )
+            .expect("the pair is in the certificate's lane")
+            .kappa_drift;
             let least = interior_stations(&rim, t0, t1)
                 .map(|(_, st)| {
                     crate::tangent::tangent_jet(&pipe(), &bend(), st.p, st.tau)
@@ -6322,11 +6333,12 @@ mod bend_rows {
 
     /// **A dome on the elbow's end**: the ball of the tube's radius
     /// centred on the end's circle, a meridian of the torus, kisses the
-    /// torus along it with `κ_rel` bounded away from zero, but the circle
-    /// is no symmetry of the torus, so the span's drift bound is not
-    /// beaten and no intrinsic tangency is demanded.
+    /// torus along it with `κ_rel` between 3/4 and 3/2. The circle is no
+    /// symmetry of the torus, and the span's drift bound, 3/4 a radian,
+    /// still leaves the bend clear of zero, so the intrinsic tangency is
+    /// demanded.
     #[test]
-    fn a_dome_on_the_elbows_end_is_not_demanded_intrinsic() {
+    fn a_dome_on_the_elbows_end_is_demanded_intrinsic() {
         let torus = Surface::Torus {
             frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
             ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
@@ -6349,7 +6361,9 @@ mod bend_rows {
                     .abs()
             })
             .fold(f64::MAX, f64::min);
-        let drift = crate::tangent_span_bounds(&torus, &ball, &end, t0, t1).map(|b| b.kappa_drift);
+        let drift =
+            crate::tangent_span_bounds(&torus, &ball, &end, (t0, t1), crate::CERT_SAMPLES, band())
+                .map(|b| b.kappa_drift);
         let v = must_carry_over_edge(
             &torus,
             &ball,
@@ -6361,7 +6375,7 @@ mod bend_rows {
         );
         assert_eq!(
             v,
-            MustCarryVerdict::UnderDetermined,
+            MustCarryVerdict::JetDeterminate,
             "least {least}, drift {drift:?}"
         );
     }
