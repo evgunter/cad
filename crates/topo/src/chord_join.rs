@@ -5565,13 +5565,12 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RingSide, JoinError> {
     let points = loop_points(body, ring)?;
+    let side = |side| match side {
+        Sign::Negative => RingSide::In,
+        _ => RingSide::Out,
+    };
     let paths_from = |points: &[_]| {
-        let side = |side| match side {
-            Sign::Negative => RingSide::In,
-            _ => RingSide::Out,
-        };
-        let read = side_by_paths(body, newf, points, band)?;
-        Ok::<_, JoinError>(read.map(|said| said.map(side)))
+        side_by_paths(body, newf, points, band).map(|read| read.map(|said| said.map(side)))
     };
     let [new, old] = [LoopLegs::of(body, newf)?, LoopLegs::of(body, oldf)?];
     // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
