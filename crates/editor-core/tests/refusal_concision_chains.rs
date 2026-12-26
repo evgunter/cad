@@ -525,6 +525,7 @@ mod payloads {
             verdict: geom_brep::recourse::Classified {
                 margin: MarginDiag::value(5.0e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         }
     }
@@ -868,7 +869,7 @@ mod kernel {
         pub(super) const PROFILE_ERROR: ProfileError = [
             Band, PlaneNotFinite, EmptyLoop, DegenerateSegment,
             NearFullArc, InconsistentArc, ArcBelowSceneResolution, InconsistentEllipse,
-            EllipseBelowSceneResolution, EllipseNearCircle, EllipsePairUnbuilt,
+            EllipseBelowSceneResolution, EllipsePairUnbuilt,
             EllipseContainmentUnbuilt, NonSimple,
             TangentialContact, TangentJointOutOfRange, TangentJointOnFullTurn,
             TangencyContradicted, SliverLoop, MultipleOuterLoops, NestingTooDeep,
@@ -891,12 +892,13 @@ mod kernel {
             SeamArrivalLeverTooShort, DepartureOffDirection, ContinuationTargetOffRay, NoCornerForFillet,
             NoCornerOfPair, FilletArcFlattenedInStorage,
             FilletCarrierBelowSceneResolution, ArcLegOnOpenFillet, ArcLegOnBoundArrival,
-            SeamRetrimsArcFirstSide, NonpositiveLeg, NonpositiveFilletRadius,
+            SeamRetrimsArcFirstSide, NonpositiveLeg, CoordinateAtDeparture, CoordinateUnreached,
+            NonpositiveFilletRadius,
             NonpositiveCircleRadius, NonpositiveEllipseSemiAxis, NonpositiveRectangleSide, DegenerateArcSpec, ArcSweepNotShortOfFullTurn,
             CircleSplitCount, PolygonTooFewVertices, ZeroDirection, NonFiniteDirection,
             UnderflowedDirection, ArcViaCollinear, DegenerateArcChord,
             ArcCenterNotEquidistant, DegenerateArcCenter,
-            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse, StretchNearCircle,
+            NonpositiveStretchFactor, DegenerateStretch, StretchEndOffEllipse,
             DegenerateEllipseChord, ClosesWithNothingDrawn, ArcMissesAuthoredPoint,
             ArcMissBelowSceneResolution, FarEndAnchorWithoutFillet,
             Escalated, Band, Structure, UnderdeterminedLeg, OverdeterminedJunction, ScheduleDisagrees, Deferred,
@@ -914,7 +916,7 @@ mod kernel {
         /// `TraceStepFault`'s arms, for the `Trace/` rows.
         pub(super) const TRACE_STEP_FAULT: TraceStepFault = [
             Undrawn, Unevaluated, NoSuchFace, NoPen, NoHeading, NotARun, OffTrace, NoTrace, NoSuchCrossing,
-            NoTangent, Unreached, Carrier, Uncovered,
+            NoTangent, Carrier, Uncovered,
         ];
     }
 
@@ -961,6 +963,7 @@ mod kernel {
             TangentChordEscalated, TangentChordBendEscalated, TangentChordUnspanned,
             TangentChordRefuted,
             SectionCrossings, SectionDepartureGrazes, SectionArcTangent,
+            SectionArcEscalated, SectionArcWidthEscalated,
         ];
     }
 
@@ -1838,7 +1841,22 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
             NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
                 leg: 1,
                 radius: geom_core::Told::about(&0.0025, geom_core::Dimension::Length, 3),
+                turned: None,
                 reach: geom_core::Told::about(&0.005, geom_core::Dimension::Length, 3),
+                source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
+            }),
+        ),
+        row(
+            "PathSweep/Bend/Turned",
+            NodeErrorKind::PathSweep(PathSweepRefusal::Bend {
+                leg: 1,
+                radius: geom_core::Told::about(&1.0, geom_core::Dimension::Length, 3),
+                turned: Some(geom_core::Told::about(
+                    &0.917,
+                    geom_core::Dimension::Length,
+                    3,
+                )),
+                reach: geom_core::Told::about(&0.95, geom_core::Dimension::Length, 3),
                 source: std::sync::Arc::new(sweep::PathSweepError::TurnsBack { leg: 1 }),
             }),
         ),
@@ -3076,7 +3094,24 @@ fn split() -> Vec<(String, NodeErrorKind)> {
             (
                 "SectionArcTangent",
                 J::SectionArcTangent {
-                    arc: topo::TangentArc::Moved(topo::EdgeKey::default()),
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                },
+            ),
+            (
+                "SectionArcEscalated",
+                J::SectionArcEscalated {
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                    diag: diag(),
+                },
+            ),
+            (
+                "SectionArcWidthEscalated",
+                J::SectionArcWidthEscalated {
+                    face,
+                    ends: (topo::VertexKey::default(), topo::VertexKey::default()),
+                    diag: diag(),
                 },
             ),
             (
@@ -3593,6 +3628,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(5.0e-10),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle, or, if this \
@@ -3606,6 +3642,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so the surfaces cross at a clearer angle",
@@ -3645,6 +3682,7 @@ fn certify_refusals() -> Vec<(&'static str, geom_brep::CertifyError, &'static st
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.0),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
             "Recourse: move the geometry so that edge's faces clearly run farther and none curves \
@@ -5201,13 +5239,6 @@ fn profile() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
-            "EllipseNearCircle",
-            E::EllipseNearCircle {
-                at: a,
-                margin: geom_core::MarginDiag::value(3.0e-10),
-            },
-        ),
-        (
             "EllipsePairUnbuilt",
             E::EllipsePairUnbuilt {
                 first: a,
@@ -5538,6 +5569,37 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "CoordinateAtDeparture",
+            P::CoordinateAtDeparture {
+                axis: profile::CoordinateAxis::X,
+                at: gl(-0.1),
+            },
+        ),
+        (
+            "CoordinateUnreached(behind)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(-0.1),
+                missed: profile::CoordinateMissed::Behind,
+            },
+        ),
+        (
+            "CoordinateUnreached(past the box)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(-0.1),
+                missed: profile::CoordinateMissed::PastTheBox,
+            },
+        ),
+        (
+            "CoordinateUnreached(outside the box)",
+            P::CoordinateUnreached {
+                axis: profile::CoordinateAxis::Y,
+                at: gl(5000.0),
+                missed: profile::CoordinateMissed::OutsideTheBox,
+            },
+        ),
+        (
             "NonpositiveFilletRadius",
             P::NonpositiveFilletRadius { radius: gl(-0.1) },
         ),
@@ -5624,12 +5686,6 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
                 tip_radius: l(0.5),
                 end_radius: l(0.6),
                 off: l(0.15),
-            },
-        ),
-        (
-            "StretchNearCircle",
-            P::StretchNearCircle {
-                difference: l(1e-12),
             },
         ),
         (
@@ -5946,6 +6002,9 @@ fn profile_replay() -> Vec<(String, NodeErrorKind)> {
         (EscalatedAt::Door, Gate::PathContinuationTargetOffset),
         (EscalatedAt::Door, Gate::PathSeamArrivalTurn),
         (EscalatedAt::Door, Gate::PathLegLength),
+        (EscalatedAt::Door, Gate::PathCoordinateAhead),
+        (EscalatedAt::Door, Gate::PathCoordinateGap),
+        (EscalatedAt::Door, Gate::PathCoordinatePastTheBox),
         (EscalatedAt::Door, Gate::PathCornerTurn),
         (EscalatedAt::StoredForm, Gate::VertexSeparation),
         (EscalatedAt::Door, Gate::PathJunctionTurn),
@@ -6074,7 +6133,6 @@ fn trace() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         ("NoTangent", F::NoTangent),
-        ("Unreached", F::Unreached),
         (
             "Carrier/Unsupported",
             F::Carrier(TraceFault::Unsupported {
@@ -7393,6 +7451,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 D::LeavesNeighbour {
                     wall,
                     neighbour: other,
+                    shallow: true,
                 },
             ),
             (
@@ -7442,7 +7501,14 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     edge,
                 },
             ),
-            ("Interfere", D::Interfere { wall, other }),
+            (
+                "Interfere",
+                D::Interfere {
+                    wall,
+                    moved: third,
+                    other,
+                },
+            ),
             (
                 "Passes",
                 D::Passes {
@@ -7462,6 +7528,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                 "InterferenceUncertified",
                 D::InterferenceUncertified {
                     wall,
+                    moved: third,
                     other,
                     refusal: topo::clearance::EngineRefusal::Uncertified {
                         a: wall,
@@ -7610,6 +7677,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
         ),
         offset("NotClosedUnderOffset", O::NotClosedUnderOffset),
         offset("ApproxNesting", O::ApproxNesting),
+        offset("ScrewWall", O::ScrewWall),
         offset("Spheroid", O::Spheroid),
         offset("Escalated", O::Escalated { source: diag() }),
     ];
@@ -7677,10 +7745,18 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     cause: topo::MovedEdgeCause::OffItsReading,
                 },
             ),
-            ("MovedEdgesMeet", R::MovedEdgesMeet { edge, other: edge }),
+            (
+                "MovedEdgesMeet",
+                R::MovedEdgesMeet {
+                    face,
+                    edge,
+                    other: edge,
+                },
+            ),
             (
                 "MovedEdgesUnread",
                 R::MovedEdgesUnread {
+                    face,
                     edge,
                     other: edge,
                     why: geom_brep::curve_pair::MeetUnread::of(

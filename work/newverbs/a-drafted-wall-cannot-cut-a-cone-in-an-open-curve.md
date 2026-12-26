@@ -15,10 +15,11 @@ and a cylinder into a cone, with three exceptions that a user can meet (`DraftEr
 
 - **an open section of a cone.** A countersink's wall turned past the
   angle of the cone's own side meets the cone in a parabola or a
-  hyperbola, and no edge is made of either
-  (`SectionVerdict::OpenConic`, `crates/topo/src/offset_derive.rs`). The
-  boolean refuses the same section, so drafting first is no way through,
-  and the refusal offers a smaller angle;
+  hyperbola, and the reading an offset and a draft share makes an edge of
+  neither (`SectionVerdict::OpenConic`,
+  `crates/topo/src/offset_derive.rs`). The boolean does, as an exact arc
+  over the parts' region (`geom_brep::ConicBranch::arc_over`), so the
+  refusal offers drafting first, and that arc is the way to serve it here;
 - **a drafted cylinder and an upright wall that it crosses**, such as the
   flat of a D-shaped boss, or a second round wall. The cylinder becomes a
   cone, and the flat meets it in a hyperbola, or a parabola where it is

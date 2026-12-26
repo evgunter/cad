@@ -863,7 +863,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Chart lane's cone, sphere, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the
@@ -880,7 +880,7 @@ impl FaceLattice {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
         if let Some(payload) = surface.spline_chart() {
-            face_bound(bounds, payload, fk)?;
+            face_bound(bounds, (surface, payload), fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
@@ -1252,7 +1252,7 @@ pub(crate) mod tests {
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
-        torus_grid_steps, turn_step,
+        spheroid_face_latitudes, spheroid_grid_steps, torus_grid_steps, turn_step,
     };
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -1547,6 +1547,11 @@ pub(crate) mod tests {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
                     }
+                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
+                        let latitudes =
+                            spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
+                        capped(spheroid_grid_steps(delta, *radii, latitudes))
+                    }
                     (
                         Reads::ChartRows { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
@@ -1567,7 +1572,7 @@ pub(crate) mod tests {
                     }
                     (Reads::SplineRows, _) => {
                         let payload = surface.spline_chart().unwrap();
-                        face_bound(&mut bounds, payload, s.face)
+                        face_bound(&mut bounds, (surface, payload), s.face)
                             .unwrap()
                             .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }

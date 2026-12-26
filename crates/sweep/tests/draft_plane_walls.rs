@@ -458,7 +458,7 @@ fn a_pocket_wall_that_runs_into_the_outside_refuses_naming_both() {
     // block's where 1.5·tan α = 0.1.
     let meets = (0.1_f64 / 1.5).atan();
     draft_faces(&operand, &[inside], from_level(0.5, meets - 1e-3), tol()).unwrap();
-    let Err(DraftError::Interfere { wall, other }) =
+    let Err(DraftError::Interfere { wall, other, .. }) =
         draft_faces(&operand, &[inside], from_level(0.5, meets + 1e-3), tol())
     else {
         panic!("the pocket's wall reaches the block's");
