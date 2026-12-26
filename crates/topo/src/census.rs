@@ -95,7 +95,8 @@
 //! - **Genuinely undetected until C9/C6**: the other SAME-solid
 //!   distinct-key curved pairs (the backstop is cross-solid); and one
 //!   cross-solid residue named at that loop: a pair whose ONLY
-//!   meetings are declared has some of its records taken on their word
+//!   meetings are declared is refused for a decided crossing at one, or a
+//!   fault, and what a record's sides leave undecided is taken on its word
 //!   (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
 //!   Cross-solid
 //!   pairs the reach filter CLEARS are cleared soundly (the pads are
@@ -1625,17 +1626,43 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         found.opposed.iter().chain(&found.same_side),
     );
     declared.add_unread(&found.unread);
-    // How many of `contacts` a gate confirmed already, where this is the
-    // read of what its door made.
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let mut since = ContactRecords::default();
+    let unconfirmed = match &asked {
+        Asked::Every | Asked::Arrivals(_) => contacts,
+        // The records its gate confirmed before a door's result is read here.
+        Asked::Made { confirmed, .. } => {
+            let (before, after) = contacts.rows().split_at((*confirmed).min(contacts.len()));
+            declared.touches = before
+                .iter()
+                .flat_map(|row| touches_at_a_vertex(&geo, row.kind()))
+                .collect();
+            since.extend(after.iter().cloned());
+            &since
+        }
+    };
+    // Read before any touch is, since only a confirmed record ties its cells
+    // to a point ([`Ties`]); its findings are reported last.
+    let mut unmet = Vec::new();
+    let met = confirm_records(
+        body,
+        &geo,
+        unconfirmed,
+        band,
+        (region, Reading::Record, Among::Records(&declared)),
+        &mut unmet,
+    );
+    declared.touches.extend(met);
+    // Whether this is the read of what a door made.
     let made = match asked {
-        Asked::Every => None,
+        Asked::Every => false,
         Asked::Arrivals(own) => {
             let trace = trace.as_deref_mut();
             pairs.reads =
                 PairScope::AllButOwn(own.clean(body, &geo, &declared, band, &cands, trace));
-            None
+            false
         }
-        Asked::Made { confirmed, .. } => Some(confirmed),
+        Asked::Made { .. } => true,
     };
     let mut reads = PairReads::reporting();
     sweep_pairs(
@@ -1652,7 +1679,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     report_found_pairs(&found.opposed, &declared, &mut errors);
     sweep_conformal_patches(body, &geo, &declared, (band, region), &pairs, &mut errors);
     // What a solid does to itself is no question of what a door made.
-    if made.is_none() {
+    if !made {
         sweep_same_solid_tangent_lines(body, &declared, band, &cands, &mut errors);
         sweep_self_touch_points(body, &geo, &declared, band, &mut errors);
     }
@@ -1671,24 +1698,10 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
         &mut errors,
     );
     report_unread_rests(found.unread_rests, &declared, &mut errors);
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let mut since = ContactRecords::default();
-    let unconfirmed = match made {
-        None => contacts,
-        Some(confirmed) => {
-            errors = less_the_overlaps(body, &geo, &declared, band, errors);
-            since.extend(contacts.rows().iter().skip(confirmed).cloned());
-            &since
-        }
-    };
-    confirm_records(
-        body,
-        &geo,
-        unconfirmed,
-        band,
-        (region, Reading::Record, Among::Records(&declared)),
-        &mut errors,
-    );
+    if made {
+        errors = less_the_overlaps(body, &geo, &declared, band, errors);
+    }
+    errors.extend(unmet);
     errors
 }
 
@@ -1819,6 +1832,12 @@ struct Declared {
     /// touch of a cell bounding one of its faces against a cell bounding
     /// the other, as its one finding ([`Declared::absorb`]).
     unread: std::collections::BTreeMap<(FaceKey, FaceKey), UnreadPair>,
+    /// **The touches of the confirmed records**, of every kind but the face
+    /// pair ([`confirm_records`]): each a meeting whose sides are read like
+    /// a found one's (C2), and what ties its cells to a point ([`Ties`]). A
+    /// record that is stale, or whose confirm does not decide, is its own
+    /// finding and has none.
+    touches: Vec<TouchSite>,
 }
 
 impl Declared {
@@ -1834,6 +1853,7 @@ impl Declared {
             area: BTreeSet::new(),
             aligned: BTreeSet::new(),
             unread: std::collections::BTreeMap::new(),
+            touches: Vec::new(),
         };
         // Every kind, by name: a new kind fails to compile here until
         // the census says what it backs.
@@ -12404,7 +12424,8 @@ impl Named {
 /// arm 2 reads it.
 #[derive(Clone, Copy, Debug)]
 enum Recorded {
-    /// A v-on-f or v-v record: a touch site the analysis reads.
+    /// The touch of a confirmed record of any other kind, which the
+    /// analysis reads for its sides.
     Site(TouchSite),
     /// A curve or patch face-pair record. It answers for the events on
     /// its boundary only once confirmed, and a confirmed pair is a rest
@@ -12448,6 +12469,8 @@ mod face_pair;
 pub(crate) use face_pair::{faces_apart, faces_parted};
 #[cfg(test)]
 mod depth_gap_fuzz;
+#[cfg(test)]
+mod edge_records;
 mod in_plane;
 #[cfg(test)]
 mod link_fuzz;
@@ -13493,8 +13516,9 @@ enum TouchUnit {
     Site(TouchSite),
 }
 
-/// Every pair a finding or a contact record ties to a point: a vertex
-/// on a vertex, an edge or a face. A link gathers what they tie to its
+/// Every pair a finding or a confirmed contact record
+/// ([`Declared::touches`]) ties to a point: a vertex on a vertex, an edge
+/// or a face. A link gathers what they tie to its
 /// touch point.
 #[derive(Default)]
 struct Ties {
@@ -13505,20 +13529,17 @@ struct Ties {
 
 impl Ties {
     fn of(declared: &Declared, findings: &[ValidationError]) -> Self {
-        let mut ties = Self {
-            vv: declared.vv.iter().copied().collect(),
-            ve: declared.ve.iter().copied().collect(),
-            vf: declared.vf.iter().copied().collect(),
-        };
-        for e in findings {
-            let ValidationError::UnrecordedContact { contact, .. } = e else {
-                continue;
-            };
-            match *contact {
-                CensusContact::VertexVertex { a, b } => ties.vv.push((a, b)),
-                CensusContact::VertexOnEdge { vertex, edge } => ties.ve.push((vertex, edge)),
-                CensusContact::VertexOnFace { vertex, face } => ties.vf.push((vertex, face)),
-                _ => {}
+        let mut ties = Self::default();
+        let found = findings.iter().filter_map(|e| match e {
+            ValidationError::UnrecordedContact { contact, .. } => TouchSite::of(contact),
+            _ => None,
+        });
+        for site in declared.touches.iter().copied().chain(found) {
+            match site {
+                TouchSite::VertexVertex(a, b) => ties.vv.push((a, b)),
+                TouchSite::VertexOnEdge(v, e) => ties.ve.push((v, e)),
+                TouchSite::VertexOnFace(v, f) => ties.vf.push((v, f)),
+                TouchSite::EdgeEdge(..) | TouchSite::EdgeInFace(..) | TouchSite::EdgeCross(..) => {}
             }
         }
         ties
@@ -15875,21 +15896,14 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
         })
     };
     // The contact records naming one entity of each solid, as the one
-    // mapping every reader of them shares: a v-on-f or v-v record is a
-    // touch site the analysis reads; a curve or patch face pair backs
-    // events without a side.
+    // mapping every reader of them shares: a confirmed record that names a
+    // vertex or an edge is a touch site the analysis reads, whatever its
+    // kind; a curve or patch face pair backs events without a side.
     let recorded = |sa: SolidKey, sb: SolidKey| -> Vec<Recorded> {
         let sites = declared
-            .vf
+            .touches
             .iter()
-            .map(|&(v, f)| TouchSite::VertexOnFace(v, f))
-            .chain(
-                declared
-                    .vv
-                    .iter()
-                    .filter(|(a, b)| a < b)
-                    .map(|&(a, b)| TouchSite::VertexVertex(a, b)),
-            )
+            .copied()
             .filter(|site| {
                 let (x, y) = site.entities();
                 straddles(sa, sb, x, y)
@@ -16210,10 +16224,10 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // that sense: `U` near a rest is confined to that slab.
                 //
                 // What it cannot see: a pair whose ONLY meetings are
-                // declared. It is probed, and a declared v-on-f or v-v touch
-                // that decidedly crosses refuses, but a declared touch the
-                // analysis cannot read and the events a declared face pair
-                // backs are taken on the records' word — reading them
+                // declared. It is probed, and a declared touch of any kind but
+                // the face pair that decidedly crosses refuses, but one the
+                // analysis cannot read, or reads in band, and the events a
+                // declared face pair backs are taken on the records' word — reading them
                 // refuses ratified declared seats
                 // (`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`).
                 // A point the two share a key at is no declaration: such a
@@ -16313,7 +16327,9 @@ pub(crate) const TRIM_OUTSIDE_THE_CONTAINMENT_DOOR: crate::contact::ContactReach
 /// declaration must have a geometric witness — dead keys, equal keys,
 /// and coincidence-free records are stale, typed.
 /// `reading` says what each record is read for ([`Reading`]), and
-/// `beside` the records it stands among ([`Among`]).
+/// `beside` the records it stands among ([`Among`]). Answers the touch of
+/// each record it confirms, but a face pair's, which is no one site
+/// ([`Declared::confirm`]).
 fn confirm_records<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
@@ -16321,36 +16337,81 @@ fn confirm_records<T: crate::props::AtRestPolicy>(
     band: Band,
     (region, reading, beside): (Option<T::RegionLane>, Reading, Among<'_>),
     errors: &mut Vec<ValidationError>,
-) {
+) -> Vec<TouchSite> {
+    let mut touches = Vec::new();
     for kind in contacts.kinds() {
-        let (a, b) = match kind {
-            ContactKind::VertexVertex(a, b) => (EntityId::Vertex(a), EntityId::Vertex(b)),
-            ContactKind::VertexEdge(v, e) => (EntityId::Vertex(v), EntityId::Edge(e)),
-            ContactKind::VertexFace(v, f) => (EntityId::Vertex(v), EntityId::Face(f)),
-            ContactKind::EdgeEdge(a, b) => (EntityId::Edge(a), EntityId::Edge(b)),
-            ContactKind::EdgeFace(e, f) => (EntityId::Edge(e), EntityId::Face(f)),
-            ContactKind::FaceFace(a, b) => (EntityId::Face(a), EntityId::Face(b)),
-        };
+        let (a, b) = record_entities(kind);
         let mut found = PairFindings::of(a, b);
-        match kind {
-            ContactKind::VertexVertex(a, b) => confirm_vertex_vertex(geo, a, b, band, &mut found),
+        let met = match kind {
+            ContactKind::VertexVertex(a, b) => {
+                confirm_vertex_vertex(geo, a, b, band, &mut found);
+                vec![TouchSite::VertexVertex(a, b)]
+            }
             ContactKind::VertexEdge(v, e) => {
                 confirm_vertex_on_edge(body, geo, v, e, band, &mut found);
+                vec![TouchSite::VertexOnEdge(v, e)]
             }
             ContactKind::VertexFace(v, f) => {
                 confirm_vertex_on_face(body, geo, v, f, band, &mut found);
+                vec![TouchSite::VertexOnFace(v, f)]
             }
             ContactKind::EdgeEdge(a, b) => {
-                confirm_edge_edge(body, geo, (a, b), (band, reading), &mut found);
+                confirm_edge_edge(body, geo, (a, b), (band, reading), &mut found)
+                    .into_iter()
+                    .collect()
             }
             ContactKind::EdgeFace(e, f) => {
-                confirm_edge_face(body, geo, (e, f), (band, reading, beside), &mut found);
+                confirm_edge_face(body, geo, (e, f), (band, reading, beside), &mut found)
             }
             ContactKind::FaceFace(a, b) => {
                 confirm_face_pair(body, geo, (a, b), (band, region), reading, &mut found);
+                Vec::new()
             }
+        };
+        if found.is_empty() {
+            touches.extend(met);
         }
         errors.extend(found);
+    }
+    touches
+}
+
+/// Whether `finding`, of the pass that read a record of `kind`, says that
+/// the record was not confirmed: that it is stale, or that its two cells
+/// did not read.
+fn refuses_record(finding: &ValidationError, kind: ContactKind) -> bool {
+    if let ValidationError::StaleContactDeclaration { declaration } = finding {
+        return *declaration == kind.stale();
+    }
+    let (a, b) = record_entities(kind);
+    matches!(Named::of(finding), Named::Two(x, y, _) if (x, y) == (a, b) || (x, y) == (b, a))
+}
+
+/// The two entities a record of `kind` names.
+fn record_entities(kind: ContactKind) -> (EntityId, EntityId) {
+    match kind {
+        ContactKind::VertexVertex(a, b) => (EntityId::Vertex(a), EntityId::Vertex(b)),
+        ContactKind::VertexEdge(v, e) => (EntityId::Vertex(v), EntityId::Edge(e)),
+        ContactKind::VertexFace(v, f) => (EntityId::Vertex(v), EntityId::Face(f)),
+        ContactKind::EdgeEdge(a, b) => (EntityId::Edge(a), EntityId::Edge(b)),
+        ContactKind::EdgeFace(e, f) => (EntityId::Edge(e), EntityId::Face(f)),
+        ContactKind::FaceFace(a, b) => (EntityId::Face(a), EntityId::Face(b)),
+    }
+}
+
+/// The touches at a vertex that a confirmed record of `kind` names, read
+/// off its cells: a record of a vertex's touch is one, and an edge–face
+/// record's stand at its edge's conventional vertices.
+fn touches_at_a_vertex<T: Real>(geo: &Geo<T>, kind: ContactKind) -> Vec<TouchSite> {
+    match kind {
+        ContactKind::VertexVertex(a, b) => vec![TouchSite::VertexVertex(a, b)],
+        ContactKind::VertexEdge(v, e) => vec![TouchSite::VertexOnEdge(v, e)],
+        ContactKind::VertexFace(v, f) => vec![TouchSite::VertexOnFace(v, f)],
+        ContactKind::EdgeFace(e, f) => conventional_vertices(geo, e)
+            .into_iter()
+            .map(|v| TouchSite::VertexOnFace(v, f))
+            .collect(),
+        ContactKind::EdgeEdge(..) | ContactKind::FaceFace(..) => Vec::new(),
     }
 }
 
@@ -16423,19 +16484,23 @@ fn conventional_vertices<T: Real>(geo: &Geo<T>, edge: EdgeKey) -> Vec<VertexKey>
 /// `reading` asks ([`Reading::Sides`]), a line edge the face holds has its
 /// material read against the face's ([`run_sides`]): the record answers
 /// for the overlap, never for its sides (D1).
+///
+/// Answers the record's touch where it confirms (`errors` left as it was):
+/// the edge in the face, or each conventional vertex of it inside.
 fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     geo: &Geo<T>,
     (edge, face): (EdgeKey, FaceKey),
     (band, reading, beside): (Band, Reading, Among<'_>),
     errors: &mut PairFindings,
-) {
+) -> Vec<TouchSite> {
+    let along = || vec![TouchSite::EdgeInFace(edge, face)];
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeFace { edge, face },
     };
     if body.get_edge(edge).is_none() || body.get_face(face).is_none() {
         errors.push(stale);
-        return;
+        return Vec::new();
     }
     let line = geo.line_edge(edge);
     let plane = planar_face(geo, face);
@@ -16443,13 +16508,13 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         let runs = match on_plane(e, f, band) {
             Err(in_band) => {
                 errors.undecided(in_band);
-                return;
+                return Vec::new();
             }
             Ok(OnPlane::Whole) => {
                 let before = errors.len();
                 let cells = ef_overlap_cells(body, e, f, geo, band, errors).cells;
                 if errors.len() > before && cells.is_empty() {
-                    return;
+                    return Vec::new();
                 }
                 cells.iter().map(|c| (c.lo.s, c.hi.s)).collect()
             }
@@ -16458,7 +16523,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
                     Ok(run) => run.into_iter().collect(),
                     Err(refused) => {
                         errors.extend(refused);
-                        return;
+                        return Vec::new();
                     }
                 }
             }
@@ -16469,25 +16534,34 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
         } else if reading == Reading::Sides {
             errors.extend(run_sides(body, geo, e, face, &runs, band));
         }
-        return;
+        return along();
     }
+    // Each conventional vertex inside the face is a touch of its own; one
+    // confirms the record, whatever the readings of the others.
+    let mut held = Vec::new();
     for v in conventional_vertices(geo, edge) {
         let mut read = errors.again();
         confirm_vertex_on_face(body, geo, v, face, band, &mut read);
         if read.is_empty() {
-            return;
+            held.push(TouchSite::VertexOnFace(v, face));
+            continue;
         }
-        if read.found().iter().any(|e| {
-            !matches!(
-                e,
-                ValidationError::StaleContactDeclaration {
-                    declaration: StaleDeclaration::VertexOnFace { .. }
-                }
-            )
-        }) {
+        if held.is_empty()
+            && read.found().iter().any(|e| {
+                !matches!(
+                    e,
+                    ValidationError::StaleContactDeclaration {
+                        declaration: StaleDeclaration::VertexOnFace { .. }
+                    }
+                )
+            })
+        {
             errors.extend(read);
-            return;
+            return Vec::new();
         }
+    }
+    if !held.is_empty() {
+        return held;
     }
     let sides = body.proven_edge(edge).record();
     let on_line = [sides.he_plus, sides.he_minus]
@@ -16507,6 +16581,7 @@ fn confirm_edge_face<T: crate::props::AtRestPolicy>(
     if read == point::Read::Stale {
         errors.push(stale);
     }
+    along()
 }
 
 /// `cause`, a reading in band of the pair that `errors` is of, as what the
@@ -17412,20 +17487,26 @@ fn confirm_vertex_on_edge<T: geom::StoresFoot>(
 /// [`curved_overlap_sides`]): the record answers
 /// for the overlap, never for its sides (D1). A crossing at a point is
 /// read for its meeting alone.
+///
+/// Answers the touch the record names: a run where the two lie along each
+/// other, and else a crossing.
 fn confirm_edge_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     geo: &Geo<T>,
     (a, b): (EdgeKey, EdgeKey),
     (band, reading): (Band, Reading),
     errors: &mut PairFindings,
-) {
+) -> Option<TouchSite> {
     let stale = ValidationError::StaleContactDeclaration {
         declaration: StaleDeclaration::EdgeEdge { a, b },
     };
     // Whether the interiors meet is all a record claims.
     match edges_meet(body, geo, (a, b), MeetingAsked::Whether, band) {
         Ok(read) => match read.meeting {
-            EdgesMeeting::Nowhere => errors.push(stale),
+            EdgesMeeting::Nowhere => {
+                errors.push(stale);
+                None
+            }
             // The run's sides, whatever lies beside it: a crossing there is
             // read for its meeting alone, as any crossing is.
             EdgesMeeting::Along { run, .. } if reading == Reading::Sides => {
@@ -17443,14 +17524,19 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
                         errors.extend(curved_overlap_sides(body, (x, y), &met, band));
                     }
                 }
+                Some(TouchSite::EdgeEdge(a, b))
             }
-            EdgesMeeting::Along { .. } | EdgesMeeting::Point(_) => {}
+            EdgesMeeting::Along { .. } => Some(TouchSite::EdgeEdge(a, b)),
+            EdgesMeeting::Point(_) => Some(TouchSite::EdgeCross(a, b)),
         },
         // Meeting at more than one point, or at a point the reading
         // could not show is the only one: the interiors meet, which is
         // all a record of them claims.
-        Err(EdgesUnread::NotOne) => {}
-        Err(EdgesUnread::Finding(finding)) => errors.push(*finding),
+        Err(EdgesUnread::NotOne) => Some(TouchSite::EdgeCross(a, b)),
+        Err(EdgesUnread::Finding(finding)) => {
+            errors.push(*finding);
+            None
+        }
     }
 }
 
@@ -18341,7 +18427,13 @@ impl<'a, T: geom_brep::ScalarLanes> RestReader<'a, T> {
         band: Band,
     ) -> Self {
         let geo = snapshot(body);
-        let ties = Ties::of(&Declared::index(&geo, contacts), findings);
+        let mut declared = Declared::index(&geo, contacts);
+        declared.touches = contacts
+            .kinds()
+            .filter(|&kind| !findings.iter().any(|e| refuses_record(e, kind)))
+            .flat_map(|kind| touches_at_a_vertex(&geo, kind))
+            .collect();
+        let ties = Ties::of(&declared, findings);
         Self {
             body,
             geo,
@@ -20818,12 +20910,10 @@ mod tests {
 
     /// **A `(vertex, edge)` record on a circle edge is witnessed by the
     /// curved lane**: a vertex off the rim's carrier reads stale, as it
-    /// would against a line. The record ties the vertex to the rim for the
-    /// self-touch sweep too, where the sheet's corner face there is still
-    /// pending, so it has no surface to read: the point refuses undecided,
-    /// naming that. Red when the
-    /// arm skips the record or still refuses the circle as unsupported, or
-    /// when the self-touch point passes unread.
+    /// would against a line. That is its one finding: a stale record ties the
+    /// vertex to nothing, so the self-touch sweep reads no point at it. Red
+    /// when the arm skips the record or still refuses the circle as
+    /// unsupported, or when the record ties the vertex to the rim.
     #[test]
     fn a_vertex_on_edge_record_off_a_circle_edge_reads_stale() {
         let mut body = Body::<f64>::new();
@@ -20860,30 +20950,14 @@ mod tests {
         .into_iter()
         .collect();
         let errors = census_and_certify(&body, &records, band(), Tol::witness(), None);
-        assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::StaleContactDeclaration {
-                    declaration: StaleDeclaration::VertexOnEdge { vertex, edge },
-                } if (*vertex, *edge) == (far, rim)
-            )),
-            "{errors:?}"
-        );
-        assert!(
-            !errors
-                .iter()
-                .any(|e| matches!(e, ValidationError::CensusUnsupported { .. })),
-            "{errors:?}"
-        );
-        assert!(
-            errors.iter().any(|e| matches!(
-                e,
-                ValidationError::BoundaryCrossesItselfUndecided {
-                    why: TouchUnread::PendingFace,
-                    ..
-                }
-            )),
-            "the self-touch point refuses, naming the pending face: {errors:?}"
+        assert_eq!(
+            errors,
+            [ValidationError::StaleContactDeclaration {
+                declaration: StaleDeclaration::VertexOnEdge {
+                    vertex: far,
+                    edge: rim,
+                },
+            }]
         );
     }
 

@@ -208,3 +208,26 @@ and never a rest. With the vertex–edge and edge–edge records added to
 
 The bodies are `crates/topo/src/census/pierce_beside_touch.rs`
 (`probe_sunk`, ignored) on the branch `splitdoor/pierce-beside-a-touch`.
+
+## Records that name an edge are read, and what is left (2026-12-26, SPLITDOOR)
+
+A pair on record by vertex–edge, edge–edge or edge–face records was not probed
+and not read at all. It is now
+(`work/splitdoor/a-vertex-on-edge-record-alone-is-never-read-as-a-touch.md`),
+so a pair whose meetings are records of any kind but a face pair's refuses
+where one of them decides a crossing.
+
+**Built bodies that pass still**, on readings in band taken on the records'
+word: two straight bars, one through the other, that touch at edges alone, no
+vertex inside. 1,000 pairs are drawn at each ε, under a drawn affine map, their
+half-widths from a floor of 100ε to 100,000ε up. In each pair that passes,
+every recorded touch reads `InBand` or `PieceInBand`, edge–edge and edge–face
+records alike.
+
+| floor | pass at ε = 1e-6 | pass at ε = 1e-9 |
+|---|---|---|
+| 100ε | 4 of 267 | 19 of 263 |
+| 1,000ε | 0 of 260 | 2 of 218 (at 1,952ε and 2,697ε) |
+| 10,000ε and up | 0 of 473 | 0 of 519 |
+
+The records are supplied by hand: no operation is known to build such a body.
