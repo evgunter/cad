@@ -5,7 +5,7 @@ title: check 6's cover census leaves a sphere's seam region unread where a face 
 status: closed
 opened: 2026-11-25
 closed: 2026-12-26
-pr: 1
+pr: 11279
 priority: P2
 cost: M
 branch: boxfinish/a-seam-region-reads-its-members-as-chart-images
