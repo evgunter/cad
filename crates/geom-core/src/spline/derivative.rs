@@ -824,7 +824,7 @@ fn product<T: Real, const A: usize, const B: usize, const C: usize>(
 /// tensor powers by up to 6×. Both enclose the exact rational product
 /// (`tests::both_bernstein_products_enclose_the_exact_rational_product`);
 /// the measurement is in
-/// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
+/// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 fn product_coefficients<T: Real, X: Copy, Y: Copy, const C: usize>(
     (a, a_nv): (&[X], usize),
     (b, b_nv): (&[Y], usize),

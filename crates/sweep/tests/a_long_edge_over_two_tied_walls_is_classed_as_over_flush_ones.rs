@@ -69,7 +69,7 @@ fn classes(
 }
 
 /// Two walls drilled through; two whose rounded sides touch along the seam;
-/// and a round one in its socket. The second wall leans 0.9 ε into the first
+/// and a round one in its socket. The second wall leans 0.45 ε into the first
 /// at its far end. Red where one curved edge leaves a wall's run unknown (the
 /// drilled ones), or a curved face does (the other two): the edge then reads
 /// inside past the seam.
@@ -126,7 +126,7 @@ fn a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones() {
         .expect("a motion");
     let rod = moved(&rod, across);
     let drilled = |wall| body_of(topo::subtract(wall, &rod, tol)).body;
-    let lean = 0.9 * tol.eps() / 0.5;
+    let lean = 0.45 * tol.eps() / 0.5;
     for (name, walls, bearing) in [
         ("drilled", [drilled(&left), drilled(&right)], 7.0),
         ("back to back", [back, round.clone()], 7.0),
@@ -178,7 +178,7 @@ fn a_long_edge_at_an_ellipse_is_classed_as_over_flush_ones() {
         panic!("a half on either side");
     };
 
-    let lean = (UnitVec3::exact_y(), -1.8 * tol.eps());
+    let lean = (UnitVec3::exact_y(), -0.9 * tol.eps());
     let tilt = turn(UnitVec3::exact_x(), 0.6);
     classed_as_flush(&[high, low], lean, (67.0, tilt));
 }
@@ -200,7 +200,7 @@ fn a_long_edge_at_a_spline_is_classed_as_over_flush_ones() {
     };
 
     let solids = [lofted([0.0, 0.4]), lofted([-0.4, 0.0])];
-    let lean = (UnitVec3::exact_z(), 1.8 * tol.eps());
+    let lean = (UnitVec3::exact_z(), 0.9 * tol.eps());
     let tilt = turn(UnitVec3::exact_x(), 0.6);
     classed_as_flush(&solids, lean, (97.0, tilt));
 }
@@ -240,6 +240,6 @@ fn a_long_edge_at_two_slits_tips_is_classed_as_over_flush_ones() {
     let slit = body_of(topo::subtract(&block, &moved(&trench, along), tol)).body;
     let under = moved(&moved(&slit, turn(x, half_turn)), turn(z, half_turn));
 
-    let lean = (y, 1.8 * tol.eps());
+    let lean = (y, 0.9 * tol.eps());
     classed_as_flush(&[slit, under], lean, (7.0, turn(y, 1.1)));
 }

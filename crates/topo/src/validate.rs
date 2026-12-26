@@ -521,13 +521,17 @@ pub(crate) fn decide<T: Decide, A: geom_core::MarginTerms, N: geom_core::decisio
 
 /// Whether `margin` (metres) is definitely positive on `name` — a
 /// [`decide`] whose every other outcome, an escalation included, is
-/// read as "not definitely positive" by a caller with a fallback.
+/// read as "not definitely positive" by a caller with a fallback. So a zero
+/// says no more than an undecided reading does, and at `Sym` no proof of one
+/// is asked ([`Margin::zero_as_read`]); what is undecided is recorded as
+/// [`decide`] records it.
 pub(crate) fn definitely_positive<N: geom_core::decision::Names, T: Decide>(
     name: N,
     margin: T,
     band: Band,
 ) -> bool {
-    matches!(decide(name, Margin::of(margin), band), Ok(Sign::Positive))
+    let margin = Margin::of(margin).zero_as_read();
+    matches!(decide(name, margin, band), Ok(Sign::Positive))
 }
 
 /// [`decide`] gated on a definitely positive margin
@@ -13017,7 +13021,7 @@ enum Window {
 /// and the other circle's meeting are posed about it.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the circle's stored centre, read by arm 4's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "the circle's stored centre, read by arm 4's decisions (the line's foot and reach, `circles_of`'s pair): owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 fn arc_centre<T: Real>(circle: &geom::Circle<T>) -> geom_core::Point3<T> {
     circle.frame().origin()
@@ -13163,9 +13167,10 @@ fn gaps_apart<T: Decide>(
             AtRestRead::RingMeetGap,
             Margin::of(on_one_line(unit, first, second).apart()),
             band,
-            "a gap shown on one axis holds the two apart, and one shown on neither leaves the pair to the sides and spans",
+            "a proof: a gap shown on one axis holds the two apart, whatever their sides read, and one \
+             shown on neither leaves the pair to the sides and spans, and a refusal to rest on it",
         );
-        if gap.shows_positive() {
+        if gap.prunes(geom_core::SizedPass::Positive).is_some() {
             return (true, Wanting::default());
         }
         left.note(&gap);

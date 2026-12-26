@@ -273,6 +273,31 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     P3).
   - `face_crossings` asks only where there is a window, so that its record
     states whether there was one, which its reader goes on from.
+- 2026-12-25 — **Part 2, its third group, `census.rs`** (`attempts/ladder-sites-3`):
+  `line_holds_another_edge`, `wedges_overlap`, `shared_edge_run`,
+  `planar_interiors_meet`, `meeting_witness` (two names, one for each caller),
+  `arc_interiors_meet`, `face_interiors_meet` and `probe_vertices`. Each has a
+  box row that is red under an undecided reading dropped at its site.
+  - `arc_interiors_meet`'s cuts are read ahead of its pieces and are inside its
+    question. A yes answers past an unread cut, and a no does not.
+  - `face_interiors_meet` is one question of two attempts, the search for a
+    place and then the pieces. No answer moved, and 38 of 8,831 boxes that
+    answered beside an open search are closed by it. The two never disagreed at a
+    point, in the readings where both say something. On a plane, near
+    tangencies, lenses and shared corners, 3,736 where both find a meeting and
+    2,088 where neither does; on one cylinder 840 and 508, on one sphere 398 and
+    142 (`a_place_found_is_never_a_meeting_the_pieces_deny`,
+    `curved_attempt_rows`).
+  - A piece's own undecided rung matters at a point: dropped, the pieces deny a
+    place found. No drawn box shows it.
+  - A corner with no point, and a kernel's fault that the search for a place
+    meets, end their question at once.
+  - `probe_vertices` passes a vertex on another finding's word. Where that left
+    no escalation the record did not say so, and it is named as unread now.
+  - A body's curves certify only over a box narrower than about a tenth of the
+    band's zero either way, so those rows draw their places about the band's
+    edges (`turning`): with the harness's own widths few bodies build, and with
+    its own places no reading turns.
 - 2026-12-24 — **another parting with nothing open, in `geom-brep`**:
   `curve_pair::pose`'s `beside` asks `EdgePairPose::Overlap` in a held attempt,
   and where that is undecided it answers "neither beside nor end to end" and the

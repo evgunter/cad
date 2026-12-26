@@ -1022,6 +1022,8 @@ mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 mod a_space_other_than_the_world_is_checked;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
+#[path = "a_split_through_two_crossing_bores_is_named.rs"]
+mod a_split_through_two_crossing_bores_is_named;
 #[path = "a_stated_bound_is_a_size_that_builds.rs"]
 mod a_stated_bound_is_a_size_that_builds;
 #[path = "a_subtract_cuts_by_every_tool.rs"]
@@ -1229,6 +1231,8 @@ mod a_block_clear_of_a_cube_certifies_whole;
 mod a_boolean_over_a_wide_box_leaves_its_nominals_record_interval;
 #[path = "a_corpus_variable_moved_alone_certifies_interval.rs"]
 mod a_corpus_variable_moved_alone_certifies_interval;
+#[path = "a_turned_lofts_sensitivity.rs"]
+mod a_turned_lofts_sensitivity;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "review_10701_b.rs"]

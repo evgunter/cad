@@ -763,3 +763,46 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11125, the ladders' second group, is mended and read** (7c59be1ec11), and merges on a green run. `blocked`'s row goes to P3: no choice of starts rests on a yes.
 - **PR 10991's M1 is mended**: 0 of 4,098 pairs wrong against 839 of 3,676 on main, and 0 of 56 joined round bars against 24. A union of two whole round bars is named wrongly on main, so the P0 is one for documents. Its reviewer reads the frozen head next.
 - `sweep`'s `all` test binary takes 7 GB to compile at opt 0 and 14 GB at opt 2: builds beside it are killed for memory.
+
+2026-12-26, 03:55Z
+
+- **Merged: PR 11125**, the ladders' second group. Its slow set was red by two rows of main's alone; the flagged census's is filed for GREEN. PR 11268 is next in that line, on the merged main.
+
+2026-12-26, 04:39Z
+
+- **The box half of PR 11053's panic: nothing certifies wrongly.** Of 500 boxes at the rod's own loop 106 answer, 32 past a kept reference, and every one leaves a foot reading of the pair walk's open. So such a rod certifies over no box, and that is what holds the reader up: P2, `a-rod-crossed-by-a-pin-certifies-over-no-box-for-the-pair-walks-foot-readings`. Neither PR 11234 nor PR 10980 takes those readings off.
+- PR 10991 is frozen at 5bbd295756 and with its second reviewer since 04:31Z, for M1's change alone. PR 11268's fix pass is written and being checked.
+
+2026-12-26, 04:51Z
+
+- **PR 11050's last review: approve with fixes**, 1 MAJOR, new with the fix pass. Its cut at a crease's knot lets a leg settle with its corner unread, 2 to 8 zeros off the other edge, where main refuses. No definite meeting is lost in 54,000 readings, and no closed box holds a refusing member. The cure is asked for where a pair crossed a crease alone; the reviewer reruns its draws on it, then the merge.
+
+2026-12-26, 05:07Z
+
+- **PR 11234 is mended and read** (1c8053b5c9), and merges on a green run. Each fault its body names is planted again at the three ε, and red.
+- **PR 11018 is frozen at c10eb8b77f** with PR 11280 in it, and out for its second full review. Of 240,000 whole points about 15 bodies none goes from an answer to a refusal, and it cures `curved_edges::passes`' wrong certificate.
+- `sweep`'s boxed disc row is red on main: at ±1e-2 two aims read the true side, where the row pins that none reads. The curved-edge lane has it.
+
+2026-12-26, 05:09Z
+
+- **PR 10991's lasting names: the second reviewer's MAJOR is cured by their own draws.** 0 of 4,006 pairs named wrongly at the three ε, where main has 193 of 954 on the seeds run on both. Approved with fixes: one paragraph of the body, and an arc's ends read before its square. I read that delta and merge, which closes the program's P0 row.
+
+2026-12-26, 05:14Z
+
+- **PR 11328, a cut loft's `Span`, is frozen at d4a87abc53**: one verdict for each span. It was open on 11 of 54 documents at `f64` and is on none. Its one full review is asked for.
+- A tilted cut's certificate with the door shut takes 16 leaves on main where 18 are pinned; the same lane bisects it and pins it anew.
+
+2026-12-26, 05:51Z
+
+- **PR 11328's review: not mergeable as it is**, one MAJOR with a cure of one line. Where a cell size answers, `Wanting::reading` has taken that size's own undecided readings off the record, and a box about a closed wall's seam certifies over members that refuse; main does not. The cure keeps every box the PR gains.
+- **The same trap may stand at every caller of `Wanting::reading` whose work can answer.** That lane sweeps them next, in a PR of its own (P1), and PR 11310's lane is told.
+- PR 11234's first run was red on its own formatting, and on a fuzz seed of `a_graze_of_a_far_centred_conic_is_read_wrong_nowhere` that the lane runs on main; four timing reds are rows that main gained since. PR 11268's fix pass has main merged in and runs its last checks.
+
+2026-12-26, 06:13Z
+
+- **PR 11268 merged** (796058ac8c1), the census's eight ladders as questions. Its two attempts on one cylinder and one sphere agree wherever both read. Its red run was main's: two known rows, and three census rows over the bar of an edited file, filed for GREEN (`three-census-rows-of-main-are-over-the-edited-rows-bar`).
+
+2026-12-26, 06:42Z
+
+- **PR 11234 merged**: every one-sided test says what it hands on where it is not shown (`prunes`, `answers`, `answers_among`). Its reds were main's.
+- **PR 11260 (BOXFINISH) made main read far-centred conics wrong at `f64`**, found by 11234's run and shown at the merge and its parent. Said on that PR, and the P1 row is moved to `work/boxfinish`.

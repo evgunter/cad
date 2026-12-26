@@ -1673,6 +1673,12 @@ impl<T: Decide> Unread<T> {
         }
     }
 
+    /// Whether the refusal carries an escalation
+    /// ([`Self::escalation_as`]), minting none.
+    pub(crate) fn in_band(&self) -> bool {
+        matches!(self.why(), Some(Unsettled::InBand(_) | Unsettled::Zero(..)))
+    }
+
     /// **The escalation the refusal carries**: the in-band reading's, or
     /// the nonzero gate's rejection of a decided zero, minted here (and
     /// so logged only for a reading that refuses as a whole). `None` for
