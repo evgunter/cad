@@ -859,3 +859,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - `confirm_line_in_curved_face` hides no member in the poses drawn: its record holds it. A guarding row and P3, own PR after 11310.
 - PR 10991 at bc0e70c1bfa: `face_run` reads through the face's view. Merges on its run.
 - PR 11434 ready at 22e48135230, merges on green. 11328's 732 slow wedge and loft rows: two reds, both known.
+
+2026-12-26, 10:13Z
+
+- **The P0's cure is PR 11494** at d5843738371, one line of `Run::passed`; an outside read and the hosted run are on.
+- The nightly of 05:23Z (main at 8ac85a28f1): 164 rows red over its shards, nearly all with a row in the tracker. One of ours: `a_half_round_boss_with_a_drilled_wall_blends` at the least ε refuses in the P0's words. No other row of our merges since the 25th is red.
+- PR 11344's one red of its own is the time of a row (0.391 s): its draw is to be halved.
