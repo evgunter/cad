@@ -10,8 +10,10 @@ use geom::{Curve3, Frame, Line};
 use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, StatedCurve};
 use geom_core::{Band, Point2, Tol};
 use profile::RawLoop;
-use sweep::Section;
-use sweep::test_support::{finished, prism_at, stacked_at};
+use sweep::test_support::{
+    corners, finished, lofted_cylinder, prism_at, revolved_about_y, stacked_at,
+};
+use sweep::{Revolution, Section};
 use topo::construction::Construct;
 use topo::{AtRestBody, Body, CurveGeom, EdgeKey, HalfEdgeKey};
 
@@ -191,6 +193,84 @@ fn an_edge_grown_by_a_kill_keeps_no_row_of_its_part() {
                     body.kev_describing(made.he_minus, &[(edge, spec.clone())], tol())
                         .unwrap_or_else(|e| panic!("{told}: {e:?}"));
                     holds_no_stale_row(&told, body, edge);
+                }
+            }
+        }
+    }
+}
+
+/// A cone, a ball and a ring, each whole and as a wedge, and a cylinder
+/// whose walls are splines bounded by arcs.
+fn round_bodies() -> Vec<(&'static str, Body<f64>)> {
+    let cone = || corners(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.5)]);
+    let ball = || vec![(Point2::new(0.0, -1.0), 1.0), (Point2::new(0.0, 1.0), 0.0)];
+    let ring = || vec![(Point2::new(2.0, -0.5), 1.0), (Point2::new(2.0, 0.5), 1.0)];
+    let wedge = Revolution::Partial(2.0);
+    [
+        ("a cone", revolved_about_y(cone(), Revolution::Full, tol())),
+        ("a cone's wedge", revolved_about_y(cone(), wedge, tol())),
+        ("a ball", revolved_about_y(ball(), Revolution::Full, tol())),
+        ("a ball's wedge", revolved_about_y(ball(), wedge, tol())),
+        ("a ring", revolved_about_y(ring(), Revolution::Full, tol())),
+        ("a ring's wedge", revolved_about_y(ring(), wedge, tol())),
+        ("the two-arc sphere", two_arc_sphere()),
+        ("a lofted cylinder", lofted_cylinder(1.0, tol())),
+    ]
+    .into_iter()
+    .map(|(name, body)| (name, topo::test_support::completed(body, tol()).unwrap()))
+    .collect()
+}
+
+/// **`set_edge_curve` on round charts, twice over**: each line and circle
+/// of [`round_bodies`] on a carrier renamed by less and by more than half a
+/// turn, and by whole turns, and then given that curve again.
+#[test]
+fn a_round_charts_edge_described_twice_keeps_no_stale_row() {
+    for (name, body) in round_bodies() {
+        let mut described = 0;
+        for edge in body.edges().map(|(e, _)| e) {
+            for by in [0.375, 4.0, -4.0] {
+                let Some(spec) = renamed(stored_spec(&body, edge), by) else {
+                    continue;
+                };
+                for (state, mut body) in whole_and_half_minted(&body, edge) {
+                    for time in ["once", "twice"] {
+                        let told = format!("{name}, {state}, {edge:?} by {by}, {time}");
+                        body.set_edge_curve(edge, spec.clone(), tol())
+                            .unwrap_or_else(|e| panic!("{told}: {e:?}"));
+                        holds_no_stale_row(&told, body.clone(), edge);
+                        described += 1;
+                    }
+                }
+            }
+        }
+        assert!(described > 0, "{name}: no edge was described");
+    }
+}
+
+/// **`kev_describing` on round charts, whichever piece of the split it
+/// kills.** Red on a cone where the grown edge's joint is decided at the
+/// vertex the kill takes away and not at the apex, and on a half-minted
+/// ring, wedge and sphere where the element out of the grown edge's half is
+/// kept (`LoopDiscontinuity`).
+#[test]
+fn a_round_charts_edge_grown_by_a_kill_keeps_no_stale_row() {
+    for (name, body) in round_bodies() {
+        for edge in body.edges().map(|(e, _)| e) {
+            let (spec, (t0, t1)) = (stored_spec(&body, edge), params(&body, edge));
+            for at in [0.25, 0.75] {
+                let mut split = body.clone();
+                let made = split
+                    .split_edge(edge, t0 + at * (t1 - t0), tol())
+                    .unwrap_or_else(|e| panic!("{name}, {edge:?}: {e:?}"));
+                let first = halves(&split, edge)[0];
+                for (kill, kept) in [(made.he_minus, edge), (first, made.new_edge)] {
+                    for (state, mut body) in whole_and_half_minted(&split, kept) {
+                        let told = format!("{name}, {state}, {edge:?} at {at}, {kept:?} kept");
+                        body.kev_describing(kill, &[(kept, spec.clone())], tol())
+                            .unwrap_or_else(|e| panic!("{told}: {e:?}"));
+                        holds_no_stale_row(&told, body, kept);
+                    }
                 }
             }
         }
