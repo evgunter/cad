@@ -656,7 +656,13 @@ impl Bench {
                     && let Some(brings) = &group.brings
                 {
                     brought_back(run, brings, asked)?;
-                    door = Door::of(run.doc(), &self.standing, &product, (read, asked))?;
+                    // The list has every one now: what is left is what they
+                    // were made of.
+                    let listed = match asked {
+                        Asked::Whole => Asked::AsListed,
+                        of_one => of_one,
+                    };
+                    door = Door::of(run.doc(), &self.standing, &product, (read, listed))?;
                 }
                 let places = matches!(door, Door::Add(_) | Door::Place(_));
                 let of_members = |entry: &Entry| entry.var() == read && entry.is_member();
