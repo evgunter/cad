@@ -154,7 +154,7 @@ pub(crate) fn judge(
 /// `clear_by` on points evaluated about the far centre. That walk reads
 /// the conic clear of its own point at `u·far`, so the candidate is
 /// dropped. It is not the belly's reading
-/// (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`).
+/// (`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`).
 fn far_line_grazes(far: f64, arc_held: bool) -> (usize, usize, usize, usize) {
     let band = band();
     let mut rng = test_utils::fuzz::start("curve_pair::far_line_grazes");
