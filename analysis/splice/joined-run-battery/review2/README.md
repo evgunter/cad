@@ -60,3 +60,12 @@ number):
 | 11881 | (1.0000, 0.8114) | 1.2372 | 0.0213 | 0.07 | 0.00 |
 | 10781 | (0.4137, 0.0000) | 2.7735 | 0.0227 | 0.09 | 0.00 |
 | 4081 | (1.0000, 0.0861) | 1.0547 | 0.0446 | 0.77 | 0.23 |
+
+## `rv12_post`, and the slotted and round scenes of `rv9_random`
+
+- `rv12_post` (a module of `reduce.rs`): posts and ridges whose edge stands 2 to
+  12ε inside or outside a slab's side, upright and steep, in every order of four
+  members, then six more operations. `RV_NAME` asks one family.
+- `rv9_random` with `RV_SLOT=slot`, `notch` or `both` cuts the base's top, and lays
+  a ridge across the cuts. `RV_DRUM=seamless` puts a drum in the base's place:
+  the boolean refuses most of those scenes itself.

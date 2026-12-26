@@ -78,7 +78,7 @@ fn rv8_chain() {
         let short = std::env::var("RV_SHORT").ok().map(|s| s.parse::<f64>().unwrap());
         let solid = |s: &Solid| { let mut s = s.clone(); if let Some(len) = short && s.0.len() == 4 && s.0[0].1 == 0.8 { s.2 = 1.0 + len * sine * zero; } let s = &s; let mut b = Body::<f64>::new();
             fx::prism_ops(&mut b, &s.0, (s.1, s.2), |x, y, z| Point3::new(x + d * (z - 1.0), y + c * (z - 1.0), z), fx::FaceGeometry::Certified, tol);
-            fx::describe_as_intersections(&mut b, tol); crate::finish(crate::Built::of(b), tol).map_err(|e| format!("fixture {e:?}")) };
+            fx::describe_as_intersections(&mut b, tol); if std::env::var("RV_CUB").is_ok() { splines(&mut b, tol); } crate::finish(crate::Built::of(b), tol).map_err(|e| format!("fixture {e:?}")) };
         let member = |i: usize| -> Result<crate::AtRestBody<f64>, String> { let x = solid(&of[i].0)?; match &of[i].1 { None => Ok(x), Some(cut) => match crate::subtract(&x, &solid(cut)?, tol) { Ok(crate::BooleanResult::Body(g)) => Ok(g.body), o => Err(format!("fixture {:?}", o.err())) } } };
         let run = || -> Result<f64, String> {
             let mut at = member(order[0])?;
@@ -88,4 +88,11 @@ fn rv8_chain() {
         let said = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) { Err(_) => "PANIC".to_owned(), Ok(Ok(v)) => if { let owed = owed[*k] - if less { own[*k][*order.last().unwrap()] } else { 0.0 }; (v - owed).abs() < if short.is_some() { 2e-2 } else { 2e-5 } } { "right".into() } else { format!("WRONG {v} owed {}", owed[*k]) }, Ok(Err(e)) => format!("refused {}", e.chars().take(330).collect::<String>()) };
         println!("BAT {name} {sine} {lean} {order:?}: {said}");
     }); });
+}
+
+/// Each edge that runs along the seam stated as the same line on a cubic.
+fn splines(a: &mut Body<f64>, tol: Tol) {
+    let e = geom_core::Vec3::new(1.0, 0.0, 0.0);
+    let of: Vec<_> = a.edges().map(|(k, _)| k).filter(|&k| { let c = a.proven_edge(k).certified().unwrap(); let (t0, t1) = c.params(); let d = c.carrier().eval(t1) - c.carrier().eval(t0); d.norm() > 0.2 && d.normalize().dot(e).abs() > 0.99999 }).collect();
+    if !of.is_empty() { super::rv3_bars::state_as_cubics_of(a, e, tol, of.len()); }
 }
