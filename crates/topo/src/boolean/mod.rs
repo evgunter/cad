@@ -218,9 +218,9 @@ mod door_meter;
 pub(crate) mod edge_join;
 mod fan;
 mod fate;
+mod finish;
 #[cfg(test)]
 mod fitted_corner_rows;
-mod finish;
 mod fragments;
 mod glue;
 #[cfg(test)]
