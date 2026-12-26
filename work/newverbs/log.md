@@ -570,3 +570,12 @@ Nothing dispatched.
   a constant radius drafts first and rounds after. So
   `a-cylinder-wall-drafts-into-a-cone` follows the crossing case, in the
   same lane.
+- 2026-12-26 — **Whether a part leaves its mould is a question of the whole
+  body, and normals alone do not settle it** (`newverbs/release-check`,
+  design note): a line along the pull has to meet the material in one
+  stretch, and a spiral ramp or two towers fail that with no face at fault.
+  Two arguments from normals decide the common parts, and the outline of
+  the shadows decides the rest. The kernel question is being built.
+  How a document says it is a fork (an assertion, or a check that reports),
+  since `crates/editor-core/CHECKS.md` DS8 names it for the one and the
+  assertions' clause points to the other. Two designers weigh it.
