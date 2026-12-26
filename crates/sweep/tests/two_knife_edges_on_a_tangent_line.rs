@@ -23,7 +23,7 @@ use topo::{
     validate_pseudomanifold,
 };
 
-fn tol() -> Tol {
+pub(crate) fn tol() -> Tol {
     Tol::witness()
 }
 
@@ -31,12 +31,12 @@ fn tol() -> Tol {
 /// along the plane, `−y` into the material and `z` along the line, and a
 /// scale.
 #[derive(Clone, Copy, Debug)]
-struct Pose {
-    turned: bool,
-    scale: f64,
+pub(crate) struct Pose {
+    pub(crate) turned: bool,
+    pub(crate) scale: f64,
 }
 
-const POSES: [Pose; 4] = [
+pub(crate) const POSES: [Pose; 4] = [
     Pose {
         turned: false,
         scale: 1.0,
@@ -67,14 +67,14 @@ impl Pose {
     }
 
     /// The point at `(x, y, z)` of the section's frame, in its scale.
-    fn at(self, [x, y, z]: [f64; 3]) -> Point3<f64> {
+    pub(crate) fn at(self, [x, y, z]: [f64; 3]) -> Point3<f64> {
         let (o, [u, v, w]) = self.frame();
         o + (u * x + v * y + w * z) * self.scale
     }
 
     /// The outline `verts` (`x`, `y`, the bulge of the segment that
     /// leaves there) over `z ∈ [from, to]`.
-    fn prism(self, verts: &[(f64, f64, f64)], (from, to): (f64, f64)) -> Body<f64> {
+    pub(crate) fn prism(self, verts: &[(f64, f64, f64)], (from, to): (f64, f64)) -> Body<f64> {
         let (_, [u, v, _]) = self.frame();
         let plane: SketchPlane<f64> = sketch_from_axes(self.at([0.0, 0.0, from]), u, v, tol());
         let verts = verts
@@ -92,7 +92,7 @@ fn quarter() -> f64 {
 
 /// The circle of radius `r` that touches the plane `y = 0` at the origin
 /// from below, a vertex there and one opposite.
-fn disc(r: f64) -> [(f64, f64, f64); 2] {
+pub(crate) fn disc(r: f64) -> [(f64, f64, f64); 2] {
     [(0.0, 0.0, 1.0), (0.0, -2.0 * r, 1.0)]
 }
 

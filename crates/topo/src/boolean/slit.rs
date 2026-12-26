@@ -569,17 +569,17 @@ where
         read.insert(edge);
         let mut parting = Vec::new();
         for LiesIn { face, held } in faces {
-            if let Some(tangent) = walls_inside(body, edge, face, band)? {
-                parting.push((face, tangent, held.divides, held.lies));
+            if walls_inside(body, edge, face, band)? {
+                parting.push((face, held.divides, held.lies));
             }
         }
-        let (face, flat, divides, lies) = match parting[..] {
+        let (face, divides, lies) = match parting[..] {
             [] => continue,
             [one] => one,
             // Pieces of the edge lie in several faces, across their
             // boundaries: divided against all of them at once, its pieces
             // are read again.
-            [first, ..] if parting.iter().all(|&(_, _, divides, _)| divides) => first,
+            [first, ..] if parting.iter().all(|&(_, divides, _)| divides) => first,
             [(face, ..), ..] => {
                 return Err(BooleanError::EdgeInFace {
                     edge,
@@ -589,9 +589,6 @@ where
             }
         };
         let refused = |gap| BooleanError::EdgeInFace { edge, face, gap };
-        if flat {
-            return Err(refused(EdgeInFaceGap::Tangent));
-        }
         if divides {
             if pieces.contains(&(edge, face)) {
                 return Err(refused(EdgeInFaceGap::Redivided));
@@ -2031,13 +2028,13 @@ fn holding<T: crate::props::AtRestPolicy>(
                 }
             );
             return match walls_inside(body, e, f, band) {
-                Ok(Some(_)) => unplaced(read),
+                Ok(true) => unplaced(read),
                 // A definite `Crossed` cannot hold of an edge lying in
                 // the face's interior: a face of the edge leaving on the
                 // material side would part two sectors of the face's
                 // material, which no solid holds. So the edge does not
                 // lie in the face.
-                Ok(None)
+                Ok(false)
                 | Err(BooleanError::EdgeInFace {
                     gap: EdgeInFaceGap::Crossed,
                     ..
@@ -2829,17 +2826,19 @@ mod torus_rows {
 /// midpoint, each face's direction into itself off the line (its
 /// outward normal crossed with its half's tangent: a face lies to the
 /// left of its half) against `f`'s outward normal there, levered at the
-/// edge's chord. `Some` where both go in, with whether either face is
-/// tangent to `f` along the line; `None`
-/// where both go out (the edge touches `f` from outside its wedge).
+/// edge's chord, or where a face is tangent to `f` along a straight line,
+/// how far it bends off `f` toward the material. `true` where both go
+/// in; `false` where both go out (the edge touches `f` from outside its
+/// wedge).
 ///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`] ([`EdgeInFaceGap::Crossed`]) where they
 /// go to opposite sides, ([`EdgeInFaceGap::NoNormal`]) where `f` or a
 /// face of the edge has no normal there, or ([`EdgeInFaceGap::Tangent`]) where a face is
-/// tangent along the line to `f` and goes into its material or, `f`
-/// curved, does not bend away from it ([`bend_across`]);
+/// tangent to `f` along the edge and which way it bends off `f` is not
+/// read (the edge no line, a surface [`bend_across`] does not read, the
+/// two bent alike) or, `f` curved, it does not bend away;
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
 fn walls_inside<T: geom_brep::ScalarLanes>(
@@ -2847,7 +2846,7 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     e: EdgeKey,
     f: FaceKey,
     band: Band,
-) -> Result<Option<bool>, BooleanError> {
+) -> Result<bool, BooleanError> {
     let refused = |gap| BooleanError::EdgeInFace {
         edge: e,
         face: f,
@@ -2906,7 +2905,6 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         super::sectors::FaceShape::of_face(body, f, "a face an edge lies in lost its carrier")?
             == super::sectors::FaceShape::Plane;
     let mut inside = [false; 2];
-    let mut flat = [false; 2];
     for (k, (he, dir)) in [
         (edge.record().he_plus, tangent),
         (edge.record().he_minus, -tangent),
@@ -2979,21 +2977,15 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
                     Sign::Positive | Sign::Zero if !floor_flat => {
                         return Err(refused(EdgeInFaceGap::Tangent));
                     }
-                    Sign::Positive => {
-                        flat[k] = true;
-                        true
-                    }
-                    Sign::Zero => {
-                        flat[k] = true;
-                        coplanar()?
-                    }
+                    Sign::Positive => true,
+                    Sign::Zero => coplanar()?,
                 }
             }
         };
     }
     match inside {
-        [true, true] => Ok(Some(flat[0] || flat[1])),
-        [false, false] => Ok(None),
+        [true, true] => Ok(true),
+        [false, false] => Ok(false),
         _ => Err(refused(EdgeInFaceGap::Crossed)),
     }
 }

@@ -1898,6 +1898,8 @@ mod a_booleans_searches_name_what_stands;
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
+#[path = "a_cut_tangent_inside_a_face_leaves_two_knife_edges.rs"]
+mod a_cut_tangent_inside_a_face_leaves_two_knife_edges;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
