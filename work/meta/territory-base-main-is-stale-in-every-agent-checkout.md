@@ -2,10 +2,11 @@
 id: territory-base-main-is-stale-in-every-agent-checkout
 kind: issue
 title: work.py territory --base main answers against a ref that is ~1000 commits stale in a fresh worktree, and the false number reads as a real crossing
-status: open
+status: dispatched
 opened: 2026-09-22
 priority: P3
 cost: E
+branch: embedsmooth/quick-metatools
 ---
 
 

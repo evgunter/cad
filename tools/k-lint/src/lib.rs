@@ -13,10 +13,12 @@
 //! # What gets flagged
 //!
 //! 1. **In-band / invalid outcomes** — a recorded `indeterminate` is a
-//!    margin INSIDE the ambiguity band `(ε, Kε)` (maximal fragility;
-//!    the kernel refused typed), an `invalid` is a poisoned margin. So is
-//!    a length read `within` the band and past ε: its margin is in band,
-//!    whatever its reader made of it, and it answered.
+//!    margin INSIDE the ambiguity band `(ε, Kε)` (maximal fragility),
+//!    and an `invalid` is a poisoned margin. So is a length read `within`
+//!    the band and past ε: its margin is in band, whatever its reader
+//!    made of it, and it answered. An `indeterminate` is not by itself a
+//!    refusal: the deciding site may refuse or fold, and
+//!    `docs/K-REPORT.md`'s M11 addendum says how to read a landing.
 //! 2. **Band proximity** (the spec's "within 10^2 of the ambient band
 //!    at ANY supported ε row" — the sweep runs all three supported ε
 //!    rows, so every row is linted at its own recorded band):
@@ -505,10 +507,10 @@ impl Reason {
     /// **Which RULE this reason belongs to, as the CLI tallies it.**
     ///
     /// The distinction is load-bearing since M10-6: rule 1 detects a
-    /// margin in the band, undecided (`indeterminate`) or a length read as
-    /// within it (`within`), or a poisoned one (`invalid`) — a defect wherever it appears, and
-    /// the trigger ERROR-DESIGN E6 names for re-opening the K
-    /// question. Rules 2 and 3 detect margins that are DECIDED but sit
+    /// margin in the band, classified `indeterminate` or a length read as
+    /// within it (`within`), or a poisoned one (`invalid`) — to be read
+    /// wherever it appears, and the trigger ERROR-DESIGN E6 names for
+    /// re-opening the K question. Rules 2 and 3 detect margins that are DECIDED but sit
     /// near a threshold or below a calibrated floor — a statement
     /// about the distribution, which a population that refines margins
     /// toward zero by construction will make in bulk without anything
