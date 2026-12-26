@@ -556,6 +556,31 @@ fn a_keel_beside_a_spline_floor_is_read_by_its_fitted_slope() {
     }
 }
 
+/// **A spline hands over no bend, also where its own slope stands for its
+/// direction**: the keel beside the spline floor, leaving either end and at its
+/// middle. Its bend by its ends is the fit's, some thousands of times its
+/// curve's.
+#[test]
+fn a_keel_beside_a_spline_floor_has_no_bend() {
+    let k = keel();
+    let band = Band::linear(tol()).unwrap();
+    let mut tool = pocket::<f64>(k, true, k.slope);
+    net_floor(&mut tool);
+    let ends = [P::new(-HALF, 0.0, 0.0), P::new(HALF, 0.0, 0.0)];
+    let (keel, _) = edge(&tool, ends[0], ends[1]);
+    let halves = tool.get_edge(keel).unwrap();
+    let (plus, minus) = (halves.he_plus, halves.he_minus);
+    let curve = tool.edge(keel).unwrap().certified().unwrap();
+    let middle = curve.carrier().eval(0.5);
+    for he in [plus, minus] {
+        let from = tool.half_edges[he].start;
+        let left = departure(&tool, from, he, band).unwrap();
+        assert!(!left.line && left.bend.is_none(), "{left:?}");
+        let inside = half_edge_tangent(&tool, he, middle, band).unwrap();
+        assert!(inside.bound.bend.is_none(), "{inside:?}");
+    }
+}
+
 /// **Two solids that meet along a spline edge are read there by their faces**
 /// (`curved_edge_at`): the solid over the two floors and the one under them
 /// share the keel and rest along it, and the solid over them with a copy of
