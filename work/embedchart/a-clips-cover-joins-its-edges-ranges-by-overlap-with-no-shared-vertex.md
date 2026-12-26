@@ -16,7 +16,7 @@ failing body.
 
 `crates/topo/src/injective.rs`, `sides_are_the_faces`, reads a clip's
 side as the face's own where `covered` holds of the ranges `run_on`
-returns: every edge of the merged clip (`edge_ranges`, each range the
+returns: every edge of the merged clip (`line_run`, each range the
 outer hull of its two stored ends, `along`), run on past its corners.
 `covered` sorts the ranges and joins any two that touch or overlap
 (`if a > reach { break }`). A merged clip's edges are the edges on one

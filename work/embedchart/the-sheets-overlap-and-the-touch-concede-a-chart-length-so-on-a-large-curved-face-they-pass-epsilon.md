@@ -132,5 +132,5 @@ known body refuses on it now; it stands for an end that is at no corner. A
 blanket slack at the turn's scale is not sound
 (`work/embedchart/a-clips-edge-end-a-rounding-wide-at-interval-reads-as-reaching-the-cell-past-it.md`,
 "Mechanism"). The form that is: per copy, the larger of `few_ulps` at the
-stored end and at the cell, carried by `turned_copies`, with rows in both
+stored end and at the cell, carried by `copies_near`, with rows in both
 directions.

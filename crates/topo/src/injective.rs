@@ -9478,7 +9478,7 @@ fn corners(b: &Boundary, c: &Clip, d: &Clip) -> BTreeSet<VertexKey> {
 }
 
 /// **The ranges a clip's side is its edges' over, run on past its
-/// corners**: its edges' ([`edge_ranges`]), each run on, from an end at
+/// corners**: its edges' ([`line_run`]), each run on, from an end at
 /// a corner it makes with a clip on the other axis ([`corners`]), to
 /// that clip's line's far bound. The rectangle's side ends at that
 /// bound, while the edge ends at the corner: the edge end's reading and
