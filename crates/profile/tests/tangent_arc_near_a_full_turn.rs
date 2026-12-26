@@ -24,8 +24,8 @@ use crate::common::{tol, try_replay_at};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathError,
+    ProfileError, ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 const ULP: f64 = f64::EPSILON;
@@ -34,7 +34,7 @@ const ULP: f64 = f64::EPSILON;
 /// the tangent arc to `p`, and the chord home.
 fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(a),
+        Step::Start(a),
         Step::Toward { dx: cx, dy: cy },
         Step::ArcTo(ArcData::End {
             target: Target::Point(p),
@@ -47,9 +47,11 @@ fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64
 /// the reversed director, then home — `forward`'s arc, retraced.
 fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(p),
-        Step::ArcOnto(Target::Point(a)),
-        Step::Toward { dx: -cx, dy: -cy },
+        Step::Start(p),
+        Step::ArcOnto(DirectedTarget::Point {
+            p: a,
+            dir: Direction::Toward { dx: -cx, dy: -cy },
+        }),
         Step::LineTo(Target::Start),
     ]
 }
@@ -490,7 +492,7 @@ fn the_through_point_arc_near_a_full_turn_keeps_its_end_vertex() {
         let turn = core::f64::consts::TAU - 2.7 / r;
         let b = Point2::new(r * turn.sin(), r * (1.0 - turn.cos()));
         let steps = vec![
-            Step::At(a),
+            Step::Start(a),
             Step::ArcTo(ArcData::Via {
                 q: Point2::new(0.0, 2.0 * r),
                 target: Target::Point(b),
@@ -575,7 +577,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
         let turn = core::f64::consts::TAU - 2.7 / r;
         let b = Point2::new(r * turn.sin(), r * (1.0 - turn.cos()));
         let steps = vec![
-            Step::At(a),
+            Step::Start(a),
             Step::ArcTo(ArcData::Center {
                 c: Point2::new(0.0, r),
                 winding: profile::ArcSweep::Ccw,
@@ -662,7 +664,7 @@ fn short_arcs_keep_their_end_vertex_by_every_mode() {
         ] {
             let steps = match leg {
                 None => vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::ArcTo(ArcData::End {
                         target: Target::Point(b),
@@ -671,7 +673,7 @@ fn short_arcs_keep_their_end_vertex_by_every_mode() {
                     Step::LineTo(Target::Start),
                 ],
                 Some(leg) => vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::ArcTo(leg),
                     Step::LineTo(Target::Point(home)),
                     Step::LineTo(Target::Start),

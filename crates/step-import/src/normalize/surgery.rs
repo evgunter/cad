@@ -22,6 +22,7 @@ use geom_core::Point3;
 
 use crate::entities::{EdgeSpec, EdgeUse, SolidSpec};
 use crate::error::StepImportError;
+use crate::origin::MadeAt;
 
 /// The vertex a use starts at.
 pub(crate) fn use_start(solid: &SolidSpec, u: EdgeUse) -> u64 {
@@ -68,7 +69,8 @@ pub(crate) struct Split {
 }
 
 /// Splits edge `id` at its interior parameters `at`, increasing, each
-/// new vertex placed as its [`Place`] says, and walks every use of the
+/// new vertex placed as its [`Place`] says and made for what its
+/// [`MadeAt`] says, and walks every use of the
 /// edge in the shell through the pieces. A B-spline carrier is split
 /// into its children on the parent's own parameter; any other carrier
 /// is shared by the pieces over their sub-intervals. Each piece is a
@@ -81,7 +83,7 @@ pub(crate) struct Split {
 pub(crate) fn split_edge(
     solid: &mut SolidSpec,
     id: u64,
-    at: &[(f64, Place)],
+    at: &[(f64, Place, MadeAt)],
     mint: &mut dyn FnMut() -> u64,
 ) -> Option<Split> {
     let spec = solid.edges.get(&id)?;
@@ -89,7 +91,7 @@ pub(crate) fn split_edge(
         Curve3::Nurbs(ref c) => {
             let mut out = Vec::with_capacity(at.len() + 1);
             let mut rest = c.as_ref().clone();
-            for &(t, _) in at {
+            for &(t, ..) in at {
                 let (lo, hi) = rest.split_at(t).ok()?;
                 out.push(Curve3::Nurbs(Arc::new(lo)));
                 rest = hi;
@@ -102,7 +104,7 @@ pub(crate) fn split_edge(
     let points = at
         .iter()
         .zip(&carriers)
-        .map(|(&(_, place), lo)| match (place, lo) {
+        .map(|(&(_, place, _), lo)| match (place, lo) {
             (Place::At(q), _) => Some(q),
             (Place::Joint, Curve3::Nurbs(c)) => c.control().last().copied(),
             (Place::Joint, _) => None,
@@ -119,7 +121,7 @@ pub(crate) fn split_edge(
     }
     ends.push(spec.end);
     let params: Vec<f64> = std::iter::once(spec.t0)
-        .chain(at.iter().map(|&(t, _)| t))
+        .chain(at.iter().map(|&(t, ..)| t))
         .chain(std::iter::once(spec.t1))
         .collect();
     let pieces: Vec<u64> = carriers
@@ -147,24 +149,27 @@ pub(crate) fn split_edge(
         })
         .collect();
     expand_uses(solid, id, &pieces);
-    Some(Split {
-        vertices: ends[1..ends.len() - 1].to_vec(),
-        pieces,
-    })
+    let vertices = ends[1..ends.len() - 1].to_vec();
+    let made_for = vertices
+        .iter()
+        .copied()
+        .zip(at.iter().map(|&(.., why)| why));
+    solid.made.divided(id, &pieces, made_for);
+    Some(Split { vertices, pieces })
 }
 
 /// Splits `edge` at its interior parameter `t`, the new vertex placed
-/// at `point` exactly and both halves' intervals re-derived from their
+/// at `point` exactly, made for `why`, and both halves' intervals re-derived from their
 /// endpoints, as a re-import derives them ([`split_edge`] otherwise).
 /// Answers the new vertex.
 pub(crate) fn split_at_point(
     solid: &mut SolidSpec,
     edge: u64,
-    t: f64,
-    point: Point3<f64>,
+    (t, point, why): (f64, Point3<f64>, MadeAt),
     mint: &mut dyn FnMut() -> u64,
 ) -> Result<u64, StepImportError> {
-    let Some(Split { vertices, pieces }) = split_edge(solid, edge, &[(t, Place::At(point))], mint)
+    let Some(Split { vertices, pieces }) =
+        split_edge(solid, edge, &[(t, Place::At(point), why)], mint)
     else {
         return Err(StepImportError::Topology {
             id: edge,
@@ -334,7 +339,7 @@ pub(crate) fn relink(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
 
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
@@ -389,7 +394,7 @@ mod tests {
             edges,
             vertices,
             surfaces: BTreeMap::new(),
-            band_seams: BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         (solid, vec![vec![fwd(10), fwd(11), fwd(12), fwd(13)]])
     }
@@ -508,11 +513,12 @@ mod tests {
                     ),
                 },
             )]),
-            band_seams: BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let q = Point3::new(FRAC_PI_4.cos(), FRAC_PI_4.sin(), 0.0);
         let mut next = 100;
-        let v = split_at_point(&mut solid, 7, TAU + FRAC_PI_4, q, &mut || {
+        let why = crate::origin::MadeAt::Seam { face: 2 };
+        let v = split_at_point(&mut solid, 7, (TAU + FRAC_PI_4, q, why), &mut || {
             next += 1;
             next
         })

@@ -9,6 +9,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 
 [[package]]
+name = "bvh"
+version = "0.0.0"
+dependencies = [
+ "geom-core",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -38,6 +45,15 @@ name = "either"
 version = "1.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "252afb9ae5eaa683babdc6a068b3f5726eb19e05070c731f9b2a23a7c3e8ed34"
+
+[[package]]
+name = "geom"
+version = "0.0.0"
+dependencies = [
+ "bvh",
+ "geom-core",
+ "strum",
+]
 
 [[package]]
 name = "geom-core"
@@ -123,6 +139,7 @@ dependencies = [
 name = "profile"
 version = "0.0.0"
 dependencies = [
+ "geom",
  "geom-core",
 ]
 

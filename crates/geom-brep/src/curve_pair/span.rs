@@ -1361,6 +1361,10 @@ impl<'a, T: Decide> Span<'a, T> {
     where
         T: geom::StoresFoot,
     {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the closest pair's polish starts at it"
+        )]
         let from = other
             .foot(
                 self.carrier.eval(near),

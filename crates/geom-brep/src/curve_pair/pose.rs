@@ -913,11 +913,13 @@
 //! of the other span far from every root, and the spans change sides at a root
 //! that the end does not stand at.
 //!
-//! **At it is a distance between two points.** A meeting accounts for the root
-//! nearest it, unless that is decided to be past the band of it. The meeting's own
-//! rise off a curve says nothing here: a corner may stand off its arc by up to the
-//! zero, and a line through it at an angle `φ` then crosses the arc `ε/φ` away.
-//! One function reads this for every kind of pair ([`not_at_the_found`]).
+//! **At it is a distance between two points**, short of the band's escalation. The
+//! meeting's own rise off a curve says nothing here: a corner may stand off its arc
+//! by up to the zero, and a line through it at an angle `φ` then crosses the arc
+//! `ε/φ` away. This arm asks none of it. It offers every root, and the reader that
+//! every candidate passes reads the distance (`Ring`): at the meeting the root is
+//! dropped, past it the root is read on both spans, and one that is neither is held
+//! as undecided.
 //!
 //! *Not yet*: a corner is stored to the last digit, and that over the angle can
 //! put its own root past the band at a fine tolerance. A sound corner is then not
@@ -946,12 +948,13 @@
 //!   above: the extreme. A leg folded back over its neighbour is this where the
 //!   lens between them is shallow, its far crossing one with the touch, and the
 //!   touch then stands away from the joint;
-//! - **else** every root that is at no found meeting.
+//! - **else** every root.
 //!
 //! **Two ellipses, and an ellipse and a circle, divide nothing out**: the
-//! subdivision offers every root, whatever the ends found, and those at no found
-//! meeting are left. A touch whose crossings are not at it is offered as those
-//! ([`cut_deep`]).
+//! subdivision offers every root, whatever the ends found. A touch whose crossings
+//! are not at it is offered as those ([`cut_deep`]), in either order of the pair.
+//! Which pairs refuse still depends on the order, since the subdivision runs on the first one's angle
+//! (`EdgePairPose::CoplanarSubTouch`, `EdgePairPose::CoplanarSubSide`).
 //!
 //! An offered place on both spans is a meeting beside the found one. Where a run
 //! joins it to that, the meeting says that its stretch took the place in
@@ -959,10 +962,14 @@
 //! pair escalates (`MeetRead::Stretch`, C5). Off a span it is none, so a cusp
 //! whose arcs only touch, or whose crossing is behind its joint, is one meeting.
 //!
-//! **Over a box the roots are as wide as the rounding over the angle they cross
-//! at.** The one nearest a found meeting is that meeting's where it cannot be told
-//! from it, as a corner known only to a box is on both curves. Where neither is
-//! nearest both are offered, and the pair refuses (`MeetRead::PairGap`).
+//! **Over a box an answer holds at every member.** A root is the meeting's where it is
+//! within the escalation of it at each, and is named where it is past it at each.
+//! Between, the pair refuses, unless the root is decided off a span.
+//!
+//! *Not yet*: over a box a root comes out as wide as the rounding over the angle that
+//! the curves cross at, and a sound corner near a tangent refuses, most of all at a
+//! fine tolerance
+//! (`work/ovoid/the-plane-reader-refuses-corners-and-pairs-that-seg-answers.md`).
 //!
 //! **All of this is of a pair given in one plane.** One read as in one plane
 //! ([`Coplanarity::Read`]) has its roots by the reflection of the found one, and is
@@ -1699,7 +1706,12 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 /// on, not a certified parameter.
 pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
     let (t0, t1) = s.params();
-    s.carrier().foot(q, geom::mid_param(t0, t1), band).seed()
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a foot's seed: a candidate the pose reads the pair at, which certifies nothing"
+    )]
+    let at = s.carrier().foot(q, geom::mid_param(t0, t1), band).seed();
+    at
 }
 
 /// **Each span's ends, read against the other** (module docs, "The
@@ -3000,7 +3012,7 @@ fn line_beside_conic<T: geom::StoresFoot>(
             for theta in range.roots() {
                 roots.extend(place(theta, Root::Unread)?);
             }
-            return Ok(Pose::Generic(not_at_the_found(roots, known, band)));
+            return Ok(Pose::Generic(roots));
         }
     };
     Ok(match harmonic {
@@ -3622,15 +3634,7 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     };
     match coplanar {
         Coplanar::Circles => coplanar_circles(ka, kb, (planes, slant), &place, known, band),
-        Coplanar::Ellipses => {
-            let found = coplanar_ellipses(a, (ka, kb), planes, &place, band)?;
-            Ok(match (planes, found) {
-                (Coplanarity::Given, Pose::Generic(roots)) => {
-                    Pose::Generic(not_at_the_found(roots, known, band))
-                }
-                (_, pose) => pose,
-            })
-        }
+        Coplanar::Ellipses => coplanar_ellipses(a, (ka, kb), planes, &place, band),
     }
 }
 
@@ -3947,7 +3951,7 @@ fn coplanar_circles<T: Decide>(
         }
         Owed::Other(_) | Owed::Across => {
             let roots = [ahead, behind].map(|root| place(root, Root::Unread));
-            return Ok(Pose::Generic(not_at_the_found(roots.into(), known, band)));
+            return Ok(Pose::Generic(roots.into()));
         }
     };
     Ok(match harmonic {
@@ -4091,37 +4095,6 @@ fn cut_deep<T: Decide>(
     });
     (!cut.iter().all(|&(at_the_touch, _)| at_the_touch))
         .then(|| cut.map(|(_, at)| place(at, Root::Unread)))
-}
-
-/// **The roots that no found meeting accounts for**, of a pair given in one plane
-/// (module docs, "A root at a found meeting"): a meeting accounts for the root
-/// nearest it, unless that is decided to be past the band of it as a point. A
-/// nearest that is not decided is none, and a touch is no root.
-fn not_at_the_found<T: Decide>(
-    mut roots: Vec<Candidate<T>>,
-    known: &[Candidate<T>],
-    band: Band,
-) -> Vec<Candidate<T>> {
-    for found in known {
-        let far = |c: &Candidate<T>| (c.point - found.point).norm();
-        let nearer = |k: usize, l: usize| {
-            first_road(Sign::Negative, || {
-                let (k, l) = (far(&roots[k]), far(&roots[l]));
-                geom_core::k_stats::param_order(EdgePairPose::RootSide, k, l)
-                    .map_err(geom_core::Escalation::erased)
-            })
-        };
-        let nearest = (0..roots.len()).find(|&k| {
-            !matches!(roots[k].root, Root::Contact(_))
-                && (0..roots.len()).all(|l| l == k || nearer(k, l))
-        });
-        if let Some(k) = nearest
-            && super::ringed_by([found.point], roots[k].point, band).ringed
-        {
-            roots.remove(k);
-        }
-    }
-    roots
 }
 
 /// **Two ellipses in one plane** (module docs): the first's level on

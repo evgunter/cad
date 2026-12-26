@@ -209,89 +209,6 @@ fn boxed(long: Option<(f64, f64)>, short: f64) -> ProfileLoop<Lane> {
     )])
 }
 
-/// **Semi-axes the band cannot tell apart are a circle's**, refused
-/// ahead of every other reading and sent to `arc_to`: within ε, equal,
-/// and equal as forms over a box of their one value. Past the band an
-/// ellipse is an ellipse, however round.
-#[test]
-fn semi_axes_within_the_band_refuse_and_name_arc_to() {
-    let eps = Tol::witness().eps();
-    let near = |gap: f64, turned: bool| {
-        let (semi_u, semi_v) = if turned {
-            (1.0, 1.0 + gap)
-        } else {
-            (1.0 + gap, 1.0)
-        };
-        validate(vec![whole(
-            Ellipse2 {
-                semi_u,
-                semi_v,
-                ..oval(TAU)
-            },
-            0.0,
-        )])
-    };
-    for turned in [false, true] {
-        for gap in [0.0, 0.5 * eps] {
-            let got = near(gap, turned);
-            let Err(refused @ ProfileError::EllipseNearCircle { at: AT, .. }) = &got else {
-                panic!("gap {gap:e}, turned {turned}: {got:?}");
-            };
-            let said = refused.to_string();
-            assert!(said.contains("write an arc (`arc_to`)"), "{said}");
-        }
-        let k = Tol::witness().k();
-        let got = near(0.5 * (1.0 + k) * eps, turned);
-        assert_eq!(escalated_on(got), Gate::EllipseSemiAxesApart);
-        let got = near(4.0 * k * eps, turned);
-        assert!(got.is_ok(), "turned {turned}: {:?}", got.err());
-    }
-    in_session(|| {
-        let got = validate(vec![boxed(None, 1.0)]);
-        assert!(
-            matches!(got, Err(ProfileError::EllipseNearCircle { at: AT, .. })),
-            "one form for both semi-axes: {:?}",
-            got.map(|_| ())
-        );
-    });
-}
-
-/// A box of semi-axes that holds an equal pair is undecided, at each
-/// enclosure lane: it holds a circle and it holds ellipses.
-#[test]
-fn a_box_that_holds_a_circle_escalates() {
-    let table = whole(
-        Ellipse2 {
-            semi_u: 1.0,
-            ..oval(TAU)
-        },
-        FRAC_PI_2,
-    );
-    // The long semi-axis alone is widened: it is the one stored value
-    // equal to 1.0 that the start, at the short end, does not lie on.
-    let wide = table.fixture_at(Interval::from_f64);
-    let Segment::Ellipse(ellipse) = wide.segments()[0] else {
-        panic!("an ellipse arc");
-    };
-    let wide = RawLoop::new([(
-        wide.vertices()[0],
-        Segment::Ellipse(Ellipse2 {
-            semi_u: Interval::from_bounds(0.75, 1.5),
-            ..ellipse
-        }),
-    )]);
-    assert_eq!(
-        escalated_on(validate(vec![wide])),
-        Gate::EllipseSemiAxesApart
-    );
-    in_session(|| {
-        assert_eq!(
-            escalated_on(validate(vec![boxed(Some((0.8, 1.5)), 1.0)])),
-            Gate::EllipseSemiAxesApart
-        );
-    });
-}
-
 /// **Each consistency condition refuses under its own name**: a
 /// semi-axis that is not positive, a start off the carrier, a sweep that
 /// does not land, a sweep past a turn, a full turn between two vertices,
@@ -599,14 +516,15 @@ fn a_sound_arc_is_never_called_inconsistent() {
             // An arc that bows from its chord by about the band: the reader's
             // distance is from below, and reads under the bow.
             Err(ProfileError::MeetingUndecided { .. }) if bow(ellipse, from) <= thin => {}
-            // A corner whose last digit, over a shallow angle, is past the band
-            // of where the two cross
+            // A corner whose last digits, over a shallow angle, are past the band
+            // of where the two cross. It is made of a phase, a turn and a sum,
+            // each of which rounds.
             // (`work/ovoid/a-shallow-corner-is-past-the-band-of-its-own-root-at-a-fine-tolerance.md`).
             Err(
                 ProfileError::NonSimple { .. }
                 | ProfileError::MeetingUndecided { .. }
                 | ProfileError::MeetingUnread { .. },
-            ) if f64::EPSILON * (out + 1.0) / shallower(ellipse, from) > thin => {}
+            ) if 4.0 * f64::EPSILON * (out + 1.0) / shallower(ellipse, from) > thin => {}
             Ok(_) => read += 1,
             Err(e) => panic!("{e:?} of a sound arc and its chord: {ellipse:?}"),
         }

@@ -341,6 +341,14 @@ impl Shape {
         }
     }
 
+    /// Its radius, and none for a line.
+    fn radius(self) -> f64 {
+        match self {
+            Self::Line(..) => 0.0,
+            Self::Arc { r, .. } => r,
+        }
+    }
+
     /// How far `q` is from its carrier.
     fn off(self, q: P) -> f64 {
         match self {
@@ -463,12 +471,30 @@ fn stays_within(s: Shape, o: Shape, [p, q]: [P; 2], reach: f64) -> bool {
 }
 
 /// **Whether `p` and `q` are one crossing of the carriers, solved for twice**: the
-/// two stand no farther apart between them than their rounding, `slack`, which over
+/// two stand no farther apart between them than `rounding` ([`stored_apart`]), which over
 /// a shallow angle is a long way along. It asks the carriers, since an end that `q`
 /// is at may stand a zero off the other segment's.
-fn one_root(s: Shape, o: Shape, [p, q]: [P; 2], slack: f64) -> bool {
+fn one_root(s: Shape, o: Shape, [p, q]: [P; 2], rounding: f64) -> bool {
     let [from, to] = [p, q].map(|p| s.share(s.foot(p)));
-    (0..=16).all(|k| o.off(s.along(from + (to - from) * f64::from(k) / 16.0)) <= slack)
+    (0..=16).all(|k| o.off(s.along(from + (to - from) * f64::from(k) / 16.0)) <= rounding)
+}
+
+/// **How far two carriers of these radii are off each other by the rounding of their
+/// stored numbers alone**, beside a vertex `far` from the origin: what every judge
+/// here allows a crossing.
+///
+/// In half-units of the three sizes' sum, 18. A centre is a product, a quotient and a
+/// sum to each coordinate, `3√2` on the plane, and a radius and the vertex are a
+/// rounding each: `3√2 + 2` for each carrier, 12.5 for the two. A judge's own reading
+/// of the depth is four more. The last 1.5 is the reader's own reading of it, which
+/// is a rounding for each radius and one for the vertex off what a judge reads: it
+/// charges 16 half-units of the radii to an extreme that it has computed, so a judge
+/// that allowed only the 16.5 would fault it at the edge of that.
+///
+/// It is a bound and not what drawing makes: the most seen on drawn corners is 1.6. So
+/// a crossing of 2 to 18 half-units is allowed though no rounding made it.
+pub fn stored_apart(radii: [f64; 2], far: f64) -> f64 {
+    18.0 * f64::EPSILON / 2.0 * (radii[0] + radii[1] + far)
 }
 
 /// The two ends of the segments' overlap, where it is longer than `escalate`
@@ -504,11 +530,12 @@ fn overlap([s, o]: [Shape; 2], (escalate, zero): (f64, f64)) -> Option<[P; 2]> {
 /// thousandth is the second order of the two lengths.
 const SEG_REACHES: f64 = 2.002;
 
-/// **Whether the two carriers cross only by the rounding of their numbers**, `slack`:
+/// **Whether the two carriers cross only by the `rounding` of their numbers**
+/// ([`stored_apart`]):
 /// the extreme of their distance that comes nearest passes zero by no more. Two
 /// circles drawn to touch are stored so, and where their bends are near each other
 /// the crossings that the rounding makes stand centimetres from the touch.
-fn crosses_by_rounding(pair: [Shape; 2], slack: f64) -> bool {
+fn crosses_by_rounding(pair: [Shape; 2], rounding: f64) -> bool {
     let passes = match pair {
         [Shape::Line(..), Shape::Line(..)] => return false,
         [Shape::Line(a, b), Shape::Arc { c, r, .. }]
@@ -521,7 +548,7 @@ fn crosses_by_rounding(pair: [Shape; 2], slack: f64) -> bool {
             (r + q - between).abs().min((between - (r - q).abs()).abs())
         }
     };
-    passes.abs() <= slack
+    passes.abs() <= rounding
 }
 
 /// How much of a distance past an arc's end `seg`'s span margin keeps.
@@ -706,6 +733,9 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                     .collect();
                 let (c, m) = (points(&c), points(&m));
                 let held = |p: P, q: P| stays_within(s, o, [p, q], escalate + slack);
+                let ends = p.pair.iter().flat_map(|s| s.ends).map(at);
+                let farthest = ends.fold(0.0, |most: f64, p| most.max(p.0.hypot(p.1)));
+                let rounding = stored_apart([s, o].map(Shape::radius), farthest);
                 // A place `seg` reads past an arc's end by its margin there.
                 let off = |p: P| far(p, s.foot(p)).max(far(p, o.foot(p)));
                 let past = |p| off(p) > zero - slack && off(p) * kept <= escalate + slack;
@@ -717,12 +747,12 @@ pub fn judge_pair<T: Lane>(p: &PairAsRead<T>, band: Band) -> Result<Option<Diffe
                             continue;
                         }
                         let found = if other.iter().any(|&q| held(p, q)) {
-                            let twice = |&q: &P| one_root(s, o, [p, q], slack);
+                            let twice = |&q: &P| one_root(s, o, [p, q], rounding);
                             let crosses = seg_alone
                                 && crosses.contains(&p)
                                 && !other.iter().any(twice)
                                 && !touches.iter().any(|&q| held(p, q))
-                                && !crosses_by_rounding([s, o], slack);
+                                && !crosses_by_rounding([s, o], rounding);
                             match stretch {
                                 Difference::StretchNamesWhatItTookIn if crosses => stretch,
                                 _ if crosses => {
