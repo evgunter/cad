@@ -492,7 +492,9 @@ pub fn classify_dihedral_reported<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<(Dihedral<T>, geom_core::MarginDiag), WedgeEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map_err(Into::into)
+    read_dihedral(s1, s2, p, reach, band)
+        .map(|(dihedral, decided)| (dihedral, decided.margin))
+        .map_err(Into::into)
 }
 
 /// The first-order reading at `p` as its token, with the wedge
@@ -504,7 +506,7 @@ fn read_dihedral<T: Decide>(
     p: Point3<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(Dihedral<T>, Decided), FirstOrderEscalation> {
     read_faces(
         FaceJet::Implicit(s1),
         FaceJet::Implicit(s2),
@@ -528,7 +530,7 @@ pub(crate) fn read_faces<T: Decide>(
     tangent: Option<geom_core::Vec3<T>>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(Dihedral<T>, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(Dihedral<T>, Decided), FirstOrderEscalation> {
     for face in [&f1, &f2] {
         if let FaceJet::Implicit(surface) = face {
             curvature_read(surface, band)?;
@@ -1569,8 +1571,8 @@ pub(crate) fn wedge_decided<T: Decide>(
     p: Point3<T>,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
-    read_dihedral(s1, s2, p, reach, band).map(|(dihedral, margin)| (dihedral.class(), margin))
+) -> Result<(DihedralClass, Decided), FirstOrderEscalation> {
+    read_dihedral(s1, s2, p, reach, band).map(|(dihedral, decided)| (dihedral.class(), decided))
 }
 
 /// The wedge between two faces whose normals at the point are `n1` and
@@ -1582,7 +1584,7 @@ fn wedge_of<T: Decide>(
     n2: geom_core::Vec3<T>,
     arm: ReachBounds<'_, T>,
     band: Band,
-) -> Result<(DihedralClass, geom_core::MarginDiag), FirstOrderEscalation> {
+) -> Result<(DihedralClass, Decided), FirstOrderEscalation> {
     let magnitudes = n1.norm() * n2.norm();
     let sin_theta = n1.cross(n2).norm() / magnitudes;
     // The collapsed-arm gate (module docs): the wedge margin is only
@@ -1605,7 +1607,7 @@ fn wedge_of<T: Decide>(
     // because that product reaches zero, or a gradient is undefined
     // over the enclosure. Poison is a structure question
     // (`Real::is_poison`), not a decision on the value.
-    let Decided { sign, margin } =
+    let decided @ Decided { sign, .. } =
         decide_at_reach(DIHEDRAL_WEDGE_ROWS, Levered::first(sin_theta), arm, band).map_err(
             |diag| {
                 if diag.source().margin.is_invalid() && !magnitudes.is_poison() {
@@ -1625,7 +1627,7 @@ fn wedge_of<T: Decide>(
         // "definitely not coincident".
         Sign::Negative => DihedralClass::Transverse,
     };
-    Ok((class, margin))
+    Ok((class, decided))
 }
 
 /// **The arm gate's escalation, quoted at the wedge it meters**: the arm
@@ -2967,6 +2969,17 @@ pub enum WedgeEnd {
 }
 
 impl WedgeEnd {
+    /// **Which side of a half turn the end is on**, by the angle of
+    /// material: a cusp's is the least there is, so it is convex, and a
+    /// slit's the greatest, so it is concave.
+    #[must_use]
+    pub const fn side(self) -> Convexity {
+        match self {
+            Self::Cusp => Convexity::Convex,
+            Self::Slit => Convexity::Concave,
+        }
+    }
+
     /// The verdict's name, for messages.
     #[must_use]
     pub const fn name(self) -> &'static str {
@@ -3256,7 +3269,7 @@ mod tests {
         };
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Arm, Some(quoting))
+            (WedgeRung::Arm, quoting)
         );
     }
 
@@ -3373,7 +3386,7 @@ mod tests {
         let in_band = Indeterminate {
             margin: MarginDiag::value(-5e-9),
             band: b,
-            predicate: Some(WedgeRead::Arm.erased()),
+            predicate: WedgeRead::Arm.erased(),
             terminal_sliver: false,
         };
         let negative = reject(Margin::of(-1e-3));
@@ -3507,15 +3520,11 @@ mod tests {
             if b.offer_deciding(extent).is_none() {
                 // The arm offers no tolerance (D4 ¶4), so there is none
                 // to decide the wedge by: the arm keeps its own margin.
-                assert_eq!(
-                    err.diag().predicate,
-                    Some(WedgeRead::Arm.erased()),
-                    "{extent:e}"
-                );
+                assert_eq!(err.diag().predicate, WedgeRead::Arm.erased(), "{extent:e}");
                 assert_eq!(m, extent, "{extent:e}");
                 continue;
             }
-            assert_eq!(err.diag().predicate, Some(WedgeRead::ArmWedge.erased()));
+            assert_eq!(err.diag().predicate, WedgeRead::ArmWedge.erased());
             assert!((m - theta.sin() * extent).abs() <= 1e-6 * m, "{m:e}");
         }
         let err = classify_dihedral(
@@ -3529,7 +3538,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Arm, Some(WedgeRead::Arm.erased()))
+            (WedgeRung::Arm, WedgeRead::Arm.erased())
         );
         assert_eq!(
             err.diag().margin.diagnostic_f64_for_error_text(),
@@ -3599,10 +3608,7 @@ mod tests {
             frame: geom::Frame::new(c0, r(Vec3::new(0.0, -1.0, 0.0)), r(Vec3::unit_x())),
         };
         let p = c0 + r(Vec3::new(0.0, 0.0, 0.3));
-        assert_eq!(
-            quoted(&cyl, &pl, p),
-            (Some(WedgeRead::Arm.erased()), extent)
-        );
+        assert_eq!(quoted(&cyl, &pl, p), (WedgeRead::Arm.erased(), extent));
         if offers {
             assert_eq!(
                 classify_dihedral(
@@ -3623,7 +3629,7 @@ mod tests {
             let o = Point3::origin();
             assert_eq!(
                 quoted(&floor, &at(theta), o),
-                (Some(WedgeRead::Arm.erased()), extent),
+                (WedgeRead::Arm.erased(), extent),
                 "{theta:e}"
             );
             if !offers {
@@ -3650,10 +3656,10 @@ mod tests {
         let (predicate, m) = quoted(&floor, &at(theta), Point3::origin());
         if !offers {
             // No offer to decide the wedge by: the arm keeps its own margin.
-            assert_eq!((predicate, m), (Some(WedgeRead::Arm.erased()), extent));
+            assert_eq!((predicate, m), (WedgeRead::Arm.erased(), extent));
             return;
         }
-        assert_eq!(predicate, Some(WedgeRead::ArmWedge.erased()));
+        assert_eq!(predicate, WedgeRead::ArmWedge.erased());
         assert!((m - theta.sin() * extent).abs() <= 1e-6 * m, "{m:e}");
         let o = Point3::origin();
         assert!(
@@ -3708,7 +3714,7 @@ mod tests {
             Indeterminate {
                 margin: geom_core::MarginDiag::value(5e-9),
                 band: band(),
-                predicate: Some(WedgeRead::SecondOrder.erased()),
+                predicate: WedgeRead::SecondOrder.erased(),
                 terminal_sliver: false,
             },
         );
@@ -3948,7 +3954,7 @@ mod tests {
                     verdict,
                     MustCarryVerdict::InBand(e)
                         if e.rung() == MustCarryRung::Bend
-                            && e.diag().predicate == Some(WedgeRead::SecondOrder.erased())
+                            && e.diag().predicate == WedgeRead::SecondOrder.erased()
                 ),
                 "order {order}: an in-band sagitta out of lane escalates, got {verdict:?}"
             );
@@ -4154,11 +4160,7 @@ mod tests {
                 .diag()
                 .predicate
             };
-            assert_eq!(
-                quoted(1.5e-9, 0.5),
-                Some(WedgeRead::ArmWedge.erased()),
-                "{lane}"
-            );
+            assert_eq!(quoted(1.5e-9, 0.5), WedgeRead::ArmWedge.erased(), "{lane}");
             let arm = 7.123_456_789e-9;
             let (told, raw) = (b.offer_deciding(arm).unwrap(), b.tolerance_deciding(arm));
             assert!(
@@ -4167,12 +4169,12 @@ mod tests {
             );
             assert_eq!(
                 quoted(arm, 0.5 * (told + raw) / arm),
-                Some(WedgeRead::ArmWedge.erased()),
+                WedgeRead::ArmWedge.erased(),
                 "{lane}: between the told offer and the raw one"
             );
             assert_eq!(
                 quoted(arm, 0.999 * told / arm),
-                Some(WedgeRead::Arm.erased()),
+                WedgeRead::Arm.erased(),
                 "{lane}: below the told offer"
             );
         }
@@ -4209,12 +4211,12 @@ mod tests {
             };
             assert_eq!(
                 refused(0.2, 4e-9),
-                Some(WedgeRead::PairingWedge.erased()),
+                WedgeRead::PairingWedge.erased(),
                 "{lane}"
             );
             assert_eq!(
                 refused(0.05, 4e-9),
-                Some(WedgeRead::MaterialSide.erased()),
+                WedgeRead::MaterialSide.erased(),
                 "{lane}"
             );
             let arm = 7.123_456_789e-9;
@@ -4233,7 +4235,7 @@ mod tests {
             );
             assert_eq!(
                 refused(theta, arm),
-                Some(WedgeRead::PairingWedge.erased()),
+                WedgeRead::PairingWedge.erased(),
                 "{lane}"
             );
         }
@@ -4454,7 +4456,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung(), err.diag().predicate),
-            (WedgeRung::Wedge, Some(WedgeRead::Wedge.erased()))
+            (WedgeRung::Wedge, WedgeRead::Wedge.erased())
         );
     }
 
@@ -4527,7 +4529,7 @@ mod tests {
             ),
             (
                 WedgeRung::Arm,
-                Some(WedgeRead::Arm.erased()),
+                WedgeRead::Arm.erased(),
                 geom_core::ErrorTextReading::Value(0.0),
                 Some(Sign::Zero)
             )
@@ -4829,7 +4831,7 @@ mod tests {
                 wedge(0.51 * r)
             );
         };
-        assert_eq!(diag.predicate, Some(WedgeRead::Wedge.erased()), "{diag:?}");
+        assert_eq!(diag.predicate, WedgeRead::Wedge.erased(), "{diag:?}");
         assert_eq!(diag.margin, geom_core::MarginDiag::INVALID, "{diag:?}");
         let public = classify_dihedral(
             &cap,
@@ -5207,7 +5209,7 @@ mod seam_rows {
 
     fn arm_refused(got: Result<DihedralClass, SeamEscalation>) -> bool {
         matches!(got, Err(SeamEscalation::Lever(e))
-            if e.diag().predicate == Some(WedgeRead::Arm.erased()) && e.diag().margin.is_invalid())
+            if e.diag().predicate == WedgeRead::Arm.erased() && e.diag().margin.is_invalid())
     }
 
     /// Two spline walls meeting along the `x` axis at a right angle read
@@ -5481,7 +5483,7 @@ mod seam_rows {
         assert!(
             matches!(got, Err(SeamEscalation::Lever(e))
                 if e.rung() == crate::LeverRung::Arm
-                    && e.diag().predicate == Some(WedgeRead::Arm.erased())),
+                    && e.diag().predicate == WedgeRead::Arm.erased()),
             "in band over the lower arm, transverse over the reach: {got:?}"
         );
     }

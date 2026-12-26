@@ -502,7 +502,7 @@ fn net2_rate_box<T: SpanLocate>(
     }
     let range = ParamRange::new(a, b).ok_or(NoSpeedBound::NotASpan)?;
     let homogeneous = |i: usize| {
-        let (c, w) = (image.control()[i], image.weights()[i]);
+        let (c, w) = (image.control()[i], image.held_weights()[i]);
         [c.x * w, c.y * w, w]
     };
     let stretches = super::projected::net_stretches_over(image.knot_values(), range, homogeneous)

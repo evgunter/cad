@@ -72,7 +72,7 @@ use crate::k_stats::{
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
     splice_superseded, unshown_in,
 };
-use crate::predicate::{Decided, Indeterminate};
+use crate::predicate::{Decided, Indeterminate, SettledSign};
 use crate::{Band, Decide, Margin, MarginDiag, Sign};
 
 /// What one rung of a ladder read ([`climb`]).
@@ -1341,7 +1341,7 @@ pub fn data_beneath_sum<N: Names>(
     match upper {
         Ok(upper) => N::erase(crate::k_stats::straddle(
             straddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: data,
             },
@@ -1881,7 +1881,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(LadderAsked::T.erased()),
+            predicate: LadderAsked::T.erased(),
             terminal_sliver: false,
         };
         let standings = [
@@ -2995,13 +2995,20 @@ mod tests {
     fn an_undecided_reading_reaches_the_edge_its_end_stands_at() {
         use crate::{Decide, EdgeReach, Interval};
         let band = band();
-        let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
+        let undecided = |x: Interval| {
+            x.sign_within(band)
+                .expect_err("undecided")
+                .named(crate::test_support::StandIn::Reading.erased())
+        };
         let (e, mid) = (band.escalate(), 0.5 * (band.zero() + band.escalate()));
         let reach = |below, above| EdgeReach { below, above };
         let cases = [
             (
                 "a point in the sliver band",
-                5e-9_f64.sign_within(band).expect_err("in the sliver band"),
+                5e-9_f64
+                    .sign_within(band)
+                    .expect_err("in the sliver band")
+                    .named(crate::test_support::StandIn::Reading.erased()),
                 reach(false, false),
                 true,
             ),
@@ -3037,7 +3044,10 @@ mod tests {
             ),
             (
                 "a poisoned reading",
-                f64::NAN.sign_within(band).expect_err("poison"),
+                f64::NAN
+                    .sign_within(band)
+                    .expect_err("poison")
+                    .named(crate::test_support::StandIn::Reading.erased()),
                 reach(true, true),
                 false,
             ),

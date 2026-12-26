@@ -92,7 +92,7 @@ fn diags() -> [Indeterminate; 3] {
     let with = |margin| Indeterminate {
         margin,
         band: band(),
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     [
@@ -112,6 +112,7 @@ fn zero_verdict(margin: f64) -> Refused {
     Refused::Zero(Classified {
         margin: MarginDiag::value(margin),
         band: band(),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     })
 }
 
@@ -148,7 +149,7 @@ fn tangent_rulings() -> Vec<TangentRuling> {
     ]
     .map(|row| TangentRuling::Row {
         row,
-        by: decided(Sign::Positive),
+        by: decided(Sign::Positive).into(),
     })
     .into();
     v.push(TangentRuling::SidesMixed {
@@ -161,6 +162,7 @@ fn decided(sign: Sign) -> geom_core::Decided {
     geom_core::Decided {
         sign,
         margin: MarginDiag::value(3e-6),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
     }
 }
 
@@ -541,6 +543,7 @@ fn plane_nurbs_refusals() -> Vec<PlaneNurbsRefusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(5e-10),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -980,6 +983,7 @@ fn analytic_rung3_refusals() -> Vec<geom_brep::AnalyticRung3Refusal> {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             }),
             boxes: 12,
             stop: None,
@@ -1278,7 +1282,10 @@ pub(crate) fn copy_out_errors() -> Vec<crate::copy_out::CopyOutError> {
             .into_iter()
             .map(|error| C::Approx { surface, error }),
     );
-    v.push(C::ApproxUnfitted { surface });
+    v.extend(
+        [geom::DescribedKind::Offset, geom::DescribedKind::Screw]
+            .map(|of| C::ApproxUnfitted { surface, of }),
+    );
     v.extend(band_errors().into_iter().map(C::Band));
     v.push(C::OrphanCurve {
         curve: crate::geometry::CurveKey::default(),
@@ -1319,6 +1326,7 @@ fn mass_props_errors() -> Vec<MassPropsError> {
         MassPropsError::BaseUncopied {
             source: Box::new(crate::copy_out::CopyOutError::ApproxUnfitted {
                 surface: crate::geometry::SurfaceKey::default(),
+                of: geom::DescribedKind::Offset,
             }),
         },
         MassPropsError::NoCarrierEdge {
@@ -1409,7 +1417,10 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
         }),
         OffsetFitError::Meter(MeterError::Escalated {
             meter: Meter::NormalFloor,
-            source: diag().with_predicate(Meter::NormalFloor.erased()),
+            source: geom_core::Indeterminate {
+                predicate: Meter::NormalFloor.erased(),
+                ..diag()
+            },
         }),
         OffsetFitError::Fit(geom::curves::fit::FitError::TooFewPoints { have: 2, need: 4 }),
         OffsetFitError::Structure(geom_core::spline::Built::new(
@@ -1419,6 +1430,7 @@ fn offset_fit_errors() -> Vec<OffsetFitError> {
             d: 0.0,
             tolerance: 0.0,
         },
+        OffsetFitError::NotAnOffset,
         OffsetFitError::NonFiniteSample { uv: (0.5, 0.25) },
         OffsetFitError::IdleAtWall {
             out: cap_met(OFFSET_FIT_SAMPLE_CAP).ran_out(),
@@ -1831,9 +1843,23 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         // Tier 3 arms that carry nothing nested.
         ValidationError::UncertifiableSurface { face },
         ValidationError::PoisonedSurfaceDescription { face },
+        ValidationError::ScrewCertification {
+            face,
+            error: geom_brep::ScrewFitError::Strays {
+                bound: 2.0e-9,
+                tolerance: 1.0e-9,
+                cause: geom::surfaces::screw_fit::StrayCause::Fit,
+            },
+        },
         ValidationError::ApproxLaneUnsupported {
             face,
+            of: geom::DescribedKind::Offset,
             scalar: "interval",
+        },
+        ValidationError::ApproxLaneUnsupported {
+            face,
+            of: geom::DescribedKind::Screw,
+            scalar: "dual",
         },
         ValidationError::SheetApexReached {
             face,
@@ -2404,6 +2430,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             verdict: Classified {
                 margin: MarginDiag::value(0.0),
                 band: band(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         },
         crate::ShellClassifyError::SignUnresolved {
@@ -3429,6 +3456,7 @@ mod tests {
             verdict: super::Classified {
                 margin: MarginDiag::value(0.0),
                 band: geom_core::Band::enclosure_sign(),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
         };
         assert_eq!(

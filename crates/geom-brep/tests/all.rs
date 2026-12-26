@@ -56,6 +56,8 @@ mod shared;
 mod a_blend_section_is_a_shared_row_of_its_bands;
 #[path = "a_cap_reached.rs"]
 mod a_cap_reached;
+#[path = "a_coaxial_pair_touches_along_its_meridians_tangent_points.rs"]
+mod a_coaxial_pair_touches_along_its_meridians_tangent_points;
 #[path = "a_conic_images_channels_are_checked_before_they_are_read.rs"]
 mod a_conic_images_channels_are_checked_before_they_are_read;
 #[path = "a_duals_edge_door_reads_no_stated_image.rs"]
@@ -86,6 +88,8 @@ mod a_sections_curve_rests_on_its_class;
 mod a_shared_row_is_certified_per_wall;
 #[path = "a_sphere_face_reads_no_datum_at_a_lever.rs"]
 mod a_sphere_face_reads_no_datum_at_a_lever;
+#[path = "a_spheroid_face_measures_its_closed_form.rs"]
+mod a_spheroid_face_measures_its_closed_form;
 #[path = "a_spheroid_refuses_at_every_unbuilt_door.rs"]
 mod a_spheroid_refuses_at_every_unbuilt_door;
 #[path = "a_tangency_the_region_does_not_reach_is_no_verdict.rs"]
@@ -96,6 +100,8 @@ mod a_thin_lemons_volume_keeps_its_digits;
 mod a_touch_identity_is_zero_only_where_every_member_is_on_both_operands;
 #[path = "a_touch_over_a_box_is_its_members_touches.rs"]
 mod a_touch_over_a_box_is_its_members_touches;
+#[path = "an_edge_off_its_spline_wall_ends_as_its_incidence_read.rs"]
+mod an_edge_off_its_spline_wall_ends_as_its_incidence_read;
 #[path = "an_iso_family_reads_the_edges_span.rs"]
 mod an_iso_family_reads_the_edges_span;
 #[path = "an_iso_image_holds_its_line.rs"]
