@@ -773,11 +773,9 @@ enum WallUnread {
 /// its side at every point, and it does not come back. A torus holds circles
 /// that it is not turned about, and is read where it is tangent only.
 ///
-/// The material lies between the two walls, so two that both leave upward
-/// hold it above the face unless it fills the rest of the turn. That is a
-/// wall whose own normal faces up as it leaves with the other's: the
-/// direction straight down is then inside the edge's wedge, which is read
-/// first.
+/// Two walls that both leave upward may still have the material below them,
+/// where the edge's wedge is the greater part of a turn: the direction
+/// straight down is then inside it, which is read first.
 fn circle_wall<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     (edge, half): (EdgeKey, crate::entity::HalfEdgeKey),
