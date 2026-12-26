@@ -1541,6 +1541,7 @@ pub fn point_at<T: Real>(line: &geom::Line<T>, t: T) -> Point3<T> {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
+    mod rv2_rows;
     use super::*;
     use core::num::NonZeroUsize;
     use geom_core::UnitVec3;

@@ -189,6 +189,9 @@ use crate::memo::{Table, kept, session_memo};
 use crate::net;
 
 pub(in crate::curves) mod cut;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rv2_rows;
 mod speeds;
 
 pub use speeds::SpeedsBySpan;

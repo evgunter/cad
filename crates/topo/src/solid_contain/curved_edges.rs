@@ -861,3 +861,69 @@ mod nearest_rows {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rv2_rows {
+    //! Second review: the walk's arm of `passes` over a box.
+    use super::{Passes, passes};
+    use crate::census::EdgeSpan;
+    use geom::Curve3;
+    use geom_core::test_support::members::{Draw, Tally, trial};
+    use geom_core::{Band, Interval, Point3, Real as _, Tol, Vec3};
+
+    fn read<T: geom::StoresFoot>(long: T, gap: f64, at: f64) -> Option<&'static str> {
+        let f = T::from_f64;
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let c = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                knots,
+                vec![Point3::origin(), Point3::new(0.0, 0.0, 1.0)],
+                vec![1.0; 2],
+            )
+            .unwrap()
+            .fixture_at(f)
+            .map_points(|q| Point3::new(q.x, q.y, q.z * long)),
+        ));
+        let q = Point3::new(f(gap), f(0.0), f(at));
+        let d = Vec3::new(0.0, 1.0, 0.0);
+        let ray = geom::Ray::new(
+            Point3::new(f(gap), f(-1.0), f(at)),
+            geom_core::UnitVec3::squared(Vec3::new(f(d.x), f(d.y), f(d.z))),
+        );
+        let b = Band::linear(Tol::witness()).unwrap();
+        Some(
+            match passes(&EdgeSpan::of(c, (f(0.0), f(1.0))), &ray, q, b) {
+                Passes::Clear => "clear",
+                Passes::Inside(_, Ok(_)) => "inside",
+                Passes::Inside(_, Err(_)) => "inside, unplaced",
+                Passes::End(_) => "end",
+                Passes::Unwalked => "unwalked",
+            },
+        )
+    }
+
+    #[test]
+    fn the_walks_arm_over_a_box() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let k = (1.0 / eps).log2().round() as i32;
+        let mut d = Draw(0x11_018);
+        let mut tally = Tally::default();
+        for _ in 0..300 {
+            let half = d.pick(&[0.5, 1.0, 10.0]) * eps;
+            let long = 2f64.powi(k) * eps + d.pick(&[-0.6, -0.3, 0.3, 0.6]) * half;
+            let gap = d.pick(&[10.2, 10.5, 10.8, 10.95]) * eps;
+            let at = d.pick(&[0.31, 0.5, 0.77]);
+            trial(
+                &mut tally,
+                (half, tol),
+                |p| read(Interval::from_f64(long) + p, gap, at),
+                |p| read(long + p, gap, at),
+                || format!("long {long} gap {} at {at} ±{half:e}", gap / eps),
+            );
+        }
+        println!("{tally:#?}");
+        assert_eq!((tally.wrong, tally.refused), (0, 0));
+    }
+}

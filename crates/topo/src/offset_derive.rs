@@ -3847,3 +3847,7 @@ mod nearer_rows {
         assert!(tally.open > 0, "{tally:?}");
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rv2_rows;

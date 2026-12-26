@@ -554,6 +554,10 @@ impl<T: Decide> Pivot<'_, T> {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rv2_rows;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod rows {
     //! The rows read the elbow's own geometry: a pipe `x² + y² = 1` along
     //! `z ≤ 2`, and the bend that leaves its cap `z = 2` G1, the torus

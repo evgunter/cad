@@ -12259,6 +12259,153 @@ mod vertex_refusal_tests {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod rv2_junction_rows {
+    //! Second review: a junction end's window over a box against its members.
+    use super::*;
+    use geom_brep::curve_pair::SpanEnd;
+    use geom_core::test_support::members::{Draw, Tally, trial};
+    use geom_core::{Interval, Real, Tol};
+
+    fn unit(d: &mut Draw) -> f64 {
+        f64::from(u32::try_from(d.word() % 100_000).unwrap()) / 100_000.0
+    }
+    fn rim<T: Decide>(center: Point3<T>, radius: T) -> crate::rim_wedge::Rim<T> {
+        crate::rim_wedge::Rim::of_circle(&geom::Circle::new(
+            geom::Frame::new(center, Vec3::unit_z(), Vec3::unit_x()),
+            geom_core::Size::fixture(radius),
+        ))
+    }
+    fn said<T>(
+        r: Result<Option<geom_brep::curve_face::end_root::EndWindow<T>>, JunctionEndUnsettled>,
+    ) -> Option<bool> {
+        r.ok().map(|w| w.is_some())
+    }
+    fn cream<T: Decide>(h: T, beta: T, long: T, b: Band) -> Option<bool> {
+        let z = T::zero();
+        let rho = (T::one() - h.powi(2)).sqrt();
+        let p = Point3::new(rho, z, h);
+        let n = Vec3::new(rho, z, h);
+        let conormal = Vec3::new(h, z, -rho);
+        let d = Vec3::unit_y() * beta.cos() + conormal * beta.sin();
+        let m = d.cross(n).normalize();
+        let center = Point3::origin() + m * m.dot(p - Point3::origin());
+        let radius = (p - center).norm();
+        let u = (p - center) * (T::one() / radius);
+        // m x u . d < 0 at every pose drawn (the f64 fixture's test).
+        let circle = geom::Curve3::circle(center, -m, geom_core::Size::fixture(radius), u);
+        let apex = T::one() / h;
+        let cone = geom::Surface::Cone {
+            frame: geom::Frame::new(Point3::new(z, z, apex), -Vec3::unit_z(), Vec3::unit_x()),
+            slope: geom::ConeSlope::fixture(rho / (apex - h)),
+        };
+        said(junction_end_window(
+            &JunctionEnd {
+                carrier: &circle,
+                span: (z, long),
+                end: SpanEnd::Start,
+                p,
+                surface: &cone,
+                rim: rim(Point3::new(z, z, h), rho),
+                normal: n,
+                rides: Sign::Negative,
+            },
+            b,
+        ))
+    }
+    fn elbow<T: Decide>(az: T, long: T, b: Band) -> Option<bool> {
+        let f = T::from_f64;
+        let (x, y) = (az.cos(), az.sin());
+        let ruling = geom::Curve3::Line(geom::Line {
+            origin: Point3::new(x, y, T::zero()),
+            dir: geom_core::UnitVec3::exact_z(),
+        });
+        let bend = geom::Surface::Torus {
+            frame: geom::Frame::new(
+                Point3::new(f(3.0), f(0.0), f(2.0)),
+                Vec3::unit_y(),
+                Vec3::unit_x(),
+            ),
+            ring: geom::RingTorus::fixture(f(3.0), f(1.0), Tol::witness()),
+        };
+        said(junction_end_window(
+            &JunctionEnd {
+                carrier: &ruling,
+                span: (f(2.0) - long, f(2.0)),
+                end: SpanEnd::Stop,
+                p: Point3::new(x, y, f(2.0)),
+                surface: &bend,
+                rim: rim(Point3::new(f(0.0), f(0.0), f(2.0)), T::one()),
+                normal: Vec3::new(x, y, f(0.0)),
+                rides: Sign::Negative,
+            },
+            b,
+        ))
+    }
+
+    #[test]
+    fn a_junction_ends_answer_over_a_box_is_every_members() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let b = Band::linear(tol).unwrap();
+        let iv = Interval::from_f64;
+        let mut d = Draw(0x3930);
+        let (mut any, mut turn, mut pipe) = (Tally::default(), Tally::default(), Tally::default());
+        // Where the f64 answer turns as beta falls, per height.
+        let turned = |h: f64, long: f64| {
+            let (mut lo, mut hi) = (1e-7f64, 1.0f64);
+            if cream(h, hi, long, b).is_none() || cream(h, lo, long, b).is_some() {
+                return None;
+            }
+            for _ in 0..50 {
+                let mid = (lo * hi).sqrt();
+                if cream(h, mid, long, b).is_some() {
+                    hi = mid
+                } else {
+                    lo = mid
+                }
+            }
+            Some(hi)
+        };
+        let from = std::time::Instant::now();
+        let mut n = 0;
+        while from.elapsed().as_secs() < 100 && n < 30_000 {
+            n += 1;
+            let h = d.pick(&[0.02, 0.1, 0.3, 0.5, 0.7, 0.9, 0.98]) + (unit(&mut d) - 0.5) * 0.02;
+            let long = d.pick(&[0.25, 0.05, 1.0, 1e-3, 2.0]);
+            let near = d.pick(&[true, false]);
+            let beta = if near {
+                let Some(t) = turned(h, long) else { continue };
+                t * (1.0 + unit(&mut d) * d.pick(&[1e-6, 1e-3, 0.1, 1.0]))
+            } else {
+                10f64.powf(-5.0 + 5.1 * unit(&mut d))
+            };
+            let half = (beta * d.pick(&[1e-9, 1e-6, 1e-4, 1e-2, 0.1])).min(0.1 * h.min(1.0 - h));
+            let (kb, kh) = d.pick(&[(1.0, 0.0), (0.0, 1.0), (1.0, 1.0)]);
+            trial(
+                if near { &mut turn } else { &mut any },
+                (half, tol),
+                |p| cream(iv(h) + iv(kh) * p, iv(beta) + iv(kb) * p, iv(long), b),
+                |p| cream(h + kh * p, beta + kb * p, long, b),
+                || format!("cream h {h} beta {beta} long {long} way {kb},{kh} ±{half:e}"),
+            );
+            let quarter = core::f64::consts::FRAC_PI_2;
+            let az = quarter + d.pick(&[1.0, -1.0]) * 10f64.powf(-6.0 + 6.0 * unit(&mut d));
+            let long = 0.05 + 2.5 * unit(&mut d);
+            let half = (d.pick(&[1.0, 1e2, 1e3, 1e4, 1e6]) * eps).min(0.05);
+            trial(
+                &mut pipe,
+                (half, tol),
+                |p| elbow(iv(az) + p, iv(long), b),
+                |p| elbow(az + p, long, b),
+                || format!("pipe az {az} long {long} ±{half:e}"),
+            );
+        }
+        println!("eps {eps:e} n {n}\nany {any:#?}\nturn {turn:#?}\npipe {pipe:#?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod junction_end_rows {
     //! [`junction_end_window`] and [`junction_end_held`] on two junctions:
     //! the elbow's (a pipe `x² + y² = 1` to `z = 2`, the bend about the

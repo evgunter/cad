@@ -1470,6 +1470,10 @@ pub fn settle<T: geom_core::Certifies>(
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod rv2_rows;
+
+#[cfg(test)]
 mod rows;
 
 #[cfg(test)]

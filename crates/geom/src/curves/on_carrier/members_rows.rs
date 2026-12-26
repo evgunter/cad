@@ -75,6 +75,53 @@ fn a_span_that_ends_about_a_knot_is_clear_where_its_members_are() {
     assert!(tally.open > 5, "{tally:?}");
 }
 
+/// **A walk whose span ends about a knot answers over a box as its members
+/// do.** A member that ends short of the knot reads its piece at the slow
+/// span's speed, and may stop within the zero, where the fast one's, which the
+/// box needs to bound the piece, is past it. Red where the box reads that bound
+/// alone and not the least a member may read
+/// ([`crate::SpeedsBySpan::over`]): its reach then does not hold the member's,
+/// and it halves, clears and leaves nothing.
+#[test]
+fn rv2_the_knots_draw_now_longer() {
+    let tol = Tol::witness();
+    let eps = tol.eps();
+    let mut tally = Tally::default();
+    let mut draw = Draw(0x11_234);
+    let lines = [1.5, 2.0, 3.0, 30.0].map(|fast| {
+        let line = two_speeds(1.0, fast);
+        (fast, line.fixture_at::<Interval>(Embed), line)
+    });
+    for _ in 0..4000 {
+        let (fast, boxed, line) = &lines[draw.pick(&[0, 1, 2, 3])];
+        let half = draw.pick(&[0.01, 0.1]) * eps;
+        // The end about the knot, or all of the box on one side of it.
+        let c = draw.pick(&[0.3, 0.6, -0.6, 1.5, -1.5]) * half;
+        let long = draw.pick(&[1.2, 1.6, 1.8]) * eps;
+        let gap = draw.pick(&[10.3, 10.5, 10.8, 11.5, 12.0]) * eps;
+        fn read<T: Decide>(
+            line: &Curve3<T>,
+            p: T,
+            (long, gap, c): (f64, f64, f64),
+        ) -> Option<bool> {
+            let q = Point3::new(T::from_f64(gap), T::zero(), T::from_f64(1.0 - long / 2.0));
+            let span = (T::from_f64(1.0 - long), off(p, (1.0, c, 1.0)));
+            said(line.clear_of(q, span, band(Tol::witness())))
+        }
+        let pose = (long, gap, c);
+        trial(
+            &mut tally,
+            (half, tol),
+            |p| read(boxed, p, pose),
+            |p| read(line, p, pose),
+            || format!("fast {fast} long {long:e} gap {gap:e} c {c:e} ±{half:e}"),
+        );
+    }
+    println!("{tally:?}");
+    tally.holds("a span that ends about a knot", 5);
+    assert!(tally.open > 5, "{tally:?}");
+}
+
 /// The walk on every kind it reads, its span and the point both moving.
 #[test]
 fn a_walk_over_a_box_is_every_members_on_each_kind() {
