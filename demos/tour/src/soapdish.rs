@@ -8,7 +8,7 @@
 //! for each:
 //!
 //! - **the slots are holes in a sketch**, so they are one loop of the
-//!   plate's profile, repeated by [`LoopProgram::Each`] over
+//!   plate's profile, repeated by [`LoopEntry::Each`] over
 //!   `k = index(slots)`: one profile, one extrude, no boolean;
 //! - **the pegs are bodies standing on the plate**, so they are one peg
 //!   seated on the first rib and copied by [`pncad::pattern::grid`] over
@@ -31,9 +31,9 @@ use std::error::Error;
 
 use pncad::document::{
     Bodies, CancelToken, Coord, Dimension, Doc, DocEdit, EditError, EvalOptions, Evaluation,
-    Formula, FreeValue, FreeVar, LoopProgram, Node, ParseError, ProfileProgram, ProgramTarget,
-    RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply, evaluate,
-    parse_formula,
+    Formula, FreeValue, FreeVar, LoopEntry, LoopProgram, Node, ParseError, ProfileProgram,
+    ProgramTarget, RecipeNodeId, Recording, Spell, TargetAxis, VarDecl, VarId, VarName, apply,
+    evaluate, parse_formula,
 };
 use pncad::geom_core::Tol;
 use pncad::pattern::{IndexRead, RowDirection, grid, index_def, yields_edit};
@@ -122,11 +122,15 @@ pub fn document(slot_count: i64, row_count: i64, tol: Tol) -> Result<Recipe, Box
         width: formula("length")?,
         height: formula("width")?,
     };
-    let each_slot = LoopProgram::Each {
+    let each_slot = LoopEntry::Each {
         index: k.count_read(),
-        body: Box::new(slot(&scope)?),
+        body: slot(&scope)?,
     };
-    let plate = prism(&mut rec, [outline, each_slot], formula("-thickness")?)?;
+    let plate = prism(
+        &mut rec,
+        [outline.into(), each_slot],
+        formula("-thickness")?,
+    )?;
 
     // One peg about its own origin, seated on the plate's top in the
     // middle of the first rib's first row.
