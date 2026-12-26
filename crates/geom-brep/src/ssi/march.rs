@@ -213,6 +213,8 @@ geom_core::decisions! {
         ClosureReturn,
         /// A branch's crossings on a closed wall's two sides are one point.
         RingReturn,
+        /// Such a branch runs on through that point the way it came.
+        RingTangent,
         /// A branch is longer than a step.
         ShortBranch,
         /// A state's residual off the locus, at the state the settle keeps.

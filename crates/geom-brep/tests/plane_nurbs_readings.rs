@@ -137,6 +137,7 @@ fn read(r: Result<SsiOutcome, SsiError>) -> Read {
                     }
                     BranchEnd::Cut => "cut".to_owned(),
                     BranchEnd::Node { .. } => "node".to_owned(),
+                    BranchEnd::Ring { .. } => "ring".to_owned(),
                 })
                 .collect();
             ends.sort();

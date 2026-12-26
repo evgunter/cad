@@ -567,10 +567,10 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let end = match far {
             Far::Crossing(b) => {
                 let (from, to) = (a.at, crossings[b].at);
-                // A ring no periodic cubic fits at the band (a wall creased
-                // at its seam, a fit out of steps) is still the arc between
-                // its two crossings, and is certified as that.
-                if self.rings(&a, &crossings[b])
+                // A ring no periodic cubic fits at the band (a wall a little
+                // creased at its seam, a fit out of steps) is still the arc
+                // between its two crossings, and is certified as that.
+                if self.rings(&a, &crossings[b], &states)
                     && let Ok(ring) = self.finish(&states, BranchEnd::Ring { from, to })
                 {
                     return Ok((Some(b), ring));
@@ -597,11 +597,14 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// a closed wall** ([`BranchEnd::Ring`]), on the 1×2 lane: the two
     /// stand on opposite sides of a channel the wall's net closes in
     /// ([`crate::spline_net_closes`]), and are one point of space
-    /// (`MarchRead::RingReturn`). The arc leaves the rectangle at the one
-    /// and enters it at the other, so it runs on through that point.
-    /// Anything undecided is no ring: the arc is then listed with its two
-    /// ends, as it was marched.
-    fn rings(&self, a: &Crossing<[f64; N]>, b: &Crossing<[f64; N]>) -> bool {
+    /// (`MarchRead::RingReturn`), through which the arc runs straight on: over
+    /// the longer of its two steps there, of `states`, its two directions
+    /// part by nothing (`MarchRead::RingTangent`). A parting in the band is
+    /// left to the fit, whose steps are finer; past it the wall is creased,
+    /// and the fit would only spend its steps on the crease. Any other
+    /// verdict that is not the ring's is no ring: the arc is then listed
+    /// with its two ends, as it was marched.
+    fn rings(&self, a: &Crossing<[f64; N]>, b: &Crossing<[f64; N]>, states: &[[f64; N]]) -> bool {
         let Operands::Implicit {
             wall: super::SsiOperand::Nurbs(wall),
             ..
@@ -617,9 +620,25 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             return false;
         }
         let apart = self.sys.point(&a.state) - self.sys.point(&b.state);
-        matches!(
-            decide(MarchRead::RingReturn, Margin::norm3(apart), self.band),
-            Ok(Sign::Zero)
+        let one_point = decide(MarchRead::RingReturn, Margin::norm3(apart), self.band);
+        if !matches!(one_point, Ok(Sign::Zero)) {
+            return false;
+        }
+        let way = |x: &[f64; N], into| {
+            let still = [0.0; N];
+            let d = tangent(self.sys, x, (&self.ctx, self.exit), into);
+            let [along, ..] = self.sys.carrier_jet(x, &d, &still, &still);
+            along / along.norm()
+        };
+        let [first, second, .., before, last] = states else {
+            return false;
+        };
+        let step = |p, q| (self.sys.point(p) - self.sys.point(q)).norm();
+        let reach = step(first, second).max(step(before, last));
+        let parting = (way(&a.state, true) - way(&b.state, false)) * reach;
+        !matches!(
+            decide(MarchRead::RingTangent, Margin::norm3(parting), self.band),
+            Ok(Sign::Positive | Sign::Negative)
         )
     }
 

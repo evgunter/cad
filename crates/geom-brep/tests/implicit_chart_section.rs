@@ -644,7 +644,7 @@ fn a_section_round_a_closed_wall_is_one_loop_that_winds_round_it() {
         let ring = carried_component(&Surface::Plane { frame }, &wall);
         assert!(ring.closed(), "{tilt}: {:?}", ring.shape);
         assert!(
-            matches!(ring.carrier(), Curve3::Periodic(_)),
+            matches!(**ring.carrier(), Curve3::Periodic(_)),
             "{tilt}: {:?}",
             ring.carrier()
         );
