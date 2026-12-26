@@ -664,14 +664,14 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             .iter()
             .any(|c| c.vertex == l.start() || c.vertex == l.end())
     };
-    let is_ruled = |l: &Link<T>| l.arm.is_ruled() && !to_corner(l);
+    let carves_ruled = |l: &Link<T>| l.arm.is_ruled() && !to_corner(l);
     let (planar, ruled): (Vec<AdmittedOpen<'_, T>>, Vec<AdmittedOpen<'_, T>>) =
-        opens.iter().copied().partition(|o| !is_ruled(o.link()));
+        opens.iter().copied().partition(|o| !carves_ruled(o.link()));
     // A ruled chain is admitted with one link only, so its band is that
     // link's; the planar bands are carved by the blank phase.
     let planar_bands: Vec<&OpenBand<'_, T>> = bands
         .iter()
-        .filter(|b| !is_ruled(b.first().link()))
+        .filter(|b| !carves_ruled(b.first().link()))
         .collect();
 
     for o in planar.iter().filter(|o| o.link().arm.is_ruled()) {

@@ -2418,13 +2418,16 @@ fn corner_reach<T: Decide + Bounds>(
                     r: (pv - c).norm(),
                 },
             ));
-            // At a round corner a wall may curve its foot past a plane
-            // through the centre, which then bounds nothing: one is stated
-            // only where the vertex and the three feet read on one side of
-            // it, but the feet on the faces of `ends`, a link's two
-            // supports, which stand on the plane its band ends in. The
-            // material lies between the walls' feet as the centre sees it,
-            // so it is on that side too.
+            // Each bound here is a half space whose plane goes through the
+            // centre. What the patch takes is what the centre sees through
+            // the ball's triangle, up to the walls: each band ends in the
+            // plane of two of the three feet and the centre, so every ray to
+            // it is a sum of the three to the feet, with no share less than
+            // nothing. So a half space that holds the three feet holds all of
+            // it. At a round corner a wall may curve its foot out of one, and
+            // it is stated only where they read inside. The feet on the faces
+            // of `ends`, a link's two supports, are on the plane that its
+            // band ends in, and are not read; the vertex is read too.
             let states = |b: &Bound<T>, ends: [Option<FaceKey>; 2]| {
                 round.is_none_or(|r| {
                     let feet = [(r.shared, r.foot), r.walls[0], r.walls[1]];

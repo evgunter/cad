@@ -549,3 +549,41 @@ fn a_small_ball_on_a_large_turned_plate_takes_a_patch() {
         assert_eq!(out.naming.corners.len(), 4, "{name}: patches");
     }
 }
+
+/// **A hole through the round wall is not carried through unread**: the
+/// corner's upright takes a strip of that wall, and nothing reads the wall's
+/// own holes against it yet, so the request refuses for the hole, near the
+/// strip or far off
+/// (`work/band/a-hole-through-a-round-wall-stops-the-fillet-of-its-upright-edges.md`).
+/// The top alone, whose band on that wall is read, builds past it.
+#[test]
+fn a_hole_through_the_round_wall_refuses_with_its_uprights() {
+    let (body, _) = whole(&outline("half disc"), 1.0);
+    let plate = at_rest(&body, tol());
+    // Along y, through the straight wall and the round one.
+    for x in [0.0, 0.9] {
+        let square = [(-0.02, -0.02), (0.02, -0.02), (0.02, 0.02), (-0.02, 0.02)];
+        let square = square.map(|(u, v)| (x + u, 0.5 + v, 0.0)).to_vec();
+        let across = sketch_from_axes(
+            Point3::new(0.0, 3.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            tol(),
+        );
+        let tool = at_rest(&prism::<f64>(&square, across, 6.0), tol());
+        let made = topo::boolean::subtract(&plate, &tool, tol()).unwrap();
+        let body = at_rest(&made.body().expect("a body").body, tol());
+        let top = edges_where(&body, |p| (p.z - 1.0).abs() < 1e-9);
+        let ends = uprights(&body, |p| p.x.abs() > 0.99 && (p.z - 0.5).abs() > 0.4);
+        assert_eq!((top.len(), ends.len()), (2, 2), "FIXTURE: the corner edges");
+        let built = Fillet
+            .apply::<f64>(&body, &top, 0.1)
+            .unwrap_or_else(|e| panic!("a hole at {x}, the top alone: {e}"));
+        validate_geometric(&built.body, tol()).unwrap_or_else(|e| panic!("{x}: {e:?}"));
+        let got = Fillet.apply::<f64>(&body, &[top, ends].concat(), 0.1);
+        assert!(
+            matches!(got, Err(BlendError::UnsupportedChain { detail, .. }) if detail.contains("carries a ring")),
+            "a hole at {x}: {got:?}"
+        );
+    }
+}
