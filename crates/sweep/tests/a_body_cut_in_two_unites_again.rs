@@ -397,3 +397,296 @@ fn a_drum_cut_into_three_across_unites_again() {
     );
     assert_unites("the drum's middle", &[(ends, ve), (middle, vm)]);
 }
+
+/// The pole along each axis, and off all three.
+const POLES: [Vec3<f64>; 4] = [X, Y, Z, Vec3::new(0.48, 0.6, 0.64)];
+
+/// The ball of radius `r` about `(0, y, 0)`, poled along `pole`.
+fn ball_at(r: f64, y: f64, pole: Vec3<f64>) -> AtRestBody<f64> {
+    rest("a ball", ball_poled(r, Vec3::new(0.0, y, 0.0), pole, tol()))
+}
+
+/// The drum about `y` of radius `r`, from `y0` to `y1`.
+fn drum_at(r: f64, y0: f64, y1: f64) -> AtRestBody<f64> {
+    turned(&[(0.0, y0), (r, y0), (r, y1), (0.0, y1)])
+}
+
+/// The cone about `y` with its base circle of radius `r` at `y0` and its
+/// apex at `y1`.
+fn cone_at(r: f64, y0: f64, y1: f64) -> AtRestBody<f64> {
+    turned(&[(0.0, y0), (r, y0), (0.0, y1)])
+}
+
+/// A straight-edged profile turned about `y`.
+fn turned(profile: &[(f64, f64)]) -> AtRestBody<f64> {
+    let profile = profile.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+    rest(
+        "a turned body",
+        revolved_about_y(profile.collect(), Revolution::Full, tol()),
+    )
+}
+
+/// The material of an operation that only makes an operand.
+fn made(out: Out) -> AtRestBody<f64> {
+    match out {
+        Ok(BooleanResult::Body(b)) => b.body,
+        out => panic!("an operand: {out:?}"),
+    }
+}
+
+fn above(body: &AtRestBody<f64>, y: f64) -> AtRestBody<f64> {
+    made(topo::intersect(body, &rest("above", above_y(y)), tol()))
+}
+
+fn below(body: &AtRestBody<f64>, y: f64) -> AtRestBody<f64> {
+    made(topo::subtract(body, &rest("above", above_y(y)), tol()))
+}
+
+/// **A cap and a cone on its rim**: the cone stands on the cap's own flat
+/// circle, and leaves the sphere again higher up. The chord along the rim
+/// divides the sphere's face with that upper circle a ring of it, and the
+/// ring goes with the face it lies in, at every pole.
+///
+/// Red where a chord standing alone as its match's second leaves the
+/// other rings of the face where they were: at two of the poles the
+/// sphere's outer piece keeps a ring that bounds nothing of it.
+#[test]
+fn a_cap_and_a_cone_on_its_rim_keep_the_circle_they_cross_in() {
+    // On `0.3 < y < top` the sphere stands outside the cone: the squared
+    // radii part by `k (y − 0.3)(top − y)`.
+    let slope = 0.91 / 0.64;
+    let k = 1.0 + slope;
+    let top = 2.0 * slope * 1.1 / k - 0.3;
+    let outside = PI * k * (top - 0.3f64).powi(3) / 6.0;
+    let (cap, cone_volume) = (cap(0.3), PI * 0.91 * 0.8 / 3.0);
+    for pole in POLES {
+        let a = above(&ball_at(1.0, 0.0, pole), 0.3);
+        let b = cone_at(0.91f64.sqrt(), 0.3, 1.1);
+        let joined = cone_volume + outside;
+        for (op, out, want) in [
+            ("cap ∖ cone", topo::subtract(&a, &b, tol()), outside),
+            ("cap ∩ cone", topo::intersect(&a, &b, tol()), cap - outside),
+            ("cap ∪ cone", topo::union(&a, &b, tol()), joined),
+            ("cone ∪ cap", topo::union(&b, &a, tol()), joined),
+        ] {
+            assert_body(&format!("{op}, poled {pole:?}"), out, want);
+        }
+    }
+}
+
+/// **A ball cut in three across**, put back from either end: a slice has
+/// two rims, and the one not being joined is a ring of the sphere's face,
+/// which goes with the slice.
+#[test]
+fn a_ball_cut_in_three_unites_again() {
+    for pole in POLES {
+        let ball = ball_at(1.0, 0.0, pole);
+        let foot = below(&ball, 0.3);
+        let slice = below(&above(&ball, 0.3), 0.5);
+        let head = above(&ball, 0.5);
+        let label = |of: &str| format!("{of}, poled {pole:?}");
+        let all = ball_volume(1.0);
+        let low = assert_body(
+            &label("foot ∪ slice"),
+            topo::union(&foot, &slice, tol()),
+            all - cap(0.5),
+        );
+        assert_body(
+            &label("slice ∪ foot"),
+            topo::union(&slice, &foot, tol()),
+            all - cap(0.5),
+        );
+        let high = assert_body(
+            &label("slice ∪ head"),
+            topo::union(&slice, &head, tol()),
+            cap(0.3),
+        );
+        assert_body(
+            &label("(foot ∪ slice) ∪ head"),
+            topo::union(&low, &head, tol()),
+            all,
+        );
+        assert_body(
+            &label("(slice ∪ head) ∪ foot"),
+            topo::union(&high, &foot, tol()),
+            all,
+        );
+    }
+}
+
+/// **A bored block cut through its own edge**: the chord along the edge
+/// walls nothing off the bored face, whose bore stays in it.
+///
+/// Red where a chord along the segment's own edge always takes the
+/// face's rings with it.
+#[test]
+fn a_bored_block_cut_through_its_edge_keeps_its_bore() {
+    let block = rest(
+        "a block",
+        brick::<f64>((-1.0, 1.0), (-1.0, 1.0), (-1.0, 1.0), tol()),
+    );
+    let bored = made(topo::subtract(&block, &drum_at(0.5, -7.0, 7.0), tol()));
+    // A plane through the edge at `(1, −1)`, clear of the bore.
+    let lean = 0.2f64;
+    let tool = rest(
+        "the tool",
+        placed(&beyond_x(0.0), (Z, lean), Vec3::new(1.0, -1.0, 0.0)),
+    );
+    let (block, tool_volume, shared) = (8.0 - PI / 2.0, 300.0, 4.0 * lean.tan());
+    for (op, out, want) in [
+        (
+            "block ∖ tool",
+            topo::subtract(&bored, &tool, tol()),
+            block - shared,
+        ),
+        (
+            "tool ∖ block",
+            topo::subtract(&tool, &bored, tol()),
+            tool_volume - shared,
+        ),
+        (
+            "block ∩ tool",
+            topo::intersect(&bored, &tool, tol()),
+            shared,
+        ),
+        (
+            "tool ∩ block",
+            topo::intersect(&tool, &bored, tol()),
+            shared,
+        ),
+        (
+            "block ∪ tool",
+            topo::union(&bored, &tool, tol()),
+            block + tool_volume - shared,
+        ),
+        (
+            "tool ∪ block",
+            topo::union(&tool, &bored, tol()),
+            block + tool_volume - shared,
+        ),
+    ] {
+        assert_body(op, out, want);
+    }
+}
+
+/// **Two lenses with one rim**: each one's sphere lies inside the other
+/// on one side of the rim and outside it on the other, so a chord along
+/// the rim reads the two faces beside it apart, and the edge's convexity
+/// says which of them settles its side.
+#[test]
+fn two_lenses_on_one_rim_read_each_others_wedge() {
+    // Every sphere passes through the circle of radius 0.8 at `y = 0.2`.
+    let lens = |low: f64, high: f64, pole| {
+        let r = |y: f64| (0.64 + (y - 0.2) * (y - 0.2)).sqrt();
+        made(topo::intersect(
+            &ball_at(r(low), low, pole),
+            &ball_at(r(high), high, pole),
+            tol(),
+        ))
+    };
+    // What the sphere about `y` holds past the rim, on its far side.
+    let beyond = |y: f64| {
+        let off = (y - 0.2).abs();
+        let r = (0.64 + off * off).sqrt();
+        cap_volume(r, r - off)
+    };
+    // Below the rim, the first lens's sphere and the second's, and above.
+    let ([a0, b0], [a1, b1]) = ([beyond(0.8), beyond(0.5)], [beyond(-0.4), beyond(-0.8)]);
+    for pole in POLES {
+        let (a, b) = (lens(0.8, -0.4, pole), lens(0.5, -0.8, pole));
+        for (op, out, want) in [
+            ("a ∪ b", topo::union(&a, &b, tol()), b0 + a1),
+            ("b ∪ a", topo::union(&b, &a, tol()), b0 + a1),
+            ("a ∖ b", topo::subtract(&a, &b, tol()), a1 - b1),
+            ("b ∖ a", topo::subtract(&b, &a, tol()), b0 - a0),
+            ("a ∩ b", topo::intersect(&a, &b, tol()), a0 + b1),
+            ("b ∩ a", topo::intersect(&b, &a, tol()), a0 + b1),
+        ] {
+            assert_body(&format!("{op}, poled {pole:?}"), out, want);
+        }
+    }
+}
+
+/// **A cap inside a drum on the same base circle**: the drum's rim is
+/// between a wall and a flat, so one of the two faces beside a chord
+/// along it is square to the other body's.
+#[test]
+fn a_cap_inside_a_drum_on_its_base_reads_the_drums_wedge() {
+    for pole in POLES {
+        let a = above(&ball_at(1.0, -0.4, pole), 0.2);
+        let b = drum_at(0.8, 0.2, 0.7);
+        let drum = 0.32 * PI;
+        for (op, out, want) in [
+            ("cap ∪ drum", topo::union(&a, &b, tol()), drum),
+            ("drum ∖ cap", topo::subtract(&b, &a, tol()), drum - cap(0.6)),
+            ("drum ∩ cap", topo::intersect(&b, &a, tol()), cap(0.6)),
+        ] {
+            assert_body(&format!("{op}, poled {pole:?}"), out, want);
+        }
+    }
+}
+
+/// **A cone inside the half ball it shares its base with.**
+#[test]
+fn a_cone_inside_a_half_ball_on_its_base_reads_the_half_balls_wedge() {
+    let (half, cone) = (cap(0.0), PI * 0.8 / 3.0);
+    for pole in POLES {
+        let a = cone_at(1.0, 0.0, 0.8);
+        let b = above(&ball_at(1.0, 0.0, pole), 0.0);
+        for (op, out, want) in [
+            ("cone ∪ half", topo::union(&a, &b, tol()), half),
+            ("half ∖ cone", topo::subtract(&b, &a, tol()), half - cone),
+            ("half ∩ cone", topo::intersect(&b, &a, tol()), cone),
+        ] {
+            assert_body(&format!("{op}, poled {pole:?}"), out, want);
+        }
+    }
+}
+
+/// **A ball less a body whose rim touches it from inside.** What is left
+/// pinches at that rim, where two faces of the ball's sphere are parted
+/// at one edge, and it refuses by that edge and face, never a panic.
+///
+/// The drum's poses at the pole `X` and the cone's at the aslant one are
+/// not here: they answer otherwise
+/// (`work/sectarms/a-ball-less-a-drum-with-a-rim-on-it-builds-a-body-tier-3-prime-does-not-pass.md`).
+#[test]
+fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
+    let r = 0.91f64.sqrt();
+    let aslant = POLES[3];
+    let ball = |pole| ball_at(1.0, 0.0, pole);
+    let lens = |pole| {
+        made(topo::intersect(
+            &ball_at(0.68f64.sqrt(), 0.4, pole),
+            &ball_at(1.7, -1.3, pole),
+            tol(),
+        ))
+    };
+    let mut poses = Vec::new();
+    for pole in [Y, Z, aslant] {
+        let drum = || drum_at(r, -0.3, 0.3);
+        poses.push(("ball ∖ drum", pole, ball(pole), drum()));
+        poses.push(("foot ∖ drum", pole, below(&ball(pole), 0.3), drum()));
+        poses.push((
+            "a longer foot ∖ drum",
+            pole,
+            below(&ball(pole), 0.2),
+            drum(),
+        ));
+    }
+    for pole in [X, Y] {
+        let cone = || cone_at(r, 0.3, 1.1);
+        poses.push(("ball ∖ cone", pole, ball(pole), cone()));
+        poses.push(("head ∖ cone", pole, above(&ball(pole), 0.2), cone()));
+    }
+    for pole in [Y, aslant] {
+        poses.push(("ball ∖ lens", pole, ball_at(1.0, -0.4, pole), lens(pole)));
+    }
+    for (pose, pole, a, b) in poses {
+        let out = topo::subtract(&a, &b, tol());
+        assert!(
+            matches!(out, Err(BooleanError::EdgeInFace { .. })),
+            "{pose}, poled {pole:?}: {out:?}"
+        );
+    }
+}

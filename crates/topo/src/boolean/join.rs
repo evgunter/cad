@@ -5726,6 +5726,12 @@ fn germ_side<T: Decide>(
 /// face's In does not; at a concave edge one In settles it and one Out
 /// does not. An edge that is no decided crease (smooth, a cusp, in band)
 /// has only the sides both faces agree on.
+///
+/// The corner readings do not answer this one
+/// ([`crate::validate::wedge_holds_named`],
+/// [`crate::star::corner::corner_holds`]): they place a side among the
+/// edges leaving a vertex, turning in one face's plane about its normal,
+/// and here the material lies between two faces at a point with no vertex.
 fn wedge_side(
     [a, b]: [Option<SideCode>; 2],
     convexity: impl FnOnce() -> Option<geom_brep::Convexity>,
@@ -5772,8 +5778,8 @@ fn held_side<T: crate::props::AtRestPolicy>(
 enum Held<V: geom_core::Real> {
     /// Strictly inside one face.
     Face(Vec3<V>),
-    /// Inside one edge, with its two faces' normals (one face's twice,
-    /// where the edge has it on both sides).
+    /// Inside one edge, with its two faces' normals. Where one face has the
+    /// edge on both its sides (a wrap edge), its one normal is read twice.
     Edge {
         edge: EdgeKey,
         normals: [Vec3<V>; 2],
@@ -6633,6 +6639,98 @@ mod wedge_side_rows {
         );
         block(&mut body, 1.0, 1.0);
         assert!(held(&body, q).is_none(), "two edges hold the point");
+    }
+
+    /// A block and a second one of the same body whose corner, in plan,
+    /// touches it at `at`, the second standing on `z.0`.
+    fn touched_at(at: (f64, f64), z: (f64, f64)) -> Body<f64> {
+        let (x, y) = at;
+        let mut body = Body::new();
+        for (profile, z) in [
+            ([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], (0.0, 1.0)),
+            (
+                [(x, y), (x + 1.0, y - 1.0), (x + 2.0, y), (x + 1.0, y + 1.0)],
+                z,
+            ),
+        ] {
+            crate::test_support_fixtures::prism_ops(
+                &mut body,
+                &profile,
+                z,
+                Point3::new,
+                crate::test_support_fixtures::FaceGeometry::Certified,
+                Tol::witness(),
+            );
+        }
+        body
+    }
+
+    /// Where one block's edge touches the other's face, the face alone
+    /// would call the material past it outside and the edge alone the
+    /// material behind it. Either block on its own is read.
+    #[test]
+    fn a_point_on_a_face_and_an_edge_reads_nothing() {
+        let body = touched_at((1.0, 0.5), (0.0, 1.0));
+        assert!(held(&body, Point3::new(1.0, 0.5, 0.5)).is_none());
+        let apart = touched_at((1.5, 0.5), (0.0, 1.0));
+        assert!(matches!(
+            held(&apart, Point3::new(1.0, 0.5, 0.5)),
+            Some(Held::Face(_))
+        ));
+        assert!(matches!(
+            held(&apart, Point3::new(1.5, 0.5, 0.5)),
+            Some(Held::Edge { .. })
+        ));
+    }
+
+    /// Where one block's corner touches the other's face or its edge, the
+    /// face or edge that holds the point does not say where the corner's
+    /// material is.
+    #[test]
+    fn a_point_on_a_vertex_reads_nothing_though_a_face_or_an_edge_holds_it() {
+        for y in [0.5, 1.0] {
+            let body = touched_at((1.0, y), (0.5, 1.5));
+            assert!(
+                held(&body, Point3::new(1.0, y, 0.5)).is_none(),
+                "a corner at (1, {y})"
+            );
+        }
+    }
+
+    /// An edge that turns by less than its faces' own extent decides is no
+    /// crease, so one face's Out does not settle the side: only a longer
+    /// lever reads it, and past the block's own faces that says nothing.
+    #[test]
+    fn an_edge_that_is_no_decided_crease_settles_nothing() {
+        let (small, turn) = (0.01, 30.0 * band().zero());
+        let body = crate::test_support_fixtures::prism_z::<f64>(
+            &[
+                (0.0, 0.0),
+                (small, 0.0),
+                (2.0 * small, small * turn),
+                (2.0 * small, 2.0 * small),
+                (0.0, 2.0 * small),
+            ],
+            0.0,
+            small,
+            Tol::witness(),
+        )
+        .body;
+        let q = Point3::new(small, 0.0, small / 2.0);
+        let Some(at @ Held::Edge { edge, normals }) = held(&body, q) else {
+            panic!("the edge holds the point");
+        };
+        assert!(!matches!(
+            crate::edge_wedge(&body, edge, band()),
+            Some(geom_brep::WedgeVerdict::Crease { .. })
+        ));
+        let into = Vec3::new(1.0, 0.0, 0.0);
+        let sides = normals.map(|n| super::germ_side(into, n, 1.0, band()));
+        assert!(
+            sides.contains(&None) && sides.contains(&Some(SideCode::Out)),
+            "{sides:?}"
+        );
+        assert_eq!(held_side(&body, at, into, 1.0, band()), None);
     }
 }
 

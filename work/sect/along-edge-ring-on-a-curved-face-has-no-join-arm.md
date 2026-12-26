@@ -50,13 +50,15 @@ INTENT closed on 2026-10-30 with D10's umbrella row (#6103,
 no longer stands. What is left is the reach: no public pose reaches the
 case yet, as the row says.
 
-## Reached, and built for a cylinder, a sphere, a cone and a torus (2026-12-25)
+## Reached, and built where the match lies across its own edge (2026-12-25)
 
 A body cut in two reaches it: the union of the halves runs along the rim
 they share, and the rim is a ring of the wall where the wrap edge misses
-it. On the four quadric walls the ring now closes by the edge's own curve,
-wound by paths on the surface, and not on the face's chart as proposed
-above (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`).
+it (`crates/sweep/tests/a_body_cut_in_two_unites_again.rs`). There the
+match's two halves lie either side of the segment's own edge, and the
+join decides it by which chords it mints. That reads no winding, so it
+asks for no closing and holds on a face of any kind.
 
-**What is left** is a spline wall's face, which still refuses
-`CurvedBooleanUnsupported`. No pose of one has been tried.
+**What is left** is a match on a curved face whose halves lie otherwise,
+where the island's winding has to be read. It still refuses
+`CurvedBooleanUnsupported`. No body tried has reached it.

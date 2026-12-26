@@ -43,3 +43,32 @@ by reading only: `geom_brep::props::curved`'s `sphere_loop_side` and
 
 **Done when** all four poles build at three ε with the closed-form volume,
 and the cause is named: if a wrong body was built, where.
+
+## Traced on a drum less a ball (SECTARMS, 2026-12-25)
+
+The trace is of another pose with the same finding: the drum about `y` of
+radius 0.8 from `y` = 0.2 to 0.7, less the ball of radius
+0.806225774829855 about `(0, 0.1, 0)`, poled on `x` or aslant. It refuses
+`NegativeVolume` too, and builds poled on `y` (0.209439510). It has not
+been run on the post above.
+
+- The ball crosses the drum's base in a circle that meets no edge of
+  either body. The join leaves such a circle uncut, so the piece it
+  should part off stays with the rest, and the body is wrong: its volume
+  is read rightly.
+- The boolean knows. The interior-loop guard finds the pair
+  (`through_the_join`, `boolean/ops.rs`) and its refusal is held until
+  after the finished body's gate (`interior_loops?` in
+  `boolean_pipeline`), which refuses first. The order is deliberate, and
+  no wrong body comes out in either.
+- Raising the guard's answer before the gate, a one-line change, was
+  tried and not kept. Every such pose then says
+  `CurvedPairUnsupported { site: InteriorLoopGuard }`, and the poses that
+  build still do.
+- Behind the same guard the finish can also stop at `TornComponent`: the
+  drum bored along its axis (radius 0.3) with the lens of the two balls
+  of that radius about `y` = 0.6 and 0.8, in all three operations, poled
+  on `x` or `z`.
+
+**The cure** is to cut the circle in, as the pole on the axis already
+does, and not the order of the two refusals.

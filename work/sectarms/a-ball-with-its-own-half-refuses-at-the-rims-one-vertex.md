@@ -34,5 +34,22 @@ that does not read the tip.
 
 ## Done when
 
-The three operations build at both cuts. The far half is the cap of volume
+The operations below that refuse `CurvedBooleanUnsupported` build at both
+cuts. The far half is the cap of volume
 `π h² (3 − h) / 3`, `h = 1 − c`, and the near half is the rest of the ball.
+
+## The whole list, by the review of PR 10944
+
+Of the twelve operations of the ball with a half (three, both halves,
+both orders), nine refuse at `c` = −0.4 and −0.999, the same as main
+without that PR:
+
+- `CurvedBooleanUnsupported`: ball ∖ near, ball ∩ far, ball ∖ far, near ∪
+  ball, ball ∩ near, far ∪ ball;
+- `CoincidentShell`: ball ∪ far, far ∖ ball, far ∩ ball. These three
+  refuse at `c` = 0 as well, and are the same gap as
+  `a-balls-two-halves-refuse-their-difference-and-their-meet`.
+
+A quarter of a torus with the rest of that torus (the bite of
+`a_bite_out_of_a_torus_unites_again`) refuses its difference and its meet
+as `CoincidentShell` too.
