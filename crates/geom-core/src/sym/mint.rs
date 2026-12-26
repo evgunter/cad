@@ -25,7 +25,7 @@
 //!
 //! **One run does, and none of its values leaves it**: a test build's check of
 //! a held value, which derives it again to compare the two by text
-//! ([`CountsAnew`]). The two are one derivation's, so each name stands for the
+//! (`CountsAnew`). The two are one derivation's, so each name stands for the
 //! same real in both, and where it does not they differ, which the check says.
 //! What the check derives is dropped with the texts, so no expression holds a
 //! name of the check's beside the held value's.

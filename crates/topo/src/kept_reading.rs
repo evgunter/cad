@@ -146,6 +146,7 @@ mod tests {
         read_in_turn, screen_candidate, splice, splice_superseded,
     };
     use geom_core::ladder::{Refusal, climb_every};
+    use geom_core::sym::MintScope;
     use geom_core::sym::deferred::with_deferred_session;
     use geom_core::{
         Band, Margin, MarginDiag, ParamSymbol, Sym, SymBudget, SymRetry, SymRules, Tol,
