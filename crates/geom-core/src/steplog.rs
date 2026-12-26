@@ -154,6 +154,7 @@ struct Tracer {
     sums: HashMap<(Name, &'static str), Sum>,
     seq: u64,
     paused: u64,
+    wrote: u64,
     out: Option<std::fs::File>,
     born: (u64, std::time::Instant),
 }
@@ -166,6 +167,7 @@ impl Tracer {
             sums: HashMap::new(),
             seq: 0,
             paused: 0,
+            wrote: 0,
             out: None,
             born: (tsc(), std::time::Instant::now()),
         }
@@ -218,6 +220,13 @@ impl Drop for Tracer {
             return;
         }
         self.flush();
+        self.close();
+    }
+}
+
+impl Tracer {
+    /// Writes the sums so far.
+    fn close(&mut self) {
         let (t, at) = self.born;
         let mut s = String::new();
         use core::fmt::Write as _;
@@ -378,8 +387,14 @@ impl Drop for Q {
                     });
                 }
             }
-            if t.recs.len() > 50_000 {
+            // A worker of a pool never drops what it holds, so whenever its
+            // stack is empty it writes all: the last `S` lines stand.
+            if t.recs.len() > 50_000 || (t.stack.is_empty() && into - t.wrote > 200_000_000) {
                 t.flush();
+                if t.stack.is_empty() {
+                    t.close();
+                    t.wrote = tsc();
+                }
             }
             t.paused += tsc() - into;
         });

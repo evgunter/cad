@@ -9,7 +9,7 @@ from read import load, t, wq
 by = defaultdict(list)
 free = defaultdict(lambda: [0, 0.0])
 for d in sys.argv[1:]:
-    qs, _, _ = load(d)
+    qs, _, _ = load(d, kinds='Q')
     for q in qs:
         if q.kind == 'Q' and q.spent == 0:
             free[q.name][0] += q.w

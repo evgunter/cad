@@ -17,19 +17,19 @@ def short(s):
     return re.sub(r'[a-z_0-9]+::', '', s)
 
 
-def load(dir, files=None, keep=None):
+def load(dir, files=None, keep=None, kinds='QD'):
     """`dir`'s logs, or `files`; `keep` names the records to hold in memory."""
     out, sums, files = [], {}, sorted(files or glob.glob(os.path.join(dir, '*.tsv')))
     paths, files = files, {}
     for f in paths:
-        test = '?'
+        test, last = '?', {}
         for line in open(f, errors='replace'):
             p = line.rstrip('\n').split('\t')
             if p[0] == 'T':
                 test = p[3] if p[3] != '?' else p[1]
                 if p[1]:
                     test = p[1] + ' ' + test
-            elif p[0] in 'QD' and len(p) >= 23:
+            elif p[0] in kinds and len(p) >= 23:
                 if keep and p[4] not in keep:
                     continue
                 q = Q()
@@ -44,11 +44,12 @@ def load(dir, files=None, keep=None):
                 q.test, q.file = test, f
                 out.append(q)
             elif p[0] == 'S':
-                k = (p[1], short(p[2]))
-                a = sums.setdefault(k, np.zeros(4))
-                a += np.array([int(p[3]), int(p[4]) / HZ, int(p[5]) / HZ, int(p[6])])
+                # A log may hold its sums many times over: the last stand.
+                last[(p[1], short(p[2]))] = np.array([int(p[3]), int(p[4]) / HZ, int(p[5]) / HZ, int(p[6])])
             elif p[0] == 'Z':
                 files[f] = (test, int(p[1]) / HZ, int(p[2]), int(p[3]) / HZ)
+        for k, v in last.items():
+            sums[k] = sums.get(k, 0) + v
     return out, sums, files
 
 
