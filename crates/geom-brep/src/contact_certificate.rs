@@ -465,11 +465,10 @@ mod tests {
         };
         let line = Curve3::line(at_height(0.0), geom::stated_direction(Vec3::unit_x()));
         let mut undecided = 0;
-        for k in [1.5, 2.0, 3.0, 5.0, 8.0] {
-            let leaning = lean(k);
+        for (k, leaning) in [1.5, 2.0, 3.0, 5.0, 8.0].map(|k| (k, lean(k))).iter() {
             let edge = ContactSupport {
                 carrier: &line,
-                ..support([&plane, &leaning], below)
+                ..support([&plane, leaning], below)
             };
             let (met, held) = kinds(edge);
             undecided += usize::from(met.is_none());

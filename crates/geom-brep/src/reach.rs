@@ -169,8 +169,8 @@ impl<'r, T: Real> ReachBounds<'r, T> {
 /// **A reach as a certificate holds it**: every number of it that a reading
 /// is levered at while no cover is read, and whether it is known exactly,
 /// which a Zero is decided by ([`decide_past_a_zero`]).
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct HeldReach<T> {
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+pub(crate) struct HeldReach<T: Real> {
     points: Lever<T>,
     cap: Option<Lever<T>>,
     exact: bool,

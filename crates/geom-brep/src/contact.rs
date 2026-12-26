@@ -448,6 +448,12 @@ impl<T: Real> core::fmt::Debug for LazyArm<'_, T> {
 pub(crate) struct Bern<T>(Coefficients<T>);
 
 impl<T: Real> Bern<T> {
+    /// The form of the coefficients `row`.
+    #[cfg(test)]
+    fn of(row: Vec<T>) -> Self {
+        Self(row.into_iter().collect())
+    }
+
     /// The constant `c`.
     pub(crate) fn constant(c: T) -> Self {
         Self([c].into_iter().collect())
@@ -4676,7 +4682,7 @@ mod tests {
                 (mirrored, End::Finish, End::Start, above),
             ] {
                 let f = Factor {
-                    form: Bern(form.clone()),
+                    form: Bern::of(form.clone()),
                     crossing: CrossingArm::Folded(LazyArm::known(arm), None),
                     touching: reach,
                     closes: Closes::EitherEnd,
@@ -4703,7 +4709,7 @@ mod tests {
         let piece = Piece::first(
             0,
             ParamMap::Affine(0.0, 1.0),
-            Bern(vec![0.0, 1.0]),
+            Bern::of(vec![0.0, 1.0]),
             (one(), one()),
             Regular::ByConstruction,
         );
@@ -4751,7 +4757,7 @@ mod tests {
                         Piece::first(
                             k,
                             ParamMap::Affine(0.0, 1.0),
-                            Bern(form),
+                            Bern::of(form),
                             (vec![Bern::constant(1.0)], vec![Bern::constant(1.0)]),
                             Regular::ByConstruction,
                         )
@@ -4793,7 +4799,7 @@ mod tests {
                 ..Piece::first(
                     origin,
                     ParamMap::Affine(1.0, f64::from(origin)),
-                    Bern(form),
+                    Bern::of(form),
                     (one(), one()),
                     Regular::ByConstruction,
                 )
@@ -4861,7 +4867,7 @@ mod tests {
                     ..Piece::first(
                         u32::try_from(k).unwrap(),
                         ParamMap::Affine(1.0, 0.0),
-                        Bern(vec![form]),
+                        Bern::of(vec![form]),
                         (vec![Bern::constant(1.0)], vec![Bern::constant(1.0)]),
                         Regular::ByConstruction,
                     )
@@ -5680,7 +5686,7 @@ mod tests {
         let arm = geom_core::test_support::fixture_lever(T::one());
         let reach = crate::ReachBounds::exact(arm);
         let factor = Factor {
-            form: Bern(form.to_vec()),
+            form: Bern::of(form.to_vec()),
             crossing: CrossingArm::Folded(LazyArm::known(arm), None),
             touching: reach,
             closes: Closes::EitherEnd,
@@ -5800,12 +5806,12 @@ mod tests {
                 .enumerate()
                 .map(|(j, &q)| q * binomial_at::<T>(3, j) / binomial_at::<T>(4, j + 1));
             let form = core::iter::once(T::zero()).chain(quartic).collect();
-            let piece = |origin: u32, from: f64, form| {
+            let piece = |origin: u32, from: f64, form: Vec<T>| {
                 let map = ParamMap::Affine(T::one(), c(from));
                 Piece::first(
                     origin,
                     map,
-                    Bern(form),
+                    Bern::of(form),
                     (one(), one()),
                     Regular::ByConstruction,
                 )
@@ -6424,8 +6430,8 @@ mod tests {
         let piece = Piece::first(
             0,
             ParamMap::Affine(c(0.0), c(1.0)),
-            Bern(sine),
-            (vec![Bern::constant(Boxed::one())], vec![Bern(down)]),
+            Bern::of(sine),
+            (vec![Bern::constant(Boxed::one())], vec![Bern::of(down)]),
             Regular::ByConstruction,
         );
         decide_cover(vec![piece], unit_arms(), None, band())
@@ -6716,7 +6722,7 @@ mod tests {
             let piece = Piece::first(
                 0,
                 ParamMap::Affine(c(1.0), c(0.0)),
-                Bern(vec![zero, size, zero]),
+                Bern::of(vec![zero, size, zero]),
                 (one(), one()),
                 Regular::ByConstruction,
             );
