@@ -54,8 +54,8 @@ use super::refine::refine_by_certificate;
 use super::section::{BandVerdict, band_verdict};
 use super::system::{ImplicitChartR2, LocalSystem, ParametricPairR4, SectionSystem};
 use super::{
-    BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, branch_limbs, certify, fit_branch,
-    proved, seam_tol,
+    BranchBound, Fitted, SsiBranch, SsiError, SsiOperand, TraceDecision, branch_limbs, certify,
+    fit_branch, proved, seam_tol,
 };
 use crate::locus_certificate::LocusCertificate;
 
@@ -715,13 +715,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ///   The other arm's end can be met before the branch's own, though
     ///   that is listed.
     ///
-    /// Where the band leaves the direction undecided ([`Self::along`]),
-    /// nothing is followed to the state or on from it.
+    /// The crossings are read nearest first, and none is read that stands
+    /// farther than the first one met runs. So a direction that the band
+    /// leaves undecided ([`Self::along`]) refuses the match wherever it
+    /// could have met a crossing sooner, and nowhere else.
     ///
     /// # Errors
     ///
     /// [`SsiError::CrossingUnmatched`] where the locus meets no crossing,
     /// or meets first one it does not leave through.
+    /// [`SsiError::Escalated`] where a direction read on the way is
+    /// undecided, or whether the step runs forward.
     pub(crate) fn match_exit(
         &self,
         a: Option<Crossing<[f64; N]>>,
@@ -740,38 +744,44 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         let unmatched = SsiError::CrossingUnmatched {
             from: a.map(|c| c.at),
         };
-        let Some(with) = self.along(&inside, NonzeroSign::Positive) else {
-            return Err(unmatched);
-        };
+        let with = self.along(&inside, NonzeroSign::Positive)?;
         // Forward is the way the step went, read through the band like the
         // direction itself: how far the step runs along it, in metres.
         let ran = Margin::of(with.space.dot(step));
-        let Ok(sense) = decide_nonzero(MarchRead::StepProgress, ran, self.band) else {
-            return Err(unmatched);
-        };
+        let sense = decide_nonzero(MarchRead::StepProgress, ran, self.band)
+            .map_err(|cause| TraceDecision::StepProgress.escalated(cause.erased()))?;
         let forward = match sense {
             NonzeroSign::Positive => with,
             NonzeroSign::Negative => with.back(),
         };
-        let met = |c: &Crossing<[f64; N]>| -> Option<f64> {
-            let to = self.sys.point(&c.state) - at;
-            if to.norm() > reach {
-                return None;
-            }
+        let met = |state: [f64; N], to: Vec3<f64>| -> Result<Option<f64>, SsiError> {
             // A last inside state that reads past the exit by no more
             // than the band stands at it.
-            if to.norm() <= slack && forward.space.dot(to) <= 0.0 && self.leaves(&c.state, sense) {
-                return Some(0.0);
+            if to.norm() <= slack && forward.space.dot(to) <= 0.0 && self.leaves(&state, sense)? {
+                return Ok(Some(0.0));
             }
-            self.followed((inside, forward), c.state, sense)
+            self.followed((inside, forward), state, sense)
         };
-        let first = crossings
+        let mut near: Vec<_> = crossings
             .iter()
             .enumerate()
-            .filter_map(|(j, c)| met(c).map(|length| (j, length)))
-            .min_by(|x, y| x.1.total_cmp(&y.1));
+            .map(|(j, c)| (j, self.sys.point(&c.state) - at))
+            .filter(|(_, to)| to.norm() <= reach)
+            .collect();
+        near.sort_by(|x, y| x.1.norm().total_cmp(&y.1.norm()));
+        let mut first: Option<(usize, f64)> = None;
+        for (j, to) in near {
+            if first.is_some_and(|(_, run)| run <= to.norm()) {
+                break;
+            }
+            if let Some(run) = met(crossings[j].state, to)?
+                && first.is_none_or(|(_, least)| run < least)
+            {
+                first = Some((j, run));
+            }
+        }
         match first {
-            Some((j, _)) if !used[j] && self.leaves(&crossings[j].state, sense) => Ok(j),
+            Some((j, _)) if !used[j] && self.leaves(&crossings[j].state, sense)? => Ok(j),
             _ => Err(unmatched),
         }
     }
@@ -784,35 +794,41 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// neighbouring ones. Its sign is read through the band wherever it is
     /// asked ([`locus_heading`]).
     ///
-    /// `None` where the band leaves the sign undecided, at or near a touch
-    /// of the surfaces, and where the state moves and the point does not.
     /// Nothing asks here how near the next branch is: two that close up on
     /// a side are still each their own, and the certificate decides the
     /// one that is ended there.
-    fn along(&self, x: &[f64; N], sense: NonzeroSign) -> Option<Way<N>> {
+    ///
+    /// # Errors
+    ///
+    /// [`SsiError::Escalated`] where the band leaves the sign undecided, at
+    /// or near a touch of the surfaces, and where the state moves and the
+    /// point does not, whose direction is poison.
+    fn along(&self, x: &[f64; N], sense: NonzeroSign) -> Result<Way<N>, SsiError> {
         let d = Svd::<M, N>::new(self.sys.jacobian(x)).null_direction();
         let [velocity, ..] = self.sys.carrier_jet(x, &d, &[0.0; N], &[0.0; N]);
-        let speed = velocity.norm();
-        if !(speed.is_finite() && speed > 0.0) {
-            return None;
-        }
+        let (space, speed) = velocity.direction_and_length();
         let way = Way {
             state: d.map(|c| c / speed),
-            space: velocity / speed,
+            space,
         };
         let heading = locus_heading(self.sys, x, way.space, self.ctx.extent, self.band)?;
-        Some(if heading == sense { way } else { way.back() })
+        Ok(if heading == sense { way } else { way.back() })
     }
 
     /// Whether the locus, run by `sense`, leaves the rectangles at the
     /// crossing `x`.
-    fn leaves(&self, x: &[f64; N], sense: NonzeroSign) -> bool {
-        self.along(x, sense)
-            .is_some_and(|way| inwardness(x, &way.state, &self.ctx, self.exit) < 0.0)
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::along`].
+    fn leaves(&self, x: &[f64; N], sense: NonzeroSign) -> Result<bool, SsiError> {
+        let way = self.along(x, sense)?;
+        Ok(inwardness(x, &way.state, &self.ctx, self.exit) < 0.0)
     }
 
-    /// **The locus followed from `x`, the way `forward`, to `c`**: how far it
-    /// runs, in metres, or `None` where it is not seen to run there. `forward` is the way at `x` by `sense`.
+    /// **The locus followed from `x`, the way `forward`, to `c`**: how
+    /// far it runs, in metres, or `None` where it is not seen to run there.
+    /// `forward` is the way at `x` by `sense`.
     ///
     /// A piece is followed where the cubic through its two states along
     /// the locus's tangents is on the locus and runs with it
@@ -826,46 +842,53 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     /// settle: between two branches near a touch it often does not. The
     /// loop is bounded, for each crossing of its own, by the steps one
     /// march is given.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::along`], at `c`, at a cut and where a cubic is read.
     fn followed(
         &self,
         (x, forward): ([f64; N], Way<N>),
         c: [f64; N],
         sense: NonzeroSign,
-    ) -> Option<f64> {
+    ) -> Result<Option<f64>, SsiError> {
         let (mut at, mut way, mut run) = (x, forward, 0.0);
         let mut ahead = vec![c];
         for _ in 0..self.ctx.max_steps {
             let Some(&to) = ahead.last() else {
-                return Some(run);
+                return Ok(Some(run));
             };
             let length = distance(self.sys, &at, &to);
             let end = self.along(&to, sense)?;
-            match self.arc((&at, way), (&to, end), sense) {
-                Ok(()) => {
+            match self.arc((&at, way), (&to, end), sense)? {
+                None => {
                     (at, way, run) = (to, end, run + length);
                     ahead.pop();
                 }
-                Err(_) if length <= self.band.escalate() => return None,
-                Err(middle) => {
-                    let cut = newton_refine(self.sys, middle, self.ctx.tol).ok()?;
+                Some(_) if length <= self.band.escalate() => return Ok(None),
+                Some(middle) => {
+                    let Ok(cut) = newton_refine(self.sys, middle, self.ctx.tol) else {
+                        return Ok(None);
+                    };
                     // Settled beside either end, it stands on that end's
                     // arc and not between the two: it cuts nothing.
                     let half = distance(self.sys, &at, &cut.state)
                         .max(distance(self.sys, &cut.state, &to));
                     if half > CUT_SHORTENS * length {
-                        return None;
+                        return Ok(None);
                     }
                     ahead.push(cut.state);
                 }
             }
         }
-        None
+        Ok(None)
     }
 
     /// Whether the cubic from `x` to `c`, along the ways the locus runs
     /// there, is a piece of one branch: the locus runs forward by `sense`
     /// at `c` and where the cubic is read, and there the cubic lies on the
-    /// locus, within the ε that a state is kept to.
+    /// locus, within the ε that a state is kept to. `None` where it is, and
+    /// the cubic's middle, to cut it at, where it is not.
     ///
     /// The way it runs is what tells two neighbouring branches apart however
     /// near they are. The ground between them can lie within ε of the
@@ -874,13 +897,13 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ///
     /// # Errors
     ///
-    /// The cubic's middle, where it is not.
+    /// As [`Self::along`], where the cubic is read on the locus.
     fn arc(
         &self,
         (x, forward): (&[f64; N], Way<N>),
         (c, end): (&[f64; N], Way<N>),
         sense: NonzeroSign,
-    ) -> Result<(), [f64; N]> {
+    ) -> Result<Option<[f64; N]>, SsiError> {
         let chord = self.sys.point(c) - self.sys.point(x);
         let length = chord.norm();
         let ctrl = hermite_controls(
@@ -899,16 +922,17 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
         };
         let kept = self.ctx.tol.meters();
         let ahead = |way: Way<N>| way.space.dot(chord) > 0.0;
-        let on = |t: f64| {
-            let state = cubic(t);
-            self.sys.residual(&state).iter().all(|r| r.abs() <= kept)
-                && self.along(&state, sense).is_some_and(ahead)
-        };
-        if ahead(end) && ARC_SAMPLES.into_iter().all(on) {
-            Ok(())
-        } else {
-            Err(cubic(0.5))
+        let middle = Ok(Some(cubic(0.5)));
+        if !ahead(end) {
+            return middle;
         }
+        for state in ARC_SAMPLES.map(cubic) {
+            let on = self.sys.residual(&state).iter().all(|r| r.abs() <= kept);
+            if !on || !ahead(self.along(&state, sense)?) {
+                return middle;
+            }
+        }
+        Ok(None)
     }
 
     /// **A branch carried into node `node`'s box and on to the node**
@@ -1730,7 +1754,7 @@ mod tests {
         let from = crossings.first().copied().filter(|c| c.state == inside);
         match ends.match_exit(from, inside, outside, &crossings, used) {
             Ok(j) => Some(j),
-            Err(SsiError::CrossingUnmatched { .. }) => None,
+            Err(SsiError::CrossingUnmatched { .. } | SsiError::Escalated { .. }) => None,
             Err(other) => panic!("{other:?}"),
         }
     }
@@ -1896,6 +1920,7 @@ mod tests {
             // Past it by more, it is an earlier branch's.
             let later = (dip.at(4e-4), dip.at(1.5e-3));
             assert_eq!(matched(on, later, &[exit, last], &[false; 2]), Some(1));
+            assert_eq!(matched(on, later, &[exit], &[false]), None);
         }
     }
 
@@ -2111,6 +2136,48 @@ mod tests {
         }
     }
 
+    /// The wall `((x − xs)² − (y − ys)²) / 2 − c` over the unit square, by
+    /// its polar form: it touches the level at its saddle point where `c`
+    /// is 0, and passes it by `c`.
+    fn saddle((xs, ys): (f64, f64), c: f64) -> geom::NurbsSurface<f64> {
+        use geom_core::Point3;
+        use geom_core::spline::KnotVector;
+        let square = |k: usize, s: f64| [s * s, s * s - s, (1.0 - s).powi(2)][k];
+        let control = (0..9)
+            .map(|n| {
+                let (i, j) = (n / 3, n % 3);
+                let z = (square(i, xs) - square(j, ys)) / 2.0 - c;
+                Point3::new([0.0, 0.5, 1.0][i], [0.0, 0.5, 1.0][j], z)
+            })
+            .collect();
+        let line = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        geom::NurbsSurface::new(line(), line(), control, vec![1.0; 9]).unwrap()
+    }
+
+    /// **A crossing whose direction the band leaves undecided is not
+    /// passed over.** An arm runs by a saddle on the side `u = low` that
+    /// passes the level by half an ε, and leaves over `v = high`. A
+    /// crossing listed at the saddle stands nearer than the exit runs, and
+    /// whether the locus meets it first cannot be read, so nothing is
+    /// matched. One that stands farther than the exit runs is not asked.
+    ///
+    /// Red against: such a crossing read as one the locus does not meet,
+    /// and every crossing within reach asked.
+    #[test]
+    fn a_crossing_whose_direction_is_undecided_is_not_passed_over() {
+        let level = level();
+        let (ys, c) = (0.95, 0.5 * band().zero());
+        let wall = saddle((0.0, ys), c);
+        let on = (&level, &wall);
+        let arm = |y: f64| [(2.0 * c + (y - ys).powi(2)).sqrt(), y];
+        let (touch, exit) = ([0.0, ys], arm(1.0));
+        let near = (arm(ys + 0.01), arm(1.01));
+        assert_eq!(matched(on, near, &[exit], &[false]), Some(0));
+        assert_eq!(matched(on, near, &[touch, exit], &[false; 2]), None);
+        let far = (arm(ys + 0.03), arm(1.03));
+        assert_eq!(matched(on, far, &[touch, exit], &[false; 2]), Some(1));
+    }
+
     /// **What passes the follow's filter is refused by the certificate**,
     /// on each of the walls that [`super::Ends::match_exit`] names:
     /// [`slow_rise`]'s first arm ended at its third's crossing, at 0.95
@@ -2178,20 +2245,9 @@ mod tests {
             assert!(ended(&circle, &flat, &states, other).is_err(), "{other:?}");
         }
 
-        // `((x − xs)² − (y − ys)²) / 2 − c`, by its polar form.
         let (h, c) = (2.0 * eps.sqrt(), 0.5 * eps);
         let (xs, ys) = (0.7 * h, 1.0 - h);
-        let square = |k: usize, s: f64| [s * s, s * s - s, (1.0 - s).powi(2)][k];
-        let control = (0..9)
-            .map(|n| {
-                let (i, j) = (n / 3, n % 3);
-                let z = (square(i, xs) - square(j, ys)) / 2.0 - c;
-                Point3::new([0.0, 0.5, 1.0][i], [0.0, 0.5, 1.0][j], z)
-            })
-            .collect();
-        let quadratic = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
-        let saddle =
-            geom::NurbsSurface::new(quadratic(), quadratic(), control, vec![1.0; 9]).unwrap();
+        let saddle = saddle((xs, ys), c);
         let right = |y: f64| [xs + (2.0 * c + (y - ys).powi(2)).sqrt(), y];
         let reach = (xs * xs - 2.0 * c).sqrt();
         let states: Vec<_> = (0..=60)

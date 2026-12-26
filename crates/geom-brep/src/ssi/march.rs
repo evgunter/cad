@@ -1532,25 +1532,30 @@ fn feature_lever(extent: f64) -> geom_core::Lever<f64> {
 
 /// **`MarchRead::LocusHeading`** at the state `x`: whether `along`, a unit
 /// vector along the locus there, runs with the cross product of the two
-/// surfaces' normals or against it. `None` where the band decides
-/// neither, and where a normal is poison.
+/// surfaces' normals or against it.
 ///
 /// The product is a sine, levered by the feature's extent alone. What is
 /// asked is whether the surfaces part over the feature, so that the
 /// product has a sign to read. How near the next branch is, which the
 /// curvature arm of [`decide_transversality`] asks, is no part of it: the
 /// sign turns over between the two however near they are.
+///
+/// # Errors
+///
+/// [`SsiError::Escalated`] where the band decides neither, at or near a
+/// touch of the surfaces, and where a normal or `along` is poison.
 pub(crate) fn locus_heading<const N: usize>(
     sys: &impl TransversalityData<N>,
     x: &[f64; N],
     along: Vec3<f64>,
     extent: f64,
     band: Band,
-) -> Option<NonzeroSign> {
+) -> Result<NonzeroSign, SsiError> {
     let (n1, n2) = sys.normals(x);
     let sine = along.dot(n1.cross(n2)) / (n1.norm() * n2.norm());
     let heading = Margin::levered(sine, feature_lever(extent));
-    decide_nonzero(MarchRead::LocusHeading, heading, band).ok()
+    decide_nonzero(MarchRead::LocusHeading, heading, band)
+        .map_err(|cause| TraceDecision::LocusHeading.escalated(cause.erased()))
 }
 
 /// **`MarchRead::Transversality`** at the state `x`: the surfaces cross at a
