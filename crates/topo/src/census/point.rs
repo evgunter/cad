@@ -34,6 +34,7 @@ use super::curved::{self, decided_as};
 use super::{CensusUnsupportedCause, FaceContainment, PairFindings, TakesUndecided};
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, VertexKey};
+use crate::validate::ValidationError;
 
 geom_core::decisions! {
     /// Whether two curved faces touch at a point.
@@ -634,75 +635,155 @@ fn leaves<T: geom_brep::ScalarLanes>(
     separates(PointTouchRead::KappaOnLine, kappa, arm, band, errors)
 }
 
-/// **A curved edge lying on a face's carrier, read in the carrier for a
-/// gap**: the edge is connected and lies on the surface the face is a
-/// region of, so where it is apart from every edge of the face's boundary
-/// it lies wholly inside the face or wholly outside it, and one point of
-/// it placed `Out` puts it outside: the record is stale, and a placement
-/// that escalates refuses. Anywhere else
-/// the edge may lie in the face, a curve touch, which is certified by the
-/// jet schedule along the edge (`[topology.tiers]`), and the census has
-/// no such lane along a curved edge: nothing is read of the touch
-/// ([`crate::contact::ContactReach::NoLane`]).
-pub(super) fn lies_in_face<T: geom_brep::ScalarLanes>(
+/// **A curved edge lying on a face's carrier, read in the carrier**: the
+/// edge is connected and lies on the surface the face is a region of, so
+/// where it meets no edge of the face's boundary it lies wholly inside the
+/// face or wholly outside it, as one point of it does. Placed `Out`, the
+/// record is stale, and a placement that escalates refuses.
+///
+/// Inside a planar face, a closed edge whose two walls are both tangent to
+/// the face along it is a curve touch, and is confirmed by the `Tangent`
+/// table of each wall and the face along the whole edge, material sides
+/// included ([`crate::boolean::tangent_table_along`], `[topology.tiers]`).
+/// Such an edge ends nowhere, so no record bounds it. A wall that the table
+/// rules through the face's material is the interference of the two solids,
+/// or a fault of the one's boundary.
+///
+/// Any other curved edge may lie in the face, and nothing is read of its
+/// touch: the census has no lane for one that ends in the face, or that a
+/// wall leaves at an angle ([`crate::contact::ContactReach::NoLane`]).
+pub(super) fn lies_in_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
     errors: &mut PairFindings,
 ) -> Read {
+    use crate::contact::{ContactRefusal, TangentRow, TangentRuling, TangentVerdict};
     use crate::separating::{Item, apart, face_axes, world_axes};
     let mut axes = face_axes([(body, face)], band);
     axes.extend(world_axes());
-    let boundary: Vec<EdgeKey> = body
-        .proven_face(face)
-        .boundary()
-        .filter_map(|member| match member {
-            crate::live::BoundaryMember::Edge { edge, .. } => Some(edge.key()),
-            crate::live::BoundaryMember::Isolated { .. } => None,
-        })
-        .collect();
-    let clear = boundary.iter().all(|&bound| {
+    let mut bounds: Vec<EdgeKey> = Vec::new();
+    let mut corners: Vec<Point3<T>> = Vec::new();
+    for member in body.proven_face(face).boundary() {
+        match member {
+            crate::live::BoundaryMember::Edge { edge, .. } => bounds.push(edge.key()),
+            crate::live::BoundaryMember::Isolated { point, .. } => corners.push(point),
+        }
+    }
+    let clear = bounds.iter().all(|&bound| {
         apart(
             (body, Item::Edge(edge)),
             (body, Item::Edge(bound)),
             &axes,
             crate::boxes::sweep_pad(band),
             band,
-        )
+        ) || misses(body, edge, bound, band)
     });
+    let record = body.proven_edge(edge).record();
+    let mut inside = false;
     if clear {
-        let he = crate::live::proven(&body.edges, edge, EntityId::Edge).he_plus;
-        let p = crate::cover::edge_end_point(body, edge, he, "he_plus");
+        let p = crate::cover::edge_end_point(body, edge, record.he_plus, "he_plus");
         match super::placed(body, face, p, band, errors) {
             Some(Some(FaceContainment::Out)) => return Read::Stale,
             // The placement escalated or refused, and pushed why: read and
             // left undecided, which refuses.
             None => return Read::Pushed,
-            Some(_) => {}
+            Some(at) => inside = at == Some(FaceContainment::In),
         }
     }
-    errors.unread(
-        EntityId::Edge(edge),
+    let (start, stop) = crate::query::edge_ends(body, edge);
+    let planar = matches!(
+        body.proven_face(face).surface(),
+        Ok(geom::Surface::Plane { .. })
+    );
+    let lone = corners
+        .iter()
+        .all(|&q| matches!(curved::on_curved_interior(body, edge, q, band), Ok(false)));
+    let curve = body.proven_edge(edge).certified();
+    let no_lane = || {
         refused(
             "a curved edge lying on a face's carrier, not read outside the face: the census \
-             builds no curve-touch lane along a curved edge's carrier",
+             reads the touch along a closed edge that both its walls are tangent along, in a \
+             planar face, and no other",
             crate::contact::ContactReach::NoLane,
-        ),
-    );
-    Read::Pushed
+        )
+    };
+    let (true, true, true, true, Some(curve)) = (inside, planar, lone, start == stop, curve) else {
+        errors.unread(EntityId::Edge(edge), no_lane());
+        return Read::Pushed;
+    };
+    let walls = [record.he_plus, record.he_minus].map(|he| body.face_of_linked(he));
+    for wall in walls {
+        let along = (curve.carrier(), curve.params());
+        let cause = match crate::boolean::tangent_table_along(body, [wall, face], along, band) {
+            Ok(TangentVerdict::Touch(_)) => continue,
+            Ok(TangentVerdict::Ruled(TangentRuling::Row {
+                row: TangentRow::Overlap | TangentRow::SensesAligned,
+                ..
+            })) => {
+                let at = curve.carrier().eval(curve.params().0);
+                let witness = super::witness(at);
+                errors.push(if super::in_one_solid(body, edge, face) {
+                    ValidationError::FaceThroughEdgeWedge {
+                        edge,
+                        face,
+                        witness,
+                    }
+                } else {
+                    ValidationError::TouchInterference {
+                        a: crate::Cell::Edge(edge),
+                        b: crate::Cell::Face(face),
+                        witness,
+                    }
+                });
+                return Read::Pushed;
+            }
+            Ok(TangentVerdict::Ruled(_)) => no_lane(),
+            Ok(TangentVerdict::InBand(why)) => {
+                errors.undecided(why.diag());
+                return Read::Pushed;
+            }
+            Ok(TangentVerdict::NotCertifiable(why)) => {
+                CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                    what: why.what(),
+                    reach: why.reach(),
+                })
+            }
+            Err(why) => CensusUnsupportedCause::ContactLane(why),
+        };
+        errors.unread(EntityId::Edge(edge), cause);
+        return Read::Pushed;
+    }
+    Read::Met
+}
+
+/// Whether curved `edge` is decided to meet edge `bound` nowhere: neither
+/// inside both, nor at an end of `bound`. An end of `edge` on `bound` is the
+/// caller's to place.
+fn misses<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    bound: EdgeKey,
+    band: Band,
+) -> bool {
+    let record = body.proven_edge(bound).record();
+    [record.he_plus, record.he_minus].into_iter().all(|he| {
+        let q = crate::cover::edge_end_point(body, bound, he, "end");
+        matches!(curved::on_curved_interior(body, edge, q, band), Ok(false))
+    }) && matches!(super::curved_meeting(body, edge, bound, band), Some(None))
 }
 
 /// A record of a curved `edge` in `face`, read as the confirm reads one
 /// ([`edge_face`], then [`lies_in_face`]) for a row outside the census:
 /// whether it read stale, and what the reading pushed.
 #[cfg(test)]
-pub(crate) fn edge_face_reads_stale<T: geom_brep::ScalarLanes>(
+pub(crate) fn edge_face_reads_stale<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     face: FaceKey,
     band: Band,
-) -> (bool, Vec<crate::validate::ValidationError>) {
+) -> (bool, Vec<ValidationError>) {
     let mut errors = PairFindings::of(EntityId::Edge(edge), EntityId::Face(face));
     let read = match edge_face(body, edge, face, band, &mut errors) {
         Read::Lies => lies_in_face(body, edge, face, band, &mut errors),

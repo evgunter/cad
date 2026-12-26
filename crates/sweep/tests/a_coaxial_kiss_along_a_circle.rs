@@ -45,17 +45,17 @@ fn tol() -> Tol {
 /// The turn the turned rows apply to both operands: about an axis along
 /// no frame direction, so neither the circle's axis nor any carrier stays
 /// axis-aligned.
-fn turn() -> Affine3<f64> {
+pub(crate) fn turn() -> Affine3<f64> {
     Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0).normalize(), 0.7)
 }
 
-fn moved(body: Body<f64>, m: &Affine3<f64>) -> Body<f64> {
+pub(crate) fn moved(body: Body<f64>, m: &Affine3<f64>) -> Body<f64> {
     topo::transform_rigid(&body, &geom_core::test_support::rigid(m, tol())).expect("rigid")
 }
 
 /// `lp`, sketched on the `xy` plane, revolved a full turn about `y`, then
 /// stood up so that axis is `z`, and raised to `z`.
-fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
+pub(crate) fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
     let vp = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .expect("the fixture's profile validates");
@@ -75,7 +75,7 @@ fn revolved(lp: ProfileLoop<f64>, z: f64) -> Body<f64> {
 }
 
 /// A ball of radius `r` about `(0, 0, z)`, its poles on `z`.
-fn ball(r: f64, z: f64) -> Body<f64> {
+pub(crate) fn ball(r: f64, z: f64) -> Body<f64> {
     revolved(
         bulge_loop(vec![
             (Point2::new(0.0, -r), 1.0),
@@ -87,7 +87,7 @@ fn ball(r: f64, z: f64) -> Body<f64> {
 
 /// The torus of major radius `big` and minor `r` about `z`, its centre at
 /// height `z`.
-fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
+pub(crate) fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
     revolved(
         bulge_loop(vec![
             (Point2::new(big - r, 0.0), 1.0),
@@ -98,7 +98,7 @@ fn torus(big: f64, r: f64, z: f64) -> Body<f64> {
 }
 
 /// `loops` on the plane `z = z0`, extruded to `z1`.
-fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
+pub(crate) fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), loops)
         .validate(tol())
         .expect("the fixture's profile validates");
@@ -109,7 +109,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> Body<f64> {
 }
 
 /// The square `[−h, h]²`.
-fn square(h: f64) -> ProfileLoop<f64> {
+pub(crate) fn square(h: f64) -> ProfileLoop<f64> {
     bulge_loop(vec![
         (Point2::new(-h, -h), 0.0),
         (Point2::new(h, -h), 0.0),
@@ -119,7 +119,7 @@ fn square(h: f64) -> ProfileLoop<f64> {
 }
 
 /// The rectangle `[x0, x1] × [y0, y1]`.
-fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
+pub(crate) fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
     bulge_loop(vec![
         (Point2::new(x0, y0), 0.0),
         (Point2::new(x1, y0), 0.0),
@@ -129,7 +129,7 @@ fn rectangle((x0, x1): (f64, f64), (y0, y1): (f64, f64)) -> ProfileLoop<f64> {
 }
 
 /// The circle of radius `r` about the origin.
-fn circle(r: f64) -> ProfileLoop<f64> {
+pub(crate) fn circle(r: f64) -> ProfileLoop<f64> {
     profile::circle(Point2::new(0.0, 0.0), r, tol())
         .expect("the fixture's circle")
         .into()
@@ -224,7 +224,7 @@ fn kind_of(kiss: Kiss, op: &str) -> BooleanResultKind {
     }
 }
 
-fn at_rest(what: &str, body: Body<f64>, turned: bool) -> AtRestBody<f64> {
+pub(crate) fn at_rest(what: &str, body: Body<f64>, turned: bool) -> AtRestBody<f64> {
     let body = if turned { moved(body, &turn()) } else { body };
     finished(what, body, tol())
 }

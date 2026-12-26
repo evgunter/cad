@@ -260,25 +260,13 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
         body.edge(e).is_some_and(|edge| {
             let record = edge.record();
             let faces = [record.he_plus, record.he_minus].map(|h| body.face_of_half_edge(h));
-            let on_glued_carrier = faces.iter().all(|face| {
-                face.is_some_and(|face| {
-                    face == glued
-                        || matches!(
-                            carrier_pair_decided(body, face, body, glued, band),
-                            Ok(Ok(PairVerdict::One(_)))
-                        )
-                })
-            });
             let rides = edge
                 .certified()
                 .map(|curve| crate::rim_wedge::rides(curve, rim, band));
             match rides {
-                // A rim the circle runs along is the faces' own, save a
-                // seam of the glued carrier lying on the circle: it
-                // parts the glued face along the circle itself, where the
-                // parting is unbuilt
-                // (`work/tang/a-torus-parallel-edge-on-a-coaxial-touch-circle-refuses-its-parting.md`).
-                Some(Ok(true)) => !on_glued_carrier,
+                // An edge the circle runs along is the faces' own: a rim, or
+                // an edge the glued face's carrier carries on past.
+                Some(Ok(true)) => true,
                 // Off the circle: the faces' own where the circle cuts
                 // none of them.
                 Some(Ok(false)) => faces
