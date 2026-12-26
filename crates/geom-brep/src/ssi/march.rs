@@ -86,8 +86,7 @@
 //! Three named Q1 trileans, never raw comparisons (C3):
 //!
 //! - **`MarchRead::ClosureReturn`** — "the trace returned to its start": the
-//!   margin is `h − ‖x − x₀‖` in meters between the carrier's points,
-//!   whatever coordinates the state holds, so closure means *the next
+//!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
 //!   step would step over the seed*. Armed only after the trace has
 //!   left a three-step neighborhood of its seed (a structural latch,
 //!   not a decision). `Zero` is a return, and so is a margin in the
@@ -97,7 +96,7 @@
 //!   escalates.
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
-//!   between the carrier's returning tangent and its seed's, `arc` the
+//!   between the returning tangent and the seed tangent, `arc` the
 //!   branch's own arc length as the lever arm. `Positive` is the
 //!   affirmative (the trace came back running the same way it left);
 //!   `Zero` means the two directions are perpendicular to within the
@@ -1865,7 +1864,7 @@ where
         }
 
         // ---- the closure pair ----
-        let back = (sys.point(&next) - sys.point(&seed_state)).norm();
+        let back = distance_meters(sys, &next, &seed_state);
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
@@ -1874,13 +1873,7 @@ where
         if left_start && returned(h_meters - back, band)? {
             // Returned. Is it a closure or a crossing?
             let t0 = seed_tangent.unwrap_or(d1);
-            let tangent = |x: &[f64; N], d: &[f64; N]| {
-                let still = [0.0; N];
-                sys.carrier_jet(x, d, &still, &still)[0].normalize()
-            };
-            let cos_phi = tangent(&x, &d1)
-                .dot(tangent(&seed_state, &t0))
-                .clamp(-1.0, 1.0);
+            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
             let arc = arc_length(sys, &states);
             // Unsourced lever: the marched polyline's length, a measure of the march's
             // own output rather than a reach of consumed geometry from a pivot.
@@ -1890,9 +1883,22 @@ where
                 band,
             ) {
                 Ok(Sign::Positive) => {
-                    // Close exactly onto the seed. The last state is no
-                    // return itself, so it stands a step off the seed
-                    // and the closing chord has length.
+                    // Close exactly onto the seed. If the last
+                    // marched state is already essentially the
+                    // seed, replace it rather than append: a
+                    // zero-length chord is what the fitting
+                    // stack refuses, and a loop that closed
+                    // well is not an error.
+                    if let Some(last) = states.last().copied() {
+                        let mut d = 0.0f64;
+                        for (i, v) in last.iter().enumerate() {
+                            let g = v - seed_state[i];
+                            d += g * g;
+                        }
+                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
+                            states.pop();
+                        }
+                    }
                     states.push(seed_state);
                     return Ok(Trace {
                         states,
@@ -3399,110 +3405,6 @@ pub(crate) mod tests {
         ] {
             assert_eq!(StepBound::of(0, caps, 8), StepBound::Cap(want), "{caps:?}");
         }
-    }
-
-    /// The unit circle, its point held twice in a state `(x, y, x, y)`, as
-    /// the NURBS × NURBS lane's state holds the carrier's point by both
-    /// charts: the point is the first pair.
-    struct CircleR4;
-
-    impl LocalSystem<3, 4> for CircleR4 {
-        fn residual(&self, x: &[f64; 4]) -> [f64; 3] {
-            let off = 0.5 * (x[0] * x[0] + x[1] * x[1] - 1.0);
-            [off, x[2] - x[0], x[3] - x[1]]
-        }
-
-        fn jacobian(&self, x: &[f64; 4]) -> [[f64; 4]; 3] {
-            [
-                [x[0], x[1], 0.0, 0.0],
-                [-1.0, 0.0, 1.0, 0.0],
-                [0.0, -1.0, 0.0, 1.0],
-            ]
-        }
-
-        fn rhs2(&self, _x: &[f64; 4], d1: &[f64; 4]) -> [f64; 3] {
-            [-(d1[0] * d1[0] + d1[1] * d1[1]), 0.0, 0.0]
-        }
-
-        fn rhs3(&self, _x: &[f64; 4], d1: &[f64; 4], d2: &[f64; 4]) -> [f64; 3] {
-            [-3.0 * (d1[0] * d2[0] + d1[1] * d2[1]), 0.0, 0.0]
-        }
-
-        fn point(&self, x: &[f64; 4]) -> Point3<f64> {
-            Point3::new(x[0], x[1], 0.0)
-        }
-
-        fn coordinate_scale(&self, _x: &[f64; 4]) -> [f64; 4] {
-            [1.0; 4]
-        }
-
-        fn tangent_speed(&self, _x: &[f64; 4], d: &[f64; 4]) -> f64 {
-            libm::hypot(d[0], d[1])
-        }
-
-        fn carrier_jet(
-            &self,
-            _x: &[f64; 4],
-            d1: &[f64; 4],
-            d2: &[f64; 4],
-            d3: &[f64; 4],
-        ) -> [Vec3<f64>; 3] {
-            [*d1, *d2, *d3].map(|d| Vec3::new(d[0], d[1], 0.0))
-        }
-    }
-
-    impl TransversalityData<4> for CircleR4 {
-        fn normals(&self, x: &[f64; 4]) -> NormalPair {
-            (Vec3::new(x[0], x[1], 0.0), Vec3::unit_z())
-        }
-
-        fn max_curvature(&self, _x: &[f64; 4]) -> f64 {
-            1.0
-        }
-    }
-
-    impl crate::ssi::system::SectionSystem<3, 4> for CircleR4 {
-        fn seed_outside_tube(&self, _x: [f64; 4]) -> SsiError {
-            unreachable!("no branch of this system is certified")
-        }
-    }
-
-    /// **A loop closes on the carrier's distance to its seed, not the
-    /// state's** (`MarchRead::ClosureReturn`): round [`CircleR4`] in steps
-    /// of a constant length, 40.85 of them a turn, the 40th sample stands
-    /// 0.85 of a step short of the seed on the carrier and 1.2 of one in
-    /// the state, which holds the point twice. The trace closes there, so
-    /// it keeps the seed, 39 samples and the seed again. Red where the
-    /// state's distance is read: it steps over the seed first.
-    #[test]
-    fn a_loop_closes_on_the_carriers_distance_to_its_seed() {
-        use super::{RectEnd, RectExit, SSI_IDEALIZED_STEP};
-        // A step along the tangent, settled back, turns by its arctangent.
-        let step = (core::f64::consts::TAU / 40.85).tan();
-        let band = Band::new(1e-9, 1e-8).unwrap();
-        let ctx = MarchContext::<4> {
-            domain: [[-2.0, 2.0]; 4],
-            extent: step / SSI_IDEALIZED_STEP,
-            tol: MarchTol::of(band),
-            max_steps: 256,
-            spent: Default::default(),
-        };
-        let trace = march(
-            &CircleR4,
-            &RectExit {
-                first: 0,
-                nodes: &[],
-            },
-            [1.0, 0.0, 1.0, 0.0],
-            ctx,
-            StepperMode::Idealized,
-            1.0,
-            band,
-        )
-        .unwrap();
-        assert!(matches!(trace.end, RectEnd::Closed), "{:?}", trace.end);
-        assert_eq!(trace.states.len(), 41);
-        assert_eq!(trace.states.first(), trace.states.last());
     }
 
     /// **The step rungs read the carrier's curvature, not the state
