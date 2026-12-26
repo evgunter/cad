@@ -3048,6 +3048,9 @@ fn cells_of<T: geom_brep::ScalarLanes>(
         .ok_or(Unread::Unbuilt)
 }
 
+/// The bound that starts a face's half plane at an edge and the one that ends it.
+type EdgeBounds<T> = (Ray<T>, Ray<T>);
+
 /// The two bounds that edge `e` of face `f` gives it at `q`, a point inside
 /// the edge: the way along it that starts the face's half plane there and the
 /// way that ends it. `None` where the face lies on both sides.
@@ -3057,7 +3060,7 @@ fn edge_bounds<T: geom::StoresFoot>(
     (f, e): (FaceKey, EdgeKey),
     q: Point3<T>,
     band: Band,
-) -> Result<Option<(Ray<T>, Ray<T>)>, Unread> {
+) -> Result<Option<EdgeBounds<T>>, Unread> {
     let plus = match Halves::of((body, f, e)).ok_or(Unread::Unbuilt)? {
         Halves::Both => return Ok(None),
         half => half == Halves::Plus,
