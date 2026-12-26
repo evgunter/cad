@@ -1864,8 +1864,11 @@ fn fallback_lost<T: Decide + AtRestPolicy>(
 /// (`docs/DESIGN.md`, the merge stage), and a parting comes after the
 /// output's first one: dividing a face along an edge lying in it can
 /// leave pieces the merge glues, a curved wall's run round its period
-/// opened along the parted edge among them. Where anything was parted,
-/// the faces are merged and the edges joined once more
+/// opened along the parted edge among them. And each of the two edges that a
+/// parting makes of one can run on past an end into an edge that was there
+/// before, where a cut goes on along a line that an earlier one parted.
+/// Where anything was parted, the faces are merged and the edges joined once
+/// more
 /// ([`finish_output`]'s merge, re-description and join, the join
 /// leaving every vertex a record names,
 /// where the first stage leaves those its carry lands records on), and
@@ -1873,7 +1876,8 @@ fn fallback_lost<T: Decide + AtRestPolicy>(
 /// citations. The op's rows name its inputs' cells, which no merge
 /// moves.
 ///
-/// Returns the records, and the second stage where it merged a group.
+/// Returns the records, and the second stage where it merged a group or
+/// joined an edge.
 ///
 /// # Errors
 ///
@@ -1897,9 +1901,6 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     }
     let split_from = crate::lineage::split_records(body);
     let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
-    if merged.groups.is_empty() {
-        return Ok((contacts, None));
-    }
     crate::lineage::record_killed_lineage(
         killed_lineage,
         &split_from,
@@ -1930,6 +1931,9 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     )?;
     seam_edges.retain(|&e| body.get_edge(e).is_some());
     merged.joins = joins;
+    if merged.groups.is_empty() && merged.joins.is_empty() {
+        return Ok((contacts, None));
+    }
     let lineage = merged.lineage();
     let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
     let landed = super::records::landings(
