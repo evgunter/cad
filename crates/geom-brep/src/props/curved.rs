@@ -6041,6 +6041,7 @@ fn require_cusps_free<T: Decide>(lp: &SphereLoop<T>, band: Band) -> Result<(), C
 ///
 /// [`sphere_loop`]'s premises; [`PropsError::SphereLoop`] for a ringed
 /// face of positive area under neither reading.
+#[allow(clippy::too_many_arguments)] // the sphere, its metre, its loops and what the face holds
 fn sphere_loop_side<T: Decide>(
     center: Point3<T>,
     radius: T,

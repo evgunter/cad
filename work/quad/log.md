@@ -648,3 +648,7 @@ limited.
 2026-12-26 — **The side of a loop** is with Ev as [PR 11504](https://github.com/evgunter/cad/pull/11504). Nothing on it is dispatched before the answer.
 
 2026-12-26 — **`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` is P1**, as SPLITDOOR proposed: it stops ordinary booleans. Dispatched as `quad/ring-resumes`. Tier: single, full. It adds an outcome that several drivers of the measure must resume from, and an enclosure handed back a round early would be a wrong volume.
+
+2026-12-26 — **`quad/reference` merged** ([PR 11618](https://github.com/evgunter/cad/pull/11618)), on the orchestrator's own read: measured, the point that a shell is read about is not why a lens cut from a lofted wall misses its resolution, so the rule stays and the code changes by two comments. The cause is how the walk fills a step, filed as `a-converged-face-takes-most-of-a-measurements-budget` (P1). `quad/area-refines` changes the same rule (`batch_end`) for a reason of its own, so its lane has the row and the two are designed as one.
+
+2026-12-26 — **`a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk` is P0**, on SPLITDOOR's measurement: a drilled ball with a second small cap cut off refuses on main. Its fix goes to main ahead of `quad/area-refines`, on which it was stacked. Its review found that a whole number of spheres chosen at the middle of a wide enclosure refuses true holes, older than the change, and that is mended with it.
