@@ -1507,11 +1507,10 @@ pub enum ValidationError {
         /// The definitely-transverse edge.
         edge: EdgeKey,
     },
-    /// Tier 3, check 4: an edge's two faces read definitely transverse
-    /// at one interior station and definitely smooth at its neighbour,
-    /// or a convex corner at one and a concave one at its neighbour (D2's
+    /// Tier 3, check 4: an edge's two faces meet at a convex corner along
+    /// one part of it and at a concave one along another (D2's
     /// mixed edge). The signed dihedral is continuous along the edge, so
-    /// the two bracket an in-band point the schedule did not sample: the
+    /// it passes through the band between them: the
     /// edge is certifiable as neither a corner nor a smooth join,
     /// whatever its description. Along a tangency, the stations' material
     /// pairings or ends can also differ ([`geom_brep::MixedStations`]),

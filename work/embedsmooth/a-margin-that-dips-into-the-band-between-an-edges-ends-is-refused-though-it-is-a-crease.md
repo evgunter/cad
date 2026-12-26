@@ -2,10 +2,13 @@
 id: a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease
 kind: issue
 title: A margin that dips into the band between an edge's ends is refused, though the edge is a crease to within ε
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
 cost: M
+branch: embedsmooth/crease-ends
+closed: 2026-12-25
+pr: 10403
 refs: [11142]
 ---
 
@@ -56,3 +59,12 @@ end" give the same answer. The whole ordered list `read` is in hand there, so th
 seen without another walk. What is not in hand is the lean across it: `PieceRead::Touching` carries no
 bound, and the bound the rule needs (nowhere the other way by more than ε) would have to be asked of the
 touching pieces.
+
+## Closed
+
+PR 10403: a crease is read from two lengths of the whole edge, so a dip within
+the band refutes nothing (`contact::decide_cover`). The square lofted to a
+circle and back passes tier 3
+(`sweep::all a_loft_through_a_smooth_section_is_creased`). Where the faces are
+folded, check 4 still refuses a dip, since they come together there with no
+vertex between them (`contact::opens_from_ends`).

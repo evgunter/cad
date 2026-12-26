@@ -247,7 +247,7 @@ fn class_on<T: Decide>(
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".into(),
         Ok(Contact::Mixed { .. }) => "Mixed".into(),
-        Ok(Contact::Crossings { .. }) => "Crossings".into(),
+        Ok(Contact::Crossings) => "Crossings".into(),
         Err(e) => format!("Err {:?}", e.predicate),
     })
 }
@@ -640,7 +640,7 @@ fn class_over<T: Decide>(pair: &[W; 2], (a, b): (f64, f64), reach: f64) -> Optio
         Ok(Contact::Crossing(k)) => format!("{:?}", k.sign),
         Ok(Contact::Touching) => "Touching".into(),
         Ok(Contact::Mixed { .. }) => "Mixed".into(),
-        Ok(Contact::Crossings { .. }) => "Crossings".into(),
+        Ok(Contact::Crossings) => "Crossings".into(),
         Err(e) => format!("Err {:?}", e.predicate),
     })
 }
@@ -884,10 +884,9 @@ fn from_the_end(knots: &[f64]) -> Vec<f64> {
 /// **What lies within the band of an edge's end is its vertex's** (C7): a
 /// crease that closes at the end reads its sign with one or two breakpoints
 /// within the band of it, on one wall or on both, at either end, at degree
-/// one to three. The piece past them is then the one at the end, and read
-/// one order down. A lean the other way that lasts no farther counts for
-/// nothing. Red where the stretch before the breakpoint is read by itself:
-/// a touch beside a crossing, a turn.
+/// one to three. A lean the other way that lasts no farther counts for
+/// nothing. Red where the stretch before the breakpoint is read as the
+/// edge's: a touch beside a crossing, a turn.
 #[test]
 fn a_breakpoint_within_the_band_of_an_end_is_the_vertexs() {
     let e = band().zero();
@@ -917,9 +916,11 @@ fn a_breakpoint_within_the_band_of_an_end_is_the_vertexs() {
     }
 }
 
-/// **And nothing farther is**: a breakpoint in band of the end, or a run of
-/// them each within the band of the next and longer than it end to end,
-/// leaves the edge unread; and a sign that changes past the band is a turn.
+/// **Where a breakpoint lies past the band of an end, the stretch before it
+/// is read**: a crease is one whether that breakpoint is decided apart from
+/// the end or not, and with a run of them each within the band of the next, as
+/// no pairing of their pieces leans against it; and a sign that changes past
+/// the band is a turn.
 #[test]
 fn a_breakpoint_past_the_band_of_an_end_is_read() {
     let e = band().zero();
@@ -930,8 +931,15 @@ fn a_breakpoint_past_the_band_of_an_end_is_read() {
             knots.extend(near.iter().map(|n| n * e));
             knots.push(1.0);
             let got = climb(p, [whole, &knots], &|x| x);
+            let [at, point, boxed] = got.each_ref().map(String::as_str);
+            assert_eq!([at, point], ["Positive"; 2], "{p}, {near:?}");
+            // Over a box the pairings of a run may be too wide to hold the
+            // lean, and the order is what is left open.
             let open = format!("Err {:?}", Some(ContactRead::RowOrder.erased()));
-            assert_eq!(got, [open.as_str(); 3], "{p}, {near:?}");
+            assert!(
+                boxed == "Positive" || (near.len() > 1 && boxed == open),
+                "{p}, {near:?}: {boxed}"
+            );
         }
         for at in [11.0, 20.0] {
             let knots = [0.0, at * e, 1.0];

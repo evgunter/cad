@@ -374,9 +374,8 @@ fn refused_on_the_relabelled_face(
     let mut errors = topo::finish(topo::Built::of(b), Tol::witness())
         .map_err(topo::NotFinished::into_findings)
         .expect_err("a relabel over a brick's lines does not finish");
-    // A boundary line the relabelled surface does not hold can also meet
-    // it at a corner whose sign turns along the line: a mixed wedge, on
-    // one of the face's own edges.
+    // A boundary line the relabelled surface does not hold can also be a
+    // mixed wedge, on one of the face's own edges.
     let mut seen = Vec::new();
     errors.retain(|e| match e {
         topo::ValidationError::MixedDihedral { edge, stations } => {
@@ -489,8 +488,9 @@ fn a_probe_on_a_tilted_cones_locus_is_always_refused() {
 /// onto its face does not finish either. The at-rest gate refuses it
 /// on that face: its four lines lie off the torus, and a line pcurve
 /// cannot be charted on a torus at all (`IncidenceRead::Off`, torus
-/// chart, line carrier). Two of the lines meet the torus at a corner whose sign
-/// turns along them (`MixedDihedral`, a sign bracket each).
+/// chart, line carrier). Along two of the lines the reading of the whole edge,
+/// which takes them to lie on the torus, is contradicted by a station
+/// (`MixedDihedral`, `Contrary` each).
 #[test]
 fn a_probe_on_a_tilted_toruss_locus_is_always_examined() {
     let axis = Vec3::new(1.0, 2.0, 2.0).normalize();
@@ -502,14 +502,8 @@ fn a_probe_on_a_tilted_toruss_locus_is_always_examined() {
         a,
         face,
         &[
-            geom_brep::MixedStations::Sign {
-                convex: 5,
-                concave: 6,
-            },
-            geom_brep::MixedStations::Sign {
-                convex: 2,
-                concave: 1,
-            },
+            geom_brep::MixedStations::Contrary { crossing: true },
+            geom_brep::MixedStations::Contrary { crossing: true },
         ],
     );
     assert!(read_off(&finding, kinds), "{finding:?}");

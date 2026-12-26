@@ -1402,7 +1402,9 @@ pub(super) fn tangent_lump<T: Decide>(
 /// the site, the sector's face leaves along the reverse of the other
 /// face's direction, and the other operand's material there lies in the
 /// wedge between the other face and its neighbour across the convex
-/// edge, below π: the reverse direction is outside it, and so is every
+/// edge, no more than π to within ε at the edge's lever (C7): the reverse
+/// direction is outside it, or within ε of the neighbour where that edge
+/// comes flat, and so is every
 /// direction of the sector's interior, which lies on the face's side of
 /// the shared tangent plane's rim line. Nothing of the carriers' bend is
 /// read: a junction claims no touch along the rim, so no second-order

@@ -2137,15 +2137,13 @@ pub struct SecondOrder<T: geom_core::Real> {
 ///   that raised it ([`WedgeEscalation`]): the caller refuses TYPED
 ///   (D4 ¶3). An in-band verdict is never silently either side, so no
 ///   caller may fold it into "conventional".
-/// - **[`MustCarryVerdict::Transverse`]** — every station's tangent
-///   planes are definitely distinct: the join is a corner, not a smooth
-///   join, and the rule has no description to choose for it.
-/// - **[`MustCarryVerdict::Mixed`]** — some stations read definitely
-///   transverse and others definitely smooth, and none is in band. The
-///   dihedral is continuous along the edge, so two neighbouring
-///   stations that disagree bracket an in-band point the schedule did
-///   not sample (D2): the edge is refused typed, naming those two
-///   stations ([`MixedStations`]).
+/// - **[`MustCarryVerdict::Transverse`]** — the join is a crease, not a
+///   smooth join, and the rule has no description to choose for it: the
+///   reader of the whole edge proves it (C7), or every station's tangent
+///   planes are definitely distinct and the turn bound carries it.
+/// - **[`MustCarryVerdict::Mixed`]** — the crease changes sign inside the
+///   edge, or the stations and the reader of the whole edge decide against
+///   each other ([`MixedStations`]).
 ///
 /// **Each station is gated first-order before it is metered
 /// second-order.** [`tangent_second_order`]'s transverse direction
@@ -2167,8 +2165,8 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// [`MustCarryVerdict::InBand`]'s [`MustCarryEscalation`]: the rung that
 /// raised it (the first-order arm or wedge, or the second-order bend),
 /// its margin, its band and the predicate it was classified
-/// under. [`MustCarryVerdict::Mixed`] names the two stations that
-/// bracket its unsampled in-band point. The three other verdicts carry
+/// under. [`MustCarryVerdict::Mixed`] names the stretch that holds its
+/// unsampled in-band point. The three other verdicts carry
 /// no cause, and a caller that wants the jet re-reads it at the station
 /// it cares about through [`tangent_second_order`].
 ///
@@ -2192,13 +2190,14 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// then the coincidence levers) names no lever that reaches it.
 ///
 /// **The stations are the certification schedule's interior**
-/// ([`interior_stations`]), read in two passes, in tier 3's order: the
-/// first is the whole-edge fold's class pass, so the rule and the fold
-/// read one class at one schedule ([`crate::edge_wedge_over`]).
-/// Every station is classified first-order before any is metered
-/// second-order: an in-band station anywhere answers `InBand`, else a
-/// transverse one anywhere answers `Transverse` (every station) or
-/// `Mixed` (some); only an edge smooth at every station descends into
+/// ([`interior_stations`]), read in tier 3's order: a crease that the
+/// reader of the whole edge proves answers `Transverse` with none of them
+/// read into it. Else they are read in two passes. The first is the
+/// whole-edge fold's class pass, so the rule and the fold read one class at
+/// one schedule ([`crate::edge_wedge_over`]): an in-band station anywhere
+/// answers `InBand`, and so do corners beside smooth stations, which nothing
+/// proved one crease; corners alone answer `Transverse` where the turn bound
+/// carries them; only an edge smooth at every station descends into
 /// [`second_order_walk`], where a station read `Zero`/`Negative` leaves
 /// the bend under-determined, one in band refuses the description, and,
 /// past every station, the span's certified bound decides.
@@ -2208,8 +2207,8 @@ pub struct SecondOrder<T: geom_core::Real> {
 /// constructor reading a coarser schedule can store a description tier
 /// 3 then refuses, and one reading a finer schedule can refuse what
 /// tier 3 would have accepted. The order is part of that: tier 3
-/// escalates at any first-order in-band station, so a walk that
-/// answered `Transverse` or `Mixed` from an earlier station would
+/// escalates at any first-order in-band station of an edge that is no
+/// proved crease, so a walk that answered from an earlier station would
 /// refuse an edge in other words than tier 3 does.
 ///
 /// **The stations refute; the contact reader establishes** (C7). A
@@ -2237,31 +2236,44 @@ pub fn must_carry_over_edge<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> MustCarryVerdict {
-    let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
-    let stations = interior_stations(carrier, t0, t1).map(|(i, station)| (i, station, faces));
-    let reads = match crate::edge_wedge::class_pass(stations, reach, band) {
+    use crate::edge_wedge::{class_pass, faded};
+    let refused = |refusal: crate::WedgeRefusal| match refusal {
+        crate::WedgeRefusal::Mixed(mixed) => MustCarryVerdict::Mixed(mixed),
+        crate::WedgeRefusal::InBand(escalation) => {
+            MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation))
+        }
+    };
+    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
+    let contact = walk.contact_read(reach, band);
+    let check = geom_core::k_stats::Role::Check;
+    match walk.crease(contact, reach, band, check) {
+        Some(Ok(_)) => return MustCarryVerdict::Transverse,
+        Some(Err(refusal)) => return refused(refusal),
+        None => {}
+    }
+    let reads = match class_pass(stations.iter().copied(), reach, band) {
         Ok(reads) => reads,
         Err((i, escalation)) => {
             return MustCarryVerdict::InBand(MustCarryEscalation::from(escalation).at_station(i));
         }
     };
-    let class: Vec<_> = reads
+    let smooth = reads
         .iter()
-        .map(|read| (read.sample, matches!(read.dihedral, Dihedral::Corner(_))))
-        .collect();
-    let crease = class.iter().any(|&(_, corner)| corner);
-    if let Some(mixed) = MixedStations::class(&class) {
-        return MustCarryVerdict::Mixed(mixed);
+        .find(|read| matches!(read.dihedral, Dihedral::Tangent(_)))
+        .map(|read| read.sample);
+    let crease = reads
+        .iter()
+        .any(|read| matches!(read.dihedral, Dihedral::Corner(_)));
+    if let (true, Some(i)) = (crease, smooth) {
+        return refused(faded(contact, i, band));
     }
-    match pair_contact_class(s1, s2, carrier, (t0, t1), !crease, reach, band)
+    match walk
+        .contact_class(!crease, &stations, contact, reach, band)
         .map_err(crate::edge_wedge::ContactRefusal::wedge)
     {
-        Ok(_) if crease => return MustCarryVerdict::Transverse,
-        Ok(_) => {}
-        Err(crate::WedgeRefusal::Mixed(mixed)) => return MustCarryVerdict::Mixed(mixed),
-        Err(crate::WedgeRefusal::InBand(escalation)) => {
-            return MustCarryVerdict::InBand(MustCarryEscalation::over_span(escalation));
-        }
+        Ok(()) if crease => return MustCarryVerdict::Transverse,
+        Ok(()) => {}
+        Err(refusal) => return refused(refusal),
     }
     let bend = match second_order_walk(
         reads.into_iter().map(|read| (read.station, read.faces, ())),
@@ -2305,18 +2317,35 @@ pub(crate) fn pair_contact_class<T: Decide>(
     tangency: bool,
     reach: ReachBounds<'_, T>,
     band: Band,
-) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+) -> Result<(), crate::edge_wedge::ContactRefusal> {
+    let (walk, stations) = pair_walk(s1, s2, carrier, (t0, t1));
+    let contact = walk.contact_read(reach, band);
+    walk.contact_class(tangency, &stations, contact, reach, band)
+}
+
+/// The walk of two analytic faces along `carrier` over the span, and its
+/// stations' faces, each read through its own implicit normal.
+fn pair_walk<'a, T: Decide>(
+    s1: &'a Surface<T>,
+    s2: &'a Surface<T>,
+    carrier: &'a geom::Curve3<T>,
+    (t0, t1): (T, T),
+) -> (
+    crate::WedgeWalk<'a, T>,
+    Vec<crate::edge_wedge::StationRead<'a, T>>,
+) {
     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
-    let stations: Vec<_> = interior_stations(carrier, t0, t1)
+    let stations = interior_stations(carrier, t0, t1)
         .map(|(i, station)| (i, station, faces))
         .collect();
     let side = |surface| crate::SideFace {
         surface,
         sense: crate::FaceSense::ALONG,
     };
-    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
-        .contact_class(tangency, &stations, reach, band)
-        .map(|crossed| crossed.map(|c| c.sign))
+    (
+        crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1),
+        stations,
+    )
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
@@ -2325,7 +2354,7 @@ pub(crate) fn pair_contact_class<T: Decide>(
 /// whole-edge fold ([`crate::WedgeWalk::description`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Settled {
-    /// A corner at every station: the pair's `Intersection`.
+    /// A crease: the pair's `Intersection`.
     Corner,
     /// Smooth at every station, the intrinsic tangency `demanded` or not.
     Tangency {
@@ -2383,12 +2412,13 @@ impl Settled {
 /// named by their indices
 /// in the schedule they were read on (an edge's certification schedule,
 /// `1..`[`crate::CERT_SAMPLES`]`-1`, the `sample` a certification refusal
-/// names; a rim's uniform phases from `0`): one read a corner and the
-/// other a tangency, two corners of opposite sign, or, along a tangency,
-/// two pairings or two ends that differ. The signed dihedral is
-/// continuous along the edge, so between a class or a sign that differ
-/// it passes through the ambiguous band at a point no station read (D2):
-/// the edge is certifiable as neither a corner nor a smooth join. A
+/// names; a rim's uniform phases from `0`): two corners of opposite sign,
+/// or, along a tangency, two pairings or two ends that differ. The signed
+/// dihedral is continuous along the edge, so between two signs it passes
+/// through the ambiguous band at a point no station read (D2): the edge is
+/// certifiable as neither a corner nor a smooth join. A corner beside a
+/// tangency is no disagreement: a crease may be smooth along a part of its
+/// edge (C7). A
 /// pairing or an end that differs is a material verdict the stations
 /// never established, not known to be reachable through certified
 /// geometry. Or the stations against the contact reader's one reading
@@ -2396,13 +2426,6 @@ impl Settled {
 /// where the contact turns ([`Self::Turn`]) is a reading of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MixedStations {
-    /// A corner beside a tangency.
-    Class {
-        /// The station that read the faces meeting at a corner.
-        transverse: u32,
-        /// Its neighbour, which read them meeting smoothly.
-        smooth: u32,
-    },
     /// A convex corner beside a concave one.
     Sign {
         /// The station that read the corner convex.
@@ -2425,18 +2448,15 @@ pub enum MixedStations {
         /// Its neighbour, which read the slit.
         slit: u32,
     },
-    /// The contact reader ([`crate::contact`]) read the faces crossing on
-    /// one side of a stretch of the edge and touching, or crossing the
-    /// other way, on the other: the contact turns inside it, a point no
-    /// station need have read.
+    /// The contact reader ([`crate::contact`]) read the faces crossing one
+    /// way on one side of a stretch of the edge and the other way on the
+    /// other: the crease changes sign inside it, a point no station need have
+    /// read.
     Turn {
         /// Where the stretch starts on the reader's cover.
         from: crate::contact::CoverPoint,
         /// Where it ends.
         to: crate::contact::CoverPoint,
-        /// Crossings of opposite sign on its two sides, rather than a
-        /// crossing beside a touch.
-        sign: bool,
     },
     /// The contact reader ([`crate::contact`]) decided over the whole
     /// edge a class its stations do not read: a definite disagreement of
@@ -2459,11 +2479,6 @@ fn bracket<R: Copy + PartialEq>(reads: &[(u32, R)], is: impl Fn(R) -> bool) -> O
 }
 
 impl MixedStations {
-    /// The first disagreeing class bracket (`true` = transverse).
-    pub(crate) fn class(reads: &[(u32, bool)]) -> Option<Self> {
-        bracket(reads, |t| t).map(|(transverse, smooth)| Self::Class { transverse, smooth })
-    }
-
     /// The first disagreeing sign bracket.
     pub(crate) fn sign(reads: &[(u32, Convexity)]) -> Option<Self> {
         bracket(reads, |c| c == Convexity::Convex)
@@ -2481,16 +2496,12 @@ impl MixedStations {
         bracket(reads, |e| e == WedgeEnd::Cusp).map(|(cusp, slit)| Self::End { cusp, slit })
     }
 
-    /// Whether the disagreement is first-order — the class or a corner's
-    /// sign, which the geometry can be moved to settle — rather than a
+    /// Whether the disagreement is first-order — a corner's sign, which the geometry can be moved to settle — rather than a
     /// material verdict along a tangency, or two readings of one class
     /// that disagree, which no edit is known to reach.
     #[must_use]
     pub const fn is_first_order(self) -> bool {
-        matches!(
-            self,
-            Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
-        )
+        matches!(self, Self::Sign { .. } | Self::Turn { .. })
     }
 
     /// **What a refusal on these stations ends with**, the one recourse
@@ -2554,11 +2565,6 @@ impl<R: core::fmt::Display> core::fmt::Display for StationsEnding<R> {
 impl core::fmt::Display for MixedStations {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match *self {
-            Self::Class { transverse, smooth } => write!(
-                f,
-                "the faces meet at a corner at sample {transverse} and smoothly at sample \
-                 {smooth}, so they turn tangent between them, too near to classify"
-            ),
             Self::Sign { convex, concave } => write!(
                 f,
                 "the faces meet at a convex corner at sample {convex} and a concave one at \
@@ -2584,18 +2590,12 @@ impl core::fmt::Display for MixedStations {
                 "the edge's contact reading decides its faces touch along all of it, where its \
                  samples read a corner: the two readings disagree"
             ),
-            Self::Turn { from, to, sign } => {
-                let sides = if sign {
-                    "at a convex corner on one side and a concave one on the other"
-                } else {
-                    "at a corner on one side and smoothly on the other"
-                };
-                write!(
-                    f,
-                    "the faces meet {sides} of the stretch of the edge from {from} to {to} of \
-                     its contact reading, so they turn tangent inside it, too near to classify"
-                )
-            }
+            Self::Turn { from, to } => write!(
+                f,
+                "the faces meet at a convex corner on one side and a concave one on the other \
+                 of the stretch of the edge from {from} to {to} of its contact reading, so they \
+                 turn tangent inside it, too near to classify"
+            ),
         }
     }
 }
@@ -2730,8 +2730,8 @@ pub struct SmoothJoin<'a, T: Real> {
 /// tagged with the rung that raised it (the first-order arm or wedge, or
 /// the second-order bend), through `escalated`, and a refuted smooth
 /// premise through `refuted` — with the two bracketing stations where
-/// the edge is mixed ([`MixedStations`]), `None` where every station
-/// read a corner.
+/// the edge is mixed ([`MixedStations`]), `None` where the join is a
+/// crease.
 ///
 /// # Errors
 ///
@@ -2862,11 +2862,10 @@ pub enum MustCarryRefusal {
     /// typed with the deciding station's escalation (D4 ¶3) — never
     /// folded into either description.
     InBand(MustCarryEscalation),
-    /// [`MustCarryVerdict::Transverse`]: every station read the join a
-    /// corner, refuting the smooth premise the caller entered on.
+    /// [`MustCarryVerdict::Transverse`]: the join is a crease, refuting the smooth premise the caller entered on.
     Refuted,
-    /// [`MustCarryVerdict::Mixed`]: the stations disagree, bracketing an
-    /// unsampled in-band point (D2), refused typed with the two.
+    /// [`MustCarryVerdict::Mixed`]: the edge is no one class, refused
+    /// typed with where it turns.
     Mixed(MixedStations),
 }
 
@@ -2930,19 +2929,17 @@ pub enum MustCarryVerdict {
     /// neither, carrying that station's escalation for the caller to
     /// refuse typed, tagged with the reading that raised it.
     InBand(MustCarryEscalation),
-    /// Every station's tangent planes are definitely distinct
-    /// ([`DihedralClass::Transverse`]): the join is not first-order
-    /// smooth, so the second-order question was never posed and the
+    /// A crease ([`DihedralClass::Transverse`]): the join is not first-order
+    /// smooth along the edge, so the second-order question was never posed and the
     /// rule has no description to choose. A caller whose premise was a
     /// smooth join has had that premise refuted:
     /// [`MustCarryVerdict::description`] refuses it
     /// ([`MustCarryRefusal::Refuted`]).
     Transverse,
     /// Readings of the edge that disagree, none in band
-    /// ([`MixedStations`]): stations that read definitely transverse
-    /// beside others that read definitely smooth, whose bracket encloses
-    /// an in-band point the schedule did not sample, or the stations
-    /// against the contact reader's one reading of the whole edge. The
+    /// ([`MixedStations`]): a crease whose sign changes inside it, or the
+    /// stations against the contact reader's one reading of the whole edge.
+    /// The
     /// edge is certifiable as neither (D2), and every caller refuses it
     /// typed, tier 3 included.
     Mixed(MixedStations),
@@ -3731,47 +3728,14 @@ mod tests {
             MustCarryVerdict::Transverse.description::<f64>(pair, witness),
             Err(MustCarryRefusal::Refuted)
         ));
-        let stations = MixedStations::Class {
-            transverse: 3,
-            smooth: 4,
+        let stations = MixedStations::Sign {
+            convex: 3,
+            concave: 4,
         };
         assert!(matches!(
             MustCarryVerdict::Mixed(stations).description::<f64>(pair, witness),
             Err(MustCarryRefusal::Mixed(s)) if s == stations
         ));
-    }
-
-    /// **The class bracket over a station row**, as an enumeration: a
-    /// row of one class reads none, and a row that changes names the
-    /// first neighbouring pair that disagrees, as schedule samples, each
-    /// in its role whichever way the row turns.
-    #[test]
-    fn mixed_stations_name_the_first_disagreeing_neighbours() {
-        let (t, s) = (true, false);
-        let mixed = |transverse, smooth| Some(MixedStations::Class { transverse, smooth });
-        let rows: [(&[bool], Option<MixedStations>); 6] = [
-            (&[s, s, s, s], None),
-            (&[t, t, t, t], None),
-            (&[t, s, s, s], mixed(1, 2)),
-            (&[s, s, s, t], mixed(4, 3)),
-            (&[s, t, s, t], mixed(2, 1)),
-            (&[t, t, s, t], mixed(2, 3)),
-        ];
-        for (row, want) in rows {
-            let reads: Vec<_> = (1_u32..).zip(row.iter().copied()).collect();
-            assert_eq!(MixedStations::class(&reads), want, "{row:?}");
-        }
-        let text = MixedStations::Class {
-            transverse: 2,
-            smooth: 3,
-        }
-        .to_string();
-        assert!(
-            text.contains("sample 2")
-                && text.contains("sample 3")
-                && text.ends_with("too near to classify"),
-            "a mixed reading names both stations, and leaves the recourse to its decision: {text}"
-        );
     }
 
     /// **The shared chain answers each verdict with the caller's own

@@ -186,11 +186,14 @@ fn read<T: Decide + geom_core::Certifies>(
     walked(pose, lane, |walk| {
         let before = crate::offset_meters::cells_bounded();
         let bracket = geom_core::k_stats::Bracket::open();
-        let got = walk.contact_class(false, &[], reach(length), band());
+        let got = walk.contact_read(reach(length), band());
         let log = bracket.finish();
         let now = crate::offset_meters::cells_bounded();
         Read {
-            class: got.ok().flatten().map(|crossed| crossed.sign),
+            class: match got {
+                Some(Ok(Contact::Crossing(crossed))) => Some(crossed.sign),
+                _ => None,
+            },
             record: log.verdicts.iter().map(|v| (v.predicate, v.sign)).collect(),
             escalations: log.escalations.len(),
             bounded: [now[0] - before[0], now[1] - before[1]],
@@ -291,10 +294,9 @@ fn a_box_that_needs_the_finest_cells_records_as_its_member() {
 
 /// **No arm is longer than the reach, so an end closes alike over a box and
 /// at its members.** An all but flat wall read at a reach of 0.05, its sine
-/// zero at the edge's start within the zero band there: the box reads that
-/// end one order down, and so does each member. Red where the arm is not
-/// folded from the reach: a member off zero at the end is then read a
-/// crossing whole.
+/// zero at the edge's start within the zero band there: the box and each
+/// member record one crossing. Red where the arm is not folded from the
+/// reach.
 #[test]
 fn a_closing_end_of_a_flat_wall_records_alike_at_a_short_reach() {
     let reach = 0.05;

@@ -204,11 +204,11 @@ pub(crate) enum RimRouting {
     /// Opposed sides whose jets osculate — conformal contact along the
     /// locus, which is a `Rest` claim wearing a rim's clothes.
     Lamina,
-    /// Tangent planes definitely DISTINCT at every station: a genuine
-    /// corner, which is the ordinary crossing lanes' business and not a
+    /// A crease of one sign all round (C7): the faces part past the band
+    /// somewhere and nowhere to the other side by more than ε. A corner, which is the ordinary crossing lanes' business and not a
     /// rim contact at all.
     Transverse,
-    /// Neighbouring stations disagree about the class, the sign, the
+    /// Neighbouring stations disagree about the sign, the
     /// material pairing or, over opposed faces, which end of the wedge
     /// they make, named by their phases (`0..CERT_SAMPLES`): the rim is
     /// not one contact, and no single routing is honest for it.
@@ -1554,11 +1554,11 @@ fn rim_of<T: Real>(carrier: &geom::Curve3<T>) -> Option<Rim<T>> {
 
 /// **Whether every edge `face` has on `rim` is a convex crease of
 /// `face`'s own body**: the operand's material wedge there below π
-/// ([`geom_brep::Convexity::Convex`], decided at every station of the
-/// edge's own fold, [`crate::edge_wedge()`], under
-/// `geom_brep::WedgeRead::Sign`). The junction's certificate that a face
+/// ([`geom_brep::Convexity::Convex`], by the edge's own fold,
+/// [`crate::edge_wedge()`]). The junction's certificate that a face
 /// leaving the rim along this face's backward direction lies outside
-/// this operand's material (`boolean::junction_of`).
+/// this operand's material, or within ε of its boundary
+/// (`boolean::junction_of`).
 ///
 /// `false` where the face has no edge on the rim, where an edge's circle
 /// is not decided the rim or not decided another, where an edge on the
@@ -1627,7 +1627,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// ([`geom_brep::edge_wedge_over_as`] at [`geom_core::k_stats::Role::Check`]):
 /// another sign there can only refuse.
 ///
-/// The fold reads the class at every station before anything material:
+/// The fold reads the class all round before anything material:
 /// a sphere cut by a plane at 53° has aligned normals at its rim, and a
 /// pairing read there would call a corner a seam. Its verdicts route one
 /// for one:
@@ -1642,7 +1642,7 @@ const RIM_PHASES: core::num::NonZeroU32 = match core::num::NonZeroU32::new(geom_
 /// - the π seam, either bend ⇒ [`RimRouting::Seam`]; the two ends ⇒
 ///   [`RimRouting::Cusp`], which the boolean routes alike; the lamina ⇒
 ///   [`RimRouting::Lamina`];
-/// - stations that disagree, about the class, the sign, the pairing or
+/// - stations that disagree, about the sign, the pairing or
 ///   the end ⇒ [`RimRouting::Mixed`], naming them by phase: a rim that
 ///   is a corner in one place and a tangency in another is not one
 ///   contact;

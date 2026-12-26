@@ -8,7 +8,7 @@
 //! end, so the three are told apart here, on the whole edge, or not at
 //! all ([`crate::WedgeWalk::changes`]).
 //!
-//! A change lies between two pieces of the cover ([`super::explore`])
+//! A change lies between two pieces of the cover ([`explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
 //! crossing between them. Its place is where the sine, a polynomial on
 //! the row's knot span, passes through zero there: bisected to a dyadic
@@ -26,8 +26,9 @@ use geom_core::{Band, Decide, Indeterminate, NonzeroSign, Real, Vec3};
 use crate::EdgeEnd;
 
 use super::{
-    Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, HeldImage, Piece,
-    PieceRead, PosedRow, explore, row_pieces,
+    Along, Asked, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, HeldImage,
+    Open, Piece, PieceRead, PosedRow, READS, TURN_DEPTH, aside, classify, norm_bounds, row_pieces,
+    unread_throughout,
 };
 
 /// How many times a bracket is halved: a place within `2^-52` of its knot
@@ -72,8 +73,8 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) past: NonzeroSign,
     /// The two faces there, the plus face first.
     pub(crate) faces: [NormalThere<T>; 2],
-    /// The end of the edge it is closer to than a class is read
-    /// ([`DEPTH`]).
+    /// The end of the edge it is within `2^-TURN_DEPTH` of its first cut
+    /// from ([`TURN_DEPTH`]).
     pub(crate) beside: Option<EdgeEnd>,
 }
 
@@ -100,8 +101,77 @@ pub(crate) fn changes_over<T: Decide>(
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
-    let cover = row_pieces(faces, carrier, span, band)?;
+    let cover = row_pieces(faces, carrier, span, Asked::Contact, band)?;
     Some(cover.and_then(|cover| changes_of(cover, arms, band)))
+}
+
+/// **The pieces of a row's cover that the edge holds, each read**, in the
+/// edge's order, every decision taken aside: which places there are is a
+/// selection, and the class check 4 reads is recorded there.
+///
+/// A piece that could still be a crossing is halved as
+/// [`super::decide_cover`] halves it, and one at an end of the edge on to
+/// [`END_DEPTH`], which alone goes on past [`READS`] reads in all. A half's
+/// crossing is read by its own norms, and not by its first cut's
+/// ([`Piece::over_rows`]): a lean beside the corner a wall narrows to is to
+/// be found here, and is left out only by what is read of its place
+/// ([`crate::WedgeWalk::changes`]).
+///
+/// A cut whose pairing is open ([`Piece::open`]) shows no change: a turn
+/// across it is between the pieces beside it, and has no place.
+fn explore<T: Decide>(
+    first: Vec<Piece<T>>,
+    arms: ContactArms<'_, T>,
+    band: Band,
+) -> Vec<(Piece<T>, PieceRead)> {
+    let origins = first.iter().map(|p| p.origin);
+    let last = origins.max();
+    let at_an_end = |p: &Piece<T>| {
+        (p.origin == 0 && p.num == 0) || (Some(p.origin) == last && p.num + 1 == 1_u64 << p.depth)
+    };
+    let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
+    let mut round: Vec<Piece<T>> = first
+        .into_iter()
+        .filter(|p| p.open.is_none())
+        .map(|p| Piece { whole: None, ..p })
+        .collect();
+    let mut spent = 0;
+    while !round.is_empty() {
+        spent += round.len();
+        let mut undecided = Vec::new();
+        for piece in round {
+            let got = aside(|| classify(&piece, arms, None, band));
+            let deepest = if at_an_end(&piece) { END_DEPTH } else { DEPTH };
+            match got {
+                PieceRead::Undecided(Open { cause, .. })
+                    if piece.depth < deepest && norm_bounds(&piece).is_ok() =>
+                {
+                    let sides: Vec<NonzeroSign> = [NonzeroSign::Positive, NonzeroSign::Negative]
+                        .into_iter()
+                        .filter(|&side| !got.within(side))
+                        .collect();
+                    let adds = cause.margin.is_invalid()
+                        || !(sides.is_empty()
+                            || unread_throughout(&piece, &sides, arms, None, band));
+                    if adds {
+                        undecided.push((piece, cause));
+                    } else {
+                        read.push((piece, got));
+                    }
+                }
+                _ => read.push((piece, got)),
+            }
+        }
+        if spent + 2 * undecided.len() > READS {
+            undecided.retain(|(piece, _)| at_an_end(piece));
+        }
+        round = undecided
+            .into_iter()
+            .flat_map(|(piece, cause)| piece.halves(piece.asks && cause.margin.is_invalid()))
+            .collect();
+    }
+    read.sort_by_key(|(p, _)| p.key());
+    read
 }
 
 fn changes_of<T: Decide>(
@@ -110,7 +180,7 @@ fn changes_of<T: Decide>(
     band: Band,
 ) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
     let first_cuts = first.clone();
-    let read = explore(first, arms, None, END_DEPTH, band);
+    let read = explore(first, arms, band);
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
         .iter()
         .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
@@ -148,16 +218,24 @@ fn place<T: Decide>(
                     num,
                 },
                 past: other,
-                beside: (before.depth.max(after.depth) > DEPTH).then(|| {
-                    if share::<f64>(num) < 0.5 {
-                        EdgeEnd::Start
-                    } else {
-                        EdgeEnd::Finish
-                    }
-                }),
+                beside: beside(first_cuts, cut.origin, num),
                 faces: directions.at(step(&directions.sine, share(num))),
             })
         })
+}
+
+/// The end of the edge that the part `num` of the cut `origin` lies beside
+/// ([`ChangeThere::beside`]).
+fn beside<T>(first_cuts: &[Piece<T>], origin: u32, num: u64) -> Option<EdgeEnd> {
+    let near = 1_u64 << (HALVINGS - u32::from(TURN_DEPTH));
+    let last = first_cuts.iter().map(|cut| cut.origin).max();
+    if origin == 0 && num <= near {
+        Some(EdgeEnd::Start)
+    } else if Some(origin) == last && (1_u64 << HALVINGS) - num <= near {
+        Some(EdgeEnd::Finish)
+    } else {
+        None
+    }
 }
 
 /// `num / 2^HALVINGS`: whole numbers up to `2^52`, so each is exact.
@@ -224,7 +302,7 @@ pub(crate) fn place_at<T: Decide>(
     place: ChangePlace,
     band: Band,
 ) -> Option<Result<T, Indeterminate>> {
-    let cover = match row_pieces(faces, carrier, span, band)? {
+    let cover = match row_pieces(faces, carrier, span, Asked::Contact, band)? {
         Ok(cover) => cover,
         Err(cause) => return Some(Err(cause)),
     };

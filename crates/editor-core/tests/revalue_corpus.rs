@@ -1010,12 +1010,12 @@ fn holds_until_parting(
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3898, 7298, 2610, 2477],
+        [3506, 6196, 2610, 2477],
         (
             PerRow {
-                at_1e6: 2727,
-                at_1e9: 2743,
-                at_least: 2734,
+                at_1e6: 2335,
+                at_1e9: 2351,
+                at_least: 2342,
             },
             &[
                 (
@@ -1122,7 +1122,7 @@ rows! {
     // In step: moved apart, an `EntersRead::Enters` is exactly 0 at the
     // nominal and the builds part after it
     // (`revalue_plate_param_apart_to_its_parting`).
-    revalue_plate_param: "plate_param", InStep, 3938, [];
+    revalue_plate_param: "plate_param", InStep, 3640, [];
     revalue_die_chamfer: "die_chamfer", Apart, 1690, [];
     revalue_measured_web: "measured_web", Apart, 716, [];
     revalue_declared_tangency: "declared_tangency", Apart, 1217, [];

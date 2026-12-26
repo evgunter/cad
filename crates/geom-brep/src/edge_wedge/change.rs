@@ -42,8 +42,8 @@ pub struct Change<T> {
     /// The crease past the place, the way the carrier runs: before it,
     /// the other.
     pub to: Convexity,
-    /// The end of the edge, if one, that it is closer to than check 4 reads
-    /// a sign: the piece between the two may stand as no crease of its own.
+    /// The end of the edge, if one, that it is a hair from: the piece between
+    /// the two may stand as no crease of its own.
     pub beside: Option<EdgeEnd>,
 }
 

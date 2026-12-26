@@ -4,9 +4,6 @@
 //!
 //! - **An edge's class** ([`EdgeClass`]): what check 4's whole-edge fold
 //!   read there, beside a spline face as beside an analytic one.
-//! - **Where a crease closes** ([`geom_brep::contact::CreaseCloses`]): the
-//!   ends of its edge its two faces close at, as the same fold decided
-//!   them.
 //! - **A face's singular vertices**: each pole or apex of its chart that
 //!   check 6 placed on a vertex of its boundary.
 //! - **A vertex's ties** ([`TiedVertex`]): each pair of its edges that
@@ -239,10 +236,6 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// vertex at its start and at its end, held where the scalar
     /// certifies.
     end_pins: SecondaryMap<EdgeKey, T::Carries<[geom_brep::Recorded<T>; 2]>>,
-    /// **Where each crease's faces close toward its edge's ends**, as
-    /// check 4's reading of the whole edge decided it, for each crease
-    /// whose ends that reading names.
-    closes: SecondaryMap<EdgeKey, geom_brep::contact::CreaseCloses>,
 }
 
 /// **A residual a tier-3 check decided zero, as the body's scalar holds
@@ -309,25 +302,15 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             on_plane: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
-            closes: SecondaryMap::new(),
         }
     }
 }
 
 impl<T: geom_core::Real> Tier3Facts<T> {
-    /// Keeps what check 4 passed of `edge`: its class, and where a
-    /// crease's faces close at its ends.
+    /// Keeps the class check 4 passed `edge` with.
     pub(crate) fn keep_wedge(&mut self, edge: EdgeKey, verdict: geom_brep::WedgeVerdict) {
-        let Some(class) = EdgeClass::of(verdict) else {
-            return;
-        };
-        self.classes.insert(edge, class);
-        if let geom_brep::WedgeVerdict::Crease {
-            closes: Some(closes),
-            ..
-        } = verdict
-        {
-            self.closes.insert(edge, closes);
+        if let Some(class) = EdgeClass::of(verdict) {
+            self.classes.insert(edge, class);
         }
     }
 
@@ -425,7 +408,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             on_plane,
             vertices_on_plane,
             end_pins,
-            closes,
         } = arrival;
         for (e, class) in classes {
             keep_fresh(&mut self.classes, edge(e), *class);
@@ -458,9 +440,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         }
         for (e, pins) in end_pins {
             keep_fresh(&mut self.end_pins, edge(e), pins.clone());
-        }
-        for (e, at) in closes {
-            keep_fresh(&mut self.closes, edge(e), *at);
         }
         for (v, ties) in ties {
             let ties = ties
@@ -591,16 +570,6 @@ impl<T: geom_core::Real> Tier3Facts<T> {
     #[must_use]
     pub fn end_pins(&self, edge: EdgeKey) -> Option<&T::Carries<[geom_brep::Recorded<T>; 2]>> {
         self.end_pins.get(edge)
-    }
-
-    /// Where the faces of `edge`, a crease, close toward its ends: its
-    /// curve's start, then its end. `Some` with neither named where check 4
-    /// decided them apart up to both; `None` where it did not read the ends
-    /// of the crease ([`geom_brep::contact::CreaseCloses`]), or `edge` is no
-    /// crease ([`Self::class`]).
-    #[must_use]
-    pub fn closes(&self, edge: EdgeKey) -> Option<geom_brep::contact::CreaseCloses> {
-        self.closes.get(edge).copied()
     }
 
     /// `edge`'s class; `None` where check 4 read none.

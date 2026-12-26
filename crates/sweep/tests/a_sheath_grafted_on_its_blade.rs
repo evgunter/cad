@@ -160,12 +160,7 @@ fn a_sheath_on_its_blade_stops_where_its_walls_touch_on_the_rim() {
         let EulerOpError::DescriptionUncertified {
             error:
                 geom_brep::CertifyError::ContactTurns {
-                    turn:
-                        geom_brep::MixedStations::Turn {
-                            from,
-                            to,
-                            sign: true,
-                        },
+                    turn: geom_brep::MixedStations::Turn { from, to },
                 },
             ..
         } = &**cause

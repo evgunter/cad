@@ -5,7 +5,7 @@
 //! fold and a pinch refuse, in the loft's words, before anything is cut.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_brep::{Convexity, MixedStations};
+use geom_brep::Convexity;
 use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
@@ -658,8 +658,7 @@ fn a_seam_that_turns_twice_is_three_edges() {
 /// **A crease that touches flat and comes back to its own side has not
 /// changed, and gets no vertex.** Square, circle, square at v-degree 2:
 /// every seam is flat at the circle's own joint alone, and convex on both
-/// sides of it. Tier 3 still refuses the edge, whole
-/// (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
+/// sides of it. Tier 3 reads each whole, one convex crease.
 #[test]
 fn a_crease_that_touches_flat_gets_no_vertex() {
     let start = -0.75 * core::f64::consts::PI;
@@ -678,20 +677,12 @@ fn a_crease_that_touches_flat_gets_no_vertex() {
         0,
         "no seam is parted"
     );
-    let Err(LoftError::NotFinished { findings }) = three([square(), circle(4, start), square()], 2)
-    else {
-        panic!("tier 3 reads the touch as mixed")
-    };
-    assert!(
-        findings.as_slice().iter().all(|f| matches!(
-            f,
-            topo::ValidationError::MixedDihedral {
-                stations: MixedStations::Class { .. },
-                ..
-            }
-        )),
-        "{findings:?}"
-    );
+    let built = three([square(), circle(4, start), square()], 2).expect("each seam is one crease");
+    let body = finished("square, circle, square", &built);
+    for seam in built.seam_edges[0].iter().flatten().filter_map(Seam::own) {
+        let ways: Vec<Convexity> = seam.pieces().map(|e| convexity(&body, e)).collect();
+        assert_eq!(ways, [Convexity::Convex]);
+    }
 }
 
 /// **A strut that ends part way along a side turns as one at two vertices

@@ -222,10 +222,10 @@ pub(crate) fn row_contact<T: Decide>(
     let read =
         crate::contact::contact_over([(a, Some(ia)), (b, Some(ib))], carrier, span, arms, band)?;
     Some(match read {
-        Ok(Contact::Crossing(_) | Contact::Crossings { .. }) => Ok(RowContact::Crossing),
+        Ok(Contact::Crossing(_) | Contact::Crossings) => Ok(RowContact::Crossing),
         Ok(Contact::Touching) => Ok(RowContact::Touching),
-        Ok(Contact::Mixed { from, to, sign, .. }) => Err(CertifyError::ContactTurns {
-            turn: crate::MixedStations::Turn { from, to, sign },
+        Ok(Contact::Mixed { from, to, .. }) => Err(CertifyError::ContactTurns {
+            turn: crate::MixedStations::Turn { from, to },
         }),
         Err(cause) => Err(CertifyError::Escalated {
             check: crate::CertCheck::Transversality,

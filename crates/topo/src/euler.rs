@@ -1428,9 +1428,8 @@ pub enum EulerOpError {
     SplitSmoothRefuted {
         /// The edge being split.
         edge: EdgeKey,
-        /// The readings that disagree, where a child reads smooth at one
-        /// station or the contact reader disagrees with them ([`geom_brep::MustCarryRefusal::Mixed`]);
-        /// `None` where every station reads a corner.
+        /// The readings that disagree ([`geom_brep::MustCarryRefusal::Mixed`]);
+        /// `None` where the child is one crease.
         mixed: Option<geom_brep::MixedStations>,
     },
     /// [`Body::describe_at_rest`](crate::construction::Construct::describe_at_rest) of an edge between two distinct
@@ -1444,8 +1443,8 @@ pub enum EulerOpError {
         diag: geom_core::Indeterminate,
     },
     /// [`Body::describe_at_rest`](crate::construction::Construct::describe_at_rest) of an edge between two distinct
-    /// surfaces: the must-carry rule over it reads a corner at one
-    /// station and smooth at its neighbour (D2's mixed edge).
+    /// surfaces: the must-carry rule reads it a crease whose sign changes
+    /// inside it (D2's mixed edge), or two readings of it that disagree.
     RestJoinMixed {
         /// The edge being described.
         edge: EdgeKey,
@@ -1854,7 +1853,7 @@ impl EulerOpError {
                 stations_after(*stations, crate::split::SMOOTH_PIECE_LEVER, at)
             ),
             Self::SplitSmoothRefuted { mixed: None, .. } => format!(
-                "a piece of a split smooth edge reads a corner at every station along it, against \
+                "a piece of a split smooth edge reads a corner along it as a whole, against \
                  the smooth join the edge states, so what that piece is cannot be said. \
                  Recourse: {}",
                 crate::split::SMOOTH_PIECE_LEVER
@@ -2240,9 +2239,9 @@ pub(crate) fn every_euler_op_error_once()
         },
         EulerOpError::SplitSmoothRefuted {
             edge: ek,
-            mixed: Some(geom_brep::MixedStations::Class {
-                transverse: 3,
-                smooth: 4,
+            mixed: Some(geom_brep::MixedStations::Sign {
+                convex: 3,
+                concave: 4,
             }),
         },
         EulerOpError::RestJoinUndecided {
@@ -2256,9 +2255,9 @@ pub(crate) fn every_euler_op_error_once()
         },
         EulerOpError::RestJoinMixed {
             edge: ek,
-            stations: geom_brep::MixedStations::Class {
-                transverse: 3,
-                smooth: 4,
+            stations: geom_brep::MixedStations::Sign {
+                convex: 3,
+                concave: 4,
             },
         },
         EulerOpError::SplitJointUndecided {

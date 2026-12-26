@@ -765,7 +765,13 @@ A poisoned reading refuses.
 **How two faces meet along an edge is a fact of the whole edge.** The
 *contact class* is a crease of one sign, or a tangency. One reader
 decides it, over the whole edge, and every user of the class asks that
-reader.
+reader. *Not yet*: the operations that describe an edge choose between a
+crease's description and a smooth one at the edge's middle, and refuse a
+crease that is within the band there
+(`work/embedsmooth/a-describer-reads-an-edges-kind-at-its-witness-and-refuses-a-crease-within-the-band-there.md`).
+*Not yet*: the certificate of a crease beside a spline face refuses one that
+is within the band at any of its samples
+(`work/embedsmooth/a-spline-faces-intersection-certificate-refuses-a-crease-that-closes-at-its-end.md`).
 
 - **Stations can refute a class and never establish one.** Two stations
   decided to opposite sides refute both classes, so the edge refuses
@@ -818,9 +824,6 @@ reader.
   are read by nothing. Each length is a fact of the edge and not of the
   pieces it is read in, so a knot, a finer cut, or a member of a box
   bounds it more or less tightly and moves neither.
-  *Not yet*: a stretch short of the band between the ends still leaves the
-  class unread, and one beside an end is read by its order
-  (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
   *Not yet*: the angle is levered over the faces' whole reach, so a wall
   that bends back within the band can read as a crease
   (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
@@ -828,7 +831,9 @@ reader.
   edge is decided to lie within ε of an end, measured along the edge from
   that end, is the vertex's: a wall's breakpoint there cuts off nothing
   that is read, and a lean that lasts no farther than that counts neither
-  for the crease nor against it.
+  for the crease nor against it. *Not yet*: a lean past the band is
+  counted however short it is, unless a wall's breakpoint cuts it off
+  (`work/embedsmooth/a-lean-that-lasts-no-farther-than-the-band-from-an-end-counts-against-the-crease.md`).
 - **The class does not say that the faces part.** Where they lie flat (the
   outward normals agree) nothing is in doubt: they run on to opposite
   sides. Where they are folded (the normals oppose, one face over the

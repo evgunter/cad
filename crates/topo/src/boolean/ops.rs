@@ -4822,8 +4822,8 @@ pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> Boolea
 ///   at its witness and a corner elsewhere, so the dihedral passes
 ///   through the band at a point no station read, and the seam is
 ///   certifiable as neither (D2);
-/// - every station a corner ⇒ [`SeamRefusal::Mixed`] with no stations:
-///   the corner refutes the smooth reading at the witness, which is not
+/// - a crease ⇒ [`SeamRefusal::Mixed`] with no stations:
+///   the crease refutes the smooth reading at the witness, which is not
 ///   a station on every carrier (a line's is its vertices' midpoint), as
 ///   the smooth-premise doors refuse it;
 /// - in band at a station ⇒ [`SeamRefusal::Undecided`], worded as the
@@ -12479,17 +12479,15 @@ mod tests {
         }
     }
 
-    /// **A corner at every station maps to the seam's typed refusal, with
-    /// no stations.** What this row shows is the mapping: the floor and a
-    /// plane through its ruling at 45° read a corner at every station
-    /// (and at the witness too, so the describe pass's smooth arm would
-    /// not ask these surfaces). The arm asks the rule of a seam it read
-    /// smooth at the witness, which is not a station on every carrier (a
-    /// line's is its vertices' midpoint); where such a seam reads a corner
-    /// at every station, this is the refusal it gets, as the
-    /// smooth-premise doors refuse it, rather than a panic.
+    /// **A seam that is one crease maps to the seam's typed refusal, with no
+    /// readings that disagree.** What this row shows is the mapping: the
+    /// floor and a plane through its ruling at 45° are a crease (at the
+    /// witness too, so the describe pass's smooth arm would not ask these
+    /// surfaces). The arm asks the rule of a seam it read smooth at the
+    /// witness; where such a seam is a crease, this is the refusal it gets,
+    /// as the smooth-premise doors refuse it, rather than a panic.
     #[test]
-    fn a_corner_at_every_station_maps_to_the_seams_typed_refusal() {
+    fn a_seam_that_is_a_crease_maps_to_the_seams_typed_refusal() {
         let (floor, _, ruling) = resting();
         let s = std::f64::consts::FRAC_1_SQRT_2;
         let tilted = geom::Surface::Plane {
@@ -12503,7 +12501,7 @@ mod tests {
             let got = seam_must_carry(a, b, &ruling, 0.0, 1.0, 1.0, band());
             assert!(
                 matches!(got, Err(super::SeamRefusal::Mixed(None))),
-                "a corner at every station refuses typed, got {got:?}"
+                "a crease refuses typed, got {got:?}"
             );
         }
     }
@@ -12552,9 +12550,9 @@ mod tests {
     /// smooth join measures a transverse direction tangent to the first
     /// surface alone, so the per-station sagitta reads definitely
     /// positive in both orders here, at values that differ with the
-    /// order; the rule reads the corner first-order instead, and the
-    /// stations disagreeing bracket a point no station read in band, so
-    /// the seam is certifiable as neither (D2).
+    /// order; the rule reads the whole seam first-order instead, a corner that
+    /// is convex on one side of the tangency and concave on the other, so the
+    /// seam is certifiable as neither (D2).
     #[test]
     fn a_seam_smooth_at_its_witness_and_a_corner_at_a_station_refuses_as_mixed() {
         let (torus, bitangent, arc) = villarceau();
@@ -12567,21 +12565,21 @@ mod tests {
             "the arc's end is a corner"
         );
         for (a, b) in [(&torus, &bitangent), (&bitangent, &torus)] {
-            assert_eq!(
-                geom_brep::must_carry_over_edge(
-                    a,
-                    b,
-                    &arc,
-                    span.0,
-                    span.1,
-                    geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-                    band()
+            let verdict = geom_brep::must_carry_over_edge(
+                a,
+                b,
+                &arc,
+                span.0,
+                span.1,
+                geom_brep::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
+                band(),
+            );
+            assert!(
+                matches!(
+                    verdict,
+                    geom_brep::MustCarryVerdict::Mixed(geom_brep::MixedStations::Turn { .. })
                 ),
-                geom_brep::MustCarryVerdict::Mixed(geom_brep::MixedStations::Class {
-                    transverse: 3,
-                    smooth: 4
-                }),
-                "the stations beside the tangency read a corner, the one at it smooth"
+                "the crease turns at the tangency: {verdict:?}"
             );
         }
         for (order, got) in both_orders(&torus, &bitangent, &arc, span, 1.0)
@@ -12592,10 +12590,7 @@ mod tests {
                 matches!(
                     got,
                     Err(super::SeamRefusal::Mixed(Some(
-                        geom_brep::MixedStations::Class {
-                            transverse: 3,
-                            smooth: 4
-                        }
+                        geom_brep::MixedStations::Turn { .. }
                     )))
                 ),
                 "order {order}: a seam that is a corner somewhere refuses as mixed, got {got:?}"

@@ -19,7 +19,7 @@ use geom_core::{Arc2, Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, Segment};
 use sweep::test_support::{brick, finished, stacked_at};
-use sweep::{LoftError, Lofted, Section, SketchLine, SketchSegment, loft_body};
+use sweep::{Lofted, Section, SketchLine, SketchSegment, loft_body};
 use topo::{Body, ContactRecords};
 
 fn tol() -> Tol {
@@ -731,9 +731,8 @@ fn an_interior_arc_refined_by_its_neighbours_lofts() {
 ///
 /// The outer two seams come within some 3e-6 m of flat beside the middle
 /// section and return to their own side, which is no turn. At ε `1e-6` that
-/// is in the band, and tier 3 refuses each whole as a crossing beside a
-/// touch
-/// (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
+/// is in the band, and each is a crease still, by how far its faces part
+/// elsewhere along it.
 #[test]
 fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams() {
     let corners = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
@@ -772,22 +771,6 @@ fn an_arc_refined_at_non_uniform_breaks_lofts_at_degree_two_with_creased_seams()
         2,
         tol(),
     );
-    if tol().eps() > 1e-7 {
-        let Err(LoftError::NotFinished { findings }) = built else {
-            panic!("the dip is in the band: {:?}", built.map(|b| b.joint_edges))
-        };
-        assert!(
-            findings.as_slice().iter().all(|f| matches!(
-                f,
-                topo::ValidationError::MixedDihedral {
-                    stations: geom_brep::MixedStations::Turn { sign: false, .. },
-                    ..
-                }
-            )),
-            "{findings:?}"
-        );
-        return;
-    }
     let built = built.expect("each seam ends where its crease turns");
     let joints: Vec<_> = built.joint_edges[0][1]
         .iter()

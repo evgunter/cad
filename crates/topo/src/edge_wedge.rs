@@ -255,8 +255,13 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
     .map(|(_, verdict)| verdict)
 }
 
-/// [`edge_wedge`] levered at a `reach` the caller has read for the edge
-/// already (check 4 reads every edge's once).
+/// [`edge_wedge`] as a body at rest asks it (check 4), levered at a `reach`
+/// the caller has read for the edge already: a crease whose faces come short
+/// of the band along some of its edge is one here only where they lie flat
+/// there or open from a vertex
+/// ([`geom_brep::WedgeWalk::opens_where_folded`]), and is
+/// [`geom_brep::WedgeVerdict::InBand`] else. No other reader of the class
+/// asks it.
 pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -264,13 +269,19 @@ pub(crate) fn edge_wedge_at<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Option<geom_brep::WedgeVerdict> {
     let read = walk_of(body, edge, band, is_arc_rim)?;
-    Some(verdict_of(
-        body,
-        &read,
-        reach,
-        band,
-        geom_core::k_stats::Role::Choice,
-    ))
+    let side = geom_core::k_stats::Role::Choice;
+    let verdict = verdict_of(body, &read, reach, band, side);
+    Some(match verdict {
+        geom_brep::WedgeVerdict::Crease {
+            convexity,
+            short: true,
+            ..
+        } => match read.walk.opens_where_folded(convexity, reach, band) {
+            Ok(()) => verdict,
+            Err(cause) => geom_brep::WedgeVerdict::InBand(cause),
+        },
+        verdict => verdict,
+    })
 }
 
 /// The fold of [`edge_wedge`]'s composition alone, its class

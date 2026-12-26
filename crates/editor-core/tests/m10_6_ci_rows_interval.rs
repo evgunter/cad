@@ -913,6 +913,10 @@ fn a_band_only_documents_budget_reads_forced_and_a_uniform_ones_priced() {
 /// All four keys moved, and not the filter (`dropped=1` held on both), when a
 /// profile's record came to hold each pair of segments' answer
 /// (`profile::Gate::SegmentsMeet`) in place of the readings that settled it.
+///
+/// All four keys moved, and not the filter (`dropped=1` held on both), when an
+/// edge that is a crease as a whole came to record that and its sign, and none
+/// of its stations (C7): the stations' rows left the vector.
 #[test]
 fn the_certifying_filter_moves_the_witness_key_and_the_move_is_goldened() {
     let doc = min_clearance_neck();
