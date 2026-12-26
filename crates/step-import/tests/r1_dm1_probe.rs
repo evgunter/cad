@@ -302,8 +302,7 @@ fn l_bracket_only(text: &str) -> String {
 /// cylinders, which stage-1 recognition promotes whole, so the slit
 /// adopts on a cylinder rather than through the reversed column
 /// candidate, and the component imports with the file's own census,
-/// its certified volume holding its mesh's. At the merge base of #388
-/// this same pruned text refused `Adoption { id: 389, attempts: [] }`.
+/// its certified volume holding its mesh's.
 #[test]
 fn the_l_bracket_alone_adopts_its_reversed_slit() {
     let text = l_bracket_only(&dm1());
