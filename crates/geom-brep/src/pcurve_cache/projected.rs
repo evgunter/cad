@@ -1,8 +1,8 @@
 //! **The projected image** ([`Pcurve::Projected`], C4): on an analytic
 //! chart, the image of a carrier with no closed-form image (a spline
-//! carrier; a circle or an ellipse on a sphere, cylinder, cone or torus
-//! not shown one of the chart's own classes; a line on a cylinder or a
-//! cone not shown a ruling)
+//! carrier; a circle or an ellipse on a sphere, cylinder of either kind, cone
+//! or torus not shown one of the chart's own classes; a line on a cylinder of
+//! either kind or a cone not shown a ruling)
 //! is the chart's own
 //! inverse applied to the carrier, `P(t) = ψ(C(t))`. It is exact, not a
 //! fit. Two cases read one channel off another exact function: a conic
@@ -68,6 +68,17 @@
 //! - sphere: `N(ξ) = r·ξ/|ξ|`; `|ξ − N(ξ)| = ||ξ| − r|`;
 //! - torus: `N(ξ) = R·r̂ + r·unit(ρ − R, z)` in the meridian half-plane;
 //!   `|ξ − N(ξ)| = |√((ρ − R)² + z²) − r|`.
+//!
+//! **An elliptic cylinder is read as the round one its section stretches
+//! to** ([`form_frame`]): the carrier is written in that image's frame, and
+//! the channels, the sectors, the form and the foot are the round cylinder's.
+//! The stretch keeps the chart, `u` being the eccentric anomaly, and which
+//! points lie on the wall. It keeps no distance: no length on the wall is
+//! longer than its image, so every term below read on the image holds of the
+//! wall, and the incidence, the one term that a carrier's own stray enters,
+//! is taken back part by part ([`Meters::own_share`]). The foot on the wall is
+//! then the point on the ray from the axis, which may be up to `(a/b + b/a)/2`
+//! times as far as the nearest.
 //!
 //! The rows `the_projection_is_the_nearest_point_on_every_chart` (unit
 //! tests below) measure each identity on random points.
@@ -2534,9 +2545,9 @@ pub(crate) fn face_locus<T: Decide>(
 /// home of the (carrier, chart) pairs the general lane is written for,
 /// read by the mint's lane choice (`chart_image`, through [`has_lane`])
 /// and by check 4's gates here. A spline net on any analytic chart but a
-/// spheroid, an elliptic cylinder's on the round one it is the stretch of
-/// ([`form_frame`]), where its lines and conics have closed forms alone; a
-/// circle or an ellipse on a sphere, cylinder, cone or torus, whose
+/// spheroid, an elliptic cylinder's, as every carrier's on one, on the round
+/// one it is the stretch of ([`form_frame`]); a
+/// circle or an ellipse on a sphere, cylinder of either kind, cone or torus, whose
 /// incidence term is the chart's form along the conic, the polynomial
 /// along it, bounded by its range over the turn
 /// (`implicit::conic_form_sup`); and a line on a
@@ -2551,12 +2562,19 @@ pub(crate) fn lane_of<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> Opt
             Curve3::Circle(..) | Curve3::Ellipse(..),
             Surface::Sphere { .. }
             | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
             | Surface::Cone { .. }
             | Surface::Torus { .. },
         ) => Some(Lane::Conic),
         (Curve3::Line(_), &Surface::Cylinder { radius, .. }) => {
             Some(Lane::Line(LineChart::Cylinder {
                 radius: radius.get(),
+            }))
+        }
+        // Read on the round image, whose radius the longer semi-axis is.
+        (Curve3::Line(_), Surface::EllipticCylinder { section, .. }) => {
+            Some(Lane::Line(LineChart::Cylinder {
+                radius: section.greatest(),
             }))
         }
         (Curve3::Line(_), &Surface::Cone { slope, .. }) => {
@@ -5041,18 +5059,24 @@ pub(super) fn projected_envelope<T: Decide>(
             // the axis). Every point of the segment between the stored
             // conic and its twin is within `d` of either.
             let (rho_box, z, floor_at) = met_floors(image, &met, (t0, t1), band)?;
-            let rho_twin = (rho_box - d).max(crate::implicit::conic_axis_distance_floor(
-                conic,
-                geom::Line {
-                    origin: o,
-                    // `e[2]`, the chart's frame axis, as the witness it is.
-                    dir: surface
-                        .frame()
-                        .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
-                },
-            ));
+            let rho_twin = (rho_box - d).max(match own {
+                Surface::EllipticCylinder { frame, section } => {
+                    let (least, _) = crate::elliptic_wall::conic_form(conic, frame, *section);
+                    section.greatest() * (T::one() + least).max(T::zero()).sqrt()
+                }
+                _ => crate::implicit::conic_axis_distance_floor(
+                    conic,
+                    geom::Line {
+                        origin: o,
+                        // `e[2]`, the chart's frame axis, as the witness it is.
+                        dir: surface
+                            .frame()
+                            .map_or_else(|| UnitVec3::squared(e[2]), |f| f.axis_unit()),
+                    },
+                ),
+            });
             let rho_floor = (rho_twin - d).max(T::zero());
-            let Some(f) = crate::implicit::conic_form_sup(surface, conic) else {
+            let Some(f) = crate::implicit::conic_form_sup(own, conic) else {
                 return Err(refuse("the conic's chart has no form along it"));
             };
             // The sphere's conversion reads `|ξ|`, which the axis floor

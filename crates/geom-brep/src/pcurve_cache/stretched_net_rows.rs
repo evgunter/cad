@@ -282,7 +282,11 @@ fn a_points_floor_is_under_its_distance_and_near_it() {
 
 /// **Limb 2 reads a spline against the wall**: one written on it lies on it,
 /// one pushed off by a tenth of the section is a measured miss, whose floor is
-/// under its distance and whose bound is over it.
+/// under its distance and whose bound is over it, and near the farthest that
+/// the curve stands from the wall along the axis's rays. Every other curve
+/// runs by the section's flat side.
+///
+/// Mutant: a part's miss kept at the round image's.
 #[test]
 fn limb_two_reads_a_spline_against_the_wall() {
     let band = Band::linear(Tol::witness()).unwrap();
@@ -296,8 +300,18 @@ fn limb_two_reads_a_spline_against_the_wall() {
             let centre = frame.origin() - Point3::origin();
             let out = 1.0 + push;
             let semi = (frame.u_ref() * (a * out), frame.v_ref() * (b * out));
-            let arc = conic_arc((centre, semi.0, semi.1), g.range(-TAU, TAU), 0.7, 2);
+            let from = if g.below(2) == 0 {
+                g.range(-TAU, TAU)
+            } else {
+                (if a > b { 0.25 * TAU } else { 0.0 }) - 0.2
+            };
+            let arc = conic_arc((centre, semi.0, semi.1), from, 0.2, 2);
             let curve = Curve3::Nurbs(Arc::new(arc));
+            // The wall's point on a point's ray is the point's own angle's.
+            let along_ray = (0..=100)
+                .map(|i| from + 0.4 * f64::from(i) / 100.0)
+                .map(|u| push * (a * u.cos()).hypot(b * u.sin()))
+                .fold(0.0, f64::max);
             let read = limb2_offset_sup(&curve, (0.0, 2.0), &on, Limb2Locus::Face, band).unwrap();
             let far: Vec<f64> = (0..=200)
                 .map(|i| nearest(&on, curve.eval(f64::from(i) / 100.0)))
@@ -316,9 +330,75 @@ fn limb_two_reads_a_spline_against_the_wall() {
                         floor <= most * (1.0 + 1e-9),
                         "case {case}: {floor:e} {most:e}"
                     );
-                    assert!(bound.unwrap() * (1.0 + 1e-9) >= most, "case {case}");
+                    let bound = bound.unwrap();
+                    assert!(bound * (1.0 + 1e-9) >= most, "case {case}");
+                    assert!(
+                        bound <= 1.1 * along_ray,
+                        "case {case}: {bound:e} for {along_ray:e} along the rays"
+                    );
                 }
             }
         }
+    }
+}
+
+/// **A conic and a line whose class is not shown take the same lane**: a plane
+/// section projected is its closed-form image, and one pushed off the wall, or
+/// a line turned off the ruling, is read no nearer the wall than it is, and no
+/// farther than the section's stretch over that.
+#[test]
+fn a_conic_and_a_line_are_projected_on_the_round_image() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut g = fuzz::start("pcurve_cache::stretched_net::conic");
+    for case in 0..fuzz::scaled(60) {
+        let ratio = RATIOS[g.below(5)];
+        let on = wall(&mut g, 1.0, ratio);
+        let (frame, section) = parts(&on);
+        let from = g.range(-3.0, 3.0);
+        let push = [0.0, 1e-4, -1e-2][g.below(3)];
+        let line = g.below(2) == 0;
+        let (carrier, span) = if line {
+            let (p, q) = (on.eval(from, 0.0), on.eval(from, 1.0));
+            let (line, length) = geom::Line::chord(p, q + on.normal(from, 0.0) * push);
+            (Curve3::Line(line), (0.0, length))
+        } else {
+            let swell = |x: f64| x * (1.0 + push);
+            let grown = SectionAxes::fixture(
+                swell(section.semi_u()),
+                swell(section.semi_v()),
+                Tol::witness(),
+            );
+            (Curve3::Ellipse(grown.ellipse(&frame)), (from, from + 1.0))
+        };
+        let image = project(&carrier, Some(span), &on, band).unwrap();
+        let pcurve = Pcurve::Projected(Box::new(image.clone()));
+        let boxed = pcurve.chart_box(span.0, span.1);
+        let lane = Some(crate::FittedLane::<f64>::certified());
+        let (terms, _) = projected_envelope(
+            &image,
+            span.0,
+            span.1,
+            &boxed,
+            &carrier,
+            &on,
+            band,
+            lane,
+            Parts::ByTurn,
+        )
+        .unwrap();
+        let read = terms.0[EnvelopeTerm::Incidence.slot()].hi();
+        let far = (0..=512)
+            .map(|i| {
+                let t = span.0 + (span.1 - span.0) * f64::from(i) / 512.0;
+                let at = pcurve.eval(t);
+                on.eval(at.x, at.y).distance(carrier.eval(t))
+            })
+            .fold(0.0, f64::max);
+        let what =
+            format!("case {case}: {ratio} to 1, line {line}, {push:e}: {read:e} for {far:e}");
+        let rounding = 1e-13 * ratio;
+        assert!(read + rounding >= far, "unsound: {what}");
+        assert!(read <= 1.1 * ratio * far + 10.0 * rounding, "loose: {what}");
+        assert_eq!(push == 0.0, read < 1e-10, "{what}");
     }
 }

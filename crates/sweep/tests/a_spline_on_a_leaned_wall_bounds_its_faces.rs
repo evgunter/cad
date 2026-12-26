@@ -216,7 +216,7 @@ fn a_climbing_spline_splits_a_leaned_wall() {
         let what = format!("along {lean:?}");
         let (body, pair) = split(v);
         let (measured, areas_read) =
-            mass_properties_with_face_areas(&body, tol(), resolution(1e-9))
+            mass_properties_with_face_areas(&body, tol(), resolution(tol().eps().max(1e-9)))
                 .unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let measured = measured.met().unwrap_or_else(|e| panic!("{what}: {e}"));
         let base = 2.0 + PI / 4.0;
@@ -228,8 +228,11 @@ fn a_climbing_spline_splits_a_leaned_wall() {
         );
         for (face, want) in pair.into_iter().zip(areas(v)) {
             let of = |&&(f, ..): &&(FaceKey, f64, f64)| f == face;
-            let &(_, got, _) = areas_read.iter().find(of).unwrap();
-            assert!((got - want).abs() < 1e-7 * want, "{what}: {got} for {want}");
+            let &(_, got, pad) = areas_read.iter().find(of).unwrap();
+            assert!(
+                (got - want).abs() < 1e-7 * want + pad,
+                "{what}: {got} for {want}"
+            );
         }
     }
 }

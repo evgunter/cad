@@ -249,14 +249,27 @@ pub(crate) fn distance_range<T: Real>(
     if let Curve3::Line(line) = carrier {
         return Some(wall.line_range((line.origin, line.dir.get()), span));
     }
-    let position = carrier.conic()?.position();
-    let [x, y] = [0, 1].map(|i| {
+    Some(wall.distances(conic_form(carrier.conic()?, frame, section)))
+}
+
+/// The range of `Q` (module docs) along a conic over its whole turn.
+pub(crate) fn conic_form<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+) -> (T, T) {
+    let position = conic.position();
+    let square = |axis, semi_axis| {
         position
-            .height(wall.origin, wall.axes[i])
-            .divided(wall.semi_axes[i])
+            .height(frame.origin(), axis)
+            .divided(semi_axis)
             .square()
-    });
-    Some(wall.distances(x.sum(&y).shifted(-T::one()).range_over_turn()))
+    };
+    let (x, y) = (
+        square(frame.u_ref(), section.semi_u()),
+        square(frame.v_ref(), section.semi_v()),
+    );
+    x.sum(&y).shifted(-T::one()).range_over_turn()
 }
 
 /// **What a plane that leaves the axis cuts from a cylinder's wall** of the

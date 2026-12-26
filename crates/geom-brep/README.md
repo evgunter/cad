@@ -295,7 +295,11 @@ returns. A curve that no route can image refuses where the body is made.
   once, so there is nothing between samples to miss.
 - **Otherwise, on an analytic surface**, it stores the curve sent
   through the chart's own inverse (`Projected`), cut into pieces that
-  each stay in one sector of the angle. **On a spline surface** it
+  each stay in one sector of the angle. An elliptic cylinder's is the
+  round cylinder's that its section stretches to, where the angle, the
+  sides and the incidence are the wall's own; no length on the wall is
+  longer than its image, so the bounds read there hold, and a miss comes
+  back to the wall part by part. **On a spline surface** it
   stores the image of C2, with a bound between its samples.
 - **The closed form is a faster lane and not a different answer** (D3).
   It is taken only where the curve is shown to have it, such as a line
@@ -306,10 +310,7 @@ returns. A curve that no route can image refuses where the body is made.
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, nor has a curve on an elliptic cylinder that is no ruling
-  and no plane cut
-  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`),
-  and a curve on a spheroid has no lane of either kind
+  general lane, and a curve on a spheroid has no lane of either kind
   (`work/ovoid/the-revolve-mints-a-spheroid-from-an-ellipse-arc-centred-on-its-axis.md`).
 
 *Angles.* An angle comes back to where it started, so a value read off
@@ -638,10 +639,9 @@ The fourth has one question and one answer, for every reader:
   spheroid face
   (`work/ovoid/a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch.md`),
   and against an elliptic cylinder's face the roots and touches of a circle
-  or an ellipse, which is read as clear of it or lying on it, or refused
-  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`),
-  and any span of a general curve
-  (`work/lathe/a-general-curve-on-an-elliptic-cylinder-has-no-lane.md`);
+  or an ellipse, which is read as clear of it or lying on it, or refused,
+  and any span of a spline or a spiric
+  (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`);
 - a span on the surface from end to end is read as lying in it for a line
   on a plane and a circle on a torus. For the other pairs it still comes
   back as a crossing or a refusal, and a boundary meeting past the root is

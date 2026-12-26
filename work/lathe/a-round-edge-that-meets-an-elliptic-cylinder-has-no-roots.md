@@ -24,6 +24,12 @@ that face, and the operand gate refuses the pair of faces
 (`boolean_arm_exists`, `crates/topo/src/boolean/reduce.rs`) before any edge is
 asked. So the roots wait on the section of that pair.
 
+**A spline's or a spiric's span has no reading at all** (`Door::EllipticCylinder`
+is unbuilt for both in `geom_brep::curve_face::route`), not even of one that
+lies on the wall. A spline's composite would read it on the round image, whose
+form it composes for the certificate
+(`pcurve_cache::projected::form_frame`), its margins mapped back.
+
 **The form is walked where it is, and not on the round image.** Through the
 stretch of the section (`geom_brep::RoundWall`) the wall is round and the
 edge a conic of another shape, which the round wall's lane
