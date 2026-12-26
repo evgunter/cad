@@ -3798,10 +3798,10 @@ fn past_ends(
     b: &Span<'_, f64>,
     ends: &[(super::SpanEnd, super::SpanEnd)],
 ) -> bool {
-    let normal = Vec3::new(0.0, 0.0, 1.0);
+    let flat = super::on_face::flat();
     let swapped: Vec<_> = ends.iter().map(|&(x, y)| (y, x)).collect();
-    let past = super::apart_past_ends(a, b, ends, Some(normal), band());
-    let back = super::apart_past_ends(b, a, &swapped, Some(normal), band());
+    let past = super::on_face::past_on(&flat, (a, b), ends, band());
+    let back = super::on_face::past_on(&flat, (b, a), &swapped, band());
     assert_eq!(past, back, "alike in either order");
     past
 }
@@ -4049,12 +4049,11 @@ fn two_spans_side_by_side_past_the_walks_budget_are_not_shown_apart() {
     let gap = 1.2 * band().escalate();
     let (inner, outer) = (flat_circle(0.0, 1.0), flat_circle(0.0, 1.0 + gap));
     let read = |run: f64| {
-        let normal = Vec3::new(0.0, 0.0, 1.0);
         let (a, b) = (
             Span::new(&inner, (0.0, run)),
             Span::new(&outer, (0.3 * run, 1.2 * run)),
         );
-        super::apart_past_ends(&a, &b, &[], Some(normal), band())
+        super::on_face::past_on(&super::on_face::flat(), (&a, &b), &[], band())
     };
     assert!(read(0.01), "a hundredth of a radian");
     assert!(!read(1.0), "a radian");

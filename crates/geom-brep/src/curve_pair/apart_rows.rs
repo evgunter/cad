@@ -1,6 +1,7 @@
 //! **Spans shown apart, and not shown.**
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::curve_pair::on_face::{flat, past_on};
 use std::sync::Arc;
 
 use geom::{Curve3, NurbsCurve3};
@@ -187,7 +188,7 @@ fn a_spiric_is_not_read() {
     let said = read((&oval, (0.0, 1.0)), (&at, run));
     assert_eq!(said, Err(NotApart::Unread));
     let (oval, at) = (Span::new(&oval, (0.0, 1.0)), Span::new(&at, run));
-    let door = |a, b| crate::curve_pair::apart_past_ends(a, b, &[], Some(up()), band());
+    let door = |a, b| past_on(&flat(), (a, b), &[], band());
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
@@ -639,11 +640,5 @@ fn the_door_reads_two_spans_side_by_side_by_their_nets() {
     let whole = (0.0, 8.0);
     let (inner, outer) = (skin(8, 0.0), skin(8, gap));
     let (a, b) = (Span::new(&inner, whole), Span::new(&outer, whole));
-    assert!(crate::curve_pair::apart_past_ends(
-        &a,
-        &b,
-        &[],
-        Some(up()),
-        band()
-    ));
+    assert!(past_on(&flat(), (&a, &b), &[], band()));
 }

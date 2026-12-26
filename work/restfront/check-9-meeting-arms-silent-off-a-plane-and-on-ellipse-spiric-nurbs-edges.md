@@ -180,7 +180,7 @@ forms.
 ## Closed (2026-12-26)
 
 Off a plane, check 9 reads every pair of edges of two loops in space, on
-every carrier (`validate::spans_contact`, arm 6), a seam included: SHELL's
+every carrier (`validate::spans_contact`), a seam included: SHELL's
 seam across a hole of a round wall refuses `RingMeetsOuter`, and so do its
 like on a cone, a sphere, a torus and a spline wall (sweep's
 `edges_of_a_curved_face_that_meet`,

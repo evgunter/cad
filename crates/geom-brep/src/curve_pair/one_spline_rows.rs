@@ -1436,7 +1436,12 @@ fn two_sides_of_a_corner_stand_apart_past_it() {
     };
     let apart = |a: &Curve3<f64>, b: &Curve3<f64>| {
         let ends = [(SpanEnd::Start, SpanEnd::Start)];
-        super::apart_past_ends(&whole(a), &whole(b), &ends, Some(Vec3::unit_z()), band())
+        super::on_face::past_on(
+            &super::on_face::flat(),
+            (&whole(a), &whole(b)),
+            &ends,
+            band(),
+        )
     };
     let along = from_origin([[1.0, 0.0], [2.0, 0.5]]);
     for (label, poles, want) in [
@@ -1477,7 +1482,7 @@ fn a_side_that_comes_back_over_a_corners_other_side_is_not_apart() {
         let side = drawn(d, poles);
         let (a, b) = (whole(&floor), whole(&side));
         [(&a, &b), (&b, &a)]
-            .map(|(a, b)| super::apart_past_ends(a, b, ends, Some(Vec3::unit_z()), band()))
+            .map(|(a, b)| super::on_face::past_on(&super::on_face::flat(), (a, b), ends, band()))
     };
     let back = |y: f64| [[0.0, 0.0], [0.0, 1.0], [0.6, 1.0], [0.5, y]];
     assert_eq!(apart(&back(0.5), 3, &one), [true; 2]);

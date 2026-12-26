@@ -78,13 +78,17 @@ fn report(
     let mp = match &at_rest {
         Ok(finished) => topo::mass_properties(finished, Tol::witness(), topo::test_support::pinned_resolution(Tol::witness())),
         Err(errors) => {
+            // The lune's two sides stand within the band of each other all
+            // along, or widest by little more than that.
+            let escalate = geom_core::Band::linear(Tol::witness()).unwrap().escalate();
+            let thin = r * (TAU - angle) < 2.0 * escalate;
             assert!(
-                errors.iter().all(|e| matches!(
-                    e,
+                errors.iter().all(|e| match e {
                     topo::ValidationError::VolumeUncomputable { .. }
-                        | topo::ValidationError::TiedVertexUnread { .. }
-                        | topo::ValidationError::LoopSelfMeetingUndecided { .. }
-                )),
+                    | topo::ValidationError::TiedVertexUnread { .. } => true,
+                    topo::ValidationError::LoopSelfMeetingUndecided { .. } => thin,
+                    _ => false,
+                }),
                 "[bool5r1 {label}] tier 3 refuses the lune with more than its volume check, its tied poles and two sides in the band of each other: {errors:?}"
             );
             // Raw door: tier 3 cannot measure this lune (VolumeUncomputable), and the measurement's own typed refusal of it is the subject.

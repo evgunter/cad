@@ -12,10 +12,10 @@
 //! mix. A spiric has no rational form, and a value with no bracket has no
 //! net: neither is read ([`NotApart::Unread`]).
 //!
-//! **The plane**, where the caller names one, chooses more of the strips
-//! that are asked: across a leg of a net, in the plane. The proof does not
-//! rest on it. A strip bounds the way between two pieces in space whatever
-//! its direction, so spans on no one plane, or off the one named, are shown
+//! **A normal**, where the caller names one, chooses more of the strips
+//! that are asked: across a leg of a net, square to the normal. The proof
+//! does not rest on it. A strip bounds the way between two pieces in space
+//! whatever its direction, so spans that lie on no one plane are shown
 //! apart or not shown, and never shown apart wrongly.
 
 mod nets;
@@ -47,8 +47,8 @@ pub(super) enum NotApart {
 }
 
 /// **The least way read between `a` and `b`**, in metres and past the
-/// band's escalation (module docs), `normal` their plane's where they lie in
-/// one.
+/// band's escalation (module docs), `normal` that of the surface they lie on
+/// somewhere along `a`.
 ///
 /// # Errors
 ///
@@ -67,7 +67,7 @@ pub(super) fn least_way<T: Decide>(
                 .map_or(0.0, |ends| geom_core::mid_param(ends.lo(), ends.hi()))
         })
     });
-    // Across `d` in the plane: `n × d`.
+    // Across `d`, square to the normal: `n × d`.
     let turned = |d: [f64; 3]| {
         normal.map(|[x, y, z]| {
             [

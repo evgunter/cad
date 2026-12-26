@@ -854,8 +854,8 @@ fn crossing_walk() -> Body<f64> {
 }
 
 /// **A body's face whose one loop crosses itself reads no side**, the face
-/// either side of it (`work/restfront/no-check-reads-whether-a-spline-faces-loop-crosses-itself.md`):
-/// the walk of that row's block.
+/// either side of it. Tier 3 refuses the loop itself
+/// ([`crate::ValidationError::LoopCrossesItself`]).
 #[test]
 fn a_bodys_loop_that_crosses_itself_reads_no_side() {
     let body = crossing_walk();

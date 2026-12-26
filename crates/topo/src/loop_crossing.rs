@@ -26,8 +26,9 @@
 //! read as the meetings they are, and one left undecided beside the run
 //! refuses as below.
 //!
-//! **The surface gives the normal and nothing else.** A corner's sides
-//! turn about the face's outward normal at the meeting: a plane's own, a
+//! **The surface gives the normal and how fast it turns**, and nothing
+//! else. The two say which way is across an edge within the face
+//! ([`geom_brep::curve_pair::EdgeOnFace`]). A corner's sides turn about the face's outward normal at the meeting: a plane's own, a
 //! spline's at the chart point of the edge's image there, any other
 //! surface's at the point. Where there is none (a cone's apex, a kind with
 //! no reading of one) the pair is undecided
@@ -35,9 +36,12 @@
 //!
 //! **An edge the face lies on both sides of**, a seam, is read against the
 //! others once. The face lies all round every point inside it, and round a
-//! vertex where such edges alone end, so whatever part of the boundary
-//! comes there covers the face twice: any meeting off a shared vertex is a
-//! crossing, and needs no normal.
+//! vertex where such edges alone end, so any part of the boundary that
+//! passes through covers the face twice, and a meeting there off a shared
+//! vertex is reported as a crossing. It needs no normal. One that only
+//! touches such an edge covers nothing twice and is refused by the same
+//! finding: the sectors read a corner by the one side of each edge that the
+//! face is on, and there it is on both.
 //!
 //! **A touch is handed to the at-rest gate** ([`SelfTouch`],
 //! [`crate::rest_facts::Coincidences`]), which refuses one no record
@@ -51,8 +55,8 @@
 //! unless the two edges stand apart everywhere past it, or everywhere
 //! where they share none ([`geom_brep::curve_pair::apart_past_ends`]:
 //! two arcs of one circle whose carriers the reader does not decide to
-//! be one). Off a plane two edges that leave a shared end along one ray are
-//! not shown so, and where the reader refuses them the pair is undecided.
+//! be one). Two edges that leave a shared end along one ray, a cusp's, are
+//! shown so where one keeps to a side of the other all along that stretch.
 //! An end of either that is no corner of theirs is no part of
 //! that stretch. Every meeting the reader decided before it refused is
 //! read either way.
@@ -83,16 +87,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom::CurveKind;
-use geom_brep::curve_pair::{Hit, MeetUnread, Meeting, PartsUnread, Sense, Span, SpanEnd, walked};
+use geom_brep::curve_pair::{
+    EdgeOnFace, Hit, MeetUnread, Meeting, PartsUnread, Sense, SpanEnd, walked,
+};
 use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Indeterminate, Point3, Vec3};
 
 use crate::body::Body;
 use crate::cell::Cell;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey};
 use crate::geometry::PointKey;
 use crate::live::{CycleLoop, proven};
+use crate::loop_edge::LoopEdge;
 use crate::rest_facts::SelfTouch;
 use crate::validate::{CensusContact, Sector, SectorUnread, TieReads};
 
@@ -150,119 +156,6 @@ pub(crate) const LOOP_EDGE_PAIRS: SearchSite = SearchSite::new(
     "validate_loop_edge_pairs",
     "the edges of one loop whose boxes meet an edge's",
 );
-
-/// One edge of the loop's surface boundary as the arm reads it, or a part
-/// of one that may meet itself ([`geom_brep::curve_pair::parts_that_run_on`]).
-struct Read<'a, T: geom_core::Real> {
-    he: HalfEdgeKey,
-    edge: EdgeKey,
-    span: Span<'a, T>,
-    straight: bool,
-    /// Whether the loop runs the edge from its start to its stop.
-    forward: bool,
-    /// Whether the face lies on both sides of the edge, which the loop then
-    /// runs twice: a seam.
-    within: bool,
-    /// What stands at the span's start and stop.
-    ends: [ReadEnd; 2],
-}
-
-/// What stands at an end of a [`Read`].
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum ReadEnd {
-    /// The edge's own vertex, with its point key.
-    Vertex(VertexKey, PointKey),
-    /// The cut between two parts of one edge, the `k`th from its start.
-    Cut(EdgeKey, usize),
-}
-
-impl ReadEnd {
-    fn vertex(self) -> Option<(VertexKey, PointKey)> {
-        match self {
-            Self::Vertex(vertex, point) => Some((vertex, point)),
-            Self::Cut(..) => None,
-        }
-    }
-
-    /// Whether the two are one place: a point key, or a cut.
-    fn same_place(self, other: Self) -> bool {
-        match (self, other) {
-            (Self::Vertex(_, p), Self::Vertex(_, q)) => p == q,
-            (x, y) => x == y,
-        }
-    }
-}
-
-impl<T: geom_core::Real> Read<'_, T> {
-    fn end(&self, end: SpanEnd) -> ReadEnd {
-        match end {
-            SpanEnd::Start => self.ends[0],
-            SpanEnd::Stop => self.ends[1],
-        }
-    }
-
-    /// The ends of each at which the two stand on one point key, or on the
-    /// cut between them.
-    fn shared_ends(&self, other: &Self) -> Vec<(SpanEnd, SpanEnd)> {
-        const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
-        ENDS.into_iter()
-            .flat_map(|x| ENDS.map(|y| (x, y)))
-            .filter(|&(x, y)| self.end(x).same_place(other.end(y)))
-            .collect()
-    }
-
-    /// The box of what it runs over.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's
-    // bracketed box
-    fn boxed(&self, body: &Body<T>, pad: f64) -> bvh::Aabb
-    where
-        T: geom_core::Decide + geom_core::Bounds,
-    {
-        if self.ends.iter().all(|end| end.vertex().is_some()) {
-            // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
-            return crate::boxes::edge_box(body, self.edge, pad);
-        }
-        let (carrier, (t0, t1)) = (self.span.carrier(), self.span.params());
-        let ends = (carrier.eval(t0), carrier.eval(t1));
-        let window = geom::cover::ParamWindow::new(t0, t1);
-        // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
-        crate::boxes::cover_box(&crate::cover::edge_cover_over(carrier, window, ends), pad)
-    }
-
-    /// It cut into `parts`, its vertices' points `at`.
-    fn parts(&self, parts: &[(T, T)], at: [Point3<T>; 2], band: Band) -> Vec<Self>
-    where
-        T: geom_core::Decide,
-    {
-        let last = parts.len();
-        let part = |(k, &run): (usize, &(T, T))| {
-            let mut span = Span::new(self.span.carrier(), run);
-            let mut ends = [k, k + 1].map(|cut| ReadEnd::Cut(self.edge, cut));
-            if k == 0 {
-                span = span.joined(SpanEnd::Start, at[0], band);
-                ends[0] = self.ends[0];
-            }
-            if k + 1 == last {
-                span = span.joined(SpanEnd::Stop, at[1], band);
-                ends[1] = self.ends[1];
-            }
-            Self {
-                span,
-                ends,
-                ..*self
-            }
-        };
-        parts.iter().enumerate().map(part).collect()
-    }
-
-    fn shares_a_vertex(&self, other: &Self) -> bool {
-        let vertices = |read: &Self| read.ends.map(|end| end.vertex().map(|(v, _)| v));
-        let theirs = vertices(other);
-        vertices(self)
-            .iter()
-            .any(|v| v.is_some() && theirs.contains(v))
-    }
-}
 
 /// The loop's kept half-edges in cycle order, each with the kept one
 /// before it at its start ([`surface_boundary`]).
@@ -357,7 +250,9 @@ struct Arm<'a, 'b, T: geom_core::Real> {
 /// or two of its readings contradicting, which no body reaches.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: check 9's broad phase over one loop's
 // edges, as over a face's rings (argued beside topo::census in geom-core real.rs)
-pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
+pub(crate) fn loop_self_meetings<
+    T: geom::StoresFoot + geom_core::Bounds + crate::props::AtRestPolicy,
+>(
     lp: CycleLoop<'_, T>,
     plane: Option<Vec3<T>>,
     ties: &TieReads<'_, T>,
@@ -366,43 +261,30 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
 ) -> (Option<SelfMeeting>, Vec<SelfTouch>) {
     let body = lp.body();
     let Edges { kept, within } = surface_boundary(lp);
-    let mut reads: Vec<Read<'_, T>> = Vec::new();
+    let mut reads: Vec<LoopEdge<'_, T>> = Vec::new();
     let mut unshown = Vec::new();
-    let edges = kept.iter().map(|&(he, _)| (he, false));
-    for (he, within) in edges.chain(within.iter().map(|&he| (he, true))) {
-        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-        if refused.contains(&edge) {
-            continue;
-        }
-        let Some(curve) = body.proven_edge(edge).certified() else {
+    for &he in kept.iter().map(|(he, _)| he).chain(&within) {
+        let Some(read) = LoopEdge::of(body, he, band) else {
             continue; // scaffolding: check 2's
         };
-        let (from, to) = crate::query::edge_ends(body, edge);
-        let ends = [from, to]
-            .map(|v| ReadEnd::Vertex(v, proven(&body.vertices, v, EntityId::Vertex).point));
-        let [p0, p1] = [from, to].map(|v| body.linked_vertex_point(v, EntityId::Edge(edge), "end"));
-        let span = Span::new(curve.carrier(), curve.params())
-            .joined(SpanEnd::Start, p0, band)
-            .joined(SpanEnd::Stop, p1, band);
-        let read = Read {
-            he,
-            edge,
-            span,
-            straight: curve.carrier().kind() == CurveKind::Line,
-            forward: body.proven_edge(edge).record().he_plus == he,
-            within,
-            ends,
-        };
+        if refused.contains(&read.edge) {
+            continue;
+        }
         // An edge not shown to be made of such parts is read whole against
         // the others, and against itself not at all.
-        match geom_brep::curve_pair::parts_that_run_on(&span, band) {
-            Ok(parts) => reads.extend(read.parts(&parts, [p0, p1], band)),
+        match geom_brep::curve_pair::parts_that_run_on(&read.span, band) {
+            Ok(parts) => {
+                let (from, to) = crate::query::edge_ends(body, read.edge);
+                let at = |v| body.linked_vertex_point(v, EntityId::Edge(read.edge), "end");
+                reads.extend(read.parts(&parts, [at(from), at(to)], band));
+            }
             Err(why) => {
-                unshown.push((edge, why));
+                unshown.push((read.edge, why));
                 reads.push(read);
             }
         }
     }
+    let on: Vec<_> = reads.iter().map(|read| read.on_face(body)).collect();
     let pad = crate::boxes::sweep_pad(band);
     let boxes: Vec<bvh::Aabb> = reads.iter().map(|r| r.boxed(body, pad)).collect();
     let tree = bvh::Bvh::build(&boxes);
@@ -441,10 +323,12 @@ pub(crate) fn loop_self_meetings<T: geom::StoresFoot + geom_core::Bounds>(
             // Two lines from one vertex are no candidate: they meet again
             // nowhere, and one along the other is a coincidence tier 3 has
             // handed on (`crate::tied_vertex`).
-            if m >= k || (a.straight && b.straight && a.shares_a_vertex(b)) {
+            if m >= k || (a.straight() && b.straight() && a.shares_a_vertex(b)) {
                 continue;
             }
-            let crossed = read_candidate(LOOP_EDGE_PAIRS, [k, m], || arm.pair(a, b));
+            let crossed = read_candidate(LOOP_EDGE_PAIRS, [k, m], || {
+                arm.pair(a, b, on[m].as_ref().zip(on[k].as_ref()))
+            });
             if let Some(cells) = crossed {
                 return (Some(SelfMeeting::Crosses(cells)), Vec::new());
             }
@@ -507,12 +391,24 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// it came to is every later pair's answer too ([`Self::read`]): found or
     /// left open, none of them is clear, so the first one's record, which
     /// holds the reading, is whole in every run.
-    fn pair(&mut self, a: &Read<'_, T>, b: &Read<'_, T>) -> (CandidateRead, Option<[Cell; 2]>) {
+    fn pair(
+        &mut self,
+        a: &LoopEdge<'_, T>,
+        b: &LoopEdge<'_, T>,
+        on: Option<(&EdgeOnFace<'_, T>, &EdgeOnFace<'_, T>)>,
+    ) -> (CandidateRead, Option<[Cell; 2]>) {
         let ends = a.shared_ends(b);
         let (met, fault) = crate::census::meet_unlogged_past(
             &a.span,
             &b.span,
-            Some((&ends, self.plane)),
+            Some(crate::census::Past {
+                ends: &ends,
+                on: on.map(<[_; 2]>::from),
+                asked: match self.plane {
+                    Some(_) => crate::census::ApartAsked::WhereOpen,
+                    None => crate::census::ApartAsked::First,
+                },
+            }),
             crate::census::MeetingAsked::Whole,
             self.band,
         );
@@ -590,8 +486,8 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     /// their overlap that each go on past the other's end, it may read none
     /// ([`crate::census::line_overlap`]): the run's middle is then a meeting
     /// like any other.
-    fn shared_run(&self, a: &Read<'_, T>, b: &Read<'_, T>) -> Option<Option<Point3<T>>> {
-        if a.straight {
+    fn shared_run(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>) -> Option<Option<Point3<T>>> {
+        if a.straight() {
             // `None` too where a reading escalated, which is on the log.
             Some(crate::census::line_overlap(
                 self.body, a.edge, b.edge, self.band,
@@ -603,15 +499,12 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
     }
 
     /// One meeting of `a` and `b` read by the face's sectors there.
-    fn meeting(&mut self, a: &Read<'_, T>, b: &Read<'_, T>, m: &Meeting<T>) -> At {
-        let at = |read: &Read<'_, T>, hit| {
-            match hit {
-                Hit::End(end) => read.end(end).vertex(),
-                Hit::On { .. } => None,
-            }
-            .map_or((Cell::Edge(read.edge), None), |(vertex, key)| {
-                (Cell::Vertex(vertex), Some(key))
-            })
+    fn meeting(&mut self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, m: &Meeting<T>) -> At {
+        let at = |read: &LoopEdge<'_, T>, hit| {
+            read.vertex(hit)
+                .map_or((Cell::Edge(read.edge), None), |(vertex, key)| {
+                    (Cell::Vertex(vertex), Some(key))
+                })
         };
         let ((x, kx), (y, ky)) = (at(a, m.on_a), at(b, m.on_b));
         let at_the_cut = |x: SpanEnd, y: SpanEnd| a.end(x).same_place(b.end(y));
@@ -629,14 +522,14 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         }
         // The face lies all round the place on the one, so whatever part of
         // the boundary the other is has the face on its other side too.
-        let round = |read: &Read<'_, T>, key: Option<PointKey>| {
+        let round = |read: &LoopEdge<'_, T>, key: Option<PointKey>| {
             key.map_or(read.within, |key| self.surrounded.contains(&key))
         };
         if round(a, kx) || round(b, ky) {
             return At::Crosses(cells);
         }
         let (mut s, mut t) = (a.span.at(m.on_a), b.span.at(m.on_b));
-        let mut normal = match self.normal_at((a, s), m.point) {
+        let mut normal = match self.normal_at(a, s) {
             Ok(normal) => normal,
             Err(why) => {
                 self.undecide(cells, why);
@@ -647,22 +540,23 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             // Beside a touch the walk names a pair where the two stand at an
             // angle; the sides are read where they run level.
             let spans = (&a.span, &b.span);
-            match geom_brep::curve_pair::beside_a_touch(spans, (s, t), normal, self.band) {
-                Ok(level) => (s, t) = level.unwrap_or((s, t)),
-                Err(diag) => {
-                    self.undecide(cells, SelfMeetingUnread::Escalated(diag));
+            let level = geom_brep::curve_pair::beside_a_touch(spans, (s, t), normal, self.band)
+                .map_err(SelfMeetingUnread::Escalated)
+                .and_then(|level| {
+                    let Some((s, t)) = level else {
+                        return Ok(None);
+                    };
+                    Ok(Some((s, t, self.normal_at(a, s)?)))
+                });
+            match level {
+                Ok(level) => (s, t, normal) = level.unwrap_or((s, t, normal)),
+                Err(why) => {
+                    self.undecide(cells, why);
                     return At::Open;
                 }
             }
         }
-        match self.normal_at((a, s), a.span.carrier().eval(s)) {
-            Ok(there) => normal = there,
-            Err(why) => {
-                self.undecide(cells, why);
-                return At::Open;
-            }
-        }
-        let sectors = |arm: &Self, read: &Read<'_, T>, t, key: Option<PointKey>| match key {
+        let sectors = |arm: &Self, read: &LoopEdge<'_, T>, t, key: Option<PointKey>| match key {
             Some(key) => arm.corners.get(&key).cloned().unwrap_or_default(),
             None => Sector::inside_edge(arm.body, read.he, t)
                 .into_iter()
@@ -699,22 +593,19 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
         came
     }
 
-    /// **The face's outward normal at `p`**, the point of the edge `read` at
-    /// its parameter `t`: a plane's own, a spline's at that parameter's chart
-    /// point on the edge's image, and any other surface's at `p`.
+    /// **The face's outward normal at the point of the edge `read` at its
+    /// parameter `t`**: a plane's own, a spline's at that parameter's chart
+    /// point on the edge's image, and any other surface's at the point.
     ///
     /// # Errors
     ///
     /// Why it is not read.
-    fn normal_at(
-        &self,
-        (read, t): (&Read<'_, T>, T),
-        p: Point3<T>,
-    ) -> Result<Vec3<T>, SelfMeetingUnread> {
+    fn normal_at(&self, read: &LoopEdge<'_, T>, t: T) -> Result<Vec3<T>, SelfMeetingUnread> {
         use crate::face_normal::{NormalAtError, SplineNormalError, face_outward_normal_at};
         if let Some(normal) = self.plane {
             return Ok(normal);
         }
+        let p = read.span.carrier().eval(t);
         let surface = self.body.face(self.face).and_then(|f| f.surface().ok());
         let found = if surface.is_some_and(|s| s.spline_chart().is_some()) {
             let Some(image) = self.body.pcurve(read.he) else {

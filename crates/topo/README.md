@@ -46,7 +46,7 @@ Each module's header has its own rules and what it does not do yet.
 |---|---|
 | Arenas, entities, provenance | `body.rs`, `entity.rs`, `geometry.rs`, `provenance.rs`, `live.rs`, `unresolved.rs` (a key that names nothing) |
 | Euler operators | `euler.rs`, `euler_kill.rs`, `euler_ring.rs`, `strut.rs`, `split.rs`, `movefac.rs`, `revert.rs`, `attach.rs` |
-| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a planar face's boundary against itself) |
+| Validation | `validate.rs`, `edge_wedge.rs` (how two faces meet along an edge), `face_normal.rs`, `sector_face.rs`, `sector_shape.rs`, `loop_crossing.rs` (a face's boundary against itself), `loop_edge.rs` (one edge of a loop as both it and the ring arms read it) |
 | Contact at rest | `census.rs`, `contact.rs` (the vocabulary) |
 | Which cells of a result its door made | `made.rs` |
 | Whether two faces are one surface or tangent | `boolean/{contact_verify,carrier_pair}.rs`, reading `geom_brep::{carrier_eq,plane_eq}` |
@@ -787,7 +787,12 @@ promises. Here is how each is checked.
 - **A face is one region** (`one_region.rs`): its cycles do not meet, and
   no loop crosses itself (`loop_crossing.rs`), a seam of it included, which
   the face lies on both sides of. Two edges are read in space, whatever the
-  surface, which gives only the normal that a corner's sides turn about. Where a
+  surface, which gives the normal that a corner's sides turn about and that
+  says which way is across an edge. So two edges that leave a cusp along one
+  ray are read by the side of one that the other keeps to
+  (`geom_brep::curve_pair::apart_past_ends`). An edge that only touches a
+  seam is refused as one that crosses it: a corner is read by the one side
+  of each edge that the face is on, and a seam has it on both. Where a
   loop only touches itself, tier 3 hands the touch to the gate, which
   refuses it (`UnrecordedContact`) where no record of its two cells is
   handed over. A spline edge that turns back within the band's escalation
@@ -953,6 +958,34 @@ how a touch is kept.
   that the joined one meets twice
   (`work/censusread/a-restated-touch-of-two-edges-that-meet-twice-stands-and-is-refused.md`).
 
+
+### Check 9, a face's loops
+
+What reads each question, and what no arm reads. The arms are in
+`validate.rs` unless another file is named.
+
+| Question | On a plane | On any other surface |
+|---|---|---|
+| Do two loops meet? | arms 1 to 3, `strokes_contact`: a vertex on a vertex on any carrier; a vertex on an edge, or an edge along an edge, on lines and circles. Then `segments_contact`: lines and circles in closed form (arm 4), and a pair with an ellipse in it by the reader of two spans' meetings (arm 5) | `spans_contact`: every pair of edges, on every carrier, by the reader of two spans' meetings, in space. Arms 1 and 2 for a ring that is one vertex |
+| Is a ring inside its outer loop, and outside every other ring? | `ring_nesting` and `ring_pair_nesting`, by the point-in-loop walk on the ring's vertices | the region arm (`one_region.rs`), of pairs that do not meet |
+| Is each corner of a pinch a slice of the face? | `pinch_corner_errors` | the same |
+| Does a loop meet itself anywhere else? | `loop_crossing.rs`, on every carrier | the same |
+
+- **Two loops are compared by position and not by key.** A surgery that
+  copies a boundary and labels the copy a ring gives it new keys on the old
+  geometry.
+- **A margin in band, or a reading that does not finish, refuses.** It is
+  never read as "apart".
+- **A figure-eight hole is one ring** through two vertices on one point key,
+  since a pinch is one vertex per cone. Two loops at one point are refused.
+- *Not yet*, on a plane: two loops that meet on a spiric, spline or periodic
+  edge, but for its ends
+  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
+  The nesting walk assumes there that the two do not cross, and it refuses
+  where it cannot cross such an edge.
+- The shell's own door refuses a new ring that meets its face's outer loop,
+  and leaves one that meets another ring to this check
+  (`work/shell/shell-glue-precondition-skips-the-hosts-existing-rings.md`).
 
 ### The embedding question
 

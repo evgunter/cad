@@ -806,26 +806,42 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, asked, band).0
 }
 
-/// The ends two spans share, each on the one and on the other, and the
-/// normal of the plane they lie in, `None` where they lie in none.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
+/// What is asked of two spans past the ends they share
+/// ([`meet_unlogged_past`]).
+pub(crate) struct Past<'e, 'a, T: Decide> {
+    /// Each shared end, on the one and on the other.
+    pub(crate) ends: &'e [(SpanEnd, SpanEnd)],
+    /// The two as edges of one face, `None` where the caller's are none: two
+    /// that leave a shared end along one ray are then not shown apart.
+    pub(crate) on: Option<[&'e geom_brep::curve_pair::EdgeOnFace<'a, T>; 2]>,
+    /// When it is asked.
+    pub(crate) asked: ApartAsked,
+}
+
+/// When two spans are asked whether they stand apart.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ApartAsked {
+    /// Before they are read for a meeting: of a pair on no one plane, most
+    /// of which a line or two boxes part, and the meeting's reading does not.
+    First,
+    /// Only where that reading leaves the question open, or is a walk.
+    WhereOpen,
+}
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans are not shown to stand apart past the ends `ends` they
+/// and the two spans are not shown to stand apart past the ends they
 /// share, everywhere where they share none
-/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `past` is
 /// `None`). Standing apart answers a question of the pose's: a fault of the
 /// kernel's own ([`MeetKind::Fault`]) stands open whatever the two do.
 ///
 /// A pair whose method is a walk is asked that first, and where it stands
 /// apart has no meeting: the walk spends its budget on two edges close
 /// beside each other, and names points beside a shared end that are the
-/// corner's. So is a pair on no one plane, most of which a line or two boxes
-/// part.
+/// corner's.
 ///
-/// Two that share no end need lie in no one plane: a normal beside them is
-/// then a direction to measure across alone. The escalations are on the log
+/// The escalations are on the log
 /// only where a fault stands open: a reader whose corner arm reads a shared
 /// end (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a
 /// refusal about that end alone, so it is no cue to refine.
@@ -836,7 +852,7 @@ type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
-    ends: Option<SharedEnds<'_, T>>,
+    past: Option<Past<'_, '_, T>>,
     asked: MeetingAsked,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
@@ -844,9 +860,12 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
-            let apart =
-                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
-            let first = walked(a, b) || matches!(ends, Some((_, None)));
+            let apart = || {
+                past.as_ref()
+                    .is_some_and(|past| apart_past_ends(a, b, past.ends, past.on, band))
+            };
+            let asked_first = |past: &Past<'_, '_, T>| past.asked == ApartAsked::First;
+            let first = walked(a, b) || past.as_ref().is_some_and(asked_first);
             if first && apart() {
                 let none = Meetings {
                     shared: None,

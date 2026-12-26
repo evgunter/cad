@@ -64,6 +64,7 @@ mod apart;
 mod arcs_run;
 mod beside;
 mod kind;
+mod on_face;
 pub mod on_surface;
 pub mod plane;
 mod polish;
@@ -76,6 +77,7 @@ mod whole;
 pub use apart::PartsUnread;
 pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
+pub use on_face::EdgeOnFace;
 pub use on_surface::OnSurfaceRead;
 pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal};
 pub use polish::PolishRead;
@@ -2269,6 +2271,8 @@ mod lines_beside_rows;
 mod meet_oracle;
 #[cfg(test)]
 mod meet_rows;
+#[cfg(test)]
+mod on_face_rows;
 #[cfg(test)]
 mod one_curve_rows;
 #[cfg(test)]

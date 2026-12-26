@@ -2611,10 +2611,10 @@ Flagged, NOT fixed here (dispositions):
   `geom_brep::curve_pair::meet` takes where the census reads two
   spans' meetings: `topo/src/census/curved.rs` `meet_unlogged_past`,
   topo's one door to `meet` off the log. Tier 3's self-meeting arm
-  (`topo/src/loop_crossing.rs`, check 9) and the shared rim's crossings
-  (`topo/src/rim_wedge.rs`) call it directly; every other
-  caller goes through `meet_unlogged`: check 9's reading of two loops of
-  one planar face (`topo/src/validate.rs` `spans_meet`, arm 6), and the
+  (`topo/src/loop_crossing.rs`, check 9), check 9's reading of two loops
+  of one face (`topo/src/validate.rs` `spans_meet`) and the shared rim's
+  crossings (`topo/src/rim_wedge.rs`) call it directly; every other
+  caller goes through `meet_unlogged`, the
   census's, which are the curved edge–edge
   reading (`interior_meeting`), which serves pass 5′'s sweep, the
   confirm of a curved edge–edge record, and `curved_overlap`, which ∖

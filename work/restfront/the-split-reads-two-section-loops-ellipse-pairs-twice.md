@@ -13,7 +13,7 @@ refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges
 check 9's contact reading whether two loops of a section meet. Where that
 reads disjoint, it reads every pair with an ellipse edge again
 (`edges_clear`). It had to while the contact reading skipped ellipses.
-That reading now covers them (`validate::spans_meet`, arm 6), through the
+That reading now covers them (`validate::spans_meet`), through the
 same `geom_brep::curve_pair::meet`. The answer is the same; the cost is
 paid twice.
 

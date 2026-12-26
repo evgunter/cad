@@ -30,10 +30,46 @@ fn side<T: Scalar>(frame: &Frame, a: (f64, f64), b: (f64, f64)) -> EdgeCurveSpec
     frame.meridian(a.0, (a.1, b.1))
 }
 
-/// **A window planted on `face`** whose rim walks `corners` in turn, a plug
-/// filling it and its loop a ring of `face`: grown off `face`'s outer loop
-/// wherever the walk lies, since the Euler doors read no geometry.
+/// The curve on `face`'s surface through `at` of the shares from 0 to 1, a
+/// spline through 129 of them.
+fn drawn<T: Scalar>(
+    body: &Body<T>,
+    face: FaceKey,
+    at: impl Fn(f64) -> Point3<f64>,
+) -> EdgeCurveSpec<T> {
+    let through: Vec<_> = (0..=128).map(|k| at(f64::from(k) / 128.0)).collect();
+    let curve = geom::NurbsCurve3::interpolate(&through, 3).unwrap();
+    EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Chart {
+            surface: body.get_face(face).unwrap().surface,
+            image: None,
+            wrap: false,
+            declared: None,
+        },
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(curve.fixture_at(T::from_f64).into())),
+        param_start: T::zero(),
+        param_end: T::one(),
+    }
+}
+
+/// **A window planted on `face`** whose rim walks `corners` in turn, along
+/// azimuths and meridians ([`plant_by`]).
 fn plant<T: Scalar>(body: &mut Body<T>, face: FaceKey, frame: &Frame, corners: &[(f64, f64)]) {
+    plant_by(body, face, frame, corners, |_, _, a, b| side(frame, a, b));
+}
+
+/// **A window planted on `face`** whose rim walks `corners` in turn, the
+/// `k`th side `by` of the body, `k` and its two corners, the last run from
+/// the first corner back to the last. A plug
+/// fills it and its loop is a ring of `face`: grown off `face`'s outer loop
+/// wherever the walk lies, since the Euler doors read no geometry.
+fn plant_by<T: Scalar>(
+    body: &mut Body<T>,
+    face: FaceKey,
+    frame: &Frame,
+    corners: &[(f64, f64)],
+    by: impl Fn(&Body<T>, usize, (f64, f64), (f64, f64)) -> EdgeCurveSpec<T>,
+) {
     let outer = body.get_face(face).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
         panic!("the outer loop is a cycle")
@@ -44,18 +80,20 @@ fn plant<T: Scalar>(body: &mut Body<T>, face: FaceKey, frame: &Frame, corners: &
     let mut tip = strut.he_minus;
     let mut walked = Vec::new();
     for k in 1..corners.len() {
-        let to = side(frame, corners[k - 1], corners[k]);
+        let to = by(body, k - 1, corners[k - 1], corners[k]);
         let made = body.mev(fan(tip), p(k), to, tol()).unwrap();
         tip = made.he_minus;
         walked.push(made);
     }
+    let last = corners.len() - 1;
+    let closing = by(body, last, corners[0], corners[last]);
     let close = body
         .mef(
             MefSite::Chords {
                 he1: walked[0].he_plus,
                 he2: tip,
             },
-            side(frame, corners[0], corners[corners.len() - 1]),
+            closing,
             FaceSurface::Inherit,
             tol(),
         )
@@ -171,7 +209,10 @@ fn found_on<T: Scalar>(body: &Body<T>, face: FaceKey) -> Vec<ValidationError> {
     let of = |e: &ValidationError| match *e {
         ValidationError::RingMeetsOuter { face, .. }
         | ValidationError::RingMeetsRing { face, .. }
-        | ValidationError::LoopCrossesItself { face, .. } => Some(face),
+        | ValidationError::LoopCrossesItself { face, .. }
+        | ValidationError::LoopSelfMeetingUndecided { face, .. }
+        | ValidationError::CycleOffFaceSide { face, .. }
+        | ValidationError::CycleSideUndecided { face, .. } => Some(face),
         _ => None,
     };
     let errors = topo::validate_geometric_structural(body, tol()).err();
@@ -299,6 +340,105 @@ fn a_rim_that_crosses_itself_refuses_at_the_certified_scalar() {
     a_rim_that_crosses_itself::<geom_core::Interval>();
 }
 
+/// **A rim that touches itself at one place covers nothing twice**: two
+/// blocks of a window, corner to corner, on two vertices. The same place
+/// passed straight through both ways is crossed.
+#[test]
+fn a_rim_that_touches_itself_is_no_crossing() {
+    let touch = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 0.5),
+        (1.0, 0.5),
+        (1.0, 1.0),
+        (0.5, 1.0),
+        (0.5, 0.5),
+        (0.0, 0.5),
+    ];
+    let cross = [
+        (0.0, 0.5),
+        (0.5, 0.5),
+        (1.0, 0.5),
+        (1.0, 1.0),
+        (0.5, 1.0),
+        (0.5, 0.5),
+        (0.5, 0.0),
+        (0.0, 0.0),
+    ];
+    for wall in round_walls::<f64>() {
+        let read = |rim: &[(f64, f64)]| {
+            [false, true].map(|back| {
+                let mut rim = placed(&wall, rim);
+                if back {
+                    rim.reverse();
+                }
+                let mut body = wall.body.clone();
+                plant(&mut body, wall.face, &wall.frame, &rim);
+                found_on(&body, wall.face)
+            })
+        };
+        // Walked backward the ring bounds the other side of the wall, which is
+        // another finding's.
+        let [on, back] = read(&touch);
+        assert_eq!(on, vec![], "{}: touched", wall.name);
+        let meets = |e: &_| {
+            matches!(
+                e,
+                ValidationError::LoopCrossesItself { .. }
+                    | ValidationError::LoopSelfMeetingUndecided { .. }
+            )
+        };
+        assert!(!back.iter().any(meets), "{}: {back:?}", wall.name);
+        for found in read(&cross) {
+            let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+            assert!(found.iter().any(crosses), "{}: {found:?}", wall.name);
+        }
+    }
+}
+
+fn a_window_with_a_cusp<T: Scalar>() {
+    let round = |wall: &Wall<T>| matches!(wall.name, "rod" | "tube");
+    for wall in round_walls::<T>().into_iter().filter(round) {
+        let (face, frame) = (wall.face, &wall.frame);
+        let (foot, top) = wall.room;
+        // The ruling up from the cusp, and a curve that leaves the cusp along
+        // it: how far `across` in azimuth it stands at each share of the way.
+        let read = |across: &dyn Fn(f64) -> f64| {
+            let corners = [(0.0, foot), (0.0, top), (across(1.0), top)];
+            let mut body = wall.body.clone();
+            plant_by(&mut body, face, frame, &corners, |body, k, a, b| {
+                if k < 2 {
+                    return side(frame, a, b);
+                }
+                drawn(body, face, |t| frame.at(across(t), foot + (top - foot) * t))
+            });
+            body
+        };
+        let leaves = read(&|t| -0.3 * t * t);
+        assert_eq!(found_on(&leaves, face), vec![], "{}: a cusp", wall.name);
+        // To the other side of the ruling first, and across it a twelfth of
+        // the way up.
+        let crosses = read(&|t| 0.03 * t * t * (1.0 - 12.0 * t));
+        let found = found_on(&crosses, face);
+        let crossed = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+        assert!(found.iter().any(crossed), "{}: {found:?}", wall.name);
+    }
+}
+
+/// **A window whose rim has a cusp finishes, and one whose rim crosses itself
+/// just past its cusp refuses**: a ruling and a curve that leave one vertex
+/// along one ray. The curve keeps to one side of the ruling, or passes over
+/// to the other side a little way up.
+#[test]
+fn a_rim_that_crosses_itself_past_its_cusp_refuses() {
+    a_window_with_a_cusp::<f64>();
+}
+
+#[test]
+fn a_rim_that_crosses_itself_past_its_cusp_refuses_at_the_certified_scalar() {
+    a_window_with_a_cusp::<geom_core::Interval>();
+}
+
 fn two_windows_that_cross<T: Scalar>() {
     for wall in round_walls::<T>() {
         let (name, face) = (wall.name, wall.face);
@@ -319,15 +459,17 @@ fn two_windows_that_cross<T: Scalar>() {
                 );
                 continue;
             }
+            // The pair is named once: which side of the one the other lies on
+            // is no further finding.
             let found = found_on(&body, face);
             assert!(
-                found.iter().any(|e| matches!(
-                    e,
-                    ValidationError::RingMeetsRing {
+                matches!(
+                    found.as_slice(),
+                    [ValidationError::RingMeetsRing {
                         contact: RingPairContact::EdgesMeet { .. },
                         ..
-                    }
-                )),
+                    }]
+                ),
                 "{name}: {found:?}"
             );
         }
@@ -405,37 +547,40 @@ fn leaving<T: Scalar>(body: &Body<T>, face: FaceKey, p: Point3<f64>) -> topo::Ha
 }
 
 /// A notch cut into a wall from its lower rim, over the azimuths `us` and up
-/// to `top`: the wall's outer loop, one of whose edges is its seam, twice,
-/// runs round it.
+/// to `top` ([`notched_by`]).
 fn notched<T: Scalar>(wall: &Wall<T>, low: f64, us: (f64, f64), top: f64) -> Body<T> {
+    let corners = [(us.0, low), (us.0, top), (us.1, top), (us.1, low)];
+    notched_by(wall, corners, |_, a, b| side(&wall.frame, a, b))
+}
+
+/// A notch cut into a wall from its lower rim, round `corners`, the first and
+/// the last on that rim, each side `by` of the body and its corners: the
+/// wall's outer loop, one of whose edges is its seam, twice, runs round it.
+fn notched_by<T: Scalar>(
+    wall: &Wall<T>,
+    corners: [(f64, f64); 4],
+    by: impl Fn(&Body<T>, (f64, f64), (f64, f64)) -> EdgeCurveSpec<T>,
+) -> Body<T> {
     let (frame, face) = (&wall.frame, wall.face);
     let mut body = wall.body.clone();
-    let feet = [us.0, us.1].map(|u| frame.at(u, low));
+    let feet = [corners[0], corners[3]].map(|(u, s)| frame.at(u, s));
     for foot in feet {
         cut_at(&mut body, face, foot);
     }
     let [from, to] = feet.map(|foot| leaving(&body, face, foot));
-    let corners = [(us.0, low), (us.0, top), (us.1, top), (us.1, low)];
+    let sides = [0, 1, 2].map(|k| by(&body, corners[k], corners[k + 1]));
+    let [first, second, third] = sides;
     let p = |k: usize| pt::<T>(frame.at(corners[k].0, corners[k].1));
     let fan = |he| MevSite::Fan { he1: he, he2: he };
-    let up = body
-        .mev(fan(from), p(1), side(frame, corners[0], corners[1]), tol())
-        .unwrap();
-    let across = body
-        .mev(
-            fan(up.he_minus),
-            p(2),
-            side(frame, corners[1], corners[2]),
-            tol(),
-        )
-        .unwrap();
+    let up = body.mev(fan(from), p(1), first, tol()).unwrap();
+    let across = body.mev(fan(up.he_minus), p(2), second, tol()).unwrap();
     let close = body
         .mef(
             MefSite::Chords {
                 he1: across.he_minus,
                 he2: to,
             },
-            side(frame, corners[2], corners[3]),
+            third,
             FaceSurface::Inherit,
             tol(),
         )
@@ -483,6 +628,45 @@ fn an_outer_loop_across_its_own_seam_refuses() {
 #[test]
 fn an_outer_loop_across_its_own_seam_refuses_at_the_certified_scalar() {
     an_outer_loop_across_its_own_seam::<geom_core::Interval>();
+}
+
+/// **A notch whose corner stands on the wall's seam** is refused by the same
+/// finding, from either side of it: the face is all round the place on the
+/// seam, whose half-discs no reading of two sides parts.
+#[test]
+fn an_outer_loop_with_a_corner_on_its_own_seam_refuses() {
+    let seamed = |wall: &Wall<f64>| matches!(wall.name, "rod" | "cone");
+    for wall in round_walls::<f64>().into_iter().filter(seamed) {
+        let low = if wall.name == "cone" { 1.0 } else { 0.0 };
+        let (mid, by) = (
+            0.5 * (wall.room.0 + wall.room.1),
+            0.2 * (wall.room.1 - wall.room.0),
+        );
+        for way in [-1.0, 1.0] {
+            let at = |off: f64, s: f64| (wall.bound + way * off, s);
+            // Up a meridian, to the seam and back below, and down another:
+            // the walk runs toward increasing azimuth.
+            let read = |tip: f64| {
+                let corners = [at(0.6, low), at(0.6, mid), at(tip, mid - by), at(0.4, low)];
+                let mut corners = corners;
+                if way > 0.0 {
+                    corners.reverse();
+                }
+                notched_by(&wall, corners, |body, (u, s), (v, t)| {
+                    if u.to_bits() == v.to_bits() {
+                        return side(&wall.frame, (u, s), (v, t));
+                    }
+                    let share = |x: f64| wall.frame.at(u + (v - u) * x, s + (t - s) * x);
+                    drawn(body, wall.face, share)
+                })
+            };
+            let short = found_on(&read(0.1), wall.face);
+            assert_eq!(short, vec![], "{}, {way}: short of the seam", wall.name);
+            let found = found_on(&read(0.0), wall.face);
+            let crossed = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
+            assert!(found.iter().any(crossed), "{}, {way}: {found:?}", wall.name);
+        }
+    }
 }
 
 /// **A seam beside its own narrow rim is decided wherever the body builds**:
