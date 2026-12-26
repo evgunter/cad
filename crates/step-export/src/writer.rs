@@ -510,8 +510,12 @@ impl<'a> Writer<'a> {
     ///   wrong volume. `advanced_face` takes no `TRIMMED_CURVE` as a swept
     ///   curve, so the half is a B-spline.
     ///
-    /// Both forms are the same surface, so no geometry hangs on the
-    /// comparison: it is a plain one of the stored radii, with no band.
+    /// **"Longer" is asked in millimetres**, which is where Open CASCADE
+    /// asks it: it reads each radius back to the float written here, scales
+    /// it, and compares the two exactly (`StepToGeom::MakeEllipse`). Two
+    /// neighbouring floats can be equal there, and that spheroid is a round
+    /// one to it. Both forms are the same surface, so no geometry hangs on
+    /// the choice, and it takes no band and no margin for rounding.
     fn spheroid_surface(
         &mut self,
         frame: &geom::Frame<f64>,
@@ -519,7 +523,8 @@ impl<'a> Writer<'a> {
     ) -> Result<u64, StepExportError> {
         let (centre, axis) = (frame.origin(), frame.axis_unit());
         let (equatorial, polar) = (radii.equatorial_radius(), radii.polar_radius());
-        let meridian = if polar > equatorial {
+        let millimetres = |metres: f64| 1e3 * metres;
+        let meridian = if millimetres(polar) > millimetres(equatorial) {
             // The meridian plane's normal, `u_ref × axis`.
             let normal = -frame.motion().v();
             let placement = self.placement(

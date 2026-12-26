@@ -65,7 +65,7 @@
 //! | `Cylinder` | `CYLINDRICAL_SURFACE` | yes, identity |
 //! | `Cone` | `CONICAL_SURFACE` (apex placement, `radius = 0`) | yes as a LOCUS; `v` differs by the fixed factor cos α (STEP's `v` is axial, the kernel's is slant arc length) — invisible without pcurves |
 //! | `Sphere` | `SPHERICAL_SURFACE` | yes, identity |
-//! | `Spheroid`, longer than wide | `SURFACE_OF_REVOLUTION` of its meridian `ELLIPSE` | yes, identity on the kernel's domain; the whole ellipse covers the surface a second time, facing inward |
+//! | `Spheroid`, longer than wide in millimetres | `SURFACE_OF_REVOLUTION` of its meridian `ELLIPSE` | yes, identity on the kernel's domain; the whole ellipse covers the surface a second time, facing inward |
 //! | `Spheroid`, any other | `SURFACE_OF_REVOLUTION` of its half meridian, a rational `B_SPLINE_CURVE_WITH_KNOTS` | yes as a LOCUS, to the rounding of the control points and weights; `u` is the kernel's and `v` is the spline's parameter on `[0, 1]`, not the latitude — invisible without pcurves |
 //! | `Torus` | `TOROIDAL_SURFACE` | yes, identity |
 //! | `Nurbs` (described) | `B_SPLINE_SURFACE_WITH_KNOTS`, or the `RATIONAL_B_SPLINE_SURFACE` complex instance when any weight ≠ 1 | yes, structure for structure |
@@ -98,12 +98,12 @@
 //! native entity wins wherever it exists, which for the kernel's conic
 //! rungs is everywhere.
 //!
-//! **One conic does take it: the meridian of a spheroid that is not longer
-//! than it is wide.** Swept whole, its `ELLIPSE` covers the surface twice,
-//! and Open CASCADE reads a face with a pole on it wrongly, some of them as
-//! valid solids of the wrong volume. AP214 takes no trimmed curve there, so
-//! the half that covers the surface once is a B-spline (`writer.rs`,
-//! `spheroid_surface`).
+//! **One conic does take it: the meridian of a spheroid that is no longer
+//! than it is wide**, compared in millimetres as Open CASCADE does.
+//! Swept whole, its `ELLIPSE` covers the surface twice, and Open CASCADE
+//! reads a face with a pole on it wrongly, some of them as valid solids of
+//! the wrong volume. AP214 takes no trimmed curve there, so the half that
+//! covers the surface once is a B-spline (`writer.rs`, `spheroid_surface`).
 //!
 //! **What still refuses**, typed and named, never silently degraded,
 //! through [`StepExportError::UnsupportedSurface`]: a spindle torus, and

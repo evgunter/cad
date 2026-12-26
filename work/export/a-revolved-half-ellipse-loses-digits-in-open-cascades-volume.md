@@ -43,15 +43,3 @@ to one half only where its **major** axis is the axis of revolution (the
 two parallels reads right, a whole one or a cap is invalid with volume 0,
 and a wedge is `isValid()` with the wrong volume: 0.15 % short at 1 rad, 43 %
 short at 4 rad. A report to Open CASCADE would carry those two wedges.
-
-## One sliver still meets it
-
-The writer compares the radii as they are stored, in metres, and Open
-CASCADE compares them after it scales them to millimetres. Two radii one
-rounding step apart can round to the same number there. Equatorial
-1.1000000000000085 and polar 1.1000000000000087 do: the whole one comes in
-invalid, and the 4 rad wedge `isValid()` and 43 % short. (That file was
-made by editing the radii into one the writer wrote.) At 1 and
-1.0000000000000002, which stay apart, both are right. Choosing the ellipse
-only where the polar radius is longer by a few rounding steps would close
-it. Both forms are exact, so the choice moves no geometry.
