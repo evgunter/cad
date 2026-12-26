@@ -809,6 +809,10 @@ promises. Here is how each is checked.
   (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`),
   and a curved face's loop against itself
   (`work/restfront/a-curved-faces-loop-that-crosses-itself-passes-tier-3.md`).
+  Two loops apart along a wall can touch in space where the wall comes back
+  on itself, which this rule does not ask. *Not yet*: no gate asks the
+  embedding question, which does
+  (`work/embedgate/the-at-rest-gate-certifies-embedding.md`).
 - **A solid's outside is outside it.** Each shell's role is read, outer
   or void, by a ray aimed at one of its faces, or by the sign of its
   volume where no ray reads. There must be one outer shell. This is read

@@ -218,6 +218,8 @@ mod a_lofts_match_decides_its_walls;
 mod a_lofts_turns_against_its_slices;
 #[path = "a_lofts_wall_clipped_or_cut_twice_has_a_volume.rs"]
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
+#[path = "a_lofts_wall_that_comes_back_on_itself.rs"]
+mod a_lofts_wall_that_comes_back_on_itself;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
