@@ -303,3 +303,230 @@ fn native_probe() {
         two(&u, &block((0.5, 2.0), (0.5, 2.0), (0.5, 2.0))),
     );
 }
+
+fn said(b: &AtRestBody<f64>) -> String {
+    let mut at = std::collections::BTreeMap::<String, usize>::new();
+    for (_, v) in b.vertices() {
+        *at.entry(format!("{:?}", v.point)).or_default() += 1;
+    }
+    let ties: usize = at
+        .values()
+        .filter(|n| **n > 1)
+        .map(|n| n * (n - 1) / 2)
+        .sum();
+    let mut kinds = std::collections::BTreeMap::<&str, usize>::new();
+    for r in b.records().rows() {
+        let s = format!("{r:?}");
+        let c = s.matches("Vertex(").count() * 100
+            + s.matches("Edge(").count() * 10
+            + s.matches("Face(").count();
+        *kinds
+            .entry(match c {
+                200 => "VV",
+                110 => "VE",
+                101 => "VF",
+                20 => "EE",
+                11 => "EF",
+                2 => "FF",
+                _ => "??",
+            })
+            .or_default() += 1;
+    }
+    let v = topo::test_support::pinned_volume("probe", b, tol()).volume;
+    let p3 = topo::validate_pseudomanifold(b, b.records(), tol())
+        .err()
+        .map_or(0, |e| e.len());
+    format!(
+        "s{} f{} e{} v{} vol={v:.8} ties={ties} rec={kinds:?} {:?} p3'={p3}",
+        b.solids().count(),
+        b.faces().count(),
+        b.edges().count(),
+        b.vertices().count(),
+        b.bar()
+    )
+}
+fn short(s: String) -> String {
+    let s: String = s.chars().take(110).collect();
+    s
+}
+fn of(r: Result<BooleanResult<f64>, BooleanError>) -> String {
+    match r {
+        Ok(BooleanResult::Body(b)) => {
+            format!("{} decisions={}", said(&b.body), b.coincidences.len())
+        }
+        Ok(_) => "EMPTY".into(),
+        Err(e) => format!("REFUSES {}", short(format!("{e:?}"))),
+    }
+}
+fn plane(p: Point3<f64>, n: Vec3<f64>) -> topo::SplitPlane<f64> {
+    topo::test_support::split_plane(p, n, tol())
+}
+fn answers(b: &AtRestBody<f64>, tools: &[(&str, AtRestBody<f64>)]) -> Vec<(String, String)> {
+    let t = tol();
+    let guard = |f: &dyn Fn() -> String| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| "PANIC".into())
+    };
+    let mut out = vec![("itself".to_string(), said(b))];
+    for (n, k) in tools {
+        out.push((format!("- {n}"), guard(&|| of(topo::subtract(b, k, t)))));
+        out.push((format!("{n} -"), guard(&|| of(topo::subtract(k, b, t)))));
+        out.push((format!("u {n}"), guard(&|| of(topo::union(b, k, t)))));
+        out.push((format!("n {n}"), guard(&|| of(topo::intersect(b, k, t)))));
+    }
+    out.push(("u self".into(), guard(&|| of(topo::union(b, b, t)))));
+    out.push(("n self".into(), guard(&|| of(topo::intersect(b, b, t)))));
+    out.push(("- self".into(), guard(&|| of(topo::subtract(b, b, t)))));
+    for (n, p) in [
+        ("z=0", plane(Point3::origin(), Vec3::new(0.0, 0.0, 1.0))),
+        ("x=0", plane(Point3::origin(), Vec3::new(1.0, 0.0, 0.0))),
+        (
+            "x=.2",
+            plane(Point3::new(0.2, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)),
+        ),
+        ("y=0", plane(Point3::origin(), Vec3::new(0.0, 1.0, 0.0))),
+        (
+            "y=.1",
+            plane(Point3::new(0.0, 0.1, 0.0), Vec3::new(0.0, 1.0, 0.0)),
+        ),
+    ] {
+        out.push((
+            format!("split {n}"),
+            guard(&|| match topo::split(b, &p, t) {
+                Ok(r) => {
+                    let side = |p: &topo::SplitPart<f64>| p.body().map_or("none".to_string(), said);
+                    let unread: usize = r.made.iter().map(|m| m.unread.len()).sum();
+                    format!(
+                        "[{}] [{}] rows={} unread={unread}",
+                        side(&r.above),
+                        side(&r.below),
+                        r.coincidences.len()
+                    )
+                }
+                Err(e) => format!("REFUSES {}", short(format!("{e:?}"))),
+            }),
+        ));
+    }
+    out.push((
+        "shell .05".into(),
+        guard(
+            &|| match topo::shell(b, 0.05, t, geom_core::WorkAllowance::ONE) {
+                Ok(r) => said(&r.body),
+                Err(e) => format!("REFUSES {}", short(format!("{e:?}"))),
+            },
+        ),
+    ));
+    let text = step_export::step_string(b, &step_export::StepOptions::default(), t).unwrap();
+    out.push((
+        "again".into(),
+        match import_step(&text, &ImportOptions::default(), t) {
+            Ok(StepImport::Solid { body, findings, .. }) => {
+                format!("{} findings={}", said(&body), findings.len())
+            }
+            Ok(_) => "wire".into(),
+            Err(e) => format!("REFUSES {}", short(e.render())),
+        },
+    ));
+    out
+}
+
+fn native_tee(a: &AtRestBody<f64>) -> AtRestBody<f64> {
+    topo::finish_assembled(topo::Assembled::of_solids((**a).clone()), tol())
+        .unwrap()
+        .body
+}
+fn body_of(r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
+    match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        _ => panic!("a body"),
+    }
+}
+fn compare(which: &str) {
+    let t = tol();
+    let q = core::f64::consts::FRAC_PI_2;
+    let a = rod(0.5, 1.5, X, q, O);
+    let made = match which {
+        "halves90" => body_of(topo::subtract(&a, &rod(0.5, 2.5, X, 0.0, O), t)),
+        "halves45" => body_of(topo::subtract(&a, &rod(0.5, 2.5, X, q / 2.0, O), t)),
+        "halvesz" => body_of(topo::subtract(&a, &rod(0.5, 2.5, Z, q, O), t)),
+        "side" => body_of(topo::union(
+            &a,
+            &rod(0.5, 1.5, X, q, Vec3::new(1.0, 0.0, 0.0)),
+            t,
+        )),
+        "onblock" => body_of(topo::union(
+            &block((-1.0, 1.0), (-1.5, -0.5), (-1.0, 1.0)),
+            &a,
+            t,
+        )),
+        "blocks" => body_of(topo::union(
+            &block((0.0, 0.5), (0.0, 0.5), (0.0, 0.5)),
+            &block((0.5, 1.0), (0.5, 1.0), (0.0, 0.5)),
+            t,
+        )),
+        _ => panic!(),
+    };
+    let text = step_export::step_string(&made, &step_export::StepOptions::default(), t).unwrap();
+    let Ok(StepImport::Solid {
+        body: back,
+        findings,
+        ..
+    }) = import_step(&text, &ImportOptions::default(), t)
+    else {
+        panic!("comes back")
+    };
+    println!(
+        "#### {which} eps {:e}: import findings={}",
+        t.eps(),
+        findings.len()
+    );
+    let tools = [
+        ("far end", block((-1.0, 1.0), (-1.0, 1.0), (1.2, 3.0))),
+        ("at the touch", block((0.4, 0.7), (-0.1, 0.1), (-0.13, 0.1))),
+        ("across", block((0.2, 2.0), (-2.0, 2.0), (-2.0, 2.0))),
+        ("around", block((-3.0, 3.0), (-3.0, 3.0), (-3.0, 3.0))),
+        ("through", block((-0.1, 0.1), (-0.1, 0.1), (-1.0, 1.0))),
+        ("apart", block((5.0, 6.0), (5.0, 6.0), (5.0, 6.0))),
+    ];
+    let (n, m, i) = (
+        answers(&made, &tools),
+        answers(&native_tee(&made), &tools),
+        answers(&back, &tools),
+    );
+    let mut same = 0;
+    for ((x, y), z) in n.iter().zip(&m).zip(&i) {
+        if x.1 == z.1 {
+            same += 1;
+            println!("  same      {}: {}", x.0, short(x.1.clone()));
+            continue;
+        }
+        println!(
+            "  DIFFERS   {}\n      native {}\n      assemb {}\n      import {}",
+            x.0, x.1, y.1, z.1
+        );
+    }
+    println!("  {same} of {} the same", n.len());
+}
+#[test]
+fn cmp_halves90() {
+    compare("halves90");
+}
+#[test]
+fn cmp_halves45() {
+    compare("halves45");
+}
+#[test]
+fn cmp_halvesz() {
+    compare("halvesz");
+}
+#[test]
+fn cmp_side() {
+    compare("side");
+}
+#[test]
+fn cmp_onblock() {
+    compare("onblock");
+}
+#[test]
+fn cmp_blocks() {
+    compare("blocks");
+}
