@@ -88,7 +88,7 @@ fn survey() {
             let mut at = [g.r(-0.6, 0.6) * scale, g.r(0.05, 0.95) * top, g.r(-0.6, 0.6) * scale];
             let nn = [ph.sin() * th.cos(), ph.cos(), ph.sin() * th.sin()];
             if i % 8 == 4 { at = [0.0, at[1], 0.0]; } // through the axis: rulings
-            let (mut r, h) = judge(&b, nn, at, Opt { pts: 12, ..PLAIN });
+            let (mut r, h) = judge(&b, nn, at, Opt { pts: 12, step_out: std::env::var("RV_OUT").is_ok(), ..PLAIN });
             if let Some(h) = &h { r = format!("{r} VOLS {:?} {:?} cells {}/{}/{} {}/{}/{}", mass(&h[0]), mass(&h[1]), h[0].faces().count(), h[0].edges().count(), h[0].vertices().count(), h[1].faces().count(), h[1].edges().count(), h[1].vertices().count()); }
             let open = nn[1].abs() < a.sin();
             say(&format!("{name}#{seed}.{i} k{kind} {}", if open { "open" } else { "closed" }), &r);

@@ -170,6 +170,7 @@ pub const PLAIN: Opt = Opt { step_in: false, step_out: false, pose: None, pts: 4
 
 pub fn read_step(b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, String> {
     let t = step_export::step_string(b, &step_export::StepOptions::default(), tol()).map_err(|e| format!("export {}", short(&format!("{e:?}"))))?;
+    if let Ok(d) = std::env::var("RV_DUMP") { use std::sync::atomic::*; static N: AtomicUsize = AtomicUsize::new(0); let _ = std::fs::write(format!("{d}/{}.step", N.fetch_add(1, Ordering::Relaxed)), &t); }
     match step_import::import_step(&t, &common::own_import_options(), tol()) {
         Ok(step_import::StepImport::Solid { body, .. }) => Ok(body),
         Ok(o) => Err(format!("import other {}", short(&format!("{o:?}")))),
