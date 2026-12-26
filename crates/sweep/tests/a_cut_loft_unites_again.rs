@@ -260,8 +260,7 @@ fn a_ray_touching_a_cut_walls_carrier_counts_the_wall_it_crosses() {
 fn round_below(z: f64) -> f64 {
     // `∫₀ˣ (1 + b s + c s²)² ds`.
     let squared = |b: f64, c: f64, x: f64| {
-        x * (1.0
-            + x * (b + x * ((b * b + 2.0 * c) / 3.0 + x * (b * c / 2.0 + x * (c * c / 5.0)))))
+        x * (1.0 + x * (b + x * ((b * b + 2.0 * c) / 3.0 + x * (b * c / 2.0 + x * (c * c / 5.0)))))
     };
     let (end, waist) = (|x| squared(0.96, -0.56, x), |x| squared(0.0, 0.72, x));
     if z <= 1.5 {
