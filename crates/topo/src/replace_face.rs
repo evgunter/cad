@@ -5930,14 +5930,13 @@ fn incident_edges<T: Decide>(
                 // from. On a fit wider than the face a plane crossing the
                 // section twice can root nearer the end than the corner;
                 // the pairwise check then refuses that root loudly. An
-                // analytic one is sought from the old corner's foot, carried
-                // with a closed curve's centre as its span's ends were.
+                // analytic one is sought from the old corner's foot, and
+                // `kept_root` keeps the crossing that is the corner's own.
                 // A marched loop's component is read under the old edge's
                 // ends already, and each corner is sought from there.
                 (None, Curve3::Nurbs(_) | Curve3::Periodic(_)) => ends_at((t0, t1)),
                 (None, c) => {
-                    let by = plan.asked.as_ref().map_or(Vec3::zero(), |asked| asked.by);
-                    let seed = c.param_near(old_point + by, T::zero()).unwrap_or_else(|| {
+                    let seed = c.param_near(old_point, T::zero()).unwrap_or_else(|| {
                         unreachable!("`param_near` inverts every analytic kind")
                     });
                     ends_at((seed, seed))
@@ -6175,9 +6174,9 @@ fn read_across<T: Real>(
 /// cylinder's residual under-reads a move far past its radius. Soundness
 /// is the containment the edge is held to once its ends are read
 /// ([`read_over_itself`]): the poses of an edge the ball misses are read
-/// again over the edge itself, whatever made the ball short. Where a corner
-/// of the edge lands past the ball, an offset reads the section once more
-/// over one that holds both corners ([`past_its_reading`]). A larger ball
+/// again over the edge itself, whatever made the ball short. A marched
+/// section is cut at the ball, and where a corner lands past it is marched
+/// once more over one that holds both corners ([`past_its_reading`]). A larger ball
 /// misses fewer, and levers the poses of all by a longer arm.
 ///
 /// `ReplaceFaceRead::MovedEdgeDihedral` reads `sin θ`, levered at the old edge's
@@ -6659,8 +6658,9 @@ pub(crate) fn read_over_its_span<T: Decide + geom::StoresFoot>(
 /// where a plane turned. Over the edge itself the same pair has to be served
 /// and to meet in the same curve.
 ///
-/// A marched section is not read again, since its component was followed
-/// across the first ball and is known no farther.
+/// A marched section is not read again here: it is known no farther than
+/// the ball it was followed across, which holds its corners by now
+/// ([`past_its_reading`]).
 fn read_over_itself<T: Decide + geom::StoresFoot>(
     plan: &mut EdgePlan<T>,
     reach: &geom_brep::Reach<T>,
@@ -6795,10 +6795,15 @@ fn inside_its_reading<T: Decide>(
     }
 }
 
-/// **The corners of a derived edge whose section was read short of one of
+/// **The corners of a marched edge whose section was read short of one of
 /// them**: where they landed, if either stands outside the ball the
 /// section was read across ([`moved_region`]), and `None` where both are
 /// inside it or the section was read across no ball.
+///
+/// A march is cut at its ball, so it has to be made again before the edge's
+/// ends can be found on it. A closed form is the whole curve, whatever ball
+/// its poses were read across, and is read again over the edge itself once
+/// its ends are found ([`read_over_itself`]).
 ///
 /// The ball is sized by the slide at the old edge's middle, before the
 /// corners are known. Two walls crossing at a shallow angle meet in a long
@@ -6816,7 +6821,7 @@ fn past_its_reading<T: Decide>(
     moved: &BTreeMap<VertexKey, Point3<T>>,
     band: Band,
 ) -> Result<Option<[Point3<T>; 2]>, ReplaceFaceError<T>> {
-    let Some(ball) = plan.read_over else {
+    let Some(ball) = plan.read_over.filter(|_| plan.marched) else {
         return Ok(None);
     };
     let corners = [plan.start, plan.end].map(|v| {
