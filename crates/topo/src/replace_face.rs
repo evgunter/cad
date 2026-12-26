@@ -5399,7 +5399,7 @@ fn corner_of_two_moves<T: geom_brep::ScalarLanes>(
     // line goes.
     let seed = Curve3::Line(geom::Line {
         origin: corner,
-        dir: geom_core::UnitVec3::squared(line.shift),
+        dir: geom_core::UnitVec3::along(line.shift),
     });
     // cover-reader: refuses — the old edge's cover is the region a section is read over where its arm reads one; this pair is a plane and a spline wall, whose section reads none, so no size of it moves an answer; no cover refuses the edge typed
     let region = region_reach(inc.edge, crate::cover::arc_cover(&inc.carrier, inc.span))?;
