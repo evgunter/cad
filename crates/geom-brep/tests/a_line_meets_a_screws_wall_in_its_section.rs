@@ -141,40 +141,27 @@ fn found(read: &Result<Vec<PatchCrossing<f64>>, PatchRefusal<f64>>) -> Vec<(f64,
     out
 }
 
-/// **Where the line meets the chart, by Newton's method** from `seeds`: the
-/// line's parameter there and the side that it crosses to, with no part of
-/// the reading's own arithmetic.
+/// **Where the line meets the chart in `rect`, by Newton's method** from
+/// `(u, v)`, each step held to it: the line's parameter there and the side
+/// that it crosses to, with no part of the reading's own arithmetic.
 fn solved(
     line: &geom::Line<f64>,
     chart: &geom::NurbsSurface<f64>,
-    seeds: impl Iterator<Item = (f64, f64)>,
-) -> Vec<(f64, f64)> {
+    [u0, u1, v0, v1]: [f64; 4],
+    (mut u, mut v): (f64, f64),
+) -> Option<(f64, f64)> {
     let (o, d) = (line.origin, line.dir.get());
-    let ((u0, u1), (v0, v1)) = (
-        chart.knot_values_u().domain(),
-        chart.knot_values_v().domain(),
-    );
-    seeds
-        .filter_map(|(mut u, mut v)| {
-            for _ in 0..12 {
-                let jet = chart.ders(u, v);
-                let det = d.dot(jet.du.cross(jet.dv));
-                let off = o - jet.point;
-                let (du, dv) = (
-                    d.dot(off.cross(jet.dv)) / det,
-                    d.dot(jet.du.cross(off)) / det,
-                );
-                (u, v) = (u + du, v + dv);
-                if !(u0 <= u && u <= u1 && v0 <= v && v <= v1) {
-                    return None;
-                }
-            }
-            let jet = chart.ders(u, v);
-            let t = (jet.point - o).dot(d);
-            let met = (o + d * t - jet.point).norm() < 1.0e-14;
-            met.then(|| (t, d.dot(jet.du.cross(jet.dv))))
-        })
-        .collect()
+    for _ in 0..40 {
+        let jet = chart.ders(u, v);
+        let det = d.dot(jet.du.cross(jet.dv));
+        let off = o - jet.point;
+        u = (u + d.dot(off.cross(jet.dv)) / det).clamp(u0, u1);
+        v = (v + d.dot(jet.du.cross(off)) / det).clamp(v0, v1);
+    }
+    let jet = chart.ders(u, v);
+    let t = (jet.point - o).dot(d);
+    let met = (o + d * t - jet.point).norm() < 1.0e-14;
+    met.then(|| (t, d.dot(jet.du.cross(jet.dv))))
 }
 
 /// Every meeting that Newton's method finds is one of the reading's
@@ -197,16 +184,25 @@ fn meets_what_newton_does(
     let ku = chart.knot_values_u().breakpoint_values().unwrap();
     let kv = chart.knot_values_v().breakpoint_values().unwrap();
     let across = |(a, b): (f64, f64)| [0.1, 0.5, 0.9].map(|x| a + (b - a) * x);
-    let seeds = near.iter().flat_map(|&(i, j)| {
-        let vs = across((kv[j], kv[j + 1]));
-        across((ku[i], ku[i + 1]))
-            .into_iter()
-            .flat_map(move |u| vs.into_iter().map(move |v| (u, v)))
-    });
-    let mids = crossings
-        .iter()
-        .map(|c| (0.5 * (c.rect[0] + c.rect[1]), 0.5 * (c.rect[2] + c.rect[3])));
-    let solved = solved(line, chart, seeds.chain(mids));
+    let whole = [ku[0], ku[ku.len() - 1], kv[0], kv[kv.len() - 1]];
+    let mut met: Vec<(f64, f64)> = Vec::new();
+    for &(i, j) in &near {
+        for u in across((ku[i], ku[i + 1])) {
+            for v in across((kv[j], kv[j + 1])) {
+                met.extend(solved(line, chart, whole, (u, v)));
+            }
+        }
+    }
+    for c in crossings {
+        let [u0, u1, v0, v1] = c.rect;
+        // A line that grazes the wall throws a step from far off out to the
+        // rectangle's side and back, so some start is near the crossing.
+        for u in (0..8).map(|k| u0 + (u1 - u0) * (f64::from(k) + 0.5) / 8.0) {
+            for v in (0..8).map(|k| v0 + (v1 - v0) * (f64::from(k) + 0.5) / 8.0) {
+                met.extend(solved(line, chart, c.rect, (u, v)));
+            }
+        }
+    }
     let gap = 2.0 * band.escalate();
     let at = |t: f64, c: &PatchCrossing<f64>| {
         let (lo, hi) = c.advance.ends();
@@ -215,7 +211,7 @@ fn meets_what_newton_does(
     let says = |side: f64, c: &PatchCrossing<f64>| {
         (side > 0.0) == (c.incidence == geom_core::Sign::Positive)
     };
-    for &(t, side) in &solved {
+    for &(t, side) in &met {
         let inside = span.0 + gap < t && t < span.1 - gap;
         let held = crossings.iter().any(|c| at(t, c) && says(side, c))
             || unread
@@ -226,11 +222,11 @@ fn meets_what_newton_does(
         }
     }
     for c in crossings {
-        if !solved.iter().any(|&(t, side)| at(t, c) && says(side, c)) {
+        if !met.iter().any(|&(t, side)| at(t, c) && says(side, c)) {
             return Err(format!("nothing is met at {c:?}"));
         }
     }
-    Ok(solved.len())
+    Ok(met.len())
 }
 
 /// Whether each of `a` lies along the line beside one of `b`. How many
@@ -375,9 +371,6 @@ fn read_both(
     );
 }
 
-/// The label of the sweep below, which a seed is mixed with.
-const SWEEP: &str = "a line against a screw's wall";
-
 /// `walls` walls and a dozen lines at each, all drawn, those that `asks`
 /// picks read.
 fn sweep(rng: &mut Rng, walls: usize, asks: impl Fn(usize) -> bool) -> Read {
@@ -402,9 +395,27 @@ fn sweep(rng: &mut Rng, walls: usize, asks: impl Fn(usize) -> bool) -> Read {
 /// not.
 #[test]
 fn the_section_reads_what_the_walk_of_every_turn_does() {
-    let read = sweep(&mut fuzz::start(SWEEP), fuzz::scaled(24), |_| true);
+    let read = sweep(
+        &mut fuzz::start("a line against a screw's wall"),
+        fuzz::scaled(24),
+        |_| true,
+    );
     assert!(read.crossed > 0 && read.met > 0, "no line crossed a wall");
     println!("{read:?}");
+}
+
+/// Two lines that the sweep has drawn. On one, the walk of every turn stops
+/// on a stretch of a part that the section leaves out. The other grazes a
+/// round wall, where Newton's method finds the crossing from a start near it
+/// and from no other.
+#[test]
+fn a_stretch_of_a_part_that_stands_off_the_line_is_not_the_sections() {
+    let one = |stream: u64, line: usize| {
+        let mut rng = Rng::from_seed(stream);
+        sweep(&mut rng, line / 12 + 1, |k| k == line)
+    };
+    assert_eq!(one(0x7f4f_7720_e363_05a6, 30).left_out, 1);
+    assert_eq!(one(0x7f4f_7720_e363_0183, 94).crossed, 1);
 }
 
 /// Lines from inside a rod out through its thread, at the coarsest

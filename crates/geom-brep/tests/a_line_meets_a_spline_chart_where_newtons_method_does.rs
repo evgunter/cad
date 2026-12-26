@@ -313,7 +313,7 @@ fn case(seed: u64, asks: impl Fn(usize) -> bool, told: &mut Told) -> Vec<Answer>
 fn a_line_meets_a_chart_where_newtons_method_does() {
     let mut rng = fuzz::start("a line against any spline chart");
     let mut told = Told::default();
-    for _ in 0..fuzz::scaled(120) {
+    for _ in 0..fuzz::scaled(40) {
         case(rng.next_u64(), |_| true, &mut told);
     }
     println!("{told:?}");

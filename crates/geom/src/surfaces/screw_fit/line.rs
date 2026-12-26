@@ -347,4 +347,60 @@ mod rows {
             }
         }
     }
+
+    /// **A part's nearest reach is that of the turn as it is fitted**, which
+    /// dips inside its circle. A line along the axis inside the inner edge
+    /// of a blade straight out from it, a hair nearer than what is asked to
+    /// the edge where it dips deepest, is told so. *Red where* the wall is taken to stand no nearer
+    /// the axis than its section does.
+    #[test]
+    fn a_line_beside_the_dip_of_a_turn_is_near_it() {
+        let tol = Tol::witness();
+        let mut deep = 0;
+        for (name, mut s) in cases() {
+            let frame = s.screw.frame;
+            let far = 5.0 * s.screw.climb.abs();
+            let long = 0.4 * s.screw.climb.abs();
+            s.curve = crate::Curve3::Line(crate::Line {
+                origin: frame.at_local((far, 0.0, 0.0)),
+                dir: geom_core::UnitVec3::squared(frame.u_ref()),
+            });
+            s.span = (0.0, long);
+            let section = fit_section(&s, tol).expect("the section fits");
+            let spans = turn_spans(&s.screw, s.rise, section.reach(), tol).expect("the turn fits");
+            let fit = wall(&s, &section, spans).expect("the net stands").fit;
+            let net = ScrewNet::read(&s, &fit).expect("a screw's net");
+            let (u, v) = (fit.knot_values_u().domain(), fit.knot_values_v().domain());
+            let one = (v.1 - v.0) / int(net.spans);
+            let (out, at) = (0..=512)
+                .map(|k| fit.eval(u.0, v.0 + one * int(k) / 512.0))
+                .map(|p| {
+                    let (x, y, _) = frame.local(p);
+                    (x.hypot(y), p)
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .expect("points");
+            let within = far - out;
+            // Below that `f64` does not hold a point about this frame.
+            if within < 1.0e-12 {
+                continue;
+            }
+            deep += 1;
+            let (x, y, z) = frame.local(at);
+            let scale = 1.0 - within * (1.0 - 1.0e-2) / out;
+            let origin = frame.at_local((x * scale, y * scale, z));
+            let near = net
+                .near_line(
+                    (origin.map(point), frame.axis().map(point)),
+                    (-0.1, 0.1),
+                    within,
+                )
+                .expect("finite");
+            assert!(
+                near.contains(&(0, 0)),
+                "{name}: {near:?} at a dip of {within:e}"
+            );
+        }
+        assert!(deep > 0, "no turn dips");
+    }
 }
