@@ -2,8 +2,9 @@
 id: a-box-passes-over-a-vertex-in-band-that-stops-its-member
 kind: issue
 title: A box passes over a vertex in band without a word where its member's ray stops at it, since the readings went on demand
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 branch: attempts/on-demand-red

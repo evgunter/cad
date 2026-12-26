@@ -590,19 +590,25 @@ fn past_a_corner(rng: &mut Rng, [w, v, e, d, h]: Stations<f64>, eps: f64) -> [[f
 }
 
 /// **A box is not read past a corner that stops the ray at a member**: a ray
-/// that leaves a plate 25 ε thick beside its inner corner, over stations 1 to
-/// 8 ε wide. At some members the corner is in band of the ray, before the
-/// count turns, so the box must not answer with nothing left open. A pose of
-/// the draw below, whose mutant reds this row too.
+/// that leaves a plate beside its inner corner, over a plate 24 to 26 ε thick.
+/// At the thinnest, the corner is in band of the ray before the count turns,
+/// so the box must not answer with nothing left open. A pose of the draw
+/// below, whose mutant reds this row too.
 #[test]
 fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let eps = band.zero();
     let level: Turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    let mut middles = MIDDLE;
-    middles[4] = 25.0 * eps;
-    let half = [8.0, 4.0, 4.0, 1.0, 1.0].map(|k: f64| k * eps);
+    let thick = |by: f64| {
+        [
+            1.0 + 8.0 * eps,
+            0.4 + 4.0 * eps,
+            0.5 + 4.0 * eps,
+            1.2 - eps,
+            by * eps,
+        ]
+    };
     let at = [
         0.4 - 1.466_537_7 * eps,
         1.2 - 8.409_618 * eps,
@@ -614,15 +620,12 @@ fn a_box_is_not_read_past_a_corner_that_stops_a_member() {
         0.000_549_336_557_329_950_4,
     ];
     let ray = (at, d, -8.0);
-    let stopped = (0..32u32).filter(|k| {
-        let of =
-            core::array::from_fn(|i| middles[i] + if k >> i & 1 == 0 { half[i] } else { -half[i] });
-        one_way(&ell(of, level, tol), ray, false, false, band).is_err()
-    });
-    assert!(stopped.count() > 0, "no member stops");
-    boxes(middles, half, |stations| {
+    let thinnest = one_way(&ell(thick(24.0), level, tol), ray, false, false, band);
+    assert!(thinnest.is_err(), "{thinnest:?}");
+    boxes(thick(25.0), [0.0, 0.0, 0.0, 0.0, eps], |stations| {
+        let over = ell(stations, level, tol);
         let frame = Bracket::open();
-        let read = one_way(&ell(stations, level, tol), ray, false, false, band);
+        let read = one_way(&over, ray, false, false, band);
         let left = frame.finish().escalations;
         assert!(read.is_err() || !left.is_empty(), "{read:?}");
     });
