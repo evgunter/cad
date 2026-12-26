@@ -449,9 +449,10 @@ arcs meet.
   - What is set aside beside a shared edge leaves no strip of the side
     unread. A shared edge that ends within the band's zero of the side's
     own end is taken to run to it, and what the walls may stand apart
-    over the strip is charged with the strip's length. Today's means is
-    that the edge's image ends where its map's value does, which can be a
-    rounding short of the side's end (`BoundaryRead::RowEnd`).
+    over the strip is charged with the strip's length. It is needed
+    because an edge's image ends where its map's value does, which can be a
+    rounding short of the side's end. Today's means is the charge in
+    `ssi/pair.rs`, `side_ends`.
   - The part of a spline wall that is past the end of the other face can
     hold no such loop, and is set aside. A part that is past the end
     only to within the band is set aside too, but only at an end where
