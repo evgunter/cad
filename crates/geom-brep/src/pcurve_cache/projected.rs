@@ -2149,8 +2149,11 @@ const SWEEP_GRADE: u8 = 40;
 // ---------------------------------------------------------------------
 
 /// The deepest halving of a top-level piece the derivation tries before
-/// refusing: a piece `2⁻²⁰` of its span long, which a carrier the band
-/// clears of the singular set does not need.
+/// refusing: a piece `2⁻²⁰` of its span long. A carrier that clears the
+/// singular set by less than about that length can reach it, however many
+/// ε it clears it by: its last piece's hull meets the set where the carrier
+/// does not
+/// (`work/scalar/a-carrier-near-a-pole-spends-the-sector-refinement-and-reads-as-meeting-it.md`).
 // work-bound: cap — the image's certificate refuses, and a face's rows that ask it are left unminted
 const MAX_REFINE: u32 = 20;
 
@@ -5087,7 +5090,7 @@ pub(super) fn projected_envelope<T: Decide>(
     } else {
         (T::zero(), T::one())
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityU,
         u_arm.to_meters(off_period(image.u_off, shift, period_u)),
     );
@@ -5096,7 +5099,7 @@ pub(super) fn projected_envelope<T: Decide>(
         Some(period) => off_period(image.v_off, shift, period),
         None => image.v_off.abs(),
     };
-    terms.add(
+    terms.add_bound(
         EnvelopeTerm::FidelityV,
         v_arm.to_meters(v_off + (image.v_sign - sign).abs() * v_reach),
     );
@@ -5186,8 +5189,8 @@ pub(super) fn check_4_terms<T: Decide>(
     let (mut terms, name) =
         projected_envelope(image, t0, t1, boxed, carrier, surface, band, lane, parts)?;
     let (fu, fv) = super::placement_terms(pcurve, name, (t0, t1), carrier, surface, band)?;
-    terms.add(EnvelopeTerm::FidelityU, fu);
-    terms.add(EnvelopeTerm::FidelityV, fv);
+    terms.add_bound(EnvelopeTerm::FidelityU, fu);
+    terms.add_bound(EnvelopeTerm::FidelityV, fv);
     terms.2 = (fu, fv);
     Ok(terms)
 }

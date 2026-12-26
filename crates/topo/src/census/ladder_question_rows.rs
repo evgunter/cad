@@ -1,6 +1,9 @@
 //! **The census's searches as questions, a box against its members**: whether
 //! another edge overlaps a line, two edges' wedges overlap, two boundaries
-//! share a run, and two faces of one plane share interior or meet at a place.
+//! share a run, two faces of one plane share interior, meet or rest at a place,
+//! and a probe's vertices lie inside or outside. The two attempts at whether
+//! faces share interior are drawn against each other here on a plane, and on a
+//! curved carrier in `curved_attempt_rows`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -438,6 +441,48 @@ fn two_flat_faces_interiors_record_what_every_member_records() {
     tally.holds("planar_interiors_meet", 180);
 }
 
+/// **A corner with no point refuses two flat faces**, whatever another probe
+/// finds. The two blocks share interior, and every other corner says so.
+#[test]
+fn a_corner_with_no_point_refuses_two_flat_faces() {
+    let still = |x: f64| (x, 0.0, 0.0);
+    let block = |at: f64| Shape::Block([still(at); 2], [still(at + 1.0); 2]);
+    let (body, [a, b]) = faces(0.0, &[block(0.0), block(0.5)], Facing::Same).unwrap();
+    let mut geo = snapshot(&body);
+    let read = |geo: &Geo<f64>| {
+        let [x, y] = [a, b].map(|f| planar_face(geo, f).unwrap());
+        planar_interiors_meet(&body, geo, x, y, Facing::Same, band())
+    };
+    assert_eq!(read(&geo), Ok(true));
+    let corner = planar_face(&geo, a).unwrap().boundary.first().copied();
+    geo.vmap.remove(&corner.unwrap());
+    assert_eq!(read(&geo), Err(InteriorsUnread::Unbuilt));
+}
+
+/// **A fault that the search for a place meets is the pair's refusal**, and any
+/// other refusal of it passes on to the pieces.
+#[test]
+fn a_fault_met_by_the_search_for_a_place_is_not_passed_on() {
+    let asked = std::cell::Cell::new(0);
+    let read = |place: NoPlace| {
+        asked.set(0);
+        faces_shared(
+            || Err(place),
+            || {
+                asked.set(asked.get() + 1);
+                Ok(false)
+            },
+        )
+    };
+    let [undecided, unbuilt] =
+        [InteriorsUnread::Undecided, InteriorsUnread::Unbuilt].map(NoPlace::Unread);
+    for passed in [NoPlace::NoneFound, undecided, unbuilt] {
+        assert_eq!((read(passed), asked.get()), (Ok(false), 1), "{passed:?}");
+    }
+    let fault = InteriorsUnread::NormalFault;
+    assert_eq!((read(NoPlace::Unread(fault)), asked.get()), (Err(fault), 0));
+}
+
 /// [`halves`], and discs' arcs that touch a unit arc or cross it shallowly.
 fn arcs(draw: &mut Draw) -> Pair {
     if draw.pick(&[true, false]) {
@@ -628,6 +673,19 @@ fn a_place_two_faces_rest_at_records_what_every_member_records() {
 /// the shapes of the rows here, moved.
 #[test]
 fn a_place_found_is_never_a_meeting_the_pieces_deny() {
+    attempts_agree(4_000, 1_500);
+}
+
+/// [`a_place_found_is_never_a_meeting_the_pieces_deny`]'s first few pairs, for
+/// the fast set.
+#[test]
+fn a_place_found_is_not_denied_by_the_pieces_of_a_few_pairs() {
+    attempts_agree(40, 10);
+}
+
+/// `count` pairs, `floor` readings at least with a place found and the pieces
+/// saying so too.
+fn attempts_agree(count: usize, floor: usize) {
     use super::arc_interiors::{add_piece_on, frame};
     use core::f64::consts::PI;
 
@@ -657,7 +715,7 @@ fn a_place_found_is_never_a_meeting_the_pieces_deny() {
     let mut draw = Draw(0x1125_3008);
     let mut said: BTreeMap<_, usize> = BTreeMap::new();
     let mut apart = Vec::new();
-    for k in 0..4_000 {
+    for k in 0..count {
         let mut read =
             |body: &Body<f64>, [a, b]: [FaceKey; 2], facing, what: &dyn Fn() -> String| {
                 let geo = snapshot(body);
@@ -714,7 +772,7 @@ fn a_place_found_is_never_a_meeting_the_pieces_deny() {
     eprintln!("roads (a place found, the pieces' answer): {said:?}");
     assert_eq!(apart, Vec::<String>::new());
     let both = said[&(true, Some(true))];
-    assert!(both > 1_500, "both find one: {both}");
+    assert!(both > floor, "both find one: {both}");
 }
 
 /// The probe of a unit block by points of `at`, the first `passed` of them

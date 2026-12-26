@@ -60,12 +60,14 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, Recip
     )
 }
 
-/// The cylinder of radius 1 and height 1 about `z`, standing in the world.
-fn rod(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
-    let flat = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+/// The cylinder of radius 1 about `z`, from the height `foot` up by `height`,
+/// standing in the world.
+fn rod(doc: ProfileDoc, rim: Rim, foot: f64, height: f64) -> (ProfileDoc, RecipeNodeId) {
+    let foot = [0.0, 0.0, foot];
+    let flat = axes_at(foot, [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let outline = match rim {
         Rim::Closed(seam) => {
-            let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+            let outline = [(0.0, 0.0), (1.0, 0.0), (1.0, height), (0.0, height)];
             let (doc, section) = profile(doc, LoopProgram::polygon(outline).unwrap());
             let turn = Formula::turn_over(1).unwrap();
             let up = crate::fixture::along_y();
@@ -74,7 +76,7 @@ fn rod(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
                 crate::fixture::revolve_about(section, (0.0, 0.0), up, turn),
             );
             let (s, c) = seam.sin_cos();
-            let at = axes_at([0.0; 3], [c, s, 0.0], [0.0, 0.0, 1.0]);
+            let at = axes_at(foot, [c, s, 0.0], [0.0, 0.0, 1.0]);
             return in_world(doc, Operand::output(rod, 0), &at, Tol::witness());
         }
         Rim::TwoArcs => LoopProgram::Circle {
@@ -88,7 +90,7 @@ fn rod(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
         doc,
         Node::Extrude {
             profile: section.into(),
-            distance: len(1.0),
+            distance: len(height),
             slide: editor_core::straight(),
         },
     );
@@ -100,7 +102,7 @@ fn rod(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
 /// sliver.
 fn touched(rim: Rim, [psi, phi]: [f64; 2]) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("a_rim_touched", Tol::witness());
-    let (doc, rod) = rod(doc, rim);
+    let (doc, rod) = rod(doc, rim, 0.0, 1.0);
     split_at_the_touch(doc, rod, 1.0, [psi, phi])
 }
 
@@ -198,6 +200,120 @@ fn a_touch_is_inside_the_half_that_holds_the_rim() {
             let found = [SplitHalf::Below, SplitHalf::Above]
                 .map(|side| on_the_plane(&names(&ev, split, side)));
             assert_eq!(found, [[1, 0, 0], [0; 3]], "{rim:?} at {pose:?}");
+        }
+    }
+}
+
+/// **A plane that touches both rims touches each from inside its own half**:
+/// on a slant from the foot to the head opposite, wherever the seam stands.
+/// Where the plane passes a rim's own vertex, the touch is that vertex.
+/// *Breaks if* a half names the other's touch, or none.
+#[test]
+fn a_slant_that_touches_both_rims_is_named_in_both_halves() {
+    let across = 2.0_f64.atan2(1.0);
+    for (rim, foot, head) in [
+        (Rim::Closed(0.0), [0, 0, 1], [1, 0, 0]),
+        (Rim::Closed(PI), [1, 0, 0], [0, 0, 1]),
+        (Rim::Closed(FRAC_PI_2), [1, 0, 0], [1, 0, 0]),
+        (Rim::Closed(1.3), [1, 0, 0], [1, 0, 0]),
+        (Rim::TwoArcs, [0, 0, 1], [0, 0, 1]),
+    ] {
+        for (azimuth, below, above) in [(0.0, foot, head), (PI, head, foot)] {
+            let (doc, split) = touched(rim, [across, azimuth]);
+            let ev = run(&doc, split);
+            let found = [SplitHalf::Below, SplitHalf::Above]
+                .map(|side| on_the_plane(&names(&ev, split, side)));
+            assert_eq!(found, [below, above], "{rim:?} touched at {azimuth}");
+        }
+    }
+}
+
+/// The square block of side 4 and height 1 about `z`, bored through by
+/// [`rod`].
+fn bored(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
+    let square = [(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)];
+    let (doc, section) = profile(doc, LoopProgram::polygon(square).unwrap());
+    let (doc, block) = insert(
+        doc,
+        Node::Extrude {
+            profile: section.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let flat = axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+    let (doc, block) = in_world(doc, block, &flat, Tol::witness());
+    let (doc, tool) = rod(doc, rim, -0.5, 2.0);
+    insert(
+        doc,
+        Node::Subtract {
+            from: block.into(),
+            tool: editor_core::Bodies::spelled(vec![Operand::Node(tool).into()]),
+        },
+    )
+}
+
+/// The senses of `side`'s crossings of the bore's foot, each with how many
+/// vertices hold it: the crossings of a seam that runs along the block's
+/// bottom, its other seam being the bore's head.
+fn at_the_foot(ev: &Evaluation<f64>, split: RecipeNodeId, side: SplitHalf) -> Vec<(Sense, usize)> {
+    let rows = half(ev, split, side).iter();
+    rows.filter_map(|(name, entry)| match name.path.first() {
+        Some(RoleSeg::CrossingVertex { edge, sense })
+            if matches!(edge.path.first(), Some(RoleSeg::Seam { .. }))
+                && format!("{edge:?}").contains("Cap(Start)") =>
+        {
+            let held = match entry {
+                Entry::Unique(_) => 1,
+                Entry::Tied(held) => held.len(),
+            };
+            Some((sense.clone(), held))
+        }
+        _ => None,
+    })
+    .collect()
+}
+
+/// **A plane that touches a bore's foot and leans into the bore crosses it
+/// at two cusps of the half that holds it**: the half is pinched there, and
+/// the rim runs whole from one cusp round to the other, so each holds one
+/// side of the touch and the two names differ. The other half touches the
+/// rim from outside, at one vertex. The cusps' names are those of the two
+/// crossings where the plane stands a little further in. *Breaks if* a rim
+/// joined back whole from cusp to cusp is not read at its ends, or against
+/// the rim's way, or the touch is confirmed by one vertex alone.
+#[test]
+fn a_touch_on_a_bores_rim_is_two_cusps_with_a_name_each() {
+    for rim in RIMS {
+        for [lean, azimuth] in [[0.05, 0.4], [0.3, 0.4], [0.3, 1.0], [0.7, 2.2]] {
+            let at = format!("{rim:?}, a lean of {lean} at {azimuth}");
+            let doc = ProfileDoc::empty_derived("a_bore_touched", Tol::witness());
+            let (doc, block) = bored(doc, rim);
+            let (doc, split) = split_at_the_touch(doc, block, 1.0, [lean, azimuth]);
+            let ev = run(&doc, split);
+            let cusps = at_the_foot(&ev, split, SplitHalf::Below);
+            let entering: Vec<_> = cusps
+                .iter()
+                .map(|(sense, held)| match sense {
+                    Sense::Through { entering } if *held == 1 => entering,
+                    _ => panic!("{at}: a cusp says {sense:?}, held by {held}"),
+                })
+                .collect();
+            let [one, other] = entering.as_slice() else {
+                panic!("{at}: {cusps:?}")
+            };
+            assert_ne!(one, other, "{at}: the rim enters by one face at each");
+            let outside = at_the_foot(&ev, split, SplitHalf::Above);
+            assert_eq!(outside, [(Sense::Outside, 1)], "{at}");
+            if lean != 0.7 {
+                continue;
+            }
+            let doc = ProfileDoc::empty_derived("a_bore_touched", Tol::witness());
+            let (doc, block) = bored(doc, rim);
+            let (doc, further_in) = split_at_the_touch(doc, block, 0.95, [lean, azimuth]);
+            let ev = run(&doc, further_in);
+            let crossings = at_the_foot(&ev, further_in, SplitHalf::Below);
+            assert_eq!(cusps, crossings, "{at}, beside a plane further in");
         }
     }
 }

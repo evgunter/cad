@@ -94,7 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any_found};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
@@ -122,8 +122,8 @@ geom_core::decisions! {
         /// Two crossing sectors' planes meet in a line, read again at a
         /// longer lever than the pair search read it at.
         GermLine,
-        /// A run holds another pair's cut, asked of every run at the vertex
-        /// together.
+        /// A pair's run holds another pair's cut, nested in it or crossing it,
+        /// asked of every run at the vertex together.
         CutHeld,
     }
 }
@@ -1526,15 +1526,27 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 
 /// Whether a run at the vertex of one of `members` holds another
 /// member's cut ([`held_cut`]): a held cut's owner. Any run that holds
-/// one answers, whatever another read ([`climb_any`]).
+/// one answers, whatever another read ([`climb_any_found`]).
 ///
 /// One question, [`InsertRead::CutHeld`]. [`choose_starts`] goes on from
 /// whether a cut is held, which is the answer on the record. Whose it is
 /// is on none, and only names the second partner of the refusal it raises.
 ///
-/// *Not yet*: a run read in band over a box and passed over may stop the ladder
-/// at a member, where two struts of one code tie there at both ends
-/// ([`strut_tree`]), two pieces of one operand on one segment
+/// **A yes alone does not hold at every member.** A run read in band over a
+/// box and passed over may stop the ladder at a member with a fault: two struts
+/// of one code that tie there at both ends ([`strut_tree`]), or two runs that
+/// tie at one end and whose other ends only the tie's reading orders
+/// ([`tied_held`]). Read alone, this question certifies such a box.
+///
+/// **No choice of starts rests on such a yes.** [`choose_starts`] settles only
+/// where every run answers no, and each no has read the other pairs' cuts
+/// against both ends of its run, decided over the whole box: apart, or tied. A
+/// pair's two starts have the same cuts, so every choice, the ones read before
+/// it too, compares the same ones, and each comparison reads at a member as it
+/// did over the box. A fault is a pattern of those comparisons, and so is met
+/// over the box or at no member
+/// (`starts_rows::a_choice_of_starts_is_every_members`). *Not yet* for a caller
+/// that goes on from a yes, of which there is none
 /// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
@@ -1553,27 +1565,13 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
-    any_held(reads, |(run, cuts)| held_cut(secs, run, &cuts, band))
-}
-
-/// [`blocked`]'s question over `reads`, each read by `held`: the owner of
-/// the first held cut.
-fn any_held<R>(
-    reads: impl IntoIterator<Item = R>,
-    mut held: impl FnMut(R) -> Result<Option<usize>, BooleanError>,
-) -> Result<Option<usize>, BooleanError> {
-    let mut owner = None;
     // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
-    let any = climb_any(
+    climb_any_found(
         InsertRead::CutHeld,
         reads,
-        |read| {
-            owner = held(read)?;
-            Ok(owner.is_some())
-        },
+        |(run, cuts)| held_cut(secs, run, &cuts, band),
         BooleanError::refusal,
-    )?;
-    Ok(owner.filter(|_| any))
+    )
 }
 
 /// Contact `c`'s two vertices as solid `slot` reads it: its own, then
@@ -1707,13 +1705,8 @@ fn held_cut<T: Decide>(
     );
     let before = |p: Cut<T>, q: Cut<T>| walks_before(secs, p, q, band);
     // Any cut the run holds answers, whatever an earlier cut read
-    // ([`climb`], [`Answering::Any`]). The owner is a witness only
-    // (`Answering::Any`'s diagnostic payload): [`choose_starts`] reads
-    // whether a cut is held to choose the pairs' starts, and the owner
-    // only names the second partner of the `SharedVertexCrossings`
-    // refusal it raises where no choice is clear. A cut read in
-    // band is kept by its standing ([`BooleanError::refusal`]), refusing
-    // only where no other cut is held. Within a cut, a strut that nests
+    // ([`climb`], [`Answering::Any`]), its owner a witness as [`blocked`]
+    // says. Within a cut, a strut that nests
     // is not held, and nor is a cut the walk places off the run: two
     // readings, either answering "not held" ([`unheld_walk`]), the walk
     // read past a nesting in band; past the walk, `tied_held` reads only
@@ -5080,3 +5073,7 @@ mod held_cut_question_rows;
 #[cfg(test)]
 #[path = "overlapping_pieces_rows.rs"]
 mod overlapping_pieces_rows;
+
+#[cfg(test)]
+#[path = "starts_rows.rs"]
+mod starts_rows;

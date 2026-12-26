@@ -610,9 +610,9 @@ geom_core::decisions! {
         PartingOnePoint,
         /// The order's two bounds disagree.
         PartingStraddle,
-        /// A face holds a piece of an edge on its surface, asked of every
-        /// piece together.
-        PieceHeld,
+        /// An edge on a face's surface lies in the face, asked of every piece
+        /// of it together.
+        EdgeInFace,
     }
 }
 

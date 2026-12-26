@@ -2,10 +2,12 @@
 id: check-6-passes-an-analytic-curved-face-whose-side-it-does-not-read
 kind: issue
 title: Check 6 passes a cylinder, cone, sphere or torus face whose side it does not read
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-26
+pr: 11204
 ---
 
 Filed from PR 10970's review (2026-12-25). Check 6 has two postures on a
@@ -48,9 +50,7 @@ no singular point, so the rest of the torus is as good a face. A small piece
 off a donut with one torus face, turned, *is* the rest of the donut, to the
 last digits of its volume. So there is nothing to refuse for a torus face
 whose side is not read. What is left of this row is the cylinder, the cone and
-the sphere, and the thin torus face of the last section. A loop of *arcs* is
-still read for a side, and wrongly:
-`a-loop-of-arcs-on-a-torus-is-read-for-a-side`.
+the sphere, and the thin torus face of the last section.
 
 What a turned pair of torus faces has wrong is an overlap, and check 6 and
 the measurement count it (`geom_brep::props::quad::torus_region_cover`,
@@ -58,7 +58,9 @@ the measurement count it (`geom_brep::props::quad::torus_region_cover`,
 less the half space `x ≥ 0.5`, its two torus faces turned, passed
 `topo::finish` at volume 10.3009, twice the torus's 7.4022 less the piece's
 4.5035; so did a donut with a round rod's hole through its tube. No kernel
-door is known to make one, and no STEP file that was tried does.
+door is known to make one, and no STEP file that was tried does. A file can
+state a band with no seam by the wrong bit, which overlaps nothing and passes at
+a wrong volume (`the-at-rest-gate-certifies-embedding`).
 
 Two regions of one torus that share no edge are not counted together:
 `two-regions-of-one-surface-that-share-no-edge-are-not-counted-together`.
@@ -79,25 +81,75 @@ bodies), the faces besides the torus's whose side is not read:
 spindle sheets are read as encoding none. The 94 are not sorted yet into
 lunes and caps.
 
-## Check 7's rule for a negative volume is pinned by no row found
+## Moved to rows of their own
 
-Check 7 refuses a volume that is definitely negative even where the rays read
-the body upright (`plus_v_errors`, `crates/topo/src/validate.rs`). It is there
-for a face wound against its sense whose side check 6 does not read. With that
-refusal taken out, `topo`'s fast set was green (6657 rows at `dc72b7e179a`),
-and so are the rows that expect `NegativeVolume` of a lone torus face with its
-bit turned and of a donut inside out
-(`crates/sweep/tests/a_torus_is_claimed_once.rs`): the rays refuse both.
+- `check-7s-negative-volume-at-the-walk-is-pinned-by-no-row`
+- `a-torus-face-too-thin-to-have-a-side-has-its-bit-held-by-its-edges-alone`
 
-Twelve bodies with their curved faces wound against their senses were tried
-for one that the rule alone refuses, and none was. A cylinder or a cone face
-whose side is not read is what is left to try.
+## A sound torus face was refused too
 
-## A torus face too thin to have a side is left out of the count
+PR 11058's reviewer built a donut with a notch by hand: its torus face is the
+rest of the torus round the notch's four-sided rim. Check 6 refused it as
+`CurvedSenseInverted`, in 120 of 120 random four-sided holes and 60 of 60
+L-shaped ones, because a loop of arcs has a closed form and that took the loop
+as the side of its disc. The volume's closed form took it so as well.
 
-`torus_region_cover` leaves out a face whose area lies within a mean width's band
-of a whole number of tori. It claims next to nothing, or all but a sliver of the
-torus, and its area does not say which. Beside two faces that read, the first is
-a sound body's sliver, and the second an overlap that nothing reports. Refusing
-the one would refuse the other. No body of the second kind is known. The sliver's
-bit is then read by nothing but its edges (check 4).
+No torus face's loops are asked for a side now
+(`geom_brep::props::boundary_material_sign_loops`), and the closed form reads
+the face by its bit, as the lane does (`torus_face`). The notched donut is a
+row of `a_torus_is_claimed_once.rs`. Tier 3 still refuses it, now by name and
+as a limit (`a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate`),
+since the same words describe a fillet with its bit wrong. The mesher does not
+read such a face either
+(`the-mesher-refuses-a-torus-face-that-is-the-rest-round-a-loop`).
+
+Such a face then reaches the chart-region door, which refuses it by name
+(`RestOfSurface`, PR 11121).
+
+## What reads them now (2026-12-25)
+
+Check 6 refuses a face whose side it does not read, and names it
+(`ValidationError::CurvedSideUnread`, which was the spline faces'). The point
+reader that spline faces have is general over a chart
+(`crates/topo/src/spline_trim/side.rs`, `Chart`), and reads a cylinder, cone,
+sphere or spindle face that neither the closed form nor the lane does
+(`side/revolved.rs`). What passes with its bit unheld is what `NoSide`
+(`crates/topo/src/validate.rs`) names: a whole sphere or sheet, a torus face,
+and one loop that passes both poles once each.
+
+Over the same fast sets (`b89f01374a`, ε 1e-9; 8261 distinct face states of
+sound bodies) no face refuses as unread. The point reader agrees with the
+closed form or the lane on all 5821 cylinder and cone faces that they read, and
+reads the 18 that neither does. An earlier head refused one sound face, a
+horn's lune: its two apexes are one place, and are told apart by the chart's
+own `v` now (`at_poles`).
+
+Loops that pass both poles close under either bit, since the lift takes the
+turn at a pole by the face's bit and the two turns cancel. So the reader
+counts their outlines (`one_outline`): a lune with a hole, or a band between
+two circles that each pass one pole, is two regions under the wrong bit.
+
+Left as it is:
+
+- **One loop alone that passes both poles and is not shown to pass each once**
+  (one of them twice, or a corner in a pole's band) refuses as unread where the
+  seam region does not read it (`CurvedSideWhy::BothPoles`). A ball less a cap
+  at each pole, the two joined by a meridian, is one, and its region reads it.
+  A ball's lune less a petal of one pole is another, and none does, so that
+  body refuses; it was built by hand, and no suite's body has such a face. The
+  sectors of the face at a pole would tell the side, but a loop that touches
+  itself there can have one sector in another.
+- **A sphere with a hole and no pole on its loop** is refused by the closed
+  form under both bits. No public door was found that builds one: a whole ball
+  about two axes, united with and cut by four square pegs and a round pin (20
+  bodies), always keeps both poles on the rest's loops, by a meridian. Bodies
+  built by hand are refused loudly.
+- **The faces of one spindle sheet, all turned**:
+  `turned-lunes-of-one-spindle-sheet-are-not-counted-together`.
+
+## Closed by PR 11204 (2026-12-26)
+
+A cylinder, cone, sphere or spindle face whose side no reader reads is refused
+by name, and the faces that pass with their bit unheld are the ones that
+`NoSide` names. The section above says what is left as it is, and *Moved to
+rows of their own* links the remainders.

@@ -193,3 +193,25 @@ fn the_dual_and_symbolic_standings_agree_with_f64() {
         assert_eq!(sym.value().to_bits(), want, "{q:?}: the symbolic value");
     }
 }
+
+/// **A box about the core circle has a standing**: it stands the minor
+/// radius inside, whatever the signs in its box. Red if a square is read as
+/// a product of two of its box, whose sum's root has a negative end.
+#[test]
+fn a_box_about_the_core_circle_stands_the_minor_radius_inside() {
+    let (centre, major, minor, pad) = ([0.2, -0.3, 1.7], 2.0, 0.3, 1e-15);
+    let about = |x: f64| Interval::from_bounds(x - pad, x + pad);
+    let got = Interval::tube_stand(
+        about(major),
+        centre.map(about),
+        centre.map(about),
+        [0.0, 0.0, 1.0].map(Interval::from_f64),
+        Interval::from_f64(major),
+        Interval::from_f64(minor),
+    );
+    assert!(got.is_certified(), "the core circle's standing: {got:?}");
+    assert!(
+        got.lo() <= -minor && got.hi() >= -minor && got.hi() <= -minor + 16.0 * pad,
+        "the core circle's standing: {got:?}"
+    );
+}

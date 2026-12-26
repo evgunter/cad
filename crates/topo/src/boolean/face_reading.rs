@@ -52,7 +52,7 @@ use geom_brep::curve_face::{
 use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_core::interval::certified_hi;
 use geom_core::k_stats::{SearchSite, mark_search, screen_candidate};
-use geom_core::ladder::{climb_any, climb_every};
+use geom_core::ladder::{climb_any_found, climb_every};
 use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign};
 
 pub(super) use geom_brep::curve_face::carrier_distance::{
@@ -1361,9 +1361,18 @@ pub(super) fn place_meeting<T: geom_brep::ScalarLanes>(
 
 /// **The first of `windows` that `held` says the face may hold**, past any
 /// read in band ahead of it, which is kept by its standing
-/// ([`climb_any`]). One question, [`FaceReadingRead::WindowHeld`]: whether
-/// the face may hold one, on which [`face_crossings`] refuses. Which one is
-/// on no record, and only says why it does.
+/// ([`climb_any_found`]). One question, [`FaceReadingRead::WindowHeld`]:
+/// whether the face may hold one, on which [`face_crossings`] answers
+/// [`FaceCrossings::Refused`]. Which one is on no record, and only says why it
+/// does. That is not always the operation's refusal: on an edge that a glue
+/// covers, the curved lane reads it as a touch not settled, puts it off, and
+/// goes on.
+///
+/// A yes says that a window is not certified off the face, which over a box is
+/// no statement of any member: one may certify it off. So a yes is no theorem
+/// here, and what holds the box's record to its members' is measured, over
+/// windows of three widths about a chord, a near touch and a touch
+/// (`window_question_rows`).
 ///
 /// # Errors
 ///
@@ -1372,19 +1381,13 @@ fn first_held<W: Copy>(
     windows: impl IntoIterator<Item = W>,
     held: impl Fn(&W) -> Result<bool, BooleanError>,
 ) -> Result<Option<W>, BooleanError> {
-    let mut first = None;
     // any-climb: pin — a_window_the_face_holds_answers_past_one_in_band
-    let any = climb_any(
+    climb_any_found(
         FaceReadingRead::WindowHeld,
         windows,
-        |w| {
-            let held = held(&w)?;
-            first = held.then_some(w);
-            Ok(held)
-        },
+        |w| held(&w).map(|held| held.then_some(w)),
         BooleanError::refusal,
-    )?;
-    Ok(first.filter(|_| any))
+    )
 }
 
 /// **Whether the window `(lo, hi)` of `span` holds no point of `face`**

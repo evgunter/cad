@@ -11,20 +11,20 @@ use crate::entity::{FaceKey, HalfEdgeKey, VertexKey};
 use geom_core::test_support::members::{self, Draw, Off, Tally, off, trial};
 use geom_core::{Band, Decide, Tol, Vec3};
 
-fn band() -> Band {
+pub(super) fn band() -> Band {
     members::band(Tol::witness())
 }
 
 /// The direction at `turns` quarters round against the plane's normal, the
 /// way the walk goes, and across it by `aside`.
-fn ray<T: Decide>(turns: f64, aside: T) -> Vec3<T> {
+pub(super) fn ray<T: Decide>(turns: f64, aside: T) -> Vec3<T> {
     let (s, c) = (-core::f64::consts::FRAC_PI_2 * turns).sin_cos();
     let (s, c) = (T::from_f64(s), T::from_f64(c));
     Vec3::new(c + s * aside, s - c * aside, T::zero())
 }
 
 /// Four quarter corners of `z = 0` in the walk's order, each its own.
-fn corners<T: Decide>() -> Vec<BoolSector<T>> {
+pub(super) fn corners<T: Decide>() -> Vec<BoolSector<T>> {
     let up = Vec3::new(T::zero(), T::zero(), T::one());
     (0..4_u32)
         .map(|k| BoolSector {
@@ -98,8 +98,9 @@ fn a_held_cut_answers_past_a_run_read_in_band() {
 /// **A box answers past two struts on one segment that a member refuses.** The
 /// two are read in band over the box, which another run answers for, and tie at
 /// both ends at its middle member, the witness, so no leaf certifies here.
-/// *Not yet* ruled out where the witness does not tie them
-/// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
+/// Where the witness does not tie them this question alone certifies, and no
+/// choice of starts does
+/// ([`super::starts_rows::blocked_certifies_past_each_fault_and_no_choice_of_starts_does`]).
 #[test]
 fn a_box_answers_past_two_struts_on_one_segment_that_a_member_refuses() {
     let eps = Tol::witness().eps();
@@ -173,5 +174,4 @@ fn a_held_cut_records_what_every_member_records() {
     // Two cuts that tie leave the parallel reading's escalation beside the
     // answer ([`crate::star::turn`] catches it).
     tally.holds_beside("blocked", 1000);
-    assert!(tally.beside > 0, "then `holds` is the claim: {tally:?}");
 }

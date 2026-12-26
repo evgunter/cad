@@ -1387,7 +1387,11 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         let past_along = |at: T, (lo, hi): (T, T)| {
             let past = |m: T| {
                 matches!(
-                    decide(SolidPointRead::PastEveryReach, Margin::of(m - pad), band),
+                    decide(
+                        SolidPointRead::PastEveryReach,
+                        Margin::of(m - pad).zero_as_read(),
+                        band
+                    ),
                     Ok(Sign::Positive)
                 )
             };
@@ -1799,9 +1803,20 @@ pub struct SolidFaces<'b, T: geom_core::Real> {
     as_given: bool,
     /// The selection's reading of its side at infinity.
     infinity: SelectionInfinity,
-    /// The face boxes its queries start at ([`SolidFaces::near`]);
-    /// `None` reads every face.
-    near: Option<crate::face_boxes::Near<T>>,
+    /// The body's face boxes, where its queries have them.
+    boxes: SelectionBoxes<'b, T>,
+}
+
+/// **What a selection's queries have of its body's face boxes.**
+#[derive(Clone, Debug)]
+enum SelectionBoxes<'b, T: geom_core::Real> {
+    /// None: every face is read, its cover too.
+    None,
+    /// The boxes its queries start at ([`SolidFaces::near`]).
+    Near(crate::face_boxes::Near<T>),
+    /// Every face is read, its cover off the boxes a finish makes
+    /// ([`SolidFaces::finishing`]).
+    Finishing(&'b crate::face_boxes::Finishing<'b, T>),
 }
 
 impl<'b, T: Decide> SolidFaces<'b, T> {
@@ -1853,7 +1868,7 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
             decided: None,
             as_given: false,
             infinity: SelectionInfinity::default(),
-            near: None,
+            boxes: SelectionBoxes::None,
         }
     }
 
@@ -1871,7 +1886,7 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
             decided: None,
             as_given: false,
             infinity: SelectionInfinity::default(),
-            near: None,
+            boxes: SelectionBoxes::None,
         })
     }
 
@@ -1912,7 +1927,17 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
             "a selection's face boxes are not its faces'"
         );
         Self {
-            near: Some(near),
+            boxes: SelectionBoxes::Near(near),
+            ..self
+        }
+    }
+
+    /// **This selection of a body being finished**, whose queries read
+    /// every selected face as any do, its cover off the boxes the finish
+    /// makes.
+    pub(crate) fn finishing(self, boxes: &'b crate::face_boxes::Finishing<'b, T>) -> Self {
+        Self {
+            boxes: SelectionBoxes::Finishing(boxes),
             ..self
         }
     }
@@ -1924,7 +1949,15 @@ impl<'b, T: Decide> SolidFaces<'b, T> {
 
     /// Whether its queries read only what is near ([`SolidFaces::near`]).
     pub(crate) fn reads_near(&self) -> bool {
-        self.near.is_some()
+        self.near_boxes().is_some()
+    }
+
+    /// The boxes its queries start at, where they read only what is near.
+    fn near_boxes(&self) -> Option<&crate::face_boxes::Near<T>> {
+        match &self.boxes {
+            SelectionBoxes::Near(near) => Some(near),
+            SelectionBoxes::None | SelectionBoxes::Finishing(_) => None,
+        }
     }
 
     /// The selected faces, in face-arena order.
@@ -2023,7 +2056,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
 
     /// The faces that can hold `q`.
     fn holding(&self, q: Point3<T>) -> std::borrow::Cow<'s, [FaceKey]> {
-        match &self.sel.near {
+        match self.sel.near_boxes() {
             Some(near) => near.holding(q).into(),
             None => self.sel.faces().into(),
         }
@@ -2052,7 +2085,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
             }
             Entry::Vacant(open) => {
                 #[cfg(any(test, feature = "test-support"))]
-                if self.sel.near.is_some() {
+                if self.sel.reads_near() {
                     PointReads::note(|read| read.faces += 1);
                 }
                 let (geo, undecided) =
@@ -2087,7 +2120,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
     ///
     /// As [`face_geo`].
     fn acting(&mut self, face: FaceKey) -> Result<(FaceKey, &FaceGeo<T>), PointInSolidError> {
-        let near = self.sel.near.is_some();
+        let near = self.sel.reads_near();
         let acting = match *self.geo(face)? {
             FaceGeo::Sphere { representative, .. } | FaceGeo::Torus { representative, .. }
                 if near =>
@@ -2108,21 +2141,31 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
     /// As [`selection_ball`].
     pub(crate) fn ball(&self, q: Point3<T>) -> Result<SelectionBall<T>, PointInSolidError> {
         let sel = self.sel;
-        if let Some(near) = &sel.near {
-            let reach = near
-                .boxes()
-                .reach()
-                .map_err(|face| PointInSolidError::CorruptFace { face })?;
-            // The window and the lever may be longer than the faces' own, as
-            // `selection_ball`'s covers may.
-            let ball = geom_brep::ExtentBall::of_cover_from(Some(reach), q);
-            return Ok(SelectionBall {
-                center: q,
-                radius: ball.radius(),
-                lever: ball.lever(),
-            });
+        match &sel.boxes {
+            SelectionBoxes::Near(near) => {
+                let reach = near
+                    .boxes()
+                    .reach()
+                    .map_err(|face| PointInSolidError::CorruptFace { face })?;
+                // The window and the lever may be longer than the faces' own,
+                // as `selection_ball`'s covers may.
+                let ball = geom_brep::ExtentBall::of_cover_from(Some(reach), q);
+                Ok(SelectionBall {
+                    center: q,
+                    radius: ball.radius(),
+                    lever: ball.lever(),
+                })
+            }
+            SelectionBoxes::Finishing(finishing) => {
+                let boxes = finishing.boxes(sel.body, self.band);
+                // `selection_ball`'s covers, read once with the finish's boxes.
+                ball_over(sel.faces(), q, |face| {
+                    let cover = boxes.of_face(face).0.as_ref().map_err(Clone::clone)?;
+                    Ok(geom_brep::ExtentBall::of_cover_from(Some(cover), q))
+                })
+            }
+            SelectionBoxes::None => selection_ball(sel.body, sel.faces(), q, self.band),
         }
-        selection_ball(sel.body, sel.faces(), q, self.band)
     }
 
     /// **The faces `ray` reads**, each resolved. The representative of a
@@ -2138,7 +2181,7 @@ impl<'s, 'b, T: geom_brep::ScalarLanes> QueryFaces<'s, 'b, T> {
         &mut self,
         ray: &geom::Ray<T>,
     ) -> Result<RayFaces<'_, T>, RayFault<PointInSolidError>> {
-        let Some(near) = &self.sel.near else {
+        let Some(near) = self.sel.near_boxes() else {
             for &face in self.sel.faces() {
                 self.geo(face).map_err(RayFault::Fatal)?;
             }
@@ -2319,7 +2362,7 @@ fn holds_on_boundary<T: Decide + crate::props::AtRestPolicy>(
             Err(other) => return Rung::refused(other, PointInSolidError::refusal, Err),
         };
         Rung::holds(
-            face_holds(sel.body, face, geo, q, sel.near.as_ref(), band),
+            face_holds(sel.body, face, geo, q, sel.near_boxes(), band),
             SolidContainment::OnBoundary,
             PointInSolidError::refusal,
         )
@@ -2753,11 +2796,21 @@ pub(crate) fn selection_ball<T: geom_brep::ScalarLanes>(
     q: Point3<T>,
     band: Band,
 ) -> Result<SelectionBall<T>, PointInSolidError> {
+    ball_over(faces, q, |face| {
+        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
+        crate::cover::face_ball_about(body, face, q, band)
+    })
+}
+
+/// [`selection_ball`], each face's ball about `q` read by `about`.
+fn ball_over<T: geom_core::Real>(
+    faces: &[FaceKey],
+    q: Point3<T>,
+    about: impl Fn(FaceKey) -> Result<geom_brep::ExtentBall<T>, crate::cover::FaceUncovered>,
+) -> Result<SelectionBall<T>, PointInSolidError> {
     let mut ball: Option<(T, Lever<T>)> = None;
     for &face in faces {
-        // cover-reader: two-sided — each face's ball about the query point is the ray's window and levers the parallel-ray gate: a smaller cover ends the window short of a crossing or skips a ray that crosses; a bigger one only lengthens the window, but reads a crossing for a ray the true reach holds along the carrier
-        let b = crate::cover::face_ball_about(body, face, q, band)
-            .map_err(|_| PointInSolidError::CorruptFace { face })?;
+        let b = about(face).map_err(|_| PointInSolidError::CorruptFace { face })?;
         let (r, l) = (b.radius(), b.lever());
         ball = Some(ball.map_or((r, l), |(r0, l0)| (r0.max(r), l0.max(l))));
     }
@@ -3150,17 +3203,22 @@ pub(crate) type RayCrossings<T> = Crossings<Value<T>, RayHit<Value<T>>, Waiting<
 /// reading of it is on no record.
 ///
 /// **At an edge's end it waits at the near bound of where the ray passes**,
-/// where an edge met stands over its whole passage. That is the earliest it
-/// can lie, so a count that turns before it turns before the place at every
-/// member; and one reached early can only refuse, since a place that waits
-/// answers nothing.
+/// where an edge met stands over its whole passage. That is the earliest the
+/// end can lie, so a count that turns before it turns before the place at
+/// every member whose place is an end too; and one reached early can only
+/// refuse, since a place that waits answers nothing.
 ///
-/// **A member may be shown inside the end where its box is not**, and meet
-/// the edge there. Past the band of the edge's line, both read nothing.
-/// Within it, the box refuses where its count reaches the place, and where
-/// it does not, what the member meets lies past the turn too. One member can
-/// still refuse there: an edge met by a gap nothing placed sets the ray
-/// aside wherever along it it lies
+/// **A member may be shown inside the end where its box is not**, and then
+/// it meets the edge. A met edge stands for its two faces' crossings, wherever
+/// along the ray they lie; a count that comes to one of these comes to all that
+/// lies in band of it, a corner among it. So where a member may be inside, the
+/// place waits at the near bound of these and the passage, and not of the
+/// passage alone ([`ray_crossings`]). An edge met beside it, which the two mark
+/// as a wedge, needs no bound of its own: it shares a face, so it stands for
+/// that face's crossing too, where the place already waits, and no cluster that
+/// holds it is shown before the place. One member can still refuse beside a box
+/// that answers: an edge met by a gap nothing placed sets the ray aside
+/// wherever along it it lies
 /// (`work/attempts/a-face-or-edge-a-ray-meets-past-its-counts-turn-still-sets-the-ray-aside.md`).
 #[derive(Debug)]
 pub(crate) struct Waiting<T> {
@@ -5066,7 +5124,24 @@ pub(crate) fn ray_crossings<N: geom_core::decision::Names, T: geom_brep::ScalarL
         let at = m.at;
         offer(m, (at, at), true)?;
     }
-    let waiting = meets.waiting;
+    // An edge's end that a member may be shown inside waits as near as its
+    // faces' crossings ([`Waiting`]). Where every member's place is an end too,
+    // as at a point, it waits where the ray passes the edge.
+    let mut waiting = meets.waiting;
+    for (at, place) in &mut waiting {
+        if let Place::End { short, .. } = &place.what {
+            let mut open = Wanting::default();
+            for reading in short.iter() {
+                open.note(reading);
+            }
+            if !open.may_settle() {
+                continue;
+            }
+            for c in planes.iter().filter(|c| place.faces.contains(&c.face)) {
+                *at = at.min(lower(c.t));
+            }
+        }
+    }
     // A curved face's crossing at `t`, `outward` its sign there, or what
     // the ray reads nothing at there.
     let mut offer_root =
