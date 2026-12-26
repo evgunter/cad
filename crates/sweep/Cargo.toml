@@ -128,3 +128,8 @@ rayon = { workspace = true }
 [[test]]
 name = "all"
 path = "tests/all.rs"
+
+# Review probe: one suite alone.
+[[test]]
+name = "spt"
+path = "tests/shell_pipe_tee.rs"

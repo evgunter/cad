@@ -23,7 +23,7 @@ impl Prim {
     fn inset(&self, t: f64, e: f64) -> Self {
         let s = if self.op == '-' { -1.0 } else { 1.0 };
         let mut p = self.clone();
-        p.r -= s * t * self.slope.hypot(1.0);
+        if self.kind == "box" { p.r -= s * t; p.slope = self.slope * 1e-3; p.slope -= s * t; p.slope *= 1e3; } else { p.r -= s * t * self.slope.hypot(1.0); }
         p.a += s * e; p.b -= s * e;
         p
     }
@@ -36,7 +36,7 @@ impl Prim {
         let mut m = self.map();
         let body: Body<f64> = match &self.kind[..] {
             "rod" => prism_at(vec![(Point2::new(-self.r, 0.0), 1.0), (Point2::new(self.r, 0.0), 1.0)], self.a, self.b - self.a, tol).into(),
-            "box" => { let (h, w) = (self.r, self.slope); prism_at(vec![(Point2::new(-h, -w), 0.0), (Point2::new(h, -w), 0.0), (Point2::new(h, w), 0.0), (Point2::new(-h, w), 0.0)], self.a, self.b - self.a, tol).into() }
+            "box" => { let (h, w) = (self.r, self.slope * 1e-3); prism_at(vec![(Point2::new(-h, -w), 0.0), (Point2::new(h, -w), 0.0), (Point2::new(h, w), 0.0), (Point2::new(-h, w), 0.0)], self.a, self.b - self.a, tol).into() }
             "cone" => {
                 let r = |z: f64| self.r - self.slope * z;
                 let v = [(0.0, self.a), (r(self.a), self.a), (r(self.b), self.b), (0.0, self.b)].map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
@@ -60,7 +60,7 @@ impl Prim {
         let ends = (self.a - z).max(z - self.b);
         match &self.kind[..] {
             "rod" => (rho - self.r).max(ends),
-            "box" => (x.abs() - self.r).max(y.abs() - self.slope).max(ends),
+            "box" => (x.abs() - self.r).max(y.abs() - self.slope * 1e-3).max(ends),
             "cone" => ((rho - self.r + self.slope * z) / self.slope.hypot(1.0)).max(ends),
             _ => rho.hypot(z) - self.r,
         }
@@ -82,7 +82,7 @@ fn build(ps: &[Prim]) -> Result<AtRestBody<f64>, String> {
     }
     Ok(body)
 }
-fn cut(s: &str) -> String { s.chars().take(260).collect() }
+fn cut(s: &str) -> String { s.chars().take(700).collect() }
 fn measured(b: &AtRestBody<f64>) -> (f64, f64) {
     let tol = Tol::witness();
     let e = topo::mass_properties(b, tol, topo::test_support::pinned_resolution(tol)).unwrap().enclosure;
@@ -127,6 +127,17 @@ fn misplaced(ts: &Tris, at: &[&Tris], want: impl Fn([f64; 3]) -> f64, delta: f64
     } }
     (bad, asked)
 }
+/// The sketch records of `b`: how many, and how far the worst runs from its edge.
+fn records(b: &Body<f64>) -> String {
+    let (mut n, mut none, mut worst) = (0, 0, 0.0f64);
+    for (_, r) in b.edges() {
+        let Some(c) = b.get_curve_geom(r.curve).and_then(topo::CurveGeom::certified) else { continue };
+        let Some(d) = c.authority().declared() else { none += usize::from(matches!(c.carrier(), geom::Curve3::Line(_))); continue };
+        n += 1; let (t0, t1) = c.params();
+        for i in 0..=10 { let s = i as f64 / 10.0; worst = worst.max(d.eval(s).distance(c.carrier().eval(t0 + (t1 - t0) * s))); }
+    }
+    format!(" records={n} bare-lines={none} off={worst:.1e}")
+}
 fn step(b: &AtRestBody<f64>) -> Result<AtRestBody<f64>, String> {
     let tol = Tol::witness();
     let text = step_export::step_string(b, &step_export::StepOptions::default(), tol).map_err(|e| cut(&format!("export {e:?}")))?;
@@ -150,11 +161,12 @@ fn origins(before: &Body<f64>, bm: &Tris, after: &Body<f64>, am: &Tris,
     vs: &[(topo::VertexKey, topo::VertexOrigin)], es: &[(topo::EdgeKey, topo::EdgeOrigin)], fs: &[(FaceKey, FaceKey)]) -> String {
     use topo::{EdgeOrigin as E, VertexOrigin as V};
     let at = |b: &Body<f64>, v| v3(*b.get_point(b.get_vertex(v).unwrap().point).unwrap());
+    let mut far = String::new();
     let (mut dv, mut de, mut df): (f64, f64, f64) = (0.0, 0.0, 0.0);
     let mut seen = std::collections::BTreeMap::new();
     let mut tally = [0; 6];
     for (k, o) in vs { if after.get_vertex(*k).is_none() { continue; } match o {
-        V::Vertex(s) => { dv = dv.max(norm(sub(at(after, *k), at(before, *s)))); *seen.entry(format!("{s:?}")).or_insert(0) += 1; }
+        V::Vertex(s) => { let (p, q) = (at(after, *k), at(before, *s)); if norm(sub(p, q)) > dv { far = format!(" far {k:?} at {:.2?} is said to be {s:?} at {:.2?}", p.map(|x| x * 1e3), q.map(|x| x * 1e3)); } dv = dv.max(norm(sub(at(after, *k), at(before, *s)))); *seen.entry(format!("{s:?}")).or_insert(0) += 1; }
         V::Crossing { edge, .. } => { tally[0] += 1; let p = at(after, *k); let d = samples(before, *edge).iter().map(|q| norm(sub(p, *q))).fold(f64::INFINITY, f64::min); dv = dv.max(d); } } }
     for (k, o) in es { if after.get_edge(*k).is_none() { continue; } match o { E::Edge(s) => { *seen.entry(format!("{s:?}")).or_insert(0) += 1; } E::Whole(_) => tally[1] += 1, E::PartOf(_) => tally[2] += 1 }
         let old: Vec<_> = o.edges().iter().flat_map(|&e| samples(before, e)).collect();
@@ -162,8 +174,8 @@ fn origins(before: &Body<f64>, bm: &Tris, after: &Body<f64>, am: &Tris,
         for p in &new[4..37] { de = de.max(old.iter().map(|q| norm(sub(*p, *q))).fold(f64::INFINITY, f64::min)); } }
     let twice = seen.iter().filter(|(_, n)| **n > 1).count();
     for (k, s) in fs { let old: Vec<_> = bm.iter().filter(|t| t.0 == *s).collect(); let new: Vec<_> = am.iter().filter(|t| t.0 == *k).collect();
-        for t in new.iter().step_by((new.len() / 60).max(1)) { let c = [0, 1, 2].map(|i| (t.1[0][i] + t.1[1][i] + t.1[2][i]) / 3.0); df = df.max(old.iter().map(|q| dist_tri(c, &q.1)).fold(f64::INFINITY, f64::min)); } }
-    format!("dv={:.3} de={:.3} df={:.3} twice={twice} cross={} whole={} part={}", dv * 1e3, de * 1e3, df * 1e3, tally[0], tally[1], tally[2])
+        for t in new.iter().step_by((new.len() / 12).max(1)) { let c = [0, 1, 2].map(|i| (t.1[0][i] + t.1[1][i] + t.1[2][i]) / 3.0); df = df.max(old.iter().map(|q| dist_tri(c, &q.1)).fold(f64::INFINITY, f64::min)); } }
+    format!("dv={:.3} de={:.3} df={:.3} twice={twice} cross={} whole={} part={}{far}", dv * 1e3, de * 1e3, df * 1e3, tally[0], tally[1], tally[2])
 }
 // HEAD-ONLY END
 fn run(line: &str) -> Result<String, String> {
@@ -185,7 +197,7 @@ fn run(line: &str) -> Result<String, String> {
     let refused = |s: String, r: String| { let short = s.split_whitespace().collect::<Vec<_>>().join(" "); format!("REFUSED [{}] {}", if reference.is_ok() { "ref builds" } else { "no ref" }, cut(&(short + " || " + &r))) };
     #[allow(unused_mut, unused_assignments)]
     let mut note = String::new();
-    let delta = 4e-5;
+    let delta = if t < 3e-4 { 2e-5 } else { 1e-4 };
     let bm = tris(&mesh::tessellate(&body, delta, tol).map_err(|e| cut(&format!("OPMESH {e:?}")))?);
     let out: AtRestBody<f64> = if let Some(k) = alone {
         let mut b = body.clone().into_body();
@@ -193,7 +205,7 @@ fn run(line: &str) -> Result<String, String> {
         let sg = if ps[k].op == '-' { 1.0 } else { -1.0 };
         let faces: Vec<FaceKey> = body.faces().map(|(f, _)| f).filter(|f| matches!(body.face_surface(*f), Ok(geom::Surface::Cylinder { radius, .. }) if (radius.get() - r).abs() < 1e-7)).collect();
         // The offset is along the chart normal: a rod shrinks and a hole grows.
-        let got = topo::replace_faces_offset(&mut b, &faces, -sg * t, tol, WorkAllowance::ONE);
+        let got = topo::replace_faces_offset(&mut b, &faces, sg * t, tol, WorkAllowance::ONE);
         match got { Ok(_o) => {
             let b = finished("moved", b, tol);
             // HEAD-ONLY BEGIN
@@ -208,13 +220,16 @@ fn run(line: &str) -> Result<String, String> {
             b }
             Err(e) => return Err(refused(format!("{e}"), format!("{e:?}"))) }
     } else {
-        match topo::shell_open(&body, t, &flat, tol, WorkAllowance::ONE) {
+        let went = topo::shell_open(&body, t, &flat, tol, WorkAllowance::ONE);
+        note = format!("{}ms ", clock.elapsed().as_millis());
+        if has("time") { return Ok(format!("door {note}")); }
+        match went {
             Ok(s) => {
                 // HEAD-ONLY BEGIN
                 let am = tris(&mesh::tessellate(&s.body, delta, tol).map_err(|e| cut(&format!("BADMESH {e:?}")))?);
                 let dead = &s.naming.dead.faces;
                 let fs: Vec<_> = s.naming.inner.iter().filter(|(k, _)| !dead.contains(k)).copied().collect();
-                note = origins(&body, &bm, &s.body, &am, &s.naming.inner_vertices, &s.naming.inner_edges, &fs);
+                note += &origins(&body, &bm, &s.body, &am, &s.naming.inner_vertices, &s.naming.inner_edges, &fs);
                 // HEAD-ONLY END
                 if has("names") { println!("  naming {:?}", s.naming); }
                 s.body
@@ -223,6 +238,7 @@ fn run(line: &str) -> Result<String, String> {
         }
     };
     let ms = clock.elapsed().as_millis();
+    note += &records(&out);
     let mut flags = Vec::new();
     if let Err(e) = topo::validate_geometric(&out, tol) { flags.push(cut(&format!("TIER3 {e:?}"))); }
     let (v, area) = measured(&out);

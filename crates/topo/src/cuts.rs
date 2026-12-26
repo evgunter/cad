@@ -662,6 +662,13 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
                 });
             }
         }
+        if mutant(26) {
+            // The laid edges in the line's order, which `Trace::vertices` reads them in.
+            let at = |body: &Body<T>, l: &Laid| (body.point_of(l.ends[0], proven(&body.vertices, l.ends[0], EntityId::Vertex)) - line.origin).dot(line.dir.get());
+            for end in 1..laid.len() { for k in (1..=end).rev() {
+                if decide(CutRead::Order, Margin::of(at(body, &laid[k - 1]) - at(body, &laid[k])), band).map_err(esc)? == Sign::Positive { laid.swap(k - 1, k); }
+            } }
+        }
         if let Some(&face) = owed.first() {
             return Err(refused(face, CutTrouble::OtherFaces));
         }
@@ -1217,7 +1224,13 @@ fn corners<T: Decide + crate::props::AtRestPolicy>(
         let curve = body.proven_edge(edge).certified();
         curve.map_or(t, |c| t * c.carrier().deriv(c.params().0).norm())
     };
-    order(&mut splits, |s| if mutant(15) { metres(s) } else { -metres(s) }, band)?;
+    if mutant(25) {
+        // Each edge's own splits alone are ordered.
+        splits.sort_by_key(|s| s.1);
+        for run in splits.chunk_by_mut(|a, b| a.1 == b.1) { order(run, |s| -metres(s), band)?; }
+    } else {
+        order(&mut splits, |s| if mutant(15) { metres(s) } else { -metres(s) }, band)?;
+    }
     for (k, edge, t) in splits {
         let made = body
             .split_edge(edge, t, tol)
