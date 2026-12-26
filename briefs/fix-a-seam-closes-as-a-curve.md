@@ -21,7 +21,8 @@ fixes, no MAJOR. This is a P0, so do these and no more, beside what is left of
    the tolerance) and does not assert that the file is damaged.
 6. **The bound's row**: `briefs/reports/review-pr-11332-row-bound.rs` is the reviewer's
    draft and was never compiled. Take it in place of the row's own generator: `test_utils::fuzz`,
-   higher degrees, and one reading at an enclosure. See it go red with the pairs cut to neighbours.
+   higher degrees, and one reading at an enclosure. The row as it stands goes red with the pairs cut to neighbours (the report's last section), and its
+   successor has to as well.
 7. **A row for the face split along the seam** (claim 1's table), if it builds fast. The probe
    that made it is in `briefs/reports/review-pr-11332-probe.rs`.
 8. The other style findings: the two on names (Q7) at your judgement, with a line each in the

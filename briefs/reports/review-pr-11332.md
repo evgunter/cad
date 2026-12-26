@@ -117,3 +117,17 @@ Exercised: Q1, Q2, Q3, Q4, Q5, Q6, Q7.
 
 - **Disclosed:** the in-band fold to "open", already tracked. It should also carry finding 2's window and finding 5's sentence.
 - **Silent:** the mint's own message (finding 4) and the out-of-range weights (finding 1). Finding 1's mend is small enough for this PR; finding 4 can go here or on a row of its own.
+
+## Added by the orchestrator, 19:30Z: the batch that was still running
+
+The PR's own rows on 3783159db84, debug, default ε, by the reviewer's switches:
+
+| Mutant | `geom-brep` rows | `topo` rows | the torn-wall files (`topo`, `step-import`) |
+|---|---|---|---|
+| none | 41 pass | 19 pass | 3 and 1 pass |
+| 1, share left out | 3 red | pass | 2 and 1 red |
+| 2, pairs cut to neighbours | the bound's row is red | pass | not read |
+| 3, one side's weights alone | the bound's row is red | pass | not read |
+
+So the bound's row as it stands does catch the neighbours. The last pair in place of the
+greatest, the greater of gap and share, and the seventh switch had not ended.
