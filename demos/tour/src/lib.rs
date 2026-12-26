@@ -1056,8 +1056,9 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 }
 
-/// The two certified cells: the plate's tolerance study (M10-6 §6) and
-/// the chain on the certified lane (E6/E12). Narration only, and off
+/// The certified cells: the plate's tolerance study (M10-6 §6), the
+/// chain on the certified lane (E6/E12) and the fit of one of its joints
+/// (E3/E7). Narration only, and off
 /// the scene walk — their subject is the certified scalar's leaves, not
 /// a body, and they cost minutes where the walk's scenes cost seconds.
 fn certified_cells(tol: Tol) {
@@ -1065,6 +1066,8 @@ fn certified_cells(tol: Tol) {
     tolerance::narration(tol);
     println!("\n-- the chain on the certified lane (E6/E12: one leaf per link count, measured) --");
     chaintol::narration(tol);
+    println!("\n-- one joint of the chain (E3/E7: a clearance, claimed and certified) --");
+    chain::fit_narration(tol);
 }
 
 /// The `demo-tour` command line: `<outdir>`, or one of the named modes below.

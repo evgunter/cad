@@ -37,3 +37,21 @@ leaf's midpoint, yet `ClearanceMass::price`
 of its box, so a report that sums both adds unlike things. The same fix
 answers it: a drive that bisects a box-dependent lower bound, as it does
 an upper one, prices only leaves whose `Violated` holds throughout.
+
+## Evidence: a pin in its bore (2026-12-26, DEMOS)
+
+The tour's `chain::joint` (`demos/tour/src/chain.rs`): a pin of radius 0.80 mm
+in a bore of radius 0.85 mm, each ±0.01 mm, so the gap is 0.05 mm as drawn and
+at least 0.03 mm over the box. Default ε, `ci-tour` profile, one leaf:
+
+| seats | claim | over the box |
+|---|---|---|
+| the two walls | at least 0.03 mm | Holds, one cell pair, about 1.5 s |
+| the two walls | at least 0.05 mm (fails over part of the box) | refuses, 65,536 pairs, 90 s |
+| the two bodies | at least 0.001 mm | Holds, 18 pairs, 2.4 s |
+| the two bodies | at least 0.02 mm (true everywhere) | refuses, 65,536 pairs, 35 s |
+
+At the drawn sizes both seatings answer at once. The bodies' refusals name
+cap faces among their pairs: the pin's caps are flush with the plate's. So the
+sentence a person would write, "the pin clears the link", is the one that
+does not certify, and the scene seats the two walls instead.

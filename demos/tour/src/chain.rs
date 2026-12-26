@@ -44,6 +44,15 @@
 //! is the distance between the two pins' axes: a true-position error,
 //! nominally zero, first order in every joint.
 //!
+//! # One joint, as it is made
+//!
+//! The study's links are bars, butted end to end, because it asks only
+//! where the pins stand. [`joint`] is the part itself: a link plate with
+//! a round end and a bore at each pin, and a pin in the first bore. It
+//! claims that the pin clears the bore by [`RUNNING_CLEARANCE`], and
+//! [`fit_narration`] asks that of the sizes as drawn and of every size
+//! the shop may cut.
+//!
 //! # What was awkward to write, stated rather than smoothed over
 //!
 //! Per `memories/demo-purpose.md`, the awkwardness is the finding:
@@ -73,18 +82,34 @@
 //!    residents off by hand** ([`census`]): `ChecksConfig` has no
 //!    one-resident spelling, and the full registry costs a replay per
 //!    evaluation for rows this study does not read.
+//! 5. **The clearance is claimed between two walls, not two bodies.**
+//!    "The pin clears the link" is the natural sentence, and it holds as
+//!    drawn. Over a box of sizes only the two walls answer, in one pair
+//!    of cells: the bodies' flush caps are split until the budget ends
+//!    (`work/clear/a-lower-bounds-box-dependent-refusal-gives-the-drive-no-cue.md`).
+//! 6. **An extrude's wall has no name builder**, so [`joint`] spells the
+//!    bore's as a `StableName` by hand, where a revolve's band has one
+//!    (`work/borders/meridian-edge-has-no-minting-builder.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use pncad::analysis::{
+    AnalysisPolicy, ClearanceMemo, ClearanceOutcome, DriveConfig, analyzed_box, assertion_at,
+    clearances_at_nominal, drive,
+};
 use pncad::document::{
-    AssertionRelation, CancelToken, Coord, Dimension, Distribution, DocEdit, DocumentId,
-    EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node, ProfileDoc,
-    ProfileProgram, RecipeNodeId, SitedRef, TargetAxis, VarName, apply, evaluate,
+    AssertionRelation, CancelToken, ClearanceBounds, Coord, Dimension, Distribution, DocEdit,
+    DocumentId, EvalOptions, Evaluation, Formula, FreeVar, LoopProgram, MeasurePrimitive, Node,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, TargetAxis, VarName, apply,
+    evaluate,
 };
 use pncad::geom::Surface;
 use pncad::geom_core::Tol;
-use pncad::prelude::AuthoredNode;
-use pncad::select::{EntityKind, GeomPred, NamePat, Selector, SurfaceKindSet, select_where};
+use pncad::prelude::{ArrivesTangent, AuthoredNode, Open, StableName, p2};
+use pncad::profile::End;
+use pncad::select::{
+    EntityKind, GeomPred, NamePat, RoleSeg, Selector, SurfaceKindSet, select_where,
+};
 use pncad::topo::{Body, SurfaceKey};
 
 /// The nominal link length, in metres (12 mm) — one joint pin to the
@@ -97,6 +122,16 @@ pub const LINK_HEIGHT: f64 = 3.0e-3;
 pub const LINK_THICKNESS: f64 = 2.0e-3;
 /// The joint pin's radius, in metres (0.8 mm).
 pub const PIN_RADIUS: f64 = 0.8e-3;
+
+/// The link's bore radius, in metres (0.85 mm): a running fit on the
+/// pin, 0.05 mm all round as drawn.
+pub const BORE_RADIUS: f64 = 0.85e-3;
+/// The shop's tolerance on each of the two radii: ±0.01 mm.
+pub const RADIUS_TOLERANCE: f64 = 1.0e-5;
+/// **The requirement on the fit: the pin clears its bore by at least
+/// 0.03 mm**, the room its lubricant needs. It is all there is with the
+/// bore at its smallest and the pin at its largest.
+pub const RUNNING_CLEARANCE: f64 = 3.0e-5;
 
 /// How many links the demo's chain has. Ev's request says "4ish"; the
 /// certified table runs the same document at 1, 2, 3 and 4.
@@ -583,4 +618,181 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         bars,
         pins,
     }
+}
+
+/// One joint of the chain as it is made: a link plate with a bore at
+/// each end, and a pin standing in the first.
+pub struct Joint {
+    /// The document itself.
+    pub doc: ProfileDoc,
+    /// The `Assertion` that the pin clears the plate.
+    pub assertion: RecipeNodeId,
+}
+
+/// **The pin in its bore, and the least gap round it that `least`
+/// asks for.**
+///
+/// The two radii are the document's variables, each with its shop
+/// tolerance, so the one claim can be read at the drawn sizes and over
+/// every size the shop may cut.
+pub fn joint(least: f64, tol: Tol) -> Joint {
+    let mut doc = ProfileDoc::empty(DocumentId::derive("pncad-demo-chain-joint"), tol);
+    let radius = |doc: &mut ProfileDoc, name: &'static str, value: f64| {
+        let applied = apply(
+            doc,
+            &DocEdit::DeclareVar {
+                name: VarName::from_static(name),
+                def: pncad::document::VarDecl::Free(FreeVar::continuous_with(
+                    Dimension::Length,
+                    value,
+                    Distribution::Uniform {
+                        lo: -RADIUS_TOLERANCE,
+                        hi: RADIUS_TOLERANCE,
+                    },
+                )),
+            },
+            tol,
+        )
+        .expect("the radius applies");
+        *doc = applied.doc;
+        Formula::named(VarName::from_static(name), Dimension::Length)
+    };
+    let bore_r = radius(&mut doc, "bore_r", BORE_RADIUS);
+    let pin_r = radius(&mut doc, "pin_r", PIN_RADIUS);
+
+    let circle = |x: f64, radius: &Formula| LoopProgram::Circle {
+        centre: [len(x), Formula::zero(Dimension::Length)],
+        radius: radius.clone(),
+    };
+    let solid = |doc: &mut ProfileDoc, loops: Vec<LoopProgram<Formula>>| {
+        let profile = insert(
+            doc,
+            Node::Profile(ProfileProgram {
+                loops,
+                ids: Vec::new(),
+                on: None,
+            }),
+            tol,
+        );
+        insert(
+            doc,
+            Node::Extrude {
+                profile: profile.into(),
+                distance: len(LINK_THICKNESS),
+                slide: pncad::document::straight(),
+            },
+            tol,
+        )
+    };
+    let outline =
+        LoopProgram::from_recorded(&link_outline(tol).program).expect("a recording lifts");
+    let link = solid(
+        &mut doc,
+        vec![outline, circle(0.0, &bore_r), circle(LINK_LENGTH, &bore_r)],
+    );
+    let pin = solid(&mut doc, vec![circle(0.0, &pin_r)]);
+    // The wall swept from `loop_`, a circle and so one piece of the
+    // profile `solid` extrudes.
+    let wall = |doc: &ProfileDoc, solid: RecipeNodeId, loop_: usize| {
+        let Some(Node::Extrude { profile, .. }) = doc.node(solid) else {
+            panic!("node {} is an extrude", solid.0);
+        };
+        let Some(Node::Profile(program)) = doc.operation_of(*profile).and_then(|p| doc.node(p))
+        else {
+            panic!("an extrude's operand is a profile");
+        };
+        let piece = program
+            .pieces(&doc.var_env::<f64>(), tol)
+            .expect("the profile replays")
+            .edge(loop_, 0)
+            .expect("a circle is one piece");
+        StableName {
+            kind: EntityKind::Face,
+            node: solid,
+            path: vec![RoleSeg::Lateral(piece.into())],
+        }
+    };
+    let (bore_wall, pin_wall) = (wall(&doc, link, 1), wall(&doc, pin, 0));
+    let mut stand = |body: RecipeNodeId| {
+        let placed = crate::world::place_in_world(&doc, body, tol);
+        doc = placed.doc;
+        placed.placement
+    };
+    let (link, pin) = (stand(link), stand(pin));
+    doc = crate::world::set_product(&doc, &[link, pin].map(Operand::Node), tol);
+
+    let assertion = insert(
+        &mut doc,
+        Node::clearance(
+            SitedRef::new(pin, pin_wall),
+            SitedRef::new(link, bore_wall),
+            ClearanceBounds::AtLeast(len(least)),
+        ),
+        tol,
+    );
+    Joint { doc, assertion }
+}
+
+/// **"Does the pin clear its bore by at least this much?"**, asked of
+/// the sizes as drawn and then of every size the shop may cut.
+pub fn fit_narration(tol: Tol) {
+    let Joint { doc, assertion } = joint(RUNNING_CLEARANCE, tol);
+    let stop = pncad::document::Stop::default();
+    let drawn = clearances_at_nominal(&doc, &mut ClearanceMemo::new(), None, &stop, tol)
+        .expect("nothing stops the run");
+    assert!(
+        matches!(&drawn[..], [only] if only.answer == ClearanceOutcome::Holds),
+        "the pin clears its bore as drawn: {drawn:?}"
+    );
+    let whole = DriveConfig {
+        max_leaves: 1,
+        ..DriveConfig::default()
+    };
+    let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+    let verdict = drive(&doc, &analyzed, &whole, &stop, tol).expect("the joint builds as drawn");
+    let [leaf] = verdict.certified() else {
+        panic!(
+            "the joint is one build at every size: {:?}",
+            verdict.refused()
+        );
+    };
+    let answer = assertion_at(&doc, assertion, &leaf.box_, verdict.symbolic(), &stop, tol)
+        .expect("nothing stops the run")
+        .expect("the claim is an assertion");
+    assert_eq!(
+        answer.holds(),
+        Some(true),
+        "the pin clears its bore at every size: {answer:?}"
+    );
+    println!(
+        "   the pin (r {:.2} mm) in its bore (r {:.2} mm): clear by at least {:.3} mm as drawn, \
+         and CERTIFIED so for every pair of radii within ±{:.2} mm",
+        PIN_RADIUS * 1e3,
+        BORE_RADIUS * 1e3,
+        RUNNING_CLEARANCE * 1e3,
+        RADIUS_TOLERANCE * 1e3
+    );
+}
+
+/// The link plate's outline: two half-circles about the two pin
+/// centres, and the straights between them.
+fn link_outline(tol: Tol) -> pncad::profile::ClosedLoop<f64> {
+    let r = LINK_HEIGHT / 2.0;
+    Open.at(p2(0.0, -r))
+        .line_to(p2(LINK_LENGTH, -r), tol)
+        .expect("the lower straight")
+        .tangent()
+        .arc_to(
+            End {
+                p: p2(LINK_LENGTH, r),
+            },
+            tol,
+        )
+        .expect("the far end, a half-circle about its pin")
+        .tangent()
+        .line_to(p2(0.0, r), tol)
+        .expect("the upper straight")
+        .tangent()
+        .arc_to(End { p: ArrivesTangent }, tol)
+        .expect("the near end, a half-circle about its pin")
 }
