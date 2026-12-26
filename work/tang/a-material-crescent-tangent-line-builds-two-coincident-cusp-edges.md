@@ -132,3 +132,19 @@ common with a box whose face is `x = 0.6`, refuses `CarryRefused { row: Found,
 refusal: Unread }`, and builds for the bar less the box and for the union.
 The same with the face within 0.3 ε of 0.6. It is the common part of this
 row's *Owed* 1, with a plane and a cylinder wall.
+
+## 2026-12-26: tier 3′ reads the form
+
+`census::line_wedges` reads a cusp's and a slit's own two sheets, and a
+sheet of one edge along a bound of the other's, one order down
+(`census::beside`). So the two coincident knife edges pass tier 3′ on
+their edge–edge record, and the seam form (each wall its own edge on the
+line) is refused, at rest and at the Boolean's result gate: the poses of
+the 2026-12-07 section refuse `LineWedges { fault: Overlap }` where they
+built it. `sweep/tests/two_knife_edges_on_a_tangent_line.rs` builds the
+form by hand, for a line that ends inside the plane face at both ends:
+the wall's edge on the line doubled (`mef`), the face between the two
+made the plane face's ring (`kfmrh_describing`).
+
+Two spline faces on one ray are not ordered, and refuse
+`TouchUnread::Degenerate`.

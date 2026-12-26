@@ -1263,9 +1263,13 @@ fn a_box_over_the_cusp_line_answers_every_op() {
 /// `z ∈ [0, 1]`, their walls tangent along the ruling `x = 2, y = 0`
 /// with their outward normals agreeing there. The glue door glues the
 /// walls `Tangent`, claiming nothing of the materials, the lump reads
-/// the thin wall `In`, and each op is tier-3 valid at its closed form.
+/// the thin wall `In`, and each op is tier-3 valid at its closed form,
+/// but for the difference: its thin wedges are material, so it owes two
+/// knife edges on the line, and the join pairs each wall with itself,
+/// which the result's gate refuses
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 #[test]
-fn a_nested_aligned_touch_answers_every_op() {
+fn a_nested_aligned_touch_answers_every_op_but_its_crescent() {
     let disc =
         |what: &str, c: ProfileLoop<f64>| finished(what, extruded(vec![c], 0.0, 1.0).body, tol());
     let fat = disc("the fat disc", circle(0.0, 0.0, 2.0));
@@ -1276,11 +1280,6 @@ fn a_nested_aligned_touch_answers_every_op() {
             "fat ∪ thin",
             topo::union(&fat, &thin, tol()),
             Some(4.0 * pi),
-        ),
-        (
-            "fat ∖ thin",
-            topo::subtract(&fat, &thin, tol()),
-            Some(3.0 * pi),
         ),
         ("thin ∖ fat", topo::subtract(&thin, &fat, tol()), None),
         ("fat ∩ thin", topo::intersect(&fat, &thin, tol()), Some(pi)),
@@ -1300,6 +1299,17 @@ fn a_nested_aligned_touch_answers_every_op() {
             (other, want) => panic!("{name}: want {want:?}, got {other:?}"),
         }
     }
+    let cut = topo::subtract(&fat, &thin, tol());
+    assert!(
+        matches!(
+            cut,
+            Err(topo::BooleanError::LineWedges {
+                fault: topo::LineWedgeFault::Overlap { .. },
+                ..
+            })
+        ),
+        "fat ∖ thin: {cut:?}"
+    );
 }
 
 /// **A thin shoulder's seam is clean at its build ε.** The wall piece

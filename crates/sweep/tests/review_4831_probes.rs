@@ -153,6 +153,17 @@ fn refuses_the_cusp(pose: &str, row: &str) {
     );
 }
 
+/// **A row refused `LineWedges` (`Overlap`)**: a material crescent whose
+/// line the join leaves each wall's own edge on, where the material owes
+/// two knife edges
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
+fn refuses_the_seams(pose: &str, row: &str) {
+    assert!(
+        row.starts_with("REFUSED LineWedges") && row.contains("bound overlapping material"),
+        "{pose}: {row}"
+    );
+}
+
 /// Every op answered.
 fn all_answer(pose: &str, got: &[String]) {
     assert!(got.iter().all(|r| r.starts_with("OK")), "{pose}: {got:#?}");
@@ -213,14 +224,11 @@ fn grid() -> Vec<Point3<f64>> {
 /// the disc's caps coplanar with the plate's and facing the same way. The
 /// pair glues `Tangent`, and at the line's end vertices the caps' sectors
 /// overlap in the crescent between the disc's rim and the bore's
-/// (`boolean::sectors` `bounds_overlap`). Every op answers at its closed
-/// form. `A ∩ B` is the disc less the bore, pinched along the line in
-/// the form main builds for a nested internal kiss, each operand's own
-/// edge on the line and an edge–edge record of the two, though its
-/// crescents are material: pinned as it stands, it turns when that row's
-/// typed refusal lands
-/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
-/// The same pair with a taller disc answers every op too
+/// (`boolean::sectors` `bounds_overlap`). Every op but `A ∩ B` answers
+/// at its closed form. `A ∩ B` is the disc less the bore, whose
+/// crescents beside the line are material, and refuses
+/// ([`refuses_the_seams`]). The same pair with a taller disc answers
+/// alike
 /// ([`p1_a_bore_inside_a_tall_disc_touching_its_wall`]).
 #[test]
 fn p1_a_bore_inside_a_disc_touching_its_wall() {
@@ -241,12 +249,13 @@ fn p1_a_bore_inside_a_disc_touching_its_wall() {
         [Some(36.0), Some(pi), Some(36.0 - 4.0 * pi), Some(3.0 * pi)],
         &grid(),
     );
-    all_answer("p1", &got);
+    all_answer("p1", &got[..3]);
+    refuses_the_seams("p1: A ∩ B", &got[3]);
 }
 
 /// [`p1_a_bore_inside_a_disc_touching_its_wall`] with the disc run past
 /// the plate both ways (z ∈ [−1, 2]), so no cap is coplanar: the
-/// overlapping tangency answers every op.
+/// overlapping tangency answers every op but the disc less the bore.
 #[test]
 fn p1_a_bore_inside_a_tall_disc_touching_its_wall() {
     let pi = std::f64::consts::PI;
@@ -271,11 +280,13 @@ fn p1_a_bore_inside_a_tall_disc_touching_its_wall() {
         ],
         &grid(),
     );
-    all_answer("p1 tall", &got);
+    all_answer("p1 tall", &got[..3]);
+    refuses_the_seams("p1 tall: A ∩ B", &got[3]);
 }
 
 /// Aligned normals, a bore inside a bigger bore: plate − D(0,0,2) and
-/// plate − D(1,0,1). B ∖ A is the lune with a cusp along the line.
+/// plate − D(1,0,1). B ∖ A is the lune whose thin wedges on
+/// the line are material, and refuses ([`refuses_the_seams`]).
 #[test]
 fn p2_a_bore_inside_a_bigger_bore() {
     let pi = std::f64::consts::PI;
@@ -300,7 +311,8 @@ fn p2_a_bore_inside_a_bigger_bore() {
         [Some(36.0 - pi), None, Some(3.0 * pi), Some(36.0 - 4.0 * pi)],
         &grid(),
     );
-    all_answer("p2", &got);
+    all_answer("p2", &[0, 1, 3].map(|k| got[k].clone()));
+    refuses_the_seams("p2: B ∖ A", &got[2]);
 }
 
 /// How far off tangency [`p3_a_nested_touch_just_off_tangent`] moves
@@ -455,7 +467,7 @@ fn p5_the_plane_tangent_to_a_hole_by_membership() {
     );
 }
 
-/// `wedge_end_doors::a_nested_aligned_touch_answers_every_op`, read by
+/// `wedge_end_doors::a_nested_aligned_touch_answers_every_op_but_its_crescent`, read by
 /// point membership as well.
 #[test]
 fn p6_the_nested_aligned_touch_by_membership() {
@@ -471,7 +483,8 @@ fn p6_the_nested_aligned_touch_by_membership() {
         [Some(4.0 * pi), Some(3.0 * pi), None, Some(pi)],
         &grid(),
     );
-    all_answer("p6", &got);
+    all_answer("p6", &[0, 2, 3].map(|k| got[k].clone()));
+    refuses_the_seams("p6: A ∖ B", &got[1]);
 }
 
 /// Opposed normals, VOID crescent, a line through a plane face's
@@ -499,7 +512,7 @@ fn p7_a_disc_against_a_slab_face() {
 }
 
 /// The nested aligned touch with the thin disc run past the fat one both
-/// ways (z ∈ [−1, 2]): every op answers.
+/// ways (z ∈ [−1, 2]): every op answers but the fat one less the thin.
 #[test]
 fn p8_a_long_thin_disc_nested_in_a_fat_one() {
     let pi = std::f64::consts::PI;
@@ -514,7 +527,8 @@ fn p8_a_long_thin_disc_nested_in_a_fat_one() {
         [Some(6.0 * pi), Some(3.0 * pi), Some(2.0 * pi), Some(pi)],
         &grid(),
     );
-    all_answer("p8", &got);
+    all_answer("p8", &[0, 2, 3].map(|k| got[k].clone()));
+    refuses_the_seams("p8: A ∖ B", &got[1]);
 }
 
 /// A rod (r 1 about (1, 0), z ∈ [−1, 2]) seated in a plate's bore (r 2
@@ -547,9 +561,10 @@ fn p9_a_rod_seated_in_a_plates_bore() {
 /// the fat disc's ruling edge is too short for its height off the
 /// tangent plane to show. Every op answers at its closed form, tier 3
 /// clean, or refuses typed where [`sliver_refusal`] pins it, both
-/// operand orders; never `ClassificationInvariant`. `A ∖ B` leaves two
-/// seam edges on the tangent ruling, and finishes at tier 3′, the pair
-/// recorded, wherever it builds.
+/// operand orders; never `ClassificationInvariant`. `A ∖ B` keeps the
+/// thin wedges beside the ruling as material, where the join leaves each
+/// wall's own edge, and refuses `LineWedges` (`Overlap`) wherever the
+/// other ops build.
 #[test]
 fn p10_the_sliver_family() {
     let pi = std::f64::consts::PI;
@@ -577,7 +592,12 @@ fn p10_the_sliver_family() {
             ("B ∩ A", topo::intersect(&b, &a, tol()), meet),
         ] {
             let row = format!("p10 h={h:e} {name} eps {eps:e}");
-            let pinned = sliver_refusal(h);
+            let pinned = match sliver_refusal(h) {
+                None if name == "A ∖ B" => {
+                    Some(Sliver::Refuses(topo::BooleanErrorKind::LineWedges))
+                }
+                pinned => pinned,
+            };
             match got {
                 Ok(topo::BooleanResult::Body(r)) => {
                     let v = topo::test_support::pinned_volume("the measured body", &r.body, tol())
@@ -595,13 +615,6 @@ fn p10_the_sliver_family() {
                         pinned.is_none(),
                         "{row}: answered where {pinned:?} is pinned"
                     );
-                    if name == "A ∖ B" {
-                        assert_eq!(
-                            r.body.bar(),
-                            topo::Bar::Tier3Prime,
-                            "{row}: the seam pair recorded and confirmed"
-                        );
-                    }
                 }
                 Ok(topo::BooleanResult::Empty) => panic!("WRONG BODY {row}: empty"),
                 Err(e) => {
@@ -701,7 +714,8 @@ fn p11_the_new_rows_in_the_other_order() {
         [Some(6.0 * pi), Some(2.0 * pi), Some(3.0 * pi), Some(pi)],
         &grid(),
     );
-    all_answer("p11 p8 swapped", &got);
+    all_answer("p11 p8 swapped", &[0, 1, 3].map(|k| got[k].clone()));
+    refuses_the_seams("p11 p8 swapped: B ∖ A", &got[2]);
     let plate = ext(
         "bored plate",
         vec![rect(-3.0, -3.0, 3.0, 3.0), circle(0.0, 0.0, 2.0)],
@@ -875,6 +889,7 @@ fn p14_a_block_resting_on_a_disc_wall_staggered() {
 
 /// Opposite senses, SHARED crescent, staggered: a bore (r 1 about (1, 0))
 /// in a plate over z ∈ [0.5, 1.5] against a solid disc r 2 over [0, 1].
+/// Every op answers but the disc less the bore ([`refuses_the_seams`]).
 #[test]
 fn p15_a_bore_inside_a_disc_staggered() {
     let pi = std::f64::consts::PI;
@@ -900,5 +915,6 @@ fn p15_a_bore_inside_a_disc_staggered() {
         ],
         &grid(),
     );
-    all_answer("p15", &got);
+    all_answer("p15", &[0, 1, 2].map(|k| got[k].clone()));
+    refuses_the_seams("p15: A ∩ B", &got[3]);
 }

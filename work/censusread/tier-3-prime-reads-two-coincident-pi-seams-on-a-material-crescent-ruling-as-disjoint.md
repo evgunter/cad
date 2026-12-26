@@ -2,8 +2,9 @@
 id: tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint
 kind: issue
 title: Tier 3' reads two coincident pi seams on a material-crescent ruling as disjoint: their wedges are half-planes at first order, and the crescent's side is second order
-status: open
+status: closed
 opened: 2026-12-07
+closed: 2026-12-26
 priority: P2
 cost: M
 refs: [a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material, a-material-crescent-tangent-line-builds-two-coincident-cusp-edges, the-edge-edge-and-point-record-confirms-read-no-material-sides]
@@ -39,3 +40,19 @@ window for an edge in a face and kept that case on the chord reading;
 for two coincident edges pass 5 has no chord reading. Arm 2 keeps
 refusing a ruled line site between two solids for this reason
 (`TouchSite::along_a_line`).
+
+## Closed
+
+`census::beside` orders two sheets that leave a line along one ray by
+their lean over the two faces' reach, and where that is Zero by the two
+surfaces' relative curvature across the line over it, and `strictly_inside`
+hands that order to `validate::wedge_holds_tied`. Two π seams' half
+planes are read `CoincidentWedgesOverlap` where the thin wedges are
+material and disjoint where they are void, and a cusp's and a slit's own
+two sheets are ordered the same way
+(`sweep/tests/two_knife_edges_on_a_tangent_line.rs`). The finding is
+`CoincidentWedgesOverlap` and not `CuspEdgesMissing`: the edges are
+there, and their pairing is what is wrong.
+
+The tilted wall of the evidence above is not this one, and is
+`two-coincident-edges-read-a-wall-tilted-inside-its-own-lever-as-decided`.

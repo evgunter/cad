@@ -12046,6 +12046,30 @@ pub(crate) fn side_beside<N: geom_core::decision::Names, T: Decide>(
     }
 }
 
+/// **Whether `x` and `y` leave along one ray**: neither off the other's
+/// line at either's length ([`side_beside`]), and the two pointing one
+/// way, under the names a wedge reading decides the same by
+/// ([`wedge_holds_tied`]).
+///
+/// # Errors
+///
+/// The escalation of a sign.
+pub(crate) fn one_ray<N: geom_core::decision::Names, T: Decide>(
+    names: &WedgeNames<N>,
+    n: geom_core::Vec3<T>,
+    x: WedgeSide<T>,
+    y: WedgeSide<T>,
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let off = side_beside((names.after_leaving(), names.straddle()), n, x, y, band)?;
+    if off != Sign::Zero {
+        return Ok(false);
+    }
+    let along = x.dir.get().dot(y.dir.get());
+    y.decide(x, (names.straight(), names.straddle()), along, band)
+        .map(|sign| sign == Sign::Positive)
+}
+
 /// Tier 3's pinch-corner names ([`wedge_holds_named`]).
 const PINCH_CORNER: WedgeNames<AtRestRead> = crate::rows::PINCH_CORNER;
 

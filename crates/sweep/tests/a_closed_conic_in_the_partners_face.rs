@@ -776,15 +776,13 @@ fn by_pose((pose, hx, hr, hole_az, boss_az, cells): Pose, turn: Option<&Affine3<
 /// `z = 0` beside the boss, its hole tangent inside the boss's rim)
 /// overlaps the operands, and the floors' sectors read it as they read
 /// it opposed: the hole's rim leaves the touch inside the boss's wall
-/// (`boolean::sectors` `bounds_overlap`). Every op builds its closed
-/// form in one shell, in both forms. ∩ is the crescent prism pinched
-/// along the ruling through the touch, in the form main builds for a
-/// nested internal kiss: each wall's own π seam on the ruling and an
-/// edge–edge record of the two, `SOUND`, and the mesher keeps the two
-/// seams apart, each on its own chord ids. Its crescents are material,
-/// so D1 tier 3 owes two coincident cusp edges there; the cells are
-/// pinned as they stand and turn when that row's typed refusal lands
-/// (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`).
+/// (`boolean::sectors` `bounds_overlap`). The union and the differences
+/// build their closed forms in one shell, in both forms. ∩ is the
+/// crescent prism pinched along the ruling through the touch, whose
+/// crescents are material, so it owes two knife edges there. The join
+/// pairs each wall with itself instead, and the result's gate reads the
+/// two edges' half planes overlapping
+/// (`work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`).
 #[test]
 fn a_boss_over_a_hole_by_pose() {
     for pose in poses() {
@@ -805,29 +803,22 @@ fn a_boss_over_a_hole_by_pose() {
         } else {
             "aligned, two arcs"
         };
-        // ∩ is the crescent prism, pinched along the ruling through the
-        // touch: each wall's own seam lies on it (TANG's nested internal
-        // kiss row; pinned as it stands), and the mesh keeps them apart.
-        let pinched = if form {
-            [1, 4, 0, 6, 2]
-        } else {
-            [1, 6, 0, 12, 6]
-        };
         for (op, r, want) in every_op_both_orders(&boss, &beside, v, tol()) {
             let row = format!("{what}: {op}");
             if !op.contains('∩') {
                 holds(&row, r, want, VOLUME_PAD_BUDGET);
                 continue;
             }
-            let Ok(BooleanResult::Body(b)) = &r else {
-                panic!("{row}: a body, got {:?}", r.as_ref().map(|_| ()));
-            };
-            assert_eq!(census(&b.body), pinched, "{row}: census");
-            let m =
-                mesh::tessellate(&b.body, 5e-3, tol()).unwrap_or_else(|e| panic!("{row}: {e:?}"));
-            assert_eq!(mesh::validate::check_mesh(&m), Ok(()), "{row}: the mesh");
-            let j = judged_within(r, Some(want), tol(), VOLUME_PAD_BUDGET);
-            assert!(j.line.starts_with("OK SOUND"), "{row}: {}", j.line);
+            assert!(
+                matches!(
+                    r,
+                    Err(BooleanError::LineWedges {
+                        fault: topo::LineWedgeFault::Overlap { .. },
+                        ..
+                    })
+                ),
+                "{row}: {r:?}"
+            );
         }
     }
 }
