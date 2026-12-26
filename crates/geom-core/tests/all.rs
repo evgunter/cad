@@ -53,6 +53,7 @@
 // loaded twice any more; if one ever is, the lint is meant to fire.
 mod exact_q;
 mod refusal;
+mod sketch_equations;
 mod span_fixtures;
 
 #[path = "a_circle_reads_its_standing_off_a_torus_to_its_own_digits.rs"]
@@ -228,6 +229,9 @@ test_utils::every_suite_file_is_aggregated!();
 
 #[path = "cert4r2_probes.rs"]
 mod cert4r2_probes;
+
+#[path = "homotopy.rs"]
+mod homotopy;
 
 #[path = "one_axis_weight_oracle.rs"]
 mod one_axis_weight_oracle;

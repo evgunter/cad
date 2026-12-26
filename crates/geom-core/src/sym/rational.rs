@@ -50,7 +50,7 @@ const SMALL_PRIMES: &[u32] = &[
 /// and every result that fits demotes back, which keeps the
 /// representation canonical (one value, one variant) so equality and
 /// the digest read it directly.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Int {
     Small(i128),
     Big(Box<BigInt>),
@@ -344,8 +344,8 @@ fn isqrt_u128(n: u128) -> Option<u128> {
 /// coefficient blow-up is a bounded cost rather than an allocation to
 /// the ceiling. Every operation is CHECKED and answers `None` on that
 /// bound. The module docs carry the readings that set it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Rat {
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Rat {
     pub(super) num: Int,
     pub(super) den: Int,
     pub(super) exp2: i32,
@@ -366,7 +366,7 @@ pub(super) struct Rat {
 /// the measured trade, recorded on M10's closed
 /// `plate-rim-residual-needs-the-wide-coefficient-ring`.
 // work-bound: construction — a form with a wider coefficient is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
-pub(super) const COEFF_BITS: u64 = 256;
+pub(crate) const COEFF_BITS: u64 = 256;
 
 // **The bound the ring is actually checked against on this thread** —
 // `COEFF_BITS` everywhere except inside a RETRY attempt, which
@@ -394,7 +394,7 @@ pub(super) fn coeff_bound() -> u64 {
 /// was in force — including if `f` panics, because the guard restores
 /// on drop and a bound left wide would make every later form a
 /// different form.
-pub(super) fn with_coeff_bound<R>(bits: u64, f: impl FnOnce() -> R) -> R {
+pub(crate) fn with_coeff_bound<R>(bits: u64, f: impl FnOnce() -> R) -> R {
     struct Restore(u64);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -406,7 +406,7 @@ pub(super) fn with_coeff_bound<R>(bits: u64, f: impl FnOnce() -> R) -> R {
 }
 
 impl Rat {
-    pub(super) fn zero() -> Self {
+    pub(crate) fn zero() -> Self {
         Self {
             num: Int::zero(),
             den: Int::one(),
@@ -414,7 +414,7 @@ impl Rat {
         }
     }
 
-    pub(super) fn one() -> Self {
+    pub(crate) fn one() -> Self {
         Self {
             num: Int::one(),
             den: Int::one(),
@@ -498,13 +498,13 @@ impl Rat {
     }
 
     /// The value as `(n, d, e)` with `self = n/d · 2^e`.
-    pub(super) fn parts(&self) -> (BigInt, BigInt, i32) {
+    pub(crate) fn parts(&self) -> (BigInt, BigInt, i32) {
         (self.num.big(), self.den.big(), self.exp2)
     }
 
     /// The exact value of a finite `f64`; `None` for a non-finite one
     /// (which cannot be a coefficient of a real polynomial).
-    pub(super) fn of_f64(x: f64) -> Option<Self> {
+    pub(crate) fn of_f64(x: f64) -> Option<Self> {
         if !x.is_finite() {
             #[cfg(feature = "sym-profile-testing")]
             profile::note(profile::FreezeCause::Overflow);
@@ -520,7 +520,7 @@ impl Rat {
         Self::new(if negative { -mantissa } else { mantissa }, 1, exp)
     }
 
-    pub(super) fn is_zero(&self) -> bool {
+    pub(crate) fn is_zero(&self) -> bool {
         self.num.is_zero()
     }
 
@@ -528,7 +528,7 @@ impl Rat {
         self.num.is_negative()
     }
 
-    pub(super) fn add(&self, other: &Self) -> Option<Self> {
+    pub(crate) fn add(&self, other: &Self) -> Option<Self> {
         if self.is_zero() {
             return Some(other.clone());
         }
@@ -559,7 +559,7 @@ impl Rat {
         Self::from_parts(num, self.den.mul(&other.den), lo)
     }
 
-    pub(super) fn neg(&self) -> Option<Self> {
+    pub(crate) fn neg(&self) -> Option<Self> {
         Some(Self {
             num: self.num.neg(),
             den: self.den.clone(),
@@ -575,7 +575,7 @@ impl Rat {
         }
     }
 
-    pub(super) fn mul(&self, other: &Self) -> Option<Self> {
+    pub(crate) fn mul(&self, other: &Self) -> Option<Self> {
         if self.is_zero() || other.is_zero() {
             return Some(Self::zero());
         }
@@ -597,7 +597,7 @@ impl Rat {
 
     /// The reciprocal; `None` for zero, and the ring's refusal where
     /// the exponent has no negation.
-    pub(super) fn recip(&self) -> Option<Self> {
+    pub(crate) fn recip(&self) -> Option<Self> {
         let Some(exp2) = self.exp2.checked_neg() else {
             #[cfg(feature = "sym-profile-testing")]
             profile::note(profile::FreezeCause::Overflow);
@@ -700,7 +700,7 @@ impl Rat {
     /// bracket is opened by four on each side. `None` when the power of
     /// two is out of `f64`'s range (a flushed zero would not be
     /// conservative).
-    pub(super) fn f64_bracket(&self) -> Option<(f64, f64)> {
+    pub(crate) fn f64_bracket(&self) -> Option<(f64, f64)> {
         if self.exp2.abs() > 1000 {
             return None;
         }
