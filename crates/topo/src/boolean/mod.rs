@@ -240,6 +240,8 @@ mod join;
 pub mod levers;
 mod nary;
 mod node;
+#[cfg(test)]
+mod off_touch_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -3036,13 +3038,12 @@ fn tagged(o: Operand, f: FaceKey) -> OperandFace {
 /// glued a junction, the pose tells them apart, and the coaxial pair is
 /// covered by that ([`JunctionRim::alone`]), as a cone and a sphere are; a
 /// circle glued on the two faces covers them read off the circle
-/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane leaves its second nappe on the other side. An edge
-/// clear of the rim of such a junction is read by its ends
-/// (`reduce::off_the_rim`) and does not reach the end-root door
-/// (`reduce::junction_end_window`), unless the side its face is on is
-/// unread. A spline (STEP adoption, blends) carries no global
-/// convexity. Two planes, two spheres or a plane and a sphere are never
-/// tangent along a curve on distinct carriers.
+/// ([`GluedPairs::index`]), as it does two coaxial tori. A cone's tangent plane
+/// leaves its second nappe on the other side. An edge clear of the rim of such a
+/// junction is read by its ends (`reduce::off_the_rim`) and does not reach the
+/// end-root door (`reduce::junction_end_window`). A spline (STEP adoption,
+/// blends) carries no global convexity. Two planes, two spheres or a plane and a
+/// sphere are never tangent along a curve on distinct carriers.
 ///
 /// A tangency along a line from the witness lane is a global side by
 /// the lane's own contract, both ways, and needs no row.
@@ -11522,12 +11523,12 @@ fn both_reach_a_touch<T: geom_brep::ScalarLanes>(
         let around = geom::cover::Around::Circle(site.parallel);
         shared.covers.iter().all(|cover| {
             // A looser cover reads the face nearer, and keeps the refusal.
-            let past = (cover.nearest_about(&around) - strip).max(T::zero());
+            let past = geom_core::DistanceFloor::of(cover.nearest_about(&around)).less(strip);
             let read = geom_core::k_stats::sealed(|| {
-                geom_core::k_stats::decide_past(TouchLocusRead::OffTouch, Margin::of(past), band)
+                geom_core::k_stats::decide_apart(TouchLocusRead::OffTouch, past, band)
             })
             .splice_where(Result::is_ok);
-            !matches!(read, Ok(geom_core::k_stats::BandSide::Past))
+            !matches!(read, Ok(geom_core::k_stats::Apart::Shown(_)))
         })
     })
 }
@@ -12346,6 +12347,76 @@ impl From<crate::lineage::RowRefusal> for BooleanError {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod two_tori_rows {
+    //! Two tori glued a junction round a rim, read over a box of where their
+    //! axes stand ([`super::meet_at_the_rim_alone`]).
+    use geom_core::{Band, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, Tol, Vec3};
+
+    type Boxed = Sym<Interval>;
+
+    /// An ogee's two tubes, radii 0.4 and 0.5, touching from outside at the
+    /// circle of radius 1 about `y`, their axes moved along `x` by what `at`
+    /// makes of one parameter known to `±half`: what is claimed of them, and how
+    /// many readings stay open.
+    fn ogee(half: f64, at: impl Fn(Boxed) -> [Boxed; 2]) -> (bool, usize) {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        geom_core::sym::with_session(budget, || {
+            let k = Boxed::from_f64;
+            let by = Sym::param_over(
+                ParamSymbol::new(test_utils::symbol_id("ogee_axis")),
+                Interval::from_bounds(-half, half),
+                -half,
+                half,
+            );
+            let [x, y] = at(by);
+            let tube = |x, major, minor| geom::Surface::Torus {
+                frame: geom::Frame::new(
+                    Point3::new(x, k(0.0), k(0.0)),
+                    Vec3::unit_y(),
+                    Vec3::unit_x(),
+                ),
+                ring: geom::RingTorus::fixture(k(major), k(minor), Tol::witness()),
+            };
+            let (barrel, bell) = (tube(x, 0.6, 0.4), tube(y, 1.5, 0.5));
+            let meet = geom_brep::ExtentBall::fixture(Point3::origin(), k(1.5));
+            let band = Band::linear(Tol::witness()).unwrap();
+            let bracket = geom_core::k_stats::Bracket::open();
+            let alone = super::meet_at_the_rim_alone((&barrel, &bell), meet, band).unwrap();
+            (alone, bracket.finish().escalations.len())
+        })
+        .0
+    }
+
+    /// **Two axes that move together are one at every member**, however far
+    /// they move. Red where each is read by its own box.
+    #[test]
+    fn two_axes_that_move_together_are_read_as_one() {
+        for half in [0.0, 1e2 * Tol::witness().eps(), 1e-2] {
+            assert_eq!(ogee(half, |by| [by, by]), (true, 0), "within {half}");
+        }
+    }
+
+    /// **An offset between the axes is asked of every member**: one known to a
+    /// box past the band is left open, and nothing is claimed; one within the
+    /// zero throughout is claimed, and one past the band is not, with nothing
+    /// open either way. Red where the box's middle answers.
+    #[test]
+    fn an_offset_between_two_axes_is_open_over_a_box_that_parts_them() {
+        let eps = Tol::witness().eps();
+        let k = Boxed::from_f64;
+        let (alone, open) = ogee(1e2 * eps, |by| [k(0.0), by]);
+        assert!(!alone && open > 0, "a box across the band: {alone}, {open}");
+        assert_eq!(ogee(0.1 * eps, |by| [k(0.0), by]), (true, 0), "in the zero");
+        let off = ogee(eps, |by| [k(0.0), k(1e3 * eps) + by]);
+        assert_eq!(off, (false, 0), "past the band");
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
@@ -12471,6 +12542,18 @@ mod tests {
             (gate(one_arc), limit),
             (gate(in_band(CertCheck::Transversality)), limit),
             (gate(in_band(CertCheck::ChartResidual)), limit),
+            (gate(in_band(CertCheck::GeneralLane)), limit),
+            (
+                gate(CertifyError::NoGeneralLane {
+                    chart: geom::SurfaceKind::Sphere,
+                    carrier: geom::CurveKind::Circle,
+                    gap: geom_brep::LaneGap::Pose {
+                        piece: 0,
+                        channel: geom_brep::SectorChannel::Azimuth,
+                    },
+                }),
+                limit,
+            ),
             (gate(past(CertCheck::ChartResidual)), defect),
             (gate(past(surface)), defect),
             (gate(in_band(surface)), defect),

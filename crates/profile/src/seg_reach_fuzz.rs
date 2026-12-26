@@ -38,7 +38,7 @@ test_utils::gated_to![
 
 use core::f64::consts::{PI, TAU};
 
-use geom_core::{Arc2, Band, Decide, Interval, Point2, Tol};
+use geom_core::{Arc2, Band, Interval, Point2, Tol};
 use test_utils::fuzz;
 
 use crate::Segment;
@@ -61,7 +61,7 @@ fn dist(p: P, q: P) -> f64 {
 /// A segment as the oracle reads it: a chord, or an arc on a circle
 /// from a start angle through a signed sweep.
 #[derive(Clone, Copy, Debug)]
-enum Shape {
+pub(crate) enum Shape {
     Line {
         a: P,
         b: P,
@@ -75,7 +75,7 @@ enum Shape {
 }
 
 impl Shape {
-    fn ends(self) -> [P; 2] {
+    pub(crate) fn ends(self) -> [P; 2] {
         match self {
             Self::Line { a, b } => [a, b],
             Self::Arc { c, r, start, sweep } => [at(c, r, start), at(c, r, start + sweep)],
@@ -244,7 +244,7 @@ enum Read {
     Unbuilt,
 }
 
-fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
+fn kernel<T: geom::StoresFoot>(s1: Shape, s2: Shape, band: Band) -> Read {
     let build = |s: Shape| {
         let pt = |p: P| Point2::new(T::from_f64(p.0), T::from_f64(p.1));
         let [a, b] = s.ends();
@@ -267,7 +267,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
     let (Some((seg1, read1)), Some((seg2, read2))) = (build(s1), build(s2)) else {
         return Read::Unbuilt;
     };
-    match pair_contacts(&seg1, &seg2, None, band) {
+    match pair_contacts(&seg1, &seg2, &[], band) {
         Ok(PairOutcome::Contacts(contacts)) => Read::Contacts(contacts.len(), read1, read2),
         Ok(PairOutcome::Overlap) => Read::Contacts(1, read1, read2),
         Err(_) => Read::Escalated,
@@ -278,7 +278,7 @@ fn kernel<T: Decide>(s1: Shape, s2: Shape, band: Band) -> Read {
 /// segment ending at the edge of the band off another ([`band_edge`]),
 /// or two segments ending at the edge of the band either side of their
 /// carriers' crossing ([`crossing`]).
-fn draw(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
+pub(crate) fn draw(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
     match rng.below(3) {
         0 => near(rng, eps, k),
         1 => band_edge(rng, eps, k),
@@ -526,7 +526,7 @@ fn oracle_slack(s1: Shape, s2: Shape) -> f64 {
 /// counterexamples, the draws that escalated, and the draws the oracle
 /// could not resolve at ε (its slack past a quarter of ε), which no
 /// draw counts.
-fn sweep<T: Decide>(
+fn sweep<T: geom::StoresFoot>(
     scalar: &str,
     rng: &mut fuzz::Rng,
     n: usize,
@@ -662,7 +662,7 @@ fn sharing(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
 /// puts a segment's end beside one crossing while the pair meets at
 /// the other, which an in-band span reading, compressed past 5.6 rad
 /// or on a radius of a few Kε, can reach.
-fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
+pub(crate) fn rivals(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape) {
     let signed = |rng: &mut fuzz::Rng, lo: f64, hi: f64| {
         10f64.powf(rng.range(lo, hi)) * if rng.unit() < 0.5 { -1.0 } else { 1.0 }
     };
@@ -748,12 +748,12 @@ enum Judged {
 /// Judges `s1` into the joint `v` and `s2` out of it as one
 /// loop's adjacent pair (`validate::judge_pair`, the shared-vertex
 /// discount included), the loop closed by a line.
-fn judge_joint<T: Decide>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
+fn judge_joint<T: geom::StoresFoot>(s1: Shape, s2: Shape, v: P, band: Band) -> Judged {
     judge_joint_at(T::from_f64, s1, s2, v, band)
 }
 
 /// [`judge_joint`], each stored number taken through `lift`.
-fn judge_joint_at<T: Decide>(
+fn judge_joint_at<T: geom::StoresFoot>(
     lift: impl Fn(f64) -> T,
     s1: Shape,
     s2: Shape,
@@ -799,7 +799,7 @@ fn judge_joint_at<T: Decide>(
 /// way, at a cusp or a smooth joint, each reaching a few times that
 /// stretch or up to 10⁻³ short of a full turn. Returns the two arcs and
 /// the joint.
-fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
+pub(crate) fn joint(rng: &mut fuzz::Rng, eps: f64, k: f64) -> (Shape, Shape, P) {
     let sign = |rng: &mut fuzz::Rng| if rng.unit() < 0.5 { -1.0 } else { 1.0 };
     let c = (rng.range(-2.0, 2.0), rng.range(-2.0, 2.0));
     let r = 10f64.powf(rng.range(-1.0, 0.5));

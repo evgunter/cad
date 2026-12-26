@@ -16,13 +16,18 @@ or *not shown*. The code takes off `boxes::sweep_pad` (Kε + 2ε an item) and
 holds the rest against the band again. Sites, numbers and the measurement
 are in `work/ciw/log.md`, 2026-12-26.
 
-**Step 1, the door, with today's allowances.** One door in `k_stats` asks a
-lower bound less a named allowance "past the run's band?", one-sided.
-`decide_past`, and `decide_miss` with `Miss::{Shown, NotShown}`, become it.
-"Not shown" is recorded as its own outcome, which no rule of k-lint judges;
-an invalid number is still a refusal. Every "shown apart" stays. A refusal
-at a point that becomes "not shown" is listed in the PR with what its
-caller then does.
+**Step 1, the door, with today's allowances.** One door in `k_stats` takes a
+lower bound on a distance and a named allowance, and asks one-sidedly whether
+the rest is past the run's band. `decide_miss` with `Miss::{Shown, NotShown}`
+becomes it, and so do the tests that take an allowance off. "Not shown" is
+recorded as its own outcome, which no rule of k-lint judges; an invalid number
+is still a refusal. Every "shown apart" stays. A refusal at a point that
+becomes "not shown" is listed in the PR with what its caller then does.
+
+`decide_past` stays. `[verdicts]` lets "not past K·ε" be decided of a length,
+and its callers in `solid_contain` act on it: a ray within the band of an edge
+meets the edge. That holds where the number is the distance or an upper bound
+on it, and not of a lower bound, whose "not shown" says nothing.
 
 **Step 2, one test at a time.** Derive the error by which the reading may
 differ from the true geometry, write the derivation at the site, and lower
