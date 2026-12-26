@@ -91,7 +91,7 @@ the reduction drops. Three readers then needed the same azimuth:
 
 ## Measured
 
-Each body against its volume from slices, 343 points about the ball and a
+Each body against its volume from slices, 216 points about the ball and a
 checked mesh, in all three operations and both orders, on the two hosts and
 the flat wall (`sweep` `a_rod_through_a_lofted_wall`,
 `a_ball_with_its_poles_*`):

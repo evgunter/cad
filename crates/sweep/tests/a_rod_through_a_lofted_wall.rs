@@ -914,11 +914,30 @@ impl OnTheWall<'_> {
                     panic!("{what}: at {p:?}, {e:?}");
                 }
                 unplaced += left.len();
+                let mesh = mesh::tessellate(&body, DELTA, t)
+                    .unwrap_or_else(|e| panic!("{what}: meshes: {e:?}"));
+                let (off, at) = furthest_off(&mesh, &region);
+                assert!(off <= DELTA, "{what}: a triangle is {off:e} off at {at:?}");
                 built += 1;
             }
         }
         (built, unplaced)
     }
+}
+
+/// How far the middle of a triangle of `mesh` stands off the boundary of
+/// `region` at most, and where: `region` a length into the body, positive
+/// inside. A mesh's volume is held to [`DELTA`] times its area, more than
+/// the whole ball in the larger bodies here; this sees a ball left out.
+fn furthest_off(mesh: &mesh::Mesh, region: &impl Fn(Point3<f64>) -> f64) -> (f64, Point3<f64>) {
+    (mesh.patches.iter().flat_map(|p| &p.triangles))
+        .map(|corners| {
+            let [a, b, c] = corners.map(|i| mesh.positions[i as usize]);
+            let middle = a + ((b - a) + (c - a)) * (1.0 / 3.0);
+            (region(middle).abs(), middle)
+        })
+        .max_by(|a, b| a.0.total_cmp(&b.0))
+        .expect("a mesh has triangles")
 }
 
 /// A point left unplaced because no ray is read across a marched edge: what
@@ -933,22 +952,32 @@ fn never(_: &BooleanError) -> bool {
     false
 }
 
-/// The post's rows: a round post about `y`, and a ball of radius `r` about a
-/// point of its wall with its pole `tilt` off the ruling there, toward the
-/// wall's normal. Answers as [`OnTheWall::every_order`].
-fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) -> (usize, usize) {
-    let t = Tol::witness();
-    let post = Rod {
+/// A round post of radius 1 about `y`, from `-1` to `1`.
+fn the_post() -> Rod {
+    Rod {
         from: [0.0, -1.0, 0.0],
         along: [0.0, 1.0, 0.0],
         across: [-0.6, 0.0, 0.8],
         r: 1.0,
         length: 2.0,
-    };
+    }
+}
+
+/// How far `p` is into [`the_post`].
+fn in_the_post(p: Point3<f64>) -> f64 {
+    (1.0 - p.x.hypot(p.z)).min(1.0 - p.y.abs())
+}
+
+/// The post's rows: [`the_post`], and a ball of radius `r` about a
+/// point of its wall with its pole `tilt` off the ruling there, toward the
+/// wall's normal. Answers as [`OnTheWall::every_order`].
+fn ball_on_a_post(r: f64, tilt: f64, refused: impl Fn(&BooleanError) -> bool) -> (usize, usize) {
+    let t = Tol::witness();
+    let post = the_post();
     let pose = OnTheWall {
         host: &post.body(t),
         host_volume: post.volume(),
-        region: &|p| (1.0 - p.x.hypot(p.z)).min(1.0 - p.y.abs()),
+        region: &in_the_post,
         centre: [1.0, 0.0, 0.0],
         r,
         shared: ball_inside_the_post(r),
@@ -1078,20 +1107,53 @@ fn a_ball_with_its_poles_on_a_barrels_wall_builds() {
     }
 }
 
-/// **A larger ball there builds or is undecided.** Its meridian touches the
-/// wall, the side it leaves on is read off a chart point good to ε, and the
-/// reading can stand in the band's gap
+/// **And a larger ball there, off the barrel's middle.**
+#[test]
+fn a_larger_ball_with_its_poles_on_a_barrels_wall_builds() {
+    assert_eq!(ball_on_a_barrel(0.3, -0.3, never), (6, 0));
+}
+
+/// **At the barrel's middle the larger ball is undecided.** Its meridian
+/// touches the wall, the side it leaves on is read off a chart point good to
+/// ε, and the reading stands in the band's gap
 /// (`work/sectarms/a-ball-tangent-edge-at-a-lofted-wall-reads-its-side-off-a-chart-point-good-to-eps.md`).
 #[test]
-fn a_larger_ball_with_its_poles_on_a_barrels_wall_builds_or_is_undecided() {
+fn a_larger_ball_with_its_poles_at_a_barrels_middle_is_undecided() {
     let side = |e: &BooleanError| {
         matches!(e, BooleanError::Escalated { .. })
             && format!("{e:?}").contains("EntersRead::Enters")
     };
-    for y in [0.0, 0.03] {
-        let built = ball_on_a_barrel(0.3, y, side);
-        assert!([(0, 0), (6, 0)].contains(&built), "y = {y}: {built:?}");
+    assert_eq!(ball_on_a_barrel(0.3, 0.0, side), (0, 0));
+}
+
+/// **A hair off the middle the same reading is undecided at some ε and not
+/// at others**: in the gap at `10⁻⁹`, clear of it at the suite's other two.
+#[test]
+fn a_larger_ball_with_its_poles_beside_a_barrels_middle_is_undecided_at_1e_9() {
+    let side = |e: &BooleanError| {
+        matches!(e, BooleanError::Escalated { .. })
+            && format!("{e:?}").contains("EntersRead::Enters")
+    };
+    if Tol::witness().eps() == 1e-9 {
+        assert_eq!(ball_on_a_barrel(0.3, 0.03, side), (0, 0));
+    } else {
+        assert_eq!(ball_on_a_barrel(0.3, 0.03, never), (6, 0));
     }
+}
+
+/// **The mesh check sees a ball that is missing**: the post's own mesh does
+/// not stand on the boundary of the post joined with a ball at its wall.
+#[test]
+fn a_mesh_with_the_ball_left_out_is_off_the_boundary() {
+    let t = Tol::witness();
+    let post = the_post();
+    let mesh = mesh::tessellate(&post.body(t), DELTA, t).unwrap();
+    let within = membership::ball(Point3::new(1.0, 0.0, 0.0), 0.2);
+    let joined = |p: Point3<f64>| in_the_post(p).max(within(p));
+    let cut = |p: Point3<f64>| in_the_post(p).min(-within(p));
+    assert!(furthest_off(&mesh, &in_the_post).0 <= DELTA);
+    assert!(furthest_off(&mesh, &joined).0 > 5.0 * DELTA);
+    assert!(furthest_off(&mesh, &cut).0 > 5.0 * DELTA);
 }
 
 /// **And on a flat wall stored as a spline.**

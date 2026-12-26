@@ -36,11 +36,11 @@ The same ball on a round post of radius 1 passes it at 1e-6, 1e-9,
 
 Raised to `(1.25, 0.03, 0.5)`, the ball of radius 0.3 refuses alike at 1e-9
 and builds at 1e-6, in every op and order (PR 10689). The margin is about ε
-at every ε, so which side of the band's edge it lands on is rounding. Both
-poses are the row
-`a_larger_ball_with_its_poles_on_a_barrels_wall_builds_or_is_undecided`
-(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`), which admits either
-answer.
+at every ε, so which side of the band's edge it lands on is rounding. The
+poses are the rows `a_larger_ball_with_its_poles_at_a_barrels_middle_is_undecided`
+and `a_larger_ball_with_its_poles_beside_a_barrels_middle_is_undecided_at_1e_9`
+(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`), each of which names the
+refusal at the ε it has it at. At `y = -0.3` the same ball builds.
 
 ## Cause: inferred, not instrumented
 

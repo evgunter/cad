@@ -1437,6 +1437,54 @@ mod tests {
         }
     }
 
+    /// **A graded edge's halves read the span they were cut from**: a
+    /// radial `(s + 1/100, s²)` that starts close by the axis is cut, and
+    /// each half's own channels and radial are the span's there. Red where
+    /// a half keeps the span's radial as it stood.
+    #[test]
+    fn a_graded_edges_halves_read_the_span_they_were_cut_from() {
+        for degree in [5_u32, 14] {
+            let p = f64::from(degree);
+            let row = |f: &dyn Fn(f64) -> f64| -> Vec<Interval> {
+                (0..=degree).map(|i| iv(f(f64::from(i)))).collect()
+            };
+            let near = row(&|i| 0.01 + i / p);
+            let (square, zero) = (row(&|i| i * (i - 1.0) / (p * (p - 1.0))), row(&|_| 0.0));
+            let one = row(&|_| 1.0);
+            let edge = RationalEdgeQ {
+                spans: vec![RationalSpanQ {
+                    a: 0.0,
+                    b: 1.0,
+                    forms: SpanForms::of((0.0, 1.0), [&near, &square, &zero, &one]),
+                    radial: Some(SpanForms::of((0.0, 1.0), [&near, &square])),
+                }],
+                degree: degree as usize,
+                forward: true,
+            }
+            .graded_off_the_axis();
+            assert!(edge.spans.len() > 3, "{} spans", edge.spans.len());
+            for held in &edge.spans {
+                let s = geom::bracket_mid((held.a, held.b));
+                let j: RationalJets<1> = piece_jets(&piece_form(held, held.a, held.b), pt(s));
+                for (got, want) in [
+                    (j.b[0], 0.01 + s),
+                    (j.b[1], s * s),
+                    (j.radial[0][0], 0.01 + s),
+                    (j.radial[0][1], s * s),
+                    (j.radial[1][1], 2.0 * s),
+                ] {
+                    let got = got.0[0];
+                    assert!(
+                        got.lo() >= want - 1e-10 && got.hi() <= want + 1e-10,
+                        "degree {degree}, over [{}, {}]: {got:?}, not {want}",
+                        held.a,
+                        held.b
+                    );
+                }
+            }
+        }
+    }
+
     /// **A span's jets enclose the exact ones over the whole of `t`**
     /// ([`span_jets`]): a rough row of degree 13 and of 20 on a span two
     /// long, its Taylor coefficients and its derivative's at five places

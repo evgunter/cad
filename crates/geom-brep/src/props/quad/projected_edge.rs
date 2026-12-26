@@ -121,7 +121,8 @@ impl ProjectedEdgeQ {
                     breaks,
                 )?;
                 let edge = edge.with_radials(image.reduced_radials(&iv));
-                // Only a sphere's face reaches its chart's axis, at a pole.
+                // Where the halves go is a schedule, which no bound rests on;
+                // a cone's edges keep their own spans.
                 FramedQ::Net(if sphere {
                     edge.graded_off_the_axis()
                 } else {

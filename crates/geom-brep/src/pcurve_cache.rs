@@ -4448,7 +4448,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
-        apex: projected::NetEnds::of(&lifted_net, image.apex.stated),
+        ends: projected::NetEnds::of(&lifted_net, image.ends.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();

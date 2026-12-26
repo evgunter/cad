@@ -2,13 +2,16 @@
 //! "An end on the pole"): a spline carrier that leaves a pole, arrives at
 //! it, or both, with those ends stated, images on the sphere's chart and
 //! certifies, at `f64` and at `Interval`, and at every ε of the run. The
-//! carriers are the circle a plane through the pole cuts, tilted off the
-//! axis, held exactly as rational quadratic quarters: neither a meridian
-//! nor a parallel, so the azimuth turns all along it, and by half a turn
-//! over the whole circle.
+//! carriers are exact. One family is the circle a plane through the pole
+//! cuts, tilted off the axis, held as rational quadratic quarters: neither
+//! a meridian nor a parallel, so the azimuth turns all along it, and by
+//! half a turn over the whole circle. The other ([`Drawn`]) is of degree 2
+//! to 6: meridians, arcs that bend as they leave the pole, a loop from the
+//! pole to itself, and end weights far from the rest's.
 
 use geom_core::Interval;
 
+use super::apex_end_rows::certified;
 use super::harmonic_sup_rows::band;
 use super::*;
 
@@ -110,6 +113,127 @@ fn carrier(surface: &Surface<f64>, run: Run, sigma: f64, lean: f64) -> Curve3<f6
     Curve3::Nurbs(Arc::new(net.refine_knots(&ends).unwrap()))
 }
 
+/// A curve on a sphere through its pole, by stereographic projection from
+/// the opposite pole: `(x, y) = (a, b)/d`, three polynomials in `s` (their
+/// coefficients, lowest first), whose point on the sphere of radius `r` is
+/// `r·(2ad, 2bd, ±(d² − a² − b²))/(d² + a² + b²)`. It is at the pole where
+/// `a = b = 0`, so it leaves the pole at `s = 0` where neither has a
+/// constant term.
+struct Drawn {
+    name: &'static str,
+    run: Run,
+    a: &'static [f64],
+    b: &'static [f64],
+    d: &'static [f64],
+}
+
+const DRAWN: [Drawn; 5] = [
+    Drawn {
+        name: "a meridian",
+        run: Run::Leaving,
+        a: &[0.0, 0.8],
+        b: &[0.0, -0.6],
+        d: &[1.0],
+    },
+    Drawn {
+        name: "an arc that bends as it leaves",
+        run: Run::Leaving,
+        a: &[0.0, 1.0, -1.0, 0.5],
+        b: &[0.0, 0.2, 1.5, -1.5],
+        d: &[1.0],
+    },
+    Drawn {
+        name: "a loop at the pole",
+        run: Run::Whole,
+        a: &[0.0, 1.0, -1.0],
+        b: &[0.0, -0.6, 2.6, -2.0],
+        d: &[1.0],
+    },
+    Drawn {
+        name: "weights that grow from the pole",
+        run: Run::Leaving,
+        a: &[0.0, 1.0, 3.0],
+        b: &[0.0, 0.2, -2.0],
+        d: &[1.0, 20.0],
+    },
+    Drawn {
+        name: "weights that fall from the pole",
+        run: Run::Leaving,
+        a: &[0.0, 1.0, 3.0],
+        b: &[0.0, 0.2, -2.0],
+        d: &[1.0, -0.99],
+    },
+];
+
+impl Drawn {
+    /// The curve on `surface` through the pole `σ·e₂` over `[0, 1]`, or run
+    /// backwards, with a first and a last knot span as short as a march's.
+    fn carrier(&self, surface: &Surface<f64>, sigma: f64, backwards: bool) -> Curve3<f64> {
+        let times = |p: &[f64], q: &[f64]| {
+            let mut out = vec![0.0; p.len() + q.len() - 1];
+            for (i, x) in p.iter().enumerate() {
+                for (j, y) in q.iter().enumerate() {
+                    out[i + j] += x * y;
+                }
+            }
+            out
+        };
+        let plus = |p: &[f64], q: &[f64], sign: f64| -> Vec<f64> {
+            let of = |c: &[f64], i: usize| c.get(i).copied().unwrap_or(0.0);
+            (0..p.len().max(q.len()))
+                .map(|i| of(p, i) + sign * of(q, i))
+                .collect()
+        };
+        let (a, b, d) = (self.a, self.b, self.d);
+        let (flat, square) = (plus(&times(a, a), &times(b, b), 1.0), times(d, d));
+        let rows = [
+            times(a, d),
+            times(b, d),
+            plus(&square, &flat, -1.0),
+            plus(&square, &flat, 1.0),
+        ];
+        let n = rows.iter().map(Vec::len).max().unwrap() - 1;
+        let choose = |n: usize, k: usize| {
+            (0..k).fold(1.0, |c, i| {
+                let of = |i: usize| f64::from(u32::try_from(i).unwrap());
+                c * of(n - i) / of(i + 1)
+            })
+        };
+        // A polynomial's Bernstein row of degree `n`.
+        let row = |c: &[f64], i: usize| -> f64 {
+            (0..=i.min(c.len() - 1))
+                .map(|k| choose(i, k) / choose(n, k) * c[k])
+                .sum()
+        };
+        let (o, e) = projected::chart_frame(surface).unwrap();
+        let mut weights: Vec<f64> = (0..=n).map(|i| row(&rows[3], i)).collect();
+        let mut points: Vec<Point3<f64>> = (0..=n)
+            .map(|i| {
+                let of = |c: &[f64]| RADIUS * row(c, i) / weights[i];
+                o + e[0] * (2.0 * of(&rows[0]))
+                    + e[1] * (2.0 * of(&rows[1]))
+                    + e[2] * (sigma * of(&rows[2]))
+            })
+            .collect();
+        // The pole's control is the pole, bit for bit.
+        let pole = o + e[2] * (sigma * RADIUS);
+        points[0] = pole;
+        if matches!(self.run, Run::Whole) {
+            points[n] = pole;
+        }
+        if backwards {
+            points.reverse();
+            weights.reverse();
+        }
+        let mut knots = vec![0.0; n + 1];
+        knots.extend(vec![1.0; n + 1]);
+        let net =
+            NurbsCurve3::new(KnotVector::clamped(knots, n).unwrap(), points, weights).unwrap();
+        let ends = [1e-6, 1e-3, 0.37, 1.0 - 1e-3, 1.0 - 1e-6];
+        Curve3::Nurbs(Arc::new(net.refine_knots(&ends).unwrap()))
+    }
+}
+
 fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Run)> {
     let mut out = Vec::new();
     for oblique in [false, true] {
@@ -126,27 +250,22 @@ fn cases() -> Vec<(String, Curve3<f64>, Surface<f64>, Run)> {
                 }
             }
         }
+        for drawn in &DRAWN {
+            for (sigma, backwards) in [(1.0, false), (-1.0, true)] {
+                let run = match (drawn.run, backwards) {
+                    (Run::Leaving, true) => Run::Arriving,
+                    (run, _) => run,
+                };
+                out.push((
+                    format!("{}, {run:?}, pole {sigma}, turned {oblique}", drawn.name),
+                    drawn.carrier(&s, sigma, backwards),
+                    s.clone(),
+                    run,
+                ));
+            }
+        }
     }
     out
-}
-
-fn certified<T: Decide>(
-    carrier: &Curve3<f64>,
-    surface: &Surface<f64>,
-    ends: SingularEnds,
-    at: impl Fn(f64) -> T + Copy,
-    lane: Option<impl crate::FittedLaneOf<T>>,
-) -> Result<(Pcurve<T>, PcurveCache<T>), PcurveCertifyError> {
-    let (c, s) = (
-        carrier.fixture_at(geom_core::lift::Stated(at)),
-        surface.fixture_at(geom_core::lift::Stated(&at)),
-    );
-    let (t0, t1) = (at(0.0), at(1.0));
-    let Pcurve::Projected(image) = chart_pcurve_over_ends(&c, t0, t1, ends, &s, band())? else {
-        panic!("a net's image on a sphere is the projected one")
-    };
-    let cert = PcurveCache::certify_projected((*image).clone(), t0, t1, &c, &s, band(), lane)?;
-    Ok((Pcurve::Projected(image), cert))
 }
 
 fn at_f64(
@@ -155,7 +274,8 @@ fn at_f64(
     run: Run,
 ) -> Result<(Pcurve<f64>, PcurveCache<f64>), PcurveCertifyError> {
     let lane = Some(crate::FittedLane::<f64>::certified());
-    certified(carrier, surface, run.stated(), |x| x, lane)
+    let (image, cert) = certified(carrier, surface, run.stated(), |x| x, lane)?;
+    Ok((Pcurve::Projected(Box::new(image)), cert))
 }
 
 /// The largest `|S(P(t)) − C(t)|` at samples graded toward both ends.
@@ -180,7 +300,7 @@ fn a_net_ending_at_a_spheres_pole_certifies_at_every_scalar() {
     for (name, c, s, run) in cases() {
         let (pcurve, cert) =
             at_f64(&c, &s, run).unwrap_or_else(|e| panic!("{name}: certifies at f64, got {e:?}"));
-        let read = pcurve.projected().map(ProjectedImage::apex);
+        let read = pcurve.projected().map(ProjectedImage::net_singular_ends);
         assert_eq!(read, Some(run.stated()), "{name}: reads its stated ends");
         let (miss, envelope) = (sampled_miss(&pcurve, &c, &s), cert.certificate().limbs().1);
         assert!(miss <= envelope, "{name}: {miss:e} past {envelope:e}");
@@ -313,7 +433,54 @@ fn a_pole_ended_nets_speed_bound_holds_up_to_the_pole() {
                     "{what}: {most_v} past {v}"
                 );
             }
-            assert!(u <= 10.0 * most_u + round, "{what}: {u} for {most_u}");
+            // A meridian's azimuth stands still, and its bound is rounding.
+            assert!(
+                u <= 10.0 * most_u + round + 1e-5,
+                "{what}: {u} for {most_u}"
+            );
+        }
+    }
+}
+
+/// **Over a part of an end span the volume reads `G` on that part**: the
+/// Bernstein rows [`ProjectedImage::reduced_radials`] answers over it give
+/// `G` at the part's start, middle and end. Red where a part is given the
+/// whole span's rows.
+#[test]
+fn a_part_of_an_end_span_reads_its_own_reduced_radial() {
+    let iv = Interval::from_f64;
+    for (name, c, s, run) in cases() {
+        let (pcurve, _) = at_f64(&c, &s, run).unwrap();
+        let image = pcurve.projected().unwrap();
+        let radials = image.reduced_radials(iv);
+        for (on, (a, b)) in [
+            (run.stated().start, (0.0, 1e-6)),
+            (run.stated().end, (1.0 - 1e-6, 1.0)),
+        ] {
+            if !on {
+                continue;
+            }
+            let end = image.net_ends().holding((a, b)).unwrap();
+            let at = |share: f64| a + (b - a) * share;
+            let (p, q) = (at(0.25), at(0.75));
+            let rows = radials((p, q)).unwrap_or_else(|| panic!("{name}: an end span's part"));
+            for share in [0.0, 0.5, 1.0] {
+                let g = end.at(p + (q - p) * share);
+                let read = rows.each_ref().map(|row| {
+                    let mut row: Vec<f64> = row.iter().map(|x| x.middle().unwrap()).collect();
+                    while row.len() > 1 {
+                        row = (row.windows(2))
+                            .map(|w| w[0] * (1.0 - share) + w[1] * share)
+                            .collect();
+                    }
+                    row[0]
+                });
+                let off = (read[0] - g.x).hypot(read[1] - g.y);
+                assert!(
+                    off < 1e-9 * g.norm(),
+                    "{name} at {share}: {read:?} for {g:?}"
+                );
+            }
         }
     }
 }

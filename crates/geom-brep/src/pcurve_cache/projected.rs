@@ -192,8 +192,14 @@
 //! sphere's Lipschitz bound ([`pole_term`]).
 //!
 //! A **net** edge with an end on the pole at its own domain end reads its
-//! azimuth on that end's knot span off the span's reduced radial `G`, as
-//! one with an end on a cone's apex does (below). Check 4 needs none of
+//! azimuth on that end's knot span off the span's reduced radial `G`
+//! ([`NetEnds::of`]): the span's radial numerator with the pole control's
+//! term dropped and divided by `s` (`1 − s` arriving), a Bézier polynomial
+//! one degree down, nonzero at the pole wherever the edge leaves it at a
+//! rate, and pointing there along the edge's tangent. So the image's
+//! point at the pole is its limit along the edge, and every azimuth
+//! reading of the span reads `G`; the latitude, `ρ` and `z` stay the
+//! carrier's, and so do the other spans' azimuths. Check 4 needs none of
 //! the apex's parts: the sphere's incidence `||ξ| − r|` and its Lipschitz
 //! bound `L = r/(r − incidence − d)` divide by no distance from the axis,
 //! so both hold through the pole. What it adds is what reading `G` costs.
@@ -492,7 +498,7 @@ pub struct ProjectedImage<T: Real> {
     /// The ends of a net on a cone's apex or a sphere's pole, where the
     /// image reads its azimuth off the end span's reduced radial (module
     /// docs, "An end on the apex"), with those spans; neither elsewhere.
-    pub(super) apex: NetEnds<T>,
+    pub(super) ends: NetEnds<T>,
 }
 
 /// **An end of a conic edge on a sphere chart's pole** (module docs, "An
@@ -614,23 +620,23 @@ pub struct SingularEnds {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EndsRead<T> {
     /// As a producer states them, at the edge's vertices: a conic's pole
-    /// end at the edge's own end ([`PoleEnd::stated`]), and a net's apex
-    /// end where it is the net's own domain end ([`net_ends_at_domain`]).
+    /// end at the edge's own end ([`PoleEnd::stated`]), and a net's end
+    /// where it is the net's own domain end ([`net_ends_at_domain`]).
     Stated(SingularEnds),
     /// As a stored row holds them: its pole end at the parameter the row
-    /// stores, and its apex ends as the row reads them.
+    /// stores, and its net's ends as the row reads them.
     Row {
         /// The row's pole end.
         pole: Option<PoleEnd<T>>,
-        /// The row's apex ends.
-        apex: SingularEnds,
+        /// The ends of a net the row reads on the singular set.
+        net: SingularEnds,
     },
 }
 
 /// **The stated ends of an edge over `(t0, t1)` on `net` that are the
-/// net's own domain ends**: the one home of where an apex end is read
-/// (module docs, "An end on the apex"), since there the end span's apex
-/// control is the end's point. An end whose parameter, or the net's knot
+/// net's own domain ends**: the one home of where a net's end is read
+/// (module docs, "An end on the pole", "An end on the apex"), since
+/// there the end span's end control is the end's point. An end whose parameter, or the net's knot
 /// domain, reads as no point is none.
 pub(super) fn net_ends_at_domain<T: SpanLocate>(
     net: &NurbsCurve3<T>,
@@ -657,7 +663,7 @@ pub(super) fn in_frame<T: Real>(v: Vec2<T>) -> Vec3<T> {
 
 /// Whether `carrier`'s projected image on `surface` reads a stated end on
 /// the singular set: a conic's on a sphere ([`PoleEnd`]), and a spline's
-/// on a sphere or a cone ([`ProjectedImage::apex`]). A producer asks before it
+/// on a sphere or a cone ([`ProjectedImage::net_singular_ends`]). A producer asks before it
 /// decides its ends, so no other pair decides any.
 pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -> bool {
     match surface {
@@ -681,10 +687,10 @@ pub fn reads_singular_ends<T: Real>(carrier: &Curve3<T>, surface: &Surface<T>) -
 pub(super) struct NetEnds<T: Real> {
     /// The ends the image reads on the singular set.
     pub(super) stated: SingularEnds,
-    /// Slot 0: the first end span, where the net leaves the apex, or on a
+    /// Slot 0: the first end span, where the net leaves the set, or on a
     /// net of one span that span, whichever of its ends are stated (both,
     /// or only its start, or only its end). Slot 1: the last end span,
-    /// where a net of more than one span arrives at the apex.
+    /// where a net of more than one span arrives at it.
     spans: [Option<EndSpan<T>>; 2],
 }
 
@@ -698,26 +704,26 @@ impl<T: Real> Default for NetEnds<T> {
 }
 
 /// Which end controls' terms an end span's reduced numerator drops: those
-/// on the singular set, called the apex's here whichever chart holds it.
+/// on the singular set.
 #[derive(Clone, Copy)]
 enum Dropped {
-    /// The first control's: the net leaves the apex.
+    /// The first control's: the net leaves the singular set.
     First,
-    /// The last control's: the net arrives at the apex.
+    /// The last control's: the net arrives at it.
     Last,
-    /// Both: the net's one span leaves the apex and arrives at it.
+    /// Both: the net's one span leaves it and arrives at it.
     Both,
 }
 
 impl<T: SpanLocate> NetEnds<T> {
-    /// **The end spans of `net` at its `stated` apex ends**: the first
-    /// knot span where the net leaves the apex there (`stated.start`), the
+    /// **The end spans of `net` at its `stated` ends**: the first knot
+    /// span where the net leaves the singular set there (`stated.start`), the
     /// last where it arrives (`stated.end`), and on a net of one span that
-    /// span, with both apex terms dropped where both ends are stated. On a
+    /// span, with both ends' terms dropped where both ends are stated. On a
     /// span, with `s = (t − a)/(b − a)`, the carrier's homogeneous radial
     /// numerator is `N(s) = Σ wᵢ·Rᵢ·Bᵢⁿ(s)` (`Rᵢ` the span's Bézier
     /// controls' radial parts, `wᵢ` their weights), and the image's
-    /// azimuth reads the direction of `N` less its apex controls' terms,
+    /// azimuth reads the direction of `N` less its stated end controls' terms,
     ///
     /// ```text
     /// N − w₀R₀B₀ⁿ        = s·G,         Gⱼ = n·wⱼ₊₁Rⱼ₊₁ / (j + 1)               (leaving),
@@ -729,7 +735,7 @@ impl<T: SpanLocate> NetEnds<T> {
     /// that is both), from `Bᵢⁿ = s·(n/i)·Bᵢ₋₁ⁿ⁻¹`, `Bᵢⁿ = (1 − s)·(n/(n − i))·Bᵢⁿ⁻¹`
     /// and their product. A span of a net with more than one is never
     /// both, whichever ends are stated: on a net of two spans with both
-    /// ends on the apex, the first span leaves the apex and the second
+    /// ends on the singular set, the first span leaves it and the second
     /// arrives, and their shared knot is the far end of each. No span
     /// where the net's knots name no domain or no break, and none on a
     /// span too low in degree to drop its ends.
@@ -821,7 +827,7 @@ pub(super) struct EndSpan<T: Real> {
 }
 
 impl<T: SpanLocate> EndSpan<T> {
-    /// The end span `(a, b)` of `net` with the apex terms `dropped`
+    /// The end span `(a, b)` of `net` with the end terms `dropped`
     /// ([`NetEnds::of`]).
     fn of(net: &NurbsCurve3<T>, (a, b): (f64, f64), dropped: Dropped) -> Option<Self> {
         let q = piece_controls(net, ParamRange::new(a, b)?);
@@ -976,13 +982,13 @@ impl<T: Real> ProjectedImage<T> {
     /// pole (module docs, "An end on the apex"); neither on any other
     /// image.
     #[must_use]
-    pub fn apex(&self) -> SingularEnds {
-        self.apex.stated
+    pub fn net_singular_ends(&self) -> SingularEnds {
+        self.ends.stated
     }
 
     /// The end spans the azimuth reads a reduced radial on.
     pub(super) fn net_ends(&self) -> &NetEnds<T> {
-        &self.apex
+        &self.ends
     }
 
     /// The reduced radials the image's azimuth reads, each number crossed
@@ -993,7 +999,7 @@ impl<T: Real> ProjectedImage<T> {
         &self,
         iv: impl Fn(T) -> Interval,
     ) -> impl Fn((f64, f64)) -> Option<[Vec<Interval>; 2]> {
-        let ends = self.apex.map(iv);
+        let ends = self.ends.map(iv);
         move |(a, b)| {
             // from_f64: concrete — the part's ends are the `f64`s the volume
             // rule cuts the edge at, each a point of its parameter.
@@ -1008,16 +1014,16 @@ impl<T: Real> ProjectedImage<T> {
 
     /// Whether the image is a net's that reads an end on the singular set.
     pub(super) fn has_net_end(&self) -> bool {
-        self.apex.stated != SingularEnds::default()
+        self.ends.stated != SingularEnds::default()
     }
 
     /// The ends the image reads on its chart's singular set, as it holds
-    /// them: its pole end at the parameter it stores, and its apex ends.
+    /// them: its pole end at the parameter it stores, and its net's ends.
     /// What a stored row is re-derived from ([`EndsRead::Row`]).
     pub(super) fn ends_read(&self) -> EndsRead<T> {
         EndsRead::Row {
             pole: self.pole,
-            apex: self.apex.stated,
+            net: self.ends.stated,
         }
     }
 
@@ -1148,7 +1154,7 @@ impl<T: Real> ProjectedImage<T> {
                 at: f(p.at),
                 leaves: p.leaves,
             }),
-            apex: self.apex.map(f),
+            ends: self.ends.map(f),
         }
     }
 }
@@ -1393,14 +1399,14 @@ impl<T: SpanLocate> ProjectedImage<T> {
         }
     }
 
-    /// The apex end span ([`NetEnds::holding`]) whose closure holds every
-    /// value `t` stands for, on an image that reads that end on the apex;
+    /// The end span ([`NetEnds::holding`]) whose closure holds every value
+    /// `t` stands for, on an image that reads that end on the singular set;
     /// `None` elsewhere, where the azimuth reads the carrier's own radial.
     fn end_span_holding(&self, t: T) -> Option<&EndSpan<T>> {
         if !self.has_net_end() {
             return None;
         }
-        self.apex
+        self.ends
             .holding(t.structure_ends().map(geom_core::Ends::pair)?)
     }
 
@@ -1472,7 +1478,7 @@ impl<T: SpanLocate> ProjectedImage<T> {
                 for stretch in stretches {
                     let own = piece_controls(net, stretch);
                     if apex {
-                        match self.apex.holding((stretch.start(), stretch.end())) {
+                        match self.ends.holding((stretch.start(), stretch.end())) {
                             Some(end) => radial.extend(end.controls_over((
                                 net_param(net, stretch.start()),
                                 net_param(net, stretch.end()),
@@ -2741,7 +2747,7 @@ pub(crate) fn project_ending<T: Decide>(
     };
     // A producer's apex end is read where it is the net's own end
     // ([`net_ends_at_domain`]); a row's as the row reads it.
-    let apex = match (&framed, &chart, span) {
+    let ends = match (&framed, &chart, span) {
         (
             FramedCarrier::Net(net),
             ProjectedChart::Cone { .. } | ProjectedChart::Sphere,
@@ -2749,7 +2755,7 @@ pub(crate) fn project_ending<T: Decide>(
         ) => {
             let stated = match ends {
                 EndsRead::Stated(e) => net_ends_at_domain(net, span, e),
-                EndsRead::Row { apex, .. } => apex,
+                EndsRead::Row { net, .. } => net,
             };
             NetEnds::of(net, stated)
         }
@@ -2765,7 +2771,7 @@ pub(crate) fn project_ending<T: Decide>(
         v_off: T::zero(),
         v_sign: T::one(),
         pole,
-        apex,
+        ends,
     };
     // The top-level pieces: a net's knot spans (a piece's hull is one
     // span's Bézier restriction), a conic's or a line's one interval.
@@ -3953,7 +3959,7 @@ fn apex_cuts<T: Decide>(
     band: Band,
 ) -> Vec<f64> {
     let mut cuts = Vec::new();
-    let stated = image.apex.stated;
+    let stated = image.ends.stated;
     // The end spans the image cached off its stored net, whose knots the
     // twin's net shares (it is the same net read in the twin's frame).
     let Some((d0, d1)) = held_domain(twin_net) else {
@@ -3964,7 +3970,7 @@ fn apex_cuts<T: Decide>(
             continue;
         }
         let at = if leaves { d0 } else { d1 };
-        let Some(end) = image.apex.holding((at, at)) else {
+        let Some(end) = image.ends.holding((at, at)) else {
             continue;
         };
         let (a, b) = end.span;
@@ -4068,12 +4074,12 @@ const NOT_THE_NETS_END: &str =
     "an end of the image on the singular set is not the edge's end at the net's domain end";
 
 /// **The most the radial terms a net image's azimuths drop come to**, `|q|`
-/// of the module docs' "An end on the apex": per stated end, the end
-/// control's radial part (zero at a true end on the singular set) by its
-/// weight's ratio to the least, `|q| ≤ |R_e|·w_e/w_min`: the partition of
-/// unity over positive weights, which a net's constructors ask for
-/// (`SplineError::NonPositiveWeight`). Summed, since on
-/// a net of one span both ends' terms are dropped from it. `None` where a
+/// of the module docs' "An end on the pole" and "An end on the apex": the
+/// larger of the stated end controls' radial parts, zero at a true end on
+/// the singular set. On an end span `q = Σ wₑ·Rₑ·Bₑ/W` over the ends it
+/// drops, `W = Σ wᵢ·Bᵢ`, and every weight is positive (a net's
+/// constructors ask it, `SplineError::NonPositiveWeight`), so the shares
+/// `wₑ·Bₑ/W` are none negative and sum to at most one. `None` where a
 /// stated end is not the end of `[t0, t1]` at the net's domain end, where
 /// alone the end span's reduction is read.
 fn dropped_miss<T: SpanLocate>(
@@ -4081,23 +4087,20 @@ fn dropped_miss<T: SpanLocate>(
     net: &NurbsCurve3<T>,
     span: (T, T),
 ) -> Option<T> {
-    let stated = image.apex.stated;
+    let stated = image.ends.stated;
     if net_ends_at_domain(net, span, stated) != stated {
         return None;
     }
-    let w = net.weights();
-    let w_min = w[1..].iter().fold(w[0], |m, &x| m.min(x));
     let controls = net.control();
     let ends = [
-        (stated.start, controls[0], w[0]),
-        (stated.end, controls[controls.len() - 1], w[w.len() - 1]),
+        (stated.start, controls[0]),
+        (stated.end, controls[controls.len() - 1]),
     ];
-    // Summed: on a net of one span both apex terms are dropped from it.
     let miss = ends
         .into_iter()
-        .filter(|&(on, ..)| on)
-        .fold(T::zero(), |m, (_, c, we)| {
-            m + radial_of(c - Point3::origin()).norm() * we / w_min
+        .filter(|&(on, _)| on)
+        .fold(T::zero(), |m, (_, c)| {
+            m.max(radial_of(c - Point3::origin()).norm())
         });
     Some(miss)
 }
@@ -4121,7 +4124,7 @@ fn dropped_miss<T: SpanLocate>(
 ///   sin α + |z|_max cos α`), `ρ_min − d` decided positive, `d` the stored
 ///   net's distance from the twin's over the part's own controls. The image's azimuth there is `G`'s direction on an end
 ///   span and the carrier's radial elsewhere. On an end span `s·G/W =
-///   r − q` with `q = w_e·R_e·B_e(s)/W(s)`, so `|q| ≤ |R_e|·w_e/w_min`,
+///   r − q` with `q = w_e·R_e·B_e(s)/W(s)`, so `|q| ≤ |R_e|` ([`dropped_miss`]),
 ///   `R_e` the stored net's apex control's radial part (zero at a true
 ///   apex end, rounding there), and the image's point is within
 ///   `|s|·sin α·2|q|/ρ ≤ 2|q|·ratio·sin α` of `N(ξ)` (`ratio` the largest
@@ -4165,7 +4168,7 @@ fn apex_reading<T: Decide>(
     let Some((d0, d1)) = held_domain(net) else {
         return Err(refuse("the net's knot domain is not two points"));
     };
-    let stated = image.apex.stated;
+    let stated = image.ends.stated;
     let miss = dropped_miss(image, net, (t0, t1)).ok_or_else(|| refuse(NOT_THE_NETS_END))?;
     // The stored net's distance from the twin's over each part: the
     // largest gap of a control whose support meets the part (the
