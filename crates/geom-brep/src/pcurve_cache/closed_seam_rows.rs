@@ -571,12 +571,11 @@ fn a_trim_past_its_seam_lays_the_net_past_it_and_a_rounding_is_charged() {
     }
 }
 
-/// **A row that runs along a seam is held to the chart's own point there**:
-/// the wall's boundary rows agree in their control points and not in one
-/// weight, so its `u` reads closed while the two rows stand 7.5e-2 m apart
-/// over one piece of `v`, between the certificate's breaks and samples. The
-/// image runs up `u = 0.75`, the last row, and on past it; the carrier runs
-/// up the first.
+/// **A row along the side of a wall that its weights tear is held to its own
+/// side**: the wall's boundary rows agree in their control points and not in
+/// one weight, and stand 7.5e-2 m apart over one piece of `v`, between the
+/// certificate's breaks and samples, so its `u` does not close. The image runs
+/// up `u = 0.75`, the last row, and on past it; the carrier runs up the first.
 #[test]
 fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     let (lo, hi, past) = (0.1, 0.75, 0.065);
@@ -638,6 +637,11 @@ fn a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused() {
     )
     .unwrap();
     let t = 0.5 * (a + b);
+    assert!(!crate::spline_net_closes(
+        &wall,
+        crate::ChartAxis::U,
+        band()
+    ));
     let off = carrier.eval(t).distance(wall.eval(hi, t));
     assert!(off > 0.07, "the edge leaves the image's own point: {off:e}");
     let read = certify(&Curve3::Nurbs(Arc::new(carrier)), &image, &wall);
