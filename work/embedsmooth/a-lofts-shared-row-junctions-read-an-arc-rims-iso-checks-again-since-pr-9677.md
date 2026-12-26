@@ -2,20 +2,12 @@
 id: a-lofts-shared-row-junctions-read-an-arc-rims-iso-checks-again-since-pr-9677
 kind: issue
 title: Since PR 9677 minted a loft's junctions as shared rows, two sweep rows read an arc rim's iso-boundary checks more often than they pinned (a lofted arc wall 2 against 1; the sheath on its blade 56 against 52)
-<<<<<<< HEAD
-status: dispatched
-opened: 2026-12-22
-priority: P2
-cost: E
-branch: embedsmooth/sheath-count
-=======
 status: closed
 opened: 2026-12-22
 priority: P2
 cost: E
 closed: 2026-12-25
 pr: 11298
->>>>>>> origin/main
 ---
 
 Found by GREEN lane B on 2026-12-22, sorting `work/green/main-red-six-sweep-loft-rows-are-red-on-main-at-5d6d276dc2.md`.
