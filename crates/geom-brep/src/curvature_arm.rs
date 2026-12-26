@@ -147,12 +147,12 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     match *s {
         Surface::Nurbs(_) | Surface::Approx(_) => None,
         Surface::Spheroid { frame, radii } => {
-            let (near, far) = crate::contact::parallel_radii_along(
+            let (lo, hi) = crate::contact::parallel_radii_along(
                 (frame.origin(), frame.axis()),
                 carrier,
                 span,
             )?;
-            let (a, b) = (spheroid_radius(radii, near), spheroid_radius(radii, far));
+            let (a, b) = (spheroid_radius(radii, lo), spheroid_radius(radii, hi));
             Some((
                 Lever::curvature_radius(a.min(b)),
                 Lever::curvature_radius(a.max(b)),

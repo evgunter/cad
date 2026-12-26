@@ -10,7 +10,7 @@
 //! ([`Cover::range_along`](crate::cover::Cover::range_along)). What is
 //! left lives here, in the cover's home (`[one-way.readings]`): the
 //! distance to a surface of revolution in its meridian half-plane
-//! ([`Meridian`], a spheroid's by [`off_spheroid`]), the cone's two lines with their gradients, and an arc's
+//! ([`Meridian`], a spheroid's from below by [`off_meridian`]), the cone's two lines with their gradients, and an arc's
 //! signed distances read jointly in `(ρ, h)`. Each encloses a distance to
 //! the WHOLE carrier, whose low end is a distance to any face on it from
 //! below.
@@ -110,7 +110,7 @@ impl<T: Real> Meridian<T> {
     /// distance from its centre and is read there, about no axis
     /// ([`Surface::level_over`]). `None` for a spheroid: a point's distance
     /// to an ellipse is a quartic's root, and it is read from below alone
-    /// ([`off_spheroid`]).
+    /// ([`off_meridian`]).
     #[must_use]
     pub fn of(surface: &Surface<T>) -> Option<Self> {
         match surface {
@@ -158,11 +158,39 @@ impl<T: Real> Meridian<T> {
 impl Meridian<Interval> {
     /// The distance from every point of `(rho, h)` to the curve, from
     /// below.
-    #[must_use]
-    pub fn off(self, rho: Interval, h: Interval) -> f64 {
+    fn off(self, rho: Interval, h: Interval) -> f64 {
         let (one, other) = self.signed(rho, h);
         let one = least_magnitude(one);
         other.map_or(one, |other| one.min(least_magnitude(other)))
+    }
+}
+
+/// **The distance from every point of `(rho, h)` to a whole surface of
+/// revolution, from below**: `rho` from its axis and `h` along it from its
+/// frame's origin. A spheroid's is [`off_spheroid`]; zero for a carrier with
+/// no reading in its meridian half-plane ([`Meridian::of`]).
+#[must_use]
+pub fn off_meridian(surface: &Surface<Interval>, rho: Interval, h: Interval) -> f64 {
+    match surface {
+        Surface::Spheroid { radii, .. } => off_spheroid(*radii, rho, h),
+        _ => Meridian::of(surface).map_or(0.0, |meridian| meridian.off(rho, h)),
+    }
+}
+
+/// **The length a point of the surface is rounded at beside its place from
+/// the frame's origin**: a sphere's and a cylinder's radius, a torus's outer
+/// radius, a spheroid's greatest. Zero for a plane and a cone, `None` for a
+/// spline, which has no such origin.
+pub fn own_size<T: Real>(surface: &Surface<T>) -> Option<T> {
+    match surface {
+        Surface::Plane { .. } | Surface::Cone { .. } => Some(T::zero()),
+        Surface::Cylinder { radius, .. } | Surface::Sphere { radius, .. } => Some(radius.get()),
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
+            let (major, minor) = surface.revolved_radii();
+            Some(major.abs() + minor)
+        }
+        Surface::Spheroid { radii, .. } => Some(radii.greatest()),
+        Surface::Nurbs(_) | Surface::Approx(_) => None,
     }
 }
 
@@ -176,8 +204,7 @@ impl Meridian<Interval> {
 /// there. Outside, the spheroid also lies behind its tangent plane at the
 /// point scaled by `1/σ`, which the point stands `(σ² − 1)/((σ + 1)·|∇|)`
 /// or more before, `∇ = (ρ/a², h/c²)`: the distance to first order.
-#[must_use]
-pub fn off_spheroid(radii: crate::SpheroidRadii<Interval>, rho: Interval, h: Interval) -> f64 {
+fn off_spheroid(radii: crate::SpheroidRadii<Interval>, rho: Interval, h: Interval) -> f64 {
     let one = Interval::from_f64(1.0);
     let (across, along) = (rho / radii.equatorial_radius(), h / radii.polar_radius());
     let squared = across.powi(2) + along.powi(2);

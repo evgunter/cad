@@ -13521,22 +13521,12 @@ fn farthest_at<T: Real>(
     ts: impl IntoIterator<Item = T>,
     at: impl Fn(T) -> Point3<T>,
 ) -> (T, T) {
-    let (anchor, size) = match *surface {
-        Surface::Plane { frame, .. } | Surface::Cone { frame, .. } => (frame.origin(), T::zero()),
-        Surface::Cylinder { frame, radius, .. } | Surface::Sphere { frame, radius, .. } => {
-            (frame.origin(), radius.get())
-        }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (major_radius, minor_radius) = surface.revolved_radii();
-            let center = frame.origin();
-            (center, major_radius.abs() + minor_radius)
-        }
-        Surface::Spheroid { frame, radii } => (frame.origin(), radii.greatest()),
-        // As [`chart_distance`]'s.
-        Surface::Nurbs(_) | Surface::Approx(_) => {
-            unreachable!("farthest_at: the incidence test reads a chart with a distance")
-        }
-    };
+    let placed = surface.frame().zip(geom::cover::own_size(surface));
+    // As [`chart_distance`]'s.
+    let (frame, size) = placed.unwrap_or_else(|| {
+        unreachable!("farthest_at: the incidence test reads a chart with a distance")
+    });
+    let anchor = frame.origin();
     ts.into_iter().fold((T::zero(), size), |(far, reach), t| {
         let p = at(t);
         let far = farther(far, chart_distance(surface, p));

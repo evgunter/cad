@@ -188,21 +188,21 @@ fn least_form(forms: impl IntoIterator<Item = Interval>) -> f64 {
 
 /// **The box `b`'s distance to the whole carrier, from below**: the
 /// least magnitude of its signed forms ([`signed_forms`]), and its range
-/// off a carrier at a level ([`off_level`]), the greater; a spheroid's from
-/// how far it reaches from the axis and along it ([`geom::cover::off_spheroid`]).
-/// Zero for any other carrier.
+/// off a carrier at a level ([`off_level`]), the greater. A carrier with
+/// no signed forms, a spheroid, is read in its meridian half-plane
+/// ([`geom::cover::off_meridian`]). Zero for any other carrier.
 fn carrier_floor(surface: &geom::Surface<Interval>, b: &Point3<Interval>) -> f64 {
-    let forms =
-        signed_forms(surface, b).map_or(0.0, |forms| least_form(forms.into_iter().map(|(g, _)| g)));
-    let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
-    let round = match surface {
-        &geom::Surface::Spheroid { frame, radii } => {
-            let (w, n) = (*b - frame.origin(), frame.axis_unit().get());
-            geom::cover::off_spheroid(radii, w.cross(n).norm(), w.dot(n))
-        }
-        _ => 0.0,
+    let round = || {
+        let frame = surface.frame()?;
+        let (w, n) = (*b - frame.origin(), frame.axis_unit().get());
+        let (rho, h) = (w.cross(n).norm(), w.dot(n));
+        Some(geom::cover::off_meridian(surface, rho, h))
     };
-    forms.max(level).max(round)
+    let forms = signed_forms(surface, b)
+        .map(|forms| least_form(forms.into_iter().map(|(g, _)| g)))
+        .or_else(round);
+    let level = Cover::points(vec![*b]).map_or(0.0, |point| off_level(surface, &point));
+    forms.unwrap_or(0.0).max(level)
 }
 
 /// What one reading of a distance to a face came to.
@@ -1147,8 +1147,7 @@ fn off_carrier_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 
 }
 
 /// **A stretch's distance to a whole surface of revolution from below,
-/// read in its meridian half-plane** ([`geom::cover::Meridian`], a
-/// spheroid's by [`geom::cover::off_spheroid`]): its
+/// read in its meridian half-plane** ([`geom::cover::off_meridian`]): its
 /// height `h = w·n` along the axis and its offset `ρ = |w × n|` from it,
 /// `w` from the frame's origin and `n` the axis, each by the mean value
 /// ([`Stretch::mean`]) of a quantity affine in the point. On the axis the
@@ -1162,10 +1161,7 @@ fn off_round_along(surface: &geom::Surface<Interval>, s: &Stretch<'_>) -> f64 {
     let (w, n) = (s.mid - frame.origin(), frame.axis_unit().get());
     let h = s.mean(w.dot(n), rate.dot(n));
     let rho = s.mean(w.cross(n), rate.cross(n)).norm();
-    match surface {
-        geom::Surface::Spheroid { radii, .. } => geom::cover::off_spheroid(*radii, rho, h),
-        _ => geom::cover::Meridian::of(surface).map_or(0.0, |meridian| meridian.off(rho, h)),
-    }
+    geom::cover::off_meridian(surface, rho, h)
 }
 
 /// **The gap between a stretch and a cell of `surface` along the cell's
