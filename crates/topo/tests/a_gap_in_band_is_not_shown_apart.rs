@@ -37,7 +37,7 @@ fn asked(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> (Vec<Sign>, usize) {
     let _ = topo::union(a, b, Tol::witness());
     let record = bracket.finish();
     let answers = record.verdicts.iter().filter(|v| v.predicate == question);
-    let open = (record.escalations.iter()).filter(|e| e.source.predicate == Some(question));
+    let open = (record.escalations.iter()).filter(|e| e.source.predicate == question);
     (answers.map(|v| v.sign).collect(), open.count())
 }
 
