@@ -909,6 +909,7 @@ mod tests {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::value(0.0),
                 band: Band::new(1.0e-9, 1.0e-8).unwrap(),
+                predicate: crate::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
             }),
             boxes: 1,
             stop: None,
