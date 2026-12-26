@@ -364,7 +364,7 @@ fn a_part_that_the_wall_does_not_have_has_it_read_whole() {
     let chart = surface.spline_chart().unwrap();
     let ends = chart.knot_values_v().runs().count() - 1;
     let line = geom::Line {
-        origin: Point3::new(0.0, 0.0, 1.8e-3),
+        origin: Point3::new(0.0, 0.0, 1.3e-3),
         dir: UnitVec3::squared(Vec3::new(1.0, 0.2, 0.0)),
     };
     let band = Band::linear_at(Tol::witness(), 1.0e-9).unwrap();
