@@ -886,11 +886,10 @@ fn record<T: Real>(
 /// way. A torus or frustum link's chords run between its two ends' feet, its own
 /// trim's window ends, so it is not read here. Nor is a turn's `Mitre`
 /// station, the trimlines' crossing on the shared face: a link too short
-/// for it lands that foot past its far end, which the cut-off's foot
-/// door refuses (`UnbuiltEnd::FootInsideAFace`), and a mitre chord that
-/// crosses a far foot on a long link is the strip screen's, which reads
-/// the face first (`blend_band_reach_chain_ends`'s trapezoid row refuses
-/// `FaceClearanceUncertified` there, and would refuse here instead).
+/// for it at one end lands that foot past its far end, which the cut-off's
+/// foot door refuses (`UnbuiltEnd::FootInsideAFace`), and the trims that
+/// end in corners at both are read with their whole face's
+/// ([`super::closing`]), once the reach has been.
 ///
 /// **It is what refuses a link too short for its ends.** Feet that
 /// cross put the far end's foot behind the junction's, so the end face's

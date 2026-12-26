@@ -1054,7 +1054,9 @@ fn a_pocket_where_corridors_meet_is_not_found_yet() {
 #[test]
 fn each_reason_has_one_subject_and_its_own_ending() {
     use geom_brep::recourse::{ReadAt, Reading};
-    let gap = geom_core::Decide::sign_within(3e-9_f64, band(1e-9)).unwrap_err();
+    let gap = geom_core::Decide::sign_within(3e-9_f64, band(1e-9))
+        .unwrap_err()
+        .named(geom_core::test_support::StandIn::Reading.erased());
     let written = |why, lever| {
         LoopTurnUnread { why, gap }
             .written(lever, Some(ReadAt::Run(Reading::Build)))

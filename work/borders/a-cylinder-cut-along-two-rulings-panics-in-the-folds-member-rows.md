@@ -2,8 +2,9 @@
 id: a-cylinder-cut-along-two-rulings-panics-in-the-folds-member-rows
 kind: issue
 title: A cylinder cut by two prisms that each touch its wall along a line from inside panics, in either tool order
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
 ---
@@ -31,3 +32,16 @@ refuses in words.
 
 It takes the exact touch. With both prisms 0.01 longer or 0.01 shorter toward the
 wall, main builds and names the cut in both orders.
+
+## Closed (2026-12-25)
+
+The first cut leaves the wall's two halves one face. So the second reads its tool's
+edge in a face made of two member faces, and `in_member_space` took every such row
+for a carrier pair's, which only the pairwise judgement decides.
+
+A row that lays an edge on a cell is now read as one that lays a vertex on it
+already was. Of a wall made of two halves it names the ones that hold the edge, as the
+pair's own judged row says, and where that row says all of it the step adds none. Only
+a row between two faces made of several is a kernel bug still. Every tool order names
+the shape alike, and each piece of the wall cites the grooves beside it
+(`a_tools_edge_on_a_rods_wall_is_in_the_half_that_holds_it`).

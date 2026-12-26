@@ -26,7 +26,7 @@ Measured on the bolt-on-plate seat with its record carried
 (`crates/topo/tests/a_vertex_through_a_declared_seat.rs`,
 `a_vertex_on_a_seat_that_is_no_crossing_of_it_reads_twice`,
 `a_tool_touching_its_seat_from_one_piece_is_cut_away`,
-`a_seat_divided_along_a_ring_or_met_with_a_seat_refuses_at_the_carry`),
+`a_seat_met_with_a_seat_refuses_at_the_carry`),
 the rest refuse typed:
 
 - **A vertex touching the wall** (all its edges on one side, or in the
@@ -81,6 +81,13 @@ the rest refuse typed:
   record, but the reading is owed: whether each image pair of a divided
   seat face still touches is a decision the carry must take from the
   operation's lineage, not a census lane it lacks.
+
+  **The collar no longer refuses so** (2026-12-26, read at `188a3a73f57`, ε
+  1e-9). Cut from the seat it builds, both pieces kept with the seat between
+  them on record. United with the seat it refuses `TouchesItself`, rightly: it
+  welds the bolt and the plate, which still lie on each other over the 0.3 by
+  0.3 inside the ring. The post of two blocks refuses as above, but as a cut's
+  tool.
 
 ## Done when
 

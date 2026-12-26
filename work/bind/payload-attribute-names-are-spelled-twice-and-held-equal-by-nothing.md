@@ -107,3 +107,18 @@ the crate, and the `presence()` literal they rest on is the second
 spelling this row is about.
 
 - 2026-12-24, tracker clean-up: P4, from P3: it improves the code or its own guards, and no caller meets it.
+
+## 2026-12-26 — what is mechanical here, and what is not
+
+The row's three spellings are not equally easy to join. The field and
+the `presence()` word can be joined without a decision: a small macro
+that takes the field names once and writes the destructure and the
+`stringify!`d words. The third spelling, the key at the raise in
+`crates/pncad-py/src/py/`, cannot, because a raise does more than copy
+the record: it converts each value by its own rule (a node to a `NodeId`,
+a word to a string), and `CheckEvidencePayload` and the at-rest evidence
+are read as value attributes and are never raised. So the open question
+is where the one list lives: either the record answers its keys and the
+door supplies the conversions, or `typed_err`'s debug check also takes
+the record's words. The macro alone would leave the word that Python
+sees unheld, so it was not done by itself.
