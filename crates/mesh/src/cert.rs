@@ -1836,14 +1836,17 @@ pub(crate) mod tests {
     /// radii `a` and `c` about the origin and `z`, which holds it: concave
     /// over the triangle, so searched for ([`deepest`]).
     pub(crate) fn farthest_inside_a_spheroid(a: f64, c: f64, tri: [Point3<f64>; 3]) -> f64 {
-        deepest(tri, &|p| {
-            let (rho, z) = (p.x.hypot(p.y), p.z.abs());
-            if a >= c {
-                inside_an_ellipse((a, c), (rho, z))
-            } else {
-                inside_an_ellipse((c, a), (z, rho))
-            }
-        })
+        deepest(tri, &|p| inside_a_spheroid(a, c, p))
+    }
+
+    /// The distance from that spheroid to a point inside it.
+    pub(crate) fn inside_a_spheroid(a: f64, c: f64, p: Point3<f64>) -> f64 {
+        let (rho, z) = (p.x.hypot(p.y), p.z.abs());
+        if a >= c {
+            inside_an_ellipse((a, c), (rho, z))
+        } else {
+            inside_an_ellipse((c, a), (z, rho))
+        }
     }
 
     /// The distance from the ellipse of semi-axes `l ≥ m` to a point

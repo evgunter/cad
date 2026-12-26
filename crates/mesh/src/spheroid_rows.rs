@@ -9,7 +9,7 @@ use sweep::Revolution;
 use sweep::test_support::revolved_about_y;
 use topo::Body;
 
-use crate::cert::tests::farthest_inside_a_spheroid;
+use crate::cert::tests::{farthest_inside_a_spheroid, inside_a_spheroid};
 
 /// The unit sphere's bodies on `y`: the ball, two wedges of it, and the
 /// zone from latitude −0.6 to the equator on its two caps.
@@ -38,6 +38,20 @@ fn bodies() -> Vec<(&'static str, Body<f64>)> {
     ]
 }
 
+/// How far `tri` stands off the spheroid of radii 1 and `ratio` on `z`:
+/// the most of 28 points across it, or, where that is within a tenth of
+/// `worst` or past it, the farthest there is.
+fn off_a_spheroid(ratio: f64, [p, q, r]: [Point3<f64>; 3], worst: f64) -> f64 {
+    let sampled = (0..=6)
+        .flat_map(|i| (0..=6 - i).map(move |j| (f64::from(i) / 6.0, f64::from(j) / 6.0)))
+        .map(|(s, t)| inside_a_spheroid(1.0, ratio, p + (q - p) * s + (r - p) * t))
+        .fold(0.0, f64::max);
+    if sampled < 0.9 * worst {
+        return sampled;
+    }
+    farthest_inside_a_spheroid(1.0, ratio, [p, q, r])
+}
+
 /// **A spheroid's bodies mesh**, prolate and oblate to 10:1 and round:
 /// watertight, every triangle of a spheroid face within δ of it by a
 /// distance found by search, and the ball's volume under the closed form by
@@ -56,7 +70,7 @@ fn a_spheroids_bodies_mesh_within_delta() {
                     .unwrap_or_else(|e| panic!("{at}: {e}"));
                 assert_eq!(crate::validate::check_mesh(&mesh), Ok(()), "{at}");
                 let mut worst = 0.0f64;
-                let mut triangles = 0;
+                let mut triangles = 0_usize;
                 for patch in &mesh.patches {
                     if !matches!(body.face_surface(patch.face), Ok(Surface::Spheroid { .. })) {
                         continue;
@@ -66,11 +80,11 @@ fn a_spheroids_bodies_mesh_within_delta() {
                             let p = mesh.positions[i as usize];
                             Point3::new(p.x, -p.z, p.y)
                         });
-                        worst = worst.max(farthest_inside_a_spheroid(1.0, ratio, tri));
+                        worst = worst.max(off_a_spheroid(ratio, tri, worst));
                         triangles += 1;
                     }
                 }
-                eprintln!("{at}: {triangles} triangles, worst {} δ", worst / delta);
+                assert!(triangles > 0, "{at}: no spheroid face");
                 assert!(worst <= delta * (1.0 + 1e-9), "{at}: {worst}");
                 if name == "ball" {
                     let pi = core::f64::consts::PI;
