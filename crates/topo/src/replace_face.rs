@@ -6229,6 +6229,7 @@ struct Side<T: Real> {
 fn ring_sides<T: Decide>(body: &Body<T>, face: FaceKey) -> Option<Vec<Side<T>>> {
     /// The chords an edge's bulge is summed over: a half circle's is short
     /// by under a hundredth.
+    // work-bound: unspendable — it always runs in full, and only a refusal's words turn on it
     const CHORDS: u32 = 16;
     let halves = body.loop_halves(proven(&body.faces, face, EntityId::Face).outer)?;
     let sides = halves
@@ -6317,6 +6318,8 @@ fn is_used_up<T: Decide>(
         for (s, &(from, to)) in ring.iter().zip(&moved) {
             let old = s.to - s.from;
             let run = Margin::of((to - from).dot(old) / old.norm());
+            // question-mark: not-a-search — every side has to read reversed, and one in the band
+            // names no face, as one that runs forward does.
             if decide(ReplaceFaceRead::MovedSideRun, run, band)? == Sign::Positive {
                 return Ok(false);
             }
