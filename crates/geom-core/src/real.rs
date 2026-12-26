@@ -137,9 +137,11 @@ pub enum SymRegistration {
     /// torus the sides are many ULPs apart), which is why the arm is
     /// keyed to the KIND of witness and not to a second threshold.
     ///
-    /// Nothing is recorded, and the refusal is counted exactly as
-    /// [`SymRegistration::Contradicted`] is
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// Nothing is recorded. The refusal is counted
+    /// ([`crate::SymCounts::registrations_refused`]) only where
+    /// [`crate::Sym`] asked for the witness with a session installed: at
+    /// bare `f64` and [`crate::Probe`] there is no receipt, and this
+    /// answer is its only trace.
     Disputed,
     /// **REFUSED, typed: the registration would close a cycle** — the
     /// right node's expression already contains the left one, so
@@ -174,7 +176,10 @@ impl SymRegistration {
     ///   configuration it was handed, or an upstream enclosure does not
     ///   contain its real. Live in release (the arm's own doc).
     /// - [`SymRegistration::Disputed`] is an inexact witness's refusal,
-    ///   counted in the session's receipt and never asserted on.
+    ///   never asserted on and dropped here. The count is
+    ///   [`crate::Sym::register_equal`]'s, taken in the installed
+    ///   session's receipt before the answer arrives, so at a bare
+    ///   scalar (`f64`, [`crate::Probe`]) a dispute leaves no trace.
     /// - Every other arm is a record, a no-op, or nothing to record, and
     ///   none of them is a defect.
     ///
@@ -1337,9 +1342,10 @@ pub trait Real:
     /// general-purpose equality and must never stand in for one.
     ///
     /// `#[must_use]`: a refusal a caller drops is a lie nobody sees.
-    /// The registrant handles the typed answer; a refusal is also
-    /// counted in the session's receipt
-    /// ([`crate::SymCounts::registrations_refused`]).
+    /// The registrant handles the typed answer. At [`crate::Sym`] with a
+    /// session installed a refusal is also counted in the session's
+    /// receipt ([`crate::SymCounts::registrations_refused`]); at a bare
+    /// scalar the answer is all there is.
     #[must_use]
     fn register_equal(self, _other: Self, _tol: Tol) -> SymRegistration {
         SymRegistration::Unwitnessed
