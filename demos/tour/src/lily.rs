@@ -93,7 +93,7 @@ use pncad::sweep::ExtrudeSide;
 use pncad::topo::LeafBody as _;
 
 use pncad::geom_core::{Affine3, Mat3, Point3, RigidMotion, RigidMotionError, UnitVec3, Vec3};
-use pncad::prelude::{Open, Start, SurfaceKind, SurfaceKindSet, query};
+use pncad::prelude::{Start, SurfaceKind, SurfaceKindSet, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane, Via};
 use pncad::sweep::blend::fillet_edges;
 use pncad::sweep::{
@@ -345,14 +345,12 @@ fn meridian<S: Scalar>(
     let t_mouth = shoulder + top + mouth;
     let t_end = t_mouth + lip_drop;
     let opening = match neck {
-        Some((nr, _)) => Open
-            .at(p2(0.0, 0.0))
+        Some((nr, _)) => start(p2(0.0, 0.0))
             .line_to(p2(nr, 0.0), tol)
             .expect("lantern throat disk")
             .line_to(p2(r_top, shoulder), tol)
             .expect("lantern neck cone"),
-        None => Open
-            .at(p2(0.0, 0.0))
+        None => start(p2(0.0, 0.0))
             .line_to(p2(r_top, 0.0), tol)
             .expect("lantern attachment disk"),
     };
@@ -511,8 +509,7 @@ fn corm<S: Scalar>(
     let r_top = (globe.powi(2) - shoulder.powi(2)).sqrt();
     let r_base = (globe.powi(2) - base.powi(2)).sqrt();
     let t_base = shoulder + base;
-    let lp: ConstructedLoop<S> = Open
-        .at(p2(bore_r, 0.0))
+    let lp: ConstructedLoop<S> = start(p2(bore_r, 0.0))
         .line_to(p2(r_top, 0.0), tol)
         .expect("corm shoulder annulus")
         // The flank rides the corm's own sphere, about its centre —
@@ -750,8 +747,7 @@ impl Lance {
     /// under the keel back.
     fn outline<S: Scalar>(self, tol: Tol) -> Vec<ConstructedLoop<S>> {
         let half = 0.5 * self.width;
-        let closed = Open
-            .at(p2::<S>(half, 0.0))
+        let closed = start(p2::<S>(half, 0.0))
             .arc_to(
                 Via {
                     q: p2::<S>(0.0, self.ridge),
@@ -1802,8 +1798,7 @@ pub fn ball<S: Scalar>(c: Point3<f64>, r: f64, tol: Tol) -> Body<S> {
         UnitVec3::exact_x(),
         Turns::quarters(1),
     ));
-    let lp = Open
-        .at(p2(0.0, -r))
+    let lp = start(p2(0.0, -r))
         .arc_to(
             Center {
                 c: p2(0.0, 0.0),
@@ -2038,8 +2033,7 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
     //    elliptic cylinders.
     let leafp = {
         let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, 0.0)));
-        let lp = Open
-            .at(p2(0.0, 0.0))
+        let lp = start(p2(0.0, 0.0))
             .arc_to(
                 Via {
                     q: p2(0.5, 0.12),
