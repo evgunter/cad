@@ -1067,10 +1067,38 @@ fn crossing<T: Lane>() {
             };
             let part = Part { size: [4.0, 3.0, 2.0], tools: vec![(false, tool(1.0)), (false, tool(-1.0))] };
             for d in [-3.0, -6.0, -10.0, -14.0, -20.0, -25.0, -30.0, -36.0, -42.0] {
+                if std::env::var("REVIEW_ONLY").is_ok_and(|only| only.parse::<f64>().ok() != Some(d)) {
+                    continue;
+                }
                 say::<T>(&format!("crossing {ahead} r {r}"), &part, &[0], level(0.0, d));
             }
         }
     }
+}
+
+/// One blind pocket leaning `lean` aside: how each angle is answered.
+fn lone_lean<T: Lane>() {
+    for lean in [0.0, 0.3, 0.6, 0.9, 1.2, -1.2] {
+        for r in [0.06, 0.1, 0.3] {
+            let at = |x: f64| [x, 1.5 + lean * (x - 4.0), 1.0];
+            let part = Part { size: [4.0, 3.0, 2.0], tools: vec![(false, Prim::Cyl { from: at(3.3), to: at(6.5), r })] };
+            for d in [-3.0, -6.0, -8.0, -10.0, -14.0, 3.0, 6.0, 8.0, 10.0] {
+                say::<T>(&format!("lone lean {lean} r {r}"), &part, &[0], level(0.0, d));
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_lone_f64() {
+    lone_lean::<f64>();
+}
+
+#[test]
+#[ignore = "a review probe"]
+fn review_lone_interval() {
+    lone_lean::<Interval>();
 }
 
 #[test]
