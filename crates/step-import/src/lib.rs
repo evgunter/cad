@@ -345,11 +345,13 @@ pub struct PlacedInstance {
     /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
     pub transform: Option<u64>,
     /// The rigid map actually applied to this copy, through
-    /// [`topo::transform_rigid`]. `None` is the identity — the file
-    /// stated a placement that is the identity at ε_in, or stated
-    /// none; either way nothing moved, and recording the map as
-    /// applied (rather than as stated) is what makes the record
-    /// re-adoptable without re-deciding anything.
+    /// [`topo::transform_rigid`]. `None` is the identity: the file
+    /// stated none, or one that is the identity at ε_in, whose distance
+    /// from it the ledger holds
+    /// ([`NormalizationKind::PlacementSnappedToIdentity`]). The copy
+    /// itself was not moved, and recording the map as applied (rather than
+    /// as stated) is what makes the record re-adoptable without
+    /// re-deciding anything.
     pub placement: Option<geom_core::RigidMotion<f64>>,
     /// The ε_in this copy's solid was read at, in metres: the caller's
     /// override if given, else the uncertainty the solid's own
@@ -684,6 +686,10 @@ pub enum SingularityFound {
 /// ([`StepImport::normalizations`]): something interpretation re-minted
 /// or moved beyond rounding, said as data, never silently.
 ///
+/// **A placement read as its two directions state it is no move**, and has
+/// no row: a reference that leans off square to its axis is ISO 10303-42's
+/// way to state the direction square to it.
+///
 /// Two families share the row. A **structure normalization** (D7
 /// stage-3 repair, in its letter: the face kinds) re-mints a
 /// tessellation the file's locus fully explains but whose boundary
@@ -926,6 +932,7 @@ impl StepImport {
     /// moved beyond rounding or re-minted, naming the entity, what moved
     /// and a bound in metres: every curve promotion first, by ascending
     /// curve entity id, then the rest in the order the import made them.
+    /// What it leaves out is on [`StructureNormalization`].
     pub fn normalizations(&self) -> &[StructureNormalization] {
         match self {
             Self::Solid { normalizations, .. } | Self::Wireframe { normalizations, .. } => {

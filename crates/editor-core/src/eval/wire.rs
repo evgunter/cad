@@ -2318,6 +2318,7 @@ pub(crate) fn frame_axes<T: Decide>(
             role: match e.axis {
                 OrthoAxis::U => FRAME_X_ROLE,
                 OrthoAxis::V => FRAME_Y_ROLE,
+                OrthoAxis::Origin => FRAME_ORIGIN_ROLE,
             },
             error: e.error,
         },
@@ -6828,6 +6829,10 @@ pub(crate) const FRAME_X_ROLE: &str = "frame x axis";
 /// The role word a frame's authored +y direction is normalized under,
 /// after Gram-Schmidt ([`frame_axes`]).
 pub(crate) const FRAME_Y_ROLE: &str = "frame y axis";
+
+/// The role word a frame's origin is refused under, where it is not a
+/// finite point ([`frame_axes`]).
+pub(crate) const FRAME_ORIGIN_ROLE: &str = "frame origin";
 
 /// The role word a plane pose's normal is normalized under.
 pub(crate) const PLANE_NORMAL_ROLE: &str = "plane normal";

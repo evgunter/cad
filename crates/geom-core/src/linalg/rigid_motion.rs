@@ -29,9 +29,10 @@
 //!   - at `Sym`, the same, with the expressions carried;
 //!   - at `Dual`, a rigid value channel with the tangent the
 //!     construction's own arithmetic transports.
-//! - The origin and every entry are finite numbers: each mint asks it
-//!   exactly at every scalar ([`Real::is_bounded`]: both endpoints at an
-//!   enclosure).
+//! - The origin and every entry are finite numbers: each mint that can
+//!   refuse asks it exactly at every scalar ([`Real::is_bounded`]: both
+//!   endpoints at an enclosure). A mint that decides nothing stores the
+//!   origin it is given, whose finiteness is its caller's.
 //!
 //! As for the direction witness, this is not a bit-for-bit claim that
 //! the three columns are exactly orthonormal — it is the claim that no
@@ -272,11 +273,9 @@
 //! is a placement, not a witness. There is no scale here, and a mirror
 //! is a type of its own ([`Reflection`]). The geometry carriers' frames are this
 //! type (`geom::Frame` holds one), and a line's `dir` is a [`UnitVec3`]
-//! its parameter runs along in metres. Two other types in the
-//! workspace are called frames and are different things:
-//! `editor-core`'s placement `Frame` stores a general linear part, so
-//! an improper map stays representable and refusable, and `sweep`'s
-//! revolve `AxisFrame` is the sketch-to-world map of a 2-D revolve.
+//! its parameter runs along in metres. `sweep`'s revolve `AxisFrame` is
+//! called a frame and is a different thing: the sketch-to-world map of a
+//! 2-D revolve.
 //!
 //! The order of the axes and the roll convention that fixes them have
 //! one home, [`frame`](super::frame)'s module docs; nothing is
@@ -669,6 +668,28 @@ mod held {
             Self { u: p, v: p, w: p }
         }
 
+        /// **The columns `m` taken to the rotation nearest them, however
+        /// far off it a band admitted them**: stepped ([`Self::turn`]), and
+        /// stepped again while that brings the value's columns nearer
+        /// square by [`Axes::stated`]'s rule, since one step leaves the
+        /// square of how far off they were. Tests and `test-support` alone.
+        #[cfg(any(test, feature = "test-support"))]
+        pub(super) fn settled(m: Mat3<T>) -> Self
+        where
+            T: SpanLocate,
+        {
+            let off = |axes: Self| axes.point_value().map(Axes::off_square);
+            let mut held = Self::turn(m);
+            loop {
+                let columns = [held.u, held.v, held.w].map(UnitVec3::get);
+                let next = Self::turn(Mat3::from_cols(columns[0], columns[1], columns[2]));
+                match (off(held), off(next)) {
+                    (Some(now), Some(then)) if 1.0 + then < 1.0 + now => held = next,
+                    _ => return held,
+                }
+            }
+        }
+
         /// The columns as given, unmeasured: tests and `test-support`
         /// alone.
         #[cfg(any(test, feature = "test-support"))]
@@ -817,8 +838,8 @@ fn permutes_axes<T: Real>(m: &Mat3<T>) -> bool {
         })
 }
 
-/// Which of an authored pair a decided mint refused, so a caller can
-/// name the axis in its own vocabulary. It is the ROLE in the mint,
+/// Which of an authored pair a decided mint refused, or its origin, so a
+/// caller can name it in its own vocabulary. It is the ROLE in the mint,
 /// not the slot in the frame: the kept axis lands in `u` for
 /// [`RigidMotion::gram_schmidt`] and in `w` for the axis-and-reference
 /// mints, and [`OrthoAxis::U`] is the kept one either way.
@@ -832,6 +853,9 @@ pub enum OrthoAxis {
     /// the mints that take an axis and a reference, that the
     /// reference has no component perpendicular to the axis.
     V,
+    /// The point the frame stands at, which is not a finite number: its
+    /// error is [`UnitVec3Error::NonFiniteLength`].
+    Origin,
 }
 
 /// **Which axis of a frame [`RigidMotion::reflected_by`] reverses**, so
@@ -847,7 +871,7 @@ pub enum Negated {
 }
 
 /// **Why an authored pair is no frame** — the direction door's refusal,
-/// plus which of the two axes it was about.
+/// plus which of the two axes it was about, or its origin.
 ///
 /// The fact is [`UnitVec3Error`]'s and is carried unaltered: a pair
 /// that spans no plane refuses as a decided-zero RESIDUAL under
@@ -856,7 +880,7 @@ pub enum Negated {
 /// for frames.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OrthonormalizeError {
-    /// Which authored axis the refusal is about.
+    /// Which authored axis the refusal is about, or the origin.
     pub axis: OrthoAxis,
     /// What the direction door said.
     pub error: UnitVec3Error,
@@ -867,6 +891,13 @@ impl core::fmt::Display for OrthonormalizeError {
         let axis = match self.axis {
             OrthoAxis::U => "a frame's first axis",
             OrthoAxis::V => "a frame's second axis, as its residual perpendicular to the first",
+            OrthoAxis::Origin => {
+                return write!(
+                    f,
+                    "a frame's origin is not a finite number. {}",
+                    crate::predicate::RANGE_ENDING
+                );
+            }
         };
         write!(f, "{axis}: {}", self.error)
     }
@@ -950,6 +981,14 @@ fn finite<T: Real>(p: Point3<T>, part: MotionPart) -> Result<Point3<T>, RigidMot
     } else {
         Err(RigidMotionError::NonFinite(part))
     }
+}
+
+/// [`finite`], asked of a decided mint's origin and refused in its terms.
+fn finite_origin<T: Real>(origin: Point3<T>) -> Result<Point3<T>, OrthonormalizeError> {
+    finite(origin, MotionPart::Translation).map_err(|_| OrthonormalizeError {
+        axis: OrthoAxis::Origin,
+        error: UnitVec3Error::NonFiniteLength,
+    })
 }
 
 /// The point whose coordinates are `v`'s components, copied — no
@@ -1161,12 +1200,19 @@ impl<T: Real> RigidMotion<T> {
         }
     }
 
-    /// [`RigidMotion::from_linear`] for the suites' door
+    /// The rotation nearest `m` for the suites' door
     /// (`crate::test_support::rigid`), which has decided `m` a rotation at
-    /// its band. Compiled for tests and `test-support` alone.
+    /// its band ([`held::Axes::settled`]). Compiled for tests and
+    /// `test-support` alone.
     #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn decided_for_a_suite(m: Mat3<T>, origin: Point3<T>) -> Self {
-        Self::from_linear(m, origin)
+    pub(crate) fn decided_for_a_suite(m: Mat3<T>, origin: Point3<T>) -> Self
+    where
+        T: SpanLocate,
+    {
+        Self {
+            origin,
+            axes: held::Axes::settled(m),
+        }
     }
 
     /// The motion whose columns are `m`'s as given, unmeasured: tests and
@@ -1982,7 +2028,10 @@ impl RigidMotion<f64> {
         // Past the two decisions both directions have a length, so a
         // correction was measured.
         let axes = read.map_or_else(held::Axes::poisoned, |(axes, _)| axes);
-        Ok(Self { origin, axes })
+        Ok(Self {
+            origin: finite_origin(origin)?,
+            axes,
+        })
     }
 }
 
@@ -2059,7 +2108,9 @@ impl<T: Decide> RigidMotion<T> {
     /// # Errors
     ///
     /// [`OrthonormalizeError`] naming [`OrthoAxis::U`] or [`OrthoAxis::V`]
-    /// and carrying the direction door's own fact.
+    /// and carrying the direction door's own fact, then
+    /// [`OrthoAxis::Origin`] for an origin that is not finite, as every
+    /// decided mint does.
     pub fn gram_schmidt(
         origin: Point3<T>,
         u_raw: Vec3<T>,
@@ -2073,7 +2124,7 @@ impl<T: Decide> RigidMotion<T> {
         })?;
         let v = Self::residual(u, v_raw, site, band)?;
         Ok(Self {
-            origin,
+            origin: finite_origin(origin)?,
             axes: held::Axes::crossed(u, v),
         })
     }
@@ -2134,7 +2185,7 @@ impl<T: Decide> RigidMotion<T> {
             error,
         })?;
         Ok(Self {
-            origin,
+            origin: finite_origin(origin)?,
             axes: held::Axes::seamed(aim, decided),
         })
     }
@@ -2180,7 +2231,7 @@ impl<T: Decide> RigidMotion<T> {
         band: Band,
     ) -> Result<Self, OrthonormalizeError> {
         Self::residual(aim, reference, site, band)?;
-        let squared = Self::squared_about_stated(origin, aim, reference);
+        let squared = Self::squared_about_stated(finite_origin(origin)?, aim, reference);
         Ok(Self {
             axes: squared.axes.about_at_an_enclosure(aim),
             ..squared
@@ -2227,7 +2278,7 @@ impl<T: Decide> RigidMotion<T> {
             error,
         })?;
         Self::residual(aim, reference, site, band)?;
-        Ok(Self::squared(origin, axis_raw, reference))
+        Ok(Self::squared(finite_origin(origin)?, axis_raw, reference))
     }
 
     /// **The least turn carrying `a` onto `b`, about the axis through
@@ -4146,6 +4197,85 @@ mod motion_rows {
         );
         let far = RigidMotion::translation(Vec3::new(f64::MAX, 0.0, 0.0)).unwrap();
         assert_eq!(nonfinite(far.compose(far)), MotionPart::Product);
+    }
+
+    /// **Every decided mint asks its origin**, and refuses one that is not
+    /// a finite point as the origin, at `f64` and at an enclosure; a pair
+    /// that names no frame is refused for the pair first. Red at each door
+    /// that stores its origin unasked.
+    #[test]
+    fn a_decided_mint_refuses_an_origin_that_is_not_finite() {
+        fn asked<T: Decide>(x: T, lift: impl Fn(f64) -> T) -> Vec<Option<OrthoAxis>> {
+            let least = Band::least();
+            let vec = |a: [f64; 3]| Vec3::new(lift(a[0]), lift(a[1]), lift(a[2]));
+            let (axis, seam) = (vec([0.1, 0.2, 0.3]), vec([1.0, 0.0, -0.5]));
+            let zero = lift(0.0);
+            let aim = UnitVec3::new(axis, SITE, least).unwrap();
+            let mut said = Vec::new();
+            for o in [
+                Point3::new(x, zero, zero),
+                Point3::new(zero, x, zero),
+                Point3::new(zero, zero, x),
+            ] {
+                said.extend([
+                    RigidMotion::gram_schmidt(o, axis, seam, SITE, least).err(),
+                    RigidMotion::from_aim(o, aim, aim.get().cross(seam), SITE, least).err(),
+                    RigidMotion::from_aim_and_reference(o, aim, seam, SITE, least).err(),
+                    RigidMotion::from_axis_and_reference(o, axis, seam, SITE, least).err(),
+                ]);
+            }
+            said.into_iter().map(|e| e.map(|e| e.axis)).collect()
+        }
+        for x in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            for said in [
+                asked(x, |x| x),
+                asked(Interval::from_f64(x), Interval::from_f64),
+            ] {
+                assert!(
+                    said.iter().all(|e| *e == Some(OrthoAxis::Origin)),
+                    "{x}: {said:?}"
+                );
+            }
+            let stated = |axis: Vec3<f64>, seam| {
+                let o = Point3::new(0.0, x, 0.0);
+                RigidMotion::from_stated_directions(o, axis, seam, SITE, Band::least())
+                    .map_err(|e| e.axis)
+            };
+            // Kept as stated, corrected, and no frame.
+            let (z, seam) = (Vec3::unit_z(), Vec3::unit_x());
+            assert!(matches!(stated(z, seam), Err(OrthoAxis::Origin)), "{x}");
+            assert!(
+                matches!(stated(z * 3.0, seam), Err(OrthoAxis::Origin)),
+                "{x}"
+            );
+            assert!(matches!(stated(z, z), Err(OrthoAxis::V)), "{x}");
+        }
+        assert!(asked(1e300, |x| x).iter().all(Option::is_none));
+    }
+
+    /// **The suites' door stores a rotation however far off one its band
+    /// admits**: at ε 1e-6 a matrix with a column 0.45 ε off unit, and one
+    /// sheared by as much, stands within the mint invariant. Red with a
+    /// single step, which leaves the square of how far off it was, some
+    /// thousands of roundoffs.
+    #[test]
+    fn the_suites_door_settles_at_a_coarse_band() {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        let turn = Mat3::rotation_about(Vec3::new(0.3, -0.7, 0.64), 0.83);
+        let off = 0.45e-6;
+        let stretched = Mat3::from_cols(turn.c0 * (1.0 + off), turn.c1, turn.c2);
+        let sheared = Mat3::from_cols(turn.c0, turn.c1 + turn.c0 * off, turn.c2);
+        for m in [stretched, sheared] {
+            let map = Affine3::from_parts(m, Vec3::zero());
+            let held = try_rigid_at(&map, band).expect("inside the band");
+            let far = crate::test_support::polar_distances(&held)
+                .into_iter()
+                .fold(0.0, f64::max);
+            assert!(
+                far <= f64::from(super::MINT_UNITS) * crate::UNIT_ROUNDOFF,
+                "{far:e} off its rotation"
+            );
+        }
     }
 
     /// **Each mint decides its own parts**, one row a mint, so a check

@@ -1487,15 +1487,15 @@ impl PartialEq for PreviewedCopy {
     }
 }
 
-/// **Whether two display frames draw a picture in one place**, bit for
-/// bit, `None` a picture nobody moved.
+/// **Whether two display frames draw a picture in one place**, their
+/// numbers equal, `0` and `-0` one; `None` a picture nobody moved.
 pub(crate) fn drawn_alike(
     a: Option<&pncad::geom_core::RigidMotion<f64>>,
     b: Option<&pncad::geom_core::RigidMotion<f64>>,
 ) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(a), Some(b)) => a.bit_eq(b),
+        (Some(a), Some(b)) => a.signed_zeros_folded().bit_eq(&b.signed_zeros_folded()),
         _ => false,
     }
 }

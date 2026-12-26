@@ -15,7 +15,7 @@
 
 use core::f64::consts::TAU;
 
-use geom_core::{Arc2, Point2, Tol};
+use geom_core::{Arc2, Point2, Tol, Vec3};
 use profile::{Profile, RawLoop, Segment, SketchPlane};
 use step_import::{ImportOptions, NormalizationKind, StepImport, import_step};
 use sweep::{ExtrudeSide, Extrusion, extrude};
@@ -190,18 +190,18 @@ fn a_placement_whose_reference_lies_along_a_tilted_axis_refuses() {
     let text = placed(&exported(), 0.0, 0.0);
     let line = |id: &str| text.lines().find(|l| l.starts_with(id)).unwrap().to_owned();
     let (axis, reference) = (line("#9005"), line("#9006"));
-    let third = 1.0 / 3.0_f64.sqrt();
-    for [x, y, z] in [
-        [third, third, third],
-        [1.0, 1.0, 1.0],
-        [0.6, 0.0, 0.8],
-        [0.1, 0.2, 0.3],
-        [
-            0.267_261_241_912_424_4,
-            0.534_522_483_824_848_8,
-            -0.801_783_725_737_273_2,
-        ],
-    ] {
+    let mut rng = test_utils::fuzz::start("a_placement_whose_reference_lies_along_a_tilted_axis");
+    let drawn = |_| {
+        let v = Vec3::new(
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+            rng.range(-1.0, 1.0),
+        );
+        v.normalize().to_array()
+    };
+    let mut axes = vec![[1.0, 1.0, 1.0], [0.6, 0.0, 0.8], [0.1, 0.2, 0.3]];
+    axes.extend((0..12).map(drawn));
+    for [x, y, z] in axes {
         for k in [1.0, -1.0, 2.0, 3.0, 0.1, core::f64::consts::PI] {
             let direction = |id: &str, k: f64| {
                 let [x, y, z] = [x * k, y * k, z * k];
@@ -216,7 +216,8 @@ fn a_placement_whose_reference_lies_along_a_tilted_axis_refuses() {
                     read,
                     Err(step_import::StepImportError::MalformedRecord { id: 9003, .. })
                 ),
-                "({x}, {y}, {z}) and {k} times it: {read:?}"
+                "({x}, {y}, {z}) and {k} times it: {read:?}; {}",
+                test_utils::fuzz::replay()
             );
         }
     }

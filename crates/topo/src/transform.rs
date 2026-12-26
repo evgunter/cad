@@ -1597,8 +1597,8 @@ mod chain_rows {
     /// stays within the mint invariant, each line unit to its rounding,
     /// each line edge's ends within `2e-13 m` of its vertices, and the
     /// body valid at tier 3. Red with the frames' images stored as
-    /// computed (they drift until they fail the door), and under the line
-    /// door keeping every image.
+    /// computed (they drift off their rotation), and under the line door
+    /// keeping every image.
     #[test]
     fn a_brick_moved_by_a_motion_off_rigid_keeps_its_frames_and_its_ends() {
         // Each move translates the brick; a small step keeps a thousand
@@ -1620,7 +1620,7 @@ mod chain_rows {
             if let Some(frame) = s.frame() {
                 let (axis, seam) = geom_core::test_support::polar_distance(&frame.motion());
                 assert!(
-                    axis.max(seam) <= 8.0 * geom_core::UNIT_ROUNDOFF,
+                    axis.max(seam) <= 4.0 * geom_core::UNIT_ROUNDOFF,
                     "a surface's frame stays within the mint invariant: {frame:?}"
                 );
             }

@@ -2850,8 +2850,8 @@ fn first_proj_axis(axis: Vec3<f64>) -> Vec3<f64> {
 /// itself where it is unit within its own rounding, so a unit direction
 /// the writer printed is kept bit for bit; otherwise the triple
 /// normalized, the axis of the frame `build_axes` decides about it. Unit
-/// within its rounding is [`geom_core::UnitVec3::stated`]'s column test,
-/// the frame door's. `None` for a triple that names no direction.
+/// within its rounding is [`geom_core::UnitVec3::stated`]'s test. `None`
+/// for a triple that names no direction.
 fn unit_line_direction(ratios: Vec3<f64>) -> Option<geom_core::UnitVec3<f64>> {
     let reference = first_proj_axis(ratios);
     let built = geom_core::RigidMotion::from_axis_and_reference(

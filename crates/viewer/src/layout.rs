@@ -208,8 +208,7 @@ impl core::fmt::Display for Skipped {
             ),
             Self::Frame { index, why } => write!(
                 f,
-                "saved frame {index} is not read ({why}), so what it moved is drawn at \
-                 the identity"
+                "saved frame {index} is not read ({why}), so it moves nothing"
             ),
         }
     }

@@ -491,8 +491,8 @@ fn a_layout_saved_and_loaded_three_times_is_the_first_loads() {
 ///
 /// *Breaks if* a stray key or one bad frame takes the whole layout, a
 /// bad frame (on the world, directions that state no frame, an integer
-/// coordinate, an older viewer's columns, two for one space) is applied, anything is dropped in silence, or a foreign
-/// layout is applied.
+/// coordinate, an older viewer's columns, two for one space) is applied,
+/// anything is dropped in silence, or a foreign layout is applied.
 #[test]
 fn a_layout_is_read_by_the_preferences_posture() {
     let tol = Tol::witness();
@@ -640,6 +640,40 @@ fn a_layout_is_read_by_the_preferences_posture() {
             "{why}: nothing restored"
         );
         assert_eq!(said(&opened).len(), 1, "{why}: said");
+    }
+}
+
+/// **A saved frame that stands at no place is said, and not drawn**: a
+/// number that is not finite in any of its three rows, which TOML spells
+/// as a float.
+///
+/// *Breaks if* the frame's origin is stored unasked.
+#[test]
+fn a_saved_frame_that_is_not_finite_is_said() {
+    let tol = Tol::witness();
+    let bench = asm::bench("layout-not-finite", tol);
+    let (mut session, path, [_one, two], _moved) = two_parts(&bench, "nonfinite", tol);
+    saved(&mut session, &path);
+    let text = layout_text(&path);
+    let (layout, _) = Layout::parse(&text).expect("parses");
+    let at = (layout.frames.iter())
+        .position(|saved| saved.key.frame_key() == two.into())
+        .expect("the second part's frame");
+    for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        for key in ["origin", "axis", "reference"] {
+            let mut table: toml::Table = text.parse().expect("TOML");
+            table["frame"].as_array_mut().expect("the frames")[at]
+                .as_table_mut()
+                .expect("a frame")
+                .insert(key.into(), toml::Value::from(vec![value, 0.0, 1.0]));
+            std::fs::write(layout::path_of(&path), table.to_string()).expect("written");
+            let (reopened, opened) = open_fresh(&path, tol);
+            assert_eq!(said(&opened).len(), 1, "{key} = {value}: said");
+            assert!(
+                reopened.display().free_move_of(two).is_none(),
+                "{key} = {value}: not drawn"
+            );
+        }
     }
 }
 

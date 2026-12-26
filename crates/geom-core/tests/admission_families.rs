@@ -1,8 +1,7 @@
 //! **Composed frames against the admission floor**: a point placed
 //! through two stored frames, read at `f64` and at `Interval` a diagonal
 //! apart, holds its placement within the admission floor of both ends of
-//! the enclosure (the geom-core README, "Float rounding"). The read-back
-//! through both
+//! the enclosure (the geom-core README, "Float rounding"). The read-back through both
 //! transposes is printed beside it, not held.
 //!
 //! The chain is written here, step for step as PR 9031's composition
