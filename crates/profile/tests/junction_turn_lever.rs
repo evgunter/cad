@@ -13,7 +13,7 @@ use geom_core::{Point2, Tol};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use profile::{
-    ArcSweep, Center, EscalatedAt, Gate, LeveredTurn, Open, PathError, Start, TurnLever,
+    ArcSweep, Center, End, EscalatedAt, Gate, LeveredTurn, Open, PathError, Start, TurnLever,
 };
 
 /// Runs every row's check, so one red names every row that fails rather
@@ -389,7 +389,7 @@ fn the_seam_reads_a_short_closing_arc_at_its_arm() {
         .line_to(before, tol)
         .expect("a metre-long leg along −39°")
         .tangent()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .expect_err("the seam's turn is zero at the closing arc's arm");
     let PathError::SeamTurnWithinTolerance { turn } = &err else {
         panic!("expected the seam's turn-within-tolerance refusal, got {err:?}")

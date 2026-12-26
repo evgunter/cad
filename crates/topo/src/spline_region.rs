@@ -68,8 +68,12 @@ geom_core::decisions! {
     }
 }
 
-/// How many times a kept cell is quartered at most, a backstop behind
-/// the band's own floor ([`Patch::extent`]).
+/// How many times a kept cell is quartered at most, a cap that stands
+/// behind the band's own floor ([`Patch::extent`]): it is met first only
+/// where a cell's bracket does not narrow, or a chart is some `2⁴⁸` half
+/// bands across. Either stop, and [`CELL_VISITS`], leaves the reading
+/// unsettled with no word of which: its callers hold one `None` for a
+/// reading that stopped on no decision in band.
 const CELL_DEPTH: usize = 48;
 
 /// The kept cells one reading may visit ([`Caps`]).

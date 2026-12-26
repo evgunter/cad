@@ -186,6 +186,7 @@ fn edge(carrier: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool, key: u6
         turn,
         forward,
         slit: false,
+        covered: Default::default(),
     }
 }
 
@@ -237,7 +238,9 @@ fn an_edge_ending_tangent_to_a_legs_mirror_sets_no_path_aside() {
             let leg = region
                 .parallel(ring.foot(&region, (0.0, v)), forward)
                 .unwrap();
-            let (met, unread) = region::meetings(&region, &region.edges[0], &leg, band()).unwrap();
+            let (met, unread) =
+                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band())
+                    .unwrap();
             assert!(met.is_empty() && unread.is_empty(), "{met:?}, {unread:?}");
         }
     }
@@ -256,7 +259,8 @@ fn an_edge_ending_tangent_to_the_leg_still_counts() {
             // From half a turn round, clear of the leg's own start.
             let at = (PI, -v + up * ZERO / ring.small);
             let leg = region.parallel(ring.foot(&region, at), true).unwrap();
-            let read = region::meetings(&region, &region.edges[0], &leg, band());
+            let read =
+                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band());
             let lost = matches!(&read, Ok((met, unread)) if met.is_empty() && unread.is_empty());
             assert!(!lost, "{ring:?}, {up} up: {read:?}");
         }
@@ -282,7 +286,8 @@ fn a_window_reaching_both_circles_still_counts() {
         let leg = region
             .parallel(FAT.foot(&region, (PI + 1.5, v)), true)
             .unwrap();
-        let (met, unread) = region::meetings(&region, &region.edges[0], &leg, band()).unwrap();
+        let (met, unread) =
+            region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band()).unwrap();
         assert!(met.is_empty(), "{met:?}");
         assert_eq!(unread.is_empty(), dropped, "{long} rad: {unread:?}");
     }
@@ -300,7 +305,9 @@ fn a_touch_on_the_other_oval_is_no_meeting() {
             let leg = region
                 .meridian(THIN.foot(&region, (at, 2.0)), true)
                 .unwrap();
-            let (met, unread) = region::meetings(&region, &region.edges[0], &leg, band()).unwrap();
+            let (met, unread) =
+                region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band())
+                    .unwrap();
             assert!(met.is_empty(), "{met:?}");
             let read = region::read_leg(&region, &leg, band());
             let grazes = matches!(read, Err(RayFault::Graze));
@@ -339,7 +346,7 @@ fn a_touch_beside_both_ovals_still_counts() {
         // On the side of `y < 0`, the oval the edge is not.
         let at = (-(y / inner).asin(), 1.0);
         let leg = region.meridian(THIN.foot(&region, at), true).unwrap();
-        let read = region::meetings(&region, &region.edges[0], &leg, band());
+        let read = region::meetings(&region, &region::uncovered(&region.edges[0]), &leg, band());
         let none = matches!(&read, Ok((met, unread)) if met.is_empty() && unread.is_empty());
         assert_eq!(none, dropped, "{y:e} off the dividing line: {read:?}");
     }

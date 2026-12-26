@@ -10,6 +10,7 @@
 use core::cmp::Ordering;
 use core::fmt;
 
+use geom_core::Point2;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
@@ -144,6 +145,25 @@ impl<T: Real> Round<T> {
     #[must_use]
     pub fn end(&self, k: usize) -> StrutEnd<T> {
         self.points[self.at[k] % self.points.len()]
+    }
+
+    /// Whether the section gives the wall from strut `k` to the next a
+    /// corner: both struts pass through one point of it.
+    #[must_use]
+    pub fn is_corner(&self, k: usize) -> bool {
+        matches!(self.rim(k), Rim::Point(_))
+    }
+
+    /// The last of the struts that share strut `k`'s point, walking on
+    /// from it: the one that starts the side leaving that point, so each
+    /// point has one.
+    #[must_use]
+    pub fn leaving(&self, k: usize) -> usize {
+        let n = self.struts();
+        (0..n)
+            .map(|step| (k + step) % n)
+            .find(|&at| !self.is_corner(at))
+            .unwrap_or_else(|| unreachable!("the walls hold every side of the loop"))
     }
 
     /// What the wall from strut `k` to the next has on the section.
@@ -328,15 +348,21 @@ pub enum MatchError {
         /// The reading.
         source: Indeterminate,
     },
-    /// Two struts end at one point of a section, so the wall between them
-    /// has a point there, which the loft does not build.
-    EndsShared {
+    /// Two struts end at one point of every section, so they are one.
+    StrutTwice {
         /// The struts.
         struts: [usize; 2],
-        /// The section.
-        section: usize,
+    },
+    /// A loop's struts share so many points that they follow each other
+    /// round every section in more than one order, each with walls of its
+    /// own.
+    WallsUndecided {
         /// The loop, in canonical order.
         loop_index: usize,
+        /// The first section with one vertex there and no strut's end
+        /// apart from it, so that any wall could go the whole way round
+        /// it; `None` where no section is.
+        one_point: Option<usize>,
     },
     /// Which of two ends on one side comes first is in the band
     /// ([`StrutRead::EndsApart`]).
@@ -588,28 +614,39 @@ impl MatchError {
                 )?;
                 undecided(out, &source)
             }
-            Self::EndsShared {
-                struts: [a, b],
-                section,
+            Self::StrutTwice { struts: [a, b] } => write!(
+                out,
+                "struts {} and {} end at one point of every section, so they are one strut. \
+                 Recourse: remove one",
+                strut(a),
+                strut(b)
+            ),
+            Self::WallsUndecided {
                 loop_index,
+                one_point,
             } => {
-                write!(
-                    out,
-                    "struts {} and {} end at one point of ",
-                    strut(a),
-                    strut(b)
-                )?;
+                out.write_str("the struts of ")?;
                 name(
                     out,
                     MatchSite::Loop {
-                        section,
+                        section: one_point.unwrap_or(0),
                         loop_index,
                     },
                 )?;
-                out.write_str(
-                    ", so the wall between them would come to a point there, which a loft does \
-                     not build. Recourse: end them apart",
-                )
+                out.write_str(match one_point {
+                    None => {
+                        " share so many points that they can be taken round the sections in more \
+                         than one order, and the walls would differ. Recourse: on one section, end \
+                         each strut at a point of its own, part way along a side where another \
+                         strut has the vertex"
+                    }
+                    Some(_) => {
+                        " all end at its one vertex, so any one wall could go the whole way round \
+                         it. Recourse: on each section with one vertex, end one strut part way \
+                         along its side, and on another section end each strut at a point of its \
+                         own"
+                    }
+                })
             }
             Self::EndsUndecided {
                 struts: [a, b],
@@ -685,11 +722,15 @@ impl core::error::Error for MatchError {}
 ///
 /// # Errors
 ///
-/// [`SkinError::Section`] for a section with no loops, and
-/// [`SkinError::Match`] where the match does not decide the walls.
+/// [`SkinError::Section`] for a section with no loops,
+/// [`SkinError::Match`] where the match does not decide the walls, and
+/// what no skin of `v_degree` is built with: [`SkinError::StrutsShareASlab`]
+/// for a wall that two adjacent sections both give a corner, and
+/// [`SkinError::CornerRimDegree`] for a corner at v-degree 2 or more.
 pub(crate) fn resolve<T: Decide>(
     sections: &[Sides<T>],
     matching: &LoftMatch<T>,
+    v_degree: usize,
     tol: Tol,
 ) -> Result<Struts<T>, SkinError> {
     if let Some(section) = sections.iter().position(|s| s.is_empty()) {
@@ -699,7 +740,29 @@ pub(crate) fn resolve<T: Decide>(
         });
     }
     let band = Band::linear(tol).map_err(SkinError::Band)?;
-    decided(sections, matching, band).map_err(SkinError::Match)
+    let struts = decided(sections, matching, band).map_err(SkinError::Match)?;
+    for loop_index in 0..struts.loops() {
+        for wall in 0..struts.walls(loop_index) {
+            let corner = |i: usize| struts.round(loop_index, i).is_corner(wall);
+            if let Some(slab) = (0..sections.len() - 1).find(|&s| corner(s) && corner(s + 1)) {
+                return Err(SkinError::StrutsShareASlab {
+                    loop_index,
+                    wall,
+                    slab,
+                });
+            }
+            if v_degree >= 2
+                && let Some(section) = (0..sections.len()).find(|&i| corner(i))
+            {
+                return Err(SkinError::CornerRimDegree {
+                    loop_index,
+                    wall,
+                    section,
+                });
+            }
+        }
+    }
+    Ok(struts)
 }
 
 /// [`resolve`] over sections that each have a loop.
@@ -764,14 +827,17 @@ fn decided<T: Decide>(
                             walk(lp, ends, (section, l), band)
                         })
                         .collect::<Result<Vec<_>, _>>()?;
-                    let listed = walks[0].iter().map(|&(strut, _)| strut).collect();
-                    Ok((rounds(&walks, l)?, listed))
+                    rounds(&walks, l)
                 })
                 .collect::<Result<(Vec<_>, Vec<_>), _>>()?;
             Ok(Struts::new(rounds).listed_at(listed))
         }
     }
 }
+
+/// One section's loop as [`walk`] meets its struts: each point with the
+/// struts that end there.
+type Walk<T> = Vec<(Vec<usize>, StrutEnd<T>)>;
 
 /// The length of a side.
 fn side_length<T: Decide>(lp: &[SweptSeg<T>], side: usize) -> T {
@@ -782,17 +848,18 @@ fn side_length<T: Decide>(lp: &[SweptSeg<T>], side: usize) -> T {
 }
 
 /// **The struts of one section's loop in the order the loop is walked**,
-/// from its vertex `0`, each by its place in the author's list and with
-/// its end: no two at one point, and one at every vertex.
+/// from its vertex `0`, by the points they end at: each point with the
+/// struts that share it, by their places in the author's list, the
+/// earliest of which says where it is. Every vertex is one.
 fn walk<T: Decide>(
     lp: &[SweptSeg<T>],
     ends: impl Iterator<Item = (usize, StrutEnd<T>)>,
     (section, loop_index): (usize, usize),
     band: Band,
-) -> Result<Vec<(usize, StrutEnd<T>)>, MatchError> {
+) -> Result<Walk<T>, MatchError> {
     let sides = lp.len();
-    let mut order: Vec<(usize, StrutEnd<T>)> = Vec::new();
-    for (strut, end) in ends {
+    let mut order: Walk<T> = Vec::new();
+    'ends: for (strut, end) in ends {
         let named = end.leaves();
         if named >= sides {
             return Err(MatchError::NoSuchEnd {
@@ -832,9 +899,10 @@ fn walk<T: Decide>(
         }
         let mut at = order.len();
         while at > 0 {
-            let (other, before) = order[at - 1];
+            let (sharing, before) = &mut order[at - 1];
+            let other = sharing[0];
             let struts = [other.min(strut), other.max(strut)];
-            match place(lp, before, end, band).map_err(|source| MatchError::EndsUndecided {
+            match place(lp, *before, end, band).map_err(|source| MatchError::EndsUndecided {
                 struts,
                 section,
                 loop_index,
@@ -842,16 +910,13 @@ fn walk<T: Decide>(
             })? {
                 Ordering::Less => break,
                 Ordering::Equal => {
-                    return Err(MatchError::EndsShared {
-                        struts,
-                        section,
-                        loop_index,
-                    });
+                    sharing.push(strut);
+                    continue 'ends;
                 }
                 Ordering::Greater => at -= 1,
             }
         }
-        order.insert(at, (strut, end));
+        order.insert(at, (vec![strut], end));
     }
     let on = |v: usize| {
         order
@@ -893,43 +958,320 @@ fn place<T: Decide>(
     })
 }
 
-/// One loop's rounds, from its struts as each section walks them: every
-/// section meets them in one cyclic order.
+/// **One loop's rounds, from its struts as each section walks them.**
+///
+/// Where no two struts share a point, each section's walk is an order of
+/// the struts, and all have to be one cyclic order. Where some do, a
+/// section says nothing of the order of the struts that share a point,
+/// and the others say it: this is the one cyclic order that takes every
+/// section round its points once, never back ([`Orders`]).
+///
+/// The struts are numbered in it from the first at the first section's
+/// vertex `0`, and come back beside the rounds by their places in the
+/// author's list.
 fn rounds<T: Real>(
-    walks: &[Vec<(usize, StrutEnd<T>)>],
+    walks: &[Walk<T>],
     loop_index: usize,
-) -> Result<Vec<Round<T>>, MatchError> {
-    let first: Vec<usize> = walks[0].iter().map(|&(strut, _)| strut).collect();
-    let n = first.len();
-    walks
+) -> Result<(Vec<Round<T>>, Vec<usize>), MatchError> {
+    let orders = Orders::of(walks);
+    if let Some(struts) = orders.alike() {
+        return Err(MatchError::StrutTwice { struts });
+    }
+    let at = match orders.search() {
+        Found::One(at) => at,
+        Found::Several => {
+            return Err(MatchError::WallsUndecided {
+                loop_index,
+                one_point: walks.iter().position(|walk| walk.len() == 1),
+            });
+        }
+        Found::None { struts, section } => {
+            return Err(MatchError::StrutsCross {
+                struts,
+                section,
+                loop_index,
+            });
+        }
+    };
+    // The search starts at a strut on the first section's vertex 0, and
+    // the last of the order may share it.
+    let n = at[0].len();
+    let first = (0..n).find(|&k| at[0][k] == walks[0].len()).unwrap_or(0);
+    let listed = (0..n)
+        .map(|k| orders.listed_at(&at, (first + k) % n))
+        .collect();
+    let rounds = walks
         .iter()
-        .enumerate()
-        .map(|(section, walk)| {
-            let start = walk
-                .iter()
-                .position(|&(strut, _)| strut == first[0])
-                .unwrap_or_else(|| unreachable!("a strut has an end on every section"));
-            if let Some(k) = (1..n).find(|&k| walk[(start + k) % n].0 != first[k]) {
-                return Err(MatchError::StrutsCross {
-                    struts: [first[k - 1], first[k]],
-                    section,
-                    loop_index,
-                });
-            }
-            Ok(Round::new(
-                walk.iter().map(|&(_, end)| end).collect(),
-                (start..start + n).collect(),
-            ))
+        .zip(&at)
+        .map(|(walk, at)| {
+            let points = walk.len();
+            let past = at[first] - at[first] % points;
+            let turned = (0..n).map(|k| match first + k {
+                k if k < n => at[k] - past,
+                k => at[k - n] + points - past,
+            });
+            Round::new(walk.iter().map(|&(_, end)| end).collect(), turned.collect())
         })
-        .collect()
+        .collect();
+    Ok((rounds, listed))
+}
+
+/// **A loop's struts by the point each ends at in every section**, for
+/// the search of the cyclic orders they can follow each other in.
+///
+/// From one strut to the next a section's walk stays at its point or
+/// steps to the next one, since every point has a strut; it leaves a
+/// point only once every strut there is taken, but for the point it
+/// starts at, which it comes back to; and it goes round once.
+struct Orders {
+    /// Each strut's place in the author's list, in the order the first
+    /// section meets them.
+    listed: Vec<usize>,
+    /// `[section][strut]`: the point the strut ends at.
+    place: Vec<Vec<usize>>,
+    /// `[section][point]`: the struts that end there.
+    sharing: Vec<Vec<Vec<usize>>>,
+}
+
+/// What [`Orders::search`] found.
+enum Found {
+    /// One order: `[section][k]`, the point its `k`-th strut ends at,
+    /// counted on past the walk's end.
+    One(Vec<Vec<usize>>),
+    /// More than one.
+    Several,
+    /// None: the second strut follows the first round the first section
+    /// and not round `section`.
+    None { struts: [usize; 2], section: usize },
+}
+
+impl Orders {
+    fn of<T: Real>(walks: &[Walk<T>]) -> Self {
+        let listed: Vec<usize> = walks[0].iter().flat_map(|(s, _)| s).copied().collect();
+        let sharing: Vec<Vec<Vec<usize>>> = walks
+            .iter()
+            .map(|walk| {
+                walk.iter()
+                    .map(|(struts, _)| {
+                        (0..listed.len())
+                            .filter(|&k| struts.contains(&listed[k]))
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
+        let place = sharing
+            .iter()
+            .map(|points: &Vec<Vec<usize>>| {
+                let mut place = vec![0; listed.len()];
+                for (p, struts) in points.iter().enumerate() {
+                    for &k in struts {
+                        place[k] = p;
+                    }
+                }
+                place
+            })
+            .collect();
+        Self {
+            listed,
+            place,
+            sharing,
+        }
+    }
+
+    /// Two struts that share a point of every section, by the author's
+    /// list.
+    fn alike(&self) -> Option<[usize; 2]> {
+        self.sharing[0].iter().find_map(|struts| {
+            struts.iter().enumerate().find_map(|(i, &a)| {
+                let b = *struts[i + 1..]
+                    .iter()
+                    .find(|&&b| self.place.iter().all(|p| p[a] == p[b]))?;
+                let (a, b) = (self.listed[a], self.listed[b]);
+                Some([a.min(b), a.max(b)])
+            })
+        })
+    }
+
+    /// The place in the author's list of the `k`-th strut of the order
+    /// `at` ([`Found::One`]): the one strut that ends at its point of
+    /// every section, since no two are [`Self::alike`].
+    fn listed_at(&self, at: &[Vec<usize>], k: usize) -> usize {
+        (0..self.listed.len())
+            .find(|&strut| {
+                (at.iter().zip(&self.place).zip(&self.sharing))
+                    .all(|((at, place), points)| at[k] % points.len() == place[strut])
+            })
+            .map_or_else(
+                || unreachable!("the order takes every strut"),
+                |strut| self.listed[strut],
+            )
+    }
+
+    /// The ways to go on to strut `next` with every section at `at`, each
+    /// the sections' new places: one but where a section is a single
+    /// point, which it may stay at or go once round to.
+    fn steps(&self, at: &[usize], next: usize, taken: &[bool]) -> Vec<Vec<usize>> {
+        let mut ways = vec![Vec::with_capacity(at.len())];
+        for (s, &now) in at.iter().enumerate() {
+            let points = self.sharing[s].len();
+            let start = self.place[s][0];
+            let may = |step: usize| {
+                let to = now + step;
+                to % points == self.place[s][next]
+                    && to <= start + points
+                    && (step == 0
+                        || now == start
+                        || self.sharing[s][now % points].iter().all(|&k| taken[k]))
+            };
+            ways = [0, 1]
+                .into_iter()
+                .filter(|&step| may(step))
+                .flat_map(|step| {
+                    ways.iter().map(move |way| {
+                        let mut way = way.clone();
+                        way.push(now + step);
+                        way
+                    })
+                })
+                .collect();
+        }
+        ways
+    }
+
+    /// Every order, up to two.
+    fn search(&self) -> Found {
+        let n = self.listed.len();
+        let start: Vec<usize> = self.place.iter().map(|p| p[0]).collect();
+        let end: Vec<usize> = start
+            .iter()
+            .zip(&self.sharing)
+            .map(|(&s, points)| s + points.len())
+            .collect();
+        // The path, strut by strut with the sections' places, and what is
+        // left to try at each depth.
+        let mut path: Vec<(usize, Vec<usize>)> = vec![(0, start)];
+        let mut taken = vec![false; n];
+        taken[0] = true;
+        let mut found: Option<Vec<Vec<usize>>> = None;
+        let mut deepest = path.clone();
+        let onward = |path: &[(usize, Vec<usize>)], taken: &[bool]| {
+            let (_, at) = &path[path.len() - 1];
+            let points = &self.sharing[0];
+            let here = at[0] % points.len();
+            let next = (here + 1) % points.len();
+            points[here]
+                .iter()
+                .chain(points[next].iter().filter(|_| next != here))
+                .filter(|&&k| !taken[k])
+                .flat_map(|&k| self.steps(at, k, taken).into_iter().map(move |to| (k, to)))
+                .collect::<Vec<_>>()
+        };
+        let mut left = vec![onward(&path, &taken)];
+        loop {
+            if path.len() > deepest.len() {
+                deepest.clone_from(&path);
+            }
+            if path.len() == n {
+                // Back at the first strut, every section once round.
+                let closes = self
+                    .steps(&path[n - 1].1, 0, &taken)
+                    .into_iter()
+                    .any(|to| to == end);
+                if closes {
+                    if found.is_some() {
+                        return Found::Several;
+                    }
+                    found = Some(
+                        (0..self.place.len())
+                            .map(|s| path.iter().map(|(_, at)| at[s]).collect())
+                            .collect(),
+                    );
+                }
+            }
+            while left.last().is_some_and(Vec::is_empty) {
+                left.pop();
+                if let Some((k, _)) = path.pop() {
+                    taken[k] = false;
+                }
+            }
+            let Some((k, to)) = left.last_mut().and_then(Vec::pop) else {
+                break;
+            };
+            taken[k] = true;
+            path.push((k, to));
+            left.push(onward(&path, &taken));
+        }
+        found.map_or_else(|| self.crossing(&deepest), Found::One)
+    }
+
+    /// Where the longest path stops: its last strut, the first one not
+    /// taken that the first section meets after it, and the section that
+    /// does not let it follow.
+    fn crossing(&self, deepest: &[(usize, Vec<usize>)]) -> Found {
+        let (last, at) = &deepest[deepest.len() - 1];
+        let mut taken = vec![false; self.listed.len()];
+        for (k, _) in deepest {
+            taken[*k] = true;
+        }
+        let points = self.sharing[0].len();
+        let next = (0..points)
+            .flat_map(|step| &self.sharing[0][(at[0] + step) % points])
+            .copied()
+            .find(|&k| !taken[k])
+            .unwrap_or(0);
+        let section = (1..self.place.len())
+            .find(|&s| {
+                let points = self.sharing[s].len();
+                (self.place[s][next] + points - at[s] % points) % points > 1
+            })
+            .unwrap_or(1);
+        Found::None {
+            struts: [self.listed[*last], self.listed[next]],
+            section,
+        }
+    }
+}
+
+/// **What a wall has on one section, as the sweep lays it** ([`Rim`]), or
+/// one piece of it: a wall is cut at its sub-arc joints, and every piece
+/// of a wall whose rim is a corner has that corner.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RimPiece<T: Real> {
+    /// A stretch of a side, or a sub-arc of one.
+    Side(SweptSeg<T>),
+    /// A corner, in sketch coordinates.
+    Corner(Point2<T>),
+}
+
+impl<T: Real> RimPiece<T> {
+    /// Where the piece starts: the point of the strut it starts at.
+    pub(crate) fn start(&self) -> Point2<T> {
+        match self {
+            Self::Side(seg) => seg.a,
+            Self::Corner(at) => *at,
+        }
+    }
+
+    /// The side, or `None` at a corner.
+    pub(crate) fn side(&self) -> Option<&SweptSeg<T>> {
+        match self {
+            Self::Side(seg) => Some(seg),
+            Self::Corner(_) => None,
+        }
+    }
 }
 
 /// **What each wall has on each section**, `[section][loop][wall]`: the
 /// stretch of the section between the wall's two struts, a side kept as
 /// it is where the struts are at its two vertices and cut at their
-/// points otherwise ([`crate::swept::cut_at`]). Two stretches that meet
-/// within a side hold one point there.
-pub(crate) fn cut_sections<T: Real>(sections: &[Sides<T>], struts: &Struts<T>) -> Vec<Sides<T>> {
+/// points otherwise ([`crate::swept::cut_at`]), or the one point both
+/// pass through. Two stretches that meet hold one point there, and so
+/// does a corner between them.
+pub(crate) fn cut_sections<T: Real>(
+    sections: &[Sides<T>],
+    struts: &Struts<T>,
+) -> Vec<Vec<Vec<RimPiece<T>>>> {
     sections
         .iter()
         .enumerate()
@@ -943,8 +1285,8 @@ pub(crate) fn cut_sections<T: Real>(sections: &[Sides<T>], struts: &Struts<T>) -
         .collect()
 }
 
-/// One loop's stretches, by wall ([`cut_sections`]).
-fn cut_loop<T: Real>(lp: &[SweptSeg<T>], round: &Round<T>) -> Vec<SweptSeg<T>> {
+/// One loop's stretches and corners, by wall ([`cut_sections`]).
+fn cut_loop<T: Real>(lp: &[SweptSeg<T>], round: &Round<T>) -> Vec<RimPiece<T>> {
     // The points are met from vertex 0 on, so the sides' pieces in side
     // order are the stretches from each point to the next.
     let pieces: Vec<SweptSeg<T>> = (0..lp.len())
@@ -961,16 +1303,120 @@ fn cut_loop<T: Real>(lp: &[SweptSeg<T>], round: &Round<T>) -> Vec<SweptSeg<T>> {
         })
         .collect();
     (0..round.struts())
-        .map(|k| match round.rim(k) {
-            Rim::Side { .. } => pieces[round.at[k] % pieces.len()],
-            Rim::Point(_) => unreachable!("no match resolves two struts to one point"),
+        .map(|k| {
+            let leaving = pieces[round.at[k] % pieces.len()];
+            match round.rim(k) {
+                Rim::Side { .. } => RimPiece::Side(leaving),
+                Rim::Point(_) => RimPiece::Corner(leaving.a),
+            }
         })
         .collect()
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod tests {
-    use super::{Rim, Round, StrutEnd};
+    use super::{MatchError, Rim, Round, StrutEnd, Walk, rounds};
+
+    /// Walks from the struts at each point of each section.
+    fn walks(sections: &[&[&[usize]]]) -> Vec<Walk<f64>> {
+        sections
+            .iter()
+            .map(|points| {
+                points
+                    .iter()
+                    .enumerate()
+                    .map(|(v, struts)| (struts.to_vec(), StrutEnd::Vertex(v)))
+                    .collect()
+            })
+            .collect()
+    }
+
+    /// **Struts that share a point are ordered by the sections where they
+    /// are apart**, whatever order they are listed in, and numbered from
+    /// the first on the first section's vertex 0.
+    #[test]
+    fn sections_order_the_struts_that_others_hold_at_one_point() {
+        let at = |sections: &[&[&[usize]]]| {
+            rounds(&walks(sections), 0)
+                .map(|(r, listed)| (r.into_iter().map(|r| r.at).collect::<Vec<_>>(), listed))
+        };
+        // A rectangle's corners against a circle's quarters: strut 7 and
+        // strut 0 share the rectangle's vertex 0, 7 before 0.
+        let corners: &[&[usize]] = &[&[0, 7], &[2, 1], &[3, 4], &[6, 5]];
+        let quarters: &[&[usize]] = &[&[0, 1], &[2, 3], &[5, 4], &[6, 7]];
+        assert_eq!(
+            at(&[corners, quarters]),
+            Ok((
+                vec![vec![0, 0, 1, 1, 2, 2, 3, 3], vec![3, 4, 4, 5, 5, 6, 6, 7],],
+                vec![7, 0, 1, 2, 3, 4, 5, 6],
+            ))
+        );
+        // Three struts at one point, told apart by two sections.
+        assert_eq!(
+            at(&[
+                &[&[0, 1, 2], &[3], &[4]],
+                &[&[0, 1], &[2], &[3], &[4]],
+                &[&[0], &[1, 2], &[3], &[4]],
+            ]),
+            Ok((
+                vec![
+                    vec![0, 0, 0, 1, 2],
+                    vec![0, 0, 1, 2, 3],
+                    vec![0, 1, 1, 2, 3],
+                ],
+                vec![0, 1, 2, 3, 4],
+            ))
+        );
+        // A section of one point beside a single strut.
+        assert_eq!(
+            at(&[&[&[0]], &[&[0]]]),
+            Ok((vec![vec![0], vec![0]], vec![0]))
+        );
+    }
+
+    /// **What the sections do not order refuses**: one strut listed twice;
+    /// struts that would go back; and struts that share so much that two
+    /// orders fit, where a loop is one point of the sections, or two on
+    /// each.
+    #[test]
+    fn struts_the_sections_do_not_order_refuse() {
+        let refused = |sections: &[&[&[usize]]]| rounds(&walks(sections), 3).unwrap_err();
+        assert_eq!(
+            refused(&[&[&[0, 1], &[2], &[3]], &[&[1, 0], &[2], &[3]]]),
+            MatchError::StrutTwice { struts: [0, 1] }
+        );
+        assert_eq!(
+            refused(&[&[&[0], &[1], &[2], &[3]], &[&[0], &[2], &[1], &[3]],]),
+            MatchError::StrutsCross {
+                struts: [0, 1],
+                section: 1,
+                loop_index: 3
+            }
+        );
+        // Struts 0 and 1 share a point, and 2 and 3 stand between them on
+        // both sides.
+        assert!(matches!(
+            refused(&[
+                &[&[0, 1], &[2], &[3], &[4]],
+                &[&[0], &[2], &[1], &[3], &[4]],
+            ]),
+            MatchError::StrutsCross { section: 1, .. }
+        ));
+        for sections in [
+            &[&[&[0, 1, 2][..]][..], &[&[0], &[1], &[2]]][..],
+            &[&[&[0, 1], &[2, 3]], &[&[1, 2], &[3, 0]]],
+        ] {
+            assert_eq!(
+                refused(sections),
+                MatchError::WallsUndecided {
+                    loop_index: 3,
+                    one_point: sections.iter().position(|s| s.len() == 1),
+                },
+                "{sections:?}"
+            );
+        }
+    }
 
     /// **A section's walk says which walls have a point for a rim there**,
     /// a loop of one point included, where one of its struts' walls has
@@ -998,6 +1444,117 @@ mod tests {
         assert_eq!(
             (0..3).map(|k| whole.rim(k)).collect::<Vec<_>>(),
             [Rim::Point(v(0)), side(0, v(0), v(0)), Rim::Point(v(0))]
+        );
+    }
+
+    /// **The order found is the one that fits, against every order tried.**
+    /// Random struts over two to four sections of one to four points, the
+    /// answer compared with a count of every order of the struts under every
+    /// way round the sections: a section's places start in its first round,
+    /// never fall, step by one at most, and close one whole round on.
+    #[test]
+    fn the_order_found_is_the_one_that_fits_of_all_of_them() {
+        fn permutations(n: usize) -> Vec<Vec<usize>> {
+            if n == 0 {
+                return vec![Vec::new()];
+            }
+            permutations(n - 1)
+                .into_iter()
+                .flat_map(|p| {
+                    (0..n).map(move |at| {
+                        let mut p = p.clone();
+                        p.insert(at, n - 1);
+                        p
+                    })
+                })
+                .collect()
+        }
+        // The ways section `at` (strut to point, of `points`) is walked in
+        // `order`: one, or as many as struts where it is one point.
+        let ways = |order: &[usize], at: &[usize], points: usize| -> usize {
+            let n = order.len();
+            if points == 1 {
+                return n;
+            }
+            let steps: Vec<usize> = (0..n)
+                .map(|k| (at[order[(k + 1) % n]] + points - at[order[k]]) % points)
+                .collect();
+            usize::from(steps.iter().all(|&s| s <= 1) && steps.iter().sum::<usize>() == points)
+        };
+        let mut rng = test_utils::fuzz::start("strut::orders");
+        let mut seen = [0usize; 3];
+        for _ in 0..test_utils::fuzz::scaled(4000) {
+            let struts = 1 + rng.below(6);
+            let sections: Vec<(usize, Vec<usize>)> = (0..2 + rng.below(3))
+                .map(|_| {
+                    let points = 1 + rng.below(struts.min(4));
+                    // A walk of the struts, shuffled a little.
+                    let mut at: Vec<usize> = (0..struts).map(|k| k * points / struts).collect();
+                    at.rotate_left(rng.below(struts));
+                    if rng.below(4) == 0 {
+                        at.swap(rng.below(struts), rng.below(struts));
+                    }
+                    (points, at)
+                })
+                .collect();
+            let alike =
+                (0..struts).any(|a| (0..a).any(|b| sections.iter().all(|(_, at)| at[a] == at[b])));
+            // Cyclic orders: strut 0 first.
+            let fits: Vec<(Vec<usize>, usize)> = permutations(struts - 1)
+                .into_iter()
+                .map(|p| {
+                    core::iter::once(0)
+                        .chain(p.into_iter().map(|k| k + 1))
+                        .collect()
+                })
+                .map(|order: Vec<usize>| {
+                    let ways = sections
+                        .iter()
+                        .map(|(n, at)| ways(&order, at, *n))
+                        .product();
+                    (order, ways)
+                })
+                .filter(|&(_, ways)| ways > 0)
+                .collect();
+            let count: usize = fits.iter().map(|(_, ways)| ways).sum();
+            let walks: Vec<Walk<f64>> = sections
+                .iter()
+                .map(|(points, at)| {
+                    (0..*points)
+                        .map(|p| {
+                            let here = (0..struts).filter(|&k| at[k] == p).collect();
+                            (here, StrutEnd::Vertex(p))
+                        })
+                        .collect()
+                })
+                .collect();
+            let got = rounds(&walks, 0);
+            let what = format!("{sections:?}, {count} fit — {}", test_utils::fuzz::replay());
+            match got {
+                Err(MatchError::StrutTwice { .. }) => assert!(alike, "{what}"),
+                _ if alike => panic!("two struts alike: {what}, got {got:?}"),
+                Ok((_, listed)) => {
+                    assert_eq!(count, 1, "{what}, got {listed:?}");
+                    let first = listed.iter().position(|&k| k == 0).unwrap();
+                    let mut turned = listed.clone();
+                    turned.rotate_left(first);
+                    assert_eq!(turned, fits[0].0, "{what}");
+                    seen[0] += 1;
+                }
+                Err(MatchError::WallsUndecided { .. }) => {
+                    assert!(count > 1, "{what}");
+                    seen[1] += 1;
+                }
+                Err(MatchError::StrutsCross { .. }) => {
+                    assert_eq!(count, 0, "{what}");
+                    seen[2] += 1;
+                }
+                Err(e) => panic!("{what}: {e:?}"),
+            }
+        }
+        assert!(
+            seen.iter().all(|&s| s > 50),
+            "every answer is met: {seen:?}"
         );
     }
 }

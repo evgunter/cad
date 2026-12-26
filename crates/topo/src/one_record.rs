@@ -349,9 +349,9 @@ impl ClassUnheld {
 type Read<T> = (EntityId, ClassReading, T);
 
 /// Whether `a` is a worse reading than `b`: unread, then definite, then
-/// in band; within a standing, the one whose size is larger, a
-/// heuristic's choice of which cell to name (ledger row F50), the
-/// earlier kept at a tie.
+/// in band; within a standing, the one whose size is larger, off the log
+/// (ledger row F50): the class refuses whichever is named, and each reads
+/// as it is said to. The earlier is kept at a tie.
 fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     let rank = |r: &ClassReading| match *r {
         ClassReading::Unread(_) => 3,
@@ -362,7 +362,7 @@ fn worse<T: Decide>(a: &Read<T>, b: &Read<T>) -> bool {
     ra > rb
         || (ra == rb
             && ra < 3
-            && geom_core::k_stats::choose(
+            && geom_core::k_stats::steer(
                 OneRecordRead::WorstCell,
                 geom_core::Margin::of(a.2 - b.2),
                 "F50",

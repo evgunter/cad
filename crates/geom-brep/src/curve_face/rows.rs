@@ -507,7 +507,7 @@ fn a_joint_between_two_runs_meets_the_span() {
 }
 
 /// **Choosing how much of a span to read about a crossing leaves no record
-/// at all** ([`super::Stored::part_about`], ledger row F60): a line crosses
+/// at all** ([`super::Stored::part_about`], ledger row F77): a line crosses
 /// `z = 0` at a sine of `3/5`, and the points asked halve toward the
 /// crossing, so some of them stand in the band's gap whatever the band. No
 /// verdict, escalation or mark reaches the node's frame, and no decision the

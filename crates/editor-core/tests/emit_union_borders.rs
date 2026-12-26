@@ -146,6 +146,7 @@ fn extrude(doc: ProfileDoc, profile: RecipeNodeId, distance: f64) -> (ProfileDoc
         Node::Extrude {
             profile: profile.into(),
             distance: len(distance),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -1264,6 +1265,7 @@ fn tied_prongs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, u) = slid(doc, a, u, [0.0, 0.0, 1.0]);
@@ -1480,6 +1482,7 @@ pub(crate) fn rod(doc: ProfileDoc, length: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(length),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -2372,6 +2375,7 @@ fn letter(
         Node::Extrude {
             profile: p.into(),
             distance: len(depth),
+            slide: editor_core::straight(),
         },
     );
     match on {

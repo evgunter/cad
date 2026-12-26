@@ -165,6 +165,11 @@ use crate::shape_operator::FundamentalForms;
 /// second already answers every fixture measured, and a third is a
 /// decision for the first consumer that meets a patch needing it —
 /// the refusal names the numbers, so that consumer will know.
+///
+/// It is part of the construction, and no factor may reach it
+/// (`docs/DESIGN.md` `[failure]`): the meters are those of the first rung
+/// that certifies.
+// work-bound: construction — the first rung that certifies gives the meters; where the finest does not, its refusal is the answer
 pub const OFFSET_METER_LADDER: [usize; 2] = [16, 64];
 
 geom_core::decisions! {
@@ -1328,6 +1333,7 @@ type CellMemo = core::cell::RefCell<crate::memo::Memo<Vec<u64>, HeldCells>>;
 /// The bytes each memo of a chart's cells holds on a thread: a thousand
 /// or so rational span cells, at 256 [`PatchCell`]s each. The map's own
 /// table is not weighed, a sixteenth more under the lightest entries.
+// work-bound: unspendable — no loop: the size of a memo, past which cells are read again
 const CELLS_ROOM: usize = 256 << 20;
 
 /// An empty memo of [`CELLS_ROOM`]. An entry weighs its key and its cells,

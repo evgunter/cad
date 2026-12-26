@@ -4090,7 +4090,9 @@ impl AskedPair {
                 predicate: ClearanceRead::SelfGap.erased(),
                 a: self.a,
                 b: self.b,
-                max_bracket_pairs: RUN_CUTS as usize,
+                stop: super::BracketBudget::Pairs {
+                    max_bracket_pairs: RUN_CUTS as usize,
+                },
                 separation,
                 near: self.near(of, stranger, separation),
             },

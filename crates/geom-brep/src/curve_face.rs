@@ -632,6 +632,7 @@ fn held_to<T: Decide>((t0, t1): (T, T), (lo, hi): (T, T), reach: T) -> (T, T) {
 
 /// The most copies of a window [`on_span`] reads along a span of many
 /// turns: a span longer than this many periods is one window whole.
+// work-bound: cap — the whole span is one undecided window, and the refusal states that one
 const MAX_TURNS_READ: u32 = 64;
 
 /// A member of the boundary as the pass reads it.

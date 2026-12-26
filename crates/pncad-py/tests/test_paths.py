@@ -110,7 +110,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             .turn(90 * deg)
             .line(1 * m)
             .tangent()
-            .tangent_arc_to(Start)
+            .arc_to(End(Start))
         )
         self.assertEqual(loop.vertex_count, 3)
 
@@ -132,9 +132,9 @@ class TestTheLatticeWalks(unittest.TestCase):
             .angle(-90 * deg)
             .line(2 * m)
             .turn(90 * deg)
-            .tangent_arc_to(ORIGIN)
+            .arc_to(End(ORIGIN))
             .cusp()
-            .tangent_arc_to(Start)
+            .arc_to(End(Start))
         )
         self.assertEqual(lune.vertex_count, 3)
         doc = Doc()
@@ -222,7 +222,7 @@ class TestTheLatticeWalks(unittest.TestCase):
             Open.at((1 * m, 0 * m))
             .arc_to(Center(ORIGIN, ArcSweep.Ccw, (0 * m, 1 * m)))
             .tangent()
-            .tangent_arc_to((-1 * m, 0 * m))
+            .arc_to(End((-1 * m, 0 * m)))
             .line_to(Start)
         )
         self.assertEqual(loop.vertex_count, 3)
@@ -448,7 +448,7 @@ class TestRefusalsFireAtTheCallSite(unittest.TestCase):
             lambda: Open.at(ORIGIN)
             .line_to((1 * m, 0 * m))
             .tangent()
-            .tangent_arc_to(Start),
+            .arc_to(End(Start)),
         )
 
     def test_a_fillet_needs_a_corner(self):
@@ -567,20 +567,6 @@ class TestTheSeamArrival(unittest.TestCase):
         loop = self.closes_only_declared(d.line_to)
         self.assertEqual(loop.vertex_count, 3)
 
-    def test_a_tangent_arc_closer_declares_the_seam(self):
-        stadium = (
-            Open.at(ORIGIN)
-            .angle(0 * deg)
-            .line(2 * m)
-            .tangent()
-            .tangent_arc_to((2 * m, 2 * m))
-            .tangent()
-            .line(2 * m)
-            .tangent()
-        )
-        loop = self.closes_only_declared(stadium.tangent_arc_to)
-        self.assertEqual(loop.vertex_count, 4)
-
     def test_an_arc_known_by_its_end_declares_the_seam(self):
         stadium = (
             Open.at(ORIGIN)
@@ -667,7 +653,7 @@ class TestTheSeamArrival(unittest.TestCase):
             .toward(0.0, 1.0)
             .line(2 * m)
             .toward(1.0, 0.0)
-            .tangent_arc_to((0.25 * m, 1 * m))
+            .arc_to(End((0.25 * m, 1 * m)))
             .arc_onto(Start)
             .toward(-1.0, 0.0)
         )

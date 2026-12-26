@@ -269,7 +269,12 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
-                .tangent_arc_to(Point2::new(l(3.0), q), t)
+                .arc_to(
+                    crate::End {
+                        p: Point2::new(l(3.0), q),
+                    },
+                    t,
+                )
                 .unwrap()
                 .line_to(p(0.0, far), t)
                 .unwrap()
@@ -286,7 +291,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .toward(l(1.0), l(0.0), t)
                 .unwrap()
-                .tangent_arc_to(p(0.25, 1.0), t)
+                .arc_to(crate::End { p: p(0.25, 1.0) }, t)
                 .unwrap()
                 .arc_onto(crate::Start, t)
                 .unwrap()

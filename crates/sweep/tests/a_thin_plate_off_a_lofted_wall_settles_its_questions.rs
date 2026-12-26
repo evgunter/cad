@@ -38,10 +38,7 @@ fn plate(h: f64, tol: Tol) -> AtRestBody<f64> {
     )
     .validate(tol)
     .expect("the square validates");
-    let along = sweep::Extrusion::Distance {
-        depth: h,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(h, sweep::ExtrudeSide::Along);
     let slab = sweep::extrude::<f64>(&square, along, tol)
         .expect("the slab extrudes")
         .body;
@@ -105,7 +102,8 @@ fn a_thin_plate_off_a_lofted_wall_settles_its_questions() {
             let (stop, bracket) = topo::test_support::measure_to(&body, settle, tol).unwrap();
             assert_eq!(stop, answer, "h {h:e}, {what}: {bracket:?}");
             assert!(
-                bracket.volume_lo <= truth && truth <= bracket.volume_hi,
+                bracket.volume.expect("a certified volume").lo() <= truth
+                    && truth <= bracket.volume.expect("a certified volume").hi(),
                 "h {h:e}, {what}: {truth:e} outside {bracket:?}"
             );
         }

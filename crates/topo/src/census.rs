@@ -334,7 +334,7 @@ use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{Hit, MeetFault, MeetKind, MeetingKind, Parting, Span as CarrierSpan};
 use geom_core::k_stats::{
     self, Answer, Answered, AttemptEnd, CandidateRead, Ended, Magnitude, Pick, Says, SearchSite,
-    choose_at, mark_search, read_candidate,
+    mark_search, read_candidate, steer_at,
 };
 use geom_core::ladder::{Aborts, Answering, Climb, Evidence, Refusal, Rung, climb, climb_evidence};
 use geom_core::one_line::on_one_line;
@@ -5822,10 +5822,11 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
     type Run<T> = (T, geom_core::Lever<T>);
     let lesser = |a: Run<T>, b: Run<T>| (a.0.min(b.0), a.1.min(b.1));
     // The face runs both ways off the line, and the wall leans over one of
-    // them; over neither, square to the face, the shorter bounds both.
+    // them. Where that is not told, the face runs at least the shorter's
+    // least that way and at most the longer's most.
     let side = floor.cross(e.dir.get()).normalize();
     let leans_over = Margin::of(side.dot(sheet));
-    let over = match choose_at(CensusRead::WallOver, leans_over, "F62", band) {
+    let over = match steer_at(CensusRead::WallOver, leans_over, "F62", band) {
         Pick::Positive => Some(side),
         Pick::Negative => Some(-side),
         Pick::Tie => None,
@@ -5834,7 +5835,7 @@ fn wall_beside<T: crate::props::AtRestPolicy>(
         Some(over) => run(face, over),
         None => run(face, side)
             .zip(run(face, -side))
-            .map(|(a, b)| lesser(a, b)),
+            .map(|(a, b)| (a.0.min(b.0), a.1.max(b.1))),
     };
     let Some((below, above)) = run(wall, sheet).zip(face_run).map(|(a, b)| lesser(a, b)) else {
         return Err(BesideUnread::Touch(TouchUnread::Curved(
@@ -15426,11 +15427,14 @@ pub(crate) struct LinePass<T: Real> {
     pub(crate) reach: [[T; 2]; 2],
 }
 
-/// Every line edge of `body` that `keep` holds (asked of its key and two
-/// faces), as the span from `from` along the unit `dir` to advance `top`
-/// passes it ([`LinePass`]). Both spans are read as given: the ray's by
+/// Every line edge of `body` among `edges`, in the order they come, as
+/// the span from `from` along the unit `dir` to advance `top` passes it
+/// ([`LinePass`]). A caller asking of some faces hands the edges of
+/// those, so a body of many solids is not read whole for each.
+///
+/// Both spans are read as given: the ray's by
 /// its start and direction ([`span_along`]), each edge by its stored line
-/// ([`on_its_line`]), found once. The caller keeps only edges whose line
+/// ([`on_its_line`]), found once. The caller names only edges whose line
 /// is not parallel to the span: the closed form divides by the sine of
 /// their angle.
 ///
@@ -15444,15 +15448,14 @@ pub(crate) struct LinePass<T: Real> {
 pub(crate) fn line_passes<T: Real>(
     body: &Body<T>,
     (from, dir, top): (Point3<T>, UnitVec3<T>, T),
-    keep: impl Fn(EdgeKey, FaceKey, FaceKey) -> bool,
+    edges: impl IntoIterator<Item = EdgeKey>,
 ) -> Vec<LinePass<T>> {
     let ray = span_along(from, dir, top);
-    body.edges
-        .iter()
-        .filter_map(|(key, _)| {
+    edges
+        .into_iter()
+        .filter_map(|key| {
             let line = edge_line_span(body, key)?;
-            let edge = edge_geo(body, key)?;
-            keep(edge.key, edge.f_plus, edge.f_minus).then(|| on_its_line(&edge, line))
+            Some(on_its_line(&edge_geo(body, key)?, line))
         })
         .map(|e| {
             let closest = ee_lines_closest(&ray, &e);
@@ -17137,7 +17140,8 @@ pub fn census_entity_solid<T: Real>(body: &Body<T>, entity: EntityId) -> Option<
 /// backs whose Zero the census decided, its cells in the body's own keys
 /// and its margin that Zero's; a face pair the planar arm found is one
 /// carrier, opposed ([`crate::Relation::SameOpposite`]), every other
-/// contact a cell on the other's carrier. `None` for every other finding,
+/// contact a cell on the other's carrier. Where the touch is, and whose
+/// faces meet it, is [`ContactPlaces`]'s. `None` for every other finding,
 /// for a curved conformal patch, whose arm reads no margin, and for a
 /// contact no Zero decided or that may be interpenetration rather than a
 /// coincidence: a pierce, and a crossing whose side test read `SameSide`
@@ -17183,6 +17187,293 @@ pub fn census_contact_row(finding: &ValidationError) -> Option<crate::OwnRow> {
         margin: *margin,
         discharge: crate::Discharge::of(*margin),
     })
+}
+
+/// One point of a touch the census found between two solids, and the
+/// faces that the touch's cells hold there ([`ContactPlaces`]).
+#[derive(Clone, Debug)]
+pub struct ContactPlace<T: Real> {
+    /// The point.
+    pub point: Point3<T>,
+    /// For each cell of the touch, in the finding's order, the faces it
+    /// bounds: a vertex's, an edge's two, or a face itself.
+    pub faces: [Vec<FaceKey>; 2],
+}
+
+/// **Where the census's touches over one body are, and whose they are**:
+/// what decides whether a touch is part of an overlap of its two solids
+/// (D10 `[assertions]`: "a touch of cells bounding those being part of
+/// the pair where it lies in their overlap's closure").
+///
+/// [`census_contact_row`] says *that* a finding is a coincidence, as the
+/// row recording it; this says where the touch is and which faces meet it.
+pub struct ContactPlaces<'b, T: Real> {
+    body: &'b Body<T>,
+    band: Band,
+    /// The body's snapshot, taken for the first touch that needs it.
+    geo: core::cell::OnceCell<Geo<T>>,
+}
+
+impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
+    /// The places of the touches a census over `body` found at `band`.
+    #[must_use]
+    pub fn new(body: &'b Body<T>, band: Band) -> Self {
+        Self {
+            body,
+            band,
+            geo: core::cell::OnceCell::new(),
+        }
+    }
+
+    /// **The places of the touch `finding` reports**: the touch is part of
+    /// an overlap exactly where, at each of them, a face of each cell
+    /// bounds the overlap.
+    ///
+    /// - A vertex's touch is at the vertex.
+    /// - Two edges that cross meet at every point the two share, which can
+    ///   be more than the one the finding is witnessed at.
+    /// - A run along a line is placed by the middle of each piece of it,
+    ///   where the material about the line is alike all along the piece:
+    ///   each edge's faces are planes, cylinders and cones, which keep one
+    ///   tangent plane along a ruling, and no cone meets another curved
+    ///   face there. Two of those can be tangent along the ruling, and a
+    ///   cone's bend varies along it, so which lies inside the other can
+    ///   change within the piece.
+    ///
+    /// **One face of a cell is enough because each cell is one fan**: an
+    /// edge pairs two faces about one wedge of material and a vertex's
+    /// faces go once round one cone of it, so where one of them enters the
+    /// other solid the cell's own material does. A pinch breaks that. Two
+    /// fans that share a point or a line can be paired across each other,
+    /// one cell then holding a face of each. Such a pairing leaves a second
+    /// edge or vertex of the solid at the place, or two edges of one vertex
+    /// leaving along one curve, and a touch with either has no places.
+    ///
+    /// `None` too where nothing places the touch: two faces lying against
+    /// each other, whose materials stand on opposite sides of the area they
+    /// share, so it is in no overlap's closure; a run along a curve, or
+    /// along a line the third case leaves out; a reading that refused; and
+    /// a finding that is no contact.
+    #[must_use]
+    pub fn of(&self, finding: &ValidationError) -> Option<Vec<ContactPlace<T>>> {
+        use crate::cell::Cell::{Edge, Face, Vertex};
+        let ValidationError::UnrecordedContact { contact, .. } = finding else {
+            return None;
+        };
+        let (body, band) = (self.body, self.band);
+        let line = |e| edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+        let at = |v| crate::link::position(body, v).ok();
+        let mut refused = Vec::new();
+        let (cells, points) = match *contact {
+            CensusContact::VertexVertex { a, b } => ([Vertex(a), Vertex(b)], vec![at(a)?]),
+            CensusContact::VertexOnEdge { vertex, edge } => {
+                ([Vertex(vertex), Edge(edge)], vec![at(vertex)?])
+            }
+            CensusContact::VertexOnFace { vertex, face } => {
+                ([Vertex(vertex), Face(face)], vec![at(vertex)?])
+            }
+            CensusContact::EdgeEdgeCross { a, b, .. } => {
+                let [x, y] = ordered(a, b);
+                let points = if let (Some(ex), Some(ey)) = (line(x), line(y)) {
+                    match lines_meeting(body, &ex, &ey, band, &mut refused)?? {
+                        Meeting::Cross(q, _) => vec![q],
+                        Meeting::Overlap(..) => return None,
+                    }
+                } else {
+                    let whole = MeetingAsked::Whole;
+                    let (met, settled) =
+                        curved::interior_meetings(body, (x, y), whole, band, &mut refused)?;
+                    if !settled || met.is_empty() || met.iter().any(|m| m.overlap) {
+                        return None;
+                    }
+                    met.iter().map(|m| m.point).collect()
+                };
+                ([Edge(a), Edge(b)], points)
+            }
+            CensusContact::EdgeEdgeOverlap { a, b } => {
+                let (ea, eb) = (line(a)?, line(b)?);
+                if !self.alike_along(&[ea.f_plus, ea.f_minus], &[eb.f_plus, eb.f_minus]) {
+                    return None;
+                }
+                let mid = span_mid(&ea, ee_overlap_span(&ea, &eb));
+                ([Edge(a), Edge(b)], vec![mid])
+            }
+            CensusContact::EdgeFaceOverlap { edge, face } => {
+                let geo = self.geo.get_or_init(|| snapshot(body));
+                let (e, f) = (geo.line_edge(edge)?, planar_face(geo, face)?);
+                if !self.alike_along(&[e.f_plus, e.f_minus], &[face]) {
+                    return None;
+                }
+                let pieces = ef_cells_or_refusal(body, e, f, geo, band).ok()?;
+                if pieces.is_empty() {
+                    return None;
+                }
+                (
+                    [Edge(edge), Face(face)],
+                    pieces.iter().map(|piece| piece.mid).collect(),
+                )
+            }
+            CensusContact::EdgeFacePierce { .. }
+            | CensusContact::FaceFaceTangent { .. }
+            | CensusContact::ConformalPatch { .. } => return None,
+        };
+        points
+            .into_iter()
+            .map(|point| {
+                let [x, y] = cells.map(|cell| self.one_fan(cell, point));
+                Some(ContactPlace {
+                    point,
+                    faces: [x?, y?],
+                })
+            })
+            .collect()
+    }
+
+    /// Whether the material about a line on every one of `xs` and `ys`,
+    /// the faces that each side of a run holds along it, is alike all
+    /// along the run ([`Self::of`]).
+    fn alike_along(&self, xs: &[FaceKey], ys: &[FaceKey]) -> bool {
+        let kinds = |fs: &[FaceKey]| {
+            fs.iter()
+                .map(|&f| match self.body.face(f)?.surface().ok()? {
+                    geom::Surface::Plane { .. } => Some((false, false)),
+                    geom::Surface::Cylinder { .. } => Some((true, false)),
+                    geom::Surface::Cone { .. } => Some((true, true)),
+                    _ => None,
+                })
+                .try_fold((false, false), |(curved, cone), kind| {
+                    kind.map(|(c, k)| (curved || c, cone || k))
+                })
+        };
+        match (kinds(xs), kinds(ys)) {
+            (Some((x_curved, x_cone)), Some((y_curved, y_cone))) => {
+                !(x_curved && y_curved && (x_cone || y_cone))
+            }
+            _ => false,
+        }
+    }
+
+    /// The faces `cell` bounds, where it is the one edge or vertex of its
+    /// solid at `q` and its faces are one fan there ([`Self::of`]).
+    fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
+        use crate::cell::Cell::{Edge, Face, Vertex};
+        let (body, band) = (self.body, self.band);
+        let there = boundary_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
+        let own = match cell {
+            Face(_) => there.is_empty(),
+            Edge(_) | Vertex(_) => there == [cell],
+        };
+        if !own {
+            return None;
+        }
+        Some(match cell {
+            Face(f) => vec![f],
+            Edge(e) => crate::edge_faces(body, e).to_vec(),
+            Vertex(v) => {
+                let faces = body.faces_of_vertex_linked(v);
+                let mut spokes = BTreeSet::new();
+                for &f in &faces {
+                    spokes.extend(
+                        body.face(f)?.edges().iter().map(|g| g.edge).filter(|&e| {
+                            body.edge_vertices(e).is_some_and(|(a, b)| a == v || b == v)
+                        }),
+                    );
+                }
+                let spokes: Vec<EdgeKey> = spokes.into_iter().collect();
+                for (i, &a) in spokes.iter().enumerate() {
+                    for &b in &spokes[i + 1..] {
+                        if share_a_run(body, a, b, band)? {
+                            return None;
+                        }
+                    }
+                }
+                faces
+            }
+        })
+    }
+}
+
+/// Whether two edges run along one curve for a length; `None` where the
+/// reading refused.
+fn share_a_run<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    a: EdgeKey,
+    b: EdgeKey,
+    band: Band,
+) -> Option<bool> {
+    let [a, b] = ordered(a, b);
+    match (edge_is_line(body, a), edge_is_line(body, b)) {
+        (true, true) => {
+            let (ea, eb) = (edge_geo(body, a)?, edge_geo(body, b)?);
+            parallel_overlap(&ea, &eb, band, &mut Vec::new()).map(|run| run.is_some())
+        }
+        (false, false) => {
+            curved_meeting(body, a, b, band).map(|met| met.is_some_and(|m| m.overlap))
+        }
+        // No curve holds a length of a line and is not one.
+        _ => Some(false),
+    }
+}
+
+/// The edges and vertices of `solid` that `q` lies on, an edge by its
+/// interior; `None` where a reading refused.
+fn boundary_cells_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    solid: crate::SolidKey,
+    q: Point3<T>,
+    band: Band,
+) -> Option<Vec<crate::Cell>> {
+    let mut edges = BTreeSet::new();
+    for f in body.faces_of_solid(solid)? {
+        edges.extend(body.face(f)?.edges().iter().map(|g| g.edge));
+    }
+    let mut vertices = BTreeSet::new();
+    for &e in &edges {
+        let (a, b) = body.edge_vertices(e)?;
+        vertices.extend([a, b]);
+    }
+    let mut refused = Vec::new();
+    let mut on = BTreeSet::new();
+    for &v in &vertices {
+        let gap = Margin::norm3(crate::link::position(body, v).ok()? - q);
+        if gap_zero_reading(CensusRead::VertexVertex, gap, band, &mut refused)?.is_some() {
+            on.insert(v);
+        }
+    }
+    let mut cells: Vec<crate::Cell> = on.iter().copied().map(crate::Cell::Vertex).collect();
+    for e in edges {
+        let (a, b) = body.edge_vertices(e)?;
+        if on.contains(&a) || on.contains(&b) {
+            continue; // at its end, that vertex's
+        }
+        let line = edge_is_line(body, e).then(|| edge_geo(body, e)).flatten();
+        if vertex_on_edge_reading(body, line.as_ref(), e, q, band, &mut refused)?.is_some() {
+            cells.push(crate::Cell::Edge(e));
+        }
+    }
+    Some(cells)
+}
+
+/// **The faces of `solid` whose boundary holds `q`**: those of every edge
+/// and vertex of it there. A face that only its interior holds `q` by is
+/// not among them. `None` where a reading refused.
+#[must_use]
+pub fn faces_bounded_at<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    solid: crate::SolidKey,
+    q: Point3<T>,
+    band: Band,
+) -> Option<BTreeSet<FaceKey>> {
+    Some(
+        boundary_cells_at(body, solid, q, band)?
+            .into_iter()
+            .flat_map(|cell| match cell {
+                crate::Cell::Vertex(v) => body.faces_of_vertex_linked(v),
+                crate::Cell::Edge(e) => crate::edge_faces(body, e).to_vec(),
+                crate::Cell::Face(f) => vec![f],
+            })
+            .collect(),
+    )
 }
 
 /// The at-rest confirmation of a face–face record, as a patch (C3):
@@ -29518,7 +29809,7 @@ mod line_pass_rows {
         let passes = line_passes(
             &body,
             (middle - across, geom::stated_direction(across), 2.0),
-            |k, _, _| k == key,
+            [key],
         );
         let [pass] = &passes[..] else {
             panic!("the one edge kept: {} passes", passes.len());

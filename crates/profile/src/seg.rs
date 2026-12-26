@@ -1122,20 +1122,29 @@ pub(crate) struct AxisUnsigned<T: Real> {
     pub(crate) source: Escalation,
 }
 
-/// **`x`'s sign as a sense**, where it reads definite: a choice
-/// between sound spellings ([`geom_core::k_stats::choose`],
-/// `Gate::SegmentDirectionSign`, audit row F43), one reading per call;
-/// `None` at a tie, where the caller has no arc to spell and refuses.
+/// **The way an authored bulge turns**, its sign read exactly and on the
+/// log (`Gate::PathArcBulge`, [`geom_core::k_stats::prove`]: a bulge is a
+/// ratio, and its sign is what is asked, not its size against a length):
+/// `None` where it reads as zero, which turns neither way.
+///
 /// A sense ([`geom_core::ArcSweep`], whose sign is a literal ±1) rather
 /// than a `copysign`, so the symbolic tier reads a constant where the
 /// sign is known, not an opaque atom.
-pub(crate) fn literal_sign<T: Decide>(x: T) -> Option<geom_core::ArcSweep> {
-    use geom_core::k_stats::{Pick, choose};
-    match choose(Gate::SegmentDirectionSign, Margin::of(x), "F43") {
-        Pick::Positive => Some(geom_core::ArcSweep::Ccw),
-        Pick::Negative => Some(geom_core::ArcSweep::Cw),
-        Pick::Tie => None,
-    }
+///
+/// # Errors
+///
+/// The escalation of a bulge that straddles zero, whose members turn both
+/// ways.
+pub(crate) fn turn_of_bulge<T: Decide>(
+    bulge: T,
+) -> Result<Option<geom_core::ArcSweep>, Escalation> {
+    Ok(
+        match geom_core::k_stats::prove(Gate::PathArcBulge, Margin::of(bulge))? {
+            Sign::Positive => Some(geom_core::ArcSweep::Ccw),
+            Sign::Negative => Some(geom_core::ArcSweep::Cw),
+            Sign::Zero => None,
+        },
+    )
 }
 
 /// **A validated segment's kind, with the directions it records**: the

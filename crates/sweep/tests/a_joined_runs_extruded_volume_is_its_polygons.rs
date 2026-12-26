@@ -33,10 +33,7 @@ fn shoelace(p: &[(f64, f64)]) -> f64 {
 #[test]
 fn a_joined_runs_extruded_volume_is_its_polygons() {
     let eps = tol().eps();
-    let depth = Extrusion::Distance {
-        depth: 1.0,
-        side: ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
     let mut report = Vec::new();
     for k in [0.3, 0.9, 2.0, 5.0, 10.0, 50.0, 150.0, 500.0, 3000.0] {
         // The bottom (0,0) (2,0) (3,δ) bends by δ at (2,0).

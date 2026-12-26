@@ -84,7 +84,7 @@ use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_meaning, side_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, side_label,
     target_kind_meaning, winding_label,
 };
 use crate::props;
@@ -3022,10 +3022,12 @@ pub(crate) fn arc_fields(
             })
             .flatten()
     };
+    let read = args.read_as();
     let least = widest(ui, ArcMode::ALL.iter().map(|mode| mode.phrase()));
     combo(ui, ("arc_mode", salt), mode.phrase(), least).show_ui(ui, |ui| {
         for &option in ArcMode::ALL {
-            let says = (option.phrase(), arc_mode_meaning(option));
+            let hover = arc_mode_hover(option, read);
+            let says = (option.phrase(), hover.as_str());
             offer(ui, (modes.as_ref(), &drops), &mut mode, option, says);
         }
     });
@@ -3200,10 +3202,7 @@ pub(crate) fn path_step_fields(
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target)
-        | Step::ContinueTo(target)
-        | Step::TangentArcTo(target)
-        | Step::ArcOnto(target) => {
+        Step::LineTo(target) | Step::ContinueTo(target) | Step::ArcOnto(target) => {
             target_fields(ui, salt, (args, row, false), None, target);
         }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
@@ -6164,6 +6163,7 @@ mod value_field_tests {
                     profile: profile.into(),
                     distance: Formula::written_length(WrittenLength::canonical_in(canonical, MM))
                         .expect("a finite written length"),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -7704,7 +7704,11 @@ pub(crate) fn offer_controls_on_a_line(
             continue;
         };
         let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
-        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
+        let says = match offer {
+            Offer::Commit(commit) => commit.hover,
+            _ => None,
+        };
+        if cut_button(ui, (label, says), took.is_none(), room) && taken.is_none() {
             taken = took;
         }
     }
@@ -7712,9 +7716,14 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut; greyed with why while its act is being `checked`. Whether it was
+/// cut, and what it `says` beside that; greyed with why while its act is being `checked`. Whether it was
 /// clicked.
-fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
+fn cut_button(
+    ui: &mut egui::Ui,
+    (label, says): (&str, Option<&str>),
+    checked: bool,
+    room: f32,
+) -> bool {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui
         .painter()
@@ -7729,7 +7738,9 @@ fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool 
         (true, false) => Some(why.to_owned()),
         (true, true) => Some(format!("{label}\n{why}")),
     };
-    let live = cut.then_some(label);
+    let hover: Vec<&str> = cut.then_some(label).into_iter().chain(says).collect();
+    let hover = (!hover.is_empty()).then(|| hover.join("\n"));
+    let live = hover.as_deref();
     if !cut {
         return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
     }
@@ -7834,7 +7845,15 @@ fn offer_labelled(
         })
     };
     match offer {
-        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
+        Offer::Commit(commit) => {
+            let button = button(ui)?;
+            match commit.hover {
+                Some(says) => button.on_hover_text(says),
+                None => button,
+            }
+            .clicked()
+            .then(|| Taken::Op(commit.op.clone()))
+        }
         Offer::Lead(lead) => {
             let button = button(ui)?;
             match loses(lead) {

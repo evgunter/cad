@@ -190,10 +190,10 @@ pub(super) fn line_method<T: Decide>(
     form: super::pose::Formed<T>,
     band: Band,
 ) -> Result<super::cross::Walked<T>, &'static str> {
-    use super::cross::Walked;
+    use super::cross::{Walked, WindowOf};
     use super::pose::Formed;
     match (form, surface.clone()) {
-        (Formed::LineQuadratic { roots }, _) => Ok(Walked::found(roots.to_vec())),
+        (Formed::LineQuadratic { roots }, _) => Ok(Walked::closed(roots.to_vec())),
         (Formed::LineCone { parallel: true }, _) => Ok(Walked::whole(
             (t0, t1),
             MeetFault::Unsettled(Unsettled::Degenerate),
@@ -211,7 +211,7 @@ pub(super) fn line_method<T: Decide>(
                 origin: apex,
                 dir: axis,
             };
-            let mut walked = Walked::found(Vec::new());
+            let mut walked = Walked::closed(Vec::new());
             for (t, slack, held) in cone_roots_read(line, (cone, half_angle.get()), (t0, t1), band)
             {
                 if held {
@@ -219,10 +219,9 @@ pub(super) fn line_method<T: Decide>(
                 } else {
                     walked.windows.push((
                         (t - slack, t + slack),
-                        MeetFault::Unsettled(Unsettled::Meter {
+                        WindowOf::Stretch(MeetFault::Unsettled(Unsettled::Meter {
                             row: LineQuadricRead::ConeRootSlack.erased(),
-                        }),
-                        None,
+                        })),
                     ));
                 }
             }

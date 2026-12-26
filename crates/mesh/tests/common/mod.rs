@@ -569,10 +569,7 @@ pub fn filleted_plate(hole: f64, r: f64, arcs: usize) -> AtRestBody<f64> {
     let vp = Profile::new(SketchPlane::xy(), vec![square, rim])
         .validate(Tol::witness())
         .expect("the holed plate validates");
-    let extrusion = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     let body = sweep::extrude(&vp, extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body

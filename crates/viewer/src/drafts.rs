@@ -921,34 +921,7 @@ impl StepsEdit {
     /// does not turn the rest's `mm`. A row made in a field is written
     /// in the notation the field showed it in, and does not read this.
     pub(crate) fn authored_unit(&self, arg: StepArg, notation: Notation) -> Option<UnitDef> {
-        let dimension = arg.dimension();
-        let working = props::rendering_unit(dimension, None, notation)?;
-        let mut counts: Vec<(UnitDef, usize)> = Vec::new();
-        for (each, formula) in self.loops.iter().flatten().flat_map(HeldStep::args) {
-            // A zero reads the same in every unit, and says nothing
-            // of the one its author writes in.
-            if each.dimension() != dimension || formula.literal_or_zero() == Some(0.0) {
-                continue;
-            }
-            let Some(unit) = props::rendering_unit(dimension, formula.display_unit(), notation)
-            else {
-                continue;
-            };
-            match counts.iter_mut().find(|(seen, _)| *seen == unit) {
-                Some((_, count)) => *count += 1,
-                None => counts.push((unit, 1)),
-            }
-        }
-        let most = counts.iter().map(|(_, count)| *count).max().unwrap_or(0);
-        let leading: Vec<UnitDef> = counts
-            .into_iter()
-            .filter(|(_, count)| *count == most)
-            .map(|(unit, _)| unit)
-            .collect();
-        Some(match leading.as_slice() {
-            [one] => *one,
-            _ => working,
-        })
+        sketch::authored_unit(self.loops.iter().flatten(), arg, notation)
     }
 
     /// **`notation`, in the units the author writes in**
@@ -964,7 +937,7 @@ impl StepsEdit {
 
     /// Apply a row edit to held loop `loop_`, and to what each of its
     /// rows was loaded as; a row it makes is written in `notation`, but one
-    /// inserted with its step already made, which no field has shown, is
+    /// added with its step already made, which no field has shown, is
     /// written in the author's units ([`Self::authored_unit`]).
     ///
     /// The edit names rows as the editor draws them, blank rows
@@ -985,19 +958,22 @@ impl StepsEdit {
         edit: RowEdit,
         notation: Notation,
     ) -> Result<(), RecordedProgramError> {
+        let authored = |step: &Step<f64>| {
+            HeldStep::fresh(*step, notation, &|arg| self.authored_unit(arg, notation))
+        };
         let made = match &edit {
             RowEdit::Replace { index, step }
                 if self.rows[loop_].get(*index) == Some(&Row::Step) =>
             {
                 let was = &self.loops[loop_][steps_before(&self.rows[loop_], *index)];
-                Some(was.written(*step, notation, &|_| None)?)
+                vec![was.written(*step, notation, &|_| None)?]
             }
-            RowEdit::Replace { step, .. } => Some(HeldStep::fresh(*step, notation, &|_| None)?),
-            RowEdit::Insert { step, .. } => {
-                let authored = |arg| self.authored_unit(arg, notation);
-                Some(HeldStep::fresh(*step, notation, &authored)?)
+            RowEdit::Replace { step, .. } => vec![HeldStep::fresh(*step, notation, &|_| None)?],
+            RowEdit::Insert { step, .. } => vec![authored(step)?],
+            RowEdit::Append(steps) => steps.iter().map(authored).collect::<Result<_, _>>()?,
+            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => {
+                Vec::new()
             }
-            RowEdit::Remove(_) | RowEdit::Move(..) | RowEdit::Clear | RowEdit::Blank(_) => None,
         };
         let rows = &mut self.rows[loop_];
         let blank = |rows: &[Row], row: usize| rows.get(row) == Some(&Row::Blank);
@@ -1030,6 +1006,10 @@ impl StepsEdit {
                 rows.insert(at, Row::Step);
                 RowEdit::Insert { at: step_at, step }
             }
+            RowEdit::Append(steps) => {
+                rows.extend(steps.iter().map(|_| Row::Step));
+                RowEdit::Append(steps)
+            }
             RowEdit::Move(from, to) if blank(rows, from) => {
                 let moved = rows.remove(from);
                 rows.insert(to, moved);
@@ -1047,8 +1027,10 @@ impl StepsEdit {
             }
         };
         edit.shape(&mut self.loaded_as[loop_], |_| None);
+        let mut made = made.into_iter();
         edit.shape(&mut self.loops[loop_], |_| {
-            made.unwrap_or_else(|| unreachable!("a row edit that makes a row carries its step"))
+            made.next()
+                .unwrap_or_else(|| unreachable!("a row edit that makes a row carries its step"))
         });
         Ok(())
     }
@@ -1392,6 +1374,9 @@ pub(crate) enum RowEdit {
     /// The row at the first index is taken out and put back so that it
     /// stands at the second: a step dragged to another place.
     Move(usize, usize),
+    /// These steps go in after the last row, as one change: a gesture that
+    /// writes more than one.
+    Append(Vec<Step<f64>>),
     /// Every row goes.
     Clear,
     /// A row with no verb yet goes in at `at` ([`Row::Blank`]).
@@ -1401,13 +1386,14 @@ pub(crate) enum RowEdit {
 impl RowEdit {
     /// The edit made to a list of one entry per row, where a replaced
     /// or inserted row holds `fresh` of its step.
-    fn shape<T>(&self, rows: &mut Vec<T>, fresh: impl FnOnce(&Step<f64>) -> T) {
+    fn shape<T>(&self, rows: &mut Vec<T>, mut fresh: impl FnMut(&Step<f64>) -> T) {
         match self {
             Self::Replace { index, step } => rows[*index] = fresh(step),
             Self::Remove(index) => {
                 rows.remove(*index);
             }
             Self::Insert { at, step } => rows.insert(*at, fresh(step)),
+            Self::Append(steps) => rows.extend(steps.iter().map(fresh)),
             Self::Move(from, to) => {
                 let moved = rows.remove(*from);
                 rows.insert(*to, moved);

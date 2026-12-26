@@ -130,6 +130,7 @@ use super::{BlendDecision, BlendError, BlendKind, BlendSite, carrier_frame_refus
 /// reach's bound alone over cells that did not clear, which is below
 /// `escalate`, so no value of it can pass a face, only decide how far a
 /// clear one is chased before it is refused ([`BlendError::ReachSpent`]).
+// work-bound: cap — refuses as `BlendError::ReachSpent`, where no other reading clears the face; the size that builds in its place, which the refusal states, turns on it too
 const CELL_BUDGET: Cap = Cap::new(
     &Counted {
         name: "blend_reach_cells",
@@ -186,6 +187,7 @@ type Open<'a> = Box<dyn FnOnce() -> Option<RanOut> + 'a>;
 /// How many pieces [`leads_to_floor`] opens. It decides only which of two
 /// words a refused walk ends on: a floor not found in so many is told as
 /// the cap that ran out, which it did.
+// work-bound: cap — the refusal it is asked for stands, told as the cap's
 const FLOOR_READS: usize = 1024;
 
 /// **What a walk reads a piece as.** A walk and its look for a floor read
@@ -261,6 +263,7 @@ fn leads_to_floor<T: Bounds, P>(
 /// material or out of it, or of an end-face edge inside the sliver or
 /// out of it. Each witness is decided where it is read, so the count
 /// decides only how readily a crossing is told from a bound.
+// work-bound: unspendable — every place is read, and whether a witness is met turns on how many
 pub(in crate::blend) const EDGE_SAMPLES: u32 = 9;
 
 /// **Whether a reading is certainly positive, by `escalate`**: the one
@@ -3052,6 +3055,7 @@ fn inside_or_stop<T>(
 /// ([`curve_in_core`]), to certify it and then to tighten its depth: a
 /// cost ceiling, as [`CELL_BUDGET`] is, which decides only how far an
 /// edge is chased.
+// work-bound: cap — refuses as `BlendError::ReachSpent`, or the depth stands looser; the size that builds in its place turns on it too
 const EDGE_PIECES: Cap = Cap::new(
     &Counted {
         name: "blend_reach_edge_pieces",

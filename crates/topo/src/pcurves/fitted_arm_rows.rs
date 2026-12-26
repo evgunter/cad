@@ -337,8 +337,14 @@ fn a_stored_fits_refusal_is_the_lanes_gap_under_either_label() {
         "one fit, one refusal"
     );
     assert!(
-        matches!(as_stated, PcurveCertifyError::NoGeneralLane { .. }),
-        "the lane's gap: {as_stated:?}"
+        matches!(
+            as_stated,
+            PcurveCertifyError::Escalated {
+                check: geom_brep::PcurveCheck::GeneralLane,
+                ..
+            }
+        ),
+        "undecided at the lane: {as_stated:?}"
     );
 }
 

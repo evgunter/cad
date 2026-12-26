@@ -257,11 +257,11 @@ geom_core::decisions! {
 
 /// **Whether [`Span::window_near`]'s walk halves a piece it did not
 /// clear**: its reach chosen past `reach`, the member's ball's radius
-/// and the escalation. A heuristic's choice ([`k_stats::choose`], ledger
-/// row F37), not a `<`: either answer is sound, since a kept piece only
-/// widens the window. **At a tie the piece is kept**.
+/// and the escalation. Off the log ([`k_stats::steer`], ledger row F37),
+/// and not a `<`: a kept piece only widens the window, which holds every
+/// member's either way. **At a tie the piece is kept**.
 pub(super) fn halves<T: Decide>(piece: T, reach: T) -> bool {
-    match k_stats::choose(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
+    match k_stats::steer(SpanRead::WindowHalve, Margin::of(piece - reach), "F37") {
         k_stats::Pick::Positive => true,
         k_stats::Pick::Negative | k_stats::Pick::Tie => false,
     }
@@ -658,12 +658,36 @@ pub enum RootPlace<T> {
 pub enum RootUnplaced<T> {
     /// An end's chord, or a side, in the band's gap, or the turn rule
     /// undecided (the chords' and sides' reading).
-    Band(Indeterminate),
+    Band(RootGap),
     /// The place turns on a run read neither on nor off
-    /// ([`RunReading::Uncertified`]): that reading's diagnosis, or `None`
-    /// where its certificate ran out, and the hull of every such run,
-    /// ascending (its parameters on the copy each was read on).
-    Run(Option<Indeterminate>, (T, T)),
+    /// ([`RunReading::Uncertified`], [`RunReading::EndInGap`]): that
+    /// reading's diagnosis, or `None` where its certificate ran out, and
+    /// the hull of every such run, ascending (its parameters on the copy
+    /// each was read on).
+    Run(Option<RootGap>, (T, T)),
+}
+
+/// **The reading in the band's gap a root's place is refused on**, and
+/// whose it is.
+#[derive(Clone, Copy, Debug)]
+pub enum RootGap {
+    /// The root's: its chord to an end, its side, its turn, or a run's
+    /// point that is not the run's end.
+    Root(Indeterminate),
+    /// The span's end's own point, in the gap of what the runs are read
+    /// against ([`RunReading::EndInGap`]): no run joins a root to that end
+    /// until the end is decided, wherever the root is moved to.
+    End(SpanEnd, Indeterminate),
+}
+
+impl RootGap {
+    /// The reading.
+    #[must_use]
+    pub const fn diag(self) -> Indeterminate {
+        match self {
+            Self::Root(diag) | Self::End(_, diag) => diag,
+        }
+    }
 }
 
 /// **What a root's place says**, compared between readings of its runs
@@ -1030,7 +1054,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// cleared where its floor on that distance, less the ball's radius,
     /// is proved past the escalation (a proof's inequality); halved while its
     /// reach is chosen past the ball's radius and the escalation (a
-    /// resolution, sound either way, ledger row F37); and kept once
+    /// resolution: a piece kept wider only widens the window, ledger row
+    /// F37); and kept once
     /// its reach is within them, so the window's ends are resolved to the
     /// member's own size, or the escalation for a point. The whole span
     /// where the carrier has no finite speed bound or the walk runs past
@@ -1287,8 +1312,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// ([`super::polish`]), held to the two spans. It is a place to read,
     /// never a decision: a reader that finds the span's point there on
     /// `other` holds a point of both, and one that does not has learnt
-    /// nothing.
-    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> (T, T)
+    /// nothing. So it is a selection, on the value channel, and a reader that
+    /// stores one gives it the tangent of what it solves there
+    /// ([`crate::curve_face::stored_beside`]).
+    pub fn beside(&self, other: &Span<'_, T>, near: T, band: Band) -> [T::Value; 2]
     where
         T: geom::StoresFoot,
     {
@@ -1300,9 +1327,8 @@ impl<'a, T: Decide> Span<'a, T> {
             )
             .seed();
         let hold = |span: &Span<'_, T>| span.ended().then(|| span.params());
-        super::polish::pair_held(
-            |s| self.carrier.ders1(s),
-            |t| other.carrier.ders1(t),
+        super::tangent::closest_pair(
+            (self, other),
             (near, from),
             |_| true,
             (hold(self), hold(other)),
@@ -1398,8 +1424,8 @@ impl<'a, T: Decide> Span<'a, T> {
     /// reads by its chords. Where a side is undecided, the root is read in
     /// each region the side allows, and answered only where they agree.
     ///
-    /// A run read neither on nor off ([`RunReading::Uncertified`]) is read
-    /// both ways: not joined, and joined, each such end alone and all
+    /// A run read neither on nor off ([`RunReading::Uncertified`],
+    /// [`RunReading::EndInGap`]) is read both ways: not joined, and joined, each such end alone and all
     /// together. Where every reading puts the root in one place, that is
     /// its place; where they differ, the place turns on a run the band
     /// does not read, and the root escalates over it
@@ -1407,8 +1433,10 @@ impl<'a, T: Decide> Span<'a, T> {
     /// escalates on the chord as it would alone ([`RootUnplaced::Band`]).
     /// Either quotes, of the readings it turns on (the uncertain runs',
     /// and the chord's where that is in the gap), the one that binds first
-    /// (`MarginDiag::binds_before`), so the tolerance it offers decides
-    /// them all. A run [`RunReading::Unread`] joins
+    /// (`MarginDiag::binds_before`), and says whose it is ([`RootGap`]): a
+    /// tolerance that decides that one decides them all, so a refusal
+    /// that offers one offers one for all, and what the refusal names is
+    /// what the last of them to be decided asks. A run [`RunReading::Unread`] joins
     /// nothing, and the root is placed by its chords.
     ///
     /// # Errors
@@ -1437,22 +1465,25 @@ impl<'a, T: Decide> Span<'a, T> {
             },
             band,
         );
-        let uncertain: Vec<(SpanEnd, Run<T>, Option<Indeterminate>)> = runs
+        let uncertain: Vec<(SpanEnd, Run<T>, Option<RootGap>)> = runs
             .iter()
             .filter_map(|&((end, _), run, reading)| match reading {
-                RunReading::Uncertified(diag) => Some((end, run, diag)),
+                RunReading::EndInGap(diag) => Some((end, run, Some(RootGap::End(end, diag)))),
+                RunReading::Uncertified(diag) => Some((end, run, diag.map(RootGap::Root))),
                 RunReading::On | RunReading::Off | RunReading::Unread => None,
             })
             .collect();
         if uncertain.is_empty() {
-            return first.map_err(RootUnplaced::Band);
+            return first.map_err(|chord| RootUnplaced::Band(RootGap::Root(chord)));
         }
         let joining = |joins: &[SpanEnd]| {
             self.place_root_by(
                 t,
                 |key, _| match runs.iter().find(|(k, ..)| *k == key).map(|r| r.2) {
                     Some(RunReading::On) => true,
-                    Some(RunReading::Uncertified(_)) => joins.contains(&key.0),
+                    Some(RunReading::Uncertified(_) | RunReading::EndInGap(_)) => {
+                        joins.contains(&key.0)
+                    }
                     Some(RunReading::Off | RunReading::Unread) | None => false,
                 },
                 band,
@@ -1468,14 +1499,14 @@ impl<'a, T: Decide> Span<'a, T> {
         }
         let shape = RootShape::of(&first);
         if readings.iter().all(|place| RootShape::of(place) == shape) {
-            return first.map_err(RootUnplaced::Band);
+            return first.map_err(|chord| RootUnplaced::Band(RootGap::Root(chord)));
         }
         // The uncertain runs' reading that binds first.
-        let diag = uncertain
+        let gap = uncertain
             .iter()
-            .filter_map(|&(.., diag)| diag)
+            .filter_map(|&(.., gap)| gap)
             .reduce(|a, b| {
-                if a.margin.binds_before(b.margin) {
+                if a.diag().margin.binds_before(b.diag().margin) {
                     a
                 } else {
                     b
@@ -1486,16 +1517,16 @@ impl<'a, T: Decide> Span<'a, T> {
             .map(|&(_, Run { root, end }, _)| (root.min(end), root.max(end)))
             .reduce(|(a0, a1), (b0, b1)| (a0.min(b0), a1.max(b1)))
             .unwrap_or_else(|| unreachable!("an uncertain run was read"));
-        match (first, diag) {
+        match (first, gap) {
             // The place turns on a chord in the gap and on a run too: the
             // root escalates on its chord, as it would alone, and the
-            // refusal quotes the reading that binds, so the tolerance it
-            // offers decides both.
-            (Err(chord), Some(diag)) if diag.margin.binds_before(chord.margin) => {
-                Err(RootUnplaced::Band(diag))
+            // refusal quotes the reading that binds: no tolerance decides
+            // it and leaves the other open.
+            (Err(chord), Some(gap)) if gap.diag().margin.binds_before(chord.margin) => {
+                Err(RootUnplaced::Band(gap))
             }
-            (Err(chord), _) => Err(RootUnplaced::Band(chord)),
-            (Ok(_), diag) => Err(RootUnplaced::Run(diag, run)),
+            (Err(chord), _) => Err(RootUnplaced::Band(RootGap::Root(chord))),
+            (Ok(_), gap) => Err(RootUnplaced::Run(gap, run)),
         }
     }
 

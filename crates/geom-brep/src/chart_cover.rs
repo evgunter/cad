@@ -216,6 +216,7 @@ pub(crate) fn window_beside<T: Decide>(
 
 /// The copies of a closed channel a window over them may meet, more than
 /// which is no window an edge's span has.
+// work-bound: unsettled — the wall's turn is not bounded, and a body at rest stands on the edge left unread (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const WINDOW_COPIES: i32 = 4;
 
 /// The first and the last copy of the domain of `chart`'s channel `axis`

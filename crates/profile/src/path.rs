@@ -41,7 +41,7 @@
 //!
 //! [`Start`] is a first-class directed-point value — the bound entry.
 //! Using it is closing, structurally: `line_to(Start)`,
-//! `arc_to(Bulge { p: Start, b })`, `.tangent().tangent_arc_to(Start)`,
+//! `arc_to(Bulge { p: Start, b })`, `.tangent().arc_to(End { p: Start })`,
 //! `arc_onto(Start).toward(dx, dy)`, and the seam fillet
 //! `.angle(θ).fillet(r).to(Start)`. There is deliberately no `close()`
 //! alias. The entry authors the first side; the seam is authored once,
@@ -551,9 +551,9 @@ impl Start {
     /// **Every zero-turn joint is a tangent joint** (Ev, in-chat,
     /// 2026-09-02; D1), so there is nothing else to construct and no
     /// sibling token. Every closing verb takes it — `line_to`,
-    /// `continue_to`, `tangent_arc_to`, `arc_onto`, `arc_to` in every
-    /// mode that names its endpoint, and the closing `Center` and `Via`
-    /// arrivals — because what it classifies is the JOINT, not the shape of the
+    /// `continue_to`, `arc_onto`, `arc_to` in every mode that names its
+    /// endpoint, and the closing `Center` and `Via` arrivals —
+    /// because what it classifies is the JOINT, not the shape of the
     /// leg reaching it. The lowered loop constructs joint 0, which
     /// validation verifies.
     ///
@@ -1405,7 +1405,7 @@ pub enum PathError<T: Real> {
     /// or a real angle over a leg too short to state it, and the kernel
     /// does not judge which: if the angle is real, lengthen the shorter
     /// leg; if the tangency is intended onto a new carrier, author it
-    /// structurally (`.tangent()` — `.tangent().tangent_arc_to(p)` for
+    /// structurally (`.tangent()` — `.tangent().arc_to(End { p })` for
     /// an arc — or the tangent-arc / seam-fillet close at the seam),
     /// which makes it exact by construction; if a straight continuation
     /// of the same line is intended, spell it `line(len)` off the
@@ -1746,15 +1746,14 @@ pub enum PathError<T: Real> {
         /// What was reached, and what binds it instead.
         site: &'static str,
     },
-    /// An arc leg (`arc_to`, `tangent_arc_to`, or a fused verb's
-    /// incoming arc) was reached from a point that a binder pair
-    /// (`.at(p).angle(θ)`, `.at(p).toward(..)`) put on a fillet's
-    /// straight arrival. The fillet's resolution ends at its tangent
-    /// point, short of `p`, and no step draws the straight run between
-    /// them: the arc would start at `p` while the chain ends at the
-    /// tangent point. The far-end anchor departing tangent
-    /// (`.angle(θ).to(p).tangent()`) authors the same chain with that
-    /// run drawn as its leg.
+    /// An arc leg (`arc_to`, or a fused verb's incoming arc) was reached
+    /// from a point that a binder pair (`.at(p).angle(θ)`,
+    /// `.at(p).toward(..)`) put on a fillet's straight arrival. The
+    /// fillet's resolution ends at its tangent point, short of `p`, and
+    /// no step draws the straight run between them: the arc would start
+    /// at `p` while the chain ends at the tangent point. The far-end
+    /// anchor departing tangent (`.angle(θ).to(p).tangent()`) authors
+    /// the same chain with that run drawn as its leg.
     ///
     /// Interim: the refusal stands until Ev rules on `[ev]` PR 8631
     /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`).
@@ -1947,7 +1946,7 @@ pub enum PathError<T: Real> {
     /// chord is degenerate, so neither the via, the centre nor the bulge
     /// form determines an arc (a full turn is a closed carrier, which is
     /// [`circle`]'s business, not a chain leg's — PQ4). A tangent arc
-    /// (`arc_to(End { .. })`, `tangent_arc_to`, `arc_onto`) with one end on the line tangent at
+    /// (`arc_to(End { .. })`, `arc_onto`) with one end on the line tangent at
     /// the other, on the side only a full turn reaches, refuses here too:
     /// the only arc tangent there is that full turn, and its chord is
     /// whatever the ends span.
@@ -4836,7 +4835,7 @@ fn tangent_arc<T: Real>(
 /// departure can name. A `p` DECIDED on the departure line is the
 /// straight segment ahead of `at`, and no arc behind it
 /// ([`PathError::DegenerateArcChord`], as is `p` at `at`); a `p` the
-/// band cannot place on or off the line escalates. `tangent_arc_to`
+/// band cannot place on or off the line escalates. `arc_to(End)`
 /// runs it from its tip; `arc_onto` runs it from its target, backwards
 /// ([`onto_arc_geom`]).
 ///
@@ -4904,7 +4903,7 @@ fn tangent_arc_geom<T: Decide>(
 /// from `at` to `p` arriving along `arrival` is the tangent arc leaving
 /// `p` along the REVERSED arrival and ending at `at`, traversed the
 /// other way: the same carrier, the sweep negated, and the departure
-/// the reverse of that arc's end tangent. So `tangent_arc_to`'s kernel
+/// the reverse of that arc's end tangent. So `arc_to(End)`'s kernel
 /// and refusals serve both verbs unchanged, the authored arrival is the
 /// one direction that enters the carrier: the geometry's `end_ang` is
 /// `arrival` itself, and the second value is the DERIVED DEPARTURE at
@@ -7170,7 +7169,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
         tangent_arc_geom(at, ang, p, tol)
     }
 
-    fn tangent_arc_to_point(
+    fn arc_end_at_point(
         mut self,
         p: Point2<T>,
         tol: Tol,
@@ -7190,7 +7189,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, HasAng> {
     /// verifies. One end constructs, the other
     /// is checked — nothing is overdetermined, and a shape no circular
     /// arc can serve refuses with the seam fillet named.
-    fn tangent_arc_to_start(
+    fn arc_end_at_start(
         mut self,
         seam: SeamArrival,
         tol: Tol,
@@ -7557,7 +7556,7 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
     /// The `Bulge` mode's arc: the mode's one conversion,
     /// [`crate::bulge_leg`], on the chord from the tip. The bulge is the
     /// authored datum, so its turn is the bulge's own sign as a literal
-    /// ([`seg::literal_sign`]). What is decided here is that sign and
+    /// ([`seg::turn_of_bulge`]). What is decided here is that sign and
     /// nothing else: whether a bulge is too flat to be an arc is the
     /// gates' downstream of the stored leg.
     ///
@@ -7591,15 +7590,10 @@ impl<T: Decide, F: Flavor> PartialPath<T, HasPos<F>, NoAng> {
         if crate::is_exact_zero(bulge) {
             return Ok(None);
         }
-        let Some(turn) = seg::literal_sign(bulge) else {
-            return Err(
-                match geom_core::k_stats::prove(Gate::PathArcBulge, Margin::of(bulge)) {
-                    Err(source) => PathError::escalated(source),
-                    Ok(_) => PathError::DegenerateArcSpec {
-                        value: authored_ratio(bulge),
-                    },
-                },
-            );
+        let Some(turn) = seg::turn_of_bulge(bulge).map_err(PathError::escalated)? else {
+            return Err(PathError::DegenerateArcSpec {
+                value: authored_ratio(bulge),
+            });
         };
         Ok(crate::bulge_leg(at, end, bulge, turn).map(BuiltArc::authored_as_bulge))
     }
@@ -7896,67 +7890,6 @@ impl<T: Decide> ContinueTarget<T> for ArrivesTangent {
     }
 }
 
-/// Where the arc that leaves along the bound heading ends
-/// ([`End`], [`PartialPath::tangent_arc_to`]): an authored absolute
-/// point, [`Start`] to close, or `Start.arrives_tangent()` to close with
-/// the seam's tangency declared. Sealed.
-pub trait TangentArcTarget<T: Decide, F: Flavor>: sealed::Sealed {
-    /// A directed point for an interior target; the closed loop for
-    /// [`Start`].
-    type Out;
-    #[doc(hidden)]
-    fn to_wire(&self) -> Target<T>;
-    /// Draws the arc. Its caller has recorded the step.
-    #[doc(hidden)]
-    fn tangent_arc_from(
-        path: PartialPath<T, HasPos<F>, HasAng>,
-        target: Self,
-        tol: Tol,
-    ) -> Self::Out;
-}
-
-impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for Point2<T> {
-    type Out = Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>;
-    fn to_wire(&self) -> Target<T> {
-        Target::Point(*self)
-    }
-    fn tangent_arc_from(
-        path: PartialPath<T, HasPos<F>, HasAng>,
-        target: Self,
-        tol: Tol,
-    ) -> Self::Out {
-        path.tangent_arc_to_point(target, tol)
-    }
-}
-
-impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for Start {
-    type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn to_wire(&self) -> Target<T> {
-        Target::Start
-    }
-    fn tangent_arc_from(
-        path: PartialPath<T, HasPos<F>, HasAng>,
-        _target: Self,
-        tol: Tol,
-    ) -> Self::Out {
-        path.tangent_arc_to_start(SeamArrival::Undeclared, tol)
-    }
-}
-
-impl<T: Decide, F: Flavor> TangentArcTarget<T, F> for ArrivesTangent {
-    type Out = Result<ClosedLoop<T>, PathError<T>>;
-    fn to_wire(&self) -> Target<T> {
-        Target::StartArriving
-    }
-    fn tangent_arc_from(
-        path: PartialPath<T, HasPos<F>, HasAng>,
-        _target: Self,
-        tol: Tol,
-    ) -> Self::Out {
-        path.tangent_arc_to_start(SeamArrival::Checked, tol)
-    }
-}
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
@@ -8123,7 +8056,12 @@ mod tests {
                 .at(Point2::new(x0, lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol)
                 .unwrap()
-                .tangent_arc_to(Point2::new(x1, lit(0.0)), tol)
+                .arc_to(
+                    End {
+                        p: Point2::new(x1, lit(0.0)),
+                    },
+                    tol,
+                )
                 .unwrap();
             let stride = path.core.stored_stride(0).expect("the leg is a line");
             let arm = path
@@ -9509,7 +9447,7 @@ mod stored_arc_landing {
     fn a_cancelling_tangent_arc_refuses_at_f64() {
         let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
         let (a, u, b) = tangent_probe(r);
-        let verb = program::Verb::TangentArcTo;
+        let verb = program::Verb::ArcTo;
         let miss = defect(
             read(built(cancelling_tangent(a, u.get(), b)), a, b, verb),
             ArcRead::Landing,
@@ -9663,7 +9601,7 @@ mod stored_arc_landing {
                 );
             }
         };
-        let verb = program::Verb::TangentArcTo;
+        let verb = program::Verb::ArcTo;
         let r = probe_radius(seg::LANDING_ULPS, tangent_miss);
         let (a, u, b) = tangent_probe(r);
         let (ai, bi) = (iv(a), iv(b));
@@ -9699,7 +9637,7 @@ mod stored_arc_landing {
         let r = 4.0 * resolvable(seg::LANDING_ULPS);
         let (a, u, b) = tangent_probe(r);
         let arc = tangent_arc(a, u, b, ArcSweep::Ccw).arc;
-        let verb = program::Verb::TangentArcTo;
+        let verb = program::Verb::ArcTo;
         let off = Point2::new(b.x, b.y + 1.5 * band().escalate());
         let b = off;
         assert!(
@@ -9734,7 +9672,7 @@ mod stored_arc_landing {
         }
         let said = refusal.to_string();
         assert!(
-            said.contains("step 1's leg (tangent_arc_to)")
+            said.contains("step 1's leg (arc_to)")
                 && said.contains("its end vertex")
                 && said.contains(crate::validate::ARC_SCENE_RESOLUTION_RECOURSE),
             "the sibling's sentence names the step, the point and the recourse: {said}"
@@ -9882,7 +9820,7 @@ mod stored_arc_landing {
         );
         let geom = tangent_arc_geom(a, UnitVec2::exact_y(), b, Tol::witness()).unwrap();
         let tangent = geom.leg.unwrap();
-        let verb = program::Verb::TangentArcTo;
+        let verb = program::Verb::ArcTo;
         assert!(
             read(tangent, a, b, verb).is_ok(),
             "the door's tangent arc passes"
@@ -10050,7 +9988,7 @@ mod stored_arc_landing {
     /// is the in-band reading.
     #[test]
     fn an_in_band_or_poisoned_read_escalates_and_zero_passes() {
-        let verb = program::Verb::TangentArcTo;
+        let verb = program::Verb::ArcTo;
         let (a, u, b) = tangent_probe(10.0);
         let arc = tangent_arc(a, u, b, ArcSweep::Ccw);
         assert!(read(arc, a, b, verb).is_ok(), "the door's arc passes");

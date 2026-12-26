@@ -584,6 +584,24 @@ Both new programs are `ready`, with nobody on them.
 - 2026-12-24 — `easy-rows` (10746) is merged, on the orchestrator's own read: the `NO-DECISION` marker is retired and every such read has a `k_stats` door (ledger rows F72, F73); opposite planar faces read each corner about its own normal; `Span::end_rule` says why no answer turns on which of two near ends is read. The nightly's k-lint (dev-probe) stays red on TALLY's row `probe-lane-content-and-naming-keys-split-from-f64-on-every-corpus-document`, whose stop moved.
 - 2026-12-24 — `collinear-overlaps` is PR 10826. Its full review starts on `049689227f9`, beside the author's last verification run and not after it. The review is asked above all about the fallback to the chain where the table refuses, about the 4,227 of 1.2 M random pairs that went from decided to undecided, and for readers of an overlap that did not come over.
 - 2026-12-24 — **From SECT:** a SECT lane (`sect/clear-loops-skipped`) stops the region walk behind `contain::cycle_side` from crossing a path exactly with edges that a certified box shows to be clear of it (`work/sect/each-hole-of-a-curved-wall-is-placed-by-crossing-every-other-hole.md`: a third of a ten-pin union, growing as the square of the holes). Answers and refusals do not change. (SECT orchestrator)
+
+- 2026-12-24, from BOXFINISH (lane M): **three of `SectionChoice`'s seven
+  picks changed, and a fourth is read another way** (ledger row F72, from
+  the easy-rows unit). A pick off the record has a condition now, at
+  `geom_core::k_stats::Pick`: whatever is handed on is true of every member
+  of a box, whichever candidate that member takes, and a conclusion about
+  all the candidates is never drawn from the one kept. `choose` is two doors,
+  `respell` for two spellings of one value and `steer` for a search's step,
+  each row of the ledger states its kind, and `flagged_census` holds the two
+  together. A new pick meets the condition or is a decision.
+  - `ApexTurn` and `ApexRuling` took the first candidate at a tie, and an
+    arc's end is named by which it is. They are `prove`, under `RulingRead`.
+  - `ApexNappe` refused at a tie with nothing on the record, so a driver had
+    no cue to split. It is a logged `decide`, under `RulingRead`.
+  - `GeneratorSpan` left out a ruling's ray where a box could not say how
+    much of it the region holds, though a member of it holds the ray. It is
+    left out only where no member holds more than the escalation.
+  - `Listing`, `CircleReach` and `ApexAbove` meet it as they stood.
 - 2026-12-24 — The review of 10826 is in, on `049689227f9`: no MAJOR, 2 MINOR, 5 NOTE; no wrong body, and no build that became a refusal in 3,314 scenes. All go to one fix pass. The one that matters: a box can answer "no overlap" with nothing on the log over members that read a run, since the pose passes over an escalation that it held and `edges_overlap` drops it as superseded. Superseded holds for a point and not for a box; the author also checks `meet_unlogged_past`, which drops by the same argument.
 - 2026-12-25 — The fix pass of 10826 (`335d6450c3f`) is read and accepted, with no second review: `pose` answers as before. A new `pose::run_left_open` says whether some member of a box may share a run, and `edges_overlap` refuses there; the chain's definite none may still stand after it, since a length or a gap that excludes a run excludes it for every member. The same hole in pass 5's whole meeting was there before and is a P2 row, `a-meeting-over-a-box-decides-no-run-where-a-member-shares-one`.
 - 2026-12-25 — EXCH's seam (PR 10536) is read: whether `NurbsCurve3::project` should seed from `curves::nearest_on` is this program's to say, and stays open for whoever sits next.

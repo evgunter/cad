@@ -1859,6 +1859,7 @@ pub(crate) struct Seat {
 /// is sound of any frame: a box holds the wall over the window whichever
 /// orthonormal frame it is taken in, and the frame decides its width
 /// alone. What sharing costs is the wall's turn over half a step.
+// work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const STATIONS: u32 = 16;
 
 /// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
@@ -3056,11 +3057,10 @@ impl CellNet {
     }
 
     /// This cell's quotients cut to `wu × wv`: along each axis whose
-    /// window falls strictly inside the cell's span with positive width,
-    /// the whole cell's quotients restricted to the window's part of the
+    /// window is a proper part of the cell's span ([`inside`]), the whole
+    /// cell's quotients restricted to the window's part of the
     /// span ([`CellFirstQuotients::restrict`]), so its readings enclose
-    /// that part alone. `None` when no axis is cut (the window covers
-    /// the span whole, or meets it in at most a point), or on a net with
+    /// that part alone. `None` when no axis is cut, or on a net with
     /// no whole-cell quotients: the whole cell is the caller's answer
     /// either way, and a sound one.
     ///
@@ -3349,6 +3349,7 @@ fn hull_jet(
 /// `8e-9`, inside the band at `ε = 1e-9`); two pieces read it exactly
 /// (`tests::a_block_is_read_on_its_pieces` re-takes the two-piece
 /// reading; the one-piece `5.3e-9` is this measurement's alone).
+// work-bound: unspendable — every piece is read, and how wide a block's derivative box is turns on how many
 const BLOCK_PIECE_SPLITS: usize = 2;
 
 /// A span's knot vector held as points.
@@ -3361,14 +3362,18 @@ fn held(span: Span<'_>) -> Vec<Interval> {
 }
 
 /// The part of `span`'s knot interval inside `w`, with the span's own
-/// interval, when it is a proper part of positive width; `None` when the
-/// window covers the span whole or meets it in at most a point.
+/// interval, when it is a proper part; `None` when the window covers the
+/// span whole or does not reach it. A window of no width, a coordinate
+/// held at one value, is a part like any other: its readings are those of
+/// that line. A window of positive width that meets the span in one point
+/// is no part of it, since the span beside it holds the rest.
 fn inside(span: Span<'_>, w: ParamRange) -> Option<AxisCut> {
     let (lo, hi) = (w.start(), w.end());
     let t = span.knots_f64_interim().knots();
     let (&ta, &tb) = t.get(span.index()).zip(t.get(span.index() + 1))?;
     let (a, b) = (lo.max(ta), hi.min(tb));
-    (a < b && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
+    let part = a < b || (lo == hi && a == b);
+    (part && (a > ta || b < tb)).then_some(((ta, tb), (a, b)))
 }
 
 /// A block's frame `c`, its first point's lower bracket end, an exact
@@ -4180,6 +4185,63 @@ pub(super) mod tests {
             z.lo(),
             z.hi()
         );
+    }
+
+    /// **A coordinate held at one value is read at that value.** Over a
+    /// line `u = c` or `v = c` of a wall, at a side and inside a span, a
+    /// partial's box holds the partial sampled along the line, and is no
+    /// wider than the box over a thin strip that holds the line.
+    ///
+    /// Red where a window of no width reads its whole span: the box is
+    /// then as wide as the wall.
+    #[test]
+    fn a_held_coordinate_is_read_at_its_value() {
+        let ends = |t: &[f64]| (t[0], t[t.len() - 1]);
+        for (name, s) in &varied_nets() {
+            let boxes = NurbsBoxes::new(s);
+            let (du, dv) = (
+                ends(s.knot_values_u().values()),
+                ends(s.knot_values_v().values()),
+            );
+            for held_u in [true, false] {
+                let ((lo, hi), (a, b)) = if held_u { (du, dv) } else { (dv, du) };
+                let within = |t: f64| lo + t * (hi - lo);
+                let run = (a + 0.31 * (b - a), a + 0.34 * (b - a));
+                let rect = |c: (f64, f64)| {
+                    win(if held_u {
+                        (c.0, c.1, run.0, run.1)
+                    } else {
+                        (run.0, run.1, c.0, c.1)
+                    })
+                };
+                for c in [lo, within(0.37), hi] {
+                    let w = 1e-6 * (hi - lo);
+                    let strip = ((c - w).max(lo), (c + w).min(hi));
+                    for along_u in [true, false] {
+                        let line = boxes.deriv_box(rect((c, c)), along_u);
+                        let thin = boxes.deriv_box(rect(strip), along_u);
+                        let what = format!("{name}, u held {held_u}, at {c}, S_u {along_u}");
+                        for k in 0..=8 {
+                            let t = run.0 + (run.1 - run.0) * f64::from(k) / 8.0;
+                            let (u, v) = if held_u { (c, t) } else { (t, c) };
+                            let j = s.ders(u, v);
+                            let d = if along_u { j.du } else { j.dv };
+                            for (d, x) in [(d.x, line.x), (d.y, line.y), (d.z, line.z)] {
+                                let e = 1e-12 * (1.0 + d.abs());
+                                assert!(x.lo() - e <= d && d <= x.hi() + e, "{what}: {d} {x:?}");
+                            }
+                        }
+                        for (l, t) in [(line.x, thin.x), (line.y, thin.y), (line.z, thin.z)] {
+                            let e = 1e-12 * (1.0 + t.hi().abs().max(t.lo().abs()));
+                            assert!(
+                                t.lo() - e <= l.lo() && l.hi() <= t.hi() + e,
+                                "{what}: the line's {l:?} against the strip's {t:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// **Each cell's derivative box holds the true derivative.** The box

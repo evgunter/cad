@@ -476,6 +476,10 @@ mod villarceau_joint_tests;
 mod row_space_tests;
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod measured_line_rows;
+
+#[cfg(test)]
 mod from_computed_rows;
 
 /// **A net's own periods at its joints** (PCERT unit C's review rows):

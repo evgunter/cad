@@ -1024,14 +1024,19 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(3.0, 1.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(3.0, 1.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
 
     // 6. Two quarter arcs on one carrier — the half-disc equator —
     //    the second through the lattice's own constructed-joint
-    //    spelling, `.tangent().tangent_arc_to(p)`.
+    //    spelling, `.tangent().arc_to(End { p })`.
     let subdivided = Open
         .at(Point2::new(0.0, -0.5))
         .arc_to(
@@ -1043,7 +1048,12 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         )
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(0.0, 0.5), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.5),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -1101,10 +1111,15 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .unwrap();
 
     // 12. The two arc modes the chains above never reach: the
@@ -1206,13 +1221,23 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .line(2.0, Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), Tol::witness())
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            Tol::witness(),
+        )
         .unwrap();
 
     // 16. The fused verb with a RADIUS ARRIVAL: the one chain here
@@ -1264,7 +1289,12 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap()
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
-        .tangent_arc_to(Point2::new(0.25, 1.0), Tol::witness())
+        .arc_to(
+            End {
+                p: Point2::new(0.25, 1.0),
+            },
+            Tol::witness(),
+        )
         .unwrap()
         .arc_onto(Start, Tol::witness())
         .unwrap()

@@ -129,5 +129,5 @@ pub mod tree;
 pub mod test_support;
 
 pub use aabb::{Aabb, Axis};
-pub use ray::{Ray, RayCandidate};
+pub use ray::{Beam, Ray, RayCandidate};
 pub use tree::{Bvh, LEAF_SIZE};

@@ -365,10 +365,7 @@ fn bulged(pts: Vec<(Point2<f64>, f64)>, z0: f64, z1: f64) -> Body<f64> {
         .expect("the profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: z1 - z0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
         tol(),
     )
     .expect("the extrusion")

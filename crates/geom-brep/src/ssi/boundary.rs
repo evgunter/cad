@@ -71,9 +71,9 @@ use super::{ChartAxis, SsiError, TraceDecision};
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
 ///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a strip that holds at no cut this fine sends its side to a narrower
+/// A strip that holds at no cut this fine sends its side to a narrower
 /// rung, so the count picks the strip that the side is read by.
+// work-bound: construction — the side is read by a narrower rung's strip
 const STRIP_PIECES_LOG2: u32 = 6;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
@@ -374,6 +374,7 @@ fn count_window() {
 /// How many pieces a side of a window is cut into where the partner's
 /// partial is read over it ([`Partner::partial`]): a fixed
 /// rule (D9).
+// work-bound: unspendable — every piece is read, and how wide the partial is turns on how many
 const CURVED_PARTIAL_PIECES: u32 = 8;
 
 /// **An implicit partner, as the pass reads it**: its

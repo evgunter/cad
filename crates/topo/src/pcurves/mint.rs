@@ -4,12 +4,12 @@
 
 use geom::Surface;
 use geom_brep::{
-    CertifyingDoor, ChartImage, FittedLaneOf, Pcurve, PcurveCache, PcurveCertifyError, Period,
-    probe_pick,
+    CertifyingDoor, ChartImage, FittedLaneOf, MeasuredLine, Pcurve, PcurveCache,
+    PcurveCertifyError, Period, probe_pick,
 };
 use geom_core::k_stats::decide;
 use geom_core::predicate::{Band, BandError};
-use geom_core::{Decide, Indeterminate, Margin, Point2, Real, Sign, SupSpeed};
+use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed};
 
 use super::{
     Certified, DerivedRow, SingularMiss, Walked, certify_walked, loop_rows, walk_loop, walk_runs,
@@ -1065,6 +1065,24 @@ impl RowSpace {
     }
 }
 
+/// The candidates a description states of an edge's image on this chart,
+/// ahead of the boundary-iso schedule: those held in `T`, then a stated
+/// column at each of the start's measured feet.
+struct SeamColumns<T: Real> {
+    held: Vec<Pcurve<T>>,
+    at_feet: Vec<MeasuredLine<T>>,
+}
+
+impl<T: Real> SeamColumns<T> {
+    /// A description that states none.
+    const fn none() -> Self {
+        Self {
+            held: Vec::new(),
+            at_feet: Vec::new(),
+        }
+    }
+}
+
 /// Derives the **exact iso chart image** of `half_edge` on a described
 /// NURBS chart (M6-3; arc rims since M8-3) — the NURBS-chart
 /// counterpart of `geom_brep::chart_pcurve`, driven by the edge's
@@ -1225,9 +1243,33 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // The boundary-iso schedule (the arms' own note, below), named by
     // the probe's predicate label. `stated` leads its closed form: the
     // candidates a description itself states (the wall-seam arm's
-    // columns), judged by the same probe.
+    // columns), then those at the start's measured feet, judged by the
+    // same probe.
+    let pick = |what: PcurveMintRead, candidates: Vec<Pcurve<T>>| {
+        probe_pick(what, &carrier, (t0, span), surface, band, candidates)
+            .ok()
+            .flatten()
+    };
+    // The same pick over lines that measured feet place: proposals, so
+    // what comes back is the first whose row's certificate admits it, with
+    // that certificate.
+    let measured_pick = |what: PcurveMintRead, candidates: Vec<MeasuredLine<T>>| {
+        if candidates.is_empty() {
+            return None;
+        }
+        let Some(lane) = T::fitted_lane() else {
+            unreachable!(
+                "a measured line at {}, whose feet only a lane measures",
+                T::NAME
+            )
+        };
+        lane.admit_line(what, &carrier, (t0, t1), surface, band, candidates)
+            .ok()
+            .flatten()
+            .map(ChartImage::Certified)
+    };
     let iso_schedule =
-        |what: PcurveMintRead, stated: Vec<Pcurve<T>>| -> Result<ChartImage<T>, PcurveMintError> {
+        |what: PcurveMintRead, stated: SeamColumns<T>| -> Result<ChartImage<T>, PcurveMintError> {
             let Some(wall) = surface.spline_chart() else {
                 unreachable!(
                     "nurbs_iso_derive: every caller routes only a chart with a spline payload \
@@ -1274,15 +1316,12 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             // Each pick is a lane choice (D3): a candidate the probe shows
             // is taken, and one it does not, in band or decided off, passes
             // to the next step and in the end to the general image.
-            if let Ok(Some(cand)) = probe_pick(
-                what,
-                &carrier,
-                (t0, span),
-                surface,
-                band,
-                stated.into_iter().chain(columns).chain(rows),
-            ) {
-                return Ok(image(cand));
+            if let Some(found) = pick(what, stated.held)
+                .map(image)
+                .or_else(|| measured_pick(what, stated.at_feet))
+                .or_else(|| pick(what, columns.chain(rows).collect()).map(image))
+            {
+                return Ok(found);
             }
             // ---- The fixed schedule found nothing: MEASURE the map. ----
             // The candidates above assume the carrier traverses the chart's
@@ -1323,30 +1362,24 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 for &f0 in &feet0 {
                     for &f1 in &feet1 {
                         let rising = f1.x > f0.x;
-                        let (f0, f1) = (computed_foot::<T>(f0), computed_foot::<T>(f1));
-                        let (su, sv) = ((f1.x - f0.x) / span, (f1.y - f0.y) / span);
-                        let rows = [cv0, cv1, f0.y]
+                        let through = |axis, held| MeasuredLine::Through {
+                            feet: [f0, f1],
+                            axis,
+                            held,
+                        };
+                        let rows = [Some(cv0), Some(cv1), None]
                             .into_iter()
                             .filter(|_| row_space.admits(rising))
-                            .map(|y| Pcurve::IsoLine {
-                                line: geom_brep::ChartLine::row(y),
-                                at0: f0.x - su * t0,
-                                rate: su,
-                            });
-                        let columns = [cu0, cu1, f0.x].into_iter().filter(|_| line).map(|x| {
-                            Pcurve::IsoLine {
-                                line: geom_brep::ChartLine::column(x),
-                                at0: f0.y - sv * t0,
-                                rate: sv,
-                            }
-                        });
+                            .map(|y| through(geom_brep::ChartAxis::V, y));
+                        let columns = [Some(cu0), Some(cu1), None]
+                            .into_iter()
+                            .filter(|_| line)
+                            .map(|x| through(geom_brep::ChartAxis::U, x));
                         measured.extend(rows.chain(columns));
                     }
                 }
-                if let Ok(Some(cand)) =
-                    probe_pick(what, &carrier, (t0, span), surface, band, measured)
-                {
-                    return Ok(image(cand));
+                if let Some(found) = measured_pick(what, measured) {
+                    return Ok(found);
                 }
             }
             // ---- Nothing exact holds: the general image, admitted. ----
@@ -1359,7 +1392,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
     // the probe, so a stated map this chart does not share is passed over
     // rather than trusted. A foot that will not converge places no column:
     // that candidate is dropped, and the schedule goes on.
-    let seam_columns = |at0: T, rate: T| -> Vec<Pcurve<T>> {
+    let seam_columns = |at0: T, rate: T| -> SeamColumns<T> {
         let column = |x: T| Pcurve::IsoLine {
             line: geom_brep::ChartLine::column(x),
             at0,
@@ -1370,8 +1403,12 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             .flatten()
             .unwrap_or_default()
             .into_iter()
-            .map(|foot| column(computed_foot::<T>(foot).x));
-        [cu0, cu1].map(column).into_iter().chain(at_feet).collect()
+            .map(|foot| MeasuredLine::Column { foot, at0, rate })
+            .collect();
+        SeamColumns {
+            held: [cu0, cu1].map(column).to_vec(),
+            at_feet,
+        }
     };
     let own = half_edge_surface_key(body, half_edge);
     match half_edge_description(body, half_edge)? {
@@ -1427,7 +1464,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
             let stated = if line.axis == geom_brep::ChartAxis::U {
                 seam_columns(at0, rate)
             } else {
-                Vec::new()
+                SeamColumns::none()
             };
             iso_schedule(PcurveMintRead::WallSeam, stated)
         }
@@ -1449,13 +1486,19 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
                 _ => None,
             };
             let stated = match row.image_on(pair, own) {
-                Some(image) => core::iter::once(image.clone())
-                    .chain(column(image).into_iter().flatten())
-                    .collect(),
+                Some(image) => {
+                    let mut stated = column(image).unwrap_or_else(SeamColumns::none);
+                    stated.held.insert(0, image.clone());
+                    stated
+                }
                 // A chart re-seated under the description is neither of
                 // the row's: a column's `v` map is offered as the
                 // wall-seam arm offers another chart's.
-                None => row.images().iter().find_map(column).unwrap_or_default(),
+                None => row
+                    .images()
+                    .iter()
+                    .find_map(column)
+                    .unwrap_or_else(SeamColumns::none),
             };
             iso_schedule(PcurveMintRead::SharedRow, stated)
         }
@@ -1505,7 +1548,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
             if !carrier.is_curved() =>
         {
-            iso_schedule(PcurveMintRead::LineRim, Vec::new())
+            iso_schedule(PcurveMintRead::LineRim, SeamColumns::none())
         }
         // Every other curved carrier, an ellipse among them, is the same
         // question about the carrier in every form: an `OnPair` names the
@@ -1515,7 +1558,7 @@ fn nurbs_iso_derive<T: AtRestPolicy>(
         | geom_brep::EdgeDescription::OnPair { .. }
         | geom_brep::EdgeDescription::Chart(_)
         | geom_brep::EdgeDescription::Scaffold(_) => {
-            iso_schedule(PcurveMintRead::SeamColumn, Vec::new())
+            iso_schedule(PcurveMintRead::SeamColumn, SeamColumns::none())
         }
         // A tangency has no lane written, a capability gap reached only
         // behind the chart's incidence read: a carrier shown off the wall,
@@ -1618,16 +1661,6 @@ pub(super) fn derive_chart_foot<T: AtRestPolicy>(
         return Ok(None);
     };
     lane.chart_foot(point, wall, band).map(Some)
-}
-
-/// A chart foot [`derive_chart_foot`] measured, in `T`: Newton's
-/// `f64`, so each coordinate enters as a computed value.
-pub(super) fn computed_foot<T: Real>(foot: geom_core::Point2<f64>) -> Point2<T> {
-    // from_computed: owed(from-computed-claims-a-zero-tangent-at-a-dual) — computed_foot:
-    //   a measured chart foot a candidate iso line is built on, checked as the whole candidate at
-    //   the probe; the iso line is no fit, so the fit arm does not hold it, and at a dual the
-    //   foot enters with a zero tangent
-    foot.map(T::from_computed)
 }
 
 /// Is `half_edge` the `he_plus` of its edge (so the loop traverses it

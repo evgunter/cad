@@ -1901,7 +1901,7 @@ fn gather_into<T: Decide + AtRestPolicy>(
     // is the N-solid door (#381), and its per-entity bridge is total
     // over the source however many solids it spans, so the carries
     // below are the same code for N as for 1.
-    let mut aggregate = topo::Assembled::new();
+    let mut aggregate = topo::Assembling::new();
     // The gather computes in its first non-empty source's frame
     // ([`crate::eval::Framed::computing_among`]), and grafts each into it
     // through its own placement ([`crate::eval::Framed::graft_into`]).
@@ -1944,6 +1944,7 @@ fn gather_into<T: Decide + AtRestPolicy>(
         )?;
         grafted.push((source, Arc::new(keys)));
     }
+    let aggregate = aggregate.close();
 
     // The graft's finish, ONCE, on the aggregate — before any name is
     // carried, so a product that is not a finished body refuses as that

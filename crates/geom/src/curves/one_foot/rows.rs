@@ -334,7 +334,8 @@ fn periodic(centre: f64) -> Curve3<f64> {
 
 /// **Many feet on one spline read its net no more than one does**: from
 /// a fresh carrier each, eight feet along it take the restrictions the
-/// first takes and cut its speed pieces as often, at `f64`, at
+/// first takes, and the same eight again cut no knot span into its speed
+/// pieces that the first eight cut, at `f64`, at
 /// `Interval` and at a dual over each, on a clamped spline of uneven
 /// weights and on a periodic one. Over `f64` the first takes its
 /// carrier's one cover, which its rounding scale is read off; over
@@ -351,7 +352,7 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
         let (lo, hi) = stated.domain();
         let feet = |count: u32| {
             let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);
-            let on = |k: u32| lo + (hi - lo) * (f64::from(k) + 0.5) / 8.0;
+            let on = |k: u32| lo + (hi - lo) * (f64::from(k % 8) + 0.5) / 8.0;
             let (restricted, (cut, ())) = restrictions::taken_by(|| {
                 speed_cuts::taken_by(|| {
                     for k in 0..count {
@@ -373,10 +374,14 @@ fn many_feet_on_a_spline_read_its_net_no_more_than_one() {
             });
             (restricted, cut)
         };
-        let (one, many) = (feet(1), feet(8));
+        let (one, many, again) = (feet(1), feet(8), feet(16));
         assert_eq!(
-            many, one,
-            "{what}: the restrictions and the speed cuts of eight feet, and of one"
+            many.0, one.0,
+            "{what}: the restrictions of eight feet, and of one"
+        );
+        assert_eq!(
+            again, many,
+            "{what}: the restrictions and the speed cuts of eight feet read twice, and once"
         );
         assert!(one.1 > 0, "{what}: the count sees a foot's speed bound");
         let carrier: Curve3<V> = make().fixture_at(geom_core::lift::Embed);

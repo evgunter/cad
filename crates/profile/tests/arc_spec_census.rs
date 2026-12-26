@@ -46,7 +46,6 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
             winding: ArcSweep::Ccw,
             target: Target::Point(Point2::new(9.0, 5.0)),
         },
-        Verb::TangentArcTo => Step::TangentArcTo(Target::Point(p)),
         Verb::ArcOnto => Step::ArcOnto(Target::Point(p)),
         Verb::Fillet => Step::Fillet { radius: 1.0 },
         Verb::FarEndTo => Step::FarEndTo(p),

@@ -110,12 +110,7 @@ fn is_wrap<T: Real>(body: &Body<T>, edge: EdgeKey) -> bool {
 }
 
 fn extruded(loops: Vec<ProfileLoop<f64>>, depth: f64, side: ExtrudeSide) -> sweep::Extruded<f64> {
-    extrude(
-        &validated(loops),
-        Extrusion::Distance { depth, side },
-        tol(),
-    )
-    .unwrap_or_else(|e| {
+    extrude(&validated(loops), Extrusion::straight(depth, side), tol()).unwrap_or_else(|e| {
         panic!(
             "the extrusion builds: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -234,10 +229,7 @@ fn one_segment_circles_extrude_at_interval() {
                     };
                     let t = extrude(
                         &validated(loops),
-                        Extrusion::Distance {
-                            depth: Interval::from_f64(h),
-                            side,
-                        },
+                        Extrusion::straight(Interval::from_f64(h), side),
                         tol(),
                     )
                     .unwrap_or_else(|e| {
@@ -266,7 +258,7 @@ fn one_segment_circles_extrude_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
                     assert!(
                         v.lo() <= want && want <= v.hi(),
                         "{what}: volume {v:?} does not hold the closed form {want}"
@@ -582,7 +574,7 @@ fn one_segment_circles_revolve_at_interval() {
                 .expect("the measured body")
                 .met()
                 .expect("the measured body")
-                .volume;
+                .volume_bracket();
                 assert!(
                     v.lo() <= want && want <= v.hi(),
                     "{what}: volume {v:?} does not hold the closed form {want}"

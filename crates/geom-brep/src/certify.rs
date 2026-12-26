@@ -221,6 +221,7 @@ geom_core::decisions! {
 
 /// The fixed certification sample count (module docs): 9 uniform
 /// parameters, endpoints included.
+// work-bound: unspendable — every sample is read, and what a miss between them can hide turns on how many
 pub const CERT_SAMPLES: u32 = 9;
 
 /// The `sample` a [`CertifyError`] carries when the failing check is
@@ -236,6 +237,7 @@ pub const CERT_SAMPLES: u32 = 9;
 /// The interval checks ([`CertCheck::ParamSpan`]) carry it for the
 /// same reason the mint does: the span decision runs ONCE, before the
 /// schedule exists.
+// work-bound: unspendable — no loop: the index that says a check has no sample
 pub const NOT_A_SAMPLE: u32 = u32::MAX;
 
 /// Which certification check a [`CertifyError`] names — the residual
@@ -621,7 +623,8 @@ pub enum CertifyError {
     /// at a located point of its bound over the span. A contradiction
     /// between what the edge states and its geometry, which ends as D4
     /// ¶1 (iv) gives: the kernel's defect at a build, the stored culprit
-    /// at rest, the damaged file at the import door. A read in band is
+    /// at rest, the damaged file at the import door. A read in band, and a
+    /// bound over the span that clears nothing with no miss located, is
     /// [`CertifyError::Escalated`] under the same check, its lever.
     StatedImageMissed {
         /// The schedule sample, or [`NOT_A_SAMPLE`] for a miss read over
@@ -635,13 +638,6 @@ pub enum CertifyError {
     /// of the edge, so no description holds one (DL5.3). The caller's
     /// error: a stated net is a [`crate::Pcurve::General`] image.
     FitStated,
-    /// **A stated chart image whose bound over the span exceeds the
-    /// band, with no miss located** ([`CertCheck::StatedImage`]): the
-    /// door's envelope is an upper bound on `|C(t) − S(P(t))|` that may
-    /// exceed where the miss is small, so the reading shows neither a miss
-    /// nor none, and ends in the lever at every door, as a read in band
-    /// does.
-    StatedImageUnsettled,
     /// The carrier is not shown off the chart and no closed form images
     /// it, and its general image is not available
     /// ([`PcurveCertifyError::NoGeneralLane`]), for the reason `gap` names:
@@ -1170,12 +1166,6 @@ impl core::fmt::Display for CertifyError {
                     None => Ok(()),
                 }
             }
-            Self::StatedImageUnsettled => write!(
-                f,
-                "{} (not a sampled check): the bound over the span exceeds the tolerance band \
-                 and locates no miss",
-                CertCheck::StatedImage
-            ),
             Self::ChartImageUnavailable { chart, carrier } => write!(
                 f,
                 "a conventional description on a {} chart has no \
@@ -1504,7 +1494,7 @@ impl CertifyError {
         };
         let limit = End::Unsized(Unsized::Bound, arm);
         let wide = match arm {
-            RefusedArm::Undecided(cause) => cause.margin.kind() == geom_core::MarginKind::Enclosure,
+            RefusedArm::Undecided(cause) => cause.margin.over_a_box(),
             RefusedArm::Straddle => true,
             RefusedArm::Zero(_) | RefusedArm::SignCertain(_) => false,
         };
@@ -1598,7 +1588,6 @@ impl CertifyError {
             Self::StatedImageMissed { margin, .. } => {
                 (CertCheck::StatedImage, RefusedArm::SignCertain(*margin))
             }
-            Self::StatedImageUnsettled => (CertCheck::StatedImage, RefusedArm::Straddle),
             Self::NoGeneralLane {
                 gap: crate::LaneGap::Unwritten,
                 ..
@@ -4278,6 +4267,14 @@ where
     ) -> Result<(Self, crate::curve_face::Candidates), crate::curve_face::StoreRefusal> {
         NurbsLane::<Self>::admit_stored(found, carrier, surface, band)
     }
+
+    fn lifted(
+        at: Self,
+        _residual: impl Fn(Self) -> Self,
+        _slope: impl Fn(Self) -> Self,
+    ) -> Result<Self, crate::curve_face::StoreRefusal> {
+        Ok(at)
+    }
 }
 
 /// **A [`NurbsLane`] as a pass that runs at every scalar holds it**: the
@@ -5203,14 +5200,32 @@ pub fn sample_param<T: Real>(t0: T, t1: T, i: u32) -> T {
 /// by inclusion isotonicity its read's enclosure lies in that read's,
 /// and a decision can only move out of the band, never across it.
 pub(crate) fn held_station<T: Real>(domain: (f64, f64), held: (T, T), i: u32, samples: u32) -> T {
+    station_between([held.0, held.1], i, samples, || {
+        chosen_station(domain, i, samples)
+    })
+}
+
+/// Station `i` of a uniform `samples`-point schedule: the span's own
+/// `ends` at the ends, and `between` at every other.
+pub(crate) fn station_between<S>(
+    [start, end]: [S; 2],
+    i: u32,
+    samples: u32,
+    between: impl FnOnce() -> S,
+) -> S {
     match schedule_fraction(i, samples).get() {
-        0.0 => held.0,
-        1.0 => held.1,
-        // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
-        //   held_station: an interior station of a fixed sample schedule, a point the schedule
-        //   chose (the ends are the carrier's held ends)
-        _ => T::from_f64(schedule_param(domain.0, domain.1, i, samples)),
+        0.0 => start,
+        1.0 => end,
+        _ => between(),
     }
+}
+
+/// [`held_station`]'s interior station: the point the schedule chose.
+pub(crate) fn chosen_station<T: Real>(domain: (f64, f64), i: u32, samples: u32) -> T {
+    // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a place:
+    //   chosen_station: an interior station of a fixed sample schedule, a point the schedule
+    //   chose (the ends are the caller's own)
+    T::from_f64(schedule_param(domain.0, domain.1, i, samples))
 }
 
 /// The share `i` of `samples − 1` of a uniform `samples`-point
@@ -6373,28 +6388,23 @@ fn stated_bound<T: geom_core::Certifies>(
 /// readings, each with its one ending.
 ///
 /// - **The image misses its carrier**, shown: a sample of the door's
-///   schedule past the band (at that sample), a located point of the
+///   schedule past the band (at that sample, or at none where the envelope
+///   measured it), a located point of the
 ///   composite (`HullValueChart`, `ImageMiss`) or of a closed form's
-///   residual (`MissLocated`), a projected image's fidelity term (the stated coefficients against the
-///   image re-derived from the carrier; read over the span, so at no
+///   residual (`MissLocated`), a projected image's reach or apex floor
+///   read not positive at its fidelity term (over the span, so at no
 ///   sample). [`CertifyError::StatedImageMissed`]: D4 ¶1 (iv)'s culprit by
 ///   door.
 /// - **Neither shown nor ruled out**: any reading of the image the band
-///   could not decide ([`CertifyError::Escalated`] under
-///   [`CertCheck::StatedImage`]), and a closed-form door's envelope past
-///   the band with no miss located
-///   ([`CertifyError::StatedImageUnsettled`]): the envelope is a sum of
-///   upper bounds (an iso line's is its control-difference hull plus its
-///   snap slacks, a closed form's its residual's coefficients), which can
-///   exceed where the miss is small. Its
-///   incidence terms take the same arms: the door has read the carrier
-///   onto its chart first, so a term past the band is the bound's, not a
-///   shown miss. Both end in the lever at every door.
+///   could not decide, and an envelope that does not clear it with no
+///   miss located: a sum of upper bounds, which can exceed where the miss
+///   is small. [`CertifyError::Escalated`] under
+///   [`CertCheck::StatedImage`], which ends in the lever at every door.
 /// - **The carrier is not shown on its chart**: the incidence read, ended
 ///   by [`mint_refusal`] as the read gives.
-/// - **The lane's gap**: the composite's sup that cannot clear the band
-///   with no miss located, and a lane the door does not write for this
-///   image. [`CertifyError::NoGeneralLane`], "not yet".
+/// - **The lane's gap**: a carrier with no one sheet of its wall to be
+///   imaged on, and a lane the door does not write for this image.
+///   [`CertifyError::NoGeneralLane`], "not yet".
 /// - **Not a miss**: the image's structure read wrong (its windings,
 ///   channel kinds, placement past a period, copied data, sector, a
 ///   domain short of the edge, a patch window the coordinates leave no
@@ -6407,8 +6417,8 @@ fn stated_refusal<T: Real>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
 ) -> CertifyError {
+    use crate::LaneGap;
     use crate::ssi::{SsiDecision, SsiLimb};
-    use crate::{EnvelopeTerm as Term, LaneGap};
     let missed = |sample, margin| CertifyError::StatedImageMissed { sample, margin };
     let in_band = |sample, cause| CertifyError::Escalated {
         check: CertCheck::StatedImage,
@@ -6423,13 +6433,7 @@ fn stated_refusal<T: Real>(
     match e {
         PcurveCertifyError::ResidualExceeded { check, sample } => match check {
             PcurveCheck::MapResidual => missed(sample, None),
-            PcurveCheck::EnvelopeTerm(Term::FidelityU | Term::FidelityV | Term::Fidelity) => {
-                missed(NOT_A_SAMPLE, None)
-            }
-            PcurveCheck::Envelope
-            | PcurveCheck::EnvelopeTerm(
-                Term::Centre | Term::Radius | Term::Line | Term::Drift | Term::Incidence,
-            ) => CertifyError::StatedImageUnsettled,
+            PcurveCheck::Envelope | PcurveCheck::EnvelopeTerm(_) => missed(NOT_A_SAMPLE, None),
             PcurveCheck::ChartWinding
             | PcurveCheck::AzimuthPeriod
             | PcurveCheck::TubePeriod

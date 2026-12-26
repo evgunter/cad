@@ -124,6 +124,7 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -175,6 +176,7 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -222,6 +224,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
+        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -260,6 +263,7 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let edge = fixture::axis_on(&r.doc, block, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -304,7 +308,10 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
-        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
+        let value = |name: &str| match *env
+            .binding(doc.var_named(name).expect("declared"))
+            .expect("bound")
+        {
             ParamValue::Continuous { value, .. } => value.value(),
             ParamValue::Count(_) => panic!("{name} is continuous"),
         };
@@ -1195,6 +1202,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     r.doc
 }

@@ -54,7 +54,7 @@ let rect: ClosedLoop<f64> = Open
     .line_to(p2(mm(0.0), mm(40.0)), tol)?
     .line_to(Start, tol)?;
 let profile = validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol)?;
-let plate = extrude(&profile, Extrusion::Distance { depth: real(mm(8.0)), side: ExtrudeSide::Along }, tol)?.body;
+let plate = extrude(&profile, Extrusion::straight(real(mm(8.0)), ExtrudeSide::Along), tol)?.body;
 validate_closed(&plate).expect("a closed solid");
 // The extrude finishes its result (tier 3, once, at rest), and the
 // measurement reads a finished body.
@@ -390,7 +390,8 @@ assert swept.vertex_count == 5
 ```
 
 **A profile is 2-D, and a body has no location.** A profile is drawn on
-its own xy plane, and an extrude runs up its own +z. *Where* it stands
+its own xy plane, and an extrude runs up its own +z, or leans off it by
+how far its far end is slid along x and y. *Where* it stands
 is a placement: `doc.place(body, doc.world, bundle)` stands it in the
 world, and `doc.place(body, doc.space(target), bundle)` stands it in
 another body's space, which is how it joins a boolean with that body.
@@ -446,6 +447,36 @@ except FrameError:
     pass
 else:
     raise AssertionError("a roll reference along the aim must be refused")
+```
+
+**An extrude can lean.** `Node.extrude(profile, depth, slide=(dx, dy))`
+stands the far end `dx` along the profile's x and `dy` along its y. The
+depth stays the distance between the two end planes, so the slide changes
+neither them nor the volume. A lean by an angle is a formula. A leaning
+extrude takes a profile of straight segments: one that holds an arc is
+refused at `evaluate`.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, FreeVar, Node, Settle, VarName, deg, evaluate, m
+
+doc = Doc()
+doc.apply(DocEdit.declare_var(VarName("depth"), FreeVar.length(2 * m)))
+doc.apply(DocEdit.declare_var(VarName("lean"), FreeVar.angle(20 * deg)))
+foot = doc.insert(Node.polygon([(0 * m, 0 * m), (1 * m, 0 * m), (1 * m, 1 * m), (0 * m, 1 * m)]))
+post = doc.insert(
+    Node.extrude(
+        foot,
+        doc.parse_formula("depth"),
+        slide=(doc.parse_formula("depth * tan(lean)"), 0 * m),
+    )
+)
+ev = evaluate(doc)
+top = max(ev.vertex_position(post, v)[0].meters for v in ev.all_vertices(post))
+assert abs(top - (1 + 2 * math.tan(math.radians(20)))) < 1e-12
+volume = ev.value(post).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met().volume
+assert abs(volume - 2.0) < 1e-12
 ```
 
 **Stacked sections make a loft.** `Node.loft(first, then, matching, v_degree)`
@@ -559,7 +590,7 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, Open, Settle, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
@@ -567,9 +598,9 @@ square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h),
 s = (
     Open.at((0 * m, 0 * m))
     .angle(0 * deg)
-    .tangent_arc_to((r * m, r * m))          # a quarter turn left
+    .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
-    .tangent_arc_to((2 * r * m, 2 * r * m))  # and a quarter turn right
+    .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
 duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
@@ -609,7 +640,7 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, 
     let profile = validated(plane, vec![rect.into()], tol)?;
     // The boolean takes finished bodies, and the extrude finishes its
     // result at its own end (the at-rest gate, tier 3).
-    Ok(extrude(&profile, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+    Ok(extrude(&profile, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 }
 
 let mm = |v: f64| (v * MM).meters();
@@ -654,7 +685,7 @@ use pncad::prelude::*;
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -700,7 +731,7 @@ use pncad::prelude::*;
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -729,7 +760,7 @@ use pncad::prelude::*;
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -824,7 +855,7 @@ use pncad::prelude::*;
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -862,7 +893,7 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -914,7 +945,7 @@ use pncad::step_import::StepImport;
 #         .line_to(p2(x.0, y.1), tol)?
 #         .line_to(Start, tol)?;
 #     let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
-#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::Distance { depth: real(z.1 - z.0), side: ExtrudeSide::Along }, tol)?.body)
+#     Ok(extrude(&validated(plane, vec![rect.into()], tol)?, Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along), tol)?.body)
 # }
 # let mm = |v: f64| (v * MM).meters();
 # let base = slab((mm(0.0), mm(80.0)), (mm(0.0), mm(40.0)), (mm(0.0), mm(8.0)))?;
@@ -1041,7 +1072,10 @@ Two things differ from the Rust walk:
   that was one upstream. Its `capped` is set when the node ran out of
   allowed work while its search was still narrowing: run again with a
   larger `work_factor=`, which multiplies every such limit and never
-  changes an answer.
+  changes an answer. The document does not record the factor;
+  `needed_work_factor()` is the least one that gives every answer the
+  run holds. Below it a node refuses, and `capped` may then be unset, so
+  that the refusal names no factor.
 - **You write the mesh cross-check yourself**, over the mesh's own
   triangles. The kernel's helpers are not bound, and a sum of your own
   is the better evidence.
@@ -1271,6 +1305,7 @@ from pncad import (
     Coord,
     CurveKind,
     Doc,
+    End,
     EntityKind,
     Formula,
     GeomPred,
@@ -1309,7 +1344,7 @@ half = (
     Open.at((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
-    .tangent_arc_to((0 * m, R * m))
+    .arc_to(End((0 * m, R * m)))
     .line_to(Start)
 )
 # The axis of revolution is a line in the profile's own coordinates, so
@@ -1763,6 +1798,7 @@ A profile's geometry is part of the recipe: its coordinates are
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 
 let tol = Tol::witness();
 // Author a plate with a round hole. Both the outline and the hole
@@ -1793,7 +1829,7 @@ let (next, profile) = insert(
     }),
 );
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 doc = next;
 
 let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
@@ -1824,6 +1860,7 @@ an index:
 
 ```
 use pncad::prelude::*;
+use pncad::document::straight;
 # let tol = Tol::witness();
 # let len = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
 # let outline = LoopProgram::polygon([(0.0, 0.0), (4.0, 0.0), (4.0, 2.0), (0.0, 2.0)]).expect("corners");
@@ -1835,7 +1872,7 @@ use pncad::prelude::*;
 # };
 # let (next, profile) = insert(&doc, Node::Profile(ProfileProgram { loops: vec![outline, hole], ids: Vec::new(), on: None }));
 # doc = next;
-# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5) });
+# let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: len(0.5), slide: straight() });
 # doc = next;
 # let ev = evaluate::<f64>(&doc, None, &CancelToken::new(), &EvalOptions::default(), tol).expect("nothing stopped the run");
 // Make the plate twice as thick.
@@ -1885,7 +1922,7 @@ identifier.
 
 ```
 use pncad::prelude::*;
-use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis};
+use pncad::document::{Bodies, BodyRead, BooleanValue, Coord, EditError, Operand, Placed, TargetAxis, straight};
 
 let tol = Tol::witness();
 let lit = |v: f64| Formula::literal(v, Dimension::Length).expect("a length");
@@ -1918,7 +1955,7 @@ let (next, profile) = insert(&doc, Node::Profile(ProfileProgram {
     on: None,
 }));
 doc = next;
-let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5) });
+let (next, plate) = insert(&doc, Node::Extrude { profile: profile.into(), distance: lit(0.5), slide: straight() });
 doc = next;
 
 // A plain tab on its own branch — parametrically inert, there so the
@@ -1934,7 +1971,7 @@ let (next, tab_p) = insert(&doc, Node::Profile(ProfileProgram {
     on: None,
 }));
 doc = next;
-let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25) });
+let (next, tab) = insert(&doc, Node::Extrude { profile: tab_p.into(), distance: lit(0.25), slide: straight() });
 doc = next;
 // The one bundle constructor: the slide its author writes, and the
 // constant zero on every freedom left unnamed.

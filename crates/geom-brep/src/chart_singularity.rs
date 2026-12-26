@@ -737,10 +737,52 @@ pub fn vertex_at_singular_point<T: Decide>(
     point: Point3<T>,
     band: Band,
 ) -> Result<bool, Indeterminate> {
-    let d = (vertex - point).norm();
+    at_singular_point((vertex - point).norm(), band)
+}
+
+/// [`vertex_at_singular_point`] on the distance `d`.
+fn at_singular_point<T: Decide>(d: T, band: Band) -> Result<bool, Indeterminate> {
     decide(ChartSingularityRead::AtVertex, Margin::of(d), band)
         .map(|s| s == Sign::Zero)
         .map_err(Escalation::erased)
+}
+
+/// **Which of `corners` is at the singular point**, one of them decided to
+/// be: the first whose own distance reads zero. Each is read off the log,
+/// where the least of them has answered.
+///
+/// The name says one thing, that this corner is at the point, and it is
+/// decided so of every member of a box. It need not be the nearest: another
+/// that reads zero too is at the point as well, and naming it would be as
+/// true. Mostly it is the same vertex, which the loops pass twice.
+///
+/// # Errors
+///
+/// [`Unread::Boundary`] where no one corner reads zero, on the log. At a
+/// point or an enclosure one always does, since the upper end of the least
+/// distance is some corner's own: the refusal is for a scalar that proves
+/// the least by another road.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F53): which corner is at the point, where the least of their distances is decided at it; an untold one is read again on the log"
+)]
+fn corner_at<T: Decide>(
+    corners: impl Iterator<Item = (usize, usize, T)>,
+    band: Band,
+) -> Result<Lies<T>, Unread<T>> {
+    let mut untold = None;
+    for (r#loop, edge, distance) in corners {
+        match geom_core::k_stats::unlogged("F53", || at_singular_point(distance, band)) {
+            Ok(true) => return Ok(Lies::AtVertex { r#loop, edge }),
+            Ok(false) => {}
+            Err(_) => untold = untold.or(Some(distance)),
+        }
+    }
+    let read = untold.map(|distance| (at_singular_point(distance, band), distance));
+    let Some((Err(cause), distance)) = read else {
+        unreachable!("every corner reads clear of a point that the nearest is decided at")
+    };
+    Err(Unread::Boundary { cause, distance })
 }
 
 /// **Every singular point of `surface` against the face** whose loops
@@ -753,7 +795,7 @@ pub fn vertex_at_singular_point<T: Decide>(
 /// is the chart normal where `true`), on/off and side decided at `band`
 /// (module docs). Empty for a surface with no singular point.
 ///
-/// Each point is read in turn: at its nearest vertex, else inside an
+/// Each point is read in turn: at a vertex, else inside an
 /// edge (the loops and edges in order, the first that decides on), else
 /// inside the face or outside it. A distance in band, or a sampled edge
 /// that does not settle, is that point's answer only where no other
@@ -816,8 +858,8 @@ fn locate_one<T: Decide>(
 
 /// **Whether `x` lies on the boundary of the face whose loops are
 /// `loops`** ([`locate`]'s first reading, and its only one of the
-/// boundary): at its nearest vertex, else inside an edge (the loops and
-/// edges in order, the first that decides on). `Some` of
+/// boundary): at a vertex, else inside an edge (the loops and
+/// edges in order, the first that decides on, of either). `Some` of
 /// [`Lies::AtVertex`] or [`Lies::InsideEdge`] on it, `None` definitely
 /// off it, where only a side of its loops places it.
 ///
@@ -832,24 +874,21 @@ pub fn place_on_boundary<T: Decide>(
     x: Point3<T>,
     band: Band,
 ) -> Result<Option<Lies<T>>, Unread<T>> {
-    // At a vertex: the nearest stored corner decides, once; a farther
-    // one cannot decide zero where the nearest does not. A vertex in band
-    // answers at once: the edges at it pass within the band too, so
-    // whether the point is at the vertex or inside one of them is what
-    // is undecided.
-    let nearest = loops
-        .iter()
-        .enumerate()
-        .flat_map(|(l, lp)| {
+    // At a vertex: one question of every corner, decided on the least of
+    // their distances. A vertex in band answers at once: the edges at it
+    // pass within the band too, so whether the point is at the vertex or
+    // inside one of them is what is undecided.
+    let corners = || {
+        loops.iter().enumerate().flat_map(|(l, lp)| {
             lp.corners
                 .iter()
                 .enumerate()
                 .map(move |(k, &c)| (l, k, (c - x).norm()))
         })
-        .reduce(|a, b| if below(b.2, a.2) { b } else { a });
-    if let Some((l, k, distance)) = nearest {
-        match vertex_at_singular_point(loops[l].corners[k], x, band) {
-            Ok(true) => return Ok(Some(Lies::AtVertex { r#loop: l, edge: k })),
+    };
+    if let Some(distance) = corners().map(|(_, _, d)| d).reduce(T::min) {
+        match at_singular_point(distance, band) {
+            Ok(true) => return corner_at(corners(), band).map(Some),
             Ok(false) => {}
             Err(cause) => return Err(Unread::Boundary { cause, distance }),
         }
@@ -973,19 +1012,17 @@ fn decide_near<T: Decide>(t: T, distance: T, band: Band) -> Near<T> {
 }
 
 /// Whether `a` is definitely below `b`, an exact order on the
-/// enclosure's sign read outside the log (ledger row F53). It only orders
-/// candidates to read (the vertex tested, the sample kept, a span halved
-/// or a step bisected), and each answer is decided and logged on the
-/// candidate's own reading (`ChartSingularityRead::AtVertex`,
-/// `on_boundary`, `ChartSingularityRead::SampledClear`,
-/// `ChartSingularityRead::LoopSide`). So another order can change what is
-/// read, how far a walk refines, and whether the site answers or refuses
-/// (a farther corner refused in band where a nearer one is at the point,
-/// a span settled unclear where halving it again might clear it), never
-/// what a reading decides. A tie is not below.
+/// enclosure's sign read outside the log (ledger row F53). It only steers
+/// (the sample kept, a span halved or a step bisected), and each answer is
+/// decided and logged on its own reading (`on_boundary`,
+/// `ChartSingularityRead::SampledClear`, `ChartSingularityRead::LoopSide`).
+/// So another order can change what is read, how far a walk refines, and
+/// whether the site answers or refuses (a span settled unclear where
+/// halving it again might clear it), never what a reading decides. A tie
+/// is not below.
 fn below<T: Decide>(a: T, b: T) -> bool {
     matches!(
-        geom_core::k_stats::choose_at(
+        geom_core::k_stats::steer_at(
             ChartSingularityRead::Nearer,
             Margin::sign_of(a - b),
             "F53",
@@ -996,8 +1033,10 @@ fn below<T: Decide>(a: T, b: T) -> bool {
 }
 
 /// The spans a sampled carrier starts from.
+// work-bound: unspendable — every span is read, and the cuts made from them turn on how many
 const SAMPLED_SPANS: u32 = 64;
 /// The bisections one carrier's refinement may make.
+// work-bound: unsettled — import and a sheet's apex refuse, and a pole at rest is passed without a word (work/restfront/a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt)
 const SAMPLED_CUTS: Cap = Cap::new(
     &Counted {
         name: "sampled_carrier_cuts",
@@ -1005,8 +1044,9 @@ const SAMPLED_CUTS: Cap = Cap::new(
     },
     1 << 14,
 );
-/// The depth past which a span is read at its samples: a floor, and no
-/// cap, since its parameter step is then below every carrier's resolution.
+/// The depth past which a span is read at its samples: its
+/// parameter step is then below every carrier's resolution.
+// work-bound: floor — a span this deep is below the carrier's resolution, and is read at its samples
 const SAMPLED_DEPTH: u32 = 60;
 
 /// **A sampled carrier's point nearest `x`**, certified by the
@@ -1244,8 +1284,11 @@ impl<T: Real> LoopWalk<T> {
 
 /// The samples one edge starts from, the bound on a refined walk's
 /// samples, and the depth past which a step is not bisected.
+// work-bound: unspendable — every sample is read, and the steps that are bisected turn on how many
 const WALK_SAMPLES: u32 = 16;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_BUDGET: usize = 1 << 15;
+// work-bound: cap — the loop is left unread, which import refuses, and so does a sheet's apex at rest
 const WALK_DEPTH: u32 = 50;
 
 /// One sample of a loop's walk: its carrier parameter, its point, its
@@ -2042,6 +2085,103 @@ mod refusal_rows {
         assert!(
             matches!(got, Climb::Undecided(Unread::Carrier { .. })),
             "{got:?}"
+        );
+    }
+}
+
+/// **A point is told off a face's corners by all of them** (ledger row
+/// F53), over a box that does not say which is nearest.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod corner_rows {
+    use geom::{Curve3, StoresFoot};
+    use geom_core::k_stats::detached;
+    use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
+
+    use super::{ChartSingularityRead, FaceLoop, Lies, LoopEdge, Unread, place_on_boundary};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Where a point lies on the loops, or what is left unread.
+    type Place<T> = Result<Option<Lies<T>>, Unread<T>>;
+
+    /// Where the origin lies on a right-angled triangle whose corner stands
+    /// at `(p, 0)`, its two legs a unit long and leaving it away from the
+    /// origin, the corner itself listed last (`2`); and how often a corner
+    /// is read on the log, and whether anything is left open there.
+    fn placed<T: StoresFoot>(p: T) -> (Place<T>, usize, bool) {
+        let (o, h) = (T::zero(), T::from_f64(core::f64::consts::FRAC_1_SQRT_2));
+        let at = |x: T, y: T| Point3::new(p + x, y, o);
+        let (c, d, b) = (at(h, h), at(h, -h), at(o, o));
+        let edge = |from: Point3<T>, along: Vec3<T>, length: T| {
+            let line = Curve3::line(from, UnitVec3::checked(along));
+            LoopEdge::hand_built(line, o, length, true, 0, 1)
+        };
+        let edges = [
+            edge(c, Vec3::new(o, -T::one(), o), h + h),
+            edge(d, Vec3::new(-h, h, o), T::one()),
+            edge(b, Vec3::new(h, h, o), T::one()),
+        ];
+        let loops = [FaceLoop {
+            edges: &edges,
+            corners: &[c, d, b],
+        }];
+        let (read, record) = detached(|| place_on_boundary(&loops, Point3::new(o, o, o), band()));
+        let record = record.recorded();
+        let row = ChartSingularityRead::AtVertex.erased();
+        let corner = |of: geom_core::Predicate| row == of;
+        (
+            read,
+            record
+                .verdicts
+                .iter()
+                .filter(|v| corner(v.predicate))
+                .count(),
+            record.escalations.iter().any(|e| corner(e.predicate())),
+        )
+    }
+
+    /// Over a box from half a zero to four units off, the far corners'
+    /// distances overlap the near one's, and one of them is clear. A member
+    /// is at the near corner, so the box is left open, on the record. Red
+    /// where one corner that the box could not rank is asked for all: it
+    /// answers that the point is at none.
+    #[test]
+    fn a_corner_not_told_farthest_is_not_passed_over() {
+        let zero = band().zero_width().at::<f64>();
+        let (member, asked, _) = placed(0.5 * zero);
+        assert!(
+            matches!(member, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1,
+            "the member: {member:?}, asked {asked} times"
+        );
+        let (boxed, _, open) = placed(Interval::from_bounds(0.5 * zero, 4.0));
+        assert!(
+            matches!(boxed, Err(Unread::Boundary { .. })) && open,
+            "the box: {boxed:?}, open {open}"
+        );
+    }
+
+    /// Where every corner that ties is clear, the box is told off all of
+    /// them by one verdict, as its members are.
+    #[test]
+    fn corners_that_tie_clear_are_clear() {
+        for read in [placed(Interval::from_bounds(0.5, 4.0)).1, placed(2.0_f64).1] {
+            assert_eq!(read, 1, "one verdict of the corners");
+        }
+        let (boxed, _, open) = placed(Interval::from_bounds(0.5, 4.0));
+        assert!(matches!(boxed, Ok(None)) && !open, "{boxed:?}, open {open}");
+    }
+
+    /// A box all within the zero of one corner names it, by one verdict.
+    #[test]
+    fn a_box_at_a_corner_names_it() {
+        let zero = band().zero_width().at::<f64>();
+        let (boxed, asked, open) = placed(Interval::from_bounds(0.25 * zero, 0.5 * zero));
+        assert!(
+            matches!(boxed, Ok(Some(Lies::AtVertex { r#loop: 0, edge: 2 }))) && asked == 1 && !open,
+            "{boxed:?}, asked {asked} times, open {open}"
         );
     }
 }

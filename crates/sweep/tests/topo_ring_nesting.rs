@@ -41,17 +41,10 @@ fn plate(loops: &[&[(f64, f64, f64)]], h: f64) -> Body<f64> {
     let profile = Profile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("a valid profile");
-    extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .expect("the plate extrudes")
-    .body
-    .into_body()
+    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
+        .expect("the plate extrudes")
+        .body
+        .into_body()
 }
 
 fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> Vec<(f64, f64, f64)> {

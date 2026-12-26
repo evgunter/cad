@@ -114,10 +114,7 @@ fn turned(pts: &[(f64, f64)]) -> AtRestBody<f64> {
 
 /// `loops` in the xy plane, extruded `depth`.
 fn plate(loops: Vec<ProfileLoop<f64>>, depth: f64) -> AtRestBody<f64> {
-    let extrusion = sweep::Extrusion::Distance {
-        depth,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let extrusion = sweep::Extrusion::straight(depth, sweep::ExtrudeSide::Along);
     sweep::extrude(&validated(loops), extrusion, Tol::witness())
         .expect("the plate extrudes")
         .body

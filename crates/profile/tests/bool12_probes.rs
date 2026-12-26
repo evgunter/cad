@@ -26,7 +26,7 @@ use crate::common;
 
 use common::pinned_constructed;
 use geom_core::{Point2, Tol};
-use profile::{Bulge, ClosedLoop, Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
+use profile::{Bulge, ClosedLoop, End, Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
 use std::f64::consts::FRAC_PI_2;
 
 fn validate_ok(l: &ProfileLoop<f64>) {
@@ -195,16 +195,26 @@ fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, 2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, 2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent();
     if declared {
-        p.tangent_arc_to(Start.arrives_tangent(), t)
+        p.arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
     } else {
-        p.tangent_arc_to(Start, t)
+        p.arc_to(End { p: Start }, t)
     }
 }
 
@@ -256,13 +266,23 @@ fn the_stadium_closes_in_the_other_direction_too() {
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Point2::new(2.0, -2.0), t)
+        .arc_to(
+            End {
+                p: Point2::new(2.0, -2.0),
+            },
+            t,
+        )
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t)
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        )
         .expect("the mirrored stadium closes too");
     let closed = pinned_constructed(closed);
     validate_ok(&closed.clone().into_loop());
@@ -288,7 +308,12 @@ fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
         .line(1.0, t)
         .unwrap()
         .tangent()
-        .tangent_arc_to(Start.arrives_tangent(), t);
+        .arc_to(
+            End {
+                p: Start.arrives_tangent(),
+            },
+            t,
+        );
     assert!(
         matches!(refused, Err(PathError::SeamArrivalOffDirection { .. })),
         "{refused:?}"

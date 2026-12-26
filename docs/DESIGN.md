@@ -1392,8 +1392,9 @@ suits the slot. How variables are stored is
     author wrote ([recipe.forms]). Today each has one form: the depth is the signed
     distance between the end planes along the profile's normal, and the
     slant is two slides, how far the far end stands sideways along each of
-    the profile's axes, both `0` for a straight extrude (*Not yet*:
-    `work/lathe/a-document-cannot-extrude-along-a-tilted-direction.md`).
+    the profile's axes, both `0` for a straight extrude (*Not yet*: a
+    slant over a profile that holds an arc,
+    `work/lathe/an-extrusion-along-a-tilted-direction-refuses.md`).
     Drawn on a `Frame` it may read traces in its plane ("Constructing a
     coincidence"). Drawn on a face's chart it may also hold that face's
     boundary loops as its own: such a loop stores names and no number, and
@@ -1542,8 +1543,9 @@ the whole body. The means:
   the change;
 - a name is passed on (`crates/editor-core/src/names/README.md`, N1).
 
-*Not yet:* there is no such index, and most stages of an operation still
-walk the whole body
+*Not yet:* the index is made whole for each result, and only the
+boolean's crossing sweep and its point-in-solid questions start at it.
+Most stages of an operation still walk the whole body
 (`work/perf/a-chain-of-cuts-re-checks-the-whole-body-at-every-cut.md`
 lists them).
 
@@ -1634,9 +1636,7 @@ kind says what is meant:
   members spelled as reads. (`[A, …holes]` splices a family, and
   `[A, …holes less holes[k]]` all of it but one.) So a list that shows a
   family can go on showing the rest of it, whatever its count becomes,
-  once one member has been used elsewhere. *Not yet*: a family less a
-  member cannot be written
-  (`work/doors/a-combine-of-a-world-copied-familys-member-leaves-the-copy-drawing-it.md`).
+  once one member has been used elsewhere.
 - A **one-body seat** handed a family is refused by kind, with the
   recourse `{k in xs: op(xs[k])}`, so "each member" is always written as
   a binder: `subtract(plate, holes)` is one plate with every member cut

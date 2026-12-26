@@ -51,7 +51,8 @@
 
 use super::edge_gap::{Gap, Reach, Start};
 use super::{
-    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayRows, RootCross,
+    Cross, EdgeMeets, FaceGeo, Mark, Met, PlaneCross, PointInSolidError, RayFaces, RayRows,
+    RootCross,
 };
 use crate::body::Body;
 use crate::entity::FaceKey;
@@ -159,7 +160,7 @@ fn fold<N: geom_core::decision::Names, T: Decide>(
 #[allow(clippy::too_many_arguments)] // the selection, its crossings, the ray and the rows
 pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
     body: &Body<T>,
-    geos: &[(FaceKey, FaceGeo<T>)],
+    faces: &RayFaces<'_, T>,
     planes: &[PlaneCross<T>],
     roots: &[RootCross<T>],
     missed: &[FaceKey],
@@ -181,7 +182,7 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
         if let Some(c) = planes.iter().find(|c| c.face == f) {
             return Ok(Some(vec![(Cross::Plane, c.t)]));
         }
-        match geos.iter().find(|g| g.0 == f).map(|g| &g.1) {
+        match faces.geo_of(f) {
             Some(
                 FaceGeo::Cylinder { .. }
                 | FaceGeo::Cone { .. }
@@ -202,10 +203,10 @@ pub(super) fn read<N: geom_core::decision::Names, T: geom::StoresFoot>(
         }
     };
     let mut seen = std::collections::BTreeSet::new();
-    for &(face, _) in geos {
+    for (face, _) in faces.iter() {
         for fe in body.proven_face(face).edges() {
             let (e, other) = (fe.edge, fe.across);
-            if meets.lines.contains(&e) || !seen.insert(e) {
+            if meets.whole.contains(&e) || !seen.insert(e) {
                 continue;
             }
             // A seam inside the face bounds nothing: no reading of it is
@@ -320,7 +321,7 @@ fn narrow<T: geom::StoresFoot>(
                 // A line edge between two crossed planes is read exactly
                 // ([`super::edge_meets`]), and one met is marked where it
                 // was met.
-                if fe.across == face || meets.lines.contains(&e) || met.iter().any(|w| w.edge == e)
+                if fe.across == face || meets.whole.contains(&e) || met.iter().any(|w| w.edge == e)
                 {
                     continue;
                 }

@@ -38,7 +38,7 @@
 //! says which kind of slot it is and the rest of the address is in the
 //! refusal's prose.
 
-use pncad::document::{BoundEnd, LineMove, OperandSlot, SlotId};
+use pncad::document::{BoundEnd, LineMove, OperandSlot, SketchAxis, SlotId};
 
 /// The [`SlotId`] a stable slot word names, or `None` for a word
 /// outside the alphabet.
@@ -53,6 +53,8 @@ pub fn slot_from_word(word: &str) -> Option<SlotId> {
         "axis_slide_y" => SlotId::AxisLine(LineMove::SlideY),
         "axis_spin" => SlotId::AxisLine(LineMove::Spin),
         "distance" => SlotId::Distance,
+        "slide_x" => SlotId::Slide(SketchAxis::X),
+        "slide_y" => SlotId::Slide(SketchAxis::Y),
         "radius" => SlotId::Radius,
         "chamfer_distance" => SlotId::ChamferDistance,
         "shell_thickness" => SlotId::ShellThickness,

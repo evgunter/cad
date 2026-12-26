@@ -42,9 +42,10 @@ GATE_SELFTEST_ARGS=()
 # the same file, and two gates running at once never share one.
 GATE_MATCHER_FAILED=${TMPDIR:-/tmp}/gate-matcher-failed.$$
 # A citation of a `work/` row, `work/<program>/<id>` with or without
-# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` (awk) and,
-# through `engine-leaves.sh`, by `engine_leaves.py` (Python), so both
-# take the same text for a citation. An ERE both dialects read alike.
+# `.md`: the one spelling, read by `pin-cites-an-open-row.sh` and
+# `work-bound-says-what-it-is.sh` (awk) and, through `engine-leaves.sh`,
+# by `engine_leaves.py` (Python), so all three take the same text for a
+# citation. An ERE both dialects read alike.
 GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
 # `gate_base_file`'s copy of a file at the base, named and removed
 # the same way.
@@ -113,6 +114,62 @@ gate_reader_died_refusal() {
   gate_error "$(gate_name): $1 exited $2, so what it did not read is unknown and every check below it decided less than the gate claims — that is not a clean scan.${3:+ $3}"
   : >> "$GATE_MATCHER_FAILED"
   exit "$2"
+}
+
+# --- A CITED `work/` ROW -----------------------------------------------
+#
+# A marker or a pin that names the row it waits on is honest only while
+# that row is open, so whoever holds one asks here.
+
+gate_require_rows() {
+  local rows=(work/*/*.md)
+  if [ ! -f "${rows[0]}" ]; then
+    gate_error "$(gate_name): no work/<program>/<id>.md under $PWD, so no citation can be resolved — that is not a pass"
+    exit 1
+  fi
+}
+
+# `work/<program>/<file>.md<TAB>status<TAB>kind` for every row, `-` where
+# the header carries none (plan.md, log.md, …). The header is the first
+# dozen lines; nothing past it is read.
+gate_row_index() {
+  awk 'FNR == 1 { st[FILENAME] = "-"; kd[FILENAME] = "-" }
+       FNR > 12 { nextfile }
+       /^status:/ { st[FILENAME] = $2 }
+       /^kind:/ { kd[FILENAME] = $2 }
+       END { for (f in st) print f "\t" st[f] "\t" kd[f] }' work/*/*.md \
+    || gate_reader_died_refusal "the work/ row index (awk)" "$?"
+}
+
+# gate_row_faults CLOSED — reads `FILE<TAB>LINE<TAB>work/<program>/<id>`
+# with a fourth column, `strict` where the row must be an open item and
+# not only unclosed, and prints one line for each citation of a row that
+# is closed, moved or missing. CLOSED is what the caller's reader does
+# about a closed one. A row that moved is told at its new path: the id is
+# the file name, so the same id under another program is the row meant.
+gate_row_faults() {
+  local index
+  # `|| return`: a caller runs this in a command substitution, where `set
+  # -e` is off, and with no index every open row would read as missing.
+  index=$(gate_row_index) || return
+  CLOSED="$1" awk -F'\t' '
+    NR == FNR { st[$1] = $2; kd[$1] = $3; n = split($1, p, "/"); id = p[n]; at[id] = at[id] (at[id] ? " " : "") $1; next }
+    $0 == "" { next }
+    {
+      path = $3; sub(/\.md$/, "", path); row = path ".md"
+      if (row in st) {
+        if (st[row] == "closed") print $1 ":" $2 ": cites " $3 " — that row is closed; " ENVIRON["CLOSED"]
+        else if ($4 == "strict" && (kd[row] == "program" || st[row] !~ /^(open|spec|dispatched|review)$/)) print $1 ":" $2 ": cites " $3 " — that is not an open item (kind " kd[row] ", status " st[row] "); cite the item, open, spec, dispatched or review, that settles this site"
+        next
+      }
+      n = split(row, p, "/"); id = p[n]; live = ""; dead = ""
+      m = split(at[id], hits, " ")
+      for (k = 1; k <= m; k++) { if (st[hits[k]] == "closed") dead = hits[k]; else live = hits[k] }
+      if (live != "") print $1 ":" $2 ": cites " $3 " — that row moved to " live "; cite it there"
+      else if (dead != "") print $1 ":" $2 ": cites " $3 " — that row moved to " dead ", where it is closed; " ENVIRON["CLOSED"]
+      else print $1 ":" $2 ": cites " $3 " — that row does not exist under work/; point it at the open row that settles this site, or file one"
+    }' <(printf '%s\n' "$index") - \
+    || gate_reader_died_refusal "the row resolver (awk)" "$?"
 }
 
 # A GATE THAT SCANNED NOTHING IS NOT A PASS. `crates/*/src` is a glob:

@@ -7,7 +7,7 @@ opened: 2026-12-24
 priority: P1
 cost: H
 design: true
-refs: [adding-a-path-step-breaks-the-profile, the-viewer-has-no-sketcher]
+refs: [a-paths-bend-has-no-button-of-its-own, adding-a-path-step-breaks-the-profile, the-viewer-has-no-sketcher]
 ---
 
 
@@ -33,6 +33,3 @@ the same program): *round this corner*, with a radius to type. It serves
 a profile as much as a path. What it writes is the design question. The
 steps above lose the corner's own point, which the person wrote and an
 expression may drive.
-
-**The bend has no button of its own**: after a leg it is `Add step`, the
-verb menu, `continue smoothly`, and `Add step` again.

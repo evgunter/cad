@@ -181,8 +181,8 @@ gates! {
     PathArcBranch => Lever(ARC_READ_BACK_UNDECIDED_RECOURSE), "whether an arc the path built turns the way it was authored to";
     /// The lesser of the authored data's headroom below the magnitude whose rounding reaches the band and the miss's clearance of the read's own rounding: a read-back miss's defect gate.
     PathArcBranchResolution => Lever(ARC_SCENE_RESOLUTION_RECOURSE), "whether an arc's wrong branch is a defect the scene resolves";
-    /// An authored bulge told apart from zero.
-    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "whether an authored bulge is zero";
+    /// An authored bulge told apart from zero, and the way it turns.
+    PathArcBulge => Lever(COINCIDENCE_RECOURSE), "which way an authored bulge turns, or whether it is zero";
     /// An authored centre's two radii told apart.
     PathArcCenterEquidistant => Sized(COINCIDENCE_RECOURSE), "whether an authored centre is as far from one end of its arc as from the other";
     /// An authored radius metered against zero.
@@ -270,8 +270,6 @@ gates! {
     RaySide => Sized(COINCIDENCE_RECOURSE), "which side of a containment ray a point lies on";
     /// The sign of the component a minted direction's axis points along, read at the least band and outside the log (audit row F43) where the other component's expression is proved zero: a sign signs the axis, Zero leaves the quotient, and an escalation is the refusal of the verb or validation that minted it.
     SegmentDirectionAxis => Lever(COINCIDENCE_RECOURSE), "which way a direction along an axis points";
-    /// The sign of a bulge, which signs its lowering's radials, read exactly and outside the log (audit row F43).
-    SegmentDirectionSign => Lever(COINCIDENCE_RECOURSE), "whether the quantity that signs a direction is positive or negative";
     /// How far apart two straight segments' projections lie along the first one's line.
     SegmentGap => Sized(COINCIDENCE_RECOURSE), "whether two straight segments lie apart along one of them";
     /// A segment's bow: its quarter-angle tangent, levered by its length.

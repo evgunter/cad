@@ -61,7 +61,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T` |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | decides at `f64`, or carries it as an allowance of the margin. It never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band. A floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`). A bound still held in `T` is `Margin::upper_bound`. *Not yet* for a reading less one bound (`Margin::less`, [row](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md)) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |

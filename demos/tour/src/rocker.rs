@@ -316,10 +316,7 @@ pub fn profile<S: Scalar>(tol: Tol) -> ValidatedProfile<S> {
 fn plate<S: Scalar>(tol: Tol) -> Extruded<S> {
     extrude(
         &profile::<S>(tol),
-        Extrusion::Distance {
-            depth: S::from_f64(DEPTH),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(S::from_f64(DEPTH), ExtrudeSide::Along),
         tol,
     )
     .expect("extrude rocker")

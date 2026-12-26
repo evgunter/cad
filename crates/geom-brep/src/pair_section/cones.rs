@@ -81,14 +81,14 @@
 //! carrier's end; and the carry names each end's ray.
 
 use geom::Surface;
-use geom_core::k_stats::{Pick, decide_across_reported, decide_reported};
+use geom_core::k_stats::{decide_across_reported, decide_reported};
 use geom_core::{Band, Decide, Decided, Margin, MarginDiag, Point3, Real, Sign, Vec3};
 
 use super::cylinders::RegionPlacement;
 use super::ruling::{self, End, Form, RuledCone, RulingRead, Swept};
 use super::{
     ClassCarrier, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier, NodeEnd,
-    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionChoice, SectionComponent,
+    NodeEnds, NodeLine, PairPose, PairSection, PairSide, RaySense, SectionComponent,
     SectionDecision, SectionNode, ZeroVerdict, node_joined,
 };
 use crate::ExtentBall;
@@ -1278,12 +1278,10 @@ impl<T: Decide> Nodes<T> {
             }
             Found::Apex { normal, rulings } => {
                 if passes.count() > 0 {
-                    let (flip, l1) = turned(rulings, normal);
-                    let (a, c) = (pose.ruled.axis, pose.ruled.sc.1);
-                    let w = rulings[0] + l1;
-                    let inside = a.dot(w).powi(2) - c.powi(2) * w.norm_squared();
-                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`).
-                    let above = above_at_apex(inside, pose.ruled_side());
+                    let (flip, l1) = turned(rulings, normal)?;
+                    // The apex is the pierce's, not the node pass's (`topo` `NodePair::mints`),
+                    // and no surface is above there (`SectionNode::above`).
+                    let above = pose.ruled_side();
                     out.listed.push(SectionNode {
                         point: pose.ruled.apex,
                         normal,
@@ -1342,12 +1340,14 @@ impl<T: Decide> Nodes<T> {
                     x.dot(y) / (x.norm() * y.norm())
                 };
                 let nearer = azimuth(rulings[1]) - azimuth(rulings[0]);
-                let k = usize::from(SectionChoice::ApexRuling.by_sign(nearer) == Pick::Positive);
-                let nappe = (witness - r.apex).dot(r.axis);
-                let up = match SectionChoice::ApexNappe.by_length(nappe, band) {
-                    Pick::Positive => true,
-                    Pick::Negative => false,
-                    Pick::Tie => return Err(unread("an arc's witness reads on neither nappe")),
+                let k = usize::from(told(RulingRead::ApexRuling, Margin::sign_of(nearer))?);
+                let nappe = Margin::of((witness - r.apex).dot(r.axis));
+                let up = match geom_core::k_stats::decide(RulingRead::ApexNappe, nappe, band)
+                    .map_err(SectionError::undecided)?
+                {
+                    Sign::Positive => true,
+                    Sign::Negative => false,
+                    Sign::Zero => return Err(unread("an arc's witness reads on neither nappe")),
                 };
                 (0, k, up)
             }
@@ -1374,10 +1374,39 @@ impl<T: Decide> Nodes<T> {
 
 /// `lines[1]` turned counterclockwise from `lines[0]` about `normal` by
 /// less than a half turn: whether that reversed it, and the line.
-pub(super) fn turned<T: Decide>(lines: [Vec3<T>; 2], normal: Vec3<T>) -> (bool, Vec3<T>) {
+///
+/// # Errors
+///
+/// [`told`]'s, where a box does not say which way the two turn: its members
+/// would name the second line's rays apart.
+pub(super) fn turned<T: Decide>(
+    lines: [Vec3<T>; 2],
+    normal: Vec3<T>,
+) -> Result<(bool, Vec3<T>), SectionError> {
     let turn = lines[0].cross(lines[1]).dot(normal);
-    let flip = SectionChoice::ApexTurn.by_sign(turn) == Pick::Negative;
-    (flip, if flip { -lines[1] } else { lines[1] })
+    let flip = !told(RulingRead::ApexTurn, Margin::sign_of(turn))?;
+    Ok((flip, if flip { -lines[1] } else { lines[1] }))
+}
+
+/// **Which of two an apex's reading takes**, on the sign of `margin` alone:
+/// whether it is positive. The two are no two spellings of one thing, so it
+/// is decided on the log.
+///
+/// # Errors
+///
+/// [`SectionError::Escalated`] where the sign is not told, and
+/// [`SectionError::Unordered`] where it is zero.
+fn told<T: Decide, A: geom_core::MarginTerms>(
+    row: RulingRead,
+    margin: Margin<T, A>,
+) -> Result<bool, SectionError> {
+    match geom_core::k_stats::prove(row, margin).map_err(SectionError::undecided)? {
+        Sign::Positive => Ok(true),
+        Sign::Negative => Ok(false),
+        Sign::Zero => Err(SectionError::Unordered {
+            predicate: row.erased(),
+        }),
+    }
 }
 
 /// **A crossing's two lines in their turn** ([`SectionNode::lines`]):
@@ -1466,16 +1495,6 @@ fn crossing_side<T: Decide>(
         Sign::Zero => Err(SectionError::Unordered {
             predicate: RulingRead::CrossingSide.erased(),
         }),
-    }
-}
-
-/// **`above` at a cone's apex** ([`SectionNode::above`]): `cone` where
-/// `inside`, the partner's reading in the cone's solid on sector 0, is
-/// positive, the partner otherwise.
-pub(super) fn above_at_apex<T: Decide>(inside: T, cone: PairSide) -> PairSide {
-    match SectionChoice::ApexAbove.by_sign(inside) {
-        Pick::Positive => cone,
-        Pick::Negative | Pick::Tie => cone.other(),
     }
 }
 

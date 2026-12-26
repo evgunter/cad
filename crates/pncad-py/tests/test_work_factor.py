@@ -6,6 +6,10 @@ document this is: a shelled loft between a square and the same square
 turned by 0.8, its walls saddles whose offset has to be fitted. A wall's
 fit gets to 6.2e-9 m within the sample cap and to 2.5e-9 m within twice
 it, against the default tolerance of 1e-9 m, still falling.
+
+And `Evaluation.needed_work_factor`: what the answers needed. Its document is
+that of `crates/editor-core/tests/an_evaluation_reports_the_factor_it_needed.rs`,
+a block cut out of a loft whose `x` wall bows, shelled, which needs 2.
 """
 
 import math
@@ -15,6 +19,7 @@ from pncad import (
     Doc,
     EvaluationError,
     Formula,
+    Frame,
     LoftMatch,
     Node,
     Open,
@@ -24,16 +29,25 @@ from pncad import (
     evaluate,
     m,
 )
+from placing import against
+
+
+def polygon(corners):
+    at = [(x * m, y * m) for x, y in corners]
+    path = Open.at(at[0])
+    for corner in at[1:]:
+        path = path.line_to(corner)
+    return path.line_to(Start)
 
 
 def square(half, turn=0.0):
     c, s = math.cos(turn), math.sin(turn)
     corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
-    at = [((c * x - s * y) * m, (s * x + c * y) * m) for x, y in corners]
-    path = Open.at(at[0])
-    for corner in at[1:]:
-        path = path.line_to(corner)
-    return path.line_to(Start)
+    return polygon([(c * x - s * y, s * x + c * y) for x, y in corners])
+
+
+def rectangle(left, right, half):
+    return polygon([(left, -half), (right, -half), (right, half), (left, half)])
 
 
 def lofted(half, turn):
@@ -49,6 +63,32 @@ def shelled(half, turn, thickness):
     """That loft, shelled."""
     doc, loft = lofted(half, turn)
     return doc, doc.insert(Node.shell(loft, Formula.length_in(thickness, m), []))
+
+
+def bowed():
+    """The bowed block's shell, which needs 2, and a box's, which needs 1."""
+    doc = Doc()
+    first, middle, last = (
+        doc.insert(Node.profile(rectangle(-0.5, right, 0.5))) for right in (0.5, 0.55, 0.5)
+    )
+
+    def up(height):
+        return [StationMove.slide("z", Formula.length_in(height, m))]
+
+    sections = [(middle, up(0.25)), (last, up(0.5))]
+    loft = doc.insert(Node.loft(first, sections, LoftMatch.in_order(), Formula.count(2)))
+    cutter, block = (
+        doc.insert(
+            Node.extrude(
+                doc.insert(Node.profile(rectangle(0.25, 1.0, half))), Formula.length_in(0.2, m)
+            )
+        )
+        for half in (0.1, 0.15)
+    )
+    cutter = against(doc, loft, cutter, Frame.translation((0 * m, 0 * m, 0.15 * m)))
+    solid = doc.insert(Node.intersect([loft, cutter]))
+    shells = [doc.insert(Node.shell(at, Formula.length_in(0.025, m), [])) for at in (solid, block)]
+    return doc, *shells
 
 
 def ask(doc, node, most):
@@ -117,6 +157,32 @@ class TestWorkFactor(unittest.TestCase):
         shell = doc.insert(Node.shell(box, Formula.length_in(2.0, m), []))
         (refused,) = ask(doc, shell, most=64)
         self.assertIsNone(refused.capped)
+
+    def test_a_run_says_what_factor_its_answers_needed(self):
+        # Broken by a getter that reads the run's own factor (3), that
+        # answers for the whole where a node is named, or that has no
+        # answer for a run that stopped.
+        doc, needs_2, needs_1 = bowed()
+        run = evaluate(doc, work_factor=3)
+        self.assertEqual(run.needed_work_factor(), 2)
+        self.assertEqual(run.needed_work_factor(needs_2), 2)
+        self.assertEqual(run.needed_work_factor(needs_1), 1)
+        # A run that stops reports for the nodes that settled.
+        profile = doc.insert(Node.profile(square(0.5)))
+        doc.each(
+            2,
+            lambda k: doc.insert(Node.extrude(profile, doc.parse_formula("scalar(k + 1) * 1 m"))),
+        )
+        stopped = evaluate(doc, prior=run, member_budget=1)
+        self.assertIsNotNone(stopped.exhausted)
+        self.assertEqual(stopped.needed_work_factor(), 2)
+        # A refused node has no need, and adds none to the whole.
+        run = evaluate(doc)
+        self.assertEqual(run.needed_work_factor(), 1)
+        with self.assertRaises(EvaluationError) as refused:
+            run.needed_work_factor(needs_2)
+        self.assertEqual(refused.exception.node, needs_2)
+        self.assertEqual(refused.exception.capped.work_factor, 1)
 
     def test_a_factor_is_a_whole_number_of_at_least_one(self):
         for error, given in [

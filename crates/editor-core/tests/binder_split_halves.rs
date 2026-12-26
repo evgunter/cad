@@ -48,7 +48,7 @@ fn union_of(doc: ProfileDoc, half: VarId) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![Spell::All(BodyRead::plain(Operand::Var(half)))]),
+            members: Bodies::Spelled(vec![Spell::all(BodyRead::plain(Operand::Var(half)))]),
         },
     )
 }

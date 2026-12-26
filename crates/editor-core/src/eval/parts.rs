@@ -143,6 +143,12 @@ pub(crate) struct PartValue<T: topo::AtRestPolicy + Decide> {
     /// a dual descent binds the same part's run to, read off the
     /// record's row (DUAL-DESIGN DL3, [`Refusals`]).
     pub refused: Arc<Refusals>,
+    /// **The least work factor at which the part's run would have held
+    /// every answer that it holds** ([`super::Evaluation::work_need`]),
+    /// beside its product as well as under it: the findings above are
+    /// read off the whole run. A node that no finding was read off counts
+    /// too, so this can say too much, and never too little.
+    pub need: geom_core::WorkNeed,
     /// What the part's run left in the symbolic session
     /// ([`geom_core::sym::NodeRecord`]): an instance node that reads
     /// this row receives its identities.
@@ -248,6 +254,7 @@ impl<T: topo::AtRestPolicy + Decide> Clone for PartValue<T> {
     fn clone(&self) -> Self {
         Self {
             sym: Arc::clone(&self.sym),
+            need: self.need,
             body: self.body.clone(),
             names: Arc::clone(&self.names),
             carry: self.carry.clone(),
@@ -1351,6 +1358,7 @@ impl<T: super::EvalScalar> PartStore<'_, T> {
         }));
         Ok(Ok(PartValue {
             sym: Arc::default(),
+            need: evaluation.work_need(),
             interference: Arc::new(interference),
             at_rest: Arc::new(at_rest),
             door_rows: Arc::new(door_rows),

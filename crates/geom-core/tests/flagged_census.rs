@@ -11,8 +11,8 @@
 //! a text type beside `name` (`&str`, `String`, an alias the home gives
 //! one) or a name holding `row`, is a door, its row at
 //! that parameter's index, unless [`NON_ROW_DOORS`] names it
-//! ([`home_doors`]): `unlogged`, `check_unlogged`, `choose`,
-//! `decide_flagged` and its reporting form today, and a door added there
+//! ([`home_doors`]): `unlogged`, `check_unlogged`, `respell`,
+//! `steer`, `decide_flagged` and its reporting form today, and a door added there
 //! tomorrow with no list here to update. A door of the home is that
 //! module's fn, not its verb: a call counts when it goes through
 //! `k_stats` (or an `as` name of it, or `self` in the home), or bare
@@ -109,13 +109,14 @@ struct Door {
 /// ledger row: each must be one ([`home_doors`] refuses a stale entry).
 /// `new` is the mark sites' constructors (`QuerySite`, `TestSite`), whose
 /// `words` say what a site asks; `one_sided`, `prove_one_sided`, `proved`,
-/// `step` and `supersede` take a site's `why`, an argument in words and no row.
-const NON_ROW_DOORS: [&str; 7] = [
+/// `reading`, `step` and `supersede` take a site's `why`, an argument in words and no row.
+const NON_ROW_DOORS: [&str; 8] = [
     "one_sided",
     "identity_pass_set",
     "new",
     "prove_one_sided",
     "proved",
+    "reading",
     "step",
     "supersede",
 ];
@@ -652,7 +653,8 @@ fn shipped_scanned() -> &'static [Scanned<'static>] {
 
 #[test]
 fn every_shipped_site_cites_a_ledger_row_that_exists() {
-    let hits = door_sites_in(shipped_scanned(), &shipped_doors());
+    let doors = shipped_doors();
+    let hits = door_sites_in(shipped_scanned(), &doors);
     let audit = crates_root()
         .parent()
         .expect("workspace root")
@@ -688,6 +690,121 @@ fn every_shipped_site_cites_a_ledger_row_that_exists() {
             audit.display(),
             rows
         );
+    }
+    every_pick_is_of_the_kind_its_row_states(&doors, &text);
+}
+
+/// **The doors of a pick off the record, and the kind each says its pick
+/// is** (`k_stats::Pick`), as a ledger row spells it.
+const PICK_KINDS: [(&str, &str); 3] = [
+    ("respell", "**Kind: spelling.**"),
+    ("steer", "**Kind: search.**"),
+    ("steer_at", "**Kind: search.**"),
+];
+
+/// Each ledger row's number with its text; a number that stands twice is
+/// two rows.
+fn ledger_rows(text: &str) -> Vec<(String, String)> {
+    let mut rows: Vec<(String, String)> = Vec::new();
+    for line in text.lines() {
+        if let Some(of) = line.strip_prefix("- **F") {
+            let digits: String = of.chars().take_while(char::is_ascii_digit).collect();
+            rows.push((format!("F{digits}"), String::new()));
+        }
+        if let Some((_, row)) = rows.last_mut() {
+            row.push_str(line);
+            row.push('\n');
+        }
+    }
+    rows
+}
+
+/// What is wrong between the picks' `sites`, each with its kind, and the
+/// ledger: a row that does not state the kind of a door that cites it, a
+/// kind that a row states and no door of it cites, a row that states both
+/// kinds (a door of one could then cite the argument of the other), a number
+/// two rows hold.
+fn kinds_unmatched(sites: &[(&'static str, String)], ledger: &[(String, String)]) -> Vec<String> {
+    let mut out = Vec::new();
+    for (kind, cited) in sites {
+        let of: Vec<_> = ledger.iter().filter(|(n, _)| n == cited).collect();
+        match of[..] {
+            [(_, row)] if row.contains(kind) => {}
+            [_] => out.push(format!(
+                "{cited} does not state `{kind}`, which a door that cites it says"
+            )),
+            _ => out.push(format!("{cited} is {} rows", of.len())),
+        }
+    }
+    for (n, row) in ledger {
+        if PICK_KINDS[..2].iter().all(|(_, kind)| row.contains(kind)) {
+            out.push(format!("{n} states both kinds, and a row argues one"));
+        }
+        for (_, kind) in &PICK_KINDS[..2] {
+            if row.contains(kind) && !sites.iter().any(|(k, cited)| k == kind && cited == n) {
+                out.push(format!(
+                    "{n} states `{kind}` and no door that says so cites it"
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// **Every pick off the record is of the kind its ledger row argues**: a
+/// row that a `respell` cites says that its candidates are one value, a row
+/// that a `steer` cites that its pick steers a search, and a row that says
+/// either is cited so. It checks that the claim is made, and not that it is
+/// true. Asked by [`every_shipped_site_cites_a_ledger_row_that_exists`],
+/// which pays for the scan.
+fn every_pick_is_of_the_kind_its_row_states(doors: &[Door], ledger: &str) {
+    let sites: Vec<(&'static str, String)> = PICK_KINDS
+        .iter()
+        .flat_map(|&(name, kind)| {
+            let door: Vec<Door> = doors.iter().filter(|d| d.name == name).cloned().collect();
+            assert_eq!(door.len(), 1, "`{name}` is one door of the home");
+            door_sites_in(shipped_scanned(), &door)
+                .into_iter()
+                .map(move |s| (kind, s.ledger_row))
+        })
+        .collect();
+    assert!(
+        sites.len() > PICK_KINDS.len(),
+        "the picks' sites are read: {sites:?}"
+    );
+    let wrong = kinds_unmatched(&sites, &ledger_rows(ledger));
+    assert!(wrong.is_empty(), "the ledger:\n{}", wrong.join("\n"));
+}
+
+/// The reading of the kinds, on a planted ledger: each way that a door and
+/// its row part is told, and a pair that agrees is not.
+#[test]
+fn a_pick_and_its_row_part_in_five_ways() {
+    let [spelling, search] = [PICK_KINDS[0].1, PICK_KINDS[1].1];
+    let ledger = |text: &str| ledger_rows(text);
+    let agreed = format!("- **F1** a\n  {spelling} x\n- **F2** b\n  {search} y\n");
+    let sites = [(spelling, "F1".to_string()), (search, "F2".to_string())];
+    assert!(kinds_unmatched(&sites, &ledger(&agreed)).is_empty());
+    for (what, text, of) in [
+        (
+            "the other kind",
+            format!("- **F1** a\n  {search} x\n"),
+            &sites[..1],
+        ),
+        ("no kind", "- **F1** a\n".to_string(), &sites[..1]),
+        ("a kind nothing cites", agreed.clone(), &sites[..1]),
+        (
+            "one row of both kinds",
+            format!("- **F1** a\n  {spelling} x\n  {search} y\n"),
+            &[sites[0].clone(), (search, "F1".to_string())][..],
+        ),
+        (
+            "one number twice",
+            format!("{agreed}- **F1** c\n  {spelling} z\n"),
+            &sites[..],
+        ),
+    ] {
+        assert!(!kinds_unmatched(of, &ledger(&text)).is_empty(), "{what}");
     }
 }
 

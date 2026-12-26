@@ -725,6 +725,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         Pass(1, 1, 6, 12, 8),
     ),
     (
+        "tests/fixtures/doubling/far_rim.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_beside_long.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
+        "tests/fixtures/doubling/short_edge_alone.step",
+        Refused("(step_import::Reading::EdgeOnDescription)"),
+    ),
+    (
         "tests/fixtures/doubling/shared_rim.step",
         Refused("(step_import::Reading::EdgeOnDescription)"),
     ),

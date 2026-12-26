@@ -79,6 +79,7 @@
 use geom::{NurbsCurve2, NurbsSurface, Surface};
 use geom_brep::Pcurve;
 use geom_core::spline::{Knots, SpanLocate};
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{
     Band, Decide, Indeterminate, InfSpeed, Interval, Margin, Point3, Real, Sign, Vec3,
 };
@@ -104,6 +105,12 @@ pub(crate) mod side;
 // (`crate::pcurves`): one home for both readers of a point against a
 // loop, and the one count for a ring's shifts and a query's copies.
 use crate::pcurves::{HALVINGS, PIECE_VISITS, SHIFTS as COPIES, WINDOW_SHARE};
+
+/// What [`COPIES`] counts.
+const COPIED: Counted = Counted {
+    name: "chain_query_copies",
+    unit: "copies of a point, a period apart",
+};
 
 geom_core::decisions! {
     /// Whether a point of a spline face's carrier is clear of the face's
@@ -1777,7 +1784,8 @@ impl<S: Decide<Value = S>> Trim<S> {
             laps_onto(q.v, self.reach.v, pv),
         );
         if us.len() * vs.len() > COPIES {
-            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
+            let ran_out = Allowed::fixed(Cap::new(&COPIED, COPIES)).ran_out(COPIES);
+            return Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(ran_out)));
         }
         // A copy in band is decided past where another reads in: one copy in
         // is in, whatever the others read. The first in band is reported,
@@ -1906,6 +1914,10 @@ impl<T: Decide, S: Decide<Value = S>> ChainPiece<T> for Piece<S> {
 
     fn halves(&self) -> (Self, Self) {
         Piece::halves(self)
+    }
+
+    fn tips(&self) -> [Self; 2] {
+        [self.first(), self.last()].map(|h| Piece::segment(h, h))
     }
 }
 

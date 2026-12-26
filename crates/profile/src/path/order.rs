@@ -139,10 +139,10 @@ pub(crate) fn arc_leg_leaves_no_open_fillet(
     Ok(())
 }
 
-/// An arc leg (`arc_to`, `ellipse_to`, `tangent_arc_to`, a fused verb's incoming
-/// arc) may not leave a point a binder pair put on a fillet's straight
-/// arrival: the chain's head is the fillet's tangent point, and no step
-/// draws the straight run from there to the point.
+/// An arc leg (`arc_to`, `ellipse_to`, a fused verb's incoming arc) may
+/// not leave a point a binder pair put on a fillet's straight arrival:
+/// the chain's head is the fillet's tangent point, and no step draws the
+/// straight run from there to the point.
 ///
 /// Interim, retiring when Ev rules on `[ev]` PR 8631
 /// (`work/repeat/a-plain-fillet-might-give-way-to-fused-fillet-verbs.md`):

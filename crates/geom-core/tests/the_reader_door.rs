@@ -7,7 +7,7 @@
 
 use geom_core::k_stats::{
     Answer, Answered, AttemptEnd, Bracket, Ended, Pick, Recorded, Says, Unanswered, check_unlogged,
-    choose, decide, read_in_turn, read_in_turn_with,
+    decide, read_in_turn, read_in_turn_with, steer,
 };
 use geom_core::{Band, Interval, Margin, Sign, Tol};
 
@@ -289,7 +289,7 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
 }
 
 /// **A choice inside an attempt hands nothing on**: a heuristic's pick
-/// between sound candidates (`choose`) is no reading, so its tie over a
+/// between sound candidates (`steer`) is no reading, so its tie over a
 /// margin the band does not decide puts no escalation beside the answer
 /// built after it, as it puts none on the frame anywhere. Red where every
 /// unlogged scope hands its escalations on inside an attempt (the driver
@@ -298,7 +298,7 @@ fn a_caught_logged_undecided_reading_stays_on_the_frame() {
 fn a_choice_inside_an_attempt_puts_nothing_beside_its_answer() {
     let scope = Bracket::open();
     let read = read_in_turn(Asked::DoorRowQuestion, [()], |()| {
-        let pick = choose(
+        let pick = steer(
             Asked::DoorRowChoice,
             Margin::of(Interval::from_bounds(-1.0, 1.0)),
             "F32",

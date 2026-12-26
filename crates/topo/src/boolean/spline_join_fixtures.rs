@@ -9,6 +9,7 @@ use super::{
     BooleanError, BooleanOp, BooleanReduction, Glue, SweepStrategy,
     boolean_reduce_declared_strategy, glue, join,
 };
+use crate::face_boxes::Indexed;
 use crate::{Body, EdgeKey};
 use geom_core::{Band, Tol};
 
@@ -30,7 +31,9 @@ impl JoinedOperands {
     ) -> Result<SplineJoin, BooleanError> {
         let (mut red, restated) = on_splines(op, a, b, skew, tol)?;
         red.enter_join_surgery();
-        let joined = join::bool_connect(&mut red, a, b, Band::linear(tol)?, tol);
+        let band = Band::linear(tol)?;
+        let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
+        let joined = join::bool_connect(&mut red, a, b, band, tol);
         red.leave_join_surgery(joined.is_ok());
         Ok(SplineJoin {
             restated,
@@ -65,6 +68,8 @@ pub(super) fn on_splines(
 ) -> Result<(BooleanReduction<f64>, [usize; 2]), BooleanError> {
     let none = Glue::none();
     let decls = &*glue::decided_glue(a, b, &none, Band::linear(tol)?)?;
+    let band = Band::linear(tol)?;
+    let (a, b) = (&Indexed::fresh(a, band), &Indexed::fresh(b, band));
     let mut red = boolean_reduce_declared_strategy(op, a, b, decls, SweepStrategy::Realized, tol)?;
     let along = join::edges_of_both(&red)?;
     let restated = along.each_ref().map(Vec::len);

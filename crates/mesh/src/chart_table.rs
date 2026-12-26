@@ -81,7 +81,13 @@ pub(crate) enum ChartRow<'a> {
     Analytic(AnalyticRow<'a>),
     /// A described NURBS face, or an approximating surface meshed on its
     /// fit: the certified cell table.
-    Spline { grid: &'a NurbsCellGrid },
+    Spline {
+        grid: &'a NurbsCellGrid,
+        /// The `v` of the collapsed row the face's development opens
+        /// about, for a face that is a cone over its other side
+        /// ([`Self::about`]).
+        apex: Option<f64>,
+    },
 }
 
 /// An analytic chart's row: its surface, the face's window on it, and
@@ -171,6 +177,7 @@ impl<'a> ChartRow<'a> {
         match *surface {
             Surface::Nurbs(_) | Surface::Approx(_) => Ok(Self::Spline {
                 grid: face_cells(bounds, fk)?,
+                apex: None,
             }),
             Surface::Plane { .. }
             | Surface::Cylinder { .. }
@@ -190,12 +197,13 @@ impl<'a> ChartRow<'a> {
     pub(crate) fn steps(&self, target: f64) -> (f64, f64) {
         match self {
             Self::Analytic(row) => row.steps(target),
-            Self::Spline { grid } => grid.patch().grid_steps(lattice_budget(target)),
+            Self::Spline { grid, .. } => grid.patch().grid_steps(lattice_budget(target)),
         }
     }
 
     /// The certificate of one triangle, with its 3-D corners `tri`, its
-    /// chart corners `uv` and which corners are a singular point.
+    /// chart corners `uv` and which corners are a singular point: the one
+    /// that holds for the plane the face is triangulated in.
     pub(crate) fn cert(
         &self,
         tri: [Point3<f64>; 3],
@@ -208,7 +216,31 @@ impl<'a> ChartRow<'a> {
             // cells in `v`, since rows land on the `v` cuts, but possibly
             // several in `u`, whose columns do not (`NurbsCellGrid::cert`
             // argues the straddling and half-open boundary cases).
-            Self::Spline { grid } => grid.cert(uv),
+            Self::Spline { grid, apex: None } => grid.cert(uv),
+            // In the development a triangle is no chart box's.
+            Self::Spline {
+                grid,
+                apex: Some(apex),
+            } => grid.cert_about(uv, *apex),
+        }
+    }
+
+    /// The row of a spline face whose development opens about the
+    /// collapsed row at `apex`, `None` where it has none. An analytic
+    /// row's apex is its chart's own.
+    pub(crate) fn about(self, apex: Option<f64>) -> Self {
+        match self {
+            Self::Spline { grid, .. } => Self::Spline { grid, apex },
+            analytic @ Self::Analytic(_) => analytic,
+        }
+    }
+
+    /// The `v` of the collapsed row a spline face's development opens
+    /// about ([`Self::about`]).
+    pub(crate) fn spline_apex(&self) -> Option<f64> {
+        match self {
+            Self::Spline { apex, .. } => *apex,
+            Self::Analytic(_) => None,
         }
     }
 }

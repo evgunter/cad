@@ -1001,12 +1001,14 @@ fn holds_until_parting(
 /// box, of each edge and of each carrier's stored extent
 /// (`geom_brep::SessionBoxRead`), and among the checks the reader of a
 /// loop's turn: one for each loop tier 3 asks it of, and a second for each
-/// that runs clockwise (`topo`'s `loop_winding::turn`).
+/// that runs clockwise (`topo`'s `loop_winding::turn`). One decision is
+/// whether the plate, whose holes are arcs, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_plate_param_apart_to_its_parting() {
     holds_until_parting(
         "plate_param",
-        [3985, 7298, 2522, 2648],
+        [3986, 7298, 2522, 2477],
         (
             PerRow {
                 at_1e6: 2796,
@@ -1043,12 +1045,14 @@ fn revalue_plate_param_apart_to_its_parting() {
 /// ones, tilted, are kept (`topo`'s `separating::face_axes`, F61), so the two
 /// builds read other axes from the first merge that turns. A
 /// merge is off the record, which goes on in step past it to where one build
-/// asks for a chart incidence and the other does not.
+/// asks for a chart incidence and the other does not. One of the decisions
+/// in step is whether the boss, whose profile is a circle, leans
+/// (`sweep::ExtrusionRead::Obliquity`).
 #[test]
 fn revalue_boss_union_apart_to_its_parting() {
     holds_until_parting(
         "boss_union",
-        [2523, 3926, 2970, 4696],
+        [2524, 3926, 2970, 3915],
         (
             PerRow {
                 at_1e6: 1699,
@@ -1202,22 +1206,38 @@ fn revalue_loft_prism() {
     );
 }
 
-/// Apart, a pinned red: a point-in-solid plane test the union of the
-/// family decides reads a margin of exactly 0 at the nominal, so the
-/// builds part there and the row compares in step at every ε
-/// (`work/inlane/under-the-apart-move-heat-sink-fins-parts-at-a-point-exactly-on-a-plane.md`).
+/// Apart: a point asked of a fin stands exactly on the plane of one of its
+/// faces at the nominal, and no choice rests on it, since a boolean asks a
+/// point only of the faces near it and records its side alone.
+///
+/// What is left unread stands past a tie, an exact zero at the nominal that
+/// the move turns: two stored points of one coordinate, whose order then
+/// falls to the next (F73), and a point that three questions ask of a
+/// polygon, whose first ray runs exactly along an edge. The build that
+/// moved answers on another ray, and the same readings off it stand a
+/// rounding apart at the default ε.
 #[test]
 fn revalue_heat_sink_fins() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &test_utils::pinned_red::every_row(),
-        "heat_sink_fins under the apart move",
-        &[
-            "heat_sink_fins: the row compared under another move than its pin",
-            "after_flip: {}, flips: [], mode: Some(InStep), seen: {",
-            "left: Some(InStep)\n right: Some(Apart)",
-        ],
-        || holds("heat_sink_fins", Move::Apart, 1353, Owes::default()),
+    let left = |at_1e6, at_1e9, at_least| PerRow {
+        at_1e6,
+        at_1e9,
+        at_least,
+    };
+    holds(
+        "heat_sink_fins",
+        Move::Apart,
+        1000,
+        Owes {
+            left: &[
+                ("F73", left(19, 19, 19), PerRow::default()),
+                (
+                    "topo::SolidPointRead::Read",
+                    left(3, 21, 3),
+                    PerRow::default(),
+                ),
+            ],
+            ..Owes::default()
+        },
     );
 }
 
@@ -1927,6 +1947,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: outline.into(),
             distance: len(0.5),
+            slide: editor_core::straight(),
         },
     );
     let (doc, disc) = fixture::insert(
@@ -1945,6 +1966,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = fixture::space(&doc, block);
@@ -2004,6 +2026,7 @@ fn revalue_a_chart_on_a_cap_tilted_at_zero() {
         Node::Extrude {
             profile: drawn.profile.into(),
             distance: len(0.3),
+            slide: editor_core::straight(),
         },
     );
     let found = compare("a chart on a cap tilted at zero", &doc);

@@ -91,3 +91,18 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   lose the self-intersection certificate's `Embedded`; main shells none of
   them at 1 mm, so its row stays P2.
 - 2026-12-25 — **Before `wrap` is specified:** it needs PR 10577's point rims.
+- 2026-12-25 — **From LATHE:** `lathe/loft-exact-wall` (PR 10406's decision: a lofted arc is one wall) now waits for your PR 10888. Its rims are one edge for a whole arc, so a crease that turns inside one is read only by your reader. Its lane tries the two branches together on the elbows and a tube of two half turns, and will report here what fails.
+- 2026-12-25 — **Point-rimmed walls are on main** (PR 10577, merge
+  `27f4a1af8cc`): two struts may share a point, and the wall between them
+  comes to it. Single full review. `loftmatch/turning-seam-build` (PR 10888)
+  takes main now and goes to its two reviews next, ahead of `wrap`, since
+  LATHE's exact wall waits on it.
+- 2026-12-25 — **`wrap` is dispatched** on `loftmatch/wrap`, to the session that
+  built the point rims. Tier: dual, letter H: a wrong pairing gives a sound
+  body that is not the one meant, and its walls' names bind later documents.
+  It proposes the names, the rule for three sections, the band for parallel
+  sides and the holes before it builds on them.
+- 2026-12-25 — **A red of ours on main:** the match's row
+  `a_wide_arc_is_cut_where_the_fraction_says` refuses five of twelve cuts at
+  the least eps. The PR's gate and the runs after its merge never enter that
+  eps for `sweep`. Being traced on `loftmatch/wide-arc-least-eps`.

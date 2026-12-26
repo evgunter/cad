@@ -73,10 +73,12 @@ use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
 
 /// The periodic form's degree.
+// work-bound: unspendable — no loop: a degree
 pub const PERIODIC_DEGREE: usize = 3;
 
 /// The fewest knots a turn holds: fewer, and a clamped view's end
 /// formulas would read one control point twice.
+// work-bound: unspendable — no loop: the fewest knots a turn may have
 pub const PERIODIC_MIN_KNOTS: usize = 3;
 
 /// The most turns [`PeriodicNurbs3::length_upper_bound`] sums over; a
@@ -84,6 +86,7 @@ pub const PERIODIC_MIN_KNOTS: usize = 3;
 /// refuses nothing a reader asks for: an edge spans at most one period,
 /// so its stretch meets two turns, or three with a bracket astride an
 /// end.
+// work-bound: cap — the length reads as poison, which no decision admits
 const MOST_TURNS: i64 = 32;
 
 /// Why periodic data is not a periodic cubic.
@@ -1464,6 +1467,44 @@ mod tests {
             }
         }
         assert_eq!(read, 4 * 9 * 3);
+    }
+
+    /// **An end stated in `T` over poles cut at its value is not the loop
+    /// at a dual.** The view of a still loop has no motion at a fixed
+    /// parameter. With its first knot given the motion of the edge's end,
+    /// and the poles left where the constant cut put them, it has one; cut
+    /// at an end that moves, it would not. So the end and the cut go to
+    /// `T` together.
+    #[test]
+    fn an_end_that_moves_over_poles_cut_at_a_constant_is_not_the_loop() {
+        use geom_core::Dual64;
+        let still = PeriodicNurbs3::interpolate(&loop_points(11))
+            .unwrap()
+            .fixture_at(Dual64::constant);
+        let view = still.clamped_view((7.13, 7.92)).unwrap();
+        let moving = |rate: f64| {
+            let runs: Vec<_> = view
+                .knot_values()
+                .runs()
+                .enumerate()
+                .map(|(i, (k, m))| {
+                    let k = if i == 0 {
+                        Dual64::new(k.value, rate)
+                    } else {
+                        k
+                    };
+                    (k, core::num::NonZeroUsize::new(m).unwrap())
+                })
+                .collect();
+            let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
+            NurbsCurve3::new(knots, view.control().to_vec(), view.weights().to_vec()).unwrap()
+        };
+        let speed = |c: &NurbsCurve3<Dual64>| {
+            let p = c.eval(Dual64::constant(7.15));
+            (p.x.deriv.powi(2) + p.y.deriv.powi(2) + p.z.deriv.powi(2)).sqrt()
+        };
+        assert!(speed(&moving(0.0)) < 1e-12, "{}", speed(&moving(0.0)));
+        assert!(speed(&moving(1.0)) > 0.1, "{}", speed(&moving(1.0)));
     }
 
     /// **A turn's shift moves with the period.** A loop whose knots and

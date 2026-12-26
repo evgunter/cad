@@ -102,7 +102,9 @@ impl<T: Decide> SplineArc<T> {
     /// `up`**, on `row`: every piece's net, which holds the piece, decided
     /// so. A net's two ends are points of the arc, so one of them not
     /// decided short answers `false`, as does a piece still unread at the
-    /// depth or the budget, or a net with no point to read.
+    /// depth or the budget, or a net with no point to read. `false` is no
+    /// refusal and claims nothing: the arc may run there. So which of them
+    /// it was is not said.
     pub(crate) fn short_of_as<N: geom_core::decision::Names>(
         &self,
         row: N,

@@ -154,9 +154,9 @@
 //!   the closest pair polished from one (below). **The conic read is the
 //!   one that crosses the other's plane the less obliquely**: the larger
 //!   `(A² − c₀²)/r²` (read as `−lo·hi/r²`), `r` its larger semi-axis, which is the squared
-//!   sine of its crossing for a circle. That is a choice between two
-//!   sound readings, not a reading: it is taken off the log
-//!   (`EdgePairPose::Across`, `k_stats::choose`, ledger row
+//!   sine of its crossing for a circle. Both readings answer with the same
+//!   meetings in one order, so which is taken is off the log
+//!   (`EdgePairPose::Across`, `k_stats::steer`, ledger row
 //!   F33, at [`Band::least`]), and a tie or an undecided difference
 //!   reads the first. **What is order-free**: the route (apart, level,
 //!   across, escalation) depends only on the pair, and across planes
@@ -1113,7 +1113,7 @@ pub use window::PairWindowRead;
 use geom::{Azimuth, Curve3, CurveKind};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
-    Answer, Answered, AttemptEnd, Pick, Says, ask, choose, decide, step, straddle,
+    Answer, Answered, AttemptEnd, Pick, Says, ask, decide, steer, step, straddle,
 };
 use geom_core::one_line::{OnOneLine, on_one_line};
 use geom_core::{Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Sign, Vec3};
@@ -1844,7 +1844,7 @@ struct Polish<'k, T: geom_core::Real> {
     lever: Lever<T>,
 }
 
-impl<T: Decide> Polish<'_, T> {
+impl<T: geom::StoresFoot> Polish<'_, T> {
     /// The closest pair's candidate, or `None` where no point of the
     /// window is within the band of the second carrier (module docs,
     /// "Across planes" and "The gap's lower bound").
@@ -1882,13 +1882,12 @@ impl<T: Decide> Polish<'_, T> {
         {
             return Ok(None);
         }
-        let (s, t) = super::polish::pair_held(
-            |s| self.a.ders(s),
-            |t| self.b.ders(t),
+        let [s, t] = super::tangent::placed(super::tangent::closest_pair(
+            (self.span_a, self.span_b),
             (s0, t0),
             |_| true,
             (hold(self.span_a), hold(self.span_b)),
-        );
+        ));
         let ((p, da), (q, db)) = (self.a.ders(s), self.b.ders(t));
         // Every pair of the window within the escalation has its first
         // point within `region` of the start along the first carrier, and
@@ -3221,10 +3220,7 @@ fn conic_conic<T: geom::StoresFoot>(
     // The one reading of a conic's height against the other's plane:
     // clear of it all round is apart, whatever the swing reads.
     for h in sides {
-        if matches!(
-            extremes_as(EdgePairPose::PlaneApart, (h.lo, h.hi), band),
-            Ok(true)
-        ) {
+        if all_on_one_side(EdgePairPose::PlaneApart, (h.lo, h.hi), band) == Ok(true) {
             return Ok(Pose::Apart);
         }
     }
@@ -3260,24 +3256,45 @@ fn conic_conic<T: geom::StoresFoot>(
             (T::zero() - h.lo * h.hi) / p.abs().max(q.abs()).powi(2)
         };
         let by_b = steep(&hb, &kb) - steep(&ha, &ka);
-        // Which conic to read across the other's plane: a heuristic's
-        // choice (ledger row F33). **At a tie the first is read**: either
-        // reading is sound there, each deciding or escalating on its own
-        // rows, and the window certifies a tangent pair's touch either way;
-        // the difference is antisymmetric bit for bit, so at `f64` only an
-        // exact zero reads by argument order.
-        let across_b = match choose(EdgePairPose::Across, Margin::of(by_b), "F33") {
+        // Which conic to read across the other's plane steers the search
+        // (ledger row F33): each reading decides or escalates on its own
+        // rows, the window certifies a tangent pair's touch either way, and
+        // both list the meetings in one order ([`across_other`]). **At a tie
+        // the first is read**: the difference is antisymmetric bit for bit,
+        // so at `f64` only an exact zero reads by argument order.
+        let across_b = match steer(EdgePairPose::Across, Margin::of(by_b), "F33") {
             Pick::Positive => true,
             Pick::Negative | Pick::Tie => false,
         };
         if across_b {
             let flipped: Vec<_> = known.iter().copied().map(flip).collect();
             let read = transverse((b, &kb, &ka, a), &hb, arm, &flipped, band);
-            return Ok(swapped(read?));
+            return Ok(across_other(read?));
         }
         return transverse((a, &ka, &kb, b), &ha, arm, known, band);
     };
     conics_in_one_plane((a, b), (&ka, &kb), (coplanar, slant, arm), one, known, band)
+}
+
+/// **[`transverse`]'s reading of the pair the other way round, as this way
+/// round states it**: the roles swapped, and the two crossings in the
+/// opposite order.
+///
+/// [`transverse`] lists the crossing where its first conic falls through
+/// the other's plane, and then the one where it rises. Of the two ends of
+/// the chord that the conic cuts from the planes' common line, one running
+/// counterclockwise about its normal `n` falls through the plane of normal
+/// `m` at the end toward `n × m`: its tangent there is along
+/// `n × (n × m) = (n·m)n − m`, whose rate over that plane is `(n·m)² − 1`.
+/// With the roles changed the end is the one toward `m × n`, the other.
+fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
+    match swapped(pose) {
+        Pose::Generic(mut crossings) => {
+            crossings.reverse();
+            Pose::Generic(crossings)
+        }
+        other => other,
+    }
 }
 
 /// The one-curve reading ([`one_curve`]), its record held apart.
@@ -3411,7 +3428,7 @@ fn transverse<T: geom::StoresFoot>(
         .collect();
     let near = |theta: T| {
         let arc = band_arc(&h.h, h.level, theta, band);
-        if window.holds_only((theta - arc, theta + arc), &joints, band) {
+        if window.answers((theta - arc, theta + arc), &joints, band) {
             return Ok(None);
         }
         let q = ka.point_at(theta);
@@ -3494,6 +3511,25 @@ fn extremes_as<N: geom_core::decision::Names, T: Decide>(
         TwoEnds::Lies(_) => Ok(false),
         TwoEnds::Straddle(diag) => Err(MeetFault::Escalated(diag)),
     }
+}
+
+/// **Whether a quantity whose least and greatest are `(lo, hi)` is all on one
+/// side of zero**, under `row`: two decided ends answer it either way, ends on
+/// both sides with a definite no.
+///
+/// # Errors
+///
+/// An end in the band's gap.
+fn all_on_one_side<N: geom_core::decision::Names, T: Decide>(
+    row: N,
+    (lo, hi): (T, T),
+    band: Band,
+) -> Result<bool, N::Escalation> {
+    let (below, above) = (
+        decide(row, Margin::of(lo), band)?,
+        decide(row, Margin::of(hi), band)?,
+    );
+    Ok(below == Sign::Positive || above == Sign::Negative)
 }
 
 /// **Two extremes `(lo, hi)` of one quantity, read together**: each

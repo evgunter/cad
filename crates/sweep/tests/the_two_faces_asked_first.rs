@@ -225,10 +225,7 @@ fn post(y: f64) -> topo::AtRestBody<f64> {
     let profile = profile::Profile::new(profile::SketchPlane::<f64>::xy(), circle)
         .validate(tol())
         .unwrap();
-    let along = sweep::Extrusion::Distance {
-        depth: 1.0,
-        side: sweep::ExtrudeSide::Along,
-    };
+    let along = sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along);
     finished(
         "the post",
         sweep::extrude(&profile, along, tol()).unwrap().body,

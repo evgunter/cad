@@ -52,7 +52,7 @@ use std::borrow::Cow;
 
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
-use geom_core::k_stats::{Pick, choose, decide, decide_positive};
+use geom_core::k_stats::{Pick, decide, decide_positive, steer};
 use geom_core::solved::{Unreached, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
@@ -1231,7 +1231,7 @@ impl<T: Decide> SurfaceCurve<T> {
         // At a tie `|rise|` is comparable with `|run|`, so far from zero: the
         // sphere holds.
         let most = rise.abs() * T::lit(LEVEL);
-        if choose(
+        if steer(
             OnSurfaceRead::SquareArm,
             Margin::sign_of(run.abs() - most),
             "F60",

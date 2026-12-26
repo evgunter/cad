@@ -1770,8 +1770,7 @@ impl Decide for Interval {
         } else {
             // The curability verdict: wholly inside one open sliver
             // band, no subdivision decides a plain reading.
-            let (zero, escalate) = (band.zero(), band.escalate());
-            let terminal_sliver = (zero < lo && hi < escalate) || (-escalate < lo && hi < -zero);
+            let terminal_sliver = margin.in_one_sliver(band);
             return Err(Indeterminate {
                 margin,
                 band,

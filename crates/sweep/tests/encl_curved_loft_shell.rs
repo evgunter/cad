@@ -663,7 +663,6 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     // row's (their slabs differ by 1.7e-13); what it pins is a gross misread,
     // such as the wall's rectangle taken from `v = 0`, which moves the volume
     // by 0.16.
-    use geom_core::test_support::RawEnds as _;
     topo::validate_geometric(&alone, Tol::witness())
         .expect("the vase with its cap moved alone validates");
     let measured = topo::mass_properties(
@@ -682,8 +681,16 @@ fn shelling_the_vase_refuses_at_a_walls_fit_and_its_cap_moves_alone_onto_a_wall_
     };
     let turned = core::f64::consts::PI * (antiderivative(2.0) - antiderivative(z));
     let (lo, hi) = (
-        measured.volume.lo() - measured.volume_pad,
-        measured.volume.hi() + measured.volume_pad,
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .lo(),
+        measured
+            .enclosure()
+            .volume
+            .expect("a certified volume")
+            .hi(),
     );
     assert!(
         lo <= turned && turned <= hi,

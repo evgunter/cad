@@ -80,8 +80,9 @@
 //! **What is read on a value view is not the scalar** (DL5.3: code a
 //! dual reaches through its value view returns no `T`). A view's
 //! geometry is held at `T::Value`, which code generic over `T` cannot
-//! turn back into a `T`: `Real` has no function from one to the other,
-//! and an `f64` read off it re-enters only through `from_computed` or
+//! turn back into a `T`: `Real` has no function from one to the other
+//! (a solved root's door, [`crate::StoresFoot::found`], takes the root's
+//! tangent with it), and an `f64` read off it re-enters only through `from_computed` or
 //! `from_f64`, each of which a gate lists site by site
 //! (`scripts/gates/from-computed-sites.sh`, `from-f64-allowlist.sh`). So
 //! a point read there cannot be returned as the build's own, and a

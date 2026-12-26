@@ -49,6 +49,7 @@ const COMPENSATED: f64 = (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF
     * (geom_core::SHORT_CHAIN_ULPS * geom_core::UNIT_ROUNDOFF);
 
 /// The highest degree a [`ConicPoly`] holds: a torus's implicit.
+// work-bound: unspendable — no loop: a degree, and no constructor makes a higher
 pub const MAX_DEGREE: usize = 4;
 
 /// Coefficients indexed `[i][j]` for `κ^i·σ^j`, `i + j ≤ MAX_DEGREE`.

@@ -245,6 +245,7 @@ use crate::props::taylor::{
 use crate::props::trig::{limit, rotate, spread_cos, spread_sin, trig_at, trig_over};
 
 /// Weight of one harmonic piece of a cylinder edge, in [`KERNEL_QUESTION_WORK`]'s unit.
+// work-bound: unspendable — no loop: what a piece is charged
 const W_CYLINDER: usize = 3;
 
 /// The pieces a harmonic edge reads at `round`: [`EDGE_INIT_PIECES`],
@@ -326,6 +327,7 @@ impl Schedule {
 
 /// The most pieces a span or cut interval is read in by the entry: its
 /// schedule's round 0 ([`Schedule`]) and its turn ([`entry_turn`]).
+// work-bound: cap — the rounds start at this many and halve them, and a turn still too wide refuses as `QuadratureUnsupported`
 const MOST_SPAN_PIECES: usize = 1024;
 
 /// **A projected edge's schedule**: per span or cut interval, the fewest
@@ -1315,6 +1317,7 @@ fn projected_at(
 /// length is read, before the rounds: an upper bound at any count, which
 /// pads every round's enclosure ([`RotationalChartQ::residual`],
 /// [`chart_term_pad`]), so it is read finer than a round-0 piece.
+// work-bound: unspendable — every piece is read, and how much each round is padded turns on how many
 const PROJECTED_ENTRY_PIECES: usize = 4;
 
 /// A projected edge's turns `[Δu, Δv]`, in its carrier's order, read at

@@ -11,7 +11,8 @@ use crate::fixture;
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
-    ProfileProgram, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply,
+    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId,
+    ValuePayload, apply,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;
@@ -25,7 +26,9 @@ fn bent_steps() -> Vec<ProgramStep<editor_core::Formula>> {
         ProgramStep::Angle(ang(0.0)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([4.0, 2.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([4.0, 2.0])),
+        }),
         ProgramStep::Tangent,
         ProgramStep::Line(len(1.0)),
     ]
@@ -294,6 +297,7 @@ fn a_path_drawn_on_a_frame_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let frame = editor_core::test_support::frame_on(

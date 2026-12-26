@@ -297,6 +297,7 @@ fn tilted_prism(deg: f64) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.5),
+        slide: editor_core::straight(),
     });
     let placed = r.in_world(
         solid,

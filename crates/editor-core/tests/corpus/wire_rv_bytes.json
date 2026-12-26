@@ -264,7 +264,11 @@
           "ContinueTo": "Start"
         },
         {
-          "TangentArcTo": "Start"
+          "ArcTo": {
+            "End": {
+              "target": "Start"
+            }
+          }
         },
         {
           "ArcOnto": "Start"
@@ -276,7 +280,11 @@
           "ContinueTo": "StartArriving"
         },
         {
-          "TangentArcTo": "StartArriving"
+          "ArcTo": {
+            "End": {
+              "target": "StartArriving"
+            }
+          }
         },
         {
           "ArcOnto": "StartArriving"
@@ -322,23 +330,27 @@
           }
         },
         {
-          "TangentArcTo": {
-            "Point": [
-              {
-                "Quantity": {
-                  "value": 3.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
-              },
-              {
-                "Quantity": {
-                  "value": 0.0,
-                  "dim": "Length",
-                  "unit": "m"
-                }
+          "ArcTo": {
+            "End": {
+              "target": {
+                "Point": [
+                  {
+                    "Quantity": {
+                      "value": 3.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  },
+                  {
+                    "Quantity": {
+                      "value": 0.0,
+                      "dim": "Length",
+                      "unit": "m"
+                    }
+                  }
+                ]
               }
-            ]
+            }
           }
         },
         {

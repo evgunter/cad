@@ -2420,6 +2420,7 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );

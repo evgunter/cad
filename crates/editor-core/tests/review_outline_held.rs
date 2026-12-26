@@ -303,6 +303,7 @@ fn every_reader_makes_it_loud_until_it_is_deleted() {
             Node::Extrude {
                 profile: open.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
             open,
         ),

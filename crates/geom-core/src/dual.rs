@@ -210,17 +210,13 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent breaks the claim for the build, and two sites read the
-//! tangent into a selection: `editor-core`'s
-//! `SolveScalar::zero_everywhere`, whose readers pick a mate chart's
-//! construction (MSOLVE's
-//! `a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent`),
-//! and [`crate::spline::SpanLocate::plain_constant`] here, whose readers
-//! pick a basis or a branch (`Weights::constant`, `Curve3::same_content`,
-//! `topo`'s `link`, `region` and `edge_join`, `geom-brep`'s
-//! `pcurve_cache`; NURBS's
+//! on a tangent breaks the claim for the build, and one site reads the
+//! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
+//! here, whose readers pick a basis or a branch (`Weights::constant`,
+//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
+//! `geom-brep`'s `pcurve_cache`; NURBS's
 //! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
-//! The sweep for a third read every production read of a dual's tangent
+//! The sweep for a second read every production read of a dual's tangent
 //! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
 //! impls returning a `bool`, an option or a decision; the memo key is the
 //! only other reader, and it is a key, not a selection. It cannot see a
@@ -361,6 +357,7 @@ impl<T: KinkJacobian> sealed::Sealed<T> for T {}
 
 /// One slot: the derivative is a `T`.
 impl<T: KinkJacobian> Tangent<T> for T {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = 1;
 
     fn splat(x: T) -> Self {
@@ -420,6 +417,7 @@ impl<T: KinkJacobian, const K: usize> Tangent<T> for Slots<T, K>
 where
     SlotCount<K>: CompiledSlotCount,
 {
+    // work-bound: unspendable — no loop: how many tangents a number carries
     const SLOTS: usize = K;
 
     fn splat(x: T) -> Self {
@@ -3579,16 +3577,15 @@ mod tests {
             }
         }
 
-        /// **A second site that selects by the tangent**: a spline's
+        /// **A site that selects by the tangent**: a spline's
         /// weights are "one plain constant" (`Weights::constant`, which
         /// picks the polynomial basis over the rational one) only where
         /// no weight moves in any slot. A four-slot build with a weight
         /// moving in slot 1 alone answers `None`; the one-slot build
         /// seeded on slot 0's parameter, where that weight is still,
         /// answers the constant. So through `SpanLocate::plain_constant`'s
-        /// readers, as through `SolveScalar::zero_everywhere`'s, slot `i`
-        /// of a K-slot build need not be the one-slot build seeded on
-        /// parameter `i`. It pins PRESENT behaviour; red under a
+        /// readers slot `i` of a K-slot build need not be the one-slot
+        /// build seeded on parameter `i`. It pins PRESENT behaviour; red under a
         /// `plain_constant` that decides on the value alone.
         #[test]
         fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {

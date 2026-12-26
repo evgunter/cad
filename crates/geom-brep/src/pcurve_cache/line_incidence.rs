@@ -243,9 +243,11 @@ fn monotone_roots(
 
 /// A root of `g` in `[a, b]`, across whose ends `g` changes sign
 /// (`negative_at_a` its sign at `a`), to the last bit `f64` can place,
-/// in at most 200 halvings.
+/// in at most `HALVINGS`.
 fn bisect(g: &impl Fn(f64) -> f64, mut a: f64, mut b: f64, negative_at_a: bool) -> f64 {
-    for _ in 0..200 {
+    // work-bound: construction — the middle reached is the root: adjacent floats come first, save about a root at zero
+    const HALVINGS: u32 = 200;
+    for _ in 0..HALVINGS {
         let m = geom::bracket_mid((a, b));
         if m <= a || m >= b {
             return m;

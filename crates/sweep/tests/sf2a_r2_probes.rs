@@ -40,10 +40,7 @@ fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
         .expect("a polygon is a valid profile");
     extrude(
         &profile,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("a polygon extrudes")
@@ -417,10 +414,7 @@ fn r2a_one_curved_face_among_oblique_planes_takes_the_axial_door() {
         "body",
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(depth, ExtrudeSide::Along),
             tol,
         )
         .expect("a one-arc hexagon extrudes")

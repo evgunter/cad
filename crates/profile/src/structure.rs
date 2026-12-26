@@ -444,7 +444,6 @@ impl RoleList {
             | V::ContinueTo
             | V::ArcTo
             | V::EllipseTo
-            | V::TangentArcTo
             | V::ArcOnto
             | V::FarEndTo
             | V::CloseTo => Self::Leg,

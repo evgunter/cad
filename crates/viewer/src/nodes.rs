@@ -2811,7 +2811,8 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::AxisPiece { .. }
         | NodeErrorKind::LoftStrut { .. }
         | NodeErrorKind::EmptyOperand { .. }
-        | NodeErrorKind::MemberOutOfRange { .. } => None,
+        | NodeErrorKind::MemberOutOfRange { .. }
+        | NodeErrorKind::MemberLeftOut { .. } => None,
         // Names an id no live node holds, so there is no row to go to.
         NodeErrorKind::MissingInput { .. } => None,
         // The input's door shipped a body that does not finish: a

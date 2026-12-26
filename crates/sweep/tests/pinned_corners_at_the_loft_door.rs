@@ -887,6 +887,7 @@ fn a_circle_elbows_pinched_wall_is_embedded() {
                             b,
                             shared: SharedCell::Edge(ref e),
                             arm: CertificateArm::Departure,
+                            ..
                         }) if is(a, "1v1") && is(b, "6v1") && is(e, "12v1")
                     );
                 if !(matches!(report.verdict, Embedding::Embedded) || cap_against_wall) {

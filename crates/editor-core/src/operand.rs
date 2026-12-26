@@ -541,96 +541,229 @@ impl From<crate::SitedFace> for Operand {
 /// union, an intersect and an assemble take, and a subtract's tool,
 /// defined by index or by enumeration.
 /// Every reader of a `Bodies` takes either form. A family inside a
-/// spelled list is written as a splice, `[a, …xs]` ([`Spell::All`]); a
-/// family read in a member's place is ill-typed at the door
-/// (`SlotVarKind`).
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-pub enum Bodies<R> {
+/// spelled list is written as a splice, `[a, …xs]`, less any members it
+/// leaves out, `[a, …xs less xs[k]]` ([`Spell::All`]); a family read in
+/// a member's place is ill-typed at the door (`SlotVarKind`).
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(bound(serialize = "", deserialize = ""))]
+pub enum Bodies<S: crate::expr::Slot> {
     /// A family, read whole: its members in index order, each named by
     /// its index under the one read.
-    Family(R),
+    Family(BodyRead<S>),
     /// Reads spelled at the slot, in the order written, each member
     /// named by its own read.
-    Spelled(Vec<Spell<R>>),
+    Spelled(Vec<Spell<S>>),
 }
+
+impl<S: crate::expr::Slot + Eq> Eq for Bodies<S> where S::Read: Eq {}
 
 /// **One entry of a spelled list** ([`Bodies::Spelled`]): one body, or
-/// a family spliced in whole, `…xs` (D10 `[repetition]`), its members in
-/// index order at the splice's place.
+/// a family spliced in, `…xs` (D10 `[repetition]`), its members in index
+/// order at the splice's place, less those it leaves out by key,
+/// `…xs less xs[k]`.
 ///
 /// Serialized and debug-printed as the bare read for one body, and as
-/// `{"All": …}` (debug `…read`) for a splice, so a list of single bodies
-/// is spelled as a list of reads.
-#[derive(Clone, PartialEq, Eq)]
-pub enum Spell<R> {
+/// `{"All": …}` (debug `…read`) for a splice, with the keys it leaves
+/// out beside it (`"less": [[…], …]`) where there are any, so a list of
+/// single bodies is spelled as a list of reads.
+#[derive(Clone, PartialEq)]
+pub enum Spell<S: crate::expr::Slot> {
     /// One body.
-    One(R),
-    /// A family's every member, `…xs`.
-    All(R),
+    One(BodyRead<S>),
+    /// A family's every member but those at the keys of `less`.
+    All {
+        /// The family.
+        family: BodyRead<S>,
+        /// The keys left out, each one `Count` per index of the family,
+        /// outermost first, as a member read's is ([`BodyRead::at`]):
+        /// none for `…xs`. A key is the member's own, so the members
+        /// that stay keep their keys and names, and a key the family
+        /// has no member at leaves the reader unresolved. No key is
+        /// written twice ([`crate::InputFault::LeftOutTwice`]).
+        less: Vec<Vec<S>>,
+    },
 }
 
-impl<R> Spell<R> {
+impl<S: crate::expr::Slot + Eq> Eq for Spell<S> where S::Read: Eq {}
+
+impl<S: crate::expr::Slot> Spell<S> {
+    /// A family's every member, `…family`.
+    #[must_use]
+    pub fn all(family: impl Into<BodyRead<S>>) -> Self {
+        Self::less(family, Vec::new())
+    }
+
+    /// **A family less the members at `less`**, `…xs less xs[k]`, each
+    /// key one `Count` per index of the family.
+    #[must_use]
+    pub fn less(family: impl Into<BodyRead<S>>, less: Vec<Vec<S>>) -> Self {
+        Self::All {
+            family: family.into(),
+            less,
+        }
+    }
+
     /// **The entry for `read`**: the splice `…read` where `splice`, the
     /// read itself otherwise. The one spelling of "a yield is spliced,
     /// anything else is read" ([`crate::Doc::spell`] decides `splice`).
-    pub fn of(read: R, splice: bool) -> Self {
+    pub fn of(read: BodyRead<S>, splice: bool) -> Self {
         if splice {
-            Self::All(read)
+            Self::all(read)
         } else {
             Self::One(read)
         }
     }
 
     /// The read, whichever entry it is.
-    pub fn read(&self) -> &R {
+    pub fn read(&self) -> &BodyRead<S> {
         match self {
-            Self::One(read) | Self::All(read) => read,
+            Self::One(read) | Self::All { family: read, .. } => read,
         }
     }
 
     /// [`Self::read`], writable.
-    pub fn read_mut(&mut self) -> &mut R {
+    pub fn read_mut(&mut self) -> &mut BodyRead<S> {
         match self {
-            Self::One(read) | Self::All(read) => read,
+            Self::One(read) | Self::All { family: read, .. } => read,
         }
     }
 
     /// Whether this entry splices a family in.
     #[must_use]
     pub fn is_splice(&self) -> bool {
-        matches!(self, Self::All(_))
+        matches!(self, Self::All { .. })
     }
 
-    /// The same entry over `f(read)`.
+    /// The keys of the members a splice leaves out; none for one body.
+    #[must_use]
+    pub fn left_out(&self) -> &[Vec<S>] {
+        match self {
+            Self::One(_) => &[],
+            Self::All { less, .. } => less,
+        }
+    }
+
+    /// **Whether this entry lists the member at the index values
+    /// `member`** of the family it reads: the one a member read names, and
+    /// every one of a family but those left out. `value` answers a key's
+    /// index values, as its reader knows them: evaluated, at a document's
+    /// nominal, or as written. `None` where a key that has none decides it.
+    ///
+    /// The one answer to "which members does this entry list", for the
+    /// at-rest checks, the walk of a mate's names and the viewer.
+    /// Evaluation, which refuses a key that names no member, removes the
+    /// places it has found (`eval::wire`).
+    pub fn lists<V: PartialEq>(
+        &self,
+        member: &[V],
+        value: impl Fn(&[S]) -> Option<Vec<V>>,
+    ) -> Option<bool> {
+        match self {
+            Self::One(read) if read.is_indexed() => value(&read.at).map(|at| at == member),
+            Self::One(_) => Some(true),
+            Self::All { less, .. } => {
+                let keys: Vec<Option<bool>> = (less.iter())
+                    .map(|key| value(key).map(|at| at == member))
+                    .collect();
+                if keys.contains(&Some(true)) {
+                    Some(false)
+                } else {
+                    (!keys.contains(&None)).then_some(true)
+                }
+            }
+        }
+    }
+
+    /// **This entry over another read**, the members it leaves out kept.
+    #[must_use]
+    pub fn reading(mut self, read: BodyRead<S>) -> Self {
+        *self.read_mut() = read;
+        self
+    }
+
+    /// **The `Count` slots of entry `entry`, at `seat`**: its read's
+    /// indices ([`crate::SlotId::Index`]), then each left-out key's
+    /// ([`crate::SlotId::LeftOut`]).
+    fn rows(&self, (entry, seat): (u32, OperandSlot)) -> Vec<(crate::SlotId, &S)> {
+        let less = (0u32..).zip(self.left_out()).flat_map(|(key, at)| {
+            (0u32..)
+                .zip(at)
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
+        });
+        (self.read().rows().into_iter())
+            .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
+            .chain(less)
+            .collect()
+    }
+
+    /// [`Self::rows`], writable.
+    fn rows_mut(&mut self, (entry, seat): (u32, OperandSlot)) -> Vec<(crate::SlotId, &mut S)> {
+        let (read, less) = match self {
+            Self::One(read) => (read, &mut [][..]),
+            Self::All { family, less } => (family, less.as_mut_slice()),
+        };
+        let less = (0u32..).zip(less).flat_map(|(key, at)| {
+            (0u32..)
+                .zip(at)
+                .map(move |(k, e)| (crate::SlotId::LeftOut { entry, key, k }, e))
+        });
+        (read.rows_mut().into_iter())
+            .map(|(k, e)| (crate::SlotId::Index { seat, k }, e))
+            .chain(less)
+            .collect()
+    }
+
+    /// This entry in another slot form, by [`BodyRead::try_map`]'s rule:
+    /// its read's variable by `read`, then each index and each left-out
+    /// key's by `f`, in [`Self::rows`]' order.
     ///
     /// # Errors
     ///
-    /// Whatever `f` refuses.
-    pub fn try_map<Q, E>(&self, f: impl FnOnce(&R) -> Result<Q, E>) -> Result<Spell<Q>, E> {
+    /// The first refusal of `read` or `f`.
+    pub fn try_map_slots<S2: crate::expr::Slot, E>(
+        &self,
+        seat: OperandSlot,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+    ) -> Result<Spell<S2>, E> {
         Ok(match self {
-            Self::One(read) => Spell::One(f(read)?),
-            Self::All(read) => Spell::All(f(read)?),
+            Self::One(one) => Spell::One(one.try_map(seat, f, read)?),
+            Self::All { family, less } => Spell::All {
+                family: family.try_map(seat, f, read)?,
+                less: less
+                    .iter()
+                    .map(|key| key.iter().map(&mut *f).collect())
+                    .collect::<Result<_, _>>()?,
+            },
         })
     }
 }
 
-impl<R: core::fmt::Debug> core::fmt::Debug for Spell<R> {
+impl<S: crate::expr::Slot> core::fmt::Debug for Spell<S> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::One(read) => read.fmt(f),
-            Self::All(read) => write!(f, "…{read:?}"),
+            Self::All { family, less } if less.is_empty() => write!(f, "…{family:?}"),
+            Self::All { family, less } => write!(f, "…{family:?} less {less:?}"),
         }
     }
 }
 
-impl<R: serde::Serialize> serde::Serialize for Spell<R> {
+/// The keys of a splice's map, in the order written.
+const SPLICE: [&str; 2] = ["All", "less"];
+
+impl<S: crate::expr::Slot> serde::Serialize for Spell<S> {
     fn serialize<Z: serde::Serializer>(&self, ser: Z) -> Result<Z::Ok, Z::Error> {
         use serde::ser::SerializeMap as _;
         match self {
             Self::One(read) => read.serialize(ser),
-            Self::All(read) => {
-                let mut map = ser.serialize_map(Some(1))?;
-                map.serialize_entry("All", read)?;
+            Self::All { family, less } => {
+                let [all, left_out] = SPLICE;
+                let mut map = ser.serialize_map(Some(1 + usize::from(!less.is_empty())))?;
+                map.serialize_entry(all, family)?;
+                if !less.is_empty() {
+                    map.serialize_entry(left_out, less)?;
+                }
                 map.end()
             }
         }
@@ -639,40 +772,59 @@ impl<R: serde::Serialize> serde::Serialize for Spell<R> {
 
 /// One forward pass, no retry (`persist::refusal`'s premise): a string
 /// is the bare read, handed whole to the read's own deserializer; a map
-/// whose first key is `All` is a splice, its value the read; any other
-/// map is the bare read spelled out, handed on whole with its first key
-/// ([`Prepended`]).
-impl<'de, R: serde::Deserialize<'de>> serde::Deserialize<'de> for Spell<R> {
+/// whose first key is `All` is a splice, its value the family, and
+/// `less` after it the keys it leaves out; any other map is the bare
+/// read spelled out, handed on whole with its first key ([`Prepended`]).
+impl<'de, S: crate::expr::Slot> serde::Deserialize<'de> for Spell<S> {
     fn deserialize<D: serde::Deserializer<'de>>(de: D) -> Result<Self, D::Error> {
         use serde::de::value::MapAccessDeserializer;
         use serde::de::{Error as _, MapAccess, Visitor};
 
-        struct Entry<R>(core::marker::PhantomData<R>);
+        struct Entry<S>(core::marker::PhantomData<S>);
 
-        impl<'de, R: serde::Deserialize<'de>> Visitor<'de> for Entry<R> {
-            type Value = Spell<R>;
+        impl<'de, S: crate::expr::Slot> Visitor<'de> for Entry<S> {
+            type Value = Spell<S>;
             fn expecting(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-                f.write_str("a read, or a splice of one (`{\"All\": …}`)")
+                f.write_str(
+                    "a read, or a splice of one (`{\"All\": …}`, with `\"less\"` or without)",
+                )
             }
             fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                R::deserialize(Spelled::<E>(v, core::marker::PhantomData)).map(Spell::One)
+                <BodyRead<S> as serde::Deserialize>::deserialize(Spelled::<E>(
+                    v,
+                    core::marker::PhantomData,
+                ))
+                .map(Spell::One)
             }
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+                let [all, left_out] = SPLICE;
                 let Some(first) = map.next_key::<String>()? else {
-                    return R::deserialize(MapAccessDeserializer::new(map)).map(Spell::One);
+                    return <BodyRead<S> as serde::Deserialize>::deserialize(
+                        MapAccessDeserializer::new(map),
+                    )
+                    .map(Spell::One);
                 };
-                if first != "All" {
+                if first != all {
                     let rest = Prepended {
                         first: Some(first),
                         rest: map,
                     };
-                    return R::deserialize(MapAccessDeserializer::new(rest)).map(Spell::One);
+                    return <BodyRead<S> as serde::Deserialize>::deserialize(
+                        MapAccessDeserializer::new(rest),
+                    )
+                    .map(Spell::One);
                 }
-                let all = map.next_value::<R>()?;
-                match map.next_key::<String>()? {
-                    None => Ok(Spell::All(all)),
-                    Some(other) => Err(A::Error::unknown_field(&other, &["All"])),
+                let family = map.next_value::<BodyRead<S>>()?;
+                let mut less = None;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key != left_out {
+                        return Err(A::Error::unknown_field(&key, &SPLICE));
+                    }
+                    if less.replace(map.next_value::<Vec<Vec<S>>>()?).is_some() {
+                        return Err(A::Error::duplicate_field(left_out));
+                    }
                 }
+                Ok(Spell::less(family, less.unwrap_or_default()))
             }
         }
 
@@ -680,8 +832,8 @@ impl<'de, R: serde::Deserialize<'de>> serde::Deserialize<'de> for Spell<R> {
     }
 }
 
-impl<R> From<R> for Spell<R> {
-    fn from(read: R) -> Self {
+impl<S: crate::expr::Slot> From<BodyRead<S>> for Spell<S> {
+    fn from(read: BodyRead<S>) -> Self {
         Self::One(read)
     }
 }
@@ -718,122 +870,170 @@ impl Seats {
     }
 }
 
-impl<R> Bodies<R> {
+impl<S: crate::expr::Slot> Bodies<S> {
     /// **A list of single bodies**, spelled in the order given.
     #[must_use]
-    pub fn spelled(reads: Vec<R>) -> Self {
+    pub fn spelled(reads: Vec<BodyRead<S>>) -> Self {
         Self::Spelled(reads.into_iter().map(Spell::One).collect())
     }
 
     /// One body spelled on its own; a family is spliced with
-    /// [`Spell::All`].
+    /// [`Spell::all`].
     #[must_use]
-    pub fn one(read: R) -> Self {
+    pub fn one(read: BodyRead<S>) -> Self {
         Self::Spelled(vec![Spell::One(read)])
+    }
+
+    /// **The entries of the list**: as spelled, and a family read whole
+    /// as its one splice, `…xs`, which it reads alike.
+    #[must_use]
+    pub fn entries(&self) -> std::borrow::Cow<'_, [Spell<S>]> {
+        match self {
+            Self::Family(read) => vec![Spell::all(read.clone())].into(),
+            Self::Spelled(entries) => entries.into(),
+        }
     }
 
     /// The reads, with the operand slot each sits in, in list order,
     /// at a union's, an intersect's or an assemble's member seats.
-    pub fn rows(&self) -> Vec<(OperandSlot, &R)> {
-        self.rows_in(Seats::MEMBERS)
+    pub fn seated(&self) -> Vec<(OperandSlot, &BodyRead<S>)> {
+        self.seated_in(Seats::MEMBERS)
     }
 
     /// The reads, with the operand slot each sits in under `seats`, in
     /// list order.
-    pub(crate) fn rows_in(&self, seats: Seats) -> Vec<(OperandSlot, &R)> {
+    pub(crate) fn seated_in(&self, seats: Seats) -> Vec<(OperandSlot, &BodyRead<S>)> {
         match self {
             Self::Family(read) => vec![(seats.whole, read)],
-            Self::Spelled(reads) => reads
+            Self::Spelled(entries) => entries
                 .iter()
                 .enumerate()
-                .map(|(i, read)| ((seats.each)(i), read.read()))
+                .map(|(i, entry)| ((seats.each)(i), entry.read()))
                 .collect(),
         }
     }
 
+    /// [`Self::seated_in`], writable.
+    pub(crate) fn seated_mut_in(&mut self, seats: Seats) -> Vec<(OperandSlot, &mut BodyRead<S>)> {
+        match self {
+            Self::Family(read) => vec![(seats.whole, read)],
+            Self::Spelled(entries) => entries
+                .iter_mut()
+                .enumerate()
+                .map(|(i, entry)| ((seats.each)(i), entry.read_mut()))
+                .collect(),
+        }
+    }
+
+    /// The spelled entry at `seat` under `seats`, `None` where none sits
+    /// there.
+    pub(crate) fn entry_in(&self, seats: Seats, seat: OperandSlot) -> Option<&Spell<S>> {
+        let (Self::Spelled(entries), OperandSlot::Member(i) | OperandSlot::Cut(i)) = (self, seat)
+        else {
+            return None;
+        };
+        entries.get(i).filter(|_| (seats.each)(i) == seat)
+    }
+
     /// The read at `seat` under `seats`, `None` where no read sits there.
-    pub(crate) fn row_in(&self, seats: Seats, seat: OperandSlot) -> Option<&R> {
+    pub(crate) fn read_in(&self, seats: Seats, seat: OperandSlot) -> Option<&BodyRead<S>> {
         match self {
             Self::Family(read) => (seat == seats.whole).then_some(read),
-            Self::Spelled(reads) => {
-                let (OperandSlot::Member(i) | OperandSlot::Cut(i)) = seat else {
-                    return None;
-                };
-                let spelled = reads.get(i).filter(|_| (seats.each)(i) == seat)?;
-                Some(spelled.read())
-            }
+            Self::Spelled(_) => self.entry_in(seats, seat).map(Spell::read),
+        }
+    }
+
+    /// **The members the family read at `seat` under `seats` leaves
+    /// out**, by key: `Some` where a family is read there, as the whole
+    /// argument or spliced in, and `None` where one body is.
+    pub(crate) fn family_in(&self, seats: Seats, seat: OperandSlot) -> Option<&[Vec<S>]> {
+        match self {
+            Self::Family(_) => (seat == seats.whole).then_some(&[][..]),
+            Self::Spelled(_) => self
+                .entry_in(seats, seat)
+                .filter(|entry| entry.is_splice())
+                .map(Spell::left_out),
+        }
+    }
+
+    /// **The list's `Count` slots under `seats`**, entry by entry
+    /// ([`Spell::rows`]).
+    pub(crate) fn rows(&self, seats: Seats) -> Vec<(crate::SlotId, &S)> {
+        match self {
+            Self::Family(read) => (read.rows().into_iter())
+                .map(|(k, e)| {
+                    let seat = seats.whole;
+                    (crate::SlotId::Index { seat, k }, e)
+                })
+                .collect(),
+            Self::Spelled(entries) => ((0u32..).zip(entries).enumerate())
+                .flat_map(|(i, (at, entry))| entry.rows((at, (seats.each)(i))))
+                .collect(),
         }
     }
 
     /// [`Self::rows`], writable.
-    pub fn rows_mut(&mut self) -> Vec<(OperandSlot, &mut R)> {
-        self.rows_mut_in(Seats::MEMBERS)
-    }
-
-    /// [`Self::rows_in`], writable.
-    pub(crate) fn rows_mut_in(&mut self, seats: Seats) -> Vec<(OperandSlot, &mut R)> {
+    pub(crate) fn rows_mut(&mut self, seats: Seats) -> Vec<(crate::SlotId, &mut S)> {
         match self {
-            Self::Family(read) => vec![(seats.whole, read)],
-            Self::Spelled(reads) => reads
-                .iter_mut()
-                .enumerate()
-                .map(|(i, read)| ((seats.each)(i), read.read_mut()))
+            Self::Family(read) => (read.rows_mut().into_iter())
+                .map(|(k, e)| {
+                    let seat = seats.whole;
+                    (crate::SlotId::Index { seat, k }, e)
+                })
+                .collect(),
+            Self::Spelled(entries) => ((0u32..).zip(entries).enumerate())
+                .flat_map(|(i, (at, entry))| entry.rows_mut((at, (seats.each)(i))))
                 .collect(),
         }
     }
 
-    /// **The entries of the list this is**: a family read whole is the one
-    /// splice of it.
-    #[must_use]
-    pub fn entries(&self) -> Vec<Spell<R>>
-    where
-        R: Clone,
-    {
-        match self {
-            Self::Family(read) => vec![Spell::All(read.clone())],
-            Self::Spelled(entries) => entries.clone(),
-        }
-    }
-
     /// The reads, in list order.
-    pub fn reads(&self) -> impl Iterator<Item = &R> {
+    pub fn reads(&self) -> impl Iterator<Item = &BodyRead<S>> {
         let (family, spelled) = match self {
             Self::Family(read) => (Some(read), &[][..]),
-            Self::Spelled(reads) => (None, reads.as_slice()),
+            Self::Spelled(entries) => (None, entries.as_slice()),
         };
         family.into_iter().chain(spelled.iter().map(Spell::read))
     }
 
-    /// The same argument, each read mapped through `f` with its member
-    /// seat, in list order; the first error stops it.
+    /// The same argument, each read mapped through `f` with its seat
+    /// under `seats`, in list order, and the members a splice leaves out
+    /// kept; the first error stops it.
     ///
     /// # Errors
     ///
     /// Whatever `f` refuses first.
-    pub fn try_map<Q, E>(
-        &self,
-        f: impl FnMut(OperandSlot, &R) -> Result<Q, E>,
-    ) -> Result<Bodies<Q>, E> {
-        self.try_map_in(Seats::MEMBERS, f)
-    }
-
-    /// [`Self::try_map`], each read with its seat under `seats`.
-    ///
-    /// # Errors
-    ///
-    /// Whatever `f` refuses first.
-    pub(crate) fn try_map_in<Q, E>(
+    pub(crate) fn try_map_reads<E>(
         &self,
         seats: Seats,
-        mut f: impl FnMut(OperandSlot, &R) -> Result<Q, E>,
-    ) -> Result<Bodies<Q>, E> {
+        mut f: impl FnMut(OperandSlot, &BodyRead<S>) -> Result<BodyRead<S>, E>,
+    ) -> Result<Self, E> {
+        let mut mapped = self.clone();
+        for (seat, read) in mapped.seated_mut_in(seats) {
+            *read = f(seat, read)?;
+        }
+        Ok(mapped)
+    }
+
+    /// This argument in another slot form, entry by entry
+    /// ([`Spell::try_map_slots`]), each at its seat under `seats`.
+    ///
+    /// # Errors
+    ///
+    /// The first refusal of `read` or `f`.
+    pub(crate) fn try_map_slots<S2: crate::expr::Slot, E>(
+        &self,
+        seats: Seats,
+        f: &mut impl FnMut(&S) -> Result<S2, E>,
+        read: &mut impl FnMut(OperandSlot, &S::Read) -> Result<S2::Read, E>,
+    ) -> Result<Bodies<S2>, E> {
         Ok(match self {
-            Self::Family(read) => Bodies::Family(f(seats.whole, read)?),
-            Self::Spelled(reads) => Bodies::Spelled(
-                reads
+            Self::Family(family) => Bodies::Family(family.try_map(seats.whole, f, read)?),
+            Self::Spelled(entries) => Bodies::Spelled(
+                entries
                     .iter()
                     .enumerate()
-                    .map(|(i, read)| read.try_map(|r| f((seats.each)(i), r)))
+                    .map(|(i, entry)| entry.try_map_slots((seats.each)(i), f, read))
                     .collect::<Result<_, _>>()?,
             ),
         })
@@ -983,7 +1183,7 @@ impl<S: crate::expr::Slot> core::fmt::Debug for BodyRead<S> {
 
 /// **One read is a `Bodies` of it spelled alone** ([`Bodies::one`]): a
 /// body, or a family read whole as its every member.
-impl<S: crate::expr::Slot> From<BodyRead<S>> for Bodies<BodyRead<S>> {
+impl<S: crate::expr::Slot> From<BodyRead<S>> for Bodies<S> {
     fn from(read: BodyRead<S>) -> Self {
         Self::one(read)
     }
@@ -991,7 +1191,7 @@ impl<S: crate::expr::Slot> From<BodyRead<S>> for Bodies<BodyRead<S>> {
 
 /// A node, a variable or an operand read plainly, spelled alone
 /// ([`Bodies::one`]).
-impl<S: crate::expr::Slot> From<&RecipeNodeId> for Bodies<BodyRead<S>>
+impl<S: crate::expr::Slot> From<&RecipeNodeId> for Bodies<S>
 where
     S::Read: From<RecipeNodeId>,
 {
@@ -1002,7 +1202,7 @@ where
 
 macro_rules! one_read {
     ($($t:ty),*) => {$(
-        impl<S: crate::expr::Slot> From<$t> for Bodies<BodyRead<S>>
+        impl<S: crate::expr::Slot> From<$t> for Bodies<S>
         where
             BodyRead<S>: From<$t>,
         {

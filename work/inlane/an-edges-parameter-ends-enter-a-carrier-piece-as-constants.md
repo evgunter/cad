@@ -50,3 +50,40 @@ Found by `from-f64-is-split-by-where-the-number-comes-from`, which read every `f
   entered through `from_computed`, so at `Sym` they are unknowns and not
   constants (`a_restated_views_ends_are_no_constants_of_a_span_that_moves`).
   Taken at `T`, they would move with the edge.
+
+## `restated`, read for a smaller fix (2026-12-24, `scalar/the-last-numbers-with-no-tangent`)
+
+It stays owed, and its fix is this row's: there is no final step that is
+`restated`'s alone.
+
+**What the number is.** `PeriodicNurbs3::clamped_view` takes its span as
+`f64`, so the ends that reach `restated` are places on the loop by type.
+`Curve3::clamped_net` holds the caller's ends in `T` and drops them to
+their value channel one call above; those are the ends the view should
+state. The other callers hold `f64` (`step-import`'s `opened`,
+`props/loop_area.rs`' concrete `Interval`), or a window in `T`
+(`cover/readings.rs`).
+
+**What a dual reads today is right for a view at fixed places**: the
+knots, the poles and the stated ends all move as the loop does, and the
+view evaluates to the loop's own derivative
+(`at_a_dual_a_clamped_view_reads_the_loops_derivative_wherever_it_is_cut`,
+`at_a_dual_a_whole_turns_shift_moves_with_the_period`). What is lost is
+the motion of an end that the caller's edge moves.
+
+**Why the end cannot be taken in `T` at `restated` alone.** The piece's
+end poles are inserted at the cut, and the cut is a constant of the loop.
+Stating the caller's moving end over poles cut at a fixed one makes a view
+that is no longer the loop at a dual. So the end and the cut go to `T`
+together, in one change:
+
+1. `clamped_view` takes its ends in `T`, and a caller with only a bracket
+   or a number says what it is;
+2. the cut is made at `T` (`NurbsCurve3::split_at` and `inserted`, already
+   on this row), at the caller's end less the turns of the held period;
+3. where an end falls on a knot by value, the view is cut at that knot
+   today. The knot and the end can move differently, so the cut there
+   needs the end inserted beside the knot, and not in its place;
+4. a cut less whole turns has the bits of today's `s0 - shift` where the
+   period's turns are exact. The interpolated loops' period is 1. Whether
+   any view of another period moves a bit is not measured.

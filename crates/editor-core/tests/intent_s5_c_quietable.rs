@@ -59,6 +59,7 @@ fn prism(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>, h: f64) -> (ProfileD
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -564,10 +565,8 @@ fn a_ball_pressed_into_a_plates_top_is_quietable() {
 /// and a block sunk 0.1 into the plate, its socket of 0.5 opening at its
 /// bottom about the same point: the overlap holds the slab the block is
 /// sunk by, outside the dome's carrier, so `Gap(dome, socket)` holds and
-/// stays loud. The ball and the block stand a quarter turn about `y`,
-/// keeping their seams off the other part's
-/// ([`two_revolves_with_aligned_seams_are_loud_today`]), so it is the
-/// region that decides each.
+/// stays loud. The ball and the block stand a quarter turn about `y`, so
+/// no seams cross and it is the region that decides each.
 ///
 /// *Breaks if* the region past a sphere's carrier is built too small or
 /// away from the carrier, so that its intersection with the overlap is
@@ -662,11 +661,8 @@ fn an_overlap_past_a_spheres_carrier_is_loud() {
 /// between the bore and the pin's wall quiets it.
 #[test]
 fn a_press_fit_ending_in_a_chamfer_is_quietable() {
-    // A quarter turn about the axis keeps the pin's seams off the bore's:
-    // unturned, the bore's seam crosses the cone's on the overlap's own
-    // boundary, which keeps the fit loud, a defect
-    // (`work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`,
-    // pinned by `two_revolves_with_aligned_seams_are_loud_today`).
+    // Turned, the pin's seams stand off the bore's; aligned, the fit is
+    // `a_fit_is_quieted_alike_wherever_its_seams_lie`'s.
     let doc = chamfered_press(&quarter_about_y([0.0; 3]));
     assert_eq!(holds_the_rule("chamfered press fit", &doc), vec![true]);
 }
@@ -691,36 +687,366 @@ fn chamfered_press(pin_at: &Frame) -> ProfileDoc {
     stood(doc, pin, pin_at)
 }
 
-/// **Two revolved parts whose seams lie at one azimuth are loud today,
-/// though a `Gap` between them holds**: the defect
-/// `work/atrest/a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable.md`
-/// records. Each part revolved about `y` and stood at the identity puts
-/// its seam at the same azimuth, and where two seams cross on the
-/// overlap's own boundary the census records a contact with a row,
-/// which `localize`'s `covered` reads as a touch no assertion speaks
-/// for. The chamfered press fit unturned crosses the bore's seam with
-/// the cone's; a ball of 0.5 pressed 0.03 up the shared pole axis into
-/// a socket of 0.5 crosses the two spheres' seams on the circle where
-/// they meet. Turned, each is quietable
-/// ([`a_press_fit_ending_in_a_chamfer_is_quietable`],
-/// [`a_ball_in_a_socket_is_quietable`]'s off-centre ball). A fix turns
-/// this row's verdicts to `true`.
-#[test]
-fn two_revolves_with_aligned_seams_are_loud_today() {
-    let chamfer = chamfered_press(&Frame::translation([0.0; 3]));
-    let raised = {
-        let doc = ProfileDoc::empty_derived("s5c-q-ball-raised", Tol::witness());
-        let (doc, socket) = socket(doc, 0.5);
-        let (doc, b) = ball(doc, 0.5);
-        let (doc, _) = place(doc, socket);
-        up(doc, b, 0.03)
-    };
-    for (label, doc) in [
-        ("chamfer, seams aligned", chamfer),
-        ("ball raised, seams aligned", raised),
-    ] {
-        assert_eq!(holds_the_rule(label, &doc), vec![false], "{label}");
+/// Turned by `a` about `y`, then moved by `by`.
+fn about_y(a: f64, by: [f64; 3]) -> Frame {
+    let (s, c) = a.sin_cos();
+    Frame {
+        columns: [[c, 0.0, -s], [0.0, 1.0, 0.0], [s, 0.0, c]],
+        translation: by,
     }
+}
+
+/// A tube about `y`: bore 0.5, outer radius 1, `y` from 0 to 1.
+fn tube(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    spun(doc, &[(0.5, 0.0), (1.0, 0.0), (1.0, 1.0), (0.5, 1.0)])
+}
+
+/// `inner` stood in `outer`, turned `turn` about their shared `y` and
+/// moved up by `up`; `inner_first` assembles it as the first copy.
+fn fitted(
+    (doc, outer): (ProfileDoc, RecipeNodeId),
+    inner: impl FnOnce(ProfileDoc) -> (ProfileDoc, RecipeNodeId),
+    (turn, up): (f64, f64),
+    inner_first: bool,
+) -> ProfileDoc {
+    let (doc, inner) = inner(doc);
+    let at = about_y(turn, [0.0, up, 0.0]);
+    if inner_first {
+        place(stood(doc, inner, &at), outer).0
+    } else {
+        stood(place(doc, outer).0, inner, &at)
+    }
+}
+
+/// The faces of every pair a holding `Gap` over quiets the one finding
+/// of `doc` by, outer then inner, by their names alone.
+fn quieted_by(label: &str, doc: &ProfileDoc) -> Vec<[editor_core::StableName; 2]> {
+    let [orders] = quieting_orders(label, doc)
+        .try_into()
+        .unwrap_or_else(|o: Vec<_>| panic!("{label}: one finding: {o:?}"));
+    orders
+        .into_iter()
+        .map(|(outer, inner)| [outer.face, inner.face])
+        .collect()
+}
+
+/// **The faces of the pair the one finding of `doc` carries**, outer then
+/// inner, by name, `None` where it carries none; a `Gap` over the pair as
+/// it is written quiets it.
+fn carried(label: &str, doc: &ProfileDoc) -> Option<[editor_core::StableName; 2]> {
+    let [finding] = findings(doc)
+        .try_into()
+        .unwrap_or_else(|f: Vec<_>| panic!("{label}: one finding: {f:?}"));
+    let pair = finding.quieting?;
+    let [outer, inner] = &pair.references;
+    let (quieted, assertion) = gap_over(doc, [outer.operand(doc), inner.operand(doc)]);
+    assert!(
+        findings(&quieted)
+            .iter()
+            .any(|f| f.quiet == Some(assertion)),
+        "{label}: a Gap over the carried pair quiets it"
+    );
+    Some([pair.outer.face, pair.inner.face])
+}
+
+/// Whether `found` holds, among its evidence, two edges that cross.
+fn holds_a_crossing(found: &[InterferenceFinding]) -> bool {
+    found.iter().any(|f| {
+        f.evidence.iter().any(|e| {
+            matches!(
+                e,
+                topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::EdgeEdgeCross { .. },
+                    ..
+                }
+            )
+        })
+    })
+}
+
+/// **A fit is quieted by the same pairs wherever its seams lie.** The
+/// chamfered pin, and a ball of 0.5 pressed 0.03 up a socket of 0.5: with
+/// the seams at one azimuth, two of them cross on the overlap's own
+/// boundary, which the census records as a touch, and turned they do not.
+/// The solids are the same, so every candidate `Gap`, either face first,
+/// answers alike at both.
+///
+/// *Breaks if* a touch on the overlap's boundary keeps a finding loud
+/// (`localize`'s `covered`).
+#[test]
+fn a_fit_is_quieted_alike_wherever_its_seams_lie() {
+    let chamfer = |turn| chamfered_press(&about_y(turn, [0.0; 3]));
+    let raised = |turn| {
+        let doc = ProfileDoc::empty_derived("s5c-q-ball-raised", Tol::witness());
+        fitted(socket(doc, 0.5), |doc| ball(doc, 0.5), (turn, 0.03), false)
+    };
+    for (label, aligned, turned) in [
+        ("chamfer", chamfer(0.0), chamfer(1.0)),
+        ("ball raised", raised(0.0), raised(1.0)),
+    ] {
+        assert!(
+            holds_a_crossing(&findings(&aligned)),
+            "{label}: two seams cross"
+        );
+        assert!(
+            !holds_a_crossing(&findings(&turned)),
+            "{label}: turned, none does"
+        );
+        let (aligned, turned) = (quieted_by(label, &aligned), quieted_by(label, &turned));
+        assert!(
+            aligned.len() >= 2,
+            "{label}: either face first: {aligned:?}"
+        );
+        assert_eq!(aligned, turned, "{label}: the same pairs quiet it");
+    }
+}
+
+/// **So it is on every kind of wall, whichever part is assembled first**:
+/// a bore's seam crossed by a cone's, a torus's and a sphere's.
+#[test]
+fn a_seam_crossed_on_any_wall_leaves_the_fit_quietable() {
+    type Pin = fn(ProfileDoc) -> (ProfileDoc, RecipeNodeId);
+    let cone: Pin = |doc| {
+        spun(
+            doc,
+            &[
+                (0.0, -0.5),
+                (0.505, -0.5),
+                (0.505, 0.6),
+                (0.45, 0.655),
+                (0.0, 0.655),
+            ],
+        )
+    };
+    let torus: Pin = |doc| {
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+        revolved(
+            doc,
+            vec![
+                ProgramStep::At(len2([0.0, -0.5])),
+                to(0.505, -0.5),
+                to(0.505, 0.6),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Point(len2([0.45, 0.655])),
+                    b: scl(0.3),
+                }),
+                to(0.0, 0.655),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ],
+        )
+    };
+    // A nose about `(0, 0.5)`, its arc from the wall up to the axis.
+    let sphere: Pin = |doc| {
+        let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])));
+        let turned = 0.505_f64.atan2(0.1);
+        revolved(
+            doc,
+            vec![
+                ProgramStep::At(len2([0.0, -0.5])),
+                to(0.505, -0.5),
+                to(0.505, 0.6),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Point(len2([0.0, 0.5 + 0.505_f64.hypot(0.1)])),
+                    b: scl((turned / 4.0).tan()),
+                }),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ],
+        )
+    };
+    for (label, pin) in [("cone", cone), ("torus", torus), ("sphere", sphere)] {
+        for pin_first in [false, true] {
+            let at = |turn| {
+                let doc = ProfileDoc::empty_derived("s5c-q-seam-walls", Tol::witness());
+                fitted(tube(doc), pin, (turn, 0.0), pin_first)
+            };
+            let label = format!("{label}, pin first {pin_first}");
+            let (aligned, turned) = (at(0.0), at(1.0));
+            assert!(
+                holds_a_crossing(&findings(&aligned)),
+                "{label}: two seams cross"
+            );
+            let pair = carried(&label, &aligned);
+            assert!(pair.is_some(), "{label}: quietable, its seams aligned");
+            assert_eq!(pair, carried(&label, &turned), "{label}: by the same pair");
+        }
+    }
+}
+
+/// **A seam that crosses a real edge on the overlap leaves the fit
+/// quietable**: a ball of 0.5 sunk over a block's edge, its seam turned to
+/// the azimuth where the edge enters the ball, and off it.
+#[test]
+fn a_seam_crossing_a_real_edge_leaves_the_fit_quietable() {
+    let c = [0.9, 1.3, 0.3];
+    // The block's edge `x = 1, y = 1` enters the ball `half` along `z`
+    // from its centre.
+    let half = (0.25_f64 - 0.01 - 0.09).sqrt();
+    let azimuth = half.atan2(0.1);
+    let at = |turn: f64| {
+        let doc = ProfileDoc::empty_derived("s5c-q-seam-edge", Tol::witness());
+        let (doc, block) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, b) = ball(doc, 0.5);
+        let (doc, _) = place(doc, block);
+        stood(doc, b, &about_y(turn - azimuth, c))
+    };
+    let (crossed, clear) = (at(0.0), at(1.0));
+    assert!(
+        holds_a_crossing(&findings(&crossed)),
+        "the seam crosses the edge"
+    );
+    let pair = carried("seam on an edge", &crossed);
+    assert!(pair.is_some(), "quietable, its seam on the block's edge");
+    assert_eq!(pair, carried("seam off the edge", &clear));
+}
+
+/// **A seam lying in a plate's top leaves the fit quietable**: a rod of
+/// 0.2 lying along `y`, its axis 0.1 over the top, with a foot under it
+/// sunk into the plate. The rod's seam is turned to the azimuth where its
+/// wall enters the top, so the whole seam lies in the top and its two ends
+/// stand on it, and off it; a `Gap` between the top and the foot's
+/// underside quiets both. So it is for a rod whose wall is one face, on
+/// both sides of its seam. One whose wall is two halves is loud today
+/// where their joint lies in the top: the touches are the overlap's, but
+/// the census leaves the half above the top undecided against it, and
+/// that half bounds no overlap
+/// (`work/atrest/an-undecided-pair-off-the-overlap-keeps-a-fit-loud.md`).
+/// A fix turns that verdict to `true`.
+#[test]
+fn a_seam_lying_in_a_face_leaves_the_fit_quietable() {
+    let at = |turn: f64, halved: bool| {
+        let doc = ProfileDoc::empty_derived("s5c-q-seam-lies", Tol::witness());
+        let (doc, block) = prism(doc, vec![outline(1.0)], 1.0);
+        let foot = vec![(-0.05, -0.3), (0.05, -0.3), (0.05, 0.3), (-0.05, 0.3)];
+        let (doc, foot) = prism(doc, crate::fixture::desc(vec![foot]).loops, 0.3);
+        let turn = std::f64::consts::FRAC_PI_6 + turn;
+        let (doc, rod, stood) = if halved {
+            let (doc, rod) = prism(doc, vec![circle(0.0, 0.0, 0.2)], 1.0);
+            let (s, c) = turn.sin_cos();
+            let lying = Frame {
+                columns: [[c, 0.0, -s], [-s, 0.0, -c], [0.0, 1.0, 0.0]],
+                translation: [0.0, -0.5, 0.35],
+            };
+            (doc, rod, lying)
+        } else {
+            let (doc, rod) = spun(doc, &[(0.0, -0.5), (0.2, -0.5), (0.2, 0.5), (0.0, 0.5)]);
+            (doc, rod, about_y(turn, [0.0, 0.0, 0.35]))
+        };
+        let rod = editor_core::Operand::output(rod, 0);
+        let (doc, rod) = crate::fixture::against(doc, foot, rod, &stood);
+        let (doc, footed) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(vec![foot.into(), rod.into()]),
+            },
+        );
+        let (doc, _) = place(doc, block);
+        in_world(doc, footed, &Frame::translation([0.0, 0.0, 0.75])).0
+    };
+    for halved in [false, true] {
+        for (label, turn, touching) in [("in the top", 0.0, 3), ("off the top", 1.0, 0)] {
+            let label = format!("seam {label}, halved {halved}");
+            let doc = at(turn, halved);
+            let touches = findings(&doc)
+                .iter()
+                .flat_map(|f| &f.evidence)
+                .filter_map(topo::census_contact_row)
+                .count();
+            assert_eq!(touches, touching, "{label}: the seam and its ends");
+            let loud_today = halved && touching > 0;
+            assert_eq!(carried(&label, &doc).is_none(), loud_today, "{label}");
+        }
+    }
+}
+
+/// How the arm of [`press_with_arm`] meets the plate's corner edge.
+#[derive(Clone, Copy, Debug)]
+enum Arm {
+    /// Its ridge rests across the edge, outside the plate.
+    Resting,
+    /// Its ridge stands clear of the plate.
+    Clear,
+    /// Its ridge crosses the edge and runs on into the plate.
+    Sunk,
+}
+
+/// A press fit (a 0.505 pin through a 0.5 bore in a plate), the pin
+/// carrying an arm over the plate and down past its corner, where it ends
+/// in a ridge that crosses the plate's upright edge `x = 1, y = 1` halfway
+/// up as `arm` says. The edge's two faces and the arm's hold no curve, so
+/// the census decides all that they meet at.
+fn press_with_arm(arm: Arm) -> ProfileDoc {
+    let doc = ProfileDoc::empty_derived("s5c-q-arm", Tol::witness());
+    let polygon = |points| crate::fixture::desc(vec![points]).loops;
+    let square = |lo: f64, hi: f64| polygon(vec![(lo, lo), (hi, lo), (hi, hi), (lo, hi)]);
+    let (doc, plate) = prism(doc, vec![outline(1.0), circle(0.0, 0.0, 0.5)], 1.0);
+    let (doc, pin) = prism(doc, vec![circle(0.0, 0.0, 0.505)], 1.9);
+    let (doc, bar) = prism(doc, square(-0.6, 1.5), 0.5);
+    let (doc, post) = prism(doc, square(1.1, 1.5), 1.3);
+    let (doc, ridge) = prism(doc, polygon(vec![(0.0, 0.0), (0.2, 0.3), (-0.2, 0.3)]), 0.8);
+    // The ridge widens along `m`, a bearing about the upright, and its line
+    // runs square to it: along the plate's corner at 45 degrees, into the
+    // plate at 105.
+    let (bearing, off) = match arm {
+        Arm::Resting => (45.0_f64, 0.0),
+        Arm::Clear => (45.0, 0.05),
+        Arm::Sunk => (105.0, 0.0),
+    };
+    let (sin, cos) = bearing.to_radians().sin_cos();
+    let (m, n) = ([cos, sin, 0.0], [-sin, cos, 0.0]);
+    // The pin's own frame stands 0.5 under the plate's.
+    let ridge_at = Frame {
+        columns: [[0.0, 0.0, 1.0], m, n],
+        translation: [
+            1.0 + off * m[0] - 0.4 * n[0],
+            1.0 + off * m[1] - 0.4 * n[1],
+            1.0,
+        ],
+    };
+    let (doc, bar) = slid(doc, pin, bar, [0.0, 0.0, 1.65]);
+    let (doc, post) = slid(doc, pin, post, [0.0, 0.0, 0.6]);
+    let (doc, ridge) = crate::fixture::against(doc, pin, ridge, &ridge_at);
+    let (doc, armed) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(vec![pin.into(), bar.into(), post.into(), ridge.into()]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    in_world(doc, armed, &Frame::translation([0.0, 0.0, -0.5])).0
+}
+
+/// **A touch off the overlap keeps the fit loud, and one on another
+/// overlap is that overlap's.** The pin's arm resting across the plate's
+/// edge touches it at a point no assertion over the bore speaks for, so
+/// the fit carries no pair; stood clear, it does. Sunk into the plate, the
+/// ridge crosses the edge on the boundary of a second overlap, which no
+/// opposed pair bounds: that finding is loud and carries none, and the
+/// press beside it carries its own.
+///
+/// *Breaks if* any two edges that cross are passed (the first case), or a
+/// touch on one overlap keeps another's finding loud (the last).
+#[test]
+fn a_crossing_is_spoken_for_only_on_an_overlap() {
+    let verdicts = |arm| {
+        let found = findings(&press_with_arm(arm));
+        assert_eq!(
+            holds_a_crossing(&found),
+            !matches!(arm, Arm::Clear),
+            "{arm:?}: whether the ridge crosses the edge"
+        );
+        let mut quietable: Vec<bool> = found
+            .iter()
+            .map(|f| {
+                assert!(f.is_loud(), "{arm:?}: nothing is asserted");
+                f.quieting.is_some()
+            })
+            .collect();
+        quietable.sort_unstable();
+        quietable
+    };
+    assert_eq!(verdicts(Arm::Resting), [false]);
+    assert_eq!(verdicts(Arm::Clear), [true]);
+    assert_eq!(verdicts(Arm::Sunk), [false, true]);
 }
 
 /// **Two pins in two bores of one pair are not quietable, and refuse at
@@ -851,5 +1177,182 @@ fn a_tilted_press_fit_is_quiet_and_its_axes_are_decided_in_band() {
                 }
             }
         }
+    }
+}
+
+/// A prism over the `(x, z)` polygon `points`, 0.6 long; [`upright`]
+/// stands it with its length along `y`, from -0.3 to 0.3.
+fn section(doc: ProfileDoc, points: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId) {
+    let points = points.iter().rev().map(|&(x, z)| (x, -z)).collect();
+    prism(doc, crate::fixture::desc(vec![points]).loops, 0.6)
+}
+
+/// Where [`section`]'s prism stands.
+fn upright() -> Frame {
+    Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]],
+        translation: [0.0, -0.3, 0.0],
+    }
+}
+
+/// **A touch on the overlap's edge that is no part of it keeps the
+/// finding loud.** One part is a foot sunk 0.1 into a plate and, beside
+/// it, a wedge whose edge rests on the plate's top along the line where
+/// the foot's side enters it. A bridge over both makes the part one
+/// pinched solid; without it the part is two. The wedge stands wholly
+/// above the top, and none of its faces bounds the overlap (D10
+/// `[assertions]`: "a touch of cells bounding those"), so a `Gap` between
+/// the top and the foot's underside says nothing of its contact.
+///
+/// *Breaks if* a touch is placed by its points alone, whatever cells it
+/// is of.
+#[test]
+fn a_wedge_resting_beside_a_sunk_foot_keeps_it_loud() {
+    for bridged in [false, true] {
+        let doc = ProfileDoc::empty_derived("s5c-q-wedge", Tol::witness());
+        let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, foot) = section(doc, &[(-0.5, 0.9), (0.0, 0.9), (0.0, 1.5), (-0.5, 1.5)]);
+        let (doc, wedge) = section(doc, &[(0.0, 1.0), (0.4, 1.2), (0.2, 1.5)]);
+        let (mut doc, wedge) = slid(doc, foot, wedge, [0.0; 3]);
+        let mut members = vec![foot.into(), wedge.into()];
+        if bridged {
+            let (d, bridge) = section(doc, &[(-0.5, 1.4), (0.6, 1.4), (0.6, 1.6), (-0.5, 1.6)]);
+            let (d, bridge) = slid(d, foot, bridge, [0.0; 3]);
+            members.push(bridge.into());
+            doc = d;
+        }
+        let (doc, part) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let (doc, _) = place(doc, plate);
+        let (doc, _) = in_world(doc, part, &upright());
+        let [finding] = findings(&doc).try_into().expect("one finding");
+        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+    }
+}
+
+/// **A face resting inside the overlap's rim keeps the finding loud**: a
+/// block sunk 0.1 into a plate, its underside recessed by the same 0.1,
+/// so that the recess's floor lies against the plate's top with the
+/// overlap all round it.
+///
+/// *Breaks if* two faces lying against each other are passed.
+#[test]
+fn a_face_resting_inside_the_overlaps_rim_keeps_it_loud() {
+    let doc = ProfileDoc::empty_derived("s5c-q-recess", Tol::witness());
+    let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+    let (doc, block) = prism(doc, vec![outline(0.6)], 0.6);
+    let (doc, tool) = prism(doc, vec![outline(0.3)], 0.4);
+    let (doc, tool) = slid(doc, block, tool, [0.0, 0.0, -0.3]);
+    let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
+    let (doc, block) = insert(
+        doc,
+        Node::Subtract {
+            from: plain(block),
+            tool: Bodies::spelled(vec![plain(tool)]),
+        },
+    );
+    let (doc, _) = place(doc, plate);
+    let (doc, _) = in_world(doc, block, &Frame::translation([0.0, 0.0, 0.9]));
+    let [finding] = findings(&doc).try_into().expect("one finding");
+    assert!(finding.quieting.is_none(), "{finding:?}");
+}
+
+/// **A corner resting beside a sunk one keeps the finding loud.** One
+/// block is sunk 0.1 into a plate; a second meets it along an upright
+/// line from the plate's top up, and rises from its lowest corner there.
+/// A bridge over both makes one pinched solid. The corner touches the top
+/// at the overlap's own vertex, and it is no part of the overlap.
+///
+/// *Breaks if* a vertex is placed by its point alone.
+#[test]
+fn a_corner_resting_beside_a_sunk_block_keeps_it_loud() {
+    let plain = |n| editor_core::BodyRead::plain(editor_core::Operand::Node(n));
+    let boxed = |doc, x: (f64, f64), h| {
+        let points = vec![(x.0, x.0), (x.1, x.0), (x.1, x.1), (x.0, x.1)];
+        prism(doc, crate::fixture::desc(vec![points]).loops, h)
+    };
+    for bridged in [false, true] {
+        let doc = ProfileDoc::empty_derived("s5c-q-corner", Tol::witness());
+        let (doc, plate) = prism(doc, vec![outline(1.0)], 1.0);
+        let (doc, near) = boxed(doc, (-0.5, 0.0), 0.6);
+        let (doc, far) = boxed(doc, (0.0, 0.5), 0.7);
+        let (doc, tool) = boxed(doc, (-1.5, 1.5), 1.0);
+        let (doc, far) = slid(doc, near, far, [0.0, 0.0, -0.1]);
+        // The half space under a plane through the corner, rising at 30
+        // degrees along the diagonal away from the sunk block.
+        let r = 0.5_f64.sqrt();
+        let (s, c) = std::f64::consts::FRAC_PI_6.sin_cos();
+        let up = [-r * s, -r * s, c];
+        let under = Frame {
+            columns: [[r * c, r * c, s], [-r, r, 0.0], up],
+            translation: [-up[0], -up[1], 0.1 - up[2]],
+        };
+        let (doc, tool) = crate::fixture::against(doc, near, tool, &under);
+        let (mut doc, far) = insert(
+            doc,
+            Node::Subtract {
+                from: plain(far),
+                tool: Bodies::spelled(vec![plain(tool)]),
+            },
+        );
+        let mut members = vec![plain(near), plain(far)];
+        if bridged {
+            let (d, bridge) = boxed(doc, (-0.5, 0.5), 0.2);
+            let (d, bridge) = slid(d, near, bridge, [0.0, 0.0, 0.5]);
+            members.push(plain(bridge));
+            doc = d;
+        }
+        let (doc, part) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        let (doc, _) = place(doc, plate);
+        let (doc, _) = in_world(doc, part, &Frame::translation([0.0, 0.0, 0.9]));
+        let found = findings(&doc);
+        let [finding] = &found[..] else {
+            panic!("one finding: {found:?}");
+        };
+        assert!(
+            finding.evidence.iter().any(|e| matches!(
+                e,
+                topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexOnFace { .. },
+                    ..
+                }
+            )),
+            "bridged {bridged}: the corner rests on the top"
+        );
+        assert!(finding.quieting.is_none(), "bridged {bridged}: {finding:?}");
+    }
+}
+
+/// **A disc sunk 0.1 into a chamfered tube's top is loud today**, though
+/// the overlap lies between the tube's top and the disc's underside. With
+/// the disc's lower rim on the chamfer's, a run of two rims is placed on
+/// no overlap
+/// (`work/atrest/a-fit-whose-rims-coincide-along-a-curve-is-never-quietable.md`).
+/// With the rims apart nothing coincides, and what keeps it loud is an
+/// undecided pair one of whose faces, the tube's outer wall, bounds no
+/// overlap
+/// (`work/atrest/an-undecided-pair-off-the-overlap-keeps-a-fit-loud.md`),
+/// at any turn. A fix turns a verdict to `true`.
+#[test]
+fn a_disc_sunk_in_a_chamfered_top_is_loud_today() {
+    for (label, rim) in [("rims coincide", 0.9), ("rims apart", 0.85)] {
+        let doc = ProfileDoc::empty_derived("s5c-q-rims", Tol::witness());
+        let (doc, tube) = spun(
+            doc,
+            &[(0.5, 0.0), (1.0, 0.0), (1.0, rim), (0.8, 1.0), (0.5, 1.0)],
+        );
+        let (doc, disc) = spun(doc, &[(0.0, 0.9), (1.0, 0.9), (1.1, 1.5), (0.0, 1.5)]);
+        let (doc, _) = place(doc, tube);
+        let doc = stood(doc, disc, &about_y(1.0, [0.0; 3]));
+        assert_eq!(carried(label, &doc), None, "{label}");
     }
 }

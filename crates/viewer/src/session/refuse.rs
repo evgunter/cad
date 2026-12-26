@@ -2093,7 +2093,9 @@ impl Refusal {
                     "deleting ",
                     node(held),
                     " would hand the product one member of a family, and the product reads a \
-                     whole body; set the product first"
+                     whole body: press “",
+                    crate::group::TAKE_OUT_OF_THE_PRODUCT,
+                    "” first"
                 ),
                 editor_core::continuation::SpliceFault::MemberOfAMember { .. } => say!(
                     out,

@@ -288,8 +288,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "Minted": ("argued", "interior to editor-core (off its root), the mint family: a "
                          "consumer holds ids, never the mint log, and a snapshot refusal "
                          "crosses as its tag word"),
-    "ParamValue": ("argued", "interior to editor-core (off its root), a curated face "
-                             "of a different shape"),
     "Qualifier": ("argued", "interior to editor-core (off its root), the naming interior"),
     "RecipeEditRef": ("argued", "the telemetry half, deliberately interior, "
                                 "crates/pncad/src/select.rs"),

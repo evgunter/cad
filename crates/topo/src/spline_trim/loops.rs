@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use geom::NurbsSurface;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
-use geom_core::{Band, Decide, Margin, Real, Sign};
+use geom_core::{Band, Decide, Margin, Real};
 
 use super::side::{Loop, Row};
 use super::{
@@ -31,7 +31,7 @@ use crate::entity::FaceKey;
 use crate::pcurves::{
     FaceLift, PIECE_VISITS, RingPlacementError, SplineTrimGap, WINDOW_SHARE, unread,
 };
-use crate::validate::decide;
+use crate::validate::decide_positive;
 
 /// How many pairs of pieces, or of runs of them, one pair of loops may
 /// have read. A cap: loops that spend it are not shown apart, which
@@ -419,11 +419,8 @@ impl<S: Decide<Value = S>> LoopsApart<'_, S> {
             unread::<T>(self.band).map_err(|_| None)?;
             return Err(None);
         };
-        match decide(SplineTrimRead::Clear, Margin::<T>::bound(least), charged) {
-            Ok(Sign::Positive) => Ok(()),
-            Ok(_) => Err(None),
-            Err(diag) => Err(Some(diag.erased())),
-        }
+        decide_positive(SplineTrimRead::Clear, Margin::<T>::at_least(least), charged)
+            .map_err(|diag| Some(diag.erased()))
     }
 
     /// The least way read between `a` and `b`, where every pair of their

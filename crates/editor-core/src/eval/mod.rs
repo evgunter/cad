@@ -31,6 +31,7 @@ pub mod measure;
 pub mod members;
 mod memo;
 pub(crate) mod parts;
+mod ports;
 
 use crate::say;
 use crate::sentence;
@@ -62,6 +63,7 @@ pub use counters::EvalCounters;
 pub(crate) use framed::{Frame, GraftIn};
 pub use framed::{Framed, Held};
 pub use memo::{ContentBits, ContentKey, KeyHasher, NamingKey};
+pub(crate) use ports::{NodePorts, OutputPorts};
 pub use site::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
 pub(crate) use topo::Seat;
 use underway::Left;
@@ -198,7 +200,7 @@ pub struct Evaluation<T: topo::AtRestPolicy + Decide> {
     pub env: crate::expr::VarEnv<T>,
     /// Each output variable of the evaluated document and the port that
     /// defines it: what [`Self::table`] reads a variable through.
-    reads: Arc<BTreeMap<crate::VarId, (RecipeNodeId, u8)>>,
+    reads: Arc<OutputPorts>,
     /// Each source of the evaluated document reading an output whole, and
     /// that output's port ([`crate::Doc::source_ports`]): a source's table
     /// is its body's.
@@ -372,9 +374,10 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// document.
     pub fn output_var(&self, node: RecipeNodeId, port: u8) -> Option<crate::VarId> {
         self.reads
+            .of_node(node)
             .iter()
-            .find(|(_, at)| **at == (node, port))
-            .map(|(&var, _)| var)
+            .find(|(at, _)| *at == port)
+            .map(|&(_, var)| var)
     }
 
     /// **The variables of `node` that carry names**, in port order: one
@@ -382,14 +385,12 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
     /// each port its members hold bodies at, the family of bodies its
     /// read gathers there ([`FamilyResult::bodies`]).
     pub fn named_outputs(&self, node: RecipeNodeId) -> Vec<crate::VarId> {
-        let mut ports: Vec<(u8, crate::VarId)> = self
-            .reads
+        self.reads
+            .of_node(node)
             .iter()
-            .filter(|&(&var, &(at, _))| at == node && self.output_names(var).is_some())
-            .map(|(&var, &(_, port))| (port, var))
-            .collect();
-        ports.sort_unstable();
-        ports.into_iter().map(|(_, var)| var).collect()
+            .map(|&(_, var)| var)
+            .filter(|&var| self.output_names(var).is_some())
+            .collect()
     }
 
     /// **The variable `at` names**: a read as it is; a node named alone
@@ -548,6 +549,22 @@ impl<T: topo::AtRestPolicy + Decide> Evaluation<T> {
         &self,
     ) -> impl Iterator<Item = (RecipeNodeId, Result<Stand<'_, T>, NodeStanding>)> + '_ {
         stands_of(&self.nodes)
+    }
+
+    /// **The least work factor at which every answer this evaluation
+    /// holds would have been given** ([`EvalOptions::allowance`]): the
+    /// largest need of a node with a value ([`Stand::need`] is one
+    /// node's, and Python's `needed_work_factor` reads both), and 1 for
+    /// almost every document. The document records
+    /// no factor, so one that needs more than 1 is refused at the default
+    /// wherever it is opened next.
+    ///
+    /// It is of the answers alone, whatever factor each was made at. A
+    /// refused node adds nothing: it may answer at a larger factor, and
+    /// its refusal names the cap it reached ([`NodeErrorKind::capped`]).
+    #[must_use]
+    pub fn work_need(&self) -> geom_core::WorkNeed {
+        need_of(&self.nodes)
     }
 
     /// The standing of the first node of the document that this run was not
@@ -1306,6 +1323,14 @@ impl<T: topo::AtRestPolicy + Decide> FamilyBodies<T> {
             .and_then(|place| place.body.as_ref())
     }
 
+    /// **The place of the member at `at`**, its index values, among
+    /// these places.
+    pub(crate) fn position(&self, at: &[u32]) -> Option<usize> {
+        (self.places)
+            .binary_search_by(|place| place.at.as_slice().cmp(at))
+            .ok()
+    }
+
     /// The family's one name table.
     pub fn table(&self) -> &NameTable {
         self.names.table()
@@ -1400,6 +1425,17 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
         }
     }
 
+    /// The least work factor at which it would have been answered
+    /// ([`NodeValue::need`]; a family's, what its members needed
+    /// together). The whole run's is [`Evaluation::work_need`].
+    #[must_use]
+    pub fn need(self) -> geom_core::WorkNeed {
+        match self {
+            Self::Value(v) => v.need,
+            Self::Family(f) => f.members.members.iter().map(|(_, v)| v.need).collect(),
+        }
+    }
+
     /// Its coincidences ([`NodeValue::coincidences`]).
     #[must_use]
     pub fn coincidences(self) -> &'v Arc<[crate::coincide::NamedCoincidence]> {
@@ -1478,6 +1514,14 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// placement's. A carried
     /// pose reads it ([`crate::pose::PoseDef::Carried`]).
     pub motion: Option<geom_core::RigidMotion<T>>,
+    /// **The least work factor at which the node's op would have
+    /// answered** ([`geom_core::WorkNeed`]): the op's own, and none of
+    /// what it reads. An instance's is what its part's run needed, whose
+    /// findings it holds as well as its product. A function of what the op
+    /// answered and not of the factor the run was given, so it rides the
+    /// value: one taken from a prior or a store brings the need it was
+    /// made with. No key reads it. **Not persisted.**
+    pub need: geom_core::WorkNeed,
     /// **The family a member stands for**, in one member's view of its
     /// family ([`members`]): what a read of the family whole sees. Its
     /// family opens in `wire::reads` alone, where the node's list of
@@ -1582,6 +1626,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             escalations: Arc::new(Vec::new()),
             marks: Arc::default(),
             motion: None,
+            need: out.need,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
@@ -1613,6 +1658,7 @@ impl NodeValue<f64> {
             escalations: Arc::new(vec![]),
             marks: Arc::default(),
             motion: None,
+            need: geom_core::WorkNeed::ONE,
             family: None,
             witness: WitnessSlot::default(),
             content_key: ContentKey(0),
@@ -1710,10 +1756,12 @@ impl Evaluation<f64> {
             .into_iter()
             .map(|(id, value)| (id, Arc::new(NodeResult::Ok(value))))
             .collect();
-        let reads = nodes
-            .keys()
-            .map(|&node| (Self::hand_read(node), (node, 0)))
-            .collect();
+        let reads = OutputPorts::hand_built(
+            nodes
+                .keys()
+                .map(|&node| (Self::hand_read(node), (node, 0)))
+                .collect(),
+        );
         Self {
             epoch: crate::eval::Epoch::mint(),
             document,
@@ -2046,7 +2094,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
     pub bodies: Vec<Option<Framed<T>>>,
-    /// Whether it is a family, whatever its count.
+    /// Whether it is a family, whatever its count, and less the members
+    /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
     /// Its names, indexing `bodies` by position: the member's own.
     pub table: Arc<crate::names::NameTable>,
@@ -2575,6 +2624,19 @@ impl geom_core::Tell for PathSweepRefusal {
     }
 }
 
+/// **Why a list cannot leave a member out** ([`NodeErrorKind::MemberLeftOut`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LeftOutFault {
+    /// The family has no member at the key, as a member read's index
+    /// leaves its range ([`NodeErrorKind::MemberOutOfRange`]).
+    NoSuchMember,
+    /// Two keys came to one value (`…xs less xs[a], xs[b]`): each is one
+    /// member's, so two that agree are refused, never read as one. A key
+    /// written twice is refused at the doors
+    /// ([`crate::InputFault::LeftOutTwice`]).
+    Twice,
+}
+
 /// The closed set of node-evaluation failures. Kernel errors are
 /// carried UNALTERED (spec D2: no stringification).
 #[derive(Debug, Clone)]
@@ -2911,6 +2973,17 @@ pub enum NodeErrorKind {
         input: RecipeNodeId,
         /// The index values as authored, one per index of the family.
         at: Vec<i64>,
+    },
+    /// **A family spliced into a list leaves out a member it cannot**
+    /// (`…xs less xs[k]`): one the family has not, or one it leaves out
+    /// already ([`LeftOutFault`]).
+    MemberLeftOut {
+        /// The operation whose family was read.
+        input: RecipeNodeId,
+        /// The member's index values, one per index of the family.
+        at: Vec<i64>,
+        /// Why.
+        fault: LeftOutFault,
     },
     /// **A family that refused at one value of its indices**, naming
     /// the member (D10 `[repetition]`): a definer that refused there.
@@ -3850,7 +3923,10 @@ impl crate::spoken::Say for NodeErrorKind {
             ),
             Self::PieceShape { pick, family } => {
                 let (is, recourse) = if *family {
-                    ("a family", "read one member of it by index")
+                    (
+                        "a family",
+                        "read the copy whole, or place that member by itself and read its copy",
+                    )
                 } else {
                     ("one body", "read it without an index")
                 };
@@ -3870,6 +3946,26 @@ impl crate::spoken::Say for NodeErrorKind {
                         " has no member at [{}], which is outside its indices' range. {}",
                         at.join(", "),
                         crate::sentence::Recourse("read a member each index's count holds")
+                    )
+                )
+            }
+            Self::MemberLeftOut { input, at, fault } => {
+                let at: Vec<String> = at.iter().map(i64::to_string).collect();
+                let (why, recourse) = match fault {
+                    LeftOutFault::NoSuchMember => (
+                        "and it has none there: that is outside its indices' range",
+                        "leave out a member each index's count holds, or none",
+                    ),
+                    LeftOutFault::Twice => ("twice", "leave each member out once"),
+                };
+                say!(
+                    f,
+                    "a list leaves out the member of ",
+                    by.node(*input),
+                    format_args!(
+                        " at [{}] {why}. {}",
+                        at.join(", "),
+                        crate::sentence::Recourse(recourse)
                     )
                 )
             }
@@ -4134,7 +4230,8 @@ impl NodeErrorKind {
                     refusal,
                 })
             }),
-            // The one operation whose questions read an allowance.
+            // The operation that an allowance reaches
+            // (`verbs::VerbOut::need`).
             Self::Shell(refusal) => Holds::Own(refusal.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
@@ -4171,6 +4268,7 @@ impl NodeErrorKind {
             | Self::EmptyOperand { .. }
             | Self::PastSessionBox { .. }
             | Self::MemberOutOfRange { .. }
+            | Self::MemberLeftOut { .. }
             | Self::TwoBinders { .. }
             | Self::YieldsNothing { .. }
             | Self::IndexCount { .. }
@@ -4870,7 +4968,8 @@ pub struct EvalOptions {
     /// (`geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP` and
     /// `OFFSET_FIT_WORK`). A node that reached a cap says so
     /// ([`NodeErrorKind::capped`]), and a run at a larger factor may
-    /// answer it.
+    /// answer it. What the answers needed of it is
+    /// [`Evaluation::work_need`].
     ///
     /// It decides whether a node has a value, never which, so it enters
     /// no key and the document records none: a run at one factor reads a
@@ -5189,6 +5288,18 @@ pub trait ProfileLane: profile_lane::Sealed {
         None
     }
 
+    /// **`nominal`, sharing what it holds with `env`** where the two bind
+    /// alike ([`crate::shared_map::SharedMap`]), so that each node asks
+    /// whether they do ([`Self::is_first_pass`]) of what its member bound,
+    /// and not of the document's variables. `nominal` as it is on every
+    /// scalar that is never the first pass.
+    fn nominal_env(
+        _env: &crate::expr::VarEnv<Self>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        nominal
+    }
+
     /// **This lane's results as the nominal document's**, where this
     /// lane is the first pass ([`Self::pass_one`]'s condition): what a
     /// profile reading a trace resolves its first pass off
@@ -5248,6 +5359,17 @@ impl ProfileLane for f64 {
         binds_nominal(params, nominal).then_some(chain)
     }
 
+    fn nominal_env(
+        env: &crate::expr::VarEnv<f64>,
+        nominal: crate::expr::VarEnv<f64>,
+    ) -> crate::expr::VarEnv<f64> {
+        if binds_nominal(env, &nominal) {
+            env.clone()
+        } else {
+            nominal
+        }
+    }
+
     #[allow(private_interfaces)] // the trait's own
     fn nominal_results<'r>(
         results: &'r results::Results<'_, f64>,
@@ -5272,14 +5394,9 @@ fn binds_nominal(params: &crate::expr::VarEnv<f64>, nominal: &crate::expr::VarEn
         (ParamValue::Count(n), ParamValue::Count(m)) => n == m,
         _ => false,
     };
-    params.bindings.len() == nominal.bindings.len()
-        && params
-            .bindings
-            .iter()
-            .zip(&nominal.bindings)
-            .all(|((v, a), (w, b))| v == w && same(a, b))
-        && params.refused == nominal.refused
-        && params.written == nominal.written
+    params.bindings.same_by(&nominal.bindings, same)
+        && params.refused.same_by(&nominal.refused, |a, b| a == b)
+        && params.written.same_by(&nominal.written, |(), ()| true)
 }
 
 /// `f64` wearing a counter, and a lane of its own: its second pass
@@ -5343,6 +5460,14 @@ impl crate::mate::SolveScalar for geom_core::Interval {
         self.exactly_zero()
     }
 
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn holds_a_tangent() -> bool {
+        false
+    }
+
     fn solve_atan2(y: Self, x: Self) -> Self {
         crate::mate::solve::box_atan2(y, x)
     }
@@ -5370,24 +5495,36 @@ where
         T::spins_by_frames()
     }
 
-    /// As the value channel's: a coordinate exactly zero over the lane's
-    /// whole box is constant there, so its tangent is zero too.
+    /// As the value channel's. A point box is one value of the parameter,
+    /// so a coordinate exactly zero over it may still move with it: what
+    /// tightens a reading keeps the tangent ([`Self::read_exactly`]).
+    ///
+    /// [`Self::read_exactly`]: crate::mate::SolveScalar::read_exactly
     fn exactly_zero(self) -> bool {
         self.value.exactly_zero()
     }
 
-    /// The value and every slot's derivative zero everywhere: a value
-    /// zero only at the seed's point is no zero of the function.
-    ///
-    /// Its readers (`mate::turn::aligned`, `across`, `Chart::charted`'s
-    /// identity shortcut) SELECT a construction with it, so a dual build
-    /// selects by its tangent, against DL5.3, and a K-slot build's slot
-    /// `i` is not the one-slot build seeded on parameter `i` through them:
-    /// `work/msolve/a-mate-charts-aligned-test-at-a-dual-reads-every-slot-and-selects-by-tangent.md`.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        let value = T::read_exactly(exact.map(|x| x.value), || read.map(|x| x.value));
+        core::array::from_fn(|i| Self {
+            value: value[i],
+            deriv: read[i].deriv,
+        })
+    }
+
+    fn holds_a_tangent() -> bool {
+        true
+    }
+
+    /// As the value channel's: its readers select a construction with it,
+    /// which a dual does on its value alone (DL5.3), and each construction
+    /// carries the tangent.
     fn zero_everywhere(self) -> bool {
-        let mut zero = self.value.zero_everywhere();
-        self.deriv.each(|d| zero &= d.zero_everywhere());
-        zero
+        self.value.zero_everywhere()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -5457,6 +5594,20 @@ where
     /// variable the face's normal does.
     fn spins_by_frames() -> bool {
         true
+    }
+
+    /// Over a scalar with a tangent, the reading as it is: its node
+    /// writes what its value is, and `exact`'s would write a constant for
+    /// one that moves.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        if T::holds_a_tangent() { read() } else { exact }
+    }
+
+    fn holds_a_tangent() -> bool {
+        T::holds_a_tangent()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {
@@ -6461,9 +6612,22 @@ pub struct ReadEvaluation<T: topo::AtRestPolicy + Decide>(
     /// Its nodes those asked for and what they read; its order the
     /// document's.
     Evaluation<T>,
+    /// What the runs before it left that it was not asked for
+    /// ([`Self::remembering`]).
+    Option<Arc<underway::Unreached<T>>>,
 );
 
 impl<T: topo::AtRestPolicy + Decide> ReadEvaluation<T> {
+    /// **This run, which as a memo holds what `before` does beside its
+    /// own**: the next run may ask for nodes this one was not asked for
+    /// and an earlier one was. No reader sees them.
+    pub(crate) fn remembering(mut self, before: &dyn PriorRun<T>) -> Self {
+        self.1 = (before.left())
+            .unreached_by(&self.0.nodes, &self.0.parts)
+            .map(Arc::new);
+        self
+    }
+
     /// [`Evaluation::stand`].
     ///
     /// # Errors
@@ -6611,7 +6775,7 @@ where
         prior: Prior::run(left.as_ref()),
         ..Request::default()
     };
-    evaluate_at_descent(doc, request, cancel, opts, tol).map(ReadEvaluation)
+    evaluate_at_descent(doc, request, cancel, opts, tol).map(|ev| ReadEvaluation(ev, None))
 }
 
 /// **Whether an `f64` lane over the nominal takes the first pass's
@@ -6895,7 +7059,7 @@ where
     // The NOMINAL environment, built beside the lane one and carried
     // with it as `wire::LaneEnv::nominal` — what it is and who reads
     // it is stated there; why the key owes it, at `tag::slot`.
-    let nominal_env = doc.var_env::<f64>();
+    let nominal_env = T::nominal_env(&env, doc.var_env::<f64>());
     // A profile reading a face's trace resolves its first pass off the
     // nominal document's bodies (`wire::trace`), as every program
     // expression resolves off the nominal environment: a lane that is
@@ -7145,7 +7309,7 @@ where
                 .collect(),
             order,
             env: env.clone(),
-            reads: Arc::new(doc.output_ports()),
+            reads: Arc::new(OutputPorts::of(doc)),
             sourced: Arc::new(doc.source_ports()),
             spaces: Arc::new(doc.spaces()),
             sym_table: geom_core::sym::table(),
@@ -7278,6 +7442,15 @@ fn stands_of<T: topo::AtRestPolicy + Decide>(
             }),
         )
     })
+}
+
+/// What the answers among `nodes` needed together
+/// ([`Evaluation::work_need`]).
+fn need_of<T: topo::AtRestPolicy + Decide>(nodes: &results::Settled<T>) -> geom_core::WorkNeed {
+    stands_of(nodes)
+        .filter_map(|(_, stand)| stand.ok())
+        .map(Stand::need)
+        .collect()
 }
 
 /// The results a run settled, whole or stopped.
@@ -7576,7 +7749,7 @@ where
         part_evaluations: 0,
         appearance: resolved_appearance,
         env: doc.var_env::<T>(),
-        reads: Arc::new(doc.output_ports()),
+        reads: Arc::new(OutputPorts::of(doc)),
         sourced: Arc::new(doc.source_ports()),
         spaces: Arc::new(doc.spaces()),
         parts_sym: Vec::new(),
@@ -8691,6 +8864,7 @@ where
                     carry: out.carry,
                     coincidences: out.coincidences,
                     motion: out.motion,
+                    need: out.need,
                     family: None,
                     verdicts: Arc::new(recorded.verdicts),
                     escalations,
@@ -8962,9 +9136,13 @@ mod tag {
         /// written only by a node holding one, so a node of plain reads
         /// keeps its stream; then each indexed read's place among the
         /// node's body seats and its number of indices. The index
-        /// values are slots, fed with the slot values.
+        /// values are slots, fed with the slot values. `LEFT_OUT` is the
+        /// word before the keys its splices leave out
+        /// ([`crate::Spell::left_out`]), as sparely: each splice's place,
+        /// its number of keys and each key's number of indices.
         index {
             READS = 1,
+            LEFT_OUT = 2,
         }
         /// A family's members ([`super::members`]): a member's key is
         /// its operation's at one value of its indices, then `AT` and
@@ -9894,6 +10072,7 @@ where
         Node::Extrude {
             profile: _,
             distance: _,
+            slide: _,
         }
         | Node::Revolve {
             profile: _,
@@ -9921,6 +10100,26 @@ where
         for (place, rank) in indexed {
             h.write_u64(place as u64);
             h.write_u64(rank as u64);
+        }
+    }
+    // Which reads leave members out, and how many of what rank: the keys
+    // themselves are slot values, fed below.
+    let less: Vec<(usize, &[Vec<crate::VarId>])> = node
+        .body_reads()
+        .into_iter()
+        .enumerate()
+        .filter_map(|(place, (seat, _))| Some((place, node.family_read(seat)?)))
+        .filter(|(_, less)| !less.is_empty())
+        .collect();
+    if !less.is_empty() {
+        h.write_tag(tag::index::LEFT_OUT);
+        h.write_u64(less.len() as u64);
+        for (place, keys) in less {
+            h.write_u64(place as u64);
+            h.write_u64(keys.len() as u64);
+            for key in keys {
+                h.write_u64(key.len() as u64);
+            }
         }
     }
     let picked: Vec<(usize, &crate::var::Pick)> = node
@@ -10113,7 +10312,6 @@ fn verb_tag(verb: profile::Verb) -> u8 {
         V::ContinueTo => 42,
         V::ArcTo => 18,
         V::EllipseTo => 45,
-        V::TangentArcTo => 21,
         V::ArcOnto => 43,
         V::Fillet => 22,
         V::FarEndTo => 23,
@@ -10128,13 +10326,14 @@ fn verb_tag(verb: profile::Verb) -> u8 {
     }
 }
 
-/// The tag numbers [`verb_tag`] may not use: retired by the §2c
-/// re-spell along with the verbs that held them, and dead for good.
+/// The tag numbers [`verb_tag`] may not use: retired with the verbs
+/// that held them, and dead for good.
 #[cfg(test)]
 const RETIRED_VERB_TAGS: &[(u8, &str)] = &[
     (11, "AtOn"),
     (19, "ArcVia"),
     (20, "ArcCenter"),
+    (21, "TangentArcTo"),
     (25, "CloseToOn"),
     (28, "ArcContinue"),
     (29, "AtToward"),
@@ -10305,9 +10504,7 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(data) => spec(h, data),
         Step::EllipseTo {
             c,
@@ -10456,9 +10653,7 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ContinueTo(t) | Step::TangentArcTo(t) | Step::ArcOnto(t) => {
-            target(h, t)
-        }
+        Step::LineTo(t) | Step::ContinueTo(t) | Step::ArcOnto(t) => target(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,
@@ -10846,7 +11041,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
 /// Feeds one role segment: its word from [`seg_content_tag`], then the
 /// payload its variant carries.
 fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
-    use crate::names::{CapEnd, MeridianEnd, Qualifier, RoleSeg};
+    use crate::names::{CapEnd, LoftRim, MeridianEnd, Qualifier, RoleSeg};
     let cap = |c: CapEnd| match c {
         CapEnd::End => 1u8,
         CapEnd::Start => 2,
@@ -10976,9 +11171,22 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
         }
         RoleSeg::LoftWall(es) => {
             h.write_u64(es.len() as u64);
-            for (s, e) in es {
+            for (s, rim) in es {
                 h.write_id(s.0);
-                pe(h, e);
+                match rim {
+                    LoftRim::Side(e) => {
+                        h.write_tag(0);
+                        pe(h, e);
+                    }
+                    LoftRim::Corner(v) => {
+                        h.write_tag(1);
+                        pv(h, v);
+                    }
+                    LoftRim::Within(e) => {
+                        h.write_tag(2);
+                        pe(h, e);
+                    }
+                }
             }
         }
         RoleSeg::LoftSeam(vs) => {
@@ -11908,12 +12116,23 @@ pub mod testing {
             box_: &crate::analysis::ParamBox,
             tol: geom_core::Tol,
         ) -> crate::Evaluation<T> {
+            self.serve_at(doc, box_, &crate::EvalOptions::default(), tol)
+        }
+
+        /// [`Self::serve`] at the options `opts`.
+        pub fn serve_at(
+            &self,
+            doc: &crate::Doc<crate::ProfileProgram>,
+            box_: &crate::analysis::ParamBox,
+            opts: &crate::EvalOptions,
+            tol: geom_core::Tol,
+        ) -> crate::Evaluation<T> {
             super::evaluate_served(
                 doc,
                 &self.0,
                 &std::sync::Arc::new(box_.clone()),
                 &crate::CancelToken::new(),
-                &crate::EvalOptions::default(),
+                opts,
                 tol,
             )
             .unwrap_or_else(|run| crate::test_support::stopped(&run))

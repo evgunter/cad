@@ -71,6 +71,7 @@ fn both_blends() -> BothBlends {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let edges: Vec<StableName> = prism_edges(&r.doc, cube, 4);
     let filleted = r.insert(Node::fillet(cube, len(R), edges.clone()));
@@ -452,6 +453,7 @@ fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId
     let a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let pb = r.insert(Node::Profile(ProfileProgram {
         loops: vec![square(3.0)],
@@ -461,6 +463,7 @@ fn disjoint_intersect(mut r: corpus::Recorder) -> (Evaluation<f64>, RecipeNodeId
     let b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: len(L),
+        slide: editor_core::straight(),
     });
     let b = r.against(a, b, &editor_core::Frame::IDENTITY);
     let boolean = r.insert(Node::Intersect {

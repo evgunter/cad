@@ -217,16 +217,9 @@ fn the_cut_loft_builds_and_takes_the_cutters_part() {
         let vp = Profile::new(SketchPlane::xy(), vec![lp])
             .validate(t)
             .unwrap();
-        sweep::extrude(
-            &vp,
-            sweep::Extrusion::Distance {
-                depth: 3.0,
-                side: ExtrudeSide::Along,
-            },
-            t,
-        )
-        .unwrap()
-        .body
+        sweep::extrude(&vp, sweep::Extrusion::straight(3.0, ExtrudeSide::Along), t)
+            .unwrap()
+            .body
     };
     let loft = finished("the loft", loft, t);
     let cutter = finished("the cutter", cutter, t);
@@ -298,11 +291,10 @@ mod certified {
             topo::test_support::pinned_resolution(Tol::witness()),
         )
         .expect("mass properties");
+        let held = m.enclosure.volume_bracket();
         let (lo, hi) = (
-            geom_core::test_support::RawEnds::lo(m.enclosure.volume)
-                - geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
-            geom_core::test_support::RawEnds::hi(m.enclosure.volume)
-                + geom_core::test_support::RawEnds::hi(m.enclosure.volume_pad),
+            geom_core::interval::certified_lo(held),
+            geom_core::interval::certified_hi(held),
         );
         assert!(lo <= 9.0 && 9.0 <= hi, "9 ∈ [{lo}, {hi}]");
         // The same two ceilings the f64 row carries, against the same

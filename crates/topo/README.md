@@ -652,6 +652,14 @@ promises. Here is how each is checked.
   read. A lamina fails here, and not at tier 2: its *topology* is that
   of a ball made of two halves.
 
+  A volume is a sum beside an enclosure (`MassProperties`). The faces
+  that have a closed form sum at the scalar, with their tangent and their
+  expression, and the faces that a quadrature measures sum as an
+  enclosure. The enclosure is a bound (`crates/geom-core/README.md`,
+  DL5.2), so it never becomes a value of the scalar, and the two meet
+  only in a decision or in a report. The sign is one decision, over both
+  ends of the enclosure at once.
+
 **A finished body** (`AtRestBody`) is a body and its contact records,
 together. So an operation has its operand's records by having the
 operand. It carries them on, adds its own, and pays for the gate once,

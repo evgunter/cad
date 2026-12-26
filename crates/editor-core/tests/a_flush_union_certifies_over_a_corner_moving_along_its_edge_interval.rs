@@ -81,6 +81,7 @@ fn certifies(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, b) = block_on(doc, a, xs, ys, 0.0, 1.0);

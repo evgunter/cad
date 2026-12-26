@@ -650,7 +650,6 @@ fn certify_errors() -> Vec<CertifyError> {
             sample: geom_brep::certify::NOT_A_SAMPLE,
             margin: None,
         },
-        CertifyError::StatedImageUnsettled,
         CertifyError::NoGeneralLane {
             chart: geom::SurfaceKind::Sphere,
             carrier: geom::CurveKind::Ellipse,
@@ -2295,10 +2294,12 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         "ShellRoleUndecided".to_owned(),
         ValidationError::ShellRoleUndecided {
             solid,
-            error: crate::ShellClassifyError::Straddles {
+            error: crate::ShellClassifyError::Escalated {
                 shell: ShellKey::default(),
-                low: geom_core::MarginDiag::value(-1e-12),
-                high: geom_core::MarginDiag::value(1e-12),
+                source: Indeterminate {
+                    margin: geom_core::MarginDiag::enclosure(-1e-12, 1e-12),
+                    ..diag()
+                },
             },
         },
     ));
@@ -3315,10 +3316,12 @@ mod tests {
     fn a_shell_classify_defect_names_the_file_at_the_import_door() {
         use geom_core::{DAMAGED_FILE_ENDING, KERNEL_OR_FILE_DEFECT_ENDING, MarginDiag};
 
-        let refusal = crate::ShellClassifyError::Straddles {
+        let refusal = crate::ShellClassifyError::ZeroVolume {
             shell: crate::ShellKey::default(),
-            low: MarginDiag::value(-1.0),
-            high: MarginDiag::value(1.0),
+            verdict: super::Classified {
+                margin: MarginDiag::value(0.0),
+                band: geom_core::Band::enclosure_sign(),
+            },
         };
         assert_eq!(
             refusal.recourse(Reading::AtRest).as_deref(),

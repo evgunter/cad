@@ -35,7 +35,7 @@ of the class still spelling the builder:
 - `fillet_recourse.rs` `FILLET_TURN_INBAND_RECOURSE` and
   `FILLET_ANCHOR_TURN_RECOURSE`: "construct the tangency (.tangent())".
 - `fillet_recourse.rs` `JUNCTION_TURN_LEVER`: ".tangent()
-  (.tangent().tangent_arc_to(p) for an arc), or line(len)".
+  (.tangent().arc_to(End { p }) for an arc), or line(len)".
 - `fillet_recourse.rs` `SEAM_TURN_RECOURSE`: "Start.arrives_tangent()".
 
 Blind spot: the sweep read the two files' string literals for a dotted
@@ -52,6 +52,10 @@ each step by what it is, with its step name in parentheses ("declare
 the joint tangent (the `tangent` step)", "a `line` for a straight
 continuation") rather than by one door's call, would serve the
 builder, Python and the viewer alike.
+
+**`JUNCTION_TURN_LEVER` fits Python worse since PR 10860.** It tells a
+Python author `.arc_to(End { p })`, where Python writes `.arc_to(End(p))`.
+The spelling before it, `.tangent_arc_to(p)`, was valid in both.
 
 ## Met again in an exploratory drive (2026-12-23)
 
@@ -144,3 +148,22 @@ settle
 type "8"
 key Enter
 ```
+
+## A bare leg end refuses `End` without naming its remedy (2026-12-24)
+
+From the review of PR 10846, placed here by PR 10860. At a leg end,
+`arc_to(End { p })` is refused with the advice to write `Bulge`, `Via` or
+`Center`. The author almost surely wants `.tangent().arc_to(End { p })`.
+
+The refusal cannot tell that `End` was the mode refused:
+`ReplayErrorKind::Transition` holds the tip state and the verb only
+(`crates/profile/src/path/program.rs`), and both sentences are made from
+that pair, `Refused::recourse` (`Takes`) there and `Order::recourse`
+(`Instead`) in `path/words.rs`, which the viewer and editor-core show. So
+the remedy needs the refused `ArcMode` in the pair, or a clause that is
+true of every bearing-taking mode: `End`, `Sweep` and `ArcLen` each need a
+bound direction first. Python refuses it before the kernel, as a
+`TypeError` from reading the argument (`LegEndSpec` in
+`crates/pncad-py/src/py/path.rs`), whose text is a third place
+(`test_paths.py`'s `test_an_arc_known_by_its_end_needs_a_bound_direction`
+holds that it raises).

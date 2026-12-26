@@ -1768,7 +1768,7 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
         // Each plane's direction square to the pivot line, both on one side
         // of it.
         let out = [self.was, self.outward.get()].map(|n| self.along.cross(n));
-        let signs = geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+        let signs = geom_core::k_stats::unlogged("F75", || {
             Ok::<_, geom_core::decision::Escalation<DraftRead>>((
                 sign(off.dot(self.was))?,
                 sign(off.dot(self.outward.get()))?,
@@ -1800,7 +1800,7 @@ impl<T: geom_brep::ScalarLanes> Wall<T> {
             })
         };
         let at = |out: Vec3<T>| self.pivot + self.along * along + out * reach;
-        geom_core::k_stats::unlogged("topo::DraftRead::FeatureSide", || {
+        geom_core::k_stats::unlogged("F75", || {
             let turned =
                 |&face: &FaceKey| holds(before, face, at(out[0])) || holds(after, face, at(out[1]));
             self.faces.iter().copied().find(turned)

@@ -34,8 +34,8 @@
 
 use pncad::document::{
     CarriedAssertion, CheckEvidence, CheckFinding, DocumentId, FailureLever, LeverRefusal,
-    MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, ProductError, ProductErrorKind,
-    RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
+    MateFault, NodeError, NodeErrorKind, OpposedPair, ParseError, PathSweepRefusal, ProductError,
+    ProductErrorKind, RecipeNodeId, ResolveFault, SlotId, StoodBy, VarName, pose,
 };
 use pncad::workspace::WorkspaceError;
 
@@ -64,6 +64,9 @@ pub enum Offer {
 pub struct Commit {
     /// The control's label: the act, as the recourse names it.
     pub label: String,
+    /// What the control says on hover, where the act does more than its
+    /// label says.
+    pub hover: Option<&'static str>,
     /// What the click performs.
     pub op: SessionOp,
 }
@@ -207,6 +210,7 @@ impl Offer {
     pub fn commit(label: impl Into<String>, op: SessionOp) -> Self {
         Self::Commit(Box::new(Commit {
             label: label.into(),
+            hover: None,
             op,
         }))
     }
@@ -369,6 +373,14 @@ pub const ACCEPT_UPDATED_VERSION: &str = "Accept updated version";
 /// ([`SessionOp::EachMember`]), which the refusal's own words name.
 pub const EACH_MEMBER: &str = "Each member";
 
+/// What the label begins with of the control that puts a bend where an arc
+/// of a swept path makes a corner ([`crate::sketch::bends_at_corner`]).
+pub const BEND_HERE: &str = "bend smoothly there";
+
+/// What [`BEND_HERE`] says on hover.
+const BEND_MOVES_THE_END: &str =
+    "The arc leaves along the leg before it and keeps its turn, so its end moves.";
+
 /// The label of the control that re-evaluates after a cancel.
 pub const REEVALUATE: &str = "Re-evaluate";
 
@@ -458,6 +470,9 @@ pub enum Answers {
     Product,
     /// The node failed.
     Node(RecipeNodeId),
+    /// The sweep is refused at the corner after a drawn leg of its path,
+    /// and the act leaves it refused at a later leg or corner alone.
+    Corner(RecipeNodeId, usize),
     /// Nothing uses the node's body.
     Unused(RecipeNodeId),
     /// The body stands where the free-move probe moves nothing.
@@ -807,6 +822,7 @@ fn node_act(kind: &NodeErrorKind) -> NodeAct {
         | K::NotFinished { .. }
         | K::UnfinishedLeaf { .. }
         | K::MemberOutOfRange { .. }
+        | K::MemberLeftOut { .. }
         | K::TwoBinders { .. }
         | K::YieldsNothing { .. }
         | K::IndexCount { .. }
@@ -881,11 +897,40 @@ pub fn failure_offers(
             {
                 offers.extend(strays_in_the_list(current));
             }
+            if let NodeErrorKind::PathSweep(PathSweepRefusal::Corner { after, .. }) = kind {
+                offers.extend(bend_offer(current, (failure.node, *after)));
+            }
             offers.extend(kind_offers(kind));
         }
         None => offers.extend(node_words(kind).into_iter().map(Offer::Unoffered)),
     }
     offers
+}
+
+/// **The bend offered where an arc of a swept path makes the corner that
+/// refuses the sweep** ([`crate::sketch::bends_at_corner`]): the first that
+/// clears the sweep, else takes this corner out of it. Its label says the
+/// radius where that is not the arc's, and that a later leg is refused
+/// where one is.
+fn bend_offer(current: Current<'_>, corner: (RecipeNodeId, usize)) -> Option<Offer> {
+    let (sweep, after) = corner;
+    let bends = current.bends_at(corner).into_iter();
+    let mut tried = bends.flat_map(|bend| {
+        let label = match &bend.radius {
+            None => BEND_HERE.to_owned(),
+            Some(radius) => format!("{BEND_HERE} at a radius of {radius}"),
+        };
+        let next = format!("{label}: a later leg is refused next");
+        [
+            (Answers::Node(sweep), label, bend.op.clone()),
+            (Answers::Corner(sweep, after), next, bend.op),
+        ]
+    });
+    let mut offer = tried.find_map(|(answers, label, op)| cleared(current, answers, label, op))?;
+    if let Offer::Commit(commit) = &mut offer {
+        commit.hover = Some(BEND_MOVES_THE_END);
+    }
+    Some(offer)
 }
 
 /// **A failure's lever as this viewer offers it**: a slot's field

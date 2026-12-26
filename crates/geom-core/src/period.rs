@@ -369,9 +369,9 @@ impl<T: Decide> Period<T> {
     /// stop**: the two distances are then one, so the margin is as much the
     /// stop's.
     pub fn start_is_nearer(self, t: T, (lo, hi): (T, T)) -> bool {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, steer};
         let by = ((t - self.length()) - lo) - (hi - t);
-        choose(PeriodRow::NearerEnd, Margin::of(by), "F31") == Pick::Positive
+        steer(PeriodRow::NearerEnd, Margin::of(by), "F76") == Pick::Positive
     }
 
     /// **A branch, decided as structure**: the whole number of periods
@@ -694,12 +694,12 @@ impl<T: Decide> Period<T> {
     /// The run from `from` to `to` and where it ends: the one choice behind
     /// [`Period::run_from`] and [`Period::run_end`].
     fn run(self, from: T, to: T) -> (T, T) {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(to, from);
         let ahead = (n - from, n);
         let lifted = n + self.length();
         let behind = (lifted - from, lifted);
-        match choose(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
+        match respell(PeriodRow::RunBehind, Margin::of(n - from), "F31") {
             Pick::Positive => ahead,
             Pick::Negative => behind,
             // A point on `from` runs nothing. An enclosure astride it holds
@@ -728,11 +728,11 @@ impl<T: Decide> Period<T> {
     /// lifts to a value that rounds onto `a + length`; closed at `a`, that
     /// is the excluded end, and a point copy reads `a` instead.
     fn in_window(self, t: T, a: T, closed: Closed) -> T {
-        use crate::k_stats::{Pick, choose};
+        use crate::k_stats::{Pick, respell};
         let n = self.near(t, a);
         let lift = match (
             closed,
-            choose(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
+            respell(PeriodRow::WindowEnd, Margin::of(n - a), "F31"),
         ) {
             (Closed::Upper, Pick::Positive) | (Closed::Lower, Pick::Positive | Pick::Tie) => false,
             (Closed::Upper, Pick::Negative | Pick::Tie) | (Closed::Lower, Pick::Negative) => true,
@@ -747,7 +747,7 @@ impl<T: Decide> Period<T> {
         match closed {
             Closed::Lower
                 if lifted.point_value().is_some()
-                    && choose(
+                    && respell(
                         PeriodRow::WindowOpenEnd,
                         Margin::of(lifted - open_end),
                         "F31",
@@ -1069,8 +1069,8 @@ impl Turn {
 
 crate::decisions! {
     /// **What a period decides of its own** (all at the least band, under
-    /// ledger row F31): which copy of a parameter is nearest, and which
-    /// side of a window's ends a copy lies.
+    /// ledger row F31, [`Self::NearerEnd`] under F76): which copy of a
+    /// parameter is nearest, and which side of a window's ends a copy lies.
     pub enum PeriodRow {
         /// [`Period::near_turns`]'s mark walk.
         NearMark,

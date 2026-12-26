@@ -43,6 +43,7 @@ fn prism(
     let extrude = Node::Extrude {
         profile: profile.into(),
         distance: len(height),
+        slide: pncad::document::straight(),
     };
     inserted(&doc, extrude, tol)
 }
@@ -151,6 +152,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: section.into(),
             distance: len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -161,6 +163,7 @@ fn one_body_of_each_kind_is_greyed_as_it_fails() {
         Node::Extrude {
             profile: ring.into(),
             distance: len(0.02),
+            slide: pncad::document::straight(),
         },
         tol,
     );

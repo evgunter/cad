@@ -281,16 +281,9 @@ fn straight_edges_meter_bit_identically_to_the_endpoint_chord() {
         )
         .validate(tol())
         .unwrap();
-        let body = extrude(
-            &sq,
-            Extrusion::Distance {
-                depth: d,
-                side: ExtrudeSide::Along,
-            },
-            tol(),
-        )
-        .unwrap()
-        .body;
+        let body = extrude(&sq, Extrusion::straight(d, ExtrudeSide::Along), tol())
+            .unwrap()
+            .body;
         let edges: Vec<EdgeKey> = body.edges().map(|(k, _)| k).collect();
         assert_eq!(edges.len(), 12, "a prism has twelve edges");
         let req = BlendRequest {

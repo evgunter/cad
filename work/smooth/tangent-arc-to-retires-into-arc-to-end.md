@@ -2,12 +2,14 @@
 id: tangent-arc-to-retires-into-arc-to-end
 kind: unit
 title: tangent_arc_to retires: every caller becomes arc_to(End), Step and ProgramStep TangentArcTo go, the corpus re-blesses
-status: dispatched
+status: closed
 opened: 2026-11-22
 priority: P1
 cost: M
 parent: tangent-arc-to-needs-an-explicit-tangent-where-line-takes-the-directed-point
 branch: smooth/retire-tangent-arc-to
+closed: 2026-12-25
+pr: 10860
 ---
 
 
@@ -131,3 +133,10 @@ Tier **single (STYLE)**: once the differential in `arc-to-gains-the-end-mode`
 holds, a mechanical respelling, compile-found almost everywhere. The
 reviewer reads the sweep's hit list and the schema re-bless.
 Difficulty **M** (large, shallow).
+
+## Closed
+
+PR 10860. The verb is gone at every door, and its call is
+`arc_to(End { p })`. A document that holds it refuses by name. Content-key
+tag 21 is retired; no row goes red if it leaves the retired list, which is
+accepted, since a key never persists.

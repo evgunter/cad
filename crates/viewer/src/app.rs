@@ -5620,6 +5620,7 @@ mod tests {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -8895,10 +8896,10 @@ mod properties_pane_tests {
             );
         }
         eprintln!("before {before:?}\n{ys:?}");
+        // The depth's row is the first of the extrude's three.
         assert!(
             ys.iter()
-                .flatten()
-                .filter(|(run, _)| run == crate::widgets::DOORS)
+                .filter_map(|frame| frame.iter().find(|(run, _)| run == crate::widgets::DOORS))
                 .all(|(_, y)| (y - before.y).abs() < 1.0),
             "{ys:?}"
         );
@@ -9641,6 +9642,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -10256,10 +10258,14 @@ mod properties_pane_tests {
                         pncad::profile::Step::At(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pt(0.040, 0.025)),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pt(0.040, 0.025),
+                        }),
                         pncad::profile::Step::Line(0.020),
                         pncad::profile::Step::Tangent,
-                        pncad::profile::Step::TangentArcTo(pncad::profile::Target::StartArriving),
+                        pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
+                            target: pncad::profile::Target::StartArriving,
+                        }),
                     ],
                     None,
                     crate::props::Notation::CANONICAL,
@@ -13343,6 +13349,7 @@ mod properties_pane_tests {
                             node: Box::new(Node::Extrude {
                                 profile: startup_node(0).into(),
                                 distance: crate::test_support::len(0.0),
+                                slide: pncad::document::straight(),
                             }),
                             fresh: Vec::new(),
                         },
@@ -13470,6 +13477,7 @@ mod properties_pane_tests {
                             node: Box::new(Node::Extrude {
                                 profile: startup_node(0).into(),
                                 distance: crate::test_support::len(0.0),
+                                slide: pncad::document::straight(),
                             }),
                             fresh: Vec::new(),
                         },
@@ -14710,6 +14718,7 @@ mod properties_pane_tests {
             let extrude = Node::Extrude {
                 profile: profile.into(),
                 distance: len(*h),
+                slide: pncad::document::straight(),
             };
             let (with, block) = inserted(&with, extrude, tol);
             let label = pncad::document::DocEdit::SetLabel {
@@ -15312,6 +15321,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -15772,6 +15782,7 @@ mod properties_pane_tests {
                 let block = Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(height),
+                    slide: pncad::document::straight(),
                 };
                 crate::test_support::inserted(&doc, block, tol)
             };
@@ -15799,6 +15810,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -15811,6 +15823,23 @@ mod properties_pane_tests {
         driven.app.checks_shown = true;
         driven.quiet();
         (driven, door, over)
+    }
+
+    /// Every extrude of the document, in the order they were made.
+    fn extrudes(driven: &Driven) -> Vec<RecipeNodeId> {
+        let doc = driven.app.session.doc();
+        (doc.ids().into_iter())
+            .filter(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+            .collect()
+    }
+
+    /// The block `node` made `depth` deep.
+    fn deepened(node: RecipeNodeId, depth: f64) -> SessionOp {
+        SessionOp::SetSlot {
+            node,
+            slot: SlotId::Distance,
+            value: crate::props::SlotValue::Continuous(depth),
+        }
     }
 
     /// **The badge and the window it opens speak of one run** (second look
@@ -15832,9 +15861,12 @@ mod properties_pane_tests {
         let was = read(&driven, &at_rest);
         assert_eq!((was.0, was.1), (true, 1), "the premise: {was:?}");
         door.0.lock().expect("a lock").1 = true;
-        driven
-            .app
-            .perform_batch(vec![SessionOp::DeleteNode { node: over[0] }]);
+        // The boss is what the door reads, so it has that to prove again.
+        let boss = extrudes(&driven)[1];
+        driven.app.perform_batch(vec![
+            SessionOp::DeleteNode { node: over[0] },
+            deepened(boss, 0.25),
+        ]);
         for frame in 0..4 {
             let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
             let (counted, rows, badge) = read(&driven, &painted);
@@ -15863,7 +15895,10 @@ mod properties_pane_tests {
         };
         door.0.lock().expect("a lock").1 = true;
         let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
-        driven.app.perform_batch(over.iter().map(gone).collect());
+        // The boss is what the door reads, so it has that to prove again.
+        let mut edits: Vec<SessionOp> = over.iter().map(gone).collect();
+        edits.push(deepened(extrudes(&driven)[1], 0.25));
+        driven.app.perform_batch(edits);
         while driven.app.drawn.generation() != Some(driven.app.session.generation())
             || driven.app.session.checking()
         {
@@ -15872,6 +15907,186 @@ mod properties_pane_tests {
         for _ in 0..4 {
             assert_eq!(frame(&mut driven), crate::frame::CHECKS_PENDING);
         }
+    }
+
+    /// **An edit beside every coincidence leaves the badge as it stands**:
+    /// each row the door answered is answered as before, so the badge says
+    /// what it found throughout and the door is asked nothing. An edit
+    /// that a row reads asks the door.
+    #[test]
+    fn an_edit_beside_every_coincidence_leaves_the_badge_as_it_stands() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        // The door's findings alone: one of the two blocks that overlap
+        // goes, and the other is beside them.
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        // What it says and how wide it is: a mark of the picture's own
+        // work stands before it meanwhile.
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, rect)| (run.clone(), rect.width()))
+                .expect("the badge")
+        };
+        let stood = badge(&driven.quiet());
+        let [_, boss, beside] = extrudes(&driven)[..] else {
+            panic!("the cylinder, its boss and a block")
+        };
+        let checks = driven.app.session.checks().expect("the checks ran");
+        assert!(
+            !checks.findings.is_empty()
+                && (checks.findings.iter())
+                    .all(|found| found.check == pncad::document::CheckId::UnprovenCoincidence),
+            "the premise: the door's findings alone: {checks}"
+        );
+        door.0.lock().expect("a lock").1 = true;
+        for depth in [0.02, 0.03] {
+            driven.app.perform_batch(vec![deepened(beside, depth)]);
+            // Until its picture is up and its checks are in, and a little on.
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+            let mut still = 0;
+            while still < 4 {
+                assert!(std::time::Instant::now() < until, "it is drawn and checked");
+                let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+                assert_eq!(badge(&painted), stood);
+                let wanted = driven.app.session.generation();
+                let up = driven.app.drawn.generation() == Some(wanted);
+                still += usize::from(up && !driven.app.session.checking());
+            }
+        }
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
+        for _ in 0..6 {
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        }
+        let painted = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        assert_eq!(badge(&painted).0, crate::frame::CHECKS_PENDING);
+        door.0.lock().expect("a lock").1 = false;
+        assert_eq!(badge(&driven.quiet()), stood, "the same rows, proved again");
+    }
+
+    /// (Review of PR 10773, B.) **Edits faster than the door, an undo while
+    /// it is out, and a redo**: the door answers none of them, and the
+    /// badge says pending for a document never proved and what was proved
+    /// for one that was, with the door asked nothing.
+    #[test]
+    fn review_an_undo_while_the_door_is_out_says_what_was_proved() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, rect)| (run.clone(), rect.width()))
+                .expect("the badge")
+        };
+        let stood = badge(&driven.quiet());
+        let [_, boss, beside] = extrudes(&driven)[..] else {
+            panic!("the cylinder, its boss and a block")
+        };
+        let hold = |held: bool| door.0.lock().expect("a lock").1 = held;
+        let frames = |driven: &mut Driven, n: usize| {
+            let mut seen = Vec::new();
+            for _ in 0..n {
+                seen.push(badge(
+                    &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+                ));
+            }
+            seen
+        };
+        let pending = crate::frame::CHECKS_PENDING;
+        hold(true);
+        // Three edits, each before the door has answered the one before.
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
+        frames(&mut driven, 2);
+        driven.app.perform_batch(vec![deepened(boss, 0.3)]);
+        frames(&mut driven, 2);
+        driven.app.perform_batch(vec![deepened(beside, 0.02)]);
+        let seen = frames(&mut driven, 8);
+        assert_eq!(
+            seen.last().expect("a frame").0,
+            pending,
+            "never proved: {seen:?}"
+        );
+        // Back to the document that was proved, the door still out.
+        for _ in 0..3 {
+            driven.app.perform_batch(vec![SessionOp::Undo]);
+            frames(&mut driven, 2);
+        }
+        let seen = frames(&mut driven, 8);
+        assert_eq!(
+            seen.last().expect("a frame"),
+            &stood,
+            "an undo to what was proved asks nothing: {seen:?}"
+        );
+        // Forward to the boss at 0.25, which the door never answered.
+        driven.app.perform_batch(vec![SessionOp::Redo]);
+        let seen = frames(&mut driven, 8);
+        assert_eq!(seen.last().expect("a frame").0, pending, "{seen:?}");
+        hold(false);
+        let deeper = badge(&driven.quiet());
+        assert_ne!(deeper.0, pending);
+        // Proved now: to and fro with the door out says each at once.
+        hold(true);
+        for (step, wanted) in [
+            (SessionOp::Undo, &stood),
+            (SessionOp::Redo, &deeper),
+            (SessionOp::Undo, &stood),
+        ] {
+            driven.app.perform_batch(vec![step.clone()]);
+            let seen = frames(&mut driven, 8);
+            assert!(
+                seen.iter().all(|(run, _)| run != pending),
+                "{step:?} of a proved document never says pending: {seen:?}"
+            );
+            assert_eq!(seen.last().expect("a frame"), wanted, "{step:?}");
+        }
+    }
+
+    /// (Review of PR 10773, B.) **Another document over one whose door is
+    /// out**: nothing of the old one is said of the new, while the door is
+    /// out or once it is let go.
+    #[test]
+    fn review_a_new_document_over_a_pending_door_says_nothing_of_the_old() {
+        let (mut driven, door, over) = a_door_and_an_overlap();
+        let gone = |&node: &RecipeNodeId| SessionOp::DeleteNode { node };
+        driven.app.perform_batch(over.iter().map(gone).collect());
+        let badge = |painted: &[(String, egui::Rect)]| {
+            (painted.iter())
+                .find(|(run, _)| run.starts_with("checks:"))
+                .map(|(run, _)| run.clone())
+        };
+        let stood = badge(&driven.quiet()).expect("the badge");
+        let boss = extrudes(&driven)[1];
+        door.0.lock().expect("a lock").1 = true;
+        driven.app.perform_batch(vec![deepened(boss, 0.25)]);
+        for _ in 0..4 {
+            driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
+        }
+        driven.app.perform_batch(vec![SessionOp::NewDocument {
+            name: "review-another".to_owned(),
+        }]);
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            seen.push(badge(
+                &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+            ));
+        }
+        door.0.lock().expect("a lock").1 = false;
+        seen.push(badge(&driven.quiet()));
+        for _ in 0..3 {
+            seen.push(badge(
+                &driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]),
+            ));
+        }
+        assert!(
+            driven.app.session.doc().ids().len() <= 1,
+            "the new document"
+        );
+        assert!(
+            seen.iter().flatten().all(|run| *run != stood),
+            "the old document's findings are said of the new: {seen:?}"
+        );
+        println!("{seen:?}");
     }
 
     /// **A quick check never reads pending over a drag**, whether a run
@@ -16082,6 +16297,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.0),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -16159,6 +16375,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: crate::test_support::len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -16226,6 +16443,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: profile.into(),
                         distance: crate::test_support::len(0.01),
+                        slide: pncad::document::straight(),
                     },
                     tol,
                 );
@@ -17807,6 +18025,7 @@ mod properties_pane_tests {
             Node::Extrude {
                 profile: ring.into(),
                 distance: len(0.04),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -23045,6 +23264,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: disc.into(),
                     distance: len(HEIGHT),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -29926,6 +30146,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(height),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -30406,6 +30627,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: disc.into(),
                         distance: len(0.03),
+                        slide: pncad::document::straight(),
                     },
                     witness(),
                 );
@@ -30897,6 +31119,7 @@ mod properties_pane_tests {
                         Node::Extrude {
                             profile: ring.into(),
                             distance: len(0.05),
+                            slide: pncad::document::straight(),
                         },
                         witness(),
                     )
@@ -31117,6 +31340,7 @@ mod properties_pane_tests {
                         Node::Extrude {
                             profile: ring.into(),
                             distance: len(0.05),
+                            slide: pncad::document::straight(),
                         },
                         witness(),
                     );
@@ -31304,6 +31528,7 @@ mod properties_pane_tests {
                     Node::Extrude {
                         profile: outline.into(),
                         distance: len(0.004),
+                        slide: pncad::document::straight(),
                     },
                     witness(),
                 )
@@ -32401,6 +32626,7 @@ mod properties_pane_tests {
             let slab = Node::Extrude {
                 profile: section.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             };
             let (doc, slab) = inserted(&doc, slab, witness());
             let mut driven = shown(doc, ToolKind::Split);
@@ -32871,6 +33097,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: ring.into(),
                     distance: len(0.04),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -34868,6 +35095,7 @@ mod properties_pane_tests {
                 Node::Extrude {
                     profile: boss_profile.into(),
                     distance: crate::test_support::len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -35417,6 +35645,7 @@ mod lead_tests {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(0.01),
+                    slide: pncad::document::straight(),
                 },
                 tol,
             );

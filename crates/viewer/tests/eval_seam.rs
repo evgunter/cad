@@ -564,6 +564,7 @@ fn two_parts(tol: Tol) -> TwoParts {
         let extrude = pncad::document::Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
+            slide: pncad::document::straight(),
         };
         let (doc, extrude) = common::inserted(&doc, extrude, tol);
         let doc = common::placed(&doc, extrude, tol).0;

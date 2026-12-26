@@ -82,7 +82,7 @@ use geom_core::{
 
 use crate::azimuth::{self, Azimuth};
 use crate::frame::Frame;
-pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers};
+pub use nurbs::{CurveWindow2, CurveWindow3, NurbsCurve2, NurbsCurve3, SpanDers, SpeedsBySpan};
 pub use on_carrier::{
     CarrierEscalation, CarrierRead, CarrierRefusal, Clearance, Foot, FootParam, Nearest, OnCarrier,
     PieceRead, PieceStep, PieceWalkRefusal, Sought, ellipse_level_clearance, held_in,

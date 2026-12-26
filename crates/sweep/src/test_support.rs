@@ -125,7 +125,7 @@
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::{Affine3, Band, Decide, Point2, Point3, Real, RigidMotion, Vec2, Vec3};
-use profile::{Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
+use profile::{End, Profile, ProfileLoop, RawLoop, SketchPlane, test_support::bulge_loop};
 use std::sync::Arc;
 use topo::boolean::{BooleanOp, SweepStrategy, boolean_op_with};
 use topo::{Body, EdgeKey, FaceKey, LoopBoundary};
@@ -239,10 +239,7 @@ pub fn rod_sliver(tol: Tol) -> Body<f64> {
     )
     .validate(tol)
     .expect("a disc");
-    let depth = Extrusion::Distance {
-        depth: 2.0,
-        side: crate::ExtrudeSide::Along,
-    };
+    let depth = Extrusion::straight(2.0, crate::ExtrudeSide::Along);
     let rod = finished(
         "the rod",
         extrude(&disc, depth, tol)
@@ -337,10 +334,15 @@ pub fn lune(tol: Tol) -> ProfileLoop<f64> {
         .unwrap()
         .turn(core::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
+        .arc_to(
+            End {
+                p: Point2::new(0.0, 0.0),
+            },
+            tol,
+        )
         .unwrap()
         .cusp()
-        .tangent_arc_to(Start, tol)
+        .arc_to(End { p: Start }, tol)
         .unwrap()
         .into()
 }
@@ -3118,6 +3120,61 @@ pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
     crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
+}
+
+/// **A 20 × 10 rectangle at `z = 0` under a centred circle of radius
+/// `r` at `z = h`**, both about the axis, with the struts of the walls
+/// their convex hull has ([`vertex_struts`]): a triangle on each side of
+/// the rectangle, its tip where the circle faces as the side does, and a
+/// piece of a cone from each corner to the quarter of the circle between
+/// two tips.
+#[must_use]
+pub fn rectangle_to_circle(
+    r: f64,
+    h: f64,
+) -> (Vec<Section>, Vec<SketchPlane<f64>>, crate::LoftMatch<f64>) {
+    use geom_core::Point2;
+    use profile::RawLoop;
+    let rectangle = ProfileLoop::polygon(
+        [(-10.0, -5.0), (10.0, -5.0), (10.0, 5.0), (-10.0, 5.0)].map(|(x, y)| Point2::new(x, y)),
+    );
+    // East, north, west, south, each side a quarter turn.
+    let quarter = geom_core::Real::tan(core::f64::consts::PI / 8.0);
+    let circle = profile::test_support::bulge_loop(
+        [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)]
+            .map(|(x, y)| (Point2::new(x, y), quarter))
+            .to_vec(),
+    );
+    (
+        vec![vec![rectangle], vec![circle]],
+        stacked_at(&[0.0, h]),
+        vertex_struts(&[&[
+            (4, &[0, 0, 1, 1, 2, 2, 3, 3]),
+            (4, &[2, 3, 3, 4, 4, 5, 5, 6]),
+        ]]),
+    )
+}
+
+/// **Struts through vertices** ([`crate::LoftMatch::Struts`]),
+/// `[loop][section]`: a section's vertex count and the vertex each strut
+/// passes through there, counted on past the loop's end.
+#[must_use]
+pub fn vertex_struts<T: Real>(loops: &[&[(usize, &[usize])]]) -> crate::LoftMatch<T> {
+    crate::LoftMatch::Struts(
+        loops
+            .iter()
+            .enumerate()
+            .flat_map(|(loop_index, sections)| {
+                (0..sections[0].1.len()).map(move |k| crate::Strut {
+                    loop_index,
+                    ends: sections
+                        .iter()
+                        .map(|&(n, at)| crate::StrutEnd::Vertex(at[k] % n))
+                        .collect(),
+                })
+            })
+            .collect(),
+    )
 }
 
 /// `lofted` with its body's rows completed.

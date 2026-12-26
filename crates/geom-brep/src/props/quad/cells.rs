@@ -23,15 +23,18 @@ use crate::props::bracket::pt;
 /// composite rule at round 0, doubling per round (cells = p² per span
 /// cell). Per span, not per face, so a patch and its per-span tiles
 /// are read on the same cells ([`knot_aligned_cuts`]).
+// work-bound: unspendable — every piece is read, and where the rounds start from turns on how many
 pub(super) const SPAN_INIT_PIECES: usize = 8;
 /// Blocks per knot span, per axis, for both rectangle lanes'
 /// Taylor-remainder hulls and the rational lane's area pads. Its edges
 /// are cut points of every cell list that reads a block
 /// ([`block_aligned_cuts`]), so every block owns whole cells at every
 /// refinement level.
+// work-bound: unspendable — every block is read, and how wide the remainder is turns on how many
 pub(super) const HULL_BLOCKS_PER_SPAN: usize = 4;
 /// Pieces per knot span the RATIONAL lane refines its bracketed net to
 /// before hulling it — see [`RefinedNet`].
+// work-bound: unspendable — every piece is hulled, and how wide the hulls are turns on how many
 pub(super) const REFINED_PIECES_PER_SPAN: usize = 2;
 
 /// **A bracketed tensor net, certified-refined** in both directions,

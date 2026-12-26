@@ -459,6 +459,11 @@ pub(crate) fn slot_from_text(word: &str) -> PyResult<d::SlotId> {
          address — the seat the read sits at and which index — is not carried by the word: \
          the member read is re-authored"
                 .to_owned()
+        } else if word == "left_out" {
+            "`left_out` addresses one index of a member a list leaves out of a family, and the \
+         rest of that address — the seat, which member and which index — is not carried by \
+         the word: `DocEdit.set_members` writes the list whole"
+                .to_owned()
         } else if matches!(word, "value_slide" | "value_spin") {
             format!(
                 "`{word}` addresses one number of a placement's constraint, and the rest of \
@@ -593,6 +598,14 @@ pub(crate) enum AtArg {
 }
 
 impl AtArg {
+    /// The read as Python prints it.
+    fn repr(self) -> String {
+        match self {
+            Self::Node(node) => format!("NodeId({})", node.0.full()),
+            Self::Var(var) => format!("Var({})", var.0.full()),
+        }
+    }
+
     /// The read the door looks in.
     pub(crate) fn at(self) -> pncad::select::At {
         match self {
@@ -634,16 +647,71 @@ pub(crate) enum IndexArg {
     Many(Vec<super::expr::SlotArg>),
 }
 
+impl IndexArg {
+    /// Each index as a count.
+    fn counts(&self, py: Python<'_>) -> PyResult<Vec<d::Formula>> {
+        match self {
+            Self::One(one) => Ok(vec![one.formula(py, d::Dimension::Count)?]),
+            Self::Many(many) => many
+                .iter()
+                .map(|i| i.formula(py, d::Dimension::Count))
+                .collect(),
+        }
+    }
+}
+
+/// **A family as one entry of a list** (REFERENCES DM4, D10
+/// `[repetition]`): `xs.less(k)`, every member of the family `xs` but
+/// the one at `k`, spliced into the list in index order. Several keys
+/// leave out several members, and `xs.less()` none. A list seat takes
+/// it, alone or beside other reads. A key outside the family's range
+/// refuses `member_left_out` at `evaluate`, and a key written twice
+/// refuses `left_out_twice` at the door.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone)]
+pub(crate) struct SplicedRead {
+    family: AtArg,
+    less: Vec<Vec<d::Formula>>,
+}
+
+impl SplicedRead {
+    /// `family` less the members at `keys`.
+    fn of(py: Python<'_>, family: AtArg, keys: &[IndexArg]) -> PyResult<Self> {
+        let less = keys
+            .iter()
+            .map(|key| key.counts(py))
+            .collect::<PyResult<_>>()?;
+        Ok(Self { family, less })
+    }
+
+    /// The authored entry.
+    fn entry(self) -> d::Spell<d::Formula> {
+        d::Spell::less(self.family.read(), self.less)
+    }
+}
+
+#[pymethods]
+impl SplicedRead {
+    fn __repr__(&self) -> String {
+        let keys: Vec<String> = self
+            .less
+            .iter()
+            .map(|key| {
+                let at: Vec<String> = key.iter().map(ToString::to_string).collect();
+                match at.as_slice() {
+                    [one] => one.clone(),
+                    several => format!("({})", several.join(", ")),
+                }
+            })
+            .collect();
+        format!("{}.less({})", self.family.repr(), keys.join(", "))
+    }
+}
+
 impl IndexedRead {
     /// `read` at `index`, each read as a count.
     fn of(py: Python<'_>, read: AtArg, index: &IndexArg) -> PyResult<Self> {
-        let at = match index {
-            IndexArg::One(one) => vec![one.formula(py, d::Dimension::Count)?],
-            IndexArg::Many(many) => many
-                .iter()
-                .map(|i| i.formula(py, d::Dimension::Count))
-                .collect::<PyResult<Vec<_>>>()?,
-        };
+        let at = index.counts(py)?;
         Ok(Self { read, at })
     }
 }
@@ -651,12 +719,8 @@ impl IndexedRead {
 #[pymethods]
 impl IndexedRead {
     fn __repr__(&self) -> String {
-        let read = match &self.read {
-            AtArg::Node(node) => format!("NodeId({})", node.0.full()),
-            AtArg::Var(var) => format!("Var({})", var.0.full()),
-        };
         let at: Vec<String> = self.at.iter().map(ToString::to_string).collect();
-        format!("{read}[{}]", at.join(", "))
+        format!("{}[{}]", self.read.repr(), at.join(", "))
     }
 }
 
@@ -723,46 +787,71 @@ impl BodyArg {
 
 /// **A union's, an intersect's or an assemble's members, or a
 /// subtract's tools, as Python writes them**: ONE operand, or a sequence
-/// of reads, each on its own (an operand, or a member `op[i]`) — the
-/// kernel's `Bodies`. One operand of a union, an intersect or an
+/// of entries, each on its own (an operand, a member `op[i]`, or a
+/// family less some members, `op.less(i)`) — the kernel's `Bodies`. One
+/// operand of a union, an intersect or an
 /// assemble is a family read whole, spliced as its every member
 /// (`…xs`, [`Self::bodies`]); a subtract's one tool is one body
 /// ([`Self::tools`]). Whether a read is itself a family is the
 /// kernel's question at the door, not this one's.
 #[derive(FromPyObject)]
 pub(crate) enum MembersArg {
+    /// A family less some members, alone.
+    Splice(SplicedRead),
     /// One read, spelled alone.
     One(BodyArg),
-    /// A sequence of reads, in the order written.
-    Spelled(Vec<BodyArg>),
+    /// A sequence of entries, in the order written.
+    Spelled(Vec<EntryArg>),
+}
+
+/// **One entry of a list as Python writes it**: a family less some
+/// members, spliced in, or one read.
+#[derive(FromPyObject)]
+pub(crate) enum EntryArg {
+    /// A family less some members (`xs.less(k)`).
+    Splice(SplicedRead),
+    /// One read.
+    One(BodyArg),
+}
+
+impl EntryArg {
+    /// The authored entry.
+    fn entry(self) -> d::Spell<d::Formula> {
+        match self {
+            Self::Splice(splice) => splice.entry(),
+            Self::One(read) => d::Spell::One(read.read()),
+        }
+    }
 }
 
 impl MembersArg {
     /// The authored members: one operand is a family read whole,
     /// spliced (`…xs`, D10 `[repetition]`), and a member `xs[i]` alone
     /// is that one body.
-    pub(crate) fn bodies(self) -> d::Bodies<d::BodyRead<d::Formula>> {
+    pub(crate) fn bodies(self) -> d::Bodies<d::Formula> {
         match self {
             Self::One(read) => {
                 let read = read.read();
                 if read.is_indexed() {
                     d::Bodies::one(read)
                 } else {
-                    d::Bodies::Spelled(vec![d::Spell::All(read)])
+                    d::Bodies::Spelled(vec![d::Spell::all(read)])
                 }
             }
-            Self::Spelled(reads) => {
-                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
+            Self::Splice(splice) => d::Bodies::Spelled(vec![splice.entry()]),
+            Self::Spelled(entries) => {
+                d::Bodies::Spelled(entries.into_iter().map(EntryArg::entry).collect())
             }
         }
     }
 
     /// A subtract's authored tools: one operand is one body, cut once.
-    pub(crate) fn tools(self) -> d::Bodies<d::BodyRead<d::Formula>> {
+    pub(crate) fn tools(self) -> d::Bodies<d::Formula> {
         match self {
             Self::One(read) => d::Bodies::one(read.read()),
-            Self::Spelled(reads) => {
-                d::Bodies::spelled(reads.into_iter().map(BodyArg::read).collect())
+            Self::Splice(splice) => d::Bodies::Spelled(vec![splice.entry()]),
+            Self::Spelled(entries) => {
+                d::Bodies::Spelled(entries.into_iter().map(EntryArg::entry).collect())
             }
         }
     }
@@ -778,6 +867,13 @@ impl NodeId {
     /// count per index of the family ([`IndexedRead`]).
     fn __getitem__(&self, py: Python<'_>, index: IndexArg) -> PyResult<IndexedRead> {
         IndexedRead::of(py, AtArg::Node(*self), &index)
+    }
+
+    /// The family this node's output is, as one entry of a list, less
+    /// the members at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, AtArg::Node(*self), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -3199,28 +3295,49 @@ impl Node {
         })
     }
 
-    /// Extrude an upstream profile along its own z by a signed depth.
+    /// Extrude an upstream profile by a signed depth, straight along its
+    /// own z or leaning.
     ///
     /// `distance` is the node's `distance` slot, a signed depth. The
     /// body lies in the profile's coordinates, between its xy and
     /// `distance` along z: a `+` depth is a boss up z, a `-` depth a
     /// pocket's tool down it. A depth that is zero, or that the band
     /// cannot sign, is refused at `evaluate`.
+    ///
+    /// `slide` is how far the far end stands sideways of the profile
+    /// along the profile's x and along its y, two lengths, the node's
+    /// `slide_x` and `slide_y` slots; left out, the constant `0` along
+    /// each, a straight extrude. The depth stays the distance between
+    /// the two end planes, so a slide leans the body and changes neither
+    /// plane nor the volume. A lean by an angle is a formula:
+    /// `depth * tan(lean)`. A leaning extrude takes a profile of straight
+    /// segments only: one holding an arc is refused at `evaluate`.
+    ///
     /// `DocEdit.set_param(node, "distance", expr)` is what moves the
     /// depth, and what makes it a named, editable number: a literal is
     /// a new document per value, a parameter reference is one
     /// `set_var_value` per value.
     #[staticmethod]
+    #[pyo3(signature = (profile, distance, slide=None))]
     fn extrude(
         py: Python<'_>,
         profile: OperandArg,
         distance: super::expr::SlotArg,
+        slide: Option<(super::expr::SlotArg, super::expr::SlotArg)>,
     ) -> PyResult<Self> {
         let distance = slot_expr(py, d::SlotId::Distance, &distance)?;
+        let slide = match slide {
+            None => d::straight(),
+            Some((x, y)) => [
+                slot_expr(py, d::SlotId::Slide(d::SketchAxis::X), &x)?,
+                slot_expr(py, d::SlotId::Slide(d::SketchAxis::Y), &y)?,
+            ],
+        };
         Ok(Self {
             inner: d::Node::Extrude {
                 profile: profile.read(),
                 distance,
+                slide,
             },
         })
     }
@@ -3722,8 +3839,9 @@ impl Node {
     /// bodies are the members in index order. Any count is a union: one
     /// member is that body, none is the typed empty body, and a read
     /// listed twice is the same material twice, so `[a, a]` is `a`. A
-    /// family read beside single reads in one list refuses at
-    /// `Doc.insert` (`slot_var_kind`), as does a member id the document
+    /// family beside single reads in one list is written `xs.less()`,
+    /// or `xs.less(k)` without its member `k`; its bare read there
+    /// refuses at `Doc.insert` (`slot_var_kind`), as does a member id the document
     /// does not hold (`unresolved_input`). Whether a member is a BODY
     /// is the kernel's question at `evaluate`, as it is at every other
     /// operand seat.
@@ -4214,6 +4332,13 @@ impl Var {
     /// count per index of the family ([`IndexedRead`]).
     fn __getitem__(&self, py: Python<'_>, index: IndexArg) -> PyResult<IndexedRead> {
         IndexedRead::of(py, AtArg::Var(*self), &index)
+    }
+
+    /// The family this variable holds, as one entry of a list, less the
+    /// members at `keys` ([`SplicedRead`]).
+    #[pyo3(signature = (*keys))]
+    fn less(&self, py: Python<'_>, keys: Vec<IndexArg>) -> PyResult<SplicedRead> {
+        SplicedRead::of(py, AtArg::Var(*self), &keys)
     }
 
     fn __eq__(&self, other: &Self) -> bool {
@@ -5678,6 +5803,7 @@ const fn _binds_every_kernel_window(kernel: &d::TubeWindow<d::Formula>) -> &'sta
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NodeId>()?;
     m.add_class::<IndexedRead>()?;
+    m.add_class::<SplicedRead>()?;
     m.add_class::<PickRead>()?;
     m.add_class::<Doc>()?;
     m.add_class::<DocEdit>()?;

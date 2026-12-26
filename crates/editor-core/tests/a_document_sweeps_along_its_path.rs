@@ -11,7 +11,7 @@ use core::f64::consts::{FRAC_PI_2, PI};
 
 use editor_core::{
     Evaluation, LoopProgram, Node, NodeErrorKind, PathSweepRefusal, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
 };
 use geom_core::Tol;
 
@@ -291,7 +291,9 @@ fn a_right_turn_bends_away_from_the_heading() {
         vec![
             ProgramStep::Line(len(2.0)),
             ProgramStep::Tangent,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([5.0, -3.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([5.0, -3.0])),
+            }),
             ProgramStep::Tangent,
             ProgramStep::Line(len(2.0)),
         ],
@@ -353,7 +355,9 @@ fn a_cusp_refuses_typed() {
         vec![
             ProgramStep::Line(len(1.0)),
             ProgramStep::Cusp,
-            ProgramStep::TangentArcTo(ProgramTarget::Point(len2([-1.0, 2.0]))),
+            ProgramStep::ArcTo(ProgramArcData::End {
+                target: ProgramTarget::Point(len2([-1.0, 2.0])),
+            }),
         ],
     );
     let refusal = refusal_of(&doc, sweep);

@@ -2,11 +2,12 @@
 id: a-fillet-reaching-a-neighbouring-piece-refuses-its-face-clearance
 kind: issue
 title: A concave fillet whose added material reaches a neighbouring piece of an assembly refuses FaceClearance; Ev's rule builds it with a new interference finding at the fillet
-status: parked
+status: dispatched
 opened: 2026-12-06
 priority: P1
 cost: M
-blocked_on: [an-op-over-an-assembly-answers-only-for-what-it-made]
+parent: an-ops-made-cells-are-read-once-against-the-other-pieces
+branch: bypiece/made-cells-blend
 ---
 
 
