@@ -327,9 +327,8 @@ impl<'c, T: Decide> Foot<'c, T> {
     /// [`OnCarrier::On`]'s or [`Self::nearest`]'s. A closed carrier's is not
     /// reduced to any branch.
     ///
-    /// A production read says what it seeds, in an
-    /// `#[expect(clippy::disallowed_methods, reason = "…")]` at the read
-    /// (`clippy.toml`); a test reads it freely.
+    /// `clippy.toml` lists it, so a production read says at the read what
+    /// it seeds; a test reads it freely.
     pub fn seed(&self) -> T {
         self.t
     }
