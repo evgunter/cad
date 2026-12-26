@@ -10026,8 +10026,6 @@ pub(crate) fn tier3_local_checks_marked<
         }
     }
 
-    errors.extend(turned_vertex_errors(body, facts, &reaches, band));
-
     // ------------------------------------------------------------------
     // Tier 3, check 6: planar loop-role winding (M5 S1 fix pass) — the
     // region-bounding statement's PLANAR half, previously a documented
@@ -10564,6 +10562,10 @@ pub(crate) fn tier3_local_checks_marked<
         }
     }
 
+    // Check 4 at the vertices, now that check 6 has said which of them are
+    // singular points of their faces.
+    errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+
     // ------------------------------------------------------------------
     // Tier 3, check 7: the +V global orientation invariant (M2 PR 7).
     // Each solid's side at infinity, read off rays aimed at its faces,
@@ -10981,8 +10983,10 @@ const TURN_FLAT: &str =
 /// both between the same two faces, whose faces do not lie flat there
 /// ([`crate::edge_wedge::edge_end_stands`]), in vertex-arena order. Each
 /// face has one normal at the vertex, since its chart holds no crease
-/// (check 1), so a corner that turns there closes there. A pair whose
-/// normals no reader forms is not read.
+/// (check 1), so a corner that turns there closes there. At a cone's or a
+/// spindle's apex, or where a spline chart's side is one point, a face has no
+/// normal and its corner may turn with nothing folded, so such a vertex is
+/// not read; nor is a pair whose normals no reader forms.
 fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     facts: &Tier3Facts<T>,
@@ -11012,6 +11016,14 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
         let (plus, minus) = (sides.plus.face, sides.minus.face);
         Some((plus.min(minus), plus.max(minus)))
     };
+    // A sphere's pole is singular in its chart alone.
+    let without_normal = |face: FaceKey, vertex| {
+        let sphere = body
+            .get_face(face)
+            .and_then(|f| body.get_surface(f.surface).ok())
+            .is_some_and(|surface| matches!(surface, Surface::Sphere { .. }));
+        !sphere && facts.singular(face).contains(&vertex)
+    };
     let turn = |edge| match facts.class(edge) {
         Some(crate::EdgeClass::Crease(turn)) => Some(turn),
         _ => None,
@@ -11024,6 +11036,12 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
         let edges = [one.0, other.0];
         let turns = edges.map(turn);
         if turns.contains(&None) || turns[0] == turns[1] || faces(edges[0]) != faces(edges[1]) {
+            continue;
+        }
+        let Some((f, g)) = faces(edges[0]) else {
+            continue;
+        };
+        if [f, g].into_iter().any(|face| without_normal(face, vertex)) {
             continue;
         }
         let finding = [one, other].into_iter().find_map(|end| {

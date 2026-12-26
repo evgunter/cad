@@ -685,7 +685,10 @@ promises. Here is how each is checked.
   as undecided (`TurnUndecidedAtRest`), each naming the vertex and both
   edges. A face has one normal at a vertex inside its boundary's run,
   since no face chart holds a crease (check 1, `CreasedSurface`), so a
-  corner that turns there closes there on both sides. Today's means: both
+  corner that turns there closes there on both sides. At a cone's or a
+  spindle's apex, or where a side of a spline chart is one point, a face has
+  no normal: a corner may turn there with nothing folded, and the check
+  says nothing. Today's means: both
   normals at the vertex, read as the loft reads them before it cuts
   (`geom_brep::WedgeWalk::stands_at`), between two rows, a row and a plane,
   or two analytic faces. *Not yet*: a spline face beside a curved analytic
