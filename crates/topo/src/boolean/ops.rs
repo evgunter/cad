@@ -5206,20 +5206,52 @@ impl Descendants {
         self.cells.push(row).map_err(Into::into)
     }
 
-    /// Operand `side`'s cell, read through its key `view`, the zips'
-    /// fusions (a vertex), then the substitution rows (an absorbed face
-    /// among them) until live: `None` where
-    /// the chain ends at a dead cell with no row (the cell left the
-    /// result). An edge whose chain ends so is read on through the
-    /// chords the join minted along it ([`Self::along`]), each by the
-    /// same chain: the one that is live holds it.
+    /// **The live cells that hold the interior of operand `side`'s cell**,
+    /// read through its key `view`, the zips' fusions (a vertex), then the
+    /// substitution rows (an absorbed face among them) until live: none where
+    /// the chain ends at a dead cell with no row (the cell left the result).
+    /// An edge whose chain ends so is read on through the chords the join
+    /// minted along it ([`Self::along`]), each by the same chain, once each.
+    ///
+    /// Two chords hold one edge where the other operand crosses it along its
+    /// whole length twice: a wedge that is cut from two others along one line
+    /// leaves its edge as each of theirs, two edges on one line.
+    fn holders<T: Real>(
+        &self,
+        body: &Body<T>,
+        side: Operand,
+        view: &KeyView<'_>,
+        cell: Cell,
+    ) -> Vec<Cell> {
+        if let Some(c) = self.chained(body, view, cell) {
+            return vec![c];
+        }
+        let Cell::Edge(edge) = cell else {
+            return Vec::new();
+        };
+        let mut held = Vec::new();
+        let rows = &self.along[side.index()];
+        for &(_, chord) in rows.iter().filter(|&&(e, _)| e == edge) {
+            // A chord is minted, never an `along` row's edge, so one
+            // hop ends the read.
+            if let Some(c) = self.chained(body, view, Cell::Edge(chord))
+                && !held.contains(&c)
+            {
+                held.push(c);
+            }
+        }
+        held
+    }
+
+    /// The one live cell that holds the interior of operand `side`'s cell
+    /// ([`Self::holders`]), `None` where none does.
     ///
     /// # Errors
     ///
-    /// [`BooleanError::JoinDesync`] where two chords along one edge both
-    /// reach a live cell, and they are not one: two edges cannot both
-    /// hold one edge's interior. The rows themselves cannot cycle: each
-    /// was checked where it was added ([`crate::lineage::Substitutions`]).
+    /// [`BooleanError::JoinDesync`] where two do: the reader places one row
+    /// on one cell, and nothing here says on which. The rows themselves
+    /// cannot cycle: each was checked where it was added
+    /// ([`crate::lineage::Substitutions`]).
     pub(super) fn live<T: Real>(
         &self,
         body: &Body<T>,
@@ -5227,29 +5259,13 @@ impl Descendants {
         view: &KeyView<'_>,
         cell: Cell,
     ) -> Result<Option<Cell>, BooleanError> {
-        if let Some(c) = self.chained(body, view, cell) {
-            return Ok(Some(c));
+        match self.holders(body, side, view, cell)[..] {
+            [] => Ok(None),
+            [held] => Ok(Some(held)),
+            _ => Err(BooleanError::JoinDesync {
+                what: "two live edges hold one edge's interior through the join's chords",
+            }),
         }
-        let Cell::Edge(edge) = cell else {
-            return Ok(None);
-        };
-        let mut held = None;
-        let rows = &self.along[side.index()];
-        for &(_, chord) in rows.iter().filter(|&&(e, _)| e == edge) {
-            // A chord is minted, never an `along` row's edge, so one
-            // hop ends the read.
-            match (held, self.chained(body, view, Cell::Edge(chord))) {
-                (_, None) => {}
-                (None, Some(c)) => held = Some(c),
-                (Some(h), Some(c)) if h == c => {}
-                (Some(_), Some(_)) => {
-                    return Err(BooleanError::JoinDesync {
-                        what: "two live edges hold one edge's interior through the join's chords",
-                    });
-                }
-            }
-        }
-        Ok(held)
     }
 
     /// [`Self::live`] without the chord rows.
@@ -7455,7 +7471,8 @@ struct FoundDivision {
 /// **A record's cells in result keys**, placed by the one carry
 /// ([`super::records::landings`]): each cell chased through
 /// [`Descendants::live`] lands there by lineage, unread, but for a touch
-/// restated on a cell that a join or a merge grew. A row of the
+/// restated on a cell that a join or a merge grew. A touch of two edges
+/// lands on every cell that holds each ([`Descendants::holders`]). A row of the
 /// reduction's own (`found`, its index in the working set) on a face the
 /// join divided after the row was written (the re-cut operand's face,
 /// [`Keys::Recut`]) has that face divided into its live pieces and the
@@ -7581,19 +7598,36 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
         what: "a row the reduction found names one cell twice",
     };
     let held = |c| crate::Fate::Held(crate::Holders::one(c));
-    let (row, lineage) = match divided {
+    let rows = match divided {
         None => {
-            let (Some(x), Some(y)) = (live(0)?, live(1)?) else {
-                return Ok(Vec::new());
+            // Two edges that touch along a line touch as each edge that
+            // holds either's interior: every one is on that line, over the
+            // same stretch. Any other row is on one cell of each.
+            let along_a_line = matches!(ends, [(_, Cell::Edge(_)), (_, Cell::Edge(_))]);
+            let holders = |i: usize| {
+                if along_a_line {
+                    let (side, cell) = ends[i];
+                    Ok(desc.holders(body, side, views[at(side)], cell))
+                } else {
+                    live(i).map(|c| c.into_iter().collect())
+                }
             };
+            let (xs, ys): (Vec<Cell>, Vec<Cell>) = (holders(0)?, holders(1)?);
             let cells = keyed(0);
-            let lineage = crate::Lineage::new()
-                .glued()
-                .with(cells[0], held(x))
-                .and_then(|l| l.with(cells[1], held(y)))
-                .map_err(twice)?
-                .with_grown(desc.grown().filter(|by| [x, y].contains(by)));
-            (cells, lineage)
+            let mut rows = Vec::with_capacity(xs.len() * ys.len());
+            for &x in &xs {
+                for &y in &ys {
+                    // question-mark: not-a-search — a row lands on every pair of the cells that hold its own.
+                    let lineage = crate::Lineage::new()
+                        .glued()
+                        .with(cells[0], held(x))
+                        .and_then(|l| l.with(cells[1], held(y)))
+                        .map_err(twice)?
+                        .with_grown(desc.grown().filter(|by| [x, y].contains(by)));
+                    rows.push((cells, lineage));
+                }
+            }
+            rows
         }
         Some(FoundDivision {
             at: i,
@@ -7663,20 +7697,26 @@ fn place_found<'b, T: Decide + AtRestPolicy>(
                 .and_then(|l| l.with(cells[1 - i], held(other)))
                 .map_err(twice)?
                 .with_grown(desc.grown().filter(|by| images.contains(by)));
-            (cells, lineage)
+            vec![(cells, lineage)]
         }
     };
-    let landed = super::records::landings(
-        &[row],
-        &lineage,
-        (&[body], removed.as_ref()),
-        confirms,
-        band,
-        T::region_lane(),
-    )
-    .map_err(|refusal| {
-        refused(relabelled.map_or(refusal, |(label, cell)| refusal.relabelled(label, cell)))
-    })?;
+    let mut landed = Vec::new();
+    for (row, lineage) in &rows {
+        // question-mark: not-a-search — a row lands on every pair of the cells that hold its own.
+        landed.extend(
+            super::records::landings(
+                &[*row],
+                lineage,
+                (&[body], removed.as_ref()),
+                confirms,
+                band,
+                T::region_lane(),
+            )
+            .map_err(|refusal| {
+                refused(relabelled.map_or(refusal, |(label, cell)| refusal.relabelled(label, cell)))
+            })?,
+        );
+    }
     landed
         .into_iter()
         .map(|l| {
@@ -11810,11 +11850,11 @@ mod tests {
     /// the other vertex resting on the kept face. Red when the merge's
     /// pruned vertices are left out of the substitution rows (the
     /// record drops) or mapped to a vertex.
-    /// **Two live chords for one edge refuse.** The join's chords along
-    /// an edge each hold its interior where the op drops it
-    /// ([`Descendants::live`]); two live ones that are not one edge
-    /// would mean two edges hold one interior. Red when the read takes
-    /// the first live chord, or panics.
+    /// **Two live chords for one edge both hold it, and a reader of one
+    /// refuses.** The join's chords along an edge each hold its interior
+    /// where the op drops it ([`Descendants::holders`]); a row that is placed
+    /// on one cell has two to choose from ([`Descendants::live`]). Red when
+    /// the read takes the first live chord, or panics.
     #[test]
     fn two_live_chords_along_one_dropped_edge_refuse_typed() {
         use super::{Cell, Descendants, KeyView, Operand};
@@ -11847,6 +11887,11 @@ mod tests {
                 Err(BooleanError::JoinDesync { .. })
             ),
             "two live chords refuse typed"
+        );
+        assert_eq!(
+            two.holders(&body, Operand::A, &KeyView::Direct, Cell::Edge(gone)),
+            [Cell::Edge(c1), Cell::Edge(c2)],
+            "both hold the dropped edge"
         );
     }
 
