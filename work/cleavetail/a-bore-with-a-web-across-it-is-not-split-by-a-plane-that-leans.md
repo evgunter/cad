@@ -21,7 +21,8 @@ apart". A web 0.8 thick refuses too. Found by the review of #11313.
 The section's two holes each have an arc of the one ellipse that the plane cuts the bore
 in. `edges_clear` (`crates/topo/src/splitting/section_loops.rs`) took two arcs of one
 curve for a contact, by `Meetings::shared`, which says that they are one curve and not
-that they meet. It asks `Meetings::meets` now.
+that they meet. It asks `Meetings::meets` now, and
+is no longer asked of two ellipses, which check 9 had read before it, and rightly.
 
 A level plane cuts circles, which another reader decides, and rightly.
 

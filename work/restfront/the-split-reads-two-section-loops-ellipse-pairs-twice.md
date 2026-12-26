@@ -2,11 +2,12 @@
 id: the-split-reads-two-section-loops-ellipse-pairs-twice
 kind: issue
 title: a split reads two section loops' ellipse pairs twice, once in check 9's contact reading and once of its own
-status: open
+status: closed
 opened: 2026-12-23
 priority: P4
 cost: C
 refs: [check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges, a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3]
+closed: 2026-12-26
 ---
 
 `outlines_disjoint` (`crates/topo/src/splitting/section_loops.rs`) asks
@@ -21,9 +22,11 @@ paid twice.
 that stand apart as clear, and `edges_clear` did not, so a bore with a web across it
 could not be split by a plane that leans
 (`work/cleavetail/a-bore-with-a-web-across-it-is-not-split-by-a-plane-that-leans.md`).
-They agree there now. What drops the one shows that they agree elsewhere.
+The split no longer reads an ellipse pair again: what check 9 reads
+(`validate::reads_carrier`) it takes at its word. `edges_clear` stays for a pair with a
+spiric or a spline, which check 9 does not read, and its rows with it.
 
-**What would close it:** drop `edges_clear`, and move its own rows
+**What was asked:** drop `edges_clear`, and move its own rows
 (`edge_pair_rows`, `far_clear_rows`), which test the reader, to
 `spans_meet`. An edge on a carrier that
 `validate::reads_carrier` leaves out stays undecided here

@@ -354,8 +354,7 @@ impl<K> UnplacedHole<K> {
 ///   ([`ring_outer_contact_about_as`]), which on loops in one plane that
 ///   carry only these kinds decides every shared point — at a vertex of
 ///   either loop, along an arc, or where two edges cross.
-/// - **A pair with an edge of any other kind**, an ellipse's once more
-///   (`work/restfront/the-split-reads-two-section-loops-ellipse-pairs-twice.md`): the curve-pair meeting
+/// - **A pair with an edge of any other kind**: the curve-pair meeting
 ///   reader over the two edges' spans ([`edges_clear`]).
 /// - **An edge with no certified curve**: nothing decides it, so
 ///   `false`.
@@ -393,7 +392,7 @@ pub(super) fn outlines_disjoint<T: geom::StoresFoot>(
                 (OutlineEdge::Read(x), OutlineEdge::Read(y)) if !x.checked || !y.checked => {
                     edges_clear(x, y, band)
                 }
-                // Lines and circles: check 9 decided them above.
+                // Check 9 decided them above.
                 _ => true,
             };
             if !separated {
@@ -412,8 +411,8 @@ enum OutlineEdge<T: Real> {
 }
 
 /// An edge with a carrier: the carrier, its parameter window, and whether
-/// check 9's contact reading decides a pair of its kind (a line or a
-/// circle), read once where the edge is.
+/// check 9's contact reading decides a pair of its kind
+/// ([`crate::validate::reads_carrier`]), read once where the edge is.
 struct Edge<T: Real> {
     carrier: geom::Curve3<T>,
     params: (T, T),
@@ -430,10 +429,7 @@ fn loop_edges<T: Decide>(lp: CycleLoop<'_, T>) -> Vec<OutlineEdge<T>> {
             let Some(curve) = edge.certified() else {
                 return OutlineEdge::Undecided;
             };
-            let checked = matches!(
-                curve.carrier(),
-                geom::Curve3::Line(_) | geom::Curve3::Circle(_)
-            );
+            let checked = crate::validate::reads_carrier(curve.carrier().kind());
             OutlineEdge::Read(Edge {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
