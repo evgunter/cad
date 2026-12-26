@@ -1623,7 +1623,8 @@ fn shown_by_name(doc: &Doc<ProfileProgram>) -> BTreeMap<String, usize> {
             let shown = viewer::lists::members_shown(doc, one, var, &is_it);
             let copied = |var| doc.operation_of(var).and_then(|at| doc.copied_read(at));
             while doc.space_of(var) == Some(VarId::WORLD)
-                && let Some(of) = copied(var)
+                && let Some(of) = copied(var).map(|of| doc.through_sources(of).read)
+                && viewer::lists::member_count(doc, of) == viewer::lists::member_count(doc, var)
             {
                 var = of;
             }
@@ -1721,6 +1722,12 @@ fn said_wrong(
     };
     let (comes, goes) = (more(&has, &had), more(&had, &has));
     let label = label.split(" beside ").next().unwrap_or(label);
+    // Of one body that stands in the world, the button is short.
+    if label == "Add to the product" {
+        return None;
+    }
+    // A pattern goes into the world whole, for one member of it too.
+    let moves = label.starts_with("Move ");
     if let Some(rest) = label.strip_prefix("Add the rest of ") {
         let family = rest.split(" to the product").next().unwrap_or(rest);
         let of = members.get(family)?;
@@ -1760,7 +1767,7 @@ fn said_wrong(
         && goes.iter().all(|(name, _)| swapped.contains(name))
         && added
             .iter()
-            .chain(&placed)
+            .chain(placed.iter().filter(|_| !moves))
             .all(|name| comes.contains_key(name))
         && swapped
             .iter()
