@@ -661,7 +661,6 @@ fn stale_declaration_and_ring_contact_are_matchable(
         RingContact::Edge { .. } => "edge",
         RingContact::OuterVertexOnEdge { .. } => "outer_vertex_on_edge",
         RingContact::EdgesMeet { .. } => "edges_meet",
-        RingContact::Circles { .. } => "circles",
     };
     (stale, ring)
 }
