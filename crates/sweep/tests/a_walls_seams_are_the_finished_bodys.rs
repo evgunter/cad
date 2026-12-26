@@ -82,7 +82,8 @@ fn sector(verts: &[(f64, f64)], from: f64, to: f64) -> AtRestBody<f64> {
 /// on the order.
 #[test]
 fn sectors_of_one_wall_unite_alike_in_every_order() {
-    let shapes: [(&str, &[(f64, f64)], usize); 3] = [
+    type Shape = (&'static str, &'static [(f64, f64)], usize);
+    let shapes: [Shape; 3] = [
         ("rod", &[(0.0, 0.0), (1.0, 0.0), (1.0, 2.0), (0.0, 2.0)], 1),
         ("bore", &[(0.5, 0.0), (1.0, 0.0), (1.0, 2.0), (0.5, 2.0)], 2),
         ("cone", &[(0.3, 0.0), (1.2, 0.0), (0.8, 2.0), (0.3, 2.0)], 2),
@@ -134,7 +135,7 @@ fn cut_again(ring: &AtRestBody<f64>) {
             .chain(feature.map(block))
             .collect();
         let cap = less(ring, &tools);
-        let cut = less(&cap, &[again.clone()]);
+        let cut = less(&cap, core::slice::from_ref(&again));
         assert!(volume(&cut).0 < volume(&cap).0, "{what}");
     }
 }
