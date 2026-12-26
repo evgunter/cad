@@ -76,6 +76,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
+mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
 #[path = "a_body_on_a_rods_cap_glues_as_its_rim_reads.rs"]
 mod a_body_on_a_rods_cap_glues_as_its_rim_reads;
 #[path = "a_boxed_filleted_rectangle_keeps_its_fillet_axes.rs"]
@@ -266,6 +268,8 @@ mod a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size;
 mod a_plane_splits_a_loft;
 #[path = "a_plane_through_a_cones_apex.rs"]
 mod a_plane_through_a_cones_apex;
+#[path = "a_plane_through_a_lofts_edges_halves_it.rs"]
+mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
 #[path = "a_point_past_a_spline_solids_reach.rs"]
@@ -825,6 +829,8 @@ mod band_ruled_cap_ring;
 mod band_ruled_d_hole;
 #[path = "band_strip_mouth_cups.rs"]
 mod band_strip_mouth_cups;
+#[path = "band_turn_bits.rs"]
+mod band_turn_bits;
 #[path = "band_turn_overrun_chamfer.rs"]
 mod band_turn_overrun_chamfer;
 #[path = "band_turn_overrun_fillet.rs"]
@@ -887,6 +893,8 @@ mod blend_value_decided_rows;
 mod bodies_that_touch_nowhere_hold_no_record;
 #[path = "bool5r1_probes.rs"]
 mod bool5r1_probes;
+#[path = "census_asks_support.rs"]
+mod census_asks_support;
 #[path = "census_reads_conic_records.rs"]
 mod census_reads_conic_records;
 #[path = "cert5_offgrid_knot_rational.rs"]
@@ -1327,6 +1335,8 @@ mod r2_probe_cert8;
 #[path = "m9_3_wall_door.rs"]
 mod m9_3_wall_door;
 
+#[path = "a_boolean_of_overlapping_drums.rs"]
+mod a_boolean_of_overlapping_drums;
 #[path = "a_boolean_on_a_pole_touching_octant.rs"]
 mod a_boolean_on_a_pole_touching_octant;
 #[path = "a_ringed_wall_divided_by_a_carried_chord.rs"]
@@ -1759,6 +1769,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_cut_body_answers_its_own_tool_again.rs"]
+mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
 mod a_cut_loft_unites_again;
 #[path = "a_cylinder_and_an_annulus_pinched_along_one_circle.rs"]

@@ -447,7 +447,7 @@ pub enum LoftError {
     /// rational-quadratic span, at end weights the arc rim's image
     /// states, and the case that did reach it (sections whose arcs split
     /// into different numbers of sub-arcs) builds
-    /// (`work/isotail/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
+    /// (`work/curve/a-loft-whose-arc-bulge-varies-per-section-refuses-its-arc-rim.md`).
     /// It stays typed rather than assumed away.
     SectionRim {
         /// The section.

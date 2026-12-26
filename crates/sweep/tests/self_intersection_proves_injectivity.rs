@@ -290,29 +290,33 @@ fn pairs(n: usize) -> usize {
     n * (n + 1) / 2
 }
 
+/// The vertices of `f`'s loops.
+fn vertices_of<T: Real>(body: &Body<T>, f: FaceKey) -> BTreeSet<VertexKey> {
+    body.face(f)
+        .unwrap()
+        .loops()
+        .map(|(lk, _, _)| lk)
+        .flat_map(|l| match body.get_loop(l).unwrap().boundary {
+            LoopBoundary::Empty { vertex } => vec![vertex],
+            LoopBoundary::Cycle { first } => body
+                .loop_cycle(first)
+                .unwrap()
+                .into_iter()
+                .map(|he| body.get_half_edge(he).unwrap().start)
+                .collect(),
+        })
+        .collect()
+}
+
 /// **The face pairs of `body` that share a vertex**, read off its
 /// topology: every one touches, and on a body that holds each is
 /// certified at least once — the cells holding the shared point always
 /// touch, and a touching pair is discharged only by a certificate.
 fn touching_pairs<T: Real>(body: &Body<T>) -> BTreeSet<(FaceKey, FaceKey)> {
-    let vertices = |f: FaceKey| -> BTreeSet<VertexKey> {
-        body.face(f)
-            .unwrap()
-            .loops()
-            .map(|(lk, _, _)| lk)
-            .flat_map(|l| match body.get_loop(l).unwrap().boundary {
-                LoopBoundary::Empty { vertex } => vec![vertex],
-                LoopBoundary::Cycle { first } => body
-                    .loop_cycle(first)
-                    .unwrap()
-                    .into_iter()
-                    .map(|he| body.get_half_edge(he).unwrap().start)
-                    .collect(),
-            })
-            .collect()
-    };
-    let faces: Vec<(FaceKey, BTreeSet<VertexKey>)> =
-        body.faces().map(|(k, _)| (k, vertices(k))).collect();
+    let faces: Vec<(FaceKey, BTreeSet<VertexKey>)> = body
+        .faces()
+        .map(|(k, _)| (k, vertices_of(body, k)))
+        .collect();
     let mut out = BTreeSet::new();
     for (i, (f, a)) in faces.iter().enumerate() {
         for (g, b) in faces.iter().skip(i + 1) {
@@ -13365,14 +13369,14 @@ fn a_thin_tube_turned_off_its_stored_pose_is_embedded() {
 // ------------------------------------------- a loft cut across its seams
 
 /// The loft of the straight-sided `sections`, one per height, at
-/// `v_degree`, cut by the plane through `(0, 0, at)` leaning `lean` off
-/// level toward `x`: the half below and the half above.
-fn cut_loft(
+/// `v_degree`, and a brick wider than it under the plane through
+/// `(0, 0, at)` leaning `lean` off level toward `x`.
+fn loft_and_brick(
     sections: &[Vec<ProfileLoop<f64>>],
     heights: &[f64],
     v_degree: usize,
     (at, lean): (f64, f64),
-) -> [(&'static str, topo::AtRestBody<f64>); 2] {
+) -> [topo::AtRestBody<f64>; 2] {
     let places: Vec<_> = heights
         .iter()
         .map(|&h| SketchPlane::xy_at(Point3::new(0.0, 0.0, h)))
@@ -13386,7 +13390,6 @@ fn cut_loft(
     )
     .expect("the sections loft")
     .body;
-    // A brick wider than the sections of every loft cut here.
     let r = 8.0 * heights.iter().copied().fold(0.0, f64::max);
     let under = sweep::test_support::brick::<f64>((-r, r), (-r, r), (-r, 0.0), tol());
     let place = geom_core::Affine3::translation(geom_core::Vec3::new(0.0, 0.0, at))
@@ -13397,7 +13400,21 @@ fn cut_loft(
         );
     let under = topo::transform_rigid(&under, &geom_core::test_support::rigid(&place, tol()))
         .expect("the brick moves");
-    let under = sweep::test_support::finished("the brick", under, tol());
+    [
+        loft,
+        sweep::test_support::finished("the brick", under, tol()),
+    ]
+}
+
+/// The loft of [`loft_and_brick`] cut by its brick's plane: the half below and
+/// the half above.
+fn cut_loft(
+    sections: &[Vec<ProfileLoop<f64>>],
+    heights: &[f64],
+    v_degree: usize,
+    cut: (f64, f64),
+) -> [(&'static str, topo::AtRestBody<f64>); 2] {
+    let [loft, under] = loft_and_brick(sections, heights, v_degree, cut);
     [
         ("below", built(topo::intersect(&loft, &under, tol()))),
         ("above", built(topo::subtract(&loft, &under, tol()))),
@@ -13461,6 +13478,108 @@ fn a_lofted_kiss_cut_across_holds_by_the_quadric_at_its_end() {
             println!("[kiss] {what}: {:?} {:?}", report.verdict, report.receipt);
             if !matches!(report.verdict, topo::clearance::Embedding::Embedded) {
                 wrong.push(format!("{what}: {:?}", report.verdict));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **Two lofted walls that meet at a vertex alone are parted there where a
+/// leaning cut makes the vertex**: the loft of three equal [`lune`]s, cut by a
+/// plane through the middle one's three corners. Above the cut, each lower wall
+/// is left with a sliver under the middle section, whose corner at the vertex is
+/// a coordinate line of its chart and the cut's row. Every pair of walls that
+/// shares a vertex and no edge is asked alone, as built and turned. (The loft is
+/// its own mirror image in its middle section, so the part below a cut that
+/// leans the other way is this body again.)
+///
+/// All hold, one sliver against another wall at each of the three corners among
+/// them, but the two slivers at the corner where the lune's arcs leave along one
+/// ray. Those are tangent there over the whole sector between the section
+/// and the cut, on one side of it. Nothing reads how such sheets part
+/// (`work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md`),
+/// so the pair refuses at the vertex by the second order, with nothing spent.
+///
+/// Red if a spline chart has no quadrant (`injective.rs`,
+/// `line_quadrant_chart`): five pairs refuse `Departure`. Red if a quadrant's
+/// side along the section is not read off the section's own net (`chart_side`):
+/// the two that meet along the arcs' ray split to the depth. Red if the
+/// tangent slivers are not told (`tangent_sheets`): they spend the pairs.
+#[test]
+fn a_leaning_cut_through_a_lofts_section_parts_the_walls_at_its_corners() {
+    // Pinned red at ε 1e-6: a sliver against the wall on the section's other
+    // side spends the pair budget when turned
+    // (`work/embedsmooth/a-spline-quadrants-rate-off-the-ties-plane-is-read-so-wide-that-a-tied-pair-spends-the-pairs-at-1e-6.md`).
+    // The one line between the brackets: every other pair is as asserted.
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the walls at a leaning cut's corners at ε 1e-6",
+        &[
+            "[\n    \"turned, FaceKey(11v1) FaceKey(15v1): Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(11v1), b: FaceKey(15v1) })\",\n]",
+        ],
+        a_leaning_cut_through_a_lofts_section_parts_the_walls_as_written,
+    );
+}
+
+fn a_leaning_cut_through_a_lofts_section_parts_the_walls_as_written() {
+    let sections = [vec![lune()], vec![lune()], vec![lune()]];
+    let [loft, under] = loft_and_brick(&sections, &[0.0, 0.5, 1.0], 1, (0.5, 0.2));
+    let body = built(topo::subtract(&loft, &under, tol()));
+    // Every key below is the as-built body's, which the turned one keeps.
+    let place = |v: &VertexKey| *body.get_point(body.get_vertex(*v).unwrap().point).unwrap();
+    let sliver = |f: FaceKey| {
+        vertices_of(&body, f)
+            .iter()
+            .all(|v| place(v).z < 0.5 + 1e-6)
+    };
+    // The shared corner's `y`, and how many of the two are slivers.
+    let asked: Vec<_> = adjacent(&body, false)
+        .into_iter()
+        .filter(|&(a, b)| edges_of(&body, a).is_disjoint(&edges_of(&body, b)))
+        .map(|(a, b)| {
+            let shared = &vertices_of(&body, a) & &vertices_of(&body, b);
+            let y = place(shared.first().expect("a shared vertex")).y;
+            (a, b, y, usize::from(sliver(a)) + usize::from(sliver(b)))
+        })
+        .collect();
+    for corner in [0.0, 2.0, 4.0] {
+        assert!(
+            asked
+                .iter()
+                .any(|&(.., y, slivers)| (y - corner).abs() < 1e-6 && slivers == 1),
+            "a sliver against another wall at y = {corner}: {asked:?}"
+        );
+    }
+    let turn = geom_core::test_support::rigid(
+        &geom_core::Affine3::rotation_about_axis(
+            Point3::origin(),
+            geom_core::Vec3::new(1.0, 2.0, 3.0),
+            0.7,
+        ),
+        tol(),
+    );
+    let turned = topo::transform_rigid(&body, &turn).expect("it turns");
+    let mut wrong = Vec::new();
+    for (pose, posed) in [("as built", &*body), ("turned", &turned)] {
+        for &(a, b, _, slivers) in &asked {
+            let report = pair_report(posed, a, b, BUDGET);
+            println!(
+                "[section cut] {pose}: {a:?} {b:?} {:?} {:?}",
+                report.verdict, report.receipt
+            );
+            let right = match &report.verdict {
+                BoundVerdict::Holds => slivers < 2,
+                BoundVerdict::Refused(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    arm: CertificateArm::SecondOrder,
+                    spent: None,
+                    ..
+                }) => slivers == 2,
+                _ => false,
+            };
+            if !right {
+                wrong.push(format!("{pose}, {a:?} {b:?}: {:?}", report.verdict));
             }
         }
     }
