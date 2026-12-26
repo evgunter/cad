@@ -4157,11 +4157,9 @@ fn into_corner_apart(
 /// carrier, turned where against it. Read only for a plane, a cylinder, a
 /// sphere or a torus, whose carrier's gradient is its chart normal.
 fn toward_of(side: Sign, sense: geom_brep::FaceSense) -> Sign {
-    if sense.same_sense() {
-        side
-    } else {
-        side.flip()
-    }
+    // MUTANT m1b: the fact's side read about the carrier with no sense.
+    let _ = sense;
+    side
 }
 
 /// **A plane piece whose side `s` runs through the vertex `at_v`, signed
