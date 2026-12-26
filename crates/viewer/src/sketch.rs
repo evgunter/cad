@@ -6748,11 +6748,19 @@ mod tests {
         clean(was);
         let home = switched(&before, was, about(level, Target::Start));
         clean(home);
-        assert_eq!(centre(home).to_array(), level.to_array());
+        assert!(
+            centre(home).equals_exactly(level),
+            "{:?} is not {level:?}",
+            centre(home)
+        );
         let point = super::fresh_target(pncad::profile::TargetKind::Point);
         let out = switched(&before, home, about(level, point));
         clean(out);
-        assert_eq!(centre(out).to_array(), level.to_array());
+        assert!(
+            centre(out).equals_exactly(level),
+            "{:?} is not {level:?}",
+            centre(out)
+        );
 
         // A coordinate that an expression drives stays, and the other gives
         // way only where that builds.
