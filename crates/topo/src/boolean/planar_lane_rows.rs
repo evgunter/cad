@@ -573,16 +573,16 @@ fn two_roots_within_the_band_of_each_other_on_the_face_refuse() {
         answer,
         band(),
         (
-            &super::door_escalates,
+            &super::no_nappe,
             &|why| {
                 super::plane_refused(
                     why,
                     super::EdgeEnds::unnamed(),
-                    |diag| BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::of_plane_coincidence(
+                    |margin| {
+                        super::AskedReading::of_plane_pose(
+                            margin,
                             super::super::DeclarationRead::Moot,
-                        ),
-                        diag,
+                        )
                     },
                     || BooleanError::TangencyUnsupported,
                 )
@@ -1015,7 +1015,7 @@ fn a_bar_whose_ridge_passes_a_wedges_corner_in_band_builds() {
             let got = held(got);
             let in_band = what == "onto a side"
                 && band().zero() > 1e-7
-                && matches!(got, Err(crate::BooleanError::Escalated { .. }));
+                && matches!(got, Err(crate::BooleanError::Escalated(..)));
             assert!(
                 in_band || got.as_ref().is_ok_and(|v| (v - owed).abs() < 1e-5),
                 "{what}, {op}: {got:?}, not {owed}"
@@ -1133,7 +1133,7 @@ fn a_run_that_comes_back_to_its_ends_side_is_not_read_as_missing_it() {
         let met = 1.0 - back / long;
         match got {
             Ok(SpanVerdict::Pierce { t, .. }) if (t - met).abs() < 0.02 * back / long => {}
-            Ok(SpanVerdict::Unsettled) | Err(BooleanError::Escalated { .. }) => {}
+            Ok(SpanVerdict::Unsettled) | Err(BooleanError::Escalated(..)) => {}
             got => missed.push(format!("back at {back}: {got:?}")),
         }
     }
@@ -1174,7 +1174,7 @@ fn a_ridge_over_a_slot_is_parted_with_nothing_lost() {
         held(crate::intersect(&bar, &plate, tol)),
         held(crate::subtract(&bar, &plate, tol)),
     ];
-    let in_band = |got: &Result<f64, _>| matches!(got, Err(crate::BooleanError::Escalated { .. }));
+    let in_band = |got: &Result<f64, _>| matches!(got, Err(crate::BooleanError::Escalated(..)));
     if zero > 1e-7 && parts.iter().any(in_band) {
         return;
     }
@@ -1277,7 +1277,7 @@ fn a_bar_that_rests_on_one_arm_and_passes_under_the_other_unites() {
         };
         let both = volume(&bar) + volume(&plate);
         let got = held(crate::union(&bar, &plate, tol));
-        let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated { .. }));
+        let in_band = zero > 1e-7 && matches!(got, Err(crate::BooleanError::Escalated(..)));
         assert!(
             in_band || got.as_ref().is_ok_and(|v| (v - both).abs() < 1e-9),
             "{high}: {got:?}"
