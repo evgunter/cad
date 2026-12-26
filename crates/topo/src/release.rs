@@ -34,12 +34,13 @@
 //! how much of a disc of radius `ρ` it can double.
 //!
 //! **A parted face is on a surface that a line crosses that way at most
-//! once**: a plane, or one side of a cylinder, a sphere or one nappe of a
-//! cone. Each of the three bounds a convex region, which a line enters at
-//! one point and leaves at one. So a line enters by the face once, by any
-//! number of faces on that side of that surface once, and a line doubled by
-//! parted faces is in two shadows from different surfaces. Those two are
-//! read against each other three ways, and the best one counts:
+//! once**: a plane, or one side of a cylinder, a sphere or a cone, both
+//! nappes together. The equation of each along a line is a quadratic, which
+//! falls from above zero to below it at most once and climbs back at most
+//! once. So a line enters by any number of faces on one side of one surface
+//! at most once, and a line doubled by parted faces is in two shadows from
+//! different surfaces, or from the two sides of one. Those two are read
+//! against each other three ways, and the best one counts:
 //!
 //! - **by a strip.** Along a direction square to `p` the two shadows'
 //!   ranges overlap by `d`, or one of them is `d` wide. What is in both is
@@ -64,26 +65,30 @@
 //! **A near upright face** has a shadow no wider than its run `w` that way,
 //! from above, and it covers no more than `2πρ·w` of the disc:
 //!
-//! 1. What leans against `p` on a convex surface is the graph of a convex
-//!    function over the plane square to `p`, or of a concave one where the
-//!    material is outside. Its steepest lines, seen along `p`, are the
-//!    paths square to the function's levels, and by the measure of a run
-//!    each is no longer in the shadow than `w`.
+//! 1. The face is on one nappe of a cone at most, so what leans against `p`
+//!    on it is the graph of a convex function over the plane square to `p`,
+//!    or of a concave one where the material is outside. Its steepest lines,
+//!    seen along `p`, are the paths square to the function's levels, and by
+//!    the measure of a run each is no longer in the shadow than `w`.
 //! 2. The levels bound convex sets that grow outward, so those paths
 //!    spread outward. Inside the disc a path taken on outward leaves
 //!    through the edge of a convex set within the disc, which is no longer
 //!    than `2πρ`.
 //!
-//! A torus is no convex surface, and is never parted. One whose axis is
-//! along `p`, within ε over its size, has radial steepest lines, and step 2
-//! holds of it as it stands. Another counts only where it leans nowhere
-//! that way.
+//! **A torus counts twice**, its axis along `p` within ε over its size. It
+//! is no convex surface, and is never parted. What leans against `p` is in
+//! two parts, on either side of where the tube is square to `p`, and its
+//! levels on each are circles about the axis. A path out from the axis
+//! crosses both, and each is a steepest line of its own, no longer than
+//! `w`, so the two shadows cover no more than `4πρ·w`. Any other torus
+//! counts only where it leans nowhere that way.
 //!
 //! **They add up as areas.** Every line of a disc of doubled lines is
 //! doubled by two parted faces or enters by a near upright one, so the
 //! bounds together cover it:
 //! `πρ² ≤ Σ 2ρ·dₛ + Σ 2πρ·dᵣ + Σ 2πρ·w`, over the pairs parted by a strip,
-//! those parted by a ring or a rim, and the faces near upright. So
+//! those parted by a ring or a rim, and the faces near upright, a torus
+//! twice. So
 //! `ρ ≤ (2/π)·Σ dₛ + 2·Σ dᵣ + 2·Σ w`, and every doubled line is within that
 //! of one that is not. The body releases where it is within ε. A line that
 //! touches an edge or runs in a face is beside lines that do neither, and
@@ -119,12 +124,20 @@
 //! The two points are decided to be inside their faces, the normals there
 //! have the two signs, and no face meets the line between them, so the
 //! line is in the material below the first, in the air between them, and
-//! in the material above the second. Where the body has several solids,
-//! which may overlap, the air between is asked of all of them. The gap and
-//! the reach are each past K·ε, the reach being how far aside every line is
-//! doubled too: a line that moves aside by `s·dl` climbs along a face by no
-//! more than `dl`, so while neither point has gone farther along its face
-//! than half the gap, nor over an edge, the two faces still stand apart.
+//! in the material above the second. The gap and the **reach** are each past
+//! K·ε, the reach being how far aside every line is doubled too:
+//!
+//! - **It crosses both faces, on either side of the gap's middle.** A line
+//!   that moves aside by `s·dl` climbs along a face by no more than `dl`,
+//!   so the reach is held to where neither point has gone farther along its
+//!   face than half the gap, nor over an edge. The material before the first
+//!   and after the second is theirs, whatever else is there.
+//! - **It is in the air between them.** Of one solid it is just past the
+//!   first face, since that is where the material ends. Of several, which
+//!   may overlap, another can fill the place there and leave the line that
+//!   was read in a slit. So the middle of the gap is shown out of them all,
+//!   and the reach is held to no more than the distance from there to the
+//!   nearest face: within that every line has air at the middle's height.
 //!
 //! # What it takes on trust
 //!
@@ -252,7 +265,8 @@ pub enum Unproven {
         /// The face.
         face: FaceKey,
     },
-    /// Two faces on different surfaces lean that way.
+    /// Two faces lean that way that one line may enter by both of: they are
+    /// on different surfaces, or on the two sides of one.
     Several {
         /// The two.
         faces: [FaceKey; 2],
@@ -263,9 +277,38 @@ pub enum Unproven {
         /// The face.
         face: FaceKey,
     },
+    /// This face may lean that way by no more than ε, on a surface where
+    /// that bounds no shadow: a torus whose axis is off the pull.
+    Uncounted {
+        /// The face.
+        face: FaceKey,
+    },
     /// The faces that lean that way within ε are too many to pass
     /// together.
     Together,
+}
+
+impl core::fmt::Display for Unproven {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Unread { why, .. } => write!(f, "{why}"),
+            Self::Unsettled { .. } => {
+                f.write_str("whether a face leans that way by more than the tolerance is not settled")
+            }
+            Self::Several { .. } => {
+                f.write_str("two faces lean that way that one line may cross both of")
+            }
+            Self::NotConvex { .. } => {
+                f.write_str("a face leans that way that one line may cross more than once")
+            }
+            Self::Uncounted { .. } => f.write_str(
+                "a face may lean that way within the tolerance, and how far that carries is not bounded",
+            ),
+            Self::Together => f.write_str(
+                "the faces that lean that way within the tolerance add up to more than it",
+            ),
+        }
+    }
 }
 
 /// One face and how it leans.
@@ -287,7 +330,7 @@ struct Leaning<'b, T: Real> {
 enum Crossed {
     /// Once, over every face with this same value: the surface, and the
     /// side of it that the material is on where a line meets it twice.
-    Once(SurfaceKey, Option<(geom_brep::FaceSense, geom_brep::Nappe)>),
+    Once(SurfaceKey, Option<geom_brep::FaceSense>),
     /// More than once, on a torus whose axis is along the pull.
     Coaxial,
     /// More than once, or not known.
@@ -337,12 +380,7 @@ fn leanings<T: crate::props::AtRestPolicy>(
             let sense = view.sense();
             let crossed = match &shape {
                 Some(Shape::Flat { .. }) => Crossed::Once(surface, None),
-                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => {
-                    match crate::offset_nappe::face_nappe_reading(body, face, band) {
-                        Ok(nappe) => Crossed::Once(surface, Some((sense, nappe))),
-                        Err(_) => Crossed::More,
-                    }
-                }
+                Some(Shape::Ruled(_) | Shape::Sphere { .. }) => Crossed::Once(surface, Some(sense)),
                 Some(Shape::Ring {
                     frame,
                     major,
@@ -432,7 +470,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
     shares: T,
 ) -> Result<(), Unproven> {
     let (faces, band) = (scene.faces, scene.band);
-    let two = T::from_f64(2.0);
+    let (two, four) = (T::from_f64(2.0), T::from_f64(4.0));
     let mut parted = vec![false; faces.len()];
     let mut reach = T::zero();
     for (i, (at, run)) in faces.iter().zip(runs).enumerate() {
@@ -443,9 +481,16 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
         match at.crossed {
             Crossed::Once(..) if !within(run.above * shares, band) => parted[i] = true,
             Crossed::Once(..) => reach = reach + two * run.above,
-            Crossed::Coaxial if within(run.above, band) => reach = reach + two * run.above,
+            Crossed::Coaxial if within(run.above, band) => reach = reach + four * run.above,
             Crossed::Coaxial | Crossed::More => {
-                return Err(Unproven::NotConvex { face: at.face });
+                let face = at.face;
+                return Err(if past(run.below, band) {
+                    Unproven::NotConvex { face }
+                } else if within(run.above, band) {
+                    Unproven::Uncounted { face }
+                } else {
+                    Unproven::Unsettled { face }
+                });
             }
         }
     }
@@ -459,6 +504,7 @@ fn proven_with<T: CertifiedPolicy + CertifiedBounds>(
             if j >= i || !parted[j] || faces[i].crossed == faces[j].crossed {
                 continue;
             }
+            scene.make_ready([i, j]);
             let both = read_candidate(SHADOWS, [i, j], || {
                 let both = scene.overlap(i, j, share);
                 let clear = both.is_some_and(|both| within(reach + both, band));
@@ -552,6 +598,8 @@ struct Scene<'a, T: Real> {
     axes: BoxAxes<T>,
     /// The faces' boxes in those axes, `x` along the pull.
     boxes: OnceCell<(Vec<Aabb>, Bvh)>,
+    /// Whether the body has more solids than one.
+    several: bool,
     band: Band,
     tol: Tol,
 }
@@ -580,8 +628,18 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             outlines: faces.iter().map(|_| OnceCell::new()).collect(),
             axes: BoxAxes::aimed(pull),
             boxes: OnceCell::new(),
+            several: faces.first().is_some_and(|at| at.body.solids().count() > 1),
             band,
             tol,
+        }
+    }
+
+    /// Makes what is kept of two faces, before one candidate asks for it:
+    /// what a candidate decides is no record of a later one's.
+    fn make_ready(&self, pair: [usize; 2]) {
+        for i in pair {
+            self.outline(i);
+            self.inside(i);
         }
     }
 
@@ -843,6 +901,26 @@ impl<'a, T: CertifiedPolicy + CertifiedBounds> Scene<'a, T> {
             .as_ref()
     }
 
+    /// How far about `x`, a point in the air between two faces, no other
+    /// solid comes, from below: the nearest face. `None` where one solid is
+    /// all there is.
+    fn air_about(&self, x: Point3<T>) -> Option<T> {
+        let near = |i: usize| {
+            let at = &self.faces[i];
+            self.cover(i).map_or(T::zero(), |cover| {
+                // cover-reader: refuses — how near a face comes bounds the
+                // air, and a looser one leaves less of it.
+                let near = face_nearest(at.body, at.face, cover, &Site::Point(x), self.band);
+                // Nor nearer than its whole surface.
+                let under = at.shape.as_ref().and_then(|shape| shape.under(x));
+                let off = under.map_or(T::zero(), |spot| claimed((spot.at - x).norm()));
+                claimed(near).max(off)
+            })
+        };
+        let several = self.several.then(|| (0..self.faces.len()).map(near));
+        several.and_then(|near| near.reduce(T::min))
+    }
+
     /// The reader of points inside the face; `None` where nothing reads it.
     fn inside(&self, i: usize) -> Option<&Below<'a, T>> {
         let at = &self.faces[i];
@@ -994,6 +1072,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
                     .into_iter()
                     .filter(|&to| self.enters[to] && to != from)
                     .filter(|&to| {
+                        scene.make_ready([from, to]);
                         read_candidate(SHADOWS, [from, to], || {
                             let enough = scene.band.zero_width().at::<T>();
                             let clear = (scene.overlap(from, to, enough))
@@ -1148,9 +1227,17 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         let (start, room) = self.scene.inside(from)?.site(start.at)?;
         let (landed, beyond) = self.scene.inside(to)?.site(end)?;
         let half = gap * T::from_f64(0.5);
-        let reach =
+        let crossed =
             aside(&start, leaving, room.min(half)).min(aside(&landed, entering, beyond.min(half)));
-        if !past(gap.min(reach), band) || !self.clear(start.at, gap, [from, to]) {
+        if !past(gap.min(crossed), band) {
+            return None;
+        }
+        if !self.clear(start.at, gap, [from, to]) {
+            return None;
+        }
+        let air = self.scene.air_about(start.at + self.pull.get() * half);
+        let reach = air.map_or(crossed, |air| crossed.min(air));
+        if !past(reach, band) {
             return None;
         }
         Some(Undercut {
@@ -1223,7 +1310,7 @@ impl<T: CertifiedPolicy + CertifiedBounds> Search<'_, '_, T> {
         }
         // Nothing between, so the middle stands for all of it.
         let body = faces[ends[0]].body;
-        body.solids().count() < 2 || {
+        !self.scene.several || {
             let middle = start + self.pull.get() * (gap * T::from_f64(0.5));
             let read = settled(|| crate::point_in_solid(body, middle, band, self.scene.tol));
             read == Some(crate::SolidContainment::Out)
@@ -1343,5 +1430,84 @@ fn roots<T: geom_brep::ScalarLanes>(
                 vec![(-b - root) * half / a, (root - b) * half / a]
             })
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// **Every line within [`aside`] of one crosses the surface within the
+    /// room it was given, and leans the same way there**: read on a plane, a
+    /// ball, a rod and cones, at every slant, by the crossing itself.
+    #[test]
+    fn a_line_moved_aside_still_crosses_nearby() {
+        let origin = Point3::new(0.0, 0.0, 0.0);
+        let axis = Vec3::new(0.0, 0.0, 1.0);
+        let ruled = |radius: f64, gamma: f64| {
+            Shape::Ruled(crate::lean::Ruled {
+                base: origin,
+                axis,
+                radius,
+                sin: gamma.sin(),
+                cos: gamma.cos(),
+                cone: gamma > 0.0,
+            })
+        };
+        let shapes = [
+            Shape::Flat {
+                origin,
+                normal: axis,
+            },
+            Shape::Sphere {
+                centre: origin,
+                radius: 1.0,
+            },
+            ruled(1.0, 0.0),
+            ruled(0.0, 0.05),
+            ruled(0.0, 0.7),
+            ruled(0.0, 1.4),
+        ];
+        let band = Band::linear(Tol::witness()).unwrap();
+        let turns = |n: u32| {
+            (0..n).map(move |k| core::f64::consts::TAU * (f64::from(k) + 0.3) / f64::from(n))
+        };
+        let mut read = 0;
+        for shape in &shapes {
+            let spot = shape.under(Point3::new(0.8, 0.1, 0.6)).unwrap();
+            let [u, v] = {
+                let u = direction(off_axis(spot.normal, axis + Vec3::new(1.0, 0.0, 0.0))).unwrap();
+                [u, spot.normal.cross(u)]
+            };
+            for sine in [0.01_f64, 0.1, 0.5, 0.9, 1.0] {
+                for way in turns(12) {
+                    let level = (1.0 - sine * sine).max(0.0).sqrt();
+                    let pull = spot.normal * sine + (u * way.cos() + v * way.sin()) * level;
+                    let pull = UnitVec3::squared(pull);
+                    let [a, b] = {
+                        let a = direction(off_axis(pull.get(), u + v * 0.3 + spot.normal * 0.1));
+                        let a = a.unwrap();
+                        [a, pull.get().cross(a)]
+                    };
+                    for room in [1e-3, 0.1, 1.0, 10.0] {
+                        let by = aside(&spot, sine, room) * 0.999;
+                        assert!(by > 0.0);
+                        for turn in turns(12) {
+                            let x = spot.at + (a * turn.cos() + b * turn.sin()) * by;
+                            let met = roots(shape, x, pull, band).unwrap();
+                            let crossed = met.into_iter().any(|t| {
+                                let end = x + pull.get() * t;
+                                let there = shape.under(end).unwrap();
+                                (end - spot.at).norm() <= room && there.normal.dot(pull.get()) > 0.0
+                            });
+                            assert!(crossed, "{sine} {way} {room} {turn}: {by}");
+                            read += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(read, 6 * 5 * 12 * 4 * 12);
     }
 }

@@ -30,8 +30,7 @@ decided and why. The arguments are in the module docs.
   (DR6; DESIGN `[assertions]`).
 - Spindle and spline faces, whose lean nothing bounds
   (`a-spline-or-spindle-faces-lean-is-not-bounded.md`).
-- **A face that leans by barely less than was asked, over a small part of
-  it.** Off a sphere, `least_draft`'s bound from above takes the least lean
-  over the whole length of the face, where the bound from below takes it
-  over the part that is short, so a cylinder or a torus whose edge passes
-  the asked angle by a hair can be left undecided where it holds.
+- A round face that leans by barely less than was asked over a small part
+  of it (`a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md`).
+- A refutation that a move of the body can lose
+  (`a-moved-body-can-lose-its-refutation.md`).

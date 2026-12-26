@@ -1,0 +1,61 @@
+---
+id: a-search-that-answers-can-drop-what-it-read-past-undecided
+kind: issue
+title: Wanting::reading holds what an answering reading left undecided, and nothing makes its caller keep it
+status: open
+opened: 2026-12-26
+priority: P1
+cost: M
+---
+
+`k_stats::Wanting::reading` takes everything that `work` leaves undecided off
+the record and hands it back beside the answer. Its `must_use` speaks of
+refusals alone, so a caller that goes on from an answer drops what the answer
+read past, and nothing says so. Where the answer holds only if the dropped
+reading would have gone one way, a box certifies over a member that refuses.
+
+**Met in PR 11328**, by its review: `WedgeWalk::carry` dropped, beside a cell
+size that carried its span, whether a closed wall's seam was reached. A box
+about the seam certified, and a member past it refuses. That site is cured
+there, and held by `a_box_about_a_walls_seam_answers_as_every_member`.
+
+## The callers, read once
+
+By reading, on main at `0e17ef1ab4`. "Beside an answer" is where what is held
+is dropped though `work` answered. None is run against members yet.
+
+**To settle first**: dropped beside an answer, and the reason given speaks of
+the refusal, or of nothing.
+
+| site | what is dropped |
+|---|---|
+| `curve_face/pose.rs:662` | what `spiric_convention` left open, `TwoOvals` included |
+| `curve_face/spline_face.rs:674` | what `stopped_foot::foot` left open beside a foot |
+| `half_angle.rs:1009` | what the first walk left open beside its answer; the walk says that it leaves nothing then |
+| `topo/src/census.rs:9905` | what `faces_apart` left open beside "apart" |
+| `profile/src/seg.rs:2487` (`Screen`) | what a screen left open beside "clear" |
+
+**Dropped with an argument at the site**, to be checked against members:
+`curve_face/composite/walk.rs:1552` and `:2116` (an open halving keeps the
+longer part), `half_angle.rs:1081`, `:1212`, `:1556` and `:1574` (`ROUTE`, a
+proof over each piece), `pair_section/spline_implicit/faces/open.rs:56` (a point
+that shows nothing), `profile/src/seg.rs:2697` and `topo/src/validate.rs:12196`,
+`:12543`, `:12563`, `:12631`, `:13062`, `:13090`, `:13224`, `:13281`, `:13331`,
+`:13389` and `:13409` (one definite reading answers whatever another reads).
+
+**Nothing to do**: `k_stats.rs`'s `ask_of_several`, `offset_derive.rs:1031`,
+`seg.rs:2504` and `edge_wedge.rs`'s two, which keep it beside an answer too;
+`pair_section/spline_implicit/sweep.rs:300`, which keeps it beside each reason
+and drops it where there is none.
+
+Not read: the callers that PRs 11234 and 11310 bring.
+
+## What to do
+
+For each site, whether a member may answer otherwise or refuse where the box
+answers with something dropped, by a draw of boxes against members where reading
+does not settle it.
+
+If a second site needs what it drops, the door should carry it: an answer hands
+back what was held, and dropping that takes a reason, as
+`k_stats::OneSided::prunes` does.

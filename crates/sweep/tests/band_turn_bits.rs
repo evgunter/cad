@@ -8,21 +8,26 @@
 //! # The oracle
 //!
 //! The outline inset at the bit's own height, or the mesh of the same blend
-//! without the bit, says which poses are taken. Here each is held to a
-//! refusal by the reach, and the same bit out of what goes to a body whose
-//! volume is the blend's without it, less or plus the bit's own.
+//! without the bit, says which poses are taken. Here a hole is held to a
+//! refusal by the reach, and a bit that floats, which is a solid of its own, to
+//! an overlap that the blend says it made. The same bit out of what goes or is
+//! added is held to a body whose volume is the blend's without it, less or plus
+//! the bit's own.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 test_utils::gated_to![
     "crates/sweep/src/blend/",
     "crates/sweep/tests/band_round_turn.rs",
+    "crates/sweep/tests/common/",
 ];
 
 use geom_core::{Point3, Vec3};
 use sweep::blend::{BlendError, UnbuiltEnd};
 use sweep::test_support::{at_rest, sketch_from_axes};
 use topo::{AtRestBody, ContactRecords, EdgeKey, validate_geometric, validate_pseudomanifold};
+
+use crate::common::beside::{Said, said};
 
 use super::band_round_turn::{Outline, Verb, at_height, edges_where, prism, tol, volume};
 
@@ -119,8 +124,9 @@ fn rim(body: &AtRestBody<f64>, o: &Outline) -> Vec<EdgeKey> {
     rim
 }
 
-/// Holds one pose: `bit` refuses at the reach, and at `clear` of the size
-/// from the face the same bit is carried through.
+/// Holds one pose: `bit` is met by the reach, which refuses a hole and says of
+/// another solid that the fill overlaps it, and at `clear` of the size from the
+/// face the same bit is carried through, with nothing said.
 fn is_read(of: Of, verb: Verb, size: f64, o: &Outline, bit: (f64, f64, f64)) {
     let what = format!("{of:?}, {verb:?} {size}, a bit at {bit:?}");
     let plain = of.body(o);
@@ -134,22 +140,27 @@ fn is_read(of: Of, verb: Verb, size: f64, o: &Outline, bit: (f64, f64, f64)) {
 
     let (body, _) = of.with_bit(&plain, bit);
     let got = verb.apply::<f64>(&body, &rim(&body, o), size);
-    assert!(
-        matches!(
-            got,
-            Err(BlendError::FaceClearance { .. }
-                | BlendError::FaceClearanceUncertified { .. }
-                | BlendError::WhollyInside { .. })
-        ),
-        "{what}: {:?}",
-        got.map(|_| "built")
-    );
+    let got = got.map(|out| said(&out.made));
+    let met = match &got {
+        Ok(told) => of.fills() && *told == Said::Overlap,
+        Err(why) => {
+            !of.fills()
+                && matches!(
+                    why,
+                    BlendError::FaceClearance { .. }
+                        | BlendError::FaceClearanceUncertified { .. }
+                        | BlendError::WhollyInside { .. }
+                )
+        }
+    };
+    assert!(met, "{what}: {got:?}");
 
     let off = if of.fills() { 1.3 * size } else { -1.3 * size };
     let (body, adds) = of.with_bit(&plain, (bit.0, bit.1, 1.0 + off));
     let kept = verb
         .apply::<f64>(&body, &rim(&body, o), size)
         .unwrap_or_else(|e| panic!("{what}: out of the way: {e}"));
+    assert_eq!(said(&kept.made), Said::Clear, "{what}: out of the way");
     validate_geometric(&kept.body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
     // It refuses a hole's end that stands outside, which the other passes.
     validate_pseudomanifold(&kept.body, &ContactRecords::default(), tol())

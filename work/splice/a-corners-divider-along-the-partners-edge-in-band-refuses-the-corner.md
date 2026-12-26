@@ -19,8 +19,10 @@ along `z` at `(0.3, 0.1)` builds, 11.631373. **The same rod subtracted
 again refuses**:
 `Escalated { decision: Coincidence(SectorSide, Moot), .. }` on
 `geom_brep::EntersRead::Enters`, its margin -1.5e-6 at ε 1e-6 and 2.9e-9
-at 1e-9. At 1e-12 the cylinder refuses `CurvedSectorSideUnsupported`, which
-is not followed.
+at 1e-9. At 1e-12 the cylinder is undecided at
+`PierceCurvature`, on `BoundSideRead::SectorSideCurved`, with no upper
+margin (`CurvedSectorSideUnsupported` until 341c34bfe2e, which reads a
+charge at a lever that is a bound as undecided); that is not followed.
 
 A ball of radius 1 at the origin, by the rod at `(0.3, 0)`, refuses the
 same reading at 1e-12 (margin 1.4e-12; 6.0e-12 with the rod

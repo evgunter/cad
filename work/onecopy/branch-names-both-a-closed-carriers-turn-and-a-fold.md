@@ -2,10 +2,11 @@
 id: branch-names-both-a-closed-carriers-turn-and-a-fold
 kind: issue
 title: "Branch" names both a closed carrier's representative turn and a fold of the curve
-status: open
+status: dispatched
 opened: 2026-11-09
 priority: P4
 cost: C
+branch: embedsmooth/quick-onecopy
 ---
 
 Found by the branch-band fork (PR 6618).

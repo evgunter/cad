@@ -56,4 +56,4 @@ What nothing holds:
 - **two readers in one crate asking under one variant**: both compile, and their samples merge in the `k_stats` stream;
 - **a token built by calling the macro's own constructor**, `Token::of_variant`, which is hidden from the docs but public, since the macro expands in other crates. Nothing outside the macro calls it today;
 - **an `Indeterminate` built by hand under a real decision that no door took**, since its fields are public;
-- **a Boolean refusal under another question's key.** `BooleanError::Escalated` has public fields, so a site in `crates/topo/src/boolean` can still raise one decision under another's key, until `work/ciw/census-a-witness-yields-its-own-decision.md` lands.
+- **a lower error's variant filled with the wrong reading.** The Boolean's maps (`topo::AskedReading`) take the question from the variant, so a wrong reading there is raised under a question it was not decided for. `work/ciw/census-a-witness-yields-its-own-decision.md` lists the types this rests on.

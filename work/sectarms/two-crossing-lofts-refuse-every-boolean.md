@@ -29,12 +29,11 @@ Joining two curved parts is everyday authoring, so the row is P0.
 - A germ inside a face of each solid then falls to the straight-chord test
   (`join::face_pair_straight`, `crates/topo/src/boolean/join.rs`), which has
   no arm for the pair and refuses.
-- The pair's whole reading exists and certifies every branch, but keeps none
-  of their carriers: `NoCarrier::SplinePairWhole`
-  (`crates/geom-brep/src/pair_section/spline_pair.rs`). The interior-loop
-  guard is its only reader. A spline wall against an implicit partner keeps
-  its own (`ClassCarrier::Fitted`,
-  `crates/geom-brep/src/pair_section/spline_implicit/cells.rs`).
+- The pair's whole reading certifies every branch, and carries each on its
+  cells since 2026-12-25 (`ClassCarrier::Fitted`,
+  `crates/geom-brep/src/pair_section/cells.rs`, the code a spline wall's
+  section against an implicit partner is carried by). The interior-loop
+  guard is still its only reader.
 
 ## The stops behind it
 
@@ -62,7 +61,11 @@ in a scratch build that is not on any branch.
    along the section get boxes with equal pads, so the section leaves each
    box through the edge of two of its faces, and the at-rest certificate
    refuses `TubeNotOneArc`. Seen on the shifted barrel pair at 1.37e-12
-   only, among the poses that do not meet at 4.
+   only, among the poses that do not meet at 4. The same refusal stands at
+   1e-9 on a plainer pair, whose cause is not traced yet: the carry rows'
+   bulged wall (`y = 1.15 − 0.15·(z − 1)²`) against a flat sheet leaning
+   by 5e-4 along `x`. At height 1.145 it refuses in both orders, and at
+   1.148785 with the sheet first. Both read at 1e-6 and at 1.37e-12.
 
 ### Behind stop 4
 

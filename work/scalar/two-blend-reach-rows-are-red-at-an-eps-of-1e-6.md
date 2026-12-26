@@ -11,7 +11,7 @@ cost: E
 Red at `CAD_TOLERANCE_EPS=1e-6` on main at `39ec918e1e`, and green at 1e-9:
 
 - `crates/sweep/tests/blend_band_reach_oracle.rs`,
-  `an_island_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not`:
+  `a_void_a_hair_off_its_band_runs_out_of_cells_and_one_across_it_does_not`:
   9e-6 deep in the band, it expects "the cap" and is told "the floor".
 - `crates/sweep/tests/blend_band_reach_rows.rs`,
   `two_boss_feet_meter_each_other_and_say_which_stop_they_met`: at gap 0 it

@@ -2,11 +2,12 @@
 id: rule-g-s-exact-quotient-is-a-no-op-in-lowest-terms
 kind: issue
 title: Dead arms that lowest terms and the constant fold left in the symbolic tier: rule G's exact quotient and its dial, nine readers of a constant denominator, and the magnitude door's fallback
-status: open
+status: dispatched
 opened: 2026-12-10
 priority: P4
 cost: E
 refs: [the-mitres-feet-distance-freezes-at-sym]
+branch: embedsmooth/quick-symdead
 ---
 
 Found by `sym/lowterms` (lowest terms, `the-mitres-feet-distance-freezes-at-sym`).
