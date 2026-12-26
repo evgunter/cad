@@ -2,9 +2,11 @@
 id: a-ring-undecided-at-a-windows-last-round-refuses-a-sign-walk
 kind: issue
 title: A ring, or a one-loop sphere face's side, undecided at a window's last round refuses the sign walk while rounds remain
-status: open
+status: closed
+closed: 2026-12-26
+branch: quad/ring-resumes
 opened: 2026-10-22
-priority: P2
+priority: P1
 cost: M
 ---
 
@@ -116,3 +118,27 @@ harmonic disc (`rectangle_with_circle`'s ring alone, radius `1e-1` to
 A narrower fix for this half alone: read the one-loop sphere face's side
 as a count window, the way the torus's is, which no window end can leave
 undecided.
+
+## Closed (2026-12-26, `quad/ring-resumes`): the first reading goes on until the face has an enclosure
+
+A walk first reads a face over `RoundWindow::first_enclosure`
+(`crates/geom-brep/src/props/quad/run.rs`): round 0, and past it the rounds
+that a ring, or a one-loop sphere face's side, takes to be decided.
+`Run::ringed` refined so already, and round 0 had no budget to do it with.
+
+**Why the reading and not the walk.** The fix's shape above resumes the face
+from the walk, with an outcome that carries no enclosure. No question about a
+surface has an answer without an enclosure of each face, so the walk would
+have nothing to weigh: every question waits on those rounds, whatever it asks
+and whatever its budget. That is what DESIGN `[tolerance.measure]` calls the
+reading, "which any answer costs, so no budget refuses that". A budget stated
+in readings counts them.
+
+What still refuses is a ring that no round decides: one wholly in the band,
+one still undecided at its lane's floor, and one whose rounds pass the
+kernel's constant.
+
+Rows: `a_one_loop_face_is_first_read_where_its_side_is_decided` and
+`a_ring_undecided_at_the_first_converged_round_refines_on` (geom-brep), and
+`every_op_with_a_small_ball_in_the_cap_measures` (sweep), the last on a body
+that ordinary Booleans build.
