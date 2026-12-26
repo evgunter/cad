@@ -83,17 +83,42 @@
 //!
 //! # Closure and loop topology are margined decisions
 //!
-//! Three named Q1 trileans, never raw comparisons (C3):
+//! Whether a trace is back at its seed, whether it came back as it left,
+//! and whether a branch ends on the slab (next section) are three named Q1
+//! trileans, never raw comparisons (C3). Which step is asked of the seed,
+//! and which samples a closed trace keeps (`MarchRead::ClosureSample`),
+//! answer none of the three:
 //!
-//! - **`MarchRead::ClosureReturn`** — "the trace returned to its start": the
-//!   margin is `h − ‖x − x₀‖` in meters, so closure means *the next
-//!   step would step over the seed*. Armed only after the trace has
-//!   left a three-step neighborhood of its seed (a structural latch,
-//!   not a decision). `Zero` is a return, and so is a margin in the
-//!   escalation band: where a sample falls is the stepper's choice, not
-//!   the geometry's, so the band has nothing to escalate, and the
-//!   closure tangent still reads every return. Only a poisoned margin
-//!   escalates.
+//! - **`MarchRead::ClosureReturn`** — "the trace is back at its start":
+//!   asked on every step that comes within its own length of the seed, of
+//!   the place where the trace crosses the plane through the seed square
+//!   to its own direction there ([`meeting`]). That place is predicted by
+//!   the step's approximant, settled onto the locus, and its distance from
+//!   the seed is measured **in space**. The margin is what is left of that
+//!   distance past what the two states' own residuals leave them apart,
+//!   the residuals over `sin θ`, and nil within them: `Zero` is the seed
+//!   itself, and `Positive` another strand, which the trace goes on past. In the
+//!   band neither is shown, and the trace refuses rather than go round.
+//!   Where the approximant is not on the locus at that place, the strand it
+//!   leads to is not known either, and the step is taken shorter and asked
+//!   again. Armed only after the trace has left a three-step neighborhood
+//!   of its seed (a structural latch, not a decision).
+//!
+//!   The distance is not measured through the chart's scales
+//!   ([`LocalSystem::coordinate_scale`]), which read several times the
+//!   true one on an oblique chart: against the step's length in metres a
+//!   step over the seed can then have both its ends too far off to be read
+//!   as a return, and the trace goes round again.
+//!
+//!   A trace of the locus that comes round passes through the seed itself,
+//!   so the step that passes it comes within its own length of it and is
+//!   asked, and the answers are the close, another strand or a refusal. No
+//!   length by which a trace should be back is assumed; one that never is
+//!   spends the step budget ([`SsiError::StepBudget`]).
+//!
+//!   What the closure claims beyond that is the certificate's: the carrier
+//!   is fitted through the closing piece as through any other, and its one
+//!   arc is proved over the whole of it.
 //! - **`MarchRead::ClosureTangent`** — "this branch closed, it did not merely
 //!   arrive somewhere": the margin is `cos φ · arc`, `φ` the angle
 //!   between the returning tangent and the seed tangent, `arc` the
@@ -213,6 +238,8 @@ geom_core::decisions! {
         ClosureTangent,
         /// A march is back at its start.
         ClosureReturn,
+        /// A sample stands within a step of the march's start.
+        ClosureSample,
         /// A branch is longer than a step.
         ShortBranch,
         /// A state's residual off the locus, at the state the settle keeps.
@@ -692,6 +719,14 @@ pub(crate) struct Held {
 }
 
 impl Held {
+    /// One more step, held by `bound`.
+    fn count(&mut self, bound: StepBound) {
+        match bound {
+            StepBound::Curvature => self.curvature += 1,
+            StepBound::Cap(cap) | StepBound::Both(cap) => self.caps[cap.index()] += 1,
+        }
+    }
+
     /// The steps kept, every one held by some rung.
     fn steps(self) -> usize {
         self.curvature + self.caps.iter().sum::<usize>()
@@ -1505,8 +1540,9 @@ impl<const N: usize> MarchContext<N> {
     }
 }
 
-/// The unit normal of the locus's first surface at a state, and of the
-/// second — the pair whose angle is the transversality margin.
+/// A normal of the locus's first surface at a state, and of the second, of
+/// any length: the pair whose angle is the transversality margin, read by
+/// [`crossing_sine`].
 pub(crate) type NormalPair = (Vec3<f64>, Vec3<f64>);
 
 /// A system that can also report the two surface normals and the
@@ -1514,7 +1550,8 @@ pub(crate) type NormalPair = (Vec3<f64>, Vec3<f64>);
 /// separated from the algebra the stepper needs so the trilean's
 /// margin stays dimensionally honest (meters) at both trace shapes.
 pub(crate) trait TransversalityData<const N: usize> {
-    /// Unit normals of the two operands at the state.
+    /// Normals of the two operands at the state, as long as the operand's
+    /// form or chart makes them.
     fn normals(&self, x: &[f64; N]) -> NormalPair;
     /// The larger principal curvature of either operand at the state,
     /// in reciprocal meters, read from each surface's shape operator:
@@ -1522,6 +1559,12 @@ pub(crate) trait TransversalityData<const N: usize> {
     /// poison, so the arm guard escalates rather than levering against
     /// the sibling's.
     fn max_curvature(&self, x: &[f64; N]) -> f64;
+}
+
+/// `sin θ` of the angle the two surfaces cross at, at the state `x`.
+fn crossing_sine<const N: usize>(sys: &impl TransversalityData<N>, x: &[f64; N]) -> f64 {
+    let (n1, n2) = sys.normals(x);
+    n1.cross(n2).norm() / (n1.norm() * n2.norm())
 }
 
 /// The feature's extent as an arm.
@@ -1574,8 +1617,7 @@ pub(crate) fn decide_transversality<const N: usize>(
     extent: f64,
     band: Band,
 ) -> Result<(), SsiError> {
-    let (n1, n2) = sys.normals(x);
-    let sin_theta = n1.cross(n2).norm() / (n1.norm() * n2.norm());
+    let sin_theta = crossing_sine(sys, x);
     let (lever, reach) = super::point_arm(sys.max_curvature(x), feature_lever(extent));
     let arm = lever.length();
     decide_positive(MarchRead::TransversalityArm, Margin::of(arm), band)
@@ -1631,12 +1673,14 @@ where
         })?;
     let mut x = seeded.state;
     let mut x_residual = seeded.residual;
+    let seed_residual = seeded.residual;
     exit.seed(sys, &x, &ctx, mode, band)?;
     let seed_state = x;
     let mut states = vec![x];
     let mut prev_tangent: Option<[f64; N]> = None;
     let mut seed_tangent: Option<[f64; N]> = None;
     let mut left_start = false;
+    let mut arrived: Option<Arrival> = None;
     let mut steps = 0usize;
     let mut held = Held::default();
     let mut longest_step = 0.0f64;
@@ -1684,7 +1728,7 @@ where
         // ---- 4.–6. the step ----
         let mut halved = 0usize;
         let mut out_of_budget = false;
-        let (dx, h_meters, bound) = match mode {
+        let (dx, jet, h_meters, bound) = match mode {
             StepperMode::Idealized => {
                 // The spec: a tangent line of fixed tiny length.
                 let idealized = (SSI_IDEALIZED_STEP * ctx.extent) / speed;
@@ -1693,7 +1737,12 @@ where
                 } else {
                     (idealized, StepCap::Idealized)
                 };
-                (scale(&d1, h), h * speed, StepBound::Cap(held))
+                (
+                    scale(&d1, h),
+                    [[0.0; N]; 2],
+                    h * speed,
+                    StepBound::Cap(held),
+                )
             }
             StepperMode::Realized => {
                 let b2 = sys.rhs2(&x, &d1);
@@ -1816,14 +1865,14 @@ where
                 } else {
                     StepBound::Cap(StepCap::Diagonal)
                 };
-                (predict(h), h * speed, bound)
+                (predict(h), [d2, d3], h * speed, bound)
             }
         };
 
         if out_of_budget {
             break;
         }
-        longest_step = Real::max(longest_step, h_meters);
+        let longest_with_this = Real::max(longest_step, h_meters);
         // The stepper must be able to move at this tolerance.
         match decide(MarchRead::StepProgress, Margin::of(h_meters), band) {
             Ok(Sign::Positive) => {}
@@ -1854,6 +1903,91 @@ where
             return Err(unusable(StepFault::DoesNotMove));
         }
 
+        // ---- the closure ----
+        if left_start {
+            let ahead = Ahead {
+                from: x,
+                jet: [d1, jet[0], jet[1]],
+                end: (h_meters / speed, dx),
+                h_meters,
+                reach: match mode {
+                    StepperMode::Realized => Some(ctx.tol.meters() + x_residual),
+                    StepperMode::Idealized => None,
+                },
+            };
+            // question-mark: not-a-search — the return is read once per step, and a pass by the
+            // seed that neither closes nor goes on refuses the trace.
+            match meeting(sys, &ahead, (&seed_state, seed_residual), ctx.tol, band)? {
+                Meeting::Away => {}
+                Meeting::Past => arrived = None,
+                // The other stepper has no shorter step to take.
+                Meeting::Unread if last_kept.is_none() => {}
+                Meeting::Unread => {
+                    steps += 1 + halved;
+                    last_kept = last_kept.map(|h| 0.25 * h);
+                    continue;
+                }
+                Meeting::Seed => {
+                    let t0 = seed_tangent.unwrap_or(d1);
+                    let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+                    let arc = arc_length(sys, &states);
+                    // Unsourced lever: the marched polyline's length, a measure of the march's
+                    // own output rather than a reach of consumed geometry from a pivot.
+                    match decide(
+                        MarchRead::ClosureTangent,
+                        Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
+                        band,
+                    ) {
+                        Ok(Sign::Positive) => {}
+                        Ok(Sign::Zero | Sign::Negative) => {
+                            return Err(SsiError::SelfCrossingLocus {
+                                cos_phi,
+                                arc_length: arc,
+                            });
+                        }
+                        Err(diag) => {
+                            return Err(TraceDecision::ClosureTangent.escalated(diag.erased()));
+                        }
+                    }
+                    steps += 1 + halved;
+                    held.count(bound);
+                    let closed = arrived.unwrap_or(Arrival {
+                        samples: states.len(),
+                        steps,
+                        longest_step: longest_with_this,
+                        held,
+                    });
+                    states.truncate(closed.samples);
+                    // Close exactly onto the seed. If the last
+                    // marched state is already essentially the
+                    // seed, replace it rather than append: a
+                    // zero-length chord is what the fitting
+                    // stack refuses, and a loop that closed
+                    // well is not an error.
+                    if let Some(last) = states.last().copied() {
+                        let mut d = 0.0f64;
+                        for (i, v) in last.iter().enumerate() {
+                            let g = v - seed_state[i];
+                            d += g * g;
+                        }
+                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
+                            states.pop();
+                        }
+                    }
+                    states.push(seed_state);
+                    return Ok(Trace {
+                        states,
+                        end: E::CLOSED,
+                        steps: closed.steps,
+                        longest_step: closed.longest_step,
+                        held: closed.held,
+                    });
+                }
+            }
+        }
+
+        longest_step = longest_with_this;
+
         // ---- 7. Newton refinement to the surface pair ----
         let refined = match newton_refine(sys, next, ctx.tol) {
             Ok(refined) => refined,
@@ -1880,10 +2014,7 @@ where
         next = refined.state;
         let next_residual = refined.residual;
         steps += 1 + halved;
-        match bound {
-            StepBound::Curvature => held.curvature += 1,
-            StepBound::Cap(cap) | StepBound::Both(cap) => held.caps[cap.index()] += 1,
-        }
+        held.count(bound);
 
         // ---- the lane's exit ----
         // question-mark: not-a-search — each step's read is the next one's premise.
@@ -1897,60 +2028,26 @@ where
             });
         }
 
-        // ---- the closure pair ----
+        // ---- how far off the seed is, for the closure ----
         let back = distance_meters(sys, &next, &seed_state);
         if !left_start && back > 3.0 * h_meters {
             left_start = true;
         }
-        // question-mark: not-a-search — the return is read once per step, on the sample it just
-        // placed, and only a poisoned margin refuses it.
-        if left_start && returned(h_meters - back, band)? {
-            // Returned. Is it a closure or a crossing?
-            let t0 = seed_tangent.unwrap_or(d1);
-            let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
-            let arc = arc_length(sys, &states);
-            // Unsourced lever: the marched polyline's length, a measure of the march's
-            // own output rather than a reach of consumed geometry from a pivot.
-            match decide(
-                MarchRead::ClosureTangent,
-                Margin::levered(cos_phi, geom_core::Lever::unsourced(arc)),
-                band,
-            ) {
-                Ok(Sign::Positive) => {
-                    // Close exactly onto the seed. If the last
-                    // marched state is already essentially the
-                    // seed, replace it rather than append: a
-                    // zero-length chord is what the fitting
-                    // stack refuses, and a loop that closed
-                    // well is not an error.
-                    if let Some(last) = states.last().copied() {
-                        let mut d = 0.0f64;
-                        for (i, v) in last.iter().enumerate() {
-                            let g = v - seed_state[i];
-                            d += g * g;
-                        }
-                        if d.sqrt() <= 1.0e-12 * h_meters.max(1.0) {
-                            states.pop();
-                        }
-                    }
-                    states.push(seed_state);
-                    return Ok(Trace {
-                        states,
-                        end: E::CLOSED,
-                        steps,
-                        longest_step,
-                        held,
-                    });
-                }
-                Ok(Sign::Zero | Sign::Negative) => {
-                    return Err(SsiError::SelfCrossingLocus {
-                        cos_phi,
-                        arc_length: arc,
-                    });
-                }
-                Err(diag) => return Err(TraceDecision::ClosureTangent.escalated(diag.erased())),
-            }
-        }
+        // The first of the samples that lead to the seed with each of them
+        // within its own step of it: the loop closes from the one before, and
+        // what is left of it from there is worth no sample. Where the steps
+        // have grown too short to reach the seed, the trace has more to show
+        // than a step's chord would, and all of it is kept.
+        // question-mark: not-a-search — read once per step, and only a poisoned margin refuses it.
+        let near = left_start && nearby(h_meters - back, band)?;
+        arrived = near.then(|| {
+            arrived.unwrap_or(Arrival {
+                samples: states.len(),
+                steps,
+                longest_step,
+                held,
+            })
+        });
 
         states.push(next);
         x = next;
@@ -1965,22 +2062,161 @@ where
     })
 }
 
-/// **`MarchRead::ClosureReturn`** (module docs) on its margin `h − ‖x − x₀‖`:
-/// whether the trace is back at its seed. `Zero` is a return, and so is
-/// a margin the band cannot sign: it is the march's own sampling, not the
-/// geometry's, and the seed lies within a step and the band of the
-/// sample, where the closure tangent then tells a closure from a
-/// crossing. [`geom_core::k_stats::steer`] reads a choice on that
-/// argument too, but cannot report a poisoned margin, which this must.
+/// A trace as it stood before the first of the samples that lead to its
+/// seed, each within its own step of it: how many states it had, and its
+/// counts.
+#[derive(Clone, Copy)]
+struct Arrival {
+    samples: usize,
+    steps: usize,
+    longest_step: f64,
+    held: Held,
+}
+
+/// Whether a sample stands within a step of the seed, on the margin
+/// `h − ‖x − x₀‖` through the chart's scales. It chooses which samples a
+/// closed trace keeps and says nothing of the closure, so a margin the band
+/// cannot sign counts as near.
 ///
 /// # Errors
 ///
 /// [`SsiError::Escalated`] on a poisoned margin.
-fn returned(margin: f64, band: Band) -> Result<bool, SsiError> {
-    match decide(MarchRead::ClosureReturn, Margin::of(margin), band) {
+fn nearby(margin: f64, band: Band) -> Result<bool, SsiError> {
+    match decide(MarchRead::ClosureSample, Margin::of(margin), band) {
         Ok(Sign::Positive | Sign::Zero) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Err(diag) if !diag.source().margin.is_invalid() => Ok(true),
+        Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
+    }
+}
+
+/// The step a march is about to take.
+struct Ahead<const N: usize> {
+    /// The settled state it steps from.
+    from: [f64; N],
+    /// The approximant's derivatives there, the first the unit tangent.
+    jet: [[f64; N]; 3],
+    /// The approximant's parameter at the step's end, and its whole move.
+    end: (f64, [f64; N]),
+    /// The step's length in metres.
+    h_meters: f64,
+    /// The residual, in metres, within which a state of the approximant is
+    /// on the locus; `None` for the stepper that asks no such thing of its
+    /// step.
+    reach: Option<f64>,
+}
+
+/// What a step meets of the march's seed ([`meeting`]).
+enum Meeting {
+    /// The step does not come as far as the seed.
+    Away,
+    /// The seed itself.
+    Seed,
+    /// Another strand passes the seed there, or the seed lies behind.
+    Past,
+    /// The step's approximant does not show which strand it meets.
+    Unread,
+}
+
+/// How many times the crossing of the seed's plane is corrected, on the
+/// approximant and again on the locus (D9): each correction squares what is
+/// left of a distance that is less than a step.
+// work-bound: unspendable — every correction is made, and where the crossing stands turns on how many
+const SEED_SLIDES: usize = 4;
+
+/// **Whether the step `ahead` comes to the `seed` again**
+/// (`MarchRead::ClosureReturn`, module docs), read where the trace crosses
+/// the plane through the seed square to its own direction there.
+///
+/// What is compared here without a band says which step is asked, and of
+/// which state, and never that a place is the seed: how near a step has to
+/// come to be asked, whether the plane lies ahead of it and before its end,
+/// and which of a chart's places the crossing is.
+///
+/// # Errors
+///
+/// [`SsiError::Escalated`] where that place stands neither within the
+/// march's own error of the seed nor clear of it.
+fn meeting<const M: usize, const N: usize, S>(
+    sys: &S,
+    ahead: &Ahead<N>,
+    (seed, seed_residual): (&[f64; N], f64),
+    tol: MarchTol,
+    band: Band,
+) -> Result<Meeting, SsiError>
+where
+    S: LocalSystem<M, N> + TransversalityData<N>,
+{
+    let start = sys.point(seed);
+    let [d1, d2, d3] = &ahead.jet;
+    // How far on from `at`, in units of `along`, the plane is.
+    let left = |at: &[f64; N], along: &[f64; N]| {
+        let [velocity, ..] = sys.carrier_jet(at, along, &[0.0; N], &[0.0; N]);
+        (start - sys.point(at)).dot(velocity) / velocity.dot(velocity)
+    };
+    // A step comes to nothing farther off than its own arc, and its terms
+    // past the linear one hold that well within twice its length.
+    if (start - sys.point(&ahead.from)).norm() > 2.0 * ahead.h_meters {
+        return Ok(Meeting::Away);
+    }
+    let mut t = left(&ahead.from, d1);
+    if t <= 0.0 {
+        return Ok(Meeting::Past);
+    }
+    let on = |t: f64| -> [f64; N] {
+        core::array::from_fn(|i| {
+            ahead.from[i] + t * d1[i] + 0.5 * t * t * d2[i] + (t * t * t / 6.0) * d3[i]
+        })
+    };
+    for _ in 0..SEED_SLIDES {
+        let along = core::array::from_fn(|i| d1[i] + t * d2[i] + 0.5 * t * t * d3[i]);
+        t += left(&on(t), &along);
+    }
+    // Past the step's end by more than the settle can move that end: the
+    // next step's to ask.
+    let speed = ahead.h_meters / ahead.end.0;
+    if (t - ahead.end.0) * speed > band.escalate() {
+        return Ok(Meeting::Away);
+    }
+    let mut at = on(t);
+    // Whether the approximant shows the locus there: not off it, nor at a
+    // value that is not a number.
+    let shows = at.iter().all(|x| x.is_finite())
+        && (ahead.reach).is_none_or(|reach| worst(&sys.residual(&at)) <= reach);
+    if !shows {
+        return Ok(Meeting::Unread);
+    }
+    let mut residual = f64::NAN;
+    for slide in 1..=SEED_SLIDES {
+        let Ok(settled) = newton_refine(sys, at, tol) else {
+            return Ok(Meeting::Unread);
+        };
+        (at, residual) = (settled.state, settled.residual);
+        if slide < SEED_SLIDES {
+            let along = Svd::<M, N>::new(sys.jacobian(&at)).null_direction();
+            let on = left(&at, &along);
+            at = core::array::from_fn(|i| at[i] + on * along[i]);
+        }
+    }
+    let sin_theta = crossing_sine(sys, &at);
+    // Two states within these residuals of both surfaces, on one plane
+    // across them, stand no farther apart.
+    let apart = 2.0 * (residual + seed_residual) / sin_theta;
+    let off = (start - sys.point(&at)).norm();
+    // Within them there is no distance left to read.
+    let past = if off <= apart { 0.0 } else { off - apart };
+    match decide(MarchRead::ClosureReturn, Margin::of(past), band) {
+        Ok(Sign::Positive) => Ok(Meeting::Past),
+        // One point of space may be two of a chart, where the wall comes
+        // back to itself.
+        Ok(Sign::Zero | Sign::Negative) => {
+            let step = add(&ahead.from, &ahead.end.1);
+            if distance_meters(sys, &at, seed) <= distance_meters(sys, &ahead.from, &step) {
+                Ok(Meeting::Seed)
+            } else {
+                Ok(Meeting::Past)
+            }
+        }
         Err(diag) => Err(TraceDecision::ClosureReturn.escalated(diag.erased())),
     }
 }
@@ -2391,6 +2627,9 @@ where
         held: fwd.held.plus(bwd.held),
     })
 }
+
+#[cfg(test)]
+mod closure_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -3692,10 +3931,10 @@ pub(crate) mod tests {
         assert_eq!(states, vec![inside]);
     }
 
-    /// The return reads `Zero` and a margin in the band alike as a return,
-    /// a step still away as none, and escalates a poisoned margin alone.
+    /// A sample whose margin is `Zero` or in the band is within a step of
+    /// the seed, one farther off is not, and a poisoned margin escalates.
     #[test]
-    fn a_return_in_the_band_is_a_return() {
+    fn a_sample_in_the_band_is_within_a_step() {
         let band = Band::new(1.0e-6, 1.0e-5).unwrap();
         for (margin, back) in [
             (1.0e-3, true),
@@ -3705,14 +3944,14 @@ pub(crate) mod tests {
             (-1.0e-3, false),
         ] {
             assert_eq!(
-                super::returned(margin, band).unwrap(),
+                super::nearby(margin, band).unwrap(),
                 back,
-                "the return on a margin of {margin:e}"
+                "a margin of {margin:e}"
             );
         }
         assert!(
             matches!(
-                super::returned(f64::NAN, band),
+                super::nearby(f64::NAN, band),
                 Err(SsiError::Escalated {
                     decision: TraceDecision::ClosureReturn,
                     ..

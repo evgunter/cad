@@ -17,7 +17,8 @@ Found by the sweep of `ssi-step-rungs-mix-state-and-carrier-units`
 closure pair", ~:1064) states its margins in metres but reads them off
 the state:
 
-- **`ssi_closure_return`**'s margin is `h_meters − back`, with
+- **The samples a closed trace keeps** (`MarchRead::ClosureSample`) are
+  picked by the margin `h_meters − back`, with
   `back = distance_meters(next, seed)`. `distance_meters` (~:1219) sums
   `(Δxᵢ·scaleᵢ)²` over all four ℝ⁴ coordinates, so on the plane × NURBS
   lane it counts the plane chart's displacement and the wall chart's,
@@ -34,9 +35,12 @@ the state:
   `1e-12·max(h_meters, 1)`, a length in metres with a unitless floor.
   (Found by PR 3968's review.)
 
-Nothing wrong has been measured: a lap's nearest sample lies within
-about `h/2` of the seed, which still closes at √2 over, and the tangent
-test reads `O(1)` angles. The margins are mis-stated, not yet wrong.
+**The return itself is read in space since 2026-12-26** (`MarchRead::ClosureReturn`,
+`ssi::march`'s `meeting`): on an oblique chart the scales read several
+times the true distance, and a trace went round again
+(`a-march-over-its-seed-goes-round-again`). What is left is which samples a
+closed trace keeps, the tangent and the pop; nothing wrong has been measured
+of those.
 
 ## Fix
 
@@ -46,8 +50,7 @@ Read `back`, and the pop's distance, as the carrier's
 `(point(a) − point(b)).norm()` against a length in metres, and the angle
 between the carrier's tangents (`carrier_jet`'s `C′`, the chart-A
 velocity `tangent_speed` measures). On the ℝ³ lane the state is the
-point and the scales are 1, so both are the same numbers there. Pin a
-loop whose closure distance falls between `h/√2` and `h`.
+point and the scales are 1, so both are the same numbers there.
 
 ## Tried and taken out (PR 11476, 2026-12-26)
 
@@ -61,6 +64,9 @@ reading answers 32 and that one answered 4.
 
 - **A return needs the chart state to return as well as the carrier.**
   Metres on the carrier cannot tell a closure from a lap.
+  `meeting` asks both: how far from the seed the trace crosses its plane, in
+  space, and then whether that crossing is the seed's own place of the chart
+  (`a_point_met_across_a_walls_seam_is_not_the_seed`).
 - `a_plane_across_a_closed_walls_seam_is_one_lap` and
   `a_sheet_across_a_closed_walls_seam_is_one_lap` (`ssi/pair.rs`, slow set)
   hold it. The march alone is held in the fast set on each lane
