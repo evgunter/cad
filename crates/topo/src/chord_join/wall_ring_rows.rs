@@ -1124,8 +1124,8 @@ fn a_carried_circle_chord_runs_back_where_it_leaves_back() {
 
 /// **A site off the carrier by more than the band is still at the seat
 /// where its foot is the seat.** The unit circle at height 0.5, seated at
-/// angle 3, its component padded by 1e-5, and a site 5e-6 above the seat,
-/// past the band. The chord from angle 4 forward to that site ends at the
+/// angle 3, a site above the seat by more than the band, and the component
+/// padded by twice that. The chord from angle 4 forward to that site ends at the
 /// span's far end `3 + τ`, and the one leaving it forward to angle 4 starts
 /// at 3. Red against a seat read by the site's point: the first then ends
 /// at 3, runs back, and refuses as a section invariant.
@@ -1142,8 +1142,7 @@ fn a_site_off_the_carrier_is_at_the_seat_its_foot_is() {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         radius: geom::Radius::fixture(1.25_f64.sqrt(), geom_core::Tol::witness()),
     };
-    let off = 5.0e-6;
-    assert!(off > band().escalate(), "the site is past the band");
+    let off = f64::max(5.0e-6, 2.0 * band().escalate());
     let (seat, far) = (at(3.0, 0.5 + off), at(4.0, 0.5));
     let tangent = |u: f64| Vec3::new(-u.sin(), u.cos(), 0.0);
     for (what, ends, dir, want) in [
@@ -1155,7 +1154,7 @@ fn a_site_off_the_carrier_is_at_the_seat_its_foot_is() {
             (3.0, 3.0 + TAU),
             geom_brep::ComponentShape::Loop,
         );
-        comp.pad = 1.0e-5;
+        comp.pad = 2.0 * off;
         let (got, _) = closed_form_chord(comp, partner.clone(), ends, dir);
         let chord = got.unwrap_or_else(|e| panic!("{what}: {e:?}"));
         let (t0, t1) = (chord.spec.param_start, chord.spec.param_end);
