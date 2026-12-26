@@ -3264,7 +3264,6 @@ fn drawing(
     let loops = profile
         .validated
         .loops()
-        .iter()
         .map(|lp| {
             let arcs = lp.segments().iter().map(|s| match s.kind {
                 pncad::profile::SegmentKind::Line { .. } => None,
@@ -4075,7 +4074,7 @@ pub const SCALED_SHARE: f64 = 0.25;
 /// ellipse, so the bound is never narrower than the profile. `None` for
 /// one with no loops.
 pub(crate) fn extent(profile: &pncad::profile::ValidatedProfile<f64>) -> Option<[[f64; 2]; 2]> {
-    span(profile.loops().iter().flat_map(|lp| {
+    span(profile.loops().flat_map(|lp| {
         let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
         let arcs = (lp.segments().iter()).filter_map(|s| carrier_extent(s.kind));
         vertices.chain(arcs).collect::<Vec<_>>()

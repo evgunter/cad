@@ -2086,7 +2086,10 @@ fn on_face(
         return false;
     };
     match (seg, wall) {
-        (RoleSeg::RimEdge(end, _) | RoleSeg::CapVertex(end, _), RoleSeg::Cap(cap)) => end == cap,
+        (RoleSeg::RimEdge(end, _) | RoleSeg::CapVertex(end, _), RoleSeg::Cap(cap, _)) => {
+            // Every region's cap at one end is on the one end plane.
+            end == cap
+        }
         (RoleSeg::RimEdge(_, run), RoleSeg::Lateral(wall)) => run == wall,
         (RoleSeg::LateralEdge(v) | RoleSeg::CapVertex(_, v), RoleSeg::Lateral(wall)) => {
             bounds(cell.node, wall, v)
@@ -2560,7 +2563,8 @@ pub(crate) fn name_rows(
 /// **A profile's decided junctions, as rows** (D1's profile tangency):
 /// each tangent joint validation decided Zero that no constructor made,
 /// its two cells the pieces the arriving and leaving segments are. The
-/// rows come in canonical order: loops outer first, joints ascending.
+/// rows come in canonical order: loops region by region, joints
+/// ascending.
 ///
 /// # Panics
 ///
@@ -2573,7 +2577,7 @@ pub(crate) fn name_junctions<T: geom_core::Real>(
     pieces: &crate::eval::ProfilePieces,
 ) -> Vec<NamedCoincidence> {
     let mut rows = Vec::new();
-    for (loop_index, lp) in validated.loops().iter().enumerate() {
+    for (loop_index, lp) in validated.loops().enumerate() {
         let n = lp.segments().len();
         let piece = |segment: usize| -> NamedCell {
             let Some(piece) = pieces

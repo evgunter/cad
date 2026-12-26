@@ -451,7 +451,7 @@ mod tests {
                 of: name(
                     EntityKind::Face,
                     RecipeNodeId::new(0, m),
-                    vec![RoleSeg::Cap(CapEnd::Start)],
+                    vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                 )
                 .into(),
             }],
@@ -479,7 +479,7 @@ mod tests {
         let top = name(
             EntityKind::Face,
             RecipeNodeId::new(0, 7),
-            vec![RoleSeg::Cap(CapEnd::End)],
+            vec![RoleSeg::Cap(CapEnd::End, crate::RegionRef::Section)],
         );
         let mut table = NameTable::new();
         table
@@ -641,7 +641,7 @@ mod tests {
         let cap = name(
             EntityKind::Face,
             RecipeNodeId::new(0, 4),
-            vec![RoleSeg::Cap(CapEnd::Start)],
+            vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
         );
         let mut table = NameTable::new();
         table

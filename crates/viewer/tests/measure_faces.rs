@@ -97,7 +97,7 @@ mod driven {
 
     /// Where the picture shows the cap `end` of `node`.
     fn cap(d: &mut Driver, node: RecipeNodeId, end: &str) -> egui::Pos2 {
-        let named = format!("Cap({end})");
+        let named = format!("Cap({end}, ");
         let is = |(name, _): &(String, egui::Pos2)| name.contains(&named);
         let faces = faces(d, node, |found| found.iter().any(is));
         let at = faces.iter().find(|face| is(face));

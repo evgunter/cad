@@ -886,6 +886,40 @@ pub enum ProfileVertexRef {
     },
 }
 
+/// **A profile's region by what opens it** (`names/README.md`, N1 "The
+/// caps of a region"): the authored step that opens the region's outer
+/// loop, or the one region of a kernel-built section. How many regions
+/// the profile holds, and where this one stands among them, does not
+/// enter it.
+#[derive(
+    Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub enum RegionRef {
+    /// The region inside the loop the authored step `step` opens.
+    Drawn {
+        /// The step's minted id.
+        step: StepId,
+        /// The member, as [`ProfileEdgeRef::Piece`] holds it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        member: MemberAt,
+    },
+    /// A kernel-built section's region: it has one.
+    Section,
+}
+
+impl RegionRef {
+    /// The authored step that opens the region's outer loop, where it is
+    /// one.
+    #[must_use]
+    pub fn step(&self) -> Option<StepId> {
+        match self {
+            Self::Drawn { step, .. } => Some(*step),
+            Self::Section => None,
+        }
+    }
+}
+
 /// A piece outside any block prints as it did before pieces carried a
 /// member: the member only where it has one. Committed test digests
 /// read names and resolutions through this text
@@ -1033,6 +1067,7 @@ impl ProfileVertexRef {
 
 /// **What a name's profile locator denotes of a profile's partition**
 /// ([`crate::program::ProfilePartition`], REFERENCES.md DM7), read whole: the
+/// region a cap is, the
 /// run an extrude's or a revolve's wall, rim, meridian or axis edge is
 /// swept over, the corner its strut, cap vertex, latitude rim or pole
 /// sits at, and the piece a loft pairs, whose seams sit at its
@@ -1045,15 +1080,31 @@ pub(crate) enum Referent {
     Wall(PieceRun),
     /// A vertex between two swept walls.
     Corner(ProfileVertexRef),
+    /// A region, by the step that opens its outer loop.
+    Region(RegionRef),
 }
 
 impl Referent {
-    /// The pieces it rests on: a corner, the piece that starts there.
+    /// The pieces it rests on: a corner, the piece that starts there; a
+    /// region, which rests on a step and no piece of it, none.
     pub(crate) fn pieces(&self) -> Vec<ProfileEdgeRef> {
         match self {
             Self::Piece(piece) => vec![piece.clone()],
             Self::Wall(run) => run.pieces().to_vec(),
             Self::Corner(vertex) => vec![vertex.piece()],
+            Self::Region(_) => Vec::new(),
+        }
+    }
+
+    /// The authored steps it rests on.
+    pub(crate) fn steps(&self) -> Vec<StepId> {
+        match self {
+            Self::Region(region) => region.step().into_iter().collect(),
+            Self::Piece(_) | Self::Wall(_) | Self::Corner(_) => self
+                .pieces()
+                .iter()
+                .filter_map(ProfileEdgeRef::step)
+                .collect(),
         }
     }
 }
@@ -1376,8 +1427,8 @@ pub enum RoleSeg {
     OutputBody,
 
     // ---- Extrude ----
-    /// A cap face.
-    Cap(CapEnd),
+    /// A cap face: the cap end, and the region of the profile it is.
+    Cap(CapEnd, RegionRef),
     /// A side-wall face swept from a run of profile pieces on one
     /// carrier (N1, "Swept walls over a run").
     Lateral(PieceRun),
@@ -1471,8 +1522,9 @@ pub enum RoleSeg {
     /// A meridian vertex: the copy of a profile vertex on a wedge
     /// cap plane (partial) or the surviving meridian vertex (full).
     MeridianVertex(MeridianEnd, ProfileVertexRef),
-    /// A wedge cap face (partial revolve; `Start`/`End` only).
-    RevolveCap(MeridianEnd),
+    /// A wedge cap face (partial revolve; `Start`/`End` only), and the
+    /// region of the profile it is.
+    RevolveCap(MeridianEnd, RegionRef),
     /// An on-axis (pole) vertex at a profile vertex on the axis.
     Pole(ProfileVertexRef),
     /// The shared axis edge of a run of on-axis profile pieces
@@ -2165,8 +2217,6 @@ macro_rules! name_free_seg {
 macro_rules! inert_seg {
     () => {
         $crate::names::RoleSeg::OutputBody
-            | $crate::names::RoleSeg::Cap(_)
-            | $crate::names::RoleSeg::RevolveCap(_)
             | $crate::names::RoleSeg::SplitBody
             | $crate::names::RoleSeg::SectionFace
             | $crate::names::RoleSeg::SubArc(_)
@@ -2178,7 +2228,7 @@ macro_rules! inert_seg {
 }
 
 /// The [`RoleSeg`] variants that carry a [`ProfileEdgeRef`] or a
-/// [`ProfileVertexRef`] DIRECTLY — the ones an extrude, revolve or
+/// [`ProfileVertexRef`] or a [`RegionRef`] DIRECTLY — the ones an extrude, revolve or
 /// loft emitter mints, the ones `eval::anchor` re-anchors and the ones
 /// the whole-program edit's segment map moves. The other half of
 /// [`name_free_seg`]: none of them embeds a name. A variant that
@@ -2186,7 +2236,9 @@ macro_rules! inert_seg {
 /// walk stops compiling, which is the point.
 macro_rules! locator_seg {
     () => {
-        $crate::names::RoleSeg::Lateral(_)
+        $crate::names::RoleSeg::Cap(..)
+            | $crate::names::RoleSeg::RevolveCap(..)
+            | $crate::names::RoleSeg::Lateral(_)
             | $crate::names::RoleSeg::RimEdge(..)
             | $crate::names::RoleSeg::LateralEdge(_)
             | $crate::names::RoleSeg::CapVertex(..)
@@ -2271,9 +2323,20 @@ pub(crate) trait SegRewrite {
         Ok(v)
     }
 
+    /// A region locator the segment carries directly; its member is
+    /// moved after this answers, as [`SegRewrite::edge`]'s is.
+    ///
+    /// # Errors
+    ///
+    /// The rewriter's own.
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Self::Error> {
+        Ok(r)
+    }
+
     /// A segment that carries a profile locator ([`locator_seg`]),
     /// whole, before its locators are passed through
-    /// [`SegRewrite::edge`] and [`SegRewrite::vertex`].
+    /// [`SegRewrite::edge`], [`SegRewrite::vertex`] and
+    /// [`SegRewrite::region`].
     fn located(&mut self, seg: &RoleSeg) {
         let _ = seg;
     }
@@ -2472,6 +2535,14 @@ impl<'s, W: SegRewrite> Deep<'_, 's, W> {
         Ok(v)
     }
 
+    fn region(&mut self, r: RegionRef) -> Result<RegionRef, Stopped<'s, W::Error>> {
+        let mut r = self.w.region(r).map_err(Stopped::Refused)?;
+        if let RegionRef::Drawn { member, .. } = &mut r {
+            self.indices(member)?;
+        }
+        Ok(r)
+    }
+
     fn section(&mut self, s: SectionId) -> Result<SectionId, Stopped<'s, W::Error>> {
         self.w.section(s).map_err(Stopped::Refused)
     }
@@ -2614,6 +2685,8 @@ impl RoleSeg {
             // Neither a locator nor a name: verbatim.
             inert_seg!() => self.clone(),
             // The locators.
+            R::Cap(c, r) => R::Cap(*c, w.region(r.clone())?),
+            R::RevolveCap(m, r) => R::RevolveCap(*m, w.region(r.clone())?),
             R::Lateral(run) => R::Lateral(run.try_map(|e| w.edge(e))?),
             R::RimEdge(c, run) => R::RimEdge(*c, run.try_map(|e| w.edge(e))?),
             R::LateralEdge(v) => R::LateralEdge(w.vertex(v.clone())?),
@@ -2870,13 +2943,10 @@ pub(crate) struct SpelledIds {
 }
 
 impl SpelledIds {
-    /// Every authored step a walked level spells a piece of.
+    /// Every authored step a walked level spells a piece of, or the
+    /// region it opens.
     pub(crate) fn steps(&self) -> std::collections::BTreeSet<StepId> {
-        self.referents
-            .iter()
-            .flat_map(Referent::pieces)
-            .filter_map(|p| p.step())
-            .collect()
+        self.referents.iter().flat_map(Referent::steps).collect()
     }
 }
 
@@ -2937,7 +3007,7 @@ impl RoleSeg {
     /// **The profile pieces this segment's own locators rest on**: the
     /// run a swept wall, rim, meridian or axis edge is built over, the
     /// piece that starts at a corner it sits at, the pieces a loft
-    /// pairs; none for a segment that carries no locator. The cited
+    /// pairs; none for a cap, which is a region's ([`RegionRef`]), and none for a segment that carries no locator. The cited
     /// names a segment carries (a `From`'s, a `Merged` set's) are not
     /// this segment's locators, and are not walked.
     #[must_use]
@@ -2947,8 +3017,8 @@ impl RoleSeg {
 
     /// **What this segment's own profile locators denote** ([`Referent`]):
     /// a run-carrying segment its run, a vertex an extrude or a revolve
-    /// builds only at a corner that corner, a loft's pairings their
-    /// pieces; nothing for a segment that carries no locator. A segment
+    /// builds only at a corner that corner, a cap its region, a loft's
+    /// pairings their pieces; nothing for a segment that carries no locator. A segment
     /// added to [`RoleSeg`] is classified here or this stops compiling.
     fn referents(&self) -> Vec<Referent> {
         use RoleSeg as R;
@@ -2963,6 +3033,7 @@ impl RoleSeg {
             | R::BandRim(v)
             | R::MeridianVertex(_, v)
             | R::Pole(v) => vec![Referent::Corner(v.clone())],
+            R::Cap(_, r) | R::RevolveCap(_, r) => vec![Referent::Region(r.clone())],
             R::LoftWall(rims) => rims
                 .iter()
                 .map(|(_, r)| Referent::Piece(r.piece()))
@@ -3046,7 +3117,7 @@ impl RoleSeg {
 /// one.
 macro_rules! never_in_a_boolean_table {
     () => {
-        $crate::names::RoleSeg::Cap(_)
+        $crate::names::RoleSeg::Cap(..)
             | $crate::names::RoleSeg::Lateral(_)
             | $crate::names::RoleSeg::RimEdge(..)
             | $crate::names::RoleSeg::LateralEdge(_)
@@ -3067,7 +3138,7 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::BandRim(_)
             | $crate::names::RoleSeg::Meridian(..)
             | $crate::names::RoleSeg::MeridianVertex(..)
-            | $crate::names::RoleSeg::RevolveCap(_)
+            | $crate::names::RoleSeg::RevolveCap(..)
             | $crate::names::RoleSeg::Pole(_)
             | $crate::names::RoleSeg::AxisEdge(_)
             | $crate::names::RoleSeg::SplitBody

@@ -1299,10 +1299,10 @@ impl Doc {
     }
 
     /// **The piece every canonical segment of the profile at `profile`
-    /// is**, one list per canonical loop (0 the outer loop, then the
-    /// holes in description order), one piece per canonical segment in
-    /// the loop's canonical traversal from its authored start — under
-    /// the document's current parameter values.
+    /// is**, one list per canonical loop (each region's outer loop, then
+    /// its holes, regions and holes in description order), one piece per
+    /// canonical segment in the loop's canonical traversal from its
+    /// authored start — under the document's current parameter values.
     ///
     /// The positional reading, for a caller that holds no handle;
     /// `Doc.piece` spells a piece from the handle its authoring call
@@ -1955,7 +1955,7 @@ impl Doc {
     /// gives, as one profile node in `body`'s space. Nothing is placed.
     /// `outline` is a closed loop (as `Node.profile` takes one) or a
     /// traced chain (as `Node.drawn_profile` takes one), or a list of
-    /// them, outer first; `traced` is the faces of that space a chain
+    /// them, in any order; `traced` is the faces of that space a chain
     /// reads the trace of, each `(body, name)`, by its place in the
     /// list. `face` is one of the opaque texts `Evaluation.all_faces` /
     /// `select` answered with.
@@ -3132,7 +3132,7 @@ fn loops_from_outline(
     }
 }
 
-/// **The loops a profile drawn on a face draws**, outer first: each a
+/// **The loops a profile drawn on a face draws**, in any order: each a
 /// closed loop of the paths vocabulary or a traced chain, one or a
 /// list. A chain's arguments are checked at their slots as
 /// `Node.drawn_profile` checks them, a refusal naming the loop by its
@@ -3289,8 +3289,9 @@ impl Node {
     /// form written with a formula is that form's program as written.
     ///
     /// `outline` is ONE loop or a LIST of them — a plate with holes is
-    /// `[outer, hole, hole]`, in that order (`ProfileProgram.loops` is
-    /// a `Vec`, and this is the whole of it).
+    /// `[outer, hole, hole]`, a word one loop per outline. How the
+    /// loops nest says which bound material and which bound holes, so
+    /// the list may be in any order.
     ///
     /// Nothing about the loop SET is pre-checked. Which loop is outer,
     /// whether the holes nest, whether two loops cross — all of that
@@ -3802,7 +3803,7 @@ impl Node {
     }
 
     /// **A profile drawn on `frame`, tracing `faces`**: its chain (a
-    /// `Chain`, or a list of them, outer first) reads the trace of each
+    /// `Chain`, or a list of them, in any order) reads the trace of each
     /// face, by its place in `faces`, in the frame's xy plane — a run
     /// onto a crossing (`TraceTarget.on_trace`), a heading along the
     /// trace (`Chain.along_trace`). `frame` is a frame pose of a body's

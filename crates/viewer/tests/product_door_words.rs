@@ -8,16 +8,16 @@
 use crate::common;
 use pncad::document::{Doc, Operand, ProfileProgram, RecipeNodeId, VarId};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::session::{DocSession, SessionOp};
 
 type D = Doc<ProfileProgram>;
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 
@@ -64,8 +64,14 @@ fn rest_on(
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(of), vec![cap(of, CapEnd::Start)]),
-                Operand::select(Operand::Node(on), vec![cap(root, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(of),
+                    vec![cap(session.committed_doc(), of, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(on),
+                    vec![cap(session.committed_doc(), root, CapEnd::End)],
+                ),
             )),
             values: Vec::new(),
         },

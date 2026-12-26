@@ -256,7 +256,10 @@ fn a_role_the_seat_does_not_admit_refuses() {
 #[test]
 fn a_self_read_through_a_role_is_one_reader() {
     let (doc, cube) = unit_box();
-    let top = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let (doc, split) = fixture::insert(
         doc,
         Node::Split {
@@ -324,7 +327,10 @@ fn a_self_read_through_a_role_is_one_reader() {
 #[test]
 fn the_tilted_seat_plane_evaluates() {
     let (doc, cube) = unit_box();
-    let top = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+    );
     let front = fixture::rim_edge(cube, CapEnd::End, fixture::piece(&doc, cube, 0, 0));
     let tilt = 15.0_f64.to_radians();
     let (doc, split) = fixture::insert(
@@ -638,7 +644,10 @@ fn a_repoint_replaces_the_read_and_its_role() {
         pose(PoseDef::Plane {
             face: Operand::select(
                 Operand::output(cube, 0),
-                vec![fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::End))],
+                vec![fixture::fname(
+                    cube,
+                    editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+                )],
             ),
         })
     };

@@ -102,10 +102,9 @@ a read of `k` outside the braces, in a profile that has them, refuses".
 - **Nested blocks** (a grid of holes) are refused at the door, typed,
   until the nesting question in the cut is answered. The refusal is the
   conservative state, and lifting it is additive.
-- **A block of outer loops** meets `MultipleOuterLoops` exactly as
-  hand-written outer loops do
-  (`work/profile/a-word-sketched-as-one-profile-refuses-multiple-outer-loops.md`).
-  This unit does not touch that.
+- **A block of outer loops** needs nothing of its own: a profile holds
+  several regions, by how its loops nest (`crates/profile/README.md`,
+  V3).
 
 ## Check first
 

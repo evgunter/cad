@@ -11,7 +11,7 @@
 use crate::common;
 use pncad::document::{Bodies, BodyRead, Doc, Node, Operand, RecipeNodeId, TargetAxis};
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use pncad::topo::BooleanOp;
 use viewer::combine::{
     BooleanTool, MirrorTool, PartTool, PatternOutputChoice, PatternTool, SplitTool,
@@ -32,11 +32,15 @@ struct Zoo {
     faces: Vec<(&'static str, FaceSelection)>,
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(
+    doc: &pncad::document::Doc<pncad::document::ProfileProgram>,
+    node: RecipeNodeId,
+    end: CapEnd,
+) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, node, end)],
     }
 }
 
@@ -55,13 +59,14 @@ fn held_copy(
     name: &'static str,
 ) -> [RecipeNodeId; 2] {
     let copies = [(); 2].map(|()| copy(session, body, name));
+    let doc = session.committed_doc().clone();
     common::commit_mate(
         session,
         SessionOp::AddMate {
             placement: copies[1],
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(body), vec![cap(body, CapEnd::Start)]),
-                Operand::select(Operand::Node(copies[0]), vec![cap(body, CapEnd::End)]),
+                Operand::select(Operand::Node(body), vec![cap(&doc, body, CapEnd::Start)]),
+                Operand::select(Operand::Node(copies[0]), vec![cap(&doc, body, CapEnd::End)]),
             )),
             values: Vec::new(),
         },
@@ -143,7 +148,7 @@ fn zoo(tol: Tol) -> Zoo {
         (
             name,
             FaceSelection {
-                name: cap(of, CapEnd::End),
+                name: cap(s.committed_doc(), of, CapEnd::End),
                 node: on,
                 body: 0,
             },

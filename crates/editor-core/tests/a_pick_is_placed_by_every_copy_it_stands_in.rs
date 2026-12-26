@@ -19,7 +19,7 @@ use editor_core::names::{EntityKey, EntityRef};
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     Bodies, BodyRead, CapEnd, Coord, Dimension, DocEdit, EditError, Evaluation, Formula, FreeValue,
-    FreeVar, Node, Operand, PersistError, Placed, ProfileDoc, RecipeNodeId, RoleSeg, SnapshotError,
+    FreeVar, Node, Operand, PersistError, Placed, ProfileDoc, RecipeNodeId, SnapshotError,
     StableName, TargetAxis, UnitSym, VarDecl, VarId, VarName,
 };
 use geom_core::Tol;
@@ -134,7 +134,10 @@ fn over(doc: ProfileDoc, bolt: RecipeNodeId, pick: &Operand, verb: Verb) -> (Pro
     // The poses are read off a copy of the piece, which stands where the
     // piece does.
     let (doc, here) = insert(doc, stood(BodyRead::plain(pick.clone())));
-    let base = fname(bolt, RoleSeg::Cap(CapEnd::Start));
+    let base = fname(
+        bolt,
+        editor_core::test_support::cap_role(&doc, bolt, CapEnd::Start),
+    );
     let base = fixture::plane(Operand::select(Operand::output(here, 0), vec![base]));
     let normal = RoleRead::through(base.clone(), PoseRole::Normal);
     let node = match verb {

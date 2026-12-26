@@ -363,7 +363,7 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
     ) -> Result<Self, RevolveError> {
         let e_r = frame.e_r();
         let mut reach: Option<Self> = None;
-        for (loop_index, lp) in profile.loops().iter().enumerate() {
+        for (loop_index, lp) in profile.loops().enumerate() {
             for (segment_index, s) in lp.segments().iter().enumerate() {
                 let at = frame.r(s.start);
                 let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {

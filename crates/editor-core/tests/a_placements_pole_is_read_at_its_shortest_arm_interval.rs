@@ -14,7 +14,7 @@ use editor_core::drive::SymbolicDials;
 use editor_core::test_support::{ang, evaluate};
 use editor_core::{
     BodyRead, CancelToken, CapEnd, Coord, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node,
-    Operand, Placed, ProfileDoc, RecipeNodeId, RoleSeg, TargetAxis, UnitSym, VarDecl, VarName,
+    Operand, Placed, ProfileDoc, RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName,
 };
 use geom_core::{Interval, Sym, Tol};
 
@@ -54,7 +54,13 @@ fn hung(tilt: f64, slide: f64) -> (ProfileDoc, RecipeNodeId) {
         },
     );
     let cap = |at: RecipeNodeId, prism, end| {
-        Operand::select(Operand::Node(at), vec![fname(prism, RoleSeg::Cap(end))])
+        Operand::select(
+            Operand::Node(at),
+            vec![fname(
+                prism,
+                editor_core::test_support::cap_role(&doc, prism, end),
+            )],
+        )
     };
     let placed = Placed {
         mates: vec![rest(

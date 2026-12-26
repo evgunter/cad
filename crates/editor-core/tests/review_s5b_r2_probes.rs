@@ -4,8 +4,8 @@
 
 use crate::fixture::{insert, len, on_frame, place, square};
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    SitedRef, StableName,
+    CapEnd, DocEdit, EntityKind, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId, SitedRef,
+    StableName,
 };
 use geom_core::Tol;
 
@@ -27,11 +27,11 @@ fn block(doc: ProfileDoc, cx: f64) -> (ProfileDoc, RecipeNodeId) {
     )
 }
 
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, node, end)],
     }
 }
 
@@ -50,8 +50,8 @@ fn r2_a_construction_reading_a_measures_world_copy_selection_by_var() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(p, cap(a, CapEnd::End)),
-            SitedRef::new(q, cap(b, CapEnd::End)),
+            SitedRef::new(p, cap(&doc, a, CapEnd::End)),
+            SitedRef::new(q, cap(&doc, b, CapEnd::End)),
         ],
     );
     let Some(Node::Measure {
@@ -114,8 +114,8 @@ fn r2_a_named_world_copy_selection_outlives_its_measure() {
         &doc,
         MeasurePrimitive::Distance { a: 0, b: 1 },
         vec![
-            SitedRef::new(p, cap(a, CapEnd::End)),
-            SitedRef::new(q, cap(b, CapEnd::End)),
+            SitedRef::new(p, cap(&doc, a, CapEnd::End)),
+            SitedRef::new(q, cap(&doc, b, CapEnd::End)),
         ],
     );
     let Some(Node::Measure {

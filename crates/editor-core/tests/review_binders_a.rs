@@ -212,11 +212,17 @@ fn every_one_body_seat_refuses_a_family_at_the_door() {
     let plane = || {
         editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
             body,
-            vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+            vec![fname(
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+            )],
         )))
     };
     let edge = fixture::ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
-    let cap = fname(body, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+    );
     let _ = ename;
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
         body: Box::new(read),
@@ -308,11 +314,17 @@ fn every_one_body_seat_refuses_a_family_at_load() {
     let plane = || {
         editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
             body,
-            vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+            vec![fname(
+                body,
+                editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+            )],
         )))
     };
     let edge = ename(body, RoleSeg::LateralEdge(vpiece(&doc, body, 0, 0)));
-    let cap = fname(body, RoleSeg::Cap(CapEnd::End));
+    let cap = fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::End),
+    );
     let sel = |read: BodyRead<Formula>, n: editor_core::StableName| Operand::Select {
         body: Box::new(read),
         names: vec![n],
@@ -526,11 +538,14 @@ fn containment_a_redefinition_cannot_make_the_products_body_a_k_reader() {
 #[test]
 fn an_orphan_k_reader_is_admitted_and_reported_unused() {
     use crate::fixture::{fname, len};
-    use editor_core::{CapEnd, RoleSeg};
+    use editor_core::CapEnd;
     let (doc, body, row, k) = body_and_row();
     let plane = editor_core::pose::RoleRead::<Operand>::plain(fixture::plane(Operand::select(
         body,
-        vec![fname(body, RoleSeg::Cap(CapEnd::Start))],
+        vec![fname(
+            body,
+            editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+        )],
     )));
     let _ = len;
     let doc = insert_raw(

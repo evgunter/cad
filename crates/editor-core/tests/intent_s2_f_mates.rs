@@ -294,7 +294,7 @@ fn a_mates_on_side_is_read_in_its_own_placements_copy_alone() {
     // The seat, slid back over `a` from where `b`'s pin stands its copy,
     // so `p`'s copy rests on `a` and clear of `b`'s own.
     let (doc, mate) = fixture::mated(
-        doc,
+        doc.clone(),
         p,
         seat(body, (b, b), (a, a)),
         &[
@@ -363,7 +363,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
     let ghost = editor_core::StableName {
         kind: editor_core::EntityKind::Face,
         node: RecipeNodeId::new(0, test_utils::refusal::tagged(77)),
-        path: vec![editor_core::RoleSeg::Cap(CapEnd::Start)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
     };
     step(
         doc,
@@ -452,7 +452,7 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let (doc, x) = cube(doc, 0.0);
     let (doc, y) = cube(doc, 3.0);
     let (doc, t) = fixture::xform(doc, x, [0.0, 0.0, 5.0], [0.0, 0.0, 1.0], 0.0);
-    let x_end = fixture::fname(x, editor_core::RoleSeg::Cap(CapEnd::End));
+    let x_end = fixture::fname(x, editor_core::test_support::cap_role(&doc, x, CapEnd::End));
     let (doc, px) = fixture::place(doc, x);
     let (doc, _) = fixture::place(doc, y);
     let (doc, _) = fixture::measure_node(
@@ -462,7 +462,10 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
             editor_core::SitedRef::new(x, x_end),
             editor_core::SitedRef::new(
                 x,
-                fixture::fname(x, editor_core::RoleSeg::Cap(CapEnd::Start)),
+                fixture::fname(
+                    x,
+                    editor_core::test_support::cap_role(&doc, x, CapEnd::Start),
+                ),
             ),
         ],
     );

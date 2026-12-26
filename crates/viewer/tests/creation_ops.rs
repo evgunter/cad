@@ -36,7 +36,7 @@ use pncad::document::{
     RecipeNodeId, RecordedProgramError, SlotId,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName, ValuePayload};
+use pncad::prelude::{CapEnd, EntityKind, StableName, ValuePayload};
 use pncad::quantity::{WrittenAngle, WrittenLength};
 use viewer::props;
 use viewer::props::Notation;
@@ -473,7 +473,11 @@ fn new_document_refuses_a_blank_name_and_a_gesture_in_flight() {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: extrude,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        extrude,
+                        CapEnd::End,
+                    )],
                 },
                 node: extrude,
                 body: 0,
@@ -588,7 +592,7 @@ fn a_profile_with_no_loops_inserts_and_what_sweeps_it_refuses() {
     assert!(
         matches!(
             eval.value(profile).map(|v| &v.payload),
-            Some(ValuePayload::Profile(p)) if p.validated.loops().is_empty()
+            Some(ValuePayload::Profile(p)) if p.validated.regions().is_empty()
         ),
         "the profile evaluates to no loops: {:?}",
         eval.node_error(profile)
@@ -745,7 +749,11 @@ fn a_refusal_at_any_creation_door_leaves_no_history_state() {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: block,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        block,
+                        CapEnd::End,
+                    )],
                 },
                 node: block,
                 body: 0,
@@ -1052,7 +1060,11 @@ fn a_boss_is_authored_on_a_picked_face() {
     let cap = StableName {
         kind: EntityKind::Face,
         node: block,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            block,
+            CapEnd::End,
+        )],
     };
     let picked = FaceSelection {
         name: cap,
@@ -1630,12 +1642,12 @@ fn a_deleted_loft_section_leaves_the_tool_loudly() {
 }
 
 /// A cap of the extrude `body`, picked on its own drawn body.
-fn cap(body: RecipeNodeId, end: CapEnd) -> FaceSelection {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> FaceSelection {
     FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(doc, body, end)],
         },
         node: body,
         body: 0,
@@ -1673,7 +1685,10 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         )
     };
     let shell = |tools: &Tools| tools.shell().expect("the shell tool is open").faces();
-    let (end, start) = (cap(block, CapEnd::End), cap(block, CapEnd::Start));
+    let (end, start) = (
+        cap(session.committed_doc(), block, CapEnd::End),
+        cap(session.committed_doc(), block, CapEnd::Start),
+    );
     assert!(
         end.name < start.name,
         "the end cap sorts first, so start-then-end is not sorted order"
@@ -1698,7 +1713,7 @@ fn a_shell_opens_its_picked_faces_in_pick_order() {
         [start.name.clone(), end.name.clone()],
         "a face picked once more opens last, so the held order is the pick order"
     );
-    let notices = pick(&mut tools, cap(other, CapEnd::End));
+    let notices = pick(&mut tools, cap(session.committed_doc(), other, CapEnd::End));
     assert!(
         matches!(
             &notices[..],
@@ -1758,12 +1773,17 @@ fn a_held_face_the_body_no_longer_has_leaves_the_shell_tool_loudly() {
     let tol = Tol::witness();
     let mut session = session(tol);
     let block = common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
-    let (start, end) = (cap(block, CapEnd::Start), cap(block, CapEnd::End));
+    let (start, end) = (
+        cap(session.committed_doc(), block, CapEnd::Start),
+        cap(session.committed_doc(), block, CapEnd::End),
+    );
     let stranded = FaceSelection {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::Start), RoleSeg::Cap(CapEnd::End)],
+            path: [CapEnd::Start, CapEnd::End]
+                .map(|end| editor_core::test_support::cap_role(session.committed_doc(), block, end))
+                .into(),
         },
         ..start.clone()
     };
@@ -1889,7 +1909,11 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
     let _ = tools.feed(
         session.committed_doc(),
         Err(viewer::pickcache::NotIndexed::Absent),
-        &[SessionOp::Select(Selection::Face(cap(block, CapEnd::End)))],
+        &[SessionOp::Select(Selection::Face(cap(
+            session.committed_doc(),
+            block,
+            CapEnd::End,
+        )))],
     );
     let out = session.perform(SessionOp::DeleteNode { node: block });
     assert!(out.refusal.is_none(), "{:?}", out.refusal);
@@ -2429,7 +2453,11 @@ fn a_revolves_axis_is_drawn_where_a_copy_stands_its_profile() {
         name: StableName {
             kind: EntityKind::Face,
             node: block,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                block,
+                CapEnd::End,
+            )],
         },
         node: block,
         body: 0,

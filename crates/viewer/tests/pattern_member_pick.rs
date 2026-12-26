@@ -68,12 +68,16 @@ fn volume_of(session: &mut DocSession, spec: BooleanSpec, tol: Tol) -> f64 {
 }
 
 /// The plate's top cap, a mirror plane at z = 0.01.
-fn top_cap(plate: RecipeNodeId) -> viewer::session::FaceSelection {
+fn top_cap(doc: &editor_core::ProfileDoc, plate: RecipeNodeId) -> viewer::session::FaceSelection {
     viewer::session::FaceSelection {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: plate,
-            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                plate,
+                pncad::select::CapEnd::End,
+            )],
         },
         node: plate,
         body: 0,
@@ -169,7 +173,7 @@ fn a_mirror_each_member_family_clicked_at_the_tool_seat_cuts_every_member() {
     session.pump();
     let out = session.perform(SessionOp::AddMirror {
         body: holes.into(),
-        plane: viewer::session::ToolPlane::Face(top_cap(plate)),
+        plane: viewer::session::ToolPlane::Face(top_cap(session.committed_doc(), plate)),
     });
     let refusal = out
         .refusal

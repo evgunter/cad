@@ -24,7 +24,7 @@ use editor_core::clearance::{
 };
 use editor_core::{
     CapEnd, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, VarName,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, VarName,
 };
 use geom_core::Tol;
 
@@ -297,7 +297,13 @@ fn ell_with_a_planted_block() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 #[test]
 fn a_planted_approach_to_the_notch_wall_is_still_violated() {
     let (doc, ell, block_node) = ell_with_a_planted_block();
-    let cap = named(ell, vec![fixture::fname(ell, RoleSeg::Cap(CapEnd::Start))]);
+    let cap = named(
+        ell,
+        vec![fixture::fname(
+            ell,
+            editor_core::test_support::cap_role(&doc, ell, CapEnd::Start),
+        )],
+    );
     let block = Selection::body_of(block_node);
     let report = editor_core::clearance::clearance_at_dials(
         &doc,

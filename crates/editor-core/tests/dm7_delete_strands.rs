@@ -30,8 +30,8 @@ use crate::fixture::resolver::PartStore;
 use editor_core::Formula;
 use editor_core::{
     AttrKind, CapEnd, DocEdit, DocumentId, EntityKind, Maintenance, MeasurePrimitive, Node,
-    ProfileDoc, RecipeNodeId, RoleSeg, SitedRef, StableName, appearance::Attr, appearance::Rgba8,
-    apply, cascade_delete_order,
+    ProfileDoc, RecipeNodeId, SitedRef, StableName, appearance::Attr, appearance::Rgba8, apply,
+    cascade_delete_order,
 };
 use fixture::{fname, insert, len, wall};
 use geom_core::Tol;
@@ -149,7 +149,10 @@ fn every_payload_kind_that_carries_a_name_reports_its_strand() {
 
     let f0 = fname(victim, wall(&doc, victim, 0));
     let f2 = fname(victim, wall(&doc, victim, 2));
-    let f4 = fname(victim, RoleSeg::Cap(CapEnd::Start));
+    let f4 = fname(
+        victim,
+        editor_core::test_support::cap_role(&doc, victim, CapEnd::Start),
+    );
     let e0 = crate::fixture::end_rim(&doc, victim, 0);
     let e1 = crate::fixture::end_rim(&doc, victim, 1);
 
@@ -381,7 +384,7 @@ fn instance_face(
         name: StableName {
             kind: EntityKind::Face,
             node: part_body,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![crate::fixture::resolver::part_cap(part_body, CapEnd::Start)],
         },
     }
 }

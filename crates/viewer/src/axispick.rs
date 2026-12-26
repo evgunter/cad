@@ -274,7 +274,7 @@ pub fn candidates(value: &NodeValue<f64>, turn: Turn, tol: Tol) -> Option<Vec<Ca
             .map(NoTurn::from)
     };
     let mut out = Vec::new();
-    for (l, lp) in value.validated.loops().iter().enumerate() {
+    for (l, lp) in value.validated.loops().enumerate() {
         for k in 0..lp.segments().len() {
             let piece = value.pieces.edge(l, k).and_then(|edge| edge.drawn())?;
             let refused = match value.line_along(&piece) {

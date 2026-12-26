@@ -25,7 +25,7 @@ use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeVar, Node, NodeStanding, ProfileDoc, RoleSeg, UnitSym, VarName,
+    FreeVar, Node, NodeStanding, ProfileDoc, UnitSym, VarName,
 };
 use geom_core::{Interval, SymBudget, SymRules, Tol};
 
@@ -117,7 +117,13 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     } else {
         (boss, CapEnd::Start)
     };
-    let face = editor_core::Operand::select(under, vec![fixture::fname(under, RoleSeg::Cap(end))]);
+    let face = editor_core::Operand::select(
+        under,
+        vec![fixture::fname(
+            under,
+            editor_core::test_support::cap_role(&r.doc, under, end),
+        )],
+    );
     let rim = editor_core::Operand::select(
         under,
         vec![fixture::rim_edge(
@@ -143,7 +149,10 @@ pub(crate) fn boss_on_tilted(half: f64, derived: bool) -> ProfileDoc {
     )));
     let start = editor_core::Operand::select(
         boss,
-        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            boss,
+            editor_core::test_support::cap_role(&r.doc, boss, CapEnd::Start),
+        )],
     );
     r.constrain(
         placement,
@@ -314,14 +323,22 @@ fn boss_on_spun(
         distance: len(0.25),
         slide: editor_core::straight(),
     });
-    let top =
-        editor_core::Operand::select(under, vec![fixture::fname(cube, RoleSeg::Cap(CapEnd::End))]);
+    let top = editor_core::Operand::select(
+        under,
+        vec![fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(&r.doc, cube, CapEnd::End),
+        )],
+    );
     let placement = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
         editor_core::Operand::from(boss),
     )));
     let start = editor_core::Operand::select(
         boss,
-        vec![fixture::fname(boss, RoleSeg::Cap(CapEnd::Start))],
+        vec![fixture::fname(
+            boss,
+            editor_core::test_support::cap_role(&r.doc, boss, CapEnd::Start),
+        )],
     );
     r.constrain(
         placement,

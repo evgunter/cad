@@ -457,10 +457,7 @@ fn answers(
         },
         (Owed::Chain(at, short), Some(said)) => {
             let owed = among(&closed);
-            if short.is_unfinished()
-                && !matches!(said.0, ProfileError::MultipleOuterLoops { .. })
-                && owed.as_ref().is_some_and(|owed| same(said.clone(), owed))
-            {
+            if short.is_unfinished() && owed.as_ref().is_some_and(|owed| same(said.clone(), owed)) {
                 return Ok(State::Beside);
             }
             Err(format!(
@@ -484,7 +481,6 @@ fn answers(
             }
             if short.is_unfinished()
                 && let Some((e, _)) = among(&closed)
-                && !matches!(e, ProfileError::MultipleOuterLoops { .. })
             {
                 return Err(format!("it is unfinished only, and its closed loops: {e}"));
             }

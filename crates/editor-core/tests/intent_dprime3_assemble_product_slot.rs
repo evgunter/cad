@@ -670,9 +670,10 @@ fn a_seat_as_a_cuts_tool_is_read_as_its_material() {
             .collect::<Vec<_>>()
     };
     assert!(
-        of_piece(plate)
-            .iter()
-            .any(|path| matches!(path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End)])),
+        of_piece(plate).iter().any(|path| matches!(
+            path.as_slice(),
+            [RoleSeg::Cap(editor_core::CapEnd::End, ..)]
+        )),
         "the floor is the plate's top, named through the seat: {:?}",
         of_piece(plate)
     );
@@ -931,7 +932,7 @@ fn a_block_cut_by_a_bolt_on_its_plate_names_the_foot_it_crosses() {
                     run_in[0].name().path.as_slice(),
                     [RoleSeg::From { of, .. }] if matches!(
                         of.path.as_slice(),
-                        [RoleSeg::From { of, .. }] if matches!(of.path.as_slice(), [RoleSeg::Cap(_)])
+                        [RoleSeg::From { of, .. }] if matches!(of.path.as_slice(), [RoleSeg::Cap(..)])
                     )
                 );
                 entering.insert(plates_top);

@@ -13,9 +13,8 @@ use geom_core::sym::{ParamSymbol, SymBudget, SymRules, with_session_rules};
 use geom_core::{ArcSweep, Dual, Ellipse2, Interval, Point2, Real, Sym, Tol, UnitVec2, Vec2};
 use profile::lift::{Fidelity, LiftOutcome, LiftRefusal, lift_checked};
 use profile::{
-    ClosedLoop, ConstructedProfile, ConstructedSegment, Gate, LoopRole, PathError, PieceRole,
-    ProfileError, ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, Step, Verb, ellipse,
-    replay,
+    ClosedLoop, ConstructedProfile, ConstructedSegment, Gate, PathError, PieceRole, ProfileError,
+    ProfileLoop, RawLoop, Segment, SegmentKind, SketchPlane, Step, Verb, ellipse, replay,
 };
 
 fn tol() -> Tol {
@@ -75,8 +74,7 @@ fn it_is_one_turn_at_the_end_of_its_first_semi_axis() {
             let vp = ConstructedProfile::new(SketchPlane::xy(), vec![closed.loop_])
                 .validate(tol())
                 .unwrap_or_else(|e| panic!("{what} validates alone: {e}"));
-            let out = &vp.loops()[0];
-            assert_eq!(out.role(), LoopRole::Outer);
+            let out = vp.regions()[0].outer();
             assert!(
                 matches!(
                     out.segments()[0].kind,

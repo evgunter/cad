@@ -377,6 +377,53 @@ fn place_of(
     (applied.doc, placement)
 }
 
+/// **The role of the sweep `node`'s cap at `end`**, over the region the
+/// first loop its profile is written as opens: the one region of a
+/// profile written outermost first, as fixtures are. A node that carries
+/// another's faces answers for the sweep above it, and a tube for its
+/// section.
+///
+/// # Panics
+///
+/// Where no sweep of a written profile stands at `node` or above it.
+pub fn cap_role(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) -> crate::RoleSeg {
+    crate::RoleSeg::Cap(end, swept_region(doc, node, end))
+}
+
+/// A cap's role in a name that no document holds, for a test of what is
+/// read off the name alone.
+pub fn synthetic_cap(end: crate::CapEnd) -> crate::RoleSeg {
+    crate::RoleSeg::Cap(end, crate::RegionRef::Section)
+}
+
+/// The region [`cap_role`] names: a loft's at the section `end` stands
+/// at.
+pub fn swept_region(doc: &ProfileDoc, node: RecipeNodeId, end: crate::CapEnd) -> crate::RegionRef {
+    let at = |id: RecipeNodeId| {
+        doc.node(id)
+            .unwrap_or_else(|| panic!("node {id} is not live"))
+    };
+    match at(node) {
+        Node::Tube { .. } | Node::HollowTube { .. } => crate::RegionRef::Section,
+        Node::Profile(program) => crate::RegionRef::Drawn {
+            step: crate::program::ProfilePayload::step_ids(program)
+                .and_then(|loops| loops.first()?.first())
+                .copied()
+                .unwrap_or_else(|| panic!("profile {node} opens no loop")),
+            member: Vec::new(),
+        },
+        other => {
+            let above = doc.upstream(node);
+            let input = match (other, end) {
+                (Node::Loft { .. }, crate::CapEnd::End) => above.last(),
+                _ => above.first(),
+            };
+            let input = input.unwrap_or_else(|| panic!("node {node} sweeps no profile"));
+            swept_region(doc, *input, end)
+        }
+    }
+}
+
 /// **The body a node defines, as a placement reads it**: a revolve's
 /// `body` port, any other node itself.
 #[must_use]
@@ -1950,7 +1997,7 @@ pub fn node_error_witnesses(
 /// uniform spread of ±1 mm), measured cap to cap — the thickness, whose
 /// derivative in `depth` is 1.
 pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSlab {
-    use crate::{CapEnd, DocEdit, Formula, Node, RoleSeg, SitedRef, StableName};
+    use crate::{CapEnd, DocEdit, Formula, Node, SitedRef, StableName};
     let push = |doc: &crate::doc::Doc<ProfileProgram>, edit: DocEdit<ProfileProgram>| {
         let applied = crate::apply(doc, &edit, tol).expect("the edit applies");
         (applied.doc, applied.record.minted)
@@ -2007,7 +2054,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             StableName {
                 kind: crate::EntityKind::Face,
                 node: block,
-                path: vec![RoleSeg::Cap(end)],
+                path: vec![cap_role(&doc, block, end)],
             },
         )
     };

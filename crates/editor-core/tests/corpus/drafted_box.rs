@@ -14,7 +14,7 @@
 use super::{CorpusDoc, PlacePart, Recorder};
 use crate::fixture::{ang, desc, fname, len, plane, wall};
 use editor_core::pose::{PoseRole, RoleRead};
-use editor_core::{CapEnd, DocEdit, Node, Operand, RoleSeg, SlotId};
+use editor_core::{CapEnd, DocEdit, Node, Operand, SlotId};
 
 /// The box's sides and height, metres.
 const SIDES: [f64; 3] = [0.75, 0.5, 0.5];
@@ -40,7 +40,10 @@ pub fn document() -> CorpusDoc {
     let face = |end| {
         plane(Operand::select(
             Operand::output(block, 0),
-            vec![fname(block, RoleSeg::Cap(end))],
+            vec![fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, end),
+            )],
         ))
     };
     let draft = r.insert(Node::draft(

@@ -112,7 +112,7 @@ fn a_holed_leaning_prism_holds_its_base_times_its_height() {
                     .unwrap_or_else(|e| panic!("{what}: {e:?}"));
                 assert_eq!(built.reversed, rise < 0.0, "{what}: the side");
                 let geom::Surface::Plane { frame: top } =
-                    built.body.face_surface(built.top).unwrap()
+                    built.body.face_surface(built.regions[0].top).unwrap()
                 else {
                     panic!("{what}: a cap is a plane")
                 };

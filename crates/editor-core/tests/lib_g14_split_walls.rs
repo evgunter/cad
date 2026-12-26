@@ -557,7 +557,7 @@ fn a_pair_booleans_seams_of_a_tied_face_tie_under_the_bare_name() {
         },
     );
     let ev = run(&doc);
-    let floor = tied_cap(table(&ev, sub), "Cap(Start)");
+    let floor = tied_cap(table(&ev, sub), "Cap(Start,");
     bare_ties_of_two("cut", &seams_citing(table(&ev, cut), floor));
 }
 
@@ -577,7 +577,7 @@ fn a_unions_seams_of_a_tied_face_tie_under_the_bare_name() {
         },
     );
     let ev = run(&doc);
-    let floor = tied_cap(table(&ev, sub), "Cap(Start)");
+    let floor = tied_cap(table(&ev, sub), "Cap(Start,");
     bare_ties_of_two("union", &seams_citing(table(&ev, union), floor));
 }
 
@@ -611,7 +611,7 @@ fn a_split_plane_parents_joined_seams_are_pieces_of_one_seam() {
         },
     );
     let ev = run(&doc);
-    let ceiling = tied_cap(table(&ev, sub), "Cap(End)");
+    let ceiling = tied_cap(table(&ev, sub), "Cap(End,");
     let t = crate::fixture::half(&ev, split, SplitHalf::Above);
     let seams: Vec<_> = seams_citing(t, ceiling)
         .into_iter()

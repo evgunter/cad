@@ -114,7 +114,7 @@ fn stepped_shaft_sized(
     d1: Option<Distribution>,
     d2: Option<Distribution>,
 ) -> (ProfileDoc, editor_core::VarId) {
-    use editor_core::{CapEnd, RoleSeg};
+    use editor_core::CapEnd;
 
     use fixture::fname;
 
@@ -165,8 +165,20 @@ fn stepped_shaft_sized(
         ],
     );
     let refs = vec![
-        SitedRef::new(base, fname(base, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(boss, fname(boss_raw, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            base,
+            fname(
+                base,
+                editor_core::test_support::cap_role(&r.doc, base, CapEnd::Start),
+            ),
+        ),
+        SitedRef::new(
+            boss,
+            fname(
+                boss_raw,
+                editor_core::test_support::cap_role(&r.doc, boss_raw, CapEnd::End),
+            ),
+        ),
     ];
     let m = r
         .measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs)

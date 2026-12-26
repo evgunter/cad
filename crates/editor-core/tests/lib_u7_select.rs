@@ -498,8 +498,8 @@ fn a_set_pattern_gives_each_argument_a_member_of_its_own() {
         kind: EntityKind::Face,
         node,
         path: vec![RoleSeg::Merged(vec![
-            face(RoleSeg::Cap(CapEnd::End)),
-            face(RoleSeg::Cap(CapEnd::Start)),
+            face(editor_core::test_support::synthetic_cap(CapEnd::End)),
+            face(editor_core::test_support::synthetic_cap(CapEnd::Start)),
             face(RoleSeg::OutputBody),
         ])],
     };
@@ -552,8 +552,8 @@ fn a_junction_path_pattern_matches_its_lines_in_either_order() {
         a: face(a).into(),
         b: face(b).into(),
     };
-    let end = || RoleSeg::Cap(CapEnd::End);
-    let start = || RoleSeg::Cap(CapEnd::Start);
+    let end = || editor_core::test_support::synthetic_cap(CapEnd::End);
+    let start = || editor_core::test_support::synthetic_cap(CapEnd::Start);
     let junction = StableName {
         kind: EntityKind::Vertex,
         node,

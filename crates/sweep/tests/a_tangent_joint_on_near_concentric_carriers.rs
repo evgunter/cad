@@ -178,7 +178,11 @@ fn a_cusp_whose_walls_part_definitely_builds_legal() {
     let eps = Tol::witness().eps();
     for d in [40.0, 100.0] {
         let (v, lifted) = validated(&joint_loop(d * eps, -0.5 * eps, 0.0, 2.0, -1.6));
-        assert_eq!(v.loops()[0].cusp_joints(), &[1], "d = {d}ε: a cusp");
+        assert_eq!(
+            v.regions()[0].outer().cusp_joints(),
+            &[1],
+            "d = {d}ε: a cusp"
+        );
         let body = extrude(&v, up(), Tol::witness())
             .unwrap_or_else(|e| panic!("d = {d}ε: the cusp builds, got {e:?}"))
             .body;
@@ -208,7 +212,7 @@ fn a_joint_at_a_crossing_builds_a_corner() {
     for sweep in [-0.8, 0.8] {
         let (v, lifted) = validated(&crossing_loop(sweep));
         assert!(
-            v.loops()[0].tangent_joints().is_empty(),
+            v.regions()[0].outer().tangent_joints().is_empty(),
             "sweep {sweep}: the joint is a corner"
         );
         let body = extrude(&v, up(), Tol::witness())

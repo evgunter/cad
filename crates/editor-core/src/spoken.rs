@@ -1011,21 +1011,19 @@ impl<P: ProfilePayload> HoldsNodes for Doc<P> {
             let Some(Node::Profile(payload)) = self.node(*node) else {
                 return None;
             };
-            payload
-                .step_ids()?
-                .iter()
-                .enumerate()
-                .find_map(|(loop_, ids)| {
-                    ids.iter().position(|step| *step == id).map(|row| StepAt {
-                        profile: *node,
-                        loop_,
-                        row,
-                        whole_circle: payload
-                            .loops()
-                            .and_then(|loops| loops.get(loop_))
-                            .is_some_and(crate::LoopProgram::draws_a_circle),
-                    })
+            let written = payload.step_ids()?;
+            written.iter().enumerate().find_map(|(loop_, ids)| {
+                ids.iter().position(|step| *step == id).map(|row| StepAt {
+                    profile: *node,
+                    loop_,
+                    row,
+                    sole: written.len() == 1,
+                    whole_circle: payload
+                        .loops()
+                        .and_then(|loops| loops.get(loop_))
+                        .is_some_and(crate::LoopProgram::draws_a_circle),
                 })
+            })
         })
     }
 
@@ -1117,12 +1115,19 @@ pub(crate) struct StepAt {
     profile: RecipeNodeId,
     loop_: usize,
     row: usize,
+    /// The profile is one written loop.
+    sole: bool,
     /// Whether the loop is written as a circle
     /// ([`crate::LoopProgram::draws_a_circle`]).
     whole_circle: bool,
 }
 
 impl StepAt {
+    /// Whether the step's loop is the one its profile is written as.
+    pub(crate) fn in_the_sole_loop(self) -> bool {
+        self.sole
+    }
+
     /// The profile node whose program draws the step.
     pub(crate) fn profile(self) -> RecipeNodeId {
         self.profile
@@ -2162,6 +2167,12 @@ impl<'a> Speaker<'a> {
             (self.subject != Some(id)).then(|| self.spoken(id)),
             self.document(),
         )
+    }
+
+    /// Whether this speaker has a document, and the document does not
+    /// hold the node `id`.
+    pub(crate) fn lacks(self, id: RecipeNodeId) -> bool {
+        self.doc.is_some_and(|doc| doc.speak(id).kind.is_none())
     }
 
     /// The node `id` as this speaker's document holds it, its subject

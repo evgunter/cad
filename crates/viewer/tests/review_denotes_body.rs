@@ -49,12 +49,16 @@ fn world(tol: Tol) -> World {
     }
 }
 
-fn cap_end(body: RecipeNodeId) -> FaceSelection {
+fn cap_end(doc: &editor_core::ProfileDoc, body: RecipeNodeId) -> FaceSelection {
     FaceSelection {
         name: pncad::prelude::StableName {
             kind: pncad::prelude::EntityKind::Face,
             node: body,
-            path: vec![pncad::select::RoleSeg::Cap(pncad::select::CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                doc,
+                body,
+                pncad::select::CapEnd::End,
+            )],
         },
         node: body,
         body: 0,
@@ -199,7 +203,7 @@ fn a_split_and_a_mirror_of_a_pattern_refuse_by_kind() {
     assert_refused_by_kind(&split.refusal);
     let mirror = session.perform(SessionOp::AddMirror {
         body: pattern.into(),
-        plane: viewer::session::ToolPlane::Face(cap_end(body)),
+        plane: viewer::session::ToolPlane::Face(cap_end(session.committed_doc(), body)),
     });
     assert_refused_by_kind(&mirror.refusal);
     // Read whole by a union first, the pattern still refuses at a split.

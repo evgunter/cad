@@ -220,12 +220,12 @@ pub fn polygon<T: Decide>(
 ///     .line_to(p2(0.0, 1.0), tol)?
 ///     .line_to(Start, tol)?;
 /// let profile = validated(SketchPlane::<f64>::xy(), vec![square.into()], tol)?;
-/// assert_eq!(profile.loops().len(), 1);
+/// assert_eq!(profile.regions().len(), 1);
 ///
 /// // No loops is the empty region: it validates, and what sweeps it
 /// // refuses with a typed error at its own door.
 /// let empty = validated(SketchPlane::<f64>::xy(), vec![], tol)?;
-/// assert!(empty.loops().is_empty());
+/// assert!(empty.regions().is_empty());
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 pub fn validated<T: Decide>(

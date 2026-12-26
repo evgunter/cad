@@ -73,7 +73,8 @@ fn a_filleted_rectangle_along_its_axes_validates_over_a_box() {
             let vp = ConstructedProfile::new(SketchPlane::xy(), vec![lp])
                 .validate_guided(tol, &structure)
                 .unwrap_or_else(|e| panic!("±{h}: validation refuses {e:?}"));
-            let arcs = vp.loops()[0]
+            let arcs = vp.regions()[0]
+                .outer()
                 .segments()
                 .iter()
                 .filter(|s| matches!(s.kind, SegmentKind::Arc { .. }))

@@ -175,8 +175,8 @@ fn cap_planes_are_the_sweep_ends_for_both_signs_both_doors_two_planes() {
                 let w_hat = w.normalize();
 
                 // Positions: top at offset d, bottom at offset 0.
-                let top = offsets_along_n(&t.body, t.top, &plane);
-                let bot = offsets_along_n(&t.body, t.bottom, &plane);
+                let top = offsets_along_n(&t.body, t.regions[0].top, &plane);
+                let bot = offsets_along_n(&t.body, t.regions[0].bottom, &plane);
                 assert!(
                     top.iter().all(|&h| (h - d).abs() < 1e-9),
                     "{tag}: top {top:?}"
@@ -195,8 +195,8 @@ fn cap_planes_are_the_sweep_ends_for_both_signs_both_doors_two_planes() {
                 }
 
                 // Stored outward normals: top along w, bottom against it.
-                let on_top = stored_outward(&t.body, t.top).dot(w_hat);
-                let on_bot = stored_outward(&t.body, t.bottom).dot(w_hat);
+                let on_top = stored_outward(&t.body, t.regions[0].top).dot(w_hat);
+                let on_bot = stored_outward(&t.body, t.regions[0].bottom).dot(w_hat);
                 assert!(on_top > 1.0 - 1e-9, "{tag}: top outward · ŵ = {on_top}");
                 assert!(on_bot < -1.0 + 1e-9, "{tag}: bottom outward · ŵ = {on_bot}");
             }
@@ -214,8 +214,8 @@ fn cap_planes_are_the_sweep_ends_for_both_signs_both_doors_two_planes() {
 fn canonical_winding_is_on_top_iff_w_dot_n_positive() {
     for (pname, plane) in planes() {
         let vp = validated(plane, vec![l_loop(), square_hole(0.3, 0.7)]);
-        let outer: Vec<Point2<f64>> = vp.loops()[0].vertices().to_vec();
-        let hole: Vec<Point2<f64>> = vp.loops()[1].vertices().to_vec();
+        let outer: Vec<Point2<f64>> = vp.regions()[0].outer().vertices().to_vec();
+        let hole: Vec<Point2<f64>> = vp.regions()[0].holes()[0].vertices().to_vec();
         assert!(
             signed_area2(&outer) > 0.0,
             "canonical outer is counterclockwise"
@@ -228,9 +228,9 @@ fn canonical_winding_is_on_top_iff_w_dot_n_positive() {
                 let t = extrude(&vp, ext, Tol::witness()).unwrap();
                 assert_eq!(validate_geometric(&t.body, Tol::witness()), Ok(()), "{tag}");
                 let (carrier, other) = if d > 0.0 {
-                    (t.top, t.bottom)
+                    (t.regions[0].top, t.regions[0].bottom)
                 } else {
-                    (t.bottom, t.top)
+                    (t.regions[0].bottom, t.regions[0].top)
                 };
                 let (cf, of) = (
                     t.body.get_face(carrier).unwrap(),

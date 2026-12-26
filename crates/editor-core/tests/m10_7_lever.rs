@@ -173,7 +173,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
         plates[1],
         vec![fixture::fname(
             plates[1],
-            editor_core::RoleSeg::Cap(CapEnd::Start),
+            editor_core::test_support::cap_role(&doc, plates[1], CapEnd::Start),
         )],
     );
     let doc = fixture::with_values(

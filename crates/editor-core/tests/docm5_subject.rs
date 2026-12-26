@@ -40,7 +40,7 @@ use geom_core::Tol;
 /// refuses it typed. Answers the document, the options that resolve its
 /// part, and the failed placement.
 fn failed_placement_world(id: &str) -> (ProfileDoc, editor_core::EvalOptions, RecipeNodeId) {
-    use editor_core::{CapEnd, EntityKind, RoleSeg, StableName};
+    use editor_core::{CapEnd, EntityKind, StableName};
     let mut store = fixture::resolver::PartStore::default();
     let part = ProfileDoc::empty_derived(&format!("{id}-part"), Tol::witness());
     let (part, profile) = on_frame(
@@ -66,7 +66,7 @@ fn failed_placement_world(id: &str) -> (ProfileDoc, editor_core::EvalOptions, Re
     let nowhere = StableName {
         kind: EntityKind::Face,
         node: RecipeNodeId::new(0, 99),
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
     };
     let mate = fixture::rest(
         fixture::head_at(

@@ -17,9 +17,7 @@
 //! Dyadic mass pin: the 2 × 2 × 1 box plus the 1 × 1 × 0.5 boss on top.
 
 use super::PlacePart;
-use editor_core::{
-    CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, RoleSeg, SlotId, TargetAxis,
-};
+use editor_core::{CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, SlotId, TargetAxis};
 
 use crate::fixture::{ang, desc, fname, len, plane};
 
@@ -72,16 +70,21 @@ pub fn document() -> CorpusDoc {
     // opposed, centred on the box's axis and TURNED about the face's
     // outward normal (a non-zero spin), so the corpus rows walk the
     // rotation rather than the identity.
-    let cap = |node, end| Operand::select(node, vec![fname(node, RoleSeg::Cap(end))]);
-    let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
-        crate::fixture::body_read(&r.doc, boss.into()),
-    )));
+    let cap = |node, end| {
+        Operand::select(
+            node,
+            vec![fname(
+                node,
+                editor_core::test_support::cap_role(&r.doc, node, end),
+            )],
+        )
+    };
+    let (under, on) = (cap(boss, CapEnd::Start), cap(cube, CapEnd::End));
+    let read = crate::fixture::body_read(&r.doc, boss.into());
+    let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(read)));
     r.constrain(
         placed,
-        crate::fixture::opposed(
-            plane(cap(boss, CapEnd::Start)),
-            plane(cap(cube, CapEnd::End)),
-        ),
+        crate::fixture::opposed(plane(under), plane(on)),
         vec![
             (
                 Coord::slide(TargetAxis::X),

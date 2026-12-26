@@ -90,7 +90,7 @@ fn a_join_the_profile_reads_tangent_refuses_its_revolved_sliver() {
     for m in [5.0, 10.0] {
         let (v, lifted) = validated(&wall_arc(20.0, m * eps));
         assert_eq!(
-            v.loops()[0].tangent_joints(),
+            v.regions()[0].outer().tangent_joints(),
             &[1],
             "φ = {m}ε: the profile reads the joint tangent at the 0.05 arm"
         );

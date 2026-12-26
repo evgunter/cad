@@ -522,7 +522,7 @@ fn a_cut_a_covered_face_meets_is_one_divider_in_every_order() {
         .filter(|n| {
             matches!(n.path.as_slice(),
                 [RoleSeg::From { of, .. }, RoleSeg::Fragment(editor_core::names::Qualifier::Borders(_))]
-                    if matches!(of.path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End)]))
+                    if matches!(of.path.as_slice(), [RoleSeg::Cap(editor_core::CapEnd::End, ..)]))
         })
         .count();
     assert_eq!(

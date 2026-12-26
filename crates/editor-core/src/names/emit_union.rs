@@ -3478,7 +3478,11 @@ mod tests {
             union,
             vec![RoleSeg::From {
                 read: crate::VarId::new(1, m),
-                of: face(RecipeNodeId::new(0, m), vec![RoleSeg::Cap(CapEnd::Start)]).into(),
+                of: face(
+                    RecipeNodeId::new(0, m),
+                    vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
+                )
+                .into(),
             }],
         )
     }

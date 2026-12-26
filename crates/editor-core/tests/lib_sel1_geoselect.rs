@@ -63,7 +63,10 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
             slide: editor_core::straight(),
         },
     );
-    let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::Start));
+    let floor = fixture::fname(
+        cube,
+        editor_core::test_support::cap_role(&doc, cube, CapEnd::Start),
+    );
     (doc, cube, floor)
 }
 
@@ -459,7 +462,7 @@ fn a_face_that_is_no_plane_refuses() {
     // body holds no such name.
     let ghost = fixture::fname(
         RecipeNodeId::new(0, 9999),
-        editor_core::RoleSeg::Cap(CapEnd::Start),
+        editor_core::test_support::synthetic_cap(CapEnd::Start),
     );
     assert!(matches!(
         select_where(

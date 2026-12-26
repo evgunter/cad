@@ -24,6 +24,7 @@ operation does is on its own page (`crates/sweep/README.md`,
 | **Sheet and wire bodies** | bodies here are solids (DESIGN `[topology]`). This needs a design first | a thin solid |
 | **Spheroid** | the surface kind is ruled and being built (`work/ovoid/`) | |
 | **Loft to a point** | a loft's section is a profile, and a point is not one. Two cases need no loft: over a circle it is a cone, over a polygon a pyramid | revolve; planes |
+| **Loft between sections of several regions** | nothing says which region of one section goes with which of the next, so it refuses. Extrude, revolve and the path sweep take several | loft each region alone, and unite |
 | **Rib, text** | nothing but the work | profiles and patterns |
 
 ## Limits of the operations it has

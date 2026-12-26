@@ -220,8 +220,14 @@ fn by_values(
 
 /// The cap at `end` of the block `extrude`, read in `body`, a copy of it
 /// or itself.
-fn cap(body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
-    Operand::select(body, vec![fname(extrude, RoleSeg::Cap(end))])
+fn cap(doc: &ProfileDoc, body: RecipeNodeId, extrude: RecipeNodeId, end: CapEnd) -> Operand {
+    Operand::select(
+        body,
+        vec![fname(
+            extrude,
+            editor_core::test_support::cap_role(doc, extrude, end),
+        )],
+    )
 }
 
 /// A copy of the block `body` resting by one mate on the top of `on`, a
@@ -235,8 +241,8 @@ fn resting(
     let source = editor_core::BodyRead::plain(fixture::body_read(&doc, body.into()));
     let (doc, placed) = insert(doc, fixture::stood(source));
     let mate = fixture::rest(
-        cap(body, body, CapEnd::Start),
-        cap(on, extrude, CapEnd::End),
+        cap(&doc, body, body, CapEnd::Start),
+        cap(&doc, on, extrude, CapEnd::End),
     );
     let values = [
         (Coord::slide(TargetAxis::X), len(x)),
@@ -1525,7 +1531,10 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
                 own if own.at.is_empty() => own,
                 own => editor_core::BodyRead::indexed(own.read, place),
             };
-            let top = fname(posts.post, RoleSeg::Cap(CapEnd::End));
+            let top = fname(
+                posts.post,
+                editor_core::test_support::cap_role(doc, posts.post, CapEnd::End),
+            );
             let source = editor_core::BodyRead::plain(Operand::Node(posts.post));
             let Ok(placed) = doc.apply(
                 &DocEdit::InsertNode {
@@ -1538,7 +1547,7 @@ fn about_the_binder(rng: &mut Rng, posts: &Posts, doc: &ProfileDoc) -> ProfileDo
             };
             let body = placed.record.minted.expect("a node was inserted");
             let mate = fixture::rest(
-                cap(posts.post, posts.post, CapEnd::Start),
+                cap(doc, posts.post, posts.post, CapEnd::Start),
                 Operand::select(on, vec![top]),
             );
             let zero = |dim| Formula::zero(dim);

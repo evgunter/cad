@@ -101,8 +101,8 @@ impl<T: Decide + topo::AtRestPolicy> TurnLeg<T> {
         let r_max = reach.extent();
         let axial = axial_reach(profile, &frame)?;
         let reverse = partial_angle_reverses(theta, r_max, band)?;
-        let mut cols = Vec::with_capacity(profile.loops().len());
-        for (li, lp) in profile.loops().iter().enumerate() {
+        let mut cols = Vec::with_capacity(profile.loops().count());
+        for (li, lp) in profile.loops().enumerate() {
             let segs = swept_segments(lp, false)
                 .map_err(|unbuilt| RevolveError::ellipse_unbuilt(li, unbuilt))?;
             let cls = classify_loop(&segs, &frame, li, false, band)?;
@@ -289,7 +289,7 @@ fn axial_reach<T: Decide>(
     frame: &AxisFrame<T>,
 ) -> Result<(T, T), RevolveError> {
     let mut reach: Option<(T, T)> = None;
-    for (loop_index, lp) in profile.loops().iter().enumerate() {
+    for (loop_index, lp) in profile.loops().enumerate() {
         for (segment_index, s) in lp.segments().iter().enumerate() {
             let at = frame.axial(s.start);
             let (mut lo, mut hi) = reach.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at)));

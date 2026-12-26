@@ -98,7 +98,7 @@ fn named(
 
 fn end_cap(doc: &ProfileDoc, opts: &EvalOptions, at: RecipeNodeId) -> StableName {
     named(doc, opts, at, |seg| {
-        matches!(seg, RoleSeg::Cap(CapEnd::End))
+        matches!(seg, RoleSeg::Cap(CapEnd::End, _))
     })
 }
 
@@ -404,7 +404,7 @@ fn a_crossing_onto_a_copy_inlines(apart: bool) {
             &doc,
             &opts,
             at,
-            |seg| matches!(seg, RoleSeg::Cap(cap) if *cap == end),
+            |seg| matches!(seg, RoleSeg::Cap(cap, _) if *cap == end),
         );
         editor_core::SitedFace::new(at, editor_core::FaceName::new(name).unwrap())
     };
@@ -450,7 +450,7 @@ fn a_crossing_onto_a_copy_inlines_ids_apart() {
 fn an_unsited_rebind_leaves_a_copys_paint(apart: bool) {
     let (doc, plate, copy, opts) = host(apart);
     let start = named(&doc, &opts, plate, |seg| {
-        matches!(seg, RoleSeg::Cap(CapEnd::Start))
+        matches!(seg, RoleSeg::Cap(CapEnd::Start, _))
     });
     let (of_plate, of_copy) = (end_cap(&doc, &opts, plate), end_cap(&doc, &opts, copy));
     let doc = painted(painted(doc, plate, of_plate.clone()), copy, of_copy.clone());

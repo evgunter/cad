@@ -132,7 +132,9 @@ fn a_split_remaps_a_name_past_every_stack_on_the_smallest_stack() {
         let leaf = StableName {
             kind: editor_core::EntityKind::Face,
             node: RecipeNodeId::new(0, 1),
-            path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(
+                editor_core::CapEnd::End,
+            )],
         };
         let (k, moved_k) = (VarId::new(0, 7), VarId::new(0, 107));
         let name = (0..depth).fold(leaf, |n, level| {
@@ -155,7 +157,9 @@ fn a_split_remaps_a_name_past_every_stack_on_the_smallest_stack() {
             StableName {
                 kind: editor_core::EntityKind::Face,
                 node: RecipeNodeId::new(0, 101),
-                path: vec![editor_core::RoleSeg::Cap(editor_core::CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(
+                    editor_core::CapEnd::End,
+                )],
             },
             |n, level| in_member(RecipeNodeId::new(0, 102 + level % 3), vec![(moved_k, 0)], n),
         );
@@ -189,7 +193,11 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, StableName, StableName) {
     let cap = StableName {
         kind: EntityKind::Face,
         node: extrude,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(
+            &doc,
+            extrude,
+            CapEnd::End,
+        )],
     };
     (doc, extrude, rim, cap)
 }

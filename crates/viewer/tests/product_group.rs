@@ -17,11 +17,11 @@ use viewer::session::{DocSession, SessionOp};
 
 const BOLT: [f64; 3] = [0.005, 0.005, 0.02];
 
-fn cap(body: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, body: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, body, end)],
     }
 }
 
@@ -47,8 +47,14 @@ fn rest_on(session: &mut DocSession, bolt: RecipeNodeId, copy: RecipeNodeId, on:
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
-                Operand::select(Operand::Node(on), vec![cap(bolt, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(bolt),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(on),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::End)],
+                ),
             )),
             values: Vec::new(),
         },
@@ -532,8 +538,14 @@ fn rest_in(session: &mut DocSession, plate: RecipeNodeId, bolt: RecipeNodeId, co
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
-                Operand::select(Operand::Node(plate), vec![cap(plate, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(bolt),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(plate),
+                    vec![cap(session.committed_doc(), plate, CapEnd::End)],
+                ),
             )),
             values: Vec::new(),
         },
@@ -964,7 +976,10 @@ fn rested_in_the_world(
         SessionOp::AddMate {
             placement: copy,
             mate: Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(bolt), vec![cap(bolt, CapEnd::Start)]),
+                Operand::select(
+                    Operand::Node(bolt),
+                    vec![cap(session.committed_doc(), bolt, CapEnd::Start)],
+                ),
                 Operand::select(Operand::Node(of), vec![on]),
             )),
             values: Vec::new(),
@@ -990,7 +1005,8 @@ fn what_rests_on_a_members_world_copy_stays_when_it_becomes_the_groups() {
                 .read,
         )
         .expect("the bolt");
-    let resting = rested_in_the_world(&mut session, bolt, place, cap(plate, CapEnd::End));
+    let top = cap(doc, plate, CapEnd::End);
+    let resting = rested_in_the_world(&mut session, bolt, place, top);
     let stands = |session: &DocSession| {
         common::solve(session, session.committed_doc(), Tol::witness())
             .relative(resting)
@@ -1026,7 +1042,7 @@ fn a_member_a_pick_names_a_piece_of_is_not_taken_out() {
         node: list,
         path: vec![RoleSeg::From {
             read: doc.output(copy, 0).expect("a body"),
-            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+            of: editor_core::NameRef::new(cap(doc, bolt, CapEnd::End)),
         }],
     };
     rested_in_the_world(&mut session, bolt, place, piece);
@@ -1074,7 +1090,7 @@ fn a_member_is_taken_out_though_a_pick_names_a_piece_of_a_copys_union() {
         node: list,
         path: vec![RoleSeg::From {
             read: doc.output(copy, 0).expect("a body"),
-            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+            of: editor_core::NameRef::new(cap(doc, bolt, CapEnd::End)),
         }],
     };
     rested_in_the_world(&mut session, bolt, instance, piece);
@@ -1124,7 +1140,7 @@ fn a_member_picked_through_another_list_is_taken_out() {
         node: other,
         path: vec![RoleSeg::From {
             read: session.committed_doc().output(copy, 0).expect("a body"),
-            of: editor_core::NameRef::new(cap(bolt, CapEnd::End)),
+            of: editor_core::NameRef::new(cap(session.committed_doc(), bolt, CapEnd::End)),
         }],
     };
     let rests = rested_in_the_world(&mut session, bolt, shown, piece);

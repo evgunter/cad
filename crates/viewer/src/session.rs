@@ -11964,7 +11964,11 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                )],
             },
             node: block,
             body: 0,
@@ -12027,7 +12031,11 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: block,
-                path: vec![pncad::prelude::RoleSeg::Cap(pncad::prelude::CapEnd::End)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    block,
+                    pncad::prelude::CapEnd::End,
+                )],
             },
             node: on,
             body: 0,
@@ -12119,7 +12127,11 @@ mod tests {
             name: pncad::prelude::StableName {
                 kind: pncad::prelude::EntityKind::Face,
                 node: body,
-                path: vec![pncad::prelude::RoleSeg::Cap(end)],
+                path: vec![editor_core::test_support::cap_role(
+                    session.committed_doc(),
+                    body,
+                    end,
+                )],
             },
             node: copy,
             body: 0,

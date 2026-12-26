@@ -417,7 +417,7 @@ mod driven {
         body: RecipeNodeId,
         name: &'static str,
     ) -> (RecipeNodeId, RecipeNodeId) {
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
         let (c1, c2) = (
             copied_as(session, body, name),
             copied_as(session, body, name),
@@ -425,7 +425,11 @@ mod driven {
         let cap = |end| StableName {
             kind: EntityKind::Face,
             node: body,
-            path: vec![RoleSeg::Cap(end)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                body,
+                end,
+            )],
         };
         common::commit_mate(
             session,

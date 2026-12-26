@@ -6636,7 +6636,7 @@ mod tests {
         use crate::session::{Hovered, Refusal};
         use pncad::document::{Doc, Frame, RecipeNodeId, VarId};
         use pncad::geom_core::{Point3, Tol};
-        use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+        use pncad::prelude::{CapEnd, EntityKind, StableName};
 
         /// How far the free-move carries the drawn-on space, along `+x`:
         /// clear of every other drawing.
@@ -6685,7 +6685,11 @@ mod tests {
                 name: StableName {
                     kind: EntityKind::Face,
                     node: cube,
-                    path: vec![RoleSeg::Cap(CapEnd::End)],
+                    path: vec![editor_core::test_support::cap_role(
+                        session.committed_doc(),
+                        cube,
+                        CapEnd::End,
+                    )],
                 },
                 node: cube,
                 body: 0,

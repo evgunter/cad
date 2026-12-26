@@ -816,9 +816,9 @@ fn run_at<T: editor_core::test_support::AnyEvaluate>(
 /// row's old pin holds, and every solved pose, placement and fault is
 /// unchanged.
 const PINNED_CORPUS_DIGEST: [(&str, u64); 3] = [
-    ("1e-9", 0xe785_4e83_9028_8efc),
-    ("1e-6", 0x525b_6f96_b13f_30f0),
-    ("least", 0xfd69_3e39_96ed_43a5),
+    ("1e-9", 0xe350_501c_5435_d129),
+    ("1e-6", 0xb085_8479_c79b_66c2),
+    ("least", 0x29c6_0fdf_4d23_62b5),
 ];
 
 /// **Each seat of the corpus stands on what it is seated on**: in the
@@ -945,6 +945,12 @@ fn each_seat_stands_on_what_it_is_seated_on() {
 ///
 /// In the slow set: the key-free evaluation digest reads every cell of
 /// every body the corpus builds (2.8 s on the hosted gate).
+///
+/// RE-PINNED when a cap's name came to say its region (`Cap(end,
+/// region)`): with the region left out of the names and of the mint's
+/// preimage,
+/// this gives the value it held before, at every ε row, so nothing else
+/// moved.
 #[test]
 fn a3_the_f64_solve_is_its_pinned_digest_on_the_mate_corpus() {
     let eps = Tol::witness().eps();

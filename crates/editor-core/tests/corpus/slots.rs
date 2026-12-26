@@ -24,18 +24,18 @@
 //! plus both subtracts).
 
 use super::PlacePart;
-use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, RoleSeg, SlotId, StableName};
+use editor_core::{CapEnd, DocEdit, EntityKind, Node, RecipeNodeId, SlotId, StableName};
 
 use crate::fixture::len;
 
 use super::{CorpusDoc, MassPin, Recorder};
 
 /// A cap face name at `node`.
-fn cap(node: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, node: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, node, end)],
     }
 }
 

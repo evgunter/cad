@@ -13,6 +13,10 @@
 //!    `swept::collapse_runs`), so a station inside a run has no entity
 //!    in the body: the run's wall is one face and each cap carries it
 //!    as one rim edge. Everything below sweeps the collapsed loops.
+//!
+//!    Steps 1 to 6 build each region of the profile
+//!    ([`ValidatedProfile::regions`]) as a solid of its own, with its
+//!    own two caps, in one body.
 //! 1. **Base lamina.** The outer loop's chain is laid down on the
 //!    sketch plane (`mvfs` + a `mev` chain + one closing `mef`), giving
 //!    two faces: the seed face (which will be swept and survive as the
@@ -84,8 +88,8 @@
 //!    wall's seam and is described as one. Rims upgrade in step 6 like
 //!    any other.
 //!
-//! Everything runs in a fixed, documented order (D9): loops outer
-//! first then holes in canonical order; per loop, struts in traversal
+//! Everything runs in a fixed, documented order (D9): loops in
+//! canonical order, region by region; per loop, struts in traversal
 //! order, then side faces, then join classification — except a
 //! one-segment loop, swept whole where its chain is laid, which mints
 //! its wall before its strut (step 7); finally rim upgrades per loop,
@@ -111,7 +115,7 @@ use geom_core::{
     ArcSweep, Band, BandError, Decide, Expression, Indeterminate, Margin, Point2, Point3, Real,
     RigidMotion, Sign, Tol, Vec2, Vec3,
 };
-use profile::{SegmentKind, ValidatedLoop, ValidatedProfile};
+use profile::{RegionLoops, SegmentKind, ValidatedLoop, ValidatedProfile};
 use topo::construction::{FaceSurface, MevCreated, MevSite};
 use topo::{Body, EdgeKey, EulerOpError, FaceKey, ShellKey, SolidKey};
 
@@ -223,6 +227,8 @@ impl ExtrudeSide {
 
 /// Everything [`extrude`] built, keyed: the body plus the handles tests
 /// and downstream passes (tessellation, mass properties) address it by.
+/// Loops are the profile's canonical ones
+/// ([`ValidatedProfile::loops`]).
 #[derive(Debug)]
 pub struct Extruded<T: topo::AtRestPolicy> {
     /// The built body, the door's leaf ([`topo::AtRestPolicy::leaf`]):
@@ -230,6 +236,27 @@ pub struct Extruded<T: topo::AtRestPolicy> {
     /// where the consumer that takes a finished body finishes it. A body
     /// the leaf refuses refuses the door ([`ExtrudeError::NotFinished`]).
     pub body: T::Leaf,
+    /// Per region of the profile ([`ValidatedProfile::regions`]), the
+    /// solid it swept.
+    pub regions: Vec<ExtrudedRegion>,
+    /// Side walls, per loop, one per run of segments on one carrier
+    /// (crate README, "Walls: one per run"), in swept-traversal order
+    /// of their first segment. The per-segment and per-vertex views are
+    /// [`Extruded::side_faces`] and [`Extruded::strut_edges`].
+    pub walls: Vec<Vec<SideWall>>,
+    /// Whether the swept traversal runs opposite the canonical one
+    /// (`w · n < 0`). The map between the two orders has one home,
+    /// [`Extruded::start_vertex`] and the per-segment views; nothing
+    /// outside this type spells it.
+    pub reversed: bool,
+}
+
+/// The solid one region of the profile swept.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtrudedRegion {
+    /// The canonical loops that bound the region, so which of
+    /// [`Extruded::walls`] are this solid's.
+    pub loops: RegionLoops,
     /// The solid.
     pub solid: SolidKey,
     /// Its single shell.
@@ -248,17 +275,6 @@ pub struct Extruded<T: topo::AtRestPolicy> {
     /// is an end of the sweep, not a height. Winding, as above: the
     /// [crate docs](crate).
     pub bottom: FaceKey,
-    /// Side walls, per loop (outer first, then holes in canonical
-    /// order), one per run of segments on one carrier (crate README,
-    /// "Walls: one per run"), in swept-traversal order of their first
-    /// segment. The per-segment and per-vertex views are
-    /// [`Extruded::side_faces`] and [`Extruded::strut_edges`].
-    pub walls: Vec<Vec<SideWall>>,
-    /// Whether the swept traversal runs opposite the canonical one
-    /// (`w · n < 0`). The map between the two orders has one home,
-    /// [`Extruded::start_vertex`] and the per-segment views; nothing
-    /// outside this type spells it.
-    pub reversed: bool,
 }
 
 /// One side wall of an extrusion: the run of profile segments it
@@ -281,10 +297,11 @@ pub struct SideWall {
     /// vertex) is where the sweep starts `segments[0]`
     /// ([`Extruded::start_vertex`]).
     pub segments: Vec<usize>,
-    /// The wall's rim on the [`Extruded::bottom`] cap: one edge over
+    /// The wall's rim on its region's [`ExtrudedRegion::bottom`] cap: one edge over
     /// the whole run, as the wall is one face.
     pub bottom_rim: EdgeKey,
-    /// The wall's rim on the [`Extruded::top`] cap, one edge over the run.
+    /// The wall's rim on its region's [`ExtrudedRegion::top`] cap, one
+    /// edge over the run.
     pub top_rim: EdgeKey,
 }
 
@@ -370,8 +387,8 @@ impl<T: topo::AtRestPolicy> Extruded<T> {
 }
 
 /// Typed failure of [`extrude`] (closed enum, D4 ¶3). Loop indices
-/// reference the **canonical** (validated) profile — loop 0 the outer,
-/// then holes in canonical order; vertex/segment indices reference the
+/// reference the **canonical** (validated) profile
+/// ([`ValidatedProfile::loops`]); vertex/segment indices reference the
 /// canonical chain of that loop.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ExtrudeError {
@@ -930,7 +947,6 @@ fn arcs_stand_upright<T: Decide>(
 fn sweeps_planes_alone<T: Real>(profile: &ValidatedProfile<T>) -> bool {
     profile
         .loops()
-        .iter()
         .flat_map(ValidatedLoop::segments)
         .all(|s| matches!(s.kind, SegmentKind::Line { .. }))
 }
@@ -950,8 +966,8 @@ pub(crate) fn loop_runs<T: Decide>(
     reverse: bool,
     band: Band,
 ) -> Result<Vec<Collapsed<WallSeg<T>>>, ExtrudeError> {
-    let mut runs = Vec::with_capacity(profile.loops().len());
-    for (li, lp) in profile.loops().iter().enumerate() {
+    let mut runs = Vec::with_capacity(profile.loops().count());
+    for (li, lp) in profile.loops().enumerate() {
         let segs =
             wall_segments(lp, reverse).map_err(|swept::EllipseUnbuilt { segment_index }| {
                 ExtrudeError::EllipseUnbuilt {
@@ -1053,7 +1069,7 @@ pub(crate) struct Minted {
     pub(crate) walls: swept::Walls,
 }
 
-/// Sweeps one loop of the seed face from its ring `hes` (module docs,
+/// Sweeps one loop of its region's seed face from its ring `hes` (module docs,
 /// step 3): one strut per vertex, then one wall per segment for which
 /// `walled(j)` holds (`swept::build_walls`), its top rim the far-side
 /// edge. A segment that is not walled leaves its strut-to-strut stretch
@@ -1137,7 +1153,8 @@ fn rim_refused(
     }
 }
 
-/// Extrudes a validated profile into a closed solid.
+/// Extrudes a validated profile into one body, a closed solid per
+/// region.
 ///
 /// The sketch placement is the profile's own
 /// ([`profile::SketchPlane`]); the extrusion vector or depth
@@ -1172,7 +1189,7 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     tol: Tol,
 ) -> Result<Extruded<T>, ExtrudeError> {
     let band = Band::linear(tol).map_err(ExtrudeError::Band)?;
-    if profile.loops().is_empty() {
+    if profile.regions().is_empty() {
         return Err(ExtrudeError::EmptyProfile);
     }
     // The sketch plane's rigid frame: every station and wall below is
@@ -1236,7 +1253,8 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         .map(|lp| lp.segs.iter().map(|s| world(s.chord.a)).collect())
         .collect();
 
-    // ---- Phases 1–2: the start lamina, outer chain and hole rings
+    // ---- Phases 1–2: the start lamina, each region's outer chain and
+    // hole rings
     // (`swept::lay_lamina`), one-segment loops swept whole there. ----
     // Under one surgery scope for the whole build: D1's tier-1
     // postcondition is this door's, paid once over the finished body,
@@ -1244,18 +1262,19 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     // check below is what the door pays, and it subsumes tier 1.
     let mut built = Body::<T>::new();
     let mut body = built.begin_surgery();
-    let bottom_cap = FaceSurface::New {
-        surface: cap_plane(ctx.place, reverse, CapEnd::Start),
-        sense: geom_brep::FaceSense::ALONG,
-    };
     let loops: Vec<&[WallSeg<T>]> = runs.iter().map(|lp| &lp.segs[..]).collect();
+    let regions = profile.region_loops();
     let lamina = swept::lay_lamina(
         &mut body,
         ctx.place,
+        &regions,
         &loops,
         &points,
         |li| points[li][0] + ctx.sweep.w,
-        bottom_cap,
+        || FaceSurface::New {
+            surface: cap_plane(ctx.place, reverse, CapEnd::Start),
+            sense: geom_brep::FaceSense::ALONG,
+        },
         |b, li, ring, near_cap| {
             let turn = sweep_full_turn(
                 b,
@@ -1271,15 +1290,13 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         ctx.tol,
     )?;
     let swept::Lamina {
-        seed,
-        start_face: bottom_face,
+        sheets,
         hes: bases,
         mut early,
         ..
     } = lamina;
-    let top_face = seed.face;
 
-    // ---- Phase 3 + 4: sweep each loop of the seed face; classify
+    // ---- Phase 3 + 4: sweep each loop of the seed faces; classify
     // joins. ----
     let mut walls = Vec::with_capacity(runs.len());
     for (li, (lp, base)) in runs.iter().zip(&bases).enumerate() {
@@ -1290,15 +1307,17 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
         walls.push(swept.walls);
     }
 
-    // ---- Phase 5: the swept face survives as the top cap, on the
-    // sketch frame carried by the sweep. ----
-    body.set_face_surface(
-        top_face,
-        FaceSurface::New {
-            surface: cap_plane(ctx.top_place, reverse, CapEnd::End),
-            sense: geom_brep::FaceSense::ALONG,
-        },
-    )?;
+    // ---- Phase 5: each region's swept face survives as its top cap,
+    // on the sketch frame carried by the sweep. ----
+    for sheet in &sheets {
+        body.set_face_surface(
+            sheet.seed.face,
+            FaceSurface::New {
+                surface: cap_plane(ctx.top_place, reverse, CapEnd::End),
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )?;
+    }
 
     // ---- Phase 6: rim upgrades (`swept::rest_cap_rims`, module docs —
     // the ratified rim decision): loops in canonical order, segments in
@@ -1332,16 +1351,23 @@ pub fn extrude<T: Decide + topo::AtRestPolicy>(
     Ok(Extruded {
         body: T::leaf(topo::Built::of(built), ctx.tol)
             .map_err(|findings| ExtrudeError::NotFinished { findings })?,
-        solid: seed.solid,
-        shell: seed.shell,
-        top: top_face,
-        bottom: bottom_face,
+        regions: regions
+            .into_iter()
+            .zip(&sheets)
+            .map(|(loops, sheet)| ExtrudedRegion {
+                loops,
+                solid: sheet.seed.solid,
+                shell: sheet.seed.shell,
+                top: sheet.seed.face,
+                bottom: sheet.start_face,
+            })
+            .collect(),
         walls,
         reversed: reverse,
     })
 }
 
-/// Sweeps one loop of the seed face: struts, one wall per run
+/// Sweeps one loop of its region's seed face: struts, one wall per run
 /// ([`mint_loop`]), join classification (module docs, steps 3–4).
 /// Returns the walls, in swept order.
 fn sweep_loop<T: Decide + topo::AtRestPolicy>(

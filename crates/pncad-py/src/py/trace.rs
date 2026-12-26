@@ -187,12 +187,12 @@ impl Chain {
     }
 }
 
-/// A traced chain, or a list of them, outer first.
+/// A traced chain, or a list of them, in any order.
 #[derive(FromPyObject)]
 pub(crate) enum Outline {
     /// One loop.
     One(Chain),
-    /// Several, outer first.
+    /// Several, in any order.
     Many(Vec<Chain>),
 }
 

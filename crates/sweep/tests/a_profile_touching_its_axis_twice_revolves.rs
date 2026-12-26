@@ -142,14 +142,14 @@ fn assert_caps(
     quarter: impl FnOnce() -> Revolved<f64>,
 ) {
     let RevolvedKind::Partial {
-        start_cap,
-        end_cap,
+        caps,
         closing_merge,
         ..
     } = &t.kind
     else {
         panic!("{label}: a partial revolve");
     };
+    let (start_cap, end_cap) = (&caps[0].start, &caps[0].end);
     let key = |f: &topo::FaceKey| t.body.get_face(*f).unwrap().surface;
     let edges = axis_edges(label, t);
     if theta.abs() == PI {
@@ -277,7 +277,8 @@ fn a_full_turn_of_a_zigzag_refuses_the_pinch() {
 }
 
 /// **A refusal asked for without building is the build's**: three
-/// shapes, one with a hole, about the line along their feet, one across
+/// shapes, one with a hole, one with an island in it, and one beside a
+/// block on the axis below it, whose region comes first, about the line along their feet, one across
 /// them, and lines a hair off the feet to either side, by a quarter turn
 /// and a full one.
 ///
@@ -291,10 +292,20 @@ fn a_full_turn_of_a_zigzag_refuses_the_pinch() {
 #[test]
 fn a_line_refused_without_building_is_refused_by_the_build() {
     let hole = [(1.25, 1.25), (1.25, 1.75), (1.75, 1.75), (1.75, 1.25)];
+    let island = [(1.4, 1.4), (1.6, 1.4), (1.6, 1.6), (1.4, 1.6)];
+    let block = [(0.0, -5.0), (1.0, -5.0), (1.0, -4.0), (0.0, -4.0)];
     let shapes = [
         ("U", vec![polygon(&U)]),
         ("zigzag", vec![polygon(&ZIGZAG)]),
         ("U with a hole", vec![polygon(&U), polygon(&hole)]),
+        (
+            "U with an island in its hole",
+            vec![polygon(&U), polygon(&hole), polygon(&island)],
+        ),
+        (
+            "zigzag over a block",
+            vec![polygon(&ZIGZAG), polygon(&block)],
+        ),
     ];
     let hairs = [1e-13, 1e-10, 1e-8, 1e-6, 1e-4].map(|hair| [hair, -hair]);
     let (mut built, mut refused) = (0, 0);
@@ -322,6 +333,6 @@ fn a_line_refused_without_building_is_refused_by_the_build() {
             }
         }
     }
-    // All along the feet, less the zigzag's full turn.
-    assert_eq!((built, refused), (5, 7));
+    // All along the feet, less the full turn of each with the zigzag.
+    assert_eq!((built, refused), (8, 12));
 }

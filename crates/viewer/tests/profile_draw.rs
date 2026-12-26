@@ -453,7 +453,7 @@ fn a_hole_refused_at_its_one_step_lights_a_place() {
 #[test]
 fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
     use pncad::document::{Frame, Node, NodeStanding};
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
 
     let tol = Tol::witness();
@@ -489,7 +489,11 @@ fn a_failed_profile_on_a_face_does_not_refuse_its_spaces_free_move() {
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,
@@ -666,7 +670,7 @@ fn a_crossing_written_hole_first_lights_the_crossing() {
 /// The two-crossing-rectangles profile drawn on a cube's top face.
 fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, RecipeNodeId) {
     use pncad::document::Node;
-    use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+    use pncad::prelude::{CapEnd, EntityKind, StableName};
     use viewer::session::{DocSession, FaceSelection, SessionOp};
     let doc = Doc::empty_derived("profile-draw-on-face", tol);
     let (doc, square) = inserted(&doc, common::square(0.02), tol);
@@ -685,7 +689,11 @@ fn failed_on_a_face(tol: Tol) -> (viewer::session::DocSession, RecipeNodeId, Rec
         name: StableName {
             kind: EntityKind::Face,
             node: cube,
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::cap_role(
+                session.committed_doc(),
+                cube,
+                CapEnd::End,
+            )],
         },
         node: cube,
         body: 0,

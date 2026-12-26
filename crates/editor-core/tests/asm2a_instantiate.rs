@@ -23,8 +23,8 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, ContentPin, DocEdit, DocRef, DocumentId, EditError, EvalOptions, Evaluation,
     Frame, Node, NodeErrorKind, PartFault, PartResolver, ProductErrorKind, ProfileDoc,
-    RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, RoleSeg, StableName, content_pin,
-    load, product_named, save,
+    RecipeNodeId, RecordMispairing, ResolveFailure, ResolveFault, StableName, content_pin, load,
+    product_named, save,
 };
 use fixture::{insert, len, on_frame, scl, square, step};
 use geom_core::Tol;
@@ -1044,7 +1044,7 @@ fn row4_the_world_pin_moves_undoes_and_refuses() {
         editor_core::Operand::Node(block),
         vec![fixture::fname(
             block,
-            RoleSeg::Cap(editor_core::CapEnd::Start),
+            editor_core::test_support::cap_role(&part_doc, block, editor_core::CapEnd::Start),
         )],
     ));
     let pin = editor_core::Mate {

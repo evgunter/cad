@@ -17,8 +17,8 @@ use geom_core::{
     Arc2, ArcSweep, Decide, Dual, Ellipse2, Interval, Point2, Real, Sym, Tol, UnitVec2, Vec2,
 };
 use profile::{
-    EllipseCheck, EscalationSite, Gate, LoopRole, Profile, ProfileError, ProfileLoop, RawLoop,
-    Segment, SegmentKind, SegmentRef, SketchPlane, ValidatedProfile,
+    EllipseCheck, EscalationSite, Gate, Profile, ProfileError, ProfileLoop, RawLoop, Segment,
+    SegmentKind, SegmentRef, SketchPlane, ValidatedProfile,
 };
 
 /// A 2:1 ellipse off the origin, its principal axis turned by 0.3.
@@ -106,8 +106,7 @@ fn a_whole_ellipse_validates_with_its_carrier_verbatim() {
             let given = oval(sweep);
             let vp = validate(vec![whole(given, from)])
                 .unwrap_or_else(|e| panic!("sweep {sweep}, from {from}: {e}"));
-            let out = &vp.loops()[0];
-            assert_eq!(out.role(), LoopRole::Outer);
+            let out = vp.regions()[0].outer();
             let [seg] = out.segments() else {
                 panic!("one segment, got {}", out.segments().len());
             };
@@ -767,7 +766,7 @@ fn an_ellipse_arc_flat_to_the_band_is_a_line() {
     };
     // The chord is `2h`, so it is a length at every ε row this runs.
     let flat = bowed(0.25 * eps).unwrap_or_else(|e| panic!("a flat arc: {e}"));
-    let kinds = flat.loops()[0].segments();
+    let kinds = flat.regions()[0].outer().segments();
     assert!(
         kinds
             .iter()
@@ -810,7 +809,7 @@ fn a_validated_ellipses_value_channel_is_its_f64_form() {
     let at_f = validate(vec![table.clone()]).unwrap();
     let at_d = validate(vec![table.fixture_at(|c| Dual::new(c, 1.0))]).unwrap();
     let down = at_d.value_channel().unwrap();
-    let kind = |vp: &ValidatedProfile<f64>| format!("{:?}", vp.loops()[0].segments());
+    let kind = |vp: &ValidatedProfile<f64>| format!("{:?}", vp.regions()[0].outer().segments());
     assert_eq!(kind(&down), kind(&at_f));
 
     // At an enclosure the recorded phases have width, so the channel
@@ -818,7 +817,7 @@ fn a_validated_ellipses_value_channel_is_its_f64_form() {
     let exact = whole(along_x(0.0, (2.0, 1.0), TAU), 0.7);
     let at_i = validate(vec![along_x_at(&exact, Interval::from_f64)]).unwrap();
     let down = at_i.value_channel().unwrap();
-    let SegmentKind::Ellipse { phases, .. } = down.loops()[0].segments()[0].kind else {
+    let SegmentKind::Ellipse { phases, .. } = down.regions()[0].outer().segments()[0].kind else {
         panic!("an ellipse arc");
     };
     let want = Vec2::new(0.7_f64.cos(), 0.7_f64.sin());
@@ -847,7 +846,8 @@ fn crossings_and_reversal_copy_the_carrier() {
         .unwrap()
         .lift_onto(SketchPlane::<Interval>::xy())
         .unwrap();
-    let SegmentKind::Ellipse { ellipse, .. } = lifted.loops()[0].segments()[0].kind else {
+    let SegmentKind::Ellipse { ellipse, .. } = lifted.regions()[0].outer().segments()[0].kind
+    else {
         panic!("an ellipse arc");
     };
     let lohi = |x: Interval| (x.lo(), x.hi());

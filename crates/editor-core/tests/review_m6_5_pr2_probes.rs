@@ -18,8 +18,7 @@ use std::collections::BTreeSet;
 use corpus::die_composed;
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName,
+    CancelToken, CapEnd, EntityKind, EvalOptions, Node, ProfileDoc, RecipeNodeId, StableName,
 };
 use fixture::{len, prism_edges};
 use geom_core::Tol;
@@ -77,8 +76,14 @@ fn p1_shrunk_supports_keep_exactly_the_targets_face_names() {
     let got: BTreeSet<_> = inner.iter().cloned().collect();
     assert_eq!(got.len(), 6, "each support keeps a distinct face's name");
     let expected: BTreeSet<StableName> = [
-        fixture::fname(cube, RoleSeg::Cap(CapEnd::Start)),
-        fixture::fname(cube, RoleSeg::Cap(CapEnd::End)),
+        fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(&doc, cube, CapEnd::Start),
+        ),
+        fixture::fname(
+            cube,
+            editor_core::test_support::cap_role(&doc, cube, CapEnd::End),
+        ),
         fixture::fname(cube, fixture::wall(&doc, cube, 0)),
         fixture::fname(cube, fixture::wall(&doc, cube, 1)),
         fixture::fname(cube, fixture::wall(&doc, cube, 2)),

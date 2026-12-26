@@ -33,11 +33,8 @@ Nothing repeats a loop, or a run of pieces within a loop, inside one
 profile: a bolt circle of holes in a plate's profile, a row of slots, a
 gear's teeth along one outline. Each copy is written out by hand.
 
-A profile with several outer loops is also refused today
-(`MultipleOuterLoops`,
-`work/profile/a-word-sketched-as-one-profile-refuses-multiple-outer-loops.md`),
-so a pattern of separate outlines in one profile waits on that row as
-well as on this one.
+A profile holds several regions (`crates/profile/README.md`, V3), so a
+pattern of separate outlines in one profile waits on this row alone.
 
 ## The design question (`design`)
 

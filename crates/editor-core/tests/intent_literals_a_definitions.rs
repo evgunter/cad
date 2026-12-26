@@ -1117,7 +1117,7 @@ fn inline_carries_a_definition_at_the_carried_ids() {
 /// is `|param − 0|` with no geometry standing between the variable and
 /// the reading. Returns the measure.
 fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
-    use editor_core::{CapEnd, Coord, Dimension, Formula, RoleSeg, TargetAxis};
+    use editor_core::{CapEnd, Coord, Dimension, Formula, TargetAxis};
     let name = editor_core::VarName::new(param).expect("a valid name");
     let profile = r.profile(
         [0.0, 0.0, 0.0],
@@ -1130,10 +1130,11 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
+    let start = editor_core::test_support::cap_role(&r.doc, cube, CapEnd::Start);
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(
             cube,
-            vec![crate::fixture::fname(cube, RoleSeg::Cap(CapEnd::Start))],
+            vec![crate::fixture::fname(cube, start.clone())],
         ))
     };
     let copy = r.insert(crate::fixture::stood(cube));

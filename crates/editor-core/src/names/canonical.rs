@@ -222,7 +222,7 @@ mod tests {
                 of: NameRef::new(StableName {
                     kind: EntityKind::Face,
                     node: RecipeNodeId::new(0, member),
-                    path: vec![RoleSeg::Cap(CapEnd::Start)],
+                    path: vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
                 }),
             }],
         }
@@ -318,7 +318,7 @@ mod tests {
                 EntityKind::Face,
                 9,
                 vec![
-                    RoleSeg::Cap(CapEnd::Start),
+                    RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section),
                     RoleSeg::Fragment(Qualifier::Borders(w)),
                 ],
             )

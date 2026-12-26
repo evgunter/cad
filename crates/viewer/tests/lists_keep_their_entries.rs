@@ -630,7 +630,7 @@ fn on_member(
     let faces = pncad::select::all_faces(ev, family);
     let cap = faces
         .into_iter()
-        .find(|name| of_it(name) && format!("{name:?}").contains("Cap(End)"))
+        .find(|name| of_it(name) && format!("{name:?}").contains("Cap(End,"))
         .expect("the member's end cap");
     let edges = pncad::select::all_edges(ev, family);
     let upright = edges

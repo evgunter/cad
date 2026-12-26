@@ -41,6 +41,20 @@ impl PartStore {
     pub fn insert(&mut self, doc: ProfileDoc, tol: Tol) -> DocRef {
         let pin = content_pin(&doc, tol).expect("the pin computes");
         let id = doc.id();
+        for node in doc.ids() {
+            if matches!(
+                doc.node(node),
+                Some(
+                    editor_core::Node::Extrude { .. }
+                        | editor_core::Node::Revolve { .. }
+                        | editor_core::Node::Tube { .. }
+                        | editor_core::Node::HollowTube { .. }
+                        | editor_core::Node::Loft { .. }
+                )
+            ) {
+                record_regions(&doc, node);
+            }
+        }
         self.docs.insert(id, doc);
         DocRef { id, pin }
     }
@@ -92,6 +106,7 @@ impl PartStore {
         }
         .expect("the placed body defines its output");
         record_placement(body, placement, read);
+        record_regions(&doc, body);
         (self.insert(doc, tol), body)
     }
 
@@ -159,6 +174,38 @@ pub fn with_resolver(store: PartStore) -> EvalOptions {
 /// id names one placement id in every document that holds it.
 static PLACED: std::sync::Mutex<BTreeMap<RecipeNodeId, (RecipeNodeId, editor_core::VarId)>> =
     std::sync::Mutex::new(BTreeMap::new());
+
+/// The regions a stored part's sweeps are drawn over, start then end:
+/// a cap is named over its region, which is a step of the part's own
+/// document and none of the host's.
+static REGIONS: std::sync::Mutex<BTreeMap<RecipeNodeId, [editor_core::RegionRef; 2]>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn record_regions(doc: &ProfileDoc, body: RecipeNodeId) {
+    let regions = [CapEnd::Start, CapEnd::End]
+        .map(|end| editor_core::test_support::swept_region(doc, body, end));
+    REGIONS
+        .lock()
+        .expect("the region record")
+        .insert(body, regions);
+}
+
+/// **The role of `body`'s cap at `end`**, `body` a sweep of a part a
+/// [`PartStore`] holds.
+///
+/// # Panics
+///
+/// If no stored part holds `body` as a sweep.
+pub fn part_cap(body: RecipeNodeId, end: CapEnd) -> RoleSeg {
+    let regions = REGIONS.lock().expect("the region record");
+    let [start, finish] = regions
+        .get(&body)
+        .unwrap_or_else(|| panic!("{body:?} is no sweep of a part a store holds"));
+    RoleSeg::Cap(
+        end,
+        if end == CapEnd::Start { start } else { finish }.clone(),
+    )
+}
 
 fn record_placement(body: RecipeNodeId, placement: RecipeNodeId, read: editor_core::VarId) {
     PLACED
@@ -243,7 +290,7 @@ pub fn in_world(body: RecipeNodeId, cap: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(cap)],
+        path: vec![part_cap(body, cap)],
     }
 }
 

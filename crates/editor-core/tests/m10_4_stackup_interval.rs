@@ -47,7 +47,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, AssertionVerdict, CancelToken, CapEnd, Dimension, Distribution, DocEdit,
     EvalOptions, Evaluation, Formula, FreeValue, FreeVar, LoopProgram, MeasurePrimitive, Node,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SitedRef, ValuePayload, VarId, VarName,
+    ProfileDoc, ProfileProgram, RecipeNodeId, SitedRef, ValuePayload, VarId, VarName,
 };
 use geom_core::Tol;
 
@@ -413,8 +413,20 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
         slide: editor_core::straight(),
     });
     let refs = vec![
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
-        SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::End))),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+            ),
+        ),
+        SitedRef::new(
+            block,
+            fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::End),
+            ),
+        ),
     ];
     let measured = r.measure(&[MeasurePrimitive::Distance { a: 0, b: 1 }], &refs);
     (r.doc, measured.outputs[0])

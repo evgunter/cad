@@ -30,7 +30,7 @@ use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
     BodyRead, BooleanValue, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Evaluation,
-    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
+    Formula, LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId,
     StableName, ValuePayload,
 };
 use geom_core::Tol;
@@ -151,7 +151,7 @@ fn join_drawn(
     let cap = StableName {
         kind: EntityKind::Face,
         node: pipe,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(&doc, pipe, end)],
     };
     let drawn = editor_core::draw_on_face(
         &doc,

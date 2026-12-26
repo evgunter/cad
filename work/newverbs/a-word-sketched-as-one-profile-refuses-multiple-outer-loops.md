@@ -2,8 +2,9 @@
 id: a-word-sketched-as-one-profile-refuses-multiple-outer-loops
 kind: issue
 title: A word sketched as one profile refuses MultipleOuterLoops, so each glyph is its own profile, extrude and boolean
-status: dispatched
+status: closed
 opened: 2026-10-02
+closed: 2026-12-23
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
@@ -61,3 +62,10 @@ ratified text that limits a profile to one region: the limit is the
 
 **Review: dual; letter H.** Every reader of a profile holds the premise
 that there is one outer loop, and names and documents hang off it.
+
+## Closed (2026-12-23)
+
+Done as the section above states it, in PR 10225. The rule is in
+`crates/profile/README.md` (V3), what each sweep makes of it in
+`crates/sweep/README.md`, and what a cap is called in
+`crates/editor-core/src/names/README.md` ("The caps of a region").

@@ -210,6 +210,8 @@ mod whole_ellipse;
 #[path = "review_r2_differential.rs"]
 mod review_r2_differential;
 
+#[path = "regions.rs"]
+mod regions;
 #[path = "rejections.rs"]
 mod rejections;
 #[path = "review_fillet_recourse_arm_r1_probes.rs"]

@@ -17,8 +17,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::{
-    CapEnd, DocEdit, DocumentId, EntityKind, NameTable, ProfileDoc, RecipeNodeId, RoleSeg,
-    StableName, apply, names::EntityKey, names::EntityRef,
+    CapEnd, DocEdit, DocumentId, EntityKind, NameTable, ProfileDoc, RecipeNodeId, StableName,
+    apply, names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 
@@ -26,7 +26,7 @@ fn face_name(node: RecipeNodeId, cap: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node,
-        path: vec![RoleSeg::Cap(cap)],
+        path: vec![editor_core::test_support::synthetic_cap(cap)],
     }
 }
 

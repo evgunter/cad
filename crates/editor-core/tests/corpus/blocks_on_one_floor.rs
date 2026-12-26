@@ -15,9 +15,7 @@
 //!
 //! Dyadic mass pin: the floor and the two cubes, which overlap nothing.
 
-use editor_core::{
-    CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, RoleSeg, SlotId, TargetAxis,
-};
+use editor_core::{CapEnd, Coord, Dimension, DocEdit, Formula, Node, Operand, SlotId, TargetAxis};
 
 use crate::fixture::{desc, fname, len, rest};
 
@@ -69,12 +67,19 @@ fn scene(exchanged: bool) -> CorpusDoc {
         distance: len(FLOOR_H),
         slide: editor_core::straight(),
     });
-    let top = || Operand::select(floor, vec![fname(floor, RoleSeg::Cap(CapEnd::End))]);
+    let end = editor_core::test_support::cap_role(&r.doc, floor, CapEnd::End);
+    let top = || Operand::select(floor, vec![fname(floor, end.clone())]);
 
     let mut copies = Vec::new();
     for at in [0.0, 1.0] {
         let block = cube(&mut r);
-        let base = Operand::select(block, vec![fname(block, RoleSeg::Cap(CapEnd::Start))]);
+        let base = Operand::select(
+            block,
+            vec![fname(
+                block,
+                editor_core::test_support::cap_role(&r.doc, block, CapEnd::Start),
+            )],
+        );
         let placed = r.insert(crate::fixture::stood(editor_core::BodyRead::plain(
             crate::fixture::body_read(&r.doc, block.into()),
         )));

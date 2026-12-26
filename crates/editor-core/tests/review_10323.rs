@@ -194,7 +194,7 @@ fn the_line_of_each_piece_is_the_segment_drawn() {
         assert_eq!(why(&ev, profile), None, "{name}");
         let value = profile_value(&ev, profile);
         let mut straight = 0;
-        for (l, lp) in value.validated.loops().iter().enumerate() {
+        for (l, lp) in value.validated.loops().enumerate() {
             let n = lp.vertices().len();
             for k in 0..n {
                 let piece = value.pieces.edge(l, k).unwrap().drawn().unwrap();

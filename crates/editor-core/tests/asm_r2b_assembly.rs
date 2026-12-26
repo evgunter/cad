@@ -634,8 +634,12 @@ fn remainder_with_a_neighbour(
     let (doc, _) = seat(doc, ids[1], rest_mate(body, neighbour, ids[1], 1.0));
     // A remainder name, spelled on the live neighbour: an instance's
     // copy carries its part's names, in the part's id space.
-    let outer = FaceName::new(fixture::resolver::in_world(neighbour, CapEnd::End))
-        .expect("a crossing's references are face names");
+    let outer = FaceName::new(StableName {
+        kind: EntityKind::Face,
+        node: neighbour,
+        path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
+    })
+    .expect("a crossing's references are face names");
     (doc, outer)
 }
 
@@ -1026,7 +1030,7 @@ fn a_mate_reference_that_names_nothing_refuses_typed() {
             name: StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(99)),
-                path: vec![RoleSeg::Cap(CapEnd::End)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
             },
         };
         let mut seating = rest_mate(body, ids[0], ids[1], 1.0);
@@ -1080,14 +1084,14 @@ fn the_crossing_refusal_is_a_named_node_error() {
             FaceName::new(StableName {
                 kind: EntityKind::Face,
                 node: RecipeNodeId::new(0, tagged(2)),
-                path: vec![RoleSeg::Cap(CapEnd::Start)],
+                path: vec![editor_core::test_support::synthetic_cap(CapEnd::Start)],
             })
             .expect("a crossing's references are face names"),
         ),
         name: Box::new(StableName {
             kind: EntityKind::Face,
             node: RecipeNodeId::new(0, tagged(3)),
-            path: vec![RoleSeg::Cap(CapEnd::End)],
+            path: vec![editor_core::test_support::synthetic_cap(CapEnd::End)],
         }),
     };
     let msg = e.to_string();

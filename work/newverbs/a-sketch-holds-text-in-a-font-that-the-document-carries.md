@@ -2,12 +2,11 @@
 id: a-sketch-holds-text-in-a-font-that-the-document-carries
 kind: unit
 title: A sketch holds text: a string in a font that the document carries, drawn beside its other loops
-status: parked
+status: open
 opened: 2026-12-24
 priority: P0
 cost: H
 parent: a-word-cannot-be-engraved-or-embossed
-blocked_on: [a-word-sketched-as-one-profile-refuses-multiple-outer-loops]
 ---
 
 `docs/DESIGN.md` `[variables.text]` and `[variables.kinds]`, and the

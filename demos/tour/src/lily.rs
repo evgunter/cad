@@ -276,7 +276,10 @@ fn tube_arc<S: Scalar>(spec: ArcSpec<S>, tube: f64, tol: Tol) -> (Body<S>, Wedge
     // ends, and each cap plane's normal is the tube's tangent there.
     // Before this door the only way to see them was to scan every face
     // of the finished body for planar carriers.
-    let caps = revolved_caps(&revolved).expect("a windowed tube has caps");
+    let [caps]: [_; 1] = revolved_caps(&revolved)
+        .expect("a windowed tube has caps")
+        .try_into()
+        .expect("a tube's section is one region");
     (revolved.body.into_body(), caps)
 }
 

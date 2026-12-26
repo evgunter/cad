@@ -10,7 +10,7 @@ use pncad::document::{
     Bodies, BodyRead, DocEdit, Node, Operand, RecipeNodeId, TargetAxis, VarId, VarKind,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::session::{
     DatumSeat, DocSession, FaceSelection, Outstanding, PatternRuleSpec, Refusal, SessionOp,
 };
@@ -153,21 +153,26 @@ fn past_its_budget(session: &mut DocSession, row: RecipeNodeId) {
     assert!(matches!(session.outstanding(), Outstanding::Exhausted(_)));
 }
 
-fn cap(plate: RecipeNodeId, end: CapEnd) -> StableName {
+fn cap(doc: &editor_core::ProfileDoc, plate: RecipeNodeId, end: CapEnd) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: plate,
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(doc, plate, end)],
     }
 }
 
 /// `copy`'s underside rested on `other`'s top.
-fn rested(plate: RecipeNodeId, copy: RecipeNodeId, other: RecipeNodeId) -> SessionOp {
+fn rested(
+    doc: &editor_core::ProfileDoc,
+    plate: RecipeNodeId,
+    copy: RecipeNodeId,
+    other: RecipeNodeId,
+) -> SessionOp {
     SessionOp::AddMate {
         placement: copy,
         mate: Box::new(crate::fixture::rest(
-            Operand::select(Operand::Node(plate), vec![cap(plate, CapEnd::Start)]),
-            Operand::select(Operand::Node(other), vec![cap(plate, CapEnd::End)]),
+            Operand::select(Operand::Node(plate), vec![cap(doc, plate, CapEnd::Start)]),
+            Operand::select(Operand::Node(other), vec![cap(doc, plate, CapEnd::End)]),
         )),
         values: Vec::new(),
     }
@@ -198,7 +203,8 @@ fn a_document_past_its_budget_takes_an_edit_that_does_not_read_the_row() {
             let mut s = around(over);
             let (said, copy) = s.copies[at];
             let said = format!("past its budget {over}, the copy {said}");
-            taken(&mut s.session, rested(s.plate, copy, s.other), &said);
+            let op = rested(s.session.committed_doc(), s.plate, copy, s.other);
+            taken(&mut s.session, op, &said);
             assert_eq!(mates(&s.session, copy), 1, "{said}");
             let bundle = s.session.committed_doc().node(copy);
             let mate = (bundle.and_then(Node::bundle).expect("a placement").iter())
@@ -230,7 +236,7 @@ fn a_document_past_its_budget_takes_a_gesture_on_geometry_that_settled() {
         let seat = DatumSeat {
             kind: VarKind::Plane,
             face: FaceSelection {
-                name: cap(s.plate, CapEnd::End),
+                name: cap(s.session.committed_doc(), s.plate, CapEnd::End),
                 node: s.other,
                 body: 0,
             },
@@ -306,8 +312,14 @@ fn a_mate_the_document_refuses_says_why_past_its_budget() {
         let (_, copy) = s.copies[BEFORE];
         [(s.plate, copy), (s.other, copy), (s.plate, s.plate)].map(|(on, to)| {
             let mate = Box::new(crate::fixture::rest(
-                Operand::select(Operand::Node(on), vec![cap(s.plate, CapEnd::Start)]),
-                Operand::select(Operand::Node(to), vec![cap(s.plate, CapEnd::End)]),
+                Operand::select(
+                    Operand::Node(on),
+                    vec![cap(s.session.committed_doc(), s.plate, CapEnd::Start)],
+                ),
+                Operand::select(
+                    Operand::Node(to),
+                    vec![cap(s.session.committed_doc(), s.plate, CapEnd::End)],
+                ),
             ));
             let op = SessionOp::AddMate {
                 placement: copy,

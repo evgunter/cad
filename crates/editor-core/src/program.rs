@@ -563,8 +563,11 @@ pub struct DrawnOn<R = VarId> {
     pub faces: Vec<R>,
 }
 
-/// The profile node's payload: the loop programs, outer first then
-/// holes in description order.
+/// The profile node's payload: the loop programs, in any order.
+///
+/// Which loops bound material and which bound holes is read off how the
+/// loops nest (`profile::ValidatedProfile::regions`), never off where
+/// one stands in this list.
 ///
 /// # A profile is 2-D
 ///
@@ -977,9 +980,8 @@ impl LoopWrittenAt {
         &self.member
     }
 
-    /// **The piece the kernel loop calls `drawn`, as the document names
-    /// it**: by the minted id of the written step that owns it, out of
-    /// `ids`, the written loop's, and the member it is drawn at.
+    /// **The minted id of the written step kernel step `kernel` draws**,
+    /// out of `ids`, the written loop's.
     ///
     /// # Panics
     ///
@@ -987,19 +989,30 @@ impl LoopWrittenAt {
     /// fewer ids than steps, which every door that writes ids refuses
     /// (`ProfileProgram::check_id_shape`).
     #[track_caller]
-    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
-        let written = self.written_step(drawn.step);
+    pub(crate) fn minted_step(&self, ids: &[StepId], kernel: usize) -> StepId {
+        let written = self.written_step(kernel);
         let Some(&step) = ids.get(written as usize) else {
             unreachable!(
-                "kernel step {} draws written step {written} of loop {}, which has only {} \
+                "kernel step {kernel} draws written step {written} of loop {}, which has only {} \
                  minted step ids: there is one id per written step",
-                drawn.step,
                 self.loop_,
                 ids.len()
             )
         };
+        step
+    }
+
+    /// **The piece the kernel loop calls `drawn`, as the document names
+    /// it**: by the minted id of the written step that owns it, out of
+    /// `ids`, the written loop's, and the member it is drawn at.
+    ///
+    /// # Panics
+    ///
+    /// As [`LoopWrittenAt::minted_step`].
+    #[track_caller]
+    pub(crate) fn piece(&self, ids: &[StepId], drawn: &profile::Piece) -> crate::DrawnPiece {
         crate::DrawnPiece {
-            step,
+            step: self.minted_step(ids, drawn.step),
             role: drawn.role,
             member: self.member_of_step(drawn.step).clone(),
         }
@@ -1230,8 +1243,9 @@ pub trait ProfilePayload: serde::Serialize + SlotPayload<VarId> {
 
 /// **The partition a program's structure draws at generic values**
 /// (REFERENCES.md DM7): its pieces, the walls a sweep builds over its
-/// runs (`names/README.md`, N1 "Swept walls over a run"), and the
-/// corners between them, where the sweep's struts and vertices are.
+/// runs (`names/README.md`, N1 "Swept walls over a run"), the corners
+/// between them, where the sweep's struts and vertices are, and the
+/// steps that open its loops, which its caps are named by.
 /// It is read off the program's shape ([`profile::ChainShape`]) and no
 /// value: a run is a maximal chain of pieces each of which continues
 /// the one before by construction, spelled in drawing order, and a
@@ -1246,6 +1260,10 @@ pub struct ProfilePartition {
     straight: std::collections::BTreeSet<crate::ProfileEdgeRef>,
     walls: std::collections::BTreeSet<crate::PieceRun>,
     corners: std::collections::BTreeSet<crate::ProfileVertexRef>,
+    /// The step that opens each loop. Which loops bound a region from
+    /// outside is their values' to say, so a cap over a loop drawn inside
+    /// another is held here and resolves `Vanished` at evaluation.
+    openings: std::collections::BTreeSet<StepId>,
     /// The steps of each block ([`LoopProgram::Each`]), with the index
     /// it repeats over: their pieces are held once, spelled with no
     /// member, and stand for the piece of every member.
@@ -1309,6 +1327,9 @@ impl ProfilePartition {
             crate::names::Referent::Piece(piece) => self.pieces.contains(piece),
             crate::names::Referent::Wall(run) => self.walls.contains(run),
             crate::names::Referent::Corner(vertex) => self.corners.contains(vertex),
+            crate::names::Referent::Region(region) => region
+                .step()
+                .is_some_and(|step| self.openings.contains(&step)),
         }
     }
 
@@ -1318,14 +1339,17 @@ impl ProfilePartition {
     /// step is drawn under (a member on a step drawn once, a block's
     /// step under another index or none).
     fn written(&self, referent: &crate::names::Referent) -> Option<crate::names::Referent> {
+        let fits = |step: StepId, member: &crate::names::MemberAt| match (
+            self.blocks.get(&step),
+            member.as_slice(),
+        ) {
+            (None, []) => true,
+            (Some(&index), &[(k, _)]) => k == index,
+            _ => false,
+        };
         let bare = |piece: crate::ProfileEdgeRef| match piece {
             crate::ProfileEdgeRef::Piece { step, role, member } => {
-                let fits = match (self.blocks.get(&step), member.as_slice()) {
-                    (None, []) => true,
-                    (Some(&index), &[(k, _)]) => k == index,
-                    _ => false,
-                };
-                fits.then_some(crate::ProfileEdgeRef::Piece {
+                fits(step, &member).then_some(crate::ProfileEdgeRef::Piece {
                     step,
                     role,
                     member: Vec::new(),
@@ -1354,6 +1378,17 @@ impl ProfilePartition {
             }
             crate::names::Referent::Corner(vertex) => {
                 crate::names::Referent::Corner(bare(vertex.piece())?.start())
+            }
+            crate::names::Referent::Region(region) => {
+                crate::names::Referent::Region(match region {
+                    crate::RegionRef::Drawn { step, member } => {
+                        fits(*step, member).then_some(crate::RegionRef::Drawn {
+                            step: *step,
+                            member: Vec::new(),
+                        })?
+                    }
+                    crate::RegionRef::Section => crate::RegionRef::Section,
+                })
             }
         })
     }
@@ -1697,8 +1732,8 @@ pub(crate) struct CheckedRecords<'p, 'r> {
 struct AnchoredRecords<'p, 'r> {
     /// The loop's records, checked for shape.
     records: CheckedRecords<'p, 'r>,
-    /// The loop's position in the CANONICAL loop order (outer first,
-    /// then holes in authored order) — the loop index published names
+    /// The loop's position in the CANONICAL loop order (region by
+    /// region, each outer loop and then its holes) — the loop index published names
     /// carry.
     canonical_loop: u32,
     /// The loop's naming anchor, kernel segment ↔ canonical segment,
@@ -1881,12 +1916,12 @@ pub enum StepSegmentsError {
         /// How many the record, or its map, describes on the same side.
         recorded: usize,
     },
-    /// The structure record does not call exactly one loop outer, so
-    /// it orders no canonical loops and nothing says which refs the
-    /// walls were named with.
+    /// The structure record's containments nest no profile, so it orders
+    /// no canonical loops and nothing says which refs the walls were
+    /// named with.
     LoopOrder {
-        /// How many loops the record calls outer.
-        outer_loops: usize,
+        /// The first loop whose containers do not nest.
+        loop_index: usize,
     },
     /// The record credits a segment to a radius argument the step it
     /// names does not hold — a `CarrierRadius` on a step whose spec
@@ -1978,14 +2013,14 @@ impl core::fmt::Display for StepSegmentsError {
                 ),
                 loop_, authored, recorded
             ),
-            Self::LoopOrder { outer_loops } => write!(
+            Self::LoopOrder { loop_index } => write!(
                 f,
                 concat!(
-                    "the structure record calls {} loops outer where a profile has ",
-                    "exactly one, so it orders no loops and nothing says which refs ",
-                    "its entities were named with"
+                    "the structure record puts loop {} inside loops that do not nest, ",
+                    "so it orders no loops and nothing says which refs its entities ",
+                    "were named with"
                 ),
-                outer_loops
+                loop_index
             ),
             // `StepArg::label()` already says the word "radius" where
             // the role has one ("radius", "carrier radius", "arrival
@@ -3500,7 +3535,7 @@ impl ProfileProgram {
         // The shape check is `CheckedRecords::new`'s.
         let checked = CheckedRecords::new(program, at, replay, canonical.segments.len())?;
         let naming = crate::eval::derive_naming(&structure.canonical)
-            .map_err(|outer_loops| StepSegmentsError::LoopOrder { outer_loops })?;
+            .map_err(|loop_index| StepSegmentsError::LoopOrder { loop_index })?;
         let Some((canonical_loop, anchor)) = naming
             .loops
             .iter()
@@ -3824,6 +3859,7 @@ impl ProfileProgram {
             partition.add_loop(&drawn);
         }
         for (lp, ids) in self.loops.iter().zip(&self.ids) {
+            partition.openings.extend(ids.first());
             if let Some((&index, _)) = lp.block() {
                 partition
                     .blocks

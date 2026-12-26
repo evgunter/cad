@@ -120,7 +120,6 @@ fn a_matched_wall_runs_between_the_points_its_struts_name() {
                 Some(
                     valid
                         .loops()
-                        .iter()
                         .map(|lp| lp.segments().iter().map(side).collect())
                         .collect(),
                 )

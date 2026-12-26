@@ -93,8 +93,8 @@ pub(crate) use role::read_edge;
 pub use role::{
     CapEnd, EdgeTurnTo, EntityKind, FaceName, LoftFacing, LoftRim, MemberAt, MeridianEnd, NameRef,
     NotAFaceName, PartEnd, PieceRole, PieceRun, ProfileEdgeRef, ProfileVertexRef, Qualifier,
-    RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName, band,
-    band_rim, carried, meridian_vertex,
+    RegionRef, RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, Sense, SplitHalf, StableName,
+    band, band_rim, carried, meridian_vertex,
 };
 pub(crate) use role::{
     Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,

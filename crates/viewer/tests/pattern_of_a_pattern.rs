@@ -20,7 +20,7 @@ use pncad::document::{
     VarId, VarName,
 };
 use pncad::geom_core::Tol;
-use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
+use pncad::prelude::{CapEnd, EntityKind, StableName};
 use viewer::props::SlotValue;
 use viewer::session::{DocSession, PatternDirection, PatternRuleSpec, SessionOp};
 
@@ -215,7 +215,11 @@ fn what_reads_the_inner_family_stays() {
     let cap = |end| StableName {
         kind: EntityKind::Face,
         node: raw_of(session.committed_doc(), body),
-        path: vec![RoleSeg::Cap(end)],
+        path: vec![editor_core::test_support::cap_role(
+            session.committed_doc(),
+            raw_of(session.committed_doc(), body),
+            end,
+        )],
     };
     let union = |members| Node::Union {
         members: Bodies::Spelled(members),

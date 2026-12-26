@@ -12,8 +12,8 @@
 use crate::fixture::{fname, insert, len, on_frame, place, square, step, stood};
 use editor_core::{
     Bodies, BodyRead, CancelToken, CapEnd, Dimension, DocEdit, EvalOptions, Evaluation, Formula,
-    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg,
-    UnitSym, ValuePayload, VarDecl, VarName,
+    FreeValue, FreeVar, MeasurePrimitive, Node, Operand, ProfileDoc, RecipeNodeId, UnitSym,
+    ValuePayload, VarDecl, VarName,
 };
 use geom_core::Tol;
 
@@ -209,11 +209,17 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
                     Operand::pick(Operand::Node(copy), vec![pair]),
                     vec![bolt_out],
                 ),
-                vec![fname(bolt, RoleSeg::Cap(CapEnd::End))],
+                vec![fname(
+                    bolt,
+                    editor_core::test_support::cap_role(&doc, bolt, CapEnd::End),
+                )],
             ),
             Operand::select(
                 Operand::Node(lid),
-                vec![fname(lid_block, RoleSeg::Cap(CapEnd::Start))],
+                vec![fname(
+                    lid_block,
+                    editor_core::test_support::cap_role(&doc, lid_block, CapEnd::Start),
+                )],
             ),
         ],
     );

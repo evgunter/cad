@@ -7768,7 +7768,11 @@ mod union_row_tests {
 
     /// Member `m`'s entity of `kind`, a cap role at `end`.
     fn member(m: u64, kind: EntityKind, end: CapEnd) -> StableName {
-        name(kind, RecipeNodeId::new(0, m), vec![RoleSeg::Cap(end)])
+        name(
+            kind,
+            RecipeNodeId::new(0, m),
+            vec![RoleSeg::Cap(end, crate::RegionRef::Section)],
+        )
     }
 
     /// The row that a step's own is, in member space.
@@ -8045,7 +8049,7 @@ mod union_row_tests {
             name: name(
                 kind,
                 RecipeNodeId::new(0, m),
-                vec![RoleSeg::Cap(CapEnd::Start)],
+                vec![RoleSeg::Cap(CapEnd::Start, crate::RegionRef::Section)],
             ),
         };
         let at = |margin: f64, pair: [u32; 2]| {

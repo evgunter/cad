@@ -12,7 +12,7 @@ use editor_core::Dimension;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
 use editor_core::{
     CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, LeverRefusal, MateFault, Node, Operand,
-    Orientation, Placed, ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
+    Orientation, Placed, ProfileDoc, RecipeNodeId, SignedAxis, StableName, TargetAxis,
 };
 use fixture::{head, head_at, insert, len, on_frame, solve};
 use geom_core::Tol;
@@ -122,7 +122,10 @@ fn on_floor(
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(body))),
     );
-    let bottom = fixture::fname(body, RoleSeg::Cap(CapEnd::Start));
+    let bottom = fixture::fname(
+        body,
+        editor_core::test_support::cap_role(&doc, body, CapEnd::Start),
+    );
     let mut mate = if direction {
         // A direction mate: the bottom's normal (`−z`) opposed to the
         // floor's (`+z`), so the copy stands upright as the plane rest
@@ -211,7 +214,10 @@ fn hung_bundle(
         doc,
         fixture::stood(editor_core::BodyRead::plain(Operand::from(boss))),
     );
-    let top = fixture::fname(boss, RoleSeg::Cap(CapEnd::End));
+    let top = fixture::fname(
+        boss,
+        editor_core::test_support::cap_role(&doc, boss, CapEnd::End),
+    );
     let mut mate = fixture::rest(head(top), head_at(b, bottom));
     mate.sensed = Some(editor_core::Sensed {
         sense: editor_core::MateSense::Opposed,

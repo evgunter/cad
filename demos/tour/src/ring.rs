@@ -146,7 +146,7 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 
 /// **The same ring, through the DOCUMENT** — the two-node recipe a
 /// consumer modelling in a `Doc` would write: one profile node whose
-/// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
+/// loop list is `[Circle(rₒ), Circle(rᵢ)]`,
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
 /// It exists to settle finding 1 by execution rather than by reading
@@ -208,8 +208,8 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
     let profile = insert(
         &mut doc,
         Box::new(Node::Profile(ProfileProgram {
-            // Outer first, then the holes: the list IS the hole
-            // vocabulary, and nothing else here mentions one.
+            // The second circle stands in the first, so it bounds a hole:
+            // nothing else here mentions one.
             loops: vec![circle(RO_MM), circle(RI_MM)],
             ids: Vec::new(),
             on: None,
@@ -274,10 +274,10 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     let bore = ring
         .cavity(CavityOrigin::Hole { loop_index: 1 })
         .expect("the hole loop's cavity");
-    assert_ne!(bore, ring.shell, "the cavity is not the outer");
+    assert_ne!(bore, ring.regions[0].shell, "the cavity is not the outer");
     assert_eq!(
         ring.body.get_shell(bore).expect("the cavity shell").solid,
-        ring.solid,
+        ring.regions[0].solid,
         "the cavity belongs to the ring's own solid"
     );
 

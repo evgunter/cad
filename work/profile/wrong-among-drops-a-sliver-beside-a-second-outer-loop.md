@@ -2,8 +2,9 @@
 id: wrong-among-drops-a-sliver-beside-a-second-outer-loop
 kind: issue
 title: wrong_among answers None for a closed sliver loop when the closed loops include a second outer one
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P4
 cost: E
 ---
@@ -51,3 +52,13 @@ Decide each loop's orientation before the outer count, where nothing
 recorded it, and hand the sign to `canonicalize_loop`. A finished
 profile with both faults then names the sliver first. Add a row: the two
 loops above through `wrong_among` answer `SliverLoop`, numbered by `at`.
+
+## Closed
+
+A second outer loop is a second region and no refusal (NEWVERBS,
+`a-word-sketched-as-one-profile-refuses-multiple-outer-loops`), so
+nothing comes before the sliver, and `wrong_among` answers `validate`'s
+refusal, renumbered. `stands_with_more_loops` is gone with the refusal
+that did not stand. The row that this asks for is
+`a_thin_loop_is_read_by_its_gaps::a_sliver_beside_another_region_is_the_refusal`,
+read at `Profile::validate`.

@@ -456,7 +456,7 @@ fn a_standing_bodys_face_is_not_said_to_have_no_value() {
     let cap = |node: RecipeNodeId| {
         (1..)
             .map_while(|id| index.face_of(id).ok())
-            .find(|face| face.node == node && format!("{:?}", face.name.path).contains("Cap(End)"))
+            .find(|face| face.node == node && format!("{:?}", face.name.path).contains("Cap(End, "))
             .expect("a cap")
     };
     let mut got = Vec::new();

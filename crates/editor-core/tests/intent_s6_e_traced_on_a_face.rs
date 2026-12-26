@@ -81,14 +81,22 @@ fn pick(body: Operand, name: StableName) -> Operand {
 }
 
 /// The cylinder's cap at its `end`.
-fn cap(cylinder: RecipeNodeId, end: CapEnd) -> StableName {
-    fixture::fname(cylinder, editor_core::RoleSeg::Cap(end))
+fn cap(doc: &editor_core::ProfileDoc, cylinder: RecipeNodeId, end: CapEnd) -> StableName {
+    fixture::fname(
+        cylinder,
+        editor_core::test_support::cap_role(doc, cylinder, end),
+    )
 }
 
 /// `body`'s cap at its `end`, read off its evaluation: its own, or on a
 /// copy its source's.
-fn cap_of(ev: &editor_core::Evaluation<f64>, body: RecipeNodeId, end: CapEnd) -> StableName {
-    let want = cap(body, end);
+fn cap_of(
+    doc: &editor_core::ProfileDoc,
+    ev: &editor_core::Evaluation<f64>,
+    body: RecipeNodeId,
+    end: CapEnd,
+) -> StableName {
+    let want = cap(doc, body, end);
     editor_core::all_faces(ev, body)
         .into_iter()
         .find(|n| n.path == want.path)
@@ -144,8 +152,11 @@ fn boss(
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let body = Operand::output(cylinder, 0);
     let (doc, footprint, boss) = boss_on_face(
-        doc,
-        (BodyRead::plain(body.clone()), cap_of(&ev, cylinder, end)),
+        doc.clone(),
+        (
+            BodyRead::plain(body.clone()),
+            cap_of(&doc, &ev, cylinder, end),
+        ),
         pick(body, wall),
         slides,
         depth,
@@ -438,7 +449,7 @@ fn a_hole_parallel_to_the_face_by_value_only_asks_for_the_axis() {
     let (doc, cylinder) = turned_cylinder(doc, block, a, ([0.0, 0.0], 0.0));
     let (on_the_box, traced) = boss_tracing(
         doc.clone(),
-        (block, cap(block, CapEnd::End)),
+        (block, cap(&doc, block, CapEnd::End)),
         cylinder,
         unslid(),
         BOSS_H,
@@ -540,16 +551,16 @@ fn a_boss_on_a_box_mated_flat_onto_the_cap_is_tangent_for_every_tilt() {
     );
     let (doc, plate) = extruded_by(doc, outline, 0.2);
     let (doc, placement) = fixture::stood_in(doc, plate, cylinder);
-    let top = cap_of(&eval(&doc), cylinder, CapEnd::End);
+    let top = cap_of(&doc, &eval(&doc), cylinder, CapEnd::End);
     let (doc, _) = fixture::constrain_at(
-        doc,
+        doc.clone(),
         placement,
         fixture::rest(
-            pick(Operand::Node(plate), cap(plate, CapEnd::Start)),
+            pick(Operand::Node(plate), cap(&doc, plate, CapEnd::Start)),
             pick(Operand::output(cylinder, 0), top),
         ),
     );
-    let box_top = cap(plate, CapEnd::End);
+    let box_top = cap(&doc, plate, CapEnd::End);
     let (doc, boss) = boss_tracing(doc, (placement, box_top), cylinder, unslid(), -0.8);
     // Through the box's chart on the cap's, the heading's form needs the
     // door's 512 terms, in lowest terms
@@ -578,7 +589,7 @@ fn a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves() {
     let top = || {
         (
             BodyRead::plain(Operand::output(block, 0)),
-            cap(block, CapEnd::End),
+            cap(&doc, block, CapEnd::End),
         )
     };
     let on = |traced: Vec<Operand>| OnFace {
@@ -648,7 +659,7 @@ fn a_chart_on_a_missing_member_refuses_typed() {
     let drawn = editor_core::draw_on_face(
         &doc,
         missing,
-        cap(cylinder, CapEnd::Start),
+        cap(&doc, cylinder, CapEnd::Start),
         vec![disc_at(len(0.0))],
         OnFace::nearest(),
         &EvalOptions::default(),
@@ -702,7 +713,7 @@ fn a_profile_on_a_member_traces_that_member() {
     let member = || BodyRead::indexed(Operand::output(xs, 0), vec![Formula::count(2)]);
     let (doc, footprint, boss) = boss_on_face(
         doc.clone(),
-        (member(), cap(cylinder, CapEnd::Start)),
+        (member(), cap(&doc, cylinder, CapEnd::Start)),
         Operand::select(member(), vec![wall]),
         [len(4.0), len(0.0)],
         BOSS_H,
@@ -739,7 +750,7 @@ fn a_faces_chart_reads_a_trace_before_anything_is_drawn_there() {
     let ev = eval(&doc);
     let wall = face(&ev, cylinder, SurfaceKind::Cylinder);
     let body = BodyRead::plain(Operand::output(cylinder, 0));
-    let bottom = cap(cylinder, CapEnd::Start);
+    let bottom = cap(&doc, cylinder, CapEnd::Start);
     assert_eq!(
         editor_core::nearest_to_face(&doc, &ev, &body, &bottom, Tol::witness()).ok(),
         editor_core::Orientation::new(
@@ -866,7 +877,7 @@ fn a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved() 
     let drawn = editor_core::draw_on_face(
         &doc,
         BodyRead::plain(Operand::output(block, 0)),
-        cap(block, CapEnd::End),
+        cap(&doc, block, CapEnd::End),
         vec![LoopProgram::Circle {
             centre: [len(0.0), len(0.0)],
             radius: len(RADIUS),
@@ -878,7 +889,7 @@ fn a_boss_traced_across_two_cylinders_coaxial_only_at_zero_tilt_is_not_proved() 
     )
     .unwrap_or_else(|e| panic!("the upright disc is drawn on the box's top: {e}"));
     let (doc, upright) = extruded_by(drawn.doc, drawn.profile, 2.0);
-    let tilted_cap = cap_of(&eval(&doc), tilted, CapEnd::End);
+    let tilted_cap = cap_of(&doc, &eval(&doc), tilted, CapEnd::End);
     let (doc, traced) = boss_tracing(doc, (tilted, tilted_cap), upright, unslid(), BOSS_H);
     let proof = tangency_of(doc, upright, traced);
     assert!(

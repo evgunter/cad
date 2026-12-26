@@ -64,12 +64,12 @@ fn with_copy(doc: ProfileDoc, part: DocRef, words: &str) -> (ProfileDoc, RecipeN
     (labelled(doc, copy, words), copy)
 }
 
-/// The end cap of the extrude `body`.
-fn end_cap(body: RecipeNodeId) -> StableName {
+/// The end cap of the extrude `body` in `doc`.
+fn end_cap(doc: &ProfileDoc, body: RecipeNodeId) -> StableName {
     StableName {
         kind: EntityKind::Face,
         node: body,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(doc, body, CapEnd::End)],
     }
 }
 
@@ -111,7 +111,7 @@ fn said_by(by: SiteSpeaker<'_>, name: &StableName) -> String {
 fn one_spelling_is_the_hosts_or_the_parts_by_where_it_is_read() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
-    let cap = end_cap(plate);
+    let cap = end_cap(&host, plate);
     assert_eq!(host.spelled_at(plate, cap.node), Some(Spelled::Here));
     assert!(matches!(
         host.spelled_at(copy, cap.node),
@@ -141,7 +141,7 @@ fn a_copys_face_is_said_as_the_parts_past_a_fillet_of_the_copy() {
         .expect("the fillet builds")
         .iter()
         .map(|(name, _)| name.clone())
-        .find(|name| *bare(name) == end_cap(plate))
+        .find(|name| *bare(name) == end_cap(&host, plate))
         .expect("the cap, passed on");
     assert_eq!(
         said(&host, &run, fillet, &cap),
@@ -157,7 +157,7 @@ fn a_part_not_at_hand_says_the_copy_and_the_kind() {
     let (host, plate, copy, _) = colliding();
     let blind = fixture::run(&host, &with_resolver(PartStore::new()));
     assert_eq!(
-        said(&host, &blind, copy, &end_cap(plate)),
+        said(&host, &blind, copy, &end_cap(&host, plate)),
         r#""pin 1"'s copy of a face"#
     );
 }
@@ -224,7 +224,7 @@ impl editor_core::Say for Picked {
 fn a_name_nothing_places_is_said_by_its_kind_alone() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
-    let cap = end_cap(plate);
+    let cap = end_cap(&host, plate);
     let unread = Speaker::of(&host).within(&run).unread();
     assert_eq!(said_by(unread, &cap), "a face");
     assert_eq!(leaf_role(&cap).feature(unread), None);
@@ -248,13 +248,14 @@ fn a_name_nothing_places_is_said_by_its_kind_alone() {
 fn a_kept_name_outlives_its_copy() {
     let (host, plate, copy, opts) = colliding();
     let run = fixture::run(&host, &opts);
-    let kept = held_within(&Picked(end_cap(plate), copy), &host, &run);
+    let cap = end_cap(&host, plate);
+    let kept = held_within(&Picked(cap.clone(), copy), &host, &run);
     let without = fixture::step(host, DocEdit::DeleteNode { id: copy }).0;
     let kept = kept.respoken(&without);
     let run = fixture::run(&without, &opts);
     let by = Speaker::of(&without).within(&run).or_held(&kept).at(copy);
     assert_eq!(
-        said_by(by, &end_cap(plate)),
+        said_by(by, &cap),
         r#""pin 1"'s copy of the end cap of "the pin's block""#
     );
 }
@@ -523,7 +524,7 @@ fn a_copys_edge_is_picked_and_loaded_after_the_hosts_feature_is_deleted() {
 #[test]
 fn each_paint_is_stranded_by_the_delete_of_what_it_is_on() {
     let (host, plate, copy, opts) = colliding();
-    let cap = end_cap(plate);
+    let cap = end_cap(&host, plate);
     let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
     let (doc, notices) = edited(host, paints);
     assert!(notices.is_empty(), "{notices:?}");
@@ -674,7 +675,7 @@ fn an_inline_moves_a_copys_names_and_not_the_hosts() {
     let (host, copy) = with_copy(host, part, "pin 1");
     let opts = with_resolver(store.clone());
     let edge = upright(&host, &opts, copy);
-    let cap = end_cap(plate);
+    let cap = end_cap(&host, plate);
     let paints = [paint(&host, plate, &cap), paint(&host, copy, &cap)];
     let (doc, _) = edited(host, paints);
     let (doc, on_plate) = rounded(doc, plate, vec![edge.clone()]);
@@ -740,7 +741,7 @@ fn a_re_point_away_from_the_hosts_feature_strands_no_name_of_a_copys() {
         node: cut,
         path: vec![RoleSeg::From {
             read: host.output(read, 0).unwrap(),
-            of: editor_core::NameRef::new(end_cap(plate)),
+            of: editor_core::NameRef::new(end_cap(&host, plate)),
         }],
     };
     let away = |name: StableName| {
@@ -1224,7 +1225,9 @@ fn an_inline_keeps_what_is_on_a_pick_of_the_copy() {
     let carried = StableName {
         kind: EntityKind::Face,
         node: copy,
-        path: vec![RoleSeg::Copy(editor_core::NameRef::new(end_cap(plate)))],
+        path: vec![RoleSeg::Copy(editor_core::NameRef::new(end_cap(
+            &doc, plate,
+        )))],
     };
     let (doc, _) = edited(doc.clone(), [paint(&doc, fillet, &carried)]);
     let (doc, over) = rounded(doc, fillet, vec![next]);
@@ -1317,7 +1320,7 @@ mod review_b {
             .map(|(name, _)| name.clone())
             .find(|name| {
                 name.kind == EntityKind::Face
-                    && matches!(bare(name).path.as_slice(), [RoleSeg::Cap(CapEnd::End)])
+                    && matches!(bare(name).path.as_slice(), [RoleSeg::Cap(CapEnd::End, _)])
             })
             .unwrap()
     }
@@ -1357,8 +1360,12 @@ mod review_b {
         let own = upright(&host, &opts, plate);
         assert_eq!(edge == own, alike, "the premise: the ids collide or not");
         let paints = [
-            paint(&host, plate, &end_cap(plate)),
-            paint(&host, copy, &end_cap(edge.node)),
+            paint(&host, plate, &end_cap(&host, plate)),
+            paint(
+                &host,
+                copy,
+                &fixture::resolver::in_world(edge.node, CapEnd::End),
+            ),
         ];
         let (doc, _) = edited(host, paints);
         let (doc, on_copy) = rounded(doc, copy, vec![edge]);
@@ -1458,11 +1465,15 @@ mod review_b {
     #[test]
     fn an_unsited_rebind_moves_the_hosts_paint_alone() {
         let (doc, [plate, copy, ..], _) = worked();
-        let cap = end_cap(plate);
+        let cap = end_cap(&doc, plate);
         let start = StableName {
             kind: EntityKind::Face,
             node: plate,
-            path: vec![RoleSeg::Cap(CapEnd::Start)],
+            path: vec![editor_core::test_support::cap_role(
+                &doc,
+                plate,
+                CapEnd::Start,
+            )],
         };
         let (doc, _) = edited(
             doc,
@@ -1524,7 +1535,7 @@ mod review_b {
         let (doc, twin) = with_copy(doc, part, "pin 2");
         let opts = with_resolver(store.clone());
         let edge = upright(&doc, &opts, twin);
-        let cap = end_cap(plate);
+        let cap = end_cap(&doc, plate);
         let more = [paint(&doc, twin, &cap)];
         let (doc, _) = edited(doc, more);
         let (doc, on_twin) = rounded(doc, twin, vec![edge.clone()]);

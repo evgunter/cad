@@ -261,7 +261,7 @@ fn at_the_foot(ev: &Evaluation<f64>, split: RecipeNodeId, side: SplitHalf) -> Ve
     rows.filter_map(|(name, entry)| match name.path.first() {
         Some(RoleSeg::CrossingVertex { edge, sense })
             if matches!(edge.path.first(), Some(RoleSeg::Seam { .. }))
-                && format!("{edge:?}").contains("Cap(Start)") =>
+                && format!("{edge:?}").contains("Cap(Start,") =>
         {
             let held = match entry {
                 Entry::Unique(_) => 1,

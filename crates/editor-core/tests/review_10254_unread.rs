@@ -8,8 +8,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use editor_core::{
-    BodyRead, CapEnd, Coord, DocEdit, EntityKind, Formula, Node, Operand, ProfileDoc, RoleSeg,
-    SlotId, StableName, TargetAxis, VarDecl, VarDef, VarId, VarName,
+    BodyRead, CapEnd, Coord, DocEdit, EntityKind, Formula, Node, Operand, ProfileDoc, SlotId,
+    StableName, TargetAxis, VarDecl, VarDef, VarId, VarName,
 };
 use geom_core::Tol;
 use test_utils::fuzz;
@@ -104,7 +104,7 @@ fn selection_member() -> ProfileDoc {
     let top = StableName {
         kind: EntityKind::Face,
         node: b,
-        path: vec![RoleSeg::Cap(CapEnd::End)],
+        path: vec![editor_core::test_support::cap_role(&doc, b, CapEnd::End)],
     };
     let gap = editor_core::measure(
         &doc,
