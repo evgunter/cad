@@ -36,8 +36,8 @@ close this row.
 
 ## Closed (2026-12-26)
 
-No row is dropped by a move any more. A stored direction holds its
-vector as made and is read as the unit vector along it, so a motion
+No row is dropped by a move any more. A moved direction is
+read as the unit vector along what is stored, so a motion
 changes no line's parameter and every row on it is carried
 (`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
 `RowStretch` and the drop went with the factor.

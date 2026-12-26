@@ -2,13 +2,14 @@
 id: a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge
 kind: issue
 title: a direction's image is kept, squared or refuted on a rounding charge, and a line's parameter is rescaled by the length the squaring divided by
-status: dispatched
+status: closed
 opened: 2026-12-11
 priority: P1
 cost: M
 parent: site-rounding-charges-owed-a-re-posing
 refs: [8299, 9965, a-square-at-f64-is-an-uninlined-call-to-the-general-power-loop]
 branch: oneround/stored-direction
+closed: 2026-12-26
 ---
 
 
@@ -70,3 +71,20 @@ What the build owes:
   return and take a direction.
 - `UnitVec2::turned_by` and `reflected_across` form products and never
   normalize: the same rule in the plane, weighed in this unit.
+
+## Built (2026-12-26)
+
+The type divides when a direction is made, and a move stores its image.
+With a read that divides, two kinds of verdict were lost at `Sym`: a
+placed line's end no longer met its placed vertex as a form, and an
+extrude on a derived frame refused at `Interval`
+(`m10_the_derived_frames_refusal_is_not_a_freeze`). A frame's axes are
+atoms to the symbolic tier, which does not know them orthonormal, so the
+root of a turned direction's length never folds to one. The rule stands.
+
+The factor and all its readers are gone, `half_turned` with them, and
+`Frame::radial`, `Frame::tangential` and `slope_along` take or return a
+direction. `Reflection` acts on a direction itself
+(`Reflection::turn`), beside `RigidMotion` in `linalg/`. The plane's type
+is a unit of its own:
+`a-direction-in-the-plane-is-multiplied-on-and-never-read-back-to-unit`.
