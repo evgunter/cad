@@ -364,7 +364,13 @@ what is missing.
 **The pose is decided once, before any curve is made.** How two surfaces
 stand (apart, coincident, tangent, crossing) is one decision, and every
 reader reads that one. It is a margin in metres: closed form where there
-is one, otherwise a certified sweep. In the band it escalates.
+is one, otherwise a certified sweep. In the band it does what the use of
+the answer asks ([verdicts.consumers]). Where the answer decides which
+cells there are, it escalates. Where it decides only which formula stands
+for a curve, it is a lane choice, and keeps the general form: the exact
+curve, which is right whichever way the reading goes. *Not yet*: a plane
+close to a cone's apex refuses in the band
+(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
 
 #### Two surfaces
 
