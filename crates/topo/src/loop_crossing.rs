@@ -208,17 +208,18 @@ impl<T: geom_core::Real> Read<'_, T> {
             return crate::boxes::edge_box(body, self.edge, pad);
         }
         // cover-reader: prunes — two edges of one loop whose padded boxes clear are never handed to the meeting reader: a bigger box costs a pair the exact reading
-        crate::boxes::cover_box(&self.cover(), pad)
+        crate::boxes::cover_box(&self.covered(), pad)
     }
 
     /// The cover of what it runs over, off its own span.
-    fn cover(&self) -> Result<Cover<T>, crate::cover::EdgeUncovered>
+    fn covered(&self) -> Result<Cover<T>, crate::cover::EdgeUncovered>
     where
         T: geom_core::Decide,
     {
         let (carrier, (t0, t1)) = (self.span.carrier(), self.span.params());
         let ends = (carrier.eval(t0), carrier.eval(t1));
         let window = geom::cover::ParamWindow::new(t0, t1);
+        // cover-reader: prunes — two parts whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
         crate::cover::edge_cover_over(carrier, window, ends)
     }
 
@@ -227,8 +228,7 @@ impl<T: geom_core::Real> Read<'_, T> {
     where
         T: geom::StoresFoot,
     {
-        // cover-reader: prunes — two parts of one edge whose covers clear are never handed to the meeting reader: a bigger cover costs a pair the exact reading
-        let cover = self.cover().ok()?;
+        let cover = self.covered().ok()?;
         Some(world_axes().map(|axis| cover.range_along(from, axis.get())))
     }
 

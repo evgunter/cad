@@ -220,15 +220,15 @@ fn own<T: geom_brep::ScalarLanes + geom::StoresFoot>(b: &Built<T>) -> (RingOuter
     bracketed(|| match edges_stand_apart(body, [face], &edges, band()) {
         Ok(()) => RingOuterVerdict::Disjoint,
         Err(found) => match found.how {
-            HowEdgesMeet::Meet => {
-                let [ring_edge, outer_edge] = found.edges;
+            HowEdgesMeet::Meet([ring_edge, outer_edge]) => {
                 RingOuterVerdict::Contact(RingContact::EdgesMeet {
                     ring_edge,
                     outer_edge,
                 })
             }
             HowEdgesMeet::Undecided(source) => RingOuterVerdict::Escalated(source),
-            HowEdgesMeet::Unread(why) => RingOuterVerdict::Unread(why),
+            HowEdgesMeet::Unread(_, why) => RingOuterVerdict::Unread(why),
+            itself => panic!("an outline of arcs and lines meets itself: {itself:?}"),
         },
     })
 }

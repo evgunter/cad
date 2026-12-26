@@ -20822,7 +20822,7 @@ mod tests {
         for moved in [&[0][..], &[3], &[0, 3]] {
             let read = own_contact(&outline, None, moved);
             assert!(
-                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
                 "{moved:?}: {read:?}"
             );
         }
@@ -20837,7 +20837,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
         let read = own_contact(&outline, None, &[1]);
         assert!(
-            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{read:?}"
         );
     }
@@ -20849,7 +20849,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
         let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
         assert!(
-            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{dips:?}"
         );
         let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);

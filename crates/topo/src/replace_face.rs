@@ -1153,8 +1153,11 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::Escalated { source } => Ok(geom_core::ladder::Refusal::Margin(*source)),
             Self::EdgeUncovered { source, .. } => source.refusal(),
             Self::MovedEdgesUnread { why, .. } => why.refusal(),
-            Self::MovedEdgeItselfUnread { why, .. } => crate::validate::self_meeting_end(why)
-                .standing(geom_brep::recourse::Reading::AtRest),
+            Self::MovedEdgeItselfUnread { why, .. } => {
+                // reads-at: at_rest — it is tier 3's reading of a body at rest, asked early
+                crate::validate::self_meeting_end(why)
+                    .standing(geom_brep::recourse::Reading::AtRest)
+            }
             Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
             Self::ApproxLaneUnsupported { .. }
             | Self::NeighborPairUnroutable { .. }
