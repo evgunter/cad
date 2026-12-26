@@ -355,8 +355,7 @@ use crate::boxes::{edge_box, face_box, sweep_pad};
 #[cfg(test)]
 use crate::chart_region::RegionLane;
 use crate::chart_region::{ChartRegionError, RegionLaneOf};
-use crate::contain::{ContainDecision, ContainError, FaceContainment, contfp};
-use crate::containment::LoopDecision;
+use crate::contain::{ContainError, FaceContainment, contfp};
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::face_balls::FaceBalls;
 use crate::face_normal::NormalAbort;
@@ -6681,22 +6680,11 @@ fn wall_comes_back<T: crate::props::AtRestPolicy>(
     let runs = |f, at| {
         let line = geom::Curve3::line(along(at), e.dir);
         let refused = |_, why: crate::line_runs::FaceUnread, _: &mut Vec<()>| {
-            // A station from the zero of the face's boundary into its gap is
-            // inside at no member: on the boundary at some and in band at the
-            // others. At any other question a zero goes on, and may find it
-            // inside.
-            let on_the_boundary = matches!(
-                why,
-                crate::line_runs::FaceUnread::Placement(ContainError::Escalated {
-                    decision: Some(ContainDecision::Loop(LoopDecision::Boundary)),
-                    ..
-                })
-            );
-            let left = (why.reading())
-                .filter(|left| !(on_the_boundary && left.edge_reach().inside()))
-                .map(|source| k_stats::Escalation { source });
+            let left = why.may_be_inside();
             note(&k_stats::Recorded {
-                escalations: left.into_iter().collect(),
+                escalations: (left.into_iter())
+                    .map(|source| k_stats::Escalation { source })
+                    .collect(),
                 ..Default::default()
             });
         };

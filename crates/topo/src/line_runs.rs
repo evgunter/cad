@@ -71,6 +71,24 @@ pub(crate) enum FaceUnread {
 }
 
 impl FaceUnread {
+    /// [`Self::reading`], where it may find a member of a box inside the face.
+    /// A station from the zero of the face's boundary into its gap is inside at
+    /// no member: on the boundary at some and in band of it at the others. At
+    /// any other question a zero goes on, and may find it inside.
+    pub(crate) fn may_be_inside(self) -> Option<geom_core::Indeterminate> {
+        use crate::contain::{ContainDecision, ContainError};
+        let on_the_boundary = matches!(
+            self,
+            Self::Placement(ContainError::Escalated {
+                decision: Some(ContainDecision::Loop(
+                    crate::containment::LoopDecision::Boundary
+                )),
+                ..
+            })
+        );
+        (self.reading()).filter(|left| !(on_the_boundary && left.edge_reach().inside()))
+    }
+
     /// The reading in band that left the run unread: a station placed in band
     /// of the face's boundary, or the boundary pass meeting the line in band;
     /// `None` for any other. Some of the others are undecided too, and carry no
