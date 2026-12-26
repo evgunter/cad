@@ -128,3 +128,4 @@ PR 11541 (the revolve mints a spheroid): letter H, tier **dual**, as its row say
 PR 11524: q2 reported 11:42Z, 254615c557, APPROVE-WITH-FIXES 0/3/6. Fix pass sent 11:45Z; the orchestrator reads it.
 
 PR 11541: byte 120, 2026-12-26T11:45Z, arm OO (R2 a second Opus). Frozen head 1e91edbfdf, base 6c04d5376f. R1 lane k3, R2 lane v7. Protocol 1a8bbd3642.
+PR 11541: k3 (R1) created 11:45Z, started 11:53Z (container limit); v7 (R2) created 11:45Z, started 12:22Z for the same reason, on the same head and brief. k3 reported 12:29Z, e0f406ac37, APPROVE-WITH-FIXES 0/5/7. v7 still runs.
