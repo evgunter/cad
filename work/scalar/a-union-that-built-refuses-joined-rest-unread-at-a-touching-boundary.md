@@ -2,10 +2,12 @@
 id: a-union-that-built-refuses-joined-rest-unread-at-a-touching-boundary
 kind: issue
 title: Twelve unions that built refuse JoinedRestUnread, the pair's chart region reading TouchingBoundary
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: E
+closed: 2026-12-26
+pr: 11305
 ---
 
 Main at `5cced93e659` refuses 12 union orders of plain solids that main at
@@ -34,9 +36,33 @@ so of the arc seats: such a row is held by the area). If they do rest, the
 refusal is right and its name is the poorer one. If they only share a
 stretch of boundary, the reading refuses ordinary unions.
 
-**It reddens two rows of `sweep`'s slow set too**, with the same reason
-(run on PR 11174's head, main at `419a6238219` merged in, ε 1e-9):
-`crates/sweep/tests/join_pierce_runs_sweep.rs`,
-`a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders` and
-`a_four_and_a_two_crossing_pair_at_the_notchs_corner_build_every_op`, 3 runs
-each, unions with `operand: B`. A pull request's gate does not run them.
+## 2026-12-26: they share boundary only
+
+Measured on main at `6062b7c09d5`, ε 1e-9. Each of the twelve is the block's
+top against the ramp's underside, opposite ways up in one plane, the ramp's
+foot on the block's rim. By polygon clipping of their loops, apart from the
+kernel, they share an area of exactly zero and a stretch of rim: the volumes
+were right, and so were the solids.
+
+The prism stands on the block with a corner of its foot on that same rim, so
+the block's top passes that point twice. The region door proves the two apart
+and touching, and has no way to say so but `TouchingBoundary`;
+`census::face_interiors_meet` is asked next, and refused `Unbuilt` for the one
+reason that `census::face_cone` read no cone of a face that passes a point more
+than once.
+
+Over `RV_SEED` 1 to 8, `RV_N=60`, 32 of 11,520 union orders refused so (0.28%),
+in 6 scenes of 480, every one with this shape and this reason. The parent of
+`5a9ab4d7f53` built 30 of the 32 at the right volume and refused the other two
+elsewhere.
+
+## Closed by PR 11305 (2026-12-26)
+
+A face that passes a point more than once has a cone there: the bounds that
+leave the point and those that arrive at it, with no say which goes with which
+(`census::Cone`). 30 of the 32 orders build again, right in volume and area
+against an oracle apart from the kernel, and the other two refuse `Escalated`
+as they did before PR 11129. Two slow rows of `sweep` that PR 11129 had left
+red (`join_pierce_runs_sweep`, the notch's corner) are green again. What is
+read of a face at a point is still read from one of its cells there:
+[the next row](a-face-is-read-at-a-point-from-one-of-the-cells-that-hold-it.md).

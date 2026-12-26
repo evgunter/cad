@@ -2278,24 +2278,87 @@ pub fn ask<A: Answer, V: Value, E>(
     readings: impl FnOnce() -> Result<Answered<A, V>, E>,
     ending: impl Fn(&E) -> AttemptEnd,
 ) -> Result<Answered<A, V>, E> {
-    let read = read_in_turn_with(name, [readings], |readings, _| {
-        Ok::<_, core::convert::Infallible>(readings().map_err(|report| Ended {
-            ending: ending(&report),
-            report,
-        }))
-    });
+    let ending = |refusal: &E| Ok(ending(refusal));
+    ask_in_turn(name, [readings], |readings| readings(), ending)
+}
+
+/// **[`ask`] for a question of several attempts in turn**
+/// ([`read_in_turn_with`]): the first that answers does, past each that
+/// refused ahead of it, and none of their readings stays on the record. The
+/// attempts have to read one fact, which is the caller's to argue. Where none
+/// answers, the last one's refusal is the question's.
+///
+/// `ending` says how a refusal ended its attempt, or that it is of the whole
+/// question ([`crate::ladder::Aborts`]): no later attempt is asked, and that
+/// refusal comes back.
+///
+/// # Errors
+///
+/// The last attempt's refusal, or the one that aborts.
+///
+/// # Panics
+///
+/// With no attempts.
+pub fn ask_in_turn<I, A: Answer, V: Value, E>(
+    name: impl Names,
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> Result<AttemptEnd, crate::ladder::Aborts>,
+) -> Result<Answered<A, V>, E> {
+    let read = read_in_turn_with(name, attempts, |attempt, _| match read(attempt) {
+        Ok(answered) => Ok(Ok(answered)),
+        Err(report) => match ending(&report) {
+            Ok(ending) => Ok(Err(Ended { ending, report })),
+            Err(crate::ladder::Aborts) => Err(report),
+        },
+    })?;
     let ended = match read {
-        Ok(Ok(answered)) => return Ok(answered),
-        Ok(Err(ended)) => ended,
-        Err(never) => match never {},
+        Ok(answered) => return Ok(answered),
+        Err(ended) => ended,
     };
     if matches!(ended, Unanswered::Unrecorded { .. }) {
         unanswered();
     }
     let Some((_, refusal)) = ended.into_attempts().pop() else {
-        unreachable!("the question's one attempt ended")
+        unreachable!("a question has an attempt")
     };
     Err(refusal)
+}
+
+/// **[`ask`] for a question that takes several readings and refuses on one
+/// of them**: a pair of edges, two loops. What `readings` leaves undecided is
+/// one escalation ([`Wanting`]), and it stands beside an answer as beside a
+/// refusal: a reading that the answer goes past is dropped where it is gone
+/// past, by the code that can say why ([`one_sided`], [`Wanting::reading`]).
+///
+/// A refusal is final only where all that was left undecided is, in what the
+/// caller is told as on the record: where a narrower box may decide another
+/// of the readings, `soften` says so on the refusal's own.
+///
+/// # Errors
+///
+/// `readings`' refusal.
+pub fn ask_of_several<A: Answer, V: Value, E>(
+    name: impl Names,
+    readings: impl FnOnce() -> Result<Answered<A, V>, E>,
+    ending: impl Fn(&E) -> AttemptEnd,
+    soften: impl FnOnce(E) -> E,
+) -> Result<Answered<A, V>, E> {
+    ask(
+        name,
+        || {
+            let (read, left) = Wanting::reading(
+                "the readings are the question's, and what they leave open is kept below",
+                readings,
+            );
+            let open = left.rests().is_some_and(|left| !left.terminal_sliver);
+            read.map_err(|refusal| match ending(&refusal) {
+                AttemptEnd::Undecided(source) if source.terminal_sliver && open => soften(refusal),
+                _ => refusal,
+            })
+        },
+        &ending,
+    )
 }
 
 /// **[`ask`] for a question whose refusals are its own readings'**: a

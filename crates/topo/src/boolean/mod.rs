@@ -340,9 +340,9 @@ pub use nary::{
 #[cfg(any(test, feature = "test-support"))]
 pub use ops::refused_face_kind;
 pub use ops::{
-    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, OperandKeys, PairTaken, Placed,
-    PlacedBooleanError, SettleError, Settler, boolean_op_with, boolean_placed, intersect, subtract,
-    union,
+    BooleanBody, BooleanNaming, BooleanResult, BooleanResultKind, FusedTool, KilledSplits,
+    OperandEdge, OperandKeys, PairTaken, Placed, PlacedBooleanError, SettleError, Settler,
+    boolean_op_with, boolean_placed, intersect, subtract, union,
 };
 #[cfg(feature = "sweep-testing")]
 pub use ops::{
@@ -416,10 +416,6 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "whether a point lies on a cylinder or cone face's boundary",
     ),
     (
-        crate::contain::ContainRead::OneCircle.erased(),
-        "whether a loop's edges all lie on one circle",
-    ),
-    (
         crate::rim_wedge::RimWedgeRead::RimExists.erased(),
         "whether two faces end on one circle",
     ),
@@ -466,6 +462,66 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
     (
         sectors::SectorPairRead::CrescentOpens.erased(),
         "whether two corners overlap between edges that leave tangent",
+    ),
+    (
+        sectors::SectorPairRead::EndsApart.erased(),
+        "whether two edges that run together end apart",
+    ),
+    (
+        insert::InsertRead::CutHeld.erased(),
+        "whether one section's run at a corner holds another's cut, nested in it or crossing it",
+    ),
+    (
+        crate::rows::SlitRead::EdgeInFace.erased(),
+        "whether an edge on a face's surface runs through the face",
+    ),
+    (
+        ops::interior_cuts::InteriorCutRead::LoopCrosses.erased(),
+        "whether a section loop crosses a sphere's meridian",
+    ),
+    (
+        face_reading::FaceReadingRead::WindowHeld.erased(),
+        "whether a face reaches a stretch of an edge not placed against its surface",
+    ),
+    (
+        crate::census::CensusRead::LineHeld.erased(),
+        "whether another straight edge overlaps one along its line",
+    ),
+    (
+        crate::census::CensusRead::WedgesOverlap.erased(),
+        "whether the solid beside one edge overlaps the solid beside another on the same curve",
+    ),
+    (
+        crate::census::CensusRead::RunShared.erased(),
+        "whether two faces' boundaries run together",
+    ),
+    (
+        crate::census::CensusRead::PlanarShared.erased(),
+        "whether two flat faces on one plane share interior",
+    ),
+    (
+        crate::census::CensusRead::FacesShared.erased(),
+        "whether two faces on one surface share interior",
+    ),
+    (
+        crate::census::CensusRead::PiecesShared.erased(),
+        "whether two faces on one surface share interior along their boundaries",
+    ),
+    (
+        crate::census::CensusRead::PlaceMeets.erased(),
+        "whether two faces on one surface are found to overlap at a point",
+    ),
+    (
+        crate::census::CensusRead::VertexInside.erased(),
+        "whether a corner of one solid lies inside another",
+    ),
+    (
+        crate::census::CensusRead::VertexOutside.erased(),
+        "whether a corner of one solid lies outside another",
+    ),
+    (
+        crate::census::CensusRead::PlaceRests.erased(),
+        "whether two flat faces are found to rest on each other over an area",
     ),
     (
         geom_brep::MeetRead::Ringed.erased(),
@@ -612,6 +668,13 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::RowOnPlane => "whether a spline face's edge lies on the plane it meets",
             R::RowRegular => "whether a face leaves its edge in some direction all along it",
+            R::ChangeNormal => {
+                "whether a face leaves its edge where the edge turns from convex to concave"
+            }
+            R::ChangePast => {
+                "whether a face keeps to its edge from where the edge turns from convex to \
+                 concave to the vertex beside it"
+            }
             R::RowOrder => {
                 "whether an edge's faces meet alike whichever order their spline pieces end in at \
                  one place on it"
@@ -940,7 +1003,10 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::PassStraddle
             | R::PassBend
             | R::PassBendStraddle => BooleanDecision::RiderPass.subject(),
-            R::ClosePoleSide | R::RiderWallSideStraddle | R::RiderWallBendAcrossStraddle => {
+            R::ClosePoleSide
+            | R::RiderWallSideStraddle
+            | R::RiderWallBendAcrossStraddle
+            | R::EdgeInFace => {
                 return None;
             }
         });
@@ -962,6 +1028,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::BoundsParallel
             | R::EdgesCollinear
             | R::CrescentOpens
+            | R::EndsApart
             | R::Overlap => return None,
         });
     }
@@ -983,7 +1050,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
         use crate::boolean::insert::InsertRead as R;
         return Some(match read {
             R::MovedRay => Coincide::Sectors.subject(),
-            R::BesideFlush | R::SharedCutOrder | R::GermLine => return None,
+            R::BesideFlush | R::SharedCutOrder | R::GermLine | R::CutHeld => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1139,7 +1206,18 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ConfirmEdgeFace => {
                 "whether an edge a contact record names meets its face where the record says"
             }
-            R::BackstopGap | R::BackstopContainment => return None,
+            R::BackstopGap
+            | R::BackstopContainment
+            | R::LineHeld
+            | R::WedgesOverlap
+            | R::RunShared
+            | R::PlanarShared
+            | R::FacesShared
+            | R::PiecesShared
+            | R::PlaceMeets
+            | R::PlaceRests
+            | R::VertexInside
+            | R::VertexOutside => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1208,9 +1286,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
         use crate::contain::ContainRead as R;
         return Some(match read {
-            R::DiscCarrier | R::ArcEndVertex | R::CurvedCarrier => {
-                BooleanDecision::CONTAINMENT_UNNAMED.subject()
-            }
+            R::ArcEndVertex | R::CurvedCarrier => BooleanDecision::CONTAINMENT_UNNAMED.subject(),
             R::PlaneCarrier
             | R::Vertex
             | R::EdgeLength
@@ -1227,8 +1303,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::SplineEnd
             | R::SplineClear
             | R::SplineOn
-            | R::SplineLeaf
-            | R::OneCircle => return None,
+            | R::SplineLeaf => return None,
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1490,14 +1565,23 @@ pub struct EdgePieceClass {
     /// The vertex, in that operand's CLONE keys (as
     /// [`BooleanNaming::reduction_contacts`]).
     pub vertex: VertexKey,
-    /// The operand edge the piece lies on, in the operand's own keys:
-    /// the reduction's splits read back to the edge they divided.
-    pub edge: EdgeKey,
+    /// The operand edge the piece lies on: the reduction's splits read
+    /// back to the edge they divided ([`Self::edge`]).
+    edge: EdgeKey,
     /// Whether the piece starts at `vertex` as the edge is stored, so it
     /// lies after the vertex along the edge; `false` where it ends there.
     pub starts: bool,
     /// The piece's side of the other operand's boundary.
     pub class: SideCode,
+}
+
+impl EdgePieceClass {
+    /// What the edge the piece lies on is of its operand, as `naming`, the
+    /// boolean's own, reads it ([`BooleanNaming::operand_edge`]).
+    #[must_use]
+    pub fn edge<'n>(&self, naming: &'n BooleanNaming) -> OperandEdge<'n> {
+        naming.operand_edge(self.operand, self.edge)
+    }
 }
 
 /// **Two operand edges that run along one line from a point they share**: a
@@ -6819,7 +6903,7 @@ impl BooleanError {
     /// **Its readers**, every ladder that keeps or stops on a Boolean
     /// refusal, all in the reduction (`boolean_reduce_declared_strategy`):
     /// the sectors' crescent climb (`sectors::crescent`), the slit's piece
-    /// rung (`slit::piece_rung`), the held pierces' climb
+    /// rung (`slit::pieces_hold`), the held pierces' climb
     /// (`vtxfac::faces_holding_pierce`), the vertex-on-face climb, and the
     /// overlap's boundary and corner refusals (`overlap::OverlapRefusal`).
     /// A variant raised only after the reduction (the join's output stage,
