@@ -47,7 +47,10 @@
 //!
 //! # Order of operations
 //!
-//! 1. derive the corners (0, 1 or 2), squared-radius forms;
+//! 1. derive the corners (0, 1 or 2), squared-radius forms, and keep the
+//!    one alone where the path turns the way the step says, if it says one
+//!    ([`turning`]): which that is follows from the pair and its senses,
+//!    and nothing is measured for it;
 //! 2. gate each corner: **advance** on the incoming side (ahead of its
 //!    anchor) and **reach** on the arrival side (behind its anchor, where
 //!    it has one: a side that ends at the fillet's tangent point asks for
@@ -76,11 +79,11 @@ use geom_core::{
 };
 
 use super::program::Overrun;
-use super::verbs::{DirectedPoint, SideStart};
+use super::verbs::{ArcSide, DirectedPoint, SideStart};
 use super::{
-    ArcData, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit, LeveredTurn,
-    PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length, length,
-    linear_band, radius_lever, ratio,
+    ArcData, AskedCorner, CornerReason, CornerRefusal, CornerWindow, HalfTurnRadius, LegFit,
+    LeveredTurn, PathError, PathNoCornerReason, TurnLever, UnitVec2, angle, authored_length,
+    length, linear_band, radius_lever, ratio,
 };
 use crate::fillet_select::{Pick, first_in_ladder, nearest_candidate, nearest_joint, rank};
 use crate::structure::{
@@ -531,8 +534,7 @@ type Gated = Result<(), (CornerGate, GateRefusal)>;
 
 /// **Which of `corners` the two sides admit**, one outcome each: those
 /// ahead on the incoming side ([`advance_gate`]) and behind the arrival's
-/// end ([`reach_gate`]), where it has one. Whether an arrival's point has a
-/// say in the choice of corner is decided here and nowhere else.
+/// end ([`reach_gate`]), where it has one.
 fn gate_corners<T: Decide>(
     incoming: &FilletSide<T>,
     arrival: &ArrivalSide<T>,
@@ -551,6 +553,32 @@ fn gate_corners<T: Decide>(
             }
         })
         .collect()
+}
+
+/// **Which corner of a pair turns the path to `side`**, as its index in
+/// [`derive`]'s list, which holds two that a gate told apart.
+///
+/// It is read off the pair's kind and its circles' senses alone. On a circle
+/// of travel sense w (+1 counter-clockwise) the direction at a point whose
+/// spoke is n is w·Jn, J the quarter turn to the left, and `u × Jn = u · n`.
+///
+/// - **A line and a circle.** `derive` lists the crossings along the line:
+///   it goes in at the first (`u · n < 0`) and out at the second. So from the
+///   line onto the circle the path turns by the sign of `u × w·Jn`, which
+///   is −w at the first and +w at the second, and from the circle onto the
+///   line the other way about.
+/// - **Two circles.** The turn is by `w₁·Jn₁ × w₂·Jn₂ = w₁w₂ (n₁ × n₂)`.
+///   The first listed stands to the left of the line from the first centre
+///   to the second, where `n₁ × n₂ > 0`, and the second to its right.
+fn turning<T: Real>(incoming: SideCarrier<T>, arrival: SideCarrier<T>, side: ArcSide) -> usize {
+    let left_first = match (incoming, arrival) {
+        (SideCarrier::Ray(_), SideCarrier::Circle { winding, .. }) => winding == ArcSweep::Cw,
+        (SideCarrier::Circle { winding, .. }, SideCarrier::Ray(_)) => winding == ArcSweep::Ccw,
+        (SideCarrier::Circle { winding: a, .. }, SideCarrier::Circle { winding: b, .. }) => a == b,
+        // One corner, and the lines' own directions say its turn.
+        (SideCarrier::Ray(_), SideCarrier::Ray(_)) => return 0,
+    };
+    usize::from(left_first != (side == ArcSide::Left))
 }
 
 /// The corners the two carriers admit, in each pair's fixed
@@ -1023,7 +1051,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
     step: usize,
     departing: IncomingSide<T>,
     arriving: ArrivalSide<T>,
-    radius: T,
+    (radius, turns): (T, Option<ArcSide>),
     tol: Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>> {
     let (incoming, arrival) = (departing.side(), arriving.side());
@@ -1079,6 +1107,22 @@ pub(crate) fn resolve<T: Decide + Bounds>(
         }
         _ => e,
     })?;
+    // The corner that was asked for is the pair's only one from here on, so
+    // nothing below ranks it against the other.
+    let mut corners = corners;
+    let asked = match turns {
+        None => None,
+        Some(turns) => {
+            let k = turning(incoming.carrier, arrival.carrier, turns);
+            let (Some(&corner), Some(&other)) = (corners.get(k), corners.get(1 - k)) else {
+                return Err(PathError::UnderdeterminedLeg {
+                    site: "a corner asked for of a pair that does not cross twice",
+                });
+            };
+            corners = vec![corner];
+            Some(AskedCorner { turns, other })
+        }
+    };
     let gated = gate_corners(&incoming, &arriving, &corners, band);
     for (ci, (corner, outcome)) in corners.into_iter().zip(gated).enumerate() {
         let found = match &outcome {
@@ -1282,6 +1326,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
                 radius: authored_length(radius),
                 corners: entries.into_iter().map(|(entry, _)| entry).collect(),
                 radius_lever_of,
+                asked,
             });
         }
         return Err(no_corner(PathNoCornerReason::CarriersDoNotMeet, radius));
@@ -1366,6 +1411,7 @@ pub(crate) fn resolve<T: Decide + Bounds>(
             reason,
         }],
         radius_lever_of,
+        asked,
     };
     // A guided pass compares the sign the record's fillet was drawn on.
     let holds = |gate, margin, passing: &[Sign], refusal: &dyn Fn() -> PathError<T>| {

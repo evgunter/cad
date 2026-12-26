@@ -14,7 +14,6 @@ not built:
 | the walk carries three things (§2), with the one `fillet(from, r, to)`, `start(p)` as the only entry and the shapes of §5 | an entry side that is a filleted arc is `Open.arc_fillet(…)`, whose arc names the entry point; four fillet verbs with separate arrival steps, states that hold a piece owed to a later step. A seam fillet retrims the first piece, which may not be an arc | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | the chain reads each joint off its two drawn pieces, outside the steps (§2, §4) | the walk remembers the last piece's arm for it, where a step can read it | `work/repeat/the-tip-is-five-shapes-and-the-walk-holds-nothing-else.md` |
 | every joint has a spelling (§4) | a straight leg to a point, after a much shorter piece, may be refused both bare and after `.tangent()` | `work/profile/a-long-line-after-a-short-leg-refuses-both-as-a-corner-and-as-a-continuation.md` |
-| a self-aiming leg from a `Directed` tip, checked | `line_to`, `arc_to`'s modes and `ellipse_to` are. `arc_onto` has none | `work/repeat/the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to.md` |
 | closing is ending at the entry, and the document reads the entry like any other part (§1b, §2) | the document stores `Start` as a target of its own. The seam fillet is `Line::along(Start)` | `work/selfref/a-profile-program-refers-to-its-entry-and-its-own-copy.md` |
 | a run of steps, and the two rings | a block repeats whole loops only | `work/repeat/a-chain-repeats-a-run-of-its-steps-with-each.md`, `work/repeat/a-ring-closes-each-k-from-its-start-point.md` |
 | `circle(c, r)` is one full turn at one vertex (§2a) | it draws two half turns, with vertices at ±x | `work/profile/lower-profiles-to-carrier-and-interval-not-vertex-and-bulge.md` |
@@ -216,8 +215,8 @@ always, so the way it turns names the corner.
 - **A corner that cannot take the round refuses, and names that corner.**
   The other one never answers for it. The refusal may say where the other
   is, and that it turns the other way.
-- *Not yet*:
-  `work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`.
+- *Not yet*, in the four verbs that this one replaces:
+  `work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`.
 
 Each ends at an ordinary leg end. After `along`, `.tangent()` carries on
 along the arrival line, and a director makes a corner there.

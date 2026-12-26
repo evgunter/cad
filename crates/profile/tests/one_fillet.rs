@@ -6,11 +6,12 @@
 use crate::common::{on_circle, pinned_constructed, rounded_square, try_replay_at};
 use core::f64::consts::{FRAC_PI_2, FRAC_PI_6, PI};
 use geom_core::{Interval, Point2, Real, Tol};
+use profile::test_support::rounding;
 use profile::{
-    Ahead, ArcData, ArcSide, ArcSweep, Arriving, Bearing, Center, ClosedLoop, CornerReason,
-    CornerWindow, FilletFrom, FilletLeg, FilletTo, Line, OverrunLegs, PathError, PathErrorKind,
-    PieceRole, Pose, Profile, ReplayErrorKind, Segment, SketchPlane, Start, Step, Target,
-    TargetKind, replay, replay_open_recording, replay_recording, start,
+    Ahead, ArcArrival, ArcData, ArcSide, ArcSweep, Center, ClosedLoop, CornerReason, CornerWindow,
+    DirectedTarget, Direction, FilletFrom, FilletLeg, FilletTo, Line, LineArrival, OverrunLegs,
+    PathError, PathErrorKind, PieceRole, Profile, Radius, ReplayErrorKind, Segment, SketchPlane,
+    Start, Step, Target, TargetKind, replay, replay_open_recording, replay_recording, start,
 };
 
 fn tol() -> Tol {
@@ -21,21 +22,38 @@ fn p(x: f64, y: f64) -> Point2<f64> {
     Point2::new(x, y)
 }
 
-fn pose(x: f64, y: f64, dir: Bearing<f64>) -> Pose<f64> {
-    Pose {
-        point: p(x, y),
-        dir,
-    }
+type Pose = (Point2<f64>, Direction<f64>);
+
+fn pose(x: f64, y: f64, dir: Direction<f64>) -> Pose {
+    (p(x, y), dir)
 }
 
-const NORTH: Bearing<f64> = Bearing::Toward { dx: 0.0, dy: 1.0 };
-const WEST: Bearing<f64> = Bearing::Toward { dx: -1.0, dy: 0.0 };
+const NORTH: Direction<f64> = Direction::Toward { dx: 0.0, dy: 1.0 };
+const WEST: Direction<f64> = Direction::Toward { dx: -1.0, dy: 0.0 };
 
 /// The seam fillet's arrival.
-const SEAM: FilletTo<f64> = FilletTo::EndsAt(Arriving::StartArriving);
+const SEAM: FilletTo<f64> = FilletTo::Line(LineArrival::EndsAt(DirectedTarget::StartArriving));
 
-fn ends_at(end: Pose<f64>) -> FilletTo<f64> {
-    FilletTo::EndsAt(Arriving::Point(end))
+fn along((p, dir): Pose) -> FilletTo<f64> {
+    FilletTo::Line(LineArrival::Along { p, dir })
+}
+
+fn ending((p, dir): Pose) -> DirectedTarget<f64> {
+    DirectedTarget::Point { p, dir }
+}
+
+fn ends_at(end: Pose) -> FilletTo<f64> {
+    FilletTo::Line(LineArrival::EndsAt(ending(end)))
+}
+
+/// The fillet of `radius` between the two sides, at the corner where the
+/// path turns left: every one here does, but where its test says another.
+fn fillet(from: FilletFrom<f64>, radius: f64, to: FilletTo<f64>) -> Step<f64> {
+    fillet_to(ArcSide::Left, from, radius, to)
+}
+
+fn fillet_to(side: ArcSide, from: FilletFrom<f64>, radius: f64, to: FilletTo<f64>) -> Step<f64> {
+    Step::FilletOne(rounding(from, radius, side, to))
 }
 
 fn at(point: Point2<f64>) -> Target<f64> {
@@ -138,20 +156,17 @@ fn incoming_arcs() -> [ArcData<f64>; 7] {
 fn arrivals() -> Vec<(&'static str, bool, FilletTo<f64>)> {
     let (c, winding) = (p(-5.0, -6.0), ArcSweep::Ccw);
     let end = on_circle(c, 10.0, 1.4);
-    let ending = Pose {
-        point: end,
-        dir: Bearing::Angle(1.4 + FRAC_PI_2),
-    };
+    let end_pose = (end, Direction::Angle(1.4 + FRAC_PI_2));
     let q = on_circle(c, 10.0, 1.1);
-    let center = |target| FilletTo::Center { c, winding, target };
-    let via = |end| FilletTo::Via { q, end };
+    let center = |target| FilletTo::Arc(ArcArrival::Center { c, winding, target });
+    let via = |end| FilletTo::Arc(ArcArrival::Via { q, end });
     vec![
-        ("along", false, FilletTo::Along(pose(0.0, 4.0, WEST))),
+        ("along", false, along(pose(0.0, 4.0, WEST))),
         ("ends_at", false, ends_at(pose(-1.0, 4.0, WEST))),
         (
             "ends_at(Start)",
             false,
-            FilletTo::EndsAt(Arriving::Start(WEST)),
+            FilletTo::Line(LineArrival::EndsAt(DirectedTarget::Start { dir: WEST })),
         ),
         ("ends_at(token)", true, SEAM),
         ("center", false, center(at(end))),
@@ -160,15 +175,20 @@ fn arrivals() -> Vec<(&'static str, bool, FilletTo<f64>)> {
         (
             "radius",
             false,
-            FilletTo::Radius {
+            FilletTo::Arc(ArcArrival::Radius {
                 r: 10.0,
                 side: ArcSide::Left,
-                end: ending,
-            },
+                p: end_pose.0,
+                dir: end_pose.1,
+            }),
         ),
-        ("via", false, via(Arriving::Point(ending))),
-        ("via(Start)", false, via(Arriving::Start(WEST))),
-        ("via(token)", true, via(Arriving::StartArriving)),
+        ("via", false, via(ending(end_pose))),
+        (
+            "via(Start)",
+            false,
+            via(DirectedTarget::Start { dir: WEST }),
+        ),
+        ("via(token)", true, via(DirectedTarget::StartArriving)),
     ]
 }
 
@@ -185,11 +205,7 @@ fn pair(
     let mut steps = lead(west);
     steps.extend(bearing);
     let fillet = steps.len();
-    steps.push(Step::FilletOne {
-        from,
-        radius: RADIUS,
-        to,
-    });
+    steps.push(self::fillet(from, RADIUS, to));
     if !matches!(
         steps[fillet].form(),
         profile::StepForm::FilletOne(
@@ -282,16 +298,12 @@ fn a_point_along_a_line_may_lie_anywhere_on_it() {
         [
             Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
-            Step::FilletOne {
-                from: FilletFrom::Ahead,
-                radius: 1.0,
-                to,
-            },
+            fillet(FilletFrom::Ahead, 1.0, to),
         ]
     };
     for y in [-3.0, 0.25, 0.5, 1.0, 9.0] {
         let end = pose(4.0, y, NORTH);
-        let (path, _) = replay_open_recording(&chain(FilletTo::Along(end)), tol())
+        let (path, _) = replay_open_recording(&chain(along(end)), tol())
             .unwrap_or_else(|e| panic!("along y = {y}: {e}"));
         assert!(path.end().distance(p(4.0, 1.0)) < 1e-12, "{:?}", path.end());
         assert_eq!(path.legs().count(), 2);
@@ -300,38 +312,417 @@ fn a_point_along_a_line_may_lie_anywhere_on_it() {
     }
 }
 
-/// **`along`'s point has no say between two corners** ahead on an incoming
-/// arc: anywhere on the line, the fillet is the one the ladder ranks first.
-/// `ends_at` a point between the two is a vertex the corner lies behind, so
-/// it takes the first corner on the line.
-#[test]
-fn a_point_along_a_line_does_not_pick_between_two_corners() {
-    // The circle of radius 2 about the origin from (0, −2), counter-clockwise,
-    // and the line x = 1 heading north: corners at (1, −√3) and (1, √3).
-    let fitted = |to| {
-        let steps = [
-            Step::Start(p(0.0, -2.0)),
-            Step::FilletOne {
-                from: FilletFrom::Arc(ArcData::Bulge {
-                    target: at(on_circle(p(0.0, 0.0), 2.0, -1.4)),
-                    b: ((FRAC_PI_2 - 1.4) / 4.0).tan(),
-                }),
-                radius: 0.1,
-                to,
-            },
-        ];
-        let (path, _) = replay_open_recording(&steps, tol()).unwrap();
-        path.legs().nth(1).unwrap().to
-    };
-    let one = fitted(FilletTo::Along(pose(1.0, 9.0, NORTH)));
-    for y in [-9.0, -1.7, 0.0, 1.8] {
-        let to = FilletTo::Along(pose(1.0, y, NORTH));
-        let slid = fitted(to);
-        let off = (slid.x - one.x).hypot(slid.y - one.y);
-        assert!(off < 1e-12, "along y = {y}: {slid:?} is not {one:?}");
+/// The fillet arc that step `step` drew: its two ends, and the way it
+/// turns.
+fn fillet_arc(steps: &[Step<f64>], step: usize) -> Result<[Point2<f64>; 2], PathError<f64>> {
+    match replay_open_recording(steps, tol()) {
+        Ok((path, record)) => {
+            let arc = record
+                .pieces
+                .iter()
+                .position(|piece| piece.step == step && piece.role == PieceRole::Arc)
+                .expect("a fillet draws its arc");
+            let from = path.legs().nth(arc - 1).map_or(path.start(), |leg| leg.to);
+            Ok([from, path.legs().nth(arc).unwrap().to])
+        }
+        Err(e) => match e.kind {
+            ReplayErrorKind::Path(e) => Err(e),
+            other => panic!("{other:?}"),
+        },
     }
-    let first = fitted(ends_at(pose(1.0, 0.0, NORTH)));
-    assert!((first.y + 3.0_f64.sqrt()).abs() < 0.5, "{first:?}");
+}
+
+/// A side of a corner: the line x = 0, or the circle about (`c`, 0) through
+/// (0, ±`h`), run the way that `up` or `winding` says.
+#[derive(Clone, Copy, Debug)]
+enum Carrier {
+    Line { up: bool },
+    Circle { c: f64, winding: ArcSweep },
+}
+
+/// The way round of a turn that is counter-clockwise where `ccw`.
+fn sign(winding: ArcSweep) -> f64 {
+    match winding {
+        ArcSweep::Ccw => 1.0,
+        ArcSweep::Cw => -1.0,
+    }
+}
+
+impl Carrier {
+    /// The circle's radius, the polar angle halfway between the two
+    /// crossings on the shorter way round, and half the turn between them.
+    fn lens(c: f64, h: f64) -> (f64, f64, f64) {
+        (c.hypot(h), if c > 0.0 { PI } else { 0.0 }, h.atan2(c.abs()))
+    }
+
+    /// The point and the heading `past` the second crossing, or as far
+    /// short of the first where it is negative.
+    fn beyond(self, h: f64, past: f64) -> (Point2<f64>, f64) {
+        match self {
+            Self::Line { up } => {
+                let s = if up { 1.0 } else { -1.0 };
+                let y = s * past.signum() * (h + past.abs());
+                (p(0.0, y), s * FRAC_PI_2)
+            }
+            Self::Circle { c, winding } => {
+                let (r, mid, half) = Self::lens(c, h);
+                let w = sign(winding);
+                let at = mid + w * past.signum() * (half + past.abs());
+                (on_circle(p(c, 0.0), r, at), at + w * FRAC_PI_2)
+            }
+        }
+    }
+
+    /// The heading at the crossing (0, `y`).
+    fn heading(self, y: f64) -> f64 {
+        match self {
+            Self::Line { up } => {
+                if up {
+                    FRAC_PI_2
+                } else {
+                    -FRAC_PI_2
+                }
+            }
+            Self::Circle { c, winding } => y.atan2(-c) + sign(winding) * FRAC_PI_2,
+        }
+    }
+}
+
+/// **`side` names the corner**: whatever the pair of sides, their senses
+/// and the way the drawing is turned, the fillet stands where the path turns
+/// to that side. A radius that corner cannot take refuses, names that
+/// corner, and says where the other is and that it turns the other way.
+#[test]
+fn the_side_names_the_corner_for_every_pair() {
+    let mut r = test_utils::fuzz::start("one-fillet-side");
+    let (mut drawn, mut refusals) = ([0; 3], [0; 3]);
+    for _ in 0..test_utils::fuzz::scaled(3_000) {
+        let h = r.range(0.6, 2.0);
+        let circle = |r: &mut test_utils::fuzz::Rng| Carrier::Circle {
+            c: [-1.0, 1.0][r.below(2)] * r.range(0.3, 3.0),
+            winding: [ArcSweep::Ccw, ArcSweep::Cw][r.below(2)],
+        };
+        let (kind, incoming, arrival) = match r.below(3) {
+            0 => (
+                0,
+                Carrier::Line {
+                    up: r.below(2) == 0,
+                },
+                circle(&mut r),
+            ),
+            1 => (
+                1,
+                circle(&mut r),
+                Carrier::Line {
+                    up: r.below(2) == 0,
+                },
+            ),
+            _ => (2, circle(&mut r), circle(&mut r)),
+        };
+        let turn = |y: f64| (arrival.heading(y) - incoming.heading(y)).sin();
+        if turn(h).abs() < 0.2 {
+            continue;
+        }
+        // The whole drawing, turned and carried off.
+        let (spin, off) = (r.range(-PI, PI), (r.range(-3.0, 3.0), r.range(-3.0, 3.0)));
+        let moved = |q: Point2<f64>| {
+            let (s, c) = spin.sin_cos();
+            p(c * q.x - s * q.y + off.0, s * q.x + c * q.y + off.1)
+        };
+        let (tip, heading) = incoming.beyond(h, -0.2);
+        let (end, arriving) = arrival.beyond(h, 0.2);
+        let from = match incoming {
+            Carrier::Line { .. } => FilletFrom::Ahead,
+            Carrier::Circle { c, winding } => FilletFrom::Arc(ArcData::Radius {
+                r: Carrier::lens(c, h).0,
+                side: match winding {
+                    ArcSweep::Ccw => ArcSide::Left,
+                    ArcSweep::Cw => ArcSide::Right,
+                },
+            }),
+        };
+        let to = match arrival {
+            Carrier::Line { .. } => ends_at((moved(end), Direction::Angle(arriving + spin))),
+            Carrier::Circle { c, winding } => FilletTo::Arc(ArcArrival::Center {
+                c: moved(p(c, 0.0)),
+                winding,
+                target: at(moved(end)),
+            }),
+        };
+        for side in [ArcSide::Left, ArcSide::Right] {
+            let left = side == ArcSide::Left;
+            let y = if (turn(h) > 0.0) == left { h } else { -h };
+            assert_eq!(turn(y) > 0.0, left);
+            let (asked, other) = (moved(p(0.0, y)), moved(p(0.0, -y)));
+            let steps = |radius| {
+                [
+                    Step::Start(moved(tip)),
+                    Step::Angle(heading + spin),
+                    fillet_to(side, from, radius, to),
+                ]
+            };
+            let what = format!(
+                "{side:?} of {incoming:?} to {arrival:?}\n{}",
+                test_utils::fuzz::replay()
+            );
+            let ends = fillet_arc(&steps(0.005), 2).unwrap_or_else(|e| panic!("{what}: {e}"));
+            for end in ends {
+                assert!(
+                    end.distance(asked) < 0.1,
+                    "{end:?} is off {asked:?}: {what}"
+                );
+            }
+            drawn[kind] += 1;
+            // Where the two sides curve apart, any radius fits.
+            let refused = match fillet_arc(&steps(40.0), 2) {
+                Ok(ends) => {
+                    for end in ends {
+                        assert!(end.distance(asked) < end.distance(other), "{end:?}: {what}");
+                    }
+                    continue;
+                }
+                Err(e) => e,
+            };
+            refusals[kind] += 1;
+            let PathError::NoCornerOfPair {
+                corners,
+                asked: Some(named),
+                ..
+            } = &refused
+            else {
+                panic!("{refused:?}: {what}");
+            };
+            let [corner] = &corners[..] else {
+                panic!("{corners:?}: {what}");
+            };
+            assert!(corner.at.distance(asked) < 1e-9, "{refused}: {what}");
+            assert!(named.other.distance(other) < 1e-9, "{refused}: {what}");
+            assert_eq!(named.turns, side);
+        }
+    }
+    assert!(
+        drawn.iter().chain(&refusals).all(|&n| n > 100),
+        "{drawn:?} drawn, {refusals:?} refused"
+    );
+}
+
+/// The circle of radius 2 about the origin from (0, −2), counter-clockwise,
+/// rounded onto `to`. A line x = c heading north meets it twice: at y < 0,
+/// where the path turns left, and at y > 0, where it turns right.
+fn onto(side: ArcSide, radius: f64, to: FilletTo<f64>) -> [Step<f64>; 2] {
+    let end = at(on_circle(p(0.0, 0.0), 2.0, -1.5));
+    let arc = ArcData::Center {
+        c: p(0.0, 0.0),
+        winding: ArcSweep::Ccw,
+        target: end,
+    };
+    [
+        Step::Start(p(0.0, -2.0)),
+        fillet_to(side, FilletFrom::Arc(arc), radius, to),
+    ]
+}
+
+/// **`along`'s point has no say between two corners**: anywhere on the
+/// line, the fillet is the one at the corner that the side names. An end
+/// written between the two leaves the far one out, and asking for that one
+/// refuses and does not draw the near one.
+#[test]
+fn neither_a_point_nor_an_end_picks_the_corner() {
+    for (side, y) in [
+        (ArcSide::Left, -3.0_f64.sqrt()),
+        (ArcSide::Right, 3.0_f64.sqrt()),
+    ] {
+        for on in [-9.0, -1.7, 0.0, 1.8, 9.0] {
+            let steps = onto(side, 0.1, along(pose(1.0, on, NORTH)));
+            let [_, foot] = fillet_arc(&steps, 1).unwrap();
+            assert!(
+                (foot.y - y).abs() < 0.5,
+                "{side:?} along y = {on}: {foot:?}"
+            );
+        }
+    }
+    let between = ends_at(pose(1.0, 0.0, NORTH));
+    let [_, foot] = fillet_arc(&onto(ArcSide::Left, 0.1, between), 1).unwrap();
+    assert!((foot.y + 3.0_f64.sqrt()).abs() < 0.5, "{foot:?}");
+    let refused = fillet_arc(&onto(ArcSide::Right, 0.1, between), 1).unwrap_err();
+    let said = refused.to_string();
+    for part in ["turns right", "also cross at", "turns left"] {
+        assert!(said.contains(part), "{said}");
+    }
+}
+
+/// **A sweep that takes the corner asked for past what fits refuses, and
+/// never jumps to the other**: the radius growing, and the line sliding off
+/// the circle until the two crossings meet.
+#[test]
+fn a_sweep_past_what_fits_refuses_and_never_jumps() {
+    for side in [ArcSide::Left, ArcSide::Right] {
+        let sweep = |steps: &dyn Fn(f64) -> [Step<f64>; 2], from: f64, to: f64| {
+            let (mut last, mut drew, mut refused) = (None::<Point2<f64>>, 0, 0);
+            for k in 1..=2_000 {
+                match fillet_arc(&steps(from + (to - from) * f64::from(k) / 2_000.0), 1) {
+                    Ok([_, foot]) => {
+                        assert_eq!(refused, 0, "{side:?}: step {k} draws again");
+                        // The foot slides, and the end of its slide is steep.
+                        let moved = last.map_or(0.0, |l| l.distance(foot));
+                        assert!(moved < 0.2, "{side:?}: step {k} jumps {moved} to {foot:?}");
+                        (last, drew) = (Some(foot), drew + 1);
+                    }
+                    Err(_) => refused += 1,
+                }
+            }
+            assert!(
+                drew > 100 && refused > 100,
+                "{side:?}: {drew} drawn, {refused} refused"
+            );
+        };
+        sweep(
+            &|radius| onto(side, radius, ends_at(pose(1.0, 4.0, NORTH))),
+            0.0,
+            12.0,
+        );
+        sweep(&|x| onto(side, 0.05, along(pose(x, 0.0, NORTH))), 0.3, 2.2);
+    }
+}
+
+/// **An S-bend of two equal circles rounds the side that is written**,
+/// however it is turned. Its two crossings are mirror images, and the
+/// fillets there have the same setbacks, so nothing but the side tells them
+/// apart.
+#[test]
+fn an_s_bend_of_two_equal_circles_rounds_the_written_side() {
+    // Unit circles about (∓0.8, 0), which cross at (0, ±0.6).
+    let half = 0.6_f64.atan2(0.8);
+    for k in 0..720 {
+        let spin = f64::from(k) * PI / 360.0 + 0.1;
+        let (one, two) = (
+            on_circle(p(0.0, 0.0), 0.8, spin + PI),
+            on_circle(p(0.0, 0.0), 0.8, spin),
+        );
+        let tip = on_circle(one, 1.0, spin - half - 0.4);
+        let steps = |side| {
+            let arc = ArcData::Center {
+                c: one,
+                winding: ArcSweep::Ccw,
+                target: at(on_circle(one, 1.0, spin - half - 0.3)),
+            };
+            let onto = ArcArrival::Center {
+                c: two,
+                winding: ArcSweep::Cw,
+                target: at(on_circle(two, 1.0, spin + PI - half - 0.4)),
+            };
+            [
+                Step::Start(tip),
+                fillet_to(side, FilletFrom::Arc(arc), 0.1, FilletTo::Arc(onto)),
+            ]
+        };
+        for (side, y) in [(ArcSide::Left, -0.6), (ArcSide::Right, 0.6)] {
+            let corner = on_circle(p(0.0, 0.0), y, spin + FRAC_PI_2);
+            for end in fillet_arc(&steps(side), 1).unwrap_or_else(|e| panic!("{spin}: {e}")) {
+                assert!(end.distance(corner) < 0.3, "{side:?} at {spin}: {end:?}");
+            }
+        }
+    }
+}
+
+/// **The tour's rocker**: two circles joined by two straight flanks, whose
+/// four blends all turn right, two at each of the crossings that a line
+/// makes with a circle, going in and coming out.
+#[test]
+fn the_rockers_four_blends_all_turn_right() {
+    let toward = |dx, dy| Direction::Toward { dx, dy };
+    let (boss, hub) = (p(7.0, 0.0), p(0.0, 0.0));
+    let onto = |c: Point2<f64>, r: f64, (dx, dy): (f64, f64)| {
+        FilletTo::Arc(ArcArrival::Center {
+            c,
+            winding: ArcSweep::Ccw,
+            target: at(p(c.x + dx * r, c.y + dy * r)),
+        })
+    };
+    let about = |r| {
+        FilletFrom::Arc(ArcData::Radius {
+            r,
+            side: ArcSide::Left,
+        })
+    };
+    let blend = |from, to| fillet_to(ArcSide::Right, from, 0.5, to);
+    let steps = [
+        Step::Start(p(5.05, -1.6)),
+        Step::Toward { dx: 2.1, dy: 0.8 },
+        blend(FilletFrom::Ahead, onto(boss, 1.5, (1.0, 0.0))),
+        Step::Tangent,
+        blend(about(1.5), along(pose(4.05, 1.35, toward(-4.1, 0.3)))),
+        Step::Tangent,
+        blend(FilletFrom::Ahead, onto(hub, 2.5, (-1.0, 0.0))),
+        Step::Tangent,
+        blend(about(2.5), along(pose(3.0, -1.75, toward(2.0, -0.5)))),
+        Step::Tangent,
+        Step::FilletOne(rounding(FilletFrom::Ahead, 1.0, ArcSide::Left, SEAM)),
+    ];
+    let (rocker, record) = replay_recording(&steps, tol()).unwrap();
+    let arcs: Vec<_> = record
+        .pieces
+        .iter()
+        .enumerate()
+        .filter(|(_, piece)| piece.role == PieceRole::Arc)
+        .map(|(k, _)| rocker.vertices()[k])
+        .collect();
+    // Each blend leaves its first side close to its own crossing: under the
+    // boss and over it, over the hub and under it.
+    for (from, near) in arcs
+        .iter()
+        .zip([(6.0, -1.2), (6.0, 1.2), (2.1, 1.5), (2.0, -1.5)])
+    {
+        assert!(
+            from.distance(p(near.0, near.1)) < 0.9,
+            "{from:?} is not near {near:?}"
+        );
+    }
+    assert_eq!(arcs.len(), 5);
+    validates(rocker, "the rocker");
+}
+
+/// **The guide's two arcs into a line**, which turn opposite ways: the
+/// circle that runs on to y = 3 turns left onto it, and the quarter turn
+/// that crosses y = 1.5 turns right.
+#[test]
+fn the_guides_two_arcs_into_a_line() {
+    let line = |x, y| along(pose(x, y, WEST));
+    let blended = [
+        Step::Start(p(5.0, 0.0)),
+        fillet(
+            FilletFrom::Arc(ArcData::Center {
+                c: p(0.0, 0.0),
+                winding: ArcSweep::Ccw,
+                target: at(on_circle(p(0.0, 0.0), 5.0, 0.1)),
+            }),
+            0.5,
+            line(0.0, 3.0),
+        ),
+    ];
+    let [_, foot] = fillet_arc(&blended, 1).unwrap();
+    assert!(
+        (foot.x - 3.742).abs() < 1e-3 && (foot.y - 3.0).abs() < 1e-12,
+        "{foot:?}"
+    );
+    let swept = [
+        Step::Start(p(0.0, 0.0)),
+        Step::LineTo(at(p(2.0, 0.0))),
+        Step::Tangent,
+        fillet_to(
+            ArcSide::Right,
+            FilletFrom::Arc(ArcData::End {
+                target: at(p(3.0, 1.0)),
+            }),
+            0.1,
+            line(0.0, 1.5),
+        ),
+    ];
+    let [_, foot] = fillet_arc(&swept, 3).unwrap();
+    assert!(
+        (foot.x - 1.078).abs() < 1e-3 && (foot.y - 1.5).abs() < 1e-12,
+        "{foot:?}"
+    );
 }
 
 /// **A trim past a written point of the path refuses**, at each of the
@@ -353,10 +744,7 @@ fn a_trim_past_a_written_point_refuses() {
     };
     let with = |west, from, bearing, radius, to| {
         let (mut steps, fillet) = pair(west, bearing, from, to);
-        let Step::FilletOne { radius: r, .. } = &mut steps[fillet] else {
-            unreachable!()
-        };
-        *r = radius;
+        steps[fillet] = self::fillet(from, radius, to);
         steps
     };
     let ahead = Some(Step::Toward { dx: 1.0, dy: 1.0 });
@@ -399,22 +787,23 @@ fn a_trim_past_a_through_point_refuses() {
     // counter-clockwise to (0, 2): the corner is at angle −30°.
     let centre = p(0.0, 0.0);
     let corner = -FRAC_PI_6;
-    let fitted = |past: f64, end: Arriving<f64>| {
+    let fitted = |past: f64, end: DirectedTarget<f64>| {
         let steps = [
             Step::Start(p(5.0, -1.0)),
             Step::Toward { dx: -1.0, dy: 0.0 },
-            Step::FilletOne {
-                from: FilletFrom::Ahead,
-                radius: 0.3,
-                to: FilletTo::Via {
+            fillet_to(
+                ArcSide::Right,
+                FilletFrom::Ahead,
+                0.3,
+                FilletTo::Arc(ArcArrival::Via {
                     q: on_circle(centre, 2.0, corner + past),
                     end,
-                },
-            },
+                }),
+            ),
         ];
         replay_open_recording(&steps, tol())
     };
-    let top = Arriving::Point(pose(0.0, 2.0, WEST));
+    let top = ending(pose(0.0, 2.0, WEST));
     let (path, _) = fitted(1.0, top).unwrap();
     let foot = path.legs().nth(1).unwrap().to;
     let setback = foot.y.atan2(foot.x) - corner;
@@ -459,15 +848,15 @@ fn a_shallow_corner_onto_a_line_reads_no_point_of_it() {
         let steps = [
             Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
-            Step::FilletOne {
-                from: FilletFrom::Ahead,
+            fillet(
+                FilletFrom::Ahead,
                 radius,
-                to: FilletTo::Along(pose(
+                along(pose(
                     1e-3 + back * turn.cos(),
                     back * turn.sin(),
-                    Bearing::Angle(turn),
+                    Direction::Angle(turn),
                 )),
-            },
+            ),
         ];
         replay_open_recording(&steps, tol()).map(|(path, _)| path.end())
     };
@@ -499,15 +888,16 @@ fn a_foot_far_along_a_line_is_no_overrun() {
     // the line y = −0.9 heading west: the first corner is at x = −√0.19.
     let steps = [
         Step::Start(p(0.0, 1.0)),
-        Step::FilletOne {
-            from: FilletFrom::Arc(ArcData::Center {
+        fillet_to(
+            ArcSide::Right,
+            FilletFrom::Arc(ArcData::Center {
                 c: p(0.0, 0.0),
                 winding: ArcSweep::Ccw,
                 target: at(on_circle(p(0.0, 0.0), 1.0, FRAC_PI_2 + 0.1)),
             }),
-            radius: 1.0,
-            to: FilletTo::Along(pose(0.0, -0.9, WEST)),
-        },
+            1.0,
+            along(pose(0.0, -0.9, WEST)),
+        ),
     ];
     let (path, _) = replay_open_recording(&steps, tol()).unwrap();
     let foot = path.end();
@@ -525,7 +915,7 @@ fn a_radius_that_is_not_positive_refuses() {
         ] {
             for radius in [0.0, -RADIUS] {
                 let (mut steps, fillet) = pair(west, bearing, from, to);
-                steps[fillet] = Step::FilletOne { from, radius, to };
+                steps[fillet] = self::fillet(from, radius, to);
                 assert_eq!(
                     refusal(&steps[..=fillet]),
                     PathErrorKind::NonpositiveFilletRadius,
@@ -554,11 +944,11 @@ fn refusal(steps: &[Step<f64>]) -> PathErrorKind {
 #[test]
 fn the_token_checks_a_centre_and_supplies_a_line() {
     let from = FilletFrom::Arc(incoming_arcs()[2]);
-    let token = FilletTo::Center {
+    let token = FilletTo::Arc(ArcArrival::Center {
         c: p(-5.0, -6.0),
         winding: ArcSweep::Ccw,
         target: Target::StartArriving,
-    };
+    });
     let (steps, _) = pair(false, None, from, token);
     let refused = replay(&steps, tol()).unwrap_err();
     assert!(
@@ -573,11 +963,7 @@ fn the_token_checks_a_centre_and_supplies_a_line() {
         Step::LineTo(at(p(3.0, -1.0))),
         Step::LineTo(at(p(3.0, 2.0))),
         Step::Toward { dx: -1.0, dy: 0.0 },
-        Step::FilletOne {
-            from: FilletFrom::Ahead,
-            radius: RADIUS,
-            to: SEAM,
-        },
+        fillet(FilletFrom::Ahead, RADIUS, SEAM),
     ];
     let lp = replay(&steps, tol()).unwrap();
     assert!(lp.constructed_joints().contains(&0));
@@ -589,7 +975,7 @@ fn the_token_checks_a_centre_and_supplies_a_line() {
 #[test]
 fn a_line_that_ends_at_the_entry_makes_a_corner_there() {
     let close = |west, dir| {
-        let to = FilletTo::EndsAt(Arriving::Start(dir));
+        let to = FilletTo::Line(LineArrival::EndsAt(DirectedTarget::Start { dir }));
         let (steps, _) = pair(west, None, FilletFrom::Arc(incoming_arcs()[2]), to);
         replay(&steps, tol())
     };
@@ -613,22 +999,20 @@ fn a_written_arrival_radius_is_stored_as_written() {
     for k in 0..40 {
         let angle = 1.3 + 0.01 * f64::from(k);
         let r = 10.0;
-        let end = Pose {
-            point: on_circle(c, r, angle),
-            dir: Bearing::Angle(angle + FRAC_PI_2),
-        };
-        let to = FilletTo::Radius {
-            r,
+        let end = (on_circle(c, r, angle), Direction::Angle(angle + FRAC_PI_2));
+        let to = FilletTo::Arc(ArcArrival::Radius {
+            r: r,
             side: ArcSide::Left,
-            end,
-        };
+            p: end.0,
+            dir: end.1,
+        });
         let (steps, fillet) = pair(false, None, FilletFrom::Arc(incoming_arcs()[2]), to);
         let (path, _) = replay_open_recording(&steps[..=fillet], tol()).unwrap();
         let Segment::Arc(run) = path.legs().last().unwrap().segment.segment() else {
             panic!("the run out is no arc");
         };
         assert_eq!(run.radius.to_bits(), r.to_bits(), "{angle}");
-        rounded += usize::from((end.point - run.centre).norm().to_bits() != r.to_bits());
+        rounded += usize::from((end.0 - run.centre).norm().to_bits() != r.to_bits());
     }
     assert!(rounded > 0, "no end reads its radius back rounded");
 }
@@ -637,11 +1021,7 @@ fn a_written_arrival_radius_is_stored_as_written() {
 /// ends or closes where the side does.
 #[test]
 fn an_exact_fit_draws_no_run() {
-    let fillet = |to| Step::FilletOne {
-        from: FilletFrom::Ahead,
-        radius: 1.0,
-        to,
-    };
+    let fillet = |to| fillet(FilletFrom::Ahead, 1.0, to);
     let roles = |record: &profile::ReplayStructure, step| -> Vec<PieceRole> {
         (record.pieces.iter())
             .filter(|piece| piece.step == step)
@@ -713,11 +1093,7 @@ fn a_leg_after_along_leaves_the_tangent_point() {
         let mut steps = vec![
             Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
-            Step::FilletOne {
-                from: FilletFrom::Ahead,
-                radius: 1.0,
-                to: FilletTo::Along(pose(4.0, 9.0, NORTH)),
-            },
+            fillet(FilletFrom::Ahead, 1.0, along(pose(4.0, 9.0, NORTH))),
         ];
         steps.extend(rest);
         replay_open_recording(&steps, tol()).map(|(path, _)| path.end())
@@ -751,14 +1127,11 @@ fn along_leaves_the_written_line_and_the_arcs_arm() {
         let lead = [
             Step::Start(p(0.0, 0.0)),
             Step::Angle(0.0),
-            Step::FilletOne {
-                from: FilletFrom::Ahead,
-                radius: 0.25,
-                to: FilletTo::Along(Pose {
-                    point: at_line,
-                    dir: Bearing::Angle(theta),
-                }),
-            },
+            fillet(
+                FilletFrom::Ahead,
+                0.25,
+                along((at_line, Direction::Angle(theta))),
+            ),
         ];
         let kind = |rest: &[Step<f64>]| {
             let e = replay_open_recording(&[&lead[..], rest].concat(), tol()).unwrap_err();
@@ -815,12 +1188,8 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
             at(on_circle(centre, 3.0, turn - FRAC_PI_2)),
         );
         let leg = [Step::Start(p(0.0, 0.0)), Step::Angle(bearing)];
-        let line = FilletTo::Along(pose(0.0, 4.0, WEST));
-        let fillet = Step::FilletOne {
-            from: FilletFrom::Arc(center),
-            radius: 0.3,
-            to: line,
-        };
+        let line = along(pose(0.0, 4.0, WEST));
+        let fillet = fillet(FilletFrom::Arc(center), 0.3, line);
         let sharp = replay_open_recording(&[&leg[..], &[Step::ArcTo(center)]].concat(), tol());
         let filleted = replay_open_recording(&[&leg[..], &[fillet]].concat(), tol());
         [sharp.err(), filleted.err()].map(|e| {
@@ -849,11 +1218,12 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
             winding: ArcSweep::Ccw,
             target: at(on_circle(centre, 3.0, turn - FRAC_PI_2)),
         };
-        let fillet = Step::FilletOne {
-            from: FilletFrom::Arc(arc),
-            radius: 3e-4,
-            to: FilletTo::Along(pose(-3e-3, -1.0, Bearing::Toward { dx: 0.0, dy: -1.0 })),
-        };
+        let fillet = fillet_to(
+            ArcSide::Right,
+            FilletFrom::Arc(arc),
+            3e-4,
+            along(pose(-3e-3, -1.0, Direction::Toward { dx: 0.0, dy: -1.0 })),
+        );
         [Step::ArcTo(arc), fillet].map(|step| {
             let steps = [Step::Start(p(0.0, 0.0)), Step::Angle(tilt), step];
             replay_open_recording(&steps, tol())
@@ -874,17 +1244,13 @@ fn an_incoming_arc_is_held_to_the_bearing_bound() {
 #[test]
 fn an_incoming_arc_from_a_leg_end_is_read_as_a_joint() {
     let arc = incoming_arcs()[2];
-    let line = FilletTo::Along(pose(0.0, 4.0, WEST));
+    let line = along(pose(0.0, 4.0, WEST));
     for (from, kind) in [
         (-2.0, PathErrorKind::JunctionTurnWithinTolerance),
         (2.0, PathErrorKind::JunctionCusp),
     ] {
         let leg = [Step::Start(p(from, 0.0)), Step::LineTo(at(p(0.0, 0.0)))];
-        let fillet = Step::FilletOne {
-            from: FilletFrom::Arc(arc),
-            radius: RADIUS,
-            to: line,
-        };
+        let fillet = fillet(FilletFrom::Arc(arc), RADIUS, line);
         for step in [Step::ArcTo(arc), fillet] {
             assert_eq!(refusal(&[&leg[..], &[step]].concat()), kind, "{step:?}");
         }
@@ -904,31 +1270,26 @@ fn an_arrival_that_reads_the_entry_needs_a_side_drawn() {
     };
     let tip = p(0.0, -(0.75_f64.sqrt()));
     let close = |to| {
-        let steps = [
-            Step::Start(tip),
-            Step::FilletOne {
-                from: FilletFrom::Arc(bulge),
-                radius: 0.25,
-                to,
-            },
-        ];
+        let steps = [Step::Start(tip), fillet(FilletFrom::Arc(bulge), 0.25, to)];
         replay(&steps, tol()).map_err(|e| match e.kind {
             ReplayErrorKind::Path(e) => e.kind(),
             other => panic!("{other:?}"),
         })
     };
-    let center = |target| FilletTo::Center {
-        c: p(0.5, 0.0),
-        winding: ArcSweep::Ccw,
-        target,
+    let center = |target| {
+        FilletTo::Arc(ArcArrival::Center {
+            c: p(0.5, 0.0),
+            winding: ArcSweep::Ccw,
+            target,
+        })
     };
     for reads in [
         SEAM,
         center(Target::StartArriving),
-        FilletTo::Via {
+        FilletTo::Arc(ArcArrival::Via {
             q: p(-0.5, 0.0),
-            end: Arriving::StartArriving,
-        },
+            end: DirectedTarget::StartArriving,
+        }),
     ] {
         assert_eq!(
             close(reads).unwrap_err(),
@@ -959,7 +1320,11 @@ fn it_leaves_no_older_fillets_arrival() {
         winding: ArcSweep::Ccw,
         p: p(2.0, 0.0),
     };
-    let refused = open.clone().fillet_one(arc, 0.5, to, tol()).unwrap_err();
+    let round = Radius {
+        r: 0.5,
+        side: ArcSide::Left,
+    };
+    let refused = open.clone().fillet_one(arc, round, to, tol()).unwrap_err();
     assert_eq!(refused.kind(), PathErrorKind::ArcLegOnOpenFillet);
     let bound = open.toward(0.0, 1.0, tol()).unwrap();
     let refused = bound.fillet_one(Ahead, 0.5, to, tol()).unwrap_err();

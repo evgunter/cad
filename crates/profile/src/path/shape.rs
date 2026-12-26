@@ -23,7 +23,7 @@ use super::order::{self, OrderFault};
 use super::program::{ArcData, ArcMode, PenAt, Step, TargetKind, TipState, Verb, arc_specs_at};
 use super::schedule::{Schedule, Scheduled, Settles};
 use super::verbs::ArcSide;
-use super::{FilletFrom, FilletTo};
+use super::{ArcArrival, FilletFrom, FilletTo, LineArrival};
 use crate::ArcSweep;
 use crate::structure::{Piece, PieceRole, RoleList, carrier_pieces};
 use crate::{Real, Refused, Vocabulary};
@@ -192,7 +192,7 @@ impl ToForm {
     /// along: every declared tangent seam does, the seam fillet's among
     /// them. The first side has then to be another step's (PATHS-DESIGN
     /// §1b).
-    pub(super) fn reads_the_start(self) -> bool {
+    fn reads_the_start(self) -> bool {
         self.target() == TargetKind::StartArriving
     }
 
@@ -219,13 +219,13 @@ impl<T: Real> From<&FilletFrom<T>> for FromForm {
 impl<T: Real> From<&FilletTo<T>> for ToForm {
     fn from(to: &FilletTo<T>) -> Self {
         match to {
-            FilletTo::Along(_) => Self::Along,
-            FilletTo::EndsAt(end) => Self::EndsAt(end.kind()),
-            FilletTo::Center {
+            FilletTo::Line(LineArrival::Along { .. }) => Self::Along,
+            FilletTo::Line(LineArrival::EndsAt(end)) => Self::EndsAt(end.kind()),
+            FilletTo::Arc(ArcArrival::Center {
                 winding, target, ..
-            } => Self::Center(*winding, target.kind()),
-            FilletTo::Radius { side, .. } => Self::Radius(*side),
-            FilletTo::Via { end, .. } => Self::Via(end.kind()),
+            }) => Self::Center(*winding, target.kind()),
+            FilletTo::Arc(ArcArrival::Radius { side, .. }) => Self::Radius(*side),
+            FilletTo::Arc(ArcArrival::Via { end, .. }) => Self::Via(end.kind()),
         }
     }
 }
@@ -264,8 +264,9 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     ArcTo(ArcForm<K>),
     /// `ellipse_to`, its winding and its target.
     EllipseTo(ArcSweep, K),
-    /// `arc_onto`.
-    ArcOnto(K),
+    /// `arc_onto`, and its target's form. The direction it arrives along
+    /// is a value, whichever way it is written.
+    ArcOnto(TargetKind),
     /// `fillet`.
     Fillet,
     /// `fillet_arc`, and its arrival spec.
@@ -275,6 +276,7 @@ pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
     /// `arc_fillet_arc`, its incoming spec and its arrival spec.
     ArcFilletArc(ArcForm<K>, ArcForm<K>),
     /// `fillet_one`, the side it leaves along and the side it arrives on.
+    /// The round between them decides no piece, so it is not here.
     FilletOne(FromForm<K>, ToForm<K>),
     /// `to(anchor)`, the far-end anchor.
     FarEndTo,
@@ -390,7 +392,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
             Self::LineToCoordinate(axis) => StepForm::LineToCoordinate(axis),
             Self::ArcTo(a) => StepForm::ArcTo(a.map(&target)),
             Self::EllipseTo(w, t) => StepForm::EllipseTo(w, target(t)),
-            Self::ArcOnto(t) => StepForm::ArcOnto(target(t)),
+            Self::ArcOnto(t) => StepForm::ArcOnto(t),
             Self::Fillet => StepForm::Fillet,
             Self::FilletArc(a) => StepForm::FilletArc(a.map(&target)),
             Self::ArcFillet(a) => StepForm::ArcFillet(a.map(&target)),
@@ -433,7 +435,9 @@ impl<T: Real> Step<T> {
             Self::ArcFilletArc { spec, spec2, .. } => {
                 StepForm::ArcFilletArc(spec.into(), spec2.into())
             }
-            Self::FilletOne { from, to, .. } => StepForm::FilletOne(from.into(), to.into()),
+            Self::FilletOne(fillet) => {
+                StepForm::FilletOne((&fillet.from()).into(), (&fillet.to()).into())
+            }
             Self::FarEndTo(_) => StepForm::FarEndTo,
             Self::CloseTo => StepForm::CloseTo,
             Self::Circle { .. } => StepForm::Circle,
@@ -565,8 +569,6 @@ enum Pending {
     /// step that lands the arrival at a leg end or closes it
     /// ([`Walk::land`]).
     Arrival(Opened),
-    /// An `arc_onto`'s leg, filled at its director ([`Walk::land`]).
-    Onto(usize),
 }
 
 /// The walk's record: what it has scheduled, and the structural facts
@@ -597,9 +599,6 @@ struct Walk {
     /// tangent point to the bound point, and the next segment leaves
     /// from the arc's end ([`order::arc_leg_leaves_no_bound_arrival`]).
     bound_arrival: bool,
-    /// Whether an `arc_onto(Start)` awaiting its director had a leg
-    /// drawn before its own.
-    onto_start_drawn: bool,
 }
 
 impl Walk {
@@ -617,7 +616,6 @@ impl Walk {
             tangent: false,
             pending: None,
             bound_arrival: false,
-            onto_start_drawn: false,
         }
     }
 
@@ -709,8 +707,7 @@ impl Walk {
     /// tangent is the first piece's, and both of the loop's joints
     /// continue it. An arc whose own data fix its departure lies on that
     /// circle to within the check of it, and its joints are declared
-    /// smooth as a constructed one's are. (`arc_onto(StartArriving)`
-    /// departs so too, which its junction check refuses.)
+    /// smooth as a constructed one's are.
     fn close_on_the_first_circle(&mut self, rounds: bool) {
         if rounds && self.first == Some(Seg::Arc) && self.filled == 2 {
             self.schedule.continue_the_one_joint();
@@ -817,28 +814,22 @@ impl Walk {
     }
 
     /// Fills what an earlier step left to the step that lands the tip
-    /// at `state`: a leg end or a close lands a fused verb's arrival and
-    /// an `arc_onto`'s leg.
+    /// at `state`: a leg end or a close lands a fused verb's arrival.
     fn land(&mut self, state: TipState) {
         if !matches!(state, TipState::DirectedPoint | TipState::Closed) {
             return;
         }
-        match self.pending {
-            Some(Pending::Arrival(Opened {
-                step,
-                run_in,
-                along,
-            })) => {
-                self.pending = None;
-                self.fillet_runs(step, run_in, along);
-                self.run_out(step, Seg::Arc);
-            }
-            Some(Pending::Onto(step)) => {
-                self.pending = None;
-                self.leg(step, Seg::Arc, false);
-            }
-            Some(Pending::Corner(_)) | None => {}
-        }
+        let Some(Pending::Arrival(Opened {
+            step,
+            run_in,
+            along,
+        })) = self.pending
+        else {
+            return;
+        };
+        self.pending = None;
+        self.fillet_runs(step, run_in, along);
+        self.run_out(step, Seg::Arc);
     }
 
     /// The close: the seam, the joint where the first piece starts, and
@@ -1139,11 +1130,6 @@ fn walk_step(
             }
             S::RadiusArrival => S::RadiusArrivalDir,
             S::ViaArrivalStart => S::Closed,
-            S::ArcOntoStart => {
-                order::a_closing_curve_leaves_its_entry(order::Closer::Arc, walk.onto_start_drawn)
-                    .map_err(order)?;
-                S::Closed
-            }
             _ => S::DirectedPoint,
         },
         (_, StepForm::Tangent | StepForm::Cusp | StepForm::Turn) => {
@@ -1163,6 +1149,9 @@ fn walk_step(
             walk.leg(i, Seg::Straight, along);
             walk.arrive_along_the_first_line(target);
             reaches(target, S::DirectedPoint)
+        }
+        (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcOnto(target)) => {
+            walk.directed_arc(i, state, target).map_err(order)?
         }
         (S::DirectedPlain | S::DirectedIncoming, StepForm::ArcTo(spec)) => walk
             .directed_arc(i, state, spec.target().unwrap_or(TargetKind::Point))
@@ -1189,18 +1178,9 @@ fn walk_step(
         (_, StepForm::ArcOnto(target)) => {
             order::arc_leg_leaves_no_open_fillet(walk.corner_open(), order::site::ARC_ONTO)
                 .map_err(order)?;
-            let drawn = walk.drawn();
-            walk.onto_start_drawn = drawn;
-            walk.defer(Pending::Onto(i));
-            match target {
-                TargetKind::Point => S::ArcOnto,
-                TargetKind::Start => S::ArcOntoStart,
-                TargetKind::StartArriving => {
-                    order::a_closing_curve_leaves_its_entry(order::Closer::Arc, drawn)
-                        .map_err(order)?;
-                    S::Closed
-                }
-            }
+            walk.classified_close(target, Seg::Arc).map_err(order)?;
+            walk.leg(i, Seg::Arc, false);
+            reaches(target, S::DirectedPoint)
         }
         (_, StepForm::Fillet) => {
             walk.defer(Pending::Corner(walk.open(i, Seg::Straight, state)));

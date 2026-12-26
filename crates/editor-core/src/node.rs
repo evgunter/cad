@@ -329,13 +329,14 @@ pub enum StepArg {
     CenterX,
     /// That centre's y.
     CenterY,
-    /// A `toward` director's x component (Scalar — ratio only), or an
-    /// ellipse's direction's, the same: `ellipse_to`'s `along`, or
-    /// `ellipse`'s.
+    /// A `toward` director's x component (Scalar — ratio only), or
+    /// another written direction's, the same: `ellipse_to`'s `along`,
+    /// `ellipse`'s, or the one `arc_onto`'s target arrives along.
     DirX,
     /// That director's y component.
     DirY,
-    /// The `angle(θ)` director.
+    /// The `angle(θ)` director, or the angle `arc_onto`'s target arrives
+    /// along.
     AngleVal,
     /// The `turn(δ)` rotation.
     TurnVal,

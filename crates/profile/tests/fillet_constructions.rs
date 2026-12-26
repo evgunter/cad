@@ -22,9 +22,11 @@ use geom_core::{Point2, Tol};
 use profile::path::program::{
     Carrier, FilletConstruction, FilletFit, replay_drawn, replay_open_drawn_recording,
 };
+use profile::test_support::rounding;
 use profile::{
-    ArcData, ArcSide, ArcSweep, Arriving, Bearing, CornerReason, FilletFrom, FilletTo, PathError,
-    Pose, ReplayErrorKind, Segment, Step, Target, TipState, replay, replay_open_recording,
+    ArcArrival, ArcData, ArcSide, ArcSweep, CornerReason, DirectedTarget, Direction, FilletFrom,
+    FilletTo, LineArrival, PathError, ReplayErrorKind, Rounding, Segment, Step, Target, TipState,
+    replay, replay_open_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -78,40 +80,37 @@ fn spec(rng: &mut Rng) -> ArcData<f64> {
 }
 
 fn fillet_one(rng: &mut Rng) -> Step<f64> {
-    let bearing = |rng: &mut Rng| Bearing::Angle(pick(rng, &[0.0, 0.7, 1.6, 3.0, -2.0]));
-    let pose = |rng: &mut Rng| Pose {
-        point: point(rng),
-        dir: bearing(rng),
-    };
-    let arriving = |rng: &mut Rng| match target(rng) {
-        Target::Point(_) => Arriving::Point(pose(rng)),
-        Target::Start => Arriving::Start(bearing(rng)),
-        Target::StartArriving => Arriving::StartArriving,
+    let dir = Direction::Angle(pick(rng, &[0.0, 0.7, 1.6, 3.0, -2.0]));
+    let directed = |rng: &mut Rng| match target(rng) {
+        Target::Point(p) => DirectedTarget::Point { p, dir },
+        Target::Start => DirectedTarget::Start { dir },
+        Target::StartArriving => DirectedTarget::StartArriving,
     };
     let from = match rng.below(2) {
         0 => FilletFrom::Ahead,
         _ => FilletFrom::Arc(spec(rng)),
     };
-    let radius = radius(rng);
     let to = match rng.below(5) {
-        0 => FilletTo::Along(pose(rng)),
-        1 => FilletTo::EndsAt(arriving(rng)),
-        2 => FilletTo::Center {
+        0 => FilletTo::Line(LineArrival::Along { p: point(rng), dir }),
+        1 => FilletTo::Line(LineArrival::EndsAt(directed(rng))),
+        2 => FilletTo::Arc(ArcArrival::Center {
             c: point(rng),
             winding: pick(rng, &[ArcSweep::Ccw, ArcSweep::Cw]),
             target: target(rng),
-        },
-        3 => FilletTo::Radius {
-            r: self::radius(rng),
+        }),
+        3 => FilletTo::Arc(ArcArrival::Radius {
+            r: radius(rng),
             side: pick(rng, &[ArcSide::Left, ArcSide::Right]),
-            end: pose(rng),
-        },
-        _ => FilletTo::Via {
+            p: point(rng),
+            dir,
+        }),
+        _ => FilletTo::Arc(ArcArrival::Via {
             q: point(rng),
-            end: arriving(rng),
-        },
+            end: directed(rng),
+        }),
     };
-    Step::FilletOne { from, radius, to }
+    let side = pick(rng, &[ArcSide::Left, ArcSide::Right]);
+    Step::FilletOne(rounding(from, radius(rng), side, to))
 }
 
 fn step(rng: &mut Rng) -> Step<f64> {
@@ -154,14 +153,10 @@ fn draw_onto(steps: &mut Vec<Step<f64>>, rng: &mut Rng, tol: Tol) {
         Step::Line(_)
         | Step::Fillet { .. }
         | Step::FilletArc { .. }
-        | Step::FilletOne {
-            from: FilletFrom::Ahead,
-            ..
-        } => true,
-        Step::FilletOne {
-            from: FilletFrom::Arc(spec),
-            ..
-        } => matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. }),
+        | Step::FilletOne(Rounding::Lines { .. } | Rounding::OntoArc { .. }) => true,
+        Step::FilletOne(Rounding::OffArc { from: spec, .. }) => {
+            matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
+        }
         Step::ArcTo(spec) | Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. } => {
             matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
         }
@@ -189,7 +184,7 @@ fn is_fillet(step: &Step<f64>) -> bool {
             | Step::FilletArc { .. }
             | Step::ArcFillet { .. }
             | Step::ArcFilletArc { .. }
-            | Step::FilletOne { .. }
+            | Step::FilletOne(_)
     )
 }
 
@@ -320,11 +315,9 @@ fn check(steps: &[Step<f64>], tol: Tol, out: &mut Vec<String>) -> (usize, usize,
                     continue;
                 };
                 let ends = !matches!(
-                    steps[c.step],
-                    Step::FilletOne {
-                        to: FilletTo::Along(_),
-                        ..
-                    }
+                    &steps[c.step],
+                    Step::FilletOne(fillet)
+                        if matches!(fillet.to(), FilletTo::Line(LineArrival::Along { .. }))
                 );
                 for (name, side, incoming) in [
                     ("incoming", c.incoming, Some(true)),
@@ -530,11 +523,10 @@ fn a_replays_drawing_agrees_with_the_replay_over_the_perturbed_corpus() {
                 radius: radius * k,
                 spec2: f(spec2),
             },
-            Step::FilletOne { from, radius, to } => Step::FilletOne {
-                from,
-                radius: radius * k,
-                to,
-            },
+            Step::FilletOne(mut fillet) => {
+                *fillet.radius_mut() *= k;
+                Step::FilletOne(fillet)
+            }
             other => other,
         }
     };

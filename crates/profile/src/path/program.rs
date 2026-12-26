@@ -102,9 +102,9 @@
 use geom_core::{Decide, Point2, Real};
 
 use super::{
-    Ahead, ArcCarrierScalar, Arriving, Bulge, Center, FilletArrival, FilletFrom, FilletIncoming,
-    FilletTo, Flavor, HasAng, HasPos, NoAng, NoPos, Open, OpenPath, PartialPath, PathError, Plain,
-    PlanarChain, Start, Via, WithIncoming,
+    Ahead, ArcArrival, ArcCarrierScalar, Bulge, Center, Curved, FilletArrival, FilletIncoming,
+    FilletTo, Flavor, HasAng, HasPos, LineArrival, NoAng, NoPos, Open, OpenPath, PartialPath,
+    PathError, Plain, PlanarChain, Rounding, Rounds, Start, Straight, Via, WithIncoming,
 };
 use crate::structure::{Decision, DecisionValue, Guide, ReplayStructure, StructureRefusal};
 use crate::sugar::ArcSweep;
@@ -180,7 +180,7 @@ macro_rules! tag_projections {
         fn $read:ident(&$payload:ident);
     ) => {
         $(#[doc = $tdoc])*
-        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum $tag {
             $(
                 #[doc = concat!("The tag of [`", stringify!($payload), "::", stringify!($name), "`].")]
@@ -296,6 +296,89 @@ target_forms! {
     /// second declaration is ever ruled, the variant grows a payload
     /// then, additively, exactly as this one arrived.
     form StartArriving
+}
+
+/// **A direction as a step's data write it**: an angle from the
+/// profile's +x, or a ray by its components, whose ratio alone is read.
+/// Both forms are kept, since the ray of an angle carries the rounding of
+/// its sine and cosine and a written ray none (PATHS-DESIGN §2a item 5).
+#[derive(Clone, Copy, Debug)]
+pub enum Direction<T: Real> {
+    /// [`angle`]`(θ)`, in radians.
+    Angle(T),
+    /// [`toward`]`(dx, dy)`.
+    Toward {
+        /// x component.
+        dx: T,
+        /// y component.
+        dy: T,
+    },
+}
+
+/// The direction at `theta` radians from the profile's +x.
+#[must_use]
+pub fn angle<T: Real>(theta: T) -> Direction<T> {
+    Direction::Angle(theta)
+}
+
+/// The direction of the ray `(dx, dy)`, kept exactly.
+#[must_use]
+pub fn toward<T: Real>(dx: T, dy: T) -> Direction<T> {
+    Direction::Toward { dx, dy }
+}
+
+impl<T: Decide> Direction<T> {
+    /// The unit ray, as the director of the same form binds it.
+    pub(super) fn ray(self, tol: Tol) -> Result<super::UnitVec2<T>, PathError<T>> {
+        match self {
+            Self::Angle(theta) => Ok(super::UnitVec2::of_angle(theta)),
+            Self::Toward { dx, dy } => super::unit_from_components(dx, dy, tol),
+        }
+    }
+}
+
+/// **Where `arc_onto` ends and the direction it arrives along**: a
+/// [`Target`] of the same three forms, with the direction its form leaves
+/// open.
+#[derive(Clone, Copy, Debug)]
+pub enum DirectedTarget<T: Real> {
+    /// An authored point, arrived at along `dir`.
+    Point {
+        /// The point.
+        p: Point2<T>,
+        /// The direction the arc arrives along.
+        dir: Direction<T>,
+    },
+    /// The entry, arrived at along `dir`: this step closes the loop, and
+    /// the seam is classified.
+    Start {
+        /// The direction the arc arrives along.
+        dir: Direction<T>,
+    },
+    /// The entry, arrived at along its own direction: this step closes the
+    /// loop, and the seam's joint is constructed tangent.
+    StartArriving,
+}
+
+impl<T: Real> DirectedTarget<T> {
+    /// Which form this target names.
+    #[must_use]
+    pub fn kind(&self) -> TargetKind {
+        match self {
+            Self::Point { .. } => TargetKind::Point,
+            Self::Start { .. } => TargetKind::Start,
+            Self::StartArriving => TargetKind::StartArriving,
+        }
+    }
+
+    /// The direction it writes, `None` where it takes `Start`'s own.
+    #[must_use]
+    pub fn dir(&self) -> Option<Direction<T>> {
+        match *self {
+            Self::Point { dir, .. } | Self::Start { dir } => Some(dir),
+            Self::StartArriving => None,
+        }
+    }
 }
 
 impl<T: Real> ArcData<T> {
@@ -1000,29 +1083,6 @@ transition_table! {
                 ViaArrivalStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
             }
         }
-        row {
-            /// Names the arc's end tangent as an angle; the arc lands at its
-            /// target.
-            on [T: Decide] super::ArcOnto<T>;
-            fn angle [(self, theta: T, tol: Tol)
-                -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
-            }
-            arms {
-                ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.angle(theta, tol)?))),
-            }
-        }
-        row {
-            /// Names the closing arc's end tangent as an angle; the seam is
-            /// classified.
-            on [T: Decide] super::ArcOntoStart<T>;
-            fn angle [(self, theta: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                self.director_kernel(Step::Angle(theta), Ok(super::UnitVec2::of_angle(theta)), tol)
-            }
-            arms {
-                ArcOntoStart(p0) => Ok(Applied::Closed(p0.angle(theta, tol)?)),
-            }
-        }
     }
 
     #[doc = " Spelled `.toward(dx, dy)`; only the components' ratio is read."]
@@ -1109,31 +1169,6 @@ transition_table! {
             }
             arms {
                 ViaArrivalStart(p0) => Ok(Applied::Closed(p0.toward(dx, dy, tol)?)),
-            }
-        }
-        row {
-            /// Names the arc's end tangent as exact components; the arc lands
-            /// at its target.
-            on [T: Decide] super::ArcOnto<T>;
-            fn toward [(self, dx: T, dy: T, tol: Tol)
-                -> Result<PartialPath<T, HasPos<WithIncoming>, NoAng>, PathError<T>>] {
-                let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
-            }
-            arms {
-                ArcOnto(p0) => Ok(Applied::Tip(DynTip::DirectedPoint(p0.toward(dx, dy, tol)?))),
-            }
-        }
-        row {
-            /// Names the closing arc's end tangent as exact components; the
-            /// seam is classified.
-            on [T: Decide] super::ArcOntoStart<T>;
-            fn toward [(self, dx: T, dy: T, tol: Tol) -> Result<ClosedLoop<T>, PathError<T>>] {
-                let arrival = super::unit_from_components(dx, dy, tol);
-                self.director_kernel(Step::Toward { dx, dy }, arrival, tol)
-            }
-            arms {
-                ArcOntoStart(p0) => Ok(Applied::Closed(p0.toward(dx, dy, tol)?)),
             }
         }
     }
@@ -1474,16 +1509,15 @@ transition_table! {
     }
 
     #[doc = " Spelled `arc_onto(target)`: the mirror of `arc_to(End { p })`."]
-    verb ArcOnto(Target<T>) = "arc_onto"
-        means "Draws the arc to a point whose arrival direction is the director written next."
+    verb ArcOnto(DirectedTarget<T>) = "arc_onto"
+        means "Draws the arc to a point that arrives there along a given direction" closing ", or to the start to close the loop."
         bind (target) rows {
         row {
             /// **The arc known by how it ARRIVES** (PATHS-DESIGN §2a item 6):
-            /// `arc_onto(p)` and `arc_onto(Start)` hold the target and await
-            /// ONE director (`.angle(θ)` / `.toward(dx, dy)`), which names the
-            /// arc's end tangent; `arc_onto(Start.arrives_tangent())` takes
-            /// `Start`'s own direction and closes at the verb, the seam's
-            /// joint constructed.
+            /// `arc_onto((p, dir))` ends at `p` along `dir`, a
+            /// [`Direction`]; `arc_onto(Start.arrives(dir))` closes, the seam
+            /// classified; `arc_onto(Start.arrives_tangent())` closes along
+            /// `Start`'s own direction, the seam's joint constructed.
             ///
             /// The departure is DERIVED — the arrival reflected across the
             /// chord — and on a leg end it is junction-checked like any arc
@@ -1495,12 +1529,35 @@ transition_table! {
             /// [`PathError::DegenerateArcChord`]. On a fillet arrival's
             /// bare anchor it refuses [`PathError::ArcLegOnOpenFillet`].
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
-            fn arc_onto [<Tgt: super::OntoTarget<T, F>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
-                <Tgt as super::OntoTarget<T, F>>::onto_from(self, target, tol)
+            fn arc_onto [<Tgt: super::OntoTarget<T, F, NoAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
+                <Tgt as super::OntoTarget<T, F, NoAng>>::onto_from(self, target, tol)
             }
             arms {
                 PlainPoint(p0) => do_arc_onto(p0, target, tol),
                 DirectedPoint(p0) => do_arc_onto(p0, target, tol),
+            }
+        }
+        row {
+            /// **The same arc from a bound direction, checked**
+            /// (PATHS-DESIGN §2 "Legs"): the derived departure must be the
+            /// direction that `.tangent()`, `.cusp()`, `.turn(δ)`,
+            /// `.angle(θ)` or `.toward(dx, dy)` bound, as `arc_to`'s
+            /// self-aiming modes are held to it. So an arc may be declared
+            /// tangent at both ends,
+            /// `.tangent().arc_onto(Start.arrives_tangent())`: its arrival
+            /// is constructed and its departure checked.
+            ///
+            /// Refusals, beside the point row's: a departure off the
+            /// direction ([`PathError::DepartureOffDirection`]), one in its
+            /// reverse ([`PathError::JunctionCusp`]), and a tip on a
+            /// fillet's bound arrival ([`PathError::ArcLegOnBoundArrival`]).
+            on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, HasAng>;
+            fn arc_onto [<Tgt: super::OntoTarget<T, F, HasAng>>(self, target: Tgt, tol: Tol) -> Tgt::Out] {
+                <Tgt as super::OntoTarget<T, F, HasAng>>::onto_from(self, target, tol)
+            }
+            arms {
+                DirectedPlain(p0) => do_arc_onto(p0, target, tol),
+                DirectedIncoming(p0) => do_arc_onto(p0, target, tol),
             }
         }
     }
@@ -1904,17 +1961,10 @@ transition_table! {
         }
     }
 
-    #[doc = " Spelled `.fillet_one(from, r, to)`: both sides are the step's own data."]
-    verb FilletOne {
-        #[doc = " The side it leaves the tip along."]
-        from: FilletFrom<T>,
-        #[doc = " The fillet radius."]
-        radius: T,
-        #[doc = " The side it arrives on, and where it ends."]
-        to: FilletTo<T>,
-    } = "fillet_one"
+    #[doc = " Spelled `.fillet_one(from, round, to)`: both sides are the step's own data."]
+    verb FilletOne(Rounding<T>) = "fillet_one"
         means "Rounds the corner between the side the path leaves along and the side it arrives on, with an arc of a given radius" closing ", and closes the loop where it arrives at the start."
-        bind { from, radius, to } rows {
+        bind (rounding) rows {
         row {
             /// **One verb for every corner** (PATHS-DESIGN §2, "Fillet"):
             /// `from` is [`Ahead`], the ray along the bound bearing, or an
@@ -1923,42 +1973,44 @@ transition_table! {
             /// [`Line::ends_at`](super::Line::ends_at),
             /// [`Arc::center`](super::Arc::center),
             /// [`Arc::radius`](super::Arc::radius) or
-            /// [`Arc::via`](super::Arc::via) ([`FilletArrival`]).
+            /// [`Arc::via`](super::Arc::via) ([`FilletArrival`]). Between two
+            /// lines `round` is a length, and beside an arc it is
+            /// [`Radius`](super::Radius), whose side is the way the path
+            /// turns there ([`Rounds`]).
             ///
             /// The step draws all of its pieces: its run in, its arc, and,
             /// where the arrival has an end, its run out. It ends at a leg
             /// end, for `along` at the fillet's tangent point, or closes.
             ///
             /// The corner is where the two sides' carriers meet, and is
-            /// never written. A trim that would pass a written point of
+            /// never written: two carriers that cross twice turn the path
+            /// left at one crossing and right at the other, so `round`
+            /// names it, and the other never answers for it. A trim that would pass a written point of
             /// the path refuses
             /// ([`CornerReason::AnchorOutsideTrimmedExtent`](super::CornerReason::AnchorOutsideTrimmedExtent)):
             /// the incoming arc's own, the arrival's end, a `via`'s
             /// through-point, or the entry.
             on [T: ArcCarrierScalar, F: Flavor, A] PartialPath<T, HasPos<F>, A>;
-            fn fillet_one [<I: FilletIncoming<T, F, A>, O: FilletArrival<T>>(
+            fn fillet_one [<I: FilletIncoming<T, F, A>, R: Rounds<T, I::Side, O::Side>, O: FilletArrival<T>>(
                 mut self,
                 from: I,
-                radius: T,
+                round: R,
                 to: O,
                 tol: Tol,
             ) -> Result<O::Out, PathError<T>>] {
-                self.core.record(Step::FilletOne {
-                    from: from.written(),
-                    radius,
-                    to: to.written(),
-                });
-                self.fillet_one_kernel(&from, radius, to, tol)
+                let rounding = round.rounding(from.written(), to.written());
+                self.core.record(Step::FilletOne(rounding));
+                self.fillet_one_kernel(&from, round.round(), to, tol)
             }
             arms {
                 PlainPoint(p0) specs [FILLET_FROM_POINT] =>
-                    do_fillet_at_point(p0, from, radius, to, TipState::PlainPoint, tol),
+                    do_fillet_at_point(p0, rounding, TipState::PlainPoint, tol),
                 DirectedPoint(p0) specs [FILLET_FROM_POINT] =>
-                    do_fillet_at_point(p0, from, radius, to, TipState::DirectedPoint, tol),
+                    do_fillet_at_point(p0, rounding, TipState::DirectedPoint, tol),
                 DirectedPlain(p0) specs [FILLET_FROM_DIRECTED] =>
-                    do_fillet_ahead(p0, from, radius, to, TipState::DirectedPlain, tol),
+                    do_fillet_ahead(p0, rounding, TipState::DirectedPlain, tol),
                 DirectedIncoming(p0) specs [FILLET_FROM_DIRECTED] =>
-                    do_fillet_ahead(p0, from, radius, to, TipState::DirectedIncoming, tol),
+                    do_fillet_ahead(p0, rounding, TipState::DirectedIncoming, tol),
             }
         }
     }
@@ -2340,14 +2392,7 @@ impl<T: Real> Step<T> {
                 radius: f(radius),
                 spec2: spec2.fixture_at(&f),
             },
-            Step::FilletOne { from, radius, to } => Step::FilletOne {
-                from: match from {
-                    FilletFrom::Ahead => FilletFrom::Ahead,
-                    FilletFrom::Arc(spec) => FilletFrom::Arc(spec.fixture_at(&f)),
-                },
-                radius: f(radius),
-                to: to.fixture_at(&f),
-            },
+            Step::FilletOne(rounding) => Step::FilletOne(rounding.fixture_at(&f)),
             Step::FarEndTo(p) => Step::FarEndTo(p.map(&f)),
             Step::CloseTo => Step::CloseTo,
             Step::Circle { centre, radius } => Step::Circle {
@@ -2403,6 +2448,36 @@ impl<T: Real> Target<T> {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
+impl<T: Real> Direction<T> {
+    /// [`Target::fixture_at`], for a direction.
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Direction<U> {
+        match *self {
+            Self::Angle(theta) => Direction::Angle(f(theta)),
+            Self::Toward { dx, dy } => Direction::Toward {
+                dx: f(dx),
+                dy: f(dy),
+            },
+        }
+    }
+}
+
+impl<T: Real> DirectedTarget<T> {
+    /// [`Target::fixture_at`], for a target with a direction.
+    #[cfg(any(test, feature = "test-support"))]
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> DirectedTarget<U> {
+        let ray = |dir: Direction<T>| dir.fixture_at(&f);
+        match *self {
+            Self::Point { p, dir } => DirectedTarget::Point {
+                p: p.map(&f),
+                dir: ray(dir),
+            },
+            Self::Start { dir } => DirectedTarget::Start { dir: ray(dir) },
+            Self::StartArriving => DirectedTarget::StartArriving,
+        }
+    }
+}
+
 impl<T: Real> ArcData<T> {
     /// The same arc spec at another scalar — [`Step::fixture_at`]'s
     /// rung for the spec an arc verb carries. The mode, winding and
@@ -2442,43 +2517,54 @@ impl<T: Real> ArcData<T> {
 }
 
 #[cfg(any(test, feature = "test-support"))]
-impl<T: Real> FilletTo<T> {
-    /// The same arrival at another scalar: [`Step::fixture_at`]'s rung for
-    /// the side a fillet arrives on.
-    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> FilletTo<U> {
-        use super::{Bearing, Pose};
-        let bearing = |dir: Bearing<T>| match dir {
-            Bearing::Angle(theta) => Bearing::Angle(f(theta)),
-            Bearing::Toward { dx, dy } => Bearing::Toward {
-                dx: f(dx),
-                dy: f(dy),
+impl<T: Real> Rounding<T> {
+    /// The same sides and round at another scalar: [`Step::fixture_at`]'s
+    /// rung for a round corner.
+    pub(crate) fn fixture_at<U: Real>(&self, f: impl Fn(T) -> U) -> Rounding<U> {
+        let line = |to: LineArrival<T>| match to {
+            LineArrival::Along { p, dir } => LineArrival::Along {
+                p: p.map(&f),
+                dir: dir.fixture_at(&f),
             },
+            LineArrival::EndsAt(end) => LineArrival::EndsAt(end.fixture_at(&f)),
         };
-        let pose = |pose: Pose<T>| Pose {
-            point: pose.point.map(&f),
-            dir: bearing(pose.dir),
-        };
-        let arriving = |end: Arriving<T>| match end {
-            Arriving::Point(p) => Arriving::Point(pose(p)),
-            Arriving::Start(dir) => Arriving::Start(bearing(dir)),
-            Arriving::StartArriving => Arriving::StartArriving,
-        };
-        match *self {
-            FilletTo::Along(p) => FilletTo::Along(pose(p)),
-            FilletTo::EndsAt(end) => FilletTo::EndsAt(arriving(end)),
-            FilletTo::Center { c, winding, target } => FilletTo::Center {
+        let arc = |to: ArcArrival<T>| match to {
+            ArcArrival::Center { c, winding, target } => ArcArrival::Center {
                 c: c.map(&f),
                 winding,
                 target: target.fixture_at(&f),
             },
-            FilletTo::Radius { r, side, end } => FilletTo::Radius {
+            ArcArrival::Radius { r, side, p, dir } => ArcArrival::Radius {
                 r: f(r),
                 side,
-                end: pose(end),
+                p: p.map(&f),
+                dir: dir.fixture_at(&f),
             },
-            FilletTo::Via { q, end } => FilletTo::Via {
+            ArcArrival::Via { q, end } => ArcArrival::Via {
                 q: q.map(&f),
-                end: arriving(end),
+                end: end.fixture_at(&f),
+            },
+        };
+        let round = |round: super::Radius<T>| super::Radius {
+            r: f(round.r),
+            side: round.side,
+        };
+        match *self {
+            Self::Lines { r, to } => Rounding::Lines {
+                r: f(r),
+                to: line(to),
+            },
+            Self::OntoArc { round: r, to } => Rounding::OntoArc {
+                round: round(r),
+                to: arc(to),
+            },
+            Self::OffArc { from, round: r, to } => Rounding::OffArc {
+                from: from.fixture_at(&f),
+                round: round(r),
+                to: match to {
+                    FilletTo::Line(to) => FilletTo::Line(line(to)),
+                    FilletTo::Arc(to) => FilletTo::Arc(arc(to)),
+                },
             },
         }
     }
@@ -2556,11 +2642,6 @@ pub enum TipState {
     ViaArrival,
     /// **§2c**: a `Via` CLOSE awaiting its director.
     ViaArrivalStart,
-    /// `arc_onto(p)` awaiting the director that names its end tangent.
-    ArcOnto,
-    /// `arc_onto(Start)` awaiting the director that names its end
-    /// tangent.
-    ArcOntoStart,
     /// The loop is closed; no verb may follow.
     Closed,
 }
@@ -2582,8 +2663,6 @@ impl TipState {
             Self::RadiusArrivalDir => "RadiusArrivalDir",
             Self::ViaArrival => "ViaArrival",
             Self::ViaArrivalStart => "ViaArrivalStart",
-            Self::ArcOnto => "ArcOnto",
-            Self::ArcOntoStart => "ArcOntoStart",
             Self::Closed => "Closed",
         }
     }
@@ -2618,8 +2697,6 @@ impl TipState {
             | Self::RadiusArrivalDir
             | Self::ViaArrival
             | Self::ViaArrivalStart
-            | Self::ArcOnto
-            | Self::ArcOntoStart
             | Self::Closed => PenAt::NoPen,
         }
     }
@@ -3024,8 +3101,6 @@ enum DynTip<T: Real> {
     RadiusArrivalDir(super::family::RadiusArrivalDir<T>),
     ViaArrival(super::family::ViaArrival<T>),
     ViaArrivalStart(super::family::ViaArrivalStart<T>),
-    ArcOnto(super::ArcOnto<T>),
-    ArcOntoStart(super::ArcOntoStart<T>),
 }
 
 impl<T: Real> DynTip<T> {
@@ -3043,8 +3118,6 @@ impl<T: Real> DynTip<T> {
             DynTip::RadiusArrivalDir(_) => TipState::RadiusArrivalDir,
             DynTip::ViaArrival(_) => TipState::ViaArrival,
             DynTip::ViaArrivalStart(_) => TipState::ViaArrivalStart,
-            DynTip::ArcOnto(_) => TipState::ArcOnto,
-            DynTip::ArcOntoStart(_) => TipState::ArcOntoStart,
         }
     }
 
@@ -3063,8 +3136,6 @@ impl<T: Real> DynTip<T> {
             DynTip::RadiusArrivalDir(p) => p.core(),
             DynTip::ViaArrival(p) => p.core(),
             DynTip::ViaArrivalStart(p) => p.core(),
-            DynTip::ArcOnto(p) => p.core(),
-            DynTip::ArcOntoStart(p) => p.core(),
         })
     }
 }
@@ -3146,15 +3217,26 @@ fn do_ellipse_to<T: Decide, F: Flavor, A>(
     }
 }
 
-fn do_arc_onto<T: Decide, F: Flavor>(
-    p: PartialPath<T, HasPos<F>, NoAng>,
-    t: Target<T>,
+fn do_arc_onto<T: Decide, F: Flavor, A>(
+    path: PartialPath<T, HasPos<F>, A>,
+    t: DirectedTarget<T>,
     tol: Tol,
 ) -> Applying<T> {
+    use super::OntoTarget;
     match t {
-        Target::Point(q) => Ok(Applied::Tip(DynTip::ArcOnto(p.arc_onto(q, tol)?))),
-        Target::Start => Ok(Applied::Tip(DynTip::ArcOntoStart(p.arc_onto(Start, tol)?))),
-        Target::StartArriving => Ok(Applied::Closed(p.arc_onto(Start.arrives_tangent(), tol)?)),
+        DirectedTarget::Point { p, dir } => Ok(Applied::Tip(DynTip::DirectedPoint(
+            OntoTarget::onto_from(path, (p, dir), tol)?,
+        ))),
+        DirectedTarget::Start { dir } => Ok(Applied::Closed(OntoTarget::onto_from(
+            path,
+            Start.arrives(dir),
+            tol,
+        )?)),
+        DirectedTarget::StartArriving => Ok(Applied::Closed(OntoTarget::onto_from(
+            path,
+            Start.arrives_tangent(),
+            tol,
+        )?)),
     }
 }
 
@@ -3560,36 +3642,37 @@ spec_dispatch! {
 }
 
 /// `fillet_one` at a point tip, which has no bearing to run
-/// [`FilletFrom::Ahead`] along.
+/// [`Ahead`] along.
 fn do_fillet_at_point<T: ArcCarrierScalar, F: Flavor>(
     p: PartialPath<T, HasPos<F>, NoAng>,
-    from: FilletFrom<T>,
-    radius: T,
-    to: FilletTo<T>,
+    rounding: Rounding<T>,
     state: TipState,
     tol: Tol,
 ) -> Applying<T> {
-    match from {
-        FilletFrom::Ahead => Err(ReplayErrorKind::Transition {
+    match rounding {
+        Rounding::Lines { .. } | Rounding::OntoArc { .. } => Err(ReplayErrorKind::Transition {
             state,
             verb: Some(Verb::FilletOne),
         }),
-        FilletFrom::Arc(spec) => do_fillet_from_point(p, spec, radius, to, state, tol),
+        Rounding::OffArc { from, round, to } => {
+            do_fillet_from_point(p, from, round, to, state, tol)
+        }
     }
 }
 
 /// `fillet_one` at a directed tip.
 fn do_fillet_ahead<T: ArcCarrierScalar, F: Flavor>(
     p: PartialPath<T, HasPos<F>, HasAng>,
-    from: FilletFrom<T>,
-    radius: T,
-    to: FilletTo<T>,
+    rounding: Rounding<T>,
     state: TipState,
     tol: Tol,
 ) -> Applying<T> {
-    match from {
-        FilletFrom::Ahead => do_fillet_to(p, Ahead, radius, to, tol),
-        FilletFrom::Arc(spec) => do_fillet_from_directed(p, spec, radius, to, state, tol),
+    match rounding {
+        Rounding::Lines { r, to } => do_fillet_onto_line(p, Ahead, r, to, tol),
+        Rounding::OntoArc { round, to } => do_fillet_onto_arc(p, Ahead, round, to, tol),
+        Rounding::OffArc { from, round, to } => {
+            do_fillet_from_directed(p, from, round, to, state, tol)
+        }
     }
 }
 
@@ -3600,17 +3683,17 @@ spec_dispatch! {
     fn do_fillet_from_point [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, NoAng>,
         spec: ArcData<T>,
-        radius: T,
+        round: super::Radius<T>,
         to: FilletTo<T>,
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::FilletOne) };
     admit {
-        Bulge { b } @ Point(q) => do_fillet_to(p, Bulge { p: q, b }, radius, to, tol),
-        Via { q } @ Point(t) => do_fillet_to(p, Via { q, p: t }, radius, to, tol),
+        Bulge { b } @ Point(q) => do_fillet_off(p, Bulge { p: q, b }, round, to, tol),
+        Via { q } @ Point(t) => do_fillet_off(p, Via { q, p: t }, round, to, tol),
         Center { c, winding } @ Point(t) =>
-            do_fillet_to(p, Center { c, winding, p: t }, radius, to, tol),
+            do_fillet_off(p, Center { c, winding, p: t }, round, to, tol),
     }
     refuse {
         Bulge @ Start, Bulge @ StartArriving,
@@ -3627,23 +3710,23 @@ spec_dispatch! {
     fn do_fillet_from_directed [<T: ArcCarrierScalar, F: Flavor>(
         p: PartialPath<T, HasPos<F>, HasAng>,
         spec: ArcData<T>,
-        radius: T,
+        round: super::Radius<T>,
         to: FilletTo<T>,
         state: TipState,
         tol: Tol,
     ) -> Applying<T>]
     match spec refuse ReplayErrorKind::Transition { state, verb: Some(Verb::FilletOne) };
     admit {
-        Bulge { b } @ Point(q) => do_fillet_to(p, Bulge { p: q, b }, radius, to, tol),
-        Via { q } @ Point(t) => do_fillet_to(p, Via { q, p: t }, radius, to, tol),
+        Bulge { b } @ Point(q) => do_fillet_off(p, Bulge { p: q, b }, round, to, tol),
+        Via { q } @ Point(t) => do_fillet_off(p, Via { q, p: t }, round, to, tol),
         Center { c, winding } @ Point(t) =>
-            do_fillet_to(p, Center { c, winding, p: t }, radius, to, tol),
+            do_fillet_off(p, Center { c, winding, p: t }, round, to, tol),
         Sweep { r, side, angle } =>
-            do_fillet_to(p, super::Sweep { r, side, angle }, radius, to, tol),
+            do_fillet_off(p, super::Sweep { r, side, angle }, round, to, tol),
         ArcLen { r, side, len } =>
-            do_fillet_to(p, super::ArcLen { r, side, len }, radius, to, tol),
-        End {} @ Point(q) => do_fillet_to(p, super::End { p: q }, radius, to, tol),
-        Radius { r, side } => do_fillet_to(p, super::Radius { r, side }, radius, to, tol),
+            do_fillet_off(p, super::ArcLen { r, side, len }, round, to, tol),
+        End {} @ Point(q) => do_fillet_off(p, super::End { p: q }, round, to, tol),
+        Radius { r, side } => do_fillet_off(p, super::Radius { r, side }, round, to, tol),
     }
     refuse {
         Bulge @ Start, Bulge @ StartArriving,
@@ -3653,59 +3736,107 @@ spec_dispatch! {
     }
 }
 
-/// `fillet_one` off `from`, to each arrival through its own typed spec.
-fn do_fillet_to<T, F, A, I>(
+/// `fillet_one` off an arc, onto either kind of side.
+fn do_fillet_off<T, F, A, I>(
     p: PartialPath<T, HasPos<F>, A>,
     from: I,
-    radius: T,
+    round: super::Radius<T>,
     to: FilletTo<T>,
     tol: Tol,
 ) -> Applying<T>
 where
     T: ArcCarrierScalar,
     F: Flavor,
-    I: FilletIncoming<T, F, A>,
+    I: FilletIncoming<T, F, A, Side = Curved>,
 {
-    use super::{Arc, Line};
+    match to {
+        FilletTo::Line(to) => do_fillet_onto_line(p, from, round, to, tol),
+        FilletTo::Arc(to) => do_fillet_onto_arc(p, from, round, to, tol),
+    }
+}
+
+/// `fillet_one` onto each line arrival through its own typed spec.
+fn do_fillet_onto_line<T, F, A, I, R>(
+    p: PartialPath<T, HasPos<F>, A>,
+    from: I,
+    round: R,
+    to: LineArrival<T>,
+    tol: Tol,
+) -> Applying<T>
+where
+    T: ArcCarrierScalar,
+    F: Flavor,
+    I: FilletIncoming<T, F, A>,
+    R: Rounds<T, I::Side, Straight>,
+{
+    use super::Line;
     let lands = |p| Applied::Tip(DynTip::DirectedPoint(p));
     Ok(match to {
-        FilletTo::Along(pose) => lands(p.fillet_one(from, radius, Line::along(pose), tol)?),
-        FilletTo::EndsAt(end) => match end {
-            Arriving::Point(pose) => lands(p.fillet_one(from, radius, Line::ends_at(pose), tol)?),
-            Arriving::Start(dir) => {
-                let to = Line::ends_at(Start.arriving(dir));
-                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+        LineArrival::Along { p: at, dir } => {
+            lands(p.fillet_one(from, round, Line::along((at, dir)), tol)?)
+        }
+        LineArrival::EndsAt(end) => match end {
+            DirectedTarget::Point { p: at, dir } => {
+                lands(p.fillet_one(from, round, Line::ends_at((at, dir)), tol)?)
             }
-            Arriving::StartArriving => {
+            DirectedTarget::Start { dir } => {
+                let to = Line::ends_at(Start.arrives(dir));
+                Applied::Closed(p.fillet_one(from, round, to, tol)?)
+            }
+            DirectedTarget::StartArriving => {
                 let to = Line::ends_at(Start.arrives_tangent());
-                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+                Applied::Closed(p.fillet_one(from, round, to, tol)?)
             }
         },
-        FilletTo::Center { c, winding, target } => match target {
+    })
+}
+
+/// `fillet_one` onto each arc arrival through its own typed spec.
+fn do_fillet_onto_arc<T, F, A, I, R>(
+    p: PartialPath<T, HasPos<F>, A>,
+    from: I,
+    round: R,
+    to: ArcArrival<T>,
+    tol: Tol,
+) -> Applying<T>
+where
+    T: ArcCarrierScalar,
+    F: Flavor,
+    I: FilletIncoming<T, F, A>,
+    R: Rounds<T, I::Side, Curved>,
+{
+    use super::Arc;
+    let lands = |p| Applied::Tip(DynTip::DirectedPoint(p));
+    Ok(match to {
+        ArcArrival::Center { c, winding, target } => match target {
             Target::Point(t) => {
-                lands(p.fillet_one(from, radius, Arc::center(c, winding, t), tol)?)
+                lands(p.fillet_one(from, round, Arc::center(c, winding, t), tol)?)
             }
             Target::Start => {
-                Applied::Closed(p.fillet_one(from, radius, Arc::center(c, winding, Start), tol)?)
+                Applied::Closed(p.fillet_one(from, round, Arc::center(c, winding, Start), tol)?)
             }
             Target::StartArriving => {
                 let to = Arc::center(c, winding, Start.arrives_tangent());
-                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+                Applied::Closed(p.fillet_one(from, round, to, tol)?)
             }
         },
-        FilletTo::Radius { r, side, end } => {
-            let to = Arc::radius(r, side, end.point, end.dir);
-            lands(p.fillet_one(from, radius, to, tol)?)
-        }
-        FilletTo::Via { q, end } => match end {
-            Arriving::Point(pose) => lands(p.fillet_one(from, radius, Arc::via(q, pose), tol)?),
-            Arriving::Start(dir) => {
-                let to = Arc::via(q, Start.arriving(dir));
-                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+        ArcArrival::Radius {
+            r,
+            side,
+            p: at,
+            dir,
+        } => lands(p.fillet_one(from, round, Arc::radius(r, side, at, dir), tol)?),
+        ArcArrival::Via { q, end } => match end {
+            DirectedTarget::Point { p: at, dir } => {
+                lands(p.fillet_one(from, round, Arc::via(q, (at, dir)), tol)?)
             }
-            Arriving::StartArriving => {
+            DirectedTarget::Start { dir } => {
+                let to = Arc::via(q, Start.arrives(dir));
+                Applied::Closed(p.fillet_one(from, round, to, tol)?)
+            }
+            DirectedTarget::StartArriving => {
                 let to = Arc::via(q, Start.arrives_tangent());
-                Applied::Closed(p.fillet_one(from, radius, to, tol)?)
+                Applied::Closed(p.fillet_one(from, round, to, tol)?)
             }
         },
     })
@@ -4057,9 +4188,7 @@ pub fn pen<T: ArcCarrierScalar>(
         | DynTip::RadiusArrivalAt(_)
         | DynTip::RadiusArrivalDir(_)
         | DynTip::ViaArrival(_)
-        | DynTip::ViaArrivalStart(_)
-        | DynTip::ArcOnto(_)
-        | DynTip::ArcOntoStart(_) => None,
+        | DynTip::ViaArrivalStart(_) => None,
     })
 }
 

@@ -19,7 +19,7 @@ a carrier and an interval on it: a line, an arc or an ellipse arc.
 | Typed authoring surface, `PathError` | `crates/profile/src/path.rs`, `path/family.rs`, `path/verbs.rs` |
 | Step vocabulary, transition table, replay driver (V1) | `crates/profile/src/path/program.rs` |
 | Arc-carrier fillets, candidate selection, enclosing tangency | `crates/profile/src/path/arc_fillet.rs`, `sugar.rs`, `fillet_select.rs` |
-| The one fillet verb, `fillet_one(from, r, to)`, and its two sides | `crates/profile/src/path/fillet_one.rs` |
+| The one fillet verb, `fillet_one(from, round, to)`, and its two sides | `crates/profile/src/path/fillet_one.rs` |
 | Structure record for guided replay (V2, V3) | `crates/profile/src/structure.rs` |
 | Validation ladder, canonical form (V6) | `crates/profile/src/validate.rs`, `seg.rs` |
 | The v1-form → program lift tool (V5) | `crates/profile/src/lift.rs` |
@@ -416,9 +416,9 @@ refuses and drops nothing. One past it builds.
 
 **Which fillet a call asks for** is decided in two steps. The corner is
 the one that the author wrote (`docs/PATHS-DESIGN.md` §2, "Fillet"), and
-nothing computed chooses it. *Not yet*: the ladder ranks the fillets of
-both corners together
-(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+nothing computed chooses it. *Not yet*: in the four older verbs, which
+write no side, the ladder ranks the fillets of both corners together
+(`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
 At that corner it is the one the ladder ranks first
 (`fillet_select::first_in_ladder`), over survivors and undecided alike.
 So an undecided candidate refuses only where it ranks first, since then
@@ -475,11 +475,14 @@ anywhere else.
 
 **A refusal about a corner names the corner, and one about a pair names
 the pair.** The corner that was asked for is the one that answers, so its
-refusal is never covered by a fillet at the other crossing. *Not yet*:
-the verb tries both corners and succeeds if either takes the fillet, so
-today a refusal is `NoCornerOfPair { radius, corners }`, each corner a
-point and its `CornerReason`, and the next paragraphs describe that list
-(`work/repeat/which-crossing-a-fillet-rounds-where-its-sides-meet-twice.md`).
+refusal is never covered by a fillet at the other crossing. It is
+`NoCornerOfPair { radius, corners, asked }`, with that corner the one entry
+of `corners`, and `asked` saying which way the path turns there and where
+the other crossing is. *Not yet*: the four older verbs, which write no
+side, try both corners and succeed if either takes the fillet, so their
+`corners` can hold two and their `asked` is `None`, and the next paragraph
+describes that list
+(`work/repeat/the-four-fillet-verbs-and-their-arrival-states-retire.md`).
 
 **A condition of the pair outranks the envelope** (`NoCornerForFillet`:
 the carriers are tangent, do not meet, or turn within tolerance). A
@@ -493,10 +496,8 @@ bracket is never listed beside the one they did.
 
 **A line that has no end has no anchor to pass.** `Line::along`'s pose
 fixes the line and is no point of the path, so its point refuses no corner
-and no trim, and has no say between two corners. Nor does it lever the
-turn between two lines, which is read over the fillet's radius. Every
-corner ahead on the incoming side stands, and the ladder above ranks their
-fillets.
+and no trim. Nor does it lever the turn between two lines, which is read
+over the fillet's radius.
 
 **`Arc::via`'s point is held as an end is.** It is written on the path, so
 a fillet whose run does not hold it refuses: in the anchor's words where

@@ -78,12 +78,15 @@ use crate::sugar::ArcSweep;
 ///
 /// The `usize` is the fillet step whose fit this is: a drawing pass
 /// files a refused fit's overruns against it.
+///
+/// The round is the fillet's radius, and the way the path turns at the
+/// corner that was asked for, where the step says one.
 pub(crate) type ArcResolver<T> = fn(
     &mut crate::structure::Guide<T>,
     usize,
     IncomingSide<T>,
     ArrivalSide<T>,
-    T,
+    (T, Option<ArcSide>),
     Tol,
 ) -> Result<ArcFilletTrims<T>, PathError<T>>;
 
@@ -278,6 +281,14 @@ pub enum ArcSide {
 }
 
 impl ArcSide {
+    /// The other side.
+    pub(crate) fn opposite(self) -> Self {
+        match self {
+            ArcSide::Left => ArcSide::Right,
+            ArcSide::Right => ArcSide::Left,
+        }
+    }
+
     /// The winding an arc travelled with its centre on this side.
     pub(crate) fn winding(self) -> ArcSweep {
         match self {

@@ -20,9 +20,9 @@
 use geom_core::{Point2, Tol, Vec2};
 use profile::test_support::{every_state, prefix, way_in};
 use profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, Bearing, CoordinateAxis, FilletFrom, FilletTo, Pose,
-    ReplayError, ReplayErrorKind, SpecForms, Step, Target, TargetKind, TipState, Verb,
-    arc_specs_at, replay,
+    ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction, FilletTo,
+    LineArrival, Radius, ReplayError, ReplayErrorKind, Rounding, SpecForms, Step, Target,
+    TargetKind, TipState, Verb, arc_specs_at, replay,
 };
 
 /// One step of `verb` with numbers that are not degenerate anywhere in
@@ -51,7 +51,10 @@ fn sample_step(verb: Verb) -> Option<Step<f64>> {
             winding: ArcSweep::Ccw,
             target: Target::Point(Point2::new(9.0, 5.0)),
         },
-        Verb::ArcOnto => Step::ArcOnto(Target::Point(p)),
+        Verb::ArcOnto => Step::ArcOnto(DirectedTarget::Point {
+            p,
+            dir: Direction::Angle(1.0),
+        }),
         Verb::Fillet => Step::Fillet { radius: 1.0 },
         Verb::FarEndTo => Step::FarEndTo(p),
         Verb::CloseTo => Step::CloseTo,
@@ -101,14 +104,17 @@ fn arc_step(verb: Verb, specs: &[ArcData<f64>]) -> Step<f64> {
             radius: 1.0,
             spec2,
         },
-        (Verb::FilletOne, &[spec]) => Step::FilletOne {
-            from: FilletFrom::Arc(spec),
-            radius: 1.0,
-            to: FilletTo::Along(Pose {
-                point: Point2::new(-5.0, 25.0),
-                dir: Bearing::Angle(2.0),
+        (Verb::FilletOne, &[spec]) => Step::FilletOne(Rounding::OffArc {
+            from: spec,
+            round: Radius {
+                r: 1.0,
+                side: ArcSide::Left,
+            },
+            to: FilletTo::Line(LineArrival::Along {
+                p: Point2::new(-5.0, 25.0),
+                dir: Direction::Angle(2.0),
             }),
-        },
+        }),
         other => panic!("no arc step {other:?}"),
     }
 }

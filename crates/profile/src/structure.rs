@@ -253,17 +253,14 @@ pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> O
             | S::FilletArc { .. }
             | S::ArcFillet { .. }
             | S::ArcFilletArc { .. }
-            | S::FilletOne { .. },
+            | S::FilletOne(_),
             PieceRole::Arc,
         ) => Some(RadiusRole::Fillet),
         (S::ArcTo(spec), PieceRole::Leg)
         | (
             S::ArcFillet { spec, .. }
             | S::ArcFilletArc { spec, .. }
-            | S::FilletOne {
-                from: crate::FilletFrom::Arc(spec),
-                ..
-            },
+            | S::FilletOne(crate::Rounding::OffArc { from: spec, .. }),
             PieceRole::RunIn,
         ) if spec.carries_radius() => Some(RadiusRole::Carrier),
         (S::FilletArc { spec, .. } | S::ArcFilletArc { spec2: spec, .. }, PieceRole::RunOut)
@@ -272,10 +269,16 @@ pub(crate) fn radius_role<T: Real>(owner: &crate::Step<T>, role: PieceRole) -> O
             Some(RadiusRole::Carrier2)
         }
         (
-            S::FilletOne {
-                to: crate::FilletTo::Radius { .. },
-                ..
-            },
+            S::FilletOne(
+                crate::Rounding::OntoArc {
+                    to: crate::ArcArrival::Radius { .. },
+                    ..
+                }
+                | crate::Rounding::OffArc {
+                    to: crate::FilletTo::Arc(crate::ArcArrival::Radius { .. }),
+                    ..
+                },
+            ),
             PieceRole::RunOut,
         ) => Some(RadiusRole::Carrier2),
         _ => None,

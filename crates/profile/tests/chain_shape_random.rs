@@ -49,11 +49,11 @@ test_utils::gated_to![
 
 use geom_core::{Point2, Sign, Tol};
 use profile::{
-    ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, Arriving, Bearing, CoordinateAxis, FilletFrom,
-    FilletTo, FromForm, PathErrorKind, Pose, ReplayErrorKind, Segment, ShapeFault, ShapeFaultKind,
-    SpecForms, Step, StepForm, Target, TargetKind, TipState, ToForm, Verb, arc_specs_at,
-    chain_shape, chain_so_far, path_shape, replay, replay_open, replay_open_recording,
-    replay_recording,
+    ArcArrival, ArcData, ArcForm, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget,
+    Direction, FilletFrom, FilletTo, FromForm, LineArrival, PathErrorKind, ReplayErrorKind,
+    Segment, ShapeFault, ShapeFaultKind, SpecForms, Step, StepForm, Target, TargetKind, TipState,
+    ToForm, Verb, arc_specs_at, chain_shape, chain_so_far, path_shape, replay, replay_open,
+    replay_open_recording, replay_recording,
 };
 use test_utils::fuzz::Rng;
 
@@ -76,6 +76,14 @@ fn tgt(r: &mut Rng, k: TargetKind) -> Target<f64> {
         TargetKind::Point => Target::Point(pt(r)),
         TargetKind::Start => Target::Start,
         TargetKind::StartArriving => Target::StartArriving,
+    }
+}
+fn directed(r: &mut Rng, k: TargetKind) -> DirectedTarget<f64> {
+    let dir = direction(r);
+    match k {
+        TargetKind::Point => DirectedTarget::Point { p: pt(r), dir },
+        TargetKind::Start => DirectedTarget::Start { dir },
+        TargetKind::StartArriving => DirectedTarget::StartArriving,
     }
 }
 fn spec(r: &mut Rng, mode: ArcMode, k: Option<TargetKind>) -> ArcData<f64> {
@@ -192,7 +200,7 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
         }
         Verb::ArcOnto => {
             let k = anyk(r);
-            Step::ArcOnto(tgt(r, k))
+            Step::ArcOnto(directed(r, k))
         }
         Verb::ArcTo => Step::ArcTo(pick_spec(r, specs[0])),
         Verb::Fillet => Step::Fillet {
@@ -223,11 +231,8 @@ fn step(r: &mut Rng, verb: Verb, state: TipState) -> Step<f64> {
                 ToForm::Radius([ArcSide::Left, ArcSide::Right][r.below(2)]),
                 ToForm::Via(anyk(r)),
             ][r.below(5)];
-            Step::FilletOne {
-                from,
-                radius: r.range(0.2, 1.5),
-                to: to_of(r, to),
-            }
+            let to = to_of(r, to);
+            round_corner(r, from, to)
         }
         Verb::FarEndTo => Step::FarEndTo(pt(r)),
         Verb::CloseTo => Step::CloseTo,
@@ -284,45 +289,50 @@ fn spec_of(r: &mut Rng, form: ArcForm) -> ArcData<f64> {
     }
 }
 
-/// A bearing, written either way.
-fn bearing(r: &mut Rng) -> Bearing<f64> {
-    match r.below(2) {
-        0 => Bearing::Angle((r.below(8) as f64) * std::f64::consts::FRAC_PI_4),
-        _ => Bearing::Toward {
+/// A direction, written either way.
+fn direction(r: &mut Rng) -> Direction<f64> {
+    if r.below(2) == 0 {
+        Direction::Angle((r.below(8) as f64) * std::f64::consts::FRAC_PI_4)
+    } else {
+        Direction::Toward {
             dx: r.below(3) as f64 - 1.0,
             dy: r.below(3) as f64 - 1.0 + 0.5,
-        },
+        }
     }
+}
+
+/// The round corner between two sides, its round fresh.
+fn round_corner(r: &mut Rng, from: FilletFrom<f64>, to: FilletTo<f64>) -> Step<f64> {
+    let side = [ArcSide::Left, ArcSide::Right][r.below(2)];
+    Step::FilletOne(profile::test_support::rounding(
+        from,
+        r.range(0.2, 1.5),
+        side,
+        to,
+    ))
 }
 
 /// A `fillet_one`'s arrival of form `form`, with fresh values.
 fn to_of(r: &mut Rng, form: ToForm) -> FilletTo<f64> {
-    let pose = |r: &mut Rng| Pose {
-        point: pt(r),
-        dir: bearing(r),
-    };
-    let arriving = |r: &mut Rng, k| match k {
-        TargetKind::Point => Arriving::Point(pose(r)),
-        TargetKind::Start => Arriving::Start(bearing(r)),
-        TargetKind::StartArriving => Arriving::StartArriving,
-    };
+    let dir = direction(r);
     match form {
-        ToForm::Along => FilletTo::Along(pose(r)),
-        ToForm::EndsAt(k) => FilletTo::EndsAt(arriving(r, k)),
-        ToForm::Center(winding, k) => FilletTo::Center {
+        ToForm::Along => FilletTo::Line(LineArrival::Along { p: pt(r), dir }),
+        ToForm::EndsAt(k) => FilletTo::Line(LineArrival::EndsAt(directed(r, k))),
+        ToForm::Center(winding, k) => FilletTo::Arc(ArcArrival::Center {
             c: pt(r),
             winding,
             target: tgt(r, k),
-        },
-        ToForm::Radius(side) => FilletTo::Radius {
+        }),
+        ToForm::Radius(side) => FilletTo::Arc(ArcArrival::Radius {
             r: r.range(0.5, 3.0),
             side,
-            end: pose(r),
-        },
-        ToForm::Via(k) => FilletTo::Via {
+            p: pt(r),
+            dir,
+        }),
+        ToForm::Via(k) => FilletTo::Arc(ArcArrival::Via {
             q: pt(r),
-            end: arriving(r, k),
-        },
+            end: directed(r, k),
+        }),
     }
 }
 
@@ -344,7 +354,7 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
         StepForm::LineToCoordinate(axis) => coordinate_step(r, axis),
         StepForm::ArcTo(a) => Step::ArcTo(spec_of(r, a)),
         StepForm::EllipseTo(winding, k) => ellipse_step(r, winding, k),
-        StepForm::ArcOnto(k) => Step::ArcOnto(tgt(r, k)),
+        StepForm::ArcOnto(k) => Step::ArcOnto(directed(r, k)),
         StepForm::Fillet => Step::Fillet {
             radius: r.range(0.2, 1.5),
         },
@@ -361,14 +371,14 @@ fn redrawn(r: &mut Rng, step: &Step<f64>) -> Step<f64> {
             radius: r.range(0.2, 1.5),
             spec2: spec_of(r, b),
         },
-        StepForm::FilletOne(from, to) => Step::FilletOne {
-            from: match from {
+        StepForm::FilletOne(from, to) => {
+            let from = match from {
                 FromForm::Ahead => FilletFrom::Ahead,
                 FromForm::Arc(a) => FilletFrom::Arc(spec_of(r, a)),
-            },
-            radius: r.range(0.2, 1.5),
-            to: to_of(r, to),
-        },
+            };
+            let to = to_of(r, to);
+            round_corner(r, from, to)
+        }
         StepForm::FarEndTo => Step::FarEndTo(pt(r)),
         StepForm::CloseTo => Step::CloseTo,
         StepForm::Circle => Step::Circle {
@@ -1330,15 +1340,20 @@ fn each_order_refusal_refuses_at_the_replay_and_the_shape_alike() {
             "arc_onto(StartArriving) from the entry itself",
             vec![
                 Step::Start(p(1.0, 2.0)),
-                Step::ArcOnto(Target::StartArriving),
+                Step::ArcOnto(DirectedTarget::StartArriving),
             ],
             1,
             PathErrorKind::DegenerateArcChord,
         ),
         (
-            "arc_onto(Start) from the entry, directed after",
-            vec![Step::Start(p(1.0, 2.0)), Step::ArcOnto(Target::Start), east],
-            2,
+            "arc_onto(Start) from the entry itself",
+            vec![
+                Step::Start(p(1.0, 2.0)),
+                Step::ArcOnto(DirectedTarget::Start {
+                    dir: Direction::Toward { dx: 1.0, dy: 0.0 },
+                }),
+            ],
+            1,
             PathErrorKind::DegenerateArcChord,
         ),
         (

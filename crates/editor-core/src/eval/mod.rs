@@ -9910,6 +9910,13 @@ mod tag {
             POINT = 5,
             START_ARRIVING = 44,
         }
+        /// A written direction, where a target carries one: an angle, or
+        /// a ray by its components, each followed by its numbers; read
+        /// through [`super::direction_tag`].
+        direction {
+            ANGLE = 1,
+            TOWARD = 2,
+        }
         /// An arc's winding, where an arc mode carries one; read
         /// through [`super::winding_tag`].
         winding {
@@ -10963,17 +10970,27 @@ fn arc_mode_tag(mode: profile::ArcMode) -> u8 {
     }
 }
 
-/// The content-key tag of a step's target KIND — the payload-free
-/// projection of [`profile::Target`], the one place the choice is
-/// made so `target_tags_are_injective` can check it over
+/// The content-key tag of a step's target KIND, whether the target
+/// carries a direction or not — the one place the choice is made so
+/// `target_tags_are_injective` can check it over
 /// `profile::TargetKind::ALL`, the form list projected from the same
 /// declaration as the variants.
-fn target_tag(t: &profile::Target<f64>) -> u8 {
-    use profile::Target;
-    match t {
-        Target::Start => tag::target::START,
-        Target::StartArriving => tag::target::START_ARRIVING,
-        Target::Point(_) => tag::target::POINT,
+fn target_tag(kind: profile::TargetKind) -> u8 {
+    use profile::TargetKind as K;
+    match kind {
+        K::Start => tag::target::START,
+        K::StartArriving => tag::target::START_ARRIVING,
+        K::Point => tag::target::POINT,
+    }
+}
+
+/// The content-key tag of a direction's form, so that an angle and a ray
+/// are not one direction to the key.
+fn direction_tag<T: geom_core::Real>(d: &profile::Direction<T>) -> u8 {
+    use profile::Direction;
+    match d {
+        Direction::Angle(_) => tag::direction::ANGLE,
+        Direction::Toward { .. } => tag::direction::TOWARD,
     }
 }
 
@@ -11011,17 +11028,28 @@ fn side_tag(s: profile::ArcSide) -> u8 {
 /// and is a census: `tests/switch_program_vocabulary.rs`.
 fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
     use profile::{
-        ArcData, ArcSide, ArcSweep, Arriving, Bearing, FilletFrom, FilletTo, Pose, Step, Target,
+        ArcArrival, ArcData, ArcSide, ArcSweep, DirectedTarget, Direction, FilletFrom, FilletTo,
+        LineArrival, Step, Target,
     };
     fn f(h: &mut KeyHasher, v: f64) {
         h.write_tag(tag::step::FLOAT);
         h.write_u64(v.to_bits());
     }
     fn target(h: &mut KeyHasher, t: &Target<f64>) {
-        h.write_tag(target_tag(t));
+        h.write_tag(target_tag(t.kind()));
         if let Target::Point(p) = t {
             f(h, p.x);
             f(h, p.y);
+        }
+    }
+    fn direction(h: &mut KeyHasher, d: Direction<f64>) {
+        h.write_tag(direction_tag(&d));
+        match d {
+            Direction::Angle(theta) => f(h, theta),
+            Direction::Toward { dx, dy } => {
+                f(h, dx);
+                f(h, dy);
+            }
         }
     }
     fn winding(h: &mut KeyHasher, w: ArcSweep) {
@@ -11071,85 +11099,77 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
-    // The tag of a bearing is the director's that writes the same data.
-    fn bearing(h: &mut KeyHasher, dir: &Bearing<f64>) {
-        match dir {
-            Bearing::Angle(theta) => {
-                h.write_tag(verb_tag(profile::Verb::Angle));
-                f(h, *theta);
-            }
-            Bearing::Toward { dx, dy } => {
-                h.write_tag(verb_tag(profile::Verb::Toward));
-                f(h, *dx);
-                f(h, *dy);
-            }
+    fn directed(h: &mut KeyHasher, t: &DirectedTarget<f64>) {
+        h.write_tag(target_tag(t.kind()));
+        if let DirectedTarget::Point { p, .. } = t {
+            f(h, p.x);
+            f(h, p.y);
         }
-    }
-    fn pose(h: &mut KeyHasher, p: &Pose<f64>) {
-        f(h, p.point.x);
-        f(h, p.point.y);
-        bearing(h, &p.dir);
-    }
-    fn arriving(h: &mut KeyHasher, end: &Arriving<f64>) {
-        match end {
-            Arriving::Point(p) => {
-                h.write_tag(tag::target::POINT);
-                pose(h, p);
-            }
-            Arriving::Start(dir) => {
-                h.write_tag(tag::target::START);
-                bearing(h, dir);
-            }
-            Arriving::StartArriving => h.write_tag(tag::target::START_ARRIVING),
+        if let Some(dir) = t.dir() {
+            direction(h, dir);
         }
     }
     fn arrival(h: &mut KeyHasher, to: &FilletTo<f64>) {
         match to {
-            FilletTo::Along(p) => {
+            FilletTo::Line(LineArrival::Along { p, dir }) => {
                 h.write_tag(tag::fillet_side::ALONG);
-                pose(h, p);
+                f(h, p.x);
+                f(h, p.y);
+                direction(h, *dir);
             }
-            FilletTo::EndsAt(end) => {
+            FilletTo::Line(LineArrival::EndsAt(end)) => {
                 h.write_tag(tag::fillet_side::ENDS_AT);
-                arriving(h, end);
+                directed(h, end);
             }
-            FilletTo::Center {
+            FilletTo::Arc(ArcArrival::Center {
                 c,
                 winding: w,
                 target: t,
-            } => {
+            }) => {
                 h.write_tag(tag::fillet_side::CENTER);
                 f(h, c.x);
                 f(h, c.y);
                 winding(h, *w);
                 target(h, t);
             }
-            FilletTo::Radius { r, side: sd, end } => {
+            FilletTo::Arc(ArcArrival::Radius {
+                r,
+                side: sd,
+                p,
+                dir,
+            }) => {
                 h.write_tag(tag::fillet_side::RADIUS);
                 f(h, *r);
                 side(h, *sd);
-                pose(h, end);
+                f(h, p.x);
+                f(h, p.y);
+                direction(h, *dir);
             }
-            FilletTo::Via { q, end } => {
+            FilletTo::Arc(ArcArrival::Via { q, end }) => {
                 h.write_tag(tag::fillet_side::VIA);
                 f(h, q.x);
                 f(h, q.y);
-                arriving(h, end);
+                directed(h, end);
             }
         }
     }
     h.write_tag(verb_tag(step.verb()));
     match step {
-        Step::FilletOne { from, radius, to } => {
-            match from {
+        Step::FilletOne(fillet) => {
+            match fillet.from() {
                 FilletFrom::Ahead => h.write_tag(tag::fillet_side::AHEAD),
                 FilletFrom::Arc(sp) => {
                     h.write_tag(tag::fillet_side::ARC);
-                    spec(h, sp);
+                    spec(h, &sp);
                 }
             }
-            f(h, *radius);
-            arrival(h, to);
+            f(h, fillet.radius());
+            // Which of the two kinds of round it is follows from the sides,
+            // which are tagged.
+            if let Some(turns) = fillet.turns() {
+                side(h, turns);
+            }
+            arrival(h, &fillet.to());
         }
         Step::Start(p) | Step::At(p) | Step::FarEndTo(p) => {
             f(h, p.x);
@@ -11163,7 +11183,8 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
         Step::Turn(delta) => f(h, *delta),
         Step::Line(len) => f(h, *len),
-        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) => target(h, t),
+        Step::ArcOnto(t) => directed(h, t),
         Step::LineToCoordinate { axis, at } => {
             h.write_tag(match axis {
                 profile::CoordinateAxis::X => tag::step::COORDINATE_X,
@@ -11267,7 +11288,10 @@ fn feed_step(h: &mut KeyHasher, step: &profile::Step<f64>) {
 /// [`feed_step`] is: a verb the transition table gains must break this
 /// file at compile rather than fall silently out of the key.
 fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
-    use profile::{ArcData, Arriving, Bearing, FilletFrom, FilletTo, Pose, Step, Target};
+    use profile::{
+        ArcArrival, ArcData, DirectedTarget, Direction, FilletFrom, FilletTo, LineArrival, Step,
+        Target,
+    };
     fn f<T: ContentBits>(h: &mut KeyHasher, v: &T) {
         h.write_tag(tag::program::LANE_SCALAR);
         v.feed(h);
@@ -11311,46 +11335,49 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             ArcData::End { target: t } => target(h, t),
         }
     }
-    fn bearing<T: ContentBits>(h: &mut KeyHasher, dir: &Bearing<T>) {
+    fn direction<T: ContentBits>(h: &mut KeyHasher, dir: Direction<T>) {
         match dir {
-            Bearing::Angle(theta) => f(h, theta),
-            Bearing::Toward { dx, dy } => {
-                f(h, dx);
-                f(h, dy);
+            Direction::Angle(theta) => f(h, &theta),
+            Direction::Toward { dx, dy } => {
+                f(h, &dx);
+                f(h, &dy);
             }
         }
     }
-    fn pose<T: ContentBits>(h: &mut KeyHasher, p: &Pose<T>) {
-        pt(h, &p.point);
-        bearing(h, &p.dir);
-    }
-    fn arriving<T: ContentBits>(h: &mut KeyHasher, end: &Arriving<T>) {
-        match end {
-            Arriving::Point(p) => pose(h, p),
-            Arriving::Start(dir) => bearing(h, dir),
-            Arriving::StartArriving => {}
+    // Which form a directed target has, and its direction, is structural
+    // and rides the f64 stream.
+    fn directed<T: ContentBits>(h: &mut KeyHasher, t: &DirectedTarget<T>) {
+        if let DirectedTarget::Point { p, .. } = t {
+            pt(h, p);
+        }
+        if let Some(dir) = t.dir() {
+            direction(h, dir);
         }
     }
     match step {
-        Step::FilletOne { from, radius, to } => {
-            if let FilletFrom::Arc(s) = from {
-                spec(h, s);
+        Step::FilletOne(fillet) => {
+            if let FilletFrom::Arc(s) = fillet.from() {
+                spec(h, &s);
             }
-            f(h, radius);
-            match to {
-                FilletTo::Along(p) => pose(h, p),
-                FilletTo::EndsAt(end) => arriving(h, end),
-                FilletTo::Center { c, target: t, .. } => {
-                    pt(h, c);
-                    target(h, t);
+            f(h, &fillet.radius());
+            match fillet.to() {
+                FilletTo::Line(LineArrival::Along { p, dir }) => {
+                    pt(h, &p);
+                    direction(h, dir);
                 }
-                FilletTo::Radius { r, end, .. } => {
-                    f(h, r);
-                    pose(h, end);
+                FilletTo::Line(LineArrival::EndsAt(end)) => directed(h, &end),
+                FilletTo::Arc(ArcArrival::Center { c, target: t, .. }) => {
+                    pt(h, &c);
+                    target(h, &t);
                 }
-                FilletTo::Via { q, end } => {
-                    pt(h, q);
-                    arriving(h, end);
+                FilletTo::Arc(ArcArrival::Radius { r, p, dir, .. }) => {
+                    f(h, &r);
+                    pt(h, &p);
+                    direction(h, dir);
+                }
+                FilletTo::Arc(ArcArrival::Via { q, end }) => {
+                    pt(h, &q);
+                    directed(h, &end);
                 }
             }
         }
@@ -11363,7 +11390,8 @@ fn feed_lane_step<T: ContentBits>(h: &mut KeyHasher, step: &profile::Step<T>) {
             f(h, dy);
         }
         Step::Tangent | Step::Cusp | Step::CloseTo => {}
-        Step::LineTo(t) | Step::ArcOnto(t) => target(h, t),
+        Step::LineTo(t) => target(h, t),
+        Step::ArcOnto(t) => directed(h, t),
         Step::ArcTo(s) => spec(h, s),
         Step::EllipseTo {
             c,
@@ -12122,6 +12150,84 @@ mod tag_vocabulary_tests {
     };
     use crate::names::SegTag;
 
+    /// **An `arc_onto`'s direction reaches both keys**: its form, each
+    /// of its numbers and its target, so no two of these steps share one.
+    #[test]
+    fn a_target_s_direction_is_keyed_by_its_form_and_its_numbers() {
+        use profile::{DirectedTarget, Direction, Step};
+        let p = geom_core::Point2 { x: 1.0, y: 2.0 };
+        let toward = |dx, dy| Direction::Toward { dx, dy };
+        let steps: Vec<Step<f64>> = [
+            DirectedTarget::Point {
+                p,
+                dir: Direction::Angle(1.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: Direction::Angle(2.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(1.0, 2.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(1.0, 3.0),
+            },
+            DirectedTarget::Point {
+                p,
+                dir: toward(3.0, 2.0),
+            },
+            DirectedTarget::Start {
+                dir: Direction::Angle(1.0),
+            },
+            DirectedTarget::Start {
+                dir: toward(1.0, 2.0),
+            },
+            DirectedTarget::StartArriving,
+        ]
+        .into_iter()
+        .map(Step::ArcOnto)
+        .collect();
+        for (i, a) in steps.iter().enumerate() {
+            for b in &steps[i + 1..] {
+                let whole = |step| {
+                    let mut h = KeyHasher::new();
+                    feed_step(&mut h, step);
+                    h.finish()
+                };
+                assert_ne!(whole(a), whole(b), "{a:?} and {b:?}");
+                // The lane reads a target's numbers alone, and the point
+                // and the start differ there by the point's.
+                let lane = |step| {
+                    let mut h = KeyHasher::new();
+                    feed_lane_step(&mut h, step);
+                    h.finish()
+                };
+                assert_ne!(lane(a), lane(b), "{a:?} and {b:?}, by the lane");
+            }
+        }
+        // The form is written into the key, and not told by the count of
+        // numbers after it.
+        for (dir, form, numbers) in [
+            (Direction::Angle(1.0), 1, vec![1.0_f64]),
+            (toward(1.0, 2.0), 2, vec![1.0, 2.0]),
+        ] {
+            let step = Step::ArcOnto(DirectedTarget::Start { dir });
+            let mut fed = KeyHasher::new();
+            feed_step(&mut fed, &step);
+            let mut by_hand = KeyHasher::new();
+            by_hand.write_tag(verb_tag(step.verb()));
+            by_hand.write_tag(target_tag(profile::TargetKind::Start));
+            by_hand.write_tag(form);
+            for number in numbers {
+                by_hand.write_tag(tag::step::FLOAT);
+                by_hand.write_u64(number.to_bits());
+            }
+            assert_eq!(fed.finish(), by_hand.finish(), "{dir:?}");
+        }
+    }
+
     /// **The seam-arrival target tag is reachable and distinct.**
     /// `START_ARRIVING` is the third word of the target vocabulary
     /// (`tag::target`), beside `START` and `POINT`; `43`, the retired
@@ -12546,6 +12652,28 @@ mod tag_vocabulary_tests {
         );
     }
 
+    /// A direction's form: two words, injective and pinned, over the
+    /// forms the match forces.
+    #[test]
+    fn direction_tags_are_injective() {
+        use profile::Direction;
+        let (angle, toward) = (
+            Direction::Angle(1.0),
+            Direction::Toward { dx: 1.0, dy: 2.0 },
+        );
+        let form = |d: Direction<f64>| match d {
+            Direction::Angle(_) => 0,
+            Direction::Toward { .. } => 1,
+        };
+        injective_and_pinned(
+            "direction",
+            &[angle, toward],
+            |d| super::direction_tag(&d),
+            &[(angle, 1), (toward, 2)],
+            |a, b| form(a) == form(b),
+        );
+    }
+
     /// An arc's side: two words, injective and pinned, over the closed
     /// list the match forces.
     #[test]
@@ -12571,24 +12699,18 @@ mod tag_vocabulary_tests {
     ///
     /// `closed_list!` cannot build the list here — `Target` carries a
     /// payload, so its members are values rather than words — but
-    /// `TargetKind::ALL` is that list, and the witness below is a match
-    /// on the tag: a form the vocabulary gains has no arm, so it fails
-    /// to compile rather than quietly going untagged, and
+    /// `TargetKind::ALL` is that list, and [`target_tag`] a match on it:
+    /// a form the vocabulary gains has no arm, so it fails to compile
+    /// rather than quietly going untagged, and
     /// [`injective_and_pinned`]'s pin-count clause then refuses it a
     /// missing committed number.
     #[test]
     fn target_tags_are_injective() {
-        use profile::{Target, TargetKind};
-        let origin = geom_core::Point2 { x: 0.0, y: 0.0 };
-        let witness = |kind: TargetKind| match kind {
-            TargetKind::Start => Target::Start,
-            TargetKind::StartArriving => Target::StartArriving,
-            TargetKind::Point => Target::Point(origin),
-        };
+        use profile::TargetKind;
         injective_and_pinned(
             "target",
             TargetKind::ALL,
-            |kind| target_tag(&witness(kind)),
+            target_tag,
             &[
                 (TargetKind::Start, 4),
                 (TargetKind::StartArriving, 44),
@@ -12600,7 +12722,7 @@ mod tag_vocabulary_tests {
             assert!(
                 TargetKind::ALL
                     .iter()
-                    .all(|kind| target_tag(&witness(*kind)) != *retired)
+                    .all(|&kind| target_tag(kind) != *retired)
             );
         }
     }

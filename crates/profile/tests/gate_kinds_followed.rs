@@ -363,10 +363,10 @@ const DRIVEN: &[Driven] = &[
                     .fillet_one(
                         profile::Ahead,
                         1.0,
-                        profile::Line::along(profile::Pose {
-                            point: Point2::new(1.0, 0.0),
-                            dir: profile::Bearing::Angle(5.0 * e),
-                        }),
+                        profile::Line::along((
+                            Point2::new(1.0, 0.0),
+                            profile::path::program::angle(5.0 * e),
+                        )),
                         tol(),
                     ),
             )

@@ -249,7 +249,7 @@ pub(super) fn resolve_arc_arrival<T: geom_core::Decide>(
             bound_at,
             &side,
             ArrivalSide::Ending(arrival),
-            radius,
+            (radius, None),
             tol,
         )?;
         core.emit_fillet_in(&fitted, &side, false)?;
@@ -376,7 +376,7 @@ pub(super) fn resolve_arc_close<T: geom_core::Decide>(
             bound_at,
             &side,
             ArrivalSide::Ending(arrival),
-            radius,
+            (radius, None),
             tol,
         )?;
         core.emit_fillet_in(&fitted, &side, false)?;

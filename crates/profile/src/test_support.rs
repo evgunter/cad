@@ -157,8 +157,6 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
             arrival(via(Target::Point(Point2::new(10.0, 10.0)))),
         ],
         TipState::ViaArrivalStart => vec![Step::Tangent, arrival(via(Target::Start))],
-        TipState::ArcOnto => vec![Step::ArcOnto(Target::Point(Point2::new(20.0, 10.0)))],
-        TipState::ArcOntoStart => vec![Step::ArcOnto(Target::Start)],
         TipState::Closed => vec![
             Step::LineTo(Target::Point(Point2::new(0.0, 10.0))),
             Step::LineTo(Target::Start),
@@ -170,7 +168,7 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
 /// takes each state, then [`way_in`]. The fused and fillet ways in take
 /// their bearing from `start, angle 0`, which puts the tip at the origin
 /// heading `+x`, in place of the `tangent` that they take at a leg's end;
-/// `turn`, `arc_onto` and the closing legs need a leg end, `start` then a leg
+/// `turn` and the closing legs need a leg end, `start` then a leg
 /// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
@@ -359,9 +357,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .arc_to(crate::End { p: p(0.25, 1.0) }, t)
                 .unwrap()
-                .arc_onto(crate::Start, t)
-                .unwrap()
-                .toward(l(-1.0), l(0.0), t)
+                .arc_onto(crate::Start.arrives(crate::toward(l(-1.0), l(0.0))), t)
                 .unwrap()
                 .loop_
         }
@@ -494,3 +490,22 @@ pub const ARC_VERBS: [(&str, f64, f64); 15] = [
     ("arc len cw", 1.0, 0.05),
     ("radius", 2.0, 1.0e-4),
 ];
+
+/// The [`Rounding`](crate::Rounding) between two sides: `radius`, turning
+/// to `side` where either is an arc. What a test that varies the sides
+/// writes; a step holds the one its sides admit.
+#[must_use]
+pub fn rounding<T: Real>(
+    from: crate::FilletFrom<T>,
+    radius: T,
+    side: crate::ArcSide,
+    to: crate::FilletTo<T>,
+) -> crate::Rounding<T> {
+    use crate::{FilletFrom, FilletTo, Rounding};
+    let round = crate::Radius { r: radius, side };
+    match (from, to) {
+        (FilletFrom::Ahead, FilletTo::Line(to)) => Rounding::Lines { r: radius, to },
+        (FilletFrom::Ahead, FilletTo::Arc(to)) => Rounding::OntoArc { round, to },
+        (FilletFrom::Arc(from), to) => Rounding::OffArc { from, round, to },
+    }
+}
