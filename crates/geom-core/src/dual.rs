@@ -1481,6 +1481,52 @@ where
         self.value.plain_constant()
     }
 
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let read = read();
+        core::array::from_fn(|i| Self {
+            value: exact[i].value,
+            deriv: read[i].deriv,
+        })
+    }
+
+    /// The tangents are chosen slot by slot, and never by what another
+    /// slot does.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        let mut moves = vec![false; D::SLOTS];
+        for x in by {
+            let mut slot = moves.iter_mut();
+            x.deriv.each(|d| {
+                if let Some(m) = slot.next() {
+                    *m |= d.plain_constant() != Some(0.0);
+                }
+            });
+        }
+        if !moves.contains(&true) {
+            return exact;
+        }
+        let read = read();
+        core::array::from_fn(|i| {
+            let mut slot = moves.iter();
+            Self {
+                value: exact[i].value,
+                deriv: exact[i].deriv.zip(read[i].deriv, |own, theirs| {
+                    if slot.next() == Some(&true) {
+                        theirs
+                    } else {
+                        own
+                    }
+                }),
+            }
+        })
+    }
+
     fn split_projective<A: crate::spline::ProjectiveSplit<Self>>(arm: A) -> A::Out {
         T::split_projective(crate::spline::projective::DualArm(
             arm,
@@ -3622,6 +3668,44 @@ mod tests {
             let many = Weights::new(moving).unwrap();
             assert_eq!(one.constant(), Some(1.0));
             assert_eq!(many.constant(), None);
+        }
+
+        /// **A value held while its tangent is read elsewhere**: the
+        /// value is `exact`'s, and `read` gives the tangent in each slot
+        /// that a member of `by` moves in, a NaN one among them, and in no
+        /// other. `read` is not run where nothing moves, nor at `f64`. A
+        /// symbol over a dual is `read` whole where something moves.
+        #[test]
+        fn a_value_moves_as_read_only_in_the_slots_that_move_it() {
+            use crate::spline::SpanLocate;
+            use crate::{Dual64x4, Sym};
+            let of = |v: f64, d: [f64; 4]| Dual::<f64, _>::new(v, Slots(d));
+            let exact = of(1.0, [1.0, 2.0, 3.0, 4.0]);
+            let read = of(9.0, [10.0, 20.0, 30.0, 40.0]);
+            let by = [
+                of(5.0, [0.0, 1.0, -0.0, 0.0]),
+                of(5.0, [0.0, 0.0, 0.0, f64::NAN]),
+            ];
+            let [got] = Dual64x4::moving_as([exact], &by, || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, [1.0, 20.0, 3.0, 40.0]));
+            let [got] = Dual64x4::read_exactly([exact], || [read]);
+            assert_eq!((got.value, got.deriv.0), (1.0, read.deriv.0));
+            let unread = || -> [Dual64x4; 1] { panic!("nothing moves") };
+            let [got] = Dual64x4::moving_as([exact], &[Dual64x4::still(5.0)], unread);
+            assert_eq!(got.deriv.0, exact.deriv.0);
+            assert_eq!(
+                f64::moving_as([1.0], &[5.0], || panic!("no tangent")),
+                [1.0]
+            );
+
+            let sym = |x: Dual64| Sym::opaque(x);
+            let (a, b) = (sym(Dual64::constant(1.0)), sym(Dual64::new(1.0, 3.0)));
+            let rate = |by: Dual64| Sym::moving_as([a], &[sym(by)], || [b])[0].value().deriv;
+            assert_eq!(
+                [rate(Dual64::constant(5.0)), rate(Dual64::variable(5.0))],
+                [0.0, 3.0]
+            );
+            assert_eq!(Sym::read_exactly([a], || [b])[0].value().deriv, 3.0);
         }
 
         /// **A value is a plain constant only with every slot exactly

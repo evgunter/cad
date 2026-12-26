@@ -1230,6 +1230,12 @@ fn chord_length_parameters<T: SpanLocate>(
 /// output weights of a constant-weight row are section 0's weight for
 /// that row (the constant `1` for an integral row), never a solved value.
 ///
+/// The constancy is of the weights' values, and at a dual one section's
+/// weight may move where another's does not. Such a row keeps the lane's
+/// values, and moves as the homogeneous solve of it does
+/// ([`SpanLocate::moving_as`]): its points and its weight channel are
+/// rational at every other value of the parameter.
+///
 /// A rational row comes out bitwise as a whole-surface homogeneous solve
 /// would give it: the collocation solve factors the matrix once from the
 /// parameters alone and substitutes each right-hand-side column
@@ -1380,25 +1386,33 @@ fn skin_with<T: SpanLocate>(
             })
         })
         .collect();
-    let rows: Vec<Vec<T>> = sections
-        .iter()
-        .map(|c| {
-            let mut row = Vec::new();
-            for ((p, w), lane) in c.control().iter().zip(c.weights()).zip(&constant) {
-                if lane.is_some() {
-                    row.extend(p.to_array());
-                } else {
-                    row.extend([p.x * *w, p.y * *w, p.z * *w, *w]);
+    let rows = |constant: &[Option<T>]| -> Vec<Vec<T>> {
+        sections
+            .iter()
+            .map(|c| {
+                let mut row = Vec::new();
+                for ((p, w), lane) in c.control().iter().zip(c.weights()).zip(constant) {
+                    if lane.is_some() {
+                        row.extend(p.to_array());
+                    } else {
+                        row.extend([p.x * *w, p.y * *w, p.z * *w, *w]);
+                    }
                 }
-            }
-            row
-        })
-        .collect();
-    let (knots_v, solved) = match stated {
-        Some(knots) => interpolate_columns_over(params, knots.clone(), &rows),
-        None => interpolate_columns_in(params, v_degree, &rows),
-    }
-    .map_err(|e| SkinError::Fit(Built::new(e)))?;
+                row
+            })
+            .collect()
+    };
+    let solve = |rows: &[Vec<T>]| {
+        match stated {
+            Some(knots) => interpolate_columns_over(params, knots.clone(), rows),
+            None => interpolate_columns_in(params, v_degree, rows),
+        }
+        .map_err(|e| SkinError::Fit(Built::new(e)))
+    };
+    let (knots_v, solved) = solve(&rows(&constant))?;
+    // Every lane solved with its weights: how a constant lane moves where
+    // one of its sections' weights does.
+    let weighted = std::cell::OnceCell::new();
     // Into the surface's u-major layout, `idx = iu · nv + iv`. A lane
     // whose sections all hold one stored point (a pinned corner) is that
     // point in every row, passed through unsolved, so a corner the loft
@@ -1413,9 +1427,21 @@ fn skin_with<T: SpanLocate>(
         let one_point = geom_brep::chart_singularity::one_stored_row(
             &sections.iter().map(|c| c.control()[i]).collect::<Vec<_>>(),
         );
-        for row in &solved {
+        let by: Vec<T> = sections.iter().map(|s| s.weights()[i]).collect();
+        for (iv, row) in solved.iter().enumerate() {
             let (point, weight) = if let Some(c) = lane {
-                (Point3::new(row[at], row[at + 1], row[at + 2]), *c)
+                let [x, y, z, w] =
+                    T::moving_as([row[at], row[at + 1], row[at + 2], *c], &by, || {
+                        let whole = weighted.get_or_init(|| solve(&rows(&vec![None; n])));
+                        // Unreached: a solve refuses on the parameters
+                        // alone, and these were not refused above.
+                        let Ok((_, whole)) = whole else {
+                            return [geom_core::spline::poison_from(*c); 4];
+                        };
+                        let [x, y, z, w] = core::array::from_fn(|c| whole[iv][4 * i + c]);
+                        [x / w, y / w, z / w, w]
+                    });
+                (Point3::new(x, y, z), w)
             } else {
                 let (x, y, z, w) = (row[at], row[at + 1], row[at + 2], row[at + 3]);
                 (Point3::new(x / w, y / w, z / w), w)
@@ -3077,6 +3103,118 @@ mod ending_tests {
                 1,
                 "one repair, the door's: {text}"
             );
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod moving_weight_tests {
+    use super::*;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Dual64, Dual64x4, TangentSlot, Vec3};
+
+    /// Three quadratic sections, each weight and point of the middle
+    /// column at `at(section)`: weights `1, w, 1`, equal in value.
+    fn sections<T: SpanLocate>(at: impl Fn(f64) -> T, w: [T; 3]) -> Vec<NurbsCurve3<T>> {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        (0..3)
+            .map(|k| {
+                let z = [0.0, 0.7, 2.0][k];
+                let net = [
+                    [0.0, 0.1 * z, z],
+                    [1.0, 2.0 + z, z],
+                    [2.0 + 0.3 * z, 0.0, z],
+                ];
+                NurbsCurve3::new(
+                    Knots::from(knots.clone()).fixture_at(&at),
+                    net.map(|[x, y, z]| Point3::new(at(x), at(y), at(z)))
+                        .to_vec(),
+                    vec![at(1.0), w[k], at(1.0)],
+                )
+                .unwrap()
+            })
+            .collect()
+    }
+
+    /// **A constant-weight row moves as the skin of its sections does**:
+    /// one section's weight moves and the others, equal to it, do not. At
+    /// a dual the skinned wall keeps the plain skin's bits, and its
+    /// tangent is the central difference of the plain skin, which is
+    /// rational on both sides. A four-slot skin gives each slot the
+    /// one-slot skin's tangent bit for bit, a still slot among them. Red
+    /// where the lane drops a section's weight's tangent.
+    #[test]
+    fn a_constant_weight_row_moves_with_one_sections_weight() {
+        const H: f64 = 1e-5;
+        let plain = |w: [f64; 3]| skin(&sections(|x| x, w), 2).unwrap();
+        let c = Dual64::constant;
+        let base = plain([0.8; 3]);
+        let one: Vec<_> = (0..3)
+            .map(|k| {
+                let mut w = [c(0.8); 3];
+                w[k] = Dual64::variable(0.8);
+                skin(&sections(c, w), 2).unwrap()
+            })
+            .collect();
+        let still = skin(&sections(c, [c(0.8); 3]), 2).unwrap();
+        let four = skin(
+            &sections(
+                Dual64x4::still,
+                [0, 1, 2].map(|k| Dual64x4::seeded(0.8, TangentSlot(k)).unwrap()),
+            ),
+            2,
+        )
+        .unwrap();
+        let flat = |p: Point3<Dual64>| p.to_array();
+        for (k, dual) in one.iter().enumerate() {
+            let moved = |h: f64| {
+                let mut w = [0.8; 3];
+                w[k] += h;
+                plain(w)
+            };
+            let (ahead, behind) = (moved(H), moved(-H));
+            let mut most = 0.0_f64;
+            for (u, v) in [(0.3, 0.0), (0.37, 0.2), (0.5, 0.35), (0.8, 0.9), (0.6, 1.0)] {
+                let got = dual.eval(c(u), c(v)).to_array();
+                let fd: Vec3<f64> = (ahead.eval(u, v) - behind.eval(u, v)) * (0.5 / H);
+                for (g, fd) in got.iter().zip(fd.to_array()) {
+                    assert!(
+                        (g.deriv - fd).abs() < 1e-8,
+                        "section {k} at ({u}, {v}): {g:?}, {fd}"
+                    );
+                    most = most.max(fd.abs());
+                }
+            }
+            assert!(most > 0.05, "section {k}'s weight moves the wall");
+        }
+        let all = one.iter().chain([&still]).enumerate();
+        for (slot, dual) in all {
+            for (i, (p, q)) in dual.control().iter().zip(four.control()).enumerate() {
+                let want = base.control()[i].to_array();
+                for ((p, q), want) in flat(*p).iter().zip(q.to_array()).zip(want) {
+                    assert_eq!(p.value.to_bits(), want.to_bits(), "slot {slot}, point {i}");
+                    assert_eq!(q.value.to_bits(), want.to_bits(), "four slots, point {i}");
+                    assert_eq!(
+                        p.deriv.to_bits(),
+                        q.slot(TangentSlot(slot)).unwrap().to_bits(),
+                        "slot {slot}, {i}"
+                    );
+                }
+            }
+            for (i, (w, q)) in dual.weights().iter().zip(four.weights()).enumerate() {
+                let want = base.weights()[i].to_bits();
+                assert_eq!(
+                    (w.value.to_bits(), q.value.to_bits()),
+                    (want, want),
+                    "weight {i}"
+                );
+                assert_eq!(
+                    w.deriv.to_bits(),
+                    q.slot(TangentSlot(slot)).unwrap().to_bits(),
+                    "slot {slot}, weight {i}"
+                );
+            }
         }
     }
 }

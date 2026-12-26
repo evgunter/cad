@@ -1480,3 +1480,7 @@ The orchestrator's scheduled check-in is deleted.
 - `flag-and-pivot-pose-kinds` (P1, H): `msolve/flag-and-pivot`. **Dual**: persisted vocabulary, hard to change later.
 - `a-consistent-second-mate-after-a-rest-is-refused` (P1, H, design): with the designers. It overlaps the flag kind, which gives one spelling of "seated and flush"; the fork is about composition.
 - `flag-and-pivot-pose-kinds`, kernel half: PR 10782. `VarKind` gains `Pivot` (Revolute) and `Flag` (Prismatic). What a mate of either leaves is read from the coset's own turns and slides (`SubgroupFamily::turns`), with no rule of their own beside it. The unit's rung-1 composition and the viewer's pick are split into `a-flag-or-pivot-mate-is-structural-for-the-walls-and-seats-it-makes` and `the-viewer-picks-a-flag-and-a-pivot`.
+
+### 2026-12-26 — `read_exactly` moves to geom-core (from CURVE)
+
+`SolveScalar::read_exactly` is `SpanLocate::read_exactly` in geom-core now, with the same answer at every scalar, and `SolveScalar::holds_a_tangent` is gone with it: `Sym` asks the scalar that it wraps by the door itself. The mate solver's callers are unchanged. The reason is CURVE's `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`, whose readers need the same door below the editor.

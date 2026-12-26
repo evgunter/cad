@@ -96,6 +96,49 @@ pub fn boundary_iso_v<T: SpanLocate>(
     NurbsCurve3::new(s.knot_values_u().clone(), control, weights).map_err(Built::new)
 }
 
+/// **The collapse of [`interior_iso_u`] over every weight**: per `j`, the
+/// point `Σᵢ Nᵢ·wᵢⱼ·P_ij / W_j` and its weight, `W_j = Σᵢ Nᵢ·wᵢⱼ` where
+/// `along_u` and `W_j / Σᵢ Nᵢ·wᵢ₀` elsewhere, whose value is the row's `1`.
+/// It is the same curve for every weight net, in weights that need be no
+/// structure, so it is read for how the row moves. `u` locates a span.
+fn whole_collapse<T: SpanLocate>(s: &NurbsSurface<T>, u: T, along_u: bool) -> Vec<[T; 4]> {
+    let nv = s.control_counts().1;
+    let ku = s.knot_values_u();
+    let spans = ku
+        .locate(u)
+        .into_iter()
+        .flat_map(|(first, last)| first.span().index()..=last.span().index())
+        .filter_map(|index| ku.span(index));
+    let rows = spans.map(|span| {
+        let base = span.span().first_control();
+        let n = basis_funs_in(span, u);
+        let sum = |of: &dyn Fn(usize) -> T| {
+            (n.iter().enumerate()).fold(T::zero(), |acc, (r, nr)| acc + *nr * of((base + r) * nv))
+        };
+        let (control, w) = (s.control(), s.weights());
+        let scale = if along_u { T::one() } else { sum(&|i| w[i]) };
+        (0..nv)
+            .map(|j| {
+                let of = |c: fn(Point3<T>) -> T| sum(&|i| w[i + j] * c(control[i + j]));
+                let on = sum(&|i| w[i + j]);
+                [
+                    of(|p| p.x) / on,
+                    of(|p| p.y) / on,
+                    of(|p| p.z) / on,
+                    on / scale,
+                ]
+            })
+            .collect::<Vec<[T; 4]>>()
+    });
+    rows.reduce(|a, b| {
+        a.iter()
+            .zip(&b)
+            .map(|(a, b)| core::array::from_fn(|c| a[c].enclosure_hull(b[c])))
+            .collect()
+    })
+    .unwrap_or_default()
+}
+
 /// **The interior iso-curve `u = u*` of a clamped surface, by de Boor
 /// collapse** — the curve `S(u*, ·)` in the surface's own `v` spline
 /// space (`knots_v`, degree `q`), with control polygon
@@ -128,7 +171,10 @@ pub fn boundary_iso_v<T: SpanLocate>(
 ///
 /// A polynomial net is both at once; any other net refuses
 /// [`IsoRowError::WeightsNotSeparable`]. The tests are bitwise on
-/// stored structure, never a banded compare.
+/// stored structure, never a banded compare. They read the weights'
+/// values, and at a dual a weight may move out of its case: the row's
+/// points and weights then move as the collapse over every weight does
+/// ([`SpanLocate::moving_as`]).
 ///
 /// **At the interval scalar** `u*` may straddle a knot: every span it
 /// overlaps is collapsed on its own polynomial and the rows are hulled
@@ -232,9 +278,19 @@ pub fn interior_iso_u<T: SpanLocate>(
     }
     // The locator's range is inclusive and its ends are validated
     // spans, so at least one iteration produced a row.
-    let Some(control) = hulled else {
+    let Some(mut control) = hulled else {
         unreachable!("locate_spans returned no nonempty span")
     };
+    // The two cases hold of the weights' values. Where a weight moves out
+    // of its case, the row moves as the collapse over every weight does.
+    let mut weights = weights;
+    let whole = std::cell::OnceCell::new();
+    for (j, (q, wj)) in control.iter_mut().zip(&mut weights).enumerate() {
+        let [x, y, z, on] = T::moving_as([q.x, q.y, q.z, *wj], w, || {
+            whole.get_or_init(|| whole_collapse(s, u, along_u_constant))[j]
+        });
+        (*q, *wj) = (Point3::new(x, y, z), on);
+    }
     NurbsCurve3::new(s.knot_values_v().clone(), control, weights).map_err(|e| {
         IsoRowError::Structure {
             source: Built::new(e),
@@ -530,6 +586,68 @@ mod tests {
             }
         }
         assert!(moved, "the held weight reached no point of the row");
+    }
+
+    /// **A weight that moves out of its case moves the row as it moves the
+    /// surface**: on nets whose weights are constant along `u`, along `v`
+    /// and both, one weight moves alone. The row is the surface at
+    /// `(u*, v)`, value and tangent, its values the plain row's bit for
+    /// bit. Red where a case drops the weights that it reads as constant.
+    #[test]
+    fn a_weight_moving_out_of_its_case_moves_the_row() {
+        use geom_core::Dual64;
+        let s = surface();
+        let c = Dual64::constant;
+        let nets = [
+            [1.0; 6],
+            [0.6, 1.7, 0.6, 1.7, 0.6, 1.7],
+            [0.6, 0.6, 1.7, 1.7, 0.9, 0.9],
+        ];
+        for (net, u) in nets.iter().flat_map(|n| [(n, 0.3), (n, 0.5), (n, 0.8)]) {
+            let plain = NurbsSurface::new(
+                s.knot_values_u().clone(),
+                s.knot_values_v().clone(),
+                s.control().to_vec(),
+                net.to_vec(),
+            )
+            .unwrap();
+            let plain = interior_iso_u(&plain, u).unwrap();
+            let mut moved = false;
+            for k in 0..net.len() {
+                let mut w = net.map(c);
+                w[k] = Dual64::variable(net[k]);
+                let dual = NurbsSurface::new(
+                    s.knot_values_u().fixture_at(c),
+                    s.knot_values_v().fixture_at(c),
+                    s.control().iter().map(|p| p.map(c)).collect(),
+                    w.to_vec(),
+                )
+                .unwrap();
+                let row = interior_iso_u(&dual, c(u)).expect("a separable net collapses");
+                for (p, q) in row.control().iter().zip(plain.control()) {
+                    let p = p.to_array().map(|x| x.value.to_bits());
+                    assert_eq!(p, q.to_array().map(f64::to_bits), "{net:?}, {k}, u={u}");
+                }
+                for (p, q) in row.weights().iter().zip(plain.weights()) {
+                    assert_eq!(p.value.to_bits(), q.to_bits(), "{net:?}, {k}, u={u}");
+                }
+                for v in [0.0, 0.2, 0.7, 1.0] {
+                    let on = [row.eval(c(v)), dual.eval(c(u), c(v))].map(Point3::to_array);
+                    for (a, b) in on[0].iter().zip(on[1]) {
+                        assert!(
+                            (a.value - b.value).abs() < 1e-14,
+                            "{net:?}, {k}: {a:?} vs {b:?}"
+                        );
+                        assert!(
+                            (a.deriv - b.deriv).abs() < 1e-12,
+                            "{net:?}, {k}: {a:?} vs {b:?}"
+                        );
+                        moved |= b.deriv.abs() > 1e-2;
+                    }
+                }
+            }
+            assert!(moved, "{net:?}: no weight moved the row");
+        }
     }
 
     /// [`iso_boundary_row`] selects the row the stored parameter names,

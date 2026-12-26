@@ -5693,14 +5693,6 @@ impl crate::mate::SolveScalar for geom_core::Interval {
         self.exactly_zero()
     }
 
-    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
-        exact
-    }
-
-    fn holds_a_tangent() -> bool {
-        false
-    }
-
     fn solve_atan2(y: Self, x: Self) -> Self {
         crate::mate::solve::box_atan2(y, x)
     }
@@ -5730,27 +5722,10 @@ where
 
     /// As the value channel's. A point box is one value of the parameter,
     /// so a coordinate exactly zero over it may still move with it: what
-    /// tightens a reading keeps the tangent ([`Self::read_exactly`]).
-    ///
-    /// [`Self::read_exactly`]: crate::mate::SolveScalar::read_exactly
+    /// tightens a reading keeps the tangent
+    /// ([`SpanLocate::read_exactly`](geom_core::SpanLocate::read_exactly)).
     fn exactly_zero(self) -> bool {
         self.value.exactly_zero()
-    }
-
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N] {
-        let read = read();
-        let value = T::read_exactly(exact.map(|x| x.value), || read.map(|x| x.value));
-        core::array::from_fn(|i| Self {
-            value: value[i],
-            deriv: read[i].deriv,
-        })
-    }
-
-    fn holds_a_tangent() -> bool {
-        true
     }
 
     /// As the value channel's: its readers select a construction with it,
@@ -5827,20 +5802,6 @@ where
     /// variable the face's normal does.
     fn spins_by_frames() -> bool {
         true
-    }
-
-    /// Over a scalar with a tangent, the reading as it is: its node
-    /// writes what its value is, and `exact`'s would write a constant for
-    /// one that moves.
-    fn read_exactly<const N: usize>(
-        exact: [Self; N],
-        read: impl FnOnce() -> [Self; N],
-    ) -> [Self; N] {
-        if T::holds_a_tangent() { read() } else { exact }
-    }
-
-    fn holds_a_tangent() -> bool {
-        T::holds_a_tangent()
     }
 
     fn solve_atan2(y: Self, x: Self) -> Self {

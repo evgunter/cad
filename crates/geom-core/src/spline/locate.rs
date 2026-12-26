@@ -300,6 +300,32 @@ pub trait SpanLocate: sealed::Sealed + Real {
     /// beyond its value.
     fn plain_constant(self) -> Option<f64>;
 
+    /// **Values that are `exact`, moving as `read` moves**: for a
+    /// construction selected on its value (DL5.3), whose value a simpler
+    /// formula gives and whose tangent that formula does not. A scalar
+    /// with no tangent is `exact`, and `read` is not run. A dual takes
+    /// `exact`'s value and `read`'s tangent. `Sym` over a dual is `read`
+    /// whole, since its node writes what its value is.
+    ///
+    /// Declared, never defaulted: a default of `exact` would drop a
+    /// tangent unseen.
+    fn read_exactly<const N: usize>(
+        exact: [Self; N],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
+    /// **[`Self::read_exactly`] where only `by` parts the two**: `exact`
+    /// and `read` are one function of everything while `by` holds still,
+    /// and `read` alone follows `by`. A dual takes `read`'s tangent in
+    /// each slot where a member of `by` moves and `exact`'s own in every
+    /// other, so a slot of a K-slot build is the one-slot build's bit for
+    /// bit, and where none moves `read` is not run.
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        by: &[Self],
+        read: impl FnOnce() -> [Self; N],
+    ) -> [Self; N];
+
     /// **The closed bracket of every value this scalar stands for**, or
     /// `None` for poison: `(v, v)` at a point, the enclosure's ends at
     /// `Interval`, the value part's at the wrappers. A structure
@@ -485,6 +511,18 @@ impl SpanLocate for f64 {
 
     fn plain_constant(self) -> Option<f64> {
         self.point_value()
+    }
+
+    fn read_exactly<const N: usize>(exact: [Self; N], _: impl FnOnce() -> [Self; N]) -> [Self; N] {
+        exact
+    }
+
+    fn moving_as<const N: usize>(
+        exact: [Self; N],
+        _: &[Self],
+        _: impl FnOnce() -> [Self; N],
+    ) -> [Self; N] {
+        exact
     }
 
     fn split_projective<A: super::ProjectiveSplit<Self>>(arm: A) -> A::Out {
