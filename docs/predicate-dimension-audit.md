@@ -883,6 +883,7 @@ which is what actually moves the number.
 | profile seg.rs (`end_clear_of_circle`) | profile::Gate::CircleEndClear | `‖q − c‖ − r` at a segment's end, moved toward zero by its rounding, the end's own carrier's included; a pair's screen, as above | m | OK |
 | profile seg.rs (`span_excludes`) | profile::Gate::CircleExtremePastArc | `‖a − apex‖ − ‖q − apex‖`, the chordal defect of the point of an arc's circle nearest or farthest from another carrier, with its rounding added, the arc's own over `cos(Δθ/4)`; a pair's screen, as above | m | OK |
 | geom-brep props/curved.rs (`pole_side`) | SphereFaceRead::PoleSide | the reader door's question (`geom_core::k_stats::asked`): where a pole stands to a spherical loop, Positive on its right, Negative on its left, Zero on it, read off the loop's arcs and their winding together; no margin, the readings' own rows are the attempt's | — | OK |
+| boolean/insert.rs (`blocked`), boolean/slit.rs (`pieces_hold`), boolean/ops/interior_cuts.rs (`read_loop_tube`), boolean/face_reading.rs (`first_held`) and boolean/sectors.rs (`ends_apart`) | InsertRead::CutHeld / SlitRead::EdgeInFace / InteriorCutRead::LoopCrosses / FaceReadingRead::WindowHeld / SectorPairRead::EndsApart | the reader door's questions (`geom_core::ladder::climb_any`, `geom_core::k_stats::asked`): whether some run at a shared corner holds another pair's cut, some piece of an edge is in a face, a loop crosses a meridian, a face may hold some unplaced stretch of an edge, and some end of two edges that share a run is apart; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_corner_meets`) | OverlapRead::CornerMeets | the reader door's question (`geom_core::ladder::climb_any`): whether any corner of the other face meets a piece of an edge; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/overlap.rs (`any_stretches_meet`) | OverlapRead::PartsMeet | the reader door's question (`geom_core::ladder::climb_any`): whether any stretch of one part's outline meets one of the other's; no margin, the readings' own rows are the attempt's | — | OK |
 | boolean/sectors.rs (`rays_within`) | WithinSectorRead::RayWithin | the reader door's question (`geom_core::ladder::climb_every`): whether a ray lies within every corner it is read against; no margin, the readings' own rows are the attempt's | — | OK |
@@ -1154,16 +1155,17 @@ speculative — each row below states what it measured):
     names, or from the deepest point found to its nearest edge, in metres
     on the run's band.
 
-- **F4, on a spline face** `SplineSideRead` (check 6's spline reading
-  `spline_trim::chart_side`, and each loop's own way round in
-  `spline_trim::loops`; one home, `spline_trim::side`, whose module docs
-  hold the proof). It decided `2A/P` over a metric floor. Now it reads the
+- **F4, on a curved face read at a point** `CurvedSideRead` (check 6's
+  reading `spline_trim::chart_side`, on every spline face and on the
+  analytic faces that neither the closed form nor the lane reads, and
+  each loop's own way round in `spline_trim::loops`; one home,
+  `spline_trim::side`, whose module docs hold the proof). It decided `2A/P` over a metric floor. Now it reads the
   winding round a point, counted in the chart, and two margins, each a
   distance in space:
-  - `SplineSideRead::Clearance`: how far the nearest edge stands from the
+  - `CurvedSideRead::Clearance`: how far the nearest edge stands from the
     normal line at the point, or from the point less 2ε, less ε. Its sign
     alone is read, since ε is what the promise names.
-  - `SplineSideRead::Gap`: how far off every edge the deepest point found
+  - `CurvedSideRead::Gap`: how far off every edge the deepest point found
     stands, on the run's band, which a refusal quotes.
 
 Flagged, NOT fixed here (dispositions):
@@ -3364,12 +3366,12 @@ Flagged, NOT fixed here (dispositions):
   **Kind: search.** Either point gives the one number, but for the loop
   above, and an order left open is said to be.
 
-- **F74** (added by SCALAR's spline side reader)
+- **F74** (added by SCALAR's curved side reader)
   `topo/src/spline_trim/side.rs`, one choice: whether a piece of an edge
-  is cut again (`SplineSideRead::Piece`, a clearance less ε or a length
+  is cut again (`CurvedSideRead::Piece`, a clearance less ε or a length
   less a share of it). What keeps it off the logged doors is that no
   answer rests on it: the pieces kept are held to ε together by
-  `SplineSideRead::Clearance`, and a piece given up passes its point over.
+  `CurvedSideRead::Clearance`, and a piece given up passes its point over.
   Logged, a wide piece would leave an escalation beside a side that its
   halves read.
 
