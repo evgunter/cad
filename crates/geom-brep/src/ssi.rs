@@ -1232,14 +1232,14 @@ impl core::fmt::Display for SsiError {
             }
             Self::BoundaryTangent { side, verdict } => write!(
                 f,
-                "ssi: {side} lies within the tolerance of the plane, and the wall's certified \
+                "ssi: {side} does not stand clear of the plane at this tolerance, and the wall's certified \
                  slope across it does not clear the tolerance band (slope margin {} m): the \
                  surfaces may be tangent along that edge, and no region is reported there",
                 verdict.margin_text()
             ),
             Self::SideCoincidence { side, verdict } => write!(
                 f,
-                "ssi: {side} lies within the tolerance of the partner, and the section beside \
+                "ssi: {side} does not stand clear of the partner at this tolerance, and the section beside \
                  it is bounded within the tolerance band of it but not within the tolerance \
                  (distance bound margin {} m): the side and that section are one coincidence \
                  the tolerance cannot read apart",
