@@ -1,8 +1,9 @@
 ---
 id: a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced
 kind: issue
-title: A fate cut's touching end on an edge of its dropped face's division, at no vertex of it, has no placement
-status: dispatched
+title: A fate cut takes a kept edge as one chord or one edge of the division, so it refuses where the edge ends inside an edge of it or runs along several
+status: closed
+closed: 2026-12-26
 opened: 2026-11-01
 priority: P0
 cost: M
@@ -67,3 +68,16 @@ vertex, which `ring_vertex_in` cannot mint on an edge), or refuse as a
     to `NoCorner` as above, 39 to `JoinDesync` "a section vertex has no null-edge copy" (`discarded` asks
     a section vertex for its kept copy, and the new one has none), 9 stayed, 3 `SlitFaceGlued`, 2
     `Limit::RingUnplaced`.
+- 2026-12-26 — **Closed: a kept edge is laid along the dropped face as stretches** (`fate::lay`). An
+  edge of the division that a kept edge ends inside is broken there on the one side, and kept edges
+  that overlap along one line part each other (`fate::part`).
+  - **Both refusals are gone** from the 24,000 operations of two drawn sets (4,000 lumps): 749 of the
+    824 build, and 75 come to a refusal of another kind. Nothing that built is lost or built
+    otherwise. On a small grid, 113,350 operations: 7,406 of 8,014 build.
+  - **What they come to**, a row for each:
+    `a-lump-met-with-a-slab-refuses-that-a-found-contact-of-two-faces-is-unread`,
+    `a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined`,
+    `a-lumps-own-contact-goes-stale-when-a-slab-cuts-it`,
+    `a-fate-cuts-chord-divides-nothing-where-a-lump-stands-inside-two-flush-ones`.
+  - **Not this fault:** `a-fate-cuts-end-lies-in-no-corner-under-some-orders-of-a-joins-segments`, a
+    pierced corner that is given two of the three vertices at its point.

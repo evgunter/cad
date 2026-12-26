@@ -30,3 +30,19 @@ dropped face" (`Limit::NoCorner`, `crates/topo/src/boolean/fate.rs`). Main build
 No order builds another body.
 
 **Done when** the union builds main's body in every order drawn.
+
+## 2026-12-26 — traced, and not the kept edges' walk
+
+`a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced` cures the same words where a kept
+edge raised them; no operation of its two drawn sets says them any more. This document still does, in
+the same orders.
+
+- **It is a pierced corner.** Two corners of the lump pierce the slab's top at (1.75, 2, 1), and the
+  slab's division holds three vertices at that point. `cut` places the dropped sector there by the
+  first ring among `pierce_rings` that the vertex pierced, with its null-edge copies
+  (`KeptAt::Pierced`, `piece_holding`, `HeldAt::RingVertex`). Those are two of the three. The corner
+  that holds the sector is at the third, so no corner is found.
+- **Which vertices end up there follows the join's order**, and so the refusal does.
+- **A way through, not tried:** where the face is in pieces, ask `lies` for every vertex of the
+  division at the point, as the arm without a ring already does. `end_at` offers every ring for the
+  same reason.
