@@ -2171,7 +2171,9 @@ fn own_arms() -> Vec<(String, NodeErrorKind)> {
         row(
             "PoseDegenerate",
             NodeErrorKind::PoseDegenerate {
-                construction: editor_core::pose::PoseConstruction::Meet,
+                construction: editor_core::pose::PoseConstruction::Cut {
+                    cut: editor_core::pose::CutOf::PlaneByPlane,
+                },
             },
         ),
         row(
@@ -4754,6 +4756,18 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
         (
+            "UnbuiltEnd(FaceCloses)",
+            E::UnbuiltEnd(UnbuiltEnd::FaceCloses {
+                edge,
+                below: 0.5,
+                margin: decided(
+                    sweep::blend::BlendDecision::FaceTrims.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            }),
+        ),
+        (
             "UnbuiltEnd(FeetCross)",
             E::UnbuiltEnd(UnbuiltEnd::FeetCross {
                 edge,
@@ -7022,6 +7036,7 @@ fn mate() -> Vec<(String, NodeErrorKind)> {
             M::Overconstrained {
                 placement: n(7),
                 constraints: vec![c(8), c(9)],
+                finer: None,
                 free: 0,
             },
         ),

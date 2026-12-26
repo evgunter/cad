@@ -3488,6 +3488,8 @@ type TorusCover<T> =
 pub(crate) struct EnteredFaces<'b, T: Decide> {
     body: &'b Body<T>,
     faces: slotmap::SecondaryMap<FaceKey, EnteredFace<T>>,
+    /// Each seam region whose cover census refused, by its first member.
+    unread: Vec<(FaceKey, PropsError)>,
 }
 
 impl<'b, T: Decide> EnteredFaces<'b, T> {
@@ -3496,7 +3498,19 @@ impl<'b, T: Decide> EnteredFaces<'b, T> {
         Self {
             body,
             faces: slotmap::SecondaryMap::new(),
+            unread: Vec::new(),
         }
+    }
+
+    /// The seam region first read from `face` has a cover census that
+    /// refused: check 7 reports it where nothing else is wrong.
+    pub(crate) fn unread_census(&mut self, face: FaceKey, refusal: PropsError) {
+        self.unread.push((face, refusal));
+    }
+
+    /// The refusals of [`Self::unread_census`].
+    pub(crate) fn unread(&self) -> impl Iterator<Item = (FaceKey, PropsError)> + '_ {
+        self.unread.iter().cloned()
     }
 
     /// The faces a torus region's census entered, kept.

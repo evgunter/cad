@@ -9,7 +9,7 @@
 //!   reads it has no value, and which that is ([`InPlace::said`]);
 //! - **a body from before the document as it stands** (GUI-DESIGN GQ2),
 //!   drawn while its node is worked out again, once it is marked as one:
-//!   what it is, and what its node waits for ([`held_said`]).
+//!   what it is, and what its node waits for ([`waited_said`]).
 //!
 //! **Only where a picture can be misread**: with no stand-in, one body
 //! stands beside nothing, and bodies that are all in the world stand
