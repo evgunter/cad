@@ -17,6 +17,12 @@ That reading now covers them (`validate::spans_meet`, arm 6), through the
 same `geom_brep::curve_pair::meet`. The answer is the same; the cost is
 paid twice.
 
+**2026-12-26:** the answers were not the same. Check 9 read two arcs of one ellipse
+that stand apart as clear, and `edges_clear` did not, so a bore with a web across it
+could not be split by a plane that leans
+(`work/cleavetail/a-bore-with-a-web-across-it-is-not-split-by-a-plane-that-leans.md`).
+They agree there now. What drops the one shows that they agree elsewhere.
+
 **What would close it:** drop `edges_clear`, and move its own rows
 (`edge_pair_rows`, `far_clear_rows`), which test the reader, to
 `spans_meet`. An edge on a carrier that

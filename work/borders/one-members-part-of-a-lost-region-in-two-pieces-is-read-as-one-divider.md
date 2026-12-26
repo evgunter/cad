@@ -43,7 +43,7 @@ The order `m0 m2 m1 m3 m4` cites `x = 7` and `y = 1` too many (the review of #11
 
 ## Why
 
-`Obstacles::nodes_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of
+`Obstacles::losses_of` (`crates/editor-core/src/names/borders.rs`) makes one obstacle of
 each member's part, whatever pieces it is in. The part is held by its outline
 (`topo::HeldPart`), whose stretches fall into closed loops. Two loops that do not touch
 are two pieces, or a piece and its hole, and the part does not say which.
