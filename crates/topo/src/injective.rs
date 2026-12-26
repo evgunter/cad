@@ -5818,11 +5818,12 @@ impl Partials<Vec3<Interval>> {
     }
 }
 
-/// A [`Presented::dotted`] reading's key: `n`'s bounds and whether each
-/// component certifies (a reading certifies only off a certified `n`, and
-/// no reader reads a decoration past that cut), and the rectangle's
-/// bounds.
-type DottedKey = ([(u64, u64, bool); 3], [u64; 4]);
+/// A [`Presented::dotted`] reading's key: `n`'s certified bounds and the
+/// rectangle's. A component that does not certify is keyed by `NaN`
+/// ([`certified_lo`]), which no certified one's bounds are, so it never
+/// answers for a certified one of the same ends; no reader reads a
+/// decoration past that cut.
+type DottedKey = ([(u64, u64); 3], [u64; 4]);
 
 /// **Which of `n·Φ`'s partials a reader reads** ([`Presented::dotted`]):
 /// the first ones and the mixed one, or all five.
@@ -6241,13 +6242,7 @@ impl<'a> Presented<'a> {
     ) -> Partials<Interval> {
         let key = {
             let cell = [x.0, x.1, y.0, y.1].map(f64::to_bits);
-            let enclosure = |c: Interval| {
-                (
-                    certified_lo(c).to_bits(),
-                    certified_hi(c).to_bits(),
-                    c.is_certified(),
-                )
-            };
+            let enclosure = |c: Interval| (certified_lo(c).to_bits(), certified_hi(c).to_bits());
             ([n.x, n.y, n.z].map(enclosure), cell)
         };
         if let Some((_, _, d)) = self
@@ -24196,6 +24191,27 @@ pub(crate) mod rates_on_rows {
         assert!(wrong.is_empty(), "each cell reads as pinned: {wrong:#?}");
     }
 
+    /// **A refused direction is not answered from a certified one's cached
+    /// reading**: `√[−1, 4]` is refused and has the ends of a certified
+    /// enclosure, and one presentation asked along the certified one and
+    /// then along the refused one, over one rectangle, certifies the first
+    /// reading alone. Red if [`Presented::dotted`]'s key takes a
+    /// direction's ends without asking whether they certify.
+    #[test]
+    fn a_refused_direction_is_not_answered_from_a_certified_ones_reading() {
+        use geom_core::Real as _;
+        let refused = Interval::from_bounds(-1.0, 4.0).sqrt();
+        let sure = Interval::from_bounds(refused.lo(), refused.hi());
+        assert!(sure.is_certified() && !refused.is_certified());
+        let surface = cone();
+        let (x, y) = ((0.2, 0.4), (0.5, 0.6));
+        let p = presented(&surface, x, y);
+        let along = |c: Interval| p.dotted(Vec3::new(c, at(0.0), at(0.0)), x, y).y;
+        let (first, second) = (along(sure), along(refused));
+        assert!(first.is_certified(), "the certified direction: {first:?}");
+        assert!(!second.is_certified(), "the refused direction: {second:?}");
+    }
+
     /// The sheet `S(u, v) = (x(u), y(u), v)`, quadratic in `u`, linear in
     /// `v`, through `(0, 0)`, `(0.5, 0)` and `(1, 0.5)` in `u`: a double
     /// knot at `u = 0.5` (multiplicity the degree), a C⁰ crease where
@@ -24241,7 +24257,8 @@ pub(crate) mod rates_on_rows {
     /// is read over the box beside it on one side alone ([`hair`]), or if
     /// the flat rectangle defers to its own whole rectangle's jet
     /// ([`Presented::jet_on`] reading [`Presented::jet`] while that jet is
-    /// being read, which panics).
+    /// being read, which recurses until the stack overflows, so the row
+    /// aborts and names no assertion).
     #[test]
     fn a_flat_spline_rectangle_reads_its_jet_on_its_own_line() {
         let surface = sheet();
