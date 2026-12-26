@@ -127,6 +127,10 @@ it:
 2. **It lies on both surfaces between the samples.** The curve is put
    into the surface's equation, or, on a spline, compared with its image
    there. The whole result is bounded in certification arithmetic (C9).
+   **Limbs 1 and 2 on a spline chart are the certificate of the chart's
+   pcurve row** (C4), for the row that the one image function returns
+   (below). That bound holds at the samples too, so there limb 1 is read
+   only where the bound refuses, to tell the curve's miss from its image's.
 3. **It is the only branch near.** In a tube round the carrier, an
    enclosure of the surfaces' crossing angle excludes zero, and the
    section is shown to enter and leave each box of the tube once. So the
@@ -216,9 +220,9 @@ its caller, and no stored hint.
 - The tube of such an edge is read lap by lap. *Not yet*: the part of a
   tube past a seam beside the edge is not read
   (`work/sectarms/limb-3-does-not-read-its-tube-across-a-seam-beside-the-image.md`).
-- *Not yet*: an image that runs out of its allowed refinement is to end
-  as a limit reached, and not as a fault of the edge (Ev, PR 8918)
-  (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
+- An image that runs out of its allowed refinement ends as that bound
+  spent (`WallImageStop::Spent`), a limit of the kernel, and never as a
+  fault of the edge.
 
 ### Surface–surface intersection
 

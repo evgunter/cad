@@ -5897,104 +5897,78 @@ pub(crate) fn fitted_lane<T: Decide + geom_core::Bounds + geom_core::CertifiedEn
             ending: FittedEnding::Defect,
         });
     }
-    use crate::ssi::certify::{CHART_HULL, Refused, carrier_chart_round, chart_grid, hull_limb};
-    // Each round's composite against this chart alone, the carrier read
-    // through the carrier-enclosure door over the image's domain, cut at
-    // `cuts` besides the round's grid: a halving shrinks a closed form's
-    // remainder too.
+    use crate::ssi::certify::{
+        CHART_HULL, ImageOnChart, Refused, carrier_chart_round, chart_grid, hull_limb, subdivide,
+    };
+    let mut at = Refused::default();
+    let (surface, class) = match chart {
+        // A spline chart is its own operand, read as an edge's limbs 1 and 2
+        // on it are (C2).
+        FittedChart::Spline(surface) => {
+            let Some(chart) = surface.spline_chart() else {
+                unreachable!(
+                    "fitted_lane: its callers hand `FittedChart::Spline` only a spline chart"
+                )
+            };
+            return ImageOnChart::of(carrier, image, chart, (lo, hi), band)
+                .and_then(|read| read.sup(|_| false, band, &mut at))
+                .map_err(ssi_refusal);
+        }
+        FittedChart::Patch(surface, class) => (surface, class),
+    };
+    // An analytic chart enters as the bilinear patch of the class its route
+    // decided. Each round's composite reads the carrier through the
+    // carrier-enclosure door over the image's domain, cut at `cuts` besides
+    // the round's grid: a halving shrinks a closed form's remainder too.
     let pcoords = image.certified_coords();
     let pimage = (
         image.knots_f64_interim(),
         image.weights_f64_interim(),
         &pcoords[..],
     );
-    // A spline chart is its own operand; an analytic one enters as the
-    // bilinear patch of the class its route decided.
-    let (scoords, held);
-    // A spline chart, whose knot rectangle the image is held to below.
-    let mut rectangle = None;
-    let schart = match chart {
-        FittedChart::Spline(surface) => {
-            let chart = match surface {
-                Surface::Nurbs(n) => &**n,
-                Surface::Approx(a) => a.fit(),
-                Surface::Plane { .. }
-                | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
-                | Surface::Sphere { .. }
-                | Surface::Torus { .. }
-                | Surface::Spindle { .. } => unreachable!(
-                    "fitted_lane: its callers hand `FittedChart::Spline` only a spline chart"
-                ),
-            };
-            scoords = chart.certified_coords();
-            rectangle = Some(chart);
-            (
-                chart.knots_u_f64_interim(),
-                chart.knots_v_f64_interim(),
-                chart.weights_f64_interim(),
-                &scoords[..],
-            )
-        }
-        FittedChart::Patch(surface, class) => {
-            let window = |lane: &[geom_core::Interval]| {
-                ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
-            };
-            let chart = geom_core::scalar_map::Reads::read_brackets(surface);
-            held = patch::patch(
-                class,
-                &chart,
-                (window(&pcoords[0]), window(&pcoords[1])),
-                band,
-            )
-            .map_err(|refusal| match refusal {
-                patch::PatchRefusal::NoWidth => PcurveCertifyError::FittedCertificate {
-                    limb: Some(SsiLimb::HullSupChart),
-                    what: "no window around the image's control coordinates has width: they \
-                           are no finite numbers, or too large for one unit either side to \
-                           be a different number",
-                    magnitude: None,
-                    ending: FittedEnding::Defect,
-                },
-                patch::PatchRefusal::Pieces => PcurveCertifyError::FittedCertificate {
-                    limb: Some(SsiLimb::HullSupChart),
-                    what: "the image turns through more of its chart's angle than the enclosing \
-                           patch reads in pieces small enough to hold its remainder under the band",
-                    magnitude: None,
-                    ending: FittedEnding::NotYet,
-                },
-            })?;
-            (&held.0, &held.1, &held.2[..], &held.3[..])
-        }
+    let window = |lane: &[geom_core::Interval]| {
+        ends_hull(lane.iter().copied()).unwrap_or((f64::NAN, f64::NAN))
     };
+    let held = patch::patch(
+        class,
+        &geom_core::scalar_map::Reads::read_brackets(surface),
+        (window(&pcoords[0]), window(&pcoords[1])),
+        band,
+    )
+    .map_err(|refusal| match refusal {
+        patch::PatchRefusal::NoWidth => PcurveCertifyError::FittedCertificate {
+            limb: Some(SsiLimb::HullSupChart),
+            what: "no window around the image's control coordinates has width: they \
+                   are no finite numbers, or too large for one unit either side to \
+                   be a different number",
+            magnitude: None,
+            ending: FittedEnding::Defect,
+        },
+        patch::PatchRefusal::Pieces => PcurveCertifyError::FittedCertificate {
+            limb: Some(SsiLimb::HullSupChart),
+            what: "the image turns through more of its chart's angle than the enclosing \
+                   patch reads in pieces small enough to hold its remainder under the band",
+            magnitude: None,
+            ending: FittedEnding::NotYet,
+        },
+    })?;
+    let schart = (&held.0, &held.1, &held.2[..], &held.3[..]);
     // A patch is the chart exactly, so a spline carrier's composite
     // against it needs no grid beyond the two curves' own knots: the
     // rounds cut where the bound does not clear. A closed-form carrier's
     // Taylor net takes the grid wherever it is read.
-    let grid = match (chart, carrier) {
-        (FittedChart::Patch(..), Curve3::Nurbs(_)) => Vec::new(),
+    let grid = match carrier {
+        Curve3::Nurbs(_) => Vec::new(),
         _ => chart_grid(carrier, image.knots_f64_interim()),
     };
-    let escape = rectangle
-        .map(|chart| crate::ssi::certify::chart_escape(pimage, (lo, hi), chart, band))
-        .transpose()
-        .map_err(ssi_refusal)?;
-    let closed = escape.as_ref().map_or([false; 2], |escape| escape.closed);
-    let stopped = crate::ssi::certify::subdivide(
-        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, closed, &grid, cuts),
+    // The patch is the chart wherever the image runs, so no channel is read
+    // past a seam and nothing holds the image to a rectangle.
+    let stopped = subdivide(
+        |cuts: &[f64]| carrier_chart_round(carrier, pimage, schart, [false; 2], &grid, cuts),
         band,
-    );
-    let stopped = stopped.map_err(ssi_refusal)?;
-    // The hull bound holds where the composite read the chart.
-    let mut at = Refused::default();
-    let reach = match &escape {
-        Some(escape) => {
-            crate::ssi::certify::chart_domain_limb::<T>(escape, &CHART_HULL, band, &mut at)
-                .map_err(ssi_refusal)?
-        }
-        None => 0.0,
-    };
-    hull_limb::<T>(&CHART_HULL, stopped, reach, band, &mut at).map_err(ssi_refusal)
+    )
+    .map_err(ssi_refusal)?;
+    hull_limb::<T>(&CHART_HULL, stopped, 0.0, band, &mut at).map_err(ssi_refusal)
 }
 
 /// The hull limb's refusal, reduced to the parts this module's closed

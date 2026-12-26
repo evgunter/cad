@@ -1498,15 +1498,19 @@ Flagged, NOT fixed here (dispositions):
   does not move.
 
 - **F21** (added by PCERT's limb-2 wording unit, PR 5160)
-  `geom-brep/src/ssi/certify.rs` `nurbs_limbs`, the image-miss tell
-  (`ssi_image_miss_tell`): at the break where limb 2's composite
-  `|S(P(t)) − C(t)|` reads past the band against a spline operand, the
-  carrier's own foot distance from the surface, in metres. It is a
+  `geom-brep/src/ssi/certify.rs`, where limb 2's composite
+  `|S(P(t)) − C(t)|` has refused against a spline operand: the
+  carrier's own foot distance from the surface, in metres, at two places.
+  `carrier_on_chart` (`ssi_image_miss_tell`) reads it at the break the
+  composite reads past the band at, and `off_the_chart`
+  (`ssi_on_locus_foot`) at the schedule's stations, limb 1's. It is a
   length, so `Margin::of` would fit it dimensionally. What keeps it off
   the logged doors is WHAT it decides:
-  - It states nothing. Limb 2 has already refused at that break.
-  - The tell only names the refusal: `SsiLimb::ImageMiss` where the
-    foot decides Zero, `HullValueChart` otherwise.
+  - It states nothing. Limb 2 has already refused.
+  - It only names the refusal: `SsiLimb::OnLocus` at the first station
+    whose foot does not decide Zero; and where every one does,
+    `ImageMiss` where the foot at the break decides Zero,
+    `HullValueChart` otherwise.
   - Logged, it would put a verdict, or in band an escalation, beside the
     certificate's own. A reader that lets the first escalation speak
     for a leaf (`editor_core`'s drive `log_read`) would then charge
@@ -2847,13 +2851,11 @@ Flagged, NOT fixed here (dispositions):
   - Decided past the band, the image refuses as `OffWall`, a refusal
     the image hands out; no number refuses the same way.
   - Zero, or in the band, the path goes on: the foot is taken as on the
-    wall, and limb 1 decides the image's feet again on the
-    certificate's own predicate (`ssi_on_locus_foot`), which stays on
-    the log. A node keeps limb 1's reading, not the path's.
+    wall, and limb 2 decides the carrier against the image on the
+    certificate's own predicate (`ssi_hull_sup_chart`), which stays on
+    the log. A node keeps limb 2's reading, not the path's.
   - Logged, an in-band reading would leave an escalation where the
-    path went on and limb 1 later answered, and under limb 1's own
-    name (which it carried before) it would count an `f64` sample of
-    the path as limb 1's reading.
+    path went on and limb 2 later answered.
 
   **Carried as `k_stats::check_unlogged(.., "F57")`**, read at `f64`
   (the distance is the best iterate's, an `f64` reading; it enters no

@@ -17,6 +17,9 @@
 //!   wall at the distance it measured (`carrier_image`), before any net
 //!   is entered.
 //!
+//! - The number that a lane certifies on a wall is the envelope of the
+//!   pcurve row the mint admits there, bit for bit (C2, C4).
+//!
 //! Built with `PCERT_RADIAL_PAIR_MUTANT=net-entry-unchecked` (the
 //! incidence lane admits its image with its limbs read as zero, the
 //! certificate not run), the incidence rows go red at both scalars; with
@@ -168,6 +171,25 @@ fn fixture<T: Certifies>(off: f64) -> Fixture<T> {
     }
 }
 
+/// The envelope of the pcurve row the mint's general lane admits for
+/// `carrier` over `span` on `wall`.
+fn envelope<T: Certifies + geom_core::CertifiedBounds>(
+    carrier: &Curve3<T>,
+    span: [f64; 2],
+    wall: &NurbsSurface<T>,
+) -> f64 {
+    crate::FittedLane::certified()
+        .general_image(
+            carrier,
+            span.map(T::from_f64).into(),
+            &Surface::Nurbs(Arc::new(wall.clone())),
+            band(),
+        )
+        .unwrap_or_else(|e| panic!("at {}: the wall's row certifies: {e:?}", T::NAME))
+        .certificate()
+        .envelope
+}
+
 /// The rows at one concrete scalar `$t`: each lane's bound is spelled at
 /// its own declaration, and a row needs only a scalar that meets it.
 macro_rules! rows {
@@ -210,6 +232,12 @@ macro_rules! rows {
             )
             .unwrap_or_else(|e| panic!("at {}: a diagonal in band certifies: {e:?}", T::NAME));
             assert!(
+                got.hull_sup >= envelope(&f.pair.2, SPAN, &f.pair.0),
+                "at {}: the residual lane's bound {:e} is its wall row's or more",
+                T::NAME,
+                got.hull_sup
+            );
+            assert!(
                 got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),
                 "at {}: the residual lane's envelope bounds the move of {off:e} m within \
                  the band: {:?}",
@@ -237,6 +265,13 @@ macro_rules! rows {
                     T::NAME
                 )
             });
+            let rows = [&f.pair.0, &f.pair.1].map(|wall| envelope(&f.pair.2, SPAN, wall));
+            assert_eq!(
+                got.hull_sup.to_bits(),
+                rows[0].max(rows[1]).to_bits(),
+                "at {}: the pair lane certifies its two walls' rows, {rows:?}",
+                T::NAME
+            );
             assert!(
                 got.hull_sup.hi() >= 0.5 * off && got.hull_sup.hi() <= band().zero(),
                 "at {}: the pair lane's envelope bounds the move of {off:e} m within the \

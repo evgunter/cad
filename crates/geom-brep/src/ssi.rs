@@ -49,10 +49,10 @@
 //! carrier is the wall's image of the traced pcurve, fitted with it on
 //! one shared parameter (the OQ4 identity, which
 //! [`trace_plane_nurbs_uncertified`] exposes, the plane's pcurve the
-//! carrier's exact affine image on the plane's chart), certified surface
-//! foot points for limb 1, the chart-form uniqueness tube for limb 3, and
-//! UV-domain exhaustiveness. Limb 2 against the NURBS operand, a *tight*
-//! between-samples sup bound, is **tensor-product Bernstein
+//! carrier's exact affine image on the plane's chart), the chart-form
+//! uniqueness tube for limb 3, and
+//! UV-domain exhaustiveness. Limbs 1 and 2 against the NURBS operand, a
+//! *tight* sup bound over the whole span, are **tensor-product Bernstein
 //! composition** (`geom_core::spline::compose::tensor`), which encloses
 //! the difference `S(P(t)) − C(t)` as ONE composite at the coefficient
 //! level, so the bound tracks the residual's own scale (measured within
@@ -634,10 +634,10 @@ pub enum SsiError {
         /// What the narrowest of them found.
         cause: OneArcRefusal,
     },
-    /// A certified foot point would not converge, so limb 1 has no
-    /// residual to check against a NURBS operand.
+    /// A certified foot point of the carrier on a NURBS operand would not
+    /// converge, so it has no image there.
     FootPointInconclusive {
-        /// The schedule parameter it failed at.
+        /// The carrier's parameter it failed at.
         t: f64,
         /// The last distance the projection saw, in meters.
         last_distance: f64,
@@ -1923,7 +1923,7 @@ impl SsiError {
                 End::lever(SEED_RECOURSE)
             }
             // A foot the projection would not settle has no residual to
-            // read: limb 1 was never decided, so no door may read it as a
+            // read: nothing was decided of it, so no door may read it as a
             // definite miss (a defect at rest, a damaged file at import).
             // Nothing the caller changes settles it today.
             Self::FootPointInconclusive { .. }
@@ -5691,7 +5691,7 @@ mod ending_tests {
     /// not settle, and a fit the f64 images can refuse, in the last
     /// resort; a short fit, a fit refusal interpolation cannot raise,
     /// the tube's probe and the pcurve's tangent as the kernel's; the
-    /// foot point by limb 1; a boundary of the certificate as no way
+    /// foot point as no reading; a boundary of the certificate as no way
     /// through yet; and the wrong door by the routing table.
     #[test]
     fn each_ssi_ending_is_its_decisions() {

@@ -8132,8 +8132,7 @@ mod tests {
     /// The one schedule's ends are the interval's own bits on an
     /// interval where the computed last sample misses `t₁` by an ulp,
     /// and the chart image's 33-point schedule passes through every
-    /// certification sample bit for bit — the superset limb 1
-    /// re-projects on.
+    /// certification sample bit for bit.
     #[test]
     fn the_schedule_assigns_its_ends_and_the_image_schedule_contains_the_certificates() {
         let (t0, t1) = (0.3_f64, 0.9_f64);
