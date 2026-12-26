@@ -13,7 +13,8 @@ test_utils::gated_to![
     "crates/topo/src/injective/presentation_rows/spline_quadrant_rows.rs",
 ];
 
-/// `y = lean·z + slope·x + bend·x²/2 + twist·x·z` about the chart point `at`.
+/// `y = lean·z + slope·x + bend·x²/2 + twist·x·z` about the chart point `at`,
+/// and `jump` times the distance past `u = CREASE`, where that is not 0.
 #[derive(Clone, Copy, Debug)]
 struct Wall {
     at: (f64, f64),
@@ -21,6 +22,8 @@ struct Wall {
     slope: f64,
     bend: f64,
     twist: f64,
+    /// The slope's jump at the crease. Of 0, the net has no knot there.
+    jump: f64,
     /// The turn about `(1, 2, 2)/3` its net is stored under.
     turn: f64,
 }
@@ -33,8 +36,12 @@ const UPRIGHT: Wall = Wall {
     slope: 0.0,
     bend: 1.0,
     twist: 0.0,
+    jump: 0.0,
     turn: 0.0,
 };
+
+/// Where a [`Wall`] with a `jump` has a knot of multiplicity its degree.
+const CREASE: f64 = 0.501;
 
 impl Wall {
     /// `p` turned by [`Self::turn`].
@@ -45,7 +52,12 @@ impl Wall {
     }
 
     fn height(&self, x: f64, z: f64) -> f64 {
-        self.lean * z + self.slope * x + self.bend * x * x / 2.0 + self.twist * x * z
+        let past = (x + self.at.0 - CREASE).max(0.0);
+        self.lean * z
+            + self.slope * x
+            + self.bend * x * x / 2.0
+            + self.twist * x * z
+            + self.jump * past
     }
 
     fn point(&self, (u, v): (f64, f64)) -> Point3<f64> {
@@ -55,34 +67,47 @@ impl Wall {
     }
 
     /// The net, quadratic along `u` and linear along `v`, over the unit
-    /// square.
+    /// square: in two pieces, creased between them, where it has a `jump`.
     fn surface(&self) -> Surface<Interval> {
         use geom_core::spline::{KnotVector, Knots};
-        let knots = |p: usize| {
-            let k = [vec![0.0; p + 1], vec![1.0; p + 1]].concat();
+        let knots = |inner: &[f64], p: usize| {
+            let k = [&vec![0.0; p + 1], inner, &vec![1.0; p + 1]].concat();
             Knots::from(KnotVector::clamped(k, p).expect("knots")).fixture_at(Interval::from_f64)
         };
+        // The two knots each column's point stands for, as a blossom's
+        // arguments.
+        let (inner, columns): (&[f64], &[(f64, f64)]) = if self.jump == 0.0 {
+            (&[], &[(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)])
+        } else {
+            let c = CREASE;
+            (
+                &[c, c],
+                &[(0.0, 0.0), (0.0, c), (c, c), (c, 1.0), (1.0, 1.0)],
+            )
+        };
         let mut points = Vec::new();
-        for i in 0..3 {
+        for &(a, b) in columns {
             for z in [-self.at.1, 1.0 - self.at.1] {
-                let x = 0.5 * f64::from(i) - self.at.0;
-                // The blossom of `x²/2` at the two ends `x` stands for.
-                let (a, b) = [(0.0, 0.0), (0.0, 1.0), (1.0, 1.0)][i as usize];
-                let square = (a - self.at.0) * (b - self.at.0) / 2.0;
-                let y = self.lean * z + self.slope * x + self.bend * square + self.twist * x * z;
+                let x = f64::midpoint(a, b) - self.at.0;
+                let square = (a - self.at.0) * (b - self.at.0);
+                // `height` with the blossom of `x²` for the square.
+                let y = self.height(x, z) + self.bend * (square - x * x) / 2.0;
                 let p = self.posed(Vec3::new(x, y, z));
                 points.push(pt3(p.x, p.y, p.z));
             }
         }
+        let weights = vec![iv0(1.0); points.len()];
         Surface::Nurbs(std::sync::Arc::new(
-            geom::NurbsSurface::new(knots(2), knots(1), points, vec![iv0(1.0); 6]).expect("a net"),
+            geom::NurbsSurface::new(knots(inner, 2), knots(&[], 1), points, weights)
+                .expect("a net"),
         ))
     }
 }
 
 /// The face's sector at the vertex, counter-clockwise in the chart from
 /// `from` round by `sweep`, in degrees: one of its sides the coordinate line
-/// and the other the row, whichever `line_first` says.
+/// and the other the row, whichever `line_first` says. A row that runs along
+/// a coordinate line is stated as one.
 #[derive(Clone, Copy, Debug)]
 struct Sector {
     from: f64,
@@ -136,32 +161,39 @@ impl Sector {
             ..Rim::bare()
         };
         let (end, far) = (to(line, 0.4), to(row, 0.4));
-        let (held, at) = if end.0 == wall.at.0 {
-            (Axis::U, end.0)
-        } else {
-            (Axis::V, end.1)
-        };
-        let straight = Use {
-            plus: self.line_first,
-            image: Some([p2(wall.at), p2(end)]),
-            iso: Some(Iso {
-                held,
-                at: iv0(at),
-                full: false,
-            }),
-            curve: None,
+        let straight = |plus: bool, end: (f64, f64)| {
+            let (held, at) = if end.0 == wall.at.0 {
+                (Axis::U, end.0)
+            } else {
+                (Axis::V, end.1)
+            };
+            Use {
+                plus,
+                image: Some([p2(wall.at), p2(end)]),
+                iso: Some(Iso {
+                    held,
+                    at: iv0(at),
+                    full: false,
+                }),
+                curve: None,
+            }
         };
         let points = [wall.at, to(row, 0.2), far];
-        let row = Use {
-            plus: !self.line_first,
-            image: None,
-            iso: None,
-            curve: ChartCurve::of(
-                super::super::general_net(&points, (0.0, 1.0)).0,
-                (0.0, 1.0),
-                false,
-            ),
+        let row = if far.0 == wall.at.0 || far.1 == wall.at.1 {
+            straight(!self.line_first, far)
+        } else {
+            Use {
+                plus: !self.line_first,
+                image: None,
+                iso: None,
+                curve: ChartCurve::of(
+                    super::super::general_net(&points, (0.0, 1.0)).0,
+                    (0.0, 1.0),
+                    false,
+                ),
+            }
         };
+        let line = straight(self.line_first, end);
         let place = |c: (f64, f64)| {
             let p = wall.point(c);
             pt3(p.x, p.y, p.z)
@@ -172,7 +204,7 @@ impl Sector {
             loops: [None; 2],
             corners: Vec::new(),
             sense: geom_brep::FaceSense::ALONG,
-            edges: vec![rim(n, end, straight), rim(n + 1, far, row)],
+            edges: vec![rim(n, end, line), rim(n + 1, far, row)],
             vertices: BTreeMap::from([
                 (vertex(1), place(wall.at)),
                 (vertex(n), place(end)),
@@ -391,11 +423,13 @@ const BELOW: Sector = Sector {
 };
 
 /// **Two walls tied along their lines, one above and one below, are parted by
-/// the tie** ([`tied_parted`]), as built and turned. They are not where the tie says the lines part the other way than
-/// they bend, and not where the second's line crosses back over the first's
-/// `0.0016` from the vertex, inside every cell. Red if the tie reads a quadrant's side wide of its
-/// line ([`chart_side`]), if it reads the bends against no way to part, or if
-/// it reads them and not the rate.
+/// the tie** ([`tied_parted`]), as built and turned. They are not where the
+/// tie says the lines part the other way than they bend. And they are not where
+/// the second's line leaves back over the first's and crosses it again further
+/// out: its slope is `4√ε`, scaled to the band so that at every ε the two lap by
+/// `16 ε`, past the one ε that the tie concedes. Red if the tie reads a
+/// quadrant's side wide of its line ([`chart_side`]), if it reads the bends
+/// against no way to part, or if it reads them and not the rate.
 #[test]
 fn two_walls_tied_along_their_lines_part_where_the_lines_do() {
     for turn in [0.0, 0.7] {
@@ -406,7 +440,9 @@ fn two_walls_tied_along_their_lines_part_where_the_lines_do() {
             turn,
             ..UPRIGHT
         };
-        for (slope, parting, parted) in [(0.0, -0.5, true), (0.0, 0.5, false), (4e-4, -0.5, false)]
+        // The lap is `slope²/(2·0.5)`, half the bends' difference of 0.5.
+        let back = 4.0 * band().zero().sqrt();
+        for (slope, parting, parted) in [(0.0, -0.5, true), (0.0, 0.5, false), (back, -0.5, false)]
         {
             let second = second(slope);
             let [a, b] = tied((first, ABOVE), (second, BELOW), parting);
@@ -462,6 +498,63 @@ fn two_walls_tangent_over_a_sector_are_refused_whether_or_not_they_cross() {
                 "{what}: {got:?}"
             );
         }
+    }
+}
+
+/// **A crease is never read across** ([`chart_c1`]): the second wall's line
+/// bends away from the first's, and `0.001` from the vertex its slope jumps, and
+/// the line turns back over it. Each piece bends the way the tie says, so
+/// the second derivatives' hull over the two shows nothing of the turn. Neither
+/// the pair above and below the line nor the pair both below it is certified in
+/// any cell, in either order, at a corner of a line and a row or of two lines.
+/// With no jump each pair is. Red if the tie does not ask that the chart is C¹
+/// ([`tied_flat`]).
+#[test]
+fn walls_that_turn_back_at_a_crease_are_not_parted_by_the_tie() {
+    let square = |s: Sector| Sector {
+        from: if s.from < 0.0 { -90.0 } else { 0.0 },
+        sweep: 90.0,
+        ..s
+    };
+    for turn in [0.0, 0.7] {
+        let first = Wall { turn, ..UPRIGHT };
+        for (jump, parted) in [(0.0, true), (0.05, false)] {
+            for (above, lean) in [(ABOVE, 0.0), (BELOW, 0.5)] {
+                let second = Wall {
+                    bend: 0.5,
+                    lean,
+                    jump,
+                    turn,
+                    ..UPRIGHT
+                };
+                // Just past the crease the second is over the first.
+                let off = |x: f64| second.height(x, 0.0) - first.height(x, 0.0);
+                assert!(off(0.0009) < 0.0 && (off(0.0012) > 0.0) != parted);
+                for (above, below) in [(above, BELOW), (square(above), square(BELOW))] {
+                    let [a, b] = tied((first, above), (second, below), -0.5);
+                    let got = asked((&first, &a), (&second, &b));
+                    let what = format!("jump {jump}, lean {lean}, turned {turn}, {above:?}");
+                    assert_parted(&what, &got, parted);
+                }
+            }
+        }
+    }
+}
+
+/// **No quadrant is presented over a reach that holds a crease**
+/// ([`chart_c1`], [`quadrant`]), and one is where the reach stops short of it.
+#[test]
+fn a_splines_quadrant_holds_no_crease() {
+    let wall = Wall {
+        jump: 0.05,
+        ..UPRIGHT
+    };
+    let (s, local) = (wall.surface(), at_the_corner());
+    let b = ABOVE.face(&wall, 10);
+    for (r, read) in [(0.01, false), (0.0005, true)] {
+        let x = piece(&s, &b, &local, 1, about(&wall, r));
+        let got = present_chart(&x, &[], &[vertex(1)], band());
+        assert_eq!(got.is_ok(), read, "a cell of {r}: {:?}", got.err());
     }
 }
 

@@ -4172,7 +4172,8 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 ///    ([`TiedArcs::Run`]). An arm is a graph over the ray from
 ///    the vertex: its run along the ray, which every bend below divides
 ///    by, is decided one strict sign over the arm, or the bend is not
-///    decided.
+///    decided. Its slope is continuous, since a chart creased inside the cell
+///    is not read ([`tied_flat`]).
 /// 4. **The two readings beside the contact** ([`contact_depth`]), the
 ///    tie's vertex the contact: for every arm
 ///    of one against every arm of the other, the second's height over
@@ -4428,6 +4429,18 @@ impl TiedSide {
             (false, _) => (y_at - x_at).abs(),
         }
     }
+
+    /// This reading with what [`opening`] reads hulled with `other`'s, of the
+    /// same face elsewhere along the side.
+    fn and(&self, other: &Self) -> Self {
+        Self {
+            sine: hull(self.sine, other.sine),
+            lean: hull(self.lean, other.lean),
+            off: hull(self.off, other.off),
+            steep: self.steep.max(other.steep),
+            ..*self
+        }
+    }
 }
 
 impl<T: Copy> Arms<T> {
@@ -4448,7 +4461,12 @@ impl<T: Copy> Arms<T> {
     }
 }
 
-/// **A face's tied side** ([`tied_parted`]).
+/// **A face's tied side** ([`tied_parted`]), read by one door,
+/// [`tied_read`], over what its caller asks: [`tied_side`] the whole cell, for
+/// the certificate; [`tied_at_vertex`] a curve at the vertex alone, and
+/// [`FlatSide::read_at`] a side of the rectangle at one point of it, for the
+/// two questions that only save splits ([`tied_at_a_limit`],
+/// [`tangent_sheets`]).
 #[derive(Clone, Copy, Debug)]
 struct TiedSide {
     /// The side of `ψ` the face leaves it to.
@@ -4512,27 +4530,51 @@ fn tied_side(
     {
         return tied_curve(psi, p, (s, c), q, tie, band);
     }
-    let (side, place, arms, level) = tied_flat(psi, p, v, q, tie, band)?;
-    let (x, y) = p.side_box(side, (place, place));
-    let level_at = on_side(psi, p, x, y)?;
-    let at_v = p.along_side(side, (place, place));
-    let arms = arms.map(|arm| p.along_side(side, arm));
+    let flat = tied_flat(psi, p, v, q, tie, band)?;
+    let (at_v, level_at) = flat.at(psi, p, flat.place)?;
+    let arms = flat.arms.map(|arm| p.along_side(flat.side, arm));
     tied_read(
         psi,
         p,
-        (side, p.x, p.y),
+        (flat.side, p.x, p.y),
         tie,
         (Arms::Corner(at_v), arms),
-        (level, level_at),
+        (flat.level, level_at),
     )
 }
 
-/// A tied side that is a side of its rectangle ([`tied_flat`]): the side, the
-/// vertex's place on it, its arms' parameters out of there, and `ψ` over it.
-type FlatSide = (Side, f64, Arms<(f64, f64)>, Interval);
+/// **A tied side that is a side of its rectangle** ([`tied_flat`]).
+#[derive(Clone, Copy)]
+struct FlatSide {
+    side: Side,
+    /// The side's parameter at the vertex.
+    place: f64,
+    /// The parameters of its arms out of there.
+    arms: Arms<(f64, f64)>,
+    /// `ψ` over the side.
+    level: Interval,
+}
+
+impl FlatSide {
+    /// Its jets at one parameter `t`, and `ψ` there.
+    fn at(&self, psi: &Psi, p: &Presented<'_>, t: f64) -> Option<(Jets, Interval)> {
+        let (x, y) = p.side_box(self.side, (t, t));
+        Some((p.along_side(self.side, (t, t)), on_side(psi, p, x, y)?))
+    }
+
+    /// The face read across it at the one parameter `t`.
+    fn read_at(&self, psi: &Psi, p: &Presented<'_>, t: f64, tie: &Tie) -> Option<TiedSide> {
+        let (x, y) = p.side_box(self.side, (t, t));
+        let (jets, level) = self.at(psi, p, t)?;
+        let jets = Arms::Corner(jets);
+        tied_read(psi, p, (self.side, x, y), tie, (jets, jets), (level, level))
+    }
+}
 
 /// **The side of its rectangle a face's tied side is** ([`tied_side`]): of
-/// its corner at `v`, or running through `v`.
+/// its corner at `v`, or running through `v`. `None` where the chart is not
+/// C¹ over the rectangle ([`chart_c1`]): the bend over an arm says how far the
+/// side has turned only where the side has no crease.
 fn tied_flat(
     psi: &Psi,
     p: &Presented<'_>,
@@ -4541,6 +4583,10 @@ fn tied_flat(
     tie: &Tie,
     band: Band,
 ) -> Option<FlatSide> {
+    let (u, w) = p.chart(iv(p.x), iv(p.y));
+    if !chart_c1(p.surface, (u.ends()?.pair(), w.ends()?.pair())) {
+        return None;
+    }
     let on = |side: Side| side_at(psi, p, side, band, false);
     match p.zero {
         Zero::Point(s, t, w) if w == v => {
@@ -4549,7 +4595,12 @@ fn tied_flat(
                 (None, Some(level)) => (t, s, level),
                 _ => return None,
             };
-            Some((side, p.bound(other), Arms::Corner(p.span(side)), level))
+            Some(FlatSide {
+                side,
+                place: p.bound(other),
+                arms: Arms::Corner(p.span(side)),
+                level,
+            })
         }
         // A side through `q` may still lean out of `ψ` there, so `on(s)`
         // is a guard of its own, not covered by the place's check
@@ -4558,59 +4609,71 @@ fn tied_flat(
             let level = on(s)?;
             let place = p.place(s, q, tie.ray, band)?;
             let (lo, hi) = p.span(s);
-            Some((s, place, Arms::Through((lo, place), (place, hi)), level))
+            Some(FlatSide {
+                side: s,
+                place,
+                arms: Arms::Through((lo, place), (place, hi)),
+                level,
+            })
         }
         _ => None,
     }
 }
 
-/// **Whether two faces are tangent at a tied vertex over a sector, and not
-/// along the tie's ray alone**: read at the vertex, a point, they leave the
-/// plane of the tie ([`tied_parted`]) to one side, and their leans along the
-/// parting differ by so little that their edges' bends could carry the one
-/// across the other within ε: the depth the tie's second order concedes, read
-/// off that difference as a rate. Their corners there overlap in one tangent
-/// plane, to that depth. A lean is a cosine, so the angle between the two is at
-/// most the leans' difference over the lesser of their sines off the plane.
+/// **Whether two faces' corners at a tied vertex are tangent over a sector,
+/// and no smaller cells part them.** Both hold:
 ///
-/// **No smaller cell parts them**, so the pair is refused at once. Two sheets
-/// that lean `δ` apart and bend apart by `κ` stand `δ·s + κ·s²/2` apart at
-/// `s` from the vertex. Out to `s = δ/κ`, where the lean and the bend part them
-/// alike, that is at most three times the depth `δ²/2κ`, so under the band, and
-/// no cell there off the vertex reads them apart. Past it the bend parts them
-/// and not the lean, and the tie reads the bends of the edges alone and not of
-/// the sheets between them ([`opening`]). Such a pair is parted, if at all, by
-/// the two sheets' relative curvature over the whole sector, a side tier 3 does
-/// not keep
+/// - **the lean at the vertex is within ε of none**: read at the vertex, a
+///   point, the two leave the plane of the tie ([`tied_parted`]) to one side,
+///   and the depth `δ²/2κ` is within ε, for the angle `δ` between them there
+///   and the relative bend `κ` of their tied sides. (A lean is a cosine, so
+///   `δ` is at most the leans' difference over the lesser of their sines off
+///   the plane.);
+/// - **the lean does not pass on**: the two do not open apart ([`opening`])
+///   with each face read at two points of its tied side, the vertex and the
+///   one `√(2ε/κ)` out, or at the side's end where that is nearer.
+///
+/// The tied sides stand `δ·s + κ·s²/2` apart at `s` from the vertex, at most
+/// 3 ε as far out as that point. So where a cell at the vertex stops short of
+/// it, the cells next to it are within the band of each other, and nothing
+/// parts them. And a cell that holds it reads [`opening`] over enclosures that
+/// hold the values at both points, so not apart either. Sheets whose lean is
+/// constant, as a plane's and a cylinder's off its ruling are, open apart by
+/// any `δ` and are left to the tie.
+///
+/// Such a pair is parted, if at all, by the two sheets' relative curvature over
+/// the whole sector, a side tier 3 does not keep
 /// (`work/embedcorner/two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact.md`).
-/// It is a refusal, so nothing is certified for it.
+/// This only refuses, so what it gets wrong costs a certificate and gives none.
 fn tangent_sheets(
-    qx: &Presented<'_>,
-    qy: &Presented<'_>,
+    (px, py): (&Presented<'_>, &Presented<'_>),
     v: VertexKey,
     q: Point3<Interval>,
-    tie: &Tie,
+    (tie, toward): (&Tie, Sign),
     band: Band,
-) -> bool {
+) -> Option<bool> {
     let psi = tie_plane(tie, q);
-    let at_v = |p: &Presented<'_>| {
-        let (s, place, ..) = tied_flat(&psi, p, v, q, tie, band)?;
-        let (x, y) = p.side_box(s, (place, place));
-        let (jets, level) = (
-            Arms::Corner(p.along_side(s, (place, place))),
-            on_side(&psi, p, x, y)?,
-        );
-        tied_read(&psi, p, (s, x, y), tie, (jets, jets), (level, level))
+    let flat = |p: &Presented<'_>| tied_flat(&psi, p, v, q, tie, band);
+    let (fx, fy) = (flat(px)?, flat(py)?);
+    let (Arms::Corner(over_x), Arms::Corner(over_y)) = (fx.arms, fy.arms) else {
+        return None;
     };
-    let (Some(x), Some(y)) = (at_v(qx), at_v(qy)) else {
-        return false;
-    };
-    let least = |bend: Interval| least_curvature(bend).unwrap_or(0.0);
+    let read = |p: &Presented<'_>, f: &FlatSide, t| f.read_at(&psi, p, t, tie);
+    let (x, y) = (read(px, &fx, fx.place)?, read(py, &fy, fy.place)?);
     let bends = x.bend_at.iter().zip(y.bend_at.iter());
-    let kappa = bends.map(|(a, b)| least(b - a)).fold(0.0, f64::max);
+    let kappa = bends.map(|(a, b)| b - a).reduce(hull)?;
+    let kappa = least_curvature(kappa)?;
     let angle = (y.lean - x.lean) / x.sine.min(y.sine);
-    let row = InjectiveRead::SecondOrder;
-    x.side == y.side && crate::order_two::depth_within(row, angle, kappa, 1.0, band).is_some()
+    crate::order_two::depth_within(InjectiveRead::SecondOrder, angle, kappa, 1.0, band)?;
+    let out = (2.0 * band.zero() / kappa).sqrt();
+    let far = |p: &Presented<'_>, f: &FlatSide, (lo, hi): (f64, f64)| {
+        let step = out / mid(p.along_side(f.side, (f.place, f.place)).0.norm());
+        let t = if f.place == lo { lo + step } else { hi - step };
+        read(p, f, t.clamp(lo, hi))
+    };
+    let (x_far, y_far) = (far(px, &fx, over_x)?, far(py, &fy, over_y)?);
+    let toward = at(if toward == Sign::Negative { -1.0 } else { 1.0 });
+    Some(x.side == y.side && !opening(&x.and(&x_far), &y.and(&y_far), toward))
 }
 
 /// **A face's tied side that is its zero curve, read past the vertex**
@@ -13255,7 +13318,7 @@ fn curved_walls<'a>(
 /// first at a vertex alone), or any corner where nothing is shared
 /// ([`OnShared::Nothing`]), where no quadrant reads and the order is moot.
 /// Of a line edge's corners a plane's alone has a reading after the
-/// quadrant's ([`reading_in`]); a ruling's on a cylinder or a cone has the
+/// quadrant's ([`reading_in`]); a coordinate line's on any other chart has the
 /// quadrant or none.
 fn quadrant_first(piece: &Piece<'_>, c: Corner) -> bool {
     match c.on {
@@ -13692,8 +13755,8 @@ fn unread_corners(
 /// walls beside it must be a plane's lines ([`ends_at`]), and a pose is a
 /// sphere's. At two, both
 /// meridians: with neither shared, no arm of it reads two lines of a
-/// sphere at a vertex shared alone ([`alone_run`] reads curves, the
-/// quadrant readings a plane or a cylinder, [`alone_pair`]); with one
+/// sphere at a vertex shared alone ([`alone_run`] reads curves, and no
+/// quadrant reading a sphere, [`line_quadrant_chart`]); with one
 /// shared it may credit them, but then another chart reads the corner:
 /// the pie is presented in every cell of its ladder from a half-width of
 /// 0.6 down with its first wall shared, and from 0.9 down with its
@@ -19103,8 +19166,8 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 /// its rulings, moves none: the metric at `V` chooses the lean alone, and
 /// where a metre is decided the speeds are enclosed over the whole of `R`
 /// ([`rect_jet`]). What the argument asks of the chart is that a face
-/// point of the cell is a chart point of `R` off the face's edges, and
-/// that two chart points of `R` are two points:
+/// point of the cell is a chart point of `R` off the face's edges, and, but
+/// on a spline, that two chart points of `R` are two points:
 /// - **on a cone**, so wherever `R` is off the row `v = 0`. [`quadrant`]
 ///   decides that of `R`'s own chart footprint, which holds the cell and
 ///   `V` ([`chart_regular`]). Off the row `R` lies on one nappe, whichever
@@ -19116,17 +19179,11 @@ fn quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
 ///   either edge by whole turns, on either axis, is out of `R` by the
 ///   reads [`present_vertex_corner`] names, each made on every periodic
 ///   axis;
-/// - **on a spline**, with no axis periodic, wherever a separator signs it.
-///   `R` may leave the knot domain, on the side where an edge of the face runs
-///   along the net's own side, and the face has no point there. What is left
-///   of `R` is convex and holds `V`, so each of its points off `Q` is joined to
-///   `V` by a segment off `Q` that crosses no edge, and it lies outside the
-///   face as the points beside `V` do. The net's end pieces are read on past
-///   the domain by their own polynomials, so `ψ∘Φ` is signed over all of `Q`,
-///   which holds the face's part and more. A net may fold or collapse
-///   in `R`, and that is not asked. The pair is parted where `ψ` is of one
-///   strict sign on one face off `V` and of the other on the other, and a
-///   point of space has one value of `ψ`, however many chart points lie on it.
+/// - **on a spline** whose chart is C¹ over `R` ([`chart_c1`]), with no axis
+///   periodic. `R` may leave the knot domain, where the net's end pieces are
+///   read on by their own polynomials: the face has no point there, so `Q`
+///   holds the face's part and more. Two chart points of `R` may be one point,
+///   and need not be two: a separator has one value at a point of space.
 ///
 /// **A straight corner on any of the three is given none**
 /// ([`vertex_corner_in`]): one whose curve does not lean off the line, or off
@@ -19140,6 +19197,17 @@ fn line_quadrant_chart(surface: &Surface<Interval>, whole: bool) -> bool {
                 surface,
                 Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_)
             ))
+}
+
+/// **Whether a chart's first partials are continuous inside `cell`**: every
+/// one but a spline's is analytic, and a spline's has a crease at a knot of
+/// multiplicity its degree ([`geom_brep::spline_is_c1_in`]). Past the knot
+/// domain its end pieces run on, so only an interior knot can crease it.
+fn chart_c1(surface: &Surface<Interval>, cell: ChartRect) -> bool {
+    match surface {
+        Surface::Nurbs(net) => geom_brep::spline_is_c1_in(net, cell),
+        _ => true,
+    }
 }
 
 /// **A corner at a vertex the pair shares alone**, where an edge
@@ -20545,6 +20613,11 @@ fn quadrant<'a>(
     // not. No row tells that from asking the cell: on the cones measured an
     // edge's far end is then in `R`'s ball, and [`reach_holds_only`] refuses.
     if !chart_regular(surface, footprint.1) {
+        return Err(Unpresented::Local(None));
+    }
+    // A spline's reach C¹ ([`line_quadrant_chart`]), so that a reading of the
+    // quadrant may take its second derivatives' hull for how its lines turn.
+    if !chart_c1(surface, footprint) {
         return Err(Unpresented::Local(None));
     }
     // The premise of a straight wall's copies ([`present_vertex_corner`]),
@@ -25843,13 +25916,14 @@ fn first_order(
             });
         }
     }
-    // Two sheets tangent at the tied vertex: no smaller cell parts them, and
-    // no arm below reads a pair with no shared edge near.
-    if let Some((v, tie, _)) = tie_alone(x, y, near)
+    // Two sheets tangent over a sector at the tied vertex, which no arm below
+    // reads: each needs a shared edge near.
+    if let Some((v, tie, toward)) = tie_alone(x, y, near)
         && let Some(&q) = x.boundary.vertices.get(&v)
-        && qxs
-            .iter()
-            .any(|qx| qys.iter().any(|qy| tangent_sheets(qx, qy, v, q, tie, band)))
+        && qxs.iter().any(|qx| {
+            qys.iter()
+                .any(|qy| tangent_sheets((qx, qy), v, q, (tie, toward), band) == Some(true))
+        })
     {
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
@@ -76537,6 +76611,43 @@ mod tied_rows {
             Zero::Point(Side::YLo, Side::XLo, key(1)),
         );
         assert!(!parted(&x, &y, &tie()), "one side of the plane");
+    }
+
+    /// **Two sheets are refused as tangent only where no smaller cell parts
+    /// them** ([`tangent_sheets`]): a plane leaning `δ` off a unit cylinder,
+    /// both above the separator and `δ` in the band's depth. Both leans are
+    /// constant, so the first order parts the pair by any `δ` in every cell short
+    /// enough for the rim to be a graph over the ray, and the widest cell, which
+    /// is not, has to be split and not refused. With no lean, or one back over
+    /// the cylinder, no cell parts them and each refuses. Red if a lean that
+    /// passes on is not told from one that does not ([`opening`]).
+    #[test]
+    fn sheets_whose_lean_passes_on_are_split_and_not_refused() {
+        let deepest = (2.0 * band().zero()).sqrt();
+        let b = bore(v3(1.0, 0.0, 0.0), 1.0);
+        for (share, leans) in [
+            (1e-3, true),
+            (0.1, true),
+            (0.9, true),
+            (0.0, false),
+            (-0.5, false),
+        ] {
+            let (sin, cos) = (share * deepest).sin_cos();
+            let w = plane(v3(1.0, 0.0, 0.0), v3(0.0, -sin, cos));
+            for reach in [2.0, 1.0, 0.5, 0.01] {
+                let on = |s| {
+                    let corner = Zero::Point(Side::YLo, Side::XLo, key(1));
+                    piece(s, (0.0, reach), (0.0, 1.0), corner)
+                };
+                let (x, y, q, t) = (on(&w), on(&b), p3(0.0, 0.0, 0.0), tie());
+                let what = format!("a lean of {share} of the deepest, a cell of {reach}");
+                assert_eq!(parted(&x, &y, &t), leans && reach < 2.0, "{what}");
+                for (pair, toward) in [((&x, &y), Sign::Positive), ((&y, &x), Sign::Negative)] {
+                    let told = tangent_sheets(pair, key(1), q, (&t, toward), band());
+                    assert_eq!(told, Some(!leans), "{what}, {toward:?}");
+                }
+            }
+        }
     }
 
     /// **The two sides must leave along one ray**: the rim leaves the

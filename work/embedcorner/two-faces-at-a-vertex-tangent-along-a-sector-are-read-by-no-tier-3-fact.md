@@ -34,9 +34,11 @@ Found weighing PR 9070's list of where the body's tangency occurs
 
 ## Open
 
-- Whether any valid body reaches this with a shared vertex, rather
-  than through a point-key touch that tier 3′ records: unsure. No
-  witness is known.
+- Valid bodies reach this with a shared vertex and no shared edge. Two are
+  known: the crossing rims of
+  `sheets_part_on_slanted_rims::rims_crossing_on_tangent_walls_build_every_op`
+  (two cylinders; `tier-3-keeps-no-tie-at-a-lens-node`, "With no edge shared at
+  all"), and the cut loft of the last note below (two spline walls).
 - What tier 3 keeps: a side over the sector, legal only where the
   relative curvature is definite across it. That follows from item 3;
   it is unbuilt.
@@ -47,10 +49,10 @@ Found weighing PR 9070's list of where the body's tangency occurs
 A witness that shares edges is common: the lens at the node of two equal
 cylinders (PR 9909, Ev). Its unit,
 `tier-3-keeps-no-tie-at-a-lens-node`, builds one reading over the sector
-that covers this row too. What stays open here is a body that reaches it
+that covers this row too. What stays open here is the reading at a vertex
 with no shared edge.
 
-## Note (EMBEDSMOOTH, 2026-12-25): a body that reaches it with no shared edge
+## Note (EMBEDSMOOTH, 2026-12-25): two spline walls reach it with no shared edge
 
 It builds through the public API. The loft of
 `crates/sweep/tests/self_intersection_proves_injectivity.rs`'s `lune()` through
