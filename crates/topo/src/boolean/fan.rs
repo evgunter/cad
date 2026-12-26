@@ -808,7 +808,7 @@ mod rows {
                         Coincide::CornerCrossing,
                         DeclarationRead::Moot,
                     )
-                ) && diag.predicate == Some(FanRead::Parallel.erased()) =>
+                ) && diag.predicate == FanRead::Parallel.erased() =>
             {
                 *diag
             }
@@ -858,7 +858,7 @@ mod rows {
                     Coincide::Sectors,
                     DeclarationRead::Moot
                 ),
-                Some(FanRead::SheetsParallel.erased())
+                FanRead::SheetsParallel.erased()
             ),
         );
         for bend in [plane, fitted] {

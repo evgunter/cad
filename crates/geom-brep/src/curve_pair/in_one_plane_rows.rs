@@ -19,7 +19,8 @@ use geom_core::k_stats;
 use geom_core::lift::Stated;
 use geom_core::spline::KnotVector;
 use geom_core::{
-    Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Tol, UnitVec2, Vec2, Vec3,
+    Arc2, Band, Decide, Interval, Point2, Point3, Predicate, Real, Size, Sym, Tol, UnitVec2, Vec2,
+    Vec3,
 };
 
 use super::either_way_rows::by_the_picks_way;
@@ -240,9 +241,7 @@ fn read<T: Decide>(got: Result<Meetings<T>, MeetRefusal<T>>, swapped: bool) -> R
         Ok(m) => m,
         Err(r) => {
             let said = Err(match r.fault {
-                MeetFault::Escalated(i) | MeetFault::Touch(i) => {
-                    i.predicate.map_or("unnamed", |p| p.name())
-                }
+                MeetFault::Escalated(i) | MeetFault::Touch(i) => i.predicate.name(),
                 MeetFault::Unsettled(_) => "unsettled",
                 other => panic!("{other:?}"),
             });
@@ -1445,9 +1444,9 @@ fn an_end_of_each_that_is_one_vertex_is_a_meeting_unread() {
 
 /// Whether `got` is the refusal of a root that a box leaves wider than the band.
 fn refuses_a_wide_root(got: &Result<Meetings<Interval>, MeetRefusal<Interval>>) -> bool {
-    let row = |why: &geom_core::Indeterminate| why.predicate.map(|p| p.name());
+    let row = |why: &geom_core::Indeterminate| why.predicate.name();
     matches!(got, Err(r) if matches!(&r.fault, MeetFault::Escalated(why)
-        if row(why) == Some(MeetRead::PairGap.erased().name())))
+        if row(why) == MeetRead::PairGap.erased().name()))
 }
 
 /// **Only the ends that are one vertex go unread.** Two lines that share a
@@ -2051,6 +2050,192 @@ fn two_ellipses_within_the_zero_touch_by_the_flatter_ones_tangent() {
                 assert!(at[0] * at[1] < 0.0, "{label}: {at:?}");
             }
         }
+    }
+}
+
+/// Two arcs of conics in `z = 0`, each carrier made at `T` from its own numbers. (A
+/// frame read into a symbolic scalar names no rotation.)
+fn made<T: StoresFoot>(pair: [Flat; 2]) -> Edges<T> {
+    let f = T::from_f64;
+    let on = |[x, y]: [f64; 2], way: f64, from: f64| {
+        Frame::new(
+            Point3::new(f(x), f(y), f(0.0)),
+            Vec3::new(f(0.0), f(0.0), f(way)),
+            Vec3::new(f(from.cos()), f(from.sin()), f(0.0)),
+        )
+    };
+    let size = |x| Size::fixture(f(x));
+    let frame = on([0.0; 2], 1.0, 0.0);
+    Edges {
+        record: Charted::record(SurfaceKey::default(), &Surface::Plane { frame }),
+        spans: pair.map(|flat| match flat {
+            Flat::Arc(c, r, from, sweep) => {
+                let circle = geom::Circle::new(on(c, sweep.signum(), from), size(r));
+                (Curve3::Circle(circle), (f(0.0), f(sweep.abs())))
+            }
+            Flat::Ellipse(c, (p, q), tilt, (t0, t1)) => {
+                let ellipse = geom::Ellipse::new(on(c, 1.0, tilt), size(p), size(q));
+                (Curve3::Ellipse(ellipse), (f(t0), f(t1)))
+            }
+            _ => unreachable!("a conic's arc"),
+        }),
+        vertices: pair.map(|flat| flat.ends().map(|[x, y]| Point3::new(f(x), f(y), f(0.0)))),
+        whole: [false; 2],
+    }
+}
+
+/// **Whether each of `crossings` is told**: a meeting, or what one took in, stands at
+/// it, or the pair refuses. `crossings` are far from each other against `near`.
+fn tells<T: StoresFoot>(
+    pair: [Flat; 2],
+    (vertices, band): (&[(SpanEnd, SpanEnd)], Band),
+    (crossings, near): (&[[f64; 2]], f64),
+) -> bool {
+    let (near, f) = (T::from_f64(near), T::from_f64);
+    match made::<T>(pair)
+        .in_one_plane()
+        .sharing(vertices, band)
+        .meet(band)
+    {
+        Err(_) => true,
+        Ok(met) => crossings.iter().all(|&[x, y]| {
+            let at = Point3::new(f(x), f(y), f(0.0));
+            let beside = met.took_in.iter().map(|(_, m)| m);
+            met.points.iter().chain(beside).any(|m| {
+                k_stats::prove(
+                    MeetRead::PairGap,
+                    geom_core::Margin::of((m.point - at).norm() - near),
+                )
+                .is_ok_and(|sign| sign == geom_core::Sign::Negative)
+            })
+        }),
+    }
+}
+
+/// [`tells`] in both orders, at `f64` and `Interval`, and where `symbolic` at
+/// `Sym<Interval>`, which is slow: those that do not.
+fn untold(
+    pair: [Flat; 2],
+    vertices: &[(SpanEnd, SpanEnd)],
+    crossings: (&[[f64; 2]], f64),
+    (band, symbolic): (Band, bool),
+) -> Vec<(&'static str, bool)> {
+    let back: Vec<_> = vertices.iter().map(|&(a, b)| (b, a)).collect();
+    let budget = geom_core::sym::SymBudget {
+        max_terms: 512,
+        max_degree: 16,
+    };
+    let mut quiet = Vec::new();
+    for (pair, vertices, swapped) in [
+        (pair, vertices, false),
+        ([pair[1], pair[0]], &back[..], true),
+    ] {
+        let read = (vertices, band);
+        let over = || tells::<Sym<Interval>>(pair, read, crossings);
+        let told = [
+            ("f64", tells::<f64>(pair, read, crossings)),
+            ("Interval", tells::<Interval>(pair, read, crossings)),
+            (
+                "Sym<Interval>",
+                !symbolic || geom_core::sym::with_session(budget, over).0,
+            ),
+        ];
+        quiet.extend(told.iter().filter(|t| !t.1).map(|t| (t.0, swapped)));
+    }
+    quiet
+}
+
+/// Where `other` crosses the ellipse arc `long` beside its parameter `about`, one
+/// place either way, by bisection: `other`'s level along `long`, one sign at `about`
+/// and the other from some place within `reach` either side.
+fn crossed_beside(long: Flat, other: Flat, about: f64, reach: f64) -> Option<[(f64, [f64; 2]); 2]> {
+    let Flat::Ellipse(c, axes, tilt, _) = long else {
+        unreachable!("an ellipse's arc is walked")
+    };
+    let at = |t: f64| Flat::Ellipse(c, axes, tilt, (t, t)).ends()[0];
+    let level = |t: f64| {
+        let [x, y] = at(t);
+        let ([cx, cy], (p, q), tilt) = match other {
+            Flat::Ellipse(c, axes, tilt, _) => (c, axes, tilt),
+            Flat::Arc(c, r, ..) => (c, (r, r), 0.0),
+            _ => unreachable!("a conic"),
+        };
+        let ((sin, cos), (x, y)) = (tilt.sin_cos(), (x - cx, y - cy));
+        ((x * cos + y * sin) / p).hypot((y * cos - x * sin) / q) - 1.0
+    };
+    let inside = level(about) < 0.0;
+    let beside = |way: f64| {
+        let steps = (1..=400).map(|k| about + way * reach * f64::from(k) / 400.0);
+        let (mut near, mut far) = (
+            about,
+            steps.into_iter().find(|&t| (level(t) < 0.0) != inside)?,
+        );
+        for _ in 0..60 {
+            let middle = 0.5 * (near + far);
+            if (level(middle) < 0.0) == inside {
+                near = middle;
+            } else {
+                far = middle;
+            }
+        }
+        Some((near, at(near)))
+    };
+    Some([beside(-1.0)?, beside(1.0)?])
+}
+
+/// **A touch near the start of a long arc that is none is two crossings, told where
+/// they are.** The subdivision walks a whole turn from a cut of its own, so there it can
+/// find the touch a turn from where the arc has it, and the places on either side with
+/// it.
+///
+/// Two pairs, that were told to meet nowhere, and at their joint alone.
+///
+/// Red where the two places are not named on the touch's own turn.
+#[test]
+fn a_touch_near_a_long_arcs_start_is_told_as_its_two_crossings() {
+    let zero = 1e-6;
+    let band = Band::new(zero, 10.0 * zero).unwrap();
+    let from = |[x, y]: [f64; 2], [cx, cy]: [f64; 2]| (y - cy).atan2(x - cx);
+    let circle = [-1.524_483_849_761_312_7, -2.179_026_117_490_635];
+    let start = from([-1.013_196_849_202_790_3, -1.935_840_198_350_813_3], circle);
+    let apart = [
+        Flat::Ellipse(
+            [-1.355_055_754_838_255_1, -1.639_561_929_947_141_6],
+            (0.776_705_729_254_025_9, 0.233_011_718_776_207_77),
+            2.019_148_490_629_503_6,
+            (-2.552_974_782_434_695_6, 3.508_041_316_417_717_3),
+        ),
+        Flat::Arc(
+            circle,
+            0.566_174_697_604_909_2,
+            start,
+            -0.672_521_732_986_957_3,
+        ),
+    ];
+    let joined = [
+        Flat::Ellipse(
+            [-0.855_269_446_807_694_2, 0.336_727_387_727_040_9],
+            (0.364_760_982_866_465_63, 0.218_856_589_719_879_37),
+            0.788_378_494_908_020_6,
+            (-2.234_659_704_184_931, 3.877_321_371_824_49),
+        ),
+        Flat::Ellipse(
+            [-0.900_905_602_711_824_2, 0.283_981_448_845_942_3],
+            (0.206_799_388_234_005_3, 0.310_199_082_351_007_96),
+            2.217_368_903_741_046,
+            (2.527_516_692_615_441_3, 2.996_769_330_687_522),
+        ),
+    ];
+    let corner = [(SpanEnd::Stop, SpanEnd::Start)];
+    // Each with its touch's angle, how far to look for the crossings, and how near one
+    // is told.
+    for (pair, vertices, (about, reach), near) in [
+        (apart, &[][..], (-2.52, 0.02), 1e-3),
+        (joined, &corner[..], (-2.285, 0.3), 2e-2),
+    ] {
+        let two = crossed_beside(pair[0], pair[1], about, reach).unwrap();
+        let quiet = untold(pair, vertices, (&two.map(|c| c.1), near), (band, true));
+        assert!(quiet.is_empty(), "{quiet:?}: {pair:?}");
     }
 }
 

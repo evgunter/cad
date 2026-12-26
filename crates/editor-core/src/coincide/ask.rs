@@ -87,7 +87,7 @@ impl<'a> Door<'a> {
             kept
         } else {
             // Every part a replay reads: `already` asked each row's first
-            // question, and only that one replays a part.
+            // question, and only that one replays a part or reads one.
             let parts = self.parts.borrow().clone();
             let parts = parts
                 .iter()
@@ -290,8 +290,11 @@ impl<'a> Door<'a> {
     fn by_cells(&self, at: At) -> Question {
         let mut question = self.question(at, Kind::Cells, false);
         // An at-rest row is read off its two copies alone, never at the
-        // node it stands under, and is the one row replayed on a part.
-        if replay::reads_copies(&self.rows[at.0].1[at.1]) {
+        // node it stands under, and is the one row replayed on a part. A
+        // tangency asks what swept the face it is traced on, which a part's
+        // document says.
+        let row = &self.rows[at.0].1[at.1];
+        if replay::reads_copies(row) || row.relation == topo::Relation::SurfaceTangent {
             question.inputs.parts = self.parts(&question.cut);
         }
         question
@@ -330,7 +333,8 @@ impl<'a> Door<'a> {
         let (cut, node) = (&question.cut, question.inputs.node);
         let doc = cut.doc();
         let walked = constructions(doc, row, asker.tol);
-        let traced = traced(doc, whole, row, &walked, asker.tol);
+        let parts = question.inputs.parts.as_ref().map(|p| p as _);
+        let traced = traced((doc, parts), whole, row, &walked, asker.tol);
         if first_rung(doc, whole, row, &walked, traced, asker.tol) {
             return Ok(Answer::Proven(Rung::SameConstruction));
         }
@@ -383,13 +387,23 @@ impl<'a> Door<'a> {
             node,
             ordinal,
             left,
+            parts,
             ..
         } = &question.inputs;
         let Some(left) = left.clone() else {
             unreachable!("an edit is looked for on what a row was left with")
         };
         let walked = constructions(doc, row, asker.tol);
-        let drawn = drawn(doc, traced(doc, whole, row, &walked, asker.tol));
+        let drawn = drawn(
+            doc,
+            traced(
+                (doc, parts.as_ref().map(|p| p as _)),
+                whole,
+                row,
+                &walked,
+                asker.tol,
+            ),
+        );
         let (component, axes) = left_of(doc, whole, (row, &walked), &left);
         let (settling, untried) = if edits_settle(drawn, component) {
             edits.settling(

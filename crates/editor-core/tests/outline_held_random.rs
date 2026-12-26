@@ -292,7 +292,7 @@ fn base() -> Base {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &read,
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let on = DrawnOn {
