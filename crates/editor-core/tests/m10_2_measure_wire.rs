@@ -263,7 +263,7 @@ fn a_dimension_refusal_in_a_measured_definition_crosses_the_load_door_whole() {
     let doc = every_form();
     let value = crate::fixture::assertion_value(&doc, assertion(&doc));
     let text = save(&doc, Tol::witness()).expect("the document saves");
-    let (header, body_text) = text.split_once('\n').expect("a header line");
+    let (header, body_text) = crate::wire::header_and_body(&text);
     let mut body: serde_json::Value = serde_json::from_str(body_text).expect("a JSON body");
     let held = &mut body["snapshot"]["vars"][value.0.to_string().as_str()]["def"]["Defined"];
     assert!(!held.is_null(), "the web is a definition");
