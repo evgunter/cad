@@ -54,6 +54,7 @@
 //! and a Lagrange remainder read over the whole of it. Everything runs in
 //! interval arithmetic, whatever the scalar.
 
+mod bend;
 mod contact;
 mod measure;
 mod span;
@@ -64,7 +65,7 @@ use std::sync::OnceLock;
 
 pub use contact::StrutCrossing;
 pub use span::WallStretch;
-pub use stand::WallRadii;
+pub use stand::{RadiusColumn, WallRadii};
 
 use crate::NurbsSurface;
 use crate::surfaces::approx::{ApproxWindow, ScrewCertificate, SurfaceDescription};
@@ -890,6 +891,8 @@ pub struct ScrewNet {
     stretch: OnceLock<Option<WallStretch>>,
     /// [`Self::radii`]'s answer.
     radii: OnceLock<Option<WallRadii>>,
+    /// [`Self::bend`]'s answer.
+    bend: OnceLock<Option<f64>>,
 }
 
 impl ScrewNet {
@@ -958,6 +961,7 @@ impl ScrewNet {
         Ok(Self {
             stretch: OnceLock::new(),
             radii: OnceLock::new(),
+            bend: OnceLock::new(),
             of: s,
             section,
             spans,

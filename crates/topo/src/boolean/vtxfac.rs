@@ -975,6 +975,7 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
     let pierced_lever = match pierced_values.spline_chart() {
         None => PierceLever::of(&pierced_values, p_value),
         Some(chart) => {
+            let screw = pierced_values.approx().and_then(|a| a.screw_net());
             let reach = sectors
                 .iter()
                 .map(BoolSector::span)
@@ -982,13 +983,11 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a pierce has no sector",
                 })?;
-            let arm =
-                T::chart_arm(chart, p_value, reach.projected().length()).map_err(|cause| {
-                    BooleanError::PierceLeverUnread {
-                        operand: pierced_op,
-                        face: contact.face,
-                        cause,
-                    }
+            let arm = T::chart_arm(chart, screw.as_deref(), p_value, reach.projected().length())
+                .map_err(|cause| BooleanError::PierceLeverUnread {
+                    operand: pierced_op,
+                    face: contact.face,
+                    cause,
                 })?;
             PierceLever::Within(arm)
         }

@@ -524,16 +524,32 @@ pub trait ScalarLanes:
     /// **A spline chart's certified arm at `p` over `reach`, on this
     /// scalar's value channel** ([`crate::NurbsLane::chart_arm`]): a
     /// bound to decide against (`geom-core` README, DL5.2's bound row),
-    /// held at the value scalar, which carries no tangent.
+    /// held at the value scalar, which carries no tangent. Where the chart
+    /// is a screw's wall, `screw` is its net's reading, and the arm is the
+    /// whole wall's (`crate::offset_meters`' `screw_arm`).
     ///
     /// # Errors
     ///
     /// [`crate::ChartArmRefusal`], the lane's own.
     fn chart_arm(
         chart: &geom::NurbsSurface<Self::Value>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self::Value>,
         reach: Self::Value,
     ) -> Result<Self::Value, crate::ChartArmRefusal>;
+}
+
+/// [`ScalarLanes::chart_arm`]'s reading, before the scalar holds it: a
+/// screw's wall by its net, and any other chart by `read`.
+fn arm_of<T: geom_core::Bounds>(
+    screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
+    reach: T,
+    read: impl FnOnce() -> Result<f64, crate::ChartArmRefusal>,
+) -> Result<f64, crate::ChartArmRefusal> {
+    match screw {
+        Some(net) => crate::offset_meters::screw_arm(net, reach.ends()),
+        None => read(),
+    }
 }
 
 /// **Which reading of the within-band reader** ([`read`]) a
@@ -632,10 +648,13 @@ macro_rules! the_reader {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<Self>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<Self>,
                 reach: Self,
             ) -> Result<Self, crate::ChartArmRefusal> {
-                crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach).map($embed)
+                arm_of(screw, reach, || {
+            crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        }).map($embed)
             }
         }
     )*};
@@ -673,14 +692,16 @@ where
 
     fn chart_arm(
         chart: &geom::NurbsSurface<Self>,
+        screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
         p: geom_core::Point3<Self>,
         reach: Self,
     ) -> Result<Self, crate::ChartArmRefusal> {
-        crate::NurbsLane::<Self>::certified()
-            .chart_arm(chart, p, reach)
-            // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
-            //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
-            .map(<Self as Real>::from_computed)
+        arm_of(screw, reach, || {
+            crate::NurbsLane::<Self>::certified().chart_arm(chart, p, reach)
+        })
+        // from_computed: owed(lever-arms-read-as-f64-bounds-still-enter-lever-t) — chart_arm:
+        //   the arm, an f64 bound, entered as Sym's opaque unknown for the sector charges
+        .map(<Self as Real>::from_computed)
     }
 }
 
@@ -705,10 +726,11 @@ macro_rules! the_base {
 
             fn chart_arm(
                 chart: &geom::NurbsSurface<$base>,
+                screw: Option<&geom::surfaces::screw_fit::ScrewNet>,
                 p: geom_core::Point3<$base>,
                 reach: $base,
             ) -> Result<$base, crate::ChartArmRefusal> {
-                <$base as ScalarLanes>::chart_arm(chart, p, reach)
+                <$base as ScalarLanes>::chart_arm(chart, screw, p, reach)
             }
         }
     )*};

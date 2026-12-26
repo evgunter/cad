@@ -10,7 +10,11 @@
 //! - **A cylinder along the axis** meets it nowhere where it keeps outside
 //!   the farthest that the section reaches, or inside the nearest.
 //!
-//! The three answers are [`ScrewStand`]'s. A pair that crosses any other
+//! Two bounded parts of the pair are read by their heights along the axis
+//! alone ([`screw_parts`]): a part past an end of the wall's meets it
+//! nowhere but in that end's plane, whatever its surface.
+//!
+//! The answers are [`ScrewStand`]'s. A pair that crosses any other
 //! way is not one that this reading serves: the Boolean refuses it before
 //! it reads an edge (`topo`'s operand gate).
 
@@ -34,6 +38,9 @@ geom_core::decisions! {
         Square,
         /// A square plane's height above an end of the wall.
         Height,
+        /// How far past an end of the wall's heights another run of
+        /// heights along the axis starts.
+        Past,
     }
 }
 
@@ -123,6 +130,39 @@ pub fn screw_rows_near<T: Decide>(
     let (a, b) = (ends(height - room)?, ends(height + room)?);
     let (lo, hi) = (min_bound(a.0, b.0), max_bound(a.1, b.1));
     (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
+/// **Whether a bounded part of a screw's wall and a bounded part of
+/// anything else share no height along the axis but that of the plane
+/// between them**: `wall` and `other` are the least and the greatest height
+/// of each, along [`geom::Frame::axis`] of the screw's frame from any one
+/// point, the wall's read off its boundary.
+///
+/// A row of the wall is a section at one height, so the wall's part is
+/// highest and lowest on its boundary, to within what the net is off its
+/// rows' heights. Where this answers `true` the two meet on the boundary of
+/// each, if at all, and never inside the wall.
+///
+/// # Errors
+///
+/// The gap between the two in band.
+pub fn screw_parts<T: Decide>(
+    surface: &Surface<T>,
+    wall: (T, T),
+    other: (T, T),
+    band: Band,
+) -> Option<Result<bool, Indeterminate>> {
+    let net = surface
+        .approx()
+        .filter(|a| a.screw().is_some())?
+        .screw_net()?;
+    let slack = Standing::bound(net.height_slack());
+    let gap = (other.0 - wall.1).max(wall.0 - other.1) - slack;
+    Some(
+        decide(ScrewStandRead::Past, Margin::of(gap), band)
+            .map(|s| s != Sign::Negative)
+            .map_err(|e| e.erased()),
+    )
 }
 
 struct Standing<'a, T: Real> {

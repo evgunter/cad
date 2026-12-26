@@ -17,7 +17,7 @@ use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6, m6_climb, meshed, p2, tol};
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
-struct Pose {
+pub(super) struct Pose {
     o: Point3<f64>,
     u: Vec3<f64>,
     v: Vec3<f64>,
@@ -25,7 +25,7 @@ struct Pose {
 }
 
 impl Pose {
-    fn upright() -> Self {
+    pub(super) fn upright() -> Self {
         Self {
             o: Point3::origin(),
             u: Vec3::new(1.0, 0.0, 0.0),
@@ -35,7 +35,7 @@ impl Pose {
     }
 
     /// An axis that is no coordinate axis, off the origin.
-    fn leaning() -> Self {
+    pub(super) fn leaning() -> Self {
         Self {
             o: Point3::new(0.11, -0.07, 0.05),
             u: Vec3::new(2.0, 1.0, -2.0) / 3.0,
@@ -45,17 +45,21 @@ impl Pose {
     }
 
     /// The plane that holds the axis, its `y` along it from height `h`.
-    fn along(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn along(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.w, tol())
     }
 
     /// The plane square to the axis at height `h`.
-    fn square(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn square(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.v, tol())
     }
 
     /// The thread from `from` to `to`, its crest starting `slide` up it.
-    fn thread(&self, (slide, hand): (f64, f64), (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn thread(
+        &self,
+        (slide, hand): (f64, f64),
+        (from, to): (f64, f64),
+    ) -> AtRestBody<f64> {
         let section = ScrewSection::Around {
             outline: &m6(slide),
             plane: self.along(from),
@@ -66,7 +70,7 @@ impl Pose {
             .body
     }
 
-    fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
+    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
         let along = Extrusion::Distance {
             depth: height,
             side: ExtrudeSide::Along,
@@ -77,7 +81,7 @@ impl Pose {
     }
 
     /// A square plate, ten millimetres wide.
-    fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
         let outline = Open
             .at(p2(-a, -a))
@@ -95,7 +99,7 @@ impl Pose {
         )
     }
 
-    fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let round = profile::circle(p2(0.0, 0.0), radius, tol()).unwrap();
         self.lifted(
             ConstructedProfile::new(self.square(from), vec![round.loop_]),

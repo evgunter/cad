@@ -795,7 +795,15 @@ pub(super) fn first_unsupported_pair<T: geom_brep::ScalarLanes + Bounds>(
                     let of = |b: &Body<T>, f| b.proven_face(f).expect_described().clone();
                     match screw_stand(&of(body, face), &of(other, other_face), band) {
                         Some(Ok(ScrewStand::Clear | ScrewStand::Row { .. })) => continue,
-                        Some(Ok(ScrewStand::Crosses)) => PairGap::ScrewCrosses,
+                        Some(Ok(ScrewStand::Crosses)) => {
+                            use super::screw_parts::{Part, past_a_screws_end};
+                            let part = (other, Part::Face(other_face));
+                            match past_a_screws_end((body, face), part, band) {
+                                Ok(true) => continue,
+                                Ok(false) => PairGap::ScrewCrosses,
+                                Err(diag) => PairGap::ScrewUndecided(diag),
+                            }
+                        }
                         Some(Err(diag)) => PairGap::ScrewUndecided(diag),
                         None => PairGap::Kind,
                     }
@@ -4856,6 +4864,26 @@ fn spline_face<T: Decide + crate::props::AtRestPolicy>(
             Ok(CurvedEvent::Along { recorded: true })
         }
         Some(Ok(HeldBoundary::Clear)) => {
+            let past = {
+                use super::screw_parts::{Part, past_a_screws_end};
+                past_a_screws_end((y, face), (x, Part::Edge(edge_key)), band).map_err(|diag| {
+                    BooleanError::Escalated {
+                        decision: BooleanDecision::ScrewStand,
+                        diag,
+                    }
+                })?
+            };
+            if past {
+                let mut recorded = false;
+                for end in ends {
+                    recorded |= end_on_boundary(x_is, y, end, face, contacts, band, tol)?;
+                }
+                return Ok(if recorded {
+                    CurvedEvent::Recorded
+                } else {
+                    CurvedEvent::None
+                });
+            }
             if !twin_edge(y, (x_is, face, edge_key), &swept, ends, band)? {
                 return spline_interior(
                     (x, x_is, edge_key),
@@ -5205,6 +5233,31 @@ fn along_boundary<T: Decide + crate::props::AtRestPolicy>(
     };
     push_vv(contacts, x_is, w, wy, Some(margin));
     Ok(())
+}
+
+/// **An end of an edge that meets `face` on its boundary or not at all**
+/// ([`super::screw_parts`]): recorded where the boundary pre-pass places it,
+/// a boundary edge that it lands inside split there. Whether it was.
+///
+/// # Errors
+///
+/// The pre-pass's refusals, and the split's.
+fn end_on_boundary<T: Decide + crate::props::AtRestPolicy>(
+    x_is: Operand,
+    y: &mut Body<T>,
+    end: End<T>,
+    face: FaceKey,
+    contacts: &mut ContactAcc,
+    band: Band,
+    tol: Tol,
+) -> Result<bool, BooleanError> {
+    let on = crate::contain::curved_boundary_containment(y, face, end.1, band)
+        .map_err(|e| esc(e, x_is.other(), face))?;
+    if on.is_none() {
+        return Ok(false);
+    }
+    along_boundary(x_is, y, end, face, contacts, band, tol)?;
+    Ok(true)
 }
 
 /// What the declared arms know of an edge's interior against `face`.

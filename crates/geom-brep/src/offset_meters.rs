@@ -865,6 +865,34 @@ pub(crate) fn chart_arm(
     ChartArmCells::of(net)?.arm_outward(p, 0.0, reach)
 }
 
+/// **[`chart_arm`] on a screw's wall, the same at every point of it**: the
+/// least radius that the wall bends at anywhere, cut at the reach. The wall
+/// is one section turned, so its bend is read once, whatever the turns
+/// ([`geom::surfaces::screw_fit::ScrewNet::bend`]).
+///
+/// # Errors
+///
+/// [`ChartArmRefusal`], where no bound is read, naming why.
+pub(crate) fn screw_arm(
+    net: &geom::surfaces::screw_fit::ScrewNet,
+    reach: Option<Ends>,
+) -> Result<f64, ChartArmRefusal> {
+    let reach = reach.ok_or(ChartArmRefusal::Poisoned)?;
+    let bend = net.bend().ok_or(ChartArmRefusal::PatchBound)?;
+    let point = |x: f64| Interval::from_bounds(x, x);
+    // A wall that does not bend has no least radius.
+    let arm = if bend > 0.0 {
+        min_bound(reach.lo(), certified_lo(point(1.0) / point(bend)))
+    } else {
+        reach.lo()
+    };
+    if arm > 0.0 {
+        Ok(arm)
+    } else {
+        Err(ChartArmRefusal::Unbounded)
+    }
+}
+
 /// Whether an arm's question names no bounded box of points or no slack: a
 /// slack is a finite length.
 fn arm_question_is_poison(p: &[Ends; 3], slack: f64) -> bool {
