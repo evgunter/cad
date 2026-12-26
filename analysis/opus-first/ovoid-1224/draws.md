@@ -175,3 +175,5 @@ Landed 26 Dec: 10651 (ae202b0306, 21:18Z), 10788 (096921f6a7, 21:30Z), 11741 (ro
 PR 11690: R1 (w5, Opus) reported 21:54Z: APPROVE-WITH-FIXES 2/5/6; report 6ef84c287d. Findings of both sent to the lane 21:55Z. Coding byte 84: A = R1 (w5), B = R2 (m8). R2's report names a frozen build of its own; w5 says that one of its builds may have killed one of R2's by the memory limit.
 
 PR 11690: blind coding done 21:59Z. Tally 3: A-M1, A-M2 (R1), B-M1 (R2). Fair pair: held.
+
+PR 11541: author's last change (the nearer axis, 69253b5a3d) and the merge of main read by the orchestrator at 6fa20fb18, accepted, 22:44Z. Merged by mistake into its old base, ovoid/ellipse-pairs; PR 11753 brought the same head to main (44d334ab7a). PR 11690 now has main for its base.
