@@ -825,3 +825,370 @@ fn small_cubes_in_a_turns_mitre_are_said() {
     }
     assert!(bad.is_empty(), "{bad:?}");
 }
+
+/// A plate, a holed plate, or a notched one, long or short, thin or not, at
+/// any lean, its outline from any corner, a wall of it or its middle through a
+/// place of the fill of straight creases and of inside corners.
+#[test]
+fn leaning_slabs_with_holes_and_notches_are_said() {
+    let (n, seed) = (env("PROBE_N", 60), env("PROBE_SEED", 1));
+    let mut bad = Vec::new();
+    // over [certain, undecided, silent], free [certain, undecided, clear]
+    for h in [0, 1, 6, 7, 8, 15, 16] {
+        for round in [true, false] {
+            let mut t = [[0u32; 3]; 2];
+            let mut rng = Rng(seed * 977 + 31 * h as u64 + u64::from(round));
+            let mut p = None;
+            for k in 0..n {
+                if k % 15 == 0 {
+                    let (what, b, e) = host(&mut rng, h, 0.1);
+                    p = piece(&mut rng, what, b, e, round, 0.1, 1500).ok();
+                }
+                let Some(p) = &p else { continue };
+                let (w, l, z) = (rng.log(0.003, 0.3), rng.log(0.05, 3.0), rng.log(0.01, 3.0));
+                let kind = rng.n(3);
+                let mut o = match kind {
+                    0 | 1 => vec![(-l, -w), (l, -w), (l, w), (-l, w)],
+                    _ => {
+                        let (a, b, d) = (rng.r(-0.9, 0.0) * l, rng.r(0.05, 0.9) * l, rng.r(-0.8, 0.8) * w);
+                        vec![(-l, -w), (l, -w), (l, w), (b, w), (b, d), (a, d), (a, w), (-l, w)]
+                    }
+                };
+                let first = rng.n(o.len());
+                o.rotate_left(first);
+                let mut b = ring(&o, (-z, z));
+                if kind == 1 {
+                    // A window through the plate's wide side.
+                    let (x, y) = (l * rng.r(0.05, 0.9), z * rng.r(0.05, 0.9));
+                    b = realized(BooleanOp::Subtract, &b, &brick((-x, x), (-9.0, 9.0), (-y, y), tol()), tol());
+                }
+                let x = p.fill[rng.n(p.fill.len())];
+                let on = match rng.n(3) {
+                    0 => [0.0, w, 0.0],
+                    1 => [l * rng.r(-1.0, 1.0), w * rng.r(-1.0, 1.0), z],
+                    _ => [l * rng.r(-1.0, 1.0), w * rng.r(-1.0, 1.0), z * rng.r(-1.0, 1.0)],
+                };
+                let m = motion(&mut rng, 2, x);
+                let b = moved(&moved(&b, &RigidMotion::translation(Vec3::new(-on[0], -on[1], -on[2])).unwrap()), &m);
+                let what = format!("kind {kind} w {w:.4} l {l:.4} z {z:.4} first {first}");
+                let q = Piece { what: what.clone(), body: at_rest(&b, tol()), edges: vec![], alone: None, fill: vec![] };
+                let said = match blend_all(&[p, &q], round, 0.1) {
+                    Ok((s, _)) => s.get(&(0, 1)).copied(),
+                    Err(e) => { if e.starts_with("REFUSED") { bad.push(format!("{} {what}", &e[..e.len().min(200)])); } continue }
+                };
+                let over = truth(p, &q).is_some();
+                t[usize::from(!over)][match said { Some(true) => 0, Some(false) => 1, None => 2 }] += 1;
+                if over && said.is_none() { bad.push(format!("SILENT host {h} round {round} k {k} {} {what}", p.what)); }
+                if !over && said == Some(true) && deep(&mut rng, p, &q, 4000).is_none() {
+                    let v = (shared(now(p), &q.body), shared(&p.body, &q.body));
+                    if !matches!(v, (Some(a), Some(b)) if a > b) { bad.push(format!("UNPROVED {v:?} host {h} round {round} k {k} {what}")); }
+                }
+            }
+            println!("LEAN host {h} round {round}: over [certain undecided silent] {:?} free [certain undecided clear] {:?}", t[0], t[1]);
+        }
+    }
+    for b in &bad { println!("BAD {b}"); }
+    assert!(!bad.iter().any(|b| b.starts_with("SILENT")));
+}
+
+/// What each scene says, a line for each, with no oracle: for two heads.
+#[test]
+fn what_each_scene_says() {
+    let (n, seed) = (env("PROBE_N", 60), env("PROBE_SEED", 5));
+    for h in 0..HOSTS {
+        for round in [true, false] {
+            let mut p: Option<Piece> = None;
+            for k in 0..n {
+                let mut rng = Rng(seed.wrapping_mul(1_000_003) ^ (k * 7919 + 31 * h as u64 + u64::from(round)));
+                if k % 10 == 0 {
+                    p = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                        let (what, b, e) = host(&mut rng, h, 0.1);
+                        piece(&mut rng, what, b, e, round, 0.1, 60).ok()
+                    })).ok().flatten();
+                }
+                let Some(p) = &p else { continue };
+                if p.fill.is_empty() { continue }
+                let at = p.fill[rng.n(p.fill.len())];
+                let Ok(Ok(q)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| other(&mut rng, at, round, 0.1))) else { continue };
+                let got = blend_all(&[p, &q], round, 0.1).map(|(s, o)| (s, o.body.faces().count(), o.body.edges().count()));
+                if std::env::var("PROBE_ONLY").is_ok_and(|o| o.split(',').any(|o| o == format!("{h}:{round}:{k}"))) {
+                    println!("ONLY {} {} volumes {:?} {:?} at {:?}", p.what, q.what, shared(now(p), now(&q)), shared(&p.body, now(&q)), truth(p, &q));
+                }
+                println!("SAY {h} {round} {k} over {} : {:.200}", truth(p, &q).is_some(), format!("{got:?}"));
+            }
+        }
+    }
+}
+
+macro_rules! upright {
+    ($name:ident, $t:ty) => {
+        fn $name(o: &[(f64, f64)], z: (f64, f64), corner: bool, round: bool) -> String {
+            let iv = |x: f64| <$t as geom_core::Real>::from_f64(x);
+            let l = mix::l_prism::<$t>(1.0);
+            let e = if corner { mix::l_corner(&l, 1.0).to_vec() } else { vec![mix::edge(&l, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0))] };
+            let q: Body<$t> = prism_at(corners(o), iv(z.0), iv(z.1 - z.0), tol());
+            let mut a = topo::Assembled::<$t>::new();
+            let keys = a.graft_finished(&at_rest(&l, tol()), None, tol()).unwrap();
+            let e: Vec<_> = e.iter().map(|&e| keys.edge(e).unwrap()).collect();
+            a.graft_finished(&at_rest(&q, tol()), None, tol()).unwrap();
+            let Ok(b) = topo::finish_assembled(a, tol()) else { return "unjoined".into() };
+            let r = iv(0.25);
+            let out = if round { fillet_edges(&b.body, &e, r, tol()) } else { chamfer_edges(&b.body, &e, r, tol()) };
+            match out {
+                Ok(out) => format!("{:?}", crate::common::beside::said(&out.made)),
+                Err(e) => format!("{:?}", e.error).chars().take(60).collect(),
+            }
+        }
+    };
+}
+upright!(at_f64, f64);
+upright!(at_interval, geom_core::Interval);
+
+/// The two scalars say the same of an upright slab or notched plate at any
+/// angle beside an L's crease and beside its inside corner; no overlap by the
+/// closed form of the fill is silent.
+#[test]
+fn both_scalars_say_the_same_of_an_upright_slab() {
+    let mut rng = Rng(env("PROBE_SEED", 3));
+    let mut bad = Vec::new();
+    let mut n = BTreeMap::<String, u32>::new();
+    for k in 0..env("PROBE_N", 150) {
+        let (corner, round) = (k % 2 == 0, k % 4 < 2);
+        let (l, w, turn) = (rng.log(0.1, 3.0), rng.log(0.005, 0.3), rng.r(0.0, 6.28));
+        let at = (rng.r(0.0, 0.2), rng.r(0.0, 0.2));
+        let (a, b) = (rng.r(-0.9, 0.0) * l, rng.r(0.05, 0.9) * l);
+        let mut o = if rng.u() < 0.6 { vec![(-l, -w), (l, -w), (l, w), (-l, w)] } else {
+            vec![(-l, -w), (l, -w), (l, w), (b, w), (b, -0.3 * w), (a, -0.3 * w), (a, w), (-l, w)]
+        };
+        o.rotate_left(rng.n(4));
+        let (c, s) = (turn.cos(), turn.sin());
+        let o: Vec<_> = o.into_iter().map(|(x, y): (f64, f64)| (at.0 + x * c - y * s, at.1 + x * s + y * c)).collect();
+        let z = (rng.r(-3.0, 0.7), 0.0);
+        let z = (z.0, z.0 + rng.log(0.05, 5.0));
+        let says = [at_f64(&o, z, corner, round), at_interval(&o, z, corner, round)];
+        let inside = |x: f64, y: f64| {
+            let mut odd = false;
+            for i in 0..o.len() {
+                let (p, q) = (o[i], o[(i + 1) % o.len()]);
+                if (p.1 > y) != (q.1 > y) && x < p.0 + (y - p.1) / (q.1 - p.1) * (q.0 - p.0) { odd = !odd; }
+            }
+            odd
+        };
+        let over = z.0 < 0.98 && z.1 > 0.02 && (0..60).any(|i| (0..60).any(|j| {
+            let (x, y) = (0.25 * (i as f64 + 0.5) / 60.0, 0.25 * (j as f64 + 0.5) / 60.0);
+            (if round { (0.25 - x).hypot(0.25 - y) > 0.252 } else { x + y < 0.248 }) && inside(x, y)
+        }));
+        *n.entry(format!("over {over} {says:?}")).or_default() += 1;
+        if says[0] != says[1] || (over && says.iter().any(|s| s == "Clear")) {
+            bad.push(format!("corner {corner} round {round} over {over} {says:?} z {z:?} {o:.4?}"));
+        }
+    }
+    for (k, n) in &n { println!("BOTH {n} {k}"); }
+    for b in &bad { println!("BAD {b}"); }
+    assert!(bad.is_empty());
+}
+
+/// Cubes at chosen places past both walls of an outside corner, in the fill,
+/// and the same where each stands past one wall alone.
+#[test]
+fn cubes_past_both_walls_and_past_one() {
+    for phi in [0.95, 1.3, core::f64::consts::FRAC_PI_2, 2.0] {
+        for round in [false, true] {
+            let mut rng = Rng(11);
+            let (b, e) = mix::inset_at::<f64>(phi);
+            let Ok(p) = piece(&mut rng, "turn".into(), b, e[1..].to_vec(), round, 0.1, 2500) else { continue };
+            // The walls' planes: through each crease, upright; which side is
+            // the boss's is read off the crease's own fill.
+            let creases: Vec<_> = p.edges.iter().map(|&e| ends(&p.body, e)).collect();
+            let walls: Vec<_> = creases.iter().map(|[s, t]| {
+                let d = Vec3::new(t[0] - s[0], t[1] - s[1], 0.0).normalize();
+                let n = Vec3::new(d.y, -d.x, 0.0);
+                let m = [0.5 * (s[0] + t[0]), 0.5 * (s[1] + t[1]), 0.01];
+                let into = [m[0] + 0.01 * n.x, m[1] + 0.01 * n.y, m[2]];
+                let n = if inside(now(&p), one(now(&p)), into) == Some(true) && inside(&p.body, one(&p.body), into) == Some(false) { n } else { -n };
+                (n, *s)
+            }).collect();
+            let mut t = [[0; 2]; 2];
+            for x in &p.fill {
+                let h = 0.001;
+                let past: Vec<f64> = walls.iter().map(|(n, s)| (x[0] - s[0]) * n.x + (x[1] - s[1]) * n.y).collect();
+                let both = past.iter().all(|&d| d > 2.0 * h);
+                if !both && (!past.iter().any(|&d| d < -2.0 * h) || t[0][0] + t[0][1] > 25) { continue }
+                if both && t[1][0] + t[1][1] > 25 { continue }
+                let c = [-h, h];
+                let all = c.iter().all(|a| c.iter().all(|b| c.iter().all(|d| {
+                    let at = [x[0] + a, x[1] + b, x[2] + d];
+                    inside(now(&p), one(now(&p)), at) == Some(true) && inside(&p.body, one(&p.body), at) == Some(false)
+                })));
+                if !all { continue }
+                let q = at_rest(&brick::<f64>((x[0] - h, x[0] + h), (x[1] - h, x[1] + h), (x[2] - h, x[2] + h), tol()), tol());
+                let q = Piece { what: String::new(), body: q, edges: vec![], alone: None, fill: vec![] };
+                let Ok((said, _)) = blend_all(&[&p, &q], round, 0.1) else { println!("refused at {x:?}"); continue };
+                t[usize::from(both)][usize::from(said.is_empty())] += 1;
+            }
+            println!("WEDGE phi {phi:.3} round {round}: past one wall [said, silent] {:?}, past both {:?}", t[0], t[1]);
+        }
+    }
+}
+
+/// A block far larger than the fill, standing off both walls of a square
+/// outside corner, its own corner in the fill between them.
+#[test]
+fn a_large_block_off_an_outside_corner_is_said() {
+    for round in [false, true] {
+        let (b, e) = mix::inset_at::<f64>(core::f64::consts::FRAC_PI_2);
+        let p = piece(&mut Rng(11), "turn".into(), b, e[1..].to_vec(), round, 0.1, 2500).unwrap();
+        let sign = |k: usize| if p.fill.iter().filter(|x| x[0] * x[1] != 0.0).map(|x| x[k]).sum::<f64>() > 0.0 { 1.0 } else { -1.0 };
+        println!("BLOCK round {round} edges {:?} signs {} {}", p.edges.iter().map(|&e| ends(&p.body, e)).collect::<Vec<_>>(), sign(0), sign(1));
+        for (sx, sy) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            let span = |s: f64| if s > 0.0 { (0.01, 0.7) } else { (-0.7, -0.01) };
+            let q = Piece { what: String::new(), body: at_rest(&brick::<f64>(span(sx), span(sy), (0.005, 0.8), tol()), tol()), edges: vec![], alone: None, fill: vec![] };
+            println!("BLOCK round {round} {sx} {sy}: {:?} fill in it {:?} shared {:?} before {:?}", blend_all(&[&p, &q], round, 0.1).map(|s| s.0), truth(&p, &q), shared(now(&p), &q.body), shared(&p.body, &q.body));
+        }
+    }
+}
+
+/// A piece with walls no ray is read through, holding the whole fill: what
+/// its containment reads, and what the blend says.
+#[test]
+fn a_piece_whose_containment_does_not_read_holds_the_fill() {
+    use crate::common::{approx, torus_walls};
+    let l = mix::l_prism::<f64>(0.1);
+    let e = vec![mix::edge(&l, (0.0, 0.0, 0.0), (0.0, 0.0, 0.1))];
+    for round in [true, false] {
+        let p = piece(&mut Rng(1), "L".into(), l.clone(), e.clone(), round, 0.02, 200).unwrap();
+        let make: Vec<(&str, Box<dyn Fn() -> Body<f64>>)> = vec![
+            ("lofted cylinder", Box::new(|| sweep::test_support::lofted_cylinder(1.0, tol()))),
+            ("loft prism", Box::new(|| sweep::test_support::loft_prism(tol()))),
+            ("twisted loft", Box::new(|| approx::twisted_loft(0.5))),
+            ("barrel", Box::new(|| torus_walls::torus_barrel())),
+            ("belly", Box::new(|| torus_walls::torus_belly())),
+        ];
+        for (what, make) in make {
+            let got = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let b = make();
+                let (lo, hi) = box_of(&b);
+                let mut out = format!("box {lo:.2?} {hi:.2?}");
+                for f in [[0.5, 0.5, 0.45], [0.3, 0.6, 0.4], [0.7, 0.4, 0.55]] {
+                    let mid: V = core::array::from_fn(|k| lo[k] + (hi[k] - lo[k]) * f[k]);
+                    let q = moved(&b, &RigidMotion::translation(Vec3::new(-mid[0], -mid[1], 0.05 - mid[2])).unwrap());
+                    let c = topo::point_in_solid_of(&q, one(&q), Point3::new(0.004, 0.004, 0.05), band(), tol());
+                    let q = Piece { what: String::new(), body: at_rest(&q, tol()), edges: vec![], alone: None, fill: vec![] };
+                    out += &format!("\n    {:.90} : {:.90}", format!("{c:?}"), format!("{:?}", blend_all(&[&p, &q], round, 0.02).map(|s| s.0)));
+                }
+                out
+            }));
+            println!("HOLD round {round} {what}: {}", got.unwrap_or_else(|_| "panicked".into()));
+        }
+    }
+}
+
+
+/// The fillet of an L's crease beside 49 bricks, far off or near and clear.
+#[test]
+fn time_beside_fifty_pieces() {
+    let tol = Tol::witness();
+    let l = mix::l_prism::<f64>(1.0);
+    let e = mix::edge(&l, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0));
+    for (what, near) in [("alone", None), ("far", Some(false)), ("near", Some(true))] {
+        let mut a = topo::Assembled::<f64>::new();
+        let k = a.graft_finished(&at_rest(&l, tol), None, tol).unwrap();
+        let e = k.edge(e).unwrap();
+        for i in 0..if near.is_some() { 49 } else { 0 } {
+            let i = f64::from(i);
+            let q = if near == Some(true) { brick::<f64>((0.16, 0.4), (0.16, 0.4), (0.02 * i + 0.005, 0.02 * i + 0.015), tol) }
+                else { brick::<f64>((3.0 + i, 3.5 + i), (0.0, 0.5), (0.0, 0.5), tol) };
+            a.graft_finished(&at_rest(&q, tol), None, tol).unwrap();
+        }
+        let j = topo::finish_assembled(a, tol).unwrap();
+        let from = std::time::Instant::now();
+        for _ in 0..10 { assert!(sweep::blend::fillet_edges(&j.body, &[e], 0.5, tol).is_ok(), "{what}"); }
+        println!("TIME {what}: {:?} each", from.elapsed() / 10);
+    }
+}
+
+/// A slab whose wall is parallel to a chamfer's strip or tilted a hair about
+/// the crease's direction, off it and in it by 0.1 to 100 ε, at the origin and
+/// far out: never said to overlap where it is off, never silent past 3 ε.
+#[test]
+fn a_wall_a_few_eps_from_a_strip() {
+    let eps = band().zero();
+    let mut bad = vec![];
+    let mut n = BTreeMap::<String, u32>::new();
+    let l = mix::l_prism::<f64>(1.0);
+    let e = mix::edge(&l, (0.0, 0.0, 0.0), (0.0, 0.0, 1.0));
+    for out in [0.0, 100.0, 900.0] {
+        let far = RigidMotion::translation(Vec3::new(out, -out, out)).unwrap();
+        for tilt in [0.0, 1e-9, 1e-7] {
+            for m in [0.1, 0.5, 1.0, 3.0, 10.0, 100.0] {
+                for side in [1.0, -1.0] {
+                    let s = 0.5f64.sqrt();
+                    let place = |u: f64, d: f64| { let d = 0.5 * s + side * m * eps + d + u * tilt; ((d - u) * s, (d + u) * s) };
+                    let q = ring(&[place(-0.15, 0.0), place(-0.15, 0.2), place(0.15, 0.2), place(0.15, 0.0)], (0.25, 0.75));
+                    let body = at_rest(&moved(&l, &far), tol());
+                    let p = Piece { what: String::new(), body, edges: vec![e], alone: None, fill: vec![] };
+                    let q = Piece { what: String::new(), body: at_rest(&moved(&q, &far), tol()), edges: vec![], alone: None, fill: vec![] };
+                    let said = match blend_all(&[&p, &q], false, 0.5) { Ok((s, _)) => format!("{:?}", s.get(&(0, 1))), Err(e) => e.chars().take(80).collect() };
+                    let depth = 0.15 * tilt / eps - side * m;
+                    *n.entry(format!("depth {} : {said}", if depth > 3.0 { ">3" } else if depth < 0.0 { "<0" } else { "0..3" })).or_default() += 1;
+                    if (depth < 0.0 && said == "Some(true)") || (depth > 3.0 && said == "None") { bad.push(format!("out {out} tilt {tilt} m {m} side {side}: {said}")); }
+                }
+            }
+        }
+    }
+    println!("EPS {eps:e} {n:#?}");
+    for b in &bad { println!("BAD {b}"); }
+    assert!(bad.is_empty());
+}
+
+/// The blocks off an outside corner that both heads are asked of: at plan
+/// angle `phi`, turned by `turn` about its near corner at `at`, `size` wide.
+fn off_corner() -> Vec<(f64, bool, f64, (f64, f64), f64)> {
+    let mut v = vec![];
+    for phi in [0.95, 1.1, 1.3, core::f64::consts::FRAC_PI_2, 1.8, 2.1] {
+        for round in [false, true] {
+            for size in [0.004, 0.05, 0.7] {
+                // Out along the corner's bisector, and to each side of it.
+                for d in [0.01, 0.03] {
+                    for (side, turn) in [(0.0, 0.0), (0.0, 0.4), (0.0, 0.785), (0.0, -0.4), (0.3, 0.0), (-0.3, 0.785)] {
+                        v.push((phi, round, size, (d, d * side), turn));
+                    }
+                }
+            }
+        }
+    }
+    v
+}
+
+fn off_corner_block(edges: &[[[f64; 3]; 2]; 2], (size, (d, s), turn): (f64, (f64, f64), f64)) -> Vec<(f64, f64)> {
+    // The bisector runs away from both creases' far ends.
+    let far = edges.map(|[a, b]| if a[0].hypot(a[1]) > b[0].hypot(b[1]) { a } else { b });
+    let u = far.map(|p| (p[0] / p[0].hypot(p[1]), p[1] / p[0].hypot(p[1])));
+    let m = (-(u[0].0 + u[1].0), -(u[0].1 + u[1].1));
+    let l = m.0.hypot(m.1);
+    let (x, y) = (m.0 / l, m.1 / l);
+    let at = (d * x - s * y, d * y + s * x);
+    let turn = turn - core::f64::consts::FRAC_PI_4;
+    let (c, sn) = (turn.cos(), turn.sin());
+    let (ax, ay) = (c * x - sn * y, c * y + sn * x);
+    let (bx, by) = (-ay, ax);
+    [(0.0, 0.0), (size, 0.0), (size, size), (0.0, size)].map(|(p, q)| (at.0 + p * ax + q * bx, at.1 + p * ay + q * by)).to_vec()
+}
+
+#[test]
+fn blocks_off_an_outside_corner() {
+    let mut p: Option<(f64, bool, Piece)> = None;
+    for (phi, round, size, at, turn) in off_corner() {
+        if p.as_ref().is_none_or(|(a, b, _)| (*a, *b) != (phi, round)) {
+            let (b, e) = mix::inset_at::<f64>(phi);
+            p = Some((phi, round, piece(&mut Rng(11), "turn".into(), b, e[1..].to_vec(), round, 0.1, 6000).unwrap()));
+        }
+        let p = &p.as_ref().unwrap().2;
+        let es: Vec<_> = p.edges.iter().map(|&e| ends(&p.body, e)).collect();
+        let o = off_corner_block(&[es[0], es[1]], (size, at, turn));
+        let q = Piece { what: String::new(), body: at_rest(&ring(&o, (0.005, 0.005 + size)), tol()), edges: vec![], alone: None, fill: vec![] };
+        let said = blend_all(&[p, &q], round, 0.1).map(|s| s.0.get(&(0, 1)).copied());
+        let v = (shared(now(p), &q.body), shared(&p.body, &q.body));
+        println!("OFF {phi:.2} {round} {size} {at:?} {turn} | {said:?} | sample {} volumes {v:?}", truth(p, &q).is_some());
+    }
+}

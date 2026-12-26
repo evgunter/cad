@@ -45,5 +45,7 @@ mod line_contact_support;
 mod a_blend_names_a_line_contact_as_its_site;
 #[path = "../tests/a_line_contact_fuses_its_caps_whatever_rings_they_hold.rs"]
 mod a_line_contact_fuses_its_caps_whatever_rings_they_hold;
+#[path = "../tests/what_a_band_adds_is_read_whole.rs"]
+mod what_a_band_adds_is_read_whole;
 #[path = "fuzz.rs"]
 mod fuzz;
