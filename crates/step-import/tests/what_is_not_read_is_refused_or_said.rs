@@ -855,11 +855,13 @@ fn a_placement_of_one_part_is_no_place_for_another() {
         .unwrap()
         .to_owned();
     let records = format!("{records}#760 = {solid}\n");
-    let right = records.clone() + &place(800, Some(700)) + &other(810, Some(754));
+    let right = records + &place(800, Some(700)) + &other(810, Some(754));
     let (cubes, said) = import(&beside(&right)).unwrap();
     assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]));
-    let wrong = records + &place(800, Some(754)) + &other(810, Some(754));
-    unplaced(&wrong, (700, 1, 1));
+    let wrong = right
+        + "#755 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('t','','',#5,#750,$);\n"
+        + &place(820, Some(755));
+    unplaced(&wrong, (755, 2, 1));
 }
 
 /// A part's copies are counted however the file says whose the shape is, and
@@ -947,6 +949,24 @@ fn a_sub_assembly_of_no_representation_is_its_parts() {
 ";
     let placed = place(800, Some(753)).replace("#36,#10)", "#36,#773)");
     unplaced(&format!("{nested}{elsewhere}{placed}"), (753, 1, 1));
+    // Held by two products that one representation is of: a place in each.
+    let two = "\
+#752 = NEXT_ASSEMBLY_USAGE_OCCURRENCE('b','','',#770,#750,$);
+#770 = PRODUCT_DEFINITION('design','',#6,#9);
+#771 = PRODUCT_DEFINITION_SHAPE('','',#770);
+#772 = SHAPE_DEFINITION_REPRESENTATION(#771,#10);
+";
+    let linked = place(800, Some(753)) + &place(810, Some(753));
+    let (cubes, said) = import(&beside(&format!("{nested}{two}{linked}"))).unwrap();
+    assert_eq!((cubes, said), (vec![5.0, 10.0], vec![]));
+    // The placement of its part says which representation is its own, where
+    // no record does, so its two uses are counted by that one's placements.
+    let into = place(800, Some(753)).replace("#36,#10)", "#36,#756)");
+    let up = |id| place(id, None).replace("#36,#10)", "#756,#10)");
+    let own = format!("{nested}{again}{into}#756 = SHAPE_REPRESENTATION('',(#11),#187);\n");
+    let (cubes, said) = import(&beside(&format!("{own}{}{}", up(810), up(820)))).unwrap();
+    assert_eq!((cubes.len(), said), (2, vec![]));
+    unplaced(&(own + &up(810)), (752, 2, 1));
     // One that holds itself ends.
     let itself = nested.replace("#5,#750,$", "#750,#750,$");
     let said = import(&beside(&itself)).unwrap().1;
