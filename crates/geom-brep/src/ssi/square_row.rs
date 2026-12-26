@@ -261,8 +261,9 @@ mod tests {
             for off in [0.0, 4e-10] {
                 let plane = square(height(v) + off);
                 let (certificate, pad) = read(&wall, &plane, v, end).expect("proved");
-                assert!(certificate.hull_sup >= off, "{v}: {certificate:?}");
-                assert!(certificate.hull_sup <= off + 1e-14, "{v}: {certificate:?}");
+                // To the rounding of the plane's own height.
+                let by = (certificate.hull_sup - off).abs();
+                assert!(by <= 1e-14, "{v}: {certificate:?}");
                 // The wall's own point of a column in the plane, `off` over
                 // the slope along the column, is within the pad.
                 let jet = wall.ders(0.7, v);

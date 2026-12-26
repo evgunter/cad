@@ -8712,11 +8712,13 @@ mod segment_curve_tests {
 
     /// **A tangent chord the must-carry rule describes conventionally
     /// runs back like an intrinsic one**: its chart image is derived
-    /// from the carrier, so the reversed carrier carries it. A stated
-    /// image and a declaration do not follow it, and a chord is never a
-    /// wrap edge, so each of those refuses.
+    /// from the carrier, so the reversed carrier carries it. **A stated line
+    /// of the chart runs back as itself**, reaching at each end what the
+    /// other end reached. Any other stated image and a declaration do not
+    /// follow the carrier, and a chord is never a wrap edge, so each of
+    /// those refuses.
     #[test]
-    fn a_derived_chart_chord_runs_back_and_a_stated_image_refuses() {
+    fn a_chart_line_runs_back_and_any_other_stated_image_refuses() {
         let he = |n: u64| HalfEdgeKey::from(KeyData::from_ffi(n));
         let face = FaceKey::from(KeyData::from_ffi(3));
         let surface = SurfaceKey::default();
@@ -8760,14 +8762,53 @@ mod segment_curve_tests {
             back.carrier.eval(-1.0).equals_exactly(line.eval(1.0)),
             "from the far end"
         );
-        let stated = SegmentCurve::of(
+        let row = geom_brep::ChartLine::row(0.375);
+        let on_a_row = SegmentCurve::of(
             (he(1), he(2)),
             Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
                 surface,
                 geom_brep::Pcurve::IsoLine {
-                    line: geom_brep::ChartLine::column(0.0),
-                    at0: 0.0,
-                    rate: 1.0,
+                    line: row,
+                    at0: 0.125,
+                    rate: 0.5,
+                },
+            ))),
+        );
+        let back = on_a_row
+            .running_from(he(2), face)
+            .expect("a line of the chart runs back")
+            .expect("a curved chord");
+        let geom_brep::EdgeDescriptionSpec::Chart {
+            surface: s,
+            image: Some(image),
+            ..
+        } = &back.description
+        else {
+            panic!("the description travels: {:?}", back.description)
+        };
+        let geom_brep::Pcurve::IsoLine { line, at0, rate } = **image else {
+            panic!("the image is a line: {image:?}")
+        };
+        assert_eq!((*s, line.axis, line.value), (surface, row.axis, row.value));
+        let at = |t: f64| at0 + rate * t;
+        assert_eq!(
+            (at(back.param_start), at(back.param_end)),
+            (0.125 + 0.5 * 1.0, 0.125 + 0.5 * 0.25),
+            "each end is the other's"
+        );
+        let free = |c: f64, l: f64| geom_brep::Channel::Free {
+            c,
+            a: 0.0,
+            b: 0.0,
+            l,
+        };
+        let stated = SegmentCurve::of(
+            (he(1), he(2)),
+            Some(spec(geom_brep::EdgeDescriptionSpec::chart_image(
+                surface,
+                geom_brep::Pcurve::Harmonic {
+                    u: free(0.0, 1.0),
+                    v: free(0.0, 0.0),
                 },
             ))),
         );
