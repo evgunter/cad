@@ -2441,8 +2441,8 @@ failure-output = "immediate-final"
 #    1.9 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_square_prism_is_read_as_its_members_are
 #    1.7 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::a_wedge_is_read_as_its_members_are
 #    3.3 s   sweep::all rays_near_the_bands_edges_read_what_their_members_read::an_ell_is_read_as_its_members_are
-#    2.4 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members
-#    28.2 s   sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic
+#    22 s     sweep::all review_band_rays::review_a_box_that_answers_holds_its_members (opt 0)
+#    186 s    sweep::all review_band_rays::review_a_box_that_answers_holds_its_members_curved_and_symbolic (opt 0)
 # A cut whose side's ray passes an edge in band, driven at eight boxes (this
 # box, opt 1, alone):
 #    3.3 s   editor-core::all a_side_read_past_an_edge_in_band_certifies_interval::a_cut_whose_side_is_read_past_an_edge_in_band_certifies_whole
@@ -3857,6 +3857,8 @@ failure-output = "immediate-final"
 # first, over whole bodies and boxes of them (local, opt 0):
 #    8 s     topo solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first
 #    30 s    topo solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members
+#    80 s    topo solid_contain::waiting_rows::on_demand_against_first::a_ray_by_a_thin_plates_corner_over_a_box_is_every_members
+#    20 s    topo solid_contain::waiting_rows::on_demand_against_first::a_point_by_a_thin_plate_over_a_box_is_every_members
 # A lens over a box of its depth, read on demand (local, opt 0, beside another run):
 #    14 s    sweep::all a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record
 # Census and lens rows over 0.25 s (PR 10731's hosted kernel job, alone):
@@ -4620,7 +4622,7 @@ not (
   (binary_id(sweep::all) & test(=a_cross_drilled_rod_is_embedded::a_small_cross_drilled_rod_is_embedded_turned)) |
   (binary_id(topo) & test(=clearance::part_distance::path_rows::a_rest_that_starts_beside_a_spline_faces_side_clears)) |
   (binary_id(sweep::all) & test(=a_corner_where_an_arc_ends_past_the_turn_is_on_no_record::a_corner_of_two_arcs_undecided_past_the_counts_turn_is_on_no_record)) |
-  (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members))) |
+  (binary_id(topo) & (test(=solid_contain::waiting_rows::on_demand_against_first::a_bodys_rays_read_on_demand_what_they_read_first) | test(=solid_contain::waiting_rows::on_demand_against_first::a_side_read_over_a_box_is_every_members) | test(=solid_contain::waiting_rows::on_demand_against_first::a_ray_by_a_thin_plates_corner_over_a_box_is_every_members) | test(=solid_contain::waiting_rows::on_demand_against_first::a_point_by_a_thin_plate_over_a_box_is_every_members))) |
   (binary_id(topo) & (test(=census::shallow_runs::an_end_in_the_gap_off_the_other_line_leaves_the_body_undecided) | test(=census::segment_fuzz::overlaps_within_the_zero_never_read_apart) | test(=census::own_pairs_rows::a_contact_between_two_copies_is_found_and_recorded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_past_the_band_is_embedded) | test(=lens_cut_short::at_interval::rows::a_lens_cut_short_in_the_band_is_refused_by_its_shared_arcs))) |
   (binary_id(topo) & (test(=solid_contain::near_parallel_rows::a_point_whose_first_ray_runs_nearly_along_an_edge_reads_its_side) | test(=solid_contain::near_parallel_rows::the_points_a_lower_bound_misread_are_outside_over_a_box) | test(=boolean::near_parallel_block_rows::a_block_beside_a_prism_is_not_lost_from_their_boolean) | test(=solid_contain::review_rows::a_point_beside_a_long_bars_edge_reads_its_side_inside_and_out) | test(=solid_contain::review_rows::a_ray_in_the_band_of_an_edge_it_runs_nearly_along_reads_outside))) |
   (binary_id(sweep::all) & (test(=small_turned_parts_are_embedded::a_wedge_that_holds_an_apple_sheet_is_embedded) | test(=small_turned_parts_are_embedded::a_goblet_cut_to_a_wedge_is_embedded))) |
