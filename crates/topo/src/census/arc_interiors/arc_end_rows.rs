@@ -17,6 +17,8 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/",
 ];
 
+use geom::Conic as _;
+
 use super::*;
 
 /// The vertex of the face `f` at `at`, to a hundredth of ε.
@@ -445,7 +447,7 @@ pub(super) fn add_two_arcs(body: &mut Body<f64>, arcs: [(Curve3<f64>, (f64, f64)
 }
 
 /// [`add_two_arcs`] at any scalar, with the vertex between the two.
-fn jointed<T: geom::StoresFoot + crate::props::AtRestPolicy>(
+fn jointed<T: geom_brep::ScalarLanes + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     arcs: [(Curve3<T>, (T, T)); 2],
 ) -> (FaceKey, VertexKey) {
@@ -491,6 +493,187 @@ fn jointed<T: geom::StoresFoot + crate::props::AtRestPolicy>(
     let chord = EdgeCurveSpec::line_between(to, from);
     let face = body.mef(site, chord, on, tol).expect("the chord").face;
     (face, first.vertex)
+}
+
+/// A block with two half discs of radius `r` standing up from it, which touch
+/// at the frame's centre halfway along the arc of each: its one face, of which
+/// two edges hold that point, or the right one alone, the left a `gap` off it.
+fn add_kissing(body: &mut Body<f64>, r: f64, gap: f64) -> FaceKey {
+    let (c, n, u, v) = frame();
+    let tol = Tol::witness();
+    let at = |x: f64, y: f64| {
+        let gap = if x < 0.0 { gap } else { 0.0 };
+        c + u * (x * r - gap) + v * (y * r)
+    };
+    let half = 0.5 * PI;
+    // From the right one's top down its arc, and up the left one's.
+    let arc = |x: f64, about: Vec3<f64>, (from, to): (f64, f64)| {
+        let circle = Curve3::circle(at(x, 0.0), about, geom_core::Size::fixture(r), u);
+        (circle, from, to)
+    };
+    let right = arc(1.0, n, (half, 3.0 * half));
+    let left = arc(-1.0, n, (-half, half));
+    // Each corner from there round, with the arc that comes to it.
+    let round = [
+        (at(-1.0, -1.0), None),
+        (at(-1.0, 1.0), Some(left)),
+        (at(-2.0, 1.0), None),
+        (at(-2.0, -2.0), None),
+        (at(2.0, -2.0), None),
+        (at(2.0, 1.0), None),
+    ];
+    let start = at(1.0, 1.0);
+    let seed = body.mvfs(start, geom_brep::FaceSense::ALONG).unwrap();
+    let plane = body.add_surface(Surface::Plane {
+        frame: geom::Frame::new(c, n, u),
+    });
+    let curve = |(circle, param_start, param_end)| EdgeCurveSpec {
+        description: EdgeDescriptionSpec::Chart {
+            surface: plane,
+            image: None,
+            wrap: false,
+            declared: None,
+        },
+        carrier: geom_brep::StatedCurve::new(circle),
+        param_start,
+        param_end,
+    };
+    let site = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
+    let first = body.mev(site, at(1.0, -1.0), curve(right), tol).unwrap();
+    let (mut last, mut from) = (first.he_minus, at(1.0, -1.0));
+    for (to, bent) in round {
+        let spec = bent.map_or_else(|| EdgeCurveSpec::line_between(from, to), curve);
+        let site = MevSite::Fan {
+            he1: last,
+            he2: last,
+        };
+        last = body.mev(site, to, spec, tol).unwrap().he_minus;
+        from = to;
+    }
+    let site = MefSite::Chords {
+        he1: last,
+        he2: first.he_plus,
+    };
+    let on = FaceSurface::Shared {
+        key: plane,
+        sense: geom_brep::FaceSense::AGAINST,
+    };
+    let close = EdgeCurveSpec::line_between(from, start);
+    body.mef(site, close, on, tol).unwrap().face
+}
+
+/// **A curved edge that may hold the point leaves the cone unread.** The right
+/// disc's arc of [`add_kissing`] holds the point, and the left one stands off it
+/// by half the zero, in the band and past it: two edges bound the face there, or
+/// it is not said, or one does. Red where an edge in band is taken as off it.
+#[test]
+fn a_curved_edge_in_band_of_the_point_leaves_the_cone_unread() {
+    let (c, _, u, _) = frame();
+    let zero = band().zero();
+    for (off, bounds) in [(0.5, Some(2)), (3.0, None), (1e3, Some(1))] {
+        let mut body = Body::<f64>::new();
+        let block = add_kissing(&mut body, 1.0, off * zero);
+        let geo = snapshot(&body);
+        let right = body.proven_face(block).edge_set().into_iter().find(|&e| {
+            let circle = body
+                .proven_edge(e)
+                .certified()
+                .unwrap()
+                .carrier()
+                .as_circle();
+            circle.is_some_and(|circle| (circle.center() - c).dot(u) > 0.0)
+        });
+        let at = FaceContainment::OnEdge(right.expect("the right arc"));
+        let read = match face_cone(&body, &geo, block, at, c, band()) {
+            Ok(Cone::Sectors { from, to }) => {
+                assert_eq!(from.len(), to.len());
+                Some(from.len())
+            }
+            Ok(Cone::Full) => Some(0),
+            Err(Unread::Escalated(_)) => None,
+            Err(Unread::Unbuilt) => panic!("{off} zeros off: refused, and in no band"),
+        };
+        assert_eq!(read, bounds, "{off} zeros off");
+    }
+}
+
+/// **A meeting says how its own two edges run by the point, and not how a
+/// third does.** The face of [`add_kissing`] holds the point in two edges that
+/// touch, and a coin inside one of its half discs touches both there. Placed
+/// on either edge, whether or not the two asked are said to cross, the
+/// materials share what the coin holds; and a touch with either is answered by
+/// both edges. Red where the angles are taken as decided for all, and where a
+/// touch is read by the edge that meets alone: against the far disc's, the
+/// coin is then outside.
+#[test]
+fn a_third_edge_at_a_meeting_is_asked_how_it_runs() {
+    let (c, _, u, _) = frame();
+    for side in [1.0, -1.0] {
+        let mut body = Body::<f64>::new();
+        let block = add_kissing(&mut body, 1.0, 0.0);
+        let facing = if side > 0.0 { PI } else { 0.0 };
+        let coin = add_piece(
+            &mut body,
+            c + u * (0.3 * side),
+            0.3,
+            (facing - 1.0, facing + 1.0),
+        );
+        let geo = snapshot(&body);
+        let axis = crate::face_normal::face_outward_normal(&body, block)
+            .unwrap()
+            .vec();
+        let rim = arc_of(&body, coin);
+        let arcs = body.proven_face(block).edge_set().into_iter().filter(|&e| {
+            body.proven_edge(e)
+                .certified()
+                .unwrap()
+                .carrier()
+                .is_curved()
+        });
+        let arcs: Vec<_> = arcs.collect();
+        assert_eq!(arcs.len(), 2);
+        for arc in arcs {
+            let on = |f, e| (f, FaceContainment::OnEdge(e));
+            let pair = [on(block, arc), on(coin, rim)];
+            for angles in [Angles::Decided, Angles::Asked] {
+                let mut errors = PairFindings::stand_in();
+                let at = (c, angles);
+                let read = cones_meet(
+                    &body,
+                    &geo,
+                    pair,
+                    at,
+                    axis,
+                    Facing::Same,
+                    band(),
+                    &mut errors,
+                );
+                assert_eq!(read, Ok(true), "the coin at {side}, {arc:?}, {angles:?}");
+            }
+            let mut errors = PairFindings::stand_in();
+            let met = curved::interiors_meeting(&body, arc, rim, band(), &mut errors).flatten();
+            let met = met.expect("the two touch");
+            assert!(
+                matches!(met.kind, MeetingKind::Touch { .. }),
+                "{:?}",
+                met.kind
+            );
+            let spot = Spot::of_edges((arc, rim), &met);
+            let read = materials_meet(
+                &body,
+                &geo,
+                pair,
+                spot,
+                axis,
+                Facing::Same,
+                band(),
+                &mut errors,
+            );
+            assert_eq!(read, Ok(true), "the coin at {side}, touching {arc:?}");
+        }
+    }
 }
 
 /// The face between the unit circle and the one of radius `r` inside it that
@@ -964,7 +1147,7 @@ impl Shape {
 
 /// What the cones of two faces say of a point of both, either one first, the
 /// second read about its own normal.
-fn cones<T: geom::StoresFoot>(
+fn cones<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     [x, y]: [(FaceKey, FaceContainment); 2],
     q: Point3<T>,
@@ -1400,10 +1583,12 @@ fn an_edge_runs_with_itself() {
 
 /// **A point in a touch's arc on one curve alone says nothing of how far an edge
 /// on the other runs in it**: a circle and a flat ellipse, `0.75ε` apart about a
-/// point near the ellipse's tip, which is past the end of the arc on the circle.
-/// They part by `295ε` ahead of it, and end where they come back together. Red
-/// where the point is not asked to be in the arc on both: the way out of it then
-/// goes nearly all round the circle, and the two read as together all along.
+/// point near the ellipse's tip. Ahead of it the ellipse runs `297ε` inside the
+/// circle, and they end where they come back together. The point is in the arc
+/// on both, and the ellipse leaves it on the circle's left. With the circle's
+/// arc cut short of the point nothing is said: red where the point is not asked
+/// to be in the arc on both, since the way out of it then goes nearly all round
+/// the circle, and the two read as together all along.
 #[test]
 fn a_point_in_an_arc_on_one_curve_alone_leaves_the_run_unread() {
     let eps = Tol::witness().eps();
@@ -1429,11 +1614,17 @@ fn a_point_in_an_arc_on_one_curve_alone_leaves_the_run_unread() {
     let touch_arc::About::Touch(parting) = touch_arc::about(&x, &y, band()) else {
         panic!("a touch about the point");
     };
-    let inside = [(&parting, &x), (&parting.swapped(), &y)]
-        .map(|(of, on)| of.inside_first_by(on.at, on.curve.period()) > 0.0);
-    assert_eq!(inside, [false, true], "in the arc on the ellipse alone");
-    let said = touch_arc::beside(&parting, [&x, &y], [true; 2], up, band());
-    assert_eq!(said, Err(None));
+    let read = |parting: &geom_brep::curve_pair::Parting<f64>| {
+        let inside = [(parting, &x), (&parting.swapped(), &y)]
+            .map(|(of, on)| of.inside_first_by(on.at, on.curve.period()) > 0.0);
+        let said = touch_arc::beside(parting, [&x, &y], [true; 2], up, band());
+        (inside, said)
+    };
+    let left = Leave::Beside(NonzeroSign::Positive);
+    assert_eq!(read(&parting), ([true, true], Ok(left)));
+    let mut short = parting;
+    short.ends[1].0 = x.at - 1.0 / r;
+    assert_eq!(read(&short), ([false, true], Err(None)), "cut short");
 }
 
 /// **Straight corners at every fifteen degrees are read, and right**: one bound
@@ -1462,7 +1653,7 @@ fn straight_corners_at_every_fifteen_degrees_are_read() {
 
 /// What two corners between straight rays from one point share, each ray a
 /// metre long in the direction given, about the third axis.
-fn straight_corners<T: geom::StoresFoot>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
+fn straight_corners<T: geom_brep::ScalarLanes>(rays: [Vec3<T>; 4]) -> Result<bool, ConesUnread> {
     let zero = T::zero();
     let (body, origin) = (Body::<T>::new(), Point3::new(zero, zero, zero));
     let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one()));

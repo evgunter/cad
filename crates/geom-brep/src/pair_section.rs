@@ -148,8 +148,8 @@ pub mod winds;
 
 pub use closed_door::{ClosedDoor, ClosedSection, DoorReach};
 pub use coaxial::{
-    CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_circle_by, coaxial_tangent_kinds,
-    coaxial_touch_sites,
+    CoaxialRead, CoaxialTangent, TouchSite, coaxial_tangent, coaxial_tangent_circle_by,
+    coaxial_tangent_kinds, coaxial_touch_sites,
 };
 pub use cone_torus::{ApexContact, ConeTorusPose, ConeTorusRefusal, KtQuestion, KtStance};
 pub use cones::{ConeDecision, ConeRead, ConeRuledPose, ConeStance};
