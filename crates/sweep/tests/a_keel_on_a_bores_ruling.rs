@@ -341,15 +341,34 @@ fn bulged_area(pts: &[(f64, f64, f64)]) -> f64 {
 }
 
 /// `block ∖ trench` over `pts`: `Ok` a body that is the slit form and holds
-/// its closed form, `Err` its refusal.
-fn bored_less(what: &str, pts: &[(f64, f64, f64)]) -> Result<(), BooleanError> {
+/// its closed form, as `holds` reads it, `Err` its refusal.
+fn bored_less(
+    what: &str,
+    pts: &[(f64, f64, f64)],
+    holds: fn(&str, &AtRestBody<f64>, f64),
+) -> Result<(), BooleanError> {
     let r = subtract(&block(), &bulged_trench(pts), tol());
     if let Err(refused) = r {
         return Err(refused);
     }
     let want = 4.0 * section() - 2.0 * bulged_area(pts);
-    slits_the_bore_near_tangency(what, &body_of(r, what), want);
+    holds(what, &body_of(r, what), want);
     Ok(())
+}
+
+/// Whether a trench refused as a wall tangent to the bore along the keel, or as
+/// one not told from it.
+fn refuses_tangent(got: &Result<(), BooleanError>) -> bool {
+    matches!(
+        got,
+        Err(BooleanError::EdgeInFace {
+            gap: topo::EdgeInFaceGap::Tangent,
+            ..
+        } | BooleanError::Escalated {
+            decision: topo::BooleanDecision::Coincidence(..),
+            ..
+        })
+    )
 }
 
 /// **A keel with a curved wall builds too**: the closing wall, from
@@ -359,7 +378,7 @@ fn bored_less(what: &str, pts: &[(f64, f64, f64)]) -> Result<(), BooleanError> {
 fn a_keel_with_a_curved_wall_on_the_bores_ruling_builds_its_slit_form() {
     for bulge in [0.2, -0.2] {
         let pts = [(1.0, 0.0, 0.0), (1.6, -0.3, 0.0), (1.6, 0.3, bulge)];
-        bored_less(&format!("bulge {bulge}"), &pts)
+        bored_less(&format!("bulge {bulge}"), &pts, slits_the_bore)
             .unwrap_or_else(|e| panic!("bulge {bulge}: {e:?}"));
     }
 }
@@ -376,13 +395,22 @@ fn a_keel_with_a_wall_tangent_to_the_bore_builds_or_refuses_typed() {
             (1.6, -0.3, 0.0),
             (1.6, 0.3, closing_bulge(d)),
         ];
-        let got = bored_less(&format!("closing wall δ {d:e}"), &pts);
-        assert!(got.is_ok() || d < 1e-1, "δ {d:e}: {got:?}");
+        let got = bored_less(
+            &format!("closing wall δ {d:e}"),
+            &pts,
+            slits_the_bore_near_tangency,
+        );
+        assert!(
+            got.is_ok() || d < 1e-1 && refuses_tangent(&got),
+            "δ {d:e}: {got:?}"
+        );
     }
     for d in [0.0, 1e-9] {
         let first = ((core::f64::consts::FRAC_PI_2 + (-0.3f64).atan2(0.6) - d) / 2.0).tan();
         let pts = [(1.0, 0.0, first), (1.6, -0.3, 0.0), (1.6, 0.3, 0.0)];
-        let _ = bored_less(&format!("first wall δ {d:e}"), &pts);
+        let what = format!("first wall δ {d:e}");
+        let got = bored_less(&what, &pts, slits_the_bore_near_tangency);
+        assert!(got.is_ok() || refuses_tangent(&got), "{what}: {got:?}");
     }
 }
 
@@ -402,7 +430,12 @@ fn a_keel_with_a_wall_near_tangent_to_the_bore_builds_or_refuses_typed() {
             (1.0 + 0.6 * s, -0.3 * s, 0.0),
             (1.0 + 0.6 * s, 0.3 * s, closing_bulge(d)),
         ];
-        let got = bored_less(&format!("δ/ε {:.3}", d / eps), &pts);
+        let got = bored_less(
+            &format!("δ/ε {:.3}", d / eps),
+            &pts,
+            slits_the_bore_near_tangency,
+        );
+        assert!(got.is_ok() || refuses_tangent(&got), "δ {d:e}: {got:?}");
         built += usize::from(got.is_ok());
     }
     assert!(built > 0, "no δ of the ladder builds");

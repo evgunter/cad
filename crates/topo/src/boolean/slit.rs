@@ -2239,7 +2239,7 @@ pub(super) enum Placed {
 /// a pose with no closed form (a refused meter, an arm not built) is unread
 /// ([`EdgeInFaceGap::CarrierUnread`]). A line on a sphere or a torus is on it
 /// where the pose says so, a span that never leaves the band, and otherwise
-/// off by degree, whatever else the pose reads: it meets a quartic in four
+/// off by degree, a pose that is not read included: it meets a quartic in four
 /// points at most.
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
@@ -2290,13 +2290,13 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         ) => carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnPlane, band),
         // No line lies along any piece of a sphere or of any torus farther than
         // the band lets it (a quartic meets a line in four points at most): a
-        // degree argument, as for a spiric on a quadric below, so what else the
-        // pose reads says nothing here.
+        // degree argument, as for a spiric on a quadric below, so a pose that
+        // is not read is off.
         (geom::Curve3::Line(_), geom::Surface::Sphere { .. } | geom::Surface::Torus { .. }) => {
-            use geom_brep::curve_face::{Pose, pose};
-            Ok(match pose(&Span::new(carrier, (t0, t1)), surface, band) {
-                Ok(Pose::Lies(margin)) => Placed::On(margin),
-                _ => Placed::Off,
+            let on = carrier_pose(carrier, (t0, t1), surface, Coincide::EdgeOnCurvedFace, band)?;
+            Ok(match on {
+                Placed::Unread(_) => Placed::Off,
+                on => on,
             })
         }
         // A conic on a torus is read as on any curved quadric: the pose's

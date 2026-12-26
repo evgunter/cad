@@ -507,31 +507,44 @@ impl ContactAcc {
         self.seen
             .contains_key(&VfContact { vertex, face }.cells(x_is))
     }
-    /// The citations of the record placing `vertex` of `x_is` on `face`
-    /// of the other operand: strictly inside it, or a tie with one of
+    /// The citations of the records placing `vertex` of `x_is` on `face`
+    /// of `y`, the other operand: strictly inside it, or its ties with
     /// `bounding`, the vertices bounding `face` ([`face_vertices`]).
-    /// `None` where neither record exists. Two ties with vertices of
-    /// `bounding` would put two of the face's own vertices at one point,
-    /// which no valid face has, so a second fails loud rather than
-    /// letting either citation stand for the placement.
-    fn placed_on(
+    /// `None` where there is no such record. A slit's parted end is one
+    /// point at two vertices of its face, and both ties place `vertex` there;
+    /// two ties at two points would put two of the face's corners at one,
+    /// which no valid face has, and fail loud.
+    fn placed_on<T: Decide>(
         &self,
         x_is: Operand,
         vertex: VertexKey,
-        face: FaceKey,
+        (y, face): (&Body<T>, FaceKey),
         bounding: &std::collections::BTreeSet<VertexKey>,
-    ) -> Result<Option<&Cites>, BooleanError> {
+    ) -> Result<Option<Cites>, BooleanError> {
         if let Some(&i) = self.seen.get(&VfContact { vertex, face }.cells(x_is)) {
-            return Ok(Some(self.records.cites_at(i)));
+            return Ok(Some(self.records.cites_at(i).clone()));
         }
+        let at = |c: &VvContact| {
+            let corner = match x_is {
+                Operand::A => c.b,
+                Operand::B => c.a,
+            };
+            crate::live::proven(&y.vertices, corner, crate::entity::EntityId::Vertex).point
+        };
         let mut ties = self.ties(x_is, vertex, bounding);
-        let tie = ties.next();
-        if ties.next().is_some() {
-            return Err(BooleanError::ClassificationInvariant {
-                what: "a vertex is tied to two vertices bounding one face",
-            });
+        let Some(first) = ties.next() else {
+            return Ok(None);
+        };
+        let mut cites = first.cites.clone();
+        for tie in ties {
+            if at(&tie) != at(&first) {
+                return Err(BooleanError::ClassificationInvariant {
+                    what: "a vertex is tied to two corners of one face at two points",
+                });
+            }
+            cites = cites.union(tie.cites);
         }
-        Ok(tie.map(|c| c.cites))
+        Ok(Some(cites))
     }
     /// The vertex-vertex records tying `vertex` of `x_is` to one of
     /// `bounding`, a face's vertices.
@@ -1813,7 +1826,7 @@ fn examine_pair<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 return Ok(Examined::Split);
             }
             // **The face's boundary on the run to an end on the plane**
-            // (`face_reading::on_the_run`), with no crossing strictly
+            // (`face_reading::on_the_stretch`), with no crossing strictly
             // inside the span, whatever the ends read: the end's root is
             // one of the two pieces' again, and either may meet more of the
             // boundary, so both are read against this face again.
@@ -2536,8 +2549,7 @@ fn settle_pieces<T: crate::props::AtRestPolicy>(
         }
         let placed = |w| {
             contacts
-                .placed_on(lie.x_is, w, lie.face, &bounding)?
-                .cloned()
+                .placed_on(lie.x_is, w, (y, lie.face), &bounding)?
                 .ok_or(BooleanError::ClassificationInvariant {
                     what: "a piece a face holds ends at a vertex no record places on the face",
                 })
@@ -5880,11 +5892,11 @@ struct ArcOnCarrier<'a, T: geom_core::Real> {
     tol: Tol,
 }
 
-/// **An arc, an ellipse or a ruling lying on `face`'s carrier, its
+/// **An arc, an ellipse or a line lying on `face`'s carrier, its
 /// parents distinct from it:** the endpoint records, once its interior
 /// is certified to cross `face`'s boundary nowhere, or a split where it
 /// crosses it. Three readings for an arc, in order, and the last alone
-/// for an ellipse or a ruling; anything else keeps the door (`None`):
+/// for an ellipse or a line; anything else keeps the door (`None`):
 ///
 /// - **off the boundary but at its ends**: the face's boundary meets the
 ///   arc's own circle nowhere but at the vertices of `y` the arc's ends
@@ -13967,7 +13979,7 @@ mod end_rule_rows {
     }
 
     /// **A joined end's searched root reads at a dual as at its base
-    /// build** ([`super::face_reading::on_the_run`]'s door): the
+    /// build** ([`super::face_reading::on_the_stretch`]'s door): the
     /// fixture of [`the_spline_count_reads_a_joined_end_through_the_trim`]
     /// at `Dual64`, every datum a constant. The cubic's crossing is the
     /// composite's, a proposal, which nothing stores: from outside the edge

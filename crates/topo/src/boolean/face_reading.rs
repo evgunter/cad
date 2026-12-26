@@ -13,7 +13,7 @@
 //!   is that end's, and the vertex rows read it. No meeting is made at its
 //!   root. A run is read against the boundary first: where the span meets a
 //!   member of the face's boundary on it, apart from the end, it meets that
-//!   member there ([`on_the_run`]).
+//!   member there ([`on_the_stretch`]).
 //! - **A window** holds no point of the face when none of its meetings
 //!   with the carrier can be: they are localized into clusters, each read
 //!   by its ball, or where the face's boundary reaches the ball by the

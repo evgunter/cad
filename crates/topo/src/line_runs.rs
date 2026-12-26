@@ -187,23 +187,10 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
     };
     // Each face's located boundary pass, or why its cuts are unknown.
     let read = faces.map(|(body, face)| boundary_cuts(body, face, locus, overlap, band));
-    let mut cuts: Vec<T> = [overlap.0, overlap.1]
-        .into_iter()
-        .chain(
-            read.iter()
-                .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default()),
-        )
-        .filter(|t| !t.is_poison())
-        .map(|t| t.max(overlap.0).min(overlap.1))
-        .collect();
-    // A compare-exchange sort: `min`/`max` order any scalar.
-    for i in 0..cuts.len() {
-        for j in (i + 1)..cuts.len() {
-            let (lo, hi) = (cuts[i].min(cuts[j]), cuts[i].max(cuts[j]));
-            cuts[i] = lo;
-            cuts[j] = hi;
-        }
-    }
+    let found = read
+        .iter()
+        .flat_map(|r| r.as_ref().map(|l| l.cuts()).unwrap_or_default());
+    let cuts = ordered_cuts(overlap, found);
     let swept = geom_brep::curve_pair::Span::new(locus, overlap);
     // Where a run's middle is in the band of face `i`'s boundary, beside it, an
     // end of the run may still stand clear of it, and answers for the run as
@@ -324,6 +311,28 @@ pub(crate) struct LineRun<T> {
     pub(crate) span: (T, T),
     /// Whether the run lies strictly inside both faces.
     pub(crate) interior: bool,
+}
+
+/// **The cuts that part `whole`, in order**, its two ends among them: each of
+/// `cuts` held to it, and a poisoned one left out.
+pub(crate) fn ordered_cuts<T: geom_core::Real>(
+    whole: (T, T),
+    cuts: impl IntoIterator<Item = T>,
+) -> Vec<T> {
+    let mut at: Vec<T> = [whole.0, whole.1]
+        .into_iter()
+        .chain(cuts)
+        .filter(|t| !t.is_poison())
+        .map(|t| t.max(whole.0).min(whole.1))
+        .collect();
+    // A compare-exchange sort: `min`/`max` order any scalar.
+    for i in 0..at.len() {
+        for j in (i + 1)..at.len() {
+            let (lo, hi) = (at[i].min(at[j]), at[i].max(at[j]));
+            (at[i], at[j]) = (lo, hi);
+        }
+    }
+    at
 }
 
 /// **Where `face`'s boundary meets `locus` over `span`**: the parameter

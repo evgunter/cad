@@ -12087,21 +12087,14 @@ pub(crate) fn wedge_holds_tied<N: geom_core::decision::Names, T: Decide>(
         RayPair::Ordered(sign) => sign,
         RayPair::Unread | RayPair::TwoRays | RayPair::Along | RayPair::Refused => {
             let (read, at_turn) = k_stats::detached(|| read(names.turn(), a, b));
-            let opposite = || {
-                let along = a.dir.get().dot(b.dir.get());
-                matches!(
-                    b.decide(a, (names.straight(), names.straddle()), along, band),
-                    Ok(Sign::Negative)
-                )
-            };
             match (read, &after_a, &before_b) {
                 (Ok(turned), ..) => {
                     k_stats::splice(at_turn);
                     turned
                 }
-                // Within the band of a half turn, whichever way: a side that is
-                // inside both bounds or outside both is so at any such turn.
-                (Err(_), Ok(after), Ok(before)) if after == before && opposite() => {
+                // Inside both bounds, or outside both, is the answer whichever
+                // way the corner turns.
+                (Err(_), Ok(after), Ok(before)) if after == before => {
                     k_stats::splice_superseded(at_turn);
                     return Ok(*after);
                 }

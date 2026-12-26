@@ -10,7 +10,7 @@
 use geom_brep::curve_face::carrier_distance::{Between, foot};
 use geom_brep::curve_face::{Pose, Stored, cross};
 use geom_brep::curve_pair::Span;
-use geom_core::{Band, Decide, Margin, Sign};
+use geom_core::{Band, Margin, Sign};
 
 use super::{CensusRead, EdgeGeo, PairFindings, in_band, placed, runs_in_curved_face};
 use crate::body::Body;
@@ -70,7 +70,8 @@ pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
             Err(_) => Vec::new(),
         };
         cuts.extend([T::zero(), e.len]);
-        for (a, b) in cells(near, cuts) {
+        for cell in crate::line_runs::ordered_cuts(near, cuts).windows(2) {
+            let (a, b) = (cell[0], cell[1]);
             let mut unread = errors.again();
             match (until(a), until(b)) {
                 (Between::Leaves, _) | (_, Between::Leaves) => continue,
@@ -149,7 +150,8 @@ pub(super) fn goes_in<T: crate::props::AtRestPolicy>(
             // The way is read whole, and refuses where its sides differ.
             Err(_) => Vec::new(),
         };
-        for (a, b) in cells(near, cuts) {
+        for cell in crate::line_runs::ordered_cuts(near, cuts).windows(2) {
+            let (a, b) = (cell[0], cell[1]);
             // question-mark: which — the first side in band is the refusal's.
             let [below_a, below_b] = [
                 beneath(body, e, face, a, (band, errors))?,
@@ -198,23 +200,6 @@ fn not_certifiable(what: &'static str) -> CensusUnsupportedCause {
         what,
         reach: crate::contact::ContactReach::Unread,
     })
-}
-
-/// The cells `cuts` make of `whole`, in order.
-fn cells<T: Decide>(whole: (T, T), cuts: Vec<T>) -> Vec<(T, T)> {
-    let within = |t: T| t.max(whole.0).min(whole.1);
-    let mut at: Vec<T> = core::iter::once(whole.0)
-        .chain(cuts.into_iter().filter(|t| !t.is_poison()).map(within))
-        .chain(core::iter::once(whole.1))
-        .collect();
-    // A compare-exchange sort: `min` and `max` order any scalar.
-    for i in 0..at.len() {
-        for j in (i + 1)..at.len() {
-            let (lo, hi) = (at[i].min(at[j]), at[i].max(at[j]));
-            (at[i], at[j]) = (lo, hi);
-        }
-    }
-    at.windows(2).map(|pair| (pair[0], pair[1])).collect()
 }
 
 /// Whether the edge's point at length `s` is beneath the face's surface, in

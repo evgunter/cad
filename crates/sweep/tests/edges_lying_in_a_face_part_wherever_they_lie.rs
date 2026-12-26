@@ -42,7 +42,7 @@ use std::f64::consts::PI;
 use geom_core::{Affine3, Band, Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use profile::{Profile, ProfileLoop, SketchPlane};
-use sweep::test_support::{brick, finished, revolved_about_y, sketch_at};
+use sweep::test_support::{brick, finished, prism_at, revolved_about_y, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult, SolidContainment};
 
@@ -664,4 +664,71 @@ fn an_arc_resting_in_a_cylinder_or_sphere_face_refuses_only_the_spheres_cut() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// **An edge lying in a slit face from the slit's open end builds in every
+/// op.** The slab's top is slit along `z`, from a V cut out below it, out through
+/// the side at `z = 1`; the slit's end there is one point at two vertices of the
+/// top. A wedge's edge lies in the top from that point, 30°, 45° and 60° off the
+/// slit, the wedge standing on the top and hanging below it. Standing, it shares
+/// nothing with the slab; hanging, what the ops share adds up.
+///
+/// Red where a vertex on two of a face's corners is taken for a fault.
+#[test]
+fn an_edge_from_a_slits_open_end_builds_in_every_op() {
+    let corners = |v: &[(f64, f64)]| v.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect();
+    let body = |r: Result<BooleanResult<f64>, BooleanError>, what: &str| match r {
+        Ok(BooleanResult::Body(b)) => {
+            let v = topo::test_support::pinned_volume("the result", &b.body, tol()).volume;
+            (Some(b.body), v)
+        }
+        Ok(BooleanResult::Empty) => (None, 0.0),
+        Err(e) => panic!("{what}: {e:?}"),
+    };
+    let slab = brick::<f64>((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), tol());
+    let keel = prism_at(
+        corners(&[(0.0, 1.0), (-0.3, 0.6), (0.3, 0.6)]),
+        0.0,
+        2.0,
+        tol(),
+    );
+    let (slab, keel) = (
+        finished("the slab", slab, tol()),
+        finished("the keel", keel, tol()),
+    );
+    let (slit, v) = body(topo::subtract(&slab, &keel, tol()), "the slit");
+    let slit = slit.expect("the keel leaves some of the slab");
+    for (stands, section) in [
+        (true, [(0.0, 0.0), (0.2, 0.3), (-0.2, 0.3)]),
+        (false, [(0.0, 0.0), (-0.2, -0.3), (0.2, -0.3)]),
+    ] {
+        for off in [30.0_f64, 45.0, 60.0] {
+            let turn = (180.0 + off).to_radians();
+            let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), turn);
+            let place = Affine3 {
+                linear: turn.linear,
+                translation: Vec3::new(0.0, 1.0, 1.0),
+            };
+            let wedge = topo::transform_rigid(
+                &prism_at(corners(&section), 0.0, 0.5, tol()),
+                &geom_core::test_support::rigid(&place, tol()),
+            );
+            let wedge = finished("the wedge", wedge.unwrap(), tol());
+            let at = |op| format!("stands {stands}, {off}°: {op}");
+            let [union, back, less, rest, common] = [
+                ("A ∪ B", topo::union(&slit, &wedge, tol())),
+                ("B ∪ A", topo::union(&wedge, &slit, tol())),
+                ("A ∖ B", topo::subtract(&slit, &wedge, tol())),
+                ("B ∖ A", topo::subtract(&wedge, &slit, tol())),
+                ("A ∩ B", topo::intersect(&slit, &wedge, tol())),
+            ]
+            .map(|(op, r)| body(r, &at(op)).1);
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+            assert!(stands == near(common, 0.0), "{}: {common}", at("A ∩ B"));
+            assert!(near(union, v + 0.03 - common), "{}: {union}", at("A ∪ B"));
+            assert!(near(back, union), "{}: {back}", at("B ∪ A"));
+            assert!(near(less, v - common), "{}: {less}", at("A ∖ B"));
+            assert!(near(rest, 0.03 - common), "{}: {rest}", at("B ∖ A"));
+        }
+    }
 }
