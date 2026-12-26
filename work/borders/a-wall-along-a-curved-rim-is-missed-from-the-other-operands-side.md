@@ -25,3 +25,19 @@ bent, are where to look first.
 What is in the way: two arcs within the band about a touch read as one line though
 they meet at a point (`crate::touch_arc` in topo), so a germ along two arcs does not
 by itself say that they share a length.
+
+## Read 2026-12-26 (nothing run)
+
+Where the miss is: one arm of `runs_beside`
+(`crates/editor-core/src/names/borders.rs`). For `EdgeCarrier::Curved` and
+`EdgeCarrier::Unread` with a line that is no `Line::Seam` it answers `Ok(false)`
+outright, a decided "not beside", so no refusal follows and the miss is silent.
+On a `Line::Seam` the curved carrier is read with the same `runs_beside_as` that
+a straight one uses, so the overlap test for arcs exists already.
+
+The same arm covers a carrier that places no point (a spline). So a spline rim
+shared by two members can miss its wall in the same way, which the title does not
+say. On a seam a spline takes the lineage's word instead.
+
+Next step: a print of how often that arm is reached over the naming suites, by
+carrier, gives a shape to pin before the arm is changed.
