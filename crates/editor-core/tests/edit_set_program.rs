@@ -2479,7 +2479,7 @@ struct Report {
 /// before and does not after, and none is on the bystander. Every held
 /// name that is gone (on a dropped step, or resolved before and not
 /// after) is reported, unless a value took it: every piece it spans is
-/// one the new structure can draw ([`ProfileProgram::structure`]) and
+/// one the new partition holds ([`ProfileProgram::partition`]) and
 /// the new program does not draw at the document's values
 /// ([`ProfileProgram::pieces`], the replay's own answer). Nothing that
 /// still resolves is reported.
