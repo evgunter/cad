@@ -666,9 +666,11 @@ impl<T: Real> ArcData<T> {
 /// entry; a state the row does not name falls through to the table's
 /// one lattice-violation arm.
 ///
-/// `free fn` rows are for the complete-loop program forms, which are
-/// free functions rather than methods on a tip; `path` re-exports
-/// them so their public paths are the module's own.
+/// `begin` and `free` rows are free functions rather than methods on a
+/// tip: the `begin` row is the one function that begins a chain
+/// ([`start`]), and a `free` row is a complete-loop program form, which
+/// is how [`Verb::is_loop_form`] tells the two. `path` re-exports them so
+/// their public paths are the module's own.
 ///
 /// `spelled` rows are for a step that another verb's typed method
 /// records, told apart from that verb's by its argument's type
@@ -701,6 +703,13 @@ macro_rules! transition_table {
                             $(, $st:ident $(( $b:pat ))? $(specs [ $($slot:ident),* ])? => $arm:expr)*
                             $(,)?
                         }
+                    }
+                )*
+                $(
+                    begin {
+                        $(#[doc = $bdoc:literal])*
+                        fn $bname:ident [ $($bsig:tt)* ] $bbody:block
+                        arms { $bst:ident => $barm:expr $(,)? }
                     }
                 )*
                 $(
@@ -780,6 +789,11 @@ macro_rules! transition_table {
         )*)*
 
         $($(
+            $(#[doc = $bdoc])*
+            pub fn $bname $($bsig)* $bbody
+        )*)*
+
+        $($(
             $(#[doc = $fndoc])*
             pub fn $fname $($fsig)* $fbody
         )*)*
@@ -801,10 +815,10 @@ macro_rules! transition_table {
             // The chain's guide belongs to its CORE, which only an
             // ENTRY verb mints; every later state carries it forward
             // with the core it moves. So the driver hands the guide in
-            // here and the entry rows — and only they — install it,
-            // which is why `$guideid` appears in five arms and nowhere
-            // else. Taking it leaves a fresh recording guide behind, so
-            // a second read cannot silently re-install the first one.
+            // here, and each arm that takes `Entry` to an open tip
+            // installs it, and no other arm. Taking it leaves a fresh
+            // recording guide behind, so a second read cannot silently
+            // re-install the first one.
             let $guideid = &mut || {
                 core::mem::replace($guideid, crate::structure::Guide::recording())
             };
@@ -812,6 +826,8 @@ macro_rules! transition_table {
                 $($(
                     (DynTip::$st0 $(($b0))?, Step::$name $bind) => $arm0,
                     $( (DynTip::$st $(($b))?, Step::$name $bind) => $arm, )*
+                )*$(
+                    (DynTip::$bst, Step::$name $bind) => $barm,
                 )*$(
                     (DynTip::$fst0 $(($fb0))?, Step::$name $bind) => $farm0,
                     $( (DynTip::$fst $(($fb))?, Step::$name $bind) => $farm, )*
@@ -865,6 +881,7 @@ macro_rules! transition_table {
                 match self {
                     $( Verb::$name => &[
                         $( TipState::$st0, $( TipState::$st, )* )*
+                        $( TipState::$bst, )*
                         $( TipState::$fst0, $( TipState::$fst, )* )*
                         $( TipState::$sst0, $( TipState::$sst, )* )*
                     ], )*
@@ -915,26 +932,33 @@ macro_rules! transition_table {
 transition_table! {
     witness tol;
     guide guide;
-    #[doc = " Spelled `.at(p)`."]
-    verb At(Point2<T>) = "at"
-        means "Binds the tip's position to a point: the chain's first point at the entry, or a fillet arrival side's anchor."
+    #[doc = " Spelled `start(p)`: the chain's first step."]
+    verb Start(Point2<T>) = "start"
+        means "Starts the chain at a point, its first vertex."
         bind (p) rows {
-        row {
-            /// Binds the entry position: `Open → Point` (plain flavor — the
-            /// entry has no incoming carrier; its junction check happens at
-            /// the seam).
-            on [] Open;
-            fn at [<T: Real>(self, p: Point2<T>) -> PartialPath<T, HasPos<Plain>, NoAng>] {
-                self.at_kernel(Step::At(p), p)
+        begin {
+            /// **Starts a chain at `p`, its first vertex**: a plain point,
+            /// whose junction check happens at the seam. The first side's
+            /// direction follows it, by [`angle`](PartialPath::angle) or
+            /// [`toward`](PartialPath::toward), or is the one a self-aiming
+            /// leg leaves along.
+            fn start [<T: Real>(p: Point2<T>) -> PartialPath<T, HasPos<Plain>, NoAng>] {
+                super::start_kernel(Step::Start(p), p)
             }
             arms {
                 Entry => {
-                    let mut p0 = Open.at(p);
+                    let mut p0 = start(p);
                     p0.core.adopt(guide());
                     Ok(Applied::Tip(DynTip::PlainPoint(p0)))
                 }
             }
         }
+    }
+
+    #[doc = " Spelled `.at(p)`."]
+    verb At(Point2<T>) = "at"
+        means "Anchors the side that a fillet arrives on at a point."
+        bind (p) rows {
         row {
             /// Adds the position bit (`Open → Point`, `Angle → Directed`) —
             /// written once, generic over the angle slot it does not touch.
@@ -942,7 +966,7 @@ transition_table! {
             /// On a fillet arrival whose angle is already bound, completing
             /// the position resolves the fillet (both carriers fixed): the
             /// corner construction and anchor-fit gates run here — see
-            /// [`PathError`]. On the angle-first entry, this seeds the chain.
+            /// [`PathError`].
             /// `p` is absolute (profile frame), a real on-path point (the
             /// side's anchor).
             on [T: Decide, A: super::AngMarker] PartialPath<T, NoPos, A>;
@@ -984,21 +1008,6 @@ transition_table! {
     verb Angle(T) = "angle"
         means "Binds the direction the path runs along at the tip, as an angle: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind (theta) rows {
-        row {
-            /// Binds the entry direction first: `Open → Angle` (radians, in
-            /// the sketch plane; position pending).
-            on [] Open;
-            fn angle [<T: Real>(self, theta: T) -> PartialPath<T, NoPos, HasAng>] {
-                self.director(Step::Angle(theta), super::UnitVec2::of_angle(theta))
-            }
-            arms {
-                Entry => {
-                    let mut p0 = Open.angle(theta);
-                    p0.core.adopt(guide());
-                    Ok(Applied::Tip(DynTip::Angle(p0)))
-                }
-            }
-        }
         row {
             /// Adds the angle bit wherever it is missing (`Point → Directed`,
             /// `Open → Angle`) — one generic function; the junction check
@@ -1084,29 +1093,6 @@ transition_table! {
     } = "toward"
         means "Binds the direction the path runs along at the tip, as exact x and y components: the one the next leg departs along, or the one a fillet side or an arc arrives along" closing ", closing the loop where that arrival is at the start."
         bind { dx, dy } rows {
-        row {
-            /// Binds the entry direction first as exact COMPONENTS
-            /// (`Open → Angle`): the direction-valued alternative to
-            /// [`angle`](Self::angle) — see [`PartialPath::toward`] for the
-            /// exactness contract and the refusal.
-            on [] Open;
-            fn toward [<T: Decide>(
-                self,
-                dx: T,
-                dy: T,
-                tol: Tol,
-            ) -> Result<PartialPath<T, NoPos, HasAng>, PathError<T>>] {
-                let dir = super::unit_from_components(dx, dy, tol)?;
-                Ok(self.director(Step::Toward { dx, dy }, dir))
-            }
-            arms {
-                Entry => {
-                    let mut p0 = Open.toward(dx, dy, tol)?;
-                    p0.core.adopt(guide());
-                    Ok(Applied::Tip(DynTip::Angle(p0)))
-                }
-            }
-        }
         row {
             /// The direction-valued director (G1 constructor 5): binds the same
             /// angular DOF as [`angle`](Self::angle) — the same lattice slot,
@@ -1482,10 +1468,10 @@ transition_table! {
             /// the ellipse no size along one of its axes
             /// ([`PathError::DegenerateStretch`]); an end off the ellipse
             /// through the tip ([`PathError::StretchEndOffEllipse`], checked
-            /// and never repaired); coincident ends
-            /// ([`PathError::DegenerateEllipseChord`]); and a `factor` whose
-            /// ellipse the tolerance reads as a circle, which `arc_to` writes
-            /// ([`PathError::StretchNearCircle`]).
+            /// and never repaired); and coincident ends
+            /// ([`PathError::DegenerateEllipseChord`]). Any other `factor`
+            /// draws, 1 included: validation stores a nearly round leg as a
+            /// circle's arc where one stands in for it.
             on [T: Decide, F: Flavor] PartialPath<T, HasPos<F>, NoAng>;
             fn ellipse_to [<S: super::EllipseLeg<T, F, NoAng>>(self, spec: S, tol: Tol) -> S::Out] {
                 <S as super::EllipseLeg<T, F, NoAng>>::ellipse_from(self, spec, tol)
@@ -1976,7 +1962,7 @@ transition_table! {
 
     #[doc = " Spelled `.to(anchor)` on a bound direction: the far-end anchor."]
     verb FarEndTo(Point2<T>) = "to"
-        means "Ends a fillet's straight arrival side at an anchor point on it, and refuses at the entry, where no fillet is open."
+        means "Ends a fillet's straight arrival side at an anchor point on it."
         bind (anchor) rows {
         row {
             /// **The far-end anchor** (G1 constructor 4, the W5 wall): binds an
@@ -2018,12 +2004,8 @@ transition_table! {
             /// straight pair the tangent point the fit gate classified as within
             /// ε of it, as the hand door does.
             ///
-            /// At the ENTRY (direction bound, no fillet open) there is no
-            /// arrival side to end, and this refuses
-            /// [`PathError::FarEndAnchorWithoutFillet`] — the entry authors its
-            /// first side with `.at(p)`, and the seam is authored at the back
-            /// (§2's entry rule). Targeting [`Start`] with the far-end form is
-            /// deliberately NOT in this surface; see the module docs.
+            /// Targeting [`Start`] with the far-end form is deliberately NOT
+            /// in this surface; see the module docs.
             on [T: Decide] PartialPath<T, NoPos, HasAng>;
             fn to [(
                 mut self,
@@ -2214,10 +2196,9 @@ transition_table! {
             /// ray: only the ratio of its components counts, and a zero one
             /// names no direction ([`PathError::ZeroDirection`]). `a` and
             /// `b` must each classify definitely positive
-            /// ([`PathError::NonpositiveEllipseSemiAxis`]), and two that the
-            /// tolerance does not tell apart are a circle's
-            /// ([`PathError::StretchNearCircle`]), as they are for
-            /// [`ellipse_to`](PartialPath::ellipse_to).
+            /// ([`PathError::NonpositiveEllipseSemiAxis`]). They may be equal:
+            /// validation stores the loop as a circle where one stands in
+            /// for it, as it does an [`ellipse_to`](PartialPath::ellipse_to).
             fn ellipse [<T: Decide>(
                 centre: Point2<T>,
                 along: geom_core::Vec2<T>,
@@ -2310,6 +2291,7 @@ impl<T: Real> Step<T> {
         // arm: a variant any of the three gains fails to compile here
         // rather than falling through.
         match *self {
+            Step::Start(p) => Step::Start(p.map(&f)),
             Step::At(p) => Step::At(p.map(&f)),
             Step::Angle(theta) => Step::Angle(f(theta)),
             Step::Toward { dx, dy } => Step::Toward {
@@ -2516,11 +2498,12 @@ impl<T: Real> From<ClosedLoop<T>> for ProfileLoop<T> {
 /// the two ends of a run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TipState {
-    /// Before the first verb — the `Open` value itself.
+    /// Before the first verb.
     Entry,
     /// `Open` = {}: a fillet's freshly opened LINE arrival side.
     Open,
-    /// `Angle` = {angle}: direction bound, position pending.
+    /// `Angle` = {angle}: a fillet's line arrival side with its direction
+    /// bound, its anchor pending.
     Angle,
     /// `Point` = {position}, plain flavor: no incoming carrier.
     PlainPoint,
@@ -3846,8 +3829,8 @@ pub struct Pen<T: Real> {
 /// through the same driver as [`replay`], guided by `structure` where
 /// one is given (a lane's second pass, so the prefix makes the
 /// record's choices rather than its own). `None` where the tip has no
-/// position (the entry, a direction bound first, a fillet's open
-/// arrival) or the prefix closed the loop.
+/// position (the entry, a fillet's arrival whose anchor is not bound) or the
+/// prefix closed the loop.
 ///
 /// # Errors
 ///
@@ -4582,8 +4565,8 @@ fn walk<T: ArcCarrierScalar>(
     tol: Tol,
     mut guide: Guide<T>,
 ) -> Result<Walked<T>, ReplayError<T>> {
-    // THE INSTALL INVARIANT. Exactly the entry rows put the guide into
-    // the chain's core, by TAKING it — so after the first step a guide
+    // THE INSTALL INVARIANT. Exactly the arms that mint a core put the
+    // guide into it, by TAKING it — so after the first step a guide
     // still sitting here is one no row took, and everything downstream
     // would select structure freely while calling itself guided. That
     // is the one way this machinery can fail without saying anything,

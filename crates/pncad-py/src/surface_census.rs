@@ -388,9 +388,10 @@ enum Spelling {
 fn verb_spelling(verb: Verb) -> Spelling {
     use Spelling::Bound;
     match verb {
-        Verb::At => Bound(&["Open.at", "PathOpen.at", "PathAngle.at"]),
-        Verb::Angle => Bound(&["Open.angle", "PathOpen.angle", "PathPoint.angle"]),
-        Verb::Toward => Bound(&["Open.toward", "PathOpen.toward", "PathPoint.toward"]),
+        Verb::Start => Bound(&["start"]),
+        Verb::At => Bound(&["PathOpen.at", "PathAngle.at"]),
+        Verb::Angle => Bound(&["PathOpen.angle", "PathPoint.angle"]),
+        Verb::Toward => Bound(&["PathOpen.toward", "PathPoint.toward"]),
         Verb::Tangent => Bound(&["PathDirectedPoint.tangent"]),
         Verb::Cusp => Bound(&["PathDirectedPoint.cusp"]),
         Verb::Turn => Bound(&["PathDirectedPoint.turn"]),
@@ -439,7 +440,7 @@ fn verb_spelling(verb: Verb) -> Spelling {
         Verb::FarEndTo => Bound(&["PathAngle.to"]),
         Verb::CloseTo => Bound(&["PathOpen.to"]),
         // The complete-loop forms are free functions, not lattice
-        // methods, on both surfaces.
+        // methods, on both surfaces, as `start` is.
         Verb::Circle => Bound(&["circle"]),
         Verb::CircleSplit => Bound(&["circle_split"]),
         Verb::Ellipse => Bound(&["ellipse"]),

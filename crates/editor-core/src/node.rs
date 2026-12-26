@@ -309,7 +309,7 @@ pub enum Axis3 {
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
 )]
 pub enum StepArg {
-    /// An authored on-path point's x (`at`, an arc spec's anchor, the
+    /// An authored on-path point's x (`start`, `at`, an arc spec's anchor, the
     /// far-end `to`).
     PointX,
     /// That point's y.
@@ -398,7 +398,7 @@ pub enum StepArg {
     Width,
     /// A `rectangle`'s extent along y.
     Height,
-    /// A block's index ([`crate::LoopProgram::Each`]): the count of
+    /// A block's index ([`crate::LoopEntry::Each`]): the count of
     /// copies it draws, read as the index it repeats over.
     Index,
 }
@@ -4852,16 +4852,18 @@ mod bits {
         let program = || ProfileProgram {
             loops: vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::Start([zero(), zero()]),
                     ProgramStep::Line(zero()),
                     ProgramStep::LineTo(ProgramTarget::Point([zero(), zero()])),
                     ProgramStep::Turn(zero()),
                     ProgramStep::LineTo(ProgramTarget::Start),
-                ]),
+                ])
+                .into(),
                 LoopProgram::Circle {
                     centre: [zero(), zero()],
                     radius: zero(),
-                },
+                }
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

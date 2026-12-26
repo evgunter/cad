@@ -1035,10 +1035,10 @@ BOUND_AS = {
     # an almost-equality would pass for two different ones that agreed.
     "StepImport": "ImportReport",
     # The record vocabulary the `Solid` arm names —
-    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` and
-    # the `FaceCensus` pair a normalization maps between — is NOT
-    # mapped here and needs no entry: each crosses as a frozen row
-    # class Python spells identically, so all four are accounted for by
+    # `StructureNormalization`, `CurvePromotion`, `PlacedInstance` with
+    # its `HeldBy`, and the `FaceCensus` pair a normalization maps
+    # between — is NOT mapped here and needs no entry: each crosses as a
+    # frozen row class Python spells identically, so all are accounted for by
     # rule 1. What a row projects is its own fields, which is the
     # census's voice for a value the caller READS, where a refusal's
     # payload gets a word on the exception. Only the two discriminants
@@ -2160,8 +2160,8 @@ FAMILIES: dict[str, str] = {
 #: profile ladder's rungs (`Profile`, `ProfileLoop`,
 #: `ValidatedLoop`, `ValidatedProfile`, `SegmentKind`,
 #: `FilletLegShape`, `validated`) and the recorded program the node
-#: stores (`ProfileProgram`, `LoopProgram`, `ProgramStep`,
-#: `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
+#: stores (`ProfileProgram`, `LoopEntry`, `LoopProgram`,
+#: `ProgramStep`, `ProgramTarget`, `ProgramArcData`, `StepArg`): the PATHS lattice
 #: hands `Node.profile` a `ClosedLoop` and the program is built inside
 #: Rust, so no Python value is ever one of these. The naming table and
 #: its provenance payloads (`NameTable`, `SeatingRefusal`,
@@ -3316,6 +3316,7 @@ NOT_BOUND = {
     # The element of `Lofted::seam_edges`, behind the same door.
     "Seam": INTERIOR,
     "LoopProgram": INTERIOR,
+    "LoopEntry": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
     # `member_of` is the admission rule an authoring door gates on:
     # which instance a mate head names, and which pattern copy of it.
@@ -4217,6 +4218,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::UncertifiableSurface": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDescription": "ValidationFinding.variant",
     "ValidationError::ApproxCertification": "ValidationFinding.variant",
+    "ValidationError::ScrewCertification": "ValidationFinding.variant",
     "ValidationError::ApproxLaneUnsupported": "ValidationFinding.variant",
     "ValidationError::SheetApexReached": "ValidationFinding.variant",
     "ValidationError::PoisonedSurfaceDatum": "ValidationFinding.variant",

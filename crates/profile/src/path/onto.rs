@@ -14,8 +14,8 @@ use geom_core::{Decide, Point2, Real, Tol, UnitVec2};
 
 use super::program::{ClosedLoop, DirectedTarget, Direction, Step};
 use super::{
-    ArcVerbLeg, ArrivesTangent, Drawn, Flavor, HasPos, LineFrom, NoAng, PartialPath, PathError,
-    SeamArrival, Start, WithIncoming, onto_arc_geom, order, sealed,
+    ArcVerbLeg, ArrivesTangent, Curve, Departs, Drawn, Flavor, HasPos, LineFrom, NoAng,
+    PartialPath, PathError, SeamArrival, Start, WithIncoming, onto_arc_geom, order, sealed,
 };
 
 /// [`Start`] with the direction the closing arc arrives along, built by
@@ -25,8 +25,9 @@ pub struct StartArrives<T: Real>(pub(super) Direction<T>);
 
 impl Start {
     /// The entry, arrived at along `dir`: a target of
-    /// [`arc_onto`](PartialPath::arc_onto). Where `dir` is `Start`'s own direction the seam is tangent,
-    /// and is spelled [`Start::arrives_tangent`].
+    /// [`arc_onto`](PartialPath::arc_onto). Where `dir` is `Start`'s own
+    /// direction the seam is tangent, and is spelled
+    /// [`Start::arrives_tangent`].
     #[must_use]
     pub fn arrives<T: Real>(self, dir: Direction<T>) -> StartArrives<T> {
         StartArrives(dir)
@@ -56,7 +57,9 @@ impl<T: Decide, F: Flavor, A> OntoTarget<T, F, A> for (Point2<T>, Direction<T>) 
     fn onto_from(mut path: PartialPath<T, HasPos<F>, A>, (p, dir): Self, tol: Tol) -> Self::Out {
         path.core
             .record(Step::ArcOnto(DirectedTarget::Point { p, dir }));
-        let leg = |path: &PartialPath<T, HasPos<F>, A>| path.onto_leg(p, dir.ray(tol)?, tol);
+        let leg = |path: &PartialPath<T, HasPos<F>, A>, departs| {
+            path.onto_leg(departs, p, dir.ray(tol)?, tol)
+        };
         path.self_aiming_leg_to_point(p, order::site::ARC_ONTO, leg, tol)
     }
 }
@@ -91,36 +94,41 @@ fn close<T: Decide, F: Flavor, A>(
         Some(_) => SeamArrival::Undeclared,
         None => SeamArrival::Supplied,
     };
-    let leg = |path: &PartialPath<T, HasPos<F>, A>, p| {
+    let leg = |path: &PartialPath<T, HasPos<F>, A>, departs, p| {
         let arrival = match arrival {
             Some(dir) => dir.ray(tol)?,
             None => path.core.start_ang.ok_or(PathError::UnderdeterminedLeg {
                 site: "close before the entry direction is bound",
             })?,
         };
-        path.onto_leg(p, arrival, tol)
+        path.onto_leg(departs, p, arrival, tol)
     };
     let of = (order::site::ARC_ONTO, order::Closer::Arc);
     path.self_aiming_leg_to_start(of, seam, leg, tol)
 }
 
 impl<T: Decide, F: Flavor, A> PartialPath<T, HasPos<F>, A> {
-    /// The arc from the tip to `p` that arrives along `arrival`, or the
-    /// line it lowers to where the tip is on that ray. A joint is read off
-    /// the piece that is drawn, so the line leaves and arrives along its
-    /// own direction, which is within ε over its length of `arrival`.
+    /// The arc to `p` that arrives along `arrival`, or the line it lowers
+    /// to where the tip is on that ray. A joint is read off the piece that
+    /// is drawn, so the line's tangents are a line's
+    /// ([`Departs::straight`]), within ε over its length of the arc's.
     fn onto_leg(
         &self,
+        departs: Departs<T>,
         p: Point2<T>,
         arrival: UnitVec2<T>,
         tol: Tol,
     ) -> Result<ArcVerbLeg<T>, PathError<T>> {
-        let (g, departure) = onto_arc_geom(self.tip_pos()?.at, arrival, p, tol)?;
+        let (g, departure) = onto_arc_geom(departs.at(), arrival, p, tol)?;
         let (leaving, arm) = self.core.tangent_leg(&g, p)?;
-        let (start, end) = match leaving {
-            Drawn::Line(LineFrom::Held(line)) => (line.get().director(), line.get().director()),
+        let (leaving, (start, end)) = match leaving {
+            Drawn::Line(LineFrom::Held(line)) => (leaving, departs.straight(line.get().director())),
+            Drawn::Curve(Curve::Arc(built)) => (
+                Drawn::Curve(Curve::Arc(departs.arc(built))),
+                (departure, arrival),
+            ),
             Drawn::Line(LineFrom::Pen(_) | LineFrom::Along(_) | LineFrom::Chord)
-            | Drawn::Curve(_) => (departure, arrival),
+            | Drawn::Curve(Curve::Ellipse(_)) => (leaving, (departure, arrival)),
         };
         Ok(ArcVerbLeg {
             start,

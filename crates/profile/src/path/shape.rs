@@ -140,6 +140,8 @@ impl<T: Real> From<&ArcData<T>> for ArcForm {
 /// address of a step and the walk's input cannot drift apart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StepForm<K = TargetKind, X = core::convert::Infallible> {
+    /// `start`.
+    Start,
     /// `at`.
     At,
     /// `angle`.
@@ -198,6 +200,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
     #[must_use]
     pub fn verb(self) -> Verb {
         match self {
+            Self::Start => Verb::Start,
             Self::At => Verb::At,
             Self::Angle => Verb::Angle,
             Self::Toward => Verb::Toward,
@@ -266,6 +269,7 @@ impl<K: Copy, X: FormLowered> StepForm<K, X> {
         lowered: impl FnOnce(X) -> StepForm<L, Y>,
     ) -> StepForm<L, Y> {
         match self {
+            Self::Start => StepForm::Start,
             Self::At => StepForm::At,
             Self::Angle => StepForm::Angle,
             Self::Toward => StepForm::Toward,
@@ -298,6 +302,7 @@ impl<T: Real> Step<T> {
     #[must_use]
     pub fn form(&self) -> StepForm {
         match self {
+            Self::Start(_) => StepForm::Start,
             Self::At(_) => StepForm::At,
             Self::Angle(_) => StepForm::Angle,
             Self::Toward { .. } => StepForm::Toward,
@@ -981,7 +986,7 @@ fn walk_step(
     let filled = walk.filled;
     let mut retrims = false;
     let state = match (state, step) {
-        (S::Entry | S::Open, StepForm::At) => S::PlainPoint,
+        (_, StepForm::Start) | (S::Open, StepForm::At) => S::PlainPoint,
         (S::Angle, StepForm::At) => {
             walk.resolve_bound();
             S::DirectedPlain
@@ -990,7 +995,7 @@ fn walk_step(
         (S::RadiusArrivalDir, StepForm::At) => S::DirectedPoint,
         (_, StepForm::At) => unreachable!("`at` has a row at {state:?}: admitted above"),
         (s, StepForm::Angle | StepForm::Toward) => match s {
-            S::Entry | S::Open => S::Angle,
+            S::Open => S::Angle,
             S::PlainPoint => {
                 walk.resolve_bound();
                 S::DirectedPlain
@@ -1074,7 +1079,6 @@ fn walk_step(
             arrival_lands(spec2)
         }
         (_, StepForm::FarEndTo) => {
-            order::far_end_ends_an_open_fillet(walk.corner_open()).map_err(order)?;
             walk.resolve();
             walk.leg(i, Seg::Straight, false);
             S::DirectedPoint

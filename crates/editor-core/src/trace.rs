@@ -113,8 +113,8 @@ pub enum TraceStepFault {
         /// How many faces it traces.
         traced: usize,
     },
-    /// The pen has no position here: the entry, or a direction bound
-    /// first.
+    /// The pen has no position here: the entry, or a fillet's arrival
+    /// whose anchor is not bound.
     NoPen,
     /// The piece has no heading to run along: a straight piece to a
     /// crossing runs along the direction bound before it.
@@ -185,7 +185,7 @@ impl core::fmt::Display for TraceStepFault {
             }
             TraceStepFault::NoPen => {
                 f.write_str("the pen has no position here")?;
-                "start the chain at a point before it runs to a trace"
+                "start the chain at a point, or anchor the fillet's side at one, before a piece runs to a trace"
             }
             TraceStepFault::NoHeading => {
                 f.write_str("the piece has no heading to run along")?;
@@ -333,6 +333,7 @@ fn targets<S>(step: &ProgramStep<S>) -> Vec<&ProgramTarget<S>> {
             .chain(spec_target(spec2))
             .collect(),
         ProgramStep::AlongTrace { .. }
+        | ProgramStep::Start(_)
         | ProgramStep::At(_)
         | ProgramStep::Angle(_)
         | ProgramStep::Toward { .. }
@@ -382,7 +383,7 @@ pub(crate) fn pen_order(
 /// ([`profile::chain_states`], [`profile::TipState::pen`]). The walk
 /// stops at the first step it refuses, so a pen step past it is not
 /// judged. Asked by the walk of a program's shape
-/// ([`crate::ProfileProgram::structure`]). `at` is the loop's written
+/// ([`crate::ProfileProgram::partition`]). `at` is the loop's written
 /// address: the answer is the kernel step that refuses, and the refusal,
 /// which names the written step it draws.
 pub(crate) fn pen_fault_at(

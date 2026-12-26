@@ -3339,7 +3339,7 @@ pub(crate) fn path_step_fields(
     const POINT: (StepArg, StepArg) = (StepArg::PointX, StepArg::PointY);
     const CENTRE: (StepArg, StepArg) = (StepArg::CenterX, StepArg::CenterY);
     match step {
-        Step::At(point) => point_args(ui, args, row, POINT, point),
+        Step::Start(point) | Step::At(point) => point_args(ui, args, row, POINT, point),
         Step::FarEndTo(point) => {
             ui.label("far end");
             point_args(ui, args, row, POINT, point);
@@ -8314,7 +8314,9 @@ mod sentence_tests {
         let mut session = DocSession::inline(doc, pncad::tolerance::witness());
         session.perform(SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         });
         let added = *session

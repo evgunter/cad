@@ -125,7 +125,7 @@ fn coaxial(label: &str) -> (DocSession, RecipeNodeId, RecipeNodeId) {
         let profile = common::session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![common::circle_at([x, 0.0], r)],
+                loops: vec![common::circle_at([x, 0.0], r).into()],
             },
         );
         common::session_insert(
@@ -288,7 +288,7 @@ fn every_entity_drawn_is_known_by_its_carrier() {
         let circle = common::session_insert(
             &mut session,
             SessionOp::AddProfile {
-                loops: vec![common::circle_at([0.01, 0.01], 0.004)],
+                loops: vec![common::circle_at([0.01, 0.01], 0.004).into()],
             },
         );
         let pin = common::session_insert(

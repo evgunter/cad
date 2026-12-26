@@ -13,9 +13,9 @@ use crate::common;
 use common::{tol, try_replay_at};
 use geom_core::{Interval, Point2, Real};
 use profile::{
-    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, End, Open,
+    ArcData, ArcSweep, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, End,
     PathErrorKind, ReplayError, ReplayErrorKind, Segment, SketchPlane, Start, Step, Target,
-    TipState, Verb,
+    TipState, Verb, start,
 };
 
 fn pt(x: f64, y: f64) -> Point2<f64> {
@@ -53,7 +53,7 @@ fn onto_start(dir: (f64, f64)) -> Step<f64> {
 
 /// A leg end at `(2, 0)` heading `+x`.
 fn leg_end() -> Vec<Step<f64>> {
-    vec![Step::At(pt(0.0, 0.0)), to(2.0, 0.0)]
+    vec![Step::Start(pt(0.0, 0.0)), to(2.0, 0.0)]
 }
 
 fn with(mut lead: Vec<Step<f64>>, tail: &[Step<f64>]) -> Vec<Step<f64>> {
@@ -166,7 +166,7 @@ fn travel(arc: geom_core::Arc2<f64>, w: Point2<f64>) -> (f64, f64) {
 #[test]
 fn from_the_entry_the_derived_departure_is_starts_direction() {
     let lead = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         onto((2.0, 0.0), (0.0, -1.0)),
         to(3.0, -2.0),
         to(0.0, -2.0),
@@ -226,8 +226,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
         "the recourse names the tangent-departing spelling: {msg}"
     );
     // The recourse builds that very arc: it arrives along (0, 1).
-    let recourse = Open
-        .at(pt(0.0, 0.0))
+    let recourse = start(pt(0.0, 0.0))
         .line_to(pt(2.0, 0.0), tol())
         .unwrap()
         .tangent()
@@ -257,7 +256,7 @@ fn from_a_leg_end_the_derived_departure_is_junction_checked() {
 #[test]
 fn a_fillet_arrivals_bare_anchor_refuses_arc_leg_on_open_fillet() {
     let lead = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Fillet { radius: 0.5 },
         Step::At(pt(3.0, 1.0)),
@@ -293,13 +292,19 @@ fn arc_onto_is_ill_typed_off_a_tip_with_no_position() {
     let o = onto((3.0, 1.0), (0.0, 1.0));
     ill_typed(&[o], TipState::Entry, "at the entry");
     ill_typed(
-        &[Step::Angle(0.0), o],
+        &[
+            Step::Start(pt(0.0, 0.0)),
+            Step::Angle(0.0),
+            Step::Fillet { radius: 0.5 },
+            Step::Angle(1.0),
+            o,
+        ],
         TipState::Angle,
-        "on an angle-first entry",
+        "on a fillet arrival with its heading bound",
     );
     ill_typed(
         &[
-            Step::At(pt(0.0, 0.0)),
+            Step::Start(pt(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: 0.5 },
             o,
@@ -316,7 +321,7 @@ fn arc_onto_completes_at_its_own_step() {
     // The state the step after it meets.
     let states = |last| {
         let steps = with(
-            vec![Step::At(pt(0.0, 0.0)), to(1.0, 2.0)],
+            vec![Step::Start(pt(0.0, 0.0)), to(1.0, 2.0)],
             &[last, Step::Tangent],
         );
         let forms: Vec<_> = steps.iter().map(Step::form).collect();
@@ -395,7 +400,7 @@ fn a_directed_tip_accepts_the_departure_it_bound() {
     // On the entry the bound direction is `Start`'s own.
     closes(
         &[
-            Step::At(pt(2.0, 0.0)),
+            Step::Start(pt(2.0, 0.0)),
             toward(1.0, 0.0),
             quarter(),
             to(0.0, 1.0),
@@ -416,7 +421,7 @@ fn a_departure_off_the_bound_direction_refuses_on_either_side() {
                 ("a leg end", with(leg_end(), &[Step::Angle(1.0 + off)])),
                 (
                     "an entry",
-                    vec![Step::At(pt(2.0, 0.0)), Step::Angle(1.0 + off)],
+                    vec![Step::Start(pt(2.0, 0.0)), Step::Angle(1.0 + off)],
                 ),
             ] {
                 let at = lead.len();
@@ -482,7 +487,7 @@ fn a_flat_arc_onto_is_judged_by_the_line_it_draws() {
         let slope = |n: f64| side * n * eps / 2.0;
         for lead in [
             with(leg_end(), &[Step::Tangent]),
-            vec![Step::At(pt(2.0, 0.0)), toward(1.0, 0.0)],
+            vec![Step::Start(pt(2.0, 0.0)), toward(1.0, 0.0)],
         ] {
             let leg = lead.len();
             for (line, arrives, turns, want) in [
@@ -540,7 +545,7 @@ fn a_departure_reversing_the_bound_direction_is_a_cusp() {
         ("tangent", with(leg_end(), &[Step::Tangent])),
         (
             "a written direction",
-            vec![Step::At(pt(2.0, 0.0)), toward(1.0, 0.0)],
+            vec![Step::Start(pt(2.0, 0.0)), toward(1.0, 0.0)],
         ),
     ] {
         let at = lead.len();
@@ -559,7 +564,7 @@ fn a_departure_reversing_the_bound_direction_is_a_cusp() {
 #[test]
 fn a_fillets_bound_arrival_refuses_every_target() {
     let lead = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Fillet { radius: 0.5 },
         Step::At(pt(3.0, 1.0)),
@@ -632,7 +637,7 @@ fn a_pose_lands_a_directed_point_incoming_its_direction() {
 #[test]
 fn start_with_a_direction_is_the_classified_sharp_seam() {
     let d = [
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(0.0, 1.0),
         Step::Line(2.0),
         to(1.0, 2.0),
@@ -662,8 +667,7 @@ fn start_with_a_direction_is_the_classified_sharp_seam() {
 /// and the loop validates (neither bump touches the spine).
 #[test]
 fn the_b_closes_at_the_sharp_seam_and_validates() {
-    let b = Open
-        .at(pt(0.0, 0.0))
+    let b = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
@@ -707,8 +711,7 @@ fn the_b_closes_at_the_sharp_seam_and_validates() {
 /// tip is a checked corner.
 #[test]
 fn the_d_closes_with_the_token_supplied_and_validates() {
-    let d = Open
-        .at(pt(0.0, 0.0))
+    let d = start(pt(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
@@ -745,7 +748,7 @@ fn the_d_closes_with_the_token_supplied_and_validates() {
 #[test]
 fn the_stadium_closes_by_the_token_once_its_departure_is_declared() {
     let stadium = vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         Step::Tangent,
@@ -800,14 +803,14 @@ fn the_degeneracies_mirror_arc_to_end() {
         "a target at the tip",
     );
     refuses(
-        &[Step::At(pt(0.0, 0.0)), onto_start((1.0, 0.0))],
+        &[Step::Start(pt(0.0, 0.0)), onto_start((1.0, 0.0))],
         1,
         PathErrorKind::DegenerateArcChord,
         "Start targeted from the entry itself",
     );
     refuses(
         &[
-            Step::At(pt(0.0, 0.0)),
+            Step::Start(pt(0.0, 0.0)),
             Step::ArcOnto(DirectedTarget::StartArriving),
         ],
         1,
@@ -884,7 +887,7 @@ fn the_token_closer_along_its_own_chord_is_a_line_at_both_scalars() {
         let back = pt(start.x - dx, start.y - dy);
         let lp = on_the_ray_is_a_line(
             &[
-                Step::At(start),
+                Step::Start(start),
                 toward(dx, dy),
                 Step::Line(2.0),
                 to(-1.0, 3.0),
@@ -951,7 +954,7 @@ fn a_tangent_follower_after_a_leg_along_its_chord_reads_a_line() {
 fn arc_onto_is_arc_to_end_reversed_bit_for_bit() {
     let (a, p) = (pt(0.0, 0.0), pt(3.0, 1.0));
     let forward = vec![
-        Step::At(p),
+        Step::Start(p),
         toward(-3.0, -4.0),
         Step::ArcTo(ArcData::End {
             target: Target::Point(a),
@@ -959,7 +962,7 @@ fn arc_onto_is_arc_to_end_reversed_bit_for_bit() {
         Step::LineTo(Target::Start),
     ];
     let mirrored = vec![
-        Step::At(a),
+        Step::Start(a),
         onto((3.0, 1.0), (3.0, 4.0)),
         Step::LineTo(Target::Start),
     ];
@@ -990,7 +993,7 @@ fn arc_onto_is_arc_to_end_reversed_bit_for_bit() {
 /// arrives along `+x` at the entry.
 fn up_the_side() -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         to(2.0, 1.0),
@@ -1050,7 +1053,7 @@ fn the_via_and_center_legs_check_the_token() {
 /// circle about `(0, 2)` tangent to `+x` at the entry.
 fn into_the_arrival(spec: ArcData<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(pt(0.0, 0.0)),
+        Step::Start(pt(0.0, 0.0)),
         toward(1.0, 0.0),
         Step::Line(2.0),
         toward(-1.0, 1.0),

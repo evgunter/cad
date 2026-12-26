@@ -154,7 +154,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Via {
                     q,
                     target: Target::Point(b),
@@ -164,7 +164,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "center",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Center {
                     c: arc.centre,
                     winding: if arc.turn > 0.0 {
@@ -179,7 +179,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "bulge",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcTo(ArcData::Bulge {
                     target: Target::Point(b),
                     b: (arc.turn / 4.0).tan(),
@@ -189,7 +189,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc_to(End)",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
                 Step::ArcTo(ArcData::End {
                     target: Target::Point(b),
@@ -199,7 +199,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc_onto",
             close(vec![
-                Step::At(b),
+                Step::Start(b),
                 Step::ArcOnto(DirectedTarget::Point {
                     p: a,
                     dir: Direction::Toward { dx: -ux, dy: -uy },
@@ -209,7 +209,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "sweep",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
                 Step::ArcTo(ArcData::Sweep {
                     r: arc.radius,
@@ -221,7 +221,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "arc_len",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::Toward { dx: ux, dy: uy },
                 Step::ArcTo(ArcData::ArcLen {
                     r: arc.radius,
@@ -233,7 +233,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via incoming, filleted",
             close(vec![
-                Step::At(a),
+                Step::Start(a),
                 Step::ArcFillet {
                     spec: ArcData::Via {
                         q,
@@ -251,7 +251,7 @@ fn programs(arc: &Drawn, rng: &mut Rng) -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "via arrival, filleted",
             close(vec![
-                Step::At(entry),
+                Step::Start(entry),
                 Step::Toward { dx, dy },
                 Step::FilletArc {
                     radius: fillet,
@@ -396,7 +396,7 @@ fn sub_ulp_fillets_on_far_via_carriers_are_never_defects() {
                 let outward = Point2::new(b.x * 1.5, b.y * 1.5);
                 let mid = Point2::new(0.5 * (a.x + b.x), 0.5 * (a.y + b.y));
                 let steps = vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::ArcFillet {
                         spec: ArcData::Via {
                             q,
