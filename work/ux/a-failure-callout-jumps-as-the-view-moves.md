@@ -50,3 +50,21 @@ farthest jump of any callout is 867 points, with 3+2 at 1600×1000.
 **Tried and left out**: placing the anchored callouts in the list's order
 instead of top to bottom, so two anchors that cross do not trade turns.
 It takes 47 to 46 with 4+5 and 77 to 68 with 2+5 at 1280×700.
+
+## Read 2026-12-26 (nothing run)
+
+Does the cause named here still stand in the code? Yes, but the function has
+changed under the table, so the counts want taking again. `place_each`
+(`crates/viewer/src/pane/viewport.rs`) now keeps callouts off each other's
+leaders and has been re-searched (the `review_10171` tests beside it compare
+it with the search before).
+Three things in it can change by a step while the view moves smoothly:
+- the nearest free place changes sides (the cause above);
+- the order: anchored callouts are sorted by the top of the place they want,
+  and each stands off the callouts and leaders placed before it;
+- the rank: a callout whose point leaves the view turns from `Stands::Over`
+  to `Stands::Docked`, so it wants the corner instead of its anchor.
+A docked callout still makes way for anchors: `taken` starts with the square
+about every anchor, before any callout is placed, docked ones included.
+The third is a jump by design as the code has it. Whether the table counts it
+was not looked at.

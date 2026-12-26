@@ -37,3 +37,16 @@ the profile's frame), which the where-line and
 `marks::SiteMark::anchors` both read. The callout then reads that entry
 rather than the stand-in's tip. When it closes, a test pins a cusp
 specifically: 9163 has none.
+
+## Read 2026-12-26 (nothing run)
+
+- Still so: `ProfileReplay` holds `loop_`, `member` and `error`, and no site.
+- `SiteEntry` (`eval/site.rs`) cannot say a junction as it stands. Its `on`
+  is an operand, an accumulated body or a body being built (`SiteOn`), and its
+  `cited` is a name in a body's table or a kernel key with a reason
+  (`SiteName`). A profile that failed has no body and no such key. So the
+  entry needs a new arm in both enums, and not only a value for `point`.
+- `point` is documented as in "the operands' computing frame", where this row
+  asks for the profile's frame, so that has to be said as well.
+- The refusal is built in one place in `eval/wire.rs` that has the loops read
+  so far at hand (`StepsRefused`), beside a second `ProfileReplay` site there.
