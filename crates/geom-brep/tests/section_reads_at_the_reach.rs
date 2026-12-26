@@ -422,7 +422,7 @@ fn stations_listed<T: Decide>(
         let off = circle.frame().origin().x - T::from_f64(side * station * m);
         matches!(
             off.sign_within(band()),
-            Ok(geom_core::Decided {
+            Ok(geom_core::SettledSign {
                 sign: geom_core::Sign::Zero,
                 ..
             })

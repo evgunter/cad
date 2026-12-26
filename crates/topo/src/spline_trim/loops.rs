@@ -20,9 +20,9 @@ use geom::NurbsSurface;
 use geom_core::interval::{Interval, certified_hi, certified_lo};
 use geom_core::{Band, Decide, Margin, Real};
 
-use super::side::{Loop, Row};
+use super::side::{Loop, Net, Row};
 use super::{
-    Chain, Channel, Patch, Piece, Rect, SplineSideWhy, SplineTrimRead, Trim, TrimChart,
+    Chain, Channel, CurvedSideWhy, Patch, Piece, Rect, SplineTrimRead, Trim, TrimChart,
     bezier_cells, gap, lifted, loops_side,
 };
 use crate::body::Body;
@@ -53,7 +53,7 @@ pub(crate) enum LoopsUnread {
     /// The chart or a loop's chain is not read.
     Chain(SplineTrimGap),
     /// A loop's own way round was not decided, and why.
-    Way(usize, SplineSideWhy),
+    Way(usize, CurvedSideWhy),
     /// A ring runs the way the outer loop does.
     WoundAlike(usize),
     /// Two loops were not shown apart: they cross, touch, or come closer
@@ -91,6 +91,8 @@ pub(crate) fn loops_bound_a_region<T: Decide>(
         .spline_chart()
         .ok_or(unread(SplineTrimGap::NoCells))?;
     let sheet = TrimChart::of(surface, chart, band).map_err(unread)?;
+    // A screw's wall has no other way here: a ring in one is read by its cells.
+    geom::surfaces::screw::screw_took_general_route(surface, "the region of a face with a ring");
     let cells = bezier_cells(&chart.value_view()).ok_or(unread(SplineTrimGap::NoCells))?;
     let (mut chains, mut edges) = (Vec::new(), Vec::new());
     let mut take = |of| -> Result<(), LoopsUnread> {
@@ -124,8 +126,8 @@ fn chains_bound_a_region<T: Decide>(
             pieces: &chain.pieces,
             rows: edges.get(i).map_or(&[], Vec::as_slice),
         };
-        let way =
-            loops_side(sheet, chart, &[one], None, band).map_err(|why| LoopsUnread::Way(i, why))?;
+        let way = loops_side(sheet, Net::of(chart), &[one], None, band)
+            .map_err(|why| LoopsUnread::Way(i, why))?;
         if *round.get_or_insert(way) == way && i > 0 {
             return Err(LoopsUnread::WoundAlike(i));
         }

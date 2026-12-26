@@ -563,6 +563,12 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/c0-knot/half_ridge.step",
         Pass(1, 1, 6, 12, 8),
     ),
+    // Each of its two knot lines crosses one edge of its top twice, so the
+    // top is four pieces.
+    (
+        "tests/fixtures/c0-knot/line_crosses_twice.step",
+        Pass(1, 1, 9, 21, 14),
+    ),
     ("tests/fixtures/c0-knot/ridge_u.step", Pass(1, 1, 7, 15, 10)),
     ("tests/fixtures/c0-knot/ridge_v.step", Pass(1, 1, 7, 15, 10)),
     (
@@ -752,6 +758,19 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/doubling/doubled_back.step",
         Refused("whose printed curve runs back along it at its middle"),
     ),
+    // -- tests/fixtures/uneven-weights/ ------------------------------
+    // A prism whose rim dips (`a_rim_on_uneven_weights_that_dips_is_never_sound`).
+    (
+        "tests/fixtures/uneven-weights/rim_below_its_corner.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/flat-foot/ -----------------------------------
+    // A prism whose rim touches a plate twice
+    // (`a_rim_that_comes_back_to_the_plate_is_never_sound`).
+    (
+        "tests/fixtures/flat-foot/rim_back_on_the_plate.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/retimed-seam/ --------------------------------
     // The nonuniform loft with one seam straight on a re-timed column
     // (`a_straight_seam_on_a_retimed_column_imports`).
@@ -779,6 +798,13 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/m7-8-cube/m7_8_cube.step",
         Pass(1, 1, 6, 12, 8),
+    ),
+    // -- tests/fixtures/nested/ --------------------------------------
+    // A cube in a sub-assembly that is placed twice in one placed twice,
+    // and once in the root: five copies.
+    (
+        "tests/fixtures/nested/two_levels.step",
+        Pass(5, 5, 30, 60, 40),
     ),
     // -- tests/fixtures/poleguard/ (issue 896) ------------------------
     // The undeclared-pole state, import-door half: a
@@ -1030,7 +1056,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_bottom.step",
-        Refused("a tangency of its plane and its cone with no closed-form locus"),
+        Pass(1, 1, 10, 22, 14),
     ),
     (
         "tests/fixtures/wild/openbot/glue_connector_top_A.step",
@@ -1048,7 +1074,7 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/foxtrot/abstract_pca.step",
-        Refused("is an unrecorded contact"),
+        Pass(2, 2, 9, 15, 10),
     ),
     (
         "tests/fixtures/wild/framework/13_5_hinge_l_assy.stp",
@@ -1150,6 +1176,18 @@ const CORPUS: &[(&str, Disposition)] = &[
         // promotion itself.
         "tests/fixtures/curveset_rational_circle.step",
         Wireframe,
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_wedge.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
+    ),
+    (
+        "../step-export/tests/fixtures/spheroid_zone.step",
+        Refused("(SURFACE_OF_REVOLUTION) is outside the imported subset"),
     ),
     (
         "../step-export/tests/fixtures/swept_elbow.step",

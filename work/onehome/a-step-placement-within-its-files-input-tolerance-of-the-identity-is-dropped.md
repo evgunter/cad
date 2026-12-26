@@ -23,3 +23,18 @@ Placements are now minted by `build_axes`, and the move that construction makes 
 What is owed (the importer's lane):
 - Read the identity at a band ε_in does not inflate, or refuse a placement whose frames differ by more than `K·ε` but less than ε_in as ambiguous.
 - In either case, pin the ε_in = 1000 m case.
+
+## Read 2026-12-26 (nothing run)
+
+Is the placement still dropped in silence? It is still dropped, but no longer
+in silence. `Resolver::item_defined_transformation`
+(`crates/step-import/src/entities.rs`) now builds both frames first, composes
+the motion, and reads its farthest displacement over the session box
+(`in_box_displacement`) as `Reading::PlacementIdentity` at the file's band.
+A Zero read still takes the identity, and `file_band` has no upper limit on
+ε_in, so a displacement under a huge ε_in is still snapped. A nonzero snap is
+now added to the move that `report_placement` records as
+`NormalizationKind::PlacementReMinted`. An in-band displacement keeps the
+motion. `a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs`
+has no row at ε_in = 1000 m. What is left: whether to bound ε_in (the sibling
+row on ε_in's bound), and the pin.
