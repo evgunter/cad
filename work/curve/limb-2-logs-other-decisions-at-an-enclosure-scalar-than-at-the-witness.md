@@ -84,3 +84,34 @@ now holds the whole vectors of a cone beside a block equal. The three
 documents were not run again, and check 4 still decides its levers. The
 `Miss` arm's two decisions against one are untouched, and are what is left
 of this row.
+
+## The `Miss` arm states one decision at both kinds, 2026-12-26
+
+Read again on main `b3ac5053a12`. The premise above no longer holds: since
+`d83200f9a98` the two kinds ask one question there, and the same one.
+
+- **What limb 2 asks at a break**: whether the distance measured there
+  shows a miss (`SectionLimbRead::HullValue`). The rounds stop on a break
+  only where its floor lies past the band's zero (`Hull::past`). So the
+  answer is a miss, or a floor in the gap, and never "not shown". The bound
+  over the span is not asked, and the arm that asked it is an
+  `unreachable!`.
+- **A point scalar and an enclosure scalar** each log that one decision,
+  with one verdict. `within_band/rows.rs`'s
+  `a_measured_miss_states_one_decision_at_both_scalars` reaches the arm at
+  `f64` and at `Interval`, past the band and in its gap, and holds the two
+  logs equal.
+- **The three documents were run again.** `f64`'s and `Interval`'s
+  certifying vectors are equal: `tube_arc` (661 decisions), `hollow_tube_elbow`
+  (1,329) and `cone_on_sphere` (516). The first two are held equal by
+  `editor-core`'s `the_lanes_record_alike_at_the_nominal_interval`. The third
+  was compared by a probe that is not kept, and its union refuses at `f64`,
+  so its vectors cover what is read up to there.
+- **What reaches the arm.** A break there always ends in a refusal at a
+  point scalar, so no edge that certifies logs it. Counted over 5,000 of
+  `geom-brep`'s, `topo`'s and `sweep`'s rows (the Booleans, cuts, glues,
+  tubes, revolves and lofts among them) with a line in the arm: no row that
+  builds a body from an operation or a file reaches it. What does is a
+  carrier made by hand to miss between the fixed points: one is through the
+  Boolean's own reader of a conic on a torus (`topo`'s
+  `a_near_miss_on_a_fat_torus_does_not_read_on_it`), in band, at `f64`.
