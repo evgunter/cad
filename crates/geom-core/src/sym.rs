@@ -6832,8 +6832,7 @@ mod tests {
     /// **An ask comes to what the work it stands on comes to, whoever built
     /// it**: the same alone, asked again, and after an ask that built half of
     /// it. An ask that the early walk leaves open counts the door's walk too.
-    /// Red with a node that the memo holds not counted, and with the count
-    /// begun again at the door.
+    /// Red with a node that the memo holds not counted.
     #[test]
     fn a_reused_form_is_counted_to_every_ask_over_it() {
         let work = |powers: &[usize]| {
@@ -6882,6 +6881,27 @@ mod tests {
                 }
             });
         }
+    }
+
+    /// **The two walks of an ask come to one count**: a margin that only the
+    /// door proves, after the early walk has left it open, is proved where
+    /// both are within [`RING_WORK`] together and left open where each is
+    /// alone. Red with the count begun again at the door.
+    #[test]
+    fn the_early_walk_and_the_doors_are_one_ask_to_the_ring() {
+        let proved = |n| {
+            at_the_drives_dials(|| {
+                let (x, y) = (p("x", 0.5), p("y", 0.5));
+                let m = dear_two_ways(n, n / 2) + (x - y);
+                SESSION.with(|s| {
+                    let mut s = s.borrow_mut();
+                    let sess = s.as_mut().unwrap();
+                    sess.record_identity(x.node(), y.node());
+                });
+                asked(m).0
+            })
+        };
+        assert_eq!([13, 14].map(proved), [true, false]);
     }
 
     /// **An attempt's dearest product costs what the first attempt's
