@@ -935,7 +935,7 @@ where
             NurbsCurve2::new(knots.clone(), vec![Point2::new(0.0, 0.0); n], vec![1.0; n])
                 .and_then(|flat| flat.on_domain(t0, t1))
                 .map_err(|e| domain_refusal(t0, t1, &e))?;
-            let nodes = greville(&chain, degree);
+            let nodes: Vec<f64> = knots.greville_abscissae().collect();
             let first = match first {
                 Some(first) => first,
                 // question-mark: not-a-search — the entry is read once, at the carrier's own point; a
@@ -1388,32 +1388,6 @@ where
     }
     knots.extend(core::iter::repeat_n(1.0, degree + 1));
     Some(knots)
-}
-
-/// The Greville abscissae of a clamped knot list: one per control point,
-/// the first and last the domain's ends exactly, and a knot of full
-/// multiplicity exactly itself.
-fn greville(knots: &[f64], degree: usize) -> Vec<f64> {
-    let n = knots.len() - degree - 1;
-    (0..n)
-        .map(|j| {
-            if j == 0 {
-                return 0.0;
-            }
-            if j == n - 1 {
-                return 1.0;
-            }
-            let window = &knots[j + 1..=j + degree];
-            // A knot of full multiplicity is its own abscissa, to the
-            // bit: the mean of equal doubles need not be that double.
-            if window.iter().all(|k| *k == window[0]) {
-                return window[0];
-            }
-            #[allow(clippy::cast_precision_loss)]
-            let at = window.iter().sum::<f64>() / degree as f64;
-            at
-        })
-        .collect()
 }
 
 /// The middle of the chain's knot span holding `at`, where that span is

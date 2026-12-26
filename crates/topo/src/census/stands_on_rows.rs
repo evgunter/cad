@@ -171,16 +171,17 @@ fn stair(cells: usize, fall: f64, weight: f64) -> NurbsCurve3<f64> {
     let breaks: Vec<f64> = (0..=cells).map(|k| k as f64 / cells as f64).collect();
     let n = cells + 3;
     // Greville points: the control heights of a line are its heights there.
-    let at = |i: usize| {
-        let knot = |k: usize| breaks[k.saturating_sub(3).min(cells)];
-        (knot(i + 1) + knot(i + 2) + knot(i + 3)) / 3.0
-    };
+    let knots = [vec![0.0; 3], breaks.clone(), vec![1.0; 3]].concat();
+    let at: Vec<f64> = KnotVector::clamped(knots, 3)
+        .unwrap()
+        .greville_abscissae()
+        .collect();
     let heights: Vec<f64> = (0..n)
         .map(|i| {
             if i + 1 == n {
                 0.3
             } else {
-                -fall * cells as f64 * at(i)
+                -fall * cells as f64 * at[i]
             }
         })
         .collect();
@@ -260,13 +261,10 @@ fn net(cells: usize, height: impl Fn(f64, f64) -> f64) -> Vec<Cell<f64>> {
         KnotVector::clamped(knots, 3).unwrap()
     };
     let n = cells + 3;
-    let at = |i: usize| {
-        let knot = |k: usize| breaks[k.saturating_sub(3).min(cells)];
-        (knot(i + 1) + knot(i + 2) + knot(i + 3)) / 3.0
-    };
+    let at: Vec<f64> = knots().greville_abscissae().collect();
     let control = (0..n * n)
         .map(|k| {
-            let (u, v) = (at(k / n), at(k % n));
+            let (u, v) = (at[k / n], at[k % n]);
             Point3::new(u, v, height(u, v))
         })
         .collect();

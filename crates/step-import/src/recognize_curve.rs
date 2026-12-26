@@ -101,11 +101,10 @@
 //! * **INV-C5 (the straight MAP reading, [`straight_map`]).** Where the
 //!   kernel reads a spline it holds as the affine map `ℓ` taking the
 //!   knot domain onto the chord (an iso column paired with an affine
-//!   chart image), the map itself is owed. With one constant weight the
-//!   polynomial basis reproduces affine functions of the parameter on
-//!   the Greville abscissae `ξᵢ` (linear precision), so
-//!   `|C(t) − ℓ(t)| = |Σ Nᵢ(t)(cᵢ − ℓ(ξᵢ))| ≤ maxᵢ |cᵢ − ℓ(ξᵢ)|` — the
-//!   seam-class chart limb's own hull. It carries the locus and the
+//!   chart image), the map itself is owed: `|C(t) − ℓ(t)|` within the
+//!   linear-precision hull `maxᵢ |cᵢ − ℓ(ξᵢ)|` at the Greville
+//!   abscissae (`geom_core::spline::greville`), the seam-class chart
+//!   limb's own bound. It carries the locus and the
 //!   segment with it, so it is the reading's whole residual. A rational
 //!   carrier has no linear-precision fact and refuses the reading.
 //!   Measured why it is owed there: a nonuniform
@@ -208,6 +207,8 @@
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
+use geom_core::scalar_map::Included as _;
+use geom_core::spline::AffineMap;
 use geom_core::spline::compose::{self, CurveCertData, ImplicitSurface};
 use geom_core::{Interval, Point3, Vec2, Vec3};
 
@@ -505,8 +506,6 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     Some((line, residual, length))
 }
 
-// `!(a < b)` forms below are deliberate, NaN-catching negations.
-#[allow(clippy::neg_cmp_op_on_partial_ord)]
 /// **The straight MAP reading** (module docs, INV-C5): a spline the
 /// kernel holds, read as the line its chord spans AND as the affine map
 /// `ℓ` taking its knot domain onto that chord — the reading an affine
@@ -515,34 +514,22 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
 /// which holds only at one constant weight (linear precision; a rational
 /// spline refuses) and bounds `|C(t) − ℓ(t)|` everywhere, so it carries
 /// the locus and the segment with it: no composite is read, and its
-/// residual has no square-root floor. Each distance is read outward; the
-/// Greville abscissae `ξᵢ` and the affine positions `ℓ(ξᵢ)` they are
-/// compared with are `f64` closed forms treated as exact
-/// (`docs/DESIGN.md` `[simple.conditioned]`).
+/// residual has no square-root floor. It is computed at `Interval` and read
+/// outward, `ℓ` taken there from the first control to the last, so the
+/// residual is a proved bound.
 pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(Curve3<f64>, f64)> {
-    let control = curve.control();
-    let Chord {
-        first, chord, dir, ..
-    } = chord_of(curve, file)?;
-    let degree = curve.knots_f64_interim().degree();
-    if degree == 0 || curve.constant_weight().is_none() {
+    let Chord { first, dir, .. } = chord_of(curve, file)?;
+    let lifted = curve.included::<Interval>();
+    let (origin, end) = (*lifted.control().first()?, *lifted.control().last()?);
+    let (start, stop) = lifted.knot_values().domain();
+    let hull = certified_hi(lifted.linear_precision_hull(&AffineMap {
+        origin,
+        step: end - origin,
+        start,
+        per: stop - start,
+    })?);
+    if !hull.is_finite() {
         return None;
-    }
-    let (d0, d1) = curve.domain();
-    let span = d1 - d0;
-    if !(span > 0.0) || !span.is_finite() {
-        return None;
-    }
-    let flat = curve.knots_f64_interim().knots();
-    let mut hull = 0.0f64;
-    for (i, p) in control.iter().enumerate() {
-        #[allow(clippy::cast_precision_loss)]
-        let xi = flat[i + 1..=i + degree].iter().sum::<f64>() / degree as f64;
-        let dev = distance_sup(*p, first + chord * ((xi - d0) / span));
-        if !dev.is_finite() {
-            return None;
-        }
-        hull = hull.max(dev);
     }
     if file.read(Reading::StraightMap, hull) != Read::Zero {
         return None;
@@ -554,12 +541,6 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
         ),
         hull,
     ))
-}
-
-/// An upper bound on `|p − q|`, rounded outward.
-fn distance_sup(p: Point3<f64>, q: Point3<f64>) -> f64 {
-    let d = |a: f64, b: f64| (Interval::point(a) - Interval::point(b)).sqr();
-    (d(p.x, q.x) + d(p.y, q.y) + d(p.z, q.z)).sqrt().mag()
 }
 
 /// A certified circle, its residual, and an open arc's covered turn

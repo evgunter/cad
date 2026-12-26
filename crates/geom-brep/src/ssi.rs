@@ -5114,7 +5114,10 @@ mod spline_jet_rows {
         let mut u = vec![0.0; 3];
         u.extend(inner);
         u.extend([1.0; 3]);
-        let x: Vec<f64> = (0..z.len()).map(|i| (u[i + 1] + u[i + 2]) / 2.0).collect();
+        let x: Vec<f64> = KnotVector::clamped(u.clone(), 2)
+            .unwrap()
+            .greville_abscissae()
+            .collect();
         let v = [0.0, 1.0];
         let point = |i: usize, y: f64| Point3::new(x[i], y, z[i]).map(Interval::from_f64);
         let line = knots(vec![0.0, 0.0, 1.0, 1.0], 1);

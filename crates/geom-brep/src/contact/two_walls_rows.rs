@@ -54,9 +54,8 @@ impl W {
         let mut full = vec![self.joins[0]; self.p];
         full.extend(&self.joins);
         full.extend(vec![self.joins[self.joins.len() - 1]; self.p]);
-        (0..Self::count(self.p, self.joins.len()))
-            .map(|i| full[i + 1..=i + self.p].iter().sum::<f64>() / self.p as f64)
-            .collect()
+        let knots = geom_core::spline::KnotVector::clamped(full, self.p).unwrap();
+        knots.greville_abscissae().collect()
     }
     fn chart<T: Decide>(&self) -> geom::NurbsSurface<T> {
         let g = self.greville();

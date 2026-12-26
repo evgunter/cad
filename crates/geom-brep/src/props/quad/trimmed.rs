@@ -6293,7 +6293,9 @@ mod tests {
         let ku = clamped(pu, &[0.25, 0.5, 0.75]);
         let kv = clamped(pv, &[0.125, 0.375, 0.5, 0.875]);
         let (nu, nv) = (ku.len() - pu - 1, kv.len() - pv - 1);
-        // The blossom of `t` and of `t²` at a control point's knots.
+        // The blossom of `t` and of `t²` at a control point's knots, both
+        // written out: this chart is a reference, and shares no code with
+        // the kernel.
         #[allow(clippy::cast_precision_loss)]
         let linear =
             |k: &[f64], p: usize, i: usize| k[i + 1..=i + p].iter().sum::<f64>() / p as f64;
@@ -7183,15 +7185,13 @@ mod tests {
             let mut knots = vec![0.0; 4];
             knots.extend(interior);
             knots.extend([1.0; 4]);
-            let kv = KnotVector::clamped(knots.clone(), 3).unwrap();
+            let kv = KnotVector::clamped(knots, 3).unwrap();
             let (a, b) = ((1.0, 0.6), (0.0, 0.4));
             // Control points at the Greville abscissae: linear precision,
             // so the image is the straight chord at uniform speed.
-            let control: Vec<RPt2> = (0..kv.control_count())
-                .map(|j| {
-                    let t = (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0;
-                    (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t))
-                })
+            let control: Vec<RPt2> = kv
+                .greville_abscissae()
+                .map(|t| (pt(a.0 + (b.0 - a.0) * t), pt(a.1 + (b.1 - a.1) * t)))
                 .collect();
             let n = control.len();
             TrimChord {
@@ -7246,8 +7246,9 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let eps = Tol::witness().get().eps;
         let greville = |knots: &[f64]| -> Vec<f64> {
-            (0..knots.len() - 4)
-                .map(|j| (knots[j + 1] + knots[j + 2] + knots[j + 3]) / 3.0)
+            KnotVector::clamped(knots.to_vec(), 3)
+                .unwrap()
+                .greville_abscissae()
                 .collect()
         };
         let clamped = |interior: &[f64]| -> Vec<f64> {

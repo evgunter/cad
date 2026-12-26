@@ -143,11 +143,8 @@ impl Net {
     /// The Greville abscissae: a linear function's controls, so at height
     /// zero the net is the ruling parameterised by `t`.
     fn greville(&self) -> Vec<f64> {
-        let (p, knots) = (self.degree, self.knots());
-        #[allow(clippy::cast_precision_loss)]
-        (0..knots.len() - p - 1)
-            .map(|i| knots[i + 1..=i + p].iter().sum::<f64>() / p as f64)
-            .collect()
+        let knots = KnotVector::clamped(self.knots(), self.degree).unwrap();
+        knots.greville_abscissae().collect()
     }
 
     fn curve(&self, chart: Ruled) -> NurbsCurve3<f64> {

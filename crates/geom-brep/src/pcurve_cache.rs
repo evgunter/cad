@@ -12502,18 +12502,25 @@ fn seam_envelope<T: Decide>(
     // column (constant weights, gated below), `t(v)` the
     // affine inverse of the image's `v(t)`, and
     // `M(v) := C(t(v))` — affine in `v`, a line composed
-    // with an affine map — the B-spline basis reproduces `M`
-    // exactly on the Greville abscissae, so on the column's
-    // own knot domain
-    //   |B(v) − M(v)| = |Σ Nᵢ(v)·(bᵢ − M(ξᵢ))|
-    //                 ≤ maxᵢ |bᵢ − M(ξᵢ)|   (the hull),
-    // and sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
-    // domain-excursion fold — each term an inequality, no
-    // sampling. A RATIONAL column (`constant_weight` answers `None`)
-    // refuses typed: linear precision is a polynomial-basis fact.
+    // with an affine map —
+    //   sup |S(P(t)) − C(t)| ≤ slack_u + hull + the banded
+    // domain-excursion fold, each term an inequality, no
+    // sampling (`geom_core::spline::greville` derives the hull).
+    // A RATIONAL column has none and refuses typed.
     if let Some(geom::Line { origin, dir }) = carrier.as_line() {
         let (b, slack_u) = traversed_column(payload, u_start, stretch_u, band, esc)?;
-        if b.constant_weight().is_none() {
+        // The moving channel is decided to move (`run_iso_checks`),
+        // so `t(v) = (v − v0) / rate` divides by a nonzero rate. The hull
+        // runs over the FULL column —
+        // for an image trimmed to part of the domain that is
+        // a superset bound: sound and conservative, and no
+        // measured caller exercises the partial case.
+        let Some(hull) = b.linear_precision_hull(&geom_core::spline::AffineMap {
+            origin,
+            step: dir.get(),
+            start: v0,
+            per: rate,
+        }) else {
             return Err(PcurveCertifyError::IsoUnsupported {
                 what: "a LINE seam on a RATIONAL chart column: the Greville hull \
                            is a linear-precision fact and the rational basis has none \
@@ -12521,23 +12528,7 @@ fn seam_envelope<T: Decide>(
                            re-expressed in that column's own space, the arc-rim \
                            class's construction",
             });
-        }
-        let (p, kn) = (b.knots_f64_interim().degree(), b.knot_values().values());
-        let mut hull = T::zero();
-        // The moving channel is decided to move (`run_iso_checks`),
-        // so the `t_at` division is over a nonzero rate. The hull
-        // runs over the FULL column —
-        // for an image trimmed to part of the domain that is
-        // a superset bound: sound and conservative, and no
-        // measured caller exercises the partial case.
-        for (i, cp) in b.control().iter().enumerate() {
-            // The Greville abscissa of the held knots, summed in
-            // order from the first (`f64`'s sum from `-0.0` is that).
-            let window = &kn[i + 1..=i + p];
-            let xi = window[1..].iter().fold(window[0], |a, k| a + *k) / T::integer(p);
-            let t_at = (xi - v0) / rate;
-            hull = hull.max((*cp - (origin + dir.get() * t_at)).norm());
-        }
+        };
         // Domain containment, the siblings' gate verbatim on
         // this class's moving channel: the hull bound holds on
         // the column's own knot domain only.
