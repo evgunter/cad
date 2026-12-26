@@ -501,8 +501,8 @@ fn program_structure_doors_refuse_typed_at_load() {
     crate::wire::retype_slot_var(
         &mut v,
         |v| {
-            &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"][0]["Circle"]["centre"]
-                [0]
+            &v["snapshot"]["nodes"][circle.0.to_string()]["Profile"]["loops"][0]["Drawn"]["Circle"]
+                ["centre"][0]
         },
         "Angle",
         "rad",
@@ -545,7 +545,9 @@ fn an_unclosed_chain_in_a_file_loads_and_is_unfinished_when_evaluated() {
     let mut n_left = 0;
     let mangled = crate::wire::doctored(&text, |v| {
         let node = &mut v["snapshot"]["nodes"][chain.0.to_string()]["Profile"];
-        let steps = node["loops"][0]["Chain"].as_array_mut().expect("steps");
+        let steps = node["loops"][0]["Drawn"]["Chain"]
+            .as_array_mut()
+            .expect("steps");
         steps.pop();
         n_left = steps.len();
         let ids = node["ids"][0].as_array_mut().expect("the steps' ids");

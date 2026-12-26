@@ -249,8 +249,8 @@ fn a_circle_split_of_one_arc_refuses_at_both_doors() {
     let (doc, four) = fixture::insert(doc, profile(vec![split(4).into()]));
     let text = save(&doc, Tol::witness()).expect("the four-arc split saves");
     let mangled = doctored(&text, |v| {
-        v["snapshot"]["nodes"][four.0.to_string()]["Profile"]["loops"][0]["CircleSplit"]["n"] =
-            serde_json::json!(1);
+        v["snapshot"]["nodes"][four.0.to_string()]["Profile"]["loops"][0]["Drawn"]["CircleSplit"]
+            ["n"] = serde_json::json!(1);
     });
     assert_eq!(
         refused_at_load(&mangled),

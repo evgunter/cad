@@ -1619,6 +1619,7 @@ const PERSISTED_SPELLING: &[&str] = &[
     "Chain",
     "Circle",
     "CircleSplit",
+    "Drawn",
     "Each",
     // A loop of the face that the profile is drawn on.
     "OfFace",

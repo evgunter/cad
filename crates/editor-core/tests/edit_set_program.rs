@@ -1047,7 +1047,7 @@ fn the_persisted_spelling_is_pinned_and_an_old_file_refuses_typed() {
     let wire = serde_json::to_string(&edit).expect("serializes");
     assert_eq!(
         wire,
-        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Circle":{"centre":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}],"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}],"ids":[[null]]}}"#
+        r#"{"SetProgram":{"node":"0:0000000000000001","loops":[{"Drawn":{"Circle":{"centre":[{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}},{"Quantity":{"value":0.0,"dim":"Length","unit":"m"}}],"radius":{"Quantity":{"value":1.0,"dim":"Length","unit":"m"}}}}}],"ids":[[null]]}}"#
     );
 
     let r = rod("set-program-old-file", &[CREASE]);
@@ -2481,7 +2481,7 @@ struct Report {
 /// before and does not after, and none is on the bystander. Every held
 /// name that is gone (on a dropped step, or resolved before and not
 /// after) is reported, unless a value took it: every piece it spans is
-/// one the new structure can draw ([`ProfileProgram::structure`]) and
+/// one the new partition holds ([`ProfileProgram::partition`]) and
 /// the new program does not draw at the document's values
 /// ([`ProfileProgram::pieces`], the replay's own answer). Nothing that
 /// still resolves is reported.
