@@ -303,7 +303,9 @@ pub(super) fn along_the_face<T: crate::ScalarLanes>(
                     && at_least(stand.beside * side.unit::<T::Value>(), past)
                 {
                     along.nearest(share, &stand)?;
+                    // question-mark: not-a-search — the first point past the band is the known one.
                     let (side, margin) = stands_clear(stand.beside, told, band)?;
+                    // question-mark: not-a-search — what the part up to that point stands the other way.
                     one_sided(other_way, band)?;
                     return Ok(Walked::Read {
                         upto: stop,

@@ -15349,7 +15349,7 @@ fn confirm_edge_edge<T: geom::StoresFoot>(
         // could not show is the only one: the interiors meet, which is
         // all a record of them claims.
         Err(EdgesUnread::NotOne) => {}
-        Err(EdgesUnread::Finding(finding)) => errors.push(finding),
+        Err(EdgesUnread::Finding(finding)) => errors.push(*finding),
     }
 }
 
@@ -15607,12 +15607,10 @@ fn edges_meet<T: geom::StoresFoot>(
     }
     let mut errors = Vec::new();
     let finding = |errors: Vec<ValidationError>| {
-        EdgesUnread::Finding(
-            errors
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| unreachable!("a lane that answers nothing pushes its finding")),
-        )
+        let first = errors.into_iter().next();
+        EdgesUnread::Finding(Box::new(first.unwrap_or_else(|| {
+            unreachable!("a lane that answers nothing pushes its finding")
+        })))
     };
     if let (Some(ex), Some(ey)) = (geo.line_edge(x), geo.line_edge(y)) {
         return match ee_meeting(ex, ey, band, &mut errors) {
@@ -15717,7 +15715,7 @@ pub(crate) struct PointMeeting<T: Real> {
 pub(crate) enum EdgesUnread {
     /// A decision escalated, or an edge the lanes do not read: the
     /// finding, as a census pass reports it.
-    Finding(ValidationError),
+    Finding(Box<ValidationError>),
     /// The interiors meet at more than one point, or at points the
     /// meeting did not settle are all of them: no one point to name.
     NotOne,
