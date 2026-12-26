@@ -705,3 +705,16 @@ APPROVE-WITH-FIXES, no MAJOR, and the fix pass is out.
   from now on do not change. The alternative was to add the number at once.
 - **A cut through with many regions grows about eightfold per doubling** (55 s
   at 100 squares, release). It limits a page of text, and gets a row.
+
+**2026-12-26, a cylinder about a thread's axis** (PR 11577) goes to review at
+7ad1129745f. Letter H; dual, since it changes readings that every spline
+section uses, and a meeting that it missed would be silent.
+- **It closes without the crest's own radius**, which refuses, typed.
+  `a-cylinder-as-wide-as-a-threads-crest-refuses` is that lane's next unit,
+  ahead of the cone: it is the ordinary bolt drawn by its nominal size.
+- **Its way on is the second of the row's two**: a crest or root that runs
+  parallel to the axis *is* a cylinder, so the sweep makes it one, and the
+  fitted wall goes. Every reader of cylinders then serves it (a cut, a mesh, a
+  STEP file). The alternative, reading a fitted wall's normal off its screw,
+  mends the one refusal and keeps an approximation of a surface that we have
+  exactly. A design note comes first, on the helix edge along such a wall.
