@@ -2,7 +2,9 @@
 id: main-red-the-seat-7-and-8-digests-and-the-corpuss-finish-count-at-45ca89f5
 kind: issue
 title: Main red at 45ca89f5: the seat 7 and 8 digests of cut_cylinder, part_select and kitchen_sink moved, and the corpus runs 355 finishes against its pin of 417
-status: open
+status: closed
+closed: 2026-12-26
+pr: 11277
 opened: 2026-12-25
 priority: P1
 cost: M
@@ -64,3 +66,22 @@ Re-cut in seat 7 and seat 8 with that line.
 
 **The finish count is not PR 10682's**: 355 on both sides of it, as at `45ca89f55d`; main
 `9553aac6b8c` reads 360. It passed in nightly 51517239357 (main `b5f71c32d3`). Not bisected yet.
+
+## Closed (GREEN, lane C, PR 11277)
+
+**The finish count fell at UX PR 10277 and rose at UX PR 10773**, and both are re-blessed with
+their reasons in `corpus_finish_count.rs`, at 360. Counted per document on each side:
+
+- **417 to 355 at PR 10277** (merge `71304262e1a`, a cut across a rounded edge no longer warns of
+  its own crossing; first-parent bisect, green at its parent `7ded099c834`). Fewer coincidence
+  cautions offer an edit to check, and each checked edit evaluates a copy: die_composed_tour
+  69 to 26, die_tool 21 to 8, die_pips 6 to 3, die_composed 7 to 4, no other document moving.
+- **355 to 360 at PR 10773** (merge `cf0cc3eb55d`, the door proves each asking row on its cut and
+  keeps the answer; bisected on kitchen_sink's count, 20 at `25653778f81`). Only kitchen_sink
+  moves, 20 to 25. A backtrace at each finish puts the five under the door's replay, 12 to 17:
+  two splits, an extrude, a combine and a revolve.
+
+**The kite moat** is not this row's any more: PERF PR 10961 re-pinned it after PR 10682, and it
+has moved again since. Main `9e4c0fc6a0e` reads `10052852383807966776` against that pin, and
+`the_kite_moats_cuts_name_alike_placed_and_moved` is red beside it (4 cut faces, 2 wanted).
+`main-red-the-kite-moats-digest-since-its-pin-of-12-24` holds both, with these readings added.
