@@ -6189,45 +6189,36 @@ mod mint_rows {
         }
     }
 
-    /// How far `v`'s squared length stands off one, in units of roundoff.
-    fn off_unit(v: Vec3<f64>) -> f64 {
-        let v = v.to_array();
-        let mut e = crate::exact::Expansion::dot(v, v);
-        e.add(-1.0);
-        e.compressed().estimate().abs() / crate::UNIT_ROUNDOFF
-    }
-
-    /// **A squared frame's `v` is a cross product over its length**: its
-    /// squared length stands within 5 units of roundoff of one, as a
-    /// divided vector's does. The cross product of two rounded units need
-    /// not, and is within the mint invariant's bound all the same, so the
-    /// bound alone does not hold the division. Red with `v` stored as the
-    /// cross product; some drawn cross product is past the line, or the
-    /// row says nothing.
+    /// **A squared frame's `v` is a cross product over its length**: it is
+    /// its own answer under the unit rule ([`over_its_length`]), bit for bit,
+    /// as every stored direction is. The cross product of two rounded units
+    /// need not be, and is within the mint invariant's bound all the same,
+    /// so the bound alone does not hold the division. Red with `v` stored
+    /// as the cross product; some drawn cross product moves, or the row says
+    /// nothing.
     #[test]
     fn a_squared_frames_v_is_a_cross_product_over_its_length() {
         let mut rng = fuzz::start("rigid_motion::mint_rows::squared_v");
-        let mut undivided = 0.0_f64;
+        let bits = |v: Vec3<f64>| [v.x, v.y, v.z].map(f64::to_bits);
+        let mut moved = 0;
         for _ in 0..fuzz::scaled(5_000) {
             let (o, a, seam) = (point(&mut rng), unit(&mut rng), vec(&mut rng, 10.0));
             for m in [
                 RigidMotion::squared(o, a.get() * 3.0, seam),
                 RigidMotion::squared_about(o, a, seam),
             ] {
-                let off = off_unit(m.linear().c1);
-                assert!(
-                    off <= 5.0,
-                    "{off:.2}u off a unit: {m:?}; {}",
+                let v = m.linear().c1;
+                assert_eq!(
+                    bits(over_its_length(v)),
+                    bits(v),
+                    "a stored v moves under the unit rule: {m:?}; {}",
                     fuzz::replay()
                 );
                 let product = m.linear().c2.cross(m.linear().c0);
-                undivided = undivided.max(off_unit(product));
+                moved += usize::from(bits(over_its_length(product)) != bits(product));
             }
         }
-        assert!(
-            undivided > 5.0,
-            "every drawn cross product is a unit already"
-        );
+        assert!(moved > 0, "every drawn cross product is a unit already");
     }
 
     /// **A chain of compositions stays within the mint invariant at every
