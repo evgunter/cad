@@ -3392,7 +3392,9 @@ class Formula:
     def turn_over(den: int) -> Formula:
         """The exact angle `turn / den`: a right angle is
         `Formula.turn_over(4)`. `LiteralError` (`kind`
-        `"constant_out_of_range"`) for a zero denominator."""
+        `"constant_out_of_range"`) for a denominator that is not
+        positive or is past 2^53, however wide the int; its `value` is
+        the denominator, or zero for one no float holds."""
     @staticmethod
     def zero(dimension: str) -> Formula:
         """The constant zero at `dimension` (`"length"`, `"angle"`,
