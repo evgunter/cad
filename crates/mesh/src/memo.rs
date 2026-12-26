@@ -1193,7 +1193,7 @@ impl KeyWriter {
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
-            Surface::Spheroid { .. } => 8,
+            Surface::Spheroid { .. } => if crate::rm(10) { 3 } else { 8 },
         });
     }
 
@@ -1208,7 +1208,8 @@ impl KeyWriter {
             // certificate it was fitted against are not read.
             SurfaceData::Approx(a) => self.nurbs_surface(a.fit()),
             SurfaceData::Analytic(data) => {
-                for (_, value) in data {
+                for (at, (_, value)) in data.into_iter().enumerate() {
+                    if crate::rm(11) && matches!(s, Surface::Spheroid { .. }) && at + 1 == 5 { continue; }
                     self.datum(value);
                 }
             }

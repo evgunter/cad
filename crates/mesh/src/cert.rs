@@ -223,6 +223,7 @@ pub fn cert_spheroid(
     } else {
         radii.greatest()
     };
+    let scale = if crate::rm(4) { a } else if crate::rm(5) { radii.greatest() } else if crate::rm(6) { a.min(c) } else if crate::rm(7) { crate::sizing::tangent_distance(radii, toward.z / length, (toward.x.powi(2) + toward.y.powi(2)).sqrt() / length) } else { scale };
     finite_or_nan(scale * sag)
 }
 

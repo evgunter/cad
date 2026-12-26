@@ -639,7 +639,7 @@ pub(crate) fn spheroid_grid_steps(
         (x1.mul_add(-q, e1).min(x0.mul_add(-q, e0)), q)
     };
     (
-        2.0 * geom_core::Real::atan((2.0 * q).sqrt()),
+        if crate::rm(3) { 2.0 * (2.0 * q).sqrt() } else { 2.0 * geom_core::Real::atan((2.0 * q).sqrt()) },
         sagitta_step(p, 1.0),
     )
 }
@@ -706,7 +706,7 @@ pub(crate) fn spheroid_face_latitudes(
     frame: geom::Frame<f64>,
     radii: geom::SpheroidRadii<f64>,
 ) -> Result<(f64, f64), TessellateError> {
-    let polar = radii.polar_radius();
+    let polar = if crate::rm(13) { radii.equatorial_radius() } else { radii.polar_radius() };
     let (lo, hi) = latitude_heights(body, fk, frame, polar, true)?;
     let cos = |height: f64| (1.0 - (height / polar).abs().min(1.0).powi(2)).sqrt();
     let near = if lo <= 0.0 && hi >= 0.0 {
@@ -714,7 +714,10 @@ pub(crate) fn spheroid_face_latitudes(
     } else {
         cos(lo.abs().min(hi.abs()))
     };
-    Ok((near, cos(lo.abs().max(hi.abs()))))
+    let far = cos(lo.abs().max(hi.abs()));
+    if crate::rm(1) { return Ok((near, near)); }
+    if crate::rm(2) { return Ok((far, far)); }
+    Ok((near, far))
 }
 
 /// **The range of heights along a sphere's or a spheroid's axis that face
@@ -757,7 +760,7 @@ fn latitude_heights(
                 let (from, to) = (height(0.0), height(core::f64::consts::PI));
                 let c = 0.5 * (from + to);
                 let b = height(core::f64::consts::FRAC_PI_2) - c;
-                geom_brep::harmonic_range(c, from - c, b, curve.params())
+                if crate::rm(12) { let (s, t) = curve.params(); let (p, q) = (height(s), height(t)); (p.min(q), p.max(q)) } else { geom_brep::harmonic_range(c, from - c, b, curve.params()) }
             }
             // A plane meets a sphere in a circle, so neither a plane
             // section's ellipse nor a torus section's spiric lies on one.

@@ -655,7 +655,7 @@ fn point_at(
         // atan2: chart — the chart's own closed form
         Surface::Spheroid { radii, .. } => [
             copy(Real::atan2(y, x), chart[0]),
-            Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()),
+            if crate::rm(8) { Real::atan2(h, rho) } else if crate::rm(9) { chart[1] } else { Real::atan2(h / radii.polar_radius(), rho / radii.equatorial_radius()) },
         ],
         Surface::Torus { ring, .. } => {
             // atan2: chart — the chart's own closed form
@@ -799,7 +799,7 @@ fn cut(
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-mod tests {
+pub(crate) mod tests {
     use geom::Surface;
     use geom_core::{Point3, Tol, Vec3};
 
@@ -812,7 +812,7 @@ mod tests {
     std::thread_local! {
         /// Whether the census splits every side a face has inside
         /// (the rows through `split` on every lane).
-        pub(super) static FORCED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+        pub(crate) static FORCED: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
         /// The pieces `held` has read on this thread.
         pub(super) static HELD: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
         /// The pieces `split` has made on a curved face, on this thread.

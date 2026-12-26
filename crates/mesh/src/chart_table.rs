@@ -285,7 +285,7 @@ impl<'a> AnalyticRow<'a> {
                 let (widest, narrowest) =
                     crate::sizing::spheroid_face_latitudes(body, fk, frame, radii)?;
                 return Ok(Self {
-                    narrowest,
+                    narrowest: if crate::rm(15) { 0.0 } else { narrowest },
                     ..Self::new(surface, widest)?
                 });
             }
@@ -639,6 +639,7 @@ impl<'a> AnalyticRow<'a> {
         (nu, nv): (usize, usize),
     ) -> f64 {
         match self.kind() {
+            Analytic::Spheroid { .. } if crate::rm(16) => lattice_metric(std::iter::once(1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)))),
             Analytic::Sphere { .. } => lattice_metric(std::iter::once(
                 1.0 / geom_core::Real::cos(geom::mid_param(v0, v1)),
             )),
@@ -731,7 +732,7 @@ impl<'a> AnalyticRow<'a> {
         matches!(
             self.surface,
             Surface::Sphere { .. } | Surface::Spheroid { .. }
-        )
+        ) && !(crate::rm(14) && matches!(self.surface, Surface::Spheroid { .. }))
     }
 
     /// **Whether the chart lane's arm on this chart chords its boundary

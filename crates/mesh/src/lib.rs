@@ -316,6 +316,15 @@ mod schedule;
 // `--document-private-items` keeps the module's prose in the rendered
 // docs.
 mod sizing;
+/// Review mutant switch.
+pub(crate) fn rm(n: u32) -> bool {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RM").ok().and_then(|s| s.parse().ok()).unwrap_or(0)) == n
+}
+#[cfg(test)]
+mod review_digest;
+#[cfg(test)]
+mod review_probes;
 #[cfg(test)]
 mod spheroid_rows;
 mod tessellate;
