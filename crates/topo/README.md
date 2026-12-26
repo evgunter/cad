@@ -406,15 +406,10 @@ the *one-sided cover*:
     within the band of that surface, so a reading against it decides nothing.
     The edge touches where it meets the circle, and there it is placed in the
     face. A plane face still reads an edge against its plane.
-  - Either of the edge's two faces may say so, and one is enough. It says so
-    where the side of the other surface that the face is on is read. A corner
-    of the face that is in band of that surface can leave the side unread, and
-    then the face says nothing.
-  *Not yet*: an edge's end is still read by its side of the other surface,
-  so a cut a little off the circle refuses
-  (`work/boxfinish/an-edges-end-near-a-parting-rim-is-still-read-against-the-surface.md`);
-  and two tori about one axis claim nothing, though they touch once too
-  (`work/boxfinish/two-tori-about-one-axis-claim-nothing-of-their-shared-rim.md`).
+  - Both of the edge's faces are asked, and an end of the edge on either's
+    circle is on the circle. An end off it touches nothing, however near the
+    other surface it is: that nearness is how slowly the two surfaces part.
+    Which side of the other surface the face is on is not asked.
 - **How an edge leaves a junction's circle** is by the side its own surface
   is on, at any junction whose glue holds that side. An edge lies on both its
   faces, so either's junction says it: a flat side of a quarter ball leaves by

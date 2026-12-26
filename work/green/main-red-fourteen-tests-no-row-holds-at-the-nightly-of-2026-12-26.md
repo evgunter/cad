@@ -14,7 +14,7 @@ no open row that a search for the test's name finds. The rest have one. Thirteen
 `work/attempts/a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers.md` took the other. "Newly" is against that one nightly; no earlier one was compared.
 
 - `a_part_turn_of_a_spindle_capped_frustum_finishes_at_home::a_part_turn_of_a_spindle_capped_frustum_finishes_with_its_share_of_the_volume` (eps least): `crates/sweep/tests/a_part_turn_of_a_spindle_capped_frustum_finishes_at_home.rs`
-- `a_ray_past_an_arc_leaves_no_belly_open::a_rod_two_long_and_a_quarter_ball_leave_nothing_open` (eps least): `crates/sweep/tests/a_ray_past_an_arc_leaves_no_belly_open.rs:75:5`
+- `a_ray_past_an_arc_leaves_no_belly_open::a_rod_two_long_and_a_quarter_ball_leave_nothing_open` (eps least): `crates/sweep/tests/a_ray_past_an_arc_leaves_no_belly_open.rs:75:5`. Cured 2026-12-26: the row's box was wider than `√ε` there, and it scales now.
 - `a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open` (eps 1E-06, eps default, eps least): `crates/editor-core/tests/a_tilted_cut_read_on_a_later_aim_certifies_whole.rs`
 - `a_wrap_is_held_to_a_minkowski_oracle::nothing_near_a_boundary_panics_or_gives_a_third_body` (eps 1E-06): `crates/sweep/tests/a_wrap_is_held_to_a_minkowski_oracle.rs:668:37`
 - `an_aimed_ray_over_boxed_door_bodies::the_circle_verbs_disc_of_boxed_radius_is_admitted_and_read` (eps 1E-06, eps default, eps least): `crates/sweep/tests/an_aimed_ray_over_boxed_door_bodies.rs:961:13`
