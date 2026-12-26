@@ -21,6 +21,14 @@ glued.
   that share a wall subtract and intersect.
 - The class reading bounds a cell against a spline record by the nets' gap
   and the cell's certificate (`one_record.rs`, `spline_cells_hold`).
+- An edge left between two faces of one spline record is held off the body
+  until the merge's surgery is over, and most such edges are gone by then.
+  One that is not refuses by its name, or is certified on the record
+  (`crates/topo/README.md`, `[topo.one-record.withheld]`).
+- **A loft cut by one plane, level or upright, unites again**, and one cut
+  by a notch does not yet: the table is in
+  `work/splice/a-loft-cut-in-two-does-not-unite-again.md` (*What unites
+  now*).
 - Tier 3 and the merge refuse two neighbours that the door leaves undecided
   (`merge_faces::pair_continues`), in band by the pair's own margin and else
   as a limit that names the two faces. No boolean brings a body there yet
@@ -30,10 +38,7 @@ glued.
 
 1. **Nets that the reading does not compare yet**: a knot must be inserted,
    or a degree raised, or the weights differ by one common factor.
-2. **An edge between two faces of one spline record**, restated on that
-   record.
-
-3. **A point inside every face.** Two faces whose boundary points do not
+2. **A point inside every face.** Two faces whose boundary points do not
    part them are asked at a grid inside each
    (`spline_region::farthest_inside`). A face too narrow for the grid to
    land in has none, nor has one whose trim is not read (`Trim::of`: loops
