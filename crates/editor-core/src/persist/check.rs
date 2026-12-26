@@ -3273,7 +3273,7 @@ mod tests {
         let (doc, profile) = insert(
             doc,
             Box::new(Node::Profile(crate::program::ProfileProgram {
-                loops: vec![triangle],
+                loops: vec![triangle.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -3300,7 +3300,9 @@ mod tests {
         let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
-        let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let crate::program::LoopEntry::Drawn(crate::program::LoopProgram::Chain(steps)) =
+            &mut program.loops[0]
+        else {
             panic!("a polygon is a chain");
         };
         // A trace read by a profile that is drawn on nothing.
@@ -3332,7 +3334,7 @@ mod tests {
     /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        use crate::program::{LoopEntry, LoopProgram, PathFault, ProgramRefusal, ProgramStep};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path", tol);
         let applied = doc
@@ -3349,7 +3351,7 @@ mod tests {
         let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
-        let LoopProgram::Chain(steps) = &program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &program.loops[0] else {
             panic!("a straight path is a chain");
         };
         let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
@@ -3359,7 +3361,7 @@ mod tests {
             centre: *centre,
             radius: *radius,
         };
-        program.loops[0] = circle;
+        program.loops[0] = circle.into();
         match save(&doc, tol) {
             Err(PersistError::ProfileProgram { node, refusal }) => {
                 assert_eq!(node, doc.spoken(path));
@@ -3376,13 +3378,13 @@ mod tests {
     /// load doors: its steps are evaluation's to judge.
     #[test]
     fn the_load_door_holds_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
+        use crate::program::{LoopEntry, LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
         let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
             panic!("a straight path is a path");
         };
-        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));

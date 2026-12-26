@@ -37,17 +37,20 @@ pub fn swept_at(ball: &'static str, at: f64) -> (CorpusDoc, [RecipeNodeId; 2]) {
     let zero = || Formula::zero(Dimension::Length);
     let quarter = || Formula::turn_over(4).expect("a quarter turn");
     let profile = r.insert(Node::Profile(editor_core::ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(vec![
-            ProgramStep::At([zero(), zero()]),
-            ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
-            ProgramStep::Angle(quarter()),
-            ProgramStep::ArcTo(ProgramArcData::Sweep {
-                r: read(ball),
-                side: profile::ArcSide::Left,
-                angle: quarter(),
-            }),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            editor_core::LoopProgram::Chain(vec![
+                ProgramStep::At([zero(), zero()]),
+                ProgramStep::LineTo(ProgramTarget::Point([read("reach"), zero()])),
+                ProgramStep::Angle(quarter()),
+                ProgramStep::ArcTo(ProgramArcData::Sweep {
+                    r: read(ball),
+                    side: profile::ArcSide::Left,
+                    angle: quarter(),
+                }),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));

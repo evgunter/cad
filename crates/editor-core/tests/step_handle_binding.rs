@@ -77,7 +77,7 @@ fn placed_twice(loop_: &LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId, Reci
         insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_.clone()],
+                loops: vec![loop_.clone().into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -202,7 +202,7 @@ fn a_piece_door_refuses_a_role_its_verb_never_draws() {
             "a fillet draws no {role}"
         );
     }
-    let bind = AuthoredStep::of_program(&p.loops[0], 1).unwrap();
+    let bind = AuthoredStep::of_program(&lifted(&a.program), 1).unwrap();
     assert!(
         matches!(
             p.piece(0, &bind, PieceRole::Leg),
@@ -252,7 +252,7 @@ fn a_keep_map_lowers_to_the_grid_the_door_stores() {
         .line_to(Start, t)
         .unwrap()
         .program;
-    let loops = vec![lifted(&program)];
+    let loops = vec![lifted(&program).into()];
 
     let grid = keep_grid(&loops, &[vec![(fillet, fillet_id), (top.clone(), top_id)]]).unwrap();
     assert_eq!(

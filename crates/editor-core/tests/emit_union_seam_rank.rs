@@ -49,7 +49,8 @@ pub(crate) fn disc(
                     Some(phase) => LoopProgram::circle_split(cx, cy, r, 2, phase),
                     None => LoopProgram::circle(cx, cy, r),
                 }
-                .expect("a finite circle"),
+                .expect("a finite circle")
+                .into(),
             ],
             ids: Vec::new(),
             on: None,

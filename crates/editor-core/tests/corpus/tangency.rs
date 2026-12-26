@@ -58,7 +58,7 @@ pub fn document() -> CorpusDoc {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let fillet_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![filleted],
+        loops: vec![filleted.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -95,7 +95,7 @@ pub fn document() -> CorpusDoc {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let tangent_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![bracket],
+        loops: vec![bracket.into()],
         ids: Vec::new(),
         on: None,
     }));

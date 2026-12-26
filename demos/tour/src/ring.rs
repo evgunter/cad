@@ -210,7 +210,7 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Profile(ProfileProgram {
             // Outer first, then the holes: the list IS the hole
             // vocabulary, and nothing else here mentions one.
-            loops: vec![circle(RO_MM), circle(RI_MM)],
+            loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
             ids: Vec::new(),
             on: None,
         })),

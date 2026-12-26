@@ -478,7 +478,11 @@ fn program_structure_doors_refuse_typed_at_load() {
     let (doc, circle) = insert(
         ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 0.5)
+                    .expect("finite")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -560,7 +564,7 @@ fn a_step_that_cannot_follow_is_held_by_every_door() {
     let (doc, id) = insert(
         ProfileDoc::empty_derived("m4_pr6_refusal", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent])],
+            loops: vec![LoopProgram::Chain(vec![ProgramStep::Tangent]).into()],
             ids: Vec::new(),
             on: None,
         }),

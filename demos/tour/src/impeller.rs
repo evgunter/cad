@@ -200,7 +200,7 @@ fn build_doc(tol: Tol) -> Recipe {
     let hub_p = insert(
         &mut doc,
         Box::new(Node::Profile(ProfileProgram {
-            loops: vec![hub_polygon()],
+            loops: vec![hub_polygon().into()],
             ids: Vec::new(),
             on: None,
         })),
@@ -217,7 +217,7 @@ fn build_doc(tol: Tol) -> Recipe {
     let blade_p = insert(
         &mut doc,
         Box::new(Node::Profile(ProfileProgram {
-            loops: vec![blade_polygon()],
+            loops: vec![blade_polygon().into()],
             ids: Vec::new(),
             on: None,
         })),

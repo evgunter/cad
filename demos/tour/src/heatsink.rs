@@ -172,8 +172,16 @@ pub fn scene_doc(tol: Tol) -> Recipe {
 /// from an evaluation of the document so far: evaluate, select, store.
 fn build_doc(tol: Tol, seat: Seat) -> Recipe {
     // The base `[0, 3] × [0, 1]`; the fin `[0.25, 0.4375] × [0.125, 0.875]`.
-    let base_loops = vec![LoopProgram::rectangle(1.5, 0.5, 3.0, 1.0).expect("finite sides")];
-    let fin_loops = vec![LoopProgram::rectangle(0.34375, 0.5, 0.1875, 0.75).expect("finite sides")];
+    let base_loops = vec![
+        LoopProgram::rectangle(1.5, 0.5, 3.0, 1.0)
+            .expect("finite sides")
+            .into(),
+    ];
+    let fin_loops = vec![
+        LoopProgram::rectangle(0.34375, 0.5, 0.1875, 0.75)
+            .expect("finite sides")
+            .into(),
+    ];
     let mut doc: Doc<ProfileProgram> = Doc::empty_derived("heatsink", tol);
     let base_p = insert(
         &mut doc,

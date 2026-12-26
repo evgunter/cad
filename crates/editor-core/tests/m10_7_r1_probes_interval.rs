@@ -244,7 +244,7 @@ fn bracket_with(
         ])
     };
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -255,10 +255,13 @@ fn bracket_with(
     });
     let hole = |r: &mut Recorder, cx: Formula| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [cx, len(0.0)],
-                radius: div(w(), 16.0),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [cx, len(0.0)],
+                    radius: div(w(), 16.0),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }));

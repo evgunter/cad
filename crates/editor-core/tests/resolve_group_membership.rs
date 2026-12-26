@@ -1322,7 +1322,7 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         doc.clone(),
         DocEdit::SetProgram {
             node: u_profile,
-            loops: vec![editor_core::LoopProgram::polygon(u(-0.5)).unwrap()],
+            loops: vec![editor_core::LoopProgram::polygon(u(-0.5)).unwrap().into()],
             ids,
             fresh: Vec::new(),
         },

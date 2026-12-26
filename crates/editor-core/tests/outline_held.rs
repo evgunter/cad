@@ -8,7 +8,7 @@
 use crate::corpus::eval;
 use crate::fixture::{self, insert, len, len2};
 use editor_core::{
-    Dimension, DocEdit, EditError, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    Dimension, DocEdit, EditError, Formula, FreeVar, LoopEntry, LoopProgram, Node, NodeErrorKind,
     NodeStanding, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, VarDecl,
     VarId, VarName, apply,
 };
@@ -37,7 +37,7 @@ fn out_of_order() -> LoopProgram<Formula> {
     ])
 }
 
-fn profile(loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+fn profile(loops: Vec<LoopEntry<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     insert(
         ProfileDoc::empty_derived("outline-held", Tol::witness()),
         Node::Profile(ProfileProgram {
@@ -64,7 +64,7 @@ fn extruded(doc: ProfileDoc, profile: RecipeNodeId) -> (ProfileDoc, RecipeNodeId
 /// that is always loud, the second for one that is always quiet.
 #[test]
 fn an_unfinished_outline_is_quiet_until_something_reads_it() {
-    let (doc, id) = profile(vec![three_sides()]);
+    let (doc, id) = profile(vec![three_sides().into()]);
     let ev = eval::<f64>(&doc);
     assert!(ev.unfinished(id));
     let failure = fixture::own_failure(&ev, id).expect("it has no value");
@@ -114,9 +114,9 @@ fn a_block_of_no_members_is_finished() {
     let (doc, id) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Each {
+            loops: vec![LoopEntry::Each {
                 index: Formula::var(k, editor_core::Dimension::Count),
-                body: Box::new(LoopProgram::circle(0.0, 0.0, 1.0).unwrap()),
+                body: LoopProgram::circle(0.0, 0.0, 1.0).unwrap(),
             }],
             ids: Vec::new(),
             on: None,
@@ -133,8 +133,8 @@ fn a_block_of_no_members_is_finished() {
 #[test]
 fn a_wrong_loop_is_said_before_an_unfinished_one() {
     for (loops, wrong) in [
-        (vec![three_sides(), out_of_order()], 1),
-        (vec![out_of_order(), three_sides()], 0),
+        (vec![three_sides().into(), out_of_order().into()], 1),
+        (vec![out_of_order().into(), three_sides().into()], 0),
     ] {
         let (doc, id) = profile(loops);
         let ev = eval::<f64>(&doc);
@@ -182,7 +182,7 @@ fn an_unread_unfinished_outline_stops_no_product() {
     let (doc, unfinished) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![three_sides()],
+            loops: vec![three_sides().into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -197,7 +197,7 @@ fn an_unread_unfinished_outline_stops_no_product() {
 #[test]
 fn an_outline_written_a_step_at_a_time_is_unfinished_until_it_closes() {
     let mut steps = Vec::new();
-    let (mut doc, id) = profile(vec![LoopProgram::Chain(Vec::new())]);
+    let (mut doc, id) = profile(vec![LoopProgram::Chain(Vec::new()).into()]);
     for next in [
         ProgramStep::At(len2([0.0, 0.0])),
         to(2.0, 0.0),
@@ -216,7 +216,7 @@ fn an_outline_written_a_step_at_a_time_is_unfinished_until_it_closes() {
             doc,
             DocEdit::SetProgram {
                 node: id,
-                loops: vec![LoopProgram::Chain(steps.clone())],
+                loops: vec![LoopProgram::Chain(steps.clone()).into()],
                 ids,
                 fresh: Vec::new(),
             },
@@ -260,8 +260,8 @@ fn a_deleted_variable_a_profile_reads_does_not_stop_its_other_steps() {
                 on: None,
             })
         };
-        let (doc, reader) = insert(doc, profile(vec![reads(spelled(var))]));
-        let (doc, other) = insert(doc, profile(vec![three_sides()]));
+        let (doc, reader) = insert(doc, profile(vec![reads(spelled(var)).into()]));
+        let (doc, other) = insert(doc, profile(vec![three_sides().into()]));
         let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: var.into() });
         let write = |node| {
             let Some(Node::Profile(program)) = doc.node(node) else {
@@ -275,7 +275,7 @@ fn a_deleted_variable_a_profile_reads_does_not_stop_its_other_steps() {
             }
             let edit = DocEdit::SetProgram {
                 node,
-                loops: vec![steps],
+                loops: vec![steps.into()],
                 ids,
                 fresh: Vec::new(),
             };

@@ -1737,7 +1737,7 @@ mod drive_review_unclosed {
         let program =
             crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![program],
+            loops: vec![program.into()],
         }]);
         driver.settle().expect("settles");
         driver
@@ -2115,7 +2115,7 @@ mod axis_pick {
         let program =
             crate::sketch::path_program(steps, Notation::CANONICAL, &|_, _| None).expect("lowers");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![program],
+            loops: vec![program.into()],
         }]);
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
@@ -2286,7 +2286,7 @@ mod axis_pick {
         let mut driver = started(&half_disc(0.0));
         let circle = pncad::document::LoopProgram::circle(0.0, 0.0, 0.01).expect("a finite circle");
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![circle],
+            loops: vec![circle.into()],
         }]);
         driver.settle().expect("settles");
         let steps = driver.session().history().len();
@@ -2557,7 +2557,7 @@ mod axis_pick_review {
         );
         driver.resize(egui::vec2(1280.0, 800.0));
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: loops.iter().map(|steps| lowered(steps)).collect(),
+            loops: loops.iter().map(|steps| lowered(steps).into()).collect(),
         }]);
         driver.settle().expect("settles");
         driver.click("Zoom to fit", 0).expect("framed");
@@ -2634,7 +2634,7 @@ mod axis_pick_review {
         SessionOp::EditSteps {
             node,
             base: crate::sketch::written_program(doc, program),
-            loops: vec![lowered(steps)],
+            loops: vec![lowered(steps).into()],
             ids: vec![ids],
         }
     }
@@ -3521,7 +3521,7 @@ mod loft_match {
         driver.resize(egui::vec2(1280.0, 800.0));
         for program in profiles {
             driver.app.perform_batch(vec![SessionOp::AddProfile {
-                loops: vec![program.clone()],
+                loops: vec![program.clone().into()],
             }]);
         }
         driver.settle().expect("settles");
@@ -3942,7 +3942,7 @@ mod loft_match {
         let ring = |x| LoopProgram::circle(x, 0.0, 0.008).expect("a circle");
         driver.app.tools.close();
         driver.app.perform_batch(vec![SessionOp::AddProfile {
-            loops: vec![ring(0.0), ring(0.008)],
+            loops: vec![ring(0.0).into(), ring(0.008).into()],
         }]);
         driver.settle().expect("settles");
         driver.click("Fit", 0).expect("the whole graph in view");

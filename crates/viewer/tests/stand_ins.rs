@@ -66,10 +66,13 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![LoopProgram::Circle {
-                centre: [common::len(0.02), Formula::zero(Dimension::Length)],
-                radius: common::len(0.005),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                    radius: common::len(0.005),
+                }
+                .into(),
+            ],
         },
     );
     let torus = common::session_insert(

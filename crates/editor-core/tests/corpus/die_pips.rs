@@ -126,7 +126,7 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
     let square =
         LoopProgram::polygon([(0.0, 0.0), (DIE_L, 0.0), (DIE_L, DIE_L), (0.0, DIE_L)]).unwrap();
     let cube_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -145,7 +145,7 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
     let half_disc = half_disc_program();
     // The pole axis is the meridian's own +y through (0, 0).
     let ball_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc],
+        loops: vec![half_disc.into()],
         ids: Vec::new(),
         on: None,
     }));

@@ -158,14 +158,14 @@ mod real_bodies {
     use crate::fixture::{ename, in_world, insert, len, place, vname, vpiece};
 
     use editor_core::{
-        CapEnd, Frame, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
+        CapEnd, Frame, LoopEntry, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
         RecipeNodeId, RoleSeg, SitedRef, ValuePayload,
     };
     use geom_core::{Tol, Turns};
 
     fn extrude(
         doc: ProfileDoc,
-        loops: Vec<LoopProgram<editor_core::Formula>>,
+        loops: Vec<LoopEntry<editor_core::Formula>>,
         h: f64,
     ) -> (ProfileDoc, RecipeNodeId) {
         let (doc, profile) = insert(
@@ -231,8 +231,8 @@ mod real_bodies {
         RecipeNodeId,
     ) {
         let doc = ProfileDoc::empty_derived("gap-cells-real", Tol::witness());
-        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-        let (doc, b) = extrude(doc, vec![poly(&UNIT)], 1.0);
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+        let (doc, b) = extrude(doc, vec![poly(&UNIT).into()], 1.0);
         let (doc, pa) = place(doc, a);
         let (doc, pb) = in_world(doc, b, &at(corner));
         (doc, a, b, pa, pb)
@@ -292,8 +292,8 @@ mod real_bodies {
     #[test]
     fn real_reflex_strut_and_its_saddle_vertex_read_by_their_links() {
         let doc = ProfileDoc::empty_derived("gap-cells-real-l", Tol::witness());
-        let (doc, l) = extrude(doc, vec![poly(&L)], 1.0);
-        let (doc, b) = extrude(doc, vec![poly(&UNIT)], 1.0);
+        let (doc, l) = extrude(doc, vec![poly(&L).into()], 1.0);
+        let (doc, b) = extrude(doc, vec![poly(&UNIT).into()], 1.0);
         let (doc, pl) = place(doc, l);
         for (y, want) in [(0.99, -0.01), (1.01, 0.01)] {
             let (doc, pb) = in_world(doc.clone(), b, &at([1.02, y, 0.5]));
@@ -329,8 +329,12 @@ mod real_bodies {
     fn real_crossing_ridges_read_the_sign_in_both_seats() {
         for h in [0.0, 0.01, -0.01] {
             let doc = ProfileDoc::empty_derived("gap-cells-real-x", Tol::witness());
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+            let (doc, w) = extrude(
+                doc,
+                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
+                2.0,
+            );
             let (doc, pa) = place(doc, a);
             let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
@@ -387,7 +391,7 @@ mod real_bodies {
                     }),
                 },
             );
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
             let lit = |v: f64| len(v);
             let prism = LoopProgram::polygon_expr([
                 [
@@ -397,7 +401,7 @@ mod real_bodies {
                 [lit(1.0), lit(-0.3)],
                 [lit(1.0), lit(0.3)],
             ]);
-            let (doc, w) = extrude(doc, vec![prism], 2.0);
+            let (doc, w) = extrude(doc, vec![prism.into()], 2.0);
             let (doc, pa) = place(doc, a);
             let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
@@ -483,9 +487,9 @@ mod real_bodies {
                 }),
             },
         );
-        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
         let prism = LoopProgram::polygon_expr([apex, [len(1.0), len(-0.3)], [len(1.0), len(0.3)]]);
-        let (doc, w) = extrude(doc, vec![prism], 2.0);
+        let (doc, w) = extrude(doc, vec![prism.into()], 2.0);
         let (doc, pa) = place(doc, a);
         let (doc, pw) = in_world(doc, w, frame);
         let ca = vpiece(&doc, a, 0, 2);
@@ -664,8 +668,12 @@ mod real_bodies {
             // The quarter turn about `a` takes `+z` to `a × z + a·a_z`.
             let d = [a[1] + a[0] * a[2], -a[0] + a[1] * a[2], a[2] * a[2]];
             let doc = ProfileDoc::empty_derived("gap-cells-real-turned", Tol::witness());
-            let (doc, blk) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
+            let (doc, blk) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+            let (doc, w) = extrude(
+                doc,
+                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
+                2.0,
+            );
             let (doc, pa) = place(doc, blk);
             let frame = Frame::rotate_by_turns_then_translate(
                 a,
@@ -718,16 +726,16 @@ mod real_bodies {
             let doc = ProfileDoc::empty_derived("gap-cells-real-cyl", Tol::witness());
             let loops = if bore {
                 vec![
-                    poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]),
-                    circle(),
+                    poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]).into(),
+                    circle().into(),
                 ]
             } else {
-                vec![circle()]
+                vec![circle().into()]
             };
             let (doc, c) = extrude(doc, loops, 0.5);
             let (doc, b) = extrude(
                 doc,
-                vec![poly(&[(0.0, -0.1), (0.1, -0.1), (0.1, 0.1), (0.0, 0.1)])],
+                vec![poly(&[(0.0, -0.1), (0.1, -0.1), (0.1, 0.1), (0.0, 0.1)]).into()],
                 0.1,
             );
             let (doc, pc) = place(doc, c);
@@ -812,8 +820,12 @@ mod real_bodies {
         }
         for h in [0.0, 0.01, -0.01] {
             let doc = ProfileDoc::empty_derived("gap-cells-real-xi", Tol::witness());
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
-            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+            let (doc, w) = extrude(
+                doc,
+                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
+                2.0,
+            );
             let (doc, pa) = place(doc, a);
             let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],

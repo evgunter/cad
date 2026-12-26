@@ -45,7 +45,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use sha2::{Digest, Sha256};
 
 use crate::node::{Node, RecipeNodeId, SectionId, StepId, StrutId};
-use crate::program::LoopProgram;
+use crate::program::LoopEntry;
 use crate::var::{VarId, VarKind};
 
 /// The document's mint: the chain the next minting edit extends and
@@ -225,7 +225,7 @@ pub(crate) enum MintingEdit<'a, P, S: crate::Slot = crate::VarId> {
         /// The profile.
         node: RecipeNodeId,
         /// The new loops.
-        loops: Vec<LoopProgram<S>>,
+        loops: Vec<LoopEntry<S>>,
         /// The kept ids.
         ids: &'a [Vec<Option<StepId>>],
     },
@@ -346,7 +346,7 @@ impl<'a> MintingEdit<'a, crate::program::ProfileProgram> {
     /// The `SetProgram` of `loops` on `node`.
     fn set_program(
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         ids: &'a [Vec<Option<StepId>>],
     ) -> Self {
         Self::SetProgram {
@@ -830,7 +830,7 @@ impl Mint {
     pub(crate) fn set_program(
         &mut self,
         node: RecipeNodeId,
-        loops: &[LoopProgram],
+        loops: &[LoopEntry],
         shape: &[Vec<Option<StepId>>],
     ) -> Vec<Vec<StepId>> {
         let flat: Vec<Option<StepId>> = shape.iter().flatten().copied().collect();
@@ -1177,7 +1177,7 @@ mod tests {
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap();
         let steps = square.authored_steps();
         let node = Node::Profile(ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         });

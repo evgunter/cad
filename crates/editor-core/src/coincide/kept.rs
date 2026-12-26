@@ -791,7 +791,7 @@ mod tests {
             )];
             chain.extend((1..steps).map(|at| crate::ProgramStep::LineTo(to(at))));
             let profile = crate::Node::Profile(crate::ProfileProgram {
-                loops: vec![crate::LoopProgram::Chain(chain)],
+                loops: vec![crate::LoopProgram::Chain(chain).into()],
                 ids: Vec::new(),
                 on: None,
             });

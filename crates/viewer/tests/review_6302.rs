@@ -13,7 +13,7 @@
 
 use crate::corpus;
 use pncad::document::{
-    Doc, Formula, LoopProgram, Node, ProfileProgram, RecipeNodeId, SlotId, StepArg,
+    Doc, Formula, LoopEntry, Node, ProfileProgram, RecipeNodeId, SlotId, StepArg,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -46,7 +46,7 @@ fn slot(loop_: usize, step: usize, arg: StepArg) -> SlotId {
 }
 
 /// The written program as a unit-aware, bit-aware string.
-fn spelled(loops: &[LoopProgram<Formula>]) -> String {
+fn spelled(loops: &[LoopEntry<Formula>]) -> String {
     format!("{loops:?}")
 }
 
@@ -90,7 +90,7 @@ fn written_back(
     (back, unviewed, changed)
 }
 
-fn programs(held: &[Vec<HeldStep>]) -> Vec<LoopProgram<Formula>> {
+fn programs(held: &[Vec<HeldStep>]) -> Vec<LoopEntry<Formula>> {
     held.iter()
         .map(|s| HeldStep::program(s).expect("shape"))
         .collect()

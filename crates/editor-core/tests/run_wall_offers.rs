@@ -27,7 +27,7 @@ fn build(steps: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId, RecipeN
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,7 +60,7 @@ fn edit(
         doc,
         &DocEdit::SetProgram {
             node: p,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: vec![ids],
             fresh: Vec::new(),
         },
@@ -188,7 +188,7 @@ fn run_names_agree_across_scalar_types() {
         let (doc, p) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: Vec::new(),
                 on: None,
             }),

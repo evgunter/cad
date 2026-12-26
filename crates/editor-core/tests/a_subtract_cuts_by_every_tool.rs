@@ -215,7 +215,7 @@ fn tool_of(doc: ProfileDoc, plate: RecipeNodeId, cut: &Cut) -> (ProfileDoc, Reci
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![circle],
+            loops: vec![circle.into()],
             ids: Vec::new(),
             on: None,
         }),

@@ -35,7 +35,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> Built {
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),

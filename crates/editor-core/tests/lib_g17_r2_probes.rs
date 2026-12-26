@@ -404,7 +404,7 @@ fn p7_a_holed_designated_face_mints_a_hole_rim() {
     ])
     .unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outer, hole],
+        loops: vec![outer.into(), hole.into()],
         ids: Vec::new(),
         on: None,
     }));

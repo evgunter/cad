@@ -21,7 +21,9 @@ fn cone_block_union_refusal() -> String {
     let mut r = Recorder::new();
     let cone_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -34,7 +36,9 @@ fn cone_block_union_refusal() -> String {
     ));
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)]).unwrap(),
+            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,

@@ -3120,13 +3120,13 @@ impl Recognised {
 fn loops_from_outline(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
     match outline.cast::<super::path::ClosedLoop>() {
-        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?]),
+        Ok(one) => Ok(vec![super::path::loop_program(py, &one.borrow())?.into()]),
         Err(_) => {
             let many: Vec<PyRef<'_, super::path::ClosedLoop>> = outline.extract()?;
             many.iter()
-                .map(|l| super::path::loop_program(py, l))
+                .map(|l| Ok(super::path::loop_program(py, l)?.into()))
                 .collect::<PyResult<Vec<_>>>()
         }
     }
@@ -3140,10 +3140,10 @@ fn loops_from_outline(
 fn loops_on_face(
     py: Python<'_>,
     outline: &Bound<'_, PyAny>,
-) -> PyResult<Vec<d::LoopProgram<d::Formula>>> {
-    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopProgram<d::Formula>> {
+) -> PyResult<Vec<d::LoopEntry<d::Formula>>> {
+    let one = |at: u32, item: &Bound<'_, PyAny>| -> PyResult<d::LoopEntry<d::Formula>> {
         if let Ok(closed) = item.cast::<super::path::ClosedLoop>() {
-            return super::path::loop_program(py, &closed.borrow());
+            return Ok(super::path::loop_program(py, &closed.borrow())?.into());
         }
         let Ok(chain) = item.extract::<super::trace::Chain>() else {
             return Err(pyo3::exceptions::PyTypeError::new_err(format!(
@@ -3273,7 +3273,7 @@ impl Node {
             .collect::<PyResult<Vec<_>>>()?;
         Ok(Self {
             inner: d::Node::Profile(d::ProfileProgram {
-                loops: vec![d::LoopProgram::polygon_expr(corners)],
+                loops: vec![d::LoopProgram::polygon_expr(corners).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -3322,7 +3322,7 @@ impl Node {
     fn path(py: Python<'_>, path: PyRef<'_, super::path::OpenPath>) -> PyResult<Self> {
         Ok(Self {
             inner: d::Node::Path(d::ProfileProgram {
-                loops: vec![super::path::path_program(py, &path)?],
+                loops: vec![super::path::path_program(py, &path)?.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -5755,7 +5755,7 @@ impl DocEdit {
         keep: Vec<Bound<'_, PyDict>>,
     ) -> PyResult<Self> {
         let loops = match outline.cast::<super::path::OpenPath>() {
-            Ok(open) => vec![super::path::path_program(py, &open.borrow())?],
+            Ok(open) => vec![super::path::path_program(py, &open.borrow())?.into()],
             Err(_) => loops_from_outline(py, outline)?,
         };
         let keep = keep

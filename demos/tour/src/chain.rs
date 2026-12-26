@@ -415,7 +415,8 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
             loops: vec![
                 // From the joint at 0 to the next at `LINK_LENGTH`.
                 LoopProgram::rectangle(LINK_LENGTH / 2.0, 0.0, LINK_LENGTH, LINK_HEIGHT)
-                    .expect("finite bar sides"),
+                    .expect("finite bar sides")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -435,10 +436,13 @@ pub fn chain(links: usize, joint_sigma: f64, bound: f64, tol: Tol) -> Chain {
         let profile = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Circle {
-                    centre: [x, Formula::zero(Dimension::Length)],
-                    radius: len(PIN_RADIUS),
-                }],
+                loops: vec![
+                    LoopProgram::Circle {
+                        centre: [x, Formula::zero(Dimension::Length)],
+                        radius: len(PIN_RADIUS),
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

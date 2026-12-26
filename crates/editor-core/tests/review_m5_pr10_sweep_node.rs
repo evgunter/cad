@@ -31,7 +31,7 @@ fn review_a_closed_loop_is_no_path() {
         let refusal = fixture::insert_refused(
             &doc,
             Node::Path(editor_core::ProfileProgram {
-                loops: vec![path_loop],
+                loops: vec![path_loop.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -64,7 +64,7 @@ fn review_a_closed_chain_gives_a_sweep_no_path() {
     let (doc, path) = insert(
         doc,
         Node::Path(editor_core::ProfileProgram {
-            loops: vec![rectangle],
+            loops: vec![rectangle.into()],
             ids: Vec::new(),
             on: None,
         }),

@@ -72,10 +72,13 @@ pub(crate) fn cylinder(radius: f64, width: Option<f64>) -> (ProfileDoc, RecipeNo
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: r(),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: r(),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -162,7 +165,7 @@ pub(crate) fn boss_on(
     let (doc, footprint) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,
@@ -412,16 +415,19 @@ fn a_free_profile_runs_to_a_written_coordinate() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::Toward {
-                    dx: scl(1.0),
-                    dy: scl(1.0),
-                },
-                ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Toward {
+                        dx: scl(1.0),
+                        dy: scl(1.0),
+                    },
+                    ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
+                    ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -445,15 +451,18 @@ fn a_free_profile_runs_to_a_written_coordinate() {
 
     // Outside an evaluation nothing replays the prefix the leg runs
     // from: a form previewing the loop refuses it, typed.
-    let written = vec![LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
-        ProgramStep::Toward {
-            dx: scl(1.0),
-            dy: scl(1.0),
-        },
-        ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
-        ProgramStep::LineTo(ProgramTarget::Start),
-    ])];
+    let written = vec![
+        LoopProgram::Chain(vec![
+            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Toward {
+                dx: scl(1.0),
+                dy: scl(1.0),
+            },
+            ProgramStep::LineTo(ProgramTarget::AtX(len(1.0))),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])
+        .into(),
+    ];
     match editor_core::resolve_written_loops(&written, Tol::witness()) {
         Err(editor_core::WrittenLoopFault::Trace(refusal)) => assert_eq!(
             (refusal.step, &refusal.fault),
@@ -485,7 +494,8 @@ fn a_lofts_first_section_stands_in_its_frame_and_a_later_one_refuses() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, -0.25), (0.0, 0.25), (0.5, 0.25), (0.5, -0.25)])
-                    .expect("a quad"),
+                    .expect("a quad")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -606,14 +616,17 @@ fn sphere() -> (ProfileDoc, RecipeNodeId) {
     let (doc, half) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -SPHERE_R])),
-                ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, SPHERE_R])),
-                    b: scl(1.0),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, -SPHERE_R])),
+                    ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
+                        target: ProgramTarget::Point(len2([0.0, SPHERE_R])),
+                        b: scl(1.0),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -666,7 +679,7 @@ fn drawn_on(
     fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame,
@@ -961,7 +974,7 @@ fn door_trace_refusal(steps: Vec<ProgramStep<Formula>>) -> editor_core::TraceRef
     let frame = frame_at_origin(&doc, cylinder);
     let wall = face(&eval(&doc), cylinder, SurfaceKind::Cylinder);
     let node = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: Some(DrawnOn {
             frame,
@@ -1082,7 +1095,8 @@ fn the_carrier_and_the_band_refuse_typed() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
-                    .expect("a square"),
+                    .expect("a square")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -1304,7 +1318,7 @@ fn no_plane_no_trace() {
     );
 
     let free = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(boss_steps())],
+        loops: vec![LoopProgram::Chain(boss_steps()).into()],
         ids: Vec::new(),
         on: None,
     });
@@ -1381,12 +1395,15 @@ fn a_line_past_a_cones_apex_finds_no_crossing() {
     let (doc, triangle) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
-                ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
+                    ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1825,7 +1842,8 @@ fn a_vanished_traced_face_is_unresolved() {
             node: disc,
             loops: vec![
                 LoopProgram::polygon([(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)])
-                    .expect("a square"),
+                    .expect("a square")
+                    .into(),
             ],
             ids: vec![vec![None; 5]],
             fresh: Vec::new(),
@@ -1875,7 +1893,7 @@ fn a_traced_boss_rewritten_with_a_named_step_kept_is_admitted() {
         .apply(
             &DocEdit::SetProgram {
                 node: scene.footprint,
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: keep,
                 fresh: Vec::new(),
             },
@@ -1909,7 +1927,7 @@ fn a_traced_boss_that_never_closes_is_held_as_unfinished() {
         .apply(
             &DocEdit::SetProgram {
                 node: scene.footprint,
-                loops: vec![LoopProgram::Chain(steps)],
+                loops: vec![LoopProgram::Chain(steps).into()],
                 ids: keep,
                 fresh: Vec::new(),
             },
@@ -1960,7 +1978,7 @@ fn a_resolve_refusal_re_resolves_a_traced_loop_past_it_aside() {
     unresolved_start[0] = ProgramStep::At([hr(), len(BACK)]);
     let on = |chain: Vec<ProgramStep<Formula>>| {
         Node::Profile(ProfileProgram {
-            loops: vec![circle.clone(), LoopProgram::Chain(chain)],
+            loops: vec![circle.clone().into(), LoopProgram::Chain(chain).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: frame.clone(),
@@ -2040,10 +2058,13 @@ fn a_trace_far_across_the_box_from_a_moved_body() {
     let (doc, disc) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(RADIUS),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(RADIUS),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: across,

@@ -1076,7 +1076,11 @@ fn shafts_side_by_side_quiet_under_a_holding_gap_at_every_bearing() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::<Formula>::circle(cx, cy, r).expect("a circle")],
+                loops: vec![
+                    LoopProgram::<Formula>::circle(cx, cy, r)
+                        .expect("a circle")
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

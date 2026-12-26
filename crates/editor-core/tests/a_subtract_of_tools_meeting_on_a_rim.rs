@@ -21,8 +21,9 @@ use std::f64::consts::FRAC_PI_2;
 use editor_core::test_support::evaluate;
 use editor_core::test_support::{ang, len};
 use editor_core::{
-    BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopProgram, Node,
-    OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName,
+    BodyRead, CancelToken, CapEnd, DocEdit, EntityKind, EvalOptions, Formula, LoopEntry,
+    LoopProgram, Node, OnFace, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg,
+    StableName,
 };
 use geom_core::Tol;
 
@@ -49,7 +50,7 @@ fn circle(x: f64, r: f64) -> LoopProgram<Formula> {
     }
 }
 
-fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, RecipeNodeId) {
+fn profile(doc: ProfileDoc, loops: Vec<LoopEntry<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     insert(
         doc,
         Node::Profile(ProfileProgram {
@@ -69,7 +70,7 @@ fn profile(doc: ProfileDoc, loops: Vec<LoopProgram<Formula>>) -> (ProfileDoc, Re
 #[test]
 fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
     let doc = ProfileDoc::empty_derived("a_subtract_of_tools_meeting_on_a_rim", Tol::witness());
-    let (doc, rod_section) = profile(doc, vec![circle(0.0, 1.0)]);
+    let (doc, rod_section) = profile(doc, vec![circle(0.0, 1.0).into()]);
     let (doc, rod) = insert(
         doc,
         Node::Extrude {
@@ -87,7 +88,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         &doc,
         BodyRead::plain(Operand::output(rod, 0)),
         cap,
-        vec![circle(0.0, 1.0)],
+        vec![circle(0.0, 1.0).into()],
         OnFace::nearest(),
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -107,7 +108,7 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
             angle: ang(-FRAC_PI_2),
         },
     );
-    let (doc, block_section) = profile(doc, vec![circle(1.0, 9.0)]);
+    let (doc, block_section) = profile(doc, vec![circle(1.0, 9.0).into()]);
     let (doc, block) = insert(
         doc,
         Node::Extrude {

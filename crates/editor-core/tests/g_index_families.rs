@@ -951,15 +951,18 @@ fn a_members_own_values_decide_which_pieces_it_names() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(fixture::len2([0.0, 0.0])),
-                toward(1.0, 0.0),
-                ProgramStep::Fillet(fixture::len(0.3)),
-                toward(0.0, 1.0),
-                ProgramStep::FarEndTo(fixture::len2([2.0, 2.0])),
-                ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, 2.0]))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(fixture::len2([0.0, 0.0])),
+                    toward(1.0, 0.0),
+                    ProgramStep::Fillet(fixture::len(0.3)),
+                    toward(0.0, 1.0),
+                    ProgramStep::FarEndTo(fixture::len2([2.0, 2.0])),
+                    ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.0, 2.0]))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1101,10 +1104,13 @@ fn a_profile_family_refused_in_a_member_keeps_its_written_loops() {
     .unwrap();
     let circle = |radius| {
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::Circle {
-                centre: [fixture::len(0.0), fixture::len(0.0)],
-                radius,
-            }],
+            loops: vec![
+                editor_core::LoopProgram::Circle {
+                    centre: [fixture::len(0.0), fixture::len(0.0)],
+                    radius,
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         })

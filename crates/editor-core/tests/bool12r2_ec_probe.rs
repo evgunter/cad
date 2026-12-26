@@ -116,7 +116,7 @@ fn r2_the_declared_arrivals_survive_the_wire() {
             // Scaffolding: this program is serialized on its own, never
             // inserted into a document, so no row here reads the node
             // the plane points at.
-            loops: vec![LoopProgram::Chain(doc)],
+            loops: vec![LoopProgram::Chain(doc).into()],
             ids: Vec::new(),
             on: None,
         };

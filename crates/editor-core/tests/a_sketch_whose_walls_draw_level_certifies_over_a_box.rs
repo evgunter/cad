@@ -10,8 +10,8 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, UnitSym, VarName,
+    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, LoopEntry, LoopProgram, Node,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, UnitSym, VarName,
 };
 use geom_core::Tol;
 
@@ -41,7 +41,7 @@ const fn s(x: f64) -> C {
 
 /// The document of one sketch, `s` at `value`.
 fn sketch(
-    loops: &[LoopProgram<Formula>],
+    loops: &[LoopEntry<Formula>],
     value: f64,
     half: f64,
 ) -> (ProfileDoc, editor_core::RecipeNodeId) {
@@ -68,7 +68,7 @@ fn sketch(
     )
 }
 
-fn driven(loops: &[LoopProgram<Formula>], half: f64) -> ParamBoxVerdict {
+fn driven(loops: &[LoopEntry<Formula>], half: f64) -> ParamBoxVerdict {
     let (doc, _) = sketch(loops, 0.0, half);
     drive(
         &doc,
@@ -84,7 +84,7 @@ fn driven(loops: &[LoopProgram<Formula>], half: f64) -> ParamBoxVerdict {
 }
 
 /// Whether the member at `value` builds at `f64`.
-fn builds(loops: &[LoopProgram<Formula>], value: f64) -> bool {
+fn builds(loops: &[LoopEntry<Formula>], value: f64) -> bool {
     let (doc, id) = sketch(loops, value, 1.0);
     editor_core::test_support::evaluate::<f64>(
         &doc,
@@ -152,49 +152,56 @@ fn a_sketch_whose_walls_draw_level_certifies_whole() {
         ProgramStep::Tangent,
         bow(ProgramTarget::StartArriving),
     ]);
-    let sketches: [(&str, Vec<LoopProgram<Formula>>); 7] = [
+    let sketches: [(&str, Vec<LoopEntry<Formula>>); 7] = [
         (
             "a slot whose end draws level with a wall",
-            vec![notched(), slot],
+            vec![notched().into(), slot.into()],
         ),
-        ("an L's inner wall at 1", vec![ell(1.0)]),
-        ("an L's inner wall at 1.2", vec![ell(1.2)]),
+        ("an L's inner wall at 1", vec![ell(1.0).into()]),
+        ("an L's inner wall at 1.2", vec![ell(1.2).into()]),
         (
             "an L turned by the 3-4-5 angle",
-            vec![walls([
-                (k(0.0), k(0.0)),
-                (k(1.6), k(1.2)),
-                (k(1.0), k(2.0)),
-                (s(0.2), k(1.4)),
-                (s(-0.4), k(2.2)),
-                (k(-1.2), k(1.6)),
-            ])],
+            vec![
+                walls([
+                    (k(0.0), k(0.0)),
+                    (k(1.6), k(1.2)),
+                    (k(1.0), k(2.0)),
+                    (s(0.2), k(1.4)),
+                    (s(-0.4), k(2.2)),
+                    (k(-1.2), k(1.6)),
+                ])
+                .into(),
+            ],
         ),
         (
             "a C whose lips draw level",
-            vec![walls([
-                (k(0.0), k(0.0)),
-                (k(2.0), k(0.0)),
-                (k(2.0), k(1.0)),
-                (k(1.0), k(1.0)),
-                (k(1.0), k(1.5)),
-                (s(2.0), k(1.5)),
-                (s(2.0), k(2.0)),
-                (k(0.0), k(2.0)),
-            ])],
+            vec![
+                walls([
+                    (k(0.0), k(0.0)),
+                    (k(2.0), k(0.0)),
+                    (k(2.0), k(1.0)),
+                    (k(1.0), k(1.0)),
+                    (k(1.0), k(1.5)),
+                    (s(2.0), k(1.5)),
+                    (s(2.0), k(2.0)),
+                    (k(0.0), k(2.0)),
+                ])
+                .into(),
+            ],
         ),
         (
             "a square hole level with a wall",
-            vec![notched(), square(3.0, 1.0)],
+            vec![notched().into(), square(3.0, 1.0).into()],
         ),
         (
             "a round hole level with a shelf",
             vec![
-                notched(),
+                notched().into(),
                 LoopProgram::Circle {
                     centre: [len(1.0), at(s(1.6))],
                     radius: len(0.4),
-                },
+                }
+                .into(),
             ],
         ),
     ];
@@ -241,12 +248,12 @@ fn walls_that_touch_at_one_end_of_the_box_refuse_there() {
             (s(half), k(1.5)),
         ]);
         for (name, loops) in [
-            ("a slit that closes", vec![slit(half)]),
+            ("a slit that closes", vec![slit(half).into()]),
             (
                 "a slit whose walls cross inside the box",
-                vec![slit(half / 4.0)],
+                vec![slit(half / 4.0).into()],
             ),
-            ("a hole at the side", vec![notched(), hole]),
+            ("a hole at the side", vec![notched().into(), hole.into()]),
         ] {
             assert!(!builds(&loops, -half), "{name}, ±{half:e}: the low end");
             assert!(builds(&loops, 0.0) && builds(&loops, half), "{name}");

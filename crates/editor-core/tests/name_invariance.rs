@@ -1974,8 +1974,10 @@ fn add_hole(
     };
     ids.push(vec![None; steps.len()]);
     let loops = vec![
-        LoopProgram::polygon(outline.to_vec()).expect("finite corners"),
-        hole,
+        LoopProgram::polygon(outline.to_vec())
+            .expect("finite corners")
+            .into(),
+        hole.into(),
     ];
     crate::fixture::step(
         doc,

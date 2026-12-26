@@ -6,9 +6,9 @@ use crate::corpus::eval;
 use crate::fixture::{self, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarDecl, VarId,
-    VarName, apply, load, save,
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym,
+    VarDecl, VarId, VarName, apply, load, save,
 };
 use geom_core::Tol;
 use profile::ProfileError;
@@ -29,7 +29,9 @@ fn home() -> Step {
 
 fn of(loops: Vec<Vec<Step>>) -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: loops.into_iter().map(LoopProgram::Chain).collect(),
+        loops: (loops.into_iter())
+            .map(|steps| LoopProgram::Chain(steps).into())
+            .collect(),
         ids: Vec::new(),
         on: None,
     })
@@ -124,12 +126,7 @@ fn pushed(
         Formula::var(w, Dimension::Length),
         len(0.0),
     ]));
-    let loops = vec![LoopProgram::Chain(vec![
-        at(0.0, 0.0),
-        corner,
-        to(2.0, 2.0),
-        step,
-    ])];
+    let loops = vec![LoopProgram::Chain(vec![at(0.0, 0.0), corner, to(2.0, 2.0), step]).into()];
     apply(
         doc,
         &DocEdit::SetProgram {
@@ -184,9 +181,9 @@ fn a_write_beside_a_deleted_read_loads() {
 #[test]
 fn a_block_of_a_deleted_index_is_still_written_to() {
     let (doc, k) = fixture::index(empty(), "k", 2);
-    let block = |steps| LoopProgram::Each {
+    let block = |steps| LoopEntry::Each {
         index: Formula::var(k, Dimension::Count),
-        body: Box::new(LoopProgram::Chain(steps)),
+        body: LoopProgram::Chain(steps),
     };
     let steps = vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0)];
     let program = ProfileProgram {

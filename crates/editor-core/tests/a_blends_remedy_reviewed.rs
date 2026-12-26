@@ -47,7 +47,7 @@ fn profile(tag: &str, one: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
     mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![one],
+            loops: vec![one.into()],
             ids: Vec::new(),
             on: None,
         }),

@@ -442,7 +442,7 @@ fn frame_sharing_a_fresh_entry(seed: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
     let (doc, profile) = insert(
         frame.doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(square(0.0, 0.0, 0.5)).unwrap()],
+            loops: vec![LoopProgram::polygon(square(0.0, 0.0, 0.5)).unwrap().into()],
             ids: Vec::new(),
             on: None,
         }),

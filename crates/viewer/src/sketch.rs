@@ -54,10 +54,11 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{
-    DimensionError, Doc, Evaluation, Formula, LoopProgram, Node, ProfileProgram, ProgramArcData,
-    ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation, RecordedProgramError, SlotId,
-    StepArg, StepId, StepShape, TraceCrossing, TracePassage, TraceSense, ValuePayload, WrittenLoop,
-    WrittenLoopFault, WrittenLoops, WrittenPlace, resolve_written_loops,
+    DimensionError, Doc, Evaluation, Formula, LoopEntry, LoopProgram, Node, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RecordedNotation,
+    RecordedProgramError, SlotId, StepArg, StepId, StepShape, TraceCrossing, TracePassage,
+    TraceSense, ValuePayload, WrittenLoop, WrittenLoopFault, WrittenLoops, WrittenPlace,
+    resolve_written_loops,
 };
 use pncad::geom_core::{Point2, Point3, Tell, Tol, Vec2};
 use pncad::profile::path::prefix::{Curved, Drawn, Short, leaving_arcs};
@@ -326,7 +327,7 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// **One step of a profile as the editor holds it**: the step as the
 /// program writes it, each argument the formula it is written as — a
 /// literal in the unit it was written in, or the expression that
-/// drives it — held as a one-step loop program, so a complete-loop
+/// drives it — held as a one-step loop, so a complete-loop
 /// carrier (`circle`, `circle_split`) is a row like any other, and one
 /// written into a chain is held until the lowering refuses it
 /// ([`Self::program`]).
@@ -339,7 +340,7 @@ fn canonical(steps: &[Step<f64>]) -> Result<LoopProgram<Formula>, RecordedProgra
 /// a written coordinate along a heading — has no view outside an
 /// evaluation, and is held, shown and committed as written.
 #[derive(Clone, Debug, PartialEq)]
-pub struct HeldStep(LoopProgram<Formula>);
+pub struct HeldStep(LoopEntry<Formula>);
 
 /// Why a held step has no view at plain numbers ([`HeldStep::step`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -357,39 +358,43 @@ pub enum HeldStepFault {
 }
 
 impl HeldStep {
-    /// **Every step of `program`**, in authoring order.
+    /// **Every step of `loop_`**, in authoring order.
     #[must_use]
-    pub fn rows(program: &LoopProgram<Formula>) -> Vec<Self> {
-        match program {
-            LoopProgram::Chain(steps) => steps
+    pub fn rows(loop_: &LoopEntry<Formula>) -> Vec<Self> {
+        match loop_ {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => steps
                 .iter()
-                .map(|step| Self(LoopProgram::Chain(vec![step.clone()])))
+                .map(|step| Self(LoopProgram::Chain(vec![step.clone()]).into()))
                 .collect(),
             // A block is held whole until the editor writes one
             // (`work/vseam/the-profile-editor-shows-and-writes-a-repeated-loop-or-run.md`).
-            whole @ (LoopProgram::Circle { .. }
-            | LoopProgram::CircleSplit { .. }
-            | LoopProgram::Ellipse { .. }
-            | LoopProgram::Rectangle { .. }
-            | LoopProgram::Each { .. }) => vec![Self(whole.clone())],
+            whole @ (LoopEntry::Drawn(
+                LoopProgram::Circle { .. }
+                | LoopProgram::CircleSplit { .. }
+                | LoopProgram::Ellipse { .. }
+                | LoopProgram::Rectangle { .. },
+            )
+            | LoopEntry::Each { .. }) => vec![Self(whole.clone())],
         }
     }
 
-    /// **The loop program `rows` write**: a complete-loop row alone is
+    /// **The loop `rows` write**: a complete-loop row alone is
     /// its own form, and every other list is the chain of its steps.
     ///
     /// # Errors
     ///
     /// [`RecordedProgramError::CarrierInChain`] for a complete-loop row
     /// among other rows — the lift's refusal of the same list.
-    pub fn program(rows: &[Self]) -> Result<LoopProgram<Formula>, RecordedProgramError> {
+    pub fn program(rows: &[Self]) -> Result<LoopEntry<Formula>, RecordedProgramError> {
         if let [
             Self(
-                whole @ (LoopProgram::Circle { .. }
-                | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Ellipse { .. }
-                | LoopProgram::Rectangle { .. }
-                | LoopProgram::Each { .. }),
+                whole @ (LoopEntry::Drawn(
+                    LoopProgram::Circle { .. }
+                    | LoopProgram::CircleSplit { .. }
+                    | LoopProgram::Ellipse { .. }
+                    | LoopProgram::Rectangle { .. },
+                )
+                | LoopEntry::Each { .. }),
             ),
         ] = rows
         {
@@ -398,17 +403,21 @@ impl HeldStep {
         let mut chain = Vec::with_capacity(rows.len());
         for Self(row) in rows {
             match row {
-                LoopProgram::Chain(steps) => chain.extend(steps.iter().cloned()),
-                LoopProgram::Circle { .. }
-                | LoopProgram::CircleSplit { .. }
-                | LoopProgram::Ellipse { .. }
-                | LoopProgram::Rectangle { .. }
-                | LoopProgram::Each { .. } => {
+                LoopEntry::Drawn(LoopProgram::Chain(steps)) => {
+                    chain.extend(steps.iter().cloned());
+                }
+                LoopEntry::Drawn(
+                    LoopProgram::Circle { .. }
+                    | LoopProgram::CircleSplit { .. }
+                    | LoopProgram::Ellipse { .. }
+                    | LoopProgram::Rectangle { .. },
+                )
+                | LoopEntry::Each { .. } => {
                     return Err(RecordedProgramError::CarrierInChain);
                 }
             }
         }
-        Ok(LoopProgram::Chain(chain))
+        Ok(LoopProgram::Chain(chain).into())
     }
 
     /// **`step` written fresh**: every argument a literal, in the unit
@@ -422,7 +431,7 @@ impl HeldStep {
         notation: Notation,
         noted: &dyn Fn(StepArg) -> Option<UnitDef>,
     ) -> Result<Self, RecordedProgramError> {
-        path_program(&[step], notation, &|_, arg| noted(arg)).map(Self)
+        path_program(&[step], notation, &|_, arg| noted(arg)).map(|step| Self(step.into()))
     }
 
     /// The step as one loop's program, its arguments addressed by role
@@ -485,7 +494,7 @@ impl HeldStep {
     #[must_use]
     pub fn verb(&self) -> Option<Verb> {
         match &self.0 {
-            LoopProgram::Chain(steps)
+            LoopEntry::Drawn(LoopProgram::Chain(steps))
                 if matches!(steps.as_slice(), [ProgramStep::AlongTrace { .. }]) =>
             {
                 None
@@ -696,7 +705,7 @@ impl HeldStep {
         notation: Notation,
     ) -> String {
         let mut said = match &self.0 {
-            LoopProgram::Chain(steps) => match steps.as_slice() {
+            LoopEntry::Drawn(LoopProgram::Chain(steps)) => match steps.as_slice() {
                 [ProgramStep::AlongTrace { sense }] => format!(
                     "along the trace, {}",
                     match sense {
@@ -924,7 +933,7 @@ pub fn declare_cusp(
     step: usize,
 ) -> Option<crate::session::SessionOp> {
     let base = written_steps_of(doc, profile)?;
-    let LoopProgram::Chain(steps) = base.loops.get(loop_ as usize)? else {
+    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = base.loops.get(loop_ as usize)? else {
         return None;
     };
     if step == 0 || step >= steps.len() {
@@ -1038,7 +1047,9 @@ impl CornerArcs {
                     .collect::<Result<Vec<_>, _>>()
                     .ok()?;
                 match HeldStep::program(&bent).ok()? {
-                    LoopProgram::Chain(bent) => Some((arc.step..arc.step + 1, bent)),
+                    LoopEntry::Drawn(LoopProgram::Chain(bent)) => {
+                        Some((arc.step..arc.step + 1, bent))
+                    }
                     _ => None,
                 }
             })
@@ -1194,7 +1205,7 @@ fn steps_spliced(
 ) -> Option<crate::session::SessionOp> {
     let mut loops = base.loops.clone();
     let mut ids = base.kept_in_place();
-    let LoopProgram::Chain(steps) = loops.get_mut(loop_)? else {
+    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = loops.get_mut(loop_)? else {
         return None;
     };
     let ids_of = ids.get_mut(loop_)?;
@@ -1258,7 +1269,7 @@ pub(crate) fn authored_unit<'a>(
 #[must_use]
 pub fn is_committed(
     base: &ProfileProgram<Formula>,
-    loops: &[LoopProgram<Formula>],
+    loops: &[LoopEntry<Formula>],
     ids: &[Vec<Option<StepId>>],
 ) -> bool {
     ids == base.kept_in_place().as_slice()
@@ -2200,7 +2211,7 @@ fn written_steps(
 ) -> Result<Vec<Vec<Step<f64>>>, PreviewError> {
     let mut programs = Vec::with_capacity(loops.len());
     for steps in loops {
-        programs.push(canonical(steps).map_err(PreviewError::Lowering)?);
+        programs.push(canonical(steps).map_err(PreviewError::Lowering)?.into());
     }
     // The LOOPS resolve, not a program: the plane a preview draws on
     // arrives as a placement ([`profile_plane`]). Nor a document: each
@@ -6183,8 +6194,11 @@ mod tests {
                 | ProgramArcData::Sweep { .. }
                 | ProgramArcData::ArcLen { .. } => false,
             };
-            let said =
-                super::HeldStep(LoopProgram::Chain(steps)).words(&doc, &[], Notation::CANONICAL);
+            let said = super::HeldStep(LoopProgram::Chain(steps).into()).words(
+                &doc,
+                &[],
+                Notation::CANONICAL,
+            );
             assert_eq!(said.contains("traced face 3"), written, "{mode:?}: {said}");
         }
     }
@@ -6445,7 +6459,7 @@ mod tests {
         };
         let node = RecipeNodeId::new(0, 1);
         let base = ProfileProgram {
-            loops: vec![square(0.01)],
+            loops: vec![square(0.01).into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::output(node, 0),
@@ -6458,7 +6472,7 @@ mod tests {
             "the drawn profile, unmoved, is committed"
         );
         assert!(
-            !super::is_committed(&base, &[square(0.02)], &ids),
+            !super::is_committed(&base, &[square(0.02).into()], &ids),
             "a moved loop is not"
         );
     }

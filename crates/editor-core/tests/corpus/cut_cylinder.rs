@@ -45,7 +45,7 @@ pub fn document() -> CorpusDoc {
     // with the same two arcs).
     let disc = LoopProgram::circle(0.0, 0.0, 0.5).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ids: Vec::new(),
         on: None,
     }));

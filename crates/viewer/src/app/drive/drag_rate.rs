@@ -52,7 +52,7 @@ impl Dragged {
 
     fn extrude(&mut self, outline: LoopProgram<Formula>, distance: Formula) -> RecipeNodeId {
         let profile = self.add(Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }));

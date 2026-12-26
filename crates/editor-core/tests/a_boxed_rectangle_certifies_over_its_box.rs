@@ -78,7 +78,7 @@ fn slab(half: f64, form: Form) -> (ProfileDoc, RecipeNodeId) {
         ])
     };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![lp],
+        loops: vec![lp.into()],
         ids: Vec::new(),
         on: None,
     }));

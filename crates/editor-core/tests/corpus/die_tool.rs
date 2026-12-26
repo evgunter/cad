@@ -104,7 +104,7 @@ pub fn document() -> CorpusDoc {
     let square = LoopProgram::polygon([(0.0, 0.0), (DIE_L, 0.0), (DIE_L, DIE_L), (0.0, DIE_L)])
         .expect("the die's square");
     let cube_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square],
+        loops: vec![square.into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -116,7 +116,7 @@ pub fn document() -> CorpusDoc {
 
     // ---- the master ball, poled along +Z (`die_pips`' construction) ----
     let ball_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc_program()],
+        loops: vec![half_disc_program().into()],
         ids: Vec::new(),
         on: None,
     }));

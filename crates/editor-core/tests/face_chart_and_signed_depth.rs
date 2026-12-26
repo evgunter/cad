@@ -60,12 +60,15 @@ fn block(w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [side(), len(0.0)],
-                [side(), side()],
-                [len(0.0), side()],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [len(0.0), len(0.0)],
+                    [side(), len(0.0)],
+                    [side(), side()],
+                    [len(0.0), side()],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -114,7 +117,7 @@ fn drawn_loop(
         doc,
         BodyRead::plain(Operand::from(body)),
         face,
-        vec![drawn],
+        vec![drawn.into()],
         on,
         &EvalOptions::default(),
         &CancelToken::new(),
@@ -828,7 +831,7 @@ fn a_pockets_tool_is_carried_over_its_lifted_reach() {
         );
         let ev = eval(&drawn_doc);
         let outline = editor_core::ProfileProgram {
-            loops: vec![disc(radius)],
+            loops: vec![disc(radius).into()],
             ids: Vec::new(),
             on: None,
         };
@@ -902,7 +905,7 @@ fn agrees_with_twin(
     let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), at, program.clone());
     let drawn = chart(&drawn_doc, profile);
     let outline = editor_core::ProfileProgram {
-        loops: vec![program],
+        loops: vec![program.into()],
         ids: Vec::new(),
         on: None,
     };
@@ -1117,7 +1120,7 @@ fn traced_and_twin(
     }
     let (drawn_doc, profile) = drawn_loop(&doc, copy, top.clone(), drawn_on, disc(radius));
     let outline = editor_core::ProfileProgram {
-        loops: vec![disc(radius)],
+        loops: vec![disc(radius).into()],
         ids: Vec::new(),
         on: None,
     };
@@ -1237,12 +1240,15 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
         let drawn_ev = eval(&drawn_doc);
         let drawn = chart_in(&drawn_ev, profile);
         let outline = editor_core::ProfileProgram {
-            loops: vec![outline(&[
-                ([0.0, y0], None),
-                ([2.0, y0], None),
-                ([2.0, y1], None),
-                ([0.0, y1], None),
-            ])],
+            loops: vec![
+                outline(&[
+                    ([0.0, y0], None),
+                    ([2.0, y0], None),
+                    ([2.0, y1], None),
+                    ([0.0, y1], None),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         };
@@ -1316,7 +1322,7 @@ fn a_moved_face_chart_refuses_in_a_frame_seat() {
         let (doc, profile) = fixture::insert(
             doc.clone(),
             Node::Profile(editor_core::ProfileProgram {
-                loops: vec![disc(0.25)],
+                loops: vec![disc(0.25).into()],
                 ids: Vec::new(),
                 on: Some(editor_core::DrawnOn {
                     frame: Operand::Pose(Box::new(moved)),

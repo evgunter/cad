@@ -38,7 +38,11 @@ pub const BOSS_H: f64 = 0.5;
 pub fn document() -> CorpusDoc {
     let mut r = Recorder::new();
     let disc = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, RADIUS).expect("a disc")],
+        loops: vec![
+            LoopProgram::circle(0.0, 0.0, RADIUS)
+                .expect("a disc")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));

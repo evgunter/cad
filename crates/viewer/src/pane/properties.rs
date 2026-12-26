@@ -5153,7 +5153,7 @@ mod verdict_tests {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         let added = session.perform(SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         });
         assert!(added.refusal.is_none(), "{:?}", added.refusal);
         let profile = *session.doc().ids().last().expect("the added profile");

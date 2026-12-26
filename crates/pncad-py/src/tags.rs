@@ -2253,7 +2253,6 @@ pub fn program_refusal_tag(err: &ProgramRefusal) -> &'static str {
         ProgramRefusal::StepIds(_) => "step_ids",
         ProgramRefusal::Trace(_) => "trace",
         ProgramRefusal::Unlisted { .. } => "unlisted",
-        ProgramRefusal::NestedBlock { .. } => "nested_block",
         ProgramRefusal::NotAnIndex { .. } => "not_an_index",
         ProgramRefusal::StrayIndexRead { .. } => "stray_index_read",
         ProgramRefusal::NotAPath(_) => "not_a_path",

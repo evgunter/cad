@@ -30,9 +30,9 @@ use crate::fixture::{axes_at, slid, value_slot};
 use crate::fixture::{face_vertices, insert, len, on_frame, out, step, table};
 
 use editor_core::{
-    Coord, DocEdit, EntityKind, Evaluation, LoopProgram, NameTable, NamedCell, Node, NodeErrorKind,
-    ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis, names::EntityKey,
-    names::Entry, names::Qualifier,
+    Coord, DocEdit, EntityKind, Evaluation, LoopEntry, LoopProgram, NameTable, NamedCell, Node,
+    NodeErrorKind, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, StableName, TargetAxis,
+    names::EntityKey, names::Entry, names::Qualifier,
 };
 use geom_core::Tol;
 
@@ -126,10 +126,13 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
         Mem::Rod(r, z0, dz) => {
             let square = vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)];
             let mut profile = crate::fixture::desc(vec![square]);
-            profile.loops = vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(*r),
-            }];
+            profile.loops = vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(*r),
+                }
+                .into(),
+            ];
             let (doc, p) = insert(doc, Node::Profile(profile));
             (
                 extrude(doc, p, *dz),
@@ -1496,7 +1499,11 @@ pub(crate) fn rod(doc: ProfileDoc, length: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle_split(0.0, 0.0, 0.3, 2, 0.0).unwrap()],
+            loops: vec![
+                LoopProgram::circle_split(0.0, 0.0, 0.3, 2, 0.0)
+                    .unwrap()
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -4403,7 +4410,7 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
 /// The prism over `loops` in `doc`, `h` up from its own origin.
 fn arced_prism(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<editor_core::Formula>>,
+    loops: Vec<LoopEntry<editor_core::Formula>>,
     h: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
@@ -4437,7 +4444,7 @@ fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         (3.0, 2.0, 0.0),
         (-2.0, 2.0, 0.0),
     ]);
-    arced_prism(doc, vec![rim, arced_square(-0.6)], 0.5)
+    arced_prism(doc, vec![rim.into(), arced_square(-0.6).into()], 0.5)
 }
 
 /// **A plate cut from two posts and a boss over its arced hole names each
@@ -4457,7 +4464,7 @@ fn arc_holed_plate(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
 fn a_plates_top_parted_by_posts_beside_an_arced_hole_is_named_by_their_walls() {
     let doc = ProfileDoc::empty_derived("posts_beside_an_arc", Tol::witness());
     let (doc, plate) = arc_holed_plate(doc);
-    let (doc, boss) = arced_prism(doc, vec![arced_square(-0.2)], 0.5);
+    let (doc, boss) = arced_prism(doc, vec![arced_square(-0.2).into()], 0.5);
     let up = axes_at([0.0, 0.0, 0.5], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
     let (doc, boss) = crate::fixture::against(doc, plate, boss, &up);
     let (doc, left) = add(doc, Some(plate), &b((-1.5, -0.5), (0.1, 0.9), (0.25, 0.75)));

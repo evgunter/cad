@@ -44,7 +44,7 @@ fn depth(r: &mut Recorder, half: f64) {
 /// A prism over `lp`, extruded `depth`.
 fn prism(r: &mut Recorder, lp: LoopProgram<editor_core::Formula>) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![lp],
+        loops: vec![lp.into()],
         ids: Vec::new(),
         on: None,
     }));

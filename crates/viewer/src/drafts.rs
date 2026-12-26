@@ -5,7 +5,7 @@
 //! [`Drafts`] is layer-3 state that never enters the document — an
 //! expression the user is typing is not an edit until they commit it —
 //! and its methods turn typed field values into [`Expr`](editor_core::Expr)s and
-//! [`LoopProgram`]s. Nothing here names `DocSession`, `ViewerApp` or
+//! [`LoopEntry`]s. Nothing here names `DocSession`, `ViewerApp` or
 //! `egui`; the panels write these fields and read nothing back.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
+    Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopEntry, Node,
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
     VarId, VarName, slot_admits,
 };
@@ -1134,7 +1134,7 @@ impl StepsEdit {
     /// # Errors
     ///
     /// [`HeldStep::program`]'s: a carrier among other steps.
-    pub(crate) fn programs(&self) -> Result<Vec<LoopProgram<Formula>>, RecordedProgramError> {
+    pub(crate) fn programs(&self) -> Result<Vec<LoopEntry<Formula>>, RecordedProgramError> {
         self.loops
             .iter()
             .map(|steps| HeldStep::program(steps))
@@ -4057,7 +4057,8 @@ mod tests {
                 Notation::DEFAULT,
                 &|_, _| None,
             )
-            .expect("the square lowers"),
+            .expect("the square lowers")
+            .into(),
         ];
         let node = Node::Profile(ProfileProgram {
             loops,
@@ -4564,8 +4565,11 @@ mod tests {
     fn held_path(steps: Vec<Step<f64>>) -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("drafts-ids", tol);
-        let loops =
-            vec![sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("finite")];
+        let loops = vec![
+            sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None)
+                .expect("finite")
+                .into(),
+        ];
         let node = Node::Profile(ProfileProgram {
             loops,
             ids: Vec::new(),
@@ -4589,12 +4593,15 @@ mod tests {
         let mm = pncad::quantity::unit_by_symbol("mm").expect("a unit");
         let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
         let node = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([zero(), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At([zero(), zero()]),
+                    ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

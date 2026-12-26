@@ -10,9 +10,9 @@ use crate::fixture;
 
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, DocEdit, EditError, EvalOptions, LoopProgram, Node, PathFault, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep, ProgramTarget, RecipeNodeId,
-    ValuePayload, apply,
+    CancelToken, DocEdit, EditError, EvalOptions, LoopEntry, LoopProgram, Node, PathFault,
+    ProfileDoc, ProfileProgram, ProgramArcData, ProgramRefusal, ProgramStep, ProgramTarget,
+    RecipeNodeId, ValuePayload, apply,
 };
 use fixture::{ang, insert, len, len2};
 use geom_core::test_support::RawEnds as _;
@@ -34,7 +34,7 @@ fn bent_steps() -> Vec<ProgramStep<editor_core::Formula>> {
     ]
 }
 
-fn path_of(loops: Vec<LoopProgram<editor_core::Formula>>) -> editor_core::AuthoredNode {
+fn path_of(loops: Vec<LoopEntry<editor_core::Formula>>) -> editor_core::AuthoredNode {
     Node::Path(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -44,7 +44,7 @@ fn path_of(loops: Vec<LoopProgram<editor_core::Formula>>) -> editor_core::Author
 
 fn bent() -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("a_path_node", Tol::witness());
-    insert(doc, path_of(vec![LoopProgram::Chain(bent_steps())]))
+    insert(doc, path_of(vec![LoopProgram::Chain(bent_steps()).into()]))
 }
 
 #[test]
@@ -107,7 +107,7 @@ fn a_path_evaluates_at_the_interval_lane_holding_the_f64_chain() {
 }
 
 /// What the edit door refuses a path's program with.
-fn refused_as(loops: Vec<LoopProgram<editor_core::Formula>>) -> ProgramRefusal {
+fn refused_as(loops: Vec<LoopEntry<editor_core::Formula>>) -> ProgramRefusal {
     let doc = ProfileDoc::empty_derived("a_path_node", Tol::witness());
     match fixture::insert_refused(&doc, path_of(loops)) {
         EditError::ProfileProgramRefused { refusal, .. } => *refusal,
@@ -123,13 +123,13 @@ fn a_path_is_exactly_one_open_chain_at_the_edit_door() {
     );
     assert_eq!(
         refused_as(vec![
-            LoopProgram::Chain(bent_steps()),
-            LoopProgram::Chain(bent_steps()),
+            LoopProgram::Chain(bent_steps()).into(),
+            LoopProgram::Chain(bent_steps()).into(),
         ]),
         ProgramRefusal::NotAPath(PathFault::LoopCount { loops: 2 })
     );
     assert_eq!(
-        refused_as(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap()]),
+        refused_as(vec![LoopProgram::circle(0.0, 0.0, 1.0).unwrap().into()]),
         ProgramRefusal::NotAPath(PathFault::CompleteLoop)
     );
 }
@@ -153,7 +153,7 @@ fn set_program_re_authors_a_path_and_keeps_it_a_path() {
         &doc,
         &DocEdit::SetProgram {
             node: path,
-            loops: vec![LoopProgram::Chain(longer)],
+            loops: vec![LoopProgram::Chain(longer).into()],
             ids,
             fresh: Vec::new(),
         },
@@ -168,7 +168,7 @@ fn set_program_re_authors_a_path_and_keeps_it_a_path() {
         &doc,
         &DocEdit::SetProgram {
             node: path,
-            loops: vec![circle],
+            loops: vec![circle.into()],
             ids: fresh_ids,
             fresh: Vec::new(),
         },
@@ -219,7 +219,7 @@ fn a_path_chain_that_closes_is_held_and_refused_when_evaluated() {
         &doc,
         &DocEdit::SetProgram {
             node: path,
-            loops: vec![LoopProgram::Chain(closing)],
+            loops: vec![LoopProgram::Chain(closing).into()],
             ids,
             fresh: Vec::new(),
         },
@@ -265,7 +265,7 @@ fn a_path_ending_where_no_leg_ends_is_unfinished_in_path_words() {
     ] {
         let ends = steps.len();
         let doc = ProfileDoc::empty_derived("a_path_node", Tol::witness());
-        let (doc, path) = insert(doc, path_of(vec![LoopProgram::Chain(steps)]));
+        let (doc, path) = insert(doc, path_of(vec![LoopProgram::Chain(steps).into()]));
         let (error, said) = refused_when_evaluated(&doc, path);
         assert!(error.is_unfinished(), "{name}: {error:?}");
         assert_eq!(error.raised_at(), ends, "{name}: refused at its end");
@@ -308,7 +308,7 @@ fn a_path_drawn_on_a_frame_refuses() {
         Tol::witness(),
     );
     let drawn = Node::Path(ProfileProgram {
-        loops: vec![LoopProgram::Chain(bent_steps())],
+        loops: vec![LoopProgram::Chain(bent_steps()).into()],
         ids: Vec::new(),
         on: Some(editor_core::DrawnOn {
             frame,
@@ -345,15 +345,15 @@ fn a_failed_path_keeps_the_legs_before_the_step_that_fails() {
     .expect("a length over a number");
     let (doc, unresolved) = insert(
         doc,
-        path_of(vec![LoopProgram::Chain(with_last(ProgramStep::Line(
-            zero_over,
-        )))]),
+        path_of(vec![
+            LoopProgram::Chain(with_last(ProgramStep::Line(zero_over))).into(),
+        ]),
     );
     let (doc, refused) = insert(
         doc,
-        path_of(vec![LoopProgram::Chain(with_last(ProgramStep::Line(len(
-            -1.0,
-        ))))]),
+        path_of(vec![
+            LoopProgram::Chain(with_last(ProgramStep::Line(len(-1.0)))).into(),
+        ]),
     );
     let ev = crate::corpus::eval::<f64>(&doc);
     assert!(ev.written(whole).is_none(), "its value is what is drawn");

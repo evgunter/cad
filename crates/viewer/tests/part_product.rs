@@ -533,7 +533,8 @@ fn the_product_entry_counts_copies_and_bounds_its_list() {
             .perform(SessionOp::AddProfile {
                 loops: vec![
                     pncad::document::LoopProgram::circle(0.01 * f64::from(k), 0.0, 0.002)
-                        .expect("a circle"),
+                        .expect("a circle")
+                        .into(),
                 ],
             })
             .made

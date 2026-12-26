@@ -5429,14 +5429,14 @@ mod tone_tests {
 mod extrude_default_depth {
     #![allow(clippy::expect_used, clippy::panic)]
 
-    use pncad::document::{Doc, LoopProgram, ProfileProgram};
+    use pncad::document::{Doc, LoopEntry, LoopProgram, ProfileProgram};
     use pncad::geom_core::Tol;
 
     use super::profile_extent;
     use crate::session::{DocSession, SessionOp};
 
     /// The x extent of a profile of `loops`, as the evaluation holds it.
-    fn extent(loops: Vec<LoopProgram<pncad::document::Formula>>) -> Option<(f64, f64)> {
+    fn extent(loops: Vec<LoopEntry<pncad::document::Formula>>) -> Option<(f64, f64)> {
         let tol = Tol::witness();
         let mut session =
             DocSession::inline(Doc::<ProfileProgram>::empty_derived("axis", tol), tol);
@@ -5457,7 +5457,7 @@ mod extrude_default_depth {
     fn the_extent_reaches_an_arcs_circle_where_no_vertex_does() {
         let split = LoopProgram::circle_split(0.02, 0.0, 0.005, 2, core::f64::consts::FRAC_PI_2)
             .expect("a finite circle");
-        let (lo, hi) = extent(vec![split]).expect("a circle has an extent");
+        let (lo, hi) = extent(vec![split.into()]).expect("a circle has an extent");
         assert!(
             (lo - 0.015).abs() < 1e-12 && (hi - 0.025).abs() < 1e-12,
             "the circle's whole width, not its seam's: {lo}..{hi}"
@@ -5608,7 +5608,7 @@ mod creation_nouns {
         };
         assert_eq!(minted_noun(&mut session, revolve), REVOLVE_NOUN);
         let add_profile = SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
         };
         assert_eq!(minted_noun(&mut session, add_profile), PROFILE_NOUN);
         let datum = SessionOp::AddDatum {

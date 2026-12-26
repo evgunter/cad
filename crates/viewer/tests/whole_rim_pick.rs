@@ -36,7 +36,7 @@ fn revolved(session: &mut DocSession, x0: f64, w: f64, h: f64, angle: f64) -> Re
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([x0, 0.0], w, h)],
+            loops: vec![common::rectangle_loop([x0, 0.0], w, h).into()],
         },
     );
     session_insert(
@@ -63,7 +63,7 @@ fn extruded_disc(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], SIDE * 0.5)],
+            loops: vec![common::circle_at([0.0, 0.0], SIDE * 0.5).into()],
         },
     );
     session_insert(
@@ -477,7 +477,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![meridian],
+            loops: vec![meridian.into()],
         },
     );
     let lid = session_insert(

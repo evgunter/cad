@@ -177,7 +177,7 @@ pub fn revolved(
     steps: Vec<editor_core::ProgramStep<editor_core::Formula>>,
 ) -> Revolved {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(steps)],
+        loops: vec![editor_core::LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: None,
     }));

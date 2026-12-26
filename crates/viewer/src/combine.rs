@@ -4618,7 +4618,11 @@ mod look_away_tests {
             (0.0, 0.02),
         ];
         let stepped = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+            loops: vec![
+                LoopProgram::polygon(corners)
+                    .expect("finite corners")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });

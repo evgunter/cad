@@ -287,7 +287,11 @@ fn a_long_older_body_is_priced_and_the_others_do_not_wait_for_it() {
         (0.03 * x, 0.03 * y)
     };
     let profile = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon((0..300).map(corner)).expect("finite")],
+        loops: vec![
+            LoopProgram::polygon((0..300).map(corner))
+                .expect("finite")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });

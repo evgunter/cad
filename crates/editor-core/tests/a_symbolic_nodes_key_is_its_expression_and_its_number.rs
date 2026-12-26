@@ -64,7 +64,9 @@ fn slab_by_a() -> (ProfileDoc, RecipeNodeId) {
     r.push(toleranced("b"));
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -279,11 +281,14 @@ fn holed_slab() -> ProfileDoc {
     r.push(toleranced("a"));
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
+                .unwrap()
+                .into(),
             LoopProgram::Circle {
                 centre: [crate::fixture::len(1.0), crate::fixture::len(1.0)],
                 radius: crate::fixture::len(0.25),
-            },
+            }
+            .into(),
         ],
         ids: Vec::new(),
         on: None,

@@ -10,21 +10,22 @@ use std::collections::BTreeSet;
 use crate::fixture::{self, ang, insert, len, len2, scl, step};
 use editor_core::{
     AuthoredNode, Dimension, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
-    Formula, FreeVar, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
-    OperandSlot, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, StepId, VarDecl, VarId, VarName,
-    load, save,
+    Formula, FreeVar, LineFault, LineMove, LoopEntry, LoopProgram, Maintenance, Node,
+    NodeErrorKind, Operand, OperandSlot, PieceRole, Pose2Def, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue,
+    StepId, VarDecl, VarId, VarName, load, save,
 };
 use geom_core::Tol;
 
 type Step = ProgramStep<Formula>;
 type Loop = LoopProgram<Formula>;
+type Entry = LoopEntry<Formula>;
 
 fn empty() -> ProfileDoc {
     ProfileDoc::empty_derived("review-10323", Tol::witness())
 }
 
-fn drawn(loops: Vec<Loop>, frame: Option<VarId>) -> AuthoredNode {
+fn drawn(loops: Vec<Entry>, frame: Option<VarId>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
         loops,
         ids: Vec::new(),
@@ -183,7 +184,7 @@ fn the_line_of_each_piece_is_the_segment_drawn() {
         let applied = editor_core::apply(
             &empty(),
             &DocEdit::InsertNode {
-                node: Box::new(drawn(loops, None)),
+                node: Box::new(drawn(loops.into_iter().map(Entry::from).collect(), None)),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -310,7 +311,7 @@ fn every_half_disc_makes_its_ball() {
                     let (d, f) = datum(doc);
                     (doc, frame) = (d, Some(f));
                 }
-                let (doc, half) = insert(doc, drawn(vec![lp.clone()], frame));
+                let (doc, half) = insert(doc, drawn(vec![lp.clone().into()], frame));
                 let piece = DrawnPiece {
                     role,
                     ..leg(&doc, half, 0, at)
@@ -371,8 +372,8 @@ fn mast() -> Loop {
 fn a_ring_reads_the_axis_of_a_line_of_another_profile() {
     for other_profile in [false, true] {
         let (doc, f) = datum(empty());
-        let (doc, turned) = insert(doc, drawn(vec![square(2.5)], Some(f)));
-        let (doc, other) = insert(doc, drawn(vec![mast()], Some(f)));
+        let (doc, turned) = insert(doc, drawn(vec![square(2.5).into()], Some(f)));
+        let (doc, other) = insert(doc, drawn(vec![mast().into()], Some(f)));
         let line = if other_profile {
             Pose2Def::along(leg(&doc, other, 0, 1))
         } else {
@@ -418,7 +419,7 @@ fn driven() -> (ProfileDoc, VarId, RecipeNodeId) {
         },
     );
     let w = doc.var_named("w").unwrap();
-    let (doc, profile) = insert(doc, drawn(vec![square(2.5)], None));
+    let (doc, profile) = insert(doc, drawn(vec![square(2.5).into()], None));
     let zero = Formula::zero(Dimension::Length);
     let line = Pose2Def::moved(
         SketchAxis::Y,
@@ -505,7 +506,7 @@ fn cut(doc: &ProfileDoc, of: &[RecipeNodeId]) -> Result<editor_core::SplitOutcom
 /// and a moved axis's drive with it.
 #[test]
 fn a_split_and_an_inline_carry_the_line() {
-    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone()], None));
+    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone().into()], None));
     let line = Pose2Def::along(leg(&doc, half, 0, 1));
     let (doc, ball) = insert(doc, revolve(half, line, TURN));
     let (driven_doc, _, washer) = driven();
@@ -542,8 +543,8 @@ fn a_split_and_an_inline_carry_the_line() {
 #[test]
 fn a_split_that_leaves_the_lines_profile_behind_is_said() {
     let (doc, f) = datum(empty());
-    let (doc, turned) = insert(doc, drawn(vec![mast_beside()], Some(f)));
-    let (doc, other) = insert(doc, drawn(vec![mast()], Some(f)));
+    let (doc, turned) = insert(doc, drawn(vec![mast_beside().into()], Some(f)));
+    let (doc, other) = insert(doc, drawn(vec![mast().into()], Some(f)));
     let line = Pose2Def::along(leg(&doc, other, 0, 1));
     let (doc, rev) = insert(doc, revolve(turned, line, TURN));
     let doc = fixture::place(doc, rev).0;
@@ -573,9 +574,9 @@ fn reload(doc: &ProfileDoc) -> Result<ProfileDoc, String> {
 fn every_state_the_doors_reach_opens_again() {
     let (doc, f) = datum(empty());
     let (doc, g) = datum(doc);
-    let (doc, a) = insert(doc, drawn(vec![mast_beside()], Some(f)));
-    let (doc, b) = insert(doc, drawn(vec![mast()], Some(f)));
-    let (doc, free) = insert(doc, drawn(vec![mast_beside()], None));
+    let (doc, a) = insert(doc, drawn(vec![mast_beside().into()], Some(f)));
+    let (doc, b) = insert(doc, drawn(vec![mast().into()], Some(f)));
+    let (doc, free) = insert(doc, drawn(vec![mast_beside().into()], None));
     let zero = || Formula::zero(Dimension::Length);
     let moved = Pose2Def::moved(
         SketchAxis::Y,
@@ -662,7 +663,7 @@ fn every_state_the_doors_reach_opens_again() {
 /// at a member of no block and a piece of a role its step never draws.
 #[test]
 fn a_file_refuses_what_the_door_refuses() {
-    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone()], None));
+    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone().into()], None));
     let line = Pose2Def::along(leg(&doc, half, 0, 1));
     let (doc, turned) = insert(doc, revolve(half, line, TURN));
     let member = DrawnPiece {
@@ -715,7 +716,7 @@ fn a_file_refuses_what_the_door_refuses() {
 /// place never takes it.**
 #[test]
 fn a_like_profile_never_takes_the_line() {
-    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone()], None));
+    let (doc, half) = insert(empty(), drawn(vec![half_discs()[0].1.clone().into()], None));
     let line = Pose2Def::along(leg(&doc, half, 0, 1));
     let (doc, turned) = insert(doc, revolve(half, line, TURN));
     let applied =
@@ -727,7 +728,10 @@ fn a_like_profile_never_takes_the_line() {
             .any(|m| matches!(m, Maintenance::StrandedAxis { .. })),
         "the drop is reported"
     );
-    let (now, twin) = insert(applied.doc, drawn(vec![half_discs()[0].1.clone()], None));
+    let (now, twin) = insert(
+        applied.doc,
+        drawn(vec![half_discs()[0].1.clone().into()], None),
+    );
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
@@ -745,7 +749,7 @@ fn a_like_profile_never_takes_the_line() {
         why(&ev, turned)
     );
     // Swapped while the old profile still stands: other coordinates.
-    let (now, twin) = insert(doc, drawn(vec![half_discs()[0].1.clone()], None));
+    let (now, twin) = insert(doc, drawn(vec![half_discs()[0].1.clone().into()], None));
     let swap = DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::Profile),
@@ -765,7 +769,7 @@ fn a_like_profile_never_takes_the_line() {
 /// inserted before the piece moves nothing.
 #[test]
 fn a_step_inserted_before_the_piece_keeps_the_line() {
-    let (doc, half) = insert(empty(), drawn(vec![mast()], None));
+    let (doc, half) = insert(empty(), drawn(vec![mast().into()], None));
     let old = ids(&doc, half, 0);
     let line = Pose2Def::along(leg(&doc, half, 0, 2));
     let (doc, turned) = insert(doc, revolve(half, line, TURN));
@@ -783,7 +787,7 @@ fn a_step_inserted_before_the_piece_keeps_the_line() {
         &doc,
         &DocEdit::SetProgram {
             node: half,
-            loops: vec![LoopProgram::Chain(steps)],
+            loops: vec![LoopProgram::Chain(steps).into()],
             ids: vec![vec![
                 Some(old[0]),
                 None,
@@ -822,7 +826,7 @@ fn a_step_inserted_before_the_piece_keeps_the_line() {
 /// the memo never answers with the other piece's body.
 #[test]
 fn a_memo_never_answers_for_another_piece() {
-    let (doc, half) = insert(empty(), drawn(vec![mast()], None));
+    let (doc, half) = insert(empty(), drawn(vec![mast().into()], None));
     let old = ids(&doc, half, 0);
     let line = Pose2Def::along(leg(&doc, half, 0, 1));
     let (doc, turned) = insert(doc, revolve(half, line, 1.0));
@@ -832,7 +836,7 @@ fn a_memo_never_answers_for_another_piece() {
         &doc,
         &DocEdit::SetProgram {
             node: half,
-            loops: vec![mast()],
+            loops: vec![mast().into()],
             ids: vec![vec![Some(old[0]), Some(old[2]), Some(old[1]), Some(old[3])]],
             fresh: Vec::new(),
         },
@@ -878,15 +882,15 @@ fn a_piece_of_a_blocks_member() {
         [x(-3.0), len(1.0)],
     ]);
     let loops = vec![
-        LoopProgram::rectangle(0.0, 0.5, 10.0, 6.0).unwrap(),
-        LoopProgram::Each {
+        LoopProgram::rectangle(0.0, 0.5, 10.0, 6.0).unwrap().into(),
+        LoopEntry::Each {
             index: Formula::var(k, Dimension::Count),
-            body: Box::new(body),
+            body,
         },
     ];
     let (doc, f) = datum(doc);
     let (doc, plate) = insert(doc, drawn(loops, Some(f)));
-    let (doc, turned) = insert(doc, drawn(vec![square(20.0)], Some(f)));
+    let (doc, turned) = insert(doc, drawn(vec![square(20.0).into()], Some(f)));
     let member = |m: u32| DrawnPiece {
         member: vec![(k, m)],
         ..leg(&doc, plate, 1, 2)

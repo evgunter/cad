@@ -2856,7 +2856,7 @@ mod one_reader {
             to(0.02, 0.01),
             Step::LineTo(Target::Start),
         ]);
-        let loops = vec![outline];
+        let loops = vec![outline.into()];
         common::session_insert(
             &mut session,
             viewer::session::SessionOp::AddProfile { loops },

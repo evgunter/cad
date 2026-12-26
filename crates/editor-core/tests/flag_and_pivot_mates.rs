@@ -62,10 +62,13 @@ pub(crate) fn rod(doc: ProfileDoc, r: f64, height: f64) -> (ProfileDoc, RecipeNo
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(r),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(r),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -436,10 +439,13 @@ pub(crate) fn turned(
 fn a_cone_and_a_torus_each_give_a_pivot() {
     let cone = fixture::desc(vec![vec![(0.25, 0.0), (1.25, 0.0), (0.25, 2.0)]]);
     let tube = ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(2.25), len(0.7)],
-            radius: len(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(2.25), len(0.7)],
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     };
@@ -779,10 +785,13 @@ pub(crate) const HOLE: [f64; 3] = [2.0, 1.5, 1.0];
 
 pub(crate) fn bolted(name: &str) -> Bolted {
     let mut program = fixture::desc(vec![vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)]]);
-    program.loops.push(LoopProgram::Circle {
-        centre: [len(HOLE[0]), len(HOLE[1])],
-        radius: len(0.5),
-    });
+    program.loops.push(
+        LoopProgram::Circle {
+            centre: [len(HOLE[0]), len(HOLE[1])],
+            radius: len(0.5),
+        }
+        .into(),
+    );
     let (doc, profile) = fixture::insert(empty(name), Node::Profile(program));
     let (doc, plate) = fixture::insert(
         doc,

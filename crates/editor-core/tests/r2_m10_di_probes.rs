@@ -538,7 +538,7 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let mut r = fixture::Recorder::new();
     let disc = LoopProgram::circle(0.0, 0.0, 0.75).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc],
+        loops: vec![disc.into()],
         ids: Vec::new(),
         on: None,
     }));

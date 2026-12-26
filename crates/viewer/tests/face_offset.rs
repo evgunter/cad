@@ -47,7 +47,7 @@ fn scene(label: &str) -> (DocSession, Tools, RecipeNodeId, RecipeNodeId) {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1])],
+            loops: vec![common::rectangle_at(BLOCK_AT, BLOCK[0], BLOCK[1]).into()],
         },
     );
     let block = common::session_insert(

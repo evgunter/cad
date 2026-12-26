@@ -1084,7 +1084,11 @@ fn a_copy_whose_rim_reaches_past_the_box_refuses_at_its_placement() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 10.0).expect("a circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(0.0, 0.0, 10.0)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -1149,14 +1153,17 @@ fn a_copy_whose_bulge_alone_is_past_the_box_refuses_at_its_placement() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, -r])),
-                ProgramStep::ArcTo(ProgramArcData::Bulge {
-                    target: ProgramTarget::Point(len2([0.0, r])),
-                    b: scl(1.0),
-                }),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::At(len2([0.0, -r])),
+                    ProgramStep::ArcTo(ProgramArcData::Bulge {
+                        target: ProgramTarget::Point(len2([0.0, r])),
+                        b: scl(1.0),
+                    }),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
