@@ -33,3 +33,15 @@ one edit can see this.
 **The cure** waits for the fork on
 `a-rank-change-leaves-readers-unsaveable`: whether a stored key says
 which index each of its numbers is for.
+
+**A plain member read does it too** (another designer's run, same
+commit), and there the family stays put. The binder is
+`{k in 0..3, j in 0..3}`, `xs` slides by `2·k`, and `assemble([xs[2, 1]])`
+reads the copy at x = 4.
+
+1. Make `j` a binder of its own. The read no longer fits, evaluation
+   refuses `MemberOutOfRange`, and the edit reports nothing.
+2. Nest `k` within `j`. The document saves and builds, with the copy at
+   x = 2: the key now says `j = 2, k = 1`.
+
+Where the family reads both indices, step 1 is refused (`TwoBinders`).
