@@ -148,8 +148,9 @@ fn write_one(store: &mut Workspace, name: &str, doc: &ProfileDoc, tol: Tol) {
 /// A count, never a verdict: the registry reports, it does not gate
 /// (`editor_core::checks`), and the scenes that report today —
 /// `checks`, whose finding is its subject, the teapot at ε 1e-12,
-/// whose spout the pot cannot join there, and the chain, whose joints
-/// no mate declares — are no reason to refuse their files.
+/// whose spout the pot cannot join there, and the chain, whose pins
+/// stand inside bars with no bores — are no reason to refuse their
+/// files.
 fn advisory(doc: &ProfileDoc, tol: Tol) -> String {
     let evaluation = evaluate::<f64>(doc, None, &CancelToken::new(), &EvalOptions::default(), tol)
         .expect("nothing stops the run");

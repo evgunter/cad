@@ -12,24 +12,25 @@
 //!
 //! Joint `k` carries a parameter `joint_k` at [`Dimension::Angle`],
 //! and joint `k`'s error has to move links `k..n` — that is what
-//! "down the chain" means. The document says so STRUCTURALLY: link 1
-//! is a copy of the bar in the world, spun by `joint_1`, and link `k` is
-//! a copy whose joint is MATED to link `k-1`'s far end, point on point,
-//! and spun about it. So where link `k` stands is read off link `k-1`,
-//! and nothing here transcribes the forward-kinematic sum
-//! `Σ LINK_LENGTH·(cos θ_i, sin θ_i)`. The sum is the check
-//! (`tests/chain.rs`): every bar and pin, at joints bent far past the
-//! study's.
+//! "down the chain" means. Link 1 is a copy of the bar in the world, spun
+//! by `joint_1`, and link `k` is a copy whose joint is MATED to link
+//! `k-1`'s far end, point on point, and spun about it. So WHERE a link
+//! stands is structural, read off its parent, and nothing here
+//! transcribes the forward-kinematic sum `Σ LINK_LENGTH·(cos θ_i,
+//! sin θ_i)`. That sum is the check (`tests/chain.rs`): every bar and
+//! pin, at joints bent far past the study's.
 //!
-//! The spin is the link's HEADING, `θ_k = joint_1 + … + joint_k`, and not
-//! its joint's angle, because a value charts on the world's axes and not
-//! on the parent's
+//! WHICH WAY a link points is not structural. Its spin is its heading,
+//! `θ_k = joint_1 + … + joint_k`, a running sum that [`chain`] keeps,
+//! because a value charts on the world's axes and not on the parent's
 //! (`work/doctail/a-placement-cannot-turn-about-a-point-or-an-axis.md`).
-//! The joint's angle alone can be said, by turning a frame that a frame
-//! mate reads, and it draws the same chain. Over a box of angles it is the
-//! worse sentence: a turn composed with its parent's is wider than one
-//! turn by their sum, and at four links the drive then certifies no leaf
-//! in its budget.
+//! A joint's own angle can be said, by turning a frame that a frame mate
+//! reads, and the chain it draws is the same. Over a box of angles it is
+//! the worse sentence. What a user writes first, "the parent's far end,
+//! turned by `joint_k`", refuses at the fourth link over the study.
+//! GAP: work/encl/a-frame-spun-about-its-own-axis-moves-its-origin-over-a-box.md
+//! Turned back on the link's side instead, it certifies, wider than the
+//! heading does, and the four-link drive certifies no leaf in its budget.
 //!
 //! # What the chain is made of
 //!
@@ -69,6 +70,7 @@
 //!    read off a corner and slid to the middle of the end
 //!    ([`corner_frame`]). A datum there would say it plainly, and a mate
 //!    reads only the body that it copies.
+//!    GAP: work/doctail/a-mate-cannot-read-a-datum-in-the-bodys-own-space.md
 //! 2. **The measure cannot reach the tip end face's centre.** The
 //!    closed form that gives a CENTRE exactly is cylinder × cylinder
 //!    (`eval::measure`'s `distance`, the axis distance); a planar end

@@ -227,7 +227,7 @@ mod tests {
                 }),
                 why: concat!(
                     "TEN placements — four bars, five pins, and the target pin — and TEN ",
-                    "copies: one bar extrude, each link placed against its parent, is ",
+                    "copies: one bar extrude, each link mated to its parent, is ",
                     "four copies, each its own output with its own names; the target ",
                     "stands in the world because the tip measure reads it beside the ",
                     "tip pin's copy. TEN at-rest findings, all interference and none ",
@@ -237,8 +237,7 @@ mod tests {
                     "with bars k-1 and k, the tip pin with bar 4 — and the target, standing ",
                     "where the tip pin does at nominal, with bar 4 and wholly with the ",
                     "tip pin (that one unlocalised, the two boundaries coinciding). ",
-                    "The bars' end caps only touch at the joints and are no at-rest finding. ",
-                    "No mate declares a joint",
+                    "The bars' end caps only touch at the joints and are no at-rest finding",
                 ),
             },
         ];

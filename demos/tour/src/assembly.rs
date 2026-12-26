@@ -9,11 +9,11 @@
 //! doors: `Workspace` to hold the documents, `InstantiatePart` to
 //! reference a part (an instance IS a placement, and its bundle of
 //! constraints says where it sits), values on the world's axes to
-//! place one in the world at a pose, a placement over an index to replicate one, `SetConstraints` to seat
-//! one part on another by a mate in the mover's bundle with the values
-//! that set the freedoms the mate leaves, a datum for the turntable and
-//! one spin about its axis, `SetVarValue` to turn it, `assemble` for the at-rest
-//! gate, `split`/`inline` to refactor, `update_to_store` to accept a
+//! place one in the world at a pose, a placement over an index to
+//! replicate one, `SetConstraints` to seat one part on another by a mate
+//! in the mover's bundle with the values that set the freedoms the mate
+//! leaves, a datum for the turntable and one spin about its axis,
+//! `SetVarValue` to turn it, `assemble` for the at-rest gate, `split`/`inline` to refactor, `update_to_store` to accept a
 //! new version of a part, and `save` / `load` to round-trip. What
 //! this stop reports it MEASURED on this run; what refuses, refuses
 //! typed and is printed with the recourse the library gave.
@@ -30,9 +30,8 @@
 //! touching. Both are real things a user models, and between them they
 //! cover the two halves of A5's validity story: the layout is DISJOINT
 //! and its at-rest check finds nothing; the stand TOUCHES, and its
-//! check finds nothing either, its two flush seats and the crate's rest included
-//! (see [`stand_scene`]). Three `SetVarValue`
-//! edits on `swing` render three poses, each re-running only the one
+//! check finds nothing either, its two flush seats and the crate's rest
+//! included (see [`stand_scene`]). Three `SetVarValue` edits on `swing` render three poses, each re-running only the one
 //! copy on the turntable (see [`poses`]).
 //!
 //! Every door this file uses is `pncad::…`, the tour's standing
@@ -1216,12 +1215,40 @@ const fn bench_swing(name: &'static str, degrees: f64) -> (f64, &'static str) {
     (degrees, name)
 }
 
+/// What each bench stop lists as its operations.
+macro_rules! bench_ops {
+    () => {
+        "post.pncad + shelf.pncad + crate.pncad -> \
+                     InstantiatePart x3 (into a new space) -> SetConstraints x2 (a Rest, plane on \
+                     flipped plane, and its slide x, slide y and spin, the whole bundle of the \
+                     copy it places) -> constructive solve; InstantiatePart (crate) -> \
+                     SetConstraints (a Rest, crate's bottom on the shelf's top face, and its \
+                     three values) -> Assemble -> Datum (the turntable) -> Place (one spin about \
+                     the datum's z, by swing) -> A10 product gather -> \
+                     SetVarValue(swing)"
+    };
+}
+
+/// What each bench stop says the bench is.
+macro_rules! bench_story {
+    () => {
+        "an ASSEMBLY document: two instances of a post document and one of a \
+                       shelf document, the shelf SEATED on both by mates — only the near post \
+                       is set down by values, the other two poses are solved — and the whole \
+                       bench spun about the axis of a TURNTABLE by a document parameter. \
+                       A crate rests on the shelf's top face, set where it stands by values, \
+                       by a mate that places it on the shelf, so it swings with the stand and \
+                       follows any edit of the shelf. One SetVarValue on the swing moves all four \
+                       parts, and re-runs one node"
+    };
+}
+
 /// **The three poses**: one `SetVarValue` on `swing` each, every
 /// evaluation fed the one before it as its memo.
 ///
-/// A swing re-runs the one copy on the turntable, and nothing else. Each pose is checked against the chain composed here
-/// and its volume against the bench's material, and its at-rest check
-/// is run again.
+/// A swing re-runs the one copy on the turntable, and nothing else. Each
+/// pose is checked against the chain composed here and its volume against
+/// the bench's material, and its at-rest check is run again.
 fn poses(
     ws: &Workspace,
     stand: &Stand,
@@ -1312,7 +1339,8 @@ fn poses(
 /// dimensions: the near post's authored spot, the shelf `POST_HEIGHT`
 /// up on it, the far post one shelf length minus a section along, and
 /// the crate on the shelf's top, [`CRATE_SLIDE`] along it from its
-/// centre. The parts are the bench's pieces in the order it lists them.
+/// centre. The bench's vertices are those of its four parts, each met
+/// once.
 ///
 /// The pivot is under the shelf's centre, so the shelf's eight corners
 /// keep their mean on it at every swing.
@@ -1334,8 +1362,8 @@ fn placed_as_composed(
             p[2],
         ]
     };
-    let bench_in_world = points(&instance_body(ev, bench.turned, "the bench", tol));
-    let mut placed = bench_in_world.as_slice();
+    // What is left of the bench's vertices once each part has met its own.
+    let mut placed = points(&instance_body(ev, bench.turned, "the bench", tol));
     for (instance, what, at) in [
         (stand.post_a, "the near post", [0.0, inset, 0.0]),
         (stand.shelf_i, "the shelf", [0.0, 0.0, POST_HEIGHT]),
@@ -1363,17 +1391,19 @@ fn placed_as_composed(
             &part,
             tol,
         ));
-        let (piece, rest) = placed
-            .split_at_checked(own.len())
-            .unwrap_or_else(|| panic!("{what}: one placed vertex per part vertex"));
-        placed = rest;
-        for (p, q) in own.iter().zip(piece) {
+        let mut piece = Vec::with_capacity(own.len());
+        for p in &own {
             let want = turn([p[0] + at[0], p[1] + at[1], p[2] + at[2]]);
-            assert!(
-                want.iter().zip(q).all(|(w, q)| (w - q).abs() < 1e-12),
-                "{what} at a swing of {swing} rad: the chain puts {p:?} at {want:?}, \
-                 evaluated {q:?}"
-            );
+            let met = placed
+                .iter()
+                .position(|q| want.iter().zip(q).all(|(w, q)| (w - q).abs() < 1e-12))
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{what} at a swing of {swing} rad: the chain puts {p:?} at {want:?}, \
+                         and no vertex left of the bench is there: {placed:?}"
+                    )
+                });
+            piece.push(placed.swap_remove(met));
         }
         if instance == stand.shelf_i {
             let n = piece.len() as f64;
@@ -2347,27 +2377,11 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
 
     // ONE cell for both framings, at the first swing. The assembled
     // bench and the flat-pack are the same part documents answering
-    // two questions — what the mates and the pin place, and
-    // what ships — and two independently-scaled panels make them look
+    // two questions — what the mates and the spin place, and what
+    // ships — and two independently-scaled panels make them look
     // like two subjects. The flat-pack's translation is AUTHORED into
     // its placements (see `layout_doc`), where a layout's placements
     // are its subject. The other two swings render on their own.
-    let bench_ops = "post.pncad + shelf.pncad + crate.pncad -> \
-                     InstantiatePart x3 (into a new space) -> SetConstraints x2 (a Rest, plane on \
-                     flipped plane, and its slide x, slide y and spin, the whole bundle of the \
-                     copy it places) -> constructive solve; InstantiatePart (crate) -> \
-                     SetConstraints (a Rest, crate's bottom on the shelf's top face, and its \
-                     three values) -> Assemble -> Datum (the turntable) -> Place (one spin about \
-                     the datum's z, by swing) -> A10 product gather -> \
-                     SetVarValue(swing)";
-    let bench_story = "an ASSEMBLY document: two instances of a post document and one of a \
-                       shelf document, the shelf SEATED on both by mates — only the near post \
-                       is set down by values, the other two poses are solved — and the whole \
-                       bench spun about the axis of a TURNTABLE by a document parameter. \
-                       A crate rests on the shelf's top face, set where it stands by values, \
-                       by a mate that places it on the shelf, so it swings with the stand and \
-                       follows any edit of the shelf. One SetVarValue on the swing moves all four \
-                       parts, and re-runs one node";
     let assembled = |counters: &str| {
         format!(
             "{counters}. ASSEMBLED: 4 solids, V = {BENCH_VOLUME:.6} m^3 at every swing; every \
@@ -2396,27 +2410,21 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                     bodies.extend(layout_body.take());
                     (
                         format!("the bench — on a turntable at {degrees} deg, and flat-packed"),
-                        "the bench on its turntable at the first swing, and beside it the post and \
-                     shelf documents laid out for shipping: ONE post instance patterned TWICE \
-                     plus the shelf, nothing touching, which is A5's disjoint half where the \
-                     at-rest check finds nothing at all. The bench: an ASSEMBLY document — two \
-                     instances of a post document and one of a shelf document, the shelf \
-                     SEATED on both by mates, only the near post set down by values — and a \
-                     crate resting on the shelf's top face, set where it stands by values \
-                     and placed on the shelf, the whole bench spun about a TURNTABLE's axis by \
-                     a document parameter",
-                        "post.pncad + shelf.pncad + crate.pncad -> \
-                     InstantiatePart x3 (into a new space) -> SetConstraints x2 (a Rest, plane on \
-                     flipped plane, and its slide x, slide y and spin, the whole bundle of the \
-                     copy it places) -> constructive solve; InstantiatePart (crate) -> \
-                     SetConstraints (a Rest, crate's bottom on the shelf's top face, and its \
-                     three values) -> Assemble -> Datum (the turntable) -> Place (one spin about \
-                     the datum's z, by swing) -> A10 product gather -> \
-                     SetVarValue(swing); and \
-                     InstantiatePart (into a new space) -> k = index(2) -> Place (a row over k) -> \
-                     Place x2 of its members \
-                     (values, a rotated pose) + InstantiatePart (values, a translated \
-                     pose) -> A10 product gather -> assemble",
+                        concat!(
+                            "the bench on its turntable at the first swing, and beside it the ",
+                            "post and shelf documents laid out for shipping: ONE post instance ",
+                            "patterned TWICE plus the shelf, nothing touching, which is A5's ",
+                            "disjoint half where the at-rest check finds nothing at all. The ",
+                            "bench: ",
+                            bench_story!()
+                        ),
+                        concat!(
+                            bench_ops!(),
+                            "; and InstantiatePart (into a new space) -> k = index(2) -> Place (a ",
+                            "row over k) -> Place x2 of its members (values, a rotated pose) + ",
+                            "InstantiatePart (values, a translated pose) -> A10 product gather -> ",
+                            "assemble"
+                        ),
                         format!(
                             "{}. FLAT-PACKED: 3 solids, V = {:.6} m^3; every product entity \
                          answers to a member-qualified name (the family's Member(k) over \
@@ -2428,8 +2436,8 @@ pub fn stops(work: &Path, tol: Tol) -> Vec<TourStop> {
                 } else {
                     (
                         format!("the bench — on a turntable at {degrees} deg"),
-                        bench_story,
-                        bench_ops,
+                        bench_story!(),
+                        bench_ops!(),
                         assembled(&counters),
                     )
                 };

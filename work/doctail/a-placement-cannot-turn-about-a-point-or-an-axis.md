@@ -1,7 +1,7 @@
 ---
 id: a-placement-cannot-turn-about-a-point-or-an-axis
 kind: issue
-title: An instance's values cannot turn a copy about a pivot point or an axis pose, so the tour spells the turntable as trig
+title: A copy seated by a mate cannot be turned about its seat by one relative angle, since a value beside the mate is a heading on the target's axes
 status: open
 opened: 2026-10-02
 priority: P3
