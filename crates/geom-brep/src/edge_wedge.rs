@@ -4119,15 +4119,14 @@ mod tests {
     }
 
     /// **A box of leaning walls answers as every member does**, over the
-    /// wall's lean, and over where the walk ends, so that a station's
-    /// parameter crosses the knot of the edge in some; and beside the lean at
-    /// which the walk first refuses. In the symbolic scalar, as a leaf reads
-    /// it.
+    /// wall's lean, and over where the walk ends, about the knot where the
+    /// edge's speed changes; and beside the lean at which the walk first
+    /// refuses. In the symbolic scalar, as a leaf reads it.
     ///
     /// A box may cut a span that a member carries whole, and then its record
     /// holds the middle station's verdicts and the member's does not. The two
-    /// answer alike, and no leaf certifies there, so that is told and not
-    /// refused.
+    /// answer alike, and a leaf whose witness parts from it so does not certify,
+    /// so that is told and not refused.
     #[test]
     fn a_box_of_walls_turning_together_answers_as_every_member() {
         use geom_core::test_support::members::{Tally, trial};
@@ -4172,32 +4171,30 @@ mod tests {
                 || format!("{of:?} leaning {lean} to {to}, over leans {leans}"),
             );
         };
-        // The stations stand at even shares of the walk, so one stands at the
-        // knot where the walk ends at a share's inverse of it.
-        let shares =
-            f64::from(u32::try_from(interior_stations(&line(0.0, 1.0), 0.0, 1.0).count()).unwrap())
-                + 1.0;
         let halves = [1e-3 * tol.eps(), tol.eps(), 1e-6, 1e-4];
-        let mut clean = 0;
+        let (mut clean, mut across) = (0, 0);
         for of in [Crease::Round, Crease::Knotted] {
             let least = match of {
                 Crease::Round => 0.06,
                 Crease::Knotted => 0.006,
             };
             let (mut leans, mut ends, mut turning) = <(Tally, Tally, Tally)>::default();
-            for _ in 0..test_utils::fuzz::scaled(4) {
-                let lean = least + (0.6 - least) * rng.unit().powi(3);
-                let half = halves[rng.below(4)];
-                read(&mut leans, of, [lean, 0.9], true, half);
-                let share = (shares / 2.0 + rng.unit() * (shares / 2.0 - 1.0)).ceil();
-                let off = half * [-2.0, -0.5, 0.0, 0.5, 2.0][rng.below(5)];
-                read(
-                    &mut ends,
-                    of,
-                    [lean, 0.5 * shares / share + off],
-                    false,
-                    half,
-                );
+            let lean = |rng: &mut test_utils::fuzz::Rng| least + (0.6 - least) * rng.unit().powi(3);
+            for _ in 0..test_utils::fuzz::scaled(3) {
+                let at = lean(&mut rng);
+                read(&mut leans, of, [at, 0.9], true, halves[rng.below(4)]);
+            }
+            if matches!(of, Crease::Knotted) {
+                for _ in 0..test_utils::fuzz::scaled(10) {
+                    // The walk ends at the knot at some members. A box with a
+                    // station's place about it, tried apart, left that
+                    // station's `WedgeChartRead::Crossing` open: no leaf.
+                    let half = [tol.eps(), 1e-7, 1e-6][rng.below(3)];
+                    let off = half * [-0.5, 0.0, 0.5][rng.below(3)];
+                    let at = lean(&mut rng);
+                    read(&mut ends, of, [at, 0.5 + off], false, half);
+                }
+                across = ends.answered;
             }
             let (mut a, mut b) = (0.0, 0.6);
             for _ in 0..60 {
@@ -4225,7 +4222,12 @@ mod tests {
                 );
             }
         }
-        assert!(clean >= 6, "{clean} clean {}", test_utils::fuzz::replay());
+        println!("{clean} clean, {across} of them ending across the knot");
+        assert!(
+            clean >= 6 && across >= 3,
+            "{clean} clean, {across} across {}",
+            test_utils::fuzz::replay()
+        );
     }
 
     /// **A turn that is never bounded names no cap**: the walls of the row
