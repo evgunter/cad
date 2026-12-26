@@ -2112,9 +2112,7 @@ pub fn mint_pcurves<T: AtRestPolicy>(
 #[cfg(any(test, feature = "test-support"))]
 // pcurve-posture: Maintains — IS the pass restricted to a face subset: clears exactly those faces'
 // rows, then re-mints exactly those faces. `Maintains` FOR A CALLER THAT LEAVES NO ROW OF A DEAD
-// HALF-EDGE: the two simultaneous offset doors kill none, and `join_edges_within` drops its dead
-// half-edges' rows first; it cannot discharge the whole-body claim by itself, and its own docs
-// carry why
+// HALF-EDGE: it cannot discharge the whole-body claim by itself, and its own docs carry why
 // tier1: survives — writes fields tier 1 does not constrain: pcurve caches of a face subset only;
 // no topology touched
 pub fn mint_pcurves_of<T: AtRestPolicy>(
@@ -2218,7 +2216,7 @@ pub use replace_face::{
 pub use revert::RevertError;
 pub use rim_wedge::{RimWedgeRead, TouchExtentRead};
 pub use ring_path::{RingPathRead, SplineWallPathRead};
-pub use rows::{FateRead, SlitRead, SplitRuleRead};
+pub use rows::{FateRead, SlitRead, SplitFinishRead, SplitRuleRead};
 pub use ruled_region::RuledRegionRead;
 pub use sector_shape::{ApexSectorRead, WithinSectorRead};
 pub use separating::SeparatingRead;
@@ -2244,9 +2242,7 @@ pub use splitting::{
     SplitPlane, SplitReduceError, SplitReduction, SplitResult, TangencyReadings,
     classify_neighborhood, plane_section, split, split_reduce, vertex_sides,
 };
-pub use splitting::{
-    SplitClassifyRead, SplitFaceRead, SplitFinishRead, SplitJoinRead, SplitOrderRead,
-};
+pub use splitting::{SplitClassifyRead, SplitFaceRead, SplitJoinRead, SplitOrderRead};
 pub use stands::StandsRead;
 pub use star::{GermOrderRead, StarCutRead};
 pub use tied_vertex::TiedVertexRead;

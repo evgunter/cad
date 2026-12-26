@@ -2,11 +2,10 @@
 id: the-embedding-doors-pair-budget-is-restated-in-the-sweep-and-topo-tests
 kind: issue
 title: The embedding doors' pair budget, 65,536, is restated in the sweep and topo test files, kept in step with editor_core's constant by prose
-status: dispatched
+status: open
 opened: 2026-12-22
 priority: P3
 cost: E
-branch: embedsmooth/quick-embedbudget
 ---
 
 ## Finding

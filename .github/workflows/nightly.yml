@@ -982,7 +982,7 @@ jobs:
       CARGO_PROFILE_DEV_OPT_LEVEL: "1"
       CARGO_PROFILE_TEST_OPT_LEVEL: "1"
       HELD_OUT_FEATURES: topo/per-op-postcondition
-      # As in ci.yml's test job: integration tests and three unit-test
+      # As in ci.yml's test job: integration tests and four unit-test
       # harnesses build at opt-level 0 (the wrapper says which and why).
       RUSTC_WORKSPACE_WRAPPER: ${{ github.workspace }}/scripts/rustc-test-crates-opt0.sh
       RUST_MIN_STACK: "8388608"
