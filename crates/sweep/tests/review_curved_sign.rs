@@ -226,6 +226,9 @@ enum Aims {
     Shallow,
     /// Within K·ε of the edge, at a sine of 1e-5 to 1e-1 to it.
     Slight,
+    /// Within K·ε of the edge or of the line it goes on by, up to 20 ε before
+    /// or past one of its ends, at a sine of 1e-3 to 1.
+    End,
 }
 
 /// A box of an aim: where, along what, which way the ray runs, and whether
@@ -264,6 +267,21 @@ fn aimed(
                 span: (a.min(b), a.max(b)),
                 along,
                 ray: ray.normalize(),
+            }
+        }
+        Aims::End => {
+            let mut off = |most: f64| most * (2.0 * rnd() - 1.0) * eps;
+            let (a, b, past, half) = (off(9.0), off(9.0), off(20.0), off(1.0));
+            let sine = 10f64.powf(-3.0 * rnd());
+            let turn = core::f64::consts::TAU * rnd();
+            let square = f.normal * turn.cos() + f.into * turn.sin();
+            // The box moves the aim along the edge, as often as off it.
+            let along = if rnd() < 0.5 { tau } else { along };
+            Aimed {
+                at: f.point + f.normal * a + f.into * b + tau * past,
+                span: (-half.abs(), half.abs()),
+                along,
+                ray: (tau * (1.0 - sine * sine).sqrt() + square * sine).normalize(),
             }
         }
         Aims::Slight => {
@@ -333,10 +351,10 @@ fn boxes_against_members(aims: Aims, draws: usize) -> ([usize; 2], Vec<String>) 
         };
         for _ in 0..draws {
             let near_end = rnd() < 0.4;
-            let fraction = if near_end {
-                0.03 * rnd() * rnd()
-            } else {
-                rnd()
+            let fraction = match aims {
+                Aims::End => f64::from(u8::from(rnd() < 0.5)),
+                _ if near_end => 0.03 * rnd() * rnd(),
+                _ => rnd(),
             };
             let frames = topo::test_support::edge_frames(&at, &[fraction], band);
             let f = &frames[(rnd() * frames.len() as f64) as usize];
@@ -439,6 +457,14 @@ fn a_box_of_rays_shallow_to_a_curved_edge_holds_its_members() {
 fn a_box_of_rays_at_a_slight_sine_to_a_curved_edge_holds_its_members() {
     let draws = test_utils::fuzz::scaled(1500) as usize;
     agrees(boxes_against_members(Aims::Slight, draws), 500);
+}
+
+/// **The same about an edge's ends**, to 20 ε before and past one: past it, a
+/// ray in band of the curve that the edge goes on by is not in band of the edge.
+#[test]
+fn a_box_of_rays_about_an_edges_end_holds_its_members() {
+    let draws = test_utils::fuzz::scaled(1500) as usize;
+    agrees(boxes_against_members(Aims::End, draws), 500);
 }
 
 /// The crossings of the ray from `q` along `ray`, started at advance
