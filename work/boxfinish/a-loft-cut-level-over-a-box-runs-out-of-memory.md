@@ -40,3 +40,19 @@ So what is likely growing is a search that writes its arithmetic as new expressi
 fits that. **Not known:** which search it is. Nothing here shows that it is the one of that row.
 
 **Next step:** a stack at the failing allocation, as that row has, to name the search.
+
+## Traced (2026-12-26, main `e3c2872b30`)
+
+Both documents still run out of 4 GB, in 12 s. The stack, at every sample taken that could be placed: `split` → `insert_crossings` →
+`certify::row_certificate` → `pcurve_cache::spline_incidence::read_samples_as`, the wall edge just cut read against its spline wall.
+
+**What holds the memory.** Each sample of the edge is read against one chart point, at a foot found in `f64`. Where that is not decided,
+the chart's cells are walked, up to 4,096 visits, every cell's net new expressions. On a wall and edge alone, four or five such
+samples take 3 GB, and an edge has at least 65.
+
+**Why the foot does not decide.** `NurbsSurface::eval_at` enters the foot as an opaque number (`geom::places::at_place`), on which the
+tier's read over a box declines, so the sample's motion and the chart point's do not cancel and the miss reads as wide as the box.
+Entered as a place, two of the four edges tried read on in 0.04 s, up to ±5e-2. The two whose direction is divided by its length do not.
+
+**Open.** On a spline wall this read is taken only where the row's certificate refused, or where its span is not shown to cover the edge
+(`pcurve_cache::incidence_ended`). What the certificate refused has not been seen, and a cure of the walk alone may leave a refusal.
