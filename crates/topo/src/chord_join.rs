@@ -3479,7 +3479,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     // or to, is that end: a foot is read to rounding, and the wall's
     // boundary is met at its own parameter.
     let row_end = |p: Point3<T>, t: T, end: T| -> Result<T, JoinError> {
-        if row.is_none() {
+        if row.is_none() || geom_brep::screw_stand::rvw("m12") {
             return Ok(t);
         }
         let off = Margin::norm3(p - carrier.eval(end));
@@ -3794,7 +3794,7 @@ fn run_back<T: Decide>(
                     geom_brep::Pcurve::IsoLine {
                         line,
                         at0,
-                        rate: T::zero() - rate,
+                        rate: if geom_brep::screw_stand::rvw("m13") { rate } else { T::zero() - rate },
                     },
                 ),
                 carrier,

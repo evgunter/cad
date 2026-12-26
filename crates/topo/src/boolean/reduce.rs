@@ -4768,6 +4768,12 @@ fn keeps_off_a_screw<T: Decide>(
     if wall.screw().is_none() {
         return false;
     }
+    if geom_brep::screw_stand::rvw("m7") {
+        return true;
+    }
+    if geom_brep::screw_stand::rvw("m8") {
+        return false;
+    }
     let edge = x.proven_edge(edge);
     let clear = [edge.record().he_plus, edge.record().he_minus]
         .into_iter()

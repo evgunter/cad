@@ -118,11 +118,19 @@ pub fn screw_rows_near<T: Decide>(
         + read(from.z)? * read(axis.z)?;
     let room = Interval::point(band.escalate()) * Interval::integer(2)
         + Interval::point(net.height_slack());
+    let room = if rvw("m11") { Interval::point(-3.0e-5) } else { room };
     let rows = |h: Interval| Some(h / read(stated.rise)? * Interval::point(net.chart_end()));
     let ends = |h: Interval| Some((certified_lo(rows(h)?), certified_hi(rows(h)?)));
     let (a, b) = (ends(height - room)?, ends(height + room)?);
     let (lo, hi) = (min_bound(a.0, b.0), max_bound(a.1, b.1));
     (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
+
+/// Reviewer's mutant switch (probes branch only).
+pub fn rvw(name: &str) -> bool {
+    static M: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    M.get_or_init(|| std::env::var("RVW_MUT").unwrap_or_default()) == name
 }
 
 struct Standing<'a, T: Real> {
@@ -160,7 +168,8 @@ impl<T: Decide> Standing<'_, T> {
         let high = low + rise * along;
         let least = low.min(high).max((-low).min(-high));
         let slack = Self::bound(self.net.height_slack());
-        if self.keeps_off(least - lean * Self::bound(self.far) - slack)? {
+        let lean_reach = if rvw("m1") { T::zero() } else { lean * Self::bound(self.far) };
+        if self.keeps_off(least - lean_reach - slack)? {
             return Ok(ScrewStand::Clear);
         }
         match decide_magnitude(
@@ -170,7 +179,8 @@ impl<T: Decide> Standing<'_, T> {
         )
         .map_err(|e| e.erased())?
         {
-            Magnitude::Positive => return Ok(ScrewStand::Crosses),
+            Magnitude::Positive if !rvw("m3") => return Ok(ScrewStand::Crosses),
+            Magnitude::Positive => {}
             Magnitude::Zero => {}
         }
         let height = -low / along;
@@ -186,6 +196,7 @@ impl<T: Decide> Standing<'_, T> {
         match above(rise - height)? {
             Sign::Zero => row(end, Some(ChartEnd::High)),
             Sign::Negative => Ok(ScrewStand::Crosses),
+            Sign::Positive if rvw("m4") => row(height / rise * end * Self::bound(1.0002), None),
             Sign::Positive => row(height / rise * end, None),
         }
     }
@@ -207,7 +218,7 @@ impl<T: Decide> Standing<'_, T> {
         let apart = off(frame.origin()).max(off(frame.origin() + frame.axis() * rise));
         let (far, near) = (Self::bound(self.far), Self::bound(self.near));
         let slack = Self::bound(self.net.height_slack());
-        let within = radius - apart - far;
+        let within = radius - apart - if rvw("m2") { near } else { far };
         let about = near * frame.axis().dot(axis).abs() - apart - radius;
         let beside = apart - rise * frame.axis().cross(axis).norm() - far - radius;
         Ok(if self.keeps_off(within.max(about).max(beside) - slack)? {

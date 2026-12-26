@@ -160,11 +160,13 @@ pub(crate) fn limbs(
     let refused = |limb, cause| SsiError::CertificateEscalated { limb, cause };
     match decide(SquareRowRead::OnBoth, Margin::<f64>::bound(sup), band) {
         Ok(Sign::Zero) => {}
+        Ok(_) if crate::screw_stand::rvw("m5") => {}
         Ok(_) => {
             return Err(unsupported(
                 "a known row is off its plane or its wall by more than the tolerance",
             ));
         }
+        Err(_) if crate::screw_stand::rvw("m5") => {}
         Err(e) => return Err(refused(SsiLimb::HullSup, e.erased())),
     }
     let (slope, stretch) = climb(wall, n);
@@ -172,6 +174,7 @@ pub(crate) fn limbs(
     let across = Margin::levered(point(slope) / point(stretch), extent);
     match decide(SquareRowRead::Across, across, band) {
         Ok(Sign::Positive) => {}
+        Ok(_) if crate::screw_stand::rvw("m6") => {}
         Ok(_) => {
             return Err(unsupported(
                 "a wall does not climb through a known row's plane at every point",

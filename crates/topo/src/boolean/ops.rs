@@ -3979,6 +3979,9 @@ fn screw_statement<T: Decide>(
             return Some(named);
         }
         let was = body.get_surface(named).ok()?;
+        if geom_brep::screw_stand::rvw("m9") {
+            return sides.iter().find(|(_, s)| s.screw().is_some()).map(|&(k, _)| k);
+        }
         sides
             .iter()
             .find(|(_, s)| s.shares_content_by(was, T::same_value))
@@ -4079,6 +4082,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let existing = body.proven_edge(edge).certified().cloned();
         match screw_statement(body, existing.as_ref(), [(s1, surf1), (s2, surf2)]) {
             ScrewStatement::Stands => continue,
+            ScrewStatement::Moved { .. } if geom_brep::screw_stand::rvw("m10") => continue,
             ScrewStatement::Moved { description, kind } => {
                 body.restate_edge(
                     crate::policy_lane::KernelSite::SeamAtRest,

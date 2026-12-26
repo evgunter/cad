@@ -251,7 +251,7 @@ fn read_capped<T: Decide>(
     let Some(cells) = cells else {
         return Reading::Unsettled(None);
     };
-    if cells.is_empty() {
+    if cells.is_empty() || (near.is_some() && geom_brep::screw_stand::rvw("m14")) {
         return Reading::OffCarrier;
     }
     let Some(trim) = Trim::of(body, face, chart, &cells, caps.pieces, band) else {

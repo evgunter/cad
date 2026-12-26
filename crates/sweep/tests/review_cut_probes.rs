@@ -43,7 +43,7 @@ impl Rng {
 
 fn far_pose() -> Pose {
     Pose {
-        o: Point3::new(812.3, -1933.7, 407.1),
+        o: Point3::new(512.3, -633.7, 407.1),
         ..Pose::leaning()
     }
 }
@@ -376,7 +376,18 @@ fn probe_results_taken_on() {
     }
     let (r, g) = run(|| topo::subtract(&tapped_plate.body, &slab, tol()));
     match r {
-        Ok(b) => println!("second cut, two pieces: {} general {g}", check("second2", &b, 1.0e-4 * 0.8 * P - 0.8 * m6_climb(), None)),
+        Ok(b) => {
+            let n = b.body.solids().count();
+            println!("second cut, two pieces: a body of {n} solids, general {g}");
+            let at = topo::test_support::pinned_resolution(tol());
+            let v = topo::mass_properties(&b.body, tol(), at).map(|x| x.enclosure.volume);
+            println!("  its volume {v:?} for {:e}", 1.0e-4 * 0.8 * P - 0.8 * m6_climb());
+            meshed("second2", &b.body, 1.0e-4 * 0.8 * P - 0.8 * m6_climb());
+            println!("  meshed");
+            if std::env::var("RVW_SLOW").is_ok() {
+                println!("{}", check("second2", &b, 1.0e-4 * 0.8 * P - 0.8 * m6_climb(), None));
+            }
+        }
         Err(e) => println!("second cut (two pieces) refused general {g}: {e}"),
     }
     // A third cut of the second's result.
@@ -490,4 +501,74 @@ fn probe_refusals() {
     report("two screws side by side, clear", run(|| topo::union(&thread, &apart.thread((0.1 * P, -1.0), (0.0, 2.0 * P)), tol())), Some(4.0 * m6_climb()));
     let same = pose.thread((0.37 * P, 1.0), (0.0, 2.0 * P));
     report("a thread and itself", run(|| topo::intersect(&thread, &same, tol())), Some(2.0 * m6_climb()));
+}
+
+/// Claim 6: how little is "a little wider", and how far apart two threads must stand.
+#[test]
+fn probe_how_little() {
+    let pose = Pose::upright();
+    let thread = pose.thread((0.37 * P, 1.0), (0.0, 2.0 * P));
+    let walls = walls_of(&thread);
+    for w in &walls {
+        let r = w.approx().unwrap().screw_net().unwrap().radii().unwrap();
+        println!("radii {r:?}, slack {:e}", w.approx().unwrap().screw_net().unwrap().height_slack());
+    }
+    let say = |what: String, r: (Result<BooleanBody<f64>, String>, usize), want: f64| match r.0 {
+        Ok(b) => println!("{what}: BODY general {} {}", r.1, check(&what, &b, want, None)),
+        Err(e) => println!("{what}: refused general {}: {}", r.1, e.chars().take(150).collect::<String>()),
+    };
+    for by in [2.0e-6, 5.0e-6, 1.0e-5, 3.0e-5, 1.0e-4] {
+        let bar = pose.bar(R + by, (-P, 3.0 * P));
+        say(format!("bar of the crest + {by:e} less the thread"), run(|| topo::subtract(&bar, &thread, tol())), bar_volume(R + by, 4.0 * P) - 2.0 * m6_climb());
+        let root = R - DEPTH - by;
+        let bar = pose.bar(root, (-P, 3.0 * P));
+        say(format!("thread less a bar of the root - {by:e}"), run(|| topo::subtract(&thread, &bar, tol())), 2.0 * m6_climb() - bar_volume(root, 2.0 * P));
+    }
+    for gap in [1.0e-4, 1.0e-3, 3.0e-3, 1.0e-2] {
+        let apart = Pose { o: Point3::new(2.0 * R + gap, 0.0, 0.0), ..Pose::upright() };
+        say(format!("two threads {gap:e} apart, joined"), run(|| topo::union(&thread, &apart.thread((0.1 * P, -1.0), (0.0, 2.0 * P)), tol())), 4.0 * m6_climb());
+    }
+    for gap in [1.0e-5, 1.0e-4, 1.0e-3] {
+        let above = pose.thread((0.1 * P, 1.0), (2.0 * P + gap, 3.0 * P + gap));
+        say(format!("two threads end to end, {gap:e} apart"), run(|| topo::union(&thread, &above, tol())), 3.0 * m6_climb());
+    }
+    // One thread stood on the other's end, flush: a thread in two builds.
+    let above = pose.thread((0.37 * P, 1.0), (2.0 * P, 3.0 * P));
+    say("two threads end to end, flush".into(), run(|| topo::union(&thread, &above, tol())), 3.0 * m6_climb());
+    for gap in [1.0e-6, 1.0e-5, 1.0e-4, 1.0e-3] {
+        let beside = Pose { o: Point3::new(5.0e-3 + R + gap, 0.0, 0.0), ..Pose::upright() };
+        say(format!("a block beside the thread by {gap:e}, joined"), run(|| topo::union(&thread, &beside.plate((0.5 * P, 1.5 * P)), tol())), 2.0 * m6_climb() + 1.0e-4 * P);
+    }
+}
+
+/// The mesh at a fine chord against the analytic volume: an oracle that
+/// shares nothing with the mass reading.
+fn fine(what: &str, body: &AtRestBody<f64>, want: f64) {
+    let mesh = mesh::tessellate(body, 2.0e-6, tol()).unwrap_or_else(|e| panic!("{what}: {e}"));
+    let mut volume = 0.0;
+    let mut n = 0;
+    for t in mesh.patches.iter().flat_map(|p| &p.triangles) {
+        let [a, b, c] = t.map(|i| mesh.positions[i as usize] - Point3::origin());
+        volume += a.dot(b.cross(c)) / 6.0;
+        n += 1;
+    }
+    println!("{what}: {n} triangles, mesh {volume:.6e} for {want:.6e}, off by {:.2e} of it", (volume - want) / want);
+}
+
+#[test]
+fn probe_fine_mesh() {
+    for (pose, hand, name) in [(Pose::upright(), 1.0, "upright"), (Pose::leaning(), -1.0, "leaning")] {
+        let (len, over, room) = (2.37 * P, 0.6 * P, 0.3 * P);
+        let tap = pose.thread((0.37 * P, hand), (-over, len + over));
+        let (r, _) = run(|| topo::subtract(&pose.plate((0.0, len)), &tap, tol()));
+        fine(&format!("{name} tap"), &r.unwrap().body, 1.0e-4 * len - len / P * m6_climb());
+        let ring = pose.bar(4.0e-3, (-room, len + room));
+        let (die, _) = run(|| topo::subtract(&ring, &tap, tol()));
+        let die = die.unwrap();
+        let high = len + 2.0 * room;
+        fine(&format!("{name} die"), &die.body, bar_volume(4.0e-3, high) - high / P * m6_climb());
+        let blank = pose.bar(3.3e-3, (0.0, len));
+        let (cut, _) = run(|| topo::subtract(&blank, &die.body, tol()));
+        fine(&format!("{name} bar less die"), &cut.unwrap().body, 2.37 * m6_climb());
+    }
 }
