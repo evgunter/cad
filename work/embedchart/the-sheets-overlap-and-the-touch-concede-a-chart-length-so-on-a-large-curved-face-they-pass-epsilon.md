@@ -125,3 +125,15 @@ blanket slack at the turn's scale is not sound
 "Mechanism"). The form that is: per copy, the larger of `few_ulps` at the
 stored end and at the cell, carried by `turned_copies`, with rows in both
 directions.
+
+## Read 2026-12-26 (nothing run)
+
+Is the touch's rounded add (merged above from `the-touch-rounds-its-own-slack-…`)
+still there? In one of its two places. The clip loop and `line_on_side` in
+`crates/topo/src/injective.rs` now go through `within_touch`, which takes the gap
+as `line - at` and compares it with `few_ulps(at)`, the form that section asks
+for. `vacuous` still compares `x <= hi + few_ulps(hi)` and
+`x >= lo - few_ulps(lo)`, so its slack is still rounded by the add. What is left
+of that item is those two lines, which could ask `within_touch` too, keeping
+their choice of the line's near or far end by `posed`.
+The metres question, and `chart_slack` in `sheets`, read as described above.

@@ -55,3 +55,26 @@ otherwise makes this a P0.
 
 **Closes when** `Meeting::point` says what it promises over a box, and every reader that
 decides at it is shown to ask for no more.
+
+## Read 2026-12-26 (nothing run)
+
+**The start of the list of readers**, from a text search for `m.point` in `crates/topo/src`. It is not complete: a
+reader that names its meeting otherwise is missed, and `geom-brep` and `sweep` were not searched.
+
+Decide at the meeting's own point:
+
+- `census.rs`, `meeting_witness`: at a crossing it reads one face's normal at `m.point` (`normal_at`), and then
+  whether the two faces' cones meet there (`cones_meet`). The answer is a `bool`, so this is the reader most like the
+  one that this row fears.
+- `boolean/reduce.rs`, `first_landing`: `landing` places each touch of `span_on_locus` in the face's trim
+  (`placement_on_carrier`). It is the reader under `touch_on_glued_locus`, which is measured above.
+
+Hand the point or the parameter on, and what is decided there was not followed: `loop_crossing.rs` (`meeting`, into
+`touch`), `census/curved.rs` (`meetings_of`, the point and both parameters), `rim_wedge.rs` (`crossings`),
+`boolean/slit.rs` (`crossing_named`, the point and the parameter), and `census.rs`'s `ContactPlace` list
+(`of`).
+
+Decides nothing at it in a shipped build: `census.rs`'s `edges_meet`, whose `PointMeeting` keeps the point only
+under `test` or `test-support`.
+
+**Next step:** likely the drive aimed at `meeting_witness`, with a shallow crossing of two edges over a box.

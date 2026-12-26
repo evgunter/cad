@@ -54,3 +54,28 @@ that the cut's discard rows (`BooleanNaming::discards`) hold only the cut's
 own: the faces that the inner union dropped between the pieces are in its
 steps' rows, which `Through::restate` (`crates/topo/src/boolean/material.rs`)
 does not pass on. Read from the code, and not checked.
+
+## Read 2026-12-26 (nothing run)
+
+The likely cause under "Where" does not hold in the code as it stands. The
+fused tool's own losses do reach the cut's rows: `lost_after`
+(`crates/topo/src/boolean/material.rs`) gathers each step's discard rows,
+`Through::lost_in` finds the cut's edges along them, and `Through::restate`
+pushes one `DiscardRow` each, with `bordered` empty and the stretches in
+`bordered_through`.
+
+So a row is either absent or present and not met. The words come from two
+places in `emit_topo.rs`: a holder that meets no wall while another has the
+same `holds`, and a tie of a name in which one row is `undivided`. Two places
+where a stretch can drop out: `lost_after` keeps a step's `bordered` stretch
+only where the edge is in that step's `seam_edges`, and `lost_in` needs the
+cut's edge to reach the recorded key by `split_parent` or `killed_lineage`.
+Next step: print `Through::lost` and the pushed rows for the first scene.
+
+Also: these faces are planes, so `Obstacles::held_walls`
+(`crates/editor-core/src/names/borders.rs`) reads them by `plane_walls`. That
+does not read the stretches first: a lost region borders a piece only where a
+`RegionSide` of it shares a `Line` with the piece's edge and the two run beside
+each other (`runs_beside`). A region in the cut's operand B gets its lines from
+`of_joined`, up `rim_chords`, `carved_lineage` and `split_parent`. So a line that
+does not match there is a second candidate, not told apart from the first.
