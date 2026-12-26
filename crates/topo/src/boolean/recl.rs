@@ -1462,7 +1462,7 @@ fn edges_survive(op: BooleanOp, inside: FlankRead) -> bool {
 fn line_sheets<T: Decide>(
     secs: &[BoolSector<T>],
     (axis, reach): Rep<T>,
-    arm: Lever<T>,
+    arm: geom_core::Lever<T>,
     band: Band,
 ) -> Result<Vec<super::sectors::LineSheet>, BooleanError> {
     use super::sectors::{LineSheet, every_holds, face_holds_ray};
