@@ -1429,9 +1429,8 @@ fn drawn_extent(preview: Option<&Result<ProfilePreview, PreviewError>>) -> Optio
 }
 
 /// What the edit door says while a held step lowers against the pen.
-pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace or runs to a coordinate along its \
-    heading, which only an evaluation lowers: the viewport shows the outline as the document has \
-    it";
+pub(crate) const PEN_UNDRAWN: &str = "a step reads a trace, which only an evaluation lowers: the \
+    viewport shows the outline as the document has it";
 
 /// **What a loop is called**, on its header row, on the picture and in a
 /// refusal: its place in the program, from zero.
@@ -6189,7 +6188,10 @@ mod tests {
                 super::StepRow::Step(Step::At(Point2::new(0.0, 0.0))),
                 super::StepRow::Step(line_to(0.03, 0.0)),
                 super::StepRow::Step(line_to(0.03, 0.02)),
-                super::StepRow::Written(" until x = 0 m".to_owned(), Some(Verb::LineTo)),
+                super::StepRow::Written(
+                    " until it crosses traced face 1 (crossing 1)".to_owned(),
+                    Some(Verb::LineTo),
+                ),
                 super::StepRow::Step(line_to(0.0, 0.02)),
                 super::StepRow::Step(Step::LineTo(Target::Start)),
             ]
@@ -6292,6 +6294,7 @@ mod tests {
             Step::Angle(_) => Step::Angle(HUGE),
             Step::Turn(_) => Step::Turn(HUGE),
             Step::Line(_) => Step::Line(HUGE),
+            Step::LineToCoordinate { axis, .. } => Step::LineToCoordinate { axis, at: HUGE },
             Step::Fillet { .. } => Step::Fillet { radius: HUGE },
             Step::LineTo(Target::Point(_)) => Step::LineTo(Target::Point(far)),
             Step::ArcTo(ArcData::End {

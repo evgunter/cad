@@ -76,10 +76,6 @@ pub struct TorusDisplacement<T: Real> {
     pub data: [(TorusDatum, Margin<T>); 4],
     /// The bound on the distance from either torus to the other.
     pub upper: T,
-    /// The minor-radius difference less the core's move: a lower bound
-    /// on that distance at every point (negative where it bounds
-    /// nothing).
-    pub across: T,
 }
 
 impl<T: geom_core::spline::SpanLocate> TorusDisplacement<T> {
@@ -117,7 +113,6 @@ impl<T: geom_core::spline::SpanLocate> TorusDisplacement<T> {
                 ),
             ],
             upper: tube + core,
-            across: tube - core,
         }
     }
 }
@@ -155,6 +150,7 @@ pub fn tori_coincide<T: Decide>(a: TorusData<T>, b: TorusData<T>, band: Band) ->
     if let Ok(Decided {
         sign: Sign::Zero,
         margin,
+        ..
     }) = upper
     {
         return TorusCoincidence::One(margin);
