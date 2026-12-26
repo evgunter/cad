@@ -14,6 +14,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Tol;
+use topo::construction::Construct;
 use topo::test_support::{finished, prism_z};
 use topo::{Body, ClassReading, ClassUnheld, FaceKey, MergeCoplanarError, SkippedRun};
 
@@ -103,6 +104,29 @@ fn wall(y: &[f64], first: usize) -> (Body<f64>, Vec<FaceKey>) {
 /// refusal, over exactly the wall, the body untouched and at rest.
 fn left(y: &[f64], first: usize) -> (ClassUnheld, String, Vec<FaceKey>) {
     let (mut body, strips) = wall(y, first);
+    // The strips' own edges, too flat for a corner, rest in a chart.
+    let scaffolds: Vec<_> = body
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            topo::edge_faces(&body, e)
+                .iter()
+                .all(|f| strips.contains(f))
+        })
+        .collect();
+    for edge in scaffolds {
+        let chart = body
+            .get_face(topo::edge_faces(&body, edge)[0])
+            .unwrap()
+            .surface;
+        let curve = body
+            .get_curve_geom(body.get_edge(edge).unwrap().curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap()
+            .clone();
+        body.set_edge_curve(edge, curve.restated_in_chart(chart), tol())
+            .expect("a strip's edge lies in its plane");
+    }
     let before = format!("{body:?}");
     let out = body
         .merge_coplanar_faces(tol())

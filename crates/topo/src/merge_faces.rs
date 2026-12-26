@@ -153,14 +153,14 @@ impl MergedGroup {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SkippedRun {
     /// Curved faces on one record, which stay cut: the merge's inventory
-    /// does not take them. A glue may have moved them onto that record.
+    /// does not take them. The merge may have moved them onto that record.
     OneRecord,
     /// Neighbours on several records that stay as they are (DESIGN
     /// `[topology.conventions]`): no one record is shown to hold them all,
-    /// facing as they face, or their merge refused further on. Its merge
-    /// moved no record, vertex or edge of them. Neighbours among them that
-    /// one record already held are merged, and a glue among them has acted,
-    /// each reported on its own.
+    /// facing as they face, or, for planes, their merge refused further on.
+    /// No record, vertex or edge of theirs moved for it. Neighbours among
+    /// them that one record already held are merged, and a glue among them
+    /// has acted, each reported on its own.
     Neighbours,
 }
 
@@ -2176,10 +2176,10 @@ impl MergeCoplanarError {
     }
 }
 
-/// **Which runs of neighbours could not be merged whole**, each with the
-/// refusal its merge met ([`NeighbourRuns::leave`]): the attempt that met
-/// them is thrown away.
-type Unfinished = Vec<(usize, MergeCoplanarError)>;
+/// **A run of neighbours that could not be merged whole**, by its place
+/// in [`NeighbourRuns`], with the refusal its merge met: the attempt that
+/// met it is thrown away.
+type Unfinished = (usize, MergeCoplanarError);
 
 impl<T: crate::props::AtRestPolicy> Body<T> {
     /// Merges every maximal run of adjacent same-plane faces (module
@@ -2530,11 +2530,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         let (merged, mut outcome) = loop {
             match self.merged_as(&runs, &kinds, band, tol)? {
                 Ok(merged) => break merged,
-                Err(unfinished) => {
-                    for (run, why) in unfinished {
-                        runs.leave(run, why);
-                    }
-                }
+                Err((run, why)) => runs.leave(run, why),
             }
         };
         outcome.pending = pending;
@@ -2660,7 +2656,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         // gate still panics on the tear there.
         // The edges' arena order, which the surgery below only thins.
         let edge_order = self.edge_order();
-        let mut unfinished: Unfinished = Vec::new();
         let mut work = self.clone();
         let mut surgery = work.begin_surgery();
         // A unit's acts run at its first group, after the group's contract,
@@ -2695,20 +2690,18 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     match (surgery.merge_group(rep, &rest, kind, tol), run) {
                         (Ok(group), _) => outcome.groups.push(group),
                         (Err(reason), Some(run)) if !reason.is_arena_fault() => {
-                            unfinished.push((run, reason));
-                            return Ok(Err(unfinished));
+                            return Ok(Err((run, reason)));
                         }
                         (Err(reason), _) => return Err(reason),
                     }
                 }
                 GroupRegime::RecordsASkip => {
-                    let mut stop = |reason| match run {
-                        Some(run) => unfinished.push((run, reason)),
-                        None => outcome.skipped.push(SkippedMerge {
+                    let mut stop = |reason| {
+                        outcome.skipped.push(SkippedMerge {
                             faces: core::iter::once(rep).chain(rest.iter().copied()).collect(),
                             run: SkippedRun::OneRecord,
                             reason,
-                        }),
+                        });
                     };
                     // A run whose absorption is known to end closed round
                     // its period needs no trial to be refused by.
@@ -2747,9 +2740,6 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     }
                 }
             }
-        }
-        if !unfinished.is_empty() {
-            return Ok(Err(unfinished));
         }
         // A unit whose only groups were set aside still acts.
         for tokens in core::mem::take(&mut acts).into_values() {
@@ -2794,7 +2784,7 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
                     .find_map(|f| runs.whole_at(f));
                 let refusal = MergeCoplanarError::of_kept_boundary(&boundary, refusal);
                 return match run {
-                    Some(run) => Ok(Err(vec![(run, refusal)])),
+                    Some(run) => Ok(Err((run, refusal))),
                     None => Err(refusal),
                 };
             }

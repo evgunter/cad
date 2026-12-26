@@ -523,11 +523,19 @@ fn lamina() -> (
 /// The lamina's tier-3 findings once every other check passes: its two
 /// faces are digons of zero area on one plane, so no face offers a ray
 /// to aim and its volume is zero, and check 7 refuses a solid whose
-/// orientation no reading decides; both wear the plane facing one way,
-/// each on a record of its own, so check 12 lets them stand.
+/// orientation no reading decides; and where both wear one record of the
+/// plane, facing one way, check 12 reads them one face across each chord.
 fn assert_only_its_orientation_unread(body: &Body<f64>) {
-    let found = validate_geometric(body, Tol::witness())
-        .expect_err("an unread orientation refuses the lamina");
+    let records: std::collections::BTreeSet<_> = body.faces().map(|(_, f)| f.surface).collect();
+    // Both of its edges: the merge's surgery refuses two digons of zero
+    // area (an outline would shrink to a vertex), so its kill set is not
+    // there to read, and check 12 reads each chord a glue.
+    let edges: Vec<_> = match records.len() {
+        1 => body.edges().map(|(k, _)| k).collect(),
+        _ => Vec::new(),
+    };
+    let found =
+        topo::test_support::but_mergeable_at(validate_geometric(body, Tol::witness()), &edges);
     assert!(
         matches!(
             found.as_slice(),
