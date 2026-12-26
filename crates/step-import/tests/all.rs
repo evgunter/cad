@@ -75,6 +75,8 @@ mod a_printed_rim_is_read_on_its_own_stretch;
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
 mod a_promotion_no_edge_carries_is_not_reported;
+#[path = "a_read_back_body_whose_seam_slides_shells.rs"]
+mod a_read_back_body_whose_seam_slides_shells;
 #[path = "a_relation_the_file_band_reads_zero_is_snapped.rs"]
 mod a_relation_the_file_band_reads_zero_is_snapped;
 #[path = "a_retimed_straight_rim_imports_on_its_wall.rs"]

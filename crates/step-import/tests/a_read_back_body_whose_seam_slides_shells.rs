@@ -1,0 +1,186 @@
+//! **A body read back from STEP shells where its inset slides a seam**: the
+//! file states each face's surface and each edge's curve on its own, and
+//! the import makes records of its own from them, so the cuts that the
+//! offset takes off and lays again are not the ones a boolean left.
+//!
+//! The wall is held to the drawing: the body less the same body drawn with
+//! every radius and free end inset, neither of which an offset makes.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::FRAC_PI_2;
+
+use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
+use step_import::{StepImport, import_step};
+use sweep::test_support::{finished, prism_at};
+use topo::{AtRestBody, BooleanResult};
+
+use crate::common;
+
+/// The thick rod's radius, and half its length.
+const BIG: f64 = 0.010;
+const HALF: f64 = 0.030;
+
+/// Two rods that cross: how the thick one is turned about itself, the thin
+/// one's turn and tilt, its radius, how far off its axis stands, and
+/// whether it is a hole or a branch.
+struct Pair {
+    label: &'static str,
+    turn: f64,
+    spin: f64,
+    tilt: f64,
+    thin: f64,
+    off: f64,
+    hole: bool,
+    half: f64,
+    wall: f64,
+}
+
+/// A rod of radius `r` about `z` over `span`, turned `spin` about itself,
+/// tilted `tilt` about `y`, moved `off` along `y`.
+fn rod(r: f64, span: (f64, f64), spin: f64, tilt: f64, off: f64) -> AtRestBody<f64> {
+    let tol = Tol::witness();
+    let round = vec![(Point2::new(-r, 0.0), 1.0), (Point2::new(r, 0.0), 1.0)];
+    let turned = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
+    let m = Affine3::translation(Vec3::new(0.0, off, 0.0))
+        * turned(Vec3::unit_y(), tilt)
+        * turned(Vec3::unit_z(), spin);
+    let body = prism_at(round, span.0, span.1 - span.0, tol);
+    let m = geom_core::test_support::rigid(&m, tol);
+    finished("a rod", topo::transform_rigid(&body, &m).unwrap(), tol)
+}
+
+/// `pair` with every radius and free end inset by `inset`.
+fn drawn(pair: &Pair, inset: f64) -> AtRestBody<f64> {
+    let half = pair.half - inset;
+    let big = rod(BIG - inset, (-half, half), pair.turn, 0.0, 0.0);
+    let (thin, span) = if pair.hole {
+        (pair.thin + inset, (-pair.half, pair.half))
+    } else {
+        (pair.thin - inset, (0.0, half))
+    };
+    let thin = rod(thin, span, pair.spin, pair.tilt, pair.off);
+    let tol = Tol::witness();
+    let made = if pair.hole {
+        topo::subtract(&big, &thin, tol)
+    } else {
+        topo::union(&big, &thin, tol)
+    };
+    match made {
+        Ok(BooleanResult::Body(made)) => made.body,
+        other => panic!("{}: it builds, got {other:?}", pair.label),
+    }
+}
+
+/// `body`'s volume and area.
+fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
+    let tol = Tol::witness();
+    let e = topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
+        .unwrap()
+        .enclosure;
+    (e.volume, e.surface_area)
+}
+
+fn a_read_back_body_shells(pair: &Pair) {
+    let (label, tol) = (pair.label, Tol::witness());
+    let made = drawn(pair, 0.0);
+    let text = step_export::step_string(&made, &step_export::StepOptions::default(), tol)
+        .unwrap_or_else(|e| panic!("{label}: it exports, got {e:?}"));
+    let back = match import_step(&text, &common::own_import_options(), tol) {
+        Ok(StepImport::Solid { body, .. }) => body,
+        Ok(other) => panic!("{label}: no solid, {other:?}"),
+        Err(e) => panic!("{label}: it reads back, got {}", e.render()),
+    };
+    let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
+    let shell = |body| {
+        topo::shell(body, pair.wall, tol, WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
+            .body
+    };
+    let got = shell(&back);
+    assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
+    let (volume, area) = measured(&got);
+    let rel = 1e-9 + 6e-3 * tol.eps() / want;
+    assert!(
+        (volume - want).abs() <= rel * want,
+        "{label}: volume {volume}, want {want}"
+    );
+    let delta = 1e-4;
+    let mesh = mesh::tessellate(&got, delta, tol)
+        .unwrap_or_else(|e| panic!("{label}: it meshes, got {e:?}"));
+    assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{label}");
+    mesh::validate::check_volume(&mesh, want, area, delta)
+        .unwrap_or_else(|e| panic!("{label}: the mesh's volume, {e:?}"));
+    let cells = |body: &AtRestBody<f64>| (body.faces().count(), body.edges().count());
+    assert_eq!(cells(&got), cells(&shell(&made)), "{label}");
+}
+
+/// **A seam runs into the hole on the inset wall**, which it stood clear
+/// of: at 40.1° it is 6.44 mm off the axis of a hole of 6 mm, and on the
+/// inset wall 5.80 mm off one of 7 mm.
+#[test]
+fn a_read_back_seam_that_slides_into_a_hole_is_cut_by_it() {
+    a_read_back_body_shells(&Pair {
+        label: "a drilled rod",
+        turn: 40.1_f64.to_radians(),
+        spin: 0.0,
+        tilt: FRAC_PI_2,
+        thin: 0.006,
+        off: 0.0,
+        hole: true,
+        half: HALF,
+        wall: 0.001,
+    });
+}
+
+/// **A branch's seam slides past the run's along their loop.** The
+/// branch's axis is 2 mm off the run's and its seam turned 0.37, so the
+/// seam meets the loop at `y = 2 − 6·sin 0.37 = −0.17` mm, and on the inset
+/// branch at `+0.19` mm; the run's stays at 0.
+#[test]
+fn a_read_back_seam_that_slides_past_another_shells() {
+    a_read_back_body_shells(&Pair {
+        label: "a tee",
+        turn: 0.0,
+        spin: 0.37,
+        tilt: FRAC_PI_2,
+        thin: 0.006,
+        off: 0.002,
+        hole: false,
+        half: HALF,
+        wall: 0.001,
+    });
+}
+
+/// **A seam leaves the loop**: the run's, 5.95 mm off the axis of a branch
+/// of 6 mm, and on the inset walls 5.65 mm off one of 5.5.
+#[test]
+fn a_read_back_seam_that_leaves_the_loop_shells() {
+    a_read_back_body_shells(&Pair {
+        label: "a tee off its loop",
+        turn: 0.595_f64.asin(),
+        spin: 0.3,
+        tilt: FRAC_PI_2,
+        thin: 0.006,
+        off: 0.0,
+        hole: false,
+        half: HALF,
+        wall: 0.0005,
+    });
+}
+
+/// **Two seams pass each other on a thin slanted loop**, whose arc round
+/// the tip outruns the ball its section is first read over.
+#[test]
+fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
+    a_read_back_body_shells(&Pair {
+        label: "a slanted hole",
+        turn: 0.1,
+        spin: 0.6,
+        tilt: 25.0_f64.to_radians(),
+        thin: 0.0015,
+        off: 0.0,
+        hole: true,
+        half: 0.080,
+        wall: 0.0005,
+    });
+}
