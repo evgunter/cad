@@ -230,6 +230,27 @@ pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
     }
 }
 
+/// **One edge's term of [`loop_vector_area`] about `ref_point`, its curve
+/// levered at its own start**: its vector area about its start vertex, and
+/// the triangle from `ref_point` to that vertex and the edge's end. The two
+/// sum to the edge's term about `ref_point`, and only the triangle, over
+/// two stored points, meets the lever from it. An edge far from the point
+/// its loop is read about then keeps its own width: read directly, each of a
+/// spline's Gauss nodes is levered, and its width with it. An edge with no
+/// stated vertices is levered at its carrier's start.
+///
+/// # Errors
+///
+/// As [`loop_vector_area`].
+pub fn edge_vector_area(
+    e: &LoopEdge<Interval>,
+    ref_point: Point3<Interval>,
+) -> Result<Vec3<Interval>, PropsError> {
+    let (start, end) = e.vertex_points().unwrap_or_else(|| e.traversal_ends());
+    let own = loop_vector_area(core::slice::from_ref(e), start)?;
+    Ok(own + (start - ref_point).cross(end - start) * Interval::from_f64(0.5))
+}
+
 /// **The plane a carrier that [`loop_vector_area`] refuses states it lies
 /// in**: a point of it, and its normal.
 #[derive(Debug, Clone, Copy)]
@@ -739,6 +760,59 @@ mod tests {
                 && certified_hi((along + against).abs()) < 1e-2,
             "the area changes sign with the traversal: {along:?}, {against:?}"
         );
+    }
+
+    /// **An edge read about its own start is the same vector area, and keeps
+    /// its own width far from the point**: a cubic about a point 800 m off
+    /// it, traversed either way, against [`loop_vector_area`]'s one reading.
+    /// Its own is at least eight times narrower there in every component.
+    #[test]
+    fn an_edge_far_from_the_point_is_levered_by_its_chord_alone() {
+        use geom_core::interval::{certified_hi, certified_lo};
+        let iv = Interval::from_f64;
+        let point = |x: f64, y: f64, z: f64| Point3::new(iv(x), iv(y), iv(z));
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(
+                geom_core::spline::Knots::from(
+                    geom_core::spline::KnotVector::clamped(
+                        vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.7, 1.0, 1.0, 1.0, 1.0],
+                        3,
+                    )
+                    .unwrap(),
+                )
+                .fixture_at(geom_core::Real::from_f64),
+                vec![
+                    point(0.1, 0.2, 0.3),
+                    point(1.1, 2.3, 0.7),
+                    point(2.7, 0.4, 1.9),
+                    point(3.1, 1.7, 0.6),
+                    point(4.9, 0.8, 1.2),
+                    point(5.3, 2.1, 0.4),
+                ],
+                vec![iv(1.0); 6],
+            )
+            .unwrap(),
+        ));
+        let far = point(600.3, -300.7, 400.1);
+        for forward in [true, false] {
+            let edge = LoopEdge::hand_built(carrier.clone(), iv(0.0), iv(1.0), forward, 0, 1);
+            let own = edge_vector_area(&edge, far).unwrap();
+            let direct = loop_vector_area(core::slice::from_ref(&edge), far).unwrap();
+            for (own, direct) in [(own.x, direct.x), (own.y, direct.y), (own.z, direct.z)] {
+                let width = |x: Interval| certified_hi(x) - certified_lo(x);
+                assert!(
+                    certified_lo(own) <= certified_hi(direct)
+                        && certified_lo(direct) <= certified_hi(own),
+                    "{own:?} and {direct:?}"
+                );
+                assert!(
+                    8.0 * width(own) <= width(direct),
+                    "{:e} against {:e}",
+                    width(own),
+                    width(direct)
+                );
+            }
+        }
     }
 
     /// **A constant weight is the polynomial arm's**: the cubic on one

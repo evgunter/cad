@@ -6824,7 +6824,7 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// points lie in the plane. So a region is cut along its spirics into
 /// **pieces**, the faces an edge with no stated plane still joins, and
 /// each piece is read about a point on every plane it is cut along: its
-/// own ([`region_point`]) moved onto them ([`point_on_planes`]). The
+/// own ([`piece_point`]) moved onto them ([`point_on_planes`]). The
 /// pieces' carries sum to
 /// `Σ_g (c_g − c)·A⃗(∂g)`, each spiric read as its chord's triangle about
 /// each side's point, and what is left of it, the points' distance along
@@ -6840,11 +6840,16 @@ fn reference_of<T: Decide>(body: &Body<T>, shell: ShellKey, regions: &[Vec<FaceK
 /// coincident faces of one wall merged, the same wall was two faces, one
 /// to a plane, meeting along a circle.)
 ///
-/// A region is cut only where reading it whole leaves it wide: it is the
-/// first or not far enough from `c` to carry whole, and its greatest lever
-/// from `c` is at least [`CARRY_REACH`] times the greatest any piece has
-/// from its own point ([`carried_in_pieces`]). A region that lies together
-/// is read as before.
+/// A region is cut only where it is long and the carry is narrow
+/// ([`carried_in_pieces`]). It is long where two of its curved pieces lie
+/// [`CARRY_REACH`] times as far apart as any piece reaches from its own
+/// point, which is the region's own: neither the shell's point nor the
+/// order of its faces enters. The carry is narrow where its width is at
+/// most ε times the pieces' areas, so that a measurement can still meet any
+/// resolution it may be asked for. A carry's lever is the region's length,
+/// so each edge is read about its own start and only its chord meets the
+/// lever ([`edge_vector_area`](geom_brep::props::edge_vector_area)). A
+/// region that lies together, or whose carry is wide, is read as one.
 ///
 /// # Only where it narrows
 ///
@@ -7005,9 +7010,9 @@ impl<T: Real> ReadAbout<T> {
 
 /// The carried regions among a shell's quadrature regions `quadrature`
 /// ([`References`]), read through `lane`: of each region whose every face
-/// is `held`, the region whole where it is not the first and lies far from
-/// the shell's point `c` ([`carried_whole`]), else its pieces where it is
-/// worth cutting ([`carried_in_pieces`]).
+/// is `held`, its pieces where it is long ([`carried_in_pieces`]), else the
+/// region whole where it is not the first and lies far from the shell's
+/// point `c` ([`carried_whole`]).
 fn region_carries<T: geom_core::Certifies>(
     body: &Body<T>,
     c: Point3<T>,
@@ -7021,10 +7026,10 @@ fn region_carries<T: geom_core::Certifies>(
         if !faces.iter().all(|f| held.contains(f)) {
             continue;
         }
-        let whole = (i > 0).then(|| carried_whole(body, c, &faces, lane));
-        match whole.flatten() {
-            Some(region) => out.push(region),
-            None => out.extend(carried_in_pieces(body, c, &faces, band, lane).unwrap_or_default()),
+        match carried_in_pieces(body, c, &faces, band, lane) {
+            Some(pieces) => out.extend(pieces),
+            None if i > 0 => out.extend(carried_whole(body, c, &faces, lane)),
+            None => {}
         }
     }
     out
@@ -7071,6 +7076,121 @@ fn lift_samples<T: geom_core::Certifies>(
         .collect()
 }
 
+/// **A piece of a region cut along its plane edges** ([`References`], "Cut
+/// where an edge states its plane"): its faces, its point, and what its
+/// term of the region's carry is read from.
+struct Piece<T: Decide> {
+    faces: Vec<FaceKey>,
+    /// Its point: [`piece_point`] of its faces, moved onto the plane of
+    /// each edge it is cut along ([`point_on_planes`]).
+    point: Point3<T>,
+    /// The point, lifted.
+    about: Point3<Interval>,
+    /// The greatest squared lever of its faces' samples from its point
+    /// ([`Levers::extent`]).
+    extent: f64,
+    /// Whether a face of it is curved.
+    curved: bool,
+    /// Its boundary, lifted, each edge with the face across it.
+    boundary: Vec<(LoopEdge<Interval>, FaceKey)>,
+}
+
+impl<T: geom_core::Certifies> Piece<T> {
+    /// The piece of `faces`; `None` where its edges or a sample of them do
+    /// not read.
+    fn of(body: &Body<T>, faces: Vec<FaceKey>, lane: QuadLane<T>) -> Option<Self> {
+        let (boundary, every) = region_edges(body, &faces)?;
+        let planes: Vec<_> = boundary
+            .iter()
+            .filter_map(|(e, _)| geom_brep::props::stated_plane(&e.carrier))
+            .collect();
+        let point = point_on_planes(piece_point(body, &faces), &planes, lane);
+        let about = lift_point(lane, point);
+        let levers = levers(&lift_samples(lane, &every), about, about)?;
+        Some(Self {
+            faces,
+            point,
+            about,
+            extent: levers.extent,
+            curved: levers.curved,
+            boundary: boundary
+                .iter()
+                .map(|(e, mate)| (lane.lift_edge(e), *mate))
+                .collect(),
+        })
+    }
+
+    /// `A⃗(∂g)` about its point, less each plane edge's bulge, which
+    /// [`unread_between`] reads off both its sides: a plane edge's chord,
+    /// and every other edge whole. `None` where an edge does not read and
+    /// states no plane.
+    fn vector_area(&self) -> Option<geom_core::Vec3<Interval>> {
+        use geom_brep::props::{edge_vector_area, planar_edge_area, vector_area_reads};
+        self.boundary
+            .iter()
+            .try_fold(geom_core::Vec3::zero(), |sum, (e, _)| {
+                Some(
+                    sum + if vector_area_reads(&e.carrier) {
+                        edge_vector_area(e, self.about).ok()?
+                    } else {
+                        planar_edge_area(e, self.about)?.chord
+                    },
+                )
+            })
+    }
+}
+
+/// Where a piece's point starts from: a curved face's reference vertex,
+/// as a region's does ([`region_point`]), or, for a piece of planes, the
+/// first's anchor ([`geom_brep::props::loops_anchor`]), the point its own
+/// area is read at. A plane's flux is its anchor's offset from the point
+/// dotted with its vector area, whose every component has a width once the
+/// plane is turned off the axes. So a long plane read about a corner of its
+/// own pays half its length times that width, though the corner lies on it.
+fn piece_point<T: Decide>(body: &Body<T>, faces: &[FaceKey]) -> Point3<T> {
+    let plane = |&f: &FaceKey| matches!(body.proven_face(f).surface(), Ok(Surface::Plane { .. }));
+    let anchor = || {
+        let loops = flat_loops(body.proven_face(faces[0])).ok()?;
+        let loops: Vec<_> = loops.into_iter().map(|(edges, _)| edges).collect();
+        geom_brep::props::loops_anchor(&loops).map(|anchor| anchor.at())
+    };
+    (faces.iter().all(plane))
+        .then(anchor)
+        .flatten()
+        .unwrap_or_else(|| region_point(body, faces))
+}
+
+/// What the plane edges between `pieces` leave unread of their carries'
+/// sum: over each such edge, its bulge times its two pieces' distance
+/// along its plane's normal. `None` where two pieces do not agree within ε
+/// there, or an edge that does not read leaves the region.
+fn unread_between<T: geom_core::Certifies>(pieces: &[Piece<T>], band: Band) -> Option<Interval> {
+    let mut sum = Interval::zero();
+    for (i, piece) in pieces.iter().enumerate() {
+        for (e, mate) in &piece.boundary {
+            if geom_brep::props::vector_area_reads(&e.carrier) {
+                continue;
+            }
+            let j = pieces.iter().position(|other| other.faces.contains(mate))?;
+            // Each such edge is met from both its sides, and what is left
+            // of the two is one term.
+            if j <= i {
+                continue;
+            }
+            let planar = geom_brep::props::planar_edge_area(e, piece.about)?;
+            let apart = (piece.about - pieces[j].about).dot(planar.normal);
+            // A poisoned reading compares false and is refused with the
+            // rest.
+            let agree = certified_hi(apart.abs()) <= band.zero();
+            if !agree {
+                return None;
+            }
+            sum = sum + planar.bulge * apart;
+        }
+    }
+    Some(sum)
+}
+
 /// **A region cut along its plane edges**, each piece read about a point
 /// of its own ([`References`], "Cut where an edge states its plane"):
 /// `None`, so that the region is read as one, where
@@ -7080,10 +7200,16 @@ fn lift_samples<T: geom_core::Certifies>(
 /// - two pieces' points do not stand within ε of each other along the
 ///   normal of an edge between them, as they do not where a piece has no
 ///   point on every plane it is cut along ([`point_on_planes`]);
-/// - its greatest lever from `c` is not [`CARRY_REACH`] times the
-///   greatest any piece has from its own point, over the samples
-///   [`far_from`] reads;
-/// - or the carry does not certify.
+/// - no two of its curved pieces' points stand [`CARRY_REACH`] times as far
+///   apart as the greatest lever any piece has from its own point: whether
+///   it does is the region's own, wherever the shell's point falls and
+///   whichever face is stored first;
+/// - or the carry is wider than ε times the pieces' areas. That is the one
+///   question here that reads the shell's point `c`, since the carry is the
+///   way to it. A measurement's resolution is never finer than ε, and it
+///   promises no less than half that over the whole surface, so such a carry
+///   leaves room to meet any; one wider is a width that no refinement of the
+///   faces narrows.
 ///
 /// The pieces' carries are one sum, which is on the first piece; the
 /// others' are zero.
@@ -7094,7 +7220,7 @@ fn carried_in_pieces<T: geom_core::Certifies>(
     band: Band,
     lane: QuadLane<T>,
 ) -> Option<Vec<RegionCarry<T>>> {
-    use geom_brep::props::{planar_edge_area, stated_plane, vector_area_reads};
+    use geom_brep::props::{stated_plane, vector_area_reads};
     let loops: Vec<(FaceKey, Vec<FlatLoop<T>>)> = faces
         .iter()
         .map(|&face| quadrature_loops(body, face).map(|loops| (face, loops)))
@@ -7105,71 +7231,45 @@ fn carried_in_pieces<T: geom_core::Certifies>(
     if pieces.len() < 2 {
         return None;
     }
-    let to = lift_point(lane, c);
-    let mut points = Vec::new();
-    let mut boundaries = Vec::new();
-    let (mut greatest, mut extent) = (0.0_f64, 0.0_f64);
-    for piece in &pieces {
-        let (boundary, every) = region_edges(body, piece)?;
-        let planes: Vec<_> = boundary
+    let pieces: Vec<Piece<T>> = pieces
+        .into_iter()
+        .map(|faces| Piece::of(body, faces, lane))
+        .collect::<Option<_>>()?;
+    let extent = pieces.iter().map(|p| p.extent).fold(0.0, f64::max);
+    let curved: Vec<Point3<Interval>> = pieces
+        .iter()
+        .filter(|p| p.curved)
+        .map(|p| p.about)
+        .collect();
+    let reach = CARRY_REACH * CARRY_REACH * extent;
+    let long = curved.iter().enumerate().any(|(i, p)| {
+        curved[i + 1..]
             .iter()
-            .filter_map(|(e, _)| stated_plane(&e.carrier))
-            .collect();
-        let point = point_on_planes(region_point(body, piece), &planes, lane);
-        let about = lift_point(lane, point);
-        let levers = levers(&lift_samples(lane, &every), about, to)?;
-        extent = extent.max(levers.extent);
-        if levers.curved {
-            greatest = greatest.max(levers.greatest);
-        }
-        points.push((point, about));
-        boundaries.push(boundary);
-    }
-    if greatest < CARRY_REACH * CARRY_REACH * extent {
+            .any(|q| certified_lo(p.distance_squared(*q)) >= reach)
+    });
+    if !long {
         return None;
     }
-    let mut sum = Interval::zero();
-    for (i, boundary) in boundaries.iter().enumerate() {
-        let about = points[i].1;
-        let mut area = geom_core::Vec3::zero();
-        let mut reads = Vec::new();
-        for (e, mate) in boundary {
-            let e = lane.lift_edge(e);
-            if vector_area_reads(&e.carrier) {
-                reads.push(e);
-                continue;
-            }
-            let planar = planar_edge_area(&e, about)?;
-            area = area + planar.chord;
-            let j = pieces.iter().position(|piece| piece.contains(mate))?;
-            // Each such edge is met from both its sides, and what is left
-            // of the two is one term.
-            if i < j {
-                let apart = (about - points[j].1).dot(planar.normal);
-                // A poisoned reading compares false and is refused with
-                // the rest.
-                let on = certified_hi(apart.abs()) <= band.zero();
-                if !on {
-                    return None;
-                }
-                sum = sum + planar.bulge * apart;
-            }
-        }
-        area = area + geom_brep::props::loop_vector_area(&reads, about).ok()?;
-        sum = sum + (about - to).dot(area);
+    let to = lift_point(lane, c);
+    let mut sum = unread_between(&pieces, band)?;
+    let mut area = 0.0;
+    for piece in &pieces {
+        let own = piece.vector_area()?;
+        area += certified_lo(own.norm());
+        sum = sum + (piece.about - to).dot(own);
     }
-    if !sum.is_certified() {
+    let narrow = sum.is_certified() && certified_hi(sum) - certified_lo(sum) <= band.zero() * area;
+    if !narrow {
         return None;
     }
     let carries = core::iter::once(sum).chain(core::iter::repeat(Interval::zero()));
     Some(
         pieces
             .into_iter()
-            .zip(points)
             .zip(carries)
-            .map(|((faces, (point, _)), carry)| RegionCarry {
-                faces,
-                point,
+            .map(|(piece, carry)| RegionCarry {
+                faces: piece.faces,
+                point: piece.point,
                 carry,
             })
             .collect(),
@@ -7252,8 +7352,6 @@ struct Levers {
     /// The least from the shell's point, over its curved faces' samples
     /// where it has any, else over its planes'.
     least: f64,
-    /// The greatest from the shell's point, over the same samples.
-    greatest: f64,
     /// The greatest from its own point, over every sample.
     extent: f64,
     /// Whether any face of it is curved.
@@ -7273,7 +7371,6 @@ fn levers(
         };
     let mut out = Levers {
         least: f64::INFINITY,
-        greatest: 0.0,
         extent: 0.0,
         curved: every.iter().any(|(_, plane)| plane.is_none()),
     };
@@ -7290,7 +7387,6 @@ fn levers(
             }
             if plane.is_none() || !out.curved {
                 out.least = out.least.min(to_c);
-                out.greatest = out.greatest.max(to_c);
             }
             out.extent = out.extent.max(to_g);
         }
@@ -7307,7 +7403,12 @@ fn carry_of(
     c_g: Point3<Interval>,
     c: Point3<Interval>,
 ) -> Option<Interval> {
-    let va = geom_brep::props::loop_vector_area(edges, c_g).ok()?;
+    let va = edges
+        .iter()
+        .try_fold(geom_core::Vec3::zero(), |sum, e| {
+            geom_brep::props::edge_vector_area(e, c_g).map(|own| sum + own)
+        })
+        .ok()?;
     let carry = (c_g - c).dot(va);
     carry.is_certified().then_some(carry)
 }

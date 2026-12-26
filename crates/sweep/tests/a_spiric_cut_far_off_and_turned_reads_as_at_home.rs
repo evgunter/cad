@@ -686,6 +686,161 @@ fn a_wall_between_two_parallel_planes_keeps_its_region_whole() {
     );
 }
 
+/// A prism 12 wide along `y` over `outline`, points `(x, z)`, united with
+/// tori about `y`, each `(R, r, x, z)`, and then moved by `pose`: an axis, an
+/// angle in degrees about it, and a translation.
+fn tori_on_a_prism(
+    outline: &[(f64, f64)],
+    tori: &[(f64, f64, f64, f64)],
+    (axis, degrees, by): (Vec3<f64>, f64, Vec3<f64>),
+) -> topo::Body<f64> {
+    use geom_core::Point2;
+    use sweep::test_support::{at_rest, extruded, sketch_from_axes};
+    let tol = Tol::witness();
+    // The profile's axes are `z` and `x`, and it is swept along `y`.
+    let plane = sketch_from_axes(
+        Point3::new(0.0, -6.0, 0.0),
+        Vec3::new(0.0, 0.0, 1.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        tol,
+    );
+    let outline: Vec<_> = (outline.iter())
+        .map(|&(x, z)| (Point2::new(z, x), 0.0))
+        .collect();
+    let prism = extruded(
+        plane,
+        vec![profile::test_support::bulge_loop(outline)],
+        12.0,
+        tol,
+    );
+    let moved = |b: &AtRestBody<f64>, by: Affine3<f64>| {
+        let by = geom_core::test_support::rigid(&by, tol);
+        finished("moved", topo::transform_rigid(b, &by).unwrap(), tol)
+    };
+    let union = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| {
+        topo::union(a, b, tol).unwrap().body().unwrap().body.clone()
+    };
+    let tori = tori
+        .iter()
+        .map(|&(big, small, x, z)| {
+            moved(
+                &torus(big, small),
+                Affine3::translation(Vec3::new(x, 0.0, z)),
+            )
+        })
+        .reduce(|a, b| union(&a, &b))
+        .unwrap();
+    let turn =
+        Affine3::rotation_about_axis(Point3::origin(), axis.normalize(), degrees.to_radians());
+    moved(
+        &union(&tori, &at_rest(&prism, tol)),
+        Affine3::translation(by) * turn,
+    )
+    .into_body()
+}
+
+/// **A region whose tori stand together is read as one, whichever face its
+/// shell stores first** (review of PR 11213, `k4`). An 80 m prism's top
+/// turns down by 10° at a corner. One torus stands astride the corner and one
+/// 3 m off it, and the whole is turned and moved. Its two long planes are
+/// quadrature faces, and the shell's point falls on the prism's far end in
+/// some rotations. Cut there, the region's carry was levered over the
+/// prism's 80 m, 1.8e-3 wide, and the pad stood at 3.0e-4 at 2e-12, where
+/// read as one it is 1.4e-6. *Breaks if* whether a region is long is asked
+/// of the shell's point.
+#[test]
+fn a_region_whose_tori_stand_together_is_read_as_one_from_every_point() {
+    if test_utils::eps_row(Tol::witness().eps()) == "1e-6" {
+        test_utils::vacuity::stood_down(
+            "eps 1e-6",
+            "the union refuses: a contact of the torus and the prism stands 1.45 ε off",
+        );
+        return;
+    }
+    let corner = (3.93923101, -0.694592711);
+    let body = tori_on_a_prism(
+        &[
+            (-80.0, -6.0),
+            (corner.0, -6.0),
+            corner,
+            (0.0, 0.0),
+            (-80.0, 0.0),
+        ],
+        &[(0.5, 0.125, 0.0, -0.3), (1.0, 0.25, 3.09782, -0.54623)],
+        (
+            Vec3::new(0.3, -0.5, 0.8),
+            40.0,
+            Vec3::new(600.0, -300.0, 400.0),
+        ),
+    );
+    let rotations = *topo::test_support::rotate_shell_faces(&mut body.clone(), 0)
+        .iter()
+        .max()
+        .unwrap();
+    for k in 0..rotations {
+        let mut turned = body.clone();
+        topo::test_support::rotate_shell_faces(&mut turned, k);
+        let regions = region_carries_of(&turned);
+        assert!(
+            regions
+                .iter()
+                .flat_map(|(_, regions)| regions)
+                .all(|(_, carry)| carry.is_none()),
+            "rotation {k}: {regions:?}"
+        );
+    }
+}
+
+/// **A long plane is read about its own middle, not a corner of it**: a
+/// 200 m prism turned off every axis, its long top cut by three small tori
+/// from end to end. Its region is read in pieces, and the top is one. Off
+/// the axes every component of the top's vector area has a width, and about
+/// a corner that width met half the prism's length: 3.13e-5 at every
+/// rotation at 1e-9, where the best of the rotations read whole is 1.13e-6
+/// and the worst 6.22e-5. About its anchor every rotation reads 7.8e-7,
+/// pinned within 1.1×. At the least ε the way back to the shell's point is
+/// wider than ε times the area where that point is the prism's far end, so
+/// the region is read whole there, at 1.92e-6. *Breaks if* a piece of planes
+/// is read about a vertex.
+#[test]
+fn a_long_plane_turned_off_the_axes_is_read_about_its_middle() {
+    let body = tori_on_a_prism(
+        &[
+            (-200.0, -6.0),
+            (-2.30940108, -6.0),
+            (-2.30940108, -4.0),
+            (0.0, 0.0),
+            (-200.0, 0.0),
+        ],
+        &[
+            (0.05, 0.005, 0.0, -0.03),
+            (0.05, 0.0125, -186.964, 0.0),
+            (2.0, 0.2, -119.151, 0.6),
+        ],
+        (
+            Vec3::new(1.0, 2.0, -0.5),
+            133.0,
+            Vec3::new(-60.0, 45.0, 80.0),
+        ),
+    );
+    let widest = match test_utils::eps_row(Tol::witness().eps()).as_str() {
+        "1e-6" | "1e-9" => 7.8e-7,
+        "least" => 1.92e-6,
+        _ => {
+            test_utils::vacuity::stood_down(
+                "non-matrix eps",
+                "the pads are measured at the matrix rows",
+            );
+            return;
+        }
+    };
+    let pads = pads_over_rotations(&body);
+    assert!(
+        pads.iter().all(|&pad| pad <= 1.1 * widest),
+        "{pads:?}, measured {widest:e}"
+    );
+}
+
 /// The two tori on a bar's one shell, its two quadrature regions, and the
 /// far one's carry.
 fn far_region(body: &topo::Body<f64>) -> (Vec<topo::FaceKey>, geom_core::Interval) {

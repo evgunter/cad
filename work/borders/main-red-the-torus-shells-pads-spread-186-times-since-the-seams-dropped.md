@@ -71,7 +71,7 @@ written.
 A spiric states the plane that it lies in, so two faces that meet along it can
 be read about two points of that plane with nothing left between them but
 rounding. `topo::props`' `References` ("Cut where an edge states its plane")
-now cuts a region there, where reading it whole would leave it wide. The pads
+now cuts a long region there. The pads
 are then within 1.00001 times of each other, and the widest is 3.39e-5: less
 than the 8.55e-5 before PR 10527, because the top face is read about a point of
 its own plane.
