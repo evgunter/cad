@@ -823,6 +823,324 @@ pub fn stages(body: &AtRestBody<f64>, m: &Curve, share: f64, stages: &str, tol: 
     }
 }
 
+
+/// **The body assembled in memory as a revolve door would lay it**: the
+/// exact walls handed over, no net split and no recognition run. Chords
+/// first, then the surfaces, then each edge on the carrier it is, then
+/// each edge described as it rests (`describe_at_rest`), as the revolve's
+/// and the loft's upgrade passes do.
+pub fn built<T>(body: &str, turn_name: &str, tol: Tol) -> Result<topo::Body<T>, String>
+where
+    T: geom_core::Decide + topo::AtRestPolicy,
+{
+    use std::sync::Arc;
+    use geom::{Curve3, NurbsSurface, Surface};
+    use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, StatedCurve};
+    use geom_core::spline::KnotVector;
+    use topo::construction::{Construct as _, FaceSurface, MefSite, MevSite};
+    let m = meridian(body);
+    let (arcs, closed) = turn(turn_name);
+    let s = scale();
+    let poles = m.pts[0].0 == 0.0;
+    let f = T::from_f64;
+    let at = |p: [f64; 3]| Point3::new(f(p[0] * s), f(p[1] * s), f(p[2] * s));
+    let knots = |c: &Curve| {
+        geom_core::spline::Knots::from(KnotVector::clamped(c.knots.clone(), c.degree).unwrap())
+            .fixture_at(T::from_f64)
+    };
+    let walls: Vec<Arc<NurbsSurface<T>>> = arcs
+        .iter()
+        .map(|a| {
+            let (p, w) = net(a, &m);
+            Arc::new(
+                NurbsSurface::new(
+                    knots(a),
+                    knots(&m),
+                    p.into_iter().map(at).collect(),
+                    w.into_iter().map(f).collect(),
+                )
+                .unwrap(),
+            )
+        })
+        .collect();
+    let n = arcs.len();
+    let ends = [m.pts[0], *m.pts.last().unwrap()];
+    let point = |i: usize, e: usize| {
+        let (x, y) = arcs[i % n].pts[0];
+        at([ends[e].0 * x, ends[e].0 * y, ends[e].1])
+    };
+    let circle = |i: usize, e: usize, back: bool| {
+        let (x, y) = arcs[i].pts[0];
+        let axis = if back { -Vec3::unit_z() } else { Vec3::unit_z() };
+        let c = geom::Circle::new(
+            geom::Frame::new(at([0.0, 0.0, ends[e].1]), axis, Vec3::new(f(x), f(y), T::zero())),
+            geom_core::Size::new(f(ends[e].0 * s)).unwrap(),
+        );
+        let turn = f(TAU / if closed { n as f64 } else { 4.0 });
+        EdgeCurveSpec::arc_of_circle(StatedCurve::new(Curve3::Circle(c)), T::zero(), turn)
+            .expect("a circle states an arc")
+    };
+    let fail = |what: &str| {
+        let what = what.to_owned();
+        move |e: topo::EulerOpError| format!("{what}: {}", clip(&format!("{e:?}")))
+    };
+    let mut b = topo::Body::<T>::new();
+    let seed = b.mvfs(point(0, 0), FaceSense::ALONG).map_err(fail("mvfs"))?;
+    let lone = MevSite::Lone { r#loop: seed.r#loop };
+    let mut wall_faces = vec![seed.face; n];
+    let mut planes: Vec<(topo::FaceKey, Surface<T>)> = Vec::new();
+    let mut meridians = Vec::new();
+    let plane = |o: [f64; 3], n: [f64; 3], u: [f64; 3]| {
+        let v = |a: [f64; 3]| Vec3::new(f(a[0]), f(a[1]), f(a[2]));
+        Surface::Plane { frame: geom::Frame::new(at(o), v(n), v(u)) }
+    };
+    let mut rims: Vec<(topo::EdgeKey, usize, usize, bool)> = Vec::new();
+    if poles {
+        let up = b.mev_line(lone, point(0, 1), tol).map_err(fail("mev"))?;
+        meridians.push(up.edge);
+        if closed {
+            let mut right = up.he_plus;
+            let mut rest = Vec::new();
+            for i in (1..n).rev() {
+                let c = b
+                    .mef_chord(MefSite::Chords { he1: right, he2: up.he_minus }, tol)
+                    .map_err(fail("mef"))?;
+                wall_faces[i] = c.face;
+                rest.push(c.edge);
+                right = c.he_plus;
+            }
+            meridians.extend(rest.into_iter().rev());
+        } else {
+            let axis = b
+                .mef_chord(MefSite::Chords { he1: up.he_minus, he2: up.he_plus }, tol)
+                .map_err(fail("axis"))?;
+            let far = b
+                .mef_chord(MefSite::Chords { he1: axis.he_minus, he2: up.he_minus }, tol)
+                .map_err(fail("far"))?;
+            wall_faces[0] = axis.face;
+            meridians.push(far.edge);
+            planes.push((seed.face, plane([0.0; 3], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0])));
+            planes.push((far.face, plane([0.0; 3], [-1.0, 0.0, 0.0], [0.0, 1.0, 0.0])));
+        }
+    } else {
+        assert!(closed, "the wedge of a poleless body is measured from STEP");
+        let (floor, bottoms, top);
+        if n == 1 {
+            let c = b
+                .mef(MefSite::Lone { r#loop: seed.r#loop }, circle(0, 0, false), FaceSurface::Inherit, tol)
+                .map_err(fail("floor"))?;
+            floor = c.face;
+            rims.push((c.edge, 0, 0, false));
+            let at = MevSite::Fan { he1: c.he_plus, he2: c.he_plus };
+            let up = b.mev_line(at, point(0, 1), tol).map_err(fail("up"))?;
+            meridians.push(up.edge);
+            let c = b
+                .mef(
+                    MefSite::Chords { he1: up.he_minus, he2: up.he_minus },
+                    circle(0, 1, true),
+                    FaceSurface::Inherit,
+                    tol,
+                )
+                .map_err(fail("top"))?;
+            top = c.face;
+            rims.push((c.edge, 0, 1, true));
+        } else {
+            let first = b.mev_line(lone, point(1, 0), tol).map_err(fail("mev"))?;
+            let mut run = vec![(first.edge, first.he_plus)];
+            let mut back = first.he_minus;
+            for i in 2..n {
+                let site = MevSite::Fan { he1: back, he2: back };
+                let e = b.mev_line(site, point(i, 0), tol).map_err(fail("mev"))?;
+                run.push((e.edge, e.he_plus));
+                back = e.he_minus;
+            }
+            let c = b
+                .mef_chord(MefSite::Chords { he1: back, he2: first.he_plus }, tol)
+                .map_err(fail("floor"))?;
+            floor = c.face;
+            run.push((c.edge, c.he_plus));
+            for (i, r) in run.iter().enumerate() {
+                rims.push((r.0, i, 0, false));
+            }
+            bottoms = run;
+            let mut ups = Vec::new();
+            for (i, r) in bottoms.iter().enumerate() {
+                let site = MevSite::Fan { he1: r.1, he2: r.1 };
+                let u = b.mev_line(site, point(i, 1), tol).map_err(fail("up"))?;
+                meridians.push(u.edge);
+                ups.push(u.he_minus);
+            }
+            let mut start = None;
+            for i in 0..n {
+                let he2 = if i + 1 < n { ups[i + 1] } else { start.unwrap() };
+                let c = b
+                    .mef_chord(MefSite::Chords { he1: ups[i], he2 }, tol)
+                    .map_err(fail("rim"))?;
+                wall_faces[i] = c.face;
+                rims.push((c.edge, i, 1, false));
+                start = start.or(Some(c.he_plus));
+            }
+            top = seed.face;
+        }
+        planes.push((floor, plane([0.0, 0.0, ends[0].1], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0])));
+        planes.push((top, plane([0.0, 0.0, ends[1].1], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0])));
+    }
+    let mut keys = Vec::new();
+    for (w, &face) in walls.iter().zip(&wall_faces) {
+        let surface = FaceSurface::New { surface: Surface::Nurbs(Arc::clone(w)), sense: FaceSense::ALONG };
+        keys.push(b.set_face_surface(face, surface).map_err(fail("wall surface"))?);
+    }
+    for (face, surface) in planes {
+        let surface = FaceSurface::New { surface, sense: FaceSense::ALONG };
+        b.set_face_surface(face, surface).map_err(fail("plane"))?;
+    }
+    // Rims first: a wall's rows are minted whole once its last edge is one.
+    for &(e, i, end, back) in &rims {
+        let mut spec = circle(i, end, back);
+        spec.description = EdgeDescriptionSpec::chart(keys[i]);
+        b.set_edge_curve(e, spec, tol).map_err(fail("rim carrier"))?;
+    }
+    let wrap = closed && n == 1;
+    for (i, &e) in meridians.iter().enumerate() {
+        let (w, last) = if i < n { (i, false) } else { (n - 1, true) };
+        let u = if last { walls[w].knot_values_u().domain().1 } else { T::zero() };
+        let (zero, one) = (T::zero(), T::one());
+        let iso = if wrap { EdgeDescriptionSpec::wrap_iso } else { EdgeDescriptionSpec::iso };
+        let spec = EdgeCurveSpec {
+            description: iso(keys[w], u, zero, one, zero, one),
+            carrier: StatedCurve::new(Curve3::Nurbs(Arc::new(
+                geom_brep::boundary_iso_u(&walls[w], last).unwrap(),
+            ))),
+            param_start: zero,
+            param_end: one,
+        };
+        b.set_edge_curve(e, spec, tol).map_err(fail("meridian carrier"))?;
+    }
+    if var("OVOID_AS_LAID").is_none() {
+        let edges: Vec<_> = b.edges().map(|(k, _)| k).collect();
+        for e in edges {
+            if !(wrap && meridians.contains(&e)) {
+                b.describe_at_rest(e, tol).map_err(fail(&format!("describe {e:?}")))?;
+            }
+        }
+    }
+    Ok(b)
+}
+
+fn finished<T: geom_core::Decide + topo::AtRestPolicy>() -> Option<(T::Finished, String, String)> {
+    let (b, t) = (var("OVOID_BODY")?, var("OVOID_TURN")?);
+    let tol = Tol::witness();
+    let c = Clock::start();
+    let raw = match built::<T>(&b, &t, tol) {
+        Ok(raw) => raw,
+        Err(e) => {
+            eprintln!("BUILD: REFUSES {e} {}", c.said());
+            return None;
+        }
+    };
+    eprintln!("BUILD: laid {}", c.said());
+    let c = Clock::start();
+    match topo::finish(topo::Built::of(raw), tol) {
+        Ok(done) => {
+            eprintln!("REST: ok {}", c.said());
+            Some((done, b, t))
+        }
+        Err(e) => {
+            for e in e.as_slice() {
+                eprintln!("REST: REFUSES {} || {}", clip(&e.to_string()), clip(&format!("{e:?}")));
+            }
+            eprintln!("REST: refused {}", c.said());
+            None
+        }
+    }
+}
+
+/// One cell of the grid, assembled in memory at `f64`.
+#[test]
+fn native() {
+    let Some((body, b, t)) = finished::<f64>() else { return };
+    describe(&body);
+    let share = if t == "quarter" { 0.25 } else { 1.0 };
+    stages(&body, &meridian(&b), share, &var("OVOID_STAGE").unwrap(), Tol::witness());
+}
+
+/// The stages a scalar with no exporter and no mesher has: a cut and the
+/// Booleans, timed, their verdicts alone.
+fn lane<T>(body: &T::Finished, m: &Curve, stage: &str)
+where
+    T: geom_core::Decide + geom_core::Bounds + topo::AtRestPolicy,
+{
+    let (tol, s, f) = (Tol::witness(), scale(), T::from_f64);
+    let c = Clock::start();
+    match stage.split_once(':').unwrap_or((stage, "")) {
+        ("cutz", _) => {
+            let plane = topo::SplitPlane {
+                origin: Point3::new(T::zero(), T::zero(), f(0.3 * s)),
+                normal: UnitVec3::new(
+                    Vec3::unit_z(),
+                    geom_core::test_support::StandIn::Reading,
+                    Band::linear(tol).unwrap(),
+                )
+                .unwrap(),
+            };
+            match topo::split(body, &plane, tol) {
+                Ok(r) => eprintln!("CUT: builds, both sides {} {}", r.above.body().is_some() && r.below.body().is_some(), c.said()),
+                Err(e) => eprintln!("CUT: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+            }
+        }
+        ("boolcap", op) => {
+            let (z0, z1) = (m.pts[0].1, m.pts.last().unwrap().1);
+            let k = |a: f64, b: f64| (a * s, b * s);
+            let raw = topo::test_support::brick_with_fresh_keys::<T>(k(-2.0, 2.0), k(-2.0, 2.0), k(z0 + 0.75 * (z1 - z0), z1 + 1.0), tol);
+            let brick = topo::finish(topo::Built::of(raw), tol).expect("the slab");
+            let r = match op {
+                "subtract" => topo::subtract(body, &brick, tol),
+                "intersect" => topo::intersect(body, &brick, tol),
+                _ => topo::union(body, &brick, tol),
+            };
+            match r {
+                Ok(topo::BooleanResult::Body(b)) => eprintln!("BOOL {op}: builds, {} faces {}", b.body.faces().count(), c.said()),
+                Ok(topo::BooleanResult::Empty) => eprintln!("BOOL {op}: empty {}", c.said()),
+                Err(e) => eprintln!("BOOL {op}: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+            }
+        }
+        _ => {}
+    }
+}
+
+#[test]
+fn native_interval() {
+    use geom_core::Interval;
+    use geom_core::test_support::RawEnds as _;
+    let Some((body, b, t)) = finished::<Interval>() else { return };
+    let m = meridian(&b);
+    for stage in var("OVOID_STAGE").unwrap().split(',') {
+        if stage == "measure" {
+            let c = Clock::start();
+            let want = volume(&m) * scale().powi(3) * if t == "quarter" { 0.25 } else { 1.0 };
+            match body.measure(topo::test_support::pinned_resolution::<Interval>(Tol::witness())) {
+                Ok(r) => {
+                    let (v, p) = (r.enclosure.volume, r.enclosure.volume_pad);
+                    let (lo, hi) = (v.lo() - p.hi(), v.hi() + p.hi());
+                    eprintln!("MEASURE: V in [{lo:.12}, {hi:.12}], stop {:?}, want {want:.12}: {} {}", r.stop,
+                        if lo <= want && want <= hi { "HOLDS" } else { "WRONG" }, c.said());
+                }
+                Err(e) => eprintln!("MEASURE: REFUSES {} {}", clip(&format!("{e:?}")), c.said()),
+            }
+        }
+        lane::<Interval>(&body, &m, stage);
+    }
+}
+
+#[test]
+fn native_dual() {
+    let Some((body, b, _)) = finished::<geom_core::Dual64>() else { return };
+    let m = meridian(&b);
+    for stage in var("OVOID_STAGE").unwrap().split(',') {
+        lane::<geom_core::Dual64>(&body, &m, stage);
+    }
+}
+
 fn var(k: &str) -> Option<String> {
     std::env::var(k).ok()
 }
