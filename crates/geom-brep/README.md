@@ -1103,8 +1103,8 @@ it. So a face holds no pole inside, and lies on the side of its loop
 without one. From this:
 
 - **The face's sense bit is checked against that side** wherever a pole
-  lies off the loop, by the measurement and by tier 3 alike. A
-  contradiction refuses. A pole that is a vertex of the face, at the tip
+  lies off the loop, by the one reading that tier 3 and every later
+  reader ask (DESIGN `[topology.operators]`). A contradiction refuses. A pole that is a vertex of the face, at the tip
   of a spur that bounds nothing, counts as held by the face.
 - **A face whose loop has a pole on each side is refused** by tier 3,
   since whichever side it took would hold one. A loop whose poles are
@@ -1118,7 +1118,9 @@ without one. From this:
   spheres. That number is zero where the region is claimed once, and
   tier 3 refuses any other. It counts every region of two faces or more,
   whatever its own boundary says, and the measurement refuses the same
-  regions by itself.
+  regions by itself. *Not yet* counted: a region with an edge that is no
+  circle, as where a rod is drilled across the seam
+  (`work/scalar/a-turned-sphere-face-with-an-edge-that-is-no-circle-is-not-counted.md`).
 - **A face with holes** reads its side from the sign of its own area.
 
 The reading of a pole within the band, and the arithmetic of the count,
@@ -1205,7 +1207,13 @@ span, and each vertex's one stored point.
   with a tracker row, and never a pad ([verdicts]). An area, too, is
   read over the face, and never divided by something that vanishes as
   the face flattens. *Not yet*: an oblique cut of a needle cone near
-  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`).
+  its apex (`work/nearpoint/a-needles-oblique-cut-reads-its-area-over-the-half-angles-sine.md`), and
+  the offset of a spheroid's anchor, which is read of points carried to its
+  sphere and rounds at the radius
+  (`work/nearpoint/a-small-face-of-a-spheroid-rounds-its-offset-at-the-radius.md`).
+  Nor is a spheroid's area read narrowly over a box of radii: what encloses
+  it is right and wide
+  (`work/nearpoint/a-spheroids-area-over-a-box-is-wide.md`).
 - **`[geom-brep.face-anchored.plane]` A plane's term is its boundary's
   flux, read through its record.** Its curvature term is zero. A face
   can stand slightly off its record, as one does that a union glued onto
@@ -1239,7 +1247,8 @@ span, and each vertex's one stored point.
   (`work/nearpoint/a-cylinder-face-off-its-surface-reads-no-strip.md`), the
   cone (`work/nearpoint/a-cone-face-off-its-surface-reads-its-slant-without-a-strip.md`),
   the torus (`work/nearpoint/a-torus-face-off-its-surface-reads-each-loop-without-a-strip.md`)
-  and the sphere (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
+  and the sphere, and so a spheroid, whose face is read on its sphere
+  (`work/nearpoint/a-sphere-face-whose-boundary-stands-off-its-sphere-has-two-readings.md`).
 - **`[geom-brep.face-anchored.datum]` Coincidence moves the datum to the
   face.** Two records of one cylinder can have origins far apart on the
   axis. `extent::anchored_at` slides a datum, along the freedom that its

@@ -9991,7 +9991,7 @@ mod declaration_order_rows {
         );
         assert_eq!(
             asked.predicate,
-            Some(geom_brep::EdgeFacePose::TorusPlaneHeight.erased())
+            geom_brep::EdgeFacePose::TorusPlaneHeight.erased()
         );
         let text = got.render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -10133,7 +10133,7 @@ mod wall_root_tests {
             panic!("the lane escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::WallRoots(WallRung::Discriminant));
-        assert_eq!(diag.predicate, Some(geom_brep::EdgeFacePose::Disc.erased()));
+        assert_eq!(diag.predicate, geom_brep::EdgeFacePose::Disc.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert_eq!(test_utils::refusal::recourse_markers(&text), 1, "{text}");
@@ -12563,7 +12563,7 @@ mod conic_root_lane_tests {
         radius: f64,
         z: f64,
         surface: &geom::Surface<f64>,
-    ) -> (BooleanDecision, Option<geom_core::Predicate>) {
+    ) -> (BooleanDecision, geom_core::Predicate) {
         let band = Band::linear(Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
         let circle = geom::Curve3::circle(
             Point3::new(0.0, 0.0, z),
@@ -12602,7 +12602,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &sphere),
             (
                 BooleanDecision::ArcSphereRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12623,7 +12623,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &wall),
             (
                 BooleanDecision::ArcCylinderRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -12646,7 +12646,7 @@ mod conic_root_lane_tests {
             escalated_as(rho, 0.0, &cone),
             (
                 BooleanDecision::ArcConeRoots,
-                Some(geom_brep::EdgeFacePose::Constant.erased())
+                geom_brep::EdgeFacePose::Constant.erased()
             )
         );
     }
@@ -13913,7 +13913,7 @@ mod touch_sheets_part_rows {
         );
         assert_eq!(
             read(-small).unwrap_err().source().predicate,
-            Some(super::TOUCH_SHEETS_PART.straddle.erased()),
+            super::TOUCH_SHEETS_PART.straddle.erased(),
             "a Zero over a Negative straddles"
         );
     }
@@ -14014,7 +14014,7 @@ mod end_rule_rows {
                 ),
             })
             .collect();
-        assert_eq!(quoted, [Some(geom_brep::EndRunRead::Off.erased()); 3]);
+        assert_eq!(quoted, [geom_brep::EndRunRead::Off.erased(); 3]);
     }
 
     /// A crossing read at `x = 0`, on an edge of the face, whatever else it

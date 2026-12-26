@@ -652,7 +652,7 @@ mod crossing_rows {
         assert!(
             matches!(
                 attempt(0.8),
-                Err(BooleanError::CurvedPierceEscalated { asked: diag, .. }) if matches!(diag.decision(), BooleanDecision::CurveMeeting) && diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
+                Err(BooleanError::CurvedPierceEscalated { asked: diag, .. }) if matches!(diag.decision(), BooleanDecision::CurveMeeting) && diag.predicate == geom_brep::MeetRead::Stretch.erased()
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)
