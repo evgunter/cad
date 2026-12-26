@@ -929,12 +929,15 @@ fn occurs(hay: &StableName, needle: &StableName, partners: Partners) -> bool {
             support: y,
         }
         | RoleSeg::EndArc { vertex: x, edge: y }
-        | RoleSeg::HostFoot { vertex: x, edge: y } => under(x) || under(y),
+        | RoleSeg::HostFoot { vertex: x, edge: y }
+        | RoleSeg::RimCrossing {
+            edge: x, hollow: y, ..
+        } => under(x) || under(y),
         // A set.
         RoleSeg::EdgeCrossing(run) => run
             .iter()
             .any(|l| under(&l.line) || sensed(&l.sense, &under)),
-        RoleSeg::Merged(v) | RoleSeg::BandFace(v) => v.iter().any(under),
+        RoleSeg::Merged(v) | RoleSeg::BandFace(v) | RoleSeg::RimPiece(v) => v.iter().any(under),
         // A source edge (derivation) and the band that crossed or slit
         // it (a discriminator, like a piece's wall).
         RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {

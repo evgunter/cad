@@ -129,6 +129,7 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         }
         RoleSeg::Merged(set) => RoleSeg::Merged(sorted_set(set)),
         RoleSeg::BandFace(set) => RoleSeg::BandFace(sorted_set(set)),
+        RoleSeg::RimPiece(set) => RoleSeg::RimPiece(sorted_set(set)),
         RoleSeg::BandCross { edge, band } => RoleSeg::BandCross {
             edge,
             band: sorted_set(band),
@@ -169,6 +170,7 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
         | RoleSeg::Inner(_)
         | RoleSeg::Rim(_)
         | RoleSeg::HoleRim { .. }
+        | RoleSeg::RimCrossing { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
         | RoleSeg::Copy(_)

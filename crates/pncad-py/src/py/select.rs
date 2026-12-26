@@ -173,6 +173,9 @@ pub(crate) enum SegTag {
     // Any op, appended
     ConventionalVertex,
     Copy,
+    // Shell, appended
+    RimPiece,
+    RimCrossing,
 }
 
 impl SegTag {
@@ -236,6 +239,8 @@ impl SegTag {
             Self::Member => s::SegTag::Member,
             Self::ConventionalVertex => s::SegTag::ConventionalVertex,
             Self::Copy => s::SegTag::Copy,
+            Self::RimPiece => s::SegTag::RimPiece,
+            Self::RimCrossing => s::SegTag::RimCrossing,
         }
     }
 }
@@ -1072,6 +1077,8 @@ mod growth_tripwire {
             s::SegTag::Member => SegTag::Member,
             s::SegTag::ConventionalVertex => SegTag::ConventionalVertex,
             s::SegTag::Copy => SegTag::Copy,
+            s::SegTag::RimPiece => SegTag::RimPiece,
+            s::SegTag::RimCrossing => SegTag::RimCrossing,
         }
     }
 

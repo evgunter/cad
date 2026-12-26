@@ -1827,6 +1827,26 @@ pub enum RoleSeg {
     /// whose copy it continues, as the instance's own table holds its
     /// part's names bare; and a placement and a mirror write none.
     Copy(NameRef),
+
+    // ---- Shell (appended: a variant's index feeds a name's hash) ----
+    /// **One of several faces a rim is in, where the opened face's outline
+    /// crosses the hollow's** beside a wall that rises from the opened
+    /// face's edge: that wall's end, which looks into the hollow, or one of
+    /// several parts of the opened face. It is named for the edges that
+    /// bound it, a sorted set: an edge of the opened face by its own name,
+    /// and an edge of the hollow by its [`RoleSeg::Inner`].
+    RimPiece(Vec<StableName>),
+    /// **A vertex where the opened face's outline crosses the hollow's.**
+    RimCrossing {
+        /// The opened face's edge there.
+        edge: NameRef,
+        /// The source edge whose cavity twin crosses it.
+        hollow: NameRef,
+        /// Whether the opened face's outline, walked with the face on its
+        /// left, runs into the hollow's there: an arc can cross a line
+        /// twice.
+        enters: bool,
+    },
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -1952,6 +1972,8 @@ pub(crate) fn read_edge(seg: &RoleSeg) -> Option<VarId> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::RimPiece(_)
+        | RoleSeg::RimCrossing { .. }
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -2748,6 +2770,16 @@ impl RoleSeg {
                 of: rewrite_ref(of, w)?,
                 hole: *hole,
             },
+            R::RimPiece(v) => R::RimPiece(rewrite_set(v, w)?),
+            R::RimCrossing {
+                edge,
+                hollow,
+                enters,
+            } => R::RimCrossing {
+                edge: rewrite_ref(edge, w)?,
+                hollow: rewrite_ref(hollow, w)?,
+                enters: *enters,
+            },
             R::Member { at, of } => R::Member {
                 at: {
                     let mut at = at.clone();
@@ -3010,6 +3042,8 @@ impl RoleSeg {
             | R::HoleRim { .. }
             | R::Member { .. }
             | R::ConventionalVertex(_)
+            | R::RimPiece(_)
+            | R::RimCrossing { .. }
             | R::Copy(_) => Vec::new(),
         }
     }
@@ -3095,6 +3129,8 @@ macro_rules! never_in_a_boolean_table {
             | $crate::names::RoleSeg::Rim(_)
             | $crate::names::RoleSeg::HoleRim { .. }
             | $crate::names::RoleSeg::Member { .. }
+            | $crate::names::RoleSeg::RimPiece(_)
+            | $crate::names::RoleSeg::RimCrossing { .. }
             | $crate::names::RoleSeg::Copy(_)
     };
 }

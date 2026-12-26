@@ -5921,6 +5921,8 @@ class SegTag:
     HostFoot: Final[SegTag]
     ConventionalVertex: Final[SegTag]
     Copy: Final[SegTag]
+    RimPiece: Final[SegTag]
+    RimCrossing: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).
@@ -5931,7 +5933,7 @@ class OpGroup:
     What a subtract, a blend or a shell keeps of its body has the name
     that it had there. The tag names the shape, and which op carried it
     is the minting node's business. `Shell` groups the hollowing verb's cavity twins and rims
-    (`Inner`, `Rim`, `HoleRim`), and `Repetition` a family's `Member`.
+    (`Inner`, `Rim`, `HoleRim`, `RimPiece`, `RimCrossing`), and `Repetition` a family's `Member`.
     """
 
     Shared: Final[OpGroup]

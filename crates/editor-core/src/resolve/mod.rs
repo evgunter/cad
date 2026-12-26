@@ -3177,11 +3177,16 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             | RoleSeg::HostFoot {
                 vertex: a,
                 edge: b,
+            }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
             } => {
                 visit(a, partners, f);
                 visit(b, partners, f);
             }
-            RoleSeg::BandFace(names) => {
+            RoleSeg::BandFace(names) | RoleSeg::RimPiece(names) => {
                 for n in names {
                     visit(n, partners, f);
                 }

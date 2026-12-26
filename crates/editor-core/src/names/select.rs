@@ -199,6 +199,9 @@ seg_tags! {
     ConventionalVertex,
     // A copy, appended
     Copy,
+    // Shell, appended
+    RimPiece,
+    RimCrossing,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -295,6 +298,8 @@ impl SegTag {
             RoleSeg::Member { .. } => Self::Member,
             RoleSeg::ConventionalVertex(..) => Self::ConventionalVertex,
             RoleSeg::Copy(..) => Self::Copy,
+            RoleSeg::RimPiece(..) => Self::RimPiece,
+            RoleSeg::RimCrossing { .. } => Self::RimCrossing,
         }
     }
 
@@ -352,7 +357,9 @@ impl SegTag {
             | Self::BandCross
             | Self::BandCut
             | Self::BandSlit => OpGroup::Fillet,
-            Self::Inner | Self::Rim | Self::HoleRim => OpGroup::Shell,
+            Self::Inner | Self::Rim | Self::HoleRim | Self::RimPiece | Self::RimCrossing => {
+                OpGroup::Shell
+            }
             Self::Member => OpGroup::Repetition,
         }
     }
@@ -421,6 +428,8 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::HoleRim { .. }
         | RoleSeg::Member { .. }
         | RoleSeg::ConventionalVertex(_)
+        | RoleSeg::RimPiece(_)
+        | RoleSeg::RimCrossing { .. }
         | RoleSeg::Copy(_) => None,
     }
 }
@@ -437,7 +446,7 @@ struct Args<'a> {
 
 /// A segment's sub-NAME [`Args`]. The sets are [`RoleSeg::Seam`]'s two
 /// sides, [`RoleSeg::Merged`]'s constituents, [`RoleSeg::EdgeCrossing`]'s
-/// lines, [`RoleSeg::BandFace`]'s chain, and the `band` chain of
+/// lines, [`RoleSeg::BandFace`]'s chain, [`RoleSeg::RimPiece`]'s edges, and the `band` chain of
 /// [`RoleSeg::BandCross`] and [`RoleSeg::BandSlit`] after their slotted
 /// `edge`; every other argument has a slot. [`RoleSeg::Fragment`]'s
 /// [`Qualifier`] and a crossing's [`Sense`](super::role::Sense) carry
@@ -500,6 +509,11 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             sense: _,
         } => seq(vec![edge, face]),
         RoleSeg::TrimEdge { edge, support } => seq(vec![edge, support]),
+        RoleSeg::RimCrossing {
+            edge,
+            hollow,
+            enters: _,
+        } => seq(vec![edge, hollow]),
         RoleSeg::FootVertex { vertex, support } => seq(vec![vertex, support]),
         RoleSeg::EndArc { vertex, edge } | RoleSeg::HostFoot { vertex, edge } => {
             seq(vec![vertex, edge])
@@ -509,7 +523,9 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
             .iter()
             .map(|RunLine { line, sense: _ }| &**line)
             .collect()),
-        RoleSeg::Merged(members) | RoleSeg::BandFace(members) => set(members.iter().collect()),
+        RoleSeg::Merged(members) | RoleSeg::BandFace(members) | RoleSeg::RimPiece(members) => {
+            set(members.iter().collect())
+        }
         RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => Args {
             seq: vec![edge],
             set: band.iter().collect(),
@@ -552,7 +568,7 @@ pub struct SegPat {
     /// a `Seam`, `[p, q]` matches whichever way round the two sides
     /// fit, and `[p]` matches a seam where either side does. The sets
     /// are a seam's sides, `Merged` constituents, an `EdgeCrossing`'s
-    /// lines and a band's chain (`BandFace`, and `BandCross` and
+    /// lines, a `RimPiece`'s edges and a band's chain (`BandFace`, and `BandCross` and
     /// `BandSlit` after their edge). More patterns than arguments never
     /// match.
     pub args: Vec<NamePat>,
