@@ -4864,6 +4864,11 @@ failure-output = "immediate-final"
 #   90.4 s  step-import::all a_ruled_vase_comes_back::a_ruled_vase_whose_ring_turns_comes_back
 #   61.6 s  step-import::all a_drilled_rod_read_back_shells::a_tip_that_outruns_its_edges_middle
 #   48.7 s  step-import::all a_drilled_rod_read_back_shells::a_corner_nearer_the_far_side
+#   56.0 s  step-import::all a_drilled_rod_read_back_shells::an_end_between_the_loops_two_sides
+#   40 s  step-import::all a_ruled_vase_comes_back::a_vase_whose_rings_turn_the_other_way_or_twice_comes_back
+#   1.4 s  sweep::all a_lofts_turns_against_its_slices::a_refused_edge_leaves_a_body_that_stands
+#   0.40 s  editor-core::all a_documents_loft_holds_its_match::a_piece_of_a_turned_seam_does_not_become_the_seam
+#   0.48 s  viewer::all loft_match_places::a_strut_that_turns_is_drawn_in_both_its_pieces
 # A cone cut in a conic, read back; a dome less its top; the proved speed over
 # drawn nets (this box, dev, each alone):
 #    1.4 s  geom::all curves_speed_upper_bound::a_proved_speed_covers_random_rational_nets
@@ -4879,11 +4884,6 @@ failure-output = "immediate-final"
 #    9.8 s  step-import::all conic_cut_cones_read_back::a_hex_nut_chamfered_on_both_faces_reads_back
 #    1.8 s  step-import::all conic_cut_cones_read_back::a_parabolas_edge_that_ends_a_rounding_off_a_knot_reads_back
 #    8.8 s  step-import::all conic_cut_cones_read_back::a_pencils_point_reads_back
-#   56.0 s  step-import::all a_drilled_rod_read_back_shells::an_end_between_the_loops_two_sides
-#   40 s  step-import::all a_ruled_vase_comes_back::a_vase_whose_rings_turn_the_other_way_or_twice_comes_back
-#   1.4 s  sweep::all a_lofts_turns_against_its_slices::a_refused_edge_leaves_a_body_that_stands
-#   0.40 s  editor-core::all a_documents_loft_holds_its_match::a_piece_of_a_turned_seam_does_not_become_the_seam
-#   0.48 s  viewer::all loft_match_places::a_strut_that_turns_is_drawn_in_both_its_pieces
 # A point's side read off the faces near it against the read of every face, a
 # cut and a question among holes, and wide boxes in a bore and a bowl (this
 # box, opt 1, alone, best of three; the wide boxes' from its dev time):
