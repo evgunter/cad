@@ -7,6 +7,8 @@ opened: 2026-12-25
 priority: P0
 cost: M
 closed: 2026-12-26
+pr: 11499
+branch: censusread/spline-face-direction
 ---
 
 Found by reading, 2026-12-25 (CENSUSREAD, `edge-direction-error`), while

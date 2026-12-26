@@ -62,7 +62,7 @@
   tell by their kind. Filed, both P1:
   `a-wedge-at-an-edge-point-off-its-faces-reads-their-planes-there` and
   `runs-cover-takes-the-way-a-run-leaves-its-end-from-its-carriers-slope`.
-- 2026-12-26 (`censusread/spline-face-direction`, stacked on PR 11070): a spline
+- 2026-12-26 (PR 11499, `censusread/spline-face-direction`, stacked on PR 11070): a spline
   edge beside a spline face is read by its two faces as well, with an error from
   the face's certified net, which closes
   `a-wedge-beside-a-spline-face-is-read-by-its-edges-fitted-slope`. Filed:
