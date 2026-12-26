@@ -1365,9 +1365,9 @@ fn face_reads_edge<T: Decide>(
     }
 }
 
-/// A cell read exactly on a round face's axis or at its centre at a
-/// scalar that moves it ([`topo::link::AtTheAxis`]): the distance from
-/// the axis has no derivative there, so the gap refuses, naming why.
+/// A cell read exactly on a round face's axis or at its centre whose
+/// place carries a symbol there ([`topo::link::AtTheAxis`]): the gap
+/// refuses, naming why.
 fn at_the_axis<T: geom_core::Real>(face: &Carrier<'_, T>, cell: &'static str) -> PrimitiveRefusal {
     PrimitiveRefusal::Unsupported(MeasureUnsupported {
         verb: "gap",

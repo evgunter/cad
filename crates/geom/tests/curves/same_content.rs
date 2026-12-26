@@ -209,7 +209,7 @@ fn a_twin_one_ulp_off_in_any_stated_value_is_another_carrier() {
 }
 
 #[test]
-fn a_value_carrying_a_derivative_is_no_answer() {
+fn a_dual_answers_as_its_value_does() {
     use geom_core::Dual64;
     let constant = |x: f64| Dual64::constant(x);
     let at = |p: [f64; 3]| Point3::new(constant(p[0]), constant(p[1]), constant(p[2]));
@@ -228,7 +228,10 @@ fn a_value_carrying_a_derivative_is_no_answer() {
     moving.x = Dual64::new(O[0], 1.0);
     let moving = line(moving);
     assert!(
-        !moving.same_content(&moving.clone()),
-        "a value with a derivative is no plain constant, so no answer"
+        moving.same_content(&still) && still.same_content(&moving),
+        "a value that moves is the same content as the one it is"
     );
+    let mut apart = at(O);
+    apart.x = Dual64::new(O[0] + 1.0, 1.0);
+    assert!(!moving.same_content(&line(apart)), "another value is not");
 }

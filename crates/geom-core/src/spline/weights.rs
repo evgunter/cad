@@ -107,8 +107,10 @@ impl<T: SpanLocate> Weights<T> {
 
     /// The one plain constant every weight is ([`constant_weight`] over
     /// [`SpanLocate::plain_constant`]), or `None`: a weight that carries
-    /// an enclosure, a derivative or a symbol is no constant, whatever
-    /// its value channel reads.
+    /// an enclosure or a symbol is no constant, whatever number it reads.
+    /// A weight that moves is one by its value, so a formula taken here
+    /// that reads no weight lacks a moving one's tangent
+    /// ([`SpanLocate::moving_as`]).
     pub fn constant(&self) -> Option<f64> {
         let plain: Option<Vec<f64>> = self.values.iter().map(|w| w.plain_constant()).collect();
         constant_weight(&plain?)

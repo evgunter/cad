@@ -287,15 +287,22 @@ pub trait SpanLocate: sealed::Sealed + Real {
 
     /// The `f64` this value IS, with nothing else carried, or `None`.
     /// Stricter than [`SpanLocate::point_value`], which reads only the
-    /// value channel: a `Dual` answers only with a derivative of exactly
-    /// zero, and a `Sym` only when its node is the literal of its value,
-    /// so a value that carries a parameter or a symbol in this scalar is
-    /// never read as a constant. (A value read out to `f64` and entered
+    /// number: a `Sym` answers only when its node is the literal of its
+    /// value, so a value that carries a symbol is never read as a
+    /// constant. (A value read out to `f64` and entered
     /// again through `from_f64` IS a literal, at `Sym` as everywhere:
     /// what it carried was dropped at that read, not here.) A structure
     /// decision that holds only for genuinely equal values (equal plain
     /// constant NURBS weights cancel out of the curve) reads this, not
-    /// the value channel. `None` is always the conservative answer.
+    /// the number. `None` is always the conservative answer.
+    ///
+    /// **A `Dual` answers as its value does**, whatever its tangent:
+    /// what this selects is selected on the value (DL5.3). So a reader
+    /// that takes a simpler formula here takes it at a dual whose constant
+    /// moves, where the formula has the value and may lack the tangent:
+    /// it gives the slots that move the general formula's
+    /// ([`Self::moving_as`]).
+    ///
     /// Declared, never defaulted: a wrapper has to say what it carries
     /// beyond its value.
     fn plain_constant(self) -> Option<f64>;
@@ -642,8 +649,8 @@ mod tests {
     }
 
     /// `plain_constant` at each scalar: a constant answers its value;
-    /// poison, a wide enclosure, a derivative and a non-literal symbol
-    /// each answer `None`, whatever the value channel says.
+    /// poison, a wide enclosure and a non-literal symbol each answer
+    /// `None`; a dual answers as its value does.
     #[test]
     fn plain_constant_reads_only_what_is_carried_as_a_constant() {
         use crate::interval::Interval;
@@ -657,7 +664,7 @@ mod tests {
         assert_eq!(Interval::from_bounds(1.0, 2.0).plain_constant(), None);
         assert_eq!(Dual64::constant(2.5).plain_constant(), Some(2.5));
         assert_eq!(Dual::new(2.5, 1.0).point_value(), Some(2.5));
-        assert_eq!(Dual::new(2.5, 1.0).plain_constant(), None);
+        assert_eq!(Dual::new(2.5, 1.0).plain_constant(), Some(2.5));
         let lit = <Sym<f64> as Real>::from_f64;
         assert_eq!(lit(2.5).plain_constant(), Some(2.5));
         assert_eq!(<Sym<f64> as Real>::one().plain_constant(), Some(1.0));

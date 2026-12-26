@@ -22,7 +22,7 @@ def split(v):
     return near, rest if abs(rest) > 1e-50 else 0.0
 
 
-for n in (1, 2, 3, 4, 5, 6, 8):
+for n in (1, 2, 3, 4, 5, 6, 8, 10):
     print(f"{n} nodes")
     for i in range((n + 1) // 2, 0, -1):
         start = cos(pi * (mpf(i) - mpf(1) / 4) / (n + mpf(1) / 2))

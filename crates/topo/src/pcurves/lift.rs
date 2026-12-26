@@ -207,12 +207,13 @@ pub struct LiftedRow<T: Real> {
     /// so no caller pairs an image with another image's span.
     params: (T, T),
     /// The line the half-edge's STORED image holds, before `lift` moved
-    /// it ([`Pcurve::coordinate_line`]); `None` for an image on no
+    /// it, as it stands at each end of `params`
+    /// ([`stored_line`]); `None` for an image on no
     /// coordinate line. What a corner on
     /// the stored branch is read from ([`Lift::stored_corners`]): the
     /// stored value is the one a mint placed, where the moved one is a
     /// sum for every move but one step off a domain's end.
-    stored: Option<ChartLine<T>>,
+    stored: Option<[ChartLine<T>; 2]>,
     /// Whether the chain traverses the image forward.
     pub plus: bool,
 }
@@ -277,7 +278,7 @@ impl<T: Decide> LiftedRow<T> {
         Self {
             half_edge: HalfEdgeKey::default(),
             lift: Deck::IDENTITY,
-            stored: pcurve.coordinate_line().map(|held| held.line),
+            stored: stored_line(&pcurve, (t0, t1)),
             image: LiftedImage::Placed(pcurve),
             params: (t0, t1),
             plus,
@@ -294,6 +295,27 @@ impl<T: Decide> LiftedRow<T> {
         Some(HeldLine {
             rate: if self.plus { line.rate } else { -line.rate },
             ..line
+        })
+    }
+
+    /// The chart line the image lies on, held where the image stands at
+    /// `end` of the row ([`Pcurve::coordinate_line_at`]).
+    fn line_at(&self, end: End) -> Option<ChartLine<T>> {
+        let (entry, exit) = self.entry_exit();
+        self.image.placed()?.coordinate_line_at(match end {
+            End::Entry => entry,
+            End::Exit => exit,
+        })
+    }
+
+    /// The value that the stored image's line holds, where the image stands
+    /// at `end` of the row (`stored`).
+    fn stored_at(&self, end: End) -> Option<T> {
+        let lines = self.stored?;
+        let (entry, exit) = entry_exit(self.plus, lines[0], lines[1]);
+        Some(match end {
+            End::Entry => entry.value,
+            End::Exit => exit.value,
         })
     }
 
@@ -621,7 +643,7 @@ impl<T: Decide> Lift<T> {
             if row.lift.twin || neighbour.lift.twin {
                 return None;
             }
-            let stored = neighbour.stored?.value;
+            let stored = neighbour.stored_at(end.across())?;
             Some(match moved_by(neighbour.lift) - moved_by(row.lift) {
                 0 => stored,
                 k => match period {
@@ -645,8 +667,9 @@ impl<T: Decide> Lift<T> {
     /// with its neighbour's there (the row before it at its entry, the
     /// row after it at its exit), where one holds a row of the chart and
     /// the other a column, with the neighbour's index. The one spelling
-    /// of [`Lift::joint_point`]'s meet. `None` where there is no
-    /// neighbour, or the two do not hold a row and a column.
+    /// of [`Lift::joint_point`]'s meet. Each line is held where its own
+    /// image stands at the joint ([`LiftedRow::line_at`]). `None` where there
+    /// is no neighbour, or the two do not hold a row and a column.
     ///
     /// A row on the twin sheet (`lift.twin`) is read as any other: both
     /// rows' images, and so their held values, are already the lift's
@@ -660,8 +683,8 @@ impl<T: Decide> Lift<T> {
             End::Exit => self.after(i)?,
         };
         let (a, b) = (
-            self.rows[i].coordinate_line()?.line,
-            self.rows[neighbour].coordinate_line()?.line,
+            self.rows[i].line_at(end)?,
+            self.rows[neighbour].line_at(end.across())?,
         );
         match (a.axis, b.axis) {
             (ChartAxis::U, ChartAxis::V) => Some((Point2::new(a.value, b.value), neighbour)),
@@ -700,6 +723,22 @@ enum End {
     Entry,
     /// Where the chain leaves it.
     Exit,
+}
+
+impl End {
+    /// The end of the neighbour that a joint at this end is.
+    fn across(self) -> Self {
+        match self {
+            Self::Entry => Self::Exit,
+            Self::Exit => Self::Entry,
+        }
+    }
+}
+
+/// The line that `image`, stored over `(t0, t1)`, holds, as it stands at
+/// each end ([`Pcurve::coordinate_line_at`]).
+fn stored_line<T: Decide>(image: &Pcurve<T>, (t0, t1): (T, T)) -> Option<[ChartLine<T>; 2]> {
+    Some([image.coordinate_line_at(t0)?, image.coordinate_line_at(t1)?])
 }
 
 impl<T: Real> IntoIterator for Lift<T> {
@@ -833,7 +872,7 @@ impl<T: Decide> Lift<T> {
                 Ok(LiftedRow {
                     half_edge,
                     lift,
-                    stored: row.pcurve().coordinate_line().map(|held| held.line),
+                    stored: stored_line(row.pcurve(), row.params()),
                     image,
                     params: row.params(),
                     plus: is_plus(body, half_edge),
@@ -954,7 +993,7 @@ impl<T: Decide> Lift<T> {
             rows.push(LiftedRow {
                 half_edge,
                 lift,
-                stored: image.pcurve().coordinate_line().map(|held| held.line),
+                stored: stored_line(image.pcurve(), params),
                 image: image_on_sheet,
                 params,
                 plus: is_plus(body, half_edge),

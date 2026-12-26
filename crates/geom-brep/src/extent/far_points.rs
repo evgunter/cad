@@ -124,9 +124,11 @@ impl<T: SpanLocate> FarPoints<T> {
 
 /// Whether `p` is its three numbers and nothing beside them. Passing over
 /// a point leaves out what else it would bring to the greatest: at a
-/// symbolic scalar its place in the expression, at a dual its tangent
-/// where two points tie, and at an interval a high end that a reading of
-/// a wide box can put past every distance the box holds.
+/// symbolic scalar its place in the expression, and at an interval a high
+/// end that a reading of a wide box can put past every distance the box
+/// holds. A dual's points are read as their values' are (DL5.3): a point
+/// passed over is short of the greatest, whose tangent alone the greatest
+/// has, and of points that tie it has the tangent of one read.
 fn plain<T: SpanLocate>(p: &Point3<T>) -> bool {
     [p.x, p.y, p.z].iter().all(|c| c.plain_constant().is_some())
 }

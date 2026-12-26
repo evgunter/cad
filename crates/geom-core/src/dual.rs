@@ -210,18 +210,15 @@
 //! K-slot evaluation is bit for bit the one-slot evaluation seeded on
 //! slot `i`'s parameter. A kink **chooses once, on the value** ([`Kink`],
 //! [`Scale`]) and every slot follows that choice. A caller that DECIDES
-//! on a tangent breaks the claim for the build, and one site reads the
-//! tangent into a selection: [`crate::spline::SpanLocate::plain_constant`]
-//! here, whose readers pick a basis or a branch (`Weights::constant`,
-//! `Curve3::same_content`, `topo`'s `link`, `region` and `edge_join`,
-//! `geom-brep`'s `pcurve_cache`; NURBS's
-//! `a-duals-plain-constant-reads-every-slot-and-its-readers-select-by-tangent`).
-//! The sweep for a second read every production read of a dual's tangent
-//! (`.deriv`, `Tangent::each` and `slot`) and every method of a dual's
-//! impls returning a `bool`, an option or a decision; the memo key is the
-//! only other reader, and it is a key, not a selection. It cannot see a
-//! tangent that reached a `T` through arithmetic and was then decided on:
-//! that is a value, decided by value (DL5.3).
+//! on a tangent would break the claim for its build, and no door here
+//! gives it one to decide on: [`crate::spline::SpanLocate::plain_constant`]
+//! answers for the value, and where a formula chosen on the value has the
+//! value's tangent only while something holds still, the slots that move
+//! it take the general formula's
+//! ([`crate::spline::SpanLocate::moving_as`]), each slot by itself. A memo
+//! key reads the tangent, and it is a key, not a selection. A tangent that
+//! reached a `T` through arithmetic and is then decided on is a value,
+//! decided by value (DL5.3).
 
 use core::ops::{Add, Div, Mul, Neg, Sub};
 
@@ -1468,16 +1465,9 @@ where
         self.value.structure_ends()
     }
 
-    /// A constant only with a derivative of exactly zero in every slot:
-    /// a value that moves with a parameter is no constant, whatever its
-    /// value.
+    /// The value's own answer: what is selected on it is selected as the
+    /// base scalar selects it, whatever moves (DL5.3).
     fn plain_constant(self) -> Option<f64> {
-        let mut still = true;
-        self.deriv
-            .each(|d| still &= d.plain_constant().is_some_and(|d| d == 0.0));
-        if !still {
-            return None;
-        }
         self.value.plain_constant()
     }
 
@@ -3427,13 +3417,11 @@ mod tests {
 
         /// **The span locator at K slots**: the hull of two duals hulls
         /// slot `i` of one with slot `i` of the other, as the one-slot
-        /// hull of those two tangents does; a clip keeps every slot; and
-        /// a dual is a plain constant only with every slot exactly zero,
-        /// whichever slot moves. Red under a hull that reads the other
-        /// operand's slot 0 in every slot, and under a constant test
-        /// that reads the first slot alone.
+        /// hull of those two tangents does; and a clip keeps every slot.
+        /// Red under a hull that reads the other operand's slot 0 in
+        /// every slot.
         #[test]
-        fn the_span_hull_and_the_plain_constant_read_every_slot() {
+        fn the_span_hull_and_the_clip_read_every_slot() {
             use crate::spline::SpanLocate;
             let iv = Interval::from_bounds;
             let bits = |x: Interval| {
@@ -3459,24 +3447,6 @@ mod tests {
                     bits(a),
                     "clip, slot {i}"
                 );
-            }
-            assert_eq!(
-                Dual::<f64, Slots<f64, 4>>::still(2.5).plain_constant(),
-                Some(2.5)
-            );
-            assert_eq!(
-                Dual::<Interval, Slots<Interval, 8>>::still(iv(2.5, 2.5)).plain_constant(),
-                Some(2.5)
-            );
-            for i in 0..4 {
-                let moved = Dual::<f64, Slots<f64, 4>>::seeded(2.5, TangentSlot(i)).unwrap();
-                assert_eq!(moved.plain_constant(), None, "f64, slot {i} moves");
-            }
-            for i in 0..8 {
-                let moved =
-                    Dual::<Interval, Slots<Interval, 8>>::seeded(iv(2.5, 2.5), TangentSlot(i))
-                        .unwrap();
-                assert_eq!(moved.plain_constant(), None, "interval, slot {i} moves");
             }
         }
 
@@ -3649,25 +3619,26 @@ mod tests {
             }
         }
 
-        /// **A site that selects by the tangent**: a spline's
-        /// weights are "one plain constant" (`Weights::constant`, which
-        /// picks the polynomial basis over the rational one) only where
-        /// no weight moves in any slot. A four-slot build with a weight
-        /// moving in slot 1 alone answers `None`; the one-slot build
-        /// seeded on slot 0's parameter, where that weight is still,
-        /// answers the constant. So through `SpanLocate::plain_constant`'s
-        /// readers slot `i` of a K-slot build need not be the one-slot
-        /// build seeded on parameter `i`. It pins PRESENT behaviour; red under a
-        /// `plain_constant` that decides on the value alone.
+        /// **A moving weight changes no basis**: a spline's weights are
+        /// "one plain constant" (`Weights::constant`, which picks the
+        /// polynomial basis over the rational one) by their values, so a
+        /// four-slot build with a weight moving in slot 1 alone takes the
+        /// basis that the one-slot build seeded on slot 0's parameter
+        /// takes, where that weight is still, and so does the build seeded
+        /// on slot 1's. Red under a `plain_constant` that reads a tangent.
         #[test]
-        fn a_weight_moving_in_another_slot_changes_the_basis_a_k_slot_build_takes() {
+        fn a_moving_weight_changes_no_basis() {
             use crate::spline::Weights;
             let one = Weights::new(vec![Dual64::constant(1.0); 3]).unwrap();
+            let mut seeded = vec![Dual64::constant(1.0); 3];
+            seeded[1] = Dual64::variable(1.0);
+            let seeded = Weights::new(seeded).unwrap();
             let mut moving = vec![crate::Dual64x4::still(1.0); 3];
             moving[1] = crate::Dual64x4::seeded(1.0, TangentSlot(1)).unwrap();
             let many = Weights::new(moving).unwrap();
             assert_eq!(one.constant(), Some(1.0));
-            assert_eq!(many.constant(), None);
+            assert_eq!(seeded.constant(), Some(1.0));
+            assert_eq!(many.constant(), Some(1.0));
         }
 
         /// **A value held while its tangent is read elsewhere**: the
@@ -3708,23 +3679,33 @@ mod tests {
             assert_eq!(Sym::read_exactly([a], || [b])[0].value().deriv, 3.0);
         }
 
-        /// **A value is a plain constant only with every slot exactly
-        /// zero**: one moving slot, wherever it is, is no constant. Red
-        /// under a read of slot 0 alone.
+        /// **A dual is the plain constant that its value is**, whichever
+        /// slot moves and where one is NaN, and no constant where its value
+        /// is none. Red under a read of any slot.
         #[test]
-        fn a_dual_moving_in_any_one_slot_is_no_plain_constant() {
+        fn a_dual_is_the_plain_constant_its_value_is() {
             use crate::spline::SpanLocate;
             let still = Dual::<f64, Slots<f64, 4>>::still(2.5);
             assert_eq!(still.plain_constant(), Some(2.5));
             for slot in (0..4).map(TangentSlot) {
                 let moving = Dual::<f64, Slots<f64, 4>>::seeded(2.5, slot).unwrap();
-                assert_eq!(moving.plain_constant(), None, "slot {}", slot.0);
-                let nan = moving * Dual::still(f64::NAN);
-                assert_eq!(nan.plain_constant(), None, "a NaN slot {}", slot.0);
+                assert_eq!(moving.plain_constant(), Some(2.5), "slot {}", slot.0);
+                let nan = Dual::<f64, Slots<f64, 4>>::seeded(f64::NAN, slot).unwrap();
+                assert_eq!(nan.plain_constant(), None, "a NaN value, slot {}", slot.0);
+                let mut unbounded = still;
+                unbounded.deriv.0[slot.0] = f64::NAN;
+                assert_eq!(
+                    unbounded.plain_constant(),
+                    Some(2.5),
+                    "a NaN slot {}",
+                    slot.0
+                );
             }
             let last =
                 Dual::<Interval, Slots<Interval, 8>>::seeded(Interval::one(), TangentSlot(7));
-            assert_eq!(last.unwrap().plain_constant(), None);
+            assert_eq!(last.unwrap().plain_constant(), Some(1.0));
+            let wide = Dual::<Interval, Slots<Interval, 8>>::still(Interval::from_bounds(1.0, 2.0));
+            assert_eq!(wide.plain_constant(), None);
         }
     }
 

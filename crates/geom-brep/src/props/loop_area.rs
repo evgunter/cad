@@ -59,7 +59,10 @@ use super::{LoopEdge, PropsError};
 ///   the certified lane instead ([`super::rational_rim`], through
 ///   topo's quadrature dispatch), which encloses that integral; this
 ///   arm's refusal is what a door with no quadrature lane (the
-///   structural door, a `Dual` read) answers for it.
+///   structural door, a `Dual` read) answers for it. Which of the two a
+///   carrier is, its weights' values say: a weight that moves where they
+///   are equal moves the area as the rational integral does
+///   ([`Rules`]).
 ///
 /// # Errors
 ///
@@ -231,8 +234,9 @@ const SPLINE_DEGREE_MAX: usize = 5;
 
 /// The fixed Gauss–Legendre rules on `[−1, 1]`, by node count `n`
 /// (exact through polynomial degree `2n − 1`), at the counts the vector
-/// area (`n = k`) and a planar face's strip (`2n ≥ 3k`,
-/// [`planar_spline_rule`]) take through degree [`SPLINE_DEGREE_MAX`].
+/// area (`n = k`) and a planar face's strip (`2n ≥ 3k`) take through degree
+/// [`SPLINE_DEGREE_MAX`], and those their tangents take where a weight moves
+/// (`2n ≥ 3k` and `n = 2k`, [`Rules`]).
 ///
 /// Each constant is split from its 70-digit value
 /// (`scripts/oracles/gauss_rule_mpmath.py`).
@@ -332,6 +336,33 @@ fn gauss_rule(n: usize) -> Option<Rule> {
                 ]
             },
         },
+        10 => Rule {
+            centre: None,
+            pairs: const {
+                &[
+                    (
+                        split!(0.148_874_338_981_631_22, -4.821_077_058_513_158_5e-18),
+                        split!(0.295_524_224_714_752_87, 1.492_674_862_019_487_3e-19),
+                    ),
+                    (
+                        split!(0.433_395_394_129_247_2, -2.260_021_469_952_686_7e-17),
+                        split!(0.269_266_719_309_996_35, 5.461_783_364_364_092e-18),
+                    ),
+                    (
+                        split!(0.679_409_568_299_024_4, -2.935_488_995_380_554_4e-17),
+                        split!(0.219_086_362_515_982_04, 2.407_787_303_499_463_5e-18),
+                    ),
+                    (
+                        split!(0.865_063_366_688_984_5, -2.561_358_899_462_181e-17),
+                        split!(0.149_451_349_150_580_6, 6.257_139_381_592_662e-18),
+                    ),
+                    (
+                        split!(0.973_906_528_517_171_7, -2.335_297_173_653_550_8e-17),
+                        split!(0.066_671_344_308_688_14, -3.981_897_278_437_097e-19),
+                    ),
+                ]
+            },
+        },
         _ => return None,
     })
 }
@@ -346,7 +377,7 @@ fn gauss_rule(n: usize) -> Option<Rule> {
 pub fn vector_area_reads<T: SpanLocate>(carrier: &Curve3<T>) -> bool {
     match carrier {
         Curve3::Line(_) | Curve3::Circle(..) | Curve3::Ellipse(..) => true,
-        Curve3::Nurbs(c) => spline_gauss_rule(c).is_some(),
+        Curve3::Nurbs(c) => spline_gauss_rules(c).is_some(),
         Curve3::Spiric { .. } | Curve3::Periodic(_) => false,
     }
 }
@@ -465,14 +496,48 @@ pub fn planar_edge_area(
     })
 }
 
-/// The fixed rule that integrates a spline carrier's vector area exactly
+/// **The fixed rules that read a non-rational spline's integral**, whose
+/// integrand is a polynomial on each knot span.
+///
+/// Its weights are equal in value, and one that moves makes the carrier
+/// rational beside that value. The sum over any rule's nodes then moves with
+/// the weight, and it moves as the integral does only where the rule
+/// integrates the integrand's own rate exactly: with the weights at `1`, the
+/// rate of `N/W` in a weight is `Nⱼ·(Pⱼ − P)`, a polynomial of twice the
+/// degree `k`, so an integrand's rate has `k` more degrees than the
+/// integrand.
+#[derive(Clone, Copy)]
+pub(super) struct Rules {
+    /// Integrates the integrand exactly.
+    value: Rule,
+    /// Integrates the integrand's rate in a weight exactly.
+    moving: Rule,
+}
+
+impl Rules {
+    /// `sum` over `curve`'s spans by these rules: the value rule's, which
+    /// moves in a slot where a weight does as the moving rule's.
+    pub(super) fn sum<T: SpanLocate, const N: usize>(
+        self,
+        curve: &NurbsCurve3<T>,
+        sum: impl Fn(Rule) -> [T; N],
+    ) -> [T; N] {
+        T::moving_as(sum(self.value), curve.weights(), || sum(self.moving))
+    }
+}
+
+/// The fixed rules of a spline carrier's vector area
 /// ([`nurbs_vector_area`]): `None` for a rational carrier, and for a
 /// degree past the inventory.
-fn spline_gauss_rule<T: SpanLocate>(curve: &NurbsCurve3<T>) -> Option<Rule> {
+fn spline_gauss_rules<T: SpanLocate>(curve: &NurbsCurve3<T>) -> Option<Rules> {
     if is_rational(curve) || curve.degree() > SPLINE_DEGREE_MAX {
         return None;
     }
-    gauss_rule(curve.degree().max(1))
+    let k = curve.degree().max(1);
+    Some(Rules {
+        value: gauss_rule(k)?,
+        moving: gauss_rule((3 * k).div_ceil(2))?,
+    })
 }
 
 /// The refusal of a non-rational spline past [`SPLINE_DEGREE_MAX`].
@@ -484,23 +549,29 @@ fn past_the_rules() -> PropsError {
     }
 }
 
-/// The fixed rule that integrates a planar face's strip over a spline
-/// carrier exactly: its integrand has degree `3k − 1` on each knot span
+/// The fixed rules of a planar face's strip over a spline carrier
+/// ([`Rules`]): its integrand has degree `3k − 1` on each knot span
 /// (`super::planar`).
 ///
 /// # Errors
 ///
 /// As [`loop_vector_area`]: a rational carrier, and a degree past the
 /// inventory.
-pub(super) fn planar_spline_rule<T: SpanLocate>(
+pub(super) fn planar_spline_rules<T: SpanLocate>(
     curve: &NurbsCurve3<T>,
-) -> Result<Rule, PropsError> {
+) -> Result<Rules, PropsError> {
     if is_rational(curve) {
         return Err(PropsError::Unimplemented);
     }
     let k = curve.degree().max(1);
+    let rules = || {
+        Some(Rules {
+            value: gauss_rule((3 * k).div_ceil(2))?,
+            moving: gauss_rule(2 * k)?,
+        })
+    };
     (k <= SPLINE_DEGREE_MAX)
-        .then(|| gauss_rule((3 * k).div_ceil(2)))
+        .then(rules)
         .flatten()
         .ok_or_else(past_the_rules)
 }
@@ -517,7 +588,8 @@ pub fn is_rational<T: SpanLocate>(curve: &NurbsCurve3<T>) -> bool {
 /// `(1/2)∫_{t0}^{t1} (P(t) − ref)×P′(t) dt` for a **non-rational**
 /// B-spline carrier ([`NurbsCurve3::constant_weight`]), exact (module
 /// docs of [`loop_vector_area`]: the per-span polynomial integrand meets the fixed `k`-point Gauss rule
-/// that integrates its degree exactly). A rational carrier refuses
+/// that integrates its degree exactly), and moving as the rational integral
+/// does where a weight moves ([`Rules`]). A rational carrier refuses
 /// [`PropsError::Unimplemented`]; [`super::rational_rim`] encloses it.
 ///
 /// The spans are walked by [`nurbs_gauss`].
@@ -530,14 +602,20 @@ fn nurbs_vector_area<T: SpanLocate>(
     if is_rational(curve) {
         return Err(PropsError::Unimplemented);
     }
-    let rule = spline_gauss_rule(curve).ok_or_else(past_the_rules)?;
-    let twice = nurbs_gauss((curve, t0, t1), rule, Vec3::zero(), |acc, p, d, w| {
-        acc + (p - ref_point).cross(d) * w
+    let rules = spline_gauss_rules(curve).ok_or_else(past_the_rules)?;
+    let [x, y, z] = rules.sum(curve, |rule| {
+        let twice = nurbs_gauss((curve, t0, t1), rule, Vec3::zero(), |acc, p, d, w| {
+            acc + (p - ref_point).cross(d) * w
+        });
+        match twice {
+            Ok(twice) => {
+                let half = twice * T::from_f64(0.5);
+                [half.x, half.y, half.z]
+            }
+            Err(poison) => [poison; 3],
+        }
     });
-    Ok(match twice {
-        Ok(twice) => twice * T::from_f64(0.5),
-        Err(poison) => Vec3::<T>::zero().map(|_| poison),
-    })
+    Ok(Vec3::new(x, y, z))
 }
 
 /// **A sum over `rule`'s nodes on each knot span the interval `[t0, t1]`
@@ -618,7 +696,7 @@ pub fn segment_kind<T: SpanLocate>(carrier: &Curve3<T>) -> SegmentKind {
     match carrier {
         Curve3::Line(_) => SegmentKind::Chord,
         Curve3::Circle(..) | Curve3::Ellipse(..) => SegmentKind::Closed,
-        Curve3::Nurbs(c) if spline_gauss_rule(c).is_some() => SegmentKind::Closed,
+        Curve3::Nurbs(c) if spline_gauss_rules(c).is_some() => SegmentKind::Closed,
         Curve3::Nurbs(_) | Curve3::Spiric { .. } | Curve3::Periodic(_) => SegmentKind::Enclosed,
     }
 }
@@ -818,7 +896,7 @@ mod tests {
         let holds = |got: Interval, [near, rest]: Split| {
             got.lo() - near.get() <= rest.get() && rest.get() <= got.hi() - near.get()
         };
-        for n in (1..9).filter(|&n| n != 7) {
+        for n in [1, 2, 3, 4, 5, 6, 8, 10] {
             let rule = gauss_rule(n).unwrap();
             let split = rule
                 .pairs

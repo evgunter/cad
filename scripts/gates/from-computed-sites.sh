@@ -340,6 +340,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
+  crates/topo/src/boolean/edge_join.rs:carried_by_bits
   crates/topo/src/link.rs:lowest_on
 )
 

@@ -260,7 +260,9 @@ impl<T: SpanLocate> Curve3<T> {
     /// value, as a restatement verbatim makes them (a split's two
     /// children), never whether two statements describe one locus. A
     /// value carrying anything beyond its constant (an interval wider
-    /// than a point, a derivative, a symbol) answers no.
+    /// than a point, a symbol) answers no. A dual answers as its value does
+    /// (DL5.3), so at one the two carriers may move apart: a reader that
+    /// takes one for the other there takes its value, and owes the tangent.
     #[must_use]
     pub fn same_content(&self, other: &Self) -> bool {
         self.same_content_by(other, |a: T, b: T| {

@@ -1365,9 +1365,12 @@ macro_rules! nurbs_curve {
             /// The arm is chosen on the weights' **plain constants**
             /// ([`SpanLocate::plain_constant`]: every `w_j` the same plain
             /// constant, exactly), never on an evaluation scalar and
-            /// never on the value channel alone, which would read a
-            /// `Dual` or `Sym` weight that moves with a parameter or a
-            /// symbol as the constant its value is. That is the
+            /// never on the number alone, which would read a `Sym` weight
+            /// that carries a symbol as the constant that it reads. At a
+            /// `Dual` the weights' values choose, as they do in the plain
+            /// build (DL5.3), so the integral arm's meter carries no
+            /// tangent of a weight that moves. It is a bound, which margins
+            /// are read against and no result is read from (DL5.2). That is the
             /// conservative member of the class
             /// `work/inlane/held-value-equalities-decided-on-the-value-channel.md`
             /// names; a `T`-valued equality that `Sym` discharges would
@@ -1776,8 +1779,8 @@ macro_rules! nurbs_curve {
                 // quotient-rule arm takes over. Equal plain constants
                 // cancel out of every evaluation, leaving the polynomial
                 // curve on the same net, which this arm's argument
-                // covers; a weight that carries a derivative or a symbol
-                // is no plain constant, whatever its value.
+                // covers; a weight that carries a symbol is no plain
+                // constant, whatever number it reads.
                 if self.is_rational() {
                     return geom_core::InfSpeed::new(self.rational_speed_lower_bound());
                 }
@@ -2236,6 +2239,12 @@ macro_rules! nurbs_curve {
             /// starting there; outside the domain, the end span, whose
             /// polynomial extension it returns as [`Self::ders1`]
             /// does); only a NaN `at` poisons.
+            ///
+            /// Weights that are one constant cancel, so the polynomial sum
+            /// is read by their values. A weight that moves moves the
+            /// rational derivative and not that sum, so the slots of a dual
+            /// where one does take the rational form's tangent
+            /// ([`SpanLocate::moving_as`]).
             pub fn derivative_at(&self, at: f64) -> $Vector<T> {
                 // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
                 //   place: derivative_at's parameter, a point its caller states at f64 (a station's
@@ -2256,41 +2265,56 @@ macro_rules! nurbs_curve {
                 };
                 let held = self.knots.values();
                 let w = self.weights.values();
-                let polynomial = self.constant_weight().is_some();
-                let mut a1 = $Vector::<T>::zero();
-                let mut w1 = T::zero();
-                for (r, n) in lower.iter().enumerate() {
-                    let i = k - p + r;
-                    let (q0, q1) = (self.control[i], self.control[i + 1]);
-                    let step = if polynomial {
-                        spline::derivative_pair(q0, q1, held, p, i).map(|d| (d, T::zero()))
-                    } else {
+                let rational = || {
+                    let mut a1 = $Vector::<T>::zero();
+                    let mut w1 = T::zero();
+                    for (r, n) in lower.iter().enumerate() {
+                        let i = k - p + r;
+                        let (q0, q1) = (self.control[i], self.control[i + 1]);
                         let lift = |q: $Point<T>, wi: T| $Vector::new($(q.$c * wi),+);
-                        spline::derivative_pair(lift(q0, w[i]), lift(q1, w[i + 1]), held, p, i)
-                            .zip(spline::derivative_pair(w[i], w[i + 1], held, p, i))
-                    };
-                    let Some((d, dw)) = step else {
-                        return Self::poison_vector(t);
-                    };
-                    a1 = a1 + d * *n;
-                    w1 = w1 + dw * *n;
-                }
-                if polynomial {
-                    return a1;
-                }
-                // The point's homogeneous sums from the full basis, then
-                // the one rational correction at order 1.
-                let full = spline::basis::basis_funs_in(window.knot_span(), t);
-                let base = window.first_control();
-                let mut a0 = $Vector::<T>::zero();
-                let mut w0 = T::zero();
-                for (j, nj) in full.iter().enumerate() {
-                    let cw = *nj * w[base + j];
-                    let pt = self.control[base + j];
-                    $(a0.$c = a0.$c + cw * pt.$c;)+
-                    w0 = w0 + cw;
-                }
-                $Vector::new($(rational_corrections([a0.$c, a1.$c], [w0, w1])[1]),+)
+                        a1 = a1
+                            + spline::derivative_pair(
+                                lift(q0, w[i]),
+                                lift(q1, w[i + 1]),
+                                held,
+                                p,
+                                i,
+                            )? * *n;
+                        w1 = w1 + spline::derivative_pair(w[i], w[i + 1], held, p, i)? * *n;
+                    }
+                    // The point's homogeneous sums from the full basis, then
+                    // the one rational correction at order 1.
+                    let full = spline::basis::basis_funs_in(window.knot_span(), t);
+                    let base = window.first_control();
+                    let mut a0 = $Vector::<T>::zero();
+                    let mut w0 = T::zero();
+                    for (j, nj) in full.iter().enumerate() {
+                        let cw = *nj * w[base + j];
+                        let pt = self.control[base + j];
+                        $(a0.$c = a0.$c + cw * pt.$c;)+
+                        w0 = w0 + cw;
+                    }
+                    Some([$(rational_corrections([a0.$c, a1.$c], [w0, w1])[1]),+])
+                };
+                let polynomial = || {
+                    let mut a1 = $Vector::<T>::zero();
+                    for (r, n) in lower.iter().enumerate() {
+                        let i = k - p + r;
+                        let (q0, q1) = (self.control[i], self.control[i + 1]);
+                        a1 = a1 + spline::derivative_pair(q0, q1, held, p, i)? * *n;
+                    }
+                    let moving = &w[window.first_control()..=k];
+                    // A pair's step is a knot difference's, whichever net it
+                    // is over, so both forms have one or neither has.
+                    Some(T::moving_as([$(a1.$c),+], moving, || {
+                        rational().unwrap_or([$(a1.$c),+])
+                    }))
+                };
+                let read = if self.is_rational() { rational() } else { polynomial() };
+                let Some([$($c),+]) = read else {
+                    return Self::poison_vector(t);
+                };
+                $Vector::new($($c),+)
             }
 
             /// Point, first and second derivative at `t` — the jet a
@@ -3078,13 +3102,12 @@ mod tests {
         .unwrap()
     }
 
-    /// **A weight that moves with the parameter makes the curve
-    /// rational**, though every weight's value is `1`: at `Dual` the
-    /// meter is the rational arm's (its value channel bit for bit the
-    /// `f64` rational arm on the same values), and its derivative
-    /// channel reads the weight's tangent rather than the constant net.
+    /// **A weight that moves changes no meter**: at `Dual` the arm is the
+    /// plain build's, by the weights' values (DL5.3), so the bound is the
+    /// `f64` integral arm's bit for bit, and it moves with no weight, which
+    /// a bound need not (DL5.2). Red under an arm chosen on a tangent.
     #[test]
-    fn a_dual_weight_with_a_tangent_takes_the_rational_arm() {
+    fn a_dual_weight_with_a_tangent_takes_the_plain_builds_arm() {
         let c = swaying();
         let cd = at(&c, Dual::constant, |j| {
             Dual::new(1.0, if j == 1 { 0.5 } else { 0.0 })
@@ -3097,19 +3120,80 @@ mod tests {
             "the fixture must tell the arms apart: {rational} / {integral}"
         );
         assert!(
-            m.value.to_bits() == rational.to_bits(),
-            "Dual meter {} against the rational arm {rational} (integral {integral})",
+            m.value.to_bits() == integral.to_bits(),
+            "Dual meter {} against the integral arm {integral} (rational {rational})",
             m.value
-        );
-        assert!(
-            m.deriv != 0.0,
-            "the weight's tangent never reached the meter"
         );
         let constant = at(&c, Dual::constant, |_| Dual::constant(1.0));
         assert!(
             constant.speed_lower_bound().get().value.to_bits() == integral.to_bits(),
             "constant Dual weights keep the integral arm"
         );
+    }
+
+    /// **A moving weight moves the derivative as the rational form does**:
+    /// on a curve whose weights are one value, `derivative_at` answers the
+    /// plain build's polynomial sum bit for bit, and its tangent is the
+    /// rational derivative's rate, against a central difference, with the
+    /// weights moving, with a control point moving, and with both. Each slot
+    /// of a four-slot build is the one-slot build's.
+    ///
+    /// Red under the polynomial sum's own tangent, which reads no weight.
+    #[test]
+    fn a_moving_weight_moves_the_derivative_as_the_rational_form() {
+        use geom_core::{Dual64x4, TangentSlot};
+        let base = swaying();
+        // Weight `j` and the third control point's `x`, at `at(value, rates)`,
+        // a rate for each move.
+        fn moved<U: SpanLocate>(
+            base: &NurbsCurve3<f64>,
+            at: impl Fn(f64, [f64; 3]) -> U,
+        ) -> NurbsCurve3<U> {
+            let still = |x: f64| at(x, [0.0; 3]);
+            let mut control: Vec<_> = base.control().iter().map(|p| p.map(still)).collect();
+            control[2].x = at(base.control()[2].x, [0.0, 0.7, 0.7]);
+            let weights = [0.5, -0.3, 0.8, 0.2, -0.6].map(|d| at(3.0, [d, 0.0, d]));
+            NurbsCurve3::new(
+                Knots::fixture_at(base.knot_values(), still),
+                control,
+                weights.to_vec(),
+            )
+            .unwrap()
+        }
+        let plain = moved(&base, |x, _| x);
+        let four = moved(&base, |x, rates| {
+            rates
+                .into_iter()
+                .zip(0..)
+                .fold(Dual64x4::still(x), |sum, (d, slot)| {
+                    let unit = Dual64x4::seeded(0.0, TangentSlot(slot)).unwrap();
+                    sum + unit * Dual64x4::still(d)
+                })
+        });
+        for t in [0.0, 0.3, 0.9, 1.0, 1.4, 2.0] {
+            let want = plain.derivative_at(t);
+            let many = four.derivative_at(t);
+            for slot in 0..3 {
+                let one = moved(&base, |x, rates| Dual::new(x, rates[slot])).derivative_at(t);
+                let h = 1e-5;
+                let along = |s: f64| moved(&base, |x, rates| x + s * rates[slot]).derivative_at(t);
+                let rate = (along(h) - along(-h)) * (0.5 / h);
+                for (got, many, want, rate) in [
+                    (one.x, many.x, want.x, rate.x),
+                    (one.y, many.y, want.y, rate.y),
+                    (one.z, many.z, want.z, rate.z),
+                ] {
+                    assert_eq!(got.value.to_bits(), want.to_bits(), "t {t}, move {slot}");
+                    assert_eq!(many.value.to_bits(), want.to_bits(), "t {t}, slot {slot}");
+                    assert!(
+                        (got.deriv - rate).abs() < 1e-8,
+                        "t {t}, move {slot}: {} against {rate}",
+                        got.deriv
+                    );
+                    assert_eq!(many.slot(TangentSlot(slot)), Some(got.deriv), "t {t}");
+                }
+            }
+        }
     }
 
     /// **A weight that is not a literal makes the curve rational** at

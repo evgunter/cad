@@ -1143,7 +1143,10 @@ impl<'b, T: Decide> Piece<'b, T> {
     /// # Errors
     ///
     /// As [`carried_far`].
-    fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate> {
+    fn carried(&self, other: &Piece<'_, T>, band: Band) -> Result<Option<T>, Indeterminate>
+    where
+        T: geom::StoresFoot,
+    {
         let (kept, gone) = (self.carrier(), other.carrier());
         let at = (other.at_w, other.at_far);
         if kept.states_as(gone) {
@@ -1879,14 +1882,19 @@ fn carried_far<T: Decide>(
 /// ([`geom::Curve3::same_content`]), or that carrier run back, and stands at
 /// `kept`'s parameter `tw` at the vertex. `None` otherwise, or where its far
 /// end does not lie past `tw` away from `kept`. At a scalar whose values are
-/// not plain constants (an interval wider than a point, a derivative, a
-/// symbol) nothing carries, so a box walks here where its witness does not.
+/// not plain constants (an interval wider than a point, a symbol) nothing
+/// carries, so a box walks here where its witness does not. A dual carries
+/// what its value does (DL5.3).
+///
+/// The number is the far point's parameter on `kept`'s own carrier, and it
+/// moves as that does: two statements that are equal may move apart, and
+/// then `gone`'s number moves as a place on `gone`'s carrier.
 ///
 /// *Not yet* deleted: some doors still state one curve once for each edge
 /// on it, and a sliver's cut refuses at `f64` where the join then walks one
 /// onto the other
 /// (`work/boxfinish/a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries.md`).
-fn carried_by_bits<T: Decide>(
+fn carried_by_bits<T: geom::StoresFoot>(
     carrier: &geom::Curve3<T>,
     tw: T,
     backward: bool,
@@ -1900,13 +1908,21 @@ fn carried_by_bits<T: Decide>(
         )
     };
     let run_back = || carrier.same_content(&gone.reversed());
-    let gx = if at_tw(gw) && carrier.same_content(gone) {
+    let held = if at_tw(gw) && carrier.same_content(gone) {
         gx
     } else if at_tw(-gw) && run_back() {
         -gx
     } else {
         return None;
     };
+    // It solves the foot of the far point on the kept carrier.
+    let [gx] = T::found([held.without_tangent()], |[t]| {
+        let (c, d1) = carrier.ders1(t);
+        [geom::one_foot::foot_step(
+            gone.eval(gx),
+            (c, d1, carrier.deriv2(t)),
+        )]
+    });
     let past = if backward { tw - gx } else { gx - tw };
     let pick = geom_core::k_stats::respell(EdgeJoinRead::CarriedFar, Margin::of(past), "F39");
     matches!(pick, geom_core::k_stats::Pick::Positive).then_some(gx)
@@ -5595,5 +5611,139 @@ mod far {
         let (body, w, join) = wire(&leg(&on, (t0, 4.0)), &leg(&twin(&on), (4.0, t1)), false);
         let got = joined_spec(&body, w, &join, band()).map(|spec| spec.param_end - t1);
         assert!(matches!(got, Ok(off) if off.abs() < 1e-12), "{got:?}");
+    }
+}
+
+/// **What a carried far parameter moves as** ([`carried_by_bits`]).
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod carried_apart {
+    use std::sync::Arc;
+
+    use geom::Curve3;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::{Decide, Dual64, Dual64x4, Point3, Real, Size, TangentSlot, UnitVec3, Vec3};
+
+    use super::carried_by_bits;
+
+    const KINDS: [&str; 4] = ["line", "circle", "ellipse", "spline"];
+
+    /// The carrier of `kind`, each number `at(value, rate)`.
+    fn carrier<T: Decide>(kind: &str, at: &impl Fn(f64, f64) -> T) -> Curve3<T> {
+        let still = |x: f64| at(x, 0.0);
+        let origin = Point3::new(at(0.5, 0.7), at(-1.0, 0.4), at(0.25, -0.2));
+        let frame = || {
+            let axis = Vec3::new(still(0.0), still(0.0), still(1.0));
+            geom::Frame::new(
+                origin,
+                axis,
+                Vec3::new(still(1.0), at(0.0, 0.6), still(0.0)),
+            )
+        };
+        match kind {
+            "line" => Curve3::line(origin, UnitVec3::exact_x()),
+            "circle" => Curve3::Circle(geom::Circle::new(frame(), Size::fixture(at(2.0, 0.3)))),
+            "ellipse" => Curve3::Ellipse(geom::Ellipse::new(
+                frame(),
+                Size::fixture(at(3.0, 0.3)),
+                Size::fixture(at(1.5, -0.2)),
+            )),
+            _ => {
+                let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3);
+                let control = vec![
+                    origin,
+                    Point3::new(still(1.0), at(1.5, 0.3), still(0.0)),
+                    Point3::new(at(2.0, -0.5), still(1.0), at(0.5, 0.8)),
+                    Point3::new(at(3.5, 0.9), still(-0.5), at(1.0, 0.1)),
+                ];
+                Curve3::Nurbs(Arc::new(
+                    geom::NurbsCurve3::new(
+                        Knots::from(knots.unwrap()).fixture_at(still),
+                        control,
+                        vec![still(1.0); 4],
+                    )
+                    .unwrap(),
+                ))
+            }
+        }
+    }
+
+    /// The parameter of the foot of `q` on `c`, polished from `t`.
+    fn foot(c: &Curve3<f64>, q: Point3<f64>, mut t: f64) -> f64 {
+        for _ in 0..20 {
+            let (p, d) = c.ders1(t);
+            t += geom::one_foot::foot_step(q, (p, d, c.deriv2(t)));
+        }
+        t
+    }
+
+    /// **A far parameter carried by equal numbers moves as the far point's
+    /// own parameter on the kept carrier**: on each kind, run with the kept
+    /// edge's statement and against it, with the gone edge's statement and
+    /// its far parameter moving, with the kept one's, and with both alike,
+    /// against a central difference of the foot. The value is the plain
+    /// build's bit for bit, which carries in the same cases.
+    ///
+    /// Red under the gone edge's own number, which moves as a place on the
+    /// gone edge's carrier.
+    #[test]
+    fn a_carried_far_parameter_moves_as_the_far_points_own() {
+        // How fast the kept statement moves, and the gone one with its far
+        // parameter.
+        let moves = [[0.0, 1.0], [1.0, 0.0], [1.0, 1.0], [0.0, 0.0]];
+        for kind in KINDS {
+            for back in [false, true] {
+                let run = |c: Curve3<f64>| if back { c.reversed() } else { c };
+                let way = if back { -1.0 } else { 1.0 };
+                let (tw, tx) = (0.3, 0.8);
+                let plain = |s: f64, [k, g]: [f64; 2]| {
+                    let kept = carrier(kind, &|x, d| x + s * k * d);
+                    let gone = run(carrier(kind, &|x, d| x + s * g * d));
+                    (kept, gone, way * (tx + s * g * 0.35))
+                };
+                let (kept, gone, gx) = plain(0.0, [0.0, 0.0]);
+                let want = carried_by_bits(&kept, tw, false, &gone, (way * tw, gx)).unwrap();
+                let one = |[k, g]: [f64; 2]| {
+                    let kept = carrier(kind, &|x, d| Dual64::new(x, k * d));
+                    let gone = carrier(kind, &|x, d| Dual64::new(x, g * d));
+                    let gone = if back { gone.reversed() } else { gone };
+                    let gx = Dual64::new(way * tx, way * g * 0.35);
+                    let [tw, gw] = [tw, way * tw].map(Dual64::constant);
+                    carried_by_bits(&kept, tw, false, &gone, (gw, gx)).unwrap()
+                };
+                let four = |rate: &dyn Fn([f64; 2]) -> f64, x: f64| {
+                    (0..4).fold(Dual64x4::still(x), |sum, slot| {
+                        let unit = Dual64x4::seeded(0.0, TangentSlot(slot)).unwrap();
+                        sum + unit * Dual64x4::still(rate(moves[slot]))
+                    })
+                };
+                let many = {
+                    let kept = carrier(kind, &|x, d| four(&|[k, _]| k * d, x));
+                    let gone = carrier(kind, &|x, d| four(&|[_, g]| g * d, x));
+                    let gone = if back { gone.reversed() } else { gone };
+                    let gx = four(&|[_, g]| way * g * 0.35, way * tx);
+                    let [tw, gw] = [tw, way * tw].map(Dual64x4::still);
+                    carried_by_bits(&kept, tw, false, &gone, (gw, gx)).unwrap()
+                };
+                for (slot, step) in moves.into_iter().enumerate() {
+                    let along = |s: f64| {
+                        let (kept, gone, gx) = plain(s, step);
+                        foot(&kept, gone.eval(gx), tx)
+                    };
+                    let h = 1e-5;
+                    let rate = (along(h) - along(-h)) / (2.0 * h);
+                    let got = one(step);
+                    let here = many.slot(TangentSlot(slot)).unwrap();
+                    let what = format!("{kind}, back {back}, {step:?}: {got:?} against {rate}");
+                    assert_eq!(got.value.to_bits(), want.to_bits(), "{what}");
+                    assert_eq!(many.value.to_bits(), want.to_bits(), "{what}");
+                    assert!((got.deriv - rate).abs() < 1e-8, "{what}");
+                    assert!(
+                        (here - got.deriv).abs() < 1e-14,
+                        "{what}, slot {slot}: {here}"
+                    );
+                }
+            }
+        }
     }
 }

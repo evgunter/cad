@@ -2276,12 +2276,18 @@ impl<T: SpanLocate> Pcurve<T> {
     /// [`Pcurve::Harmonic`] one of whose channels is constant by
     /// structure (an angle of no windings, or a free channel whose
     /// `cos`, `sin` and linear coefficients are each the plain constant
-    /// zero, carrying nothing else at a wrapper scalar) while the
+    /// zero, carrying no symbol) while the
     /// other moves linearly (an angle, whose rate is its windings', or a
     /// free channel with no `cos` or `sin` term, whose rate is its
     /// linear coefficient): the C5 table's rims, rulings and meridians.
     /// `u` is read first, so an image holding both is a column. `None`
     /// for every other image.
+    ///
+    /// A coefficient is zero by its value, so an image whose zero moves
+    /// lies on the line it lies on in the plain build (DL5.3). Both numbers
+    /// are stated for the whole image: neither has a parameter to read what
+    /// that coefficient moves. The coordinate where the image stands at one
+    /// is [`Pcurve::coordinate_line_at`].
     pub fn coordinate_line(&self) -> Option<HeldLine<T>> {
         if let Some(held) = self.held_line() {
             return Some(held);
@@ -2289,9 +2295,8 @@ impl<T: SpanLocate> Pcurve<T> {
         let Pcurve::Harmonic { u, v } = *self else {
             return None;
         };
-        // Zero by structure: the scalar IS zero, carrying nothing else
-        // (`SpanLocate::plain_constant`), so a coefficient that moves with
-        // a parameter of the scalar is no zero.
+        // Zero by structure (`SpanLocate::plain_constant`): a value that
+        // carries a symbol is no zero.
         let zero = |x: T| x.plain_constant() == Some(0.0);
         let constant = |ch: Channel<T>| match ch {
             Channel::Angle { phase, winding: 0 } => Some(phase),
@@ -2312,6 +2317,29 @@ impl<T: SpanLocate> Pcurve<T> {
             line,
             rate: rate(moving)?,
         })
+    }
+
+    /// **The coordinate line the image lies on, held where the image
+    /// stands at the carrier parameter `t`**
+    /// ([`Pcurve::coordinate_line`]): what a joint's chart point is read
+    /// from. The held value is one number along the image. Where a
+    /// coefficient that is zero moves, the held channel moves by a
+    /// different amount at each `t`, so the value moves as the channel read
+    /// there does ([`SpanLocate::moving_as`]).
+    pub fn coordinate_line_at(&self, t: T) -> Option<ChartLine<T>> {
+        let line = self.coordinate_line()?.line;
+        let Pcurve::Harmonic { u, v } = *self else {
+            return Some(line);
+        };
+        let held = match line.axis {
+            crate::ssi::ChartAxis::U => u,
+            crate::ssi::ChartAxis::V => v,
+        };
+        let Channel::Free { a, b, l, .. } = held else {
+            return Some(line);
+        };
+        let [value] = T::moving_as([line.value], &[a, b, l], || [held.at(t)]);
+        Some(ChartLine { value, ..line })
     }
 
     /// **This image read on a parameter `k` times its carrier's**:

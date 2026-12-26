@@ -15,7 +15,7 @@ test_utils::gated_to![
 ];
 
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Dual, Interval};
+use geom_core::{Dual, Dual64x4, Interval, TangentSlot};
 use test_utils::fuzz::Rng;
 
 use super::*;
@@ -418,19 +418,22 @@ fn a_cell_against_a_round_face_reads_by_its_carrier_about_any_axis() {
 }
 
 /// **On the axis or at the centre, the Dual lane reads the radius's
-/// derivative and refuses a point moved across.** A pin and a ball,
+/// derivative, and none for a point moved across.** A pin and a ball,
 /// the radius seeded: a vertex on the axis or at the centre, and an
 /// edge along the axis, across it and through the centre, each read
 /// `∂g/∂r = −1` (a pin's or a ball's offset is the distance less the
 /// radius), finite. A vertex on the axis seeded across it has no
-/// derivative there, and reads [`AtTheAxis`] rather than a NaN. The
+/// derivative there: it reads the plain build's offset and a tangent that
+/// is not real, in the slots that move it alone, and does not refuse
+/// (ERROR-DESIGN E9). The
 /// cylinder is turned off the axes and the centre off the origin; the
 /// vertex on the axis is the axis's own origin, so it lies on it exactly
 /// (a point a rounding off the axis has the derivative of its own,
 /// rounded, direction from it).
-/// Red if a NaN is minted or a defined derivative refused.
+/// Red if a defined derivative is lost, if an undefined one reads as a
+/// number, or if either refuses.
 #[test]
-fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across() {
+fn the_dual_lane_at_the_axis_reads_the_radius_and_no_rate_of_a_point_moved_across() {
     let c = |x: f64| Dual::constant(x);
     let cp = |q: Point3<f64>| Point3::new(c(q.x), c(q.y), c(q.z));
     let o = Point3::new(0.4, -0.3, 1.1);
@@ -468,20 +471,27 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
         ball.lowest_on((cp(o - across * 2.0), cp(o + across * 2.0))),
         -1.0,
     );
-    let moved = Point3::new(Dual::variable(on.x), c(on.y), c(on.z));
-    let fixed = Round::cylinder(
+    // Slot 0 moves the vertex across the axis, slot 1 the radius, slot 2
+    // both, and slot 3 neither.
+    let still = Dual64x4::still;
+    let seed = |k| Dual64x4::seeded(0.0, TangentSlot(k)).unwrap();
+    let moved = Point3::new(still(on.x) + seed(0) + seed(2), still(on.y), still(on.z));
+    let either = Round::cylinder(
         geom::Line {
-            origin: cp(o),
-            dir: geom_core::UnitVec3::checked(a).fixture_at(c),
+            origin: o.map(still),
+            dir: geom_core::UnitVec3::checked(a).fixture_at(still),
         },
-        c(1.0),
+        still(1.0) + seed(1) + seed(2),
         true,
     );
-    if fixed.offset(moved).err() != Some(AtTheAxis) {
-        bad.push(format!(
-            "a vertex moved across the axis: {:?}",
-            fixed.offset(moved)
-        ));
+    match either.offset(moved) {
+        Ok(g) if g.value == -1.0 => {
+            let slots = [0, 1, 2, 3].map(|k| g.slot(TangentSlot(k)).unwrap());
+            if !(slots[0].is_nan() && slots[1] == -1.0 && slots[2].is_nan() && slots[3] == 0.0) {
+                bad.push(format!("a vertex moved across the axis: {slots:?}"));
+            }
+        }
+        got => bad.push(format!("a vertex moved across the axis: {got:?}")),
     }
     assert!(bad.is_empty(), "{bad:#?}");
 }
@@ -489,9 +499,8 @@ fn the_dual_lane_at_the_axis_reads_the_radius_and_refuses_a_point_moved_across()
 /// **A segment sliding along itself through a ball's centre keeps its
 /// least**: the least is the centre at every slide, so its rate is zero,
 /// and it answers. Its parameter moves against the slide: held still, it
-/// moves the point across the centre, and the reading refuses
-/// ([`AtTheAxis`]) or, a rounding off the centre, reads a rate of up to
-/// one.
+/// moves the point across the centre, and the reading has a tangent that
+/// is not real or, a rounding off the centre, a rate of up to one.
 #[test]
 fn a_segment_sliding_through_a_balls_centre_keeps_its_least() {
     let slid = |q: Point3<f64>, d: Vec3<f64>| {
@@ -513,8 +522,9 @@ fn a_segment_sliding_through_a_balls_centre_keeps_its_least() {
     let mut read = 0;
     for k in 1u32..40 {
         // A rounding of the parameter's tangent can leave a point exactly
-        // on the centre moving, which refuses: no wrong rate is read.
-        if let Ok(got) = least(o, d, 0.3 + 0.041 * f64::from(k), 1.1) {
+        // on the centre moving, which has no rate: no wrong one is read.
+        let got = least(o, d, 0.3 + 0.041 * f64::from(k), 1.1).expect("no symbol");
+        if !got.deriv.is_nan() {
             read += 1;
             assert!(got.deriv.abs() < 1e-12, "{k}: rate {}", got.deriv);
         }

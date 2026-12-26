@@ -22,3 +22,5 @@ Found by the sweep of CURVE's `a-duals-plain-constant-reads-every-slot-and-its-r
 ## What the fix has to settle
 
 `cos(s/k)` is no term of `Channel::Free`, so the channel cannot hold the right derivative as it stands. The value is no reason to refuse (ERROR-DESIGN E9). The second site needs only that the images be stretched wherever the stretch is not a constant 1, or that they move as the stretched ones do (`SpanLocate::read_exactly`).
+
+A dual's `plain_constant` answers for its value since CURVE's row, and that makes neither site reachable by more inputs: both read `point_value`, which never read a tangent, and no reading ahead of them in the transform asks `plain_constant`.
