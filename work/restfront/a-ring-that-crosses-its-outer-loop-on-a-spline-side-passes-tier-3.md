@@ -17,17 +17,17 @@ The bodies are in `crates/sweep/tests/walls_of_one_solid_that_cross.rs`,
 `a_wall_bowed_through_the_outline_on_a_flat_cap_is_found`, which takes a
 refusal or `clearance::embedded`'s `Crosses`.
 
-Check 9's arm 6 (`validate::spans_meet`) reads two loops' edges through
+Check 9's arm 5 (`validate::spans_meet`) reads two loops' edges through
 `geom_brep::curve_pair::meet`, on the carriers `validate::reads_carrier`
 names: line, circle and ellipse. A spiric, NURBS or periodic carrier's
 method is a walk (`geom_brep::curve_pair::method`). Naming them there is
-the whole change to arm 6.
+the whole change to arm 5.
 
 **The other half of the same gap is one loop against itself**:
 `the-loop-crossing-arm-skips-spiric-nurbs-and-periodic-edges`, for an
-outline that crosses itself on a spline side. Its arm
-(`crates/topo/src/loop_crossing.rs`) asks `meet` on the same carriers, by
-`reads_carrier`.
+outline that crosses itself on a spline side. PR 10556 closes it: its arm
+(`crates/topo/src/loop_crossing.rs`) reads every carrier, and asks
+`curve_pair::apart_past_ends` before `meet`.
 
 **It cannot be made alone, because the walk would refuse honest bodies.**
 Two splines that run side by side use up `meet`'s budget

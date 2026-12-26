@@ -121,8 +121,12 @@ fn sheet<T: AtRestPolicy + geom_core::Bounds>(
             .unwrap()
             .clone();
         let (t0, t1) = curve.params();
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(curve.carrier().clone(), t0, t1)
-            .expect("the rim is a circle");
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(curve.carrier().clone()),
+            t0,
+            t1,
+        )
+        .expect("the rim is a circle");
         body.set_edge_curve(edge, spec, tol())
             .expect("the rim restates through the scaffolding door");
     }

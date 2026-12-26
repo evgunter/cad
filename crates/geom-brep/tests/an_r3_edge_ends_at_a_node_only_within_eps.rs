@@ -135,7 +135,7 @@ fn at_rest(
             pair: SurfacePair::new(k1, k2),
             selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
         },
-        carrier: carrier.clone(),
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
         param_start: 0.0,
         param_end: 1.0,
     };

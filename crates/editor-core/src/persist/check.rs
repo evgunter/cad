@@ -655,16 +655,26 @@ fn first_pose_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         {
             return Some(PoseFault::NotACopy { var: *copy });
         }
-        // A move, a flip or a carried pose is of the kind it reads.
-        if let Some(kept) = def.kept()
-            && let Some(held) = snapshot.var(kept.read)
-        {
-            let defined = kept.role.map_or(held.kind(), crate::pose::PoseRole::kind);
-            if defined != kind {
+        // A move, a flip, a carried pose or a cut is of the kind its reads
+        // make.
+        let of = |read: crate::VarId| snapshot.var(read).map(crate::Var::kind);
+        match def.kind_over(|&read| of(read)) {
+            Some(defined) if defined != kind => {
                 return Some(PoseFault::Kind {
                     stored: kind,
                     defined,
                 });
+            }
+            Some(_) => {}
+            None => {
+                if let PoseDef::Cut { pose, by } = def
+                    && let (Some(pose), Some(by)) = (
+                        crate::mate::side_kind(snapshot, *pose),
+                        crate::mate::side_kind(snapshot, *by),
+                    )
+                {
+                    return Some(PoseFault::NoCut { pose, by });
+                }
             }
         }
         // A definition reaching itself through the poses it reads.
@@ -705,7 +715,7 @@ fn first_line_fault(snapshot: &ProfileDoc) -> Option<SnapshotError> {
         })
     });
     shape.or_else(|| {
-        let (id, fault) = snapshot.first_line_fault()?;
+        let (id, _, fault) = snapshot.first_line_fault()?;
         Some(SnapshotError::AxisLine {
             node: snapshot.spoken(id),
             fault,
@@ -1504,10 +1514,10 @@ pub enum SnapshotError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// A revolve whose line is not in its profile's coordinates — the edit
+    /// A revolve or a screw whose line can be no axis of its section — the edit
     /// doors' [`crate::EditError::AxisLine`].
     AxisLine {
-        /// The revolve.
+        /// The revolve or the screw.
         node: SpokenNode,
         /// Why.
         fault: crate::LineFault,
@@ -3263,7 +3273,7 @@ mod tests {
         let (doc, profile) = insert(
             doc,
             Box::new(Node::Profile(crate::program::ProfileProgram {
-                loops: vec![triangle],
+                loops: vec![triangle.into()],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -3290,7 +3300,9 @@ mod tests {
         let Some(Node::Profile(program)) = doc.nodes_mut().get_mut(&profile) else {
             panic!("the profile is a profile");
         };
-        let crate::program::LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let crate::program::LoopEntry::Drawn(crate::program::LoopProgram::Chain(steps)) =
+            &mut program.loops[0]
+        else {
             panic!("a polygon is a chain");
         };
         // A trace read by a profile that is drawn on nothing.
@@ -3322,7 +3334,7 @@ mod tests {
     /// refuses it.
     #[test]
     fn the_load_door_refuses_a_path_that_closes() {
-        use crate::program::{LoopProgram, PathFault, ProgramRefusal, ProgramStep};
+        use crate::program::{LoopEntry, LoopProgram, PathFault, ProgramRefusal, ProgramStep};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path", tol);
         let applied = doc
@@ -3339,17 +3351,17 @@ mod tests {
         let Some(Node::Path(program)) = doc.nodes_mut().get_mut(&path) else {
             panic!("the path is a path");
         };
-        let LoopProgram::Chain(steps) = &program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &program.loops[0] else {
             panic!("a straight path is a chain");
         };
-        let (ProgramStep::At(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
+        let (ProgramStep::Start(centre), ProgramStep::Line(radius)) = (&steps[0], &steps[2]) else {
             panic!("a straight path is a point, a heading and a line");
         };
         let circle = LoopProgram::Circle {
             centre: *centre,
             radius: *radius,
         };
-        program.loops[0] = circle;
+        program.loops[0] = circle.into();
         match save(&doc, tol) {
             Err(PersistError::ProfileProgram { node, refusal }) => {
                 assert_eq!(node, doc.spoken(path));
@@ -3366,13 +3378,13 @@ mod tests {
     /// load doors: its steps are evaluation's to judge.
     #[test]
     fn the_load_door_holds_a_path_chain_that_closes() {
-        use crate::program::{LoopProgram, ProgramStep, ProgramTarget};
+        use crate::program::{LoopEntry, LoopProgram, ProgramStep, ProgramTarget};
         let tol = Tol::witness();
         let doc = ProfileDoc::empty_derived("check-path-closes", tol);
         let crate::Node::Path(mut program) = crate::test_support::straight_path(1.0) else {
             panic!("a straight path is a path");
         };
-        let LoopProgram::Chain(steps) = &mut program.loops[0] else {
+        let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &mut program.loops[0] else {
             panic!("a straight path is a chain");
         };
         steps.push(ProgramStep::LineTo(ProgramTarget::Start));

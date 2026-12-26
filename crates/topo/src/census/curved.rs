@@ -36,7 +36,7 @@ use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Point3, Real, S
 
 use super::{CensusUnsupportedCause, PairFindings, TakesUndecided};
 use crate::body::Body;
-use crate::entity::{EdgeKey, EntityId};
+use crate::entity::{EdgeKey, EntityId, VertexKey};
 use crate::geometry::PointKey;
 use crate::validate::EdgeTangentUnread;
 
@@ -247,9 +247,10 @@ fn on_interior_reading<T: geom::StoresFoot>(
 /// and where that is known only from both sides (an ellipse, spiric or
 /// spline edge, whose bound from above can pass it many times over) the
 /// half carries both and the wedge acts only on a sign both read. The
-/// direction is [`edge_tangent_at`]'s. `None` where `q` is not on a
-/// curved edge's interior. Its caller reads a straight edge's departure off
-/// the snapshot's direction first, so a straight edge never reaches it.
+/// direction is [`edge_tangent_at`]'s, and the foot's parameter comes first.
+/// `None` where `q` is not on a curved edge's interior. Its caller reads a
+/// straight edge's departure off the snapshot's direction first, so a straight
+/// edge never reaches it.
 ///
 /// # Errors
 ///
@@ -259,7 +260,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
     e: EdgeKey,
     q: Point3<T>,
     band: Band,
-) -> Result<Option<super::EdgeHalves<T>>, EdgeUnread> {
+) -> Result<Option<(T, super::EdgeHalves<T>)>, EdgeUnread> {
     let Some(EdgeTangent::Curved { dir, t, .. }) = edge_tangent_at(body, e, q, band)? else {
         return Ok(None);
     };
@@ -273,7 +274,7 @@ pub(super) fn tangent_on_interior<T: geom::StoresFoot>(
             } = crate::straight_edge::carrier_read(body, e, curve);
             super::edge_halves(body, e, (&carrier, span), t, q)
         });
-    Ok(halves.map(|halves| (geom_core::UnitVec3::squared(dir), halves)))
+    Ok(halves.map(|halves| (t, (geom_core::UnitVec3::squared(dir), halves))))
 }
 
 /// An edge's unit tangent at a point, along its plus half
@@ -805,21 +806,25 @@ pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     meet_unlogged_past(a, b, None, asked, band).0
 }
 
-/// The ends two spans in one plane share, each on the one and on the
-/// other, and the plane's normal.
-type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], geom_core::Vec3<T>);
+/// The ends two spans share, each on the one and on the other, and the
+/// normal of a plane that holds both, where one is known.
+type SharedEnds<'a, T> = (&'a [(SpanEnd, SpanEnd)], Option<geom_core::Vec3<T>>);
 
 /// [`meet_unlogged`], with the fault that leaves the question `asked` open,
 /// where one does: the meeting refuses it, or leaves it open beside a run,
-/// and the two spans, in the plane of the normal beside `ends`, are not
-/// shown to stand apart past the ends `ends` they share, everywhere where
-/// they share none ([`geom_brep::curve_pair::apart_past_ends`], not asked
-/// where `ends` is `None`). Standing apart answers a question of the pose's:
+/// and the two spans are not shown to stand apart past the ends `ends` they
+/// share, everywhere where they share none
+/// ([`geom_brep::curve_pair::apart_past_ends`], not asked where `ends` is
+/// `None`). Standing apart answers a question of the pose's:
 /// a fault of the kernel's own ([`MeetKind::Fault`]) stands open whatever
 /// the spans do.
 ///
-/// Two that share no end need lie in no one plane: the normal is then a
-/// direction to measure across alone. The escalations are on the log only
+/// A pair whose method is a walk is asked that first, and where it stands
+/// apart has no meeting: the walk spends its budget on two edges close
+/// beside each other, and names points beside a shared end that are the
+/// corner's.
+///
+/// The escalations are on the log only
 /// where a fault stands open: a reader whose corner arm reads a shared end
 /// (tier 3's loop arm, `crate::loop_crossing`) rests no answer on a refusal
 /// about that end alone, so it is no cue to refine.
@@ -834,19 +839,29 @@ pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
     asked: MeetingAsked,
     band: Band,
 ) -> (Result<Meetings<T>, MeetRefusal<T>>, Option<MeetFault>) {
-    use geom_brep::curve_pair::apart_past_ends;
+    use geom_brep::curve_pair::{apart_past_ends, walked};
     geom_core::k_stats::unlogged_but_escalations(
         "F54",
         || {
+            let apart =
+                || ends.is_some_and(|(ends, plane)| apart_past_ends(a, b, ends, plane, band));
+            let walked = walked(a, b);
+            if walked && apart() {
+                let none = Meetings {
+                    shared: None,
+                    points: Vec::new(),
+                    beside: Box::default(),
+                    undecided: None,
+                };
+                return (Ok(none), None);
+            }
             let met = geom_brep::curve_pair::meet(a, b, band);
             let fault = match (&met, asked) {
                 (Err(refusal), _) => Some(refusal.fault),
                 (Ok(met), MeetingAsked::Whole) => met.undecided,
                 (Ok(_), MeetingAsked::Whether) => None,
             };
-            let apart =
-                || ends.is_some_and(|(ends, normal)| apart_past_ends(a, b, ends, normal, band));
-            let open = fault.filter(|&fault| stands_open(fault, apart));
+            let open = fault.filter(|&fault| stands_open(fault, || !walked && apart()));
             (met, open)
         },
         |(_, open)| open.is_some(),
@@ -871,12 +886,16 @@ pub(crate) enum OffJoints {
 /// [`meet_unlogged`] of their two spans, each end on one stored point
 /// joined ([`joined`]), any other meeting of either one's interior or end
 /// with the other's a crossing, a touch or a shared run. A meeting placed
-/// before a refusal stands. An edge with no certified curve or no length
-/// has nothing to cross, and is the validator's to refuse.
+/// before a refusal stands. A refusal that placed none is settled where the
+/// two are shown apart but beside the ends they share
+/// ([`meet_unlogged_past`]), `plane` the normal of a plane that holds both
+/// edges, where one is known. An edge with no certified curve or no length has nothing to
+/// cross, and is the validator's to refuse.
 pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
     b: EdgeKey,
+    plane: Option<geom_core::Vec3<T>>,
     band: Band,
 ) -> OffJoints {
     let [ra, rb] = [a, b].map(|e| read(body, e, band));
@@ -903,16 +922,25 @@ pub(crate) fn meet_off_joints<T: geom::StoresFoot>(
     let off = |points: &[Meeting<T>], beside: &[Meeting<T>]| {
         points.iter().chain(beside).any(|m| !joint(m))
     };
-    match meet_unlogged(&sa, &sb, MeetingAsked::Whether, band) {
-        Ok(met) if off(&met.points, &met.beside) => OffJoints::Meet,
-        Ok(_) => OffJoints::OnlyJoined,
-        Err(refusal) if off(&refusal.found, &refusal.beside) => OffJoints::Meet,
-        Err(refusal) => {
-            match meeting_unread(refusal.fault, format_args!("edges {a:?} and {b:?}")) {
-                Ok(why) => OffJoints::Unread(why),
-                Err(cause) => OffJoints::Undecided(cause),
-            }
-        }
+    const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
+    let shared: Vec<_> = ENDS
+        .into_iter()
+        .flat_map(|x| ENDS.map(|y| (x, y)))
+        .filter(|&(x, y)| super::on_one_point_key(end(&ra, x), end(&rb, y)))
+        .collect();
+    let ends = Some((shared.as_slice(), plane));
+    let (met, open) = meet_unlogged_past(&sa, &sb, ends, MeetingAsked::Whether, band);
+    let (points, beside) = match &met {
+        Ok(met) => (&met.points, &met.beside),
+        Err(refusal) => (&refusal.found, &refusal.beside),
+    };
+    if off(points, beside) {
+        return OffJoints::Meet;
+    }
+    match open.map(|fault| meeting_unread(fault, format_args!("edges {a:?} and {b:?}"))) {
+        None => OffJoints::OnlyJoined,
+        Some(Ok(why)) => OffJoints::Unread(why),
+        Some(Err(cause)) => OffJoints::Undecided(cause),
     }
 }
 
@@ -960,13 +988,51 @@ pub(super) fn segments_meeting<T: geom::StoresFoot>(
     band: Band,
     errors: &mut PairFindings,
 ) -> Option<Option<Interior<T>>> {
-    let [ra, rb] = [ea, eb].map(|e| Read {
+    let [ra, rb] = [ea, eb].map(segment_read);
+    interior_meeting(body, &ra, &rb, band, errors)
+}
+
+/// A line edge read as the segment between its vertices
+/// ([`segments_meeting`]).
+fn segment_read<T: Real>(e: &super::EdgeGeo<T>) -> Read<T> {
+    Read {
         edge: e.key,
         curve: e.carrier(),
         span: (T::zero(), e.len),
         ends: e.stored_ends(),
-    });
-    interior_meeting(body, &ra, &rb, band, errors)
+    }
+}
+
+/// **The end of each of `a` and `b` that their one meeting is at**, `None`
+/// for one that it is inside: the owner of their touch by C5's end rule.
+/// `None` for the pair where they meet inside both, along a run, nowhere, or
+/// more than once, and where the reading refuses. `lines` are the two as the
+/// census reads line edges, where both are.
+pub(super) fn meeting_at_an_end<T: geom::StoresFoot>(
+    body: &Body<T>,
+    (a, b): (EdgeKey, EdgeKey),
+    lines: Option<(&super::EdgeGeo<T>, &super::EdgeGeo<T>)>,
+    band: Band,
+) -> Option<[Option<VertexKey>; 2]> {
+    let (ra, rb) = match lines {
+        Some((ea, eb)) => (segment_read(ea), segment_read(eb)),
+        None => (read(body, a, band).ok()?, read(body, b, band).ok()?),
+    };
+    let (sa, sb) = joined((span(body, &ra), ra.ends), (span(body, &rb), rb.ends), band);
+    let met = meet_unlogged(&sa, &sb, MeetingAsked::Whether, band).ok()?;
+    let ([one], None) = (met.points.as_slice(), met.shared) else {
+        return None;
+    };
+    let end = |edge, hit| {
+        let (start, stop) = crate::query::edge_ends(body, edge);
+        match hit {
+            Hit::On { .. } => None,
+            Hit::End(SpanEnd::Start) => Some(start),
+            Hit::End(SpanEnd::Stop) => Some(stop),
+        }
+    };
+    let at = [end(a, one.on_a), end(b, one.on_b)];
+    (at != [None, None]).then_some(at)
 }
 
 /// **Whether two line edges share a run of positive length**, by the reading
@@ -1572,7 +1638,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1635,7 +1702,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 flat.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(flat.clone(), turn, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(flat.clone()),
+                    turn,
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1648,7 +1720,8 @@ mod tests {
                     he2: at_v,
                 },
                 up.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(up.clone(), 0.0, quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(up.clone()), 0.0, quarter)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -1700,7 +1773,8 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 c.eval(t1),
-                EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                    .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2167,7 +2241,8 @@ mod tests {
                         r#loop: born.r#loop,
                     },
                     c.eval(t1),
-                    EdgeCurveSpec::arc_of_circle(c.clone(), t0, t1).unwrap(),
+                    EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), t0, t1)
+                        .unwrap(),
                     tol,
                 )
                 .unwrap()
@@ -2410,7 +2485,12 @@ mod tests {
                     r#loop: born.r#loop,
                 },
                 circle.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(circle.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(circle.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()
@@ -2423,7 +2503,12 @@ mod tests {
                     he2: at_v,
                 },
                 back.eval(quarter),
-                EdgeCurveSpec::arc_of_circle(back.clone(), T::zero(), quarter).unwrap(),
+                EdgeCurveSpec::arc_of_circle(
+                    geom_brep::StatedCurve::new(back.clone()),
+                    T::zero(),
+                    quarter,
+                )
+                .unwrap(),
                 tol,
             )
             .unwrap()

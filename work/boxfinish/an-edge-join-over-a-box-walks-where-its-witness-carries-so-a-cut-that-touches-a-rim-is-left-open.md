@@ -2,10 +2,12 @@
 id: an-edge-join-over-a-box-walks-where-its-witness-carries-so-a-cut-that-touches-a-rim-is-left-open
 kind: issue
 title: An edge join over a box walks the ellipse where its witness carries the parameter, so a cut that touches a cylinder's rim refuses or parts there
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11065
 ---
 
 
@@ -52,3 +54,13 @@ negated, so the comparison must see `-(-x)` as `x`.
 with pockets, cut once, showed no parting on an edge-join reading.
 
 **Done** when the four poses that reach the join over the box certify there.
+
+**Closed 2026-12-25.** An edge's carrier is one statement of a curve and how it is
+read (`geom_brep::StatedCurve`), and two edges that hold one statement join by it.
+The four poses split with the height over +-1e-12, 1e-7 and 1e-6, and the two at
+psi 0.3 over +-1e-5 too, each leaving the witness's record. What is left:
+
+- (0.1, 0.4) and (0.7, 0.4), whose arcs meet on the wall's seam:
+  `a-split-reads-one-walls-section-once-for-each-face-of-the-wall`;
+- the doors that state one curve twice, so that only equal bits join it:
+  `a-door-that-states-one-curve-twice-leaves-a-box-walking-a-join-its-witness-carries`.

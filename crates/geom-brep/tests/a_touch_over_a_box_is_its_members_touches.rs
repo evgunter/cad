@@ -36,7 +36,7 @@ const ALONG: f64 = 1.3;
 /// The points a rod touches a cone at from outside, the pair turned about
 /// the cone's axis by `turn`, over a ball whose boundary stands `past`
 /// short of the touch at no turn.
-fn touches<T: Decide>(turn: T, past: f64) -> Result<Vec<Point3<T>>, SectionError> {
+fn touches<T: Decide>(turn: T, past: f64) -> Result<Vec<Point3<T::Value>>, SectionError> {
     let (k, z, one) = (T::from_f64, T::zero(), T::one());
     let ((sa, ca), (st, ct)) = (ALPHA.sin_cos(), 0.9_f64.sin_cos());
     let (s, c) = turn.sin_cos();

@@ -190,6 +190,9 @@ use crate::net;
 
 pub(in crate::curves) mod cut;
 mod speeds;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod speeds_rows;
 
 pub use speeds::SpeedsBySpan;
 #[cfg(any(test, feature = "test-support"))]
@@ -772,7 +775,8 @@ macro_rules! nurbs_curve {
             /// A reader that compares two of them, or one with a number,
             /// has to say what it does where the answer is unsure: over a
             /// box a weight may be an enclosure, and equal enclosures are
-            /// not one value.
+            /// not one value. Each file that calls this says so in
+            /// `scripts/gates/wide-weight-readers.counts`.
             pub fn held_weights(&self) -> &[T] {
                 self.weights.values()
             }

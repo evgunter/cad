@@ -2,11 +2,13 @@
 id: adoption-candidate-mapped-curve-names-an-onpair-offer
 kind: issue
 title: the adoption ladder's MappedCurve candidate labels the pair the must-carry rung offers, so the candidate vocabulary no longer names what is offered
-status: open
+status: closed
 opened: 2026-11-17
 priority: P4
 cost: E
 refs: [step-import-adopts-a-smooth-join-without-the-must-carry-rule]
+closed: 2026-12-26
+branch: export/easy-step
 ---
 
 
@@ -29,3 +31,7 @@ rather than for the declaration that may ride it.
 
 P4: the refusal's rendered refusal text names the right decision either
 way; only the label is stale.
+
+## Closed
+
+2026-12-26, branch `export/easy-step`. The ladder no longer offers a pair: a join its surfaces under-determine refuses `NotYetSupported` before any candidate is stated (`adopt_edges`, `crates/step-import/src/adopt.rs`), and a spline wall's image is `IsoCurve`. What `MappedCurve` still named is one description, a curve in one surface's chart, so it is `AdoptionCandidate::Chart`. There is no `OnPair` candidate, since nothing would state it; the lane that builds the under-determined join adds it with the offer.

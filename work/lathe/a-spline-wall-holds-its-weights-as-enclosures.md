@@ -58,4 +58,4 @@ More than v-degree + 1 sections at v-degree 2 or above: an averaged knot is a ro
 
 - A loft with an arc in its sections builds, passes tier 3 and is measured under a box that does not touch the arc, at `Interval` and `Sym<Interval>`.
 - `an_arc_loft_refuses_the_root_under_a_box_elsewhere` certifies.
-- Nothing reads a weight as one number without a refusal beside it.
+- Nothing reads a weight as one number without a refusal beside it: by the accessors' types where they can say so, and for `held_weights()` by the gate `wide-weight-readers.sh`, whose register says for each file what it does with a wide one.

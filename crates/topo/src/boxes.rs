@@ -76,14 +76,14 @@
 //!   pair that is genuinely separated.
 //! - `boolean::ops`'s sphere-extent fallback refuses typed unless the
 //!   ball's certified extent CLEARS the face's box (the same
-//!   `face_rows` box), so a bigger box
+//!   `FaceRow`'s), so a bigger box
 //!   turns a separated sphere × approximated-face pair into
 //!   `CurvedBooleanUnsupported`, and a plane face's boundary-edge box
 //!   met by a section circle's box ([`circle_box`], the circle's own
 //!   extent) into `FallbackExtentUnsupported` unless the narrow phase
 //!   parts the edge and the circle.
 //! - `boolean::ops`'s section certificate (`walk_pairs` over the boxes
-//!   `face_rows` builds once per face, taken by `section_pairs` on both
+//!   the operands hold, read by `section_pairs` on both
 //!   paths and by `sphere_faces_apart`, the sphere-extent fallback's
 //!   reading of a crossing sphere pair's faces) EXAMINES every pair
 //!   whose two face boxes overlap and the narrow phase does not part,
@@ -108,8 +108,8 @@
 //!   (a box, direction or depth gap), and costs probes, never a wrong
 //!   clear (`bool4r1_probes::probe_d`).
 //! - `census::depth_gap`, arm 1's clear on a gap in depth, GRANTS: it
-//!   reads each face's cover's distance range from an axis or a centre
-//!   ([`face_cover`]), and its boundary's
+//!   reads each face's cover's range about an axis, a centre or a circle
+//!   or off a cone's line ([`face_cover`]), and its boundary's
 //!   ([`boundary_cover`](crate::cover::boundary_cover)) where a
 //!   plane face's least lies on it. A cover that holds more than its
 //!   face can only raise a face's greatest depth and lower its least,
@@ -621,7 +621,7 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(plane, cyl),
                 selector: geom_brep::CurveSelector::Witness(witness),
             },
-            carrier,
+            carrier: geom_brep::StatedCurve::new(carrier),
             param_start,
             param_end,
         };
@@ -812,7 +812,7 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(wall, plane),
                         selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, z)),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 },
@@ -1793,7 +1793,7 @@ pub(crate) mod tests {
                     pair: SurfacePair::new(torus, plane),
                     selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, v)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -1844,7 +1844,7 @@ pub(crate) mod tests {
             };
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -2216,7 +2216,12 @@ pub(crate) mod tests {
                         pair: SurfacePair::new(torus, pk),
                         selector: geom_brep::CurveSelector::Witness(on(u, core::f64::consts::PI)),
                     },
-                    carrier: Curve3::circle(spine, ax, geom_core::Size::fixture(minor), e(u)),
+                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                        spine,
+                        ax,
+                        geom_core::Size::fixture(minor),
+                        e(u),
+                    )),
                     param_start: 0.0,
                     param_end: core::f64::consts::TAU,
                 },
@@ -2245,7 +2250,12 @@ pub(crate) mod tests {
                 pair: SurfacePair::new(torus, eq_plane),
                 selector: geom_brep::CurveSelector::Witness(on((u0 + u1) * 0.5, 0.0)),
             },
-            carrier: Curve3::circle(center, axis, geom_core::Size::fixture(major + minor), u_ref),
+            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                center,
+                axis,
+                geom_core::Size::fixture(major + minor),
+                u_ref,
+            )),
             param_start: u0,
             param_end: u1,
         };
@@ -4165,7 +4175,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4332,7 +4342,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(witness),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: t0,
                 param_end: t1,
             }
@@ -4469,7 +4479,7 @@ pub(crate) mod sphere_rect_rows {
                     pair: geom_brep::SurfacePair::new(sphere, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.mid_point(-half, half)),
                 },
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: -half,
                 param_end: half,
             }
@@ -4679,7 +4689,7 @@ pub(crate) mod sphere_rect_rows {
                         pair: geom_brep::SurfacePair::new(sphere, plane),
                         selector: geom_brep::CurveSelector::Witness(witness),
                     },
-                    carrier,
+                    carrier: geom_brep::StatedCurve::new(carrier),
                     param_start: t0,
                     param_end: t1,
                 }

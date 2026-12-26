@@ -399,7 +399,7 @@ impl PatchRect {
     }
 }
 
-/// The one number a weight's bracket holds, or `None` where it holds more.
+/// The one number a coordinate's or a weight's bracket holds, or `None` where it holds more.
 fn one_number(w: Interval) -> Option<f64> {
     w.ends().and_then(geom_core::Ends::point)
 }
@@ -509,6 +509,12 @@ impl PatchNet<'_> {
     pub(super) fn with_weights<R>(&self, f: impl FnOnce(&[Interval]) -> R) -> R {
         let [.., w] = self.net.channels();
         f(w.net().as_flat())
+    }
+
+    /// Whether every coordinate and weight is a number.
+    pub(super) fn is_of_numbers(&self) -> bool {
+        (self.net.channels().iter())
+            .all(|c| c.net().as_flat().iter().all(|&x| one_number(x).is_some()))
     }
 
     /// Whether the weights are not one constant ([`constant_weight`]). A

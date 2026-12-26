@@ -2,10 +2,12 @@
 id: a-union-on-a-shared-rim-never-certifies-over-a-box
 kind: issue
 title: No union on a shared rim certifies over a box: a cut at the rim's own seam reads its angle as anywhere in a whole turn, and the cuts have no order
-status: open
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: M
+closed: 2026-12-25
+pr: 11148
 ---
 
 **Measured**, on main `802d4c8a8a` and on the branch that files this, alike. A rod of
@@ -147,3 +149,16 @@ The bell and a part of a rim are
 in the slow set.
 
 **Closes when** the document above certifies a leaf of positive width.
+
+## Closed
+
+By PR 11148. The document certifies: at a half-width of 1e-10 to 1e-6 in one leaf, at 1e-4 in
+two, at 1e-3 in sixteen (ε 1e-9). The 136 readings that the box left open were a ray's: it
+met the rim at the point where the rim closes on itself, twice, both times farther than the
+crossing that it answered by. A path that answers now keeps nothing that those windows left
+open, and which crossing is closest is picked off the record and then decided.
+
+The driven row is `a_half_ball_on_a_rod_certifies_in_one_leaf` (`editor-core`, the slow set).
+What splits the box at 1e-4 is `a-separating-gap-left-open-splits-a-rod-and-half-balls-box`,
+and the leaf's time is
+`a-leafs-time-over-a-rod-and-half-ball-goes-to-discharging-the-signs-that-place-a-ray-crossing`.

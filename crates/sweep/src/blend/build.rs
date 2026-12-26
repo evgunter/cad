@@ -118,6 +118,11 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's
     /// keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
+    /// **What the blend did to the other solids of the body**: the touches
+    /// its made cells have with them, whose rows follow
+    /// [`Self::coincidences`], what the material it added overlaps, and what
+    /// did not read. None of it refuses.
+    pub made: topo::MadeRead,
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {
@@ -729,9 +734,7 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     match decided.sign {
         Sign::Positive => Ok(size),
         Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
-            decision.predicate(),
-            decided,
-            band,
+            decided, band,
         )))),
         Sign::Negative => unreachable!(
             "the size gate decided a minted size negative: the mint admits only a size above \
@@ -1206,7 +1209,7 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none())
+                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none(), &[])
                     .expect("a cube's links are plane–plane")
                     .first()
             })

@@ -106,8 +106,8 @@ fn each_seam_strut_joins_its_canonical_vertexs_two_world_points() {
     let want = expected_struts();
     assert_eq!(lofted.seam_edges.len(), 1, "one loop");
     assert_eq!(lofted.seam_edges[0].len(), want.len(), "one strut a vertex");
-    for (j, &e) in lofted.seam_edges[0].iter().flatten().enumerate() {
-        let mut got = edge_points(&lofted.body, e.own().unwrap()).map(bits);
+    for (j, e) in lofted.seam_edges[0].iter().flatten().enumerate() {
+        let mut got = edge_points(&lofted.body, e.own().unwrap().first()).map(bits);
         got.sort_unstable();
         assert_eq!(got, want[j], "strut {j}");
     }
@@ -328,8 +328,8 @@ mod interval {
                 .iter()
                 .all(|(p, q)| p.lo() <= *q && *q <= p.hi() && p.hi() - p.lo() < 1e-13)
         };
-        for (j, &e) in lofted.seam_edges[0].iter().flatten().enumerate() {
-            let [a, b] = super::edge_points(&lofted.body, e.own().unwrap());
+        for (j, e) in lofted.seam_edges[0].iter().flatten().enumerate() {
+            let [a, b] = super::edge_points(&lofted.body, e.own().unwrap().first());
             let (low, high) = (&world[0][j], &world[1][j]);
             assert!(
                 (holds(&a, low) && holds(&b, high)) || (holds(&b, low) && holds(&a, high)),

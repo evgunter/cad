@@ -321,7 +321,8 @@ fn a_built_spur_is_out_of_the_chart_image() {
         up,
     );
     let tip = carrier.eval(1.0);
-    let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, 1.0).unwrap();
+    let spec =
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, 1.0).unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, tip, spec, tol())
         .expect("the spur splices into the lune's loop");
     let (full, image) = counts(&body, lune);

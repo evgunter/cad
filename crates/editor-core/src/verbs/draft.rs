@@ -100,6 +100,7 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         },
         E::Interfere { wall, other } => E::Interfere { wall, other },
         E::Passes { wall, feature } => E::Passes { wall, feature },
+        E::PassEachOther { shell, other } => E::PassEachOther { shell, other },
         E::InterferenceUncertified {
             wall,
             other,

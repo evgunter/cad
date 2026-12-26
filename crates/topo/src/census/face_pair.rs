@@ -33,13 +33,13 @@ use crate::entity::FaceKey;
 ///   or centres), each face's cover met with its own range along the
 ///   direction ([`crate::separating::parted_by`],
 ///   [`crate::cover::face_cover_toward`]). The aimed cover differs from
-///   the plain one only on a sphere, torus or spindle face, so the first
+///   the plain one only on a sphere, torus, spindle or spline face, so the first
 ///   step's normals and axes are read again only where a face is one; the
 ///   anchor axis,
 ///   which [`crate::separating::parted_by`] always reads, is read again on
 ///   every pair;
-/// - a gap in depth about an axis, a centre or a circle either face
-///   proposes ([`depth_gap::apart_in_depth`]), which clears a nested
+/// - a gap in depth about an axis, a centre or a circle, or off a cone's
+///   line, either face proposes ([`depth_gap::apart_in_depth`]), which clears a nested
 ///   pair no direction separates;
 /// - for two planar faces, a gap where one meets the other's plane
 ///   ([`in_plane::apart_in_plane`]).

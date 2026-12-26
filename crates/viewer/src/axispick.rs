@@ -32,8 +32,8 @@ use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::sweep::{Revolution, RevolveAxis, RevolveError};
 
 use crate::camera::Camera;
-use crate::generation::Waits;
 use crate::input::ViewportSize;
+use crate::nodes::Waits;
 use crate::pickindex::EDGE_PICK_RADIUS_PX;
 use crate::session::{Repicked, SessionOp};
 
@@ -502,31 +502,36 @@ fn reads(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId, line: &ProfileLine) -
     }
 }
 
-/// Whether the axis `revolve` turns about is moved: a slide or its spin
+/// Whether the axis `turning` turns about is moved: a slide or its spin
 /// is written as other than nothing.
-fn moved(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> bool {
+fn moved(doc: &Doc<ProfileProgram>, turning: RecipeNodeId) -> bool {
     pncad::document::LineMove::ALL.iter().any(|&at| {
-        doc.slot_expansion(revolve, SlotId::AxisLine(at))
+        doc.slot_expansion(turning, SlotId::AxisLine(at))
             .is_some_and(|written| !written.is_zero())
     })
 }
 
-/// **The axis `revolve` turns about, in words**: `along step 4 of
+/// **The axis `turning` turns about, in words**: `along step 4 of
 /// Profile 1`, `the y axis of Profile 1`, and `, moved` where a slide or
-/// its spin moves it. `None` for a node with no such line.
+/// its spin moves it. `None` for a node with no such line: a revolve and a
+/// screw whose axis is in its section's plane have one.
 #[must_use]
-pub fn axis_said(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<String> {
-    let node = doc.node(revolve)?;
-    let Node::Revolve { profile, .. } = node else {
+pub fn axis_said(doc: &Doc<ProfileProgram>, turning: RecipeNodeId) -> Option<String> {
+    let node = doc.node(turning)?;
+    let (_, line) = doc.axis_line(node)?;
+    let (Node::Revolve {
+        profile: section, ..
+    }
+    | Node::Sweep { section, .. }) = node
+    else {
         return None;
     };
-    let (profile, _) = doc.defined_by(*profile)?;
-    let (_, line) = doc.axis_line(node)?;
+    let (profile, _) = doc.defined_by(*section)?;
     Some(match line {
         Pose2Def::Along { piece } => ProfileLine::Along(piece.clone()).said(doc, profile),
         Pose2Def::Moved { axis, .. } => {
             let said = ProfileLine::Axis(*axis).said(doc, profile);
-            if moved(doc, revolve) {
+            if moved(doc, turning) {
                 format!("{said}, moved")
             } else {
                 said
@@ -578,7 +583,7 @@ impl Say for AxisEvent {
                 " under the cursor — nothing picked"
             ),
             Self::Refused(said) => f.write_str(said),
-            Self::Waits(waits) => write!(f, "{} — nothing picked", waits.words()),
+            Self::Waits(waits) => say!(f, pncad::document::Said(waits, by), " — nothing picked"),
             Self::NotALine(profile) => say!(
                 f,
                 "it turns about a line of ",

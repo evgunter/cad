@@ -447,8 +447,8 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
                 let var = viewer::world::body_read(&doc, id, body)
                     .and_then(|read| viewer::world::read_var(&doc, &read));
                 let held = var.is_some_and(|var| {
-                    viewer::world::product_read_of(&doc, var).is_some()
-                        || viewer::group::listed_in_product(&doc, var).is_some()
+                    viewer::group::in_product(&doc, var)
+                        .is_some_and(|listed| listed.shows(&doc, body))
                 });
                 let Some(act) = act_on(&mut session, id, body) else {
                     continue;
@@ -469,7 +469,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
                 if held {
                     presses += 1;
                     let var = var.expect("held");
-                    let label = viewer::group::take_out_label(&doc, var);
+                    let label = viewer::group::take_out_label(&doc, var, body);
                     let was = made(&doc);
                     let out = session.perform(SessionOp::TakeFromProduct { node: id, body });
                     if out.refusal.is_some() {
@@ -490,7 +490,7 @@ fn walk(seed: u64) -> (Vec<String>, usize) {
             }
         }
         let commits: Vec<(String, SessionOp)> = session.tried_out(|session| {
-            let Some(current) = session.current() else {
+            let Some(current) = session.whole_run() else {
                 return Vec::new();
             };
             current
@@ -544,7 +544,7 @@ fn generated_documents() {
 /// What the panes would draw of the product door on `node`.
 fn drawn_door(session: &DocSession, node: RecipeNodeId) -> (bool, Option<ProductAct>) {
     let act = session.product_act(node, None);
-    let offers: usize = session.current().map_or(0, |current| {
+    let offers: usize = session.whole_run().map_or(0, |current| {
         current
             .findings()
             .map(|ran| offers(Failure::Run(ran)).drawn.len())

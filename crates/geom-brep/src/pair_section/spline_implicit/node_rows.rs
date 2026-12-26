@@ -898,7 +898,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                     pair: SurfacePair::new(k_a, k_b),
                     selector: CurveSelector::Witness(carrier.mid_point(0.0, 1.0)),
                 },
-                carrier: carrier.clone(),
+                carrier: crate::StatedCurve::new(carrier.clone()),
                 param_start: 0.0,
                 param_end: 1.0,
             },
@@ -927,7 +927,7 @@ fn an_edge_through_or_short_of_a_node_is_no_nodes_at_rest() {
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(short.mid_point(0.0, 1.0)),
             },
-            carrier: short.clone(),
+            carrier: crate::StatedCurve::new(short.clone()),
             param_start: 0.0,
             param_end: 1.0,
         },
@@ -1051,7 +1051,7 @@ fn chord_at_rest(
                 pair: SurfacePair::new(k_a, k_b),
                 selector: CurveSelector::Witness(carrier.mid_point(t0, t1)),
             },
-            carrier: carrier.clone(),
+            carrier: crate::StatedCurve::new(carrier.clone()),
             param_start: t0,
             param_end: t1,
         },
@@ -1852,7 +1852,7 @@ fn a_witness_is_read_in_an_arcs_own_window() {
 /// both and escalates as if at the node).
 #[test]
 fn two_arcs_of_one_node_are_held_apart_outside_its_box() {
-    use super::cells::{Stand, stand};
+    use crate::pair_section::cells::{Stand, stand};
     use crate::ssi::enclose::Box3;
     use geom_core::Interval;
     let cell = |lo: [f64; 3], hi: [f64; 3]| Box3 {

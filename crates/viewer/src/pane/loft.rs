@@ -19,10 +19,10 @@ use crate::combine::LoftTool;
 use crate::display::DisplayView;
 use crate::drafts::CommitFault;
 use crate::frame::{self, Tone};
-use crate::generation::Settled;
 use crate::input::{self, ViewportSize};
 use crate::loftmatch::{self, Blames, MatchChoice, MatchDraft, Refused, Tried, Unstated};
 use crate::marks::LegLane;
+use crate::nodes::{Settled, Waits};
 use crate::session::SessionOp;
 use crate::tools::ToolKind;
 
@@ -105,7 +105,7 @@ impl Draft {
             .then(|| waits(&self.in_order).or_else(|| waits(&self.wrap)))
             .flatten();
         if let Some(waits) = filling.or_else(|| waits(&self.tried)) {
-            return Err(CommitFault::Unmatched(waits.words().to_owned()));
+            return Err(waits.into());
         }
         let op = self.op?;
         match withheld {
@@ -125,13 +125,15 @@ impl ViewerBehavior<'_> {
                 return Ok(SessionOp::SetLoftMatch { node, matching });
             }
             let (first, then) = tool.sections()?;
-            let longest = self.session.evaluation().and_then(|evaluation| {
-                core::iter::once(first)
-                    .chain(then.iter().copied())
-                    .filter_map(|node| profile_extent(evaluation.value(node)?))
-                    .filter_map(crate::sketch::longer_side)
-                    .reduce(f64::max)
-            });
+            // Each in the last run that has it: a section worked out again
+            // leaves the loft that was tried as it is, and its answer with
+            // it. None is tried or committed before the run has them all
+            // ([`crate::session::DocSession::loft_tried`]).
+            let longest = core::iter::once(first)
+                .chain(then.iter().copied())
+                .filter_map(|node| profile_extent(self.session.picked_in(node)?.value(node)?))
+                .filter_map(crate::sketch::longer_side)
+                .reduce(f64::max);
             let op = crate::combine::loft_op(first, &then, longest, matching, *self.notation)?;
             Ok(op)
         };
@@ -291,11 +293,27 @@ impl ViewerBehavior<'_> {
         self.ops.extend(followed.map(SessionOp::Follow));
     }
 
+    /// **What the picture waits for before it has the sections of `draft`**:
+    /// the result of one of them, or the first answer to where the loft
+    /// stands them.
+    fn unstood(&self, draft: &Draft) -> Option<Waits> {
+        let in_order = draft.in_order.as_ref()?;
+        let owed = (draft.tool.picks().into_iter()).find_map(|node| self.session.waits_for(node));
+        owed.or(in_order.waits.filter(|_| in_order.answer.is_none()))
+    }
+
     /// **Why no point can be picked in the picture**, where the sections
-    /// are not in it ([`crate::sketch::loft_sections`]): the picture shows
-    /// the first, which they all stand on, nowhere, or one of them has no
-    /// plane or no value, whose account the trial gives.
+    /// are not in it ([`crate::sketch::loft_sections`]): they are waited for
+    /// ([`Self::unstood`]), the picture shows the first, which they all
+    /// stand on, nowhere, or one of them has no plane or no value, whose
+    /// account the trial gives.
     fn no_clicks(&self, draft: &Draft) -> Option<String> {
+        if let Some(waits) = self.unstood(draft) {
+            return Some(format!(
+                "there is no point to click yet: {}",
+                waits.said(self.session.committed_doc())
+            ));
+        }
         let (doc, evaluation) = self.session.landed_pair()?;
         let tried = draft.in_order.as_ref()?.answer.as_ref()?;
         let picks = draft.tool.picks();
@@ -346,8 +364,9 @@ impl ViewerBehavior<'_> {
             crate::widgets::message(ui, next)
         });
         let picks = tool.picks();
-        // What the profiles of this document draw, once its run is in.
-        let evaluation = self.session.current().and(self.session.evaluation());
+        // What the profiles of this document draw, as far as its run has got:
+        // of one that it still owes no piece is said to be gone.
+        let evaluation = self.session.run_so_far().and(self.session.evaluation());
         let (mut pressed, mut removed) = (None, None);
         for (at, strut) in matching.struts().iter().enumerate() {
             let ends = (strut.ends().iter().zip(&picks))
@@ -413,8 +432,10 @@ impl ViewerBehavior<'_> {
 
     /// **The sections of the loft being matched, where it will stand them,
     /// and its struts**, drawn; and, while points are picked, the one under
-    /// the pointer and the click that takes it. `None` with no loft tool
-    /// open, and until its sections can be stood.
+    /// the pointer and the click that takes it. While the sections are
+    /// waited for ([`Self::unstood`]) there is none, and a click is still
+    /// this tool's. `None` with no loft tool open, and where its sections
+    /// cannot be stood.
     pub(super) fn loft_pick(
         &mut self,
         actions: &[input::PickAction],
@@ -423,6 +444,22 @@ impl ViewerBehavior<'_> {
         display: &DisplayView,
     ) -> Option<PickLines> {
         let draft = self.loft_draft()?;
+        let takes_clicks = draft.stands == Some(MatchChoice::Points);
+        if let Some(waits) = self.unstood(&draft).filter(|_| takes_clicks) {
+            let clicked = |action: &input::PickAction| match action {
+                input::PickAction::Select(_) => true,
+                input::PickAction::Hover(_) | input::PickAction::ClearHover => false,
+            };
+            if actions.iter().any(clicked) {
+                let waits = waits.said(self.session.committed_doc());
+                let why = format!("nothing picked: {waits}");
+                (self.notices).push(frame::tool_news(&ToolKind::Loft.refuses(&why)));
+            }
+            return Some(PickLines {
+                takes_clicks,
+                ..PickLines::default()
+            });
+        }
         let planes = &draft.in_order.as_ref()?.answer.as_ref()?.planes;
         let (doc, evaluation) = self.session.landed_pair()?;
         let picks = draft.tool.picks();
@@ -430,7 +467,6 @@ impl ViewerBehavior<'_> {
         let sections =
             crate::sketch::loft_sections(doc, evaluation, &picks, planes, display, chord)?;
         let matching = draft.tool.matching();
-        let takes_clicks = draft.stands == Some(MatchChoice::Points);
         let under = |at| {
             loftmatch::under(
                 &sections,

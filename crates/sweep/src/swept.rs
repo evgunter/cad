@@ -328,6 +328,11 @@ pub(crate) fn sliver_text(
                 "{what} is neither a definite corner nor definitely smooth{at}: {source}"
             );
         }
+        WedgeRung::Kind(kind) => format!(
+            "how the faces at {what} meet, one of them on a {}, whose curvature the kernel does not \
+             yet read",
+            kind.word()
+        ),
         WedgeRung::Normal => format!("whether the spline face at {what} has one normal{at}"),
         WedgeRung::Image => format!(
             "where {what} lies on its spline face's chart{at}, which the kernel does not yet read"
@@ -398,7 +403,7 @@ impl<T: Real> SweptKind<T> {
     /// # Errors
     ///
     /// [`EllipseUnbuilt`], of an ellipse arc.
-    fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
+    pub(crate) fn of(kind: SegmentKind<T>, segment_index: usize) -> Result<Self, EllipseUnbuilt> {
         match kind {
             SegmentKind::Line { stride } => Ok(Self::Line { stride }),
             SegmentKind::Arc { arc, turn, radials } => Ok(Self::Arc { arc, turn, radials }),
@@ -416,9 +421,10 @@ impl<T: Real> SweptKind<T> {
 /// A type of its own, not the canonical kind: a validated segment's
 /// kind is oriented by the profile's canonical winding, and a body that
 /// reads a traversal's orientation must not be handed that one. The
-/// mints are the two traversals below and [`Traversed::half_turn`],
-/// which takes no kind, so a canonical kind reaches a traversal's
-/// reader through [`swept_segments`] or not at all.
+/// mints are the two traversals below, [`Traversed::half_turn`] and
+/// [`SweptSeg::of_leg`], which take no validated kind, so a canonical
+/// kind reaches a traversal's reader through [`swept_segments`] or not at
+/// all.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Traversed<T: Real>(SweptKind<T>);
 
@@ -722,6 +728,44 @@ impl<T: Real> SweptSeg<T> {
             a: s.start,
             b: s.end,
             kind: Traversed::forward(SweptKind::of(s.kind, j)?),
+            canonical_vertex: j,
+            canonical_segment: j,
+        })
+    }
+}
+
+impl<T: Real> SweptSeg<T> {
+    /// Leg `j` of an open chain, forward: no loop, so no canonical winding
+    /// and no canonical form, and its vertices are numbered as the chain
+    /// has them. `turn` is the sense the caller decided its arc's sweep
+    /// has; a line's is not read. Where the chain recorded no radials they
+    /// are the ends' offsets from the centre, made unit.
+    ///
+    /// # Errors
+    ///
+    /// [`EllipseUnbuilt`], of an ellipse arc.
+    pub(crate) fn of_leg(
+        leg: &profile::Leg<T>,
+        j: usize,
+        turn: ArcSweep,
+    ) -> Result<Self, EllipseUnbuilt> {
+        let kind = match leg.segment {
+            profile::ConstructedSegment::Line { stride } => SweptKind::Line { stride },
+            profile::ConstructedSegment::Arc { arc, radials } => SweptKind::Arc {
+                arc,
+                turn,
+                radials: radials.unwrap_or_else(|| {
+                    [leg.from, leg.to].map(|p| UnitVec2::normalized(p - arc.centre))
+                }),
+            },
+            profile::ConstructedSegment::Ellipse { .. } => {
+                return Err(EllipseUnbuilt { segment_index: j });
+            }
+        };
+        Ok(Self {
+            a: leg.from,
+            b: leg.to,
+            kind: Traversed(kind),
             canonical_vertex: j,
             canonical_segment: j,
         })
@@ -1048,7 +1092,10 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
         // (`the_placed_lines_far_end_folds_to_the_far_vertex_in_the_plain_tier`).
         SweptKind::Line { stride } => EdgeCurveSpec {
             description,
-            carrier: Curve3::line(q_from, place.direction(stride.director()).unit()),
+            carrier: geom_brep::StatedCurve::new(Curve3::line(
+                q_from,
+                place.direction(stride.director()).unit(),
+            )),
             param_start: T::zero(),
             param_end: stride.length(),
         },
@@ -1095,7 +1142,7 @@ pub(crate) fn placed_segment_spec_about<T: geom_core::SpanLocate, S: SweptChord<
             );
             EdgeCurveSpec {
                 description,
-                carrier,
+                carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: T::zero(),
                 param_end,
             }
@@ -2432,7 +2479,7 @@ mod tests {
     ) -> ([Option<Sign>; 5], geom_core::SymCounts) {
         use geom_core::sym::with_session_rules;
         use geom_core::{ParamSymbol, Sym, SymBudget};
-        use profile::{Bulge, Open, Start};
+        use profile::{Bulge, Start, start};
         type S = Sym<Interval>;
         let tol = Tol::witness();
         let band = Band::linear(tol).expect("the witness band");
@@ -2451,8 +2498,7 @@ mod tests {
                         ParamSymbol::new(test_utils::symbol_id("b")),
                         Interval::from_bounds(-0.55, -0.45),
                     );
-                    let closed = Open
-                        .at(Point2::new(lit(0.0), lit(0.0)))
+                    let closed = start(Point2::new(lit(0.0), lit(0.0)))
                         .arc_to(
                             Bulge {
                                 p: Point2::new(lit(1.0), lit(0.0)),
@@ -2493,8 +2539,7 @@ mod tests {
                         Point2::new(-79.674_068_761_865_71, -8.743_422_184_344_226),
                         Point2::new(-79.456_229_843_363_16, -7.494_651_585_468_935),
                     );
-                    let closed = Open
-                        .at(a)
+                    let closed = start(a)
                         .arc_to(
                             Bulge {
                                 p: e,
@@ -2535,7 +2580,7 @@ mod tests {
             let placing = Placing::from(place);
             let (q_from, q_to) = (placing.point(seg.a), placing.point(seg.b));
             let spec = placed_segment_spec(&seg, place, q_from, tol);
-            let Curve3::Circle(circle) = spec.carrier else {
+            let Curve3::Circle(circle) = *spec.carrier else {
                 panic!("an arc places onto a circle carrier");
             };
             let center = circle.frame().origin();
@@ -2687,7 +2732,7 @@ mod tests {
                 let to3 = |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                 let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                 let spec = placed_segment_spec(&seg, place, q_from, tol);
-                let Curve3::Line(line) = spec.carrier else {
+                let Curve3::Line(line) = *spec.carrier else {
                     panic!("a line places onto a line carrier");
                 };
                 let end = line.at(spec.param_end);
@@ -2761,7 +2806,7 @@ mod tests {
             let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let scale = q_to.x.abs().max(q_to.y.abs()).max(q_to.z.abs());
@@ -2780,7 +2825,7 @@ mod tests {
             let to3 = |p: Point2<Interval>| place.transform_point(Point3::new(p.x, p.y, lit(0.0)));
             let (q_from, q_to) = (to3(seg.a), to3(seg.b));
             let spec = placed_segment_spec(seg, place, q_from, tol);
-            let Curve3::Line(line) = spec.carrier else {
+            let Curve3::Line(line) = *spec.carrier else {
                 panic!("a line places onto a line carrier");
             };
             let end = line.at(spec.param_end);
@@ -2815,7 +2860,7 @@ mod tests {
                             |q: Point2<S>| place.transform_point(Point3::new(q.x, q.y, lit(0.0)));
                         let (q_from, q_to) = (to3(seg.a), to3(seg.b));
                         let spec = placed_segment_spec(seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let end = line.at(spec.param_end);
@@ -2878,7 +2923,7 @@ mod tests {
                         let a = seg.a;
                         let q_from = place.transform_point(Point3::new(a.x, a.y, z));
                         let spec = placed_segment_spec(&seg, place, q_from, tol);
-                        let Curve3::Line(line) = spec.carrier else {
+                        let Curve3::Line(line) = *spec.carrier else {
                             panic!("a line places onto a line carrier");
                         };
                         let EdgeDescriptionSpec::Scaffold(mapped) = spec.description else {
@@ -2945,7 +2990,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, 0.0);
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -2979,7 +3024,7 @@ mod tests {
             let q_from = turned.transform_point(Point3::new(seg.a.x, seg.a.y, 0.0));
             let spec = placed_segment_spec(seg, turned, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -2998,7 +3043,7 @@ mod tests {
             let q_from = Point3::new(seg.a.x, seg.a.y, Interval::zero());
             let spec = placed_segment_spec(seg, place, q_from, tol);
             let (Curve3::Line(line), EdgeDescriptionSpec::Scaffold(mapped)) =
-                (spec.carrier, spec.description)
+                (spec.carrier.curve().clone(), spec.description)
             else {
                 panic!("a placed line is a line carrier under a sketch segment");
             };
@@ -3194,7 +3239,7 @@ mod tests {
         let to3 = |p: Point2<f64>| place.transform_point(Point3::new(p.x, p.y, 0.0));
         let (q_from, q_to) = (to3(a), to3(b));
         let spec = placed_segment_spec(&seg, place, q_from, tol);
-        let Curve3::Line(line) = spec.carrier else {
+        let Curve3::Line(line) = *spec.carrier else {
             panic!("a line places onto a line carrier");
         };
         assert_eq!(
@@ -3361,10 +3406,12 @@ pub(crate) mod undecided_fixtures {
             Decided {
                 sign: Sign::Zero,
                 margin: MarginDiag::value(0.5e-9),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             Decided {
                 sign: Sign::Positive,
                 margin: MarginDiag::value(3e-8),
+                predicate: geom_core::test_support::StandIn::Reading.erased(),
             },
             band,
         );

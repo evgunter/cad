@@ -8,8 +8,8 @@ use geom_core::spline::KnotVector;
 use geom_core::{Band, Decide};
 
 use super::area::{
-    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_midpoint_taylor,
-    boundary_chord_perimeter_lo, debug_assert_area_gauge,
+    AREA_CELLS_PER_SPAN, AreaCell, PERIMETER_CHORDS_PER_SPAN, area_gauge, area_midpoint_taylor,
+    boundary_chord_perimeter_lo,
 };
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, RefinedNet, advance_block, cell_count, cell_midpoint,
@@ -681,8 +681,7 @@ pub(super) fn rational_patch<T: Decide, R>(
     };
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
-        debug_assert_area_gauge(area, perimeter, &perimeter_lo);
-        Ok(())
+        area_gauge(net, area, perimeter, &perimeter_lo)
     };
     drive(&CellLane {
         read: &read,
@@ -770,6 +769,39 @@ mod tests {
             }
             LaneEnd::Window => panic!("{row}: a whole-schedule call ended at a window: {run:?}"),
         }
+    }
+
+    /// **A face over weights so wide that its area says nothing is refused,
+    /// and no defect.** A bilinear square a unit wide, its weights `1` over
+    /// ±60 %, at which its area is wider than the gauge allows; over ±0.1 %
+    /// it is measured, and holds the square's. *Breaks if* a wide net trips
+    /// the assertion that a defect trips.
+    #[test]
+    fn a_face_over_a_box_too_wide_for_its_area_is_refused_and_no_defect() {
+        let kv = KnotVector::unit_segment(core::num::NonZeroUsize::MIN);
+        let square =
+            [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)].map(|(x, y)| [pt(x), pt(y), pt(0.5)]);
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let read = |half: f64| {
+            let w = Interval::from_bounds(1.0 - half, 1.0 + half);
+            let net = PatchNet::enclosed(&kv, &kv, &square, &[w; 4]).unwrap();
+            crate::props::quad::nurbs_patch_face::<f64>(
+                &net,
+                (0.0, 1.0, 0.0, 1.0),
+                4.0,
+                0.0,
+                band,
+                &mut |_, _| Ok(true),
+            )
+        };
+        let narrow = read(1e-3).unwrap().bounds.area;
+        assert!(narrow.lo() <= 1.0 && 1.0 <= narrow.hi(), "{narrow:?}");
+        let wide = read(0.6);
+        assert!(
+            matches!(&wide, Err(PropsError::QuadratureUnsupported { what })
+                if what.contains("a narrower box may be measured")),
+            "{wide:?}"
+        );
     }
 
     /// **The M8-3 flip** of `rational_patch_refuses_typed`: the same

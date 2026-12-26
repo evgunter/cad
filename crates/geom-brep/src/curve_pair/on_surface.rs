@@ -53,7 +53,7 @@ use std::borrow::Cow;
 use geom::{Azimuth, ChartAngle, ChartArm, ChartChannels, ChartInverse, Circle, Curve3, Frame};
 use geom_core::UnitVec3;
 use geom_core::k_stats::{Pick, decide, decide_positive, steer};
-use geom_core::solved::{Reach, Unreached, decide_reaching_signed};
+use geom_core::solved::{Reach, decide_reaching_signed};
 use geom_core::{
     Band, Decide, Indeterminate, Margin, Point2, Point3, Real, RigidMotion, Sign, Vec3,
 };
@@ -200,7 +200,7 @@ impl<T: Decide> Section<T> {
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         match *self {
             Self::Whole => Ok(Sign::Positive),
@@ -553,7 +553,8 @@ pub struct NoSuchFamily {
 /// or not.
 #[derive(Clone, Debug)]
 pub enum FamilyRefusal {
-    /// The surface kind has no such family ([`NoSuchFamily`]).
+    /// The surface kind has no such family, or none built on it (a
+    /// spheroid's parallels and meridians) ([`NoSuchFamily`]).
     NoSuchFamily(NoSuchFamily),
     /// The circle through the point is decided a point: the point stands
     /// on the circle's axis (a cone's apex, a sphere's pole on its own
@@ -1262,6 +1263,9 @@ impl<T: Decide> SurfaceCurve<T> {
             ChartArm::Cone { .. } => Section::Nappe {
                 toward: -axis * side,
             },
+            ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a spheroid")
+            }
             ChartArm::Cylinder { .. } | ChartArm::Sphere { .. } | ChartArm::Plane => Section::Whole,
         };
         Ok(Square {
@@ -1291,14 +1295,14 @@ impl<T: Decide> SurfaceCurve<T> {
     ///
     /// # Errors
     ///
-    /// [`Unreached`]: a reading in band, or the straddle.
+    /// A reading in band, or one whose reach holds two answers.
     pub fn section_of<N: geom_core::decision::Names>(
         &self,
         y: Point3<T>,
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         self.section_side_as(self.section, y, reach, row, band)
     }
 
@@ -1317,7 +1321,7 @@ impl<T: Decide> SurfaceCurve<T> {
         reach: Option<Reach>,
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let decide = |value| decide_reaching_signed(row, value, reach, band);
         let (x, yy, h) = self.chart.frame().local(y);
         let (toward, opening) = match section {
@@ -1348,6 +1352,9 @@ impl<T: Decide> SurfaceCurve<T> {
                 ChartChannels::Cone { sin, cos, mirror }
             }
             ChartArm::Plane => unreachable!("no surface curve is built on a plane"),
+            ChartArm::Spheroid { .. } => {
+                unreachable!("no family of curves is built on a spheroid")
+            }
         };
         let tube = matches!(section, Section::TubeSide { .. });
         let mut read = None;
@@ -1507,7 +1514,7 @@ pub enum MeetSide {
     /// the meeting's reach and another way at the other. It carries the
     /// escalation, which the caller owes where it does not drop the
     /// meeting.
-    Unread(Unreached),
+    Unread(Indeterminate),
 }
 
 /// **A touch of an edge and a curve on one surface, not decided off
@@ -1556,6 +1563,9 @@ pub enum MeetRefusal<T: Real> {
         found: Vec<CoMeeting<T>>,
         /// The stretches not read.
         windows: Vec<crate::curve_face::Undecided<T, crate::curve_face::CrossWhy>>,
+        /// Whether an end of what was read, outside every window, was left
+        /// open ([`crate::curve_face::CrossRefusal::open_end`]).
+        open_end: bool,
     },
     /// A meeting's place on the edge's span read in band.
     Place(Indeterminate),
@@ -1730,7 +1740,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// lies in no one plane (`None`).
     #[expect(
         clippy::disallowed_methods,
-        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+        reason = "a circle's centre frame, which a circle stores: a circle's datum (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
     )]
     pub fn plane(&self) -> Option<Frame<T>> {
         match *self.carrier {
@@ -1971,7 +1981,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         (point, reach): (Point3<T>, T),
         row: N,
         band: Band,
-    ) -> Result<Sign, Unreached> {
+    ) -> Result<Sign, Indeterminate> {
         let own = self.own_section(curve);
         let (Section::Oval { .. }, Some(off)) = (own, self.off_surface(curve)) else {
             return Ok(Sign::Zero);
@@ -1979,7 +1989,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
         match decide(OnSurfaceRead::LegClear, Margin::of(off), band) {
             Ok(Sign::Zero) => own.of_its_own(point, Some(Reach::of(reach + off)), row, band),
             Ok(Sign::Positive | Sign::Negative) => Ok(Sign::Zero),
-            Err(why) => Err(Unreached::InBand(why.erased())),
+            Err(why) => Err(why.erased()),
         }
     }
 
@@ -1994,7 +2004,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
     /// with what it said ([`CoMeeting::side`]) for the caller to place. A
     /// searched crossing's side is decided for every point within its
     /// reach ([`Reached`]): where the reach's two bounds read apart, that
-    /// is the straddle ([`Unreached::Straddle`]). It is then
+    /// is not decided. It is then
     /// placed on the edge's span by the span's own reading, and a meeting
     /// past the span is none. `span` gives the
     /// curve's span and whether it is a whole turn with no ends; it is
@@ -2216,6 +2226,7 @@ impl<'a, T: Decide> OnSurface<'a, T> {
                 },
                 across: square.map(Box::new),
                 windows: refusal.windows,
+                open_end: refusal.open_end,
             }),
             Err(AcrossRefusal::OffRecord { edge, curve }) => {
                 Err(MeetRefusal::OffRecord { edge, curve })
@@ -2698,7 +2709,7 @@ mod tests {
             );
             let gap = read(side * 0.25 * band.escalate());
             assert!(
-                matches!(gap, Err(Unreached::InBand(_))),
+                gap.is_err_and(|why| !why.encloses_a_zero()),
                 "in the gap: {gap:?}"
             );
             assert_eq!(read(side * 0.25 * band.zero()).ok(), Some(Sign::Zero));

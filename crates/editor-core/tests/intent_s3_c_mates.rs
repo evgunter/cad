@@ -521,7 +521,7 @@ fn a_slide_set_twice_refuses_though_a_turn_is_free() {
         Err(EditError::MateRefused { fault, .. }) => assert!(
             matches!(
                 &*fault,
-                MateFault::Overconstrained { placement: p, constraints, free: 2 }
+                MateFault::Overconstrained { placement: p, constraints, free: 2, .. }
                     if *p == placement && constraints.len() == 2
             ),
             "{fault}"
@@ -1783,7 +1783,11 @@ fn a_round_pins_spin_is_named(cx: f64, tilt: f64) -> bool {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![editor_core::LoopProgram::circle(cx, 0.0, 0.5).expect("a circle")],
+            loops: vec![
+                editor_core::LoopProgram::circle(cx, 0.0, 0.5)
+                    .expect("a circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
