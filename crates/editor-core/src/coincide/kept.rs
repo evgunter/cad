@@ -607,12 +607,6 @@ mod tests {
         id.id = DocumentId::derive("kept-another");
         let mut tolerance = base.clone();
         tolerance.epsilon *= 2.0;
-        let mut witness = base.clone();
-        let datum = crate::witness::WitnessDatum {
-            schema: 1,
-            bytes: vec![1],
-        };
-        witness.witnesses.insert(RecipeNodeId::WORLD, datum);
         // The world is in every cut, and this is one more output of it.
         let mut output = base.clone();
         let mut vars: BTreeMap<VarId, crate::Var> = (*output.vars).clone();
@@ -624,7 +618,6 @@ mod tests {
             ("output of a node it holds", output),
             ("id", id),
             ("tolerance", tolerance),
-            ("witness", witness),
             ("sign of a zero", holding(-0.0)),
             ("value", holding(1.0)),
             ("variable", doc.clone()),

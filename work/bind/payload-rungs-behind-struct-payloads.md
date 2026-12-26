@@ -24,10 +24,11 @@ decided, and this row holds them. Each is listed as payload, then
 carrier via struct, with the site the sweep reports. Run
 `python3 scripts/payload-rung-sweep.py` for the live table.
 
+Two of the thirteen, `BifurcationKind` and `Implicated`, are gone with
+the witness's earlier form (Ev, PR 11481); eleven stand.
+
 Uncurated:
 - `AdoptionCandidate` (`step-import/src/error.rs`), under `StepImportError` via `AdoptionAttempt`;
-- `BifurcationKind` (`editor-core/src/witness.rs`), under `NodeErrorKind` and `RefusalReason`, via `WitnessBifurcation`;
-- `Implicated` (`editor-core/src/witness.rs`), under the same two carriers, via `WitnessBifurcation`;
 - `DecisionSite` (`topo/src/coincidence.rs`), under `BooleanBody` via `Coincidence`;
 - `Discharge` (`topo/src/coincidence.rs`), under `BooleanBody` via `Coincidence`;
 - `RowCell` (`topo/src/coincidence.rs`), under `BooleanBody` via `Coincidence`;

@@ -316,19 +316,6 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
             }),
             reference: 0,
         },
-        K::WitnessBifurcation(editor_core::witness::WitnessBifurcation {
-            kind: editor_core::witness::BifurcationKind::FoldProximity,
-            margin: editor_core::witness::BranchMarginEvidence {
-                margin: 2e-10,
-                band_zero: 1e-9,
-                band_escalate: 1e-8,
-            },
-            implicated: vec![editor_core::witness::Implicated::Constraint(1)],
-            witness_age: editor_core::witness::WitnessAge {
-                solved_under: vec![],
-                at_solve: vec![],
-            },
-        }),
         K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         K::Revolve(sweep::RevolveError::DegenerateAxis),
         K::Skin {
@@ -381,7 +368,6 @@ fn a_kernel_payload_arm_forwards_the_payloads_own_message() {
             K::Profile(e) => e.to_string(),
             K::Expr { source, .. } => source.to_string(),
             K::SelectResolve { error, .. } => error.to_string(),
-            K::WitnessBifurcation(e) => e.to_string(),
             K::Extrude(e) => e.render(geom_brep::recourse::Reading::Build),
             K::Revolve(e) => e.render(geom_brep::recourse::Reading::Build),
             K::Skin { error, .. } => error.to_string(),
@@ -504,8 +490,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 }
 
 /// **The document layer's own payload types render their own story**
-/// (the D54 set: `EvalError`, `ResolveError`, `WitnessBifurcation`,
-/// `PlacementRuleFault`) — each message states the problem in prose,
+/// (the D54 set: `EvalError`, `ResolveError`, `PlacementRuleFault`) — each message states the problem in prose,
 /// carries its one recourse where the fault has one, and none of them
 /// leaks `Debug` structure. One case per `Display`, plus the arms
 /// whose recourse phrasing is load-bearing.
@@ -513,8 +498,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 fn the_document_layers_own_payloads_render_their_own_stories() {
     use editor_core::{
         EntityKind, EvalError, ResolveError, RoleSeg, StableName, resolve::Diagnosis,
-        resolve::RecipeEditRef, witness::BifurcationKind, witness::BranchMarginEvidence,
-        witness::WitnessAge, witness::WitnessBifurcation,
+        resolve::RecipeEditRef,
     };
 
     let name = |kind| StableName {
@@ -569,27 +553,6 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
                 "Recourse: rebind it",
             ],
         ),
-        (
-            WitnessBifurcation {
-                kind: BifurcationKind::AmbiguousBasin,
-                margin: BranchMarginEvidence {
-                    margin: 2e-10,
-                    band_zero: 1e-9,
-                    band_escalate: 1e-8,
-                },
-                implicated: vec![],
-                witness_age: WitnessAge {
-                    solved_under: vec![],
-                    at_solve: vec![],
-                },
-            }
-            .to_string(),
-            &[
-                "well-separated solution basins",
-                "margin 2e-10",
-                "re-solve to record a fresh witness",
-            ],
-        ),
     ];
     for (rendered, expected) in cases {
         for needle in expected {
@@ -597,33 +560,8 @@ fn the_document_layers_own_payloads_render_their_own_stories() {
         }
         // The negative pin class: prose, never a Debug dump — no
         // struct braces, no variant name.
-        for guts in [
-            "{",
-            "UnknownParam",
-            "NodeGone",
-            "PredicateFlip",
-            "AmbiguousBasin",
-        ] {
+        for guts in ["{", "UnknownParam", "NodeGone", "PredicateFlip"] {
             assert!(!rendered.contains(guts), "Debug guts leaked: {rendered}");
         }
-    }
-    // The W3 layer-2 vocabulary ban, pinned on the rendering: the
-    // refusal is a certificate outcome, never a DOF slogan.
-    let refused = WitnessBifurcation {
-        kind: BifurcationKind::ResidualFailure,
-        margin: BranchMarginEvidence {
-            margin: 0.0,
-            band_zero: 1e-9,
-            band_escalate: 1e-8,
-        },
-        implicated: vec![],
-        witness_age: WitnessAge {
-            solved_under: vec![],
-            at_solve: vec![],
-        },
-    }
-    .to_string();
-    for banned in ["over-constrained", "under-constrained", "converge"] {
-        assert!(!refused.contains(banned), "W3 banned phrase: {refused}");
     }
 }

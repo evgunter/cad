@@ -715,13 +715,10 @@ pub fn edit_error_tag(err: &EditError) -> &'static str {
         EditError::RebindKindMismatch { .. } => "rebind_kind_mismatch",
         EditError::RebindIdentity { .. } => "rebind_identity",
         EditError::RebindNoReferences { .. } => "rebind_no_references",
-        EditError::WitnessOnNonSketch { .. } => "witness_on_non_sketch",
-        EditError::DuplicateWitnessEntry { .. } => "duplicate_witness_entry",
         EditError::TakeOverRepeatsCopy { .. } => "take_over_repeats_copy",
         EditError::TakeOverNotASource { .. } => "take_over_not_a_source",
         EditError::TakeOverSharedSource { .. } => "take_over_shared_source",
         EditError::SourceReaderRefused { .. } => "source_reader_refused",
-        EditError::EmptyWitnessBulk => "empty_witness_bulk",
         EditError::NameUnresolvedInEvaluation { .. } => "name_unresolved_in_evaluation",
         EditError::EvaluationOfAnotherDocument { .. } => "evaluation_of_another_document",
         EditError::CountOutdated { .. } => "count_outdated",
@@ -898,7 +895,7 @@ pub fn refusal_reason_tag(reason: &RefusalReason) -> &'static str {
         RefusalReason::SliverTerminal { .. } => "sliver_terminal",
         RefusalReason::FlipCrossing { .. } => "flip_crossing",
         RefusalReason::Parted { .. } => "parted",
-        RefusalReason::Bifurcation(_) => "bifurcation",
+        RefusalReason::Bifurcation => "bifurcation",
         RefusalReason::Infeasible => "infeasible",
         RefusalReason::ReadsNoVariable(_) => "reads_no_variable",
         RefusalReason::Budget { .. } => "budget",
@@ -1109,7 +1106,6 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
         C::Draft => "draft",
         C::DraftLaneUnsupported => "draft_lane_unsupported",
         // A read of a half of a split whose target is a family.
-        C::WitnessBifurcation => "witness_bifurcation",
         // The seam faults stay separable at the tag level:
         // "the pin does not hold" and "the tolerances disagree" are
         // different recourses, so they are different tags — the
@@ -1164,7 +1160,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
 /// started with.
 ///
 /// `None` on an arm whose refusal has no arms of its own — a payload
-/// of numbers, ids, roles or nothing at all. Three further shapes read
+/// of numbers, ids, roles or nothing at all. Two further shapes read
 /// as `None` and each is a decision, not an omission:
 ///
 /// * an arm whose payload enum is a VALUE and not a refusal (a split
@@ -1175,12 +1171,7 @@ pub fn node_error_tag(class: NodeErrorClass) -> &'static str {
 ///   split into one [`NodeErrorClass`] per fault, worded as
 ///   [`mate_fault_tag`] and [`resolve_fault_tag`] word it, so the fine
 ///   word is on the wire under the carrier's name and moving it here
-///   would move a shipped `kind` value;
-/// * `WitnessBifurcation`, whose payload is the branch solver's
-///   telemetry record: the arm is not constructed before the M6
-///   solver, and the façade curates the record's discriminant
-///   interior, so there is nothing to name and nothing that could
-///   carry it.
+///   would move a shipped `kind` value.
 ///
 /// Exhaustive like every map here, and the delegations are one level:
 /// an inner enum whose own arm carries a third discriminant gives that
@@ -1274,7 +1265,6 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,
-        NodeErrorKind::WitnessBifurcation(_) => None,
         NodeErrorKind::Part { .. } => None,
         NodeErrorKind::Mate(_) => None,
         NodeErrorKind::CrossingUnverified { .. } => None,
@@ -1385,13 +1375,10 @@ pub fn edit_inner_variant_tag(err: &EditError) -> Option<&'static str> {
         EditError::RebindKindMismatch { .. } => None,
         EditError::RebindIdentity { .. } => None,
         EditError::RebindNoReferences { .. } => None,
-        EditError::WitnessOnNonSketch { .. } => None,
-        EditError::DuplicateWitnessEntry { .. } => None,
         EditError::TakeOverRepeatsCopy { .. } => None,
         EditError::TakeOverNotASource { .. } => None,
         EditError::TakeOverSharedSource { .. } => None,
         EditError::SourceReaderRefused { .. } => None,
-        EditError::EmptyWitnessBulk => None,
         EditError::NameUnresolvedInEvaluation { .. } => None,
         EditError::EvaluationOfAnotherDocument { .. } => None,
         EditError::CountOutdated { .. } => None,
@@ -2489,8 +2476,6 @@ pub fn snapshot_error_tag(err: &SnapshotError) -> &'static str {
         SnapshotError::LineShape { .. } => "line_shape",
         SnapshotError::AxisLine { .. } => "axis_line",
         SnapshotError::ReadCycle { .. } => "read_cycle",
-        SnapshotError::WitnessSite { .. } => "witness_site",
-        SnapshotError::WitnessOnMissingNode { .. } => "witness_on_missing_node",
         SnapshotError::LabelOnMissingNode { .. } => "label_on_missing_node",
         SnapshotError::VarKind { .. } => "var_kind",
         SnapshotError::OutputSignature { .. } => "output_signature",

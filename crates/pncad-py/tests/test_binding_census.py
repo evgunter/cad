@@ -4506,35 +4506,12 @@ MEMBERS_NOT_BOUND = {
     # value is ever one.
     "ClosedLoop::structure": INTERIOR,
     "OpenPath::structure": INTERIOR,
-    # THE THREE EDITS STILL WITH NO PYTHON DOOR, and each is a
-    # different sentence now that LIB-EDITS has built the two that
-    # were only missing. Those two left this roster ENTIRELY rather
-    # than moving into `MEMBERS_BOUND_AS`: `DocEdit.set_param` and
-    # `DocEdit.rebind` spell `SetParam` and `Rebind` namesake for
-    # namesake, and rule 1 accounts a member the stub spells. Their
-    # doors are the CONTINUOUS slot edit — one door for every slot,
-    # the opposite decision from the three `bind_*_param` doors,
-    # because the continuous slots are the whole named alphabet
-    # `EditError.slot` publishes and this door reads it in the other
-    # direction — and the one name repair, whose halves take the role
-    # suffix `EditError.from_kind` / `to_kind` take, for the reason
-    # those two do: `from` is a Python keyword.
-    #
-    # The WITNESS PAIR is the appearance four's argument at a second
-    # pair of types: `crates/pncad/src/document.rs` does not carry
-    # `WitnessDatum` or `BranchCertification` at all, so the arms have
-    # no payload a consumer of that module can name — in Rust or in
-    # Python. Filed as
-    # `work/pydoor/the-witness-edits-need-a-facade-type.md`.
-    #
-    # The EXPRESSION-PATH edit is neither: its payload is curated
-    # (`ExprPath` is `EditError.path`) and the constructor is
-    # mechanical. It waits on the shape of its address, which is still
+    # THE EXPRESSION-PATH EDIT HAS NO PYTHON DOOR. Its payload is
+    # curated (`ExprPath` is `EditError.path`) and the constructor is
+    # mechanical; it waits on the shape of its address, which is still
     # a slot and is to change:
     # `work/refs/set-expression-is-still-slot-addressed.md`.
     "DocEdit::SetExpression": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
-    "DocEdit::ReWitness": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
-    "DocEdit::ReWitnessBulk": f"{GAP}: B-DOC-EDITS no `DocEdit` constructor builds this arm",
     # THE APPEARANCE FOUR, and the reason is the FAÇADE's rather than
     # this file's: `crates/pncad/src/document.rs` carries `AttrKind` and
     # leaves `Attr`, `AttrSet` and the record types out, because nothing

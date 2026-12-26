@@ -263,8 +263,8 @@ fn alike(cut: &ProfileDoc, doc: &ProfileDoc) -> Result<(), String> {
 pub(super) struct Changed {
     /// Whether every cut differs: by the document's id or tolerance.
     all: bool,
-    /// What one lacks, what is written otherwise, with a node its
-    /// witness, and what brings otherwise ([`brings`]).
+    /// What one lacks, what is written otherwise, and what brings
+    /// otherwise ([`brings`]).
     items: BTreeSet<Item>,
 }
 
@@ -277,8 +277,7 @@ impl Changed {
 
     /// What `a` and `b` hold otherwise, every number by its bits.
     pub(super) fn between(a: &ProfileDoc, b: &ProfileDoc) -> Self {
-        let mut nodes = apart(&a.nodes, &b.nodes, Node::bit_eq);
-        nodes.extend(apart(&a.witnesses, &b.witnesses, |a, b| a == b));
+        let nodes = apart(&a.nodes, &b.nodes, Node::bit_eq);
         let vars = apart(&a.vars, &b.vars, crate::Var::bit_eq);
         let mut changed: BTreeSet<Item> = (nodes.into_iter().map(Item::Node))
             .chain(vars.into_iter().map(Item::Var))
@@ -331,7 +330,6 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         vars: all_vars,
         var_names: _,
         epsilon,
-        witnesses,
         metadata: _,
         appearance: _,
         labels: _,
@@ -363,11 +361,6 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
     for var in vars.values_mut() {
         var.keep_yields(|yielded| held.contains(&yielded));
     }
-    let witnesses = witnesses
-        .iter()
-        .filter(|(node, _)| nodes.contains_key(node))
-        .map(|(&node, witness)| (node, witness.clone()))
-        .collect();
     let cut = crate::Doc {
         id: *id,
         mint: crate::mint::Mint::empty(),
@@ -375,7 +368,6 @@ fn cut(doc: &ProfileDoc, seeds: &Seeds) -> (ProfileDoc, Seeds) {
         vars: vars.into(),
         var_names: BTreeMap::new().into(),
         epsilon: *epsilon,
-        witnesses,
         metadata: BTreeMap::new(),
         appearance: BTreeMap::new(),
         labels: BTreeMap::new().into(),

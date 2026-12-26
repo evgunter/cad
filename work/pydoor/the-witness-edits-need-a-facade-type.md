@@ -2,10 +2,11 @@
 id: the-witness-edits-need-a-facade-type
 kind: issue
 title: the two witness DocEdit arms need a facade type before Python can build them
-status: open
+status: closed
 opened: 2026-09-09
 priority: P3
 cost: M
+closed: 2026-12-26
 ---
 
 
@@ -45,3 +46,8 @@ Python. If they are not, the two rows are `different-shape` like the
 appearance four and `B-DOC-EDITS` closes with them.
 
 - 2026-11-03 — moved from LIB to PYDOOR by `git mv` when LIB closed, id and body unchanged; priced M (was legacy D) in the move (LIB had three P1 rows left behind 124 closed ones; its library-door rows went to PYDOOR, opened for them, and its tag, stub, census and projection rows to BIND; Ev, in chat).
+
+## Closed (2026-12-26)
+
+Moot: the two edits and their types are removed (Ev, PR 11481), so there
+is nothing to build from Python.

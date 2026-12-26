@@ -18,7 +18,7 @@
 //! `InsertNode`, `DeleteNode`, `SetParam`,
 //! `SetStructuralParam`, `SetExpression`, `DeclareVar`, `DefineVar`,
 //! `SetVarValue`, `SetVarUnit`, `SetVarDistribution`, `Rebind`,
-//! `ReWitness`, `ReWitnessBulk`, `SetAppearance`, `ClearAppearance`,
+//! `SetAppearance`, `ClearAppearance`,
 //! `SetTolerance`, `SetAppearanceMeta`, `ClearAppearanceMeta`.
 //!
 //! No mass pin: the document is a vocabulary exhibit, not a solid —
@@ -37,8 +37,7 @@ use std::collections::BTreeMap;
 use editor_core::{
     AttrKind, Coord, Dimension, Distribution, DocEdit, EntityKind, ExprPath, Formula, Frame,
     FreeValue, FreeVar, Node, RoleSeg, SlotId, StableName, TargetAxis, UnitSym, VarName,
-    appearance::Attr, appearance::Rgba8, meta::MetaValue, witness::BranchCertification,
-    witness::WitnessDatum,
+    appearance::Attr, appearance::Rgba8, meta::MetaValue,
 };
 use geom_core::Tol;
 use geom_core::predicate::Band;
@@ -251,36 +250,6 @@ pub fn document() -> CorpusDoc {
     // The inert profile has no dependents: delete it (ids never
     // reused).
     r.push(DocEdit::DeleteNode { id: inert });
-    // Witnesses: one explicit, one certified bulk adoption.
-    r.push(DocEdit::ReWitness {
-        node: profile,
-        witness: WitnessDatum {
-            schema: 1,
-            bytes: vec![0x00, 0x01, 0x7f, 0x80, 0xfe, 0xff],
-        },
-    });
-    r.push(DocEdit::ReWitnessBulk {
-        entries: vec![
-            (
-                profile_b,
-                WitnessDatum {
-                    schema: 1,
-                    bytes: vec![0x10, 0x20],
-                },
-            ),
-            (
-                rev_profile,
-                WitnessDatum {
-                    schema: 1,
-                    bytes: vec![0x30],
-                },
-            ),
-        ],
-        certification: BranchCertification {
-            schema: 1,
-            bytes: vec![0xc0, 0xde],
-        },
-    });
     // A node label on the union (document data beside the node).
     r.push(DocEdit::SetLabel {
         node: union,

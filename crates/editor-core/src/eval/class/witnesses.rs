@@ -94,7 +94,6 @@ all_classes! {
     ShellLaneUnsupported,
     Draft,
     DraftLaneUnsupported,
-    WitnessBifurcation,
     PartNoResolver,
     PartNotHeld,
     PartEpsilonSeam,
@@ -436,19 +435,6 @@ fn witness(class: C, tol: Tol) -> K {
             site: super::super::Site::of(Vec::new()),
         },
         C::DraftLaneUnsupported => K::DraftLaneUnsupported { scalar: "dual" },
-        C::WitnessBifurcation => K::WitnessBifurcation(crate::witness::WitnessBifurcation {
-            kind: crate::witness::BifurcationKind::FoldProximity,
-            margin: crate::witness::BranchMarginEvidence {
-                margin: 3.0e-10,
-                band_zero: 1.0e-9,
-                band_escalate: 1.0e-8,
-            },
-            implicated: vec![crate::witness::Implicated::Constraint(2)],
-            witness_age: crate::witness::WitnessAge {
-                solved_under: Vec::new(),
-                at_solve: Vec::new(),
-            },
-        }),
         C::PartNoResolver => part(crate::PartFault::NoResolver),
         C::PartNotHeld | C::PartEpsilonSeam | C::PartUnresolved => {
             part(crate::PartFault::Unresolved {

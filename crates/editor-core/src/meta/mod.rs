@@ -16,8 +16,7 @@
 //! [`to_value`]/[`from_value`] — typed where the type is known, erased
 //! at the format boundary. Producer convention REQUIRED (enforced at
 //! the edit door, [`MetaValue::require_versioned`]): each stored value
-//! is a map carrying a `"v": <integer>` version field (the
-//! `WitnessDatum.schema` discipline); typed views live in the layer
+//! is a map carrying a `"v": <integer>` version field; typed views live in the layer
 //! owning the key namespace.
 //!
 //! Equality is STRUCTURAL on the canonical tree ([`PartialEq`] below

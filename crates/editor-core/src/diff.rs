@@ -33,10 +33,6 @@ pub struct DocDiff {
     pub vars: Vec<VarId>,
     /// Whether recorded ε differs (bit comparison; ε edits are PR 6).
     pub epsilon_changed: bool,
-    /// Nodes whose recorded witness datum was added, removed, or
-    /// changed (M4 PR 4; witness bytes are exact data), in the order
-    /// [`Self::nodes`] uses.
-    pub witnesses: Vec<RecipeNodeId>,
     /// Whether the metadata maps differ.
     pub metadata_changed: bool,
     /// Whether the appearance stores differ (attribute values are
@@ -56,7 +52,6 @@ impl DocDiff {
         self.nodes.is_empty()
             && self.vars.is_empty()
             && !self.epsilon_changed
-            && self.witnesses.is_empty()
             && !self.metadata_changed
             && !self.appearance_changed
             && self.labels.is_empty()
@@ -110,14 +105,9 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
                 vars.push(id);
             }
         }
-        let witness_moved = |id: &RecipeNodeId| self.witnesses.get(id) != other.witnesses.get(id);
         let label_moved = |id: &RecipeNodeId| self.labels.get(id) != other.labels.get(id);
-        let mut witnesses: Vec<RecipeNodeId> = Vec::new();
         let mut labels: Vec<RecipeNodeId> = Vec::new();
         for &id in self.nodes.keys().chain(other.nodes.keys()) {
-            if witness_moved(&id) && !witnesses.contains(&id) {
-                witnesses.push(id);
-            }
             if label_moved(&id) && !labels.contains(&id) {
                 labels.push(id);
             }
@@ -126,7 +116,6 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             nodes,
             vars,
             epsilon_changed: self.epsilon.to_bits() != other.epsilon.to_bits(),
-            witnesses,
             metadata_changed: self.metadata != other.metadata,
             appearance_changed: self.appearance != other.appearance,
             labels,

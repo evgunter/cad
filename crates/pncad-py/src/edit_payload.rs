@@ -286,8 +286,6 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
         | EditError::LoftSectionsSpelled { node }
         | EditError::SetProgramOnNonProfile { node }
         | EditError::SetDrawnOnNonProfile { node }
-        | EditError::WitnessOnNonSketch { node }
-        | EditError::DuplicateWitnessEntry { node }
         | EditError::TakeOverRepeatsCopy { node }
         | EditError::WorldIsUndeletable { node }
         | EditError::ConstraintOnNonPlacement { node }
@@ -799,7 +797,6 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
             value_path: Some(path),
             ..none
         },
-        EditError::EmptyWitnessBulk => none,
         EditError::InvalidTolerance { value, .. } => EditPayload {
             value: Some(*value),
             ..none

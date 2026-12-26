@@ -1,5 +1,5 @@
-//! Hex-string encoding for opaque byte payloads (spec D3: witness
-//! bytes persist bit-exactly as text; hex chosen over base64 —
+//! Hex-string encoding for opaque byte payloads (spec D3:
+//! they persist bit-exactly as text; hex chosen over base64 —
 //! greppable, no padding cases, canonical lowercase). A `#[serde(with
 //! = ...)]` module: non-JSON-specific, byte-exact both ways, and
 //! strict on load (odd length or a non-hex digit refuses typed).

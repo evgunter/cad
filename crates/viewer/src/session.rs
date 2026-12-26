@@ -8262,15 +8262,13 @@ impl DocSession {
             // inventing one here would be a second opinion about what
             // that edit means.
             | DocEdit::SetExpression { .. }
-            // Presentation, tolerance and witnesses — none of them a
-            // value a panel field writes.
+            // Presentation and tolerance: neither is a value a panel
+            // field writes.
             | DocEdit::SetAppearance { .. }
             | DocEdit::ClearAppearance { .. }
             | DocEdit::SetAppearanceMeta { .. }
             | DocEdit::ClearAppearanceMeta { .. }
-            | DocEdit::SetTolerance { .. }
-            | DocEdit::ReWitness { .. }
-            | DocEdit::ReWitnessBulk { .. } => false,
+            | DocEdit::SetTolerance { .. } => false,
         }
     }
 

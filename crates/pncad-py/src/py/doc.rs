@@ -4978,9 +4978,7 @@ impl FreeValue {
 /// metadata four are the FAÇADE's answer rather than this module's:
 /// `Attr`, `AttrSet`, the record types and `MetaValue` are off
 /// `pncad::document`'s curated list, so those arms have no payload a
-/// consumer of that module can name in either language. The two
-/// witness edits are the same sentence at `WitnessDatum` and
-/// `BranchCertification`, which that list does not carry either. The
+/// consumer of that module can name in either language. The
 /// expression-path edit is a different reason and a repairable one:
 /// its own refusal at a bad address renders the address through
 /// `Debug`, which is what [`crate::py::typed_err`]'s prose gate

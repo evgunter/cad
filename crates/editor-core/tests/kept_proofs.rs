@@ -26,7 +26,6 @@ use editor_core::{
     Bodies, CancelToken, CapEnd, Coord, Dimension, DocEdit, DocRef, EvalOptions, Evaluation,
     Formula, FreeValue, FreeVar, Node, Operand, PartResolver, ProfileDoc, RecipeNodeId,
     ResolveFailure, ResolveFault, RoleSeg, SlotId, Stop, TargetAxis, VarDecl, VarId, VarName,
-    witness::WitnessDatum,
 };
 use geom_core::{Tol, WorkAllowance};
 
@@ -382,42 +381,6 @@ fn a_number_is_compared_by_its_bits() {
         Asked::firsts(&negative, &[one.union], &opts),
     );
     assert_eq!(asked_after(&before, &after), vec![ONE]);
-}
-
-/// **A sketch's witness is among what a proof reads**, the row's own
-/// profile's and no other's.
-#[test]
-fn a_witness_is_what_the_row_that_holds_it_reads() {
-    let opts = EvalOptions::default();
-    let (doc, one, _) = stacks();
-    let (doc, lone) = block(doc, (5.0, 6.0), (0.0, 1.0), 1.0);
-    let profile = |of: RecipeNodeId| match doc.node(of) {
-        Some(Node::Extrude { profile, .. }) => {
-            doc.var(*profile)
-                .and_then(|var| var.def().output())
-                .expect("a profile's output")
-                .0
-        }
-        other => panic!("a block is an extrude, not {other:?}"),
-    };
-    let witnessed = |of| {
-        edited(
-            &doc,
-            DocEdit::ReWitness {
-                node: profile(of),
-                witness: WitnessDatum {
-                    schema: 1,
-                    bytes: vec![7],
-                },
-            },
-        )
-    };
-    let before = Asked::firsts(&doc, &[one.union], &opts);
-    for (of, again) in [(one.base, vec![ONE]), (lone, vec![])] {
-        let doc = witnessed(of);
-        let after = Asked::rows(&doc, before.rows.clone(), &opts);
-        assert_eq!(asked_after(&before, &after), again);
-    }
 }
 
 /// **The tolerance a document records is among what a proof reads.**
@@ -1275,8 +1238,6 @@ struct Scene {
     doc: ProfileDoc,
     /// Every block's extrude.
     blocks: Vec<RecipeNodeId>,
-    /// Every profile.
-    profiles: Vec<RecipeNodeId>,
     stacks: [Stack; 2],
     instance: RecipeNodeId,
 }
@@ -1306,15 +1267,9 @@ fn scene(part: DocRef) -> Scene {
     );
     let far = editor_core::Frame::translation([9.0, 0.0, 0.0]);
     let doc = fixture::pin(doc, instance, &far, &EvalOptions::default());
-    let profiles = doc
-        .ids()
-        .into_iter()
-        .filter(|&id| matches!(doc.node(id), Some(Node::Profile(_))))
-        .collect();
     Scene {
         blocks: vec![one.base, two.base, a, b, floor, lone],
         stacks: [one, two],
-        profiles,
         instance,
         doc,
     }
@@ -1356,12 +1311,8 @@ fn randomly(rng: &mut Rng, scene: &Scene, doc: &ProfileDoc, history: &[ProfileDo
                 members: Bodies::spelled(members),
             }
         }
-        7 => DocEdit::ReWitness {
-            node: *rng.pick(&scene.profiles),
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: vec![*rng.pick(&[1, 2])],
-            },
+        7 => DocEdit::SetTolerance {
+            eps: scene.doc.epsilon() * *rng.pick(&[1.0, 2.0]),
         },
         // A third block resting on a stack, by a mate of its own.
         8 if doc.ids().len() < scene.doc.ids().len() + 4 => {

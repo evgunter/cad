@@ -102,7 +102,6 @@ mod tree;
 pub mod update;
 pub mod var;
 mod verbs;
-pub mod witness;
 
 pub use analysis::{
     AnalysisPolicy, AnalysisPolicyError, AnalyzedBox, AnalyzedParam, BoxAxis,

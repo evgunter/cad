@@ -30,9 +30,7 @@
 use crate::Said;
 use crate::appearance::AppearanceRecord;
 use crate::distribution::DistributionFault;
-use crate::doc::{
-    DocParamField, ExpansionFault, FreeVar, NameCarrier, VarName, VarReadFault, WitnessSiteFault,
-};
+use crate::doc::{DocParamField, ExpansionFault, FreeVar, NameCarrier, VarName, VarReadFault};
 use crate::expr::Expr;
 use crate::meta::MetaVersionError;
 use crate::node::SlotId;
@@ -1538,19 +1536,6 @@ pub enum SnapshotError {
         /// A node on the loop.
         at: SpokenNode,
     },
-    /// A witness attached to a node that bears no sketch. Its own arm
-    /// rather than [`SnapshotError::WitnessOnMissingNode`]: the edit
-    /// door names the two apart, and the repairs differ — one moves
-    /// the witness, the other has no node to move it to.
-    WitnessSite {
-        /// The offending node id.
-        node: SpokenNode,
-    },
-    /// A witness attached to a node id that names nothing live.
-    WitnessOnMissingNode {
-        /// The offending node id.
-        node: SpokenNode,
-    },
     /// A label attached to a node id that names nothing live — the
     /// state `DeleteNode`, which drops the label, never leaves.
     LabelOnMissingNode {
@@ -2062,22 +2047,6 @@ impl crate::Say for SnapshotError {
                     geom_core::KERNEL_OR_FILE_DEFECT_ENDING
                 )
             ),
-            Self::WitnessSite { node } => {
-                say!(
-                    f,
-                    "a witness is attached to ",
-                    by.mention(node),
-                    ", which bears no sketch"
-                )
-            }
-            Self::WitnessOnMissingNode { node } => {
-                say!(
-                    f,
-                    "a witness is attached to ",
-                    by.mention(node),
-                    ", which is not live"
-                )
-            }
             Self::LabelOnMissingNode { node } => {
                 say!(
                     f,
@@ -2653,25 +2622,6 @@ fn validate_snapshot(doc: &ProfileDoc) -> Result<(), SnapshotError> {
     if let Some(at) = doc.reader_cycle() {
         return Err(SnapshotError::ReadCycle { at: doc.spoken(at) });
     }
-    // The witness store's key rule, by the same
-    // `doc::witness_site_fault` the witness edit doors ask: a witness
-    // is attached to a live node that bears a sketch. This door names
-    // the two answers apart, as the edit door does, because a key that
-    // names nothing and a key that names the wrong kind of node are
-    // repaired differently.
-    for &node in doc.witnesses.keys() {
-        check_id(node)?;
-        if let Some(fault) = crate::doc::witness_site_fault(doc, node) {
-            return Err(match fault {
-                WitnessSiteFault::NoSuchNode => SnapshotError::WitnessOnMissingNode {
-                    node: doc.spoken(node),
-                },
-                WitnessSiteFault::NotSketchBearing => SnapshotError::WitnessSite {
-                    node: doc.spoken(node),
-                },
-            });
-        }
-    }
     // The product slot, by the edit doors' own rules: a variable the
     // mint log holds, and a body. A body an edit moved out of the world
     // (`Maintenance::ProductOutsideWorld`), or one gone, is a state the
@@ -2835,8 +2785,6 @@ mod tests {
             LineShape,
             AxisLine,
             ReadCycle,
-            WitnessSite,
-            WitnessOnMissingNode,
             LabelOnMissingNode,
             VarKind,
             OutputSignature,
@@ -2919,8 +2867,6 @@ mod tests {
             | SnapshotError::AppearanceReadNotABody { .. }
             | SnapshotError::NameStepNotMinted { .. }
             | SnapshotError::ReadCycle { .. }
-            | SnapshotError::WitnessSite { .. }
-            | SnapshotError::WitnessOnMissingNode { .. }
             | SnapshotError::LabelOnMissingNode { .. }
             | SnapshotError::ProductRead { .. }
             | SnapshotError::PickPath { .. }
@@ -3050,8 +2996,6 @@ mod tests {
                 fault: crate::LineFault::OtherCoordinates { of: at(9).id() },
             },
             SnapshotError::ReadCycle { at: at(9) },
-            SnapshotError::WitnessSite { node: node() },
-            SnapshotError::WitnessOnMissingNode { node: node() },
             SnapshotError::LabelOnMissingNode { node: node() },
             SnapshotError::VarKind {
                 var: crate::SpokenVar::new(crate::VarId::new(0, 7), None),

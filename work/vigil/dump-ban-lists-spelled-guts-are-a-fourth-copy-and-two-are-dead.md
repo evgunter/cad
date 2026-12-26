@@ -109,3 +109,7 @@ widening taken without the decision being made; disclosing a residue is
 not scheduling it, so it gets its own file here.
 
 Moved from TINT to CIW on 2026-11-20, by `git mv`, when TINT merged into CIW: TINT held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+**2026-12-26:** `WitnessBifurcation` and `BifurcationKind` are removed (Ev,
+PR 11481), and the list's case and its `AmbiguousBasin` ban with them. The
+rest of the finding stands.

@@ -381,17 +381,7 @@ fn a_vanished_names_ending_is_its_diagnosiss() {
         ),
         "{cascade}"
     );
-    let witness = &rows["SelectResolve/Vanished(WitnessBifurcation)"];
-    assert!(
-        witness.ends_with(
-            "Recourse: move the sketch off the near-singular configuration, or re-solve to \
-             record a fresh witness"
-        ),
-        "{witness}"
-    );
-    for text in [cascade, witness] {
-        assert_eq!(text.matches("Recourse:").count(), 1, "{text}");
-    }
+    assert_eq!(cascade.matches("Recourse:").count(), 1, "{cascade}");
 }
 
 /// `test_utils::refusal::GENERIC_SUBJECTS` restates the doors' shared
@@ -671,7 +661,6 @@ fn every_node_refusal_renders_within_the_budget() {
 
 use editor_core::{
     EvalError, ParamBoxError, PathSweepRefusal, ResolveError, SeedError, resolve::Diagnosis,
-    witness::BifurcationKind,
 };
 
 test_utils::f6_variants! {
@@ -738,7 +727,7 @@ test_utils::f6_variants! {
         Escalated, MeasureEscalated, PlacementAxisEscalated, PoseDirectionEscalated,
         PoseRead, PoseDegenerate, PoseScalar, CountOutOfRange, UnschedulableCycle,
         Naming, FoldStep, Shell, ShellLaneUnsupported, Draft, DraftLaneUnsupported,
-        WitnessBifurcation, Part, Mate,
+        Part, Mate,
         SpaceMismatch, CrossingUnverified, MeasureRefUnreadable, MeasureNonFinite,
         MeasureNotParallel, MeasureUnsupported, PayloadExpr,
         AssertionDimension,
@@ -1033,13 +1022,8 @@ test_utils::f6_variants! {
     const DIAGNOSIS: Diagnosis = [
         PredicateFlip, BorderDelta, GroupResized, Parted, StructuralParam, IndexCount, RecipeEdit,
         Cascade,
-        WitnessBifurcation, Upstream,
+        Upstream,
     ];
-}
-
-test_utils::f6_variants! {
-    /// `BifurcationKind`'s arms, for the `WitnessBifurcation/` rows.
-    const BIFURCATION_KIND: BifurcationKind = [FoldProximity, AmbiguousBasin, ResidualFailure];
 }
 
 /// Every roster the weld checks, by the refusal it is the census of.
@@ -1055,7 +1039,6 @@ const ROSTERS: &[(&str, &[&str])] = {
         ("PathSweepRefusal", PATH_SWEEP_REFUSAL.identifiers()),
         ("ResolveError", RESOLVE_ERROR.identifiers()),
         ("Diagnosis", DIAGNOSIS.identifiers()),
-        ("BifurcationKind", BIFURCATION_KIND.identifiers()),
         (
             "NamingError",
             crate::display_contract::NAMING_ERROR.identifiers(),
@@ -1157,7 +1140,6 @@ fn forward(kind: &NodeErrorKind) -> Forward {
             }
             welded(levels)
         }
-        NodeErrorKind::WitnessBifurcation(e) => one("BifurcationKind", &e.kind),
         // Labelled by the standing each carries, the names the filed
         // rows cite them by.
         NodeErrorKind::MeasureRefUnreadable { error, .. } => Forward::Welded {
@@ -6524,28 +6506,6 @@ fn editor_payloads() -> Vec<(String, NodeErrorKind)> {
                 },
             ),
             (
-                "Vanished(WitnessBifurcation)",
-                ResolveError::Vanished {
-                    name: name(),
-                    diagnosis: Diagnosis::WitnessBifurcation(Box::new(
-                        editor_core::witness::WitnessBifurcation {
-                            kind: editor_core::witness::BifurcationKind::AmbiguousBasin,
-                            margin: editor_core::witness::BranchMarginEvidence {
-                                margin: 3.0e-10,
-                                band_zero: 1.0e-9,
-                                band_escalate: 1.0e-8,
-                            },
-                            implicated: vec![editor_core::witness::Implicated::Constraint(2)],
-                            witness_age: editor_core::witness::WitnessAge {
-                                solved_under: Vec::new(),
-                                at_solve: Vec::new(),
-                            },
-                        },
-                    )),
-                    last_good: None,
-                },
-            ),
-            (
                 "Vanished(PredicateFlip)",
                 ResolveError::Vanished {
                     name: name(),
@@ -6719,13 +6679,9 @@ fn doc_ref() -> editor_core::DocRef {
     }
 }
 
-/// The contact, frame, witness, part and measure arms.
+/// The contact, frame, part and measure arms.
 fn document_arms() -> Vec<(String, NodeErrorKind)> {
-    use editor_core::{
-        EntityKind, FaceName, InterrogateError, PartFault, witness::BifurcationKind,
-        witness::BranchMarginEvidence, witness::Implicated, witness::WitnessAge,
-        witness::WitnessBifurcation,
-    };
+    use editor_core::{EntityKind, FaceName, InterrogateError, PartFault};
     use payloads::*;
     use topo::ReadbackError;
     let face = || stable(EntityKind::Face, 3);
@@ -6778,28 +6734,6 @@ fn document_arms() -> Vec<(String, NodeErrorKind)> {
             }),
         ),
     ];
-    for (n, kind) in [
-        ("FoldProximity", BifurcationKind::FoldProximity),
-        ("AmbiguousBasin", BifurcationKind::AmbiguousBasin),
-        ("ResidualFailure", BifurcationKind::ResidualFailure),
-    ] {
-        rows.push(row(
-            &format!("WitnessBifurcation/{n}"),
-            NodeErrorKind::WitnessBifurcation(WitnessBifurcation {
-                kind,
-                margin: BranchMarginEvidence {
-                    margin: 3.0e-10,
-                    band_zero: 1.0e-9,
-                    band_escalate: 1.0e-8,
-                },
-                implicated: vec![Implicated::Entity(face()), Implicated::Constraint(2)],
-                witness_age: WitnessAge {
-                    solved_under: Vec::new(),
-                    at_solve: Vec::new(),
-                },
-            }),
-        ));
-    }
     let interrogate = [
         (
             "NodeFailed",

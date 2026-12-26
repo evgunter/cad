@@ -25,7 +25,6 @@ spelled by its module path:
   - `crates/viewer/src/idpass.rs:722`
   - `crates/viewer/src/test_support.rs:803`
 - `resolve::{Diagnosis, RecipeEditRef, VerdictFlip}`, `drive::{Turn, FlipEvidence}`: `crates/viewer/src/pane/properties.rs:3997`, `:4144`; `crates/viewer/src/session/select.rs:687`
-- `witness::{WitnessBifurcation, BifurcationKind, BranchMarginEvidence, WitnessAge}`: `crates/viewer/src/session/range.rs:707`–`728`
 
 The designers counted 13, and the count depends on how a `use` group is
 read. Beyond these names, the viewer reads other `editor_core` modules

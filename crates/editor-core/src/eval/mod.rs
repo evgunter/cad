@@ -1603,7 +1603,7 @@ impl<'v, T: topo::AtRestPolicy + Decide> Stand<'v, T> {
 }
 
 /// A successful node value (spec D2): the op-appropriate payload plus
-/// the reserved witness slot and the node's content key.
+/// the node's content key.
 #[derive(Debug, Clone)]
 pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// What the node's op produced.
@@ -1711,9 +1711,6 @@ pub struct NodeValue<T: topo::AtRestPolicy + Decide> {
     /// one path from two whose pruning parted. No verdict, so no part of
     /// the strict form or the summary. **Not persisted**.
     pub marks: Arc<MarkLog>,
-    /// RESERVED empty slot, from the earlier form of the sketch
-    /// contract; it goes when `docs/DESIGN.md` `[sketches]` is built.
-    pub witness: WitnessSlot,
     /// The node's input-content hash (spec D4) — the memo currency.
     pub content_key: ContentKey,
     /// The node's recursive NAMING key (issue #95 disposition 2, M4
@@ -1768,7 +1765,6 @@ impl<T: topo::AtRestPolicy + Decide> NodeValue<T> {
             marks: Arc::default(),
             motion: None,
             need: out.need,
-            witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
@@ -1803,7 +1799,6 @@ impl NodeValue<f64> {
             motion: None,
             need: geom_core::WorkNeed::ONE,
             family: None,
-            witness: WitnessSlot::default(),
             content_key: ContentKey(0),
             naming_key: NamingKey(0),
             sym: Arc::default(),
@@ -1953,12 +1948,6 @@ pub type MarkLog = Vec<geom_core::k_stats::Mark>;
 /// [`NodeError::escalations`] payload):
 /// [`geom_core::k_stats::Escalation`]s in decision order.
 pub type EscalationLog = Vec<geom_core::k_stats::Escalation>;
-
-/// The sketch solver's solved-assignment slot, as a type stub (spec
-/// D2): no solver is in the tree, and the stub goes when
-/// `docs/DESIGN.md` `[sketches]` is built.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct WitnessSlot {}
 
 /// The op-appropriate value a node evaluates to (spec D2's
 /// "`Vec<Body<T>>`-shaped output (op-appropriate)", made typed per op
@@ -3382,12 +3371,6 @@ pub enum NodeErrorKind {
         /// The scalar that has no door ([`geom_core::Real::NAME`]).
         scalar: &'static str,
     },
-    /// A sketch node's branch selection refused (SOLVER-DESIGN W3;
-    /// M4 PR 4 pins the document semantics — a per-node failure
-    /// poisoning descendants only, GQ2/W5). NEVER constructed while no
-    /// sketch solver is in the tree. The arm is the earlier form of the
-    /// refusal that `docs/DESIGN.md` `[sketches.drawing]` asks for.
-    WitnessBifurcation(crate::witness::WitnessBifurcation),
     /// An `InstantiatePart` node could not produce its part's placed
     /// body (ASM-2A D-3). The reference names WHICH document was being
     /// crossed to; the fault says what stopped it — including A4's pin
@@ -3610,8 +3593,8 @@ pub(crate) fn member_at(at: &[(crate::VarId, i64)], by: crate::Speaker<'_>) -> c
 // Every payload-holding arm forwards its payload's own sentence (its
 // `Say` written as a piece, or the `Display` of a payload that names no
 // node) —
-// `EvalError`, `resolve::ResolveError`, `WitnessBifurcation` and
-// `PlacementRuleFault` (D54's four) all carry one, and
+// `EvalError`, `resolve::ResolveError` and `PlacementRuleFault` (D54's)
+// all carry one, and
 // `PlacementRuleFault`'s is that fault set's ONE prose vocabulary (the
 // edit door's rule arms forward the same impl).
 //
@@ -4331,9 +4314,6 @@ impl crate::spoken::Say for NodeErrorKind {
                 bound.article(),
                 measured.article()
             ),
-            Self::WitnessBifurcation(refusal) => {
-                write!(f, "{}", crate::witness::BranchSelectionRefused(refusal))
-            }
             // The reference is data, not prose: the typed arm keeps it,
             // and a surface names the part by what it knows it as.
             Self::Part { fault, .. } => say!(f, "instantiating the part: ", Said(&fault, by)),
@@ -4442,7 +4422,6 @@ impl NodeErrorKind {
             | Self::ShellLaneUnsupported { .. }
             | Self::Draft { .. }
             | Self::DraftLaneUnsupported { .. }
-            | Self::WitnessBifurcation(_)
             | Self::SpaceMismatch { .. }
             | Self::CrossingUnverified { .. }
             | Self::MeasureRefUnreadable { .. }
@@ -9302,7 +9281,6 @@ where
         input.resolved_program(),
         input.lane_program(),
         reads.list(),
-        doc.witness(id),
         tol,
     );
     let content_key = members::member_key(content_key, at);
@@ -9449,7 +9427,6 @@ where
                     verdicts: Arc::new(recorded.verdicts),
                     escalations,
                     marks: Arc::new(recorded.marks),
-                    witness: WitnessSlot {},
                     content_key,
                     naming_key,
                     sym: Arc::default(),
@@ -9575,6 +9552,7 @@ mod tag {
         /// Keys are process-internal and never persisted, so a bump
         /// costs one whole-memo invalidation and no migration.
         format {
+            /// v27: a profile writes no word for a solver's branch data.
             /// v26: a mate writes whether it holds a sense, and a plane,
             /// axis or direction mate its sense before its orientation; a
             /// point or a frame mate writes no orientation.
@@ -9628,18 +9606,17 @@ mod tag {
             /// operation. v9: an extrude writes its side. v8: a mate
             /// frame writes its arm word before its payload, and a mate
             /// writes the parts its face frames resolve against.)
-            VERSION = 26,
+            VERSION = 27,
         }
         /// The first word of every naming key: the naming-key domain,
         /// which keeps a naming key's stream apart from a content key's.
         naming {
             DOMAIN = 3,
         }
-        /// The word before an optional datum — a solved placement, a
-        /// witness, an alignment length, a clocking angle, a profile's
-        /// resolved program — so that a `None` cannot alias a `Some`
-        /// whose payload happens to be empty (a witness with no bytes,
-        /// a loop list of length zero): the payload's presence is a
+        /// The word before an optional datum — a solved placement, an
+        /// alignment length, a clocking angle, a profile's resolved
+        /// program — so that a `None` cannot alias a `Some` whose payload
+        /// happens to be empty (a loop list of length zero): the payload's presence is a
         /// word of its own, read before the payload.
         presence {
             ABSENT = 0,
@@ -10042,13 +10019,7 @@ fn document_verb_tag(kind: verbs::VerbKind) -> u8 {
 /// document's nominal f64** (the rule at [`tag::slot`]), upstream keys
 /// — plus the ambient
 /// tolerance (ε, k), which parameterizes every decision the kernel
-/// ops make, and a leading format version. M4 PR 4: the node's
-/// recorded witness datum (if any) is an input too — `solution
-/// (constraints, params, witness)` is pure in exactly those three
-/// (W5), so a witness change must move the key (v1 evaluation does
-/// not read the witness, so the recompute reproduces identical
-/// results — W4's "semantically invisible", honestly re-derived
-/// rather than assumed).
+/// ops make, and a leading format version.
 // The arguments past the node are all INPUTS to the key, which is the
 // one thing a content key is allowed to grow: the environment every
 // same slots at the document's nominal, the lift's lane-resolved
@@ -10068,7 +10039,6 @@ fn content_key<'d, T>(
     resolved_program: Option<wire::KeyedProgram<'_>>,
     lane_program: Option<&[Vec<profile::Step<T>>]>,
     reads: &[wire::SeenRead<'_, T>],
-    witness: Option<&crate::witness::WitnessDatum>,
     tol: Tol,
 ) -> ContentKey
 where
@@ -10819,14 +10789,6 @@ where
                     h.write_u64(u64::from(place));
                 }
             }
-        }
-    }
-    match witness {
-        None => h.write_tag(tag::presence::ABSENT),
-        Some(w) => {
-            h.write_tag(tag::presence::PRESENT);
-            h.write_u64(u64::from(w.schema));
-            h.write_bytes(&w.bytes);
         }
     }
     h.finish()

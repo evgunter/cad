@@ -2341,7 +2341,6 @@ fn node_error_tags_are_the_published_words() {
         ShellLaneUnsupported => "shell_lane_unsupported",
         Draft => "draft",
         DraftLaneUnsupported => "draft_lane_unsupported",
-        WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
         PartEpsilonSeam => "part_epsilon_seam",
@@ -2536,10 +2535,6 @@ fn edit_inner_variant_tags_are_stable() {
         }),
         ("invalid_distribution", Some("sigma_not_positive"))
     );
-    assert_eq!(
-        pair(&EditError::EmptyWitnessBulk),
-        ("empty_witness_bulk", None)
-    );
     // The shape refusal under the metadata arm: which of the three
     // ways the D7 producer convention was broken.
     assert_eq!(
@@ -2639,8 +2634,6 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         },
         &["node"],
     );
-    carries(&E::WitnessOnNonSketch { node: sp(1) }, &["node"]);
-    carries(&E::DuplicateWitnessEntry { node: sp(1) }, &["node"]);
     carries(&E::TakeOverRepeatsCopy { node: sp(1) }, &["node"]);
     carries(&E::WorldIsUndeletable { node: sp(1) }, &["node"]);
     carries(&E::ConstraintOnNonPlacement { node: sp(1) }, &["node"]);
@@ -3147,7 +3140,6 @@ fn every_edit_arm_projects_the_payload_it_carries() {
     let axis = Frame::rotate_then_translate([0.0, 0.0, 0.0], 1.0, [0.0, 0.0, 0.0], band)
         .expect_err("a zero axis has no definite direction");
     carries(&E::from(axis), &[]);
-    carries(&E::EmptyWitnessBulk, &[]);
     // Two DOCUMENTS, which no attribute of this record carries — the
     // `ProductError` arm's precedent one door over: the message states
     // both ids.

@@ -654,7 +654,7 @@ pub const NODE_KINDS: [&str; 23] = [
 /// `m4_pr8_corpus`'s `vocabulary_coverage_is_total` reads this list and
 /// the tally in both directions, so a kind listed and never exercised
 /// is as red as a kind exercised and never listed.
-pub const EDIT_KINDS: [&str; 23] = [
+pub const EDIT_KINDS: [&str; 21] = [
     "InsertNode",
     "DeleteNode",
     "SetProgram",
@@ -667,8 +667,6 @@ pub const EDIT_KINDS: [&str; 23] = [
     "SetVarUnit",
     "SetVarDistribution",
     "Rebind",
-    "ReWitness",
-    "ReWitnessBulk",
     "SetAppearance",
     "ClearAppearance",
     "SetTolerance",
@@ -800,8 +798,6 @@ pub fn edit_kind(edit: &DocEdit<ProfileProgram>) -> &'static str {
         DocEdit::RenameVar { .. } => "RenameVar",
         DocEdit::DeleteVar { .. } => "DeleteVar",
         DocEdit::Rebind { .. } => "Rebind",
-        DocEdit::ReWitness { .. } => "ReWitness",
-        DocEdit::ReWitnessBulk { .. } => "ReWitnessBulk",
         DocEdit::SetAppearance { .. } => "SetAppearance",
         DocEdit::ClearAppearance { .. } => "ClearAppearance",
         DocEdit::SetTolerance { .. } => "SetTolerance",

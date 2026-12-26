@@ -109,8 +109,8 @@ So a GUI author reads a recourse the viewer cannot take and is not told
 so. The sweep counted every `DocEdit` variant no viewer door emits (the
 constructions in `crates/viewer/src`), then grepped the kernel's
 sentences for each one's name or act. The tolerance edit is the only one
-a refusal reaching the viewer names. `Rebind` and `ReWitness` are named
-only by refusals of those same edits, and of the split refactor, and no
+a refusal reaching the viewer names. `Rebind` is named
+only by refusals of that same edit, and of the split refactor, and no
 viewer door raises any of those. What the grep cannot see is a recourse
 naming the act in other words. The 40 recourse constants and `Recourse`
 literals were read by eye for that, and none names a door beyond these.

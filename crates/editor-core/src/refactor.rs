@@ -2493,13 +2493,10 @@ impl core::fmt::Display for ReplayTail<'_> {
             | EditError::RebindKindMismatch { .. }
             | EditError::RebindIdentity { .. }
             | EditError::RebindNoReferences { .. }
-            | EditError::WitnessOnNonSketch { .. }
-            | EditError::DuplicateWitnessEntry { .. }
             | EditError::TakeOverRepeatsCopy { .. }
             | EditError::TakeOverNotASource { .. }
             | EditError::TakeOverSharedSource { .. }
             | EditError::SourceReaderRefused { .. }
-            | EditError::EmptyWitnessBulk
             | EditError::NameUnresolvedInEvaluation { .. }
             | EditError::EvaluationOfAnotherDocument { .. }
             | EditError::CountOutdated { .. }
@@ -4401,23 +4398,6 @@ pub fn split(
             node: doc.spoken(first),
         });
     }
-    // Witness DATA copies VERBATIM while node ids remap: sound because
-    // a witness datum is sketch-self-relative — it selects among the
-    // owning profile's own solution branches and embeds no other
-    // node's identity, so there is no cross-id-space reference for the
-    // remap to miss. A future witness vocabulary that embeds foreign
-    // stable names must remap here or refuse.
-    for &old in &in_order {
-        if let (Some(&new), Some(witness)) = (node_map.get(&old), doc.witness(old)) {
-            part_apply(
-                &mut part,
-                DocEdit::ReWitness {
-                    node: new,
-                    witness: witness.clone(),
-                },
-            )?;
-        }
-    }
     // The part's product (D10 `[operations]`): its one world copy, the
     // `⊔` of its world copies the cut holds, or a `⊔` of them minted in
     // document order, each one arrival.
@@ -5481,21 +5461,6 @@ pub fn inline(
     if let Some(binder) = yielding {
         let more = DocEdit::yielding_more(current.doc(), binder, &[placed]);
         current.apply(more).map_err(refused)?;
-    }
-    // Witness data copies VERBATIM while ids remap — the same
-    // invariant as split's copy: a witness datum is sketch-self-
-    // relative and embeds no other node's identity (see split's
-    // witness loop).
-    for old in part.ids() {
-        if let (Some(&new), Some(witness)) = (node_map.get(&old), part.witness(old)) {
-            step(
-                &mut current,
-                DocEdit::ReWitness {
-                    node: new,
-                    witness: witness.clone(),
-                },
-            )?;
-        }
     }
     // The part's appearance records land on the spliced local names.
     // A collision with a host record is the Rebind door's own typed

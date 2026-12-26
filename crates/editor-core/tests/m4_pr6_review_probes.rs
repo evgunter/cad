@@ -14,7 +14,6 @@ use editor_core::{
     AttrKind, CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, ExprPath, Formula, FreeVar,
     Node, PersistError, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName,
     VarName, appearance::Attr, appearance::Rgba8, apply, load, meta::MetaValue, save,
-    witness::BranchCertification, witness::WitnessDatum,
 };
 use fixture::{desc, insert, len, on_frame};
 use geom_core::Tol;
@@ -117,7 +116,7 @@ fn tokens_separate_structure_from_data() {
 }
 
 /// ATTACK 2: duplicate JSON object keys in serde-derived BTreeMaps
-/// (vars / nodes / metadata / witnesses) — last-wins silently?
+/// (vars / nodes / metadata) — last-wins silently?
 #[test]
 fn attack_duplicate_json_keys() {
     let (doc, text) = small();
@@ -253,7 +252,7 @@ fn attack_inf_via_big_exponent() {
 /// evaluation fingerprint identity (independent of the shipped kitchen
 /// sink).
 #[test]
-fn attack_all_fourteen_edit_variants_round_trip() {
+fn attack_the_edit_variants_round_trip() {
     let quad = |o: f64| {
         desc(vec![vec![
             (o, 0.0),
@@ -439,43 +438,6 @@ fn attack_all_fourteen_edit_variants_round_trip() {
             },
             expr: Formula::count(1),
             fresh: Vec::new(),
-        },
-    );
-    // 7 ReWitness
-    push(
-        &mut doc,
-        DocEdit::ReWitness {
-            node: p0,
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: vec![0xff; 8],
-            }, // NaN-looking bytes: opaque, must NOT be scanned
-        },
-    );
-    // 8 ReWitnessBulk
-    push(
-        &mut doc,
-        DocEdit::ReWitnessBulk {
-            entries: vec![
-                (
-                    p0,
-                    WitnessDatum {
-                        schema: 1,
-                        bytes: vec![0x00, 0x80],
-                    },
-                ),
-                (
-                    p1,
-                    WitnessDatum {
-                        schema: 1,
-                        bytes: vec![],
-                    },
-                ),
-            ],
-            certification: BranchCertification {
-                schema: 1,
-                bytes: vec![0xaa, 0xbb],
-            },
         },
     );
     // 9 SetAppearance + 10 SetAppearanceMeta on the union body
@@ -704,22 +666,9 @@ fn attack_meta_order_canonical() {
 /// format refuses duplicate keys typed, naming key + section.
 #[test]
 fn duplicate_keys_refuse_in_every_map() {
-    // A fixture whose save exercises witnesses, doc metadata slot,
+    // A fixture whose save exercises doc metadata slot,
     // appearance attrs and metadata, and a MetaValue map.
     let (doc, _) = small();
-    let doc = apply(
-        &doc,
-        &DocEdit::ReWitness {
-            node: doc.ids()[0],
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: vec![0x11],
-            },
-        },
-        Tol::witness(),
-    )
-    .unwrap()
-    .doc;
     let body = StableName {
         kind: EntityKind::Body,
         node: doc.ids()[1],
@@ -751,22 +700,8 @@ fn duplicate_keys_refuse_in_every_map() {
     .unwrap()
     .doc;
     let text = save(&doc, Tol::witness()).unwrap();
-    // The key the document ALREADY carries (the profile's): the row is
-    // about the strict map's duplicate refusal, and a second, unused
-    // node id would be a witness on a node that cannot hold one — a
-    // different door (`WitnessSite`).
-    let witness_again = format!(
-        "\"witnesses\": {{\"{}\": {{\"schema\": 9, \"bytes\": \"22\"}}, ",
-        doc.ids()[0].0
-    );
-
     // (surgery pattern, expected section words)
-    let cases: [(&str, &str, &str); 5] = [
-        (
-            "\"witnesses\": {",
-            &witness_again,
-            "duplicate witness node key",
-        ),
+    let cases: [(&str, &str, &str); 4] = [
         (
             "\"metadata\": {},",
             "\"metadata\": {\"a\": \"x\", \"a\": \"y\"},",

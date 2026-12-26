@@ -1027,8 +1027,6 @@ test_utils::f6_variants! {
         LineShape,
         AxisLine,
         ReadCycle,
-        WitnessSite,
-        WitnessOnMissingNode,
         LabelOnMissingNode,
         VarKind,
         OutputSignature,
@@ -1229,17 +1227,6 @@ fn snapshot_error_display_names_its_content_not_its_struct() {
                 "the nodes' reads close a loop through node 000000000009",
                 geom_core::KERNEL_OR_FILE_DEFECT_ENDING,
             ],
-        ),
-        (
-            SnapshotError::WitnessSite { node: node() },
-            vec![
-                "a witness is attached to \"base plate\" (000000000005)",
-                "bears no sketch",
-            ],
-        ),
-        (
-            SnapshotError::WitnessOnMissingNode { node: absent(5) },
-            vec!["a witness is attached to node 000000000005", "not live"],
         ),
         (
             SnapshotError::LabelOnMissingNode { node: absent(5) },

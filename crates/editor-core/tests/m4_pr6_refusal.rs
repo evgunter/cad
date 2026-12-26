@@ -12,8 +12,9 @@ use editor_core::expr::DimensionError;
 use editor_core::persist::SnapshotError;
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node, NodeErrorKind,
-    PersistError, ProfileDoc, VarName, apply, load, meta::MetaValue, save, witness::WitnessDatum,
+    CancelToken, Dimension, DocEdit, EntityKind, EvalOptions, Formula, FreeVar, Node,
+    NodeErrorKind, PersistError, ProfileDoc, RoleSeg, StableName, VarName, apply, load,
+    meta::MetaValue, save,
 };
 use fixture::{insert, len, on_frame};
 use geom_core::Tol;
@@ -28,7 +29,7 @@ fn small() -> (ProfileDoc, String) {
         [0.0, 1.0, 0.0],
         vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]],
     );
-    let (doc, _) = insert(
+    let (doc, solid) = insert(
         doc,
         Node::Extrude {
             profile: p.into(),
@@ -36,18 +37,26 @@ fn small() -> (ProfileDoc, String) {
             slide: editor_core::straight(),
         },
     );
+    let body = StableName {
+        kind: EntityKind::Body,
+        node: solid,
+        path: vec![RoleSeg::OutputBody],
+    };
+    let bytes = std::collections::BTreeMap::from([
+        ("v".to_owned(), MetaValue::Int(1.into())),
+        ("blob".to_owned(), MetaValue::Bytes(vec![0xab, 0xcd])),
+    ]);
     let doc = apply(
         &doc,
-        &DocEdit::ReWitness {
-            node: p,
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: vec![0xab, 0xcd],
-            },
+        &DocEdit::SetAppearanceMeta {
+            body: crate::fixture::painted_in(&doc, &body),
+            name: body,
+            key: "k".into(),
+            value: MetaValue::map(bytes).expect("a shallow value"),
         },
         Tol::witness(),
     )
-    .expect("witness")
+    .expect("the metadata is versioned")
     .doc;
     let text = save(&doc, Tol::witness()).expect("save");
     (doc, text)
@@ -92,7 +101,7 @@ fn truncated_file_refuses_typed_with_position() {
 #[test]
 fn corrupt_payloads_refuse_typed() {
     let (_, text) = small();
-    // Non-hex witness bytes.
+    // A non-hex byte string.
     let bad_hex = text.replace("\"abcd\"", "\"abxd\"");
     assert_ne!(bad_hex, text, "fixture must contain the hex bytes");
     assert!(

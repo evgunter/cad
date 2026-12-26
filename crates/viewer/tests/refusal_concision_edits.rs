@@ -572,24 +572,11 @@ fn edit_refusals() -> Vec<(&'static str, EditError)> {
             EditError::RebindNoReferences { name: name() },
         ),
         (
-            "WitnessOnNonSketch",
-            EditError::WitnessOnNonSketch {
-                node: s(5, "Extrude"),
-            },
-        ),
-        (
-            "DuplicateWitnessEntry",
-            EditError::DuplicateWitnessEntry {
-                node: s(5, "Profile"),
-            },
-        ),
-        (
             "TakeOverRepeatsCopy",
             EditError::TakeOverRepeatsCopy {
                 node: s(5, "Place"),
             },
         ),
-        ("EmptyWitnessBulk", EditError::EmptyWitnessBulk),
         (
             "NameUnresolvedInEvaluation",
             EditError::NameUnresolvedInEvaluation { name: name() },

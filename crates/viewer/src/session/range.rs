@@ -483,7 +483,7 @@ impl Say for Reason<'_> {
                     }
                     out.write_str(", with no decision answered the other way")
                 }
-                RefusalReason::Bifurcation(_) => {
+                RefusalReason::Bifurcation => {
                     out.write_str("the solver's solution may branch here")
                 }
                 RefusalReason::Infeasible => {
@@ -752,19 +752,6 @@ mod tests {
             Vec::new(),
             std::collections::BTreeMap::new(),
         );
-        let fork = editor_core::witness::WitnessBifurcation {
-            kind: editor_core::witness::BifurcationKind::FoldProximity,
-            margin: editor_core::witness::BranchMarginEvidence {
-                margin: 0.0,
-                band_zero: 0.0,
-                band_escalate: 0.0,
-            },
-            implicated: Vec::new(),
-            witness_age: editor_core::witness::WitnessAge {
-                solved_under: Vec::new(),
-                at_solve: Vec::new(),
-            },
-        };
         for (reason, words) in [
             (
                 Unproven::Unfinished { replays: 12 },
@@ -787,7 +774,7 @@ mod tests {
                 "the proof could not decide this ground",
             ),
             (
-                Unproven::Floor(RefusalReason::Bifurcation(Box::new(fork))),
+                Unproven::Floor(RefusalReason::Bifurcation),
                 "the solver's solution may branch here",
             ),
             (

@@ -61,10 +61,9 @@ fn scrubbed<T: topo::AtRestPolicy + geom_core::Decide>(
 ) -> String {
     match ev.stand(node) {
         Ok(editor_core::Stand::Value(v)) => format!(
-            "Ok(payload: {:?}, tables: {:?}, witness: {:?}, content: {:?}, naming: {:?})",
+            "Ok(payload: {:?}, tables: {:?}, content: {:?}, naming: {:?})",
             v.payload,
             crate::fixture::tables(ev, node),
-            v.witness,
             v.content_key,
             v.naming_key
         ),

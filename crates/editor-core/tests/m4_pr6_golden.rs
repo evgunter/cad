@@ -30,7 +30,7 @@ use editor_core::{
     CancelToken, Dimension, Distribution, DocEdit, EntityKind, EvalOptions, Formula, FreeVar,
     LoopProgram, Node, NodeStanding, PersistError, ProfileDoc, ProfileProgram, ProgramArcData,
     ProgramStep, ProgramTarget, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8,
-    apply, load, meta::MetaValue, save, witness::WitnessDatum,
+    apply, load, meta::MetaValue, save,
 };
 use fixture::{ang, desc, len, len2, scl};
 use geom_core::Tol;
@@ -42,7 +42,7 @@ const GOLDEN_PATH: &str = "tests/golden/golden.cad";
 /// the SetTolerance edit) and shape-covering: params, an arc-bearing
 /// profile with a hand-DECLARED line/arc tangency (#101), a
 /// fillet-CONSTRUCTED profile (tangent joints by construction), a
-/// param-expression slot, witness bytes, appearance attrs + D7
+/// param-expression slot, appearance attrs + D7
 /// metadata (floats, -0.0, bytes, list, nesting).
 ///
 /// #120 history: the original golden hand-declared a COLLINEAR
@@ -231,16 +231,6 @@ fn golden() -> ProfileDoc {
                 fixture::prism_edges(&doc, prism, 4),
             )),
             fresh: Vec::new(),
-        },
-    );
-    doc = push(
-        &doc,
-        &DocEdit::ReWitness {
-            node: arc_profile,
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: vec![0x00, 0x7f, 0x80, 0xff],
-            },
         },
     );
     let body = StableName {

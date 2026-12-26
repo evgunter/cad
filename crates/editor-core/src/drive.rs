@@ -135,7 +135,6 @@ use geom_core::k_stats::{Mark, Role};
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
 pub use crate::resolve::{VerdictRow, VerdictVector, VerdictVectorKey};
-use crate::witness::WitnessBifurcation;
 
 /// The per-axis split budget: how many times ONE axis of the box may be
 /// bisected before the driver refuses the remaining mass rather than
@@ -781,12 +780,11 @@ pub enum RefusalReason {
     },
     /// **Unreachable in v1**, and pinned so at the type: no machinery
     /// in this module constructs it. The variant exists because E6's
-    /// ratified vocabulary names it and E8 says what it will mean — a
-    /// box reaching across a solver fold/branch wall, refused with the
-    /// W3 payload — and a vocabulary that grew a variant later would
-    /// silently reclassify existing reports. The M6 solver is what
-    /// makes it reachable.
-    Bifurcation(Box<WitnessBifurcation>),
+    /// ratified vocabulary names it and E8 says what it will mean, a box
+    /// reaching across a solver fold/branch wall, and a vocabulary that
+    /// grew a variant later would silently reclassify existing reports.
+    /// A sketch solver is what makes it reachable.
+    Bifurcation,
     /// **Unreachable in v1**, for the same reason as
     /// [`RefusalReason::Bifurcation`]: no real solution over part of
     /// the box (E8's elbow past straightening). Its mass is a
@@ -848,7 +846,7 @@ impl RefusalReason {
             Self::SliverTerminal { .. } => ReasonClass::SliverTerminal,
             Self::FlipCrossing { .. } => ReasonClass::FlipCrossing,
             Self::Parted { .. } => ReasonClass::Parted,
-            Self::Bifurcation(_) => ReasonClass::Bifurcation,
+            Self::Bifurcation => ReasonClass::Bifurcation,
             Self::Infeasible => ReasonClass::Infeasible,
             Self::Budget { .. } => ReasonClass::Budget,
             Self::Resolution(_) => ReasonClass::Resolution,
@@ -2873,7 +2871,7 @@ fn render_reason(r: &RefusalReason) -> String {
             };
             format!("parted {} {walk} {how} step={}", node.full(), at.step())
         }
-        RefusalReason::Bifurcation(_) => "bifurcation".to_owned(),
+        RefusalReason::Bifurcation => "bifurcation".to_owned(),
         RefusalReason::Infeasible => "infeasible".to_owned(),
         RefusalReason::Budget { kind, stopped_on } => {
             let kind = match kind {

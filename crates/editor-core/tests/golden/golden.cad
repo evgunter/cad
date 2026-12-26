@@ -2945,12 +2945,6 @@ id: 7ddec231df0049f879136a2f7624647d
       "2:89dbd35508e1848a": "clearance"
     },
     "epsilon": 1e-9,
-    "witnesses": {
-      "12:e27cde8bd2b0bf11": {
-        "schema": 1,
-        "bytes": "007f80ff"
-      }
-    },
     "metadata": {},
     "appearance": [
       [

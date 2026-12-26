@@ -94,7 +94,7 @@
 //!
 //! A save file holds the document's STATE (GQ3,
 //! `crates/viewer/GUI-DESIGN.md`): the document id, nodes, parameters,
-//! expressions, witness bytes (hex, bit-exact), the appearance store
+//! expressions, the appearance store
 //! (records incl. D7 metadata), node labels and recorded ε. No edit
 //! history is in it: the folder's store keeps the document's history
 //! apart from its file (`crates/editor-core/ASSEMBLY.md` AQ1).
@@ -202,8 +202,6 @@ struct SnapshotWire {
     #[serde(default, with = "strict::var_names")]
     var_names: BTreeMap<VarId, crate::doc::VarName>,
     epsilon: f64,
-    #[serde(with = "strict::witnesses")]
-    witnesses: BTreeMap<RecipeNodeId, crate::witness::WitnessDatum>,
     #[serde(with = "strict::doc_metadata")]
     metadata: BTreeMap<String, String>,
     #[serde(with = "pairs")]
@@ -226,7 +224,6 @@ impl SnapshotWire {
             vars,
             var_names,
             epsilon,
-            witnesses,
             metadata,
             appearance,
             labels,
@@ -239,7 +236,6 @@ impl SnapshotWire {
             vars: vars.into(),
             var_names: var_names.into(),
             epsilon,
-            witnesses,
             metadata,
             appearance,
             labels: labels.into(),

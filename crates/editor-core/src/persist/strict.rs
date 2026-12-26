@@ -267,11 +267,6 @@ strict_map_section!(
     "variable name"
 );
 strict_map_section!(
-    /// The per-node witness store.
-    witnesses,
-    "witness node"
-);
-strict_map_section!(
     /// The node-label store.
     labels,
     "label node"

@@ -844,13 +844,6 @@ pub struct Doc<P> {
     /// reconciles the recorded value against the process (one process
     /// = one ε); `SetTolerance` edits it.
     pub(crate) epsilon: f64,
-    /// Per-node witness data (M4 PR 4, SOLVER-DESIGN W1/W4): the
-    /// opaque branch-selection datum of each sketch-bearing node,
-    /// written ONLY by the recorded `ReWitness` edits (and, at M6, by
-    /// committed sketch edits). Document state under GQ3 — undo/redo
-    /// and replay need no special cases.
-    #[serde(with = "crate::persist::strict::witnesses")]
-    pub(crate) witnesses: BTreeMap<RecipeNodeId, crate::witness::WitnessDatum>,
     /// Free-form document metadata (display units etc. — presentation
     /// only, GQ5). Empty in v1 (spec D2).
     #[serde(with = "crate::persist::strict::doc_metadata")]
@@ -1334,7 +1327,6 @@ impl<P> Doc<P> {
             vars: BTreeMap::from([(VarId::WORLD, Var::world())]).into(),
             var_names: BTreeMap::new().into(),
             epsilon: tol.eps(),
-            witnesses: BTreeMap::new(),
             metadata: BTreeMap::new(),
             appearance: AppearanceMap::new(),
             labels: BTreeMap::new().into(),
@@ -4040,17 +4032,6 @@ impl<P> Doc<P> {
         &self.metadata
     }
 
-    /// The recorded witness datum of a sketch-bearing node, if any
-    /// (SOLVER-DESIGN W1; written only by `ReWitness` edits).
-    pub fn witness(&self, id: RecipeNodeId) -> Option<&crate::witness::WitnessDatum> {
-        self.witnesses.get(&id)
-    }
-
-    /// Every recorded witness, by node.
-    pub fn witnesses(&self) -> &BTreeMap<RecipeNodeId, crate::witness::WitnessDatum> {
-        &self.witnesses
-    }
-
     /// The label a person gave node `id`, if any (written only by
     /// `SetLabel`).
     #[must_use]
@@ -4629,7 +4610,6 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
             vars,
             var_names,
             epsilon,
-            witnesses,
             metadata,
             appearance,
             labels,
@@ -4640,9 +4620,6 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
         *id == other.id
             && *mint == other.mint
             && epsilon.to_bits() == other.epsilon.to_bits()
-            // Witness bytes are exact data (no float semantics to
-            // conflate) — structural equality IS bit equality here.
-            && *witnesses == other.witnesses
             && *metadata == other.metadata
             // Appearance attrs are float-free by construction
             // (integers/bools/strings), and D7 metadata floats compare
@@ -4666,47 +4643,6 @@ impl<P: PartialEq + crate::program::ProfilePayload> Doc<P> {
                     .get(id)
                     .is_some_and(|theirs| var.bit_eq(theirs))
             })
-    }
-}
-
-// ---------------------------------------------------------------
-// What a node id held in the document may name.
-//
-// A witness names a sketch. The rule is asked twice, by the edit door
-// that writes the witness and by the save/load validator that re-reads
-// it, so it lives here, where a `Doc` is in scope. A predicate that
-// needs only the node is a `Node` method instead (`Node::input_fault`
-// and its siblings); this one needs the document to resolve the id at
-// all.
-// ---------------------------------------------------------------
-
-/// What makes a witness row's KEY inadmissible ([`witness_site_fault`])
-/// — one vocabulary for the witness edit doors and the load door's
-/// re-check of the store.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) enum WitnessSiteFault {
-    /// The key names no live node at all.
-    NoSuchNode,
-    /// The key names a live node that bears no sketch, so there is no
-    /// branch for a witness to record a choice about.
-    NotSketchBearing,
-}
-
-/// **The witness store's key rule, stated once**: a witness is
-/// attached to a live node that bears a sketch ([`Node::Profile`] —
-/// the v1 sketch node kind; mates extend this at their milestone).
-///
-/// One predicate with one home, asked by every door that writes a row
-/// — [`crate::DocEdit::ReWitness`] and
-/// [`crate::DocEdit::ReWitnessBulk`] — and by the load door's walk over
-/// the store, each naming the answer in its own vocabulary: an id held
-/// in the document names a node of a required kind, and the two doors
-/// must agree on which ids are admitted.
-pub(crate) fn witness_site_fault<P>(doc: &Doc<P>, node: RecipeNodeId) -> Option<WitnessSiteFault> {
-    match doc.nodes.get(&node) {
-        None => Some(WitnessSiteFault::NoSuchNode),
-        Some(Node::Profile(_)) => None,
-        Some(_) => Some(WitnessSiteFault::NotSketchBearing),
     }
 }
 

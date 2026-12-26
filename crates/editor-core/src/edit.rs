@@ -13,7 +13,7 @@ use crate::distribution::{Distribution, DistributionFault};
 use crate::doc::Reader;
 use crate::doc::{
     DisplayUnitRefusal, DistributionRefusal, Doc, ExpansionFault, FreeValue, FreeVar, NameCarrier,
-    VarName, VarReadFault, WitnessSiteFault,
+    VarName, VarReadFault,
 };
 use crate::expr::Unlowered;
 use crate::expr::{Dimension, DimensionError, Expr, ExprPath};
@@ -28,7 +28,6 @@ use crate::say;
 use crate::sentence;
 use crate::spoken::{Said, SaidNode, Say, Sentence, Speaker, SpokenName, SpokenNode, SpokenVar};
 use crate::var::{FreshEntry, Var, VarDecl, VarDef, VarId, VarKind, VarRef, WrittenDef};
-use crate::witness::{BranchCertification, WitnessDatum};
 use geom_core::Tol;
 
 /// **What [`DocEdit::SetParam`] writes into a slot**: a formula at a
@@ -74,9 +73,7 @@ impl From<crate::Operand> for SlotValue {
 /// and the document's
 /// presentation state: `Rebind`, the ONLY name repair — the
 /// automatic-rebinding policy menu is empty by ratified decision
-/// (NAMING-DESIGN N5); `ReWitness`/`ReWitnessBulk`, the recorded
-/// witness adoption, never a silent write-back (SOLVER-DESIGN W4);
-/// `SetTolerance`, the recorded ε; and the appearance and metadata
+/// (NAMING-DESIGN N5); `SetTolerance`, the recorded ε; and the appearance and metadata
 /// pairs (`SetAppearance`/`ClearAppearance`,
 /// `SetAppearanceMeta`/`ClearAppearanceMeta`, spec D7), and
 /// `SetLabel`, a node's label. Each arm's own
@@ -505,31 +502,6 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// G1).
         to: StableName,
     },
-    /// The explicit witness adoption (SOLVER-DESIGN W4, spec D5):
-    /// records `witness` as the sketch-bearing node's branch
-    /// selection. Recorded, replayable, undoable; parameter-edit
-    /// rebuilds never write a witness back — this edit is the ONLY
-    /// witness-changing event besides a committed sketch edit (M6).
-    ReWitness {
-        /// The sketch-bearing node.
-        node: RecipeNodeId,
-        /// The opaque witness datum (schema + bytes).
-        witness: WitnessDatum,
-    },
-    /// The bulk certified-same-branch witness adoption (W4's ratified
-    /// amendment): semantically invisible when the certificate holds,
-    /// so an editor may record it in bulk (e.g. piggybacked on a
-    /// commit) — the certification obligation rides AS DATA and the
-    /// M6 solver adds the checker that enforces it (additive, no
-    /// schema change). v1 validates shape only (live sketch-bearing
-    /// nodes, no duplicates, non-empty).
-    ReWitnessBulk {
-        /// The per-node witness adoptions.
-        entries: Vec<(RecipeNodeId, WitnessDatum)>,
-        /// The certified-same-branch evidence (opaque; M6's checker
-        /// consumes it).
-        certification: BranchCertification,
-    },
     /// Attach (or replace) one appearance attribute on a face or body
     /// stable name (M4 PR 7; [`crate::appearance`] module docs).
     /// Validation is the name-carrying edits' carve-out: the name's
@@ -884,8 +856,6 @@ impl<P: crate::program::ProfilePayload> DocEdit<P> {
             | Self::SetVarDistribution { .. }
             | Self::RenameVar { .. }
             | Self::DeleteVar { .. }
-            | Self::ReWitness { .. }
-            | Self::ReWitnessBulk { .. }
             | Self::SetAppearance { .. }
             | Self::ClearAppearance { .. }
             | Self::SetTolerance { .. }
@@ -3750,21 +3720,6 @@ pub enum EditError {
         /// The unreferenced source name.
         name: SpokenName,
     },
-    /// A `ReWitness` aimed at a node that is not sketch-bearing (the
-    /// witness datum is GQ1's per-sketch-node branch selection;
-    /// Profile is the v1 sketch-bearing node kind).
-    WitnessOnNonSketch {
-        /// The non-sketch node.
-        node: SpokenNode,
-    },
-    /// A `ReWitnessBulk` with the same node listed twice (which entry
-    /// wins would be positional — refused).
-    DuplicateWitnessEntry {
-        /// The duplicated node.
-        node: SpokenNode,
-    },
-    /// A `ReWitnessBulk` with no entries — a recorded no-op, refused.
-    EmptyWitnessBulk,
     /// A takeover ([`crate::take_over`](fn@crate::take_over)) given the same copy twice:
     /// re-pointed once, it no longer copies the body the second would
     /// read its names from, so the second's answer would be empty —
@@ -4424,8 +4379,6 @@ impl EditError {
                 slot: _,
                 path: _,
             }
-            | Self::WitnessOnNonSketch { node }
-            | Self::DuplicateWitnessEntry { node }
             | Self::TakeOverRepeatsCopy { node }
             | Self::WorldIsUndeletable { node }
             | Self::SpaceMismatch { node, a: _, b: _ }
@@ -4622,7 +4575,6 @@ impl EditError {
             | Self::ProductRead { read: _, fault: _ }
             | Self::Dimension(_)
             | Self::RebindKindMismatch { from: _, to: _ }
-            | Self::EmptyWitnessBulk
             | Self::CountOutdated { assertion: _ }
             | Self::EvaluationOfAnotherDocument {
                 expected: _,
@@ -5844,18 +5796,6 @@ impl EditError {
                 )?;
                 tail.recourse(f, format_args!("rebind a name the document references"))
             }
-            Self::WitnessOnNonSketch { node } => {
-                say!(
-                    f,
-                    by.mention(node),
-                    " is not sketch-bearing, so it has nothing to re-witness"
-                )?;
-                tail.recourse(f, format_args!("re-witness a sketch-bearing node"))
-            }
-            Self::DuplicateWitnessEntry { node } => {
-                say!(f, by.mention(node), " appears twice in the re-witness bulk")?;
-                tail.recourse(f, format_args!("list each node once"))
-            }
             Self::TakeOverRepeatsCopy { node } => {
                 say!(f, by.mention(node), " is given twice to the takeover")?;
                 tail.recourse(f, format_args!("give each copy once"))
@@ -5918,10 +5858,6 @@ impl EditError {
                          the readers first"
                     ),
                 )
-            }
-            Self::EmptyWitnessBulk => {
-                f.write_str("a re-witness bulk with no entries would change nothing")?;
-                tail.recourse(f, format_args!("list at least one node to re-witness"))
             }
             Self::NameUnresolvedInEvaluation { name } => {
                 say!(
@@ -11550,18 +11486,6 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 outputs: Vec::new(),
             }
         }
-        DocEdit::ReWitness { node, witness } => {
-            check_witness_site(doc, *node)?;
-            new.witnesses.insert(*node, witness.clone());
-            EditRecord {
-                minted: None,
-                minted_constraints: Vec::new(),
-                minted_var: None,
-                structural: false,
-                fresh: Vec::new(),
-                outputs: Vec::new(),
-            }
-        }
         DocEdit::SetAppearance { body, name, attr } => {
             // v1 scope: faces and bodies (M4-PLAN item 7); edges/
             // vertices stay a typed refusal until ratified.
@@ -11581,37 +11505,6 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 .attrs
                 .insert(attr.kind(), attr.clone());
             // Presentation only: never structural, never a recompute.
-            EditRecord {
-                minted: None,
-                minted_constraints: Vec::new(),
-                minted_var: None,
-                structural: false,
-                fresh: Vec::new(),
-                outputs: Vec::new(),
-            }
-        }
-        DocEdit::ReWitnessBulk {
-            entries,
-            certification: _,
-        } => {
-            // v1 validates SHAPE; the certification payload rides as
-            // data and the M6 solver adds its checker (W4 — additive,
-            // no schema change).
-            if entries.is_empty() {
-                return Err(EditError::EmptyWitnessBulk);
-            }
-            let mut seen = std::collections::BTreeSet::new();
-            for (node, _) in entries {
-                check_witness_site(doc, *node)?;
-                if !seen.insert(*node) {
-                    return Err(EditError::DuplicateWitnessEntry {
-                        node: doc.spoken(*node),
-                    });
-                }
-            }
-            for (node, witness) in entries {
-                new.witnesses.insert(*node, witness.clone());
-            }
             EditRecord {
                 minted: None,
                 minted_constraints: Vec::new(),
@@ -11941,7 +11834,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
 
 /// **A node removed** (D10: deleting a variable leaves its readers
 /// unresolved, typed, never re-pointed): it leaves the node table, the
-/// order and the witness and label stores, and its outputs leave
+/// order and the label store, and its outputs leave
 /// the variable table. Nothing is refused: the answer is the report of
 /// what it stranded — each operand still reading one of its outputs
 /// ([`Maintenance::StrandedRead`], [`stranded_reads`]), then DM7's
@@ -11961,7 +11854,6 @@ fn remove_node<P: crate::program::ProfilePayload>(
     reported.extend(stranded_axes(before, new));
     reported.extend(stranded_struts(before, new));
     reported.extend(stranded_references(before, new, id));
-    new.witnesses.remove(&id);
     new.labels_mut().remove(&id);
     for var in outputs {
         new.vars_mut().remove(&var);
@@ -12073,22 +11965,6 @@ fn stranded_reads<P: crate::program::ProfilePayload>(
             })
         })
         .collect()
-}
-
-/// A witness edit's site check: the store's key rule
-/// ([`crate::doc::witness_site_fault`], the same question the load
-/// door's walk asks of a file's store), rendered in this door's
-/// vocabulary.
-fn check_witness_site<P>(doc: &Doc<P>, id: RecipeNodeId) -> Result<(), EditError> {
-    match crate::doc::witness_site_fault(doc, id) {
-        None => Ok(()),
-        Some(WitnessSiteFault::NoSuchNode) => Err(EditError::UnknownNode {
-            id: SpokenNode::absent(id),
-        }),
-        Some(WitnessSiteFault::NotSketchBearing) => Err(EditError::WitnessOnNonSketch {
-            node: doc.spoken(id),
-        }),
-    }
 }
 
 /// **One index of an indexed read as the door writes it**

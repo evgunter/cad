@@ -100,7 +100,6 @@ use crate::names::{
 use crate::node::{RecipeNodeId, SlotId};
 use crate::program::ProfileProgram;
 use crate::spoken::{Said, Speaker};
-use crate::witness::WitnessBifurcation;
 use geom_core::Tol;
 
 /// Typed resolution failure — N5 VERBATIM (spec D1: the block is
@@ -409,11 +408,7 @@ impl ResolveError {
 /// Why a name vanished.
 ///
 /// N5's arms, including [`Self::GroupResized`] and the border delta
-/// ([`Self::BorderDelta`]), plus one addition that is NOT N5's and is
-/// marked as such wherever it is read: the reserved
-/// `WitnessBifurcation` arm (SOLVER-DESIGN W3, constructed by the M6
-/// solver). A consumer matching this enum is matching more than N5
-/// wrote.
+/// ([`Self::BorderDelta`]).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Diagnosis {
     /// A recorded predicate flip on the name's derivation path — the
@@ -505,10 +500,6 @@ pub enum Diagnosis {
         /// The vanished upstream operand name.
         through: StableName,
     },
-    /// A stable-name resolution failed through a sketch node whose
-    /// branch selection refused (W3's payload verbatim; M6 constructs
-    /// this arm).
-    WitnessBifurcation(Box<WitnessBifurcation>),
     /// Evidence UPSTREAM of the vanished name's minting node that is
     /// NOT on its derivation path — a recorded flip, a
     /// structural-parameter change or a recipe edit at a node that fed
@@ -893,9 +884,6 @@ impl crate::spoken::Say for Diagnosis {
                 through.kind.article(),
                 through.kind.noun()
             ),
-            Self::WitnessBifurcation(refusal) => {
-                write!(f, "{}", crate::witness::BranchSelectionRefused(refusal))
-            }
             Self::Upstream { node, cause } => say!(
                 f,
                 Said(cause, by),
@@ -915,7 +903,6 @@ impl Diagnosis {
     fn end(&self, f: &mut crate::Sentence) -> core::fmt::Result {
         use crate::sentence::Recourse;
         match self {
-            Self::WitnessBifurcation(_) => Ok(()),
             Self::Cascade { through } => write!(
                 f,
                 ". {}",
@@ -3016,8 +3003,6 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
         | DocEdit::SetVarDistribution { .. }
         | DocEdit::RenameVar { .. }
         | DocEdit::DeleteVar { .. }
-        | DocEdit::ReWitness { .. }
-        | DocEdit::ReWitnessBulk { .. }
         | DocEdit::SetTolerance { .. }
         | DocEdit::RemoveConstraint { .. }
         | DocEdit::RemoveConstraints { .. }

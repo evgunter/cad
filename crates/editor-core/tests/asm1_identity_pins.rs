@@ -14,7 +14,7 @@ use crate::fixture;
 use editor_core::{
     CapEnd, Dimension, DocEdit, DocRef, DocumentId, EntityKind, FreeVar, Node, PersistError,
     ProfileDoc, RoleSeg, StableName, VarName, appearance::Attr, appearance::Rgba8, content_pin,
-    header_document_id, load, meta::MetaValue, save, witness::WitnessDatum,
+    header_document_id, load, meta::MetaValue, save,
 };
 use fixture::{desc, insert, len, on_frame, step};
 use geom_core::Tol;
@@ -250,25 +250,6 @@ fn row4_metadata_edit_moves_pin() {
         },
     );
     assert_ne!(content_pin(&annotated, Tol::witness()).unwrap(), before);
-}
-
-/// Row 4d — a witness change moves the pin (branch selection is
-/// geometry).
-#[test]
-fn row4_witness_change_moves_pin() {
-    let (doc, profile, _) = exemplar("asm1-row4d");
-    let before = content_pin(&doc, Tol::witness()).unwrap();
-    let (edited, _) = step(
-        doc,
-        DocEdit::ReWitness {
-            node: profile,
-            witness: WitnessDatum {
-                schema: 1,
-                bytes: b"assignment-v1".to_vec(),
-            },
-        },
-    );
-    assert_ne!(content_pin(&edited, Tol::witness()).unwrap(), before);
 }
 
 // ---- Door pins beyond the numbered rows ----

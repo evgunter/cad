@@ -637,7 +637,7 @@ impl NotDecided {
                 a::RefusalReason::SliverTerminal { .. }
                 | a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
-                | a::RefusalReason::Bifurcation(_)
+                | a::RefusalReason::Bifurcation
                 | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)
                 | a::RefusalReason::Infeasible,
@@ -658,7 +658,7 @@ impl NotDecided {
             a::Unproven::Floor(
                 a::RefusalReason::FlipCrossing { .. }
                 | a::RefusalReason::Parted { .. }
-                | a::RefusalReason::Bifurcation(_)
+                | a::RefusalReason::Bifurcation
                 | a::RefusalReason::Infeasible
                 | a::RefusalReason::Resolution(_)
                 | a::RefusalReason::ReadsNoVariable(_)

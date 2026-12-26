@@ -1,11 +1,9 @@
 //! **Document predicates with one home each, asked by both doors.**
 //!
 //! An assertion's bound against the measure it constrains, an A11
-//! placement row, a witness row's key, the
-//! recorded ε, a document parameter's declaration and its floats: each
+//! placement row, the recorded ε, a document parameter's declaration and its floats: each
 //! rule is stated once — `Node::assertion_bound_fault`,
-//! `doc::placement_fault`,
-//! `doc::witness_site_fault`, `doc::epsilon_admissible`,
+//! `doc::placement_fault`, `doc::epsilon_admissible`,
 //! `FreeVar::is_continuous_count`, `FreeVar::first_non_finite` — and
 //! the edit door and the persistence door each render the one answer
 //! in their own vocabulary.
@@ -629,115 +627,6 @@ fn a_constraint_on_a_non_placement_is_refused_at_the_edit_door() {
     ) {
         Err(EditError::ConstraintOnNonPlacement { node }) => assert_eq!(node.id(), other),
         other => panic!("a constraint on a non-placement must refuse typed, got {other:?}"),
-    }
-}
-
-// ---- A witness row's key ----
-
-/// The witness these rows attach — bytes with a schema, which is all a
-/// datum is at this layer.
-fn witness() -> editor_core::witness::WitnessDatum {
-    editor_core::witness::WitnessDatum {
-        schema: 1,
-        bytes: b"onepred".to_vec(),
-    }
-}
-
-/// The saved text of `doc` carrying one witness on `node`, which the
-/// rows below then re-key.
-fn saved_witness(doc: &editor_core::ProfileDoc, node: RecipeNodeId) -> String {
-    let (doc, _) = step(
-        doc.clone(),
-        DocEdit::ReWitness {
-            node,
-            witness: witness(),
-        },
-    );
-    let text = save(&doc, Tol::witness()).expect("the fixture saves");
-    load(&text, Tol::witness()).expect("the fixture loads");
-    text
-}
-
-/// Re-keys the single witness row.
-fn rekey_witness(text: &str, from: RecipeNodeId, to: RecipeNodeId) -> String {
-    doctored(text, |wire| {
-        let store = wire["snapshot"]["witnesses"]
-            .as_object_mut()
-            .expect("the store is a map on the wire");
-        let row = store
-            .remove(&from.0.to_string())
-            .expect("the row is keyed by the node it was authored on");
-        store.insert(to.0.to_string(), row);
-    })
-}
-
-/// **A witness on a node that bears no sketch — both doors.** A witness
-/// records a choice about a sketch's branch, so a node with no sketch
-/// has no branch for it to be about; the edit door names it
-/// `WitnessOnNonSketch` and the load door `SnapshotError::WitnessSite`.
-#[test]
-fn a_witness_on_a_non_sketch_node_is_refused_at_both_doors() {
-    // `with_value` lays down a profile, an extrude and a variable, in
-    // that order: the profile is the only sketch-bearing node in it, and
-    // the extrude is a live node that is not one.
-    let (doc, _) = with_value();
-    let (sketch, non_sketch) = (doc.ids()[0], doc.ids()[1]);
-    match apply(
-        &doc,
-        &DocEdit::ReWitness {
-            node: non_sketch,
-            witness: witness(),
-        },
-        Tol::witness(),
-    ) {
-        Err(EditError::WitnessOnNonSketch { node }) => assert_eq!(node.id(), non_sketch),
-        other => panic!("a witness on a non-sketch must refuse typed, got {other:?}"),
-    }
-
-    let text = saved_witness(&doc, sketch);
-    let corrupt = rekey_witness(&text, sketch, non_sketch);
-    match load(&corrupt, Tol::witness()) {
-        Err(PersistError::Snapshot(SnapshotError::WitnessSite { node })) => {
-            assert_eq!(node.id(), non_sketch);
-        }
-        other => panic!("a witness on a non-sketch must refuse typed at load, got {other:?}"),
-    }
-}
-
-/// **A witness on a node that is not live — both doors.** Its own
-/// refusal at each, rather than folded in with the non-sketch case: one
-/// is repaired by moving the witness, the other has no node to move it
-/// to. The edit door names it `UnknownNode` and the load door
-/// `SnapshotError::WitnessOnMissingNode`.
-#[test]
-fn a_witness_on_a_missing_node_is_refused_at_both_doors() {
-    let (doc, _) = with_value();
-    let (sketch, gone) = (doc.ids()[0], doc.ids()[1]);
-    // Deleted rather than invented, so the id stays one the document
-    // has minted and the load door's id walk passes it — the refusal read
-    // is then the site rule's and not `NodeNotMinted`.
-    let doc = apply(&doc, &DocEdit::DeleteNode { id: gone }, Tol::witness())
-        .expect("the extrude has no consumer")
-        .doc;
-    match apply(
-        &doc,
-        &DocEdit::ReWitness {
-            node: gone,
-            witness: witness(),
-        },
-        Tol::witness(),
-    ) {
-        Err(EditError::UnknownNode { id }) => assert_eq!(id.id(), gone),
-        other => panic!("a witness on a missing node must refuse typed, got {other:?}"),
-    }
-
-    let text = saved_witness(&doc, sketch);
-    let corrupt = rekey_witness(&text, sketch, gone);
-    match load(&corrupt, Tol::witness()) {
-        Err(PersistError::Snapshot(SnapshotError::WitnessOnMissingNode { node })) => {
-            assert_eq!(node.id(), gone);
-        }
-        other => panic!("a witness on a missing node must refuse typed at load, got {other:?}"),
     }
 }
 
