@@ -615,3 +615,11 @@ Nothing dispatched.
   class worth keeping: **a proof's constant needs a test that a wrong
   constant fails**, and a randomised row has to be run over many seeds
   before it is believed.
+- 2026-12-26 — **Keeping a spline's bounds for a session is not built.** It
+  makes the coincidence check about 2.5 times as fast on the tour's teapot
+  (27 s to 11 s), and every row that a loft reaches is refused either way,
+  after the loft has been built again. The wait is to be removed by not
+  replaying what is certain to refuse, or by proving it: COINCIDE's row
+  `a-row-of-a-union-cut-against-a-spline-wall-is-never-proven`. The screw's
+  own row, re-ranked to P2 with its profile, is on `newverbs/screw-symbols`
+  and comes in after PR 10708, which has the row.
