@@ -57,3 +57,19 @@ On `scalar/review-column-in-band` @ `57d0112e27a`, red until then:
 `crates/topo/src/replace_face.rs` when a fitted face is offset, asks in
 band whether a stored column is the side: in band it ends as
 `IsoRow { Escalated }` and clear of the side as `Interior`. Both refuse.
+
+## Read 2026-12-26 (nothing run)
+
+The order is still as described: `traversed_column` asks `side_of` first
+and calls `collapsed_column` only on `Ok(None)` or an in-band reading.
+
+- One fix covers rows too: a row runs the same `seam_envelope` on
+  `payload.transposed()`.
+- `collapsed_column` refuses only outside the domain, but its own domain
+  read ends Zero for a value just past a side as well. So trying the
+  collapse first would extrapolate there, unless the fix tells inside
+  from outside; `side_of` does not, by its doc.
+- The refusal that has to fall back to the side's copy is the
+  `IsoRowError::WeightsNotSeparable` arm of `collapsed_column`, which
+  comes out as a plain `IsoUnsupported { what }`. The fallback has to be
+  taken on the `interior_iso_u` error, before that mapping.

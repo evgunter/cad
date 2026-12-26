@@ -15,7 +15,9 @@
 //! spine passes. A second torus whose *axis* touches the bend's spine is a
 //! flare or a bulb about it: it crosses the bend along the circle too, or is
 //! tangent to it there where the circle is the innermost or the outermost of
-//! the flare's parallels ([`joint_section_circles`]).
+//! the flare's parallels ([`joint_section_circles`]). A ball of the
+//! tube's own radius centred on the spine touches the bend along the section
+//! there, as a tube about a point.
 //!
 //! **A tangent circle says nothing of sides.** Past it the walls part at second
 //! order by the difference of their spines' curvatures, to opposite sides
@@ -78,7 +80,8 @@ impl<T: Real> Section<T> {
 
     /// The section of `wall` that this one, a bend's, is held against: the
     /// one at the foot of this one's centre on the wall's own spine or
-    /// axis. `None` for a wall that is none about a line or a circle.
+    /// axis, or about a ball's centre, which is the ball's whole spine. `None`
+    /// for a wall that is none of these.
     fn beside(&self, wall: &Surface<T>) -> Option<Self> {
         let about = |frame: &geom::Frame<T>, width: &dyn Fn(T) -> T| {
             let line = frame.axis_line();
@@ -94,6 +97,11 @@ impl<T: Real> Section<T> {
             Surface::Cone { frame, slope } => {
                 Some(about(frame, &|station| station.abs() * slope.get()))
             }
+            Surface::Sphere { frame, radius } => Some(Self {
+                center: frame.origin(),
+                along: self.along,
+                radius: radius.get(),
+            }),
             _ => Some(Bend::of(wall)?.section(self.center)),
         }
     }
@@ -322,7 +330,7 @@ impl<T: Real> Bend<T> {
 }
 
 /// `a` where `d` is at most zero, else `b`.
-fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
+pub(crate) fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     Vec3::new(
         d.select_le_zero(a.x, b.x),
         d.select_le_zero(a.y, b.y),
@@ -330,8 +338,8 @@ fn pick<T: Real>(d: T, a: Vec3<T>, b: Vec3<T>) -> Vec3<T> {
     )
 }
 
-/// **The section circle `a` and `b` share** (module docs), a cylinder and a
-/// ring torus or two ring tori, and the same circle in either order;
+/// **The section circle `a` and `b` share** (module docs), a ring torus and a
+/// cylinder, a ball or another ring torus, and the same circle in either order;
 /// `Ok(None)` for a pair that shares none, and for any other two kinds. It is
 /// built from the surfaces alone, where their spines touch: two do at most
 /// once unless they are one.
@@ -364,6 +372,9 @@ pub fn shared_section_circle<T: Decide>(
     };
     if let Surface::Cylinder { frame, .. } = other {
         return bend.shared(other, bend.ends(frame.axis()), band);
+    }
+    if let Surface::Sphere { frame, .. } = other {
+        return bend.shared(other, [bend.section(frame.origin())], band);
     }
     let Some(next) = Bend::of(other) else {
         return Ok(None);
@@ -433,7 +444,8 @@ pub fn section_circle_at<T: Real>(
 /// of it by that angle. So no other part of the pair's section meets one that
 /// they cross along, but **there may be other parts**: each is one component
 /// and never the section. A ball of the tube's own radius centred on the spine
-/// is tangent to the tube and shares none here. Nor does a ball centred `s`
+/// is tangent to the tube and shares none here, but in
+/// [`shared_section_circle`]. Nor does a ball centred `s`
 /// from its circle's centre along the tangent, where that is so short that
 /// the centre stands no further outside the spine than ε (`s` under about
 /// `√(2·ring·ε)`): moving such a centre by ε slides its circles along the
@@ -610,6 +622,14 @@ mod tests {
                 ));
             }
         }
+        pairs.push((
+            "a ball at its end".to_owned(),
+            Surface::Sphere {
+                frame: frame(at, Vec3::unit_x()),
+                radius: Radius::fixture(0.25, Tol::witness()),
+            },
+            bend(at, 1.0, 0.4),
+        ));
         pairs.push((
             "a wider bend in one plane".to_owned(),
             bend(at, 1.0, 0.4),
@@ -945,7 +965,7 @@ mod tests {
         let ring = torus(o, z, 1.0, 0.25);
         let ball = Surface::Sphere {
             frame: frame(v(1.0, 0.0, 0.0), z),
-            radius: Radius::fixture(0.25, Tol::witness()),
+            radius: Radius::fixture(0.2, Tol::witness()),
         };
         for (name, a, b, coaxial_too) in [
             ("a rod in the hole", rod(o, z, 0.75), &ring, true),
@@ -957,7 +977,7 @@ mod tests {
             ),
             ("a ring of its spine", torus(o, z, 1.0, 0.2), &ring, false),
             ("the ring itself", ring.clone(), &ring, false),
-            ("a ball in the tube", ball, &ring, false),
+            ("a ball inside the tube", ball, &ring, false),
             (
                 "a rod across the tube",
                 rod(v(1.0, 0.0, 0.0), Vec3::unit_x(), 0.25),

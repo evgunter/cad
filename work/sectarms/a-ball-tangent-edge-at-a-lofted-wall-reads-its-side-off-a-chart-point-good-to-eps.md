@@ -34,13 +34,13 @@ At ε 5e-10 the reading passes, and so do radius 0.2 at every ε above and
 The same ball on a round post of radius 1 passes it at 1e-6, 1e-9,
 5e-10 and 1e-12.
 
-Raised to `(1.25, 0.03, 0.5)`, the ball of radius 0.3 refuses alike at 1e-9
-and builds at 1e-6, in every op and order (PR 10689). The margin is about ε
-at every ε, so which side of the band's edge it lands on is rounding. The
-poses are the rows `a_larger_ball_with_its_poles_at_a_barrels_middle_is_undecided`
-and `a_larger_ball_with_its_poles_beside_a_barrels_middle_is_undecided_at_1e_9`
-(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`), each of which names the
-refusal at the ε it has it at. At `y = -0.3` the same ball builds.
+Which side of the band's edge the margin lands on is rounding, and it
+moves with main: read again on 2026-12-26 (PR 10689), the ball at `y = 0`
+refuses at 1e-6 and 1e-9 and builds at 1.37e-12, and raised to
+`(1.25, 0.03, 0.5)` it refuses at 1e-9 only, in every op and order. The row
+`a_larger_ball_with_its_poles_by_a_barrels_middle_is_undecided_at_some_eps`
+(`crates/sweep/tests/a_rod_through_a_lofted_wall.rs`) names the ε that each
+refuses at. At `y = -0.3` the same ball builds at all three.
 
 ## Cause: inferred, not instrumented
 

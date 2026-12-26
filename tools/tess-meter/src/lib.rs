@@ -1399,25 +1399,20 @@ pub fn best_split_steps(bound: Bound, du: f64, dv: f64, delta_s: f64) -> (f64, f
 /// checks [`shipped_split_scan_aspects`] checks a helper; the three
 /// retunes that matter live at the CALL SITE below — a different sample
 /// count, a different range, a dropped seed — and each leaves both the
-/// constants and the helper untouched. Measured on the shipped `ceil`'d
-/// count over 200,000 random bounds, a 21-sample call site alone moves
-/// the reported cell count by +14.93% on average and +100% at worst,
-/// several times the growth margin `tools/tess-lint` allows.
+/// constants and the helper untouched. On the shipped `ceil`'d count, a
+/// 21-sample call site alone can double the reported cell count, many
+/// times the growth margin `tools/tess-lint` allows.
 ///
-/// **PROVENANCE OF THAT PAIR, since it is what makes the guard below
-/// worth its cost.** It was measured once, off-CI, by driving the
-/// retuned call site against the shipped one over drawn bounds; nothing
-/// re-takes it, no register carries it, and no run would go red if it
-/// drifted — a sampling statistic over random bounds is not a property
-/// this crate exposes. What IS re-taken is the thing it argued for: the
-/// derivations suite pins the composition exactly, on a family chosen so
-/// each of the three retunes moves an assertion, and the k-lint row that
-/// runs that suite (`dev-default`) is gated by every code-tier run since
-/// 2026-09-04 (`KLINT_ROWS` in `scripts/ci-filter.py`). So the number is
-/// history and the guard is live, which is the right way round. The
-/// figure is stated HERE and nowhere else — the derivations row that
-/// holds this composition points at this paragraph rather than restating
-/// the pair, so the two cannot part.
+/// **Where that figure comes from.** It is the worst case over 200,000
+/// random bounds, measured off-CI against a 321-sample scan, and a second,
+/// independent draw of 200,000 gave the same worst case against 321 and
+/// against 379. Neither draw's seed is recorded and nothing re-takes the
+/// figure. No average is given, because an average is a property of the
+/// draw: the two draws gave different ones. What runs on every test of
+/// this crate is the guard the figure argues for: the derivations suite
+/// pins the composition exactly, on a family chosen so that each of the
+/// three retunes moves an assertion. The figure is stated here and nowhere
+/// else, and the derivations row that holds this composition points here.
 ///
 /// So the derivations suite asserts this function EQUALS
 /// `split_scan(bound, du, dv, delta_s, shipped_split_scan_aspects(),
