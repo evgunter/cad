@@ -106,7 +106,7 @@ jobs:
         with:
           shared-key: build-default
           save-if: false
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
           {
@@ -144,7 +144,7 @@ jobs:
         id: wrapper
         if: steps.classify.outputs.CLOSURE_SCOPE != ''
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")

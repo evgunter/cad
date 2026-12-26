@@ -273,6 +273,27 @@ without LLVM's passes to 8.9 s for 89 s of compile against 54 s. Opt 1 is
 6.0 s, for 119 s. sweep's harness compiles in 12 s at opt 1 and
 is left there.
 
+### mesh's two test crates at opt 0 (2026-12-26)
+
+The root manifest builds `mesh` at opt 2 in the dev profile, for the suites
+that tessellate through it, and cargo gives its unit-test harness and
+`tests/all.rs` the same level. The wrapper now builds those two at opt 0. The
+library stays at 2. The command is `test (app)`'s build, with its settings, on
+one 4-vCPU container, the externals built already:
+
+| opt 2 → opt 0 | harness | `tests/all.rs` |
+|---|---|---|
+| compile | 210 s → 11 s | 226 s → 7 s |
+| fast set (all pass) | 271 tests | 210 tests |
+| its tests' times added up | 3.9 s → 5.2 s | 6.1 s → 5.9 s |
+| slowest fast test | 0.22 s → 0.67 s | 0.26 s → 0.29 s |
+| slow set (all pass) | 53 tests | 100 tests |
+| its tests' times added up | 76 s → 114 s | 1,041 s → 1,071 s |
+
+The whole build took 763 s and takes 673 s, one run each: what ends it is
+`editor-core`'s `tests/all.rs`, before and after. Fast tests that take 0.25 s
+or more go from 1 to 4.
+
 ## 4. Operational traps found along the way
 
 * **Killing a slot-wrapped build does NOT free the mutex.** Children

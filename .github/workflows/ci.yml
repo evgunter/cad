@@ -512,14 +512,14 @@ jobs:
           shared-key: build-default
           save-if: false
       # Integration-test binaries, and the unit-test harnesses of topo,
-      # geom-brep and editor-core, build at opt-level 0; every library stays
-      # at 1 (scripts/rustc-test-crates-opt0.sh says which and why; the
+      # geom-brep, editor-core and mesh, build at opt-level 0; every library
+      # keeps its own level (scripts/rustc-test-crates-opt0.sh says which and why; the
       # measurement is in work/green/kernel-shard-long-pole-is-one-test-binary.md).
       # Set through $GITHUB_ENV AFTER rust-cache: the variable is RUST*-
       # prefixed, so rust-cache would hash it into the key and miss the
       # entry cache-prime saved. It reaches only workspace members, which
       # the cache does not hold anyway.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -559,7 +559,7 @@ jobs:
       # in the wrapper's log, rewritten, or kept at a level above 1.
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
@@ -691,7 +691,7 @@ jobs:
           save-if: false
       # The test job's opt-level-0 wrapper, set after rust-cache for the
       # same reason.
-      - name: integration tests and three unit-test harnesses build at opt-level 0
+      - name: integration tests and four unit-test harnesses build at opt-level 0
         run: |
           {
             echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/scripts/rustc-test-crates-opt0.sh"
@@ -723,7 +723,7 @@ jobs:
         run: cargo nextest run --no-run --profile ci ${{ needs.filter.outputs.slow_scope }} ${{ needs.filter.outputs.slow_targets }}
       - name: every opt-0 test binary built went through the opt-level-0 wrapper
         run: |
-          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' \) -perm -u+x \
+          built=$(find target/debug/deps -maxdepth 1 -type f \( -name 'all-*' -o -name 'topo-*' -o -name 'geom_brep-*' -o -name 'editor_core-*' -o -name 'mesh-*' \) -perm -u+x \
             -newer "$RUNNER_TEMP/opt0-marker" | wc -l)
           touch "$CAD_OPT0_LOG"
           seen=$(wc -l < "$CAD_OPT0_LOG")
