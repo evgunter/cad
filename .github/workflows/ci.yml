@@ -230,8 +230,9 @@ jobs:
             # k-lint's predicate roster reads its MINT_SOURCES as text, so an
             # edit there is the roster's own subject too. The committed sweeps
             # under docs/ are read the same way, by tess-lint's baseline
-            # census and k-lint's threshold provenance.
-            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$)'"
+            # census and k-lint's threshold provenance, and so are the sweep's
+            # CSV writers, by k-lint's header_producers.
+            flag tools "touched '^(tools/|docs/(k-report|tess-budget)-data/|crates/geom-brep/src/props/quad/|crates/topo/src/props\.rs$|crates/topo/src/props/settle\.rs$|crates/sweep/tests/k_report\.rs$|crates/editor-core/tests/(m4_pr8_k_probe|m10_3_driver_k_probe_interval)\.rs$|demos/tour/src/probe\.rs$)'"
             # What a font reader's bytes and its answers are made from. The
             # root's own files are here for the interpreter that they pin, which
             # native-check pins again, and for its toolchain and its lints.

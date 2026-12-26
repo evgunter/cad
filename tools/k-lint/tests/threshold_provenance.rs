@@ -69,8 +69,8 @@ use std::process::{Command, Stdio};
 
 use k_lint::{
     AMBIENT_BAND_MIN, BASELINE_FLOOR_MARGIN, EPS_COUPLED_FLOOR_RATIO, EPS_COUPLED_PREDICATES,
-    EPS_COUPLED_UNRULED, ERA_EPS_COUPLED_PREDICATES, PROXIMITY_FACTOR, Reason, lint_csv,
-    lint_sample_under, zero_arm_usage,
+    EPS_COUPLED_UNRULED, ERA_EPS_COUPLED_PREDICATES, EXPECTED_HEADER, PROXIMITY_FACTOR, Reason,
+    lint_csv, lint_sample_under, zero_arm_usage,
 };
 
 /// The era the shipped thresholds were cut from — the one
@@ -155,10 +155,7 @@ fn for_each_row(era: &str, row: &str, mut visit: impl FnMut(Row<'_>)) {
     for (i, line) in reader.lines().enumerate() {
         let line = line.unwrap_or_else(|e| panic!("HARNESS: {path} line {i}: {e}"));
         if i == 0 {
-            assert_eq!(
-                line, "shape,predicate,margin,band_zero,band_escalate,outcome",
-                "HARNESS: {path} is not a sweep CSV"
-            );
+            assert_eq!(line, EXPECTED_HEADER, "HARNESS: {path} is not a sweep CSV");
             continue;
         }
         if line.is_empty() {
