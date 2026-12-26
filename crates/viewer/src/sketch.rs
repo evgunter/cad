@@ -5927,7 +5927,7 @@ mod tests {
         let smooth = [start, line_to(0.01, 0.0), Step::Tangent];
         let angled = [start, Step::Angle(0.0)];
         let bare = [start, line_to(0.01, 0.0)];
-        let corner = [line_to(0.03, 0.03), start];
+        let corner = [line_to(0.03, 0.03), home];
         type Row<'a> = (&'a [Step<f64>], &'a [Step<f64>], bool);
         let rows: [Row<'_>; 3] = [
             (&smooth, &corner, true),
