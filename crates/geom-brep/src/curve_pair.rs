@@ -271,7 +271,8 @@ impl<T: geom_core::Real> Meeting<T> {
 /// What [`meet`] found (C5's stretch rule, `crates/geom-brep/README.md`).
 #[derive(Clone, Debug)]
 pub struct Meetings<T: geom_core::Real> {
-    /// `Some` where the spans are one curve: over both whole spans where
+    /// `Some` where the spans are one curve, which does not say that they meet
+    /// ([`Self::meets`]): over both whole spans where
     /// the pose read the carriers so ([`Pose::Coincident`]), or over the
     /// run and no farther, where two lines are within the zero of each
     /// other all along their overlap ([`Pose::Run`]) or the walk read two
@@ -1229,6 +1230,15 @@ impl<T: geom_core::Real> Meetings<T> {
     pub fn shares_a_run(&self) -> bool {
         a_run(self.shared, &self.points)
     }
+
+    /// **Whether the spans have a point in common**, as far as is decided: an
+    /// end left open beside a run ([`Self::undecided`]) can be another. That
+    /// they are one curve does not say so ([`Self::shared`]): two arcs of one
+    /// circle can stand apart. A run has a point of it listed.
+    #[must_use]
+    pub fn meets(&self) -> bool {
+        !self.points.is_empty() || !self.beside.is_empty()
+    }
 }
 
 /// A meeting's two sides: where its point sits on each span.
@@ -1330,7 +1340,7 @@ impl CandidateRead {
 /// ([`Pair::gap`], `MeetRead::PairGap`), and each parameter's place on its span,
 /// read once at the stop (`places`, [`PlaceRead`]). A gap in the band is
 /// a meeting, its side on each span the parameter's place: inside, on the
-/// branch about the span's middle with the gap's margin, or at an end; a
+/// turn about the span's middle with the gap's margin, or at an end; a
 /// parameter past its span is off it. A gap decided positive is no meeting
 /// at the pair. The places' records are spliced where the outcome rests on
 /// them (a gap in the band) and superseded where it does not, so no
@@ -1363,7 +1373,7 @@ fn pair_both<T: Decide>(
     let side = |span: &Span<'_, T>, t: T, place: Result<Place, Indeterminate>| {
         Ok(match place? {
             Place::Inside => Some(Hit::On {
-                t: span.branch(t),
+                t: span.turn_about_middle(t),
                 margin,
             }),
             Place::End(which) => Some(Hit::End(which)),
@@ -1456,10 +1466,10 @@ impl<T: Decide> Found<T> {
         T: geom::StoresFoot,
     {
         // The gap is between the places a meeting reports, on each span's
-        // branch: moving a parameter by a turn rounds, at a carrier's size.
+        // own turn: moving a parameter by a turn rounds, at a carrier's size.
         // A place against the ends is the arm's own parameter's, whose turn
-        // is read there ([`Span::branch`]).
-        let pair = Pair::of(a, b, (a.branch(c.ta), b.branch(c.tb)));
+        // is read there ([`Span::turn_about_middle`]).
+        let pair = Pair::of(a, b, (a.turn_about_middle(c.ta), b.turn_about_middle(c.tb)));
         let read = || {
             let places = (PlaceRead::of(a, c.ta, band), PlaceRead::of(b, c.tb, band));
             if [&places.0, &places.1]
