@@ -73,8 +73,8 @@ use crate::certify::{NurbsLane, reading_of};
 use crate::edge_nurbs::{AnalyticRung3Refusal, ChartImages, PlaneNurbsRefusal, Run, SplinePair};
 use crate::ssi::SsiError;
 use crate::ssi::certify::{
-    Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch, certify_located,
-    narrow_rung,
+    ChainBox, Lane, Limbs, Located, Refused, SsiCertificate, SsiTube, certify_branch,
+    certify_located, narrow_rung,
 };
 use crate::ssi::enclose::Box3;
 use crate::ssi::pose::Anchor;
@@ -708,7 +708,7 @@ impl LocusCertificate<f64> {
     /// (`ssi::certify::narrow_rung`), over the march's own box, extent and
     /// band. A search nobody carries, and an edge at rest, never pay for
     /// it. `None` for a certificate no ℝ³ march proved.
-    pub(crate) fn narrowed(&self) -> Option<Self> {
+    pub(crate) fn narrowed(&self) -> Option<Narrowed> {
         let Proof {
             carrier,
             span,
@@ -725,8 +725,9 @@ impl LocusCertificate<f64> {
         let SsiTube::Spatial { radius, nodes, .. } = limbs.tube else {
             return None;
         };
-        let narrow = narrow_rung(
-            &self.net(),
+        let net = self.net();
+        let (narrow, chain) = narrow_rung(
+            &net,
             (a, b),
             (slab, extent, *band),
             (radius, limbs.tube_boxes),
@@ -740,14 +741,25 @@ impl LocusCertificate<f64> {
             },
             ..limbs
         };
-        Some(Self::of(
+        #[cfg(any(test, feature = "read-pins-testing"))]
+        assert_eq!(
+            chain.as_ref().map(|c| format!("{c:?}")),
+            (narrow.rung < radius).then(|| format!(
+                "{:?}",
+                crate::ssi::certify::counted_narrow(&net, (a, b), narrow, nodes)
+                    .unwrap_or_default()
+            )),
+            "the narrow chain handed on is the one its certificate's rung derives"
+        );
+        let locus = Self::of(
             carrier.clone(),
             *span,
             [a.clone(), b.clone()],
             *band,
             Prover::March { limbs, region },
             recorded.clone(),
-        ))
+        );
+        Some(Narrowed { locus, net, chain })
     }
 
     /// The boxes of a wider tube than this certificate's, where limb 3
@@ -767,6 +779,42 @@ impl LocusCertificate<f64> {
             return None;
         };
         crate::ssi::certify::wider_chain(&self.net(), (a, b), (region.slab, *band), (radius, nodes))
+    }
+}
+
+/// **A march's certificate with its narrow rung asked, and the chain that
+/// rung was proved over**, for the carry to read without deriving it again.
+/// Made only by [`LocusCertificate::narrowed`], which proves the rung on the
+/// certificate's own net and pair, so the chain is that branch's and no
+/// other's; its fields are private, so none can be put together with
+/// another's.
+#[derive(Debug)]
+pub(crate) struct Narrowed {
+    locus: LocusCertificate<f64>,
+    net: Arc<NurbsCurve3<f64>>,
+    chain: Option<Vec<ChainBox<f64>>>,
+}
+
+impl Narrowed {
+    /// The certificate, its narrow rung in its tube.
+    pub(crate) fn locus(&self) -> &LocusCertificate<f64> {
+        &self.locus
+    }
+
+    /// The net the limbs and both chains were proved on.
+    pub(crate) fn net(&self) -> &NurbsCurve3<f64> {
+        &self.net
+    }
+
+    /// The narrow rung's chain; `None` where no rung narrower than the
+    /// tube's proved, so that the tube's chain is the narrow one too.
+    pub(crate) fn chain(&self) -> Option<&[ChainBox<f64>]> {
+        self.chain.as_deref()
+    }
+
+    /// The certificate alone.
+    pub(crate) fn into_locus(self) -> LocusCertificate<f64> {
+        self.locus
     }
 }
 
@@ -1411,7 +1459,7 @@ mod tests {
             LocusCertificate::searched(Curve3::Nurbs(Arc::new(ruling)), lane, extent, band())
                 .map_err(|refused| refused.error)
                 .unwrap();
-        for held in [&marched, &marched.narrowed().unwrap()] {
+        for held in [&marched, marched.narrowed().unwrap().locus()] {
             let Prover::March { region, .. } = held.0.by else {
                 panic!("a march's");
             };

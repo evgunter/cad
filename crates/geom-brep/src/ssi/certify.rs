@@ -3795,8 +3795,10 @@ pub(crate) fn counted_chain(
     (u32::try_from(chain.len()) == Ok(boxes)).then_some(chain)
 }
 
-/// [`counted_chain`] for a certificate's narrow rung, whose first cover is
-/// the shortened one ([`narrow_rung`]).
+/// **A certificate's narrow chain derived again** ([`narrow_rung`]), or
+/// `None` where it has not the `boxes` counted: what the chain handed on is
+/// checked against ([`crate::locus_certificate::Narrowed`]).
+#[cfg(any(test, feature = "read-pins-testing"))]
 pub(crate) fn counted_narrow(
     carrier: &NurbsCurve3<f64>,
     pair: (&Surface<f64>, &Surface<f64>),
@@ -3812,8 +3814,9 @@ pub(crate) fn counted_narrow(
 /// the narrowest rung of the ladder below the tube's whose own cover of
 /// `carrier` is a graph and proved one arc, over the same slab, between
 /// the same ends and at the same ε as the tube was
-/// ([`narrowest_proving`]). `tube` is the certificate's rung and count,
-/// which is the answer where no narrower rung proves, and `nodes` its
+/// ([`narrowest_proving`]), beside the chain it was proved over. `tube` is
+/// the certificate's rung and count, which is the answer where no narrower
+/// rung proves, with no chain past the tube's own, and `nodes` its
 /// node cubes, which every rung's chain ends at. Its first cover is the
 /// tube's with the links shortened ([`CoverBase::shortened`]).
 pub(crate) fn narrow_rung(
@@ -3822,21 +3825,25 @@ pub(crate) fn narrow_rung(
     (slab, extent, band): (Box3, f64, Band),
     tube: (f64, u32),
     nodes: CubeHalves,
-) -> NarrowRung {
+) -> (NarrowRung, Option<Vec<ChainBox<f64>>>) {
     let (t0, t1) = carrier.domain();
     let ends = [t0, t1].map(|t| {
         let p = carrier.eval(t);
         Box3::between(p, p)
     });
     let base = CoverBase::of(carrier).shortened(nodes);
-    narrowest_proving((extent, band), tube, |radius| {
+    let narrow = narrowest_proving((extent, band), tube, |radius| {
         probe_tube_analytic(
             &base,
             (s1, s2),
             (radius, nodes.map(|h| h.map_or(CubeEnd::Arc, CubeEnd::Node))),
             (Some(slab), ends, band.zero()),
         )
-    })
+    });
+    // A cover is a function of its base and its rung, so this is the chain
+    // that the rung was proved over.
+    let chain = (narrow.rung < tube.0).then(|| chain_of(base.at((s1, s2), narrow.rung, nodes)));
+    (narrow, chain)
 }
 
 /// The halvings [`wider_chain`] takes of the radii between a tube's rung
