@@ -70,6 +70,13 @@ private step the gate lists), not to the evaluators' step; one that
 enters a found value goes opaque. The literal these sites use now is
 what lets the identity test prove a zero through the number.
 
+## 2026-12-24: where a corner is divided
+
+- `topo/src/star/walk.rs` `Sector::divided` (`angle`): the turn from a
+  corner's edge that `star::place` put a divider at, chosen on the value.
+  Any turn it could pick divides the corner, so a re-valuation may keep it
+  while the corner still holds it.
+
 **2026-12-25 (PR 10418):** one more site, `topo/src/chord_join.rs`
 `cut_arc`: the shift of a chord's end onto a knot a rounding away, a
 difference of two `f64` parameters.
