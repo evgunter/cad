@@ -4492,8 +4492,20 @@ pub(crate) fn path_island_winding<T: geom_brep::ScalarLanes>(
     run: (HalfEdgeKey, HalfEdgeKey),
     closing: Option<&EdgeCurveSpec<T>>,
     band: Band,
-) -> Result<Result<Sign, Indeterminate>, JoinError> {
+) -> Result<Result<Sign, WindingMargin>, JoinError> {
     path_island_winding_closed_by(body, face, run, (closing, None), band)
+}
+
+/// **An island's winding left undecided**, by whichever of its lane's
+/// readings refused it. Only this module builds one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct WindingMargin(Indeterminate);
+
+impl WindingMargin {
+    /// The reading.
+    pub(crate) const fn reading(&self) -> Indeterminate {
+        self.0
+    }
 }
 
 /// [`path_island_winding`] closed by `closing`, whose arc, where it is a
@@ -4505,14 +4517,14 @@ pub(crate) fn path_island_winding_closed_by<T: geom_brep::ScalarLanes>(
     run: (HalfEdgeKey, HalfEdgeKey),
     closing: (Option<&EdgeCurveSpec<T>>, Option<&SplineArc<T>>),
     band: Band,
-) -> Result<Result<Sign, Indeterminate>, JoinError> {
+) -> Result<Result<Sign, WindingMargin>, JoinError> {
     let island = match IslandReading::closed_by(body, face, run, closing, band)? {
         Ok(island) => island,
-        Err(diag) => return Ok(Err(diag)),
+        Err(diag) => return Ok(Err(WindingMargin(diag))),
     };
     match island.winding(body, face, band)? {
         Ok(Some(sign)) => Ok(Ok(sign)),
-        Err(diag) => Ok(Err(diag)),
+        Err(diag) => Ok(Err(WindingMargin(diag))),
         Ok(None) => Err(JoinError::SectionInvariant {
             face,
             what: "no outer-loop point of a cylinder, sphere, cone, torus or spline face reads \

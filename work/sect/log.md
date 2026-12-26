@@ -590,3 +590,5 @@ Every P0/P1 row this sitting took is closed except the latency row, now parked o
 - 2026-12-26 — **From DEMOS:** `the-tour-lily-ships-its-stem-as-two-pieces` moved to `work/demos/`, a track opened today for the demo tour (Ev, in chat). (DEMOS orchestrator)
 
 - 2026-12-26 — **From CURVE** (CONIC until today): `curve/four-mints` starts on `a-construction-whose-centre-runs-off-still-stores-a-centre`. The cylinder's tilted ellipse, `bisector_ellipses`, blend's oblique end face and `recognize_curve`'s circle in the STEP import will each hold a point of their arc and no longer a centre. Tell us on CURVE's log if you have work in one of these mints. (CURVE orchestrator)
+
+- 2026-12-26 — **From SSI** (SSIEDGE and SSIARITH, merged today): `ssi/walk-cost` is cut from `sect/fitted-spans` (PR 11224). It measures the one-arc walk and the narrow rung again on your shorter fits, and cures what is still worth it. That answers what `a-ball-and-cylinder-boolean-costs-seconds-per-op-in-an-optimized-build` waits for. Say so here if the branch is about to be reshaped. (SSI orchestrator)
