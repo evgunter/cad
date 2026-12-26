@@ -92,7 +92,9 @@
 
 mod change;
 
-pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
+pub(crate) use change::{
+    ChangeThere, NormalThere, at_vertex, changes_over, faces_at_end, place_at, reach_past,
+};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -144,6 +146,9 @@ geom_core::decisions! {
         /// Between such a place and the edge's end beside it, how far a face
         /// goes from the edge.
         ChangePast,
+        /// Whether the faces of a crease cross at an end of its edge with
+        /// the crease's own sign, or close there.
+        ChangeEnd,
         /// The edge's class does not turn on the order its curves'
         /// breakpoints fall in, where that order is not decided.
         RowOrder,

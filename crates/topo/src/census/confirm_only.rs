@@ -321,6 +321,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PlanarBoundaryEscalated { .. }
         | ValidationError::SliverDihedral { .. }
         | ValidationError::TransverseNotIntrinsic { .. }
+        | ValidationError::TurnFolds { .. }
+        | ValidationError::TurnUndecidedAtRest { .. }
         | ValidationError::MixedDihedral { .. }
         | ValidationError::ScaffoldAtRest { .. }
         | ValidationError::JoinableVertexAtRest { .. }

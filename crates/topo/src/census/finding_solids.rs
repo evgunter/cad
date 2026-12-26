@@ -118,6 +118,8 @@ pub fn census_finding_solids<T: Real>(
         | E::PlanarBoundaryEscalated { .. }
         | E::SliverDihedral { .. }
         | E::TransverseNotIntrinsic { .. }
+        | E::TurnFolds { .. }
+        | E::TurnUndecidedAtRest { .. }
         | E::MixedDihedral { .. }
         | E::ScaffoldAtRest { .. }
         | E::JoinableVertexAtRest { .. }

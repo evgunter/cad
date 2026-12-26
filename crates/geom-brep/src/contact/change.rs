@@ -50,7 +50,7 @@ pub(crate) struct NormalThere<T: Real> {
     pub(crate) normal: Vec3<T>,
     /// How far a spline chart leaves the edge there, square to it, over
     /// its first net row, in metres: zero where the chart has no normal.
-    /// `None` for a plane, which has one everywhere.
+    /// `None` for an analytic face, whose normal its own form gives.
     pub(crate) run: Option<T>,
 }
 
@@ -75,6 +75,32 @@ pub(crate) struct ChangeThere<T: Real> {
     /// The end of the edge it is closer to than a class is read
     /// ([`DEPTH`]).
     pub(crate) beside: Option<EdgeEnd>,
+}
+
+/// **The two faces at an end of the edge**, the plus face first, read off
+/// the directions of the cut that reaches it; `None` as [`changes_over`],
+/// and where no cut reads there.
+///
+/// # Errors
+///
+/// The cover's own escalation.
+pub(crate) fn faces_at_end<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
+    let cover = match row_pieces(faces, carrier, span, band)? {
+        Ok(cover) => cover,
+        Err(cause) => return Some(Err(cause)),
+    };
+    let read = cover.iter().filter(|cut| cut.open.is_none());
+    let (cut, x) = match end {
+        EdgeEnd::Start => (read.min_by_key(|cut| cut.origin)?, T::zero()),
+        EdgeEnd::Finish => (read.max_by_key(|cut| cut.origin)?, T::one()),
+    };
+    Some(Ok(cut.directions.as_deref()?.at(x)))
 }
 
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {

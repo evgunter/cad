@@ -1841,6 +1841,22 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 smooth: 4,
             },
         },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Pinch,
+        },
+        ValidationError::TurnUndecidedAtRest {
+            vertex,
+            edges: [edge, edge],
+            check: crate::WedgeCheck::MaterialPairing,
+            cause: diag(),
+        },
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },
         ValidationError::JoinUndecidedAtRest {

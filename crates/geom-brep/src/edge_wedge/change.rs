@@ -8,10 +8,10 @@ use geom_core::{Band, Lever, Margin};
 
 use super::{WedgeEscalation, WedgeRung, WedgeWalk};
 use crate::contact::{
-    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, at_vertex, changes_over,
-    place_at, reach_past,
+    ChangeThere, Contact, ContactArms, ContactRead, HeldImage, LazyArm, NormalThere, at_vertex,
+    changes_over, faces_at_end, place_at, reach_past,
 };
-use crate::dihedral::{decide_magnitude, smooth_pairing};
+use crate::dihedral::{decide_magnitude, decide_nonzero, smooth_pairing};
 use crate::enters::OutwardNormal;
 use crate::{Convexity, MaterialPairing, ScalarLanes};
 
@@ -56,7 +56,88 @@ pub enum EdgeEnd {
     Finish,
 }
 
+/// **How a crease's two faces stand at an end of its edge**
+/// ([`WedgeWalk::end_stands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndStands {
+    /// They cross there with the crease's own sign, past the band: the
+    /// corner is a corner up to the vertex.
+    Open,
+    /// They close there, as at a place where a crease changes sign.
+    Closed(ChangeKind),
+}
+
 impl<T: ScalarLanes> WedgeWalk<'_, T> {
+    /// **How the two faces of a crease that reads `convexity` stand at an
+    /// end of its edge**, read as [`Self::changes`] reads them at a change:
+    /// for a vertex where the faces' next edge turns the other way. `None`
+    /// where no reader forms both faces' normals there: a spline face whose
+    /// chart does not run along the edge as a certified row, or one beside
+    /// an analytic face that is no plane.
+    ///
+    /// A face whose own surface bends sharply at the vertex may turn a
+    /// corner there with nothing tangent, so the faces are first asked
+    /// whether they cross at the vertex with the crease's own sign
+    /// ([`ContactRead::ChangeEnd`]). A crease cut within a band of the place
+    /// it turns at crosses there with the other sign, or none, and is read
+    /// as one that closes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::changes`].
+    pub fn end_stands(
+        &self,
+        end: EdgeEnd,
+        convexity: Convexity,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Option<Result<EndStands, WedgeEscalation>> {
+        let image = |k: usize| self.images[k].as_ref().and_then(super::SideImage::held);
+        let faces = [
+            (self.plus.surface, image(0)),
+            (self.minus.surface, image(1)),
+        ];
+        let values =
+            faces.map(|(surface, row)| (surface.projected(), row.and_then(HeldImage::values)));
+        let carrier = self.carrier.projected();
+        let span = (self.span.0.without_tangent(), self.span.1.without_tangent());
+        let t = match end {
+            EdgeEnd::Start => span.0,
+            EdgeEnd::Finish => span.1,
+        };
+        let (point, along) = carrier.ders1(t);
+        let analytic = values
+            .iter()
+            .all(|(surface, _)| surface.spline_chart().is_none());
+        let there = if analytic {
+            values.each_ref().map(|(surface, _)| NormalThere {
+                normal: crate::implicit_gradient(surface, point).normalize(),
+                run: None,
+            })
+        } else {
+            let on_values = values
+                .each_ref()
+                .map(|(surface, image)| (surface, image.as_ref().map(HeldImage::on_values)));
+            match faces_at_end(on_values, &carrier, span, end, band)? {
+                Ok(there) => there,
+                Err(cause) => return Some(Err(WedgeEscalation::at(WedgeRung::Span, cause))),
+            }
+        };
+        let extent = reach.below().projected();
+        let closed = self.stand(&there, extent, band).map(EndStands::Closed);
+        // Where a face has no normal, whether they cross is no question.
+        if closed == Ok(EndStands::Closed(ChangeKind::Pinch)) {
+            return Some(closed);
+        }
+        let [plus, minus] = there.map(|face| face.normal);
+        let sine = plus.cross(minus).dot(along.normalize());
+        let crosses = decide_nonzero(ContactRead::ChangeEnd, Margin::levered(sine, extent), band);
+        Some(match crosses {
+            Ok(sign) if self.convexity_of(sign) == convexity => Ok(EndStands::Open),
+            _ => closed,
+        })
+    }
+
     /// **Every place where the walk's crease changes from convex to
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
@@ -135,7 +216,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
             let on_edge = changes.iter().filter(|change| {
                 !place(change).is_some_and(|t| at_vertex(&carrier, span, t, band))
             });
-            let read = on_edge.map(|change| (change, self.stand(change, extent, band)));
+            let read = on_edge.map(|change| (change, self.stand(&change.faces, extent, band)));
             let ends_within = |change: &ChangeThere<T::Value>| {
                 let past = place(change).zip(change.beside);
                 past.is_some_and(|past| {
@@ -169,16 +250,16 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         }))
     }
 
-    /// How the faces stand at `change`.
+    /// How `faces`, at one place of the edge where they close, stand there.
     fn stand(
         &self,
-        change: &ChangeThere<T::Value>,
+        faces: &[NormalThere<T::Value>; 2],
         arm: Lever<T::Value>,
         band: Band,
     ) -> Result<ChangeKind, WedgeEscalation> {
         // Both are read before either is left undecided: one face without a
         // normal settles it, whatever the other's reading.
-        let runs = change.faces.map(|face| {
+        let runs = faces.map(|face| {
             face.run.map(|run| {
                 decide_magnitude(ContactRead::ChangeNormal, Margin::of(run), band)
                     .map_err(|e| WedgeEscalation::at(WedgeRung::Normal, e.erased()))
@@ -190,7 +271,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
         if let Some(escalation) = runs.into_iter().flatten().find_map(Result::err) {
             return Err(escalation);
         }
-        let [plus, minus] = change.faces.map(|face| face.normal);
+        let [plus, minus] = faces.map(|face| face.normal);
         let pairing = smooth_pairing(
             OutwardNormal::from_chart(plus, self.plus.sense),
             OutwardNormal::from_chart(minus, self.minus.sense),

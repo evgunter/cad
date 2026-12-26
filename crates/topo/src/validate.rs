@@ -1524,6 +1524,33 @@ pub enum ValidationError {
         /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
+    /// Tier 3, check 4 at a vertex: two edges between the same two faces
+    /// meet there and nothing else does, the corner between the faces turns
+    /// from convex on one to concave on the other, and the faces close at
+    /// the vertex without lying flat (`docs/DESIGN.md`
+    /// `[topology.conventions]`). Folded back on each other they pass
+    /// through each other past the vertex. Each edge alone is a crease that
+    /// closes toward its end, so no reading of an edge tells it.
+    TurnFolds {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The two edges.
+        edges: [EdgeKey; 2],
+        /// How the faces stand there: a fold or a pinch.
+        kind: geom_brep::ChangeKind,
+    },
+    /// [`Self::TurnFolds`], where how the faces stand at the vertex is not
+    /// decided.
+    TurnUndecidedAtRest {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The two edges.
+        edges: [EdgeKey; 2],
+        /// What could not be decided there.
+        check: WedgeCheck,
+        /// The reading.
+        cause: Indeterminate,
+    },
     /// Tier 3, **the transience fence** (U2's Q2 as corrected by Ev
     /// 2026-08-27): a body at rest carries an edge still described by
     /// the SCAFFOLDING door — a sketch pushforward standing in for a
@@ -5889,6 +5916,24 @@ impl ValidationError {
                     stations.ending(lever, defect).to_string()
                 }))
             ),
+            Self::TurnFolds { kind, .. } => write!(
+                f,
+                "{TURNED_VERTEX}, the faces {}{}",
+                match kind {
+                    geom_brep::ChangeKind::Fold => {
+                        "fold back on each other and pass through each other past it"
+                    }
+                    geom_brep::ChangeKind::Pinch => "pinch to nothing",
+                    geom_brep::ChangeKind::Flat => "lie flat",
+                },
+                tail(&TURN_FLAT)
+            ),
+            Self::TurnUndecidedAtRest { check, cause, .. } => write!(
+                f,
+                "{TURNED_VERTEX}, {}{}",
+                geom_core::undecided!("whether the faces lie flat"),
+                tail(&check.end(cause).render(door))
+            ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces cross is stored as a conventional curve, though \
@@ -6809,7 +6854,8 @@ impl ValidationError {
             // (`UncoveredCause::words`).
             Self::SessionBoxUncovered { .. } => Err(Aborts),
             // A decision of the finding's own, through its one ending.
-            Self::SliverDihedral { check, cause, .. } => check.end(cause).standing(rest),
+            Self::SliverDihedral { check, cause, .. }
+            | Self::TurnUndecidedAtRest { check, cause, .. } => check.end(cause).standing(rest),
             // Its Zero is a size the model chose, an arm too short or a gap
             // too narrow, which the decision's move lever opens, so it
             // stands as that sized decision; a tie's Zero
@@ -6920,6 +6966,7 @@ impl ValidationError {
             | Self::CreasedCurve { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
+            | Self::TurnFolds { .. }
             | Self::ScaffoldAtRest { .. }
             | Self::JoinableVertexAtRest { .. }
             | Self::MergeableFacesAtRest { .. }
@@ -9975,6 +10022,8 @@ pub(crate) fn tier3_local_checks_marked<
         }
     }
 
+    errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+
     // ------------------------------------------------------------------
     // Tier 3, check 6: planar loop-role winding (M5 S1 fix pass) — the
     // region-bounding statement's PLANAR half, previously a documented
@@ -10913,6 +10962,84 @@ pub(crate) fn tier3_local_checks_marked<
     errors.extend(mergeable_at_rest_errors(body, band, tol));
 
     (errors, certificate)
+}
+
+/// Where check 4's finding at a vertex stands.
+const TURNED_VERTEX: &str = "at a vertex where the corner between two faces turns from convex to \
+     concave";
+
+/// What moves a turn that is not flat.
+const TURN_FLAT: &str =
+    geom_core::move_recourse!("so the faces lie flat there, or so the corner does not turn");
+
+/// **Check 4 at a vertex** (`docs/DESIGN.md` `[topology.conventions]`): every
+/// vertex where two creases of opposite turn meet and nothing else does,
+/// both between the same two faces, and an edge that closes there without
+/// its faces lying flat ([`crate::edge_wedge::edge_end_stands`]), in
+/// vertex-arena order. A pair whose normals no reader forms is not read.
+fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    facts: &Tier3Facts<T>,
+    reaches: &SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>>,
+    band: Band,
+) -> Vec<ValidationError> {
+    use geom_brep::{ChangeKind, EdgeEnd, EndStands};
+    let mut at: SecondaryMap<VertexKey, Vec<(EdgeKey, EdgeEnd)>> = SecondaryMap::new();
+    for (edge, _) in body.edges.iter() {
+        let Some((start, finish)) = body.edge_vertices(edge) else {
+            continue;
+        };
+        for (vertex, end) in [(start, EdgeEnd::Start), (finish, EdgeEnd::Finish)] {
+            if let Some(ends) = at.entry(vertex) {
+                ends.or_default().push((edge, end));
+            }
+        }
+    }
+    let faces = |edge| {
+        let sides = crate::readback::edge_sides(body, edge).ok()?;
+        let (plus, minus) = (sides.plus.face, sides.minus.face);
+        Some((plus.min(minus), plus.max(minus)))
+    };
+    let mut errors = Vec::new();
+    for (vertex, _) in body.vertices.iter() {
+        let Some(&[one, other]) = at.get(vertex).map(Vec::as_slice) else {
+            continue;
+        };
+        let class = |(edge, _): (EdgeKey, EdgeEnd)| match facts.class(edge) {
+            Some(crate::EdgeClass::Crease(turn)) => Some(turn),
+            _ => None,
+        };
+        let (Some(turn), Some(next)) = (class(one), class(other)) else {
+            continue;
+        };
+        if turn == next || faces(one.0) != faces(other.0) {
+            continue;
+        }
+        let edges = [one.0, other.0];
+        let finding = [(one, turn), (other, next)]
+            .into_iter()
+            .find_map(|(end, turn)| {
+                let reach = reaches.get(end.0)?.bounds();
+                match crate::edge_wedge::edge_end_stands(body, end, turn, reach, band)? {
+                    Ok(EndStands::Open | EndStands::Closed(ChangeKind::Flat)) => None,
+                    Ok(EndStands::Closed(kind @ (ChangeKind::Fold | ChangeKind::Pinch))) => {
+                        Some(ValidationError::TurnFolds {
+                            vertex,
+                            edges,
+                            kind,
+                        })
+                    }
+                    Err(escalation) => Some(ValidationError::TurnUndecidedAtRest {
+                        vertex,
+                        edges,
+                        check: WedgeCheck::of_rung(escalation.rung()),
+                        cause: escalation.diag(),
+                    }),
+                }
+            });
+        errors.extend(finding);
+    }
+    errors
 }
 
 /// Check 12's undecided subject.
