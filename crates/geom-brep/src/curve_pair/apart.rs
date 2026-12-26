@@ -258,7 +258,7 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
         a.max(held.first()?.point_value()?),
         b.min(held.last()?.point_value()?),
     );
-    if a >= b {
+    if degree == 0 || a >= b {
         return None;
     }
     let pieces = knots.pieces_over((a, own(a, span.0)), (b, own(b, span.1)))?;
