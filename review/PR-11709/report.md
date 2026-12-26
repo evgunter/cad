@@ -29,7 +29,7 @@ Which way round is built rests on one reading: the printed curve's tangent at
 its middle parameter. A curve that runs back on itself there gives the wrong
 sense. The tube proof admits such a curve, because every point of it is on both
 walls. On main the same wrong arc is caught by the band (10 ε_in). Here the
-band is replaced by the tube's radius, five or six orders wider.
+band is replaced by the tube's radius, which is four orders wider in the case below.
 
 **End to end:**
 
@@ -54,9 +54,10 @@ stands 1.06 m or more from the edge that was built.
 
 The tube's radius there is 4.8 mm. With the plug at 6.5 mm the PR refuses the
 same file, so the hole is as wide as the tube. At the level of the functions
-alone (radii 0.5 and 0.49), gaps from 0.1 mm to 30 mm with a fold of 1e-5 or
-1e-4 rad build an arc of 0.05 to 19 mm for a printed edge of 3.5 m, and
-`read_back` accepts it. On its old band it refuses each of them.
+alone (radii 0.5 and 0.49), gaps of 1e-4 to 3e-2 rad with a fold of 1e-5 or
+1e-4 rad build an arc of 0.05 to 19 mm for a printed edge of 3.5 m in 14 of the
+15 cases that ran, and `read_back` accepts each. On its old band it refuses all
+14.
 
 I made this file by hand. No exporter that I know of prints a 20 µm fold, and
 I found no wrong body without one. I grade it MAJOR because main refuses it,
@@ -77,9 +78,9 @@ settled.
 
 Radii 0.5 and 0.4999 at ε 1e-6, with the thin rod turned about its own axis by
 45° or 135° (which only moves its seam), refuse with `EdgeOnDescription`. The
-PR's table says "back" for that pair, measured at one seam position. Of ten
-positions at 0.4999 that I read at 1e-6, eight come back. All eight at 0.4995
-and all ten at 0.499 do.
+PR's table says "back" for that pair. Of 15 seam positions at 0.4999 that I
+read at 1e-6 (axes at 90°), 13 come back. All eight at 0.4995 and all ten at
+0.499 do.
 
 The cause is the second tube, the one round the whole *built* turn. It
 escalates (transversality margin 1.93e-6 in the band 1e-6 to 1e-5), though the
@@ -94,7 +95,7 @@ both files import with the native volume. Either the second proof goes (see
 The PR body says that each new row goes red when the check it is about is taken
 out. With `section_point_within` replaced by `true`,
 `a_printed_curve_names_the_piece_it_runs_beside` still passes. Its neighbour
-loop is 0.2 m or more away and the tube 0.03 m wide, so `off <= beside`
+loop is about 0.2 m away at the nearest and the tube 0.03 m wide, so `off <= beside`
 refuses it first. No row holds `read_back`'s tube check against the other way
 round a loop either (read, likely), which is how M1 got through.
 
@@ -133,7 +134,7 @@ that a disclosed gap be scheduled.
   limit is the tube's radius, which is millimetres. In every sound file I read
   the two agreed. Taking `back.sup` on this path would make the report true by
   construction. (Read, likely.)
-- **n2. A refusal can change to one about another edge.** Three files that both
+- **n2. A refusal can change to one about another edge.** Four files that both
   trees refuse at 1e-6 now get past the first edge and stop at a later one. Two
   of them lose the ε_in offer: a 0.52-to-0.48 cone with a rod of 0.499 now says
   "where an edge's surfaces meet … is undecided", and 0.4 in 0.5, 0.0999 off at
