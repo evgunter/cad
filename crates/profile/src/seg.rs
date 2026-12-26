@@ -3613,6 +3613,10 @@ fn end_in_stretch<T: Decide>(
 /// a box it may be undecided wherever `q` lies. This reading is not
 /// compressed, and holds at every member of a box.
 ///
+/// It bounds where the crossing is, not how far apart the segments come
+/// before it: the vertex is within ε of both carriers, so between it and
+/// the crossing they part by no more than that.
+///
 /// It is read from the vertex ([`crossing_from`]), which is nearer `q` than
 /// the carriers' other crossing (`Gate::OwnCandidate`), so the crossing
 /// nearer the vertex is `q`.

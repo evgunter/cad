@@ -2,7 +2,7 @@
 id: a-crossing-past-a-boxed-corner-validates-for-a-circles-arc
 kind: issue
 title: Over Interval, validate accepts a loop whose line crosses a circle's arc past their corner
-status: dispatched
+status: review
 opened: 2026-12-26
 priority: P0
 cost: M
@@ -44,3 +44,18 @@ The arc against an arc goes through the same function, and was not run.
 
 An ellipse's arc does the same through the planar reader, for a cause of its own
 (`not_at_the_found`, `crates/geom-brep/src/curve_pair/pose.rs`).
+
+## What the fix found
+
+The same holds at `f64`, and of an arc against an arc: main validates such loops at all
+three ε, among them a leg back over an arc of 6.2 rad from a corner 0.7ε off it. The
+undecided span is then an arc's near a full turn, whose margin is compressed. The corner
+now settles only a crossing that stands within the band of it, or behind it
+(`Gate::CrossingPastVertex`).
+
+**Every one of these crossings is shallow.** The settle already holds the corner within ε
+of both carriers, so between the corner and the crossing the two part by at most ε: 0.5ε
+and 0.9ε in the table above, and at most 0.998ε in 60,000 draws at each ε. So main's `Ok`
+is wrong if a crossing far along is a fault whatever its depth, and within the tolerance if
+only a lobe deeper than ε is. The fix takes the first reading. Which is meant is not
+settled here.
