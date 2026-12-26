@@ -34,3 +34,10 @@ This row is the rest:
 - **An edit that redefines a named point checks again the profiles that read it**, since it can open or close a loop.
 - **The surfaces go on saying `Start`**: Python writes the read, and the editor shows the word where a step reads its own entry.
 - **Tests:** a start that is re-pointed stays closed; `line_to(p)` on the entry's own named `p` closes; two written `(0, 0)` do not; a loop that is copied closes on its own entry.
+
+## 2026-12-26: what U3 leaves for this (SELFREF orchestrator)
+
+- **The read exists and one door refuses it.** `Vertex` reads a loop's entry, named by its `start` step, and a leg that ends at its own loop's entry by a read refuses `PointFault::ClosesByRead` (PR 11664). This unit takes that refusal away and lowers the step to the kernel's `Target::Start`. Everything else about the read stands.
+- **U3's refusal is only one of the two ways in.** It catches a read of the entry (`Vertex` of the `start` step). The rule above also closes a leg that ends at the entry's own named point, since both seats come to one variable. U1 made that program writable (a `start` and a later leg that read one named `p`), and until this unit it is not taken as a close. See first what it does today.
+- **So the comparison is of the variable and its key**, after a `Vertex` of the entry is followed to the point that `start` holds. One function answers it for the doors, for lowering and for the editor's word `Start`, and the ring's last copy, `P[(k + 1) mod N]`, asks the same one.
+- **Sharing is now geometry.** Anything that parts a shared point opens a closed loop, so split, inline and the path editor's un-sharing (`the-path-editor-unshares-a-named-point-it-moves`) each need a row with a loop that closes at a named entry.

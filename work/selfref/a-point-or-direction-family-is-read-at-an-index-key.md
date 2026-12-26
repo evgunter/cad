@@ -20,3 +20,9 @@ A ring's corners are a family of points, and each copy ends at `P[(k + 1) mod N]
 - `[repetition]` says that a binder with no yield is refused, though a block's index usually yields nothing. Say in that text that a block is a use of its index.
 
 `work/repeat/a-ring-closes-each-k-from-its-start-point.md` waits on this.
+
+## 2026-12-26: what U1 and U3 leave for this (SELFREF orchestrator)
+
+- **Where the key goes.** U1 left a point's seat a bare variable id (`ArgRow::Point`, `OperandSlot::Point`). A plain read and a bare id have one wire form, so a key can be added there and no file moves. U3's locator of a piece (`PieceRead`) has its key already, one `Count` for each block around the step: take the same form and the same rule for when the door can check it (no key, the bare index, or a written number) and when evaluation must.
+- **Carry it across split and inline as one.** Each unit so far had to be mended there: a definition read at several seats of one node was written again at each seat, and only the first took the name. A written point is now declared once ahead of its node. A read of a piece is re-pointed at the first seat's image after the insert. A family is defined ahead of its readers, so the first way should serve. Write that test first.
+- **One reader with several seats** is the case that tests miss: test each door with one node that reads the family at two seats, not only with two nodes.
