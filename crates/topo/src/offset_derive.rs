@@ -1986,8 +1986,7 @@ fn plane_conic_root<T: Decide>(
     let (east, north, west, south) = (off(0), off(1), off(2), off(3));
     let (a, b) = ((east - west) * half, (north - south) * half);
     let k = T::zero() - (east + west) * half;
-    // atan2: harmonic — the distance's phase along the conic, read once
-    let phi = b.atan2(a);
+    let phi = geom::Azimuth::of(b, a).near(near);
     // atan2: upper-half — of a square root, so clear of the cut
     let delta = (a.powi(2) + b.powi(2) - k.powi(2)).sqrt().atan2(k);
     let root = if way == Sign::Positive {
@@ -3929,5 +3928,49 @@ mod nearer_rows {
         }
         tally.holds("the nearer branch", 5);
         assert!(tally.open > 0, "{tally:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod conic_roots {
+    use super::plane_conic_root;
+    use geom::{Curve3, Surface};
+    use geom_core::test_support::RawEnds as _;
+    use geom_core::{Interval, Point3, Real, Sign, SpanLocate as _, Vec3};
+
+    /// **A plane's root along a circle is as narrow as its inputs, wherever
+    /// round the circle the plane's normal points**: its phase at a quarter
+    /// turn, `atan2`'s cut among them, and either side of one.
+    #[test]
+    fn a_root_is_narrow_at_every_phase() {
+        let n = Interval::from_f64;
+        // The centre is known to a tenth of a picometre.
+        let blur = n(-1e-13).enclosure_hull(n(1e-13));
+        let frame = geom::Frame::new(
+            Point3::new(blur, blur, n(0.0)),
+            Vec3::unit_z(),
+            Vec3::unit_x(),
+        );
+        let circle = Curve3::Circle(geom::Circle::new(frame, geom_core::Size::fixture(n(2.0))));
+        for (degrees, off) in (0..24).flat_map(|k| [(15 * k, 0.0_f64), (15 * k, 0.7)]) {
+            let phase = f64::from(degrees).to_radians();
+            let normal = Vec3::new(n(phase.cos()), n(phase.sin()), n(0.0));
+            let plane = Surface::Plane {
+                frame: geom::Frame::new(Point3::origin() + normal * n(off), normal, Vec3::unit_z()),
+            };
+            let half = (off / 2.0).acos();
+            for (way, want) in [
+                (Sign::Positive, phase - half),
+                (Sign::Negative, phase + half),
+            ] {
+                let near = n(want - 1e-7).enclosure_hull(n(want + 1e-7));
+                let root = plane_conic_root(&plane, &circle, (near, way)).unwrap();
+                assert!(
+                    (root - n(want)).abs().hi() < 1e-11,
+                    "{degrees} degrees, {off} off, {way:?}: {root:?}, want {want}"
+                );
+            }
+        }
     }
 }
