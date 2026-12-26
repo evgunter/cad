@@ -123,9 +123,9 @@ fn tool(kind: &str, slope: V) -> Result<Body<f64>, String> {
             let k = |f| body.get_face(f).unwrap().surface;
             let carrier = reversed_to(&body, e, o, far - o, slope);
             let spec = EdgeCurveSpec {
-                description: EdgeDescriptionSpec::TangentIntersection {
+                description: EdgeDescriptionSpec::OnPair {
                     pair: SurfacePair::new(k(f), k(g)),
-                    witness: carrier.eval(0.5),
+                    declared: None,
                 },
                 carrier: geom_brep::StatedCurve::new(carrier),
                 param_start: 0.0,
@@ -289,8 +289,8 @@ fn net_floor(body: &mut Body<f64>, side: f64, r2: f64) -> Result<(), String> {
     let f = body
         .faces()
         .map(|(f, _)| f)
-        .find(|&f| faces(body, f, -up))
-        .unwrap();
+        .find(|&f| matches!(body.get_surface(body.get_face(f).unwrap().surface), Ok(Surface::Cylinder { frame, .. }) if frame.axis().dot(V::new(0.0, side * r2, r2)).abs() > 0.99))
+        .ok_or("no floor")?;
     let (surface, sense) = {
         let face = body.get_face(f).unwrap();
         (body.get_surface(face.surface).unwrap().clone(), face.sense)
@@ -337,16 +337,23 @@ fn net_floor(body: &mut Body<f64>, side: f64, r2: f64) -> Result<(), String> {
     }
     let k = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let net = NurbsSurface::new(k(), k(), ctl, w).map_err(|e| format!("net {e:?}"))?;
-    let own = crate::face_normal::face_outward_normal(body, f)
-        .unwrap()
-        .vec();
     let edges: Vec<EdgeKey> = body
         .proven_face(f)
         .half_edges()
         .iter()
         .map(|&h| body.half_edges[h].edge)
         .collect();
-    for flip in [false, true] {
+    let surf = Surface::Nurbs(std::sync::Arc::new(net.clone()));
+    let (q0, qu, qv) = (
+        surf.eval(0.5, 0.5),
+        surf.eval(0.5 + 1e-4, 0.5),
+        surf.eval(0.5, 0.5 + 1e-4),
+    );
+    let along = (qu - q0).cross(qv - q0).dot(up) < 0.0;
+    println!("[ra-floor] net mid {q0:?} axis side {ax:?} along {along}");
+    {
+        let flip = !along;
+
         let mut b = body.clone();
         let s = if flip {
             FaceSense::ALONG.reversed()
@@ -380,12 +387,9 @@ fn net_floor(body: &mut Body<f64>, side: f64, r2: f64) -> Result<(), String> {
             .map_err(|e| format!("edge {e:?}"))?;
         }
         crate::pcurves::mint_pcurves(&mut b, tol()).map_err(|e| format!("mint {e:?}"))?;
-        if crate::face_normal::face_outward_normal(&b, f).is_some_and(|m| m.vec().dot(own) > 0.5) {
-            *body = b;
-            return Ok(());
-        }
+        *body = b;
     }
-    Err("no sense".into())
+    Ok(())
 }
 /// `block` with one of the pocket's floors a net.
 #[test]
@@ -479,5 +483,126 @@ fn ra_bends() {
                 );
             }
         }
+    }
+}
+
+/// The verdict where the tool's corner, turned so `up` is up, meets the narrow partner under it.
+fn verdict(kind: &str, slope: V, up: V) -> Result<TouchVerdict, String> {
+    let o = P::new(0.0, 0.0, 1.0);
+    let mut body = tool(kind, slope)?;
+    let _ = crate::pcurves::mint_pcurves(&mut body, tol());
+    let ax = up.cross(V::unit_z());
+    let m = Affine3::rotation_about_axis(o, ax.normalize(), ax.norm().atan2(up.z));
+    let m = geom_core::test_support::rigid(&m, tol());
+    let mut body = crate::transform_rigid(&body, &m).map_err(|e| format!("{e:?}"))?;
+    let own = body
+        .vertices()
+        .map(|(v, _)| v)
+        .find(|&v| near(at(&body, v), o))
+        .unwrap();
+    let ray = |k: f64| {
+        let x = 0.4 + k * core::f64::consts::TAU / 3.0;
+        V::new(x.cos(), x.sin(), -0.087)
+    };
+    let (a, b, c) = (ray(0.0), ray(2.0), ray(1.0));
+    let (a, b) = if a.cross(b).dot(c) > 0.0 {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    let part = crate::test_support_fixtures::mapped_cube::<f64>(
+        move |u, v, w| o + a * u + b * v + c * w,
+        tol(),
+    );
+    let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+    graft_in(&mut body, &part);
+    let other = body
+        .vertices
+        .keys()
+        .find(|&v| !before.contains(&v) && near(at(&body, v), o))
+        .unwrap();
+    let (old, key) = (body.vertices[other].point, body.vertices[own].point);
+    body.vertices[other].point = key;
+    body.points.remove(old);
+    let (geo, ties) = (snapshot(&body), Ties::default());
+    let keys = touch_keys(&geo, &ties, &[other]).unwrap();
+    let sol = census_entity_solid(&body, EntityId::Vertex(other)).unwrap();
+    Ok(self_touch_verdict(
+        &body,
+        &geo,
+        &ties,
+        sol,
+        &keys,
+        geo.vmap[&other],
+        Band::linear(tol()).unwrap(),
+    ))
+}
+#[test]
+fn ra_corner_fuzz() {
+    let n: u64 = std::env::var("RA_N")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(150);
+    let most: f64 = std::env::var("RA_SLOPE")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(1.0);
+    for kind in ["planes", "spline face", "one surface", "tangent"] {
+        let l = kind == "one surface" || kind == "tangent";
+        let r = core::f64::consts::FRAC_1_SQRT_2;
+        let mut rays = vec![
+            V::new(1.0, 0.0, 0.0),
+            V::new(0.0, 1.0, 0.0),
+            V::new(0.0, 0.0, -1.0),
+        ];
+        if l {
+            rays.push(V::new(-r, -r, 0.0));
+        }
+        let along = if l { rays[3] } else { rays[0] };
+        let mut tally: std::collections::BTreeMap<(bool, String), usize> = Default::default();
+        let mut shown = 0;
+        for i in 0..n {
+            let mut x = 0x9e37_79b9_7f4a_7c15u64.wrapping_mul(i + 1);
+            let mut next = || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                (x >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+            };
+            let up = V::new(next(), next(), next()).normalize();
+            let lift = V::new(next(), next(), next());
+            let lift = (lift - along * along.dot(lift)).normalize() * (most * (0.6 + 0.4 * next()));
+            let low = rays.iter().map(|r| r.dot(up)).fold(f64::INFINITY, f64::min);
+            let crosses = if low > 0.02 {
+                false
+            } else if low < -0.25 && low > -0.7 {
+                true
+            } else {
+                continue;
+            };
+            let got = match verdict(kind, lift, up) {
+                Ok(g) => g,
+                Err(e) => {
+                    *tally
+                        .entry((
+                            crosses,
+                            format!("not built {}", &e.chars().take(150).collect::<String>()),
+                        ))
+                        .or_default() += 1;
+                    continue;
+                }
+            };
+            let name = match &got {
+                TouchVerdict::Rest(_) => "Rest".to_string(),
+                TouchVerdict::Crossing => "Crossing".into(),
+                TouchVerdict::Unread(w) => format!("{w:?}"),
+            };
+            if name == "Rest" && crosses && shown < 4 {
+                shown += 1;
+                println!("[ra-fuzz] WRONG REST {kind} up {up:?} slope {lift:?} low {low}");
+            }
+            *tally.entry((crosses, name)).or_default() += 1;
+        }
+        println!("[ra-fuzz] {kind} slope<={most} (truth crosses, verdict): {tally:?}");
     }
 }

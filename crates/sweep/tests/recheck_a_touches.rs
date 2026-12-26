@@ -313,3 +313,42 @@ fn inside_an_edge() {
         }
     }
 }
+
+/// A loft standing on the middle of its bulged spline edge: a touch inside an edge.
+#[test]
+fn standing_inside_an_edge() {
+    let l = loft((-0.5, 0.5), (-0.4, 0.4), [0.0, 1.0, 2.0], 0.2);
+    for (k, lean) in [0.0, 0.15, -0.2].into_iter().enumerate() {
+        // the edge at (0.5, 0.4), whose middle is out by (0.2, 0.1)
+        let up = -Vec3::new(1.0 + lean, 0.9 - lean, 0.0).normalize();
+        let mut at = Point3::origin();
+        let mut low = f64::INFINITY;
+        for (e, _) in l.edges() {
+            let c = l.edge(e).unwrap().certified().unwrap();
+            let (a, b) = c.params();
+            for i in 0..=20000 {
+                let p = c.carrier().eval(a + (b - a) * f64::from(i) / 20000.0);
+                let h = (p - Point3::origin()).dot(up);
+                if h < low {
+                    low = h;
+                    at = p;
+                }
+            }
+        }
+        let z = Vec3::unit_z();
+        let ax = up.cross(z);
+        let m = Affine3::translation(Point3::origin() - at)
+            * Affine3::rotation_about_axis(at, ax.normalize(), ax.norm().atan2(up.dot(z)));
+        let t = moved(&l, &m);
+        let block = bx((-6.0, 6.0), (-6.0, 6.0), (0.0, 0.6));
+        say(
+            &format!("inside edge #{k} sub"),
+            topo::subtract(&block, &t, tol()),
+        );
+        let deep = bx((-6.0, 6.0), (-6.0, 6.0), (0.0, 6.0));
+        say(
+            &format!("inside edge #{k} sub, a cavity"),
+            topo::subtract(&deep, &t, tol()),
+        );
+    }
+}
