@@ -155,6 +155,7 @@ fn each_pair_makes_the_mate_finer_in_one_step() {
             bundles.push(scene.bundle());
             assert_eq!(scene.counts(), (1, [3, 1, 0][nth]), "{pair:?}");
             assert!(scene.holds(REST, -1.0));
+            assert_eq!(tool.lit_pairs().len(), 2 * (nth + 1), "every pair is lit");
         }
         assert!(scene.holds(RIGHT_LEVEL, 1.0) && scene.holds(FRONT_LEVEL, 1.0));
         assert_eq!(

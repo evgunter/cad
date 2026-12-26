@@ -11780,8 +11780,7 @@ mod tests {
         assert_eq!(session.run_for_draft(&tool).err(), Some(waits));
     }
 
-    /// **A draft reads what a mate put in as written reads.** The one mate
-    /// offered for two (`OneMate::put`) is put in as it is written
+    /// **A draft reads what a mate put in as written reads**
     /// (`PlacementEditor::add_written`): it holds no pick, and until the
     /// bundle lands the placement does not read what it reads. Red if
     /// [`crate::placement::PlacementEditor::reads`] lists picks alone: over

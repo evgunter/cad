@@ -6042,7 +6042,7 @@ impl PlacementEditor {
     }
 
     /// **The second pick of row `row`'s sides taken out** and what the
-    /// first picks say kept ([`coarser`]): a flag's faces rest without their
+    /// first picks say kept ([`MateRow::coarser`]): a flag's faces rest without their
     /// line, a frame's axes without their point.
     pub fn take_second(&mut self, row: usize) {
         if let Some(kind) = self.rows().get(row).and_then(MateRow::coarser) {
