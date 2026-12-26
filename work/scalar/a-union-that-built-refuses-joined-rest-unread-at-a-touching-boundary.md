@@ -33,3 +33,10 @@ volumes are right, and a crack does not show in a volume (SCALAR's log says
 so of the arc seats: such a row is held by the area). If they do rest, the
 refusal is right and its name is the poorer one. If they only share a
 stretch of boundary, the reading refuses ordinary unions.
+
+**It reddens two rows of `sweep`'s slow set too**, with the same reason
+(run on PR 11174's head, main at `5cced93e659` merged in, ε 1e-9):
+`crates/sweep/tests/join_pierce_runs_sweep.rs`,
+`a_six_crossing_pair_at_the_notchs_shared_corner_builds_in_both_orders` and
+`a_four_and_a_two_crossing_pair_at_the_notchs_corner_build_every_op`, 3 runs
+each, unions with `operand: B`. A pull request's gate does not run them.
