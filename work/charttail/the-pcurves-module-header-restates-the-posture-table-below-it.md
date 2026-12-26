@@ -2,12 +2,14 @@
 id: the-pcurves-module-header-restates-the-posture-table-below-it
 kind: issue
 title: pcurves.rs's header restates the postures that staleness_posture.rs states, and claims that a recycled slot can read another half-edge's row
-status: dispatched
+status: closed
 opened: 2026-09-14
 refs: [pcurve-posture-guard-is-blind-to-body-producing-doors, 2594]
 priority: P4
 cost: E
 branch: embedsmooth/quick-pcurvedocs
+closed: 2026-12-26
+pr: 11456
 ---
 
 
@@ -53,3 +55,10 @@ recycled, to a different half-edge entirely". It cannot: `Body::pcurves` is
 a `SecondaryMap`, which compares the key's version on every read and
 write. A dead row is reachable only through the dead key. The docs of
 `mint_pcurves_of` in `pcurves/mint.rs` repeat the premise, and go with it.
+
+## Closed
+
+The header of `crates/topo/src/pcurves.rs` keeps the model ("Rows under
+surgery") and points at `pcurves/staleness_posture.rs` for the postures.
+The door-by-door paragraphs are deleted. It and `mint_pcurves_of`'s docs
+now say that a dead half-edge's row reaches no other half-edge.
