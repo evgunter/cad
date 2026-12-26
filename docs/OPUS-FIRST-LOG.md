@@ -77,3 +77,10 @@ Rule 10's lines for single-reviewed units.
   found one sound body newly refused, a ring on its lowest circle, and none of
   these. The count that found them had been promised in the PR's body, and was
   taken after the merge.
+- **2026-12-26, PR 11260** (BOXFINISH, M). It made `geom-brep` read a graze of
+  a far-centred conic against a plane wrong at `f64`, at every seed: up to 182
+  of 2,000 poses at a centre 1e6 off. The new bound is read from the start of
+  the run, and over a whole turn that start is as far from the graze as the
+  centre is. A slow row was red on main from the merge. The review did not
+  raise it, and the hosted runs left the slow set out. ATTEMPTS found it five
+  hours later.

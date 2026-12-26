@@ -381,6 +381,8 @@ mod a_sphere_moved_across_a_sphere_and_its_bore;
 mod a_sphere_or_spindle_cover_holds_its_face;
 #[path = "a_spheroid_face_refuses_by_its_kind_at_rest.rs"]
 mod a_spheroid_face_refuses_by_its_kind_at_rest;
+#[path = "a_spheroids_body_measures_its_closed_form.rs"]
+mod a_spheroids_body_measures_its_closed_form;
 #[path = "a_spiric_cut_far_off_and_turned_reads_as_at_home.rs"]
 mod a_spiric_cut_far_off_and_turned_reads_as_at_home;
 #[path = "a_split_and_reminted_loft_holds_its_volume.rs"]
@@ -589,6 +591,8 @@ mod cylinder_sphere_frame;
 mod degree1_loft_slabs;
 #[path = "edges_that_run_together_keep_their_sheets_apart.rs"]
 mod edges_that_run_together_keep_their_sheets_apart;
+#[path = "faces_have_a_least_draft.rs"]
+mod faces_have_a_least_draft;
 #[path = "finishing_a_finished_body_again.rs"]
 mod finishing_a_finished_body_again;
 #[path = "four_crossings_on_one_section_circle.rs"]
@@ -802,6 +806,8 @@ mod verbs_offd;
 #[path = "verbs_shell.rs"]
 mod verbs_shell;
 
+#[path = "a_divider_stands_clear_of_its_partner.rs"]
+mod a_divider_stands_clear_of_its_partner;
 #[path = "a_record_no_lane_reads.rs"]
 mod a_record_no_lane_reads;
 #[path = "a_regulated_arm_holds_what_predicate_3_decided.rs"]
@@ -1790,6 +1796,8 @@ mod sphere_face_flips_are_refused;
 mod a_block_edge_ending_at_a_cones_wall_beside_its_rim;
 #[path = "a_body_built_turned_is_the_body_turned.rs"]
 mod a_body_built_turned_is_the_body_turned;
+#[path = "a_body_releases_along_a_pull.rs"]
+mod a_body_releases_along_a_pull;
 #[path = "a_boxed_motion_moves_a_finished_body.rs"]
 mod a_boxed_motion_moves_a_finished_body;
 #[path = "a_closed_conic_in_the_partners_face.rs"]
