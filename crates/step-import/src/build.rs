@@ -1682,8 +1682,9 @@ fn own_piece(
 /// where the edge is the whole loop, so the edge never crosses the cut.
 /// The loop runs with the printed edge. Where an end has no foot on the
 /// loop the turn is the one from its own start: the edge does not lie on
-/// it, and [`on_description`] refuses it. A foot is read at `band`. Where the search for an end's foot
-/// ran out, whether it has one is not known, and no cut is chosen.
+/// it, and [`on_description`] refuses it. A foot is read at `band`. Where
+/// the search for an end's foot ran out, whether it has one is not known,
+/// and no cut is chosen.
 ///
 /// # Errors
 ///
@@ -2343,8 +2344,8 @@ fn included(p: Point3<f64>) -> Point3<geom_core::Interval> {
 /// ([`unsettled`]).
 /// Where the printed curve is the edge in its own right ([`own_piece`])
 /// the built trim is held inside its tube instead, whose radius `beside`
-/// is: with the ends the vertices fix, that is the same piece run
-/// from end to end.
+/// is: with the ends the vertices fix, that is the same piece run from end
+/// to end.
 /// Answers a distance some built point is proved to stand off the printed
 /// trim; zero for a built carrier of another kind, which is not read.
 fn read_back(
@@ -4018,8 +4019,9 @@ mod tests {
 
     /// **A printed curve is the piece it runs beside, and not the one that
     /// passes near it**: two crossing cylinders of nearly one radius meet in
-    /// two loops, a fifth of a metre apart at their nearest. Red if the two
-    /// curves' tubes are not asked for a point of the section in both.
+    /// two loops, a fifth of a metre apart at their nearest. Red if a printed
+    /// curve near both walls and alone in its tube is taken for whichever
+    /// piece was built.
     #[test]
     fn a_printed_curve_names_the_piece_it_runs_beside() {
         const NARROW: f64 = 0.49;

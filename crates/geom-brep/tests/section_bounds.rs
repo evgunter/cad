@@ -1113,3 +1113,49 @@ fn a_needle_cones_section_near_its_apex_states_its_vertexs_angle() {
         );
     }
 }
+
+/// **An edge's tube answers how wide it is, and a point of the section is
+/// found only where there is one**: two crossing cylinders of radii 0.5 and
+/// 0.49 meet in two loops, whose nearest points stand `2·√(0.5² − 0.49²)`
+/// apart, about 0.2. Red if the radius reaches the other loop, if a curve off
+/// a wall has a tube, or if a point past the reach is answered as near.
+#[test]
+fn a_tube_answers_its_radius_and_a_section_point_its_place() {
+    let origin = p(0.0, 0.0, 0.0);
+    let (wide, thin) = (
+        cylinder(origin, Vec3::unit_y(), 0.5),
+        cylinder(origin, Vec3::unit_x(), 0.49),
+    );
+    let near = (0.25 - 0.49_f64.powi(2)).sqrt();
+    let edge = |up: f64| {
+        let at = |k: u32| {
+            let (z, y) = (core::f64::consts::PI * f64::from(k) / 256.0).sin_cos();
+            let (z, y) = (0.49 * z, 0.49 * y);
+            p((0.25 - z * z).sqrt(), y, z + up)
+        };
+        let points: Vec<_> = (0..=256).map(at).collect();
+        NurbsCurve3::interpolate(&points, 3).unwrap()
+    };
+    let radius = |curve: &NurbsCurve3<f64>, walls: (&Surface<f64>, &Surface<f64>)| {
+        let band = Band::new(1e-6, 1e-5).unwrap();
+        geom_brep::analytic_tube_radius(curve, curve.domain(), walls.0, walls.1, band)
+    };
+    let edge_on = edge(0.0);
+    let read = radius(&edge_on, (&wide, &thin)).unwrap();
+    assert!(1e-3 < read && read < 2.0 * near, "{read}");
+    assert!(
+        radius(&edge(1e-4), (&wide, &thin)).is_err(),
+        "off both walls"
+    );
+
+    let found = |x: f64| geom_brep::section_point_near(p(x, 0.0, 0.49), 0.01, &wide, &thin);
+    assert!(found(near) && found(near + 1e-3) && found(-near));
+    assert!(!found(near + 0.02) && !found(0.0));
+    let at_it = p(near, 0.0, 0.49);
+    let reaches = [0.0, -1.0, f64::NAN];
+    assert!(
+        reaches
+            .iter()
+            .all(|&r| !geom_brep::section_point_near(at_it, r, &wide, &thin))
+    );
+}

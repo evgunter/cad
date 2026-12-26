@@ -2832,7 +2832,7 @@ pub fn section_point_near<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
     let at = Box3::point_of(p);
     // A cube of half-width `reach/2` about a box no wider than `reach/16`
     // stands within `√3·(1/2 + 1/16)·reach` of its every point.
-    let small = at.width() <= reach / 16.0;
+    let small = reach > 0.0 && at.width() <= reach / 16.0;
     if !small || [s1, s2].iter().any(|s| !has_implicit_enclosure(s.kind())) {
         return false;
     }
