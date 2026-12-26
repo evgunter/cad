@@ -179,6 +179,10 @@ geom_core::decisions! {
         /// A chord's end is on its carrier but for the carrier's
         /// rounding.
         PinWithin,
+        /// A carried chord's vertex is on the curve its two faces meet
+        /// in, read off the faces and not the marched carrier
+        /// (`off_the_section`).
+        VertexOnSection,
         /// A tangent chord runs forward.
         Forward,
         /// A germ starts at a cone's apex.
@@ -2759,11 +2763,18 @@ pub(crate) fn input_miss<T: Decide>(
 /// miss ([`geom::Conic::readback_residual`]), which on a needle passes the
 /// carrier's rounding.
 ///
-/// Every other check, a carrier with no bound, and an escalation that is
-/// no statement about the input keep the gate's refusal. A marched
-/// section's fitted carrier has no bound: its miss at an end is the fit's,
-/// across the curve, by what the crossing angle makes of its miss off each
-/// surface. An escalation that states nothing of the input is a margin
+/// **A marched section's fitted carrier has no bound**, and its own miss
+/// of the curve at an end is what the crossing angle makes of its miss off
+/// each surface. So an end pin on one is read again without it: `off`, how
+/// far each end's vertex stands from the curve that the two faces meet in
+/// ([`off_the_section`]). In band by itself, the vertex is what missed
+/// ([`JoinError::Escalated`], with that distance). Otherwise the fit did,
+/// and the gate's refusal stands, as it does where the distance is not
+/// read.
+///
+/// Every other check, any other carrier with no bound, and an escalation
+/// that is no statement about the input keep the gate's refusal. An
+/// escalation that states nothing of the input is a margin
 /// nobody could read, or an enclosure that straddles a boundary, which
 /// subdividing may still decide (D9 row 1).
 fn section_pin_refusal<T: Decide>(
@@ -2771,6 +2782,7 @@ fn section_pin_refusal<T: Decide>(
     face: FaceKey,
     (spec, at): (&EdgeCurveSpec<T>, (Point3<T>, Point3<T>)),
     sines: (T, T),
+    off: impl FnOnce(Point3<T>) -> Option<T::Value>,
     refusal: EulerOpError,
     band: Band,
 ) -> JoinError {
@@ -2782,7 +2794,23 @@ fn section_pin_refusal<T: Decide>(
     let Some(rho) =
         geom_brep::carrier_resolution::resolution(&spec.carrier, spec.param_start, spec.param_end)
     else {
-        return refusal.into();
+        let vertex = match *error {
+            geom_brep::CertifyError::Escalated { check, cause, .. } if cause.in_band() => {
+                match check {
+                    C::EndpointStart => Some(at.0),
+                    C::EndpointEnd => Some(at.1),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        return match vertex
+            .and_then(off)
+            .map_or(Ok(()), |d| on_the_section(face, d, band))
+        {
+            Ok(()) => refusal.into(),
+            Err(input) => input,
+        };
     };
     let tiny = T::from_f64(f64::MIN_POSITIVE);
     // At an end, the carrier's resolution across the dihedral, and the
@@ -2861,6 +2889,54 @@ fn section_pin_refusal<T: Decide>(
         }
         _ => refusal.into(),
     }
+}
+
+/// Whether a vertex `off` the curve that `face` and its partner meet in is
+/// decided, on it or off it: undecided, the vertex is the input's.
+fn on_the_section<T: Decide>(face: FaceKey, off: T, band: Band) -> Result<(), JoinError> {
+    decide(ChordJoinRead::VertexOnSection, Margin::of(off), band).map_err(|diag| {
+        JoinError::Escalated {
+            face,
+            diag: diag.erased(),
+        }
+    })?;
+    Ok(())
+}
+
+/// **How far `p` stands from the curve that two surfaces meet in**, in
+/// metres: its distance from the line that their tangent planes at `p`'s
+/// feet meet in. That line stands for the curve here because `p` is within
+/// the band's reach of both: over so short a way the curve leaves the line
+/// by the surfaces' bend times that way squared, over the sine they cross
+/// at. `None` where a foot is not read, or where the two are parallel and
+/// meet in no line. A dual's tangent is dropped: the distance says whose a
+/// miss is, and no value is read off it.
+fn off_the_section<T: Decide + crate::props::AtRestPolicy>(
+    pair: &[geom::Surface<T>; 2],
+    p: Point3<T>,
+    band: Band,
+) -> Option<T::Value> {
+    use geom_brep::NurbsLaneOf as _;
+    let at = p.map(Real::without_tangent);
+    // The way from a surface to `p`, along its unit normal there.
+    let off = |s: &geom::Surface<T>| -> Option<(T::Value, Vec3<T::Value>)> {
+        let Some(chart) = s.spline_chart() else {
+            let s = s.value_view();
+            let n = geom_brep::implicit_gradient(&s, at).normalize();
+            return Some((geom_brep::implicit_residual(&s, at), n));
+        };
+        let foot = T::nurbs_lane()?.surface_foot(chart, p, band).ok()?;
+        let foot = foot.iterate();
+        let jet = chart.value_view().ders_at(foot.u, foot.v);
+        let n = jet.du.cross(jet.dv).normalize();
+        Some(((at - foot.foot.map(Real::without_tangent)).dot(n), n))
+    };
+    let ((d, n), (e, m)) = (off(&pair[0])?, off(&pair[1])?);
+    let (cos, sine) = (n.dot(m), n.cross(m).norm());
+    // The shortest way off that crosses both: `d` along `n`, `e` along `m`.
+    let way = n * (d - e * cos) + m * (e - d * cos);
+    let off = way.norm() / sine.powi(2);
+    geom_core::is_finite_length(off).then_some(off)
 }
 
 /// **The sine of the dihedral between a section conic's plane and the
@@ -3996,7 +4072,7 @@ impl<T: Real> SegmentCurve<T> {
     }
 }
 
-impl<T: Decide> SegmentCurve<T> {
+impl<T: Decide + crate::props::AtRestPolicy> SegmentCurve<T> {
     /// The curve closing the ring-lane run `[h1 .. h2]` — the chord the
     /// joiner's first `mef` mints, run from `h2`'s site back to `h1`'s,
     /// as the run's new face walks it (`None`: the straight chord).
@@ -4045,12 +4121,25 @@ impl<T: Decide> SegmentCurve<T> {
                 dihedral_sine(&spec.carrier, surface, at.1),
             )
         });
+        // The faces a carried chord is the section of.
+        let pair = spec
+            .filter(|_| carried)
+            .and_then(|spec| match spec.description {
+                geom_brep::EdgeDescriptionSpec::Intersection { pair, .. } => {
+                    let [a, b] = pair.keys().map(|k| body.get_surface(k).ok().cloned());
+                    Some([a?, b?])
+                }
+                _ => None,
+            });
+        let off = move |p| pair.and_then(|pair| off_the_section(&pair, p, band));
         move |refusal| {
             if carried && let Some(arc) = section_arc_refusal(face, ends, &refusal) {
                 return arc;
             }
             match read {
-                Some(spec) => section_pin_refusal(reading, face, (&spec, at), sines, refusal, band),
+                Some(spec) => {
+                    section_pin_refusal(reading, face, (&spec, at), sines, off, refusal, band)
+                }
                 None => refusal.into(),
             }
         }
