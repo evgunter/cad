@@ -401,8 +401,8 @@
 //! they bend, the plane through the side's point parts them by their
 //! bends ([`parted_at_collapse_two`]). A cell whose heading off that plane
 //! holds zero at the side may stand on the other side of it beside the
-//! vertex by up to its depth, decided within ε on its own: each cell is
-//! held to its own side, so the two depths are never summed. A meeting
+//! vertex by up to its depth, and the other cell may stand past it the
+//! other way: the two depths are summed and decided within ε once. A meeting
 //! of the two cells within their depths of the plane, beside the vertex,
 //! goes unread. Where a cell, or the hull of two, is one-to-one at its
 //! collapsed side one order down ([`monotone_blown_two`]), it may meet
@@ -3253,10 +3253,15 @@ fn parted_at_collapse(
 /// depth and below the other's, and the two cells meet only at `x` or
 /// within their depths of the plane: the order-one heading off the plane,
 /// zero only to within the stored data, is "how far they could carry the
-/// piece across the separator", decided within ε and conceded. Each
-/// cell's depth is decided on its own and never summed with the other's:
-/// each cell is held to its own side of the plane, and the depth is how
-/// far it may stand past it. Both cells' points within the depths are
+/// piece across the separator", conceded within ε.
+///
+/// **The two depths are one distance, decided once.** The one cell may stand
+/// past the plane by its depth and the other past it the other way, over one
+/// point, so the two overlap by up to the sum ([`within_one_depth`]). Where the
+/// two leave in one heading exactly, `h·n` is one value for both, against one
+/// cell's bend and along the other's, so one cell alone dips and the sum is
+/// its depth: only a heading against the bend is counted. The points within
+/// the depths are
 /// also beside `x`: over the first, `f` below the other's depth bounds
 /// `t`. A cell whose heading is decided off the plane on its bend's side
 /// concedes nothing, since `f` is then positive off the side. One whose
@@ -3290,9 +3295,16 @@ fn parted_at_collapse_two(
     };
     let n = lift(n);
     let bends = (bx.dot(n), -by.dot(n));
-    [(hx.dot(n), bends.0), (-hy.dot(n), bends.1)]
-        .into_iter()
-        .all(|(rate, bend)| conceded_at_collapse(rate, bend, band))
+    within_one_depth([(hx.dot(n), bends.0), (-hy.dot(n), bends.1)], band)
+}
+
+/// **Two cells each on its own side of a plane, but for one distance**
+/// ([`parted_at_collapse_two`]): each one's heading off the plane and bend,
+/// oriented so its side is positive, conceded alone
+/// ([`conceded_at_collapse`]), and the two depths' sum decided within ε.
+fn within_one_depth(cells: [(Interval, Interval); 2], band: Band) -> bool {
+    let depths = cells.map(|(rate, bend)| conceded_at_collapse(rate, bend, band));
+    matches!(depths, [Some(a), Some(b)] if zero_at(InjectiveRead::CollapseDepth, a + b, band))
 }
 
 /// One cell's half of [`parted_at_collapse_two`], oriented so its side of
@@ -3301,20 +3313,24 @@ fn parted_at_collapse_two(
 /// the side either decided positive, the order-one reading
 /// ([`InjectiveRead::CollapseSide`]), or its depth decided within ε,
 /// whichever way it points ([`crate::order_two::bends_past`]).
-fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> bool {
+///
+/// It hands back how far the cell may stand past the plane: the depth of
+/// what of the heading runs against the bend, which alone carries it there,
+/// and nothing for a heading decided positive.
+fn conceded_at_collapse(rate: Interval, bend: Interval, band: Band) -> Option<Interval> {
     if !(rate.is_certified() && bend.is_certified()) {
-        return false;
+        return None;
     }
     if enclosure_sign_as(rate, InjectiveRead::CollapseSide) == Some(Sign::Positive) {
-        return enclosure_sign_as(bend, InjectiveRead::CollapseBend) == Some(Sign::Positive);
+        let bends = enclosure_sign_as(bend, InjectiveRead::CollapseBend);
+        return (bends == Some(Sign::Positive)).then(Interval::zero);
     }
-    crate::order_two::bends_past(
-        (InjectiveRead::CollapseBend, InjectiveRead::CollapseDepth),
-        rate,
-        bend,
-        1.0,
-        band,
-    )
+    let sites = (InjectiveRead::CollapseBend, InjectiveRead::CollapseDepth);
+    if !crate::order_two::bends_past(sites, rate, bend, 1.0, band) {
+        return None;
+    }
+    let against = max_bound(-certified_lo(rate), 0.0);
+    crate::order_two::depth(against, certified_lo(bend), 1.0)
 }
 
 /// **The chart leaves its collapsed side at no first order at the
@@ -53311,29 +53327,48 @@ mod presentation_rows {
         let (eps, upper) = (b.zero(), b.escalate());
         let pm = |r: f64| Interval::from_bounds(-r, r);
         let bend = at(1.0);
-        assert!(conceded_at_collapse(pm((0.2 * eps).sqrt()), bend, b));
-        assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), bend, b));
-        assert!(conceded_at_collapse(at(1.0), bend, b));
-        assert!(conceded_at_collapse(at(-(1.6 * eps).sqrt()), bend, b));
-        assert!(!conceded_at_collapse(at(-(2.5 * eps).sqrt()), bend, b));
-        assert!(!conceded_at_collapse(
-            pm(0.0),
-            Interval::from_bounds(-1.0, 1.0),
-            b
-        ));
-        assert!(!conceded_at_collapse(
-            at(1.0),
-            Interval::from_bounds(-1.0, 1.0),
-            b
-        ));
+        assert!(conceded_at_collapse(pm((0.2 * eps).sqrt()), bend, b).is_some());
+        assert!(conceded_at_collapse(pm((20.0 * upper).sqrt()), bend, b).is_none());
+        assert!(conceded_at_collapse(at(1.0), bend, b).is_some());
+        assert!(conceded_at_collapse(at(-(1.6 * eps).sqrt()), bend, b).is_some());
+        assert!(conceded_at_collapse(at(-(2.5 * eps).sqrt()), bend, b).is_none());
+        assert!(conceded_at_collapse(pm(0.0), Interval::from_bounds(-1.0, 1.0), b).is_none());
+        assert!(conceded_at_collapse(at(1.0), Interval::from_bounds(-1.0, 1.0), b).is_none());
         // The bend's least magnitude, not its far end: read at the far end
         // the depth would be within ε, and conceded.
         let wide = Interval::from_bounds(1.0, 1e6);
-        assert!(!conceded_at_collapse(pm((20.0 * upper).sqrt()), wide, b));
+        assert!(conceded_at_collapse(pm((20.0 * upper).sqrt()), wide, b).is_none());
         // An operand that is not certified reads nothing.
         let refused = geom_core::test_support::refused_point(1.0);
-        assert!(!conceded_at_collapse(at(1.0), refused, b));
-        assert!(!conceded_at_collapse(refused, bend, b));
+        assert!(conceded_at_collapse(at(1.0), refused, b).is_none());
+        assert!(conceded_at_collapse(refused, bend, b).is_none());
+    }
+
+    /// **The two cells' depths are conceded one ε together**
+    /// ([`within_one_depth`]): bends of `1`, and headings that carry each cell
+    /// past the plane by three fifths of ε. Together they refuse; either alone,
+    /// or three tenths each, is read. One heading, against the first cell's
+    /// bend and so along the second's, dips the first alone, and is read at
+    /// nine tenths; so is a heading of the second that holds zero and runs that
+    /// far along its bend. Red if the depths are not summed, or a heading along
+    /// the bend is counted.
+    #[test]
+    fn two_cells_depths_past_the_plane_are_conceded_one_eps_together() {
+        let eps = band().zero();
+        let heading = |depth: f64| (2.0 * depth * eps).sqrt();
+        let read = |x: Interval, y: Interval| {
+            let bend = at(1.0);
+            let first = within_one_depth([(x, bend), (y, bend)], band());
+            assert_eq!(first, within_one_depth([(y, bend), (x, bend)], band()));
+            first
+        };
+        let against = |depth: f64| at(-heading(depth));
+        assert!(!read(against(0.6), against(0.6)), "three fifths each");
+        assert!(read(against(0.6), against(0.0)), "one alone");
+        assert!(read(against(0.3), against(0.3)), "three tenths each");
+        assert!(read(against(0.9), at(heading(0.9))), "one heading");
+        let along = Interval::from_bounds(0.0, heading(0.9));
+        assert!(read(against(0.6), along), "a heading along the bend");
     }
 
     /// **A wall whose bends fold back is not parted where they overlap**:
