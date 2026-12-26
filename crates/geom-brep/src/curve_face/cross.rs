@@ -1140,8 +1140,8 @@ impl<T: Real> BesideEnd<T> {
     /// The root's parameter on the value channel: where it lies, to
     /// choose among roots by, never a value to store. Its one reader is
     /// the corner's root along a spline edge (topo's `plane_spline_root`),
-    /// which picks the root nearest its seed by it: a comparison, whose
-    /// pick is then stored through [`Self::stored`] (DL5.1, "only
+    /// which picks by it the root nearest its seed, or the first on the
+    /// corner's walk: a comparison, whose pick is then stored through [`Self::stored`] (DL5.1, "only
     /// compared").
     #[must_use]
     pub fn value(&self) -> T::Value {
