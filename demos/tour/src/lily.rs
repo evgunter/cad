@@ -2087,10 +2087,10 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         "model buds as spheroids",
     );
 
-    // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's plane is a
-    //    body at rest. The scene mirrors its short swept leaf across the
-    //    stem ([`across_the_stem`]); this keeps the lofted leaf's mirror
-    //    live beside it.
+    // Wall 5 — RETIRED, kept live. A leaf mirrored across the plant's
+    //    plane is a body at rest. The scene mirrors its short swept leaf
+    //    across the stem ([`across_the_stem`]); this keeps the lofted
+    //    leaf's mirror live beside it.
     let across = pncad::topo::Reflection::across(p3(0.0, 0.0, 0.0), v3(0.0, 1.0, 0.0), tol)
         .expect("the plant's plane has a normal");
     let mirrored = pncad::topo::mirror_body(leaf_a, &across, tol)
@@ -2111,16 +2111,16 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
          the scene, one torus band, at rest"
     );
 
-    // Wall 7 — RETIRED, kept live. The lantern carved with its three tepal seams draws.
-    //    Carving a seam is a sphere-on-sphere subtract, and the ball
-    //    meets the spherical zone and clears the conical pucker's exact
-    //    frustum (measured in this module's `verbs_gate_r1_probes`). The
-    //    three seams are the same ball turned a third of a turn about the
-    //    lantern's axis ([`seamed_lantern`]); the seam a third of a turn
-    //    round misses the zone's seam meridian, so its section is a
-    //    ring of the zone's one face, and the chart lane meshes that
-    //    face's outer loop less the ring. The scene's lanterns do not
-    //    carry the seams yet
+    // Wall 7 — RETIRED, kept live. The lantern carved with its three
+    //    tepal seams draws. Carving a seam is a sphere-on-sphere subtract,
+    //    and the ball meets the spherical zone and clears the conical
+    //    pucker's exact frustum (measured in this module's
+    //    `verbs_gate_r1_probes`). The three seams are the same ball turned
+    //    a third of a turn about the lantern's axis ([`seamed_lantern`]);
+    //    the seam a third of a turn round misses the zone's seam meridian,
+    //    so its section is a ring of the zone's one face, and the chart
+    //    lane meshes that face's outer loop less the ring. The scene's
+    //    lanterns do not carry the seams yet
     //    (`work/tesslane/the-lily-lanterns-can-take-their-three-tepal-seams.md`).
     //    One carve runs at the walls' own scalar, so its decisions record
     //    under the probe scalar like every other wall's; the mesher is an
@@ -2154,15 +2154,16 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
          triangles",
         pncad::mesh::validate::triangle_count(&drawn)
     );
-    // Wall 8 — RETIRED at `f64`, kept live. The leaf GROWS OUT OF the stem. The scene roots the long leaf
-    //    in the middle of the lower stem: its lower cap's chord midpoint
-    //    lies on the tube's axis, and its margins stand outside the tube
-    //    either side, a clasping base (both pinned off the stored bodies
-    //    by `review_probes::the_long_leaf_grows_from_the_middle_of_the_stem`).
+    // Wall 8 — RETIRED at `f64`, kept live. The leaf GROWS OUT OF the
+    //    stem. The scene roots the long leaf in the middle of the lower
+    //    stem: its lower cap's chord midpoint lies on the tube's axis, and
+    //    its margins stand outside the tube either side, a clasping base
+    //    (both pinned off the stored bodies by
+    //    `review_probes::the_long_leaf_grows_from_the_middle_of_the_stem`).
     //    So the join is the two pieces as authored, unioned, with no
-    //    placement of its own. The tube's wall crosses the lens's ridge
-    //    and keel walls in one loop about the sheath's lower end, and its
-    //    cap in two chords; the margin seams pass outside it.
+    //    placement of its own. The tube's wall crosses the lens's ridge and
+    //    keel walls in one loop about the sheath's lower end, and its cap
+    //    in two chords; the margin seams pass outside it.
     //
     //    The tour's own scalar builds it and [`wall8_measures`] holds what
     //    it built. A scalar with no march lane refuses it at the section
@@ -2240,9 +2241,9 @@ pub fn wall_probes<S: Scalar>(tol: Tol) {
         );
     }
 
-    // Wall 13 — RETIRED, kept live. A full revolve sweeps a planar wall whole, so the
-    //      lantern's two axis-touching caps arrive as ONE face each and
-    //      the merge door finds nothing to merge.
+    // Wall 13 — RETIRED, kept live. A full revolve sweeps a planar wall
+    //    whole, so the lantern's two axis-touching caps arrive as ONE face
+    //    each and the merge door finds nothing to merge.
     {
         let mut before = Body::clone(lant);
         let outcome = before
