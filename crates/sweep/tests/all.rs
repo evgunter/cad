@@ -1766,6 +1766,8 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "review_cut_probes.rs"]
+mod review_cut_probes;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
 #[path = "sections_swept_along_a_screw.rs"]

@@ -17,15 +17,15 @@ use topo::{AtRestBody, BooleanBody, BooleanError, BooleanResult};
 use super::sections_swept_along_a_screw::{DEPTH, P, R, axis, m6, m6_climb, meshed, p2, tol};
 
 /// Where a scene stands: its thread's axis runs along `w` from `o`.
-struct Pose {
-    o: Point3<f64>,
-    u: Vec3<f64>,
-    v: Vec3<f64>,
-    w: Vec3<f64>,
+pub(super) struct Pose {
+    pub(super) o: Point3<f64>,
+    pub(super) u: Vec3<f64>,
+    pub(super) v: Vec3<f64>,
+    pub(super) w: Vec3<f64>,
 }
 
 impl Pose {
-    fn upright() -> Self {
+    pub(super) fn upright() -> Self {
         Self {
             o: Point3::origin(),
             u: Vec3::new(1.0, 0.0, 0.0),
@@ -35,7 +35,7 @@ impl Pose {
     }
 
     /// An axis that is no coordinate axis, off the origin.
-    fn leaning() -> Self {
+    pub(super) fn leaning() -> Self {
         Self {
             o: Point3::new(0.11, -0.07, 0.05),
             u: Vec3::new(2.0, 1.0, -2.0) / 3.0,
@@ -45,17 +45,17 @@ impl Pose {
     }
 
     /// The plane that holds the axis, its `y` along it from height `h`.
-    fn along(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn along(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.w, tol())
     }
 
     /// The plane square to the axis at height `h`.
-    fn square(&self, h: f64) -> SketchPlane<f64> {
+    pub(super) fn square(&self, h: f64) -> SketchPlane<f64> {
         sweep::test_support::sketch_from_axes(self.o + self.w * h, self.u, self.v, tol())
     }
 
     /// The thread from `from` to `to`, its crest starting `slide` up it.
-    fn thread(&self, (slide, hand): (f64, f64), (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn thread(&self, (slide, hand): (f64, f64), (from, to): (f64, f64)) -> AtRestBody<f64> {
         let section = ScrewSection::Around {
             outline: &m6(slide),
             plane: self.along(from),
@@ -66,7 +66,7 @@ impl Pose {
             .body
     }
 
-    fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
+    pub(super) fn lifted(&self, profile: ConstructedProfile<f64>, height: f64) -> AtRestBody<f64> {
         let along = Extrusion::Distance {
             depth: height,
             side: ExtrudeSide::Along,
@@ -77,7 +77,7 @@ impl Pose {
     }
 
     /// A square plate, ten millimetres wide.
-    fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn plate(&self, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let a = 5.0e-3;
         let outline = Open
             .at(p2(-a, -a))
@@ -95,7 +95,7 @@ impl Pose {
         )
     }
 
-    fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    pub(super) fn bar(&self, radius: f64, (from, to): (f64, f64)) -> AtRestBody<f64> {
         let round = profile::circle(p2(0.0, 0.0), radius, tol()).unwrap();
         self.lifted(
             ConstructedProfile::new(self.square(from), vec![round.loop_]),
@@ -105,7 +105,7 @@ impl Pose {
 }
 
 /// The body that `op` makes, with no general reading of a screw's wall.
-fn made(
+pub(super) fn made(
     what: &str,
     op: impl FnOnce() -> Result<BooleanResult<f64>, BooleanError>,
 ) -> BooleanBody<f64> {
@@ -121,7 +121,7 @@ fn made(
 /// `made` holds `want`, by the enclosure of its volume and what a wall may
 /// stray from its screw; four walls of it are the screw's; and what each of
 /// their edges states names the walls that the edge lies on.
-fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
+pub(super) fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
     let body = &made.body;
     let (measured, general) = general_routes_of(|| {
         topo::validate_geometric(body, tol()).unwrap_or_else(|e| panic!("{what}: {e:?}"));
@@ -147,7 +147,7 @@ fn holds(what: &str, made: &BooleanBody<f64>, want: f64) {
 
 /// Every edge of a screw's wall is a row or a column of a wall that it lies
 /// on, by that wall's own slot.
-fn states_its_walls(what: &str, body: &topo::Body<f64>) {
+pub(super) fn states_its_walls(what: &str, body: &topo::Body<f64>) {
     for edge in body.edge_views() {
         let sides = topo::readback::edge_sides(body, edge.key()).unwrap();
         let faces = [sides.plus.face, sides.minus.face];
@@ -170,7 +170,7 @@ fn states_its_walls(what: &str, body: &topo::Body<f64>) {
 }
 
 /// The census of the whole body, and its mesh.
-fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
+pub(super) fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
     holds(what, made, want);
     let ((), general) = general_routes_of(|| {
         topo::validate_pseudomanifold(&made.body, made.contacts(), tol())
@@ -181,13 +181,13 @@ fn stands(what: &str, made: &BooleanBody<f64>, want: f64) {
 }
 
 /// What a bar of `radius` and `height` holds.
-fn bar_volume(radius: f64, height: f64) -> f64 {
+pub(super) fn bar_volume(radius: f64, height: f64) -> f64 {
     PI * radius * radius * height
 }
 
 /// The plate `[0, thick]` less a tap that runs `past` it at each end, and
 /// what is left of it.
-fn tapped(
+pub(super) fn tapped(
     pose: &Pose,
     start: (f64, f64),
     thick: f64,
@@ -200,7 +200,7 @@ fn tapped(
 
 /// The four bodies, by `check`: a tap through a plate, a ring less a tap, a
 /// bar less that die, and a bar joined on each end of a thread.
-fn every_body(
+pub(super) fn every_body(
     what: &str,
     pose: &Pose,
     start: (f64, f64),

@@ -67,7 +67,7 @@ pub(super) fn m6_climb() -> f64 {
     P * (PI * (0.125 * R * R + 0.25 * low * low) + 2.0 * flank)
 }
 
-fn polygon<T: Decide + geom::StoresFoot>(
+pub(super) fn polygon<T: Decide + geom::StoresFoot>(
     at: &[(f64, f64)],
     plane: SketchPlane<T>,
 ) -> ValidatedProfile<T> {
@@ -84,7 +84,7 @@ fn polygon<T: Decide + geom::StoresFoot>(
 }
 
 /// A rectangle about `(x, 0)`.
-fn box_at<T: Decide + geom::StoresFoot>(
+pub(super) fn box_at<T: Decide + geom::StoresFoot>(
     x: f64,
     (w, h): (f64, f64),
     plane: SketchPlane<T>,
@@ -93,7 +93,7 @@ fn box_at<T: Decide + geom::StoresFoot>(
     polygon(&[(x - a, -b), (x + a, -b), (x + a, b), (x - a, b)], plane)
 }
 
-fn rod<T: Decide + topo::AtRestPolicy>(
+pub(super) fn rod<T: Decide + topo::AtRestPolicy>(
     slide: f64,
     climb: f64,
     turns: f64,
@@ -108,7 +108,7 @@ fn rod<T: Decide + topo::AtRestPolicy>(
 }
 
 /// Square wire of a millimetre at five from the axis, two climbed a turn.
-fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, ScrewSweepError> {
+pub(super) fn spring<T: Decide + topo::AtRestPolicy>(turns: f64) -> Result<ScrewSwept<T>, ScrewSweepError> {
     let wire = box_at(5.0e-3, (P, P), SketchPlane::zx());
     let section = ScrewSection::Beside {
         profile: &wire,
@@ -394,7 +394,7 @@ fn a_section_of_arcs_is_swept() {
 
 /// One climb with a root of radius 0.144 mm, tangent to flanks that lean
 /// thirty degrees.
-fn rounded_root() -> PlanarChain<f64> {
+pub(super) fn rounded_root() -> PlanarChain<f64> {
     let (r, half, depth) = (0.144e-3, 30.0_f64.to_radians(), 0.4e-3);
     let end = r * half.cos();
     let up = depth - r + r * half.sin();
