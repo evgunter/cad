@@ -786,8 +786,10 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// out short of it
 /// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
-/// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
-/// 1e-9 and 1e-12 a graze so shallow refuses.
+/// and no evidence for the lens's volume, and it is read at 1e-6 alone. At
+/// 1e-9 the union and the difference build, and the lens, of 8e-16 m³, is
+/// too thin for the finish to decide its volume's sign, which ∩ alone may
+/// refuse on.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
@@ -813,6 +815,14 @@ fn a_rod_grazing_the_bulge_builds() {
                         format!("{why:?}").starts_with("Refused(Unaccounted")
                     }
                     Err(BooleanError::SplineCrossingUnsettled { .. }) => true,
+                    // The lens's volume is under what its quadrature reads.
+                    Err(BooleanError::ResultInvalid { findings }) => {
+                        op == BooleanOp::Intersect
+                            && matches!(
+                                findings.as_slice(),
+                                [topo::ValidationError::VolumeSignUnresolved { .. }]
+                            )
+                    }
                     _ => false,
                 };
                 if refused {
