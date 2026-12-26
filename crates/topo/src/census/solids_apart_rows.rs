@@ -123,7 +123,7 @@ fn left_of_the_pair(left: &Recorded) -> (Vec<CandidateRead>, usize) {
     };
     let gate = Some(CensusRead::BackstopContainment.erased());
     let decided = left.verdicts.iter().filter(|v| Some(v.predicate) == gate);
-    let open = (left.escalations.iter()).filter(|e| e.source.predicate == gate);
+    let open = (left.escalations.iter()).filter(|e| Some(e.source.predicate) == gate);
     let names = left.marks.iter().filter_map(named).collect();
     (names, decided.count() + open.count())
 }

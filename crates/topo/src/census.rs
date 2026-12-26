@@ -12503,6 +12503,8 @@ mod self_touch;
 #[cfg(test)]
 mod self_touch_curved;
 #[cfg(test)]
+mod rv1705_rows;
+#[cfg(test)]
 mod solids_apart_rows;
 #[cfg(test)]
 mod stand_clear_rows;
@@ -14973,6 +14975,9 @@ pub(crate) fn probe_vertices<P: Copy>(
     exempt: impl Fn(VertexKey) -> bool,
 ) -> Probe {
     if vertices.is_empty() {
+        if rv("empty") {
+            return Probe::AllOut;
+        }
         return Probe::NoVertex;
     }
     let (mut inside, mut outside, mut all_out) = (None, false, true);
@@ -14987,11 +14992,11 @@ pub(crate) fn probe_vertices<P: Copy>(
             }
             Ok(placed) => {
                 outside |= placed == SolidContainment::Out;
-                all_out &= placed == SolidContainment::Out;
+                all_out &= placed == SolidContainment::Out || rv("on");
                 Ok(false)
             }
             Err(why) if exempt(v) => {
-                all_out = false;
+                all_out &= rv("exempt");
                 if !matches!(why.refusal(), Ok(Refusal::Margin(_))) {
                     read_candidate(PASSED_VERTICES, [at, 0], || (CandidateRead::Unread, ()));
                 }
@@ -15713,6 +15718,29 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
     }
 }
 
+/// Review switches: the environment variable `RV`, or what [`rv_set`] says.
+static RV_ON: std::sync::RwLock<Option<Vec<String>>> = std::sync::RwLock::new(None);
+
+/// Sets the review switches.
+#[cfg(test)]
+pub(crate) fn rv_set(flags: &str) {
+    *RV_ON.write().unwrap() = Some(flags.split(',').map(str::to_owned).collect());
+}
+
+/// Whether the review switch `flag` is on.
+fn rv(flag: &str) -> bool {
+    if let Some(on) = RV_ON.read().ok().as_deref().and_then(Option::as_ref) {
+        return on.iter().any(|on| on == flag);
+    }
+    let all = std::env::var("RV").unwrap_or_default();
+    let on = all.split(',').map(str::to_owned).collect::<Vec<_>>();
+    let found = on.iter().any(|on| on == flag);
+    if let Ok(mut held) = RV_ON.write() {
+        *held = Some(on);
+    }
+    found
+}
+
 /// Why a pair of solids that is shown apart leaves nothing.
 const SHOWN_APART: &str = "two solids shown apart are apart whatever the gate or the probe left";
 
@@ -15789,7 +15817,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
     // unread.
     let every_shell_seen = |solid: SolidKey| {
         let mut shells = body.shells.iter().filter(|(_, shell)| shell.solid == solid);
-        shells.all(|(key, _)| shell_boxes.contains_key(&key))
+        rv("shells") || shells.all(|(key, _)| shell_boxes.contains_key(&key))
     };
     // The shells the gate reads: every shell but a VOID ([`gate_role`]),
     // and a shell whose role does not read is kept — the conservative
@@ -16157,7 +16185,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                         decided |= !separated && within;
                     }
                 }
-                let on_record = found || declared_only || coincident.is_some();
+                let on_record = (found || declared_only || coincident.is_some()) && !rv("record");
                 // **Why arm 2 decides the pair** — the one statement of the
                 // argument; the module and arm docs point here.
                 //
@@ -16262,7 +16290,7 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                     let mut undecided = Vec::new();
                     for (outer, inner) in [(sa, sb), (sb, sa)] {
                         let placed = probe(outer, inner);
-                        all_out &= placed == Probe::AllOut;
+                        all_out &= placed == Probe::AllOut || (rv("oneway") && outer == sb);
                         let why = match placed {
                             Probe::In(witness) => {
                                 interfered = true;
@@ -16329,8 +16357,17 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // nothing was found of the pair or left open about it, which
                 // would have pushed a finding above (`blocks`).
                 let probed = || {
-                    all_out && errors.len() == told && [sa, sb].into_iter().all(every_shell_seen)
+                    all_out && (errors.len() == told || rv("told")) && [sa, sb].into_iter().all(every_shell_seen)
                 };
+                if rv("main") {
+                    return if on_record || decided {
+                        CandidateRead::Stands
+                    } else if unclaimable || reaches {
+                        CandidateRead::Unread
+                    } else {
+                        CandidateRead::Clear
+                    };
+                }
                 if on_record || decided && !probed() {
                     CandidateRead::Stands
                 } else if unclaimable || reaches && !probed() {
@@ -16339,7 +16376,9 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                     CandidateRead::Clear
                 }
             };
-            let apart = |read: &CandidateRead| *read == CandidateRead::Clear;
+            let apart = |read: &CandidateRead| {
+                *read == CandidateRead::Clear && !rv("main") && !rv("nostep")
+            };
             read_candidate(BACKSTOP_SOLIDS, [i, j], || {
                 (k_stats::step(SHOWN_APART, read_pair, apart), ())
             });
