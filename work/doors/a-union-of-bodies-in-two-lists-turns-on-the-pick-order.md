@@ -2,8 +2,10 @@
 id: a-union-of-bodies-in-two-lists-turns-on-the-pick-order
 kind: issue
 title: A union of two bodies that placed lists share gives a different product by which is picked first
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
+pr: 11193
 priority: P1
 cost: M
 ---
@@ -29,3 +31,10 @@ PR 10758 settles it where the product lists one of the two itself: that one give
 - `[a, b]` and `[b, d]` far away: `b` gives its place in both orders, and no copy loses a body.
 - `[shell(g), b]`, `g = [a, c]`: the product lists `b` itself, so `b` gives its place. In a placed copy of that list it lists neither itself, and the one made first does.
 - `[a − l, l, c]`, `l = [b, d]`: both orders land in `b`'s place, since `b` cannot leave `l`.
+
+## Closed (2026-12-26)
+
+PR 11193: the result takes the place of one operand by a rule that does not ask
+which was picked first (`crates/viewer/README.md`, "Where the result goes";
+`Planning::written` in `crates/viewer/src/lists.rs`). Of two bodies in two placed
+lists, neither of which has both, one still goes from its copy: the page says so.
