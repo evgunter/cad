@@ -6432,7 +6432,7 @@ fn ring_side<T: geom_brep::ScalarLanes>(
 /// ([`loop_side::of_reading`], [`loop_side::sided`]): a decided side
 /// answers, a vertex on the run passes, and a refusal stands by its own
 /// standing ([`PointInLoopError::refusal`]).
-fn side_rung(
+pub(crate) fn side_rung(
     reading: Result<LoopContainment, PointInLoopError>,
 ) -> Rung<Result<bool, PointInLoopError>, PointInLoopError> {
     let placed = |at| match at {

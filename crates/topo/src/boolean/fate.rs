@@ -38,7 +38,7 @@
 //! (`finish::discarded`).
 
 use geom_brep::LeverBounds;
-use geom_core::ladder::{Climb, Rung};
+use geom_core::ladder::Rung;
 use geom_core::period::Period;
 use geom_core::{Band, Decide, Lever, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
@@ -1282,33 +1282,7 @@ fn rehome<T: geom_brep::ScalarLanes>(
                 else {
                     return Rung::Aborts(Err(desync("a ring's vertex has no point")));
                 };
-                // On the carrier `new` shares as closely as the operand's own
-                // reading, or the contact that minted it, puts it.
-                let held = crate::held::Held::in_band(p);
-                let at = crate::contain::placement_on_carrier(body, new, held, band).map(
-                    |(at, _, _)| {
-                        match at {
-                            // OffCarrier → Out.
-                            super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
-                            super::CurvedPlacement::Trim(at) => at,
-                        }
-                    },
-                );
-                match at {
-                    Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
-                    Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
-                    // The face was just made by the driver: one that does not
-                    // resolve is a desync.
-                    Err(super::ContainError::StaleFace(face)) => {
-                        crate::contain::driver_face_stale(face)
-                    }
-                    // Every other refusal is kept, or aborts, as the door's
-                    // refusal states it is ([`super::ContainError::refusal`]).
-                    Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
-                    // On the new face's boundary, or a curved region with no
-                    // verdict: the vertex says nothing.
-                    Ok(_) => Rung::Passes,
-                }
+                ring_vertex_rung(body, new, p, band)
             });
         match placed? {
             Some(true) => moved.push(ring),
@@ -1320,6 +1294,40 @@ fn rehome<T: geom_brep::ScalarLanes>(
         body.ring_move_minting(ring, new, tol)?;
     }
     Ok(())
+}
+
+/// One ring vertex `p` placed in `new`, as [`rehome`]'s rung: inside or
+/// outside answers, a vertex on the boundary passes, and a refusal stands by
+/// its own standing.
+fn ring_vertex_rung<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    new: FaceKey,
+    p: Point3<T>,
+    band: Band,
+) -> Rung<Result<bool, BooleanError>, BooleanError> {
+    // On the carrier `new` shares as closely as the operand's own
+    // reading, or the contact that minted it, puts it.
+    let held = crate::held::Held::in_band(p);
+    let at = crate::contain::placement_on_carrier(body, new, held, band).map(|(at, _, _)| {
+        match at {
+            // OffCarrier → Out.
+            super::CurvedPlacement::OffCarrier => Some(super::FaceContainment::Out),
+            super::CurvedPlacement::Trim(at) => at,
+        }
+    });
+    match at {
+        Ok(Some(super::FaceContainment::In)) => Rung::Answers(Ok(true)),
+        Ok(Some(super::FaceContainment::Out)) => Rung::Answers(Ok(false)),
+        // The face was just made by the driver: one that does not
+        // resolve is a desync.
+        Err(super::ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
+        // Every other refusal is kept, or aborts, as the door's
+        // refusal states it is ([`super::ContainError::refusal`]).
+        Err(e) => geom_core::ladder::rung_or_abort(e.refusal(), contained(e, ""), Err),
+        // On the new face's boundary, or a curved region with no
+        // verdict: the vertex says nothing.
+        Ok(_) => Rung::Passes,
+    }
 }
 
 /// The kept edge's `curve` as a chord's spec, run in its own sense
@@ -3004,3 +3012,7 @@ mod declined_normal_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "ring_side_question_rows.rs"]
+mod ring_side_question_rows;

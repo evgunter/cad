@@ -846,7 +846,7 @@ fn insides_at<T: Decide + crate::props::AtRestPolicy>(
     let on = || {
         // `Witness` read the other way up from the witness ladder's table
         // (`witness_rung`): here `On` answers and a side passes.
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+        // any-climb: pin — a_witness_on_a_shell_answers_past_one_in_band
         let on = climb_evidence(Answering::Any, probed.clone(), |(t, other)| {
             let unread =
                 |rung| read_candidate(SHELL_ENCLOSERS, [i, t], || (CandidateRead::Unread, rung));
@@ -995,3 +995,7 @@ mod rung_three_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "insides_question_rows.rs"]
+mod insides_question_rows;

@@ -191,7 +191,7 @@ pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
 /// No vertex places and one was kept: the refusal ranked first. Or a refusal
 /// `read` aborts on.
 pub(crate) fn side_of_a_loop_the_division_does_not_cross<E>(
-    name: impl geom_core::k_stats::Names,
+    name: impl geom_core::decision::Names,
     vertices: impl IntoIterator<Item = VertexKey>,
     read: impl FnMut(VertexKey) -> Rung<Result<bool, E>, E>,
 ) -> Result<Option<bool>, E> {
