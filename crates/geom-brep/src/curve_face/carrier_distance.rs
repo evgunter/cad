@@ -300,8 +300,8 @@ pub const fn uncertified_fault(diag: Option<geom_core::Indeterminate>) -> MeetFa
 
 /// **Whether every point of `carrier` over `run` is decided on
 /// `surface`**: within the band's zero of it. `false` on a surface with no
-/// distance here (a spline, and a cone but for a line's run). Both of the
-/// run's ends are read, so `run.root` need not be held on the surface.
+/// distance here ([`foot`]). Both of the run's ends are read, so `run.root`
+/// need not be held on the surface.
 pub fn run_on<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -332,9 +332,8 @@ pub enum RunReading {
     /// band's gap (with its diagnosis), or its certificate ran out though
     /// every point read was within the band's zero (`None`).
     Uncertified(Option<geom_core::Indeterminate>),
-    /// The surface has no distance here (a spline, and a cone but for a
-    /// line's run): no run is read, and an end rule reads its chords alone,
-    /// as it always has there.
+    /// The surface has no distance here ([`foot`]): no run is read, and an
+    /// end rule reads its chords alone.
     Unread,
 }
 
@@ -347,6 +346,10 @@ pub enum RunReading {
 /// [`ConvexLine`] reads rests on that: the root's own point is not read, so
 /// a root enclosed over a long stretch of a line at a shallow tilt is
 /// joined as the exact root is. Any other run reads it.
+///
+/// A conic's or a spline's run on a cone is read by the cone's reach over
+/// that run ([`reach_over`]), and near the apex, where that is no length, by
+/// how far the run goes alone.
 pub fn run_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -841,9 +844,8 @@ impl<T: Decide> ConeLine<T> {
 /// **The carrier's point at `t` read by its distance from the surface**:
 /// on within the band's zero, off past it, [`RunReading::EndInGap`] in
 /// its gap, and [`RunReading::Unread`] on a surface with no distance here
-/// (a spline, and a cone but for a line's). A line's height over a plane is
-/// read off its stored terms, as its pose reads it
-/// ([`crate::within_band::line_height`]).
+/// ([`foot`]). A line's height over a plane is read off its stored terms, as
+/// its pose reads it ([`crate::within_band::line_height`]).
 pub(super) fn end_reading<T: Decide>(
     surface: &geom::Surface<T>,
     carrier: &geom::Curve3<T>,
@@ -1376,8 +1378,7 @@ pub enum Between {
 ///
 /// An end rule's reading ([`run_reading`]) is not this one. It reads the
 /// run's ends as one question, which a held root's gap would leave open,
-/// so of a line it reads the end alone; and of a conic or a spline on a
-/// cone it reads no run ([`RunReading::Unread`]).
+/// so of a line it reads the end alone.
 ///
 /// The reading's decisions stand on the node; its escalations do so only
 /// where the answer is `Undecided`. A piece whose bound did not decide is

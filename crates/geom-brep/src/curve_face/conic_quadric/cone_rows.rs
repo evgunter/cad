@@ -591,6 +591,11 @@ fn certified_answers_hold_against_the_quadric_form() {
             "ε {eps}: {certified} certified, {misses} misses, {apex} at the apex, \
              {uncertain} uncertain or escalated"
         );
+        let (answered, read) = (certified + misses, certified + misses + apex + uncertain);
+        assert!(
+            10 * answered >= 9 * read,
+            "ε {eps}: {answered} of {read} answered"
+        );
     }
 }
 
@@ -687,6 +692,11 @@ fn grazes_and_apex_passes_never_certify_what_they_cannot() {
             }
         }
         println!("ε {eps}: {certified} certified, {misses} misses, {refused} refused");
+        let read = certified + misses + refused;
+        assert!(
+            2 * (certified + misses) >= read,
+            "ε {eps}: {refused} of {read} refused"
+        );
     }
 }
 

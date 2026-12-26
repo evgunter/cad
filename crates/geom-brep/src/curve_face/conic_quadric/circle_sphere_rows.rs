@@ -548,5 +548,5 @@ fn an_arc_held_round_ellipses_roots_land_at_the_truths() {
             }
         }
     }
-    assert!(certified >= 4, "the poses certify ({certified} roots)");
+    assert!(certified >= 6, "the poses certify ({certified} roots)");
 }

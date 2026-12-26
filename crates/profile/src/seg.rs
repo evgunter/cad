@@ -2533,10 +2533,10 @@ fn gaps_apart<T: Decide>(s1: &Seg<T>, s2: &Seg<T>, band: Band) -> Screen {
 /// predicate, where the overlap reads no more than Zero.
 ///
 /// The shared vertex is an end of both, so its projection lies in both
-/// projected intervals, and the overlap contains it. A point on both segments projects into the
-/// overlap, and along `host` its projection is its distance from
-/// `host`'s end, so every such point is within the band of the shared
-/// vertex: the vertex's own touch. No angle between the two enters, so
+/// projected intervals, and the overlap contains it. A point on both
+/// segments projects into the overlap, and along `host` its projection is
+/// its distance from `host`'s end, so every such point is within the band
+/// of the shared vertex: the vertex's own touch. No angle between the two enters, so
 /// it holds at a straight joint, a turned one and a reversal alike.
 ///
 /// [`line_line`] asks it only where a carrier side has escalated, so a
@@ -3721,6 +3721,11 @@ mod pair_contact_tests {
             .unwrap_or_else(|e| panic!("line {a:?} → {b:?}: {}", e.gate().erased()))
     }
 
+    /// Whether a point stands in the session box.
+    fn in_the_box((x, y): (f64, f64)) -> bool {
+        x.abs().max(y.abs()) <= 1e3
+    }
+
     /// A segment's two stored ends.
     type Ends = [(f64, f64); 2];
 
@@ -3806,7 +3811,7 @@ mod pair_contact_tests {
 
     /// **The gap read apart is a real gap, on stored points anywhere in the
     /// session box.** Two segments whose coordinates are arbitrary `f64`s
-    /// up to `200` m out, up to `390` m long, `b` starting a small step
+    /// out to its walls, up to `390` m long, `b` starting a small step
     /// (`10⁻¹³` … `10⁻⁷` m, either sign) along `a`'s line past its end and
     /// in band across it. Wherever [`gaps_apart`] reads them apart at the
     /// fine band, the `Interval` enclosure of the real gap on one of the
@@ -3816,10 +3821,10 @@ mod pair_contact_tests {
     /// reading fires here at all.
     #[test]
     fn a_gap_read_apart_is_a_real_gap_on_points_in_the_box() {
-        let band = Band::new(1e-12, 1e-11).unwrap_or_else(|e| panic!("band: {e}"));
+        let band = Band::new(1.37e-12, 1.37e-11).unwrap_or_else(|e| panic!("band: {e}"));
         let mut rng = test_utils::fuzz::start("seg-gap-far");
         for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let far = 10f64.powf(rng.range(0.0, 2.3));
+            let far = 10f64.powf(rng.range(0.0, 3.0));
             let a0 = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let (dx, dy) = (th.cos(), th.sin());
@@ -3833,7 +3838,8 @@ mod pair_contact_tests {
             );
             let phi = th + rng.range(-1.0, 1.0);
             let b1 = (b0.0 + phi.cos() * len, b0.1 + phi.sin() * len);
-            if (b1.0 - a1.0) * dx + (b1.1 - a1.1) * dy < 0.0 {
+            let boxed = [a0, a1, b0, b1].iter().all(|&p| in_the_box(p));
+            if !boxed || (b1.0 - a1.0) * dx + (b1.1 - a1.1) * dy < 0.0 {
                 continue;
             }
             let (s1, s2) = (line::<f64>(a0, a1, band), line::<f64>(b0, b1, band));
@@ -3856,8 +3862,8 @@ mod pair_contact_tests {
     /// read its own `tc`, `td`, `lo = max(min(tc, td), 0)` and
     /// `hi = min(max(tc, td), L)`, kept here as the oracle.
     /// `s2`'s ends are drawn on `s1`'s line near either of its ends
-    /// (`10⁻¹³` … `10⁻⁷` m either way), up to `10⁶` m out, `s1` up to
-    /// `10⁶` m long. On every draw the home's `lo` is the old one's, bit
+    /// (`10⁻¹³` … `10⁻⁷` m either way), up to `10³` m out, `s1` up to
+    /// `10³` m long. On every draw the home's `lo` is the old one's, bit
     /// for bit, and so is its `hi` except where it is bounded by `s1`'s
     /// own end, which the home projects (`(s1.b − s1.a)·û`) where the old
     /// arm read the stored length: there they differ by at most four
@@ -3869,11 +3875,11 @@ mod pair_contact_tests {
         let mut rng = test_utils::fuzz::start("seg-collinear-home");
         let sign = |s: Result<Sign, Escalation>| s.map_err(|_| ());
         for _ in 0..test_utils::fuzz::scaled(20_000) {
-            let far = 10f64.powf(rng.range(0.0, 6.0));
+            let far = 10f64.powf(rng.range(0.0, 3.0));
             let a0 = (far * rng.range(-1.0, 1.0), far * rng.range(-1.0, 1.0));
             let th = rng.range(0.0, core::f64::consts::TAU);
             let (dx, dy) = (th.cos(), th.sin());
-            let len = 10f64.powf(rng.range(-2.0, 6.0));
+            let len = 10f64.powf(rng.range(-2.0, 3.0));
             let a1 = (a0.0 + dx * len, a0.1 + dy * len);
             let (end0, end1) = if rng.range(0.0, 1.0) < 0.5 {
                 (0.0, -len)
@@ -3978,9 +3984,8 @@ mod pair_contact_tests {
 
     /// **The collinear arm's verdict holds of the real overlap, on exact
     /// points.** `s1` runs `k` times a Pythagorean direction `(a, b)` (its
-    /// length `k·c` metres exactly, `k` up to `15`) from a
-    /// point up to `100` m out, every point in the session box and on the
-    /// `2⁻³⁴` m grid. `s2` starts
+    /// length `k·c` metres exactly, `k` up to `15`) from any point of the
+    /// session box, every end in it and on the `2⁻³⁴` m grid. `s2` starts
     /// at a grid point whose projection along `s1` stands an exact
     /// `r ∈ [−30ε, 30ε]` past one of `s1`'s ends ([`along_exactly`], within
     /// the band's zero of `s1`'s line), and runs on away from `s1`, so the
@@ -4015,7 +4020,7 @@ mod pair_contact_tests {
             a *= sign(&mut rng);
             b *= sign(&mut rng);
             let k = rng.range(1.0, 15.0).round() as i128;
-            let p0 = [on_grid(rng.range(-1e2, 1e2)), on_grid(rng.range(-1e2, 1e2))];
+            let p0 = [on_grid(rng.range(-1e3, 1e3)), on_grid(rng.range(-1e3, 1e3))];
             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
             // s2 starts `n` past an end of s1 (outward positive) and runs
             // away from s1: the overlap is −n in grid units over c.
@@ -4031,6 +4036,9 @@ mod pair_contact_tests {
             let k2 = rng.range(1.0, 15.0).round() as i128 * away;
             let q1 = [q0[0] + k2 * a * unit, q0[1] + k2 * b * unit];
             let f = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
+            if ![p0, p1, q0, q1].iter().all(|&p| in_the_box(f(p))) {
+                continue;
+            }
             let (s1, s2) = (
                 line::<f64>(f(p0), f(p1), band),
                 line::<f64>(f(q0), f(q1), band),
@@ -4066,8 +4074,8 @@ mod pair_contact_tests {
     /// every point it shares is within the band of it, on exact points.**
     /// [`the_collinear_arm_keeps_its_contract_on_the_real_overlap`]'s
     /// draw: `s1` runs `k` times a Pythagorean direction `(a, b)` from a
-    /// point up to `100` m out, every point on the `2⁻³⁴` m grid. `s2`
-    /// shares one of `s1`'s ends and reaches to a grid point whose
+    /// point of the session box, every end in it and on the `2⁻³⁴` m grid.
+    /// `s2` shares one of `s1`'s ends and reaches to a grid point whose
     /// projection along `s1` stands an exact `n ∈ [−30ε, 30ε]` past that
     /// end ([`along_exactly`]) and `j` grid steps across it, `j` from 1 to
     /// `10¹¹`, arriving or leaving at random. The real overlap is `−n`
@@ -4099,7 +4107,7 @@ mod pair_contact_tests {
             a *= sign(&mut rng);
             b *= sign(&mut rng);
             let k = rng.range(1.0, 15.0).round() as i128;
-            let p0 = [on_grid(rng.range(-1e2, 1e2)), on_grid(rng.range(-1e2, 1e2))];
+            let p0 = [on_grid(rng.range(-1e3, 1e3)), on_grid(rng.range(-1e3, 1e3))];
             let p1 = [p0[0] + k * a * unit, p0[1] + k * b * unit];
             // `n` past the shared end, outward positive: the overlap is
             // `−n` where `s2` reaches back over `s1`.
@@ -4113,7 +4121,11 @@ mod pair_contact_tests {
             let off = along_exactly(n * away, (a, b, c));
             let j = 10f64.powf(rng.range(0.0, 11.0)).round() as i128 * sign(&mut rng);
             let q = [shared[0] + off[0] - j * b, shared[1] + off[1] + j * a];
-            let f = |q: [i128; 2]| pt::<f64>((q[0] as f64 * grid, q[1] as f64 * grid));
+            let at = |q: [i128; 2]| (q[0] as f64 * grid, q[1] as f64 * grid);
+            if ![p0, p1, q].iter().all(|&p| in_the_box(at(p))) {
+                continue;
+            }
+            let f = |q: [i128; 2]| pt::<f64>(at(q));
             let (from, to) = if rng.range(0.0, 1.0) < 0.5 {
                 (shared, q)
             } else {

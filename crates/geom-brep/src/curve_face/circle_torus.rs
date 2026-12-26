@@ -2084,18 +2084,18 @@ mod tests {
         }
     }
 
-    /// **A shallow crossing's root stands for its true root, or the door
-    /// refuses.** At these poses the residual's slope along the carrier at
-    /// a root is `1e-8`–`1e-6`, so the `f64` residual's rounding moves its
+    /// **A shallow crossing's root stands for its true root.** At these
+    /// poses the residual's slope along the carrier at a root is
+    /// `1e-8`–`1e-6`, so the `f64` residual's rounding moves its
     /// sign change by up to 1.66e-9 m of arc, 166 bands at `ε = 1e-12`,
     /// while the root still reads ON the torus. Each pose is outside the
-    /// band (at least 1.2 `Kε` deep); on both lanes a certified answer
-    /// must hold the settled standard against the exact oracle
+    /// band (at least 1.2 `Kε` deep), and on both lanes is answered; the
+    /// answer must hold the settled standard against the exact oracle
     /// ([`super::super::conic_oracle::settled`]: the count, which root
     /// each stands for, and its point's distance, not where along the arc
     /// it stands), each end of an `Interval` root judged.
     #[test]
-    fn a_shallow_crossings_root_is_within_the_band_or_refused() {
+    fn a_shallow_crossings_root_is_answered_within_the_band() {
         let band = Band::new(1e-12, 1e-11).unwrap();
         for (label, v, _) in SHALLOW_POSES {
             let (carrier, torus) = shallow_pose(&v);
@@ -2109,12 +2109,7 @@ mod tests {
             ] {
                 let roots = match got {
                     Ok(roots) => roots,
-                    Err(what) if what.starts_with("unsettled") || what.starts_with("refused") => {
-                        continue;
-                    }
-                    Err(what) => {
-                        panic!("{label} ({lane}): a refusal or the true roots, got {what}")
-                    }
+                    Err(what) => panic!("{label} ({lane}): the true roots, got {what}"),
                 };
                 for end in [|r: &(f64, f64)| r.0, |r: &(f64, f64)| r.1] {
                     let at: Vec<f64> = roots.iter().map(end).collect();

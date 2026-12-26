@@ -5,10 +5,10 @@
 //! [`CircleRoots`]; the first harmonic's root finding lives here, and a
 //! degree-two or higher residual's in [`crate::half_angle`], read past
 //! what it refuses, and the door rows' test readers read a method's
-//! answer in the door's vocabulary (`door_shape`). Every door has one shape: `(carrier, t0, t1, surface,
-//! band)`. A torus door refuses in [`DoorRefusal`]: a wrong kind is
-//! [`DoorRefusal::Invariant`], and an in-band classifying sign is
-//! [`DoorRefusal::Escalated`]. The conic × quadric door refuses in its
+//! answer in the door's vocabulary (`door_shape`). Every door has one
+//! shape: `(carrier, t0, t1, surface, band)`. A torus door refuses in
+//! [`DoorRefusal`]: a wrong kind is [`DoorRefusal::Invariant`], and an
+//! in-band classifying sign is [`DoorRefusal::Escalated`]. The conic × quadric door refuses in its
 //! own [`super::conic_quadric::ConicQuadricRefusal`], naming the
 //! surface's arm. The caller names the decision an escalation is.
 //!

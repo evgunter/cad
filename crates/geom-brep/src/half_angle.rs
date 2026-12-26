@@ -752,9 +752,9 @@ pub(crate) struct Placed<T> {
 /// A root whose residual does not read on the surface ([`placed_between`]).
 pub(crate) struct Unplaced<T> {
     pub(crate) why: RootRefusal,
-    /// Where the root lies: its bracket, ascending, where the residual at
-    /// the root is in the band's gap. `None` says no more than the stretch.
-    pub(crate) within: Option<(T, T)>,
+    /// The root and where it lies, its bracket, where the residual at the
+    /// root is in the band's gap. `None` says no more than the stretch.
+    pub(crate) located: Option<Located<T>>,
 }
 
 /// **The one root on a stretch, placed**: `residual`'s sign change
@@ -830,14 +830,21 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
         Ok(Sign::Zero) => Ok(Placed { root, bracket }),
         Err(diag) => Err(Unplaced {
             why: RootRefusal::Touch(N::erase(diag)),
-            within: (lo.is_bounded() && hi.is_bounded()).then(|| (lo.min(hi), lo.max(hi))),
+            located: (lo.is_bounded() && hi.is_bounded()).then(|| Located {
+                root,
+                slack: Bisected {
+                    lo: lo.min(hi),
+                    hi: lo.max(hi),
+                    speed_hi,
+                },
+            }),
         }),
         Ok(Sign::Positive | Sign::Negative) => Err(Unplaced {
             why: Unsettled::Meter {
                 row: row.predicate(),
             }
             .into(),
-            within: None,
+            located: None,
         }),
     }
 }
@@ -981,11 +988,13 @@ struct Walk<T> {
     refused: Vec<UnsettledPiece<T>>,
 }
 
-/// **A root the walk located and its slack meter refused**
-/// ([`RootSlack`]): the root bisected on its monotone piece, and the
-/// parameters its slack away each side, held as a bracket's two scalars
-/// and read as one ([`Self::ends`], [`Self::length`]), though the
-/// residual's sign is proved at neither.
+/// **A root the walk located and did not place**: the root bisected on
+/// its monotone piece, and the parameters it lies between, held as a
+/// bracket's two scalars and read as one ([`Self::ends`],
+/// [`Self::length`]). Its slack meter refused it ([`RootSlack`]), and they
+/// are the parameters its slack away each side, the residual's sign proved
+/// at neither; or its residual reads in the band's gap
+/// ([`placed_between`]), and they are its own bracket's ends.
 ///
 /// The piece holds one root of `F`, and the true one lies within the
 /// slack of the root bisected: so the window holds the piece's root.
@@ -1471,7 +1480,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
             let Placed { root, bracket } =
                 match placed_between(residual, ((l, sl), r), (mid, speed_hi), rows.side(), band) {
                     Ok(placed) => placed,
-                    Err(unplaced) => return Step::Stop((None, unplaced.why)),
+                    Err(unplaced) => return Step::Stop((unplaced.located, unplaced.why)),
                 };
             if let Some(meter) = slack {
                 // `|F|` at the root, true to within `reach`: the true root

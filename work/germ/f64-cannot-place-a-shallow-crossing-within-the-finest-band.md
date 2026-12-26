@@ -6,7 +6,6 @@ status: closed
 opened: 2026-10-02
 priority: P3
 cost: H
-design: true
 refs: [3847]
 closed: 2026-12-26
 branch: oneround/conic-root-slacks

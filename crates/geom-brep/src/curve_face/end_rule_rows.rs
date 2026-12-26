@@ -484,8 +484,8 @@ fn a_run_is_on_the_surface_only_where_its_whole_length_is_in_band() {
     );
     let run = Run { root: -z, end: z };
     assert!(crate::implicit_residual(&cone, rim.eval(z)).abs() < 0.1 * z);
-    assert_eq!(run_reading(&cone, &rim, run, band()), RunReading::Unread);
-    assert!(!run_on(&cone, &rim, run, band()));
+    assert_eq!(run_reading(&cone, &rim, run, band()), RunReading::On);
+    assert!(run_on(&cone, &rim, run, band()));
 }
 
 /// **Where only the 1-Lipschitz bound reads, it reads the whole reach**:

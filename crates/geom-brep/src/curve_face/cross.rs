@@ -96,11 +96,11 @@ impl<V> OnSpan<V> {
 /// **Where a meeting's root is on the carrier**: solved, or proposed.
 ///
 /// A root in closed form (the plane crossing, a line's quadratic and
-/// quartic, a conic's first-harmonic core, the pose's touch) is *solved*:
-/// it is a `T`, and at a dual it carries the crossing's own tangent. A
-/// root a search found (a spline arm's, a conic's bisected on the
-/// general lane, or a line's on a spline chart) is *proposed*
-/// ([`Proposal`]): it holds no `T`.
+/// quartic, a circle's on a sphere, the pose's touch) is *solved*: it is a
+/// `T`, and at a dual it carries the crossing's own tangent. A root a
+/// search found (a spline arm's, a conic's bisected on the surface's
+/// residual, or a line's on a spline chart) is *proposed* ([`Proposal`]):
+/// it holds no `T`.
 #[derive(Clone, Copy, Debug)]
 pub enum Place<T: Real> {
     /// A root in closed form.
@@ -1233,8 +1233,8 @@ pub(super) type WalkWindow<T> = ((T, T), WindowOf<T>, Left);
 pub(super) enum WindowOf<T> {
     /// A stretch the walk could not read, on the method's fault.
     Stretch(MeetFault),
-    /// One root's slack ([`crate::half_angle::Located`]), on the method's
-    /// fault.
+    /// One root's slack or bracket ([`crate::half_angle::Located`]), on the
+    /// method's fault.
     Root(crate::half_angle::Located<T>, MeetFault),
     /// A span end's, on the reading of its own point in the band's gap of
     /// the surface.
@@ -1532,8 +1532,14 @@ impl<T: Decide> Walked<T> {
                 Err(unplaced) => match unplaced.why {
                     RootRefusal::Fault(fault) => return Err(fault.readings()),
                     why => {
-                        let window = unplaced.within.unwrap_or((from, to));
-                        found.push_window((window, WindowOf::Stretch(why.into())));
+                        let fault = why.into();
+                        found.push_window(
+                            unplaced
+                                .located
+                                .map_or(((from, to), WindowOf::Stretch(fault)), |root| {
+                                    (root.ends(), WindowOf::Root(root, fault))
+                                }),
+                        );
                     }
                 },
             }
@@ -1643,7 +1649,7 @@ impl<T: Decide> Walked<T> {
 /// against the surface ([`super::carrier_distance::end_reading`]): read
 /// neither way, that end's refusal ([`CrossWhy::End`]); decided either
 /// way, [`MeetFault::Contradiction`]. On a surface with no
-/// distance here (a spline, and a cone but for a line's end) the carrier's
+/// distance here (a spline, a spheroid, a spindle's sheet) the carrier's
 /// end is unread and nothing is checked.
 pub fn ends_agree<T: Decide>(
     span: &Span<'_, T>,
@@ -1922,9 +1928,10 @@ fn met<T: crate::ScalarLanes>(
 ///   this end reads on. An end in the gap is never held so: a run with a
 ///   point in the gap joins neither way;
 /// - decided on, and joined by a run to `apex`, the pose's singular point
-///   ([`Pose::Through`]): the span meets the surface there, and the pose,
-///   not a meeting, says so. An end between the band's zero and its
-///   escalation from the apex never comes here: the pose refuses it;
+///   ([`Pose::Through`]), from its copy nearest that end: the span meets
+///   the surface there, and the pose, not a meeting, says so. An end
+///   between the band's zero and its escalation from the apex never comes
+///   here: the pose refuses it;
 /// - otherwise the end is refused, a window of the escalation about it
 ///   (the whole span where it has none, [`super::escalation_reach`]):
 ///   where it is in the gap, as that end's, on its own reading
@@ -1945,7 +1952,7 @@ fn met<T: crate::ScalarLanes>(
 /// An end a window holds is not read: the window already refuses there,
 /// and a reader that sets it aside as off the face sets the end aside
 /// with it. The other end is read on its own. A surface with no distance
-/// here (a spline, and a cone but for a line's end) reads no end, and
+/// here (a spline, a spheroid, a spindle's sheet) reads no end, and
 /// nothing is owed.
 ///
 /// Answers whether a ring that holds an end was left open
