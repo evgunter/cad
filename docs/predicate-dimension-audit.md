@@ -3857,12 +3857,19 @@ Notes (verified honest, kept for the design conversation):
   - The answer is logged, once for each span, as `WedgeChartRead::Span`
     `Positive`: the crease keeps its sign over it. Any cut that carries every
     piece proves that.
-  - What a carried piece **leaves undecided is on the record**, at a middle
-    station as at the walk's own. A span's own reading is there only where
-    the span is refused, since its halves otherwise say what it did not.
+  - What a carried piece **leaves undecided is on the record**: what the size
+    of cell that carries it read past, as whether a closed wall's seam is
+    reached, and what is open at a middle station. A size that does not carry
+    leaves nothing where a finer one, or the halves, do. Where the halves
+    refuse or leave something open, the span's own reading leads their one
+    escalation, since a narrower box may carry the span whole.
 
   **Kind: search.** **Carried as `k_stats::unlogged_but_escalations("F95",
   ..)`**, its escalations forwarded either way. Not a `decide_flagged` site;
-  `LEDGER_FLAGGED_SITES` does not move. Rows, in `geom-brep` `edge_wedge`:
-  `a_span_carried_in_halves_leaves_nothing_open` and
-  `a_box_of_walls_turning_together_answers_as_every_member`.
+  `LEDGER_FLAGGED_SITES` does not move. Rows, in `geom-brep`
+  `edge_wedge/tests/carry_rows.rs`:
+  `a_span_carried_in_halves_leaves_nothing_open`,
+  `a_carried_span_leaves_one_verdict_however_it_is_cut`,
+  `a_carried_span_says_what_its_walls_left_open`,
+  `a_box_of_walls_turning_together_answers_as_every_member` and
+  `a_box_about_a_walls_seam_answers_as_every_member`.

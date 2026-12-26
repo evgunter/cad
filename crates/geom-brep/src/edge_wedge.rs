@@ -1170,7 +1170,8 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 ));
             };
             // How the span is cut is no decision, and the one verdict that it
-            // is carried is logged below. What a piece left open stands.
+            // is carried is logged below. What a carried piece leaves open
+            // stands (`carry`).
             let carried = geom_core::k_stats::unlogged_but_escalations(
                 "F95",
                 || self.carry(span.ends, reads, 0, &mut budget, reach, band),
@@ -1254,7 +1255,13 @@ impl<T: Decide> WedgeWalk<'_, T> {
             },
         );
         let cause = match climbed {
-            Climb::Answered { .. } => return Ok(()),
+            Climb::Answered { .. } => {
+                // The size that carries the span may read past something it
+                // left undecided, as whether a wall closes at a seam that
+                // the span may reach. Its bound holds only where that is so.
+                let _ = went_without.rests();
+                return Ok(());
+            }
             Climb::Undecided(cause) => cause,
             Climb::Passed => unread(),
         };
@@ -1283,20 +1290,33 @@ impl<T: Decide> WedgeWalk<'_, T> {
             });
         }
         budget.spend(1);
-        // Halves that carry the span say what its own ladder did not, and one
-        // that does not leaves the span resting on it.
-        self.carry_halves(ends, (reads, held[0].about), depth, budget, reach, band)
-            .inspect_err(|_| {
-                let _ = went_without.rests();
-            })
+        #[cfg(test)]
+        HALVED.with(|halved| halved.set(halved.get() + 1));
+        let (carried, left) = Wanting::reading(
+            "what the halves leave undecided is said after what the span whole did",
+            || self.carry_halves(ends, reads, held[0].about, depth, budget, reach, band),
+        );
+        // Halves that carry the span and leave nothing open say what its own
+        // ladder did not. Otherwise the span's reading leads: a narrower box
+        // may carry it whole, and then reads no middle.
+        if carried.is_err() || left.undecided().is_some() {
+            let _ = went_without.then(left).rests();
+        }
+        carried
     }
 
-    /// [`Self::carry`] over each half of a span, about a station read at its
-    /// middle, which must read the sign of `reference`, its ends'.
+    /// [`Self::carry`] over each half of a span, its ends read `reads`, about
+    /// a station read at its middle, which must read the sign of `reference`,
+    /// its ends'.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "`carry`'s own, and the sign that the middle is held against"
+    )]
     fn carry_halves(
         &self,
         [a, b]: [Station<T>; 2],
-        (reads, reference): ([Option<SineReading<T>>; 2], T),
+        reads: [Option<SineReading<T>>; 2],
+        reference: T,
         depth: usize,
         budget: &mut Counter,
         reach: crate::ReachBounds<'_, T>,
@@ -1335,6 +1355,12 @@ impl<T: Decide> WedgeWalk<'_, T> {
             band,
         )
     }
+}
+
+#[cfg(test)]
+std::thread_local! {
+    /// How many spans the walks of this thread have halved.
+    static HALVED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// How many times [`WedgeWalk::covers`] halves one span it does not carry.
@@ -1806,6 +1832,8 @@ pub fn zero_end_stop(band: Band) -> WedgeEscalation {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    mod carry_rows;
+
     use super::*;
     use geom::Surface;
     use geom_core::test_support::fixture_lever;
@@ -4028,210 +4056,6 @@ mod tests {
             assert_eq!(stop.ran_out(), Some(want.ran_out()), "{lean}: {stop:?}");
             assert!(!stop.diag().margin.is_invalid(), "{lean}: {stop:?}");
         }
-    }
-
-    /// A crease whose spline wall leans `lean` off the face beside it, all
-    /// along an edge that turns.
-    #[derive(Clone, Copy, Debug)]
-    enum Crease {
-        /// The walls of [`turning_together`], over a quarter turn.
-        Round,
-        /// A wall ruled off a plane curve with a knot at a half, where its
-        /// speed changes, and the plane.
-        Knotted,
-    }
-
-    /// `crease` at `lean`, walked from its start `to` a parameter of it: how
-    /// it reads, bounded through `lane`, `None` for a refusal.
-    fn turning_over<T: Decide>(
-        crease_of: Crease,
-        (lean, to): (T, T),
-        (lift, lane): (impl Fn(f64) -> T, impl crate::NurbsLaneOf<T>),
-    ) -> Option<Convexity> {
-        let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-        let beside = match crease_of {
-            Crease::Round => Surface::Cylinder {
-                frame,
-                radius: geom::Radius::fixture(T::one(), geom_core::Tol::witness()),
-            },
-            Crease::Knotted => Surface::Plane { frame },
-        };
-        let (wall, edge) = match crease_of {
-            Crease::Round => {
-                let (_, wall, edge) = turning_together(0.0);
-                (wall, edge)
-            }
-            Crease::Knotted => {
-                let ku = || {
-                    let knots = vec![0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0];
-                    geom_core::spline::KnotVector::clamped(knots, 2).unwrap()
-                };
-                let kv = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
-                let foot = [(0.0, 0.0), (0.1, 0.0), (0.5, 0.2), (1.0, 0.9)]
-                    .map(|(x, y)| Point3::new(x, y, 0.0));
-                let twice = foot.iter().flat_map(|&p| [p, p]).collect();
-                let wall = geom::NurbsSurface::new(ku(), kv.unwrap(), twice, vec![1.0; 8]).unwrap();
-                let edge = geom::NurbsCurve3::new(ku(), foot.to_vec(), vec![1.0; 4]).unwrap();
-                (
-                    Surface::Nurbs(std::sync::Arc::new(wall)),
-                    geom::Curve3::Nurbs(std::sync::Arc::new(edge)),
-                )
-            }
-        };
-        let Surface::Nurbs(wall) = wall else {
-            unreachable!("a spline wall")
-        };
-        // The top row leans out of the foot, round the axis or one way.
-        let up = (T::one() - lean.powi(2)).sqrt();
-        let next = core::cell::Cell::new(0);
-        let foot = core::cell::Cell::new(Point3::new(T::zero(), T::zero(), T::zero()));
-        let wall = wall.fixture_at(&lift).map_points(|q| {
-            if next.replace(next.get() + 1) % 2 == 0 {
-                foot.set(q);
-                return q;
-            }
-            let q = foot.get();
-            match crease_of {
-                Crease::Round => Point3::new(q.x * (T::one() + lean), q.y * (T::one() + lean), up),
-                Crease::Knotted => Point3::new(q.x + lift(0.6) * up, q.y - lift(0.8) * up, lean),
-            }
-        });
-        let wall: Surface<T> = Surface::Nurbs(std::sync::Arc::new(wall));
-        let edge: geom::Curve3<T> = edge.fixture_at(geom_core::lift::Stated(&lift));
-        let row = crate::Pcurve::iso_row(T::zero(), (T::zero(), T::one()), (T::zero(), T::one()));
-        let [wall, beside] = [&wall, &beside].map(|surface| crate::SideFace {
-            surface,
-            sense: crate::FaceSense::ALONG,
-        });
-        let walk = WedgeWalk::along_edge(wall, beside, &edge, T::zero(), to)
-            .on_charts(Some(SideImage::derived(row)), None)
-            .bounded_by(Some(lane));
-        let reach = crate::ReachBounds::exact(fixture_lever(T::one()));
-        crease(edge_wedge_over(&walk, reach, band()))
-    }
-
-    /// **A span that is halved and carried leaves nothing open**: the walls
-    /// turning together at `0.1` carry in halves alone. A walk that refuses, at `0.03`, says what it went without.
-    /// Red where a halved span's readings stay on the record, and where they are
-    /// dropped though a half refuses.
-    #[test]
-    fn a_span_carried_in_halves_leaves_nothing_open() {
-        for (lean, carried) in [(0.1, true), (0.03, false)] {
-            let scope = geom_core::k_stats::Bracket::open();
-            let read = turning_over(
-                Crease::Round,
-                (lean, 1.0),
-                (|x| x, crate::NurbsLane::certified()),
-            );
-            let open = scope.finish().escalations;
-            assert_eq!(read.is_some(), carried, "{lean}");
-            assert_eq!(open.is_empty(), carried, "{lean}: {open:?}");
-        }
-    }
-
-    /// **A box of leaning walls answers as every member does**, over the
-    /// wall's lean, and over where the walk ends, about the knot where the
-    /// edge's speed changes; and beside the lean at which the walk first
-    /// refuses. In the symbolic scalar, as a leaf reads it.
-    ///
-    /// A box may cut a span that a member carries whole, and the two leave one
-    /// record. Red where a piece's verdicts stand on it.
-    #[test]
-    fn a_box_of_walls_turning_together_answers_as_every_member() {
-        use geom_core::test_support::members::{Tally, trial};
-        use geom_core::{Interval, ParamSymbol, Sym, SymBudget, SymRules};
-        type Boxed = Sym<Interval>;
-        let tol = geom_core::Tol::witness();
-        let mut rng = test_utils::fuzz::start("walls turning together");
-        // A box of the lean where `leans`, and of the walk's end otherwise.
-        let read = |tally: &mut Tally, of: Crease, [lean, to]: [f64; 2], leans: bool, half: f64| {
-            let budget = SymBudget {
-                max_terms: 64,
-                max_degree: 8,
-            };
-            let over = |x: Interval| {
-                geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
-                    let symbol = ParamSymbol::new(test_utils::symbol_id("walls_turning_together"));
-                    let at = if leans { lean } else { to };
-                    let (lo, hi) = (at - half, at + half);
-                    let x = Sym::param_over(symbol, Interval::from_bounds(at, at) + x, lo, hi);
-                    let point = Boxed::from_f64;
-                    let pose = if leans {
-                        (x, point(to))
-                    } else {
-                        (point(lean), x)
-                    };
-                    turning_over(of, pose, (point, crate::NurbsLane::certified()))
-                })
-                .0
-            };
-            trial(
-                tally,
-                (half, tol),
-                over,
-                |x| {
-                    let pose = if leans {
-                        (lean + x, to)
-                    } else {
-                        (lean, to + x)
-                    };
-                    turning_over(of, pose, (|v| v, crate::NurbsLane::certified()))
-                },
-                || format!("{of:?} leaning {lean} to {to}, over leans {leans}"),
-            );
-        };
-        let halves = [1e-3 * tol.eps(), tol.eps(), 1e-6, 1e-4];
-        let (mut clean, mut across) = (0, 0);
-        for of in [Crease::Round, Crease::Knotted] {
-            let least = match of {
-                Crease::Round => 0.06,
-                Crease::Knotted => 0.006,
-            };
-            let (mut leans, mut ends, mut turning) = <(Tally, Tally, Tally)>::default();
-            let lean = |rng: &mut test_utils::fuzz::Rng| least + (0.6 - least) * rng.unit().powi(3);
-            for _ in 0..test_utils::fuzz::scaled(3) {
-                let at = lean(&mut rng);
-                read(&mut leans, of, [at, 0.9], true, halves[rng.below(4)]);
-            }
-            if matches!(of, Crease::Knotted) {
-                for _ in 0..test_utils::fuzz::scaled(10) {
-                    // The walk ends at the knot at some members. A box with a
-                    // station's place about it, tried apart, left that
-                    // station's `WedgeChartRead::Crossing` open: no leaf.
-                    let half = [tol.eps(), 1e-7, 1e-6][rng.below(3)];
-                    let off = half * [-0.5, 0.0, 0.5][rng.below(3)];
-                    let at = lean(&mut rng);
-                    read(&mut ends, of, [at, 0.5 + off], false, half);
-                }
-                across = ends.answered;
-            }
-            let (mut a, mut b) = (0.0, 0.6);
-            for _ in 0..60 {
-                let m = 0.5 * (a + b);
-                match turning_over(of, (m, 0.9), (|x| x, crate::NurbsLane::certified())) {
-                    Some(_) => b = m,
-                    None => a = m,
-                }
-            }
-            for half in [halves[0], halves[2]] {
-                for off in [-1.0, 1.01, 3.0, 30.0] {
-                    read(&mut turning, of, [b + off * half, 0.9], true, half);
-                }
-            }
-            println!(
-                "{of:?}\nleans {leans:?}\nends {ends:?}\nbeside the first refusal, {b}: {turning:?}"
-            );
-            for tally in [leans, ends, turning] {
-                clean += tally.answered;
-                tally.holds(&format!("{of:?} {}", test_utils::fuzz::replay()), 0);
-            }
-        }
-        println!("{clean} clean, {across} of them ending across the knot");
-        assert!(
-            clean >= 6 && across >= 3,
-            "{clean} clean, {across} across {}",
-            test_utils::fuzz::replay()
-        );
     }
 
     /// **A turn that is never bounded names no cap**: the walls of the row
