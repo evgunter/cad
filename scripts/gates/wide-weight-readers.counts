@@ -16,6 +16,7 @@ crates/geom-brep/src/pcurve_cache.rs 4 joint weights are one value where the dif
 crates/geom-brep/src/pcurve_cache/projected.rs 4 products and sums; the least weight is a bound
 crates/geom-brep/src/pcurve_cache/rate.rs 1 products and sums
 crates/geom-brep/src/pcurve_cache/spline_incidence.rs 1 products and sums
+crates/geom-brep/src/pcurve_cache/weighted_row.rs 1 products and sums
 crates/geom-brep/src/props/quad/cover.rs 2 its enclosure, copied; the two rows of a seam pass by equal ends, and the row kept encloses the weights of the lap on each side
 crates/geom-brep/src/props/rational_rim.rs 1 products and sums
 crates/geom-brep/src/ssi/certify.rs 1 products and sums over its enclosure
@@ -26,6 +27,6 @@ crates/geom/src/curves/nurbs.rs 2 products and sums
 crates/geom/src/surfaces/inversion.rs 1 products and sums over its enclosure
 crates/geom/src/surfaces/nearest.rs 1 products and sums over its enclosure
 crates/sweep/src/loft.rs 1 copied to the piece between two joints
-crates/sweep/src/skin.rs 7 a row is constant across the sections by its numbers alone, else solved with its weights; what a constant row's weight moves by; copied beside a corner, on pinned knots and into a slab's two rows
+crates/sweep/src/skin.rs 15 a row is constant across the sections by its numbers alone, else solved with its weights; what a constant row's weight moves by; copied beside a corner, on pinned knots and into a slab's two rows; products and sums to one common weight and in the fit's distance, two sections' weights one only where they are known to be, and refused where that settles the kind of wall; the fit answers at numbers alone
 crates/topo/src/cover/cut_net.rs 1 products and sums; no hull where a cut weight is not positive for every member
 crates/topo/src/spline_trim.rs 3 products and sums; a cell whose weights are not positive for every member is not formed
