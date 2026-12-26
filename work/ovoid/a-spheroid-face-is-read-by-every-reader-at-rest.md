@@ -49,3 +49,5 @@ Tessellation, measure, STEP, plane × spheroid, offsets and blends: their
 own units. Those refusals stay typed.
 
 Review: **dual**. A new kind's bodies come to rest here.
+
+- 2026-12-26 — **Move the moved body by 990 m, not by 1e3**: at 1e3 it stands partly outside the session box (`SESSION_BOX_EXTENT`) and refuses as `CertifyError::OutsideSessionBox`, whatever its walls. (The revolve's lane.)

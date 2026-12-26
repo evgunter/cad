@@ -424,12 +424,12 @@ fn two_arcs_of_one_ellipse_are_one_wall() {
 
 /// **A placed meridian is the arc carried by its station**, point for
 /// point in the anomaly, either winding, at the sketch's station and at a
-/// turned one, and at a kilometre from the origin.
+/// turned one, and far from the origin.
 ///
 /// Mutant: the start phase's sine kept where the arc winds back.
 #[test]
 fn a_placed_meridian_is_the_drawn_arc_carried() {
-    for shift in [0.0, 1e3] {
+    for shift in [0.0, 990.0] {
         let plane = SketchPlane::xy_at(Point3::new(shift, -shift, 0.5 * shift));
         for along in [true, false] {
             for turn in TURNS {

@@ -74,11 +74,12 @@ fn unbuilt_kind(refused: &RevolveError) -> Option<SurfaceKind> {
 
 /// **Each body the revolve owes, full and as a wedge, refuses for the
 /// spheroid**: prolate and oblate, a band between two planes, and the
-/// lily's bud between two cones, at the origin and a kilometre from it.
+/// lily's bud between two cones, at the origin and as far
+/// from it as the session box holds the whole body.
 #[test]
 fn a_spheroids_revolve_is_refused_for_its_kind_alone() {
     let tol = Tol::witness();
-    for x in [0.0, 1e3] {
+    for x in [0.0, 990.0] {
         for (name, lp) in [
             ("prolate", half(x, 1.0, 1.5)),
             ("oblate", half(x, 1.5, 1.0)),
