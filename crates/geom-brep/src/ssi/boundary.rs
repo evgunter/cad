@@ -75,6 +75,14 @@ use super::{ChartAxis, SsiError, TraceDecision};
 /// rung, so the count picks the strip that the side is read by.
 // work-bound: construction — the side is read by a narrower rung's strip
 const STRIP_PIECES_LOG2: u32 = 6;
+
+/// How many parts, as a power of two, a strip beside a side is read in for the
+/// sign of the wall's slope across the side, where no strip has one sign read
+/// whole ([`Pass::side_region`]). The slope is an enclosure of a product
+/// over the whole side, and along a wall that turns far (a lofted half turn is
+/// one wall) it holds zero however shallow the strip is.
+// work-bound: construction — a side with no sign in these parts is decided by its own roots
+const SLOPE_PIECES_LOG2: u32 = 3;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
 /// Which end of a parameter's domain: [`geom_core::period::DomainEnd`],
@@ -771,7 +779,8 @@ impl<P: Partner> Pass<'_, P> {
     /// bound certifies no zero apart; it only fails to bring one within
     /// the band, and the side's own roots then decide the arcs (the roots
     /// door). `Ok(None)` where no rung's slope
-    /// across the side is one-signed, or no rung's cover lies inside its
+    /// across the side is one-signed, neither over the whole strip nor in
+    /// [`SLOPE_PIECES_LOG2`]'s parts of it, or no rung's cover lies inside its
     /// strip: the strip certificate has nothing to stand on, and the
     /// side's own roots decide it.
     ///
@@ -798,72 +807,93 @@ impl<P: Partner> Pass<'_, P> {
             u: (u0, u1),
             v: (v0, v1),
         };
-        let rungs =
-            super::certify::tube_ladder(self.extent, self.band).map(|r| (r, self.speeds.pad(r)));
+        let rungs: Vec<(f64, (f64, f64))> = super::certify::tube_ladder(self.extent, self.band)
+            .map(|r| (r, self.speeds.pad(r)))
+            .collect();
+        // The slope across the side over a strip, in `2^parts` pieces along it.
+        let across_strip = |strip: UvRect, parts: u32| {
+            strip_pieces(side, strip, parts)
+                .map(|piece| {
+                    let along_u = side.fixed == ChartAxis::U;
+                    piece.window().map_or_else(Interval::refused, |w| {
+                        self.partner.partial(self.boxes, w, along_u)
+                    })
+                })
+                .reduce(Interval::hull)
+                .unwrap_or_else(Interval::refused)
+        };
+        // The strip whole at every rung, and where none has the slope
+        // one-signed, in parts at every rung again. A strip holds every
+        // narrower one, so where the narrowest has no sign in parts none has.
+        let in_parts = || {
+            let least = rungs.last().map(|&(_, pad)| self.strip(side, pad));
+            least.is_some_and(|strip| one_signed(across_strip(strip, SLOPE_PIECES_LOG2)))
+        };
         let mut classified = false;
         let mut clear = None;
         let mut covered = false;
         let mut apart = f64::INFINITY;
-        for (radius, pad) in rungs {
-            let strip = self.strip(side, pad);
-            let (pu, pv) = self.partials(strip);
-            let across = match side.fixed {
-                ChartAxis::U => pu,
-                ChartAxis::V => pv,
-            };
-            if !one_signed(across) {
-                continue;
+        for parts in [0, SLOPE_PIECES_LOG2] {
+            if classified || (parts > 0 && !in_parts()) {
+                break;
             }
-            let inf = super::enclose::zero_free_lower_bound(across);
-            if !classified {
-                classified = true;
-                if clears(side, side_of_plane, across) {
-                    if !zero {
-                        return Ok(Some(SideClass::Clear { strip }));
+            for &(radius, pad) in &rungs {
+                let strip = self.strip(side, pad);
+                let across = across_strip(strip, parts);
+                if !one_signed(across) {
+                    continue;
+                }
+                let inf = super::enclose::zero_free_lower_bound(across);
+                if !classified {
+                    classified = true;
+                    if clears(side, side_of_plane, across) {
+                        if !zero {
+                            return Ok(Some(SideClass::Clear { strip }));
+                        }
+                        // A side decided Zero is its region over a clear strip
+                        // only where the strip spans the band: its rung's
+                        // radius is at least Kε, so every point of the wall
+                        // the ladder's crossing of metres into chart units
+                        // (`ChartSpeeds::pad`, the tube's) puts within Kε of
+                        // the side lies in it, and holds no zero. That is a
+                        // chart measure, not metres in space. A narrower
+                        // strip is read by its covers below instead: a region
+                        // where one is within ε, the coincidence refused where
+                        // the least bound is in band, and `Apart` past it.
+                        if radius >= self.band.escalate() {
+                            clear = Some(strip);
+                        }
                     }
-                    // A side decided Zero is its region over a clear strip
-                    // only where the strip spans the band: its rung's
-                    // radius is at least Kε, so every point of the wall
-                    // the ladder's crossing of metres into chart units
-                    // (`ChartSpeeds::pad`, the tube's) puts within Kε of
-                    // the side lies in it, and holds no zero. That is a
-                    // chart measure, not metres in space. A narrower
-                    // strip is read by its covers below instead: a region
-                    // where one is within ε, the coincidence refused where
-                    // the least bound is in band, and `Apart` past it.
-                    if radius >= self.band.escalate() {
-                        clear = Some(strip);
+                    // The least sine of the angle between the wall and the
+                    // plane across the side over the strip, levered by the
+                    // extent alone, as every region decision is.
+                    let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
+                    // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
+                    let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
+                    if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
+                        return Err(SsiError::BoundaryTangent { side, verdict });
                     }
                 }
-                // The least sine of the angle between the wall and the
-                // plane across the side over the strip, levered by the
-                // extent alone, as every region decision is.
-                let sine = self.partner.sine(self.boxes, strip, inf, speed.get());
-                // Unsourced lever: `SsiDomain::extent`, a feature extent the caller names as a plain number, not read from geometry.
-                let margin = Margin::levered(sine, geom_core::Lever::unsourced(self.extent));
-                if let Some(verdict) = band_verdict(BoundaryRead::Strip, margin, self.band) {
-                    return Err(SsiError::BoundaryTangent { side, verdict });
+                match side_cover(
+                    self.boxes,
+                    &|w, along_u| self.partner.partial(self.boxes, w, along_u),
+                    (side, domain),
+                    strip,
+                    sup,
+                    self.band,
+                ) {
+                    SideCover::Within { distance } => {
+                        return Ok(Some(SideClass::Region {
+                            strip,
+                            reach: distance + self.band.zero(),
+                        }));
+                    }
+                    SideCover::Apart { distance } => {
+                        covered = true;
+                        apart = apart.min(distance);
+                    }
+                    SideCover::Spills => {}
                 }
-            }
-            match side_cover(
-                self.boxes,
-                &|w, along_u| self.partner.partial(self.boxes, w, along_u),
-                (side, domain),
-                strip,
-                sup,
-                self.band,
-            ) {
-                SideCover::Within { distance } => {
-                    return Ok(Some(SideClass::Region {
-                        strip,
-                        reach: distance + self.band.zero(),
-                    }));
-                }
-                SideCover::Apart { distance } => {
-                    covered = true;
-                    apart = apart.min(distance);
-                }
-                SideCover::Spills => {}
             }
         }
         if let Some(strip) = clear {
