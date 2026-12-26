@@ -1582,7 +1582,8 @@ fn a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is() {
 /// too, but there the wall row reads the same, so its arm's join is not
 /// told apart by the value
 /// (`a_coaxial_tangencys_margin_is_proved_only_where_its_coaxiality_is`
-/// reads the cylinder × sphere arm's by its proof).
+/// reads the cylinder × sphere arm's by its proof). A second ring, a cone
+/// about the torus's axis, and a ball in a cone read it alike.
 #[test]
 fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
     let frame =
@@ -1600,10 +1601,33 @@ fn a_coaxial_tangency_on_a_torus_reads_its_coaxialitys_margin() {
             frame: frame(x, 0.0),
             radius: geom::Radius::fixture(1.5, geom_core::Tol::witness()),
         };
-        for (name, other) in [("a ball on it", &ball), ("a rod round it", &rod)] {
+        let ring = Surface::Torus {
+            frame: frame(x, 0.6),
+            ring: geom::RingTorus::fixture(2.8, 0.5, Tol::witness()),
+        };
+        // Its wall passes a tube's radius from the tube's centre, 45° up.
+        let cone = Surface::Cone {
+            frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 2.0),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        };
+        let in_cone = Surface::Sphere {
+            frame: frame(x, 0.5 * std::f64::consts::SQRT_2 - 1.0),
+            radius: geom::Radius::fixture(0.5 * std::f64::consts::SQRT_2, Tol::witness()),
+        };
+        let cone_on_axis = Surface::Cone {
+            frame: frame(0.0, 0.5 * std::f64::consts::SQRT_2 - 2.0),
+            slope: geom::ConeSlope::fixture_half_angle(std::f64::consts::FRAC_PI_4),
+        };
+        for (name, other, torus) in [
+            ("a ball on it", &ball, &torus),
+            ("a rod round it", &rod, &torus),
+            ("a ring on it", &ring, &torus),
+            ("a cone through it", &cone, &torus),
+            ("a ball in a cone", &in_cone, &cone_on_axis),
+        ] {
             let margin = geom_brep::coaxial_tangent(
                 other,
-                &torus,
+                torus,
                 geom_core::test_support::fixture_lever(10.0),
                 band(),
             )

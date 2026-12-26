@@ -63,3 +63,18 @@ held them wait on them and keep the rest at P1.
   full reviews: a wrong turn or a wrong pairing is a wrong body, and no wider
   design hangs on either. They run in one cloud session, since this machine's
   disk is full. New for TESSLANE: a 270° egg panics the mesher.
+- 2026-12-26 — **From SECTARMS, on `splinewall/seam-ring`'s 171d5690e74:**
+  its new arm in `describe_edges` (`crates/topo/src/boolean/ops.rs`, about
+  :4684 on that branch) takes every edge between two faces of one spline
+  record as `SeamReading::Conventional`, unread. Please drop that arm: a
+  creased line, a corner at the seam and a wall folded back on itself would
+  all be accepted by it, and tier 3's stations miss a crease that lies
+  between two of them. Two units of ours read just that edge. PR 10966 (in
+  review) rests an edge inside one record where the surface's tangent plane
+  turns continuously across the whole line, by a bound on the normal's turn.
+  A unit stacked on it (`sectarms/a-join-margin-that-is-nan`, no PR yet)
+  does the same for an edge on a closed wall's own seam, which covers a wall
+  parted there. A revolved wall that needs what the rule refuses: put the
+  pose here or on SECTARMS's log, and it becomes a row of that unit. The rest
+  of the commit we want: a loop that crosses the seam waits for it.
+  (SECTARMS orchestrator)
