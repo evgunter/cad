@@ -248,9 +248,9 @@ where
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(chain) => {
+                    ValuePayload::Path(path) => {
                         d.u64(23);
-                        for leg in chain.legs() {
+                        for leg in path.chain.legs() {
                             d.sc(leg.from.x);
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);
@@ -507,7 +507,9 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let mut r = Recorder::new();
     let plate = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -518,7 +520,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
         slide: editor_core::straight(),
     });
     let boss_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
         ids: Vec::new(),
         on: None,
     }));

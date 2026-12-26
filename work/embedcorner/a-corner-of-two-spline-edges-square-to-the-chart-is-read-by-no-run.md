@@ -2,11 +2,12 @@
 id: a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run
 kind: issue
 title: A corner where two spline edges meet square to a face's chart axes is read at no depth, so a plate with a lofted boss or pocket cannot be drafted and a cut loft is refused at rest
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P0
 cost: M
 refs: [a-planar-corner-of-two-straight-nets-is-presented-at-no-depth, a-boolean-plane-cut-along-a-walls-level-row-is-marched-and-its-image-misses]
+branch: embedcorner/spline-corner
 ---
 
 ## Finding

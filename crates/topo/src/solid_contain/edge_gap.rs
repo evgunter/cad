@@ -31,6 +31,7 @@
 //! `near_parallel_rows`, `review_rows`, `topo`'s
 //! `an_aimed_ray_beside_a_boxed_cylinders_moving_rim`).
 
+use geom_core::SizedPass;
 use geom_core::k_stats::{BandSide, InBandSign, OneSided, one_sided};
 use geom_core::{Band, Decide, Held, Indeterminate, Margin, Sign};
 
@@ -176,11 +177,16 @@ pub(super) fn start<N: geom_core::decision::Names, T: Decide>(
     band: Band,
 ) -> Start {
     let far = behind(ray, hi, rows, band);
-    if far.shows() == Some(Sign::Negative) {
+    if far.prunes(SizedPass::Negative).is_some() {
         return Start::Behind;
     }
     let near = behind(ray, lo, rows, band);
-    if near.shows() == Some(Sign::Negative) {
+    // No proof is given that a box whose near end is not shown behind reads as
+    // the members that end their ray here. No ray was seen to answer over a box
+    // where a member's ended here, and no member to refuse:
+    // `a_start_about_an_edges_passage_reads_over_a_box_as_its_members_do`,
+    // `a_ray_that_a_straddling_start_ends_is_no_answer_over_the_box`.
+    if near.prunes(SizedPass::Negative).is_some() {
         Start::Straddles
     } else {
         Start::Ahead(near)
@@ -202,7 +208,9 @@ pub(super) fn behind<N: geom_core::decision::Names, T: Decide>(
         rows.advance(),
         Margin::of(ray.past_start(at)),
         band,
-        "what is not shown behind the start is read as ahead of it",
+        "a proof, but at a passage's near end (`start`): what is not shown behind the start is read \
+         as ahead of it, where a crossing is decided ahead before it counts and a place that waits \
+         rests on this",
     )
 }
 
@@ -220,7 +228,7 @@ mod rows {
         Indeterminate {
             margin,
             band: Band::new(ZERO, 10.0 * ZERO).unwrap(),
-            predicate: None,
+            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
             terminal_sliver,
         }
     }

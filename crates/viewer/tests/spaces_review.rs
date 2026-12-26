@@ -559,7 +559,11 @@ mod driven {
         let (doc, profile) = inserted(
             &Doc::empty_derived("hollow", tol),
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+                loops: vec![
+                    LoopProgram::polygon(corners)
+                        .expect("finite corners")
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

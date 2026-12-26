@@ -33,3 +33,22 @@ read and leaves the search open. `side_reader::loop_aim`, `shell_witness` and
 
 **Done when** a row draws boxes about a lost root and reads every member, and
 what a box alone leaves open is said.
+
+## Read 2026-12-26 (nothing run)
+
+**Who calls it.** Outside test rows, a search for `lowest_on` finds one caller of `Link::lowest_on`: the edge
+cell of the measure in `crates/editor-core/src/eval/measure.rs` (`link.lowest_on((ends[0], ends[1]), band)`). The
+callers in `topo` (`Distance::off` in `link.rs`) and the other one in `measure.rs` are of `Round::lowest_on`, by their
+arguments (no band). So what a lost root can make too large is a measured distance along an edge, and no Boolean's
+decision reaches it by this name.
+
+**The skip stands as filed**, and is over every candidate alike: the segment's own nearest point to the apex, each
+plane's and ray's nearest parameter, and each pair's tie. The planes' ones are quotients in one form alone
+(`nearest_t`, and `(a0 - b0) / (a1 - b1)`): only the quadratics' roots are given twice. So for a plane, or a pair of
+planes, whose run along the segment straddles zero over the box, one unbounded quotient is enough to lose it.
+
+A source check in `link.rs`'s tests lists the line `if t.is_poison() || !t.is_bounded() {` in this
+function's body, so a cure that rewrites that line has to look at that test too.
+
+**Next step:** a row at the measure's edge cell, with a segment nearly parallel to a face of the link (likely the
+cheapest pose, since it needs one quotient).
