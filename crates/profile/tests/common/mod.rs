@@ -1619,7 +1619,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            source.predicate.map(|p| p.name())
+            Some(source.predicate.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
@@ -1671,7 +1671,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
+            && source.predicate == profile::Gate::FilletLegFit.erased()
         {
             taken.insert(n);
         }
