@@ -35,7 +35,7 @@ jobs:
             done
           done >> "$CARGO_HOME/config.toml"
       - name: externals (the nightly restores them from its cache)
-        run: scripts/externals-only.sh cargo test --workspace --no-run --keep-going
+        run: scripts/externals-only.sh cargo build --workspace --tests --examples --profile test --keep-going
       - name: build and archive (timed)
         env:
           ARM: ${{ matrix.arm }}
