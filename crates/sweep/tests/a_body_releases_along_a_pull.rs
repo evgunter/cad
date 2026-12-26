@@ -993,7 +993,11 @@ fn torus_slivers<T: Lane>() {
         let turned = (-z).atan2(x);
         tube([x, y, z]) && y.abs() < 0.5 * 0.6_f64.sin() && 0.0 < turned && turned < sixth
     };
-    let part = Part::new(topo::FinishedBody::into_body(made.body), ([0.0; 3], 1.8), holds);
+    let part = Part::new(
+        topo::FinishedBody::into_body(made.body),
+        ([0.0; 3], 1.8),
+        holds,
+    );
     // Its lean's sine is within ε over its size, or it would be unsettled.
     let past = 0.01 * eps();
     let back = sixth - core::f64::consts::FRAC_PI_2 - past;

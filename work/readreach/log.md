@@ -15,6 +15,10 @@ A correction to the line above: "an opaque node now means only a value found by 
 
 BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a first-order form's remainder never exceeds `rad(v) + Σ|kᵢ|`, re-centring on `mid(v)` where it would (the form learns from its range as the range learns from the form), stated as `Affine`'s invariant. It closes BOXFINISH's wall-aim row; it files three rows here: the box-resolved normal form, the early forms across a moved bracket, and the wall's turn past `± 0.3`.
 
+## 2026-12-23: one view of a moving value's ends (`readreach/one-view-of-ends`)
+
+Every bracket and validity read of a `Sym` value that moves answers the read door's enclosure (`Sym::door_ends`), but for a value whose expression holds an opaque node, which keeps its own interval (`an-opaque-value-that-encloses-its-real-over-the-box-is-not-told-from-an-iterate`); `door_bracket` and `DOOR` are deleted. Six rows close: the bracket row, the two-reads row, the merged validity row, the reported range, the chart windows and the invalid-and-straddling question. The arm row keeps a selection's arm alone. The two rows parked on the bracket row are open, each starting with its recount. A lift's bracket is the interim named on the tier-3 row. (one-view-of-ends lane)
+
 ## 2026-12-23: a sitting opens (READREACH orchestrator)
 
 - **The bracket unit is one change at `Sym`, not site work (decided).** The bracket row left open whether each of the 60-odd sites reads the door or the door is every bracket read. The three designers of the wide-support fork settled it in round 10 (one view of a moving value's ends; no cheaper second view), and Ev approved the text on PR 8421. So the ends, the certified bracket, the validity and `bracket_read` of a moving `Sym` are the door's, and no site is edited to ask it.
@@ -70,3 +74,7 @@ BOXFINISH's `boxfinish/form-remainder-bound` changes `sym::read`'s `make`: a fir
 - Noted on BOXFINISH's and EMBEDSMOOTH's logs, which plan around the outage.
 - 2026-12-24: From EMBEDSMOOTH (PR 10606), a change to a door in this program's `sym.rs` and `sym/read.rs`. `Decide::hull_bound_within` stops at the number and the first-order enclosure, and asks neither the identity test nor the normal form's enclosure; its only callers are the contact reader's bounds, which ask the identity of the form instead (`Decide::free_identity`).
 - 2026-12-24: From EMBEDSMOOTH, a fix in this program's `sym.rs` and `sym/read.rs`. A value from `Decide::free_identity` is marked as one whose number is not its node's value (`Sym::apart`), as is every value computed from it, and past the number only a zero the identity test proves settles it. The read door used to meet that number with the node's enclosure, two readings of different reals, and could read a `Zero` where neither is 0: a line up to 1e-4 below its plane over a box read as lying on it (`work/embedsmooth/a-line-off-its-plane-over-a-box-is-read-within-it.md`).
+
+## 2026-12-26: a selection's arm (`readreach/a-selections-arm`)
+
+The door takes a selection's arm where the value is read. Two places did not conform and now do: `min` and `max` over operands whose ranges overlap and whose difference does not, and the remainder that `Real::left_out` made from its bound's own number. E12's *Not yet* on the choice of arm narrows to an arm chosen by a meet of two readings (`an-arm-chosen-by-a-met-value-is-taken-from-its-expression-alone`). A selector that is zero as an expression still leaves its selection without ends, which no verdict was seen to turn on: recorded on `a-selections-value-over-a-box-is-the-hull-of-its-arms`. (selections-arm lane)
