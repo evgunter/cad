@@ -630,6 +630,12 @@ pub(crate) fn runs_along_whole<T: geom::StoresFoot>(
     };
     let runs: Vec<_> = runs.iter().map(|r| (span(body, r), r.ends)).collect();
     // One left undecided is not known to be covered.
+    if own.curve.kind() != geom::CurveKind::Line {
+        panic!(
+            "REACHED: a curved edge asks what covers it, {:?}",
+            own.curve.kind()
+        );
+    }
     runs_cover((span(body, &own), own.ends), &runs, band).unwrap_or(false)
 }
 
