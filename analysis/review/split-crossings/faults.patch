@@ -1,0 +1,73 @@
+diff --git a/crates/editor-core/src/names/split_crossings.rs b/crates/editor-core/src/names/split_crossings.rs
+index c24c8ca92bc..64bb363278e 100644
+--- a/crates/editor-core/src/names/split_crossings.rs
++++ b/crates/editor-core/src/names/split_crossings.rs
+@@ -54,7 +54,7 @@ impl HalfEdges {
+         let e = self
+             .joins
+             .iter()
+-            .fold(p, |at, (j, _)| if j.gone == at { j.kept } else { at });
++            .fold(p, |at, (j, _)| if j.gone == at && !fault(2) { j.kept } else { at });
+         self.live.contains_key(&e).then_some(e)
+     }
+ }
+@@ -74,6 +74,8 @@ const JOINS_LEAD_ELSEWHERE: &str = "the joins of a split's edge that ends twice
+                                     do not lead from the edge they kept to a piece that the \
+                                     crossing cut";
+ 
++fn fault(n: u8) -> bool { std::env::var("FAULT").ok().and_then(|v| v.parse::<u8>().ok()) == Some(n) }
++
+ const fn refuse(what: &'static str) -> NamingError {
+     NamingError::Emission { what }
+ }
+@@ -101,8 +103,8 @@ impl SplitCrossings {
+             };
+             let [start, end] = line[i].1;
+             line[i].1 = [start, vertex];
+-            line.insert(i + 1, (child, [vertex, end]));
+-            root_of.insert(child, root);
++            if fault(1) { line.push((child, [vertex, end])); } else { line.insert(i + 1, (child, [vertex, end])); }
++            if !fault(11) { root_of.insert(child, root); }
+         }
+         Self { pieces, halves }
+     }
+@@ -137,7 +139,7 @@ impl SplitCrossings {
+             (false, true) => Ok(Sense::Leaves),
+             (true, true) => Ok(Sense::Inside),
+             (false, false)
+-                if other.holder(pieces.ends).is_some() && other.holder(pieces.starts).is_some() =>
++                if fault(3) || fault(4) && other.holder(pieces.ends).is_some() || fault(5) && other.holder(pieces.starts).is_some() || other.holder(pieces.ends).is_some() && other.holder(pieces.starts).is_some() =>
+             {
+                 Ok(Sense::Outside)
+             }
+@@ -156,7 +158,7 @@ impl SplitCrossings {
+             });
+         }
+         let (first, last) = (line.first()?, line.last()?);
+-        (first.1[0] == at && last.1[1] == at).then_some(Pieces {
++        (first.1[0] == at && last.1[1] == at && !fault(6)).then_some(Pieces {
+             ends: last.0,
+             starts: first.0,
+         })
+@@ -178,10 +180,12 @@ impl SplitCrossings {
+             return Ok(false);
+         };
+         let [start, end] = half.live[&e];
+-        if start.0 != end.0 && start.1 == at && end.1 == at {
++        if fault(8) { return Ok(if leaves { end == (v, at) } else { start == (v, at) }); }
++        if start.0 != end.0 && start.1 == at && end.1 == at && !fault(9) {
+             let runs_its_way = self
+                 .runs_its_way(half, e, at, pieces)
+                 .ok_or(refuse(JOINS_LEAD_ELSEWHERE))?;
++            let runs_its_way = runs_its_way || fault(7);
+             let there = if leaves == runs_its_way { end } else { start };
+             return Ok(there.0 == v);
+         }
+@@ -222,6 +226,7 @@ impl SplitCrossings {
+         }
+         match last {
+             _ if to != at => None,
++            (_, w) if fault(10) => Some(w),
+             (k, true) if k == pieces.ends => Some(true),
+             (k, false) if k == pieces.starts => Some(false),
+             _ => None,

@@ -1,0 +1,15 @@
+# Names of a split's crossings: review probes (PR 11324)
+
+A stage is a directory with a built `pncad.so`, made as
+`../merged-walls/README.md` says. Then `./run.sh <head-stage> <base-stage> <out>`
+(about an hour on four cores).
+
+- `sp.py`: the scenes, each with its plane and with the plane reversed, splits of
+  splits (`tw_`), and Booleans that read a half (`th_`).
+- `cmpsp.py`: names against main, the two halves against each other at each
+  crossing, and each half against the other half of the reversed plane.
+- `truth.py`: the side that a crossing says is entering, against the solid's own
+  normals there.
+- `dt.py`: the PR's document test, through Python (`STAGE=<stage>`).
+- `faults.patch`, against `2a2dd42b1`: `FAULT=1` to `11`, read by
+  `cargo test -p editor-core --lib split_crossings`. 10 and 11 stay green.
