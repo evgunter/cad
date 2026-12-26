@@ -1,0 +1,62 @@
+diff --git a/crates/topo/src/session_box.rs b/crates/topo/src/session_box.rs
+index a35bd0214..c20f8d64e 100644
+--- a/crates/topo/src/session_box.rs
++++ b/crates/topo/src/session_box.rs
+@@ -655,6 +655,57 @@ fn faces_past_reach<T: geom_brep::ScalarLanes, E>(
+     curve_of: impl Fn(&geom_brep::EdgeCurve<T>) -> Result<Option<geom_brep::EdgeCurve<T>>, E>,
+     band: Band,
+ ) -> Result<Vec<ValidationError>, E> {
++    // DESIGN PROBE (never merges): how far from its piece each free datum is held.
++    if let Ok(path) = std::env::var("CARRIER_PROBE") {
++        use std::io::Write as _;
++        let mut out = String::new();
++        let num = |x: T| x.without_tangent();
++        let show = |x: T| format!("{:?}", num(x));
++        for (face, _) in body.faces() {
++            let Ok(stored) = body.proven_face(face).surface() else { continue };
++            let (kind, frame, axial) = match stored {
++                Surface::Plane { frame } => ("plane", *frame, false),
++                Surface::Cylinder { frame, .. } => ("cylinder", *frame, true),
++                Surface::Cone { frame, .. } => ("cone", *frame, true),
++                _ => continue,
++            };
++            // The box of the face's boundary points in the datum's own free directions.
++            let mut lo = [None::<T>; 2];
++            let mut hi = [None::<T>; 2];
++            for view in body.edge_views() {
++                let r = view.record();
++                if ![r.he_plus, r.he_minus].into_iter().any(|h| body.face_of_half_edge(h) == Some(face)) { continue; }
++                let Some(c) = view.certified() else { continue };
++                let (a, b) = c.params();
++                let quarter = (b - a) * T::from_f64(0.125);
++                for k in 0..=8 {
++                    let p = c.carrier().eval(a + quarter * T::from_f64(f64::from(k)));
++                    let (x, y, h) = frame.local(p);
++                    let at = if axial { [h, T::zero()] } else { [x, y] };
++                    for i in 0..2 {
++                        lo[i] = Some(lo[i].map_or(at[i], |l| l.min(at[i])));
++                        hi[i] = Some(hi[i].map_or(at[i], |l| l.max(at[i])));
++                    }
++                }
++            }
++            if let ([Some(l0), Some(l1)], [Some(h0), Some(h1)]) = (lo, hi) {
++                let o = frame.origin();
++                let far = o.x.abs().max(o.y.abs()).max(o.z.abs());
++                out += &format!("{kind}\t{}\t{}\t{}\t{}\t{}\n", show(l0), show(h0), show(l1), show(h1), show(far));
++            }
++        }
++        for view in body.edge_views() {
++            let Some(c) = view.certified() else { continue };
++            if let geom::Curve3::Line(l) = c.stored_carrier() {
++                let (a, b) = c.params();
++                let far = l.origin.x.abs().max(l.origin.y.abs()).max(l.origin.z.abs());
++                out += &format!("line\t{}\t{}\t0.0\t0.0\t{}\n", show(a), show(b), show(far));
++            }
++        }
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(out.as_bytes());
++        }
++    }
+     let mut past = Vec::new();
+     // The two skips below hide no carrier of a body that finishes: a face
+     // with no surface yet is refused by tier 3's check 1
