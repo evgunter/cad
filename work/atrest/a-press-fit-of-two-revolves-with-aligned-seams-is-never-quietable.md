@@ -2,10 +2,12 @@
 id: a-press-fit-of-two-revolves-with-aligned-seams-is-never-quietable
 kind: issue
 title: a press fit of two revolved parts whose seams lie at one azimuth is never quietable: the seams' crossing is a touch no assertion covers
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P1
 cost: M
+pr: 10818
 ---
 
 
@@ -61,3 +63,32 @@ seam edges (or of a seam and a real edge) lying on carriers the overlap
 is bounded by as part of that overlap's boundary, or `covered` could
 accept a crossing whose point lies on the component's boundary and
 whose two edges lie on faces bounding it.
+
+## Closed
+
+2026-12-24, on `atrest/seams-crossing-on-an-overlap`. `localize` reads
+it. The census's record is true, since two edges do meet there; what
+`covered` got wrong was to take every touch for one apart from the
+overlap. DESIGN `[assertions]` makes a touch part of the overlap where its
+cells bound the overlap and it lies in the closure. So at each place a
+touch is (`topo::ContactPlaces`), a face of each of its cells has to bound
+the overlap there (`topo::faces_bounded_at`, on the intersection that
+`localize` already holds). It asks nothing about seams, so a seam on a
+real edge, a seam lying in a planar face and two real edges are one rule.
+Where a part is pinched at the place its cells do not say which of its
+fans the touch is of, and it stays loud.
+
+Pinned by `intent_s5_c_quietable`:
+`a_fit_is_quieted_alike_wherever_its_seams_lie` (this row's two
+fixtures, by the same pairs as the turned parts),
+`a_seam_crossed_on_any_wall_leaves_the_fit_quietable`,
+`a_seam_crossing_a_real_edge_leaves_the_fit_quietable`,
+`a_seam_lying_in_a_face_leaves_the_fit_quietable`, and
+for what stays loud `a_crossing_is_spoken_for_only_on_an_overlap`,
+`a_wedge_resting_beside_a_sunk_foot_keeps_it_loud` and
+`a_face_resting_inside_the_overlaps_rim_keeps_it_loud`.
+
+Left: where a seam lies in a planar face and nothing else decides the
+pair, the census cannot tell that the two overlap at all, so no
+interference is there to quiet
+(`work/censusread/touch-sites-read-no-side-for-an-edge-on-a-ruled-face.md`).

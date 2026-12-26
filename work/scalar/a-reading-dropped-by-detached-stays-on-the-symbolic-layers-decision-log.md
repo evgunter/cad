@@ -52,3 +52,14 @@ it is not, `trial`, with nothing symbolic made inside it getting out; a trial
 copies the open node's registry, so a hot site owes its cost. And a sentence
 in the docs of `detached` and `unlogged` that says the symbolic log is not
 theirs.
+
+**2026-12-24, what it leaves in `revalue_corpus` (PR 10841).** That PR marks a
+decision taken in an `unlogged` scope or an attempt of the reader door as a
+question's step (`Decision::off_record`), and reads those apart. A run under
+`detached` whose recording is dropped is not marked, since the door does not
+know that it will be. So its decisions still align with the document's own.
+The review's figures, measured: in `plate_param`, 653 decisions of
+`ContactRead::Touch` are unmarked and the nodes' records hold 8. The shape that
+costs a row is a dropped run in which one build takes a decision more: the two
+builds part there, and the row compares no further, though nothing on a record
+differs. No corpus document is known to do it.

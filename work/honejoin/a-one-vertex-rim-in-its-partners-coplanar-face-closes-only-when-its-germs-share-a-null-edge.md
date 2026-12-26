@@ -45,3 +45,20 @@ tangent-rim pose the other forms of the same pose build.
 Close a one-vertex rim at its site from germs on two null edges, or
 state why the cross pairing cannot close there, then flip the pin's
 one-segment differences to `SOUND` at `va − vab` and `vb − vab`.
+
+## Read 2026-12-26 (nothing run)
+
+Where the limit sits (`crates/topo/src/boolean/join.rs`): in the reading of
+one record, and not in the table of what closes. `closes_at_its_site` admits
+a closed edge against a boundary vertex of a planar face
+(`SiteCell::Closed(Some(_))` with `SiteCell::Other(f)`). But
+`one_site_segments` offers it one `OpenRecord` at a time, and `one_site`
+takes a record only where its own two A germs name one locus pair. A rim
+whose germs are on two null edges is spread over two records, so neither
+qualifies, whatever the table says.
+`SectionSegment::ends` names each end as a record and a slot, so the segment
+type itself can hold ends on two records. The checks that would have to move
+are the ones that assume one record: a sibling record on the same loop is
+now a `JoinDesync` ("shares its loop with another record"), and the two B
+germs are read from the same record. Not traced: whether the chord joiner
+takes a closed edge's chord between two null edges.

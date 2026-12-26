@@ -388,7 +388,7 @@ fn store(ws: &Workspace) -> Arc<dyn PartResolver> {
 }
 
 fn run(doc: &ProfileDoc, opts: &EvalOptions, tol: Tol) -> Evaluation<f64> {
-    evaluate::<f64>(doc, None, &CancelToken::new(), opts, tol)
+    evaluate::<f64>(doc, None, &CancelToken::new(), opts, tol).expect("nothing stops the run")
 }
 
 /// The structural census the A4 acceptance identity compares: shells,
@@ -456,12 +456,15 @@ fn prism_part(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr([
-                [zero.clone(), zero.clone()],
-                [width.clone(), zero.clone()],
-                [width, height.clone()],
-                [zero.clone(), height],
-            ])],
+            loops: vec![
+                LoopProgram::polygon_expr([
+                    [zero.clone(), zero.clone()],
+                    [width.clone(), zero.clone()],
+                    [width, height.clone()],
+                    [zero.clone(), height],
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -472,6 +475,7 @@ fn prism_part(
         Node::Extrude {
             profile: profile.into(),
             distance: pe(length, &scope),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -675,7 +679,7 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
         .expect("the pitch is a length"),
         tol,
     );
-    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The posts are the binder's yield: the world reads each member.
@@ -1262,7 +1266,8 @@ fn poses(
             &CancelToken::new(),
             &with_store(ws),
             tol,
-        );
+        )
+        .expect("nothing stops the run");
         let counters = format!(
             "swing -> {degrees} deg: recomputed {} node(s), reused {}",
             ev.recomputed, ev.reused

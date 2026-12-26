@@ -14,9 +14,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::insert;
+use editor_core::test_support::evaluate;
 use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId, ValuePayload, evaluate,
-    load, save,
+    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, RecipeNodeId, ValuePayload, load,
+    save,
 };
 use geom_core::Tol;
 

@@ -35,3 +35,21 @@ volume.
 ## Merged from `a-quadric-or-wall-ring-closing-refuses-a-spline-run-edge-it-may-read` (2026-12-24)
 
 The same guard, filed before a witness was known: `boolean::join::ring_run_sign` refuses a spline run edge on the `Quadric` closing (a sphere, cone or torus face) and on the `Wall` closing, before any winding is read. The carried closing already reads such an edge through `SplineArc::of_edge`, and `chord_join::path_island_winding` reads one on a sphere and a torus, so the `Quadric` closing may only need the guard narrowed. The `Wall` closing is `chart-island-winding-is-a-second-reader-of-a-spline-walls-island-side`.
+
+## Read 2026-12-26 (nothing run)
+
+Whether the `Quadric` closing only needs its guard narrowed: by reading,
+likely yes for a certified marched edge. The guard in `ring_run_turn`
+(`crates/topo/src/boolean/join.rs`) sits before `path_island_winding`,
+which is `path_island_winding_closed_by` with no closing arc
+(`crates/topo/src/chord_join.rs`). Both closings then read the run's edges
+through the same `run_loop_arcs`, which takes a spline edge on any carrier
+via `SplineArc::of_edge` where the edge's description is an `Intersection`
+naming the face's surface. An edge without that description answers
+`RingIslandUnread`, typed. A spline *closing chord* with no arc handed in
+answers the same, so only the run's edges are gained.
+Next step: drop `Quadric` from the guard's `matches!`, and run B3. The unit
+row `a_ring_run_along_a_spline_edge_refuses_at_the_ring_run`
+(`boolean/join_carrier_site_rows.rs`) pins the refusal for `Quadric`, and its
+doc says the reverted guard answers `RingIslandUnread` there; it changes too.
+Not read: whether B3's marched edges carry the `Intersection` description.

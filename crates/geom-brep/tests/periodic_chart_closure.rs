@@ -599,8 +599,8 @@ fn a_seam_cut_wall_with_arcs_off_the_axis_measures() {
 /// a parallel on the outer equator swept back closes it: the loop turns
 /// zero times. Read with its meridians as no azimuth turn, it turned a
 /// whole turn back, and beside a whole parallel turning the other way
-/// the face measured. Counted whole, the zig-zag alone measures and with
-/// a whole parallel either way refuses ([`PropsError::LoopsWindChart`]).
+/// the face measured. Counted whole, the zig-zag alone bounds nothing and
+/// with a whole parallel either way refuses ([`PropsError::LoopsWindChart`]).
 #[test]
 fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
     fn parallel<T: geom_core::Decide>(
@@ -703,10 +703,12 @@ fn a_torus_loop_of_many_meridians_turns_by_their_own_turns() {
             "with a whole parallel (up: {up}) at the interval scalar"
         );
     }
-    assert_eq!(measure::<f64>(None), Ok(()), "the zig-zag alone at f64");
+    // Alone it closes, and bounds nothing.
+    let nothing = Err(PropsError::DegenerateFace);
+    assert_eq!(measure::<f64>(None), nothing, "the zig-zag alone at f64");
     assert_eq!(
         measure::<geom_core::Interval>(None),
-        Ok(()),
+        nothing,
         "the zig-zag alone at the interval scalar"
     );
 }
@@ -840,7 +842,9 @@ fn a_torus_loop_of_many_parallels_turns_by_their_own_turns() {
                 "with a whole meridian (up: {up}) at {scalar}"
             );
         }
-        assert_eq!(f(None), Ok(()), "the zig-zag alone at {scalar}");
+        // Alone it closes, and bounds nothing.
+        let nothing = Err(PropsError::DegenerateFace);
+        assert_eq!(f(None), nothing, "the zig-zag alone at {scalar}");
     };
     let span = (v_start, v_end);
     run("f64", &|m| measure::<f64>(&arcs, (rr, r0), span, m));
@@ -1110,7 +1114,7 @@ fn circles_just_past_the_axis_class_threshold_measure() {
 fn cone<T: geom_core::Real>() -> Surface<T> {
     Surface::Cone {
         frame: geom::Frame::new(p3(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(T::from_f64(0.5)),
+        slope: geom::ConeSlope::fixture_half_angle(T::from_f64(0.5)),
     }
 }
 
@@ -1306,7 +1310,7 @@ impl SkewCone {
                 v3(self.a[0], self.a[1], self.a[2]),
                 v3(self.e1[0], self.e1[1], self.e1[2]),
             ),
-            half_angle: geom::HalfAngle::fixture(T::from_f64(self.alpha)),
+            slope: geom::ConeSlope::fixture_half_angle(T::from_f64(self.alpha)),
         }
     }
     fn rim<T: geom_core::Real>(&self, v: f64, u0: f64, u1: f64) -> LoopEdge<T> {

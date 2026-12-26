@@ -63,7 +63,10 @@ fn covers<T: Decide + AtRestPolicy + geom_brep::ScalarLanes + Bounds>(
 
 /// The gap between two covers along `d`.
 fn gap<T: Real>([x, y]: &[Cover<T>; 2], d: Vec3<T>) -> T {
-    let ((xl, xh), (yl, yh)) = (x.range_along(d), y.range_along(d));
+    let ((xl, xh), (yl, yh)) = (
+        x.range_along(geom_core::Point3::origin(), d),
+        y.range_along(geom_core::Point3::origin(), d),
+    );
     (yl - xh).max(xl - yh)
 }
 

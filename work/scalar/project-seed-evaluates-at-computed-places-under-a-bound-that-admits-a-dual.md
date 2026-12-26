@@ -2,10 +2,12 @@
 id: project-seed-evaluates-at-computed-places-under-a-bound-that-admits-a-dual
 kind: issue
 title: project_seed evaluates at computed places under a bound that admits a dual, and T::Value is not known to carry a bracket
-status: open
+status: closed
 opened: 2026-11-21
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 10875
 ---
 
 
@@ -23,3 +25,14 @@ Under either, the sweep could take its samples as places on the geometry without
 samples are places the code chose, so their destination is
 `Real::from_place` (at a dual a zero tangent, at `Sym` a node the door
 reads at its number), once the bound no longer admits a dual.
+
+**2026-12-24 (`scalar/a-place-enters-as-a-place`).** Nothing is left here.
+`project_seed` and `each_seed` are bounded `CertifiedBounds`, as `project`
+is, and their samples are places (`geom::places`' `at_sample`). The
+`still_admitted` doctest was a lane's (PR 886, 2026-08-21), and no
+statement of Ev's was found behind it, so it is now a `compile_fail` row
+beside `project`'s. A dual seeds a search through its `value_view()`.
+
+## Closed by PR 10875 (2026-12-25)
+
+As the last entry says: the seeding doors take `CertifiedBounds`, their samples are places, and a dual seeds a search through its value view.

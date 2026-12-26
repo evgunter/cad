@@ -32,10 +32,7 @@ fn interval_l_profile_extrudes_and_passes_all_tiers() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -88,10 +85,7 @@ fn interval_disc_extrudes_a_shared_cylinder() {
         .unwrap();
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: Interval::from_f64(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();

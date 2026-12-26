@@ -113,9 +113,11 @@ fn sweep<F: FnOnce() -> Vec<ProbeBody>>(
             "bracket"
         };
         let e = reading.enclosure.enclosure();
+        let e_volume = e.volume.expect("a certified volume");
         eprintln!(
             "k_probe(demo)\tvolume\t{scene}\t{label}\t{kind}\t{:e}\t{:e}",
-            e.volume_lo.0, e.volume_hi.0
+            e_volume.lo(),
+            e_volume.hi()
         );
     }
     let samples = k_stats::take_samples();
@@ -372,10 +374,9 @@ pub fn run(out: Option<String>, tol: Tol) {
         },
         tol,
     );
-    // The fairy lantern: the only WINDOWED TUBE built from world-
-    // coordinate intent in the corpus (torus segments), plus
-    // doubly-truncated sphere zones and crescent-section blades swept
-    // along arching spines.
+    // The fairy lantern: windowed tubes from world-coordinate intent and
+    // the union of two of them, doubly-truncated sphere zones, a lens
+    // section swept along an arc, and lofted blades.
     let lily = || {
         lily::plant::<Probe>(tol)
             .into_iter()
@@ -396,10 +397,11 @@ pub fn run(out: Option<String>, tol: Tol) {
         || vec![plain("budrim", bodies::bud_rim(tol))],
         tol,
     );
-    // Refusal-path samples again (the M2 K report's standing gap): the
-    // lily's walls, run at the probe scalar, and their margins record
-    // here — wall 7's carve builds, so that wall records the decisions
-    // of a whole tilted sphere cut.
+    // The lily's walls, run at the probe scalar. While the pin below
+    // holds they record NOTHING, the walls before the stop included:
+    // [`pinned_stop`] drops every sample of a scene that stopped. The day
+    // the pin goes red they record again, wall 7's whole tilted sphere
+    // cut among them.
     let lily_walls = || {
         lily::wall_probes::<Probe>(tol);
         Vec::new()
@@ -413,7 +415,7 @@ pub fn run(out: Option<String>, tol: Tol) {
         "lily_walls",
         eps,
         &[
-            "the lantern welds onto the arch",
+            "the lantern welds onto the stem",
             "CurvedPairUnsupported { op: Some(Union), site: InteriorLoopGuard",
             "kind: Cone",
             "other_kind: Torus",
@@ -421,11 +423,6 @@ pub fn run(out: Option<String>, tol: Tol) {
         lily_walls,
     );
 
-    // Pinned at main's count, checked after the dump is written: the
-    // pair-section placement reads its listing signs unnamed
-    // (`work/onecopy/the-pair-section-placement-records-unnamed-samples-at-probe.md`).
-    // Zero once that row lands.
-    const UNNAMED_PINNED: usize = 104;
     eprintln!("k_probe(demo): eps={eps:e}, {total} samples");
     match out {
         Some(path) => {
@@ -436,8 +433,8 @@ pub fn run(out: Option<String>, tol: Tol) {
         None => print!("{csv}"),
     }
     assert_eq!(
-        unnamed, UNNAMED_PINNED,
-        "<unnamed> must be unreachable from shipped decide paths, save the pinned count"
+        unnamed, 0,
+        "<unnamed> must be unreachable from shipped decide paths"
     );
 }
 

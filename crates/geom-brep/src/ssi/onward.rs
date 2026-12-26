@@ -54,16 +54,15 @@ impl<const N: usize> Channels<N> {
     pub(crate) fn of<T: CertifiedBounds>(
         knots: &Knots<T>,
         coords: &[Vec<Interval>],
-        weights: &[T],
+        weights: &[Interval],
     ) -> Option<Vec<Self>> {
         if !knots.is_point() {
             return None;
         }
         let held: Vec<Interval> = lifted(knots.values());
-        let weights = lifted(weights);
         let homogeneous: [Vec<Interval>; N] = coords
             .iter()
-            .map(|c| c.iter().zip(&weights).map(|(x, w)| *x * *w).collect())
+            .map(|c| c.iter().zip(weights).map(|(x, w)| *x * *w).collect())
             .collect::<Vec<_>>()
             .try_into()
             .ok()?;
@@ -84,7 +83,7 @@ impl<const N: usize> Channels<N> {
             out.push(Self {
                 span: ends,
                 homogeneous: rows?.try_into().ok()?,
-                weights: row(&weights)?,
+                weights: row(weights)?,
             });
         }
         Some(out)
@@ -122,7 +121,7 @@ pub(crate) fn net_spans<T: CertifiedBounds>(net: &NurbsCurve3<T>) -> Option<Vec<
             *x = *x - start;
         }
     }
-    Channels::of(net.knot_values(), &coords, net.weights())
+    Channels::of(net.knot_values(), &coords, &net.certified_weights())
 }
 
 /// `values` as certified enclosures.
@@ -231,7 +230,7 @@ impl Crossing {
         Self {
             tangent,
             // `max` takes zero where no sine reads.
-            sine: sine.max(0.0).min(1.0),
+            sine: sine.clamp(0.0, 1.0).max(0.0),
         }
     }
 

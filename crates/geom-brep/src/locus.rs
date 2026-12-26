@@ -60,11 +60,23 @@ pub enum TangentLocus<T: Real> {
     },
 }
 
+crate::door_margin::door_margin! {
+    /// What a tangent locus left undecided ([`TangentLocusError::Escalated`]).
+    LocusMargin
+}
+
+impl TangentLocusError {
+    /// An undecided reading of whether, and where, two surfaces touch.
+    const fn undecided(reading: Indeterminate) -> Self {
+        Self::Escalated(LocusMargin::of(reading))
+    }
+}
+
 /// Typed refusal of [`tangent_locus`] (closed enum, D3 style).
 #[derive(Debug)]
 pub enum TangentLocusError {
     /// A margin landed in the sliver band.
-    Escalated(Indeterminate),
+    Escalated(LocusMargin),
     /// The pair is definitely NOT tangent: `apart` distinguishes the
     /// definite-clearance side from the definite-crossing side. On
     /// `LocusRead::FaceClear` ([`tangent_locus_of_faces`]) it is the
@@ -134,13 +146,15 @@ pub enum TangentLocusError {
 /// restating its own residual-sign story.
 ///
 /// **A coaxial pair's circle is read elsewhere**
-/// ([`crate::coaxial_tangent`]: a cylinder and a sphere, a sphere, a
-/// cylinder or a plane and a torus, from the pose rows the section
-/// classifier decides with), and satisfies this contract too. Coaxial
-/// surfaces of revolution meet where their meridian profiles meet, and
-/// two tangent circles, or a circle and a tangent line, meet in the
-/// meridian half-plane once, so each carrier lies in one closed residual
-/// half-space of the other: at the coaxial cylinder × sphere tangency,
+/// ([`crate::coaxial_tangent`]: a cylinder or a cone and a sphere, and a
+/// sphere, a cylinder, a cone, a plane or a torus and a torus, from the
+/// pose rows the section classifier decides with), and satisfies this
+/// contract too. Coaxial surfaces of revolution meet where their meridian
+/// profiles meet, and two tangent circles, or a circle and a tangent
+/// line, meet in the meridian half-plane once, so each carrier lies in
+/// one closed residual half-space of the other (a cone's profile is two
+/// rays, and the pair is given only where the partner is clear of the
+/// second): at the coaxial cylinder × sphere tangency,
 /// `R = r`, the sphere in the cylinder's non-positive half-space and the
 /// cylinder in the sphere's non-negative one, opposite orientations per
 /// direction, which the contract allows (the internally tangent parallel
@@ -163,7 +177,7 @@ pub fn tangent_locus<T: Decide>(
         b,
         reach,
         band,
-        None::<fn(UnitVec3<T>) -> [Option<(T, T)>; 2]>,
+        None::<fn(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2]>,
     )
 }
 
@@ -178,14 +192,14 @@ pub fn tangent_locus_kinds(a: geom::SurfaceKind, b: geom::SurfaceKind) -> bool {
 }
 
 /// [`tangent_locus`] of two faces on `a` and `b`, whose extents settle
-/// an in-band reading: `extents` gives each face's least and greatest
-/// coordinate along a unit direction about the world origin, padded,
+/// an in-band reading: `extents` gives how far each face runs either way
+/// from a point along a unit direction, `(least, greatest)`, padded,
 /// `a`'s first (`None` where a face's extent does not read).
 ///
 /// That contract is the caller's to keep: an extent narrower than its
 /// face reads a reaching face clear, and nothing here can tell, since
 /// the lane holds the carriers and not the faces. `topo` keeps it by
-/// the kernel's one face box rule read in the direction's frame.
+/// the kernel's one face cover, read from the point along the direction.
 ///
 /// The carriers are read across `reach`, which encloses both faces,
 /// so an in-band reading is the carriers'. Where it escalates, the
@@ -203,7 +217,7 @@ pub fn tangent_locus_of_faces<T: Decide>(
     b: &geom::Surface<T>,
     reach: ExtentBall<T>,
     band: Band,
-    extents: impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2],
+    extents: impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2],
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     locus_of(a, b, reach, band, Some(extents))
 }
@@ -219,46 +233,39 @@ fn locus_of<T: Decide>(
     b: &geom::Surface<T>,
     reach: ExtentBall<T>,
     band: Band,
-    extents: Option<impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2]>,
+    extents: Option<impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2]>,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
     // The witness reads the ball its callers hand it
     // (`crate::extent`'s module docs).
     let reach = &Reach::Ball(reach);
-    let ((pending, read), log) =
-        geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
-    match (read, pending) {
-        (Err(TangentLocusError::Escalated(diag)), Some(pending)) if extents.is_some() => {
+    let read = geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band));
+    match read.look() {
+        (Some(pending), Err(TangentLocusError::Escalated(_))) if extents.is_some() => {
             // The section is read only behind an escalation. Its own
             // readings decide the answer only through a face decided
             // clear, which is a verdict, so their escalations are never
             // what the outcome rests on.
-            let (clear, clear_log) = geom_core::k_stats::detached(|| {
+            let clear = geom_core::k_stats::sealed(|| {
                 extents
                     .zip(pending.section(reach, band))
                     .and_then(|(extents, section)| section.faces_clear(extents, band))
-            });
+            })
             // This verdict is the answer's only record: a splice that dropped
             // it would let two runs answer differently unseen.
-            geom_core::k_stats::splice_superseded(clear_log);
+            .superseded();
             match clear {
                 Some(decided) => {
-                    geom_core::k_stats::splice_superseded(log);
+                    let _in_band = read.superseded();
                     Err(TangentLocusError::NotTangent {
                         apart: true,
                         predicate: LocusRead::FaceClear.erased(),
                         decided,
                     })
                 }
-                None => {
-                    geom_core::k_stats::splice(log);
-                    Err(TangentLocusError::Escalated(diag))
-                }
+                None => read.splice().1,
             }
         }
-        (read, _) => {
-            geom_core::k_stats::splice(log);
-            read
-        }
+        _ => read.splice().1,
     }
 }
 
@@ -395,7 +402,8 @@ pub fn carriers_crossed<T: Decide>(
     let reach = &Reach::Ball(reach);
     // The lane's own readings, re-read here for what they decided: their
     // log stands with the reading that consumed it.
-    let ((pending, _), _) = geom_core::k_stats::detached(|| closed_form_locus(a, b, reach, band));
+    let (pending, _) =
+        geom_core::k_stats::sealed(|| closed_form_locus(a, b, reach, band)).dropped_under("F82");
     let nonzero = |d: Result<Decided, Indeterminate>| d.ok().filter(|d| d.sign != Sign::Zero);
     match pending? {
         Pending::PlaneCylinder { frame, .. } => {
@@ -429,15 +437,21 @@ fn plane_cylinder_locus<T: Decide>(
         Err(diag) => {
             return Err(definite_over_in_band(diag, axis_log, || {
                 match ruled_gap(pc, frame, band) {
-                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => {
-                        Some((sign == Sign::Negative, gap, Decided { sign, margin }))
-                    }
+                    Ok((sign @ (Sign::Positive | Sign::Negative), margin)) => Some((
+                        sign == Sign::Negative,
+                        gap,
+                        Decided {
+                            sign,
+                            margin,
+                            predicate: gap,
+                        },
+                    )),
                     Ok((Sign::Zero, _)) | Err(_) => None,
                 }
             }));
         }
     };
-    match ruled_section(pc, frame, parallel, band).map_err(TangentLocusError::Escalated)? {
+    match ruled_section(pc, frame, parallel, band).map_err(TangentLocusError::undecided)? {
         Some(RuledSection::TangentLine { line, gap }) => Ok(TangentLocus::Line { line, gap }),
         Some(RuledSection::ParallelLines { gap: decided, .. }) => {
             Err(TangentLocusError::NotTangent {
@@ -472,7 +486,7 @@ fn cylinders_locus<T: Decide>(
     reach: &Reach<T>,
     band: Band,
 ) -> Result<TangentLocus<T>, TangentLocusError> {
-    let escalate = TangentLocusError::Escalated;
+    let escalate = TangentLocusError::undecided;
     let (line1, line2) = lines;
     let a1 = line1.dir;
     // Each tangency below is one only with the axes parallel, so its
@@ -483,6 +497,7 @@ fn cylinders_locus<T: Decide>(
         Ok(Decided {
             sign: Sign::Zero,
             margin,
+            ..
         }) => {
             geom_core::k_stats::splice(axis_log);
             margin
@@ -614,21 +629,21 @@ impl<T: Decide> Pending<T> {
 /// **A closed-form pair's cross-section across its locus**, where a
 /// face that does not reach the locus is read against the other
 /// carrier. `across` is the unit direction perpendicular to the locus
-/// in the plane both carriers are tangent to, and `at` the locus's
-/// coordinate along it about the world origin.
+/// in the plane both carriers are tangent to, and `at` a point as far
+/// along `across` as the locus, which a face's extent is read from.
 ///
 /// Each carrier is a line (a plane) or a circle (a cylinder) in every
 /// section perpendicular to the first cylinder's axis, the plane's
 /// axis in the plane×cylinder arm; `slack` bounds how far the second
 /// carrier stands, across the reach, from its section at the feet (the
 /// tilt the axis row allows, levered across the reach). A point of a
-/// face whose coordinate along `across` stands `s` or more off `at` is
+/// face that stands `s` or more off `at` along `across` is
 /// then at least [`Section::clearance`] off the other carrier, so a
 /// face whose padded extent stands there lies definitely clear of the
 /// other face.
 struct Section<T: Real> {
     across: UnitVec3<T>,
-    at: T,
+    at: Point3<T>,
     walls: Walls<T>,
 }
 
@@ -662,7 +677,7 @@ impl<T: Decide> Section<T> {
             UnitVec3::new(pc.a.get().cross(pc.n) * pc.r.get(), LocusRead::Across, band).ok()?;
         let tilt = frame.c.abs() * reach.lever_from(frame.o).length();
         Some(Self {
-            at: across.get().dot(frame.o - Point3::origin()),
+            at: frame.o,
             across,
             walls: Walls::PlaneCylinder {
                 plane_first,
@@ -690,7 +705,7 @@ impl<T: Decide> Section<T> {
         let foot2 = axes.foot1 + axes.d_vec;
         let turn = (a1 - a2).norm().min((a1 + a2).norm());
         Some(Self {
-            at: across.get().dot(axes.foot1 - Point3::origin()),
+            at: axes.foot1,
             across,
             walls: Walls::Cylinders {
                 radii,
@@ -733,20 +748,20 @@ impl<T: Decide> Section<T> {
     }
 
     /// Whether some face's extent across the locus (`extents`, read
-    /// along `across`) stands far enough off it to lie definitely clear
+    /// from `at` along `across`) stands far enough off it to lie definitely clear
     /// of the other carrier, decided on `LocusRead::FaceClear`: the
     /// first clearance decided positive, `None` where none is.
     fn faces_clear(
         &self,
-        extents: impl FnOnce(UnitVec3<T>) -> [Option<(T, T)>; 2],
+        extents: impl FnOnce(Point3<T>, UnitVec3<T>) -> [Option<(T, T)>; 2],
         band: Band,
     ) -> Option<Decided> {
-        extents(self.across)
+        extents(self.at, self.across)
             .into_iter()
             .enumerate()
             .find_map(|(i, extent)| {
                 let (lo, hi) = extent?;
-                let s = (lo - self.at).max(self.at - hi);
+                let s = lo.max(T::zero() - hi);
                 decide_reported(LocusRead::FaceClear, Margin::of(self.clearance(i, s)), band)
                     .ok()
                     .filter(|decided| decided.sign == Sign::Positive)
@@ -771,22 +786,21 @@ fn definite_over_in_band(
     axis_log: geom_core::k_stats::Detached,
     refute: impl FnOnce() -> Option<(bool, geom_core::Predicate, Decided)>,
 ) -> TangentLocusError {
-    let (refuted, gap_log) = geom_core::k_stats::detached(refute);
+    let refuted = geom_core::k_stats::sealed(refute);
+    let refuted = if refuted.look().is_some() {
+        geom_core::k_stats::splice_superseded(axis_log);
+        refuted.splice()
+    } else {
+        geom_core::k_stats::splice(axis_log);
+        refuted.dropped_under("F84")
+    };
     match refuted {
-        Some((apart, predicate, decided)) => {
-            geom_core::k_stats::splice_superseded(axis_log);
-            geom_core::k_stats::splice(gap_log);
-            TangentLocusError::NotTangent {
-                apart,
-                predicate,
-                decided,
-            }
-        }
-        None => {
-            geom_core::k_stats::splice(axis_log);
-            drop(gap_log);
-            TangentLocusError::Escalated(diag)
-        }
+        Some((apart, predicate, decided)) => TangentLocusError::NotTangent {
+            apart,
+            predicate,
+            decided,
+        },
+        None => TangentLocusError::undecided(diag),
     }
 }
 
@@ -825,6 +839,7 @@ fn parallel_cylinder_gaps<T: Decide>(
                 decided: Decided {
                     sign: Sign::Negative,
                     margin,
+                    predicate: CcDecision::ParallelGap.erased(),
                 },
             });
         }
@@ -846,13 +861,21 @@ fn parallel_cylinder_gaps<T: Decide>(
             (sign @ Sign::Positive, margin) => CylinderGap::NotTangent {
                 apart: true,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
             // |r1 − r2| < d < r1 + r2: the surfaces cross.
             (sign @ Sign::Negative, margin) => CylinderGap::NotTangent {
                 apart: false,
                 predicate: internal,
-                decided: Decided { sign, margin },
+                decided: Decided {
+                    sign,
+                    margin,
+                    predicate: internal,
+                },
             },
         },
     )
@@ -876,7 +899,7 @@ mod tests {
         let band = Band::new(1e-9, 1e-8).unwrap();
         let gaps = |band: Band| parallel_cylinder_gaps((1.0, 0.5), 1.5 + 6e-9, 2e-9, band);
         let refused = gaps(band).err().expect("the far row in band");
-        assert_eq!(refused.predicate, Some(CcDecision::ParallelGap.erased()));
+        assert_eq!(refused.predicate, CcDecision::ParallelGap.erased());
         let offered = refused.offered_band().expect("a floor with a size");
         assert!(
             matches!(
@@ -888,7 +911,7 @@ mod tests {
         );
         let far_offer = Band::new(8e-10, 8e-9).unwrap();
         assert_eq!(
-            gaps(far_offer).err().and_then(|e| e.predicate),
+            gaps(far_offer).err().map(|e| e.predicate),
             Some(CcDecision::ParallelGapFloor.erased()),
             "at the far reading's own offer"
         );
@@ -969,7 +992,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, ten, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("over 10 m the tilt reads in band and escalates: {other:?}"),
@@ -1101,7 +1124,7 @@ mod tests {
         match tangent_locus(&plane, &cyl, off_axis, band) {
             Err(TangentLocusError::Escalated(d)) => assert_eq!(
                 d.predicate,
-                Some(SectionPoseRead::PlaneCylinderParallel.erased()),
+                SectionPoseRead::PlaneCylinderParallel.erased(),
                 "the axis row escalates"
             ),
             other => panic!("the tilt levered across the extent reads in band: {other:?}"),
@@ -1155,10 +1178,7 @@ mod tests {
         }
         match tangent_locus(&plane, &cyl(1.0), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(
-                    d.predicate,
-                    Some(SectionPoseRead::PlaneCylinderParallel.erased())
-                );
+                assert_eq!(d.predicate, SectionPoseRead::PlaneCylinderParallel.erased());
             }
             other => panic!("at the tangent height the tilt escalates: {other:?}"),
         }
@@ -1200,7 +1220,7 @@ mod tests {
         }
         match tangent_locus(&along(0.0, 0.0), &along(2.0, theta), ten, band) {
             Err(TangentLocusError::Escalated(d)) => {
-                assert_eq!(d.predicate, Some(CcDecision::Parallel.erased()));
+                assert_eq!(d.predicate, CcDecision::Parallel.erased());
             }
             other => panic!("at the tangent distance the tilt escalates: {other:?}"),
         }
@@ -1231,7 +1251,7 @@ mod tests {
         let reach = ExtentBall::fixture(Point3::new(0.5, 0.0, 0.0), 1.5);
         let wall = (-1.0, 1.0);
         let across = |plane_face: (f64, f64)| {
-            move |dir: UnitVec3<f64>| {
+            move |_, dir: UnitVec3<f64>| {
                 // The across direction is ±ŷ; read each face's span on it.
                 let flip = |(lo, hi): (f64, f64)| {
                     if dir.get().y > 0.0 {
@@ -1255,8 +1275,8 @@ mod tests {
             }
             other => panic!("the face off the ruling is no tangency: {other:?}"),
         }
-        match tangent_locus_of_faces(&cyl, &plane, reach, band, |d| {
-            let [p, w] = across((0.01, 0.5))(d);
+        match tangent_locus_of_faces(&cyl, &plane, reach, band, |at, d| {
+            let [p, w] = across((0.01, 0.5))(at, d);
             [w, p]
         }) {
             Err(TangentLocusError::NotTangent { predicate, .. }) => {
@@ -1271,14 +1291,14 @@ mod tests {
             ),
             (
                 "unread",
-                tangent_locus_of_faces(&plane, &cyl, reach, band, |_| [None, None]),
+                tangent_locus_of_faces(&plane, &cyl, reach, band, |_, _| [None, None]),
             ),
         ] {
             match read {
                 Err(TangentLocusError::Escalated(d)) => {
                     assert_eq!(
                         d.predicate,
-                        Some(SectionPoseRead::PlaneCylinderGap.erased()),
+                        SectionPoseRead::PlaneCylinderGap.erased(),
                         "{why}"
                     );
                 }
@@ -1302,7 +1322,7 @@ mod tests {
         };
         let reach = ExtentBall::fixture(Point3::new(0.5, 1.0, 0.0), 2.0);
         let across = |second: (f64, f64)| {
-            move |dir: UnitVec3<f64>| {
+            move |_, dir: UnitVec3<f64>| {
                 let flip = |(lo, hi): (f64, f64)| {
                     if dir.get().z > 0.0 {
                         (lo, hi)
@@ -1340,7 +1360,7 @@ mod tests {
             }
             match tangent_locus_of_faces(&first, &other, reach, band, across((-0.1, 0.1))) {
                 Err(TangentLocusError::Escalated(d)) => {
-                    assert_eq!(d.predicate, Some(gap_row), "{why}");
+                    assert_eq!(d.predicate, gap_row, "{why}");
                 }
                 other => panic!("{why}: over the ruling the gap row escalates: {other:?}"),
             }
@@ -1370,7 +1390,7 @@ mod tests {
         // `which` is the face whose extent starts `s` off the ruling, the
         // other spanning it.
         let read = |a: &Surface<f64>, b: &Surface<f64>, z_across: bool, which: usize, s: f64| {
-            tangent_locus_of_faces(a, b, reach, band, move |dir: UnitVec3<f64>| {
+            tangent_locus_of_faces(a, b, reach, band, move |_, dir: UnitVec3<f64>| {
                 let positive = if z_across { dir.get().z } else { dir.get().y } > 0.0;
                 let span = |(lo, hi): (f64, f64)| if positive { (lo, hi) } else { (-hi, -lo) };
                 let mut out = [Some(span((-1.0, 1.0))), Some(span((-1.0, 1.0)))];
@@ -1444,7 +1464,7 @@ mod tests {
             }
         };
         let bracket = geom_core::k_stats::Bracket::open();
-        let out = tangent_locus_of_faces(&plane, &lifted, reach, band, |d| {
+        let out = tangent_locus_of_faces(&plane, &lifted, reach, band, |_, d| {
             [Some(flip(d, (1e-6, 0.5))), Some(flip(d, (0.5, 1.0)))]
         });
         let log = bracket.finish();

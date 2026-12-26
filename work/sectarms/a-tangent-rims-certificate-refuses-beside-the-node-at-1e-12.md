@@ -44,4 +44,4 @@ on the tube's transversality, which is
 
 The witness is a test fixture since PR 10224, which sweeps the Klein scene's
 loop exactly: the fitted loop's union with the bulb
-(`demos/tour/tests/rim_tangent_loft.rs`), which gets past this edge.
+(`demos/tour/tests/rim_tangent_loft.rs`), which builds at every ε.

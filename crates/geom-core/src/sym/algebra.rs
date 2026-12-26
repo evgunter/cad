@@ -238,6 +238,7 @@ fn apply(f: &Form, sq: &Square, cx: Cx) -> Option<Form> {
 /// reintroduce strictly-older atoms), so a real residual reduces in a
 /// handful; a form that needs more than this is a pathological product
 /// the budget would freeze anyway, and freezing early bounds the cost.
+// work-bound: construction — a form that needs more substitutions is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const REDUCE_STEPS: usize = 256;
 
 /// **The atom algebra over one residual** (module docs): apply rules A

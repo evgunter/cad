@@ -42,6 +42,7 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: Formula::named(VarName::from_static(THICKNESS), Dimension::Length),
+        slide: editor_core::straight(),
     });
     let plane = crate::fixture::plane_on(&r.doc, plate, [0.0, 0.0, 0.0], [-1.0, 0.0, 0.0]);
     let image = r.insert(Node::mirror(plate, plane));

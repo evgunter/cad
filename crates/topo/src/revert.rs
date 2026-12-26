@@ -178,6 +178,7 @@ impl<T: Real> Reversal<T> {
             Surface::Cylinder { .. }
             | Surface::Cone { .. }
             | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -246,9 +247,9 @@ impl<T: Real> Body<T> {
         // carries its own reversal ([`Reversal::Chart`]). Read from the
         // SOURCE: revert is key-for-key, so the classification is valid
         // for the result too. A row whose half-edge no longer resolves
-        // is on no face, so it is on no such chart and travels as found
-        // — the dead-key exception `crate::pcurves`'s posture docs state
-        // for this door.
+        // is on no face, so it is on no such chart and travels as found:
+        // no refusal, because a split operand carries such rows, and the
+        // graft or the finish drops them.
         let turned_faces: BTreeSet<FaceKey> = self
             .face_views()
             .filter(|face| face.surface().is_ok_and(|s| Reversal::of(s).turns_chart()))
@@ -401,9 +402,9 @@ impl<T: Real> Body<T> {
             // spiric WALL image, which lives on a torus chart by
             // construction and therefore cannot be on a reversed chart.
             // Reached only by a row already on the wrong face, which
-            // this door may not repair: it travels as found, the
-            // dead-key exception's posture one case over, and the
-            // at-rest pcurve validator is what reports it.
+            // this door may not repair: it travels as found, as a dead
+            // half-edge's row does, and the at-rest pcurve validator
+            // is what reports it.
             if on_turned_chart
                 && let Some(mirrored) =
                     curve.with_charts_v_mirrored(|surface| turned_charts.contains(&surface))
@@ -846,9 +847,13 @@ mod tests {
         .unwrap();
         let chart = body.get_face(seed.face).unwrap().surface;
         let end = circle.eval(core::f64::consts::PI);
-        let spec = EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::PI)
-            .unwrap()
-            .at_rest_in_chart(chart, false);
+        let spec = EdgeCurveSpec::arc_of_circle(
+            geom_brep::StatedCurve::new(circle),
+            0.0,
+            core::f64::consts::PI,
+        )
+        .unwrap()
+        .at_rest_in_chart(chart, false);
         body.mev(
             MevSite::Lone {
                 r#loop: seed.r#loop,
@@ -917,7 +922,7 @@ mod tests {
         )
         .unwrap();
         let chart = body.get_face(seed.face).unwrap().surface;
-        let spec = EdgeCurveSpec::arc_of_circle(circle, t0, t1)
+        let spec = EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), t0, t1)
             .unwrap()
             .at_rest_in_chart(chart, false);
         body.mev(

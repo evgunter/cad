@@ -23,9 +23,10 @@ use std::sync::Arc;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar, Node, ProfileDoc,
-    RecipeNodeId, Stand, VarDecl, VarId, VarName, evaluate,
+    RecipeNodeId, Stand, VarDecl, VarId, VarName,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Interval, Sym, SymBudget, SymRules, Tol};
@@ -187,8 +188,8 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair() {
         &[test_utils::least_eps()],
         "the lantern's fillet over a box on its radius",
         &[
-            "left: Some(\"geom_brep::CertifyRead::TangentGapHullSup\")",
-            "right: Some(\"geom_brep::EnvelopeRead::MapResidual\")",
+            "left: \"geom_brep::CertifyRead::TangentGapHullSup\"",
+            "right: \"geom_brep::EnvelopeRead::MapResidual\"",
         ],
         a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row,
     );
@@ -220,7 +221,7 @@ fn a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair_row() {
             };
             assert_eq!(
                 cause.predicate,
-                Some(geom_brep::EnvelopeRead::MapResidual.erased()),
+                geom_brep::EnvelopeRead::MapResidual.erased(),
                 "{cause:?}"
             );
             assert!(

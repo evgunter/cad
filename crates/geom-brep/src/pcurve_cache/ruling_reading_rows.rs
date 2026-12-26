@@ -55,7 +55,7 @@ fn cone() -> Surface<f64> {
             Vec3::new(0.1, -0.2, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.1).normalize(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.5),
+        slope: geom::ConeSlope::fixture_half_angle(0.5),
     }
 }
 
@@ -65,7 +65,7 @@ fn cone() -> Surface<f64> {
 fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
     let Surface::Cone {
         frame: carrier_frame,
-        half_angle,
+        slope,
         ..
     } = cone()
     else {
@@ -75,7 +75,7 @@ fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) 
     let Some((_, e)) = projected::chart_frame(&cone()) else {
         unreachable!("a cone has a frame")
     };
-    let (sa, ca) = half_angle.sin_cos();
+    let (sa, ca) = slope.sin_cos();
     let radial = e[0] * phi.cos() + e[1] * phi.sin();
     let g = (radial * sa + e[2] * ca) * sigma;
     let tangent = e[1] * phi.cos() - e[0] * phi.sin();
@@ -324,11 +324,11 @@ fn cone_in_band_turn(l: f64) -> f64 {
 #[test]
 fn a_shifted_ruling_takes_the_general_lane() {
     let surface = cone();
-    let Surface::Cone { half_angle, .. } = surface else {
+    let Surface::Cone { slope, .. } = surface else {
         unreachable!("a cone")
     };
     let h = 2.0;
-    let s = (0.3 * zero() * 2.0 * h * half_angle.tan() / half_angle.cos()).sqrt();
+    let s = (0.3 * zero() * 2.0 * h * slope.get() / slope.cos()).sqrt();
     for sigma in [1.0, -1.0] {
         let (anchor, g, tangent) = cone_at(1.0, sigma, h);
         let carrier = Curve3::line(anchor + tangent * s, geom::stated_direction(g));

@@ -17,9 +17,10 @@
 use std::collections::BTreeMap;
 
 use editor_core::test_support::clipped_cylinder;
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, EntityKind, EvalOptions, PieceRole, ProfileEdgeRef, RoleSeg, Sense,
-    SplitHalf, SplitSide, StableName, ValuePayload, evaluate, names::EntityKey, names::Entry,
+    SplitHalf, SplitSide, StableName, ValuePayload, names::EntityKey, names::Entry,
     names::Qualifier,
 };
 use geom_core::Tol;

@@ -15,9 +15,10 @@ use std::sync::Arc;
 use crate::fixture;
 use crate::p2_gauges::{body_of, pinned, seat, seat_on, set_pin};
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CapEnd, Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame,
-    FreeValue, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName, evaluate,
+    FreeValue, FreeVar, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, VarName,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
 use fixture::{ang, head, insert, len, on_frame, run, solve, step};
@@ -42,6 +43,7 @@ fn block(label: &str, w: f64, h: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -580,6 +582,7 @@ fn a_cut_of_a_pinned_instance_and_plain_geometry_moves_nothing() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, _) = fixture::in_world(doc, ext, &Frame::translation([50.0, 0.0, 0.0]));

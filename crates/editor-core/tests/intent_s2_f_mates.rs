@@ -34,6 +34,7 @@ fn cube_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -372,7 +373,7 @@ fn ghost_side(doc: ProfileDoc, mate: MateRef, instance: RecipeNodeId) -> Profile
                 constraint: mate.id,
                 side: editor_core::MateSide::On,
             }),
-            value: editor_core::SlotValue::Read(fixture::plane(fixture::head_at(instance, ghost))),
+            value: editor_core::SlotValue::from(fixture::plane(fixture::head_at(instance, ghost))),
             fresh: Vec::new(),
         },
     )
@@ -443,6 +444,7 @@ fn lifted_cube_measured(label: &str) -> (ProfileDoc, [RecipeNodeId; 3]) {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             },
         )
     };

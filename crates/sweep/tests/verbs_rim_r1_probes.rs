@@ -13,9 +13,8 @@
 //!   over-reports.
 //! - **The #554 pair at randomized geometry**: full and partial
 //!   revolves of one profile DECIDE the same dihedral — red if the
-//!   closed form regresses to a zero wedge. Past that decision the
-//!   closed rim's band is built and the open arc reaches its unbuilt
-//!   end, an open chain's curved link (`UnsupportedChain`).
+//!   closed form regresses to a zero wedge. Past that decision both
+//!   bands build.
 //! - **The detector differential**: a co-surface seam meridian still
 //!   reads Zero at margin exactly 0.0 — red if the fix removed the
 //!   detector rather than the false positive.
@@ -57,7 +56,7 @@ use geom::SurfaceKind;
 use geom_core::{Point2, Tol};
 use sweep::Revolution;
 use sweep::blend::build::fillet_edges;
-use sweep::blend::{BlendError, BlendRequest, ChainClosure, Convexity, run_battery};
+use sweep::blend::{BlendRequest, ChainClosure, Convexity, run_battery};
 use sweep::test_support::dome_rims::EQUATOR;
 use sweep::test_support::{RevolvedBody, cube, keyed, revolved_about_y};
 use test_utils::fuzz;
@@ -265,9 +264,8 @@ fn closed_rims_meter_their_diameter_and_never_exceed_arc_length() {
 /// revolve) or open (partial at any sweep). Red if the closed form
 /// regresses to the false `KnifeEdge`.
 ///
-/// Past that decision the forms part: the closed rim's band is built by
-/// the cylinder×cone arm, the open arc ends at the revolve's cut faces,
-/// where an open chain's curved link has no built end (`UnsupportedChain`).
+/// Past that decision both build, the open arc's band cut off in the
+/// revolve's cut faces.
 #[test]
 fn the_554_pair_decides_its_dihedral_at_any_neck_radius() {
     let mut rng = fuzz::start("rim-r1 #554 pair");
@@ -306,15 +304,9 @@ fn the_554_pair_decides_its_dihedral_at_any_neck_radius() {
                  got {v:?}; {}",
                 fuzz::replay()
             );
-            let expected = if closed {
-                v.is_ok()
-            } else {
-                matches!(v, Err(BlendError::UnsupportedChain { edge, .. }) if edge == rims[0])
-            };
             assert!(
-                expected,
-                "neck {a}, closed = {closed}: a closed rim builds its band and an open \
-                 arc reaches its unbuilt end, got {v:?}; {}",
+                v.is_ok(),
+                "neck {a}, sweep {sweep}, closed = {closed}: the band builds, got {v:?}; {}",
                 fuzz::replay()
             );
         }
@@ -414,10 +406,9 @@ fn a_passing_closed_rim_reaches_the_surgery_and_builds_its_annulus_band() {
 /// lever.** The 30° neck-and-flare corner revolved 2π − 0.0032 rad
 /// leaves the corner rim an OPEN arc whose endpoint chord is
 /// ~0.0032·a — the collapsed old lever — while the honest lever
-/// meters ~the rim's diameter; the dihedral decides, and the refusal
-/// that follows is the OPEN arc's own — an open chain's curved link,
-/// which has no built end (`UnsupportedChain`) — on an
-/// arc the endpoint chord would have starved before either door.
+/// meters ~the rim's diameter; the dihedral decides, and the band
+/// builds, its two ends a hair apart across the gap, on an arc the
+/// endpoint chord would have starved.
 ///
 /// The fixture's kink is the same healthy 30° as the #554 pair, ON
 /// PURPOSE: this row first tried a ~1e-6..1e-4 rad kink so the
@@ -463,7 +454,7 @@ fn a_near_full_period_open_arc_decides_its_sign_at_the_honest_lever() {
         "the dihedral must decide at the honest lever, not starve: {v:?}"
     );
     assert!(
-        matches!(v, Err(BlendError::UnsupportedChain { edge, .. }) if edge == corner[0]),
-        "expected the open arc's end refused once its sign decided, got {v:?}"
+        v.is_ok(),
+        "the band builds once its sign decided, got {v:?}"
     );
 }

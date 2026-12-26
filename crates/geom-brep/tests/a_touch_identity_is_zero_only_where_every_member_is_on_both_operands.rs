@@ -18,7 +18,6 @@
 
 use crate::shared::tol::band;
 use geom::{Curve3, Surface};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Decide, Interval, ParamSymbol, Point3, Real, Sym, SymBudget, SymRules, Vec3};
 
 /// What a row writes in `p`: the line's foot `(x0, y0)`, the plane's
@@ -188,7 +187,7 @@ fn decided_zero(row: &Row) -> Option<bool> {
         Some(matches!(
             geom_core::k_stats::decide_magnitude_reported(
                 geom_core::test_support::StandIn::Reading,
-                geom_core::Margin::of(margin),
+                margin,
                 band(),
             ),
             Ok((geom_core::k_stats::Magnitude::Zero, _))
@@ -288,20 +287,20 @@ fn a_boxed_touch_against_a_torus_decides_zero_over_its_minor_radius() {
         let geom_brep::TouchMargin::Scalar(margin) = touch else {
             panic!("an enclosure scalar's touch is its own margin")
         };
-        let width = margin.value().hi() - margin.value().lo();
-        assert!(
-            width > 0.1,
-            "the premise: the enclosure carries the box: {width:e}"
-        );
         geom_core::k_stats::decide_magnitude_reported(
             geom_core::test_support::StandIn::Reading,
-            geom_core::Margin::of(margin),
+            margin,
             band(),
         )
-        .map(|d| d.0)
     });
+    let (decided, margin) = decided.unwrap_or_else(|e| panic!("the touch decides: {e:?}"));
+    let read = margin.diagnostic_f64_for_error_text();
     assert!(
-        matches!(decided, Ok(geom_core::k_stats::Magnitude::Zero)),
+        matches!(read, geom_core::ErrorTextReading::Enclosure { lo, hi } if hi - lo > 0.1),
+        "the premise: the enclosure carries the box: {read:?}"
+    );
+    assert!(
+        matches!(decided, geom_core::k_stats::Magnitude::Zero),
         "the touch decides Zero: {decided:?}; {counts:?}"
     );
     assert_eq!(

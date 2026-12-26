@@ -98,7 +98,12 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     // out, in units of `|u|` as the span's ends are.
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
-        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
+        // The incidence test refuses a spheroid before it asks
+        // (`incidence_chart`).
+        Surface::Plane { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Vec::new(),
         Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             vec![centre_foot(mid_point(center))]
@@ -110,11 +115,10 @@ pub(super) fn critical_fractions<T: SpanLocate>(
                 .into_iter()
                 .collect()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle.get()), span)
+            let (sin, cos) = slope.sin_cos();
+            Axial::of(o, u, mid_point(apex), mid3(axis)).cone((middle(sin), middle(cos)), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, _) = surface.revolved_radii();
@@ -179,9 +183,9 @@ impl Axial {
         (rho, slope)
     }
 
-    /// The cone's interior parameters (module docs).
-    fn cone(&self, half_angle: f64, span: (f64, f64)) -> Vec<f64> {
-        let (sin, cos) = geom_core::Real::sin_cos(half_angle);
+    /// The cone's interior parameters (module docs), for its
+    /// `(sin α, cos α)`.
+    fn cone(&self, (sin, cos): (f64, f64), span: (f64, f64)) -> Vec<f64> {
         let t_h = Some(-self.h0 / self.w).filter(|t| t.is_finite());
         let marks: Vec<f64> = t_h.into_iter().chain(self.star).collect();
         let sigma = |t: f64| (self.h0 + self.w * t).signum();
@@ -243,9 +247,11 @@ fn monotone_roots(
 
 /// A root of `g` in `[a, b]`, across whose ends `g` changes sign
 /// (`negative_at_a` its sign at `a`), to the last bit `f64` can place,
-/// in at most 200 halvings.
+/// in at most `HALVINGS`.
 fn bisect(g: &impl Fn(f64) -> f64, mut a: f64, mut b: f64, negative_at_a: bool) -> f64 {
-    for _ in 0..200 {
+    // work-bound: construction — the middle reached is the root: adjacent floats come first, save about a root at zero
+    const HALVINGS: u32 = 200;
+    for _ in 0..HALVINGS {
         let m = geom::bracket_mid((a, b));
         if m <= a || m >= b {
             return m;

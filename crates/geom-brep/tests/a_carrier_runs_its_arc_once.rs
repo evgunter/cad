@@ -82,7 +82,7 @@ const DIAGONAL: (Point3<f64>, Point3<f64>) =
 fn cone() -> Surface<f64> {
     Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
     }
 }
 
@@ -286,7 +286,7 @@ fn a_carrier_runs_no_second_turn_wide_of_the_first() {
     let z = 1.0 / half.tan();
     let flat = Surface::Cone {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        half_angle: geom::HalfAngle::fixture(half),
+        slope: geom::ConeSlope::fixture_half_angle(half),
     };
     let at = Point3::new(0.0, 0.0, z);
     let level = Surface::Plane {

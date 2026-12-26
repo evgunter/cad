@@ -61,6 +61,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (place(doc, body).0, body)
@@ -338,7 +339,7 @@ fn a_repoint_is_said(
             &DocEdit::SetParam {
                 node: stood,
                 slot: SlotId::Operand(OperandSlot::Source),
-                value: SlotValue::Read(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
+                value: SlotValue::from(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),

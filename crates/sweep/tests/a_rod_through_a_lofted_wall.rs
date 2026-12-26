@@ -54,8 +54,14 @@ impl Loft {
                 vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
             })
             .collect();
-        let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, t)
-            .expect("the loft builds");
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the loft builds");
         finished("the loft", lofted.body.into_body(), t)
     }
 
@@ -135,6 +141,36 @@ impl Host {
             body: finished("the lofted cylinder", lofted_cylinder(1.0, t), t),
             volume: PI,
             holds: Box::new(|[x, y, z]| x * x + y * y <= 1.0 && (0.0..=1.0).contains(&z)),
+        }
+    }
+
+    /// The barrel with its walls across `x` drawn out along `y` and leaning
+    /// `lean` a unit of height that way: the chart of each is as oblique.
+    fn leaning(lean: f64, t: Tol) -> Self {
+        let wide = 1.0 + 0.5 * lean;
+        let half = |z: f64| 1.0 + 1.2 * z * (1.0 - z);
+        let sections: Vec<sweep::Section> = [0.0, 0.5, 1.0]
+            .map(|z| {
+                let h = half(z);
+                let corners = [(-h, -wide), (h, -wide), (h, wide), (-h, wide)]
+                    .map(|(x, y)| Point2::new(x, y + lean * z));
+                vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
+            })
+            .into();
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the leaning loft builds");
+        Self {
+            body: finished("the leaning loft", lofted.body.into_body(), t),
+            volume: 4.8 * wide,
+            holds: Box::new(move |[x, y, z]| {
+                (0.0..=1.0).contains(&z) && x.abs() <= half(z) && (y - lean * z).abs() <= wide
+            }),
         }
     }
 
@@ -556,7 +592,7 @@ fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
     let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
         .filter(|&edge| {
             matches!(
-                certified(&body, edge).stored_carrier(),
+                **certified(&body, edge).stored_carrier(),
                 geom::Curve3::Periodic(_)
             )
         })
@@ -706,6 +742,40 @@ fn a_rod_through_a_rational_wall_builds() {
     every_operation_builds("lofted cylinder, rod", &host, &rod, t);
 }
 
+/// **A rod through a wall whose chart is oblique**, as a loft that leans
+/// along its own walls has, drills it: each loop on it is once round.
+///
+/// Red against: a trace that reads its return to its start by a distance
+/// taken through the chart's scales, which goes round several times, so
+/// that its edges' ring winds wrong and the boolean refuses.
+///
+/// Leaning 8, at the coarsest ε, the section's tube may instead hold zero
+/// over one of the long steps
+/// (`work/sectarms/a-loop-on-an-oblique-chart-refuses-its-tube-at-a-coarse-eps.md`).
+#[test]
+fn a_rod_through_a_leaning_loft_builds() {
+    let t = Tol::witness();
+    for (lean, y, z) in [(2.0, 0.0, 0.0), (4.0, 0.2, -0.13), (8.0, 0.03, 0.07)] {
+        let host = Host::leaning(lean, t);
+        let rod = Rod::through([0.0, 0.5 * lean + y, 0.5 + z], 0.2, 0.0, 0.0).partner(&host, t);
+        if lean == 8.0 && t.eps() >= 1e-6 {
+            let ran = run(BooleanOp::Subtract, (&host.body, &rod.body), t);
+            if let Err(BooleanError::Escalated(asked)) = &ran
+                && asked.decided() == Some(geom_brep::SectionLimbRead::TubeTransversalityStraddle)
+            {
+                continue;
+            }
+        }
+        builds(
+            &format!("a loft leaning {lean}, a rod"),
+            BooleanOp::Subtract,
+            (&host.body, &rod.body),
+            host.volume - rod.shared,
+            t,
+        );
+    }
+}
+
 /// **Two rods through one wall**: the second meets a wall that already has
 /// a hole.
 #[test]
@@ -743,7 +813,7 @@ fn a_loop_beside_the_walls_side_builds_or_is_undecided() {
     );
     let ran = run(BooleanOp::Subtract, (&host.body, &under(3.0).body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "3 eps under the rim: {:?}",
         ran.map(|_| "it builds")
     );
@@ -760,7 +830,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     let ball = ball(at, 0.25, [0.0, 0.0, 1.0], t);
     let ran = run(BooleanOp::Intersect, (&host.body, &ball.body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "{:?}",
         ran.map(|_| "it builds")
     );
@@ -778,7 +848,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
 /// lens is asked there at ε, the finest width there is, and the budget runs
 /// out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
 /// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
 /// 1e-9 and 1e-12 a graze so shallow refuses.

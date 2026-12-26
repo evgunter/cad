@@ -186,14 +186,8 @@ fn basis_rows_match_the_pinned_baseline() {
             let Some(span) = k.span(index) else { continue };
             let (a, b) = (k.knots()[index], k.knots()[index + 1]);
             for t in [a, 0.5 * (a + b), b] {
-                next(&basis_funs::<f64>(span, t), "basis", name, index, t);
-                next(
-                    &ders_basis_funs::<f64>(span, t, 2)[1],
-                    "ders[1]",
-                    name,
-                    index,
-                    t,
-                );
+                next(&basis_funs(span, t), "basis", name, index, t);
+                next(&ders_basis_funs(span, t, 2)[1], "ders[1]", name, index, t);
             }
         }
     }

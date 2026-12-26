@@ -29,10 +29,18 @@ that the test reached all rested:
 
 Whether the other three points read without it was not measured.
 
-**Still refused, for two other causes:**
+**Then refused for two other causes** (2026-12-23): `UnrecordedContact`,
+`EdgeFaceOverlap`, for the square's two edges in the rod's wall, over `z` 0.5
+to 0.8 and 1.2 to 1.81, which the operation recorded by one end each; and
+`SelfContactUnread`, `VertexCurvedFace`, for the top corner on the wall.
 
-- `UnrecordedContact EdgeFaceOverlap`: the square's two edges lie in the
-  rod's wall, over `z` 0.5 to 0.8 and 1.2 to 1.81, and the operation records
-  only an end of each.
-- Then `SelfContactUnread VertexCurvedFace`, the top corner on the wall
-  (`the-gate-has-no-tie-reading-for-a-vertex-on-a-face-inside-a-solid`).
+## 2026-12-24: one cause left on this body
+
+On the gate at `fa3f7670352` with PR 10376 (`f84992465a`) and PR 10301, at
+ε 1e-9, the first body that fails (turn 0.5, the union of the pair and the
+slab, held operand first) has one finding: `SelfContactUnread`,
+`EdgeFaceOffPlanes`, a line edge on a face that is no plane, from the shape
+the square's edge in the rod's wall. No tie reading takes a line on a curved
+wall (`census::ties::one_overlap`): "An edge along a cylinder's ruling" in
+`the-gate-has-no-tie-reading-for-an-edge-on-a-face-inside-a-solid`. The test
+stops there, so what the other turns, operations and orders do is not known.

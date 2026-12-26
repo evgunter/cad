@@ -433,8 +433,7 @@ fn every_box_reads_a_floor_under_each_of_its_points() {
         let got = floor(&boxed_carrier, span, q);
         let cover = crate::cover::arc_cover(&boxed_carrier, (iv(span.0), iv(span.1)))
             .expect("a finite conic arc has a cover")
-            .distance_range(&geom::cover::Site::Point(q))
-            .0;
+            .nearest_from(&geom::cover::Site::Point(q));
         assert!(
             cover.lo() <= least,
             "case {case}: the cover's nearest {} is above a box point's walked distance {least}: \

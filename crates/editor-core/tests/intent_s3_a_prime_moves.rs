@@ -9,10 +9,11 @@
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EditError, EvalOptions, Evaluation, Formula, Node,
     Operand, OperandSlot, PoseValue, ProfileDoc, RecipeNodeId, SlotId, SlotValue, VarDef, VarId,
-    VarName, evaluate,
+    VarName,
 };
 use geom_core::{Tol, UnitVec3};
 
@@ -48,6 +49,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -284,7 +286,7 @@ fn a_self_read_through_a_role_is_one_reader() {
         &DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(OperandSlot::Tool),
-            value: SlotValue::Read(slid),
+            value: SlotValue::from(slid),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -592,7 +594,7 @@ fn a_reads_role_is_in_the_content_key() {
         &DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(OperandSlot::Tool),
-            value: SlotValue::Read(tool(PoseRole::Yz, PoseRole::X, -1.5)),
+            value: SlotValue::from(tool(PoseRole::Yz, PoseRole::X, -1.5)),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -651,7 +653,7 @@ fn a_repoint_replaces_the_read_and_its_role() {
             &DocEdit::SetParam {
                 node: split,
                 slot: SlotId::Operand(OperandSlot::Tool),
-                value: SlotValue::Read(read),
+                value: SlotValue::from(read),
                 fresh: Vec::new(),
             },
             Tol::witness(),

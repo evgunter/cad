@@ -40,7 +40,8 @@ fn bossed(doc: ProfileDoc, at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, 
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(at, 0.0), (at + 1.0, 0.0), (at + 1.0, 1.0), (at, 1.0)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -54,6 +55,7 @@ fn bossed(doc: ProfileDoc, at: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (doc, datum, profile, boss)
@@ -82,7 +84,8 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)])
-                    .expect("finite corners"),
+                    .expect("finite corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: Some(DrawnOn {
@@ -96,6 +99,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         Node::Extrude {
             profile: on_copy.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let space = own_space(&doc, stud).expect("an extrude defines its own space");
@@ -104,7 +108,7 @@ fn a_copy_retargeted_into_the_space_of_its_reader_is_refused() {
         DocEdit::SetParam {
             node: copy,
             slot: SlotId::Operand(editor_core::OperandSlot::Space),
-            value: SlotValue::Read(Operand::Var(space)),
+            value: SlotValue::from(Operand::Var(space)),
             fresh: Vec::new(),
         },
     );

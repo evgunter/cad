@@ -2,11 +2,11 @@
 id: the-canonical-composite-is-spelled-five-times
 kind: issue
 title: A surface's canonical form composed along a curve is spelled five times, each with its own polynomial kit
-status: dispatched
+status: closed
 opened: 2026-11-23
+closed: 2026-12-24
 priority: P1
 cost: M
-branch: onecopy/one-composite
 ---
 
 
@@ -84,3 +84,48 @@ with a reason:
   `canonical_rows::Row`.
 - The form's gradient, written in `end_root`, `ssi/residual.rs` and
   `contact.rs`.
+
+## Closed, 2026-12-24
+
+The four readers left are on the home, and so are the copies the review
+named, but for two:
+
+- `ImplicitForm::value` reads the forms over a box (`OverBox`), and so do
+  `ssi/enclose.rs`'s `Quartic::over` and `ConeParts::quadric`.
+  `ImplicitForm::value_at`, which came to main meanwhile, reads them at a
+  point over `ErrorBounded`. `ssi::residual::Form` is gone: `ImplicitForm`
+  holds its `Meters`, which has the cone's sine and cosine and answers the
+  form (`Meters::form`), at a type that holds no spindle (`WholeMeters`).
+- `implicit_composite` reads the wall's and the sphere's, and its cone and
+  torus arms are deleted.
+- `ConicForm` and `ConicTorusForm` read them over `ConicPoly`, whose
+  coefficients are `Rounded`, and `injective.rs`'s `Trig::psi` over
+  `Harmonics`.
+- The form's gradient at a point is `CanonicalSurface::gradient`, which
+  `end_root` and `ssi/residual.rs` read.
+
+A carrier with no weight says so by type (`canonical_form::Unweighted`),
+since a product by a weight of one is charged at `Rounded`.
+
+Apart, each with its reason:
+
+- `implicit_residual` and the line's quadratics, as above.
+- `conic_distance.rs`'s `step_jet` forms the torus's step by its two
+  factors, read off the distance, which is what keeps its value from
+  cancelling. Only its derivatives have the expanded form's shape, and they
+  drop its constant. `the_conic_distances_step_is_the_forms_jet` holds
+  its value and all three to the conic form's.
+- `contact.rs`'s `gradient` is a positive multiple of the form's in world
+  coordinates, along the carrier's homogeneous row, of a lower degree than
+  the form's own and with a lemon's signed major radius. Its `Bern<T>` is
+  not a `FormTerm`: its product can refuse, and its sums raise the lower
+  degree.
+- `props/cone_shape.rs`'s `off` and `line_quadric.rs`'s `apex_root_spread`
+  are the cone's form polarized, of two vectors, which the home does not
+  have.
+- `pcurve_cache/projected.rs`'s `line_off_cone_form` writes the cone's form
+  as its two factors `(ρ cos α − z sin α)(ρ cos α + z sin α)`, which keep a
+  small value's relative accuracy near the cone where the difference of
+  squares cancels.
+- `work/onecopy/an-axis-quadric-is-coefficients-in-three-types.md` has the
+  coefficients about an axis, which is another copy of another thing.

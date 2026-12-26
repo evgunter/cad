@@ -15,10 +15,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture::{len, len2};
-use editor_core::AuthoredNode;
+use editor_core::test_support::evaluate;
+use editor_core::{AuthoredNode, ProgramArcData};
 use editor_core::{
     BooleanValue, CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, evaluate, load, save,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, apply, load, save,
 };
 use geom_core::Tol;
 
@@ -50,26 +51,28 @@ fn boss_union_doc() -> (ProfileDoc, RecipeNodeId) {
     let plate_loop =
         LoopProgram::polygon([(0.0, 0.0), (3.0, 0.0), (3.0, 3.0), (0.0, 3.0)]).unwrap();
     let plate_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![plate_loop],
+        loops: vec![plate_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(0.8),
+        slide: editor_core::straight(),
     });
     // v4: the corpus boss re-authored as circle_split (corpus ruling
     // (a)); this probe mirrors it so the closed-form volume row keeps
     // metering the SAME document shape.
     let boss_loop = LoopProgram::circle_split(1.2, 1.7, 0.35, 3, 0.0).unwrap();
     let boss_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![boss_loop],
+        loops: vec![boss_loop.into()],
         ids: Vec::new(),
         on: None,
     }));
     let boss = r.insert(Node::Extrude {
         profile: boss_p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     // The boss stands a third of the way up the plate.
     let (doc, boss) = crate::fixture::slid(r.doc, plate, boss, [0.0, 0.0, 0.3]);
@@ -188,7 +191,7 @@ fn the_boss_union_document_row_interval_bit_replay() {
         .expect("the measured body")
         .met()
         .expect("the measured body")
-        .volume;
+        .volume_bracket();
         let expect = 7.2 + std::f64::consts::PI * 0.35 * 0.35 * 0.5;
         assert!(
             geom_core::test_support::RawEnds::lo(vol) <= expect
@@ -218,11 +221,13 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
     // v4: the declared-tangent joints [2, 3] author structurally —
     // `.tangent()` before the arc and before the leg out of it.
     let lp = LoopProgram::Chain(vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.75]))),
         ProgramStep::Tangent,
-        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.75, 1.0]))),
+        ProgramStep::ArcTo(ProgramArcData::End {
+            target: ProgramTarget::Point(len2([0.75, 1.0])),
+        }),
         ProgramStep::Tangent,
         // Declared-tangent straight leg: rides the inherited
         // direction, authored as its LENGTH (0.75 → lands at (0,1)).
@@ -230,13 +235,14 @@ fn tangent_intersection_edges_survive_save_load_at_rest() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![lp],
+        loops: vec![lp.into()],
         ids: Vec::new(),
         on: None,
     }));
     let ex = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let count = |doc: &ProfileDoc| -> usize {
         let ev = evaluate::<f64>(

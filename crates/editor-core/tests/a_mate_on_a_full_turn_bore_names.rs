@@ -13,9 +13,10 @@
 //! (`On`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload, evaluate,
+    ProgramStep, ProgramTarget, RecipeNodeId, ValuePayload,
 };
 use geom_core::Tol;
 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -77,13 +78,16 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.3, 0.0])),
-                ProgramStep::LineTo(to(0.6, 0.0)),
-                ProgramStep::LineTo(to(0.6, 1.0)),
-                ProgramStep::LineTo(to(0.3, 1.0)),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start(len2([0.3, 0.0])),
+                    ProgramStep::LineTo(to(0.6, 0.0)),
+                    ProgramStep::LineTo(to(0.6, 1.0)),
+                    ProgramStep::LineTo(to(0.3, 1.0)),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -95,10 +99,13 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Circle {
-                centre: [len(0.0), len(0.0)],
-                radius: len(0.3),
-            }],
+            loops: vec![
+                LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(0.3),
+                }
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -108,6 +115,7 @@ fn mate(a: f64, y0: f64, h: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: disc.into(),
             distance: len(h),
+            slide: editor_core::straight(),
         },
     );
     // The shaft is the root: its own frame stands at `(0, y0, 0)` in
@@ -184,7 +192,8 @@ fn a_mate_on_a_full_turn_bore_names() {
                         .iter()
                         .filter(|r| (r.operand, r.vertex) == (shaft_side, v))
                     {
-                        edges.entry(r.edge).or_insert_with(Vec::new).push(r.class);
+                        let edge = r.edge(naming).of().expect("the shaft's edge");
+                        edges.entry(edge).or_insert_with(Vec::new).push(r.class);
                     }
                     for pieces in edges.values_mut() {
                         pieces.sort();

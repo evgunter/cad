@@ -34,11 +34,7 @@ fn k() -> f64 {
 /// `meet` of the `x` axis from `from` zero bands along with a line
 /// crossing it `along` zero bands along at `sin`, and the same pair in
 /// the other order: the first span's hits, or the refusal's predicate.
-fn read(
-    along: f64,
-    sin: f64,
-    from: f64,
-) -> [Result<Vec<Hit<f64>>, Option<geom_core::Predicate>>; 2] {
+fn read(along: f64, sin: f64, from: f64) -> [Result<Vec<Hit<f64>>, geom_core::Predicate>; 2] {
     let a = Curve3::line(Point3::origin(), UnitVec3::squared(Vec3::unit_x()));
     let cos = f64::sqrt(1.0 - sin * sin);
     let b = Curve3::line(
@@ -90,7 +86,7 @@ fn a_root_near_an_end_no_run_joins_it_to_refuses() {
         for got in read(along, sin, 0.0) {
             assert_eq!(
                 got,
-                Err(Some(geom::CarrierRead::Gap.erased())),
+                Err(geom::CarrierRead::Gap.erased()),
                 "a crossing {along}ε along at {sin}"
             );
         }
@@ -538,6 +534,42 @@ fn the_first_spans_end_stands_for_its_stretch() {
                 panic!("one stretch, {past:e} past: {points:?}")
             };
             assert_eq!(m.on_a, Hit::End(end), "{past:e} past");
+        }
+    }
+}
+
+/// **A short arc wholly in the other curve's zero meets it once**, its two ends
+/// one stretch: beside a line, and a circle on either side, that touch it at an
+/// end, between its ends, or a little past one. In either order, and the arc's
+/// own start is listed where it comes first. Red where a run is asked of what
+/// lies inside its span alone, which leaves the two ends two meetings of one
+/// stretch, and refuses.
+#[test]
+fn a_short_arc_in_the_others_zero_meets_it_once() {
+    let c = Curve3::circle(
+        Point3::origin(),
+        Vec3::unit_z(),
+        geom_core::Size::fixture(R),
+        Vec3::unit_x(),
+    );
+    let long = 0.4 * eps().sqrt();
+    for bend in [0.0, 0.5 / R, 3.0 / R, -1.0] {
+        let own = Runner {
+            bend,
+            span: (-0.1, 0.1),
+        };
+        let l = own.carrier();
+        let own = Span::new(&l, (own.param(-0.1), own.param(0.1)));
+        for (from, to) in [(0.0, 1.0), (-0.5, 0.5), (-1.0, 0.0), (0.1, 1.0)] {
+            let arc = Span::new(&c, (from * long / R, to * long / R));
+            for (first, second, short) in [(&arc, &own, true), (&own, &arc, false)] {
+                let met = meet(first, second, band()).unwrap();
+                let [m] = &*met.points else {
+                    panic!("bend {bend}, from {from} to {to}: {:?}", met.points)
+                };
+                let at = if short { m.on_a } else { m.on_b };
+                assert_eq!(at, Hit::End(SpanEnd::Start), "bend {bend}, from {from}");
+            }
         }
     }
 }

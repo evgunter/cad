@@ -33,6 +33,17 @@ use super::residual::{ImplicitForm, Turns};
 
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
+///
+/// Each route that spends it with the zero proved alone goes on from the box
+/// it has:
+/// - the regularity sweep takes nothing from the box ([`Isolated::Unsettled`]):
+///   it halves the cell, and the point is placed from a smaller one;
+/// - a point asked for by itself ([`decide`]) is placed at the centre of the
+///   box the last round leaves, where that box decides it, and the carriers
+///   that end there with it;
+/// - a node at a side ([`located`]) and a tangency of two analytic surfaces
+///   ([`super::crossing`]) are read over that box as it stands.
+// work-bound: construction — the point is placed from the box reached, or from a smaller cell's
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
 /// The wall's chart as the node reading reads it: its jet over a closed
@@ -476,8 +487,11 @@ pub(crate) enum Isolated {
     /// No zero proved alone: `K` never fitted inside its box, or a
     /// reading did not certify.
     Unproved,
-    /// The box's one zero of `∇φ`, its value decided past the band.
-    Past,
+    /// The box's one zero of `∇φ`, its value's greatest magnitude over
+    /// the box it contracted to past the band. That does not decide it
+    /// Zero, and does not put the point off the partner either: over a
+    /// box that stopped contracting wide, the value may straddle zero.
+    NotWithin,
     /// The box's one zero of `∇φ`, read over the box `K` contracted to
     /// while a round still narrowed it, at the operator's round limit:
     /// where that box decides the point Zero, the decision (sound, but
@@ -571,8 +585,8 @@ fn isolate_split(
 }
 
 /// **The lone zero of `∇φ` in the box `b` decided** against `band`
-/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
-/// not decided.
+/// ([`isolate`]): decided Zero as a touch or a node, not shown within
+/// the band, or not decided.
 fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
     let at_mid = (mid(b[0]), mid(b[1]));
     let undecided = Isolated::Undecided(at_mid);
@@ -586,7 +600,7 @@ fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band)
         band,
     ) {
         Ok((Magnitude::Zero, margin)) => margin,
-        Ok((Magnitude::Positive, _)) => return Isolated::Past,
+        Ok((Magnitude::Positive, _)) => return Isolated::NotWithin,
         Err(why) => return Isolated::InBand(at_mid, why.erased()),
     };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
@@ -620,6 +634,7 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// 1e-12, which runs past 900 s there as it does at eight parts, so
 /// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
+// work-bound: unspendable — every part is read, and how wide the second derivatives are turns on how many
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
 /// **Whether every point of `node` stands within ε of every point of
@@ -1029,7 +1044,7 @@ fn settle_reach(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod side_rows {
     use geom::{NurbsSurface, Surface};
     use geom_core::spline::KnotVector;

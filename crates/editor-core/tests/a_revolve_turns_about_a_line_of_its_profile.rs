@@ -15,12 +15,13 @@ use editor_core::analysis::ParamBox;
 use editor_core::drive::{DEFAULT_SYM_MAX_DEGREE, DEFAULT_SYM_MAX_TERMS};
 use editor_core::eval::bound_pose;
 use editor_core::pose::PoseValue;
+use editor_core::test_support::evaluate;
 use editor_core::{
     AuthoredNode, CancelToken, DocEdit, DrawnOn, DrawnPiece, EditError, EvalOptions, Evaluation,
     Formula, LineFault, LineMove, LoopProgram, Maintenance, Node, NodeErrorKind, Operand,
     OperandSlot, PersistError, PieceRole, Pose2Def, ProfileDoc, ProfileProgram, ProgramStep,
     ProgramTarget, RecipeNodeId, SketchAxis, SlotId, SlotValue, SnapshotError, StepId, VarDef,
-    VarId, evaluate, load, save,
+    VarId, load, save,
 };
 use geom_core::sym::with_session_rules;
 use geom_core::{Dual64, Interval, Point3, Sym, SymBudget, SymRules, Tol, UnitVec3};
@@ -41,7 +42,7 @@ fn full_turn() -> Formula {
 /// step after the pen's, its arc the last.
 fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2(from)),
+        ProgramStep::Start(len2(from)),
         ProgramStep::LineTo(ProgramTarget::Point(len2(to))),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -53,7 +54,7 @@ fn half_disc(from: [f64; 2], to: [f64; 2]) -> Vec<ProgramStep<Formula>> {
 /// The profile `steps` draws, on `frame` or free.
 fn drawn(steps: Vec<ProgramStep<Formula>>, frame: Option<VarId>) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: frame.map(|frame| DrawnOn {
             frame: Operand::Var(frame),
@@ -287,7 +288,7 @@ fn redrawn(
 ) -> DocEdit<ProfileProgram> {
     DocEdit::SetProgram {
         node: profile,
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: vec![kept],
         fresh: Vec::new(),
     }
@@ -364,7 +365,7 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
     DocEdit::SetParam {
         node: turned,
         slot: SlotId::Operand(OperandSlot::AxisLine),
-        value: SlotValue::Read(line.into()),
+        value: line.into(),
         fresh: Vec::new(),
     }
 }
@@ -374,7 +375,7 @@ fn about(turned: RecipeNodeId, line: Pose2Def<Formula>) -> DocEdit<ProfileProgra
 /// document and the revolve.
 fn rounded_foot() -> (ProfileDoc, RecipeNodeId) {
     let steps = vec![
-        ProgramStep::At(len2([0.5, 0.0])),
+        ProgramStep::Start(len2([0.5, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
@@ -509,7 +510,7 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
         .into_iter()
         .enumerate()
         .map(|(k, p)| match k {
-            0 => ProgramStep::At(len2(p)),
+            0 => ProgramStep::Start(len2(p)),
             _ => ProgramStep::LineTo(ProgramTarget::Point(len2(p))),
         })
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
@@ -519,7 +520,7 @@ fn off_square() -> Vec<ProgramStep<Formula>> {
 /// A triangle whose first leg runs up the y axis.
 fn on_y() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::At(len2([0.0, 0.0])),
+        ProgramStep::Start(len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -627,7 +628,7 @@ fn a_kept_step_that_becomes_an_arc_refuses_the_edit() {
     let (doc, half, _) = ball();
     let ids = steps_of(&doc, half);
     let bent = vec![
-        ProgramStep::At(len2(FROM)),
+        ProgramStep::Start(len2(FROM)),
         ProgramStep::ArcTo(editor_core::ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2(TO)),
             b: scl(0.5),
@@ -722,7 +723,7 @@ fn an_edit_of_the_line_alone_builds_again_over_a_prior_run() {
     assert!((least(&prior, turned) - 2.0).abs() < 1e-12);
     // The other profile's leg up the y axis, moved to x = 1.
     let moved = vec![
-        ProgramStep::At(len2([1.0, 0.0])),
+        ProgramStep::Start(len2([1.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([-1.0, 0.5]))),
         ProgramStep::LineTo(ProgramTarget::Start),
@@ -847,7 +848,7 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
     let (doc, face) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![beside],
+            loops: vec![beside.into()],
             ids: Vec::new(),
             on: Some(DrawnOn {
                 frame: Operand::Var(on),
@@ -860,6 +861,7 @@ fn a_clearance_is_decided_over_a_toleranced_slide() {
         Node::Extrude {
             profile: face.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     for (bound, holds) in [(0.45, true), (0.55, false)] {
@@ -1033,7 +1035,7 @@ fn a_deleted_variable_a_revolve_reads_does_not_stop_its_other_edits() {
                     DocEdit::SetParam {
                         node: body,
                         slot: SlotId::Operand(OperandSlot::Profile),
-                        value: SlotValue::Read(other.into()),
+                        value: other.into(),
                         fresh: Vec::new(),
                     },
                 ),

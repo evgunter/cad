@@ -2,10 +2,12 @@
 id: a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes
 kind: issue
 title: profile::seg reads segment_gap before any side, so every line pair whose projections start or stop overlapping is a decision flip that bounds a certified range, though the pair's contacts are none on both sides
-status: open
+status: closed
 opened: 2026-10-28
 priority: P2
 cost: M
+closed: 2026-12-25
+pr: 11024
 ---
 
 
@@ -75,3 +77,9 @@ enclosure is a few times the box (`[-6.0e-9, 6.0e-9]` at `± 1e-9`), the
 riser `[0, h]` against the far side `[0, 1]` among them, which share an
 end. The unit's driver row uses a quadrilateral with no parallel sides
 instead (`editor-core/tests/m10_3_driver_interval.rs`, `riser`).
+
+## Closed
+
+A pair of segments is one question of validation (`profile::Gate::SegmentsMeet`), and the record holds its answer and not the readings that settled it. The gap is still asked first. It is a screen that leaves nothing behind, so its sign bounds no range and an undecided one splits no leaf.
+
+The notch's proof now runs past both zeros of the gap, to its crossing (`docm9_range::a_proof_runs_past_where_two_lines_draw_level`), and the planted flip's refused mass is the 1/12 of its box that lies past the crossing, where it was 0.51. So the question left to `drive.rs`'s owner does not arise from this reader: no escalation is left for the leaf to read. (BOXFINISH)

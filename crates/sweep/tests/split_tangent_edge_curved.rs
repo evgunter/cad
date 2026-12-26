@@ -37,10 +37,7 @@ fn extruded_loops(loops: Vec<profile::ProfileLoop<f64>>) -> Body<f64> {
         .unwrap();
     extrude(
         &vp,
-        Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -318,7 +315,7 @@ fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
                 } else {
                     geom_brep::EdgeFacePose::BellyGraze.erased()
                 };
-                assert_eq!(predicate, Some(want), "{label}");
+                assert_eq!(predicate, want, "{label}");
             }
         }
     }
@@ -434,10 +431,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -466,7 +460,7 @@ fn a_convex_graze_of_a_cylinder_lands_it_whole_at_interval() {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume;
+        .volume_bracket();
         assert!(
             v.lo() - 1e-12 <= pi4 && pi4 <= v.hi() + 1e-12,
             "{label}: [{}, {}]",
@@ -751,9 +745,9 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
 /// edges between each flat and its corner wall). Its NE corner wall is
 /// centred at (5.5, 3.5).
 fn rounded_outline() -> profile::ProfileLoop<f64> {
-    use profile::{Open, Start};
+    use profile::{Start, start};
     let (w, h, r, t) = (6.0, 4.0, 0.5, Tol::witness());
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)

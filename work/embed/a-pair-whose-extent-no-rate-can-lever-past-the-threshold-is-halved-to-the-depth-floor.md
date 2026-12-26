@@ -2,9 +2,10 @@
 id: a-pair-whose-extent-no-rate-can-lever-past-the-threshold-is-halved-to-the-depth-floor
 kind: issue
 title: A pair whose extent no rate can lever past the departure threshold is halved to the depth floor
-status: parked
-blocked_on: [no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question]
+status: closed
 opened: 2026-12-07
+closed: 2026-12-24
+pr: 8537
 priority: P1
 cost: M
 ---
@@ -91,3 +92,13 @@ This row waits on that unit. When it lands, re-run the split-ground census (`emb
 ## Re-parked (2026-12-20, EMBED orchestrator)
 
 PR 8408 landed the asks, but it kept main's certificate gate and the extent lever this row's pairs fail on. `no-run-gates-a-cells-certificate-and-tier-3-keeps-none-for-the-question` (PR 8537) takes the lever out, so the row now waits on that. Re-run the split-ground census there, as above.
+
+## Closed (2026-12-24)
+
+No rate is levered at the pair's extent any more, so no pair is held to
+the depth floor by one. The bodies this row and
+`a-face-bounded-by-one-closed-spline-edge-has-no-spanned-run` measured
+read `Embedded` with PRs 8537 and 8634 in. The split-ground census was not
+run again. What still runs to the budget beside a near-tangent contact is
+refused by another reading
+(`a-pair-refused-beside-a-near-tangent-contact-walks-to-the-pair-budget`).

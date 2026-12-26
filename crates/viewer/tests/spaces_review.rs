@@ -21,6 +21,7 @@ fn block(doc: &D, at: [f64; 2], size: [f64; 3], tol: Tol) -> (D, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(size[2]),
+            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -543,7 +544,7 @@ mod driven {
             }
         }
         assert!(
-            d.shows("in `bench`, not in the world, with Left"),
+            d.shows("in bench, not in the world, with Left"),
             "{}",
             d.dump()
         );
@@ -558,7 +559,11 @@ mod driven {
         let (doc, profile) = inserted(
             &Doc::empty_derived("hollow", tol),
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
+                loops: vec![
+                    LoopProgram::polygon(corners)
+                        .expect("finite corners")
+                        .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -569,6 +574,7 @@ mod driven {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.006),
+                slide: pncad::document::straight(),
             },
             tol,
         );

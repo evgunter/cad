@@ -17,6 +17,7 @@ use crate::ssi::ChartAxis;
 
 /// The most laps one face is read over (D9): a boundary that touches more is
 /// no face's.
+// work-bound: cap — a boundary that touches more has no cover, and the quadrature and the mesh refuse its face
 const COVER_LAPS: i32 = 16;
 
 /// The laps the coordinates `[lo, hi]` touch, first and last, less one they

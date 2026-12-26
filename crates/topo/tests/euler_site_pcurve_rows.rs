@@ -151,11 +151,9 @@ fn strut(body: &mut Body<f64>, face: FaceKey, m: VertexKey) -> topo::constructio
         .unwrap()
 }
 
-/// **The unit's row.** A `mev_line` strut at a `Fan` site on the minted
+/// **`mev` mints its halves' rows.** A `mev_line` strut at a `Fan` site on the minted
 /// wall's own loop leaves the face complete, and the tier-3 pcurve pass
-/// with nothing to say. At this unit's merge base the op returned `Ok`
-/// and the pass read two `MissingCache` findings, one per half it
-/// minted.
+/// with nothing to say.
 #[test]
 fn a_mev_on_a_minted_wall_leaves_the_face_complete() {
     let (mut body, face, m) = wall();
@@ -183,8 +181,7 @@ fn the_minted_rows_are_the_mint_passs_rows_byte_for_byte() {
 /// cut free of the boundary with `kemr`, and the face re-minted so it is
 /// complete — is joined back to the outer loop along the ruling. The
 /// merged loop is re-anchored at the new `he_plus`, and every row of it
-/// is the pass's. At this unit's merge base the pass read two
-/// `MissingCache` findings after the `mekr`.
+/// is the pass's.
 #[test]
 fn a_mekr_on_a_minted_wall_leaves_the_face_complete() {
     let (mut body, face, m) = wall();
@@ -338,7 +335,9 @@ fn a_strut_that_bows_off_the_chart_between_its_ends_leaves_the_face_unminted() {
         from_c / radius,
     );
     let end = carrier.eval(theta);
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
+    let spec =
+        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, theta)
+            .unwrap();
     body.mev(MevSite::Fan { he1: he, he2: he }, end, spec, tol())
         .unwrap();
     assert_eq!(rows_of(&body, face), (0, 7));
@@ -469,8 +468,12 @@ fn a_mef_closing_a_rim_circle_at_a_lone_vertex_mints_both_pieces() {
         geom_core::Size::fixture(1.0),
         frame.radial(UM),
     );
-    let spec =
-        geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, core::f64::consts::TAU).unwrap();
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        0.0,
+        core::f64::consts::TAU,
+    )
+    .unwrap();
     let made = body
         .mef(
             topo::construction::MefSite::Lone { r#loop: ring },
@@ -632,7 +635,12 @@ fn a_mekr_across_the_principal_azimuth_cut_mints_the_passs_rows() {
                 he2: s.he_minus,
             },
             q,
-            geom_brep::EdgeCurveSpec::arc_of_circle(circle, 0.0, ub - ua).unwrap(),
+            geom_brep::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                ub - ua,
+            )
+            .unwrap(),
             tol(),
         )
         .unwrap();
@@ -834,14 +842,18 @@ fn circle_through_tip() -> geom_brep::EdgeCurveSpec<f64> {
         geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
-    geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
+    geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        UM,
+        UM + core::f64::consts::TAU,
+    )
+    .unwrap()
 }
 
 /// **A null edge's first description completes the face `mev_null`
 /// left it on.** The null strut leaves the minted wall missing its two
 /// rows; `set_edge_curve` gives it a carrier on the chart, and the wall
-/// leaves complete, with the minting pass's rows. At this unit's merge
-/// base the two `MissingCache` findings survived the description.
+/// leaves complete, with the minting pass's rows.
 #[test]
 fn a_null_edges_first_description_completes_the_wall() {
     let (mut body, face, m) = wall();
@@ -875,23 +887,42 @@ fn a_null_edge_described_off_the_chart_leaves_the_wall_rowless() {
     loud_at_rest(&mut body);
 }
 
-/// **A certified edge's description leaves a half-minted face as
-/// found.** Re-describing the edge once it is certified, by the carrier
-/// and interval it has, on a wall missing the edge's own row, leaves
-/// every row where it is and the row still missing, though the face is
-/// one a null edge's description would re-mint.
+/// **On a half-minted face a certified edge's restatement leaves every row
+/// as found, and a curve given to it drops that edge's own.** On a wall
+/// missing one row of the edge, the edge restated under its own description
+/// moves no row. Given a curve, though it has the numbers of the stored one,
+/// the edge stores no image, and no other half's image moves: the door asks
+/// nothing of whether two curves are one.
 #[test]
-fn a_second_description_leaves_the_rows_as_found() {
+fn a_second_description_leaves_no_row_but_what_it_restates() {
     let (mut body, face, m) = wall();
     let (null, _) = null_strut_at_tip(&mut body, face, m);
     body.set_edge_curve(null.edge, circle_through_tip(), tol())
         .unwrap();
     body.detach_pcurve(null.he_plus).unwrap();
     let before = rows_deep(&body);
-    body.set_edge_curve(null.edge, circle_through_tip(), tol())
+    let stored = body
+        .get_curve_geom(body.get_edge(null.edge).unwrap().curve)
+        .and_then(topo::CurveGeom::certified)
+        .unwrap()
+        .restated_spec();
+    body.restate_stored_edge(null.edge, stored.description, tol())
         .unwrap();
     assert_eq!(rows_deep(&body), before);
     assert_eq!(missing_rows(&body), vec![null.he_plus]);
+
+    let own = [null.he_plus, null.he_minus];
+    let others = |body: &Body<f64>| {
+        body.pcurves()
+            .filter(|(h, _)| !own.contains(h))
+            .map(|(h, row)| format!("{h:?} {row:?}"))
+            .collect::<Vec<_>>()
+    };
+    let kept = others(&body);
+    body.set_edge_curve(null.edge, circle_through_tip(), tol())
+        .unwrap();
+    assert!(own.iter().all(|&h| body.pcurve(h).is_none()));
+    assert_eq!(others(&body), kept);
 }
 
 /// The bottom rim's piece `(0.2, UM)` after [`wall`]'s split.
@@ -928,7 +959,12 @@ fn a_re_parameterized_certified_edge_re_mints_its_faces() {
         geom_core::Size::fixture(frame.radius),
         frame.radial(0.1),
     );
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.1, UM - 0.1).unwrap();
+    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        0.1,
+        UM - 0.1,
+    )
+    .unwrap();
     body.set_edge_curve(rim, spec, tol()).unwrap();
     let is_the_pass_s = |body: &Body<f64>, door: &str| {
         assert_eq!(validate_pcurves(body, band()), vec![], "{door}: tier 3");
@@ -981,7 +1017,9 @@ fn a_carrier_that_keeps_its_ends_but_not_its_trace_re_mints_the_face() {
         .unwrap()
         .params();
     assert_eq!((t0, t1), (0.0, 0.5), "the strut's interval is the arc's");
-    let spec = geom_brep::EdgeCurveSpec::arc_of_circle(carrier, 0.0, 0.5).unwrap();
+    let spec =
+        geom_brep::EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, 0.5)
+            .unwrap();
     body.set_edge_curve(made.edge, spec, tol()).unwrap();
     assert_eq!(
         rows_of(&body, face).0,
@@ -1001,7 +1039,12 @@ fn circle_at(v: f64) -> geom_brep::EdgeCurveSpec<f64> {
         geom_core::Size::fixture(frame.radius),
         frame.u_ref,
     );
-    geom_brep::EdgeCurveSpec::arc_of_circle(carrier, UM, UM + core::f64::consts::TAU).unwrap()
+    geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        UM,
+        UM + core::f64::consts::TAU,
+    )
+    .unwrap()
 }
 
 /// A null strut at the vertex `he` leaves.
@@ -1018,9 +1061,7 @@ fn null_at(body: &mut Body<f64>, he: HalfEdgeKey) -> topo::construction::MevCrea
 /// null strut at each tip. Describing the first leaves the wall as
 /// found — the other null edge's halves have no carrier yet — and
 /// describing the second re-mints it whole, the first's halves
-/// included, with the minting pass's rows. At this unit's review head
-/// the wall kept four `MissingCache` findings. (Adopted from the
-/// review's probe P1.)
+/// included, with the minting pass's rows.
 #[test]
 fn two_null_edges_on_one_wall_complete_it_at_the_second_description() {
     let (mut body, face, m) = wall();
@@ -1070,9 +1111,7 @@ fn two_null_edges_on_one_wall_complete_it_at_the_second_description() {
 /// `mev_line` strut from a corner of the sheet while the null strut
 /// waits: the operator leaves the half-minted wall as found, so its own
 /// halves arrive rowless, and the description re-mints the wall whole —
-/// those halves included — with the minting pass's rows. At this unit's
-/// review head the strut's two rows stayed missing. (Adopted from the
-/// review's probe P2.)
+/// those halves included — with the minting pass's rows.
 #[test]
 fn a_description_after_an_operator_on_the_half_minted_wall_completes_it() {
     let (mut body, face, m) = wall();
@@ -1114,9 +1153,7 @@ fn a_description_after_an_operator_on_the_half_minted_wall_completes_it() {
 /// strut at a corner of the outer loop. Describing the strut leaves no
 /// null edge on the wall, so the description walks every loop and
 /// mints what it misses: the wall leaves complete, the ring's gap filled, with the
-/// minting pass's rows. At this unit's first review head the wall kept
-/// three missing rows, the described edge's own two among them.
-/// (Adopted from the review's probe C2.)
+/// minting pass's rows.
 #[test]
 fn a_description_that_leaves_no_null_edge_completes_a_wall_with_another_gap() {
     let (mut body, face, m) = wall();
@@ -1145,9 +1182,12 @@ fn a_description_that_leaves_no_null_edge_completes_a_wall_with_another_gap() {
         frame.u_ref,
     );
     let azimuth = p.y.atan2(p.x);
-    let round =
-        geom_brep::EdgeCurveSpec::arc_of_circle(carrier, azimuth, azimuth + core::f64::consts::TAU)
-            .unwrap();
+    let round = geom_brep::EdgeCurveSpec::arc_of_circle(
+        geom_brep::StatedCurve::new(carrier),
+        azimuth,
+        azimuth + core::f64::consts::TAU,
+    )
+    .unwrap();
     body.set_edge_curve(null.edge, round, tol()).unwrap();
     assert_eq!(
         missing_rows(&body),
@@ -1182,9 +1222,7 @@ fn a_null_edge_described_on_an_unminted_wall_leaves_it_rowless() {
 
 /// **A kill that gives a listed null member its first description
 /// completes the wall**, as `set_edge_curve` does: the null edge's
-/// halves leave with rows, and the rows are the minting pass's. At
-/// this unit's merge base the two `MissingCache` findings survived the
-/// kill.
+/// halves leave with rows, and the rows are the minting pass's.
 #[test]
 fn a_kill_that_describes_a_null_member_completes_the_wall() {
     let (mut body, face, null, toward_tip, listed) = kill_under_a_null_strut(tol());
@@ -1400,9 +1438,7 @@ fn side_split_under_a_null_strut() -> (Body<f64>, FaceKey, FaceKey, HalfEdgeKey,
 /// too.** [`side_split_under_a_null_strut`]: the upper side segment's
 /// end moves down to the corner, and its half on the seed face — which
 /// no null member's half is on — is re-derived over the interval it now
-/// spans, so both faces leave with the pass's rows. At this unit's
-/// merge base tier 3 read `MissingCache` and `LoopDiscontinuity` on the
-/// seed face's bottom rim and `RowInterval` on that half.
+/// spans, so both faces leave with the pass's rows.
 #[test]
 fn a_kill_that_re_describes_a_certified_member_re_mints_its_far_face() {
     let (mut body, face, seed, toward_mid, listed) = side_split_under_a_null_strut();

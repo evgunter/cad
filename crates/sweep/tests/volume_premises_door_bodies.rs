@@ -186,10 +186,8 @@ fn compare<T: CertifiedPolicy + CertifiedBounds>(
 }
 
 /// **Bit-equality on door-built bodies and on moved copies of them.**
-/// A moved `Sym<Interval>` copy anchors its faces where the `Interval`
-/// lift does (the slide reads `Sym`'s place off its value channel,
-/// [`geom_brep::surface_anchored_at`]): before,
-/// three of its faces walked a wider box than they lifted.
+/// A moved `Sym<Interval>` copy reads its faces against their records as
+/// stored, as the `Interval` lift does.
 #[test]
 fn walked_and_lifted_agree_bitwise_on_door_built_bodies_and_moved_copies() {
     let tol = Tol::witness();

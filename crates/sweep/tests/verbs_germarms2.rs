@@ -333,10 +333,7 @@ fn the_fenced_poses_keep_their_own_outcomes() {
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, -2.0));
     let parallel = extrude(
         &Profile::new(plane, vec![lp.into()]).validate(tol).unwrap(),
-        Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(4.0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -386,6 +383,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 Decided {
                     sign,
                     margin: MarginDiag::value(m),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
                 passes,
@@ -421,6 +419,7 @@ fn same_door_matches_a_rejection_by_its_reading() {
                 Decided {
                     sign: zero,
                     margin: MarginDiag::value(0.5 * band.zero()),
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 },
                 band,
                 passes,

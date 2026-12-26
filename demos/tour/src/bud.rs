@@ -56,12 +56,9 @@
 //! 1. **All three rims roll in ONE call — including the two that
 //!    SHARE the pucker cone.** This scene originally met the opposite
 //!    walking in: the obvious spelling refused `UnsupportedChain`,
-//!    because an annulus band consumes its supports' seam meridians
-//!    and a later rim's plan named a seam the first carve had split.
-//!    #935 serves it now — the carve re-reads each later rim's
-//!    seam-piece identities against the partially-carved body, every
-//!    decision still made in the plan against the source — so the
-//!    convenient spelling IS the door's grain. The scene pins the
+//!    because both bands cut the cone's seam, and the second looked
+//!    for the whole of it. Now each band cuts the piece that still
+//!    meets its own rim, so the convenient spelling IS the door's grain. The scene pins the
 //!    success the way it used to pin the refusal: the one-call body's
 //!    volume equals the sequential composition's (the mouth first,
 //!    then lip + bore base on its result) to one summation ulp —
@@ -73,17 +70,17 @@
 //!    different roll at its lip would be a further call, exactly as
 //!    the die composes its blank's radius with its pip rims'. This
 //!    scene wants one radius, so one call says everything.
-//! 2. **The rims are selected BY DESCRIPTION and the description is
-//!    ambiguous at the bore.** `(Cylinder, Plane)` names the bore's
-//!    base rim and its top rim both — the same arm at the other end —
-//!    so a consumer who wants only the base adds an axial station.
-//!    The adjacent-kind half is one call at this seat now
-//!    ([`rims_between`] is the kernel query seat's predicate over its
-//!    materializer, the same implementation `select_where` +
-//!    `GeomPred::AdjacentKinds` runs at the document layer); the
-//!    axial-station disambiguation stays this scene's own read of the
-//!    carrier, which is the honest residue of an ambiguous
-//!    description, not a gap.
+//! 2. **Two rims are selected BY DESCRIPTION, and the third off the
+//!    revolve's record.** `(Cylinder, Plane)` names the bore's base rim
+//!    and its top rim both — the same arm at the other end — so the
+//!    description cannot say which. The revolve can: its `rims` holds
+//!    the latitude edge of each corner of the meridian, and the base is
+//!    the corner the meridian starts at. The record is of the sharp
+//!    bud, so once the mouth is rolled the base is told from the top by
+//!    its axial station. ([`rims_between`] is the kernel query seat's
+//!    predicate over its materializer, the same implementation
+//!    `select_where` + `GeomPred::AdjacentKinds` runs at the document
+//!    layer.)
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -93,9 +90,9 @@ use pncad::authoring::{p2, validated};
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::prelude::SurfaceKind;
-use pncad::prelude::{Open, Start, SurfaceKindSet, fillet_edges, query};
+use pncad::prelude::{Start, SurfaceKindSet, fillet_edges, query, start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
-use pncad::sweep::{Revolution, RevolveAxis, revolve};
+use pncad::sweep::{Revolution, RevolveAxis, Revolved, revolve};
 use pncad::topo::{Body, EdgeKey};
 
 use crate::booleans::finished;
@@ -147,7 +144,7 @@ pub const ROLL: f64 = 0.05;
 /// refactoring's sake. The two stay separate until something else asks
 /// for the shape.
 fn meridian(tol: Tol) -> ConstructedLoop<f64> {
-    Open.at(Point2::new(BORE, 0.0))
+    start(Point2::new(BORE, 0.0))
         .line_to(Point2::new(GLOBE, 0.0), tol)
         .expect("the base annulus")
         .arc_to(
@@ -168,8 +165,9 @@ fn meridian(tol: Tol) -> ConstructedLoop<f64> {
         .into()
 }
 
-/// The bud, in one `revolve` call.
-pub fn bud(tol: Tol) -> Body<f64> {
+/// The bud, in one `revolve` call, with the call's record of what it
+/// swept.
+fn revolved_bud(tol: Tol) -> Revolved<f64> {
     let profile = validated(SketchPlane::xy(), vec![meridian(tol)], tol)
         .expect("the bud's meridian validates");
     revolve(
@@ -182,14 +180,16 @@ pub fn bud(tol: Tol) -> Body<f64> {
         tol,
     )
     .expect("the meridian fully revolves")
-    .body
-    .into_body()
+}
+
+/// The bud's body.
+pub fn bud(tol: Tol) -> Body<f64> {
+    revolved_bud(tol).body.into_body()
 }
 
 /// Every edge of `body` whose two incident faces carry the surface
 /// kinds `a` and `b`, in either order — the selection said BY
-/// DESCRIPTION through the kernel query seat (finding 2;
-/// `klein::corner_edges` is the same call).
+/// DESCRIPTION through the kernel query seat (finding 2).
 pub fn rims_between(body: &Body<f64>, a: SurfaceKind, b: SurfaceKind) -> Vec<EdgeKey> {
     query::all_edges(body)
         .into_iter()
@@ -259,7 +259,8 @@ fn band_torus(body: &Body<f64>, face: pncad::topo::FaceKey) -> (f64, f64) {
 pub fn stops(tol: Tol) -> Vec<TourStop> {
     // The unfilleted twin, kept alive: every claim below is against
     // THIS body rather than against a remembered number.
-    let sharp = finished("sharp", bud(tol), tol);
+    let revolved = revolved_bud(tol);
+    let sharp = &revolved.body;
     assert_eq!(
         (
             sharp.vertices().count(),
@@ -270,41 +271,38 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         "the bud is five walls, five latitude rims and the three curved walls' meridian seams"
     );
 
-    // The three rims, said BY DESCRIPTION. Two of them the description
-    // names uniquely; the bore's does not (finding 2), so the base is
-    // separated from the top by its axial station.
-    let mouth = rim_between(&sharp, SurfaceKind::Sphere, SurfaceKind::Cone, "the mouth");
-    let lip = rim_between(&sharp, SurfaceKind::Cone, SurfaceKind::Plane, "the lip");
-    let bore_rims = rims_between(&sharp, SurfaceKind::Cylinder, SurfaceKind::Plane);
+    // The three rims (finding 2). Two of them their description names
+    // uniquely; the bore's does not, so the revolve's record names its
+    // base: the rim of the corner the meridian starts at.
+    let mouth = rim_between(sharp, SurfaceKind::Sphere, SurfaceKind::Cone, "the mouth");
+    let lip = rim_between(sharp, SurfaceKind::Cone, SurfaceKind::Plane, "the lip");
+    let bore_rims = rims_between(sharp, SurfaceKind::Cylinder, SurfaceKind::Plane);
     assert_eq!(
         bore_rims.len(),
         2,
         "the bore meets a plane at BOTH ends — the same arm twice, which the \
          description alone cannot separate"
     );
-    let bore_base = *bore_rims
-        .iter()
-        .min_by(|a, b| {
-            rim_station(&sharp, **a)
-                .partial_cmp(&rim_station(&sharp, **b))
-                .expect("finite stations")
-        })
-        .expect("two bore rims");
+    let bore_base = revolved.rims[0][0].expect("the bore's base corner is off the axis");
     assert!(
-        rim_station(&sharp, bore_base).abs() < 1e-12,
+        bore_rims.contains(&bore_base),
+        "the recorded rim is one of the two that the description names"
+    );
+    assert!(
+        rim_station(sharp, bore_base).abs() < 1e-12,
         "the bore's BASE rim sits on the base annulus at y = 0"
     );
 
     // ---- finding 1, executed: the convenient spelling BUILDS ----
     //
     // All three rims at once is what a consumer writes first, and the
-    // mouth and the lip share the pucker cone. #935's seam refresh
+    // mouth and the lip share the pucker cone. One call
     // serves exactly this, so the natural spelling is the one the
     // scene ships.
-    let rolled = fillet_edges(&sharp, &[mouth, lip, bore_base], ROLL, tol).unwrap_or_else(|e| {
+    let rolled = fillet_edges(sharp, &[mouth, lip, bore_base], ROLL, tol).unwrap_or_else(|e| {
         panic!(
-            "all three rims roll in ONE call — the shared pucker cone is served by \
-                 the #935 seam refresh; got {e:?}"
+            "all three rims roll in ONE call — the shared pucker cone is no \
+                 obstacle; got {e:?}"
         )
     });
     println!("   [budfillet] all three rims in ONE call — three bands, one request");
@@ -316,7 +314,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
     // the mouth first, then the two rims that share nothing on its
     // result. A widened door that DIVERGED from it would be a wrong
     // door wearing a convenience.
-    let first = fillet_edges(&sharp, &[mouth], ROLL, tol)
+    let first = fillet_edges(sharp, &[mouth], ROLL, tol)
         .unwrap_or_else(|e| panic!("the bud's sphere-cone mouth rim rolls, got {e:?}"));
     let first_bands = first.band_faces.len();
     let first = finished("first.body", first.body, tol);
@@ -392,15 +390,9 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
         2,
         "the cross-check's lip and bore-base bands"
     );
-    let bands: Vec<pncad::topo::FaceKey> = rolled
-        .body
-        .faces()
-        .filter(|(fk, _)| matches!(rolled.body.face_surface(*fk), Ok(Surface::Torus { .. })))
-        .map(|(k, _)| k)
-        .collect();
-    assert_eq!(bands.len(), 3, "one torus band per rim");
+    let bands = &rolled.band_faces;
     let mut majors: Vec<f64> = Vec::new();
-    for face in &bands {
+    for face in bands {
         let (major, minor) = band_torus(&rolled.body, *face);
         assert!(
             (minor - ROLL).abs() < 1e-12,
@@ -455,7 +447,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     // ---- proof 4: mass properties move, against the twin ----
     let sharp_props =
-        pncad::topo::mass_properties(&sharp, tol, crate::printed()).expect("the sharp bud's props");
+        pncad::topo::mass_properties(sharp, tol, crate::printed()).expect("the sharp bud's props");
     let rolled_props = pncad::topo::mass_properties(&rolled_at_rest, tol, crate::printed())
         .expect("the rolled bud's props");
     let dv = sharp_props.enclosure.volume - rolled_props.enclosure.volume;
@@ -521,16 +513,16 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
               all three rims in one request: each coaxial pair confines the rolling \
               ball's centre to the meridian half-plane, where the two offset traces \
               cross, so every band is an exact TORUS through the ring-free annulus \
-              surgery. The mouth and the lip share the pucker cone, which one call \
-              serves by re-reading the later rim's seam-piece identities between \
-              carves (#935)",
+              surgery. The mouth and the lip share the pucker cone, and one call \
+              serves both: each band cuts the piece of the cone's seam that still \
+              meets its own rim",
         delta: DELTA,
         note: Some(format!(
             "{v} vertices, {e} edges, {f} faces — the sharp bud's 5/8/5 plus exactly \
              three times the annulus band's own (+1, +2, +1). All three rims roll in \
-             ONE call, the mouth and the lip sharing the pucker cone included: the \
-             carve re-reads the later rim's seam-piece identities against the \
-             partially-carved body (#935), and the scene cross-checks the one-call \
+             ONE call, the mouth and the lip sharing the pucker cone included: each \
+             band cuts the piece of the cone's seam that still meets its own \
+             rim, and the scene cross-checks the one-call \
              body against the sequential composition — volumes equal to one \
              summation ulp ({one_call_volume:.9} m³). AT MONTAGE SCALE THE \
              ROLLS BARELY MOVE THE SILHOUETTE, and that is expected: a constant-radius \
@@ -542,11 +534,11 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
              that minted it. Against the unfilleted twin the volume falls by \
              {dv:.9} m³ ({:.4}%) and the area by {da:.9} m² ({:.4}%) — material \
              removed, as a convex rim's roll must. The three bands carry {band_tris} \
-             triangles of this scene's mesh at δ = {DELTA}. Every rim was selected BY \
-             DESCRIPTION (the pair of adjacent surface kinds), through the kernel query \
-             seat — the same implementation the document layer's selector runs; the \
-             bore's cylinder-plane description names BOTH its ends, so the base is \
-             picked out by its axial station, this scene's own carrier read",
+             triangles of this scene's mesh at δ = {DELTA}. The mouth and the lip were \
+             selected BY DESCRIPTION (the pair of adjacent surface kinds), through the \
+             kernel query seat — the same implementation the document layer's selector \
+             runs; the bore's cylinder-plane description names BOTH its ends, so its \
+             base is the rim the revolve recorded for the meridian's first corner",
             100.0 * dv / sharp_props.enclosure.volume,
             100.0 * da / sharp_props.enclosure.surface_area
         )),

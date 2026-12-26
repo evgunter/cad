@@ -74,3 +74,33 @@ normal geometry, and has to build.
 Each pose of the table builds with its volume against a second path, or
 has a row of its own that says what stops it; the tilted half spaces
 build.
+
+## 2026-12-24: the plane split refuses across such a wall too
+
+`topo::split` of the smooth barrel (its two faces cut at `u` 0 and 0.5) by a
+level plane refuses `Reduce(WallSection { why: Unpaired })`
+(`splitting::wall_runs`), where the boolean's level half space refuses
+`UnpairedLooseEnds`: the section is listed as one open component whose two
+ends meet at the seam, so the arc that arrives at the seam finds its site at
+the component's start. Along the wall (y = 0.3) the split reduces, joins and
+then refuses the halves' volume for a trim image read over a sub-range. A
+loft reaches neither: it cuts its walls at every joint.
+
+## 2026-12-26 — a level cut of a one-wall solid of revolution (SPLINEWALL)
+
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall. A solid of revolution clear of its axis whose side is one closed wall,
+C¹ across its seam, refuses every level cut: the split as
+`WallSectionFault::Unpaired`, and the Boolean less a slab as
+`SectionInvariant` ("a carried chord would cross its component's seat"). The
+second reads as a defect and not a limit. The weights are not the cause: an
+unweighted meridian refuses the split alike. In two walls or four the same
+cuts build.
+
+Traced: the section lists the ring as open, its two ends at one point. SPLINEWALL
+has taken that as
+`work/splinewall/a-section-ring-that-crosses-a-closed-walls-seam-is-read-as-open.md`,
+and the level cut above of the smooth barrel is likely the same.
+
+**One pose more, not in the table:** a brick taken out across the seam of such a
+wall (one closed wall, unweighted, `splinewall/ovoid-probe` at `613f38050d`)
+refuses `RingIslandUnread`. Clear of the seam the same brick builds.

@@ -50,7 +50,7 @@
 //! read here reds that census and has to be said what it is for.
 
 use geom::surfaces::NurbsSurface;
-use geom_core::{Real, Tol, WorkAllowance};
+use geom_core::{Real, Tol, WorkAllowance, WorkNeed};
 
 use crate::OffsetFitError;
 
@@ -72,7 +72,7 @@ pub struct OffsetFitLane<T: geom_core::Certifies> {
         T,
         Tol,
         WorkAllowance,
-    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>,
+    ) -> Result<(geom::SurfaceSpec<T>, WorkNeed), OffsetFitError>,
     /// [`OffsetFitLane::minted`]'s body: the certifier on a fresh fit.
     minted: fn(
         &geom::SurfaceDescription<T>,
@@ -163,7 +163,8 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
     /// Fits the offset of a NURBS operand — the fit door, reached
     /// through the hook so the doors above it stay scalar-generic —
     /// and hands back its spec, which a slot's certifying door
-    /// certifies with [`OffsetFitLane::minted`].
+    /// certifies with [`OffsetFitLane::minted`]. Beside it goes the work
+    /// factor that the fit needed ([`WorkNeed`]).
     ///
     /// The fit target is the run's ε and arrives as the witness, for
     /// [`OffsetFitLane::recertify`]'s reason: the mint and the
@@ -182,7 +183,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
         d: T,
         tol: Tol,
         allowance: WorkAllowance,
-    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+    ) -> Result<(geom::SurfaceSpec<T>, WorkNeed), OffsetFitError> {
         (self.fitting)(base, d, tol, allowance)
     }
 }
@@ -282,7 +283,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 /// use std::sync::Arc;
 /// use geom::{ApproxSurface, ApproxWindow, NurbsSurface, OffsetCertificate, SurfaceDescription, SurfaceSpec};
 /// use geom_brep::OffsetFitError;
-/// use geom_core::{Tol, WorkAllowance};
+/// use geom_core::{Tol, WorkAllowance, WorkNeed};
 /// #[derive(Clone, Copy)]
 /// struct Mine;
 /// impl geom_brep::OffsetFitLaneOf<f64> for Mine {
@@ -292,7 +293,7 @@ impl<T: geom_core::Certifies> OffsetFitLane<T> {
 ///     fn reads(self, _c: geom::OffsetClassification, _t: Tol) -> bool {
 ///         unimplemented!()
 ///     }
-///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol, _w: WorkAllowance) -> Result<SurfaceSpec<f64>, OffsetFitError> {
+///     fn fit_spec(self, _b: Arc<NurbsSurface<f64>>, _d: f64, _t: Tol, _w: WorkAllowance) -> Result<(SurfaceSpec<f64>, WorkNeed), OffsetFitError> {
 ///         unimplemented!()
 ///     }
 ///     fn minted(
@@ -339,7 +340,7 @@ pub trait OffsetFitLaneOf<T: Real>: crate::lane_seal::Sealed + Copy + Send + Syn
         d: T,
         tol: Tol,
         allowance: WorkAllowance,
-    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError>;
+    ) -> Result<(geom::SurfaceSpec<T>, WorkNeed), OffsetFitError>;
 
     /// [`OffsetFitLane::minted`].
     ///
@@ -385,7 +386,7 @@ impl<T: geom_core::Certifies> OffsetFitLaneOf<T> for OffsetFitLane<T> {
         d: T,
         tol: Tol,
         allowance: WorkAllowance,
-    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+    ) -> Result<(geom::SurfaceSpec<T>, WorkNeed), OffsetFitError> {
         OffsetFitLane::fit_spec(self, base, d, tol, allowance)
     }
 
@@ -429,7 +430,7 @@ impl<T: Real> OffsetFitLaneOf<T> for geom_core::NoLane {
         _d: T,
         _tol: Tol,
         _allowance: WorkAllowance,
-    ) -> Result<geom::SurfaceSpec<T>, OffsetFitError> {
+    ) -> Result<(geom::SurfaceSpec<T>, WorkNeed), OffsetFitError> {
         match self {}
     }
 

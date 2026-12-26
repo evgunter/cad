@@ -17,11 +17,11 @@ use crate::pair_section::{
     SectionRead, SsiLane, pair_section,
 };
 
-pub(super) fn band() -> Band {
+pub(in crate::pair_section) fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's tolerance forms a band")
 }
 
-pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
+pub(in crate::pair_section) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
     Point3::new(x, y, z)
 }
 
@@ -31,7 +31,7 @@ pub(super) fn pt(x: f64, y: f64, z: f64) -> Point3<f64> {
 /// coordinate times `s`. Its height is `z = 2v` exactly, so the plane
 /// `z = s` cuts it along the iso-line `v = ½`, from the side `u = 0` to
 /// the side `u = 1`.
-pub(super) fn wall(s: f64) -> Surface<f64> {
+pub(in crate::pair_section) fn wall(s: f64) -> Surface<f64> {
     let ku = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
     let kv = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
     let control = [-1.0, 1.0]
@@ -96,7 +96,7 @@ fn one(section: &PairSection<f64>) -> CarriedComponent<f64> {
 }
 
 /// The wall's point at `(u, v)`.
-fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
+pub(in crate::pair_section) fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
     let Surface::Nurbs(net) = w else {
         unreachable!("the fixture's wall is a spline")
     };
@@ -105,7 +105,11 @@ fn on_wall(w: &Surface<f64>, u: f64, v: f64) -> Point3<f64> {
 
 /// **The root in `v` of `f` on `[lo, hi]`**, bisected: `f(lo)` and
 /// `f(hi)` hold opposite signs.
-fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64), what: &str) -> f64 {
+pub(in crate::pair_section) fn root(
+    f: impl Fn(f64) -> f64,
+    (mut lo, mut hi): (f64, f64),
+    what: &str,
+) -> f64 {
     let below = f(lo) < 0.0;
     assert!(
         below != (f(hi) < 0.0),
@@ -125,7 +129,7 @@ fn root(f: impl Fn(f64) -> f64, (mut lo, mut hi): (f64, f64), what: &str) -> f64
 /// **How far `p` stands from the component's carrier**, read
 /// independently of the carry: the nearest of 4001 carrier points over
 /// its span, then a golden-section search about it.
-fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
+pub(in crate::pair_section) fn from_carrier(c: &CarriedComponent<f64>, p: Point3<f64>) -> f64 {
     let (a, b) = c.span;
     let d = |t: f64| (c.carrier.eval(t) - p).norm();
     let n: u32 = 4000;
@@ -307,7 +311,7 @@ fn a_rim_arc_is_carried_as_its_reading_fitted_it_with_its_pad_in_metres() {
 /// The cylinder along `x` about the wall's middle line
 /// `(y, z) = (1.15·s, s)`, of radius `r·s`: it cuts the wall in two arcs
 /// from side to side, about `2·r·s` apart.
-pub(super) fn rod(s: f64, r: f64) -> Surface<f64> {
+pub(in crate::pair_section) fn rod(s: f64, r: f64) -> Surface<f64> {
     Surface::Cylinder {
         frame: geom::Frame::new(pt(0.0, 1.15 * s, s), Vec3::unit_x(), Vec3::unit_z()),
         radius: geom::Radius::fixture(r * s, geom_core::Tol::witness()),
@@ -316,7 +320,7 @@ pub(super) fn rod(s: f64, r: f64) -> Surface<f64> {
 
 /// The two arcs [`rod`] cuts on the wall, below the middle line then
 /// above it: each the wall's point on 21 iso-lines `u`, bisected.
-pub(super) fn rod_arcs(w: &Surface<f64>, s: f64, r: f64) -> [Vec<Point3<f64>>; 2] {
+pub(in crate::pair_section) fn rod_arcs(w: &Surface<f64>, s: f64, r: f64) -> [Vec<Point3<f64>>; 2] {
     let f = |u: f64| {
         move |v: f64| {
             let p = on_wall(w, u, v);
@@ -622,7 +626,7 @@ fn a_loop_on_the_wall_is_carried_on_a_periodic_carrier() {
             let c = one(&section);
             assert_eq!(c.shape, ComponentShape::Loop, "{what}");
             assert!(
-                matches!(c.carrier, geom::Curve3::Periodic(_)),
+                matches!(*c.carrier, geom::Curve3::Periodic(_)),
                 "{what}: {:?}",
                 c.carrier
             );

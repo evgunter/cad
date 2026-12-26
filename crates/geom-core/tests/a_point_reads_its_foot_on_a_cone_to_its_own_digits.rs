@@ -1,12 +1,11 @@
 //! **A point reads its foot on a cone to its own digits**
 //! ([`Real::cone_foot`]). The point `at + by`'s offset from the axis of
 //! the cone at `apex` along `k`, its height from the apex, and its
-//! standing off the cone, `ρ·cos α − |h|·sin α`, are read from exact
-//! expansions wherever every input is within `2^±100`, with `cos α`
-//! carried past an `f64`'s digits. So an apex 200 km off, a `k` that is
-//! not unit and a point standing within its rounding of the cone each
-//! read to their own digits. The references are exact but for `sin²α`,
-//! summed to 400 binary places.
+//! standing off the cone, `(ρ − s·|h|)/√(1 + s²)` at the slope `s`, are
+//! read from exact expansions wherever every input is within `2^±100`.
+//! So an apex 200 km off, a `k` that is not unit and a point standing
+//! within its rounding of the cone each read to their own digits. The
+//! references are exact.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::a_point_reads_its_foot_on_an_axis_to_its_own_digits::{big, ratio};
@@ -15,53 +14,37 @@ use geom_core::test_support::RawEnds;
 use geom_core::{ConeFoot, Dual, Interval, Real, Sym};
 use num_bigint::BigInt;
 
-/// One cone-foot question: `at`, `by`, `apex`, `k`, `α`.
+/// One cone-foot question: `at`, `by`, `apex`, `k`, the slope `s`.
 type Question = ([f64; 3], [f64; 3], [f64; 3], [f64; 3], f64);
 
-/// The binary places `sin²α` is summed to.
-const PLACES: usize = 400;
-
-/// `sin²α · 2^PLACES`, within a few units: `sin α` by its series in fixed
-/// point.
-fn sine_squared(alpha: f64) -> BigInt {
-    let a: BigInt = big(alpha) >> (1074 - PLACES);
-    let square: BigInt = (&a * &a) >> PLACES;
-    let (mut term, mut sum) = (a.clone(), a);
-    for k in 1..80_u32 {
-        term = -((term * &square) >> PLACES) / (2 * k * (2 * k + 1));
-        sum += &term;
-    }
-    (&sum * &sum) >> PLACES
-}
-
 /// The foot in ℝ: `radial_i = N_i/D`, `h = L/√D` and
-/// `ρ²cos²α − h²sin²α = (ΣN² − sin²α·(ΣN² + D·L²))/D²`, with `D = |k|²`,
-/// `L = w·k` and `N_i = D·w_i − L·k_i`, in units of `2^-1074`.
+/// `ρ² − s²·h² = (ΣN² − s²·D·L²)/D²`, with `D = |k|²`, `L = w·k` and
+/// `N_i = D·w_i − L·k_i`, in units of `2^-1074`.
 struct Exact {
     n: [BigInt; 3],
     d: BigInt,
     along: BigInt,
-    /// The standing's numerator times `2^PLACES`.
+    /// The standing's numerator times `2^2148`.
     stand: BigInt,
-    alpha: f64,
+    slope: f64,
 }
 
 impl Exact {
-    fn of((at, by, apex, k, alpha): Question) -> Self {
+    fn of((at, by, apex, k, slope): Question) -> Self {
         let w: [BigInt; 3] = core::array::from_fn(|i| big(at[i]) - big(apex[i]) + big(by[i]));
         let k: [BigInt; 3] = k.map(big);
         let d: BigInt = k.iter().map(|x| x * x).sum();
         let along: BigInt = (0..3).map(|i| &w[i] * &k[i]).sum();
         let n: [BigInt; 3] = core::array::from_fn(|i| &d * &w[i] - &along * &k[i]);
         let across: BigInt = n.iter().map(|x| x * x).sum();
-        let both = &across + &d * &along * &along;
-        let stand = (across << PLACES) - sine_squared(alpha) * both;
+        let s = big(slope);
+        let stand = (across << 2148) - &s * &s * (&d * &along * &along);
         Self {
             n,
             d,
             along,
             stand,
-            alpha,
+            slope,
         }
     }
 
@@ -72,62 +55,68 @@ impl Exact {
         // `L/√D`, as `(L/D)·√D`.
         let height =
             ratio(&self.along, &self.d, 0) * ratio(&self.d, &BigInt::from(1), -2148).sqrt();
-        let d2 = (&self.d * &self.d) << PLACES;
-        let (s, c) = self.alpha.sin_cos();
+        let d2 = (&self.d * &self.d) << 2148;
+        let s = self.slope;
         ConeFoot {
             radial,
             height,
-            offset: ratio(&self.stand, &d2, -2148) / (rho * c + height.abs() * s),
+            offset: ratio(&self.stand, &d2, -2148) / ((rho + s * height.abs()) * s.hypot(1.0)),
         }
     }
 }
 
 /// The questions: a nearly cylindrical cone's apex 200 km off, along a
 /// tilted axis that is not unit, and a point a metre off the axis; the
-/// same with `α` nudged until the point stands within its rounding of the
+/// same with the slope nudged until the point stands within its rounding of the
 /// cone; a point behind the apex, on the other nappe; a nearly flat cone;
-/// a 45° one 12.5 km off; a point on the axis; and cones within `1e-8` of
-/// flat and flat to the last bit, at points a kilometre and `2.4e9` from
-/// the axis, on the cone but for their rounding and off it.
+/// a 45° one 12.5 km off; a point on the axis; cones of slope `1e8` and
+/// `1.6e16`, at points a kilometre and `2.4e9` from the axis, on the cone
+/// but for their rounding and off it; and a needle of slope `1e-20`.
 fn questions() -> Vec<Question> {
     let tilt = [0.6, 0.0, 0.8];
     let far = [-2e5 * 0.6 + 1.25, -7.5, -2e5 * 0.8 - 0.5];
     let (at, by) = ([2.0, -6.0, -1.0], [1e-3, -2e-3, 5e-4]);
     let foot = Exact::of((at, by, far, tilt, 0.1)).rounded();
     let rho = foot.radial.iter().map(|x| x * x).sum::<f64>().sqrt();
-    let snug = (rho / foot.height).atan();
+    let snug = rho / foot.height;
     let k = [1.0, 2.0, 3.0];
-    let (up, right) = ([0.0, 0.0, 1.0], core::f64::consts::FRAC_PI_2);
+    let up = [0.0, 0.0, 1.0];
     vec![
         (at, by, far, tilt, 5e-6),
         (at, by, far, tilt, snug),
         ([-3e5, -4.0, -4e5], by, far, tilt, 1e-5),
-        ([900.0, -400.0, 31.0], by, [0.3, 0.1, -0.2], k, 1.5),
+        ([900.0, -400.0, 31.0], by, [0.3, 0.1, -0.2], k, 14.1),
         (
             [1e4, 0.5, 7.5e3],
             by,
             [-1.0, 2.0, 0.25],
             [0.0, 0.0, 1.0],
-            core::f64::consts::FRAC_PI_4,
+            1.0,
         ),
         ([0.6, 0.0, 0.8], [0.0; 3], [0.0; 3], tilt, 0.5),
-        ([600.0, 800.0, 1e-5], by, [0.0; 3], up, right - 1e-8),
-        ([600.0, 800.0, 1e-5], [0.0; 3], [0.0; 3], up, right - 1e-8),
-        ([600.0, 800.0, 6e-14], [0.0; 3], [0.0; 3], up, right),
-        ([1.5e9, 1.9e9, -2e-7], [0.0; 3], [0.25, 0.0, 0.0], up, right),
+        ([600.0, 800.0, 1e-5], by, [0.0; 3], up, 1e8),
+        ([600.0, 800.0, 1e-5], [0.0; 3], [0.0; 3], up, 1e8),
+        ([600.0, 800.0, 6e-14], [0.0; 3], [0.0; 3], up, 1.6e16),
+        (
+            [1.5e9, 1.9e9, -2e-7],
+            [0.0; 3],
+            [0.25, 0.0, 0.0],
+            up,
+            1.6e16,
+        ),
+        ([1e-17, 0.0, 1e3], [0.0; 3], [0.0; 3], up, 1e-20),
     ]
 }
 
-fn call<T: Real>((at, by, apex, k, alpha): Question, lift: impl Fn(f64) -> T) -> ConeFoot<T> {
+fn call<T: Real>((at, by, apex, k, slope): Question, lift: impl Fn(f64) -> T) -> ConeFoot<T> {
     let l = |v: [f64; 3]| v.map(&lift);
-    T::cone_foot(l(at), l(by), l(apex), l(k), lift(alpha))
+    T::cone_foot(l(at), l(by), l(apex), l(k), lift(slope))
 }
 
 /// **At `f64` the foot reads to its own digits**: each radial component
 /// within four ulps of the offset's length, the height within four of
-/// itself and the standing within eight of itself plus what the carried
-/// cosine leaves, `2⁻¹⁰⁰·(ρ + |h|·sin α)`, where the plain formulas lose
-/// the apex's distance.
+/// itself and the standing within eight of itself, where the plain
+/// formulas lose the apex's distance.
 #[test]
 fn an_f64_cone_foot_reads_to_its_own_digits() {
     for q in questions() {
@@ -140,21 +129,20 @@ fn an_f64_cone_foot_reads_to_its_own_digits() {
                 "{q:?}: radial {i} {g:e} against {x:e}"
             );
         }
-        let carried = 2f64.powi(-100) * (rho + want.height.abs() * q.4.sin());
-        for (name, g, x, ulps, past) in [
-            ("height", got.height, want.height, 4.0, 0.0),
-            ("offset", got.offset, want.offset, 8.0, carried),
+        for (name, g, x, ulps) in [
+            ("height", got.height, want.height, 4.0),
+            ("offset", got.offset, want.offset, 8.0),
         ] {
             assert!(
-                (g - x).abs() <= ulps * f64::EPSILON * x.abs() + past,
+                (g - x).abs() <= ulps * f64::EPSILON * x.abs(),
                 "{q:?}: {name} {g:e} against {x:e}"
             );
         }
     }
     let q = questions()[1];
     let want = Exact::of(q).rounded().offset;
-    let (at, by, apex, k, alpha) = q;
-    let plain = plain_cone_foot(at, by, apex, k, alpha).offset;
+    let (at, by, apex, k, slope) = q;
+    let plain = plain_cone_foot(at, by, apex, k, slope).offset;
     assert!(
         (plain - want).abs() > 0.1 * want.abs(),
         "the snug question must be one the plain formulas miss: {plain:e} against {want:e}"
@@ -200,17 +188,32 @@ fn an_interval_cone_foot_holds_the_foot() {
         }
         let offset = call::<Interval>(q, Interval::from_f64).offset;
         let width = offset.hi() - offset.lo();
-        let rho = want.radial.iter().map(|x| x * x).sum::<f64>().sqrt();
-        let carried = 2f64.powi(-100) * (rho + want.height.abs() * q.4.sin());
         assert!(
-            width <= 32.0 * f64::EPSILON * want.offset.abs() + carried,
+            width <= 32.0 * f64::EPSILON * want.offset.abs(),
             "{q:?}: the stated foot's offset reads {width:e} wide, {:e}",
             want.offset
         );
     }
 }
 
-/// **Past `2^±100`, and past a right angle, each scalar reads the plain
+/// **A point on the cone stands exactly zero off it, its apex too**, at
+/// every scalar: at the apex the standing is zero over zero as it is
+/// written.
+#[test]
+fn a_point_of_the_cone_stands_zero_off_it() {
+    let (apex, up) = ([0.25, -3.0, 7.0], [0.0, 0.0, 1.0]);
+    for by in [[0.0; 3], [3.0, 4.0, 5.0], [-3.0, 4.0, -5.0]] {
+        let q = (apex, by, apex, up, 1.0);
+        let foot = call::<f64>(q, |x| x);
+        assert_eq!(foot.offset, 0.0, "{by:?}: {foot:?}");
+        let foot = call::<Interval>(q, Interval::from_f64);
+        assert_eq!((foot.offset.lo(), foot.offset.hi()), (0.0, 0.0), "{by:?}");
+        assert!(foot.offset.is_certified(), "{by:?}: {foot:?}");
+    }
+}
+
+/// **Past `2^±100`, where a product falls below the normal range, and
+/// at no slope, each scalar reads the plain
 /// formulas**, to the bit.
 #[test]
 fn past_their_range_the_plain_cone_formulas_read() {
@@ -218,15 +221,22 @@ fn past_their_range_the_plain_cone_formulas_read() {
     for q in [
         (at, [0.0; 3], [2f64.powi(101), 0.0, 0.0], tilt, 0.5),
         (at, [2f64.powi(-101), 0.0, 0.0], [1.0, 2.0, 3.0], tilt, 0.5),
-        (at, [0.0; 3], [1.0, 2.0, 3.0], tilt, 1.6),
+        (at, [0.0; 3], [1.0, 2.0, 3.0], tilt, -0.5),
+        (
+            at,
+            [2f64.powi(-90), 0.0, 0.0],
+            [1.0, 2.0, 3.0],
+            [2f64.powi(-90); 3],
+            2f64.powi(-90),
+        ),
     ] {
-        let (at, by, apex, k, alpha) = q;
+        let (at, by, apex, k, slope) = q;
         let bits = |f: ConeFoot<f64>| {
             [f.radial[0], f.radial[1], f.radial[2], f.height, f.offset].map(f64::to_bits)
         };
         assert_eq!(
             bits(call::<f64>(q, |x| x)),
-            bits(plain_cone_foot(at, by, apex, k, alpha)),
+            bits(plain_cone_foot(at, by, apex, k, slope)),
             "{q:?} at f64"
         );
         let i = |v: [f64; 3]| v.map(Interval::from_f64);
@@ -241,7 +251,7 @@ fn past_their_range_the_plain_cone_formulas_read() {
                 i(by),
                 i(apex),
                 i(k),
-                Interval::from_f64(alpha)
+                Interval::from_f64(slope)
             )),
             "{q:?} at Interval"
         );
@@ -254,14 +264,14 @@ fn past_their_range_the_plain_cone_formulas_read() {
 fn the_dual_and_symbolic_cone_feet_agree_with_f64() {
     for q in questions() {
         let want = call::<f64>(q, |x| x);
-        let (at, by, apex, k, alpha) = q;
+        let (at, by, apex, k, slope) = q;
         let c = Dual::<f64>::constant;
         let lift = |v: [f64; 3]| v.map(c);
         // Differentiate along the point's first coordinate.
         let mut at_d = lift(at);
         at_d[0] = Dual::variable(at[0]);
-        let got = Dual::<f64>::cone_foot(at_d, lift(by), lift(apex), lift(k), c(alpha));
-        let plain = plain_cone_foot(at_d, lift(by), lift(apex), lift(k), c(alpha));
+        let got = Dual::<f64>::cone_foot(at_d, lift(by), lift(apex), lift(k), c(slope));
+        let plain = plain_cone_foot(at_d, lift(by), lift(apex), lift(k), c(slope));
         let sym = call::<Sym<f64>>(q, Sym::from_f64);
         fn parts<T: Copy>(f: ConeFoot<T>) -> [T; 5] {
             [f.radial[0], f.radial[1], f.radial[2], f.height, f.offset]

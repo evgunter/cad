@@ -1593,3 +1593,33 @@ fn a_height_near_the_axis_holds_its_exact_jet() {
     println!("the worst jet entry stands at {worst} of its bound");
     assert!(worst > 0.0, "some entry is off the exact one");
 }
+
+/// **A constant's own bound is kept**: adding it carries the bound whole,
+/// and multiplying by it carries the bound times the value, whatever the
+/// polynomial's own coefficients are charged.
+#[test]
+fn a_constants_bound_is_carried_into_a_sum_and_a_product() {
+    use geom_core::Rounded;
+    use geom_core::canonical_form::{Constants as _, FormTerm};
+    let charge = 1e-3;
+    let k = Rounded::exact(0.75).with_charge(charge);
+    for (carrier, span) in carriers() {
+        let conic = carrier.conic().unwrap();
+        let (o, _) = beside(&conic);
+        let f = conic.position().squared_distance(o, None);
+        for t in samples(span) {
+            let (own, sum, product) = (
+                f.value_at(t),
+                f.raised(k).value_at(t),
+                FormTerm::scaled(&f, k).value_at(t),
+            );
+            assert!(sum.error >= charge, "{carrier:?} θ {t:e}: {}", sum.error);
+            let least = charge * own.value.abs() * (1.0 - 1e-9);
+            assert!(
+                product.error >= least,
+                "{carrier:?} θ {t:e}: {} under {least}",
+                product.error
+            );
+        }
+    }
+}

@@ -1,0 +1,83 @@
+---
+id: main-red-two-donut-in-ball-rows-want-the-seams-that-the-merge-drops
+kind: issue
+title: Main red (slow set): The donut in the moved ball has 4 faces since PR 10527, and two slow rows ask for 7
+status: open
+opened: 2026-12-25
+priority: P1
+cost: E
+---
+
+
+## Finding
+
+Two rows of `crates/sweep/tests/germ_sphere_torus_placements.rs`, both in the
+slow set, are red on main at the default ε since PR 10527 (`91b1e93a097`).
+Both build the same body, a donut cut by a ball that stands across its seam
+(`donut_in_the_moved_ball`).
+
+| Tree | Faces | The two rows |
+|---|---|---|
+| `7d4c63bd2a3`, PR 10527's first parent | 7 | both pass, 401 s |
+| `91b1e93a097`, PR 10527 merged | 4 | both red |
+| `f4cb5aeb96d`, main at 12:29Z | 4 | both red |
+
+- `the_donut_in_the_moved_ball_is_embedded_whole` stops at
+  `assert_eq!(faces.len(), 7)`, before it asks whether the body is embedded.
+- `a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`
+  stops at `assert!(lines.contains(&line))`. One torus face now runs across
+  `u = 0`, and its `v` extent, stored as `[-1.5707963267963947, 1.5707963267972733]`,
+  is read as `[-1.5707963267952705, 1.5707963267949738]`. Neither end is as
+  stored, and neither is `±π/2`.
+
+Four faces is what PR 10527 means to leave: a cut opened the donut's bands, so
+their old seam is dropped. So the count is probably the row's to follow. **Two
+things are not shown:**
+
+- **Whether the body of four faces is still read as embedded.** Neither row
+  comes to the question.
+- **Why an extent is read at a number that is no line.** Several splines may
+  now end at `v = ±π/2` on one face, each a little past it, with only the
+  outermost read at the line. If so, the reader keeps the next one's
+  overshoot, and that is a defect of the reader and not a stale count.
+
+The second row was written for a spline that ends past the seam `u = 0`, and
+no face ends there any more. Its case needs another body, or the row has
+nothing to say of `u`.
+
+## Reproduce
+
+`cargo nextest run -p sweep --test all --profile ci --ignore-default-filter -E
+'test(/the_donut_in_the_moved_ball|a_spline_ending_past_the_seam/)'`. The runs
+above had the second derivation of held values in
+`geom_core::k_stats::replay_or_derive` switched off in a scratch tree
+(`the-check-behind-a-held-reading-makes-slow-boolean-rows-many-times-slower`);
+the times without that are much longer.
+
+## Done when
+
+Both rows ask of the body as it is built today, the embedding included, and the
+extent's two readings are explained or mended.
+
+Found by SCALAR in PR 11080's slow runs. At ε 1e-6 the second row was red
+before this for a reason of its own
+(`main-red-the-spline-past-the-seam-row-holds-a-flat-slack-at-1e-6`).
+
+## Read 2026-12-26 (nothing run)
+
+Question: why an extent is read at a number that is no line. `hulls_of`
+(`crates/topo/src/clearance.rs`) asks `past_line` about a spline's end only at a
+corner where exactly one of the two rows is `held` on that axis, that is, where
+the neighbour is a coordinate line (`iso_of`). Where two rows meet and neither
+is held on `v`, the loop goes on, and an overshoot past `±π/2` stays in the hull.
+
+- Both `v` ends read are still past the line (about 8e-14 and 4e-13), so
+  something other than the trimmed row is outermost there. That is likely a
+  second spline whose corner was not asked, or whose piece left out was not
+  decided to be at the vertex. Which of the two needs a print of the
+  face's rows with `held`.
+- With the seam `u = 0` gone, `assert_eq!(past, [2, 2])` in the second row is
+  likely stale too: its two `u` bounds were the spline ends on that seam.
+  The assert on `lines` stops the row before it gets there.
+- The pin at 1e-6 in the same row matches on the printed extents, so it moves
+  with any mend of the reader.

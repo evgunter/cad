@@ -54,7 +54,7 @@ fn a_nurbs_carrier_under_a_conventional_description_still_refuses() {
     let chord = EdgeCurveSpec::line_between(p0, p1);
     let spec = EdgeCurveSpec {
         description: chord.description,
-        carrier: Curve3::Nurbs(std::sync::Arc::new(n)),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(std::sync::Arc::new(n))),
         param_start: 0.0,
         param_end: 1.0,
     };
@@ -189,7 +189,7 @@ fn body_with_rung3_edge() -> Rung3Scaffold {
                     // certification schedule's middle sample.
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },
@@ -379,7 +379,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     pair: geom_brep::SurfacePair::new(sph, plane),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },
@@ -485,7 +485,7 @@ fn a_rational_carrier_splits_with_a_metered_interiority() {
                     pair: geom_brep::SurfacePair::new(sph2, plane2),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: Curve3::Nurbs(carrier.clone()),
+                carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(carrier.clone())),
                 param_start: h0,
                 param_end: h1,
             },

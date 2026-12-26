@@ -30,10 +30,10 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_brep::ssi::OneArcRefusal;
 use geom_brep::{
     AnalyticRung3Refusal, CertifyError, CurveSelector, EdgeCurveSpec, EdgeDescriptionSpec,
-    FaceSense, PlaneNurbsRefusal, SurfacePair,
+    FaceSense, PlaneNurbsRefusal, StatedCurve, SurfacePair,
 };
 use geom_core::{Point3, Tol, Vec3};
-use topo::construction::{Construct as _, FaceSurface, Rechart};
+use topo::construction::{Construct as _, FaceSurface, Rechart, Redescription};
 use topo::euler::{MefSite, MevSite};
 use topo::{Body, Built, EdgeKey, EulerOpError};
 
@@ -81,7 +81,7 @@ fn described_on(
             pair: SurfacePair::new(a, b),
             selector: CurveSelector::Witness(net.eval(0.5)),
         },
-        carrier: Curve3::Nurbs(Arc::new(net)),
+        carrier: StatedCurve::new(Curve3::Nurbs(Arc::new(net))),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -218,7 +218,7 @@ fn lens(plane: bool, more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
                 pair: SurfacePair::new(flat, bowl),
                 selector: CurveSelector::Witness(net.eval(0.5)),
             },
-            carrier: Curve3::Nurbs(Arc::new(net)),
+            carrier: StatedCurve::new(Curve3::Nurbs(Arc::new(net))),
             param_start: 0.0,
             param_end: 1.0,
         }
@@ -231,9 +231,9 @@ fn lens(plane: bool, more: f64, tol: Tol) -> Result<Body<f64>, EulerOpError> {
             Rechart::shared(bowl, last.face, FaceSense::AGAINST),
         ],
         &[
-            (first.edge, rim(0, third + more)),
-            (second.edge, rim(1, third)),
-            (last.edge, rim(2, third)),
+            (first.edge, Redescription::TakesCurve(rim(0, third + more))),
+            (second.edge, Redescription::TakesCurve(rim(1, third))),
+            (last.edge, Redescription::TakesCurve(rim(2, third))),
         ],
         tol,
     )?;

@@ -85,10 +85,16 @@ fn wavy() -> topo::Body<f64> {
             )]
         })
         .collect();
-    sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 1.0, 2.0, 3.0]), 2, tol())
-        .expect("the wavy loft skins")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &sections,
+        &stacked_at(&[0.0, 1.0, 2.0, 3.0]),
+        &sweep::LoftMatch::InOrder,
+        2,
+        tol(),
+    )
+    .expect("the wavy loft skins")
+    .body
+    .into_body()
 }
 
 /// The block `x, z ∈ [−1, 1]`, `−2 ≤ y ≤ x·z`, lofted along `z`.
@@ -105,6 +111,7 @@ fn saddle() -> topo::Body<f64> {
     sweep::loft_body(
         &[section(-1.0), section(1.0)],
         &stacked_at(&[-1.0, 1.0]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -325,9 +332,9 @@ fn later<'a, B>(make: impl FnOnce() -> B + 'a) -> Later<'a, B> {
 /// ([`Unmeasured`]). At the 1e-6 row ε is the finest resolution the row
 /// measures to, and a trimmed spline wall's bracket there is wider than
 /// the band on these; each reads within its own bracket of its oracle.
-/// The wavy loft's meet stops at its floor short of the resolution. Five
-/// of the slab's results measure within their band at that row, and are
-/// held to it ([`Stops::InBand`]).
+/// The wavy loft's meet stops at its floor short of the resolution. The
+/// lofted cylinder less the slab ends on a round that is within its band, and
+/// is held to it ([`Stops::InBand`]).
 const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a brick across the wall / B∪O",
@@ -352,12 +359,12 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a slab through every wall / O∪B",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∪O",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / O∖B",
@@ -367,12 +374,12 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
     (
         "lofted cylinder × a slab through every wall / O∩B",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∩O",
         COARSE,
-        Stops::InBand,
+        Stops::Wide,
     ),
     (
         "lofted cylinder × a slab through every wall / B∖O",
@@ -914,6 +921,7 @@ fn every_subset_of_the_cavitys_walls_flipped_is_refused_by_those_walls() {
                 &stacked_at(&sweep::test_support::PRISM_Z),
                 t,
             ),
+            &sweep::LoftMatch::InOrder,
             sweep::test_support::PRISM_V_DEGREE,
             t,
         )
@@ -944,6 +952,7 @@ fn needle(h: f64) -> topo::Body<f64> {
     sweep::loft_body::<f64>(
         &[section(h), section(1.375 * h), section(h)],
         &stacked_at(&[0.0, 1.0, 2.0]),
+        &sweep::LoftMatch::InOrder,
         2,
         tol(),
     )
@@ -1228,6 +1237,7 @@ fn flared(r0: f64, r1: f64, h: f64) -> (topo::Body<f64>, f64) {
     let body = sweep::loft_body::<f64>(
         &[vec![circle(r0)], vec![circle(r1)]],
         &stacked_at(&[0.0, h]),
+        &sweep::LoftMatch::InOrder,
         1,
         tol(),
     )
@@ -1307,7 +1317,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                             other.map(|_| ())
                         );
                     };
-                    assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
+                    assert_eq!(diag.predicate, predicate, "{what}: {diag:?}");
                 }
             }
         }

@@ -224,10 +224,7 @@ pub fn framed_bar(o: Point3<f64>, d: geom_core::Vec3<f64>, t0: f64, t1: f64, w: 
         .expect("the framed bar's profile validates");
     sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: t1 - t0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(t1 - t0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the framed bar extrudes")

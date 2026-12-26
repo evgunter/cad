@@ -286,14 +286,14 @@ fn a_frustum_trim_on_the_axis_is_no_size() {
 /// side of the rim: along the axis where the normal is radial (a
 /// cylinder's, twice), a generator at zero to the axis, a line and no
 /// cone; across it where the normal is axial (a plane's, twice), a
-/// generator at a quarter turn, a plane and no cone. The battery admits
+/// generator with no rise, a plane and no cone. The battery admits
 /// neither (its frustum arm takes a plane and a cylinder it decided
 /// coaxial, feet an eighth turn off the axis); the bare record refuses
 /// at the post-battery mint, typed, as computed.
 ///
 /// Mutant (M12): the frustum arm of `Regulated::mint` clamping its
-/// angle into the range before the mint holds a cone at both poses, and
-/// both reads fail. (A mint through `HalfAngle::fixture` panics here
+/// slope into the range before the mint holds a cone at both poses, and
+/// both reads fail. (A mint through `ConeSlope::fixture_half_angle` panics here
 /// instead; one that skips the mint does not compile, the surface
 /// holding the type.)
 #[test]
@@ -316,14 +316,14 @@ fn a_frustum_along_or_across_its_axis_is_no_cone() {
             .mint()
     };
     match frustum(Vec3::new(1.0, 0.0, 0.0)) {
-        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Zero { angle })) => {
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        Err(Unminted::Slope(geom::ConeSlopeRefusal::Zero { slope })) => {
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
         other => panic!("feet along the axis are a line: {other:?}"),
     }
     match frustum(Vec3::new(0.0, 0.0, 1.0)) {
-        Err(Unminted::HalfAngle(geom::HalfAngleRefusal::Right { angle })) => {
-            assert_eq!(angle.as_given(), None, "told as computed: {angle:?}");
+        Err(Unminted::Slope(geom::ConeSlopeRefusal::Unbounded { slope })) => {
+            assert_eq!(slope.as_given(), None, "told as computed: {slope:?}");
         }
         other => panic!("feet across the axis are a plane: {other:?}"),
     }

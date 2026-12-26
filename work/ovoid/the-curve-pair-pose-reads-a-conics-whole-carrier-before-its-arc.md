@@ -2,8 +2,9 @@
 id: the-curve-pair-pose-reads-a-conics-whole-carrier-before-its-arc
 kind: issue
 title: The curve-pair pose reads a conic's whole carrier before its arc: two arcs 2 m apart on near-one circle, and a line beside a circle whose near touch is off the arc, escalate
-status: open
+status: closed
 opened: 2026-10-18
+closed: 2026-12-24
 priority: P3
 cost: M
 parent: a-pose-proves-two-spans-apart-from-their-covers
@@ -100,5 +101,12 @@ row's "shape to give") belong in the reader, so a caller handing
 ## Claimed by PLANAR (2026-11-22)
 
 Moved from CPAIR by `git mv` when PROFILE cut Ev's plane ruling (PR 7290)
-into PLANAR's units (`work/planar/plan.md`). Its fix is part of
+into PLANAR's units (`work/cpair/plan.md`). Its fix is part of
 `a-pose-proves-two-spans-apart-from-their-covers` (`parent:`), which closes it; build nothing for it on its own.
+
+## Closed (2026-12-24, PR 10340)
+
+The pose proves two spans apart from where each can lie before it reads
+their whole carriers, so both pairs in the title have no meeting. An arc
+inside the hull of an ellipse that it nearly touches still escalates:
+`a-cover-reads-no-distance-about-an-ellipse`.

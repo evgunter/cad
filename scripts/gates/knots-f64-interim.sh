@@ -1,28 +1,28 @@
 #!/usr/bin/env bash
-# knots-f64-interim.sh — C6's interim `f64` knots and weights: their
-# readers and their holders, counted by crate, may only go down.
+# knots-f64-interim.sh — C6's interim `f64` knots, their readers, and
+# the holders of `f64` knots or weights, counted by crate, may only go
+# down.
 # ONE home; ci.yml's `lint` job runs every gate in this directory.
 #
 # THE RULE (C6 in crates/geom-brep/README.md, and the INLANE
 # orchestrator's rulings on its staging, 2026-10-18). A carrier's knots
 # and weights are held in its scalar, and at an enclosure scalar either
-# may be wider than a point. Where every one is a point, the `f64`
+# may be wider than a point. Weights are read held (`held_weights`), as
+# enclosures (`certified_weights`) or as numbers where every one is
+# (`point_weights`, an `Option`). Where every knot is a point, the `f64`
 # vector read off them is still reachable through named interim
-# accessors, which refuse loud where a value is wider than a point:
+# accessors, which refuse loud where one is wider than a point:
 #
 #   NurbsCurve{2,3}::knots_f64_interim
 #   NurbsSurface::knots_u_f64_interim / knots_v_f64_interim
 #   Knots::structure_f64_interim, Span::knots_f64_interim
-#   NurbsCurve{2,3}::weights_f64_interim, NurbsSurface::weights_f64_interim,
-#   Weights::weights_f64_interim (C6 S2)
 #   spline::plan_inputs::point_knots (C6 S4/S5b: a knot-vector merge
 #   and the surface's column builds take a carrier's vector through it,
 #   refusing typed at a wide run; a caller of it is a reader like any
 #   other. The held plan constructors beside it decide against
 #   `Knots::plan_proxy`, private to the spline module: the knots' own
 #   vector where every knot is a point, else a stand-in that no carrier
-#   reads; the weights' own vector, read through the accessor above,
-#   only where every knot and weight is a point)
+#   reads)
 #
 # Every caller is a reader that has not yet moved to the held values or
 # the combinatorial structure. C6's slices S2–S5 move them; S5 deletes
@@ -73,11 +73,14 @@ import glob, os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
 import rust_strip  # noqa: E402
+from rust_strip import matching  # noqa: E402
+from site_scan import without_test_mods  # noqa: E402
 
 baseline_path = sys.argv[1]
-NAMES = r"(?:knots_f64_interim|knots_u_f64_interim|knots_v_f64_interim|structure_f64_interim|weights_f64_interim|point_knots)"
-CALL = re.compile(r"\b" + NAMES + r"\s*\(")
-DECL = re.compile(r"\bfn\s+" + NAMES + r"\s*\(")
+NAMES = ("knots_f64_interim", "knots_u_f64_interim", "knots_v_f64_interim", "structure_f64_interim",
+         "point_knots")
+CALL = re.compile(r"\b(?:" + "|".join(NAMES) + r")\s*\(")
+DECL = re.compile(r"\bfn\s+(?:" + "|".join(NAMES) + r")\s*\(")
 KV = re.compile(r"^(?:&'[a-z_]+)?(?:(?:Option|Cow|Arc|Rc|Box|Vec)<(?:'[a-z_]+,)?)?(?:&'[a-z_]+)?KnotVector>?$")
 F64 = re.compile(r"^(?:Vec<f64>|&'[a-z_]+\[f64\]|Option<Vec<f64>>|Box<\[f64\]>|\[f64;[^\]]+\]|Cow<'[a-z_]+,\[f64\]>)$")
 HOLD_NAME = re.compile(r"^(?:knots\w*|breaks\w*|ku|kv|weights\w*|weight_channel|channel)$")
@@ -90,28 +93,7 @@ def strip(text):
     return rust_strip.strip(text, literal_newlines=False)
 
 
-def matching(text, at, open_ch, close_ch):
-    depth = 0
-    for i in range(at, len(text)):
-        c = text[i]
-        if c == open_ch:
-            depth += 1
-        elif c == close_ch:
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
-def without_test_mods(text):
-    out, at = [], 0
-    for m in re.finditer(r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{", text):
-        if m.start() < at:
-            continue
-        out.append(text[at:m.start()])
-        at = matching(text, m.end() - 1, "{", "}") + 1
-    out.append(text[at:])
-    return "".join(out)
+OPENS = re.compile(r"\s*(?:where[^{;]*)?([({;])")
 
 
 def split_top(body):
@@ -152,11 +134,10 @@ def bodies(text):
         i = m.end()
         if text[i - 1] == "<":
             i = matching(text, i - 1, "<", ">") + 1
-        rest = text[i:]
-        k = re.match(r"\s*(?:where[^{;]*)?([({;])", rest)
+        k = OPENS.match(text, i)
         if not k:
             continue
-        at = i + k.end() - 1
+        at = k.end() - 1
         if text[at] == "{":
             yield text[at + 1:matching(text, at, "{", "}")], True
         elif text[at] == "(":
@@ -184,7 +165,7 @@ for path in sorted(glob.glob("crates/*/**/*.rs", recursive=True)
     crate = "/".join(path.split("/")[:2])
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
-    n = len(CALL.findall(text)) - len(DECL.findall(text))
+    n = len(CALL.findall(text)) - len(DECL.findall(text)) if any(name in text for name in NAMES) else 0
     if n:
         counts[crate] = counts.get(crate, 0) + n
     h = holders(text) if "/src/" in path else 0
@@ -227,7 +208,7 @@ PY
   fi
   if grep -q '^ROSE ' <<<"$report"; then
     grep '^ROSE ' <<<"$report"
-    gate_error "C6 interim f64 knot or weight readers rose — a new reader takes a carrier's f64 knots or weights past the funnel. Read the held values (\`knot_values\`, \`weights()\`) or the combinatorial structure (\`structure()\`), not the interim accessor"
+    gate_error "C6 interim f64 knot readers rose — a new reader takes a carrier's f64 knots past the funnel. Read the held values (\`knot_values\`) or the combinatorial structure (\`structure()\`), not the interim accessor"
     exit 1
   fi
   if grep -q '^FELL ' <<<"$report"; then
@@ -247,6 +228,13 @@ gate_plant_clean() {
 plant_new_caller() {
   printf 'pub fn read(c: &C) -> usize { c.knots_f64_interim().knots().len() }\n' \
     >> "$1/crates/clean/src/lib.rs"
+}
+
+# One reader's call, alone in its file: each name is one the count reads.
+READERS=(knots_f64_interim knots_u_f64_interim knots_v_f64_interim structure_f64_interim point_knots)
+plant_reader_alone() {
+  mkdir -p "$2/crates/planted/src"
+  printf 'pub fn read(c: &C) -> usize { c.%s().len() }\n' "$1" > "$2/crates/planted/src/lib.rs"
 }
 
 plant_lowered_unrecorded() {
@@ -286,9 +274,13 @@ gate_selftest() {
   gate_selftest_case "weight holders rose" plant_new_weight_holder
   gate_selftest_passes "parameters, a test module's fixture and a geometric point" plant_not_holders
   gate_selftest_case "readers rose" plant_new_caller
+  local reader
+  for reader in "${READERS[@]}"; do
+    gate_selftest_case --also "ROSE crates/planted: 0 -> 1" "readers rose" plant_reader_alone "$reader"
+  done
   gate_selftest_case "readers or holders fell" plant_lowered_unrecorded
   gate_selftest_passes "a caller at its baseline beside the accessor's declaration" plant_at_baseline
-  printf '%s selftest OK: passes a clean fixture and one at its baseline, passes parameters, a test fixture and a geometric point, fires on a rise of readers, of knot holders or of weight holders and on an unrecorded fall\n' "$(gate_name)"
+  printf '%s selftest OK: passes a clean fixture and one at its baseline, passes parameters, a test fixture and a geometric point, fires on a rise of readers (each name alone in its file), of knot holders or of weight holders and on an unrecorded fall\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"

@@ -2,11 +2,14 @@
 id: a-section-sweeps-along-a-screw
 kind: unit
 title: A section sweeps along a screw into a body whose walls know their screw
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 parent: a-thread-cannot-be-authored
 priority: P0
 cost: H
+branch: newverbs/screw-sweep
+pr: 10374
 ---
 
 `crates/sweep/README.md` `[sweep.screw]`, the first unit: a door that sweeps

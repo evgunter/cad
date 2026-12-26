@@ -792,13 +792,21 @@ fn a_carried_door_job_is_pending_cancelable_and_settles() {
     let canceled = editor_core::CancelToken::new();
     canceled.cancel();
     assert!(
-        job.run(&doc, &editor_core::Stop::canceled_by(&canceled))
-            .is_err(),
+        job.run(
+            &doc,
+            &editor_core::Stop::canceled_by(&canceled),
+            &editor_core::coincide::KeptProofs::default()
+        )
+        .is_err(),
         "a canceled job answers Canceled"
     );
     report.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     assert!(report.pending.is_empty(), "settled");
     assert_eq!(carried_count(&report), 5, "the part's five");
@@ -849,8 +857,12 @@ fn a_part_instanced_twice_is_replayed_once() {
     let (mut own, job) = split_door(&part, &opts);
     let before = versions.resolves();
     own.settle(
-        job.run(&part, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &part,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     let own_resolves = versions.resolves() - before;
     let own_findings = own
@@ -867,8 +879,12 @@ fn a_part_instanced_twice_is_replayed_once() {
     let (mut report, job) = split_door(&doc, &opts);
     let before = versions.resolves();
     report.settle(
-        job.run(&doc, &editor_core::Stop::default())
-            .expect("an uncanceled door"),
+        job.run(
+            &doc,
+            &editor_core::Stop::default(),
+            &editor_core::coincide::KeptProofs::default(),
+        )
+        .expect("an uncanceled door"),
     );
     let host_resolves = versions.resolves() - before;
     assert!(

@@ -39,10 +39,10 @@ use crate::fixture;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, DocEdit, DocumentId, EditError, EvalOptions, Evaluation, HitTestError,
-    NameLookupError, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, evaluate,
-    resolve::apply_with_names,
+    NameLookupError, Node, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, resolve::apply_with_names,
 };
 use editor_core::{Mispaired, NodeStanding};
 use fixture::{ename, insert, len, on_frame};
@@ -76,6 +76,7 @@ fn prism(id: &str, n: u32) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     if n == 4 {

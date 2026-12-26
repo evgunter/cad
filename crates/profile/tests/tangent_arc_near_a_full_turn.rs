@@ -1,5 +1,5 @@
 //! **A tangent arc whose target is nearly behind the tip keeps its end
-//! vertex.** `tangent_arc_to` and `arc_onto` share one kernel, which
+//! vertex.** `arc_to(End)` and `arc_onto` share one kernel, which
 //! stores the sweep as `4·atan(X)`, X the half-angle tangent of the
 //! tip's departure against the chord. As the target goes behind the
 //! tip the turn nears 2π, and the
@@ -24,8 +24,8 @@ use crate::common::{tol, try_replay_at};
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Interval, Point2, Real};
 use profile::{
-    ArcData, ConstructedLoop, ConstructedProfile, PathError, ProfileError, ReplayError,
-    ReplayErrorKind, Segment, SketchPlane, Step, Target,
+    ArcData, ConstructedLoop, ConstructedProfile, DirectedTarget, Direction, PathError,
+    ProfileError, ReplayError, ReplayErrorKind, Segment, SketchPlane, Step, Target,
 };
 
 const ULP: f64 = f64::EPSILON;
@@ -34,9 +34,11 @@ const ULP: f64 = f64::EPSILON;
 /// the tangent arc to `p`, and the chord home.
 fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(a),
+        Step::Start(a),
         Step::Toward { dx: cx, dy: cy },
-        Step::TangentArcTo(Target::Point(p)),
+        Step::ArcTo(ArcData::End {
+            target: Target::Point(p),
+        }),
         Step::LineTo(Target::Start),
     ]
 }
@@ -45,9 +47,11 @@ fn forward(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64
 /// the reversed director, then home — `forward`'s arc, retraced.
 fn onto(a: Point2<f64>, (cx, cy): (f64, f64), p: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::At(p),
-        Step::ArcOnto(Target::Point(a)),
-        Step::Toward { dx: -cx, dy: -cy },
+        Step::Start(p),
+        Step::ArcOnto(DirectedTarget::Point {
+            p: a,
+            dir: Direction::Toward { dx: -cx, dy: -cy },
+        }),
         Step::LineTo(Target::Start),
     ]
 }
@@ -126,9 +130,7 @@ fn f64_replay_or_unresolvable(
             PathError::ArcMissBelowSceneResolution { read, scale, .. } => {
                 unresolvable(read.gate().erased(), crate::common::told(scale))
             }
-            PathError::Escalated { source, .. } => {
-                source.predicate.is_some_and(|read| unresolvable(read, r))
-            }
+            PathError::Escalated { source, .. } => unresolvable(source.predicate, r),
             _ => false,
         },
         ReplayErrorKind::Transition { .. } => false,
@@ -149,8 +151,8 @@ const REFUSES_PAST_RESOLUTION: &[(&str, &[&str])] = &[
             "Via, R 1.37e8",
             "arc_onto, R 1.37e7",
             "arc_onto, R 1.37e8",
-            "tangent_arc_to, R 1.37e7",
-            "tangent_arc_to, R 1.37e8",
+            "arc_to(End), R 1.37e7",
+            "arc_to(End), R 1.37e8",
         ],
     ),
     ("1e-6", &[]),
@@ -168,8 +170,8 @@ const REFUSES_PAST_RESOLUTION: &[(&str, &[&str])] = &[
             "Via, R 1e6, turn 1e-4",
             "arc_onto, R 1.37e7",
             "arc_onto, R 1.37e8",
-            "tangent_arc_to, R 1.37e7",
-            "tangent_arc_to, R 1.37e8",
+            "arc_to(End), R 1.37e7",
+            "arc_to(End), R 1.37e8",
         ],
     ),
 ];
@@ -220,7 +222,7 @@ fn clearance_reading(result: &Result<(), ProfileError>) -> (bool, bool) {
     let undecided = matches!(
         result,
         Err(ProfileError::Escalated { source, .. })
-            if source.predicate == Some(profile::Gate::ArcDiameterClearance.erased())
+            if source.predicate == profile::Gate::ArcDiameterClearance.erased()
     );
     (near_full, undecided)
 }
@@ -242,7 +244,7 @@ fn departure_line_refusal<T: profile::ArcCarrierScalar>(
                 _ => None,
             };
             let undecided = matches!(&e, PathError::Escalated { source, .. }
-                if source.predicate == Some(profile::Gate::PathCollinearTarget.erased()));
+                if source.predicate == profile::Gate::PathCollinearTarget.erased());
             Ok((chord, undecided))
         }
         Err(e) => Err(e.to_string()),
@@ -284,7 +286,7 @@ fn the_rows_three_radii_keep_their_end_vertex() {
         let gap = 2.0 * p.y.atan2(-p.x);
         let (class, clearance) = clearance_class(r, gap);
         for (verb, steps) in [
-            ("tangent_arc_to", forward(a, (1.0, 0.0), p)),
+            ("arc_to(End)", forward(a, (1.0, 0.0), p)),
             ("arc_onto", onto(a, (1.0, 0.0), p)),
         ] {
             let what = format!("{verb}, R {r:e}");
@@ -445,7 +447,7 @@ fn near_behind_targets_land_on_their_end_vertex_at_both_scalars() {
             a.y + r * (s * uy + winding * c1 * ux),
         );
         for (verb, steps) in [
-            ("tangent_arc_to", forward(a, director, p)),
+            ("arc_to(End)", forward(a, director, p)),
             ("arc_onto", onto(a, director, p)),
         ] {
             let what = format!(
@@ -486,7 +488,7 @@ fn the_through_point_arc_near_a_full_turn_keeps_its_end_vertex() {
         let turn = core::f64::consts::TAU - 2.7 / r;
         let b = Point2::new(r * turn.sin(), r * (1.0 - turn.cos()));
         let steps = vec![
-            Step::At(a),
+            Step::Start(a),
             Step::ArcTo(ArcData::Via {
                 q: Point2::new(0.0, 2.0 * r),
                 target: Target::Point(b),
@@ -525,7 +527,7 @@ fn on_the_departure_line_the_refusal_reports_the_chord_its_ends_span() {
     let eps = tol().get().eps;
     let a = Point2::new(0.0, 0.0);
     for (verb, build) in [
-        ("tangent_arc_to", forward as fn(_, _, _) -> Vec<Step<f64>>),
+        ("arc_to(End)", forward as fn(_, _, _) -> Vec<Step<f64>>),
         ("arc_onto", onto),
     ] {
         let behind = build(a, (1.0, 0.0), Point2::new(-2.7, eps / 4.0));
@@ -571,7 +573,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
         let turn = core::f64::consts::TAU - 2.7 / r;
         let b = Point2::new(r * turn.sin(), r * (1.0 - turn.cos()));
         let steps = vec![
-            Step::At(a),
+            Step::Start(a),
             Step::ArcTo(ArcData::Center {
                 c: Point2::new(0.0, r),
                 winding: profile::ArcSweep::Ccw,
@@ -596,7 +598,7 @@ fn the_centre_arc_near_a_full_turn_keeps_its_end_vertex() {
             Err(ReplayError {
                 kind: ReplayErrorKind::Path(PathError::Escalated { source, .. }),
                 ..
-            }) if source.predicate == Some(profile::Gate::PathArcCenterEquidistant.erased())
+            }) if source.predicate == profile::Gate::PathArcCenterEquidistant.erased()
                 && 64.0 * r * ULP > tol().get().eps =>
             {
                 continue;
@@ -658,14 +660,16 @@ fn short_arcs_keep_their_end_vertex_by_every_mode() {
         ] {
             let steps = match leg {
                 None => vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::Toward { dx: 1.0, dy: 0.0 },
-                    Step::TangentArcTo(Target::Point(b)),
+                    Step::ArcTo(ArcData::End {
+                        target: Target::Point(b),
+                    }),
                     Step::LineTo(Target::Point(home)),
                     Step::LineTo(Target::Start),
                 ],
                 Some(leg) => vec![
-                    Step::At(a),
+                    Step::Start(a),
                     Step::ArcTo(leg),
                     Step::LineTo(Target::Point(home)),
                     Step::LineTo(Target::Start),

@@ -1,11 +1,11 @@
 //! **FILLET-H6 review probes (lane r2)** — the cap-rim `Smooth` arm's
 //! reachability, read as an inequality rather than as prose.
 //!
-//! The direction gates admit an in-plane component of at most ε
-//! against a normal component of at least `K·ε`, so an admitted
-//! extrusion vector `w` parts from the sketch normal `n` by at most
-//! `1/K`. One consequence is quantitative, and the unit's own suite
-//! does not assert it: the wedge is NOT definite wherever the lever arm
+//! The rows read the tilt an in-plane component of ε gives against a
+//! normal component of `K·ε`, `1/K`: the most a profile that holds an
+//! arc may take (one of lines leans freely). One consequence is
+//! quantitative, and the unit's own suite does not assert it: levered at
+//! the rim's own length, the wedge is NOT definite wherever the lever arm
 //! is, at any K. The arm gate asks `arm ≥ K·ε` and the wedge gate asks
 //! `sin θ · arm ≥ K·ε`, so any `sin θ < 1` at the smallest admitted arm
 //! lands in-band — a typed `SliverRim`, the third outcome between the
@@ -45,21 +45,21 @@ fn wall_plane(chord: Vec3<f64>, w: Vec3<f64>) -> Surface<f64> {
     }
 }
 
-/// The worst extrusion vector the two direction gates admit at
-/// ambiguity multiplier `k`: in-plane component exactly ε (the
-/// coincidence threshold `sweep::ExtrusionRead::Obliquity` still calls Zero)
-/// against a normal component of exactly `k·ε` (the escalation
-/// threshold `sweep::ExtrusionRead::NormalComponent` still calls definite).
-fn worst_admitted_w(eps: f64, k: f64) -> Vec3<f64> {
+/// The vector at both direction gates' thresholds at ambiguity
+/// multiplier `k`: in-plane component exactly ε (the coincidence
+/// threshold `sweep::ExtrusionRead::Obliquity` still calls Zero) against
+/// a normal component of exactly `k·ε` (the escalation threshold
+/// `sweep::ExtrusionRead::NormalComponent` still calls definite).
+fn threshold_w(eps: f64, k: f64) -> Vec3<f64> {
     Vec3::new(eps, 0.0, k * eps)
 }
 
-/// `classify_dihedral`'s class at a cap rim built from the worst
-/// admitted extrusion vector, on a line leg of chord length `arm`,
-/// under a band of ratio `k`.
-fn worst_rim_verdict(eps: f64, k: f64, arm: f64) -> Result<DihedralClass, String> {
+/// `classify_dihedral`'s class at a cap rim built from
+/// [`threshold_w`], on a line leg of chord length `arm`, under a band of
+/// ratio `k`.
+fn threshold_rim_verdict(eps: f64, k: f64, arm: f64) -> Result<DihedralClass, String> {
     let band = Band::new(eps, k * eps).unwrap();
-    let w = worst_admitted_w(eps, k);
+    let w = threshold_w(eps, k);
     // The leg runs perpendicular to the tilt, which is what maximizes
     // the wall's tilt away from the cap.
     let cap = cap_plane(Vec3::new(0.0, 0.0, 1.0));
@@ -79,14 +79,14 @@ fn worst_rim_verdict(eps: f64, k: f64, arm: f64) -> Result<DihedralClass, String
 /// **The wedge is not definite wherever the arm is, at any K.** With
 /// the arm at its smallest admitted value `K·ε`, the wedge margin is
 /// `sin θ · K·ε`, which clears the escalation threshold `K·ε` only for
-/// `sin θ ≥ 1`. Any admitted obliquity at all therefore escalates —
+/// `sin θ ≥ 1`. Any tilt at all therefore escalates —
 /// typed (`SliverRim`), which is a third rim outcome beside the
 /// transverse upgrade and the conventional description.
 #[test]
-fn the_smallest_admitted_arm_escalates_under_any_admitted_obliquity() {
+fn the_smallest_admitted_arm_escalates_under_a_tilt_of_one_over_k() {
     let eps = Tol::witness().eps();
     for k in [K_FLOOR.next_up(), DEFAULT_K] {
-        let v = worst_rim_verdict(eps, k, k * eps);
+        let v = threshold_rim_verdict(eps, k, k * eps);
         // It is the WEDGE that escalates, not the arm: the arm gate is
         // satisfied exactly.
         assert!(
@@ -96,7 +96,7 @@ fn the_smallest_admitted_arm_escalates_under_any_admitted_obliquity() {
     }
     // With the arm four decades above the gate the wedge clears it.
     assert_eq!(
-        worst_rim_verdict(eps, DEFAULT_K, 1e4 * eps),
+        threshold_rim_verdict(eps, DEFAULT_K, 1e4 * eps),
         Ok(DihedralClass::Transverse),
     );
 }

@@ -108,6 +108,9 @@ pub enum Polarity {
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct MixFraction(f32);
 
+/// How far a faded body is mixed into the ground ([`Theme::faded`]).
+const FADED: MixFraction = MixFraction::new(0.6).unwrap();
+
 impl MixFraction {
     /// A mix fraction, or `None` for a number that is not one.
     ///
@@ -427,6 +430,19 @@ impl Theme {
     /// drawn reads its colour here.
     pub fn held(&self) -> Mark {
         self.selected
+    }
+
+    /// **What fades a body from before the document as it stands**: the
+    /// viewport's own ground, mixed over the lit body so far that it
+    /// recedes behind every body of the document's and can still be read.
+    ///
+    /// Not a field and not one of [`Theme::marks`]: it is the ground, and
+    /// says nothing about the body but its age.
+    pub fn faded(&self) -> Mark {
+        Mark {
+            tint: self.ground,
+            strength: FADED,
+        }
     }
 
     /// The four marks, paired with what to call each in a refusal.

@@ -30,7 +30,7 @@ use crate::common;
 
 use pncad::document::{
     Dimension, Doc, DocEdit, Formula, FreeVar, LineMove, Node, ProfileProgram, RecipeNodeId,
-    SlotId, VarName,
+    SketchAxis, SlotId, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{DEG, IN, MM, PI, RAD};
@@ -89,13 +89,33 @@ fn a_revolves_rows_are_its_axis_line_and_its_angle() {
     );
 }
 
+/// **An extrude's rows are its depth and its two slides**, one apiece, in
+/// that order.
+#[test]
+fn an_extrudes_rows_are_its_depth_and_its_two_slides() {
+    let (doc, _profile, extrude) = common::parametric_plate(Tol::witness());
+    let rows = props::slot_rows(&doc, extrude);
+    let said: Vec<(SlotId, &str)> = rows
+        .iter()
+        .map(|row| (row.slot, row.label.as_str()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (SlotId::Distance, "distance"),
+            (SlotId::Slide(SketchAxis::X), "slide x"),
+            (SlotId::Slide(SketchAxis::Y), "slide y"),
+        ]
+    );
+}
+
 /// **What a revolve reads, in words, for each form of its axis**: the
 /// profile's own axis where the line is one moved, the profile where it
 /// runs along a piece, and a piece that has gone where an edit dropped
 /// it. Never a deleted node: the profile is there in all three.
 #[test]
 fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
-    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def, SlotValue};
+    use pncad::document::{DrawnPiece, OperandSlot, Pose2Def};
     use pncad::select::PieceRole;
     use viewer::relations::{Seat, UNDRAWN, relations};
     let tol = Tol::witness();
@@ -145,7 +165,7 @@ fn a_revolves_axis_is_never_said_to_read_a_deleted_node() {
         DocEdit::SetParam {
             node: revolve,
             slot: SlotId::Operand(OperandSlot::AxisLine),
-            value: SlotValue::Read(along.into()),
+            value: along.into(),
             fresh: Vec::new(),
         },
         tol,
@@ -183,6 +203,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -205,6 +226,7 @@ fn a_slot_is_written_in_the_unit_its_literal_remembers() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -329,6 +351,7 @@ fn a_value_edit_keeps_the_slots_rendering_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -490,7 +513,7 @@ fn one_unit_change_of_several_slots_is_one_step_or_none() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+            loops: vec![common::circle_at([0.02, 0.0], 0.005).into()],
         },
     );
     let revolve = common::session_insert(
@@ -561,6 +584,7 @@ fn a_unit_change_refuses_typed_on_a_computed_slot_and_a_foreign_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -595,6 +619,7 @@ fn the_field_shows_a_bare_literals_number_without_its_unit() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -702,6 +727,7 @@ fn a_typed_literal_with_a_unit_authors_the_display_unit_too() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -876,6 +902,7 @@ fn a_parameters_range_reads_in_the_unit_it_is_declared_in() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::named(name.clone(), Dimension::Length),
+                slide: pncad::document::straight(),
             },
             tol,
         );
@@ -999,6 +1026,7 @@ fn a_parameter_field_is_written_the_way_its_declaration_says() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len_mm(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );

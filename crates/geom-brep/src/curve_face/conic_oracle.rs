@@ -97,12 +97,15 @@ pub fn ellipse(c: [f64; 3], n: [f64; 3], u: [f64; 3], a: f64, b: f64) -> geom::C
 }
 
 /// The samples [`crossings`] and [`extremes`] take per call.
+// work-bound: unspendable — every sample is read, and the narrowest crossing seen turns on how many
 const SAMPLES: u32 = 20_000;
 
 /// `f`'s extremum in `[a, b]` by golden section, a minimum when `low`.
 fn golden(f: &impl Fn(f64) -> f64, (mut a, mut b): (f64, f64), low: bool) -> f64 {
     let g = geom_core::GOLDEN_SECTION;
-    for _ in 0..100 {
+    // work-bound: unspendable — every step is taken, and how near the extremum the middle comes turns on how many
+    const GOLDEN_STEPS: u32 = 100;
+    for _ in 0..GOLDEN_STEPS {
         let (x1, x2) = (b - g * (b - a), a + g * (b - a));
         if (f(x1) < f(x2)) == low {
             b = x2;
@@ -116,7 +119,9 @@ fn golden(f: &impl Fn(f64) -> f64, (mut a, mut b): (f64, f64), low: bool) -> f64
 /// `f`'s root in `[a, b]`, whose ends `f` reads on opposite sides,
 /// bisected to the bit.
 fn bisect(f: &impl Fn(f64) -> f64, (mut a, mut b): (f64, f64)) -> f64 {
-    for _ in 0..80 {
+    // work-bound: unspendable — every halving is made, and the root's last bits turn on how many
+    const HALVINGS: u32 = 80;
+    for _ in 0..HALVINGS {
         let m = geom::mid_param(a, b);
         if (f(m) < 0.0) == (f(a) < 0.0) {
             a = m;
@@ -233,6 +238,7 @@ pub fn arc_truth(
 ) -> ArcTruth {
     // A conic's residual is a trigonometric polynomial of degree at most
     // four: its extremes' basins are far wider than these cells.
+    // work-bound: unspendable — every cell is read, and the narrowest extreme seen turns on how many
     const CELLS: usize = 4096;
     let at = |k: usize| t0 + (t1 - t0) * k as f64 / CELLS as f64;
     let v: Vec<f64> = (0..=CELLS).map(|k| residual(at(k))).collect();

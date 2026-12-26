@@ -39,10 +39,7 @@ fn refused_by_the_session_box(plane: SketchPlane<f64>, poly: &[(f64, f64)], h: f
         .expect("a valid profile");
     let got = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     );
     let said = format!("{got:?}");
@@ -75,10 +72,7 @@ fn mesh_or_typed(
     };
     let body = match extrude(
         &vp,
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     ) {
         Ok(x) => x.body,

@@ -26,9 +26,10 @@ use std::sync::Arc;
 use crate::fixture;
 
 use editor_core::analysis::{BoxAxis, ParamBox};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Dimension, DocEdit, EvalOptions, Formula, FreeVar, Node, NodeErrorKind,
-    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName, evaluate,
+    NodeStanding, ProfileDoc, RecipeNodeId, SlotId, VarName,
 };
 use geom_core::Tol;
 
@@ -83,12 +84,15 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
     };
     let to = |x: Formula, y: Formula| ProgramStep::LineTo(ProgramTarget::Point([x, y]));
     let program = ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(-1.0), len(-1.0)]),
-            to(len(1.0), len(-1.0)),
-            to(x(0.0), len(1.0)),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(-1.0), len(-1.0)]),
+                to(len(1.0), len(-1.0)),
+                to(x(0.0), len(1.0)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     };
@@ -107,6 +111,7 @@ fn doc_with(nominal: f64, u_of: fn(Formula) -> Formula) -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: profile(&doc).into(),
                 distance: len(1.0),
+                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -154,9 +159,9 @@ mod over_a_box_of_no_width {
     use std::sync::Arc;
 
     use editor_core::analysis::ParamBox;
+    use editor_core::test_support::evaluate;
     use editor_core::{
         CancelToken, DocEdit, Evaluation, FreeValue, ProfileDoc, ValuePayload, eval::ContentKey,
-        evaluate,
     };
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Tol};

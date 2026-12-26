@@ -60,6 +60,7 @@ pub mod die_composed_tour;
 pub mod die_fillet;
 pub mod die_pips;
 pub mod die_tool;
+pub mod drafted_box;
 pub mod face_sketch;
 pub mod heatsink;
 pub mod heatsink_union;
@@ -176,7 +177,7 @@ pub fn revolved(
     steps: Vec<editor_core::ProgramStep<editor_core::Formula>>,
 ) -> Revolved {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(steps)],
+        loops: vec![editor_core::LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: None,
     }));
@@ -418,7 +419,8 @@ pub fn documents() -> Vec<CorpusDoc> {
 /// over two equal variables) one is a variant read for the census only.
 /// `shaft_and_bearing`, its one-radius variant and `boss_tangent_by_value`
 /// are green at `f64` and their unions escalate at `Interval`;
-/// `cone_on_sphere`'s union refuses at `f64`.
+/// `cone_on_sphere` is green at `f64` and `Interval` at every ε and its
+/// union refuses at a dual, which certifies no tangency's witness.
 /// `shaft_and_bearing::with_a_ball` (green at `f64`, certifying at
 /// `Interval` at every ε) and `shaft_and_bearing::rounded_mouth` (green
 /// at every lane and ε) meet the bar and stay here by choice:
@@ -556,13 +558,16 @@ pub const NEVER_EVALUATES: [&str; 2] = ["World", "Space"];
 ///   pins the typed refusal). It leaves this list when the registry's
 ///   dual row can name a document whose lowering has no dual lane, or
 ///   when the door gains one.
-pub const BESIDE_THE_REGISTRY: [&str; 1] = ["Shell"];
+/// - `Draft`: the same, for the same reason: a dual has no draft door
+///   (`a_draft_is_a_document_node.rs` pins the refusal). Its document is
+///   [`drafted_box`].
+pub const BESIDE_THE_REGISTRY: [&str; 2] = ["Shell", "Draft"];
 
 /// The node kinds a document exercises (the coverage tally's domain).
 ///
 /// Hand-written, not welded to `Node`, and without `InstantiatePart`,
 /// `Datum` or `Mate`: `work/vigil/corpus-node-kinds-roster-is-hand-written.md`.
-pub const NODE_KINDS: [&str; 22] = [
+pub const NODE_KINDS: [&str; 23] = [
     "Profile",
     "Path",
     "Extrude",
@@ -604,6 +609,8 @@ pub const NODE_KINDS: [&str; 22] = [
     // by `vocabulary_coverage_is_total`'s frontier rather than
     // pretending coverage.
     "Shell",
+    // Beside the registry, as `Shell` is ([`BESIDE_THE_REGISTRY`]).
+    "Draft",
     // M10-2's measurement sinks. Listed because `measured_web` now
     // registers them: the hold-out that kept them off this roster was
     // correct only while no corpus document carried one, and a
@@ -723,6 +730,7 @@ pub fn sub_kinds<P, S: editor_core::Slot>(node: &Node<P, S>) -> Vec<&'static str
         // designation IS `shell`); the sub-kind axis would name a
         // payload's emptiness, which no other kind counts either.
         | Node::Shell { .. }
+        | Node::Draft { .. }
         | Node::Split { .. }
         | Node::Mirror { .. }
         | Node::Place { .. }
@@ -750,6 +758,7 @@ pub fn node_kind<P, S: editor_core::Slot>(node: &Node<P, S>) -> &'static str {
         Node::Fillet { .. } => "Fillet",
         Node::Chamfer { .. } => "Chamfer",
         Node::Shell { .. } => "Shell",
+        Node::Draft { .. } => "Draft",
         Node::Tube { .. } => "Tube",
         Node::HollowTube { .. } => "HollowTube",
         Node::Split { .. } => "Split",

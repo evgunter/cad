@@ -190,8 +190,10 @@ fn fusion_at<T: Decide>(
                     WedgeSide::of(&dep),
                     band,
                 )
-                .map_err(|source| SplitFinishError::ConeCornerEscalated { vertex, source })?
-                {
+                .map_err(|why| SplitFinishError::ConeCornerEscalated {
+                    vertex,
+                    source: why.erased(),
+                })? {
                     return Ok(true);
                 }
             }

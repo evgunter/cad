@@ -379,16 +379,9 @@ fn a_brick_edge_tangent_to_a_wall_in_its_mouth_builds() {
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(pac_man())])
         .validate(tol)
         .unwrap();
-    let sector = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let sector = extrude(&profile, Extrusion::straight(2.0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     let c = FRAC_1_SQRT_2;
     let n = Vec3::new(c, -c, 0.0);
     let brick = edge_brick(
@@ -517,16 +510,9 @@ fn a_rim_circle_tangent_to_the_lens_sphere_below_its_face_builds() {
     )
     .validate(tol)
     .unwrap();
-    let rod = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body;
+    let rod = extrude(&profile, Extrusion::straight(0.5, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body;
     // A quarter about y carries `(x, y, z)` to `(z, y, −x)`.
     let coin = moved(
         &rod,

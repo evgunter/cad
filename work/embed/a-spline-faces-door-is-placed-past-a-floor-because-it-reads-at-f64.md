@@ -9,7 +9,7 @@ cost: M
 ---
 
 A spline face whose stops all carry a certified error has its station placed
-by its chart point, at a clearance of `ADMISSION_FLOOR` (1.8e-12 m) from the
+by its chart point, at a clearance of `CHART_ROUNDING` (1.8e-12 m) from the
 trim (`chart_clearance`, `crates/topo/src/cell_region.rs`). The floor is
 there because the door (`spline_chart_placement`,
 `crates/topo/src/spline_region.rs`) reads a body at `f64` in `f64`: the
@@ -17,7 +17,7 @@ trim's Bézier pieces, and the arms that meter a gap. A centre nearer to the
 trim is undecided for it, though step 1, at `Interval`, has cleared the set
 of every point of the trim. That the floor is over that rounding is measured
 on five charts
-(`spline_stops::rows::the_trims_cuts_round_under_the_least_band`), and shown
+(`spline_stops::rows::the_trims_cuts_round_under_the_chart_rounding`), and shown
 on none.
 
 **Read at `Interval` it would need no floor**: its enclosures hold their

@@ -53,7 +53,8 @@ DOORS = {
     'turn_lever': EXTENT_HOME,
 }
 FREE = [d for d in DOORS if '::' not in d]
-TYPES = r'(?:Lever|ExtentBall|Reach)'
+TYPE_NAMES = ('Lever', 'ExtentBall', 'Reach')
+TYPES = '(?:' + '|'.join(TYPE_NAMES) + ')'
 GENERICS = r'<(?:[^<>]|<[^<>]*>)*>'
 word = re.compile(r'(?<![\w:])(?:\w+::)*(' + '|'.join(map(re.escape, DOORS)) + r')\b')
 # A door's own declaration is not a reference to it.
@@ -67,6 +68,11 @@ alias = re.compile(
 # An impl block's header is a statement of its own, and starts it.
 impl = re.compile(r'^\s*(?:unsafe\s+)?impl\b[^{;(]*\b' + TYPES + r'\s*<')
 trait_impl = re.compile(r'^\s*(?:unsafe\s+)?impl\b[^{;(]*\bfor\s+(?:\w+::)*(?:Lever|ExtentBall)\s*<')
+
+
+# What every reference, impl and alias below spells, the type a held door
+# is on or the door itself: a line with none of these is none of them.
+SPELLED = re.compile('|'.join({*TYPE_NAMES, *(door.split('::')[0] for door in DOORS)}))
 
 
 def normalised(code):
@@ -84,6 +90,8 @@ lines_for = option('--lines')
 counts = {}
 for rec in sys.stdin:
     path, ln, code = rec.rstrip('\n').split(':', 2)
+    if not SPELLED.search(code):
+        continue
     code = normalised(code)
     own = set(declared.findall(code))
     for m in word.finditer(code):

@@ -5,10 +5,12 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::print_stderr)]
 
 use geom_core::{Arc2, ArcSweep, Point2, Tol};
-use profile::path::prefix::{Prefix, drawable_prefix};
+use profile::path::prefix::{Curved, Prefix, drawable_prefix};
 use profile::path::program::{replay_open_recording, replay_recording};
 use profile::structure::{Piece, PieceRole};
-use profile::{ArcData, ArcSide, ReplayErrorKind, Step, Target, TipState};
+use profile::{
+    ArcData, ArcSide, DirectedTarget, Direction, ReplayErrorKind, Step, Target, TipState,
+};
 
 /// How many seeds each random row walks.
 const SEEDS: u64 = 400;
@@ -77,6 +79,18 @@ impl Rng {
         match self.below(6) {
             0 => Target::Start,
             _ => Target::Point(self.point()),
+        }
+    }
+    fn directed(&mut self) -> DirectedTarget<f64> {
+        let dir = match self.heading() {
+            Step::Toward { dx, dy } => Direction::Toward { dx, dy },
+            Step::Angle(theta) => Direction::Angle(theta),
+            other => unreachable!("a heading: {other:?}"),
+        };
+        match self.target() {
+            Target::Point(p) => DirectedTarget::Point { p, dir },
+            Target::Start => DirectedTarget::Start { dir },
+            Target::StartArriving => DirectedTarget::StartArriving,
         }
     }
     /// An arc through `target`, centred on a grid where one is asked.
@@ -153,8 +167,7 @@ impl Rng {
                         radius,
                     }
                 }
-                1 => self.heading(),
-                _ => Step::At(self.point()),
+                _ => Step::Start(self.point()),
             },
             TipState::Open => match self.below(5) {
                 0 => Step::CloseTo,
@@ -176,11 +189,9 @@ impl Rng {
                 }
             }
             TipState::RadiusArrivalDir => Step::At(self.point()),
-            TipState::RadiusArrivalAt
-            | TipState::ViaArrival
-            | TipState::ViaArrivalStart
-            | TipState::ArcOnto
-            | TipState::ArcOntoStart => self.heading(),
+            TipState::RadiusArrivalAt | TipState::ViaArrival | TipState::ViaArrivalStart => {
+                self.heading()
+            }
             TipState::PlainPoint => match self.below(6) {
                 0 | 1 => Step::LineTo(self.target()),
                 2 => {
@@ -196,7 +207,7 @@ impl Rng {
                 }
                 _ => self.heading(),
             },
-            TipState::DirectedPlain | TipState::DirectedIncoming => match self.below(8) {
+            TipState::DirectedPlain | TipState::DirectedIncoming => match self.below(9) {
                 0 => Step::Line(self.range(0.3, 5.0)),
                 1 => Step::ArcTo(self.free_arc()),
                 2 => Step::ArcFillet {
@@ -212,7 +223,10 @@ impl Rng {
                     radius,
                     spec: self.arrival(),
                 },
-                5 => Step::TangentArcTo(self.target()),
+                5 => Step::ArcTo(ArcData::End {
+                    target: self.target(),
+                }),
+                6 => Step::ArcOnto(self.directed()),
                 _ => Step::Fillet { radius },
             },
             TipState::DirectedPoint => match self.below(12) {
@@ -228,18 +242,9 @@ impl Rng {
                         radius,
                     }
                 }
-                4 => Step::ArcFillet {
-                    spec: ArcData::Radius {
-                        r: self.range(1.0, 4.0),
-                        side: self.side(),
-                    },
-                    radius,
-                },
-                5 => Step::Tangent,
-                6 => Step::Cusp,
-                7 => Step::Line(self.range(0.3, 4.0)),
-                8 => Step::ArcOnto(self.target()),
-                9 => Step::Fillet { radius },
+                4..=7 => Step::Tangent,
+                8 => Step::Cusp,
+                9 => Step::ArcOnto(self.directed()),
                 _ => self.heading(),
             },
             TipState::Closed => panic!("closed"),
@@ -313,7 +318,10 @@ fn legs(p: &Prefix) -> Vec<Leg> {
             piece: p.structure.pieces[k],
             from: vertices[k],
             to: vertices[(k + 1) % vertices.len()],
-            arc: arcs[k],
+            arc: arcs[k].map(|curve| match curve {
+                Curved::Arc(arc) => arc,
+                Curved::Ellipse(e) => panic!("no chain here draws an ellipse arc: {e:?}"),
+            }),
         })
         .collect()
 }
@@ -614,6 +622,7 @@ fn review_a_reason_to_stop_is_true_and_stays() {
 #[test]
 fn review_an_anchor_at_its_fillets_end_stops_nothing() {
     use core::f64::consts::FRAC_PI_2;
+    let start = |x, y| Step::Start(Point2::new(x, y));
     let at = |x, y| Step::At(Point2::new(x, y));
     let mut taken = 0;
     for past in [
@@ -621,7 +630,7 @@ fn review_an_anchor_at_its_fillets_end_stops_nothing() {
     ] {
         for heading_first in [false, true] {
             let mut steps = vec![
-                at(0.0, 0.0),
+                start(0.0, 0.0),
                 Step::Angle(0.0),
                 Step::Fillet { radius: 1.0 },
                 at(4.0, 1.0 + past),

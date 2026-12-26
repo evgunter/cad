@@ -56,7 +56,7 @@ These bodies are what that sentence asks for.
   - The test's other two refusing asks (`7v7`/`12v1` and `2v1`/`5v1`,
     both `Budget(Pairs)`) spend 64,189 and 64,209 splits at the same exit
     on both faces.
-- `sweep` `review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`:
+- `sweep` `review_fillet_h6_r1_probes::a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner`:
   `Budget(Pairs)`, plane `1v1` against plane `3v1` at 90°. Run 48540071534
   traced it in the lite trace, and run 48535357489 traced every pair. The
   refused pair's cells are `9.8e-4` by `1.0e-8`: the strip is 1e-8 wide.
@@ -132,7 +132,7 @@ through their parents (`the_corners_offer_executes` and
 | witness | before | after |
 |---|---|---|
 | `generic_corner_six_runs`, `tool_on_a_block_corner_tilted_at_its_arm` (same bodies) | 3 asks `Budget(Pairs)`: `5v1`/`11v3` (9 faces), `7v7`/`12v1` and `2v1`/`5v1` (12 faces), about 130,000 exits at the arm each | the 9-face ask `Embedded` (0.14 s); the two 12-face asks `Budget(Depth)`, `1v1`/`7v7` and `2v1`/`9v5`, no exit at the arm |
-| `worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner` | 3 asks `Budget(Pairs)`, `1v1`/`3v1`, both faces at the arm | unchanged pair and verdict; one face is presented, the other refuses at the cap's rise 65,061 to 65,111 times |
+| `a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner` | 3 asks `Budget(Pairs)`, `1v1`/`3v1`, both faces at the arm | unchanged pair and verdict; one face is presented, the other refuses at the cap's rise 65,061 to 65,111 times |
 | `print_the_arm_at_a_small_k` (2 asks) | `Budget(Pairs)`, `1v1`/`3v1` | unchanged, at the cap's rise |
 | `print_rk_probe` (13 asks) | 9 `Budget(Pairs)` `1v1`/`3v1`, 1 `1v1`/`5v1`, 3 `Crosses` `3v1`/`5v1` | 7 `1v1`/`3v1` at the cap's rise; the two tilted-plane asks moved to `Budget(Pairs)` `1v1`/`2v1`, two faces sharing nothing that the distance walk does not part (below); `1v1`/`5v1` and the 3 `Crosses` unchanged |
 | the conic-tip strips (`a_closed_conic_in_the_partners_face`, 4 tests) | `Budget(Pairs)` on `3v1`/`4v1` and `7v1`/`8v1` | unchanged: both long sides are shared, so the arm answers `Local` (filed: `a-strip-sharing-both-long-sides-with-one-partner-is-read-by-no-presentation`) |
@@ -198,7 +198,7 @@ now read by one bracket of their own, and do not spend the pair budget.
 On `embedgate/gate` `9cc11090d2` with that bracket carried onto it
 (`embedwalk/slab-caps-probe-gate2`, MEASUREMENT ONLY, runs 49662947567
 and 49665968745), two tests still refuse `Budget(Pairs)` on `1v1`/`6v1`:
-`review_fillet_h6_r1_probes::worst_admitted_obliquity_on_a_tight_rim_is_the_faces_corner`
+`review_fillet_h6_r1_probes::a_tilt_of_one_over_k_on_a_tight_rim_is_the_faces_corner`
 (f = 1.002, K = 10) and
 `fillet_h6_cap_rim::the_cap_rim_arm_is_unreachable_on_both_sides_of_the_crossover`
 (K = 3). A per-root trace of the first finds that `1v1`/`6v1` shares an

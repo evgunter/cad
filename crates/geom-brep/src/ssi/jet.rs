@@ -100,7 +100,7 @@ impl Poly3 {
         6.0 * self.c[3]
     }
 
-    fn add(self, o: Self) -> Self {
+    pub(super) fn add(self, o: Self) -> Self {
         Self {
             c: [
                 self.c[0] + o.c[0],
@@ -111,7 +111,7 @@ impl Poly3 {
         }
     }
 
-    fn sub(self, o: Self) -> Self {
+    pub(super) fn sub(self, o: Self) -> Self {
         Self {
             c: [
                 self.c[0] - o.c[0],
@@ -123,7 +123,7 @@ impl Poly3 {
     }
 
     /// Truncated product (ascending convolution, D9).
-    fn mul(self, o: Self) -> Self {
+    pub(super) fn mul(self, o: Self) -> Self {
         let a = self.c;
         let b = o.c;
         Self {
@@ -136,7 +136,7 @@ impl Poly3 {
         }
     }
 
-    fn scale(self, k: f64) -> Self {
+    pub(super) fn scale(self, k: f64) -> Self {
         Self {
             c: [self.c[0] * k, self.c[1] * k, self.c[2] * k, self.c[3] * k],
         }
@@ -150,7 +150,7 @@ impl Poly3 {
     /// `[∞, 0, 0, 0]`, a flat-looking series — while a marcher step
     /// that silently substituted something there would be exactly the
     /// kind of lie the untrusted-stepper discipline exists to prevent.
-    fn sqrt(self) -> Self {
+    pub(super) fn sqrt(self) -> Self {
         let c = self.c;
         if !c[0].is_finite() || c[0] <= 0.0 {
             return Self { c: [f64::NAN; 4] };
@@ -271,21 +271,13 @@ pub(crate) fn implicit_path_jet(
             w2.sub(Poly3::constant(radius.get() * radius.get()))
                 .scale(1.0 / (2.0 * radius.get()))
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
+        Surface::Cone { frame, slope, .. } => {
             let (apex, axis) = (frame.origin(), frame.axis());
-            // `Real::sin_cos`, not the inherent `f64::sin_cos` route:
-            // `implicit_residual` takes the former, and a second route
-            // to the same constant is a latent value fork the moment
-            // the two disagree in the last bit (they can — libm vs std).
-            // The cone arm refuses at both the enclosure and the
-            // certificate today, so nothing depends on it yet; that is
-            // exactly when a fork is cheap to remove.
-            let (s_a, c_a) = geom_core::Real::sin_cos(half_angle.get());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
-            rho.scale(c_a).sub(h.abs_stable().scale(s_a))
+            // `implicit_residual`'s own form.
+            rho.sub(h.abs_stable().scale(slope.get()))
+                .scale(slope.cos())
         }
         Surface::Torus { frame, ring, .. } => {
             let major_radius = ring.major_radius();
@@ -302,9 +294,11 @@ pub(crate) fn implicit_path_jet(
         // No implicit form (module docs).
         // No implicit form for a spline stand-in, so no univariate
         // restriction of one — `Approx` yields the same poison.
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
-            Poly3 { c: [f64::NAN; 4] }
-        }
+        // A spheroid's restriction is not built.
+        Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => Poly3 { c: [f64::NAN; 4] },
     }
 }
 
@@ -367,7 +361,7 @@ mod tests {
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(0.4),
+            slope: geom::ConeSlope::fixture_half_angle(0.4),
         }
     }
 

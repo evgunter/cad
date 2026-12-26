@@ -140,7 +140,7 @@ fn circle(session: &mut DocSession, radius: f64) -> RecipeNodeId {
     session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![circle_at([0.0, 0.0], radius)],
+            loops: vec![circle_at([0.0, 0.0], radius).into()],
         },
     )
 }
@@ -361,11 +361,7 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
     let block_profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_at(
-                [MERLON_OFF, MERLON_OFF],
-                MERLON_S,
-                MERLON_S,
-            )],
+            loops: vec![common::rectangle_at([MERLON_OFF, MERLON_OFF], MERLON_S, MERLON_S).into()],
         },
     );
     let block = session_insert(
@@ -375,7 +371,9 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
             distance: len(MERLON_H),
         },
     );
-    let edge = vertical_edge(&mut session, block);
+    session.pump();
+    let drawn = common::drawn_node(session.committed_doc(), block);
+    let edge = common::vertical_edge(&session, drawn);
     let pattern = session_insert(
         &mut session,
         SessionOp::AddPattern {
@@ -693,26 +691,4 @@ fn a_chess_rook_is_authored_probed_branched_and_reopened() {
         );
     }
     std::fs::remove_dir_all(&dir).expect("the fixture directory is removable");
-}
-
-/// **A vertical straight edge of `node`**, as a viewport pick on it
-/// selects it, read off the landed evaluation.
-fn vertical_edge(session: &mut DocSession, node: RecipeNodeId) -> viewer::session::EdgeSelection {
-    session.pump();
-    let eval = session.evaluation().expect("the inline seam landed");
-    let node = common::drawn_node(session.committed_doc(), node);
-    let name = pncad::select::all_edges(eval, node)
-        .into_iter()
-        .find(|name| {
-            pncad::select::edge_carrier_kind(eval, node, name)
-                .is_ok_and(|k| k == pncad::select::CurveKind::Line)
-                && pncad::select::edge_frame(eval, node, name)
-                    .is_ok_and(|pose| pose.axis.x == 0.0 && pose.axis.y == 0.0)
-        })
-        .expect("the block has a vertical edge");
-    viewer::session::EdgeSelection {
-        name,
-        node,
-        body: 0,
-    }
 }
