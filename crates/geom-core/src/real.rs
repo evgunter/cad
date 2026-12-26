@@ -3820,11 +3820,13 @@ impl Real for f64 {
         // libm::cos)` reduces it twice. It must equal that pair bit for bit,
         // since `sin` and `cos` below are the separate calls, and it does:
         // the three share one reduction, two kernels and one quadrant table,
-        // and part in one place. For `2⁻²⁷√2 ≤ |x| < 2⁻²⁶` `libm::sin`
-        // answers `x`, and `sincos` runs the kernel, `x + x³·(−1/6 + …)`. The
-        // term added is under `|x|·2⁻⁵⁴`, half the least spacing beside `x`,
-        // so the sum rounds to `x`. `the_pair_is_the_two_projections` holds
-        // it at every place where the three branch.
+        // and part in one place. From about `2⁻²⁷√2` up to `2⁻²⁶`,
+        // `libm::sin` answers `x` and `sincos` runs the kernel,
+        // `x + x³·(−1/6 + …)`. The term added is under `|x|·2⁻⁵⁴`, which is
+        // less than half the spacing of the floats beside `x`, so the sum
+        // rounds to `x`. `the_pair_is_the_two_projections` holds it there and
+        // at every other place where one of the three could part from the
+        // others.
         libm::sincos(self)
     }
 
@@ -4741,13 +4743,14 @@ mod tests {
     }
 
     /// `f64`'s `sin_cos` is one fused libm call and its `sin` and `cos` two
-    /// others, so their agreement is a fact about libm. It is read here at
-    /// every place where the three branch, on both signs: around the least
-    /// arguments that each sends to its kernel (`2⁻²⁷√2` and `2⁻²⁶`) and all
-    /// through the binade between them, where they take different branches;
-    /// around `π/4`, where the reduction starts; around the first multiples of
-    /// `π/4`, where the quadrant turns over; around the reduction's own steps
-    /// (`2²⁰·π/2` and up); and at the ends of the format.
+    /// others, so their agreement is a fact about libm. It is read here, on
+    /// both signs, at every place where one of the three could part from the
+    /// others: from `2⁻³⁰` to `2⁻²⁰`, past the least arguments that each sends
+    /// to its kernel (about `2⁻²⁷√2` and `2⁻²⁶`), so that a libm that moves one
+    /// shows; where the reduction starts (`π/4`), where its quadrant turns
+    /// over, and beside the multiples of `π/4`, where it cancels most; at the
+    /// switch to the reduction of large arguments (`2²⁰·π/2`), and at large
+    /// arguments past it; and at the ends of the format.
     #[test]
     fn the_pair_is_the_two_projections() {
         let both = |x: f64| {
@@ -4765,13 +4768,16 @@ mod tests {
         for high in [
             0x3e46_a09e_u64,
             0x3e50_0000,
-            0x3fe9_21fb,
             0x3fe9_21fc,
+            0x4002_d97d,
+            0x400f_6a7b,
+            0x4015_fdbd,
+            0x401c_463c,
             0x4139_21fb,
         ] {
             around(f64::from_bits(high << 32));
         }
-        let (least, most) = (0x3e46_a09e_0000_0000_u64, 0x3e50_0000_0000_0000_u64);
+        let (least, most) = (0x3e10_0000_0000_0000_u64, 0x3eb0_0000_0000_0000_u64);
         for i in 0..20_000_u64 {
             both(f64::from_bits(least + i * ((most - least) / 20_000)));
         }
@@ -4811,9 +4817,7 @@ mod tests {
         /// `sin_cos` that breaks bit-identity.
         #[test]
         fn sin_cos_bit_identical_to_components(x in -1.0e6..1.0e6f64) {
-            let (s, c) = Real::sin_cos(x);
-            prop_assert_eq!(s.to_bits(), Real::sin(x).to_bits());
-            prop_assert_eq!(c.to_bits(), Real::cos(x).to_bits());
+            assert_the_pair_is_the_two_projections(x);
         }
 
         /// The same over every bit pattern, so at every exponent.
