@@ -282,9 +282,16 @@ register lowers as each goes. (BOXFINISH reader-door lane)
     question. A yes answers past an unread cut, and a no does not.
   - `face_interiors_meet` is one question of two attempts, the search for a
     place and then the pieces. No answer moved, and 38 of 8,831 boxes that
-    answered beside an open search are closed by it. The two never disagreed in
-    8,000 readings at a point near tangencies, lenses and shared corners
-    (`a_place_found_is_never_a_meeting_the_pieces_deny`).
+    answered beside an open search are closed by it. The two never disagreed at a
+    point, in the readings where both say something. On a plane, near
+    tangencies, lenses and shared corners, 3,736 where both find a meeting and
+    2,088 where neither does; on one cylinder 780 and 466, on one sphere 356 and
+    140 (`a_place_found_is_never_a_meeting_the_pieces_deny`,
+    `curved_attempt_rows`).
+  - A piece's own undecided rung matters at a point: dropped, the pieces deny a
+    place found. No drawn box shows it.
+  - A corner with no point, and a kernel's fault that the search for a place
+    meets, end their question at once.
   - `probe_vertices` passes a vertex on another finding's word. Where that left
     no escalation the record did not say so, and it is named as unread now.
   - A body's curves certify only over a box narrower than about a tenth of the

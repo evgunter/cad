@@ -88,5 +88,12 @@ The row is `ladder::agreeing_rows::a_rung_open_between_two_bounds_of_a_number_is
 in `geom-core`'s fast set, and the scenes are `sweep`'s
 `a_wall_drilled_through_its_seam` and eleven more of its slow set.
 
-*Not here*: the same caller, `IslandReading::read_paths_from`, over a box of
-parameters against its members. It follows on its own.
+**The same caller over a box of parameters**, read since by hand and not kept as
+a row (about a second a pose): `IslandReading::read_paths_from` at the rod's own
+loop, a radius of 1 through a wall of 1.5, a path ending at the loop's extreme,
+the loop slid along the wall and turned about it. At a point the ladder keeps a
+reference in 282 of 500 poses, which is the reading that panicked. Of 500 boxes
+102 answered, 32 of them past a kept reference, and none could certify: each
+leaves an escalation of the pair walk's (`PairWalkRead::FootClear`,
+`PairWalkRead::FootPiece`). In 50 of them the members were read too: 48 answered
+as the box did, and 2 said "no path says" where every member has a side.

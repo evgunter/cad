@@ -671,6 +671,19 @@ fn a_place_two_faces_rest_at_records_what_every_member_records() {
 /// the shapes of the rows here, moved.
 #[test]
 fn a_place_found_is_never_a_meeting_the_pieces_deny() {
+    attempts_agree(4_000, 1_500);
+}
+
+/// [`a_place_found_is_never_a_meeting_the_pieces_deny`]'s first few pairs, for
+/// the fast set.
+#[test]
+fn a_place_found_is_not_denied_by_the_pieces_of_a_few_pairs() {
+    attempts_agree(40, 10);
+}
+
+/// `count` pairs, `floor` readings at least with a place found and the pieces
+/// saying so too.
+fn attempts_agree(count: usize, floor: usize) {
     use super::arc_interiors::{add_piece_on, frame};
     use core::f64::consts::PI;
 
@@ -700,7 +713,7 @@ fn a_place_found_is_never_a_meeting_the_pieces_deny() {
     let mut draw = Draw(0x1125_3008);
     let mut said: BTreeMap<_, usize> = BTreeMap::new();
     let mut apart = Vec::new();
-    for k in 0..4_000 {
+    for k in 0..count {
         let mut read =
             |body: &Body<f64>, [a, b]: [FaceKey; 2], facing, what: &dyn Fn() -> String| {
                 let geo = snapshot(body);
@@ -757,7 +770,7 @@ fn a_place_found_is_never_a_meeting_the_pieces_deny() {
     eprintln!("roads (a place found, the pieces' answer): {said:?}");
     assert_eq!(apart, Vec::<String>::new());
     let both = said[&(true, Some(true))];
-    assert!(both > 1_500, "both find one: {both}");
+    assert!(both > floor, "both find one: {both}");
 }
 
 /// The probe of a unit block by points of `at`, the first `passed` of them
