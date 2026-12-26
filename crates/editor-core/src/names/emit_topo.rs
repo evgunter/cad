@@ -209,8 +209,8 @@ pub(crate) fn name_split<T: Decide>(
         sides: &sides,
         target_node,
         target_table,
-        lineage: &naming.joined_lineage,
-        copies: &naming.edge_copies,
+        naming,
+        target_body,
         covers: &covers,
     };
     let mut merged = name_split_merges(node, &mut halves, &sides, naming, &keeps, target_body)?;
@@ -536,7 +536,10 @@ fn name_split_merges<T: Decide>(
                 let mut pieces = Vec::with_capacity(members.len());
                 for &f in &members {
                     let edges = face_edges(s.body, f);
-                    pieces.push((keeps.of(edges, &boundary)?, ent(0, EntityKey::Face(f))));
+                    pieces.push((
+                        keeps.of(s.body, edges, &boundary)?,
+                        ent(0, EntityKey::Face(f)),
+                    ));
                 }
                 mint_qualified(&mut h.t, &mut h.tie, tied, &name, pieces)?;
             }
@@ -742,8 +745,8 @@ const BETWEEN_SECTIONS: &str = "each split half ends with maximal faces, and two
 /// faces descend from the operand edge's two faces (N2). Otherwise the cut
 /// drew that stretch, and it is a chord of the face it crosses, though it
 /// lies along an operand edge in the plane. A face the merge kept descends
-/// from the operand faces among its constituents, and one that holds the
-/// plane alone from none.
+/// from the operand faces it holds, and one that holds the plane alone from
+/// none.
 ///
 /// # Panics
 ///
@@ -754,7 +757,6 @@ fn lies_as_operand_edge<T: Decide>(
     e: EdgeKey,
     root: EdgeKey,
     naming: &SplitNaming,
-    merged: &SplitMerges,
     target_table: &NameTable,
     target_body: &Body<T>,
 ) -> bool {
@@ -764,9 +766,13 @@ fn lies_as_operand_edge<T: Decide>(
     {
         return false;
     }
-    let descends = |g: FaceKey, from: FaceKey| match merged.kept.get(&g) {
-        Some(m) => m.operand_faces.contains(&from),
-        None => !naming.holds_section(g) && naming.face_fragments.root(g) == from,
+    let section = |f: FaceKey| naming.sections.iter().any(|&(s, _)| s == f);
+    let descends = |g: FaceKey, from: FaceKey| {
+        let held = naming.merge_groups.iter().filter(|(_, m)| m.kept == g);
+        let absorbed = held.flat_map(|(_, m)| m.absorbed.iter().copied());
+        core::iter::once(g)
+            .chain(absorbed)
+            .any(|f| !section(f) && naming.face_fragments.root(f) == from)
     };
     let (g0, g1) = live_edge_sides(body, e, "the half's own edge walk read it");
     let (fa, fb) = live_edge_sides(
@@ -790,7 +796,6 @@ fn lies_as_operand_edge<T: Decide>(
 fn split_chords<T: Decide>(
     body: &Body<T>,
     naming: &SplitNaming,
-    merged: &SplitMerges,
     joined: &BTreeMap<EdgeKey, Joined>,
     root_of: &BTreeMap<EdgeKey, EdgeKey>,
     target_table: &NameTable,
@@ -814,7 +819,7 @@ fn split_chords<T: Decide>(
             Some(joined) => matches!(joined, Joined::Chord),
             None => {
                 let root = root_of[&e];
-                !lies_as_operand_edge(body, e, root, naming, merged, target_table, target_body)
+                !lies_as_operand_edge(body, e, root, naming, target_table, target_body)
             }
         };
         if chord {
@@ -911,7 +916,7 @@ fn split_joined_readings<T: Decide>(
         for &c in cover {
             let root = chase_split_lineage(sides, target_table, lineage, c);
             if !on_plane
-                || lies_as_operand_edge(body, kept, root, naming, merged, target_table, target_body)
+                || lies_as_operand_edge(body, kept, root, naming, target_table, target_body)
             {
                 roots.insert(root);
             } else {
@@ -1094,15 +1099,7 @@ fn name_split_edges_vertices<T: Decide>(
         let slot = s.slot();
         let body = s.body;
         let HalfNames { t, tie, .. } = &mut halves[slot];
-        let chord_faces = split_chords(
-            body,
-            naming,
-            merged,
-            &joined,
-            &root_of,
-            target_table,
-            target_body,
-        );
+        let chord_faces = split_chords(body, naming, &joined, &root_of, target_table, target_body);
         // Chord edges named by the operand face their section boundary
         // runs across. A section line that re-enters ONE operand face
         // (an inner loop, or any non-convex face) cuts several chords
@@ -1318,7 +1315,7 @@ fn name_split_edges_vertices<T: Decide>(
             let mut pieces = Vec::with_capacity(copies.len());
             for v in copies {
                 let at = live_vertex_edges(body, v, "the half's own vertex walk read it");
-                pieces.push((keeps.of(at, &own)?, ent(0, EntityKey::Vertex(v))));
+                pieces.push((keeps.of(body, at, &own)?, ent(0, EntityKey::Vertex(v))));
             }
             mint_qualified(t, tie, of.tied, &base, pieces)?;
         }
@@ -5683,32 +5680,43 @@ fn face_edges<T: geom_core::Real>(body: &Body<T>, f: FaceKey) -> Vec<EdgeKey> {
 /// alone. An edge of the half holds a stretch of the operand edge it
 /// descends from, through the split's `SplitEdge` records and, for an
 /// edge a join made, through each edge its cover lies along
-/// (`SplitNaming::joined_lineage`). A copy of an operand edge in the plane
-/// (`SplitNaming::edge_copies`) lies along that edge as the original does:
-/// which of the two a half holds follows the way the plane faces.
+/// (`SplitNaming::joined_lineage`). A stretch that the cut drew holds none,
+/// though it lies along an operand edge in the plane
+/// ([`lies_as_operand_edge`]).
 struct KeepsReading<'r, 's, T: Decide> {
     sides: &'r [Side<'s, T>],
     target_node: RecipeNodeId,
     target_table: &'r NameTable,
-    lineage: &'r BTreeMap<EdgeKey, EdgeKey>,
-    copies: &'r topo::EdgeCopies,
+    naming: &'r SplitNaming,
+    target_body: &'r Body<T>,
     covers: &'r BTreeMap<EdgeKey, Vec<EdgeKey>>,
 }
 
 impl<T: Decide> KeepsReading<'_, '_, T> {
-    /// `Keeps` over the lines of the `parents` the half's `edges`
-    /// descend from, in name order.
+    /// `Keeps` over the lines of the `parents` that `edges` of the half
+    /// `body` hold a stretch of, in name order.
     fn of(
         &self,
+        body: &Body<T>,
         edges: impl IntoIterator<Item = EdgeKey>,
         parents: &BTreeSet<EdgeKey>,
     ) -> Result<Qualifier, NamingError> {
         let mut lines = BTreeSet::new();
         for e in edges {
+            let (f0, f1) = live_edge_sides(body, e, "the half's own walk read it");
+            let on_plane = self.naming.holds_section(f0) || self.naming.holds_section(f1);
             for c in self.covers.get(&e).cloned().unwrap_or_else(|| vec![e]) {
-                let c = self.copies.root(c);
-                let root = chase_split_lineage(self.sides, self.target_table, self.lineage, c);
-                if parents.contains(&root) {
+                let root = chase_split_lineage(
+                    self.sides,
+                    self.target_table,
+                    &self.naming.joined_lineage,
+                    c,
+                );
+                let holds = || {
+                    let (table, target) = (self.target_table, self.target_body);
+                    !on_plane || lies_as_operand_edge(body, e, root, self.naming, table, target)
+                };
+                if parents.contains(&root) && holds() {
                     let up = upstream_name(
                         self.target_table,
                         self.target_node,
@@ -5805,7 +5813,10 @@ fn name_split_faces<T: Decide>(
         for &f in &members {
             let edges = face_edges(body, f);
 
-            pieces.push((keeps.of(edges, &boundary)?, ent(0, EntityKey::Face(f))));
+            pieces.push((
+                keeps.of(body, edges, &boundary)?,
+                ent(0, EntityKey::Face(f)),
+            ));
         }
         mint_qualified(&mut h.t, &mut h.tie, from_tie, &base_name, pieces)?;
     }

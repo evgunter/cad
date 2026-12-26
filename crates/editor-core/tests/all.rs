@@ -1024,6 +1024,8 @@ mod a_ring_through_a_wall_unites_and_names;
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
+mod a_split_names_alike_whichever_way_its_plane_faces;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
 #[path = "a_split_through_two_crossing_bores_is_named.rs"]
