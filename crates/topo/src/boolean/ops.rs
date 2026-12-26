@@ -114,7 +114,7 @@ use geom_core::decision::Escalation;
 use geom_core::k_stats::{
     CandidateRead, SearchSite, mark_search, read_candidate, screen_candidate,
 };
-use geom_core::{Band, Bounds, Decide, Indeterminate, Margin, Point3, Real, Sign, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, Sign, Tol, Vec3};
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -126,6 +126,7 @@ use super::finish::setopfinish;
 use super::holdings::Holdings;
 use super::join::bool_connect;
 use super::reduce::PendingRow;
+use super::refusal_routes::AskedReading;
 use super::section_cert::Refusal as SectionRefusal;
 use super::section_cert::Sheet;
 use super::shell_witness::{
@@ -439,21 +440,20 @@ pub struct BooleanNaming {
     /// copies are one place on the operand, and an operand edge ending at
     /// one ends at all of them. A path that never classifies has none.
     pub null_copies: Vec<(super::Operand, VertexKey, VertexKey)>,
-    /// The zip's splits of a pinch per cone (`zip::split_cones`),
-    /// `(new, split)` in the order made, in result keys before the zip's
-    /// fusions: `new` is a copy of `split` on its point, holding one cone
+    /// The splits of a vertex per cone, `(new, split)` in the order made, in
+    /// result keys: `new` is a copy of `split` on its point, holding one cone
     /// of the result's boundary there, so it is the operand vertex
-    /// `split` is ([`Settler::settle_cones`]). Each copy was checked new
-    /// to the list as the split was made, so the copies of a vertex form
-    /// a tree. A path that never zips has none.
+    /// `split` is ([`Settler::settle_cones`]). The zip splits each pinch
+    /// before it fuses anything (`zip::split_cones`), and after the zips a
+    /// parting splits an end into one vertex per wedge
+    /// (`boolean::slit`). Each copy says how many rows of
+    /// [`Self::vertex_merges`] were made before it
+    /// ([`ConeCopies::copies`](crate::lineage::ConeCopies::copies)): those had
+    /// fused into the vertex it copies, so they are the copy's as much as that
+    /// vertex's, and a later one is of the one cone it was made in. Each copy
+    /// was checked new to the list as the split was made, so the copies of a
+    /// vertex form a tree. A path that neither zips nor parts has none.
     pub cone_splits: crate::lineage::ConeCopies,
-    /// Each copy a parting made (`boolean::slit`), one of
-    /// [`Self::cone_splits`]' → how many rows of [`Self::vertex_merges`]
-    /// were made before it. Those had fused into the vertex it copies, so
-    /// they are the copy's as much as that vertex's; a later one is of the
-    /// one cone it was made in. A copy with no entry is the zip's, whose
-    /// splits all come before its fusions.
-    pub copied_after: BTreeMap<VertexKey, usize>,
     /// The output stage's joins in the order made, result keys: each
     /// row's vertex and `gone` edge are dead, and its `kept` edge holds
     /// their interiors (maximal edges, `docs/DESIGN.md`'s merge stage).
@@ -572,7 +572,6 @@ impl Default for BooleanNaming {
             unread_partners: Default::default(),
             null_copies: Default::default(),
             cone_splits: crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies),
-            copied_after: Default::default(),
             edge_joins: Default::default(),
             killed_lineage: Default::default(),
             carved_lineage: Default::default(),
@@ -778,7 +777,7 @@ impl BooleanNaming {
 pub struct Settler<'a, T: Real> {
     body: &'a Body<T>,
     fusions: &'a Fusions,
-    /// The zip's splits per cone ([`BooleanNaming::cone_splits`]).
+    /// The splits per cone ([`BooleanNaming::cone_splits`]).
     splits: &'a crate::lineage::ConeCopies,
     /// The output stage's substitutions: the merge's, then the join's.
     rows: &'a crate::lineage::Substitutions,
@@ -1470,12 +1469,9 @@ fn no_unjoined_coincidence<T: geom::StoresFoot + Bounds>(
 /// ([`BooleanDecision::LineEdges`]), of the subtracted solid's or of the
 /// result's: a reading of the input, which moving its geometry reaches.
 pub(super) fn collinear_escalated(
-    (_, diag): ([crate::entity::EdgeKey; 2], Indeterminate),
+    (_, margin): ([EdgeKey; 2], crate::census::CollinearMargin),
 ) -> BooleanError {
-    BooleanError::Escalated {
-        decision: BooleanDecision::LineEdges,
-        diag,
-    }
+    AskedReading::of_collinear(&margin).raise()
 }
 
 /// **The result's coincident edges bound disjoint material**: on each
@@ -1522,10 +1518,7 @@ fn coincident_wedges_disjoint<T: geom::StoresFoot + Bounds>(
         ),
         Err((_, crate::census::WedgeRefusal::Inside(why))) => return Err(why.into()),
         Err((_, crate::census::WedgeRefusal::Undecided(margin))) => {
-            return Err(BooleanError::Escalated {
-                decision: BooleanDecision::LineWedges,
-                diag: margin.reading(),
-            });
+            return Err(AskedReading::of_line_wedges(margin).raise());
         }
         Err((i, crate::census::WedgeRefusal::Unread(edge, why))) => {
             (i, LineWedgeFault::Unread { edge, why })
@@ -1693,7 +1686,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         connected.completed.iter().map(|p| p.a_face).collect(),
         connected.completed.iter().map(|p| p.b_face).collect(),
     ];
-    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]))?;
+    let ledger = ledger(&red, decls, ([&scaffold[0], &scaffold[1]], [a, b]), &along)?;
     let substituted = connected.fates.substituted.clone();
     let tangent_loci = red.tangent_loci.clone();
     let point_touches = red.point_touches.clone();
@@ -1755,7 +1748,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     }
     let mut vertex_merges = desc.vertex_merges();
     let mut cone_splits = cones.splits().clone();
-    let mut copied_after = BTreeMap::new();
     let glued_pairs = GluedClasses::of_result(op, &body, (a, b), decls, (&desc, &fin.graft))?;
     let mut discarded = [BTreeSet::new(), BTreeSet::new()];
     // A substituted fragment leaves the result as a discard does.
@@ -1846,7 +1838,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut graft_faces,
         &mut face_fragments_a,
         &mut cone_splits,
-        &mut copied_after,
         &mut vertex_merges,
         &mut discards,
     )?;
@@ -1884,7 +1875,6 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         unread_partners,
         null_copies,
         cone_splits,
-        copied_after,
         edge_joins,
         killed_lineage,
     };
@@ -1908,8 +1898,8 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
 
 /// **The naming rows of the partings [`super::slit::part_riders`]
 /// made.** An end the material parted is held as one copy per wedge, as
-/// the zip's per-cone splits are (`cone_splits`), with the fusions made
-/// before it (`copied_after`); an end joined to the
+/// the zip's per-cone splits are, with how many fusions came before it
+/// (`cone_splits`); an end joined to the
 /// vertex of the face's loop on its point is fused into it, as the zip
 /// fuses a seam pair (`vertex_merges`). A face it divided along
 /// an edge lying in it descends from the face it was divided off, on that
@@ -1929,14 +1919,12 @@ fn name_parted(
     graft_faces: &mut Vec<(FaceKey, FaceKey)>,
     face_fragments_a: &mut crate::lineage::FaceDivisions,
     cone_splits: &mut crate::lineage::ConeCopies,
-    copied_after: &mut BTreeMap<VertexKey, usize>,
     vertex_merges: &mut Fusions,
     discards: &mut Vec<super::DiscardRow>,
 ) -> Result<(), BooleanError> {
     for p in parted {
         for c in &p.copies {
-            cone_splits.push((c.copy, c.end))?;
-            copied_after.insert(c.copy, vertex_merges.rows().len() + c.after);
+            cone_splits.push((c.copy, c.end), vertex_merges.rows().len() + c.after)?;
         }
         vertex_merges.extend(&p.fused)?;
         let grafted = graft_faces.iter().find(|&&(_, r)| r == p.face);
@@ -2430,7 +2418,7 @@ fn cut_in_made<C>(made: Result<C, BooleanError>) -> Result<Result<C, BooleanErro
     match made {
         Ok(cut) => Ok(Ok(cut)),
         Err(
-            e @ (BooleanError::Escalated { .. }
+            e @ (BooleanError::Escalated(..)
             | BooleanError::ClassificationInvariant { .. }
             | BooleanError::GermSectionUnbuilt { .. }),
         ) => Err(e),
@@ -2895,8 +2883,9 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// its two carriers to within the band (a near-tangent pair's witness
 /// lies in band of a sphere's), so it is held in band
 /// ([`crate::held::Held::in_band`]) and placed with no on-plane decision
-/// ([`crate::contain::on_carrier_by_value`]). `None` is no verdict: a
-/// curved trim the door does not read, or the door's own refusal.
+/// ([`crate::contain::on_carrier_by_value`]), a curved face reading its
+/// carrier, since nothing decided the witness's own offset. `None` is no
+/// verdict: a curved trim the door does not read, or the door's own refusal.
 ///
 /// # Errors
 ///
@@ -4531,10 +4520,7 @@ pub(super) fn of_describe(refusal: DescribeRefusal) -> BooleanError {
             fitted,
         },
         DescribeRefusal::Undecided { escalation, .. } => seam_refusal(escalation),
-        DescribeRefusal::OffFace { diag, .. } => BooleanError::Escalated {
-            decision: BooleanDecision::EdgeOnFaces,
-            diag,
-        },
+        DescribeRefusal::OffFace { .. } => AskedReading::held(AskedReading::of_off_face(&refusal)),
         DescribeRefusal::Mixed { edge, stations } => BooleanError::MixedSeam { edge, stations },
     }
 }
@@ -4794,27 +4780,13 @@ pub(super) fn seam_class<T: Decide + crate::props::AtRestPolicy>(
 /// [`geom_brep::LeverEscalation`] is rebuilt from the two: the arm's
 /// verdict is the gate's to mint.
 pub(super) fn seam_refusal(escalation: geom_brep::MustCarryEscalation) -> BooleanError {
-    let diag = escalation.diag();
-    let lever = |rung| {
-        BooleanError::of_lever_rung(
-            super::LeverArm::Seam,
-            super::DeclarationRead::Moot,
-            rung,
-            diag,
-        )
-    };
-    match escalation.rung() {
-        geom_brep::MustCarryRung::Arm => lever(geom_brep::LeverRung::Arm),
-        geom_brep::MustCarryRung::Wedge => lever(geom_brep::LeverRung::Reading),
-        geom_brep::MustCarryRung::Span => BooleanError::SeamUnspanned {
+    AskedReading::of_seam(&escalation).map_or_else(
+        |diag| BooleanError::SeamUnspanned {
             diag,
             spent: escalation.ran_out(),
         },
-        geom_brep::MustCarryRung::Bend => BooleanError::Escalated {
-            decision: BooleanDecision::SeamJet,
-            diag,
-        },
-    }
+        AskedReading::raise,
+    )
 }
 
 /// **A smooth seam edge of the result, one order down**: whether its
@@ -5303,7 +5275,7 @@ pub(super) enum DoorInBand {
 /// piece of an edge whose carrier the slit's parting decided lies on the
 /// face's surface (`slit::holding`, after `carrier_on_surface` read
 /// `Placed::On`), on it to within the band with no margin carried here,
-/// so `q` is held in band ([`crate::held::Held::in_band`]) and placed
+/// so `q` is settled there ([`crate::held::Held::settled`]) and placed
 /// with no on-plane decision ([`crate::contain::placement_on_carrier`]).
 /// A reading definitely off a curved face's carrier (a planar face's
 /// placement never says so) contradicts that decision, a kernel defect
@@ -5321,7 +5293,7 @@ pub(super) fn piece_reading<T: geom_brep::ScalarLanes>(
     band: Band,
     door: DoorInBand,
 ) -> Result<PieceRead, BooleanError> {
-    let held = crate::held::Held::in_band(q);
+    let held = crate::held::Held::settled(q);
     piece_reads(
         crate::contain::placement_on_carrier(body, face, held, band).map(|(at, ..)| at),
         door,
@@ -5347,18 +5319,8 @@ fn piece_reads(
             what: PIECE_OFF_CARRIER,
         }),
         Ok(CurvedPlacement::Trim(None)) => Ok(PieceRead::Unread(None)),
-        Err(ContainError::Escalated {
-            decision,
-            escalation,
-            diag,
-        }) => Err(match door {
-            DoorInBand::Containment => BooleanError::Escalated {
-                decision: BooleanDecision::Containment {
-                    decision,
-                    escalation,
-                },
-                diag,
-            },
+        Err(why @ ContainError::Escalated { .. }) => Err(match door {
+            DoorInBand::Containment => AskedReading::held(AskedReading::of_contain(&why)),
         }),
         Err(ContainError::StaleFace(face)) => crate::contain::driver_face_stale(face),
         // Listed rather than wildcarded: a new door refusal is routed
@@ -5396,6 +5358,7 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     decls: &Glue<T>,
     (scaffold, cut): ([&BTreeSet<FaceKey>; 2], [&Body<T>; 2]),
+    along: &[Vec<(EdgeKey, EdgeKey)>; 2],
 ) -> Result<Ledger, BooleanError> {
     let desync = |what| BooleanError::JoinDesync { what };
     let mut carried = [
@@ -5445,8 +5408,8 @@ pub(super) fn ledger<T: crate::props::AtRestPolicy>(
         recorded: red.coincidences.clone(),
         glued: red.glued.clone(),
         incidence: [
-            Incidence::of(&red.a, scaffold[0], cut[0]),
-            Incidence::of(&red.b, scaffold[1], cut[1]),
+            Incidence::of(&red.a, scaffold[0], cut[0], &along[0]),
+            Incidence::of(&red.b, scaffold[1], cut[1], &along[1]),
         ],
         copies: red.copies.clone(),
     })
@@ -5565,6 +5528,22 @@ pub(super) struct Incidence {
     /// whether the two are one path: `None` where that did not read
     /// ([`Interior::is_copy`]).
     paths: std::cell::RefCell<BTreeMap<[EdgeKey; 2], Option<bool>>>,
+    /// Each chord the join minted along an edge of the operand's own,
+    /// with that edge (`join::Connected::along`), still whole. That the
+    /// chord runs the edge from end to end is decided before the join: the
+    /// sector reading puts each end's germ on the edge
+    /// ([`super::Locus::OnEdge`]), the matcher joins two germs on one edge
+    /// alone (`join::partners`), and each stands at an end of it
+    /// (`join::locus_end`). Each is decided to the band, and so is the
+    /// record: the chord can stand off the edge by what a reading calls
+    /// zero.
+    ///
+    /// A row is of the two as they were at the mint. A chord split since
+    /// has no row, and an edge split since no longer ends where its chord
+    /// does, so no piece is read as the whole. Without the first, a closed
+    /// edge and its chord, each split at one point, could pair two halves
+    /// that share both ends.
+    along: BTreeMap<EdgeKey, EdgeKey>,
 }
 
 /// **Whether a section edge is a copy of an edge between its two points
@@ -5659,10 +5638,20 @@ impl<T: geom::StoresFoot> Interior<'_, T> {
     /// ([`crate::census::edges_are_one_path`]). The halves of a circle
     /// join the same two points and are no copies. Each pair of edges is
     /// read once.
+    ///
+    /// A chord the join minted along the operand's own edge is that edge's
+    /// copy by the join's record ([`Incidence::along`]), and so are two
+    /// along one edge: no curve is read for them. Two splines fitted apart
+    /// to one rim run together all the way, which the census's walk for
+    /// their meetings does not settle.
     fn is_copy(self, c: Cell, t: Cell) -> Result<bool, PathUnread> {
         let (Cell::Edge(e), Cell::Edge(t)) = (c, t) else {
             return Ok(true);
         };
+        let of = |e: EdgeKey| self.incidence.along.get(&e).copied().unwrap_or(e);
+        if of(e) == of(t) {
+            return Ok(true);
+        }
         let pair = if e <= t { [e, t] } else { [t, e] };
         let known = self.incidence.paths.borrow().get(&pair).copied();
         let read = known.unwrap_or_else(|| {
@@ -5677,8 +5666,14 @@ impl<T: geom::StoresFoot> Interior<'_, T> {
 impl Incidence {
     /// The incidence of `clone`, the operand `cut` as the cut left it.
     /// A cell `cut` holds is the operand's own, never section, even
-    /// where a null face lies beside it.
-    fn of<T: Real>(clone: &Body<T>, scaffold: &BTreeSet<FaceKey>, cut: &Body<T>) -> Self {
+    /// where a null face lies beside it. `along` is the join's chords
+    /// along the operand's edges, `(edge, chord)` in clone keys.
+    fn of<T: Real>(
+        clone: &Body<T>,
+        scaffold: &BTreeSet<FaceKey>,
+        cut: &Body<T>,
+        along: &[(EdgeKey, EdgeKey)],
+    ) -> Self {
         let real = |fs: Vec<FaceKey>| -> Vec<FaceKey> {
             fs.into_iter().filter(|f| !scaffold.contains(f)).collect()
         };
@@ -5740,6 +5735,15 @@ impl Incidence {
             section,
             scaffold: scaffold.clone(),
             paths: Default::default(),
+            along: {
+                let split: BTreeSet<EdgeKey> =
+                    crate::lineage::split_records(clone).into_values().collect();
+                along
+                    .iter()
+                    .filter(|(_, chord)| !split.contains(chord))
+                    .map(|&(edge, chord)| (chord, edge))
+                    .collect()
+            },
         }
     }
 }
@@ -7029,8 +7033,8 @@ pub(super) fn carry_in_place<T: Decide + AtRestPolicy>(
         })
         .collect();
     let incidence = [
-        Incidence::of(body, &BTreeSet::new(), body),
-        Incidence::of(body, &BTreeSet::new(), body),
+        Incidence::of(body, &BTreeSet::new(), body, &[]),
+        Incidence::of(body, &BTreeSet::new(), body, &[]),
     ];
     let none_discarded = BTreeSet::new();
     carry_rows(
@@ -9105,10 +9109,9 @@ fn sphere_pair_cut<T: Decide>(
                 meridian: None,
             })
         }
-        Err(geom_brep::SectionError::Escalated(margin)) => Err(BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag: margin.reading(),
-        }),
+        Err(geom_brep::SectionError::Escalated(margin)) => {
+            Err(AskedReading::of_cut_in_section(&margin).raise())
+        }
         Ok(_) | Err(_) => Err(corrupt(
             "extent scan: spheres the scan decided cross have no section circle",
         )),
@@ -9304,10 +9307,6 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             face,
             what,
         };
-        let esc = |diag| BooleanError::Escalated {
-            decision: BooleanDecision::Sphere(SphereQuestion::CutIn),
-            diag,
-        };
         let r = cut.radius.get();
         let sign_as =
             |name: BooleanOpsRead, m: Margin<T>| decide(name, m, band).map_err(BooleanError::from);
@@ -9375,8 +9374,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
             // A sphere has meridians; one whose seam the band leaves open
             // (a radius in band of zero, at the interval scalar) escalates,
             // and one decided a point refuses, typed.
-            Err(geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { diag, .. }) => {
-                return Err(esc(diag));
+            Err(why @ geom_brep::curve_pair::on_surface::FamilyRefusal::Escalated { .. }) => {
+                return Err(AskedReading::held(AskedReading::of_cut_in_seam(&why)));
             }
             Err(geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle { .. }) => {
                 return Err(refuse_at(cut.face, "the sphere's meridian is a point"));
@@ -9492,11 +9491,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                              circle's crossings",
                         )
                     };
-                    let read = |e: crate::solid_contain::PointInSolidError| match e {
-                        crate::solid_contain::PointInSolidError::Escalated { diag, .. } => {
-                            esc(diag)
-                        }
-                        _ => unread(),
+                    let read = |e: crate::solid_contain::PointInSolidError| {
+                        AskedReading::of_cut_in_piece(&e).map_or_else(unread, AskedReading::raise)
                     };
                     let region = crate::sphere_region::sphere_face_region(body, piece)
                         .map_err(read)?
@@ -9504,12 +9500,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     // The region's own refusal: in band of an arc, or no
                     // ray of its walk settled, or an arc that bounds
                     // nothing — each a piece not read against the circle.
-                    let read_region = |e: crate::region::RegionRefusal| match e {
-                        crate::region::RegionRefusal::Escalated(diag) => esc(diag),
-                        crate::region::RegionRefusal::RayExhausted
-                        | crate::region::RegionRefusal::WoundPastPeriod
-                        | crate::region::RegionRefusal::Unreadable(_)
-                        | crate::region::RegionRefusal::CrossingUnread { .. } => unread(),
+                    let read_region = |e: crate::region::RegionRefusal| {
+                        AskedReading::of_cut_in_region(&e).map_or_else(unread, AskedReading::raise)
                     };
                     match (
                         region.contains(lo, band).map_err(read_region)?,
@@ -9669,7 +9661,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 poles.push((v, q));
                             } else if meridian
                                 .section_of(q, None, InteriorCutRead::Half, band)
-                                .map_err(esc)?
+                                .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                                 != Sign::Negative
                             {
                                 return Err(uncertified());
@@ -9682,7 +9674,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                                 InteriorCutRead::Half,
                                 band,
                             )
-                            .map_err(esc)?
+                            .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                             != Sign::Negative
                         {
                             return Err(uncertified());
@@ -9710,8 +9702,8 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                         return Err(refusal
                             .windows
                             .iter()
-                            .find_map(|w| w.why.diag())
-                            .map_or_else(uncertified, esc));
+                            .find_map(|w| AskedReading::of_cut_in_crossing(&w.why))
+                            .map_or_else(uncertified, AskedReading::raise));
                     }
                     Err(
                         geom_brep::curve_pair::on_surface::AcrossRefusal::NoPlane
@@ -9766,7 +9758,7 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
                     if !at_pole
                         && meridian
                             .section_of(p, None, InteriorCutRead::Half, band)
-                            .map_err(esc)?
+                            .map_err(|diag| AskedReading::of_cut_in_half(diag).raise())?
                             != Sign::Positive
                     {
                         continue;
@@ -9943,11 +9935,16 @@ fn apply_cut_ins<T: Decide + crate::props::AtRestPolicy>(
         let span = w.dot(u_arc.cross(to_hi)).abs().atan2(u_arc.dot(to_hi));
         let carrier = geom::Curve3::Circle(geom::Circle::new(
             meridian_arc(cut.center, k_dir.reversed(), p_lo - cut.center, band).map_err(
-                |refusal| match refusal {
-                    geom_core::UnitVec3Error::Escalated(diag) => esc(diag),
-                    _ => refuse(
-                        "the cut's low end stands on its meridian's axis: its arc has no seam",
-                    ),
+                |refusal| {
+                    AskedReading::of_cut_in_arc(&refusal).map_or_else(
+                        || {
+                            refuse(
+                                "the cut's low end stands on its meridian's axis: its arc has \
+                                 no seam",
+                            )
+                        },
+                        AskedReading::raise,
+                    )
                 },
             )?,
             cut.radius,
@@ -10251,7 +10248,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 (&desc, &graft),
             )?;
             let none = BTreeSet::new();
-            let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+            let ledger = ledger(
+                red,
+                decls,
+                ([&none, &none], [&red.a, &red.b]),
+                &Default::default(),
+            )?;
             let views = [&KeyView::Direct, &KeyView::Graft(&graft)];
             let discarded = [
                 faces_outside(&red.a, &a_keep),
@@ -10350,14 +10352,12 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 crate::lineage::FaceDivisions::new(crate::lineage::LineageRows::FaceDivisions);
             let mut cone_splits =
                 crate::lineage::ConeCopies::new(crate::lineage::LineageRows::ConeCopies);
-            let mut copied_after = BTreeMap::new();
             let mut vertex_merges = Fusions::new(crate::lineage::LineageRows::Fusions);
             name_parted(
                 &parted,
                 &mut graft_faces,
                 &mut face_fragments_a,
                 &mut cone_splits,
-                &mut copied_after,
                 &mut vertex_merges,
                 &mut discards,
             )?;
@@ -10385,7 +10385,6 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 face_fragments_a,
                 face_fragments_b,
                 cone_splits,
-                copied_after,
                 vertex_merges,
                 discards,
                 ..BooleanNaming::default()
@@ -10641,7 +10640,12 @@ fn finish_fallback<T: Decide + Bounds + AtRestPolicy>(
         _ => (KeyView::Absent, KeyView::Direct),
     };
     let none = BTreeSet::new();
-    let ledger = ledger(red, decls, ([&none, &none], [&red.a, &red.b]))?;
+    let ledger = ledger(
+        red,
+        decls,
+        ([&none, &none], [&red.a, &red.b]),
+        &Default::default(),
+    )?;
     let discarded = match kind {
         BooleanResultKind::OperandA => [faces_outside(&red.a, keep), faces_outside(&red.b, &[])],
         _ => [faces_outside(&red.a, &[]), faces_outside(&red.b, keep)],
@@ -12390,14 +12394,15 @@ mod tests {
             .enumerate()
         {
             match worded(got) {
-                Err(Ok(BooleanError::Escalated {
-                    decision: BooleanDecision::SeamJet,
-                    diag,
-                })) => assert_eq!(
-                    diag.predicate,
-                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
-                    "order {order}: the escalation is the station's sagitta"
-                ),
+                Err(Ok(BooleanError::Escalated(diag)))
+                    if matches!(diag.decision(), BooleanDecision::SeamJet) =>
+                {
+                    assert_eq!(
+                        diag.predicate,
+                        Some(geom_brep::WedgeRead::SecondOrder.erased()),
+                        "order {order}: the escalation is the station's sagitta"
+                    )
+                }
                 other => panic!("order {order}: an in-band bend must refuse typed, got {other:?}"),
             }
         }
@@ -12416,10 +12421,7 @@ mod tests {
             assert!(
                 matches!(
                     got,
-                    Err(Ok(BooleanError::Escalated {
-                        decision: BooleanDecision::LeverArm(LeverArm::Seam),
-                        ..
-                    }))
+                    Err(Ok(BooleanError::Escalated(asked))) if matches!(asked.decision(), BooleanDecision::LeverArm(LeverArm::Seam))
                 ),
                 "an in-band arm is the seam lever's refusal, got {got:?}"
             );
@@ -12657,10 +12659,7 @@ mod tests {
             assert!(
                 matches!(
                     worded(got),
-                    Err(Ok(BooleanError::Escalated {
-                        decision: BooleanDecision::SeamWedge,
-                        ..
-                    }))
+                    Err(Ok(BooleanError::Escalated(asked))) if matches!(asked.decision(), BooleanDecision::SeamWedge)
                 ),
                 "order {order}: the in-band wedge refuses as the seam's wedge, got {got:?}"
             );
@@ -12917,10 +12916,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::EdgeOnFaces,
-                    diag,
-                } if diag == in_band
+                BooleanError::Escalated(diag) if matches!(diag.decision(), BooleanDecision::EdgeOnFaces) && diag.reading() == in_band
             ),
             "a line chord read in band of its face is the edge's reading: {err:?}"
         );
@@ -13958,7 +13954,10 @@ mod join_row_rows {
             mints,
             recorded: Vec::new(),
             glued: Vec::new(),
-            incidence: [Incidence::of(a, &BTreeSet::new(), a), Incidence::default()],
+            incidence: [
+                Incidence::of(a, &BTreeSet::new(), a, &[]),
+                Incidence::default(),
+            ],
             copies: Operand::BOTH.map(|o| Minted::new(LineageRows::NullEdgeCopies(o))),
         }
     }
@@ -14173,7 +14172,7 @@ mod join_row_rows {
 
         // The same edge where the ledger's clone holds it: minted.
         let mut l = ledger(&a, Mints::default());
-        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone);
+        l.incidence[0] = Incidence::of(&clone, &BTreeSet::new(), &clone, &[]);
         assert_eq!(
             output_input_end(
                 Cell::Edge(chord),
@@ -14238,6 +14237,33 @@ mod join_row_rows {
         assert_eq!(chords(&section(&[e, dead])), Err(PathUnread));
         assert_eq!(chords(&section(&[e, dead, copy])), Ok(Vec::new()));
         assert_eq!(chords(&section(&[e, copy, dead])), Ok(Vec::new()));
+
+        // The join's record settles the pair no curve reads: `dead` along
+        // `e`, `e` along it, or both along a third edge. One along another
+        // edge says nothing of the pair.
+        let by_record = |rows: &[(EdgeKey, EdgeKey)]| {
+            let mut i = section(&[e, dead]);
+            i.along = rows.iter().map(|&(edge, chord)| (chord, edge)).collect();
+            let got = chords(&i);
+            let read = i.paths.borrow().len();
+            (got, read)
+        };
+        for rows in [
+            vec![(e, dead)],
+            vec![(dead, e)],
+            vec![(copy, e), (copy, dead)],
+        ] {
+            assert_eq!(by_record(&rows), (Ok(Vec::new()), 0), "{rows:?}");
+        }
+        assert_eq!(by_record(&[(copy, dead)]), (Err(PathUnread), 1));
+
+        // A chord split since the join made it has no row.
+        let along =
+            |b: &crate::Body<f64>| Incidence::of(b, &BTreeSet::new(), b, &[(e, copy)]).along;
+        assert_eq!(along(&a), [(copy, e)].into(), "a whole chord");
+        let mut cut = a.clone();
+        cut.split_edge(copy, 0.5, Tol::witness()).unwrap();
+        assert_eq!(along(&cut), Default::default(), "a chord cut in two");
 
         let views = [&KeyView::Direct, &KeyView::Absent];
         let (none, desc) = (BTreeSet::new(), super::Descendants::default());
@@ -14339,7 +14365,13 @@ mod join_row_rows {
             connected.completed.iter().map(|p| p.a_face).collect(),
             connected.completed.iter().map(|p| p.b_face).collect(),
         ];
-        let ledger = super::ledger(&red, &decls, ([&scaffold[0], &scaffold[1]], [&a, &b])).unwrap();
+        let ledger = super::ledger(
+            &red,
+            &decls,
+            ([&scaffold[0], &scaffold[1]], [&a, &b]),
+            &connected.along,
+        )
+        .unwrap();
         let views = [&KeyView::Direct, &KeyView::Absent];
         let desc = super::Descendants::default();
         let (mut chords, mut read) = (0, 0);

@@ -1288,7 +1288,9 @@ impl<T: Decide> Tie<T> {
             }
             (FaceBend::Implicit { .. }, BoundSupport::Conic { bend, .. }) => match bend.bounds {
                 geom_brep::BendBounds::Planar { .. } => bend.curvature,
-                geom_brep::BendBounds::Unbounded => return uncertified,
+                geom_brep::BendBounds::Unbounded | geom_brep::BendBounds::Within { .. } => {
+                    return uncertified;
+                }
             },
         };
         let n = face.reference.vec();
