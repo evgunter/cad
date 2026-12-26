@@ -320,9 +320,7 @@ fn lawed(turns: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     }).0;
     let (doc, s) = insert(doc, Node::Profile(drawn(vec![chain(&square(), true)])));
     let (doc, at) = insert(doc, screw_f(s, beside(), Formula::named(name, Dimension::Length), scl(turns)));
-    let cap = |end| Operand::Pose(Box::new(editor_core::pose::PoseDef::Plane {
-        face: Operand::select(at, vec![fixture::fname(at, RoleSeg::Cap(end))]),
-    }));
+    let cap = |end| Operand::select(Operand::output(at, 0), vec![fixture::fname(at, RoleSeg::Cap(end))]);
     let (doc, m) = insert(doc, Node::Measure { primitive: MeasurePrimitive::Distance { a: cap(CapEnd::Start), b: cap(CapEnd::End) } });
     (doc, at, m)
 }
