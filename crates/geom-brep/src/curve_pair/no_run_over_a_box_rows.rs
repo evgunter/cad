@@ -11,7 +11,6 @@ test_utils::gated_to![
     "crates/geom-brep/src/curve_pair/lines_beside_rows.rs",
 ];
 
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Point3};
 use test_utils::fuzz;
 

@@ -2645,9 +2645,9 @@ Flagged, NOT fixed here (dispositions):
   own, since it takes the pose of the two lines alone
   (`segments_share_a_run`) and the overlap chain where that refuses. Its
   refusal is the escalation that its caller returns, and is forwarded. An
-  answer over a box is every member's: a pose that is a crossing can pass
-  over an offset that some member reads zero, which is a run there, so
-  "no run" is taken only where `pose::run_left_open` finds nothing open.
+  answer over a box is every member's: a pose that poses a crossing or
+  offers no point refuses where some member may share a run
+  (`curve_pair::pose`, `Laid::run_left_open`).
   Rows: `topo` `census::segment_fuzz`
   `an_overlaps_reading_logs_its_escalation_and_no_verdict`,
   `a_box_and_its_members_read_one_overlap` and
@@ -2730,9 +2730,9 @@ Flagged, NOT fixed here (dispositions):
   as superseded, which rests on `curve_pair::meet`'s `Ok` meaning every
   meeting it reports is decided (for the two predicates measured above,
   `curve_carrier_piece_clear_by` and `curve_pair_walk_held_end`; the
-  general rule is CPAIR's row). *Not yet*, for two lines over a box: a
-  meeting can decide that there is no run where a member shares one
-  (`work/onecopy/a-meeting-over-a-box-decides-no-run-where-a-member-shares-one.md`).
+  general rule is CPAIR's row). For two lines over a box, "no run" is
+  every member's, since the pose refuses where one may share a run
+  (`curve_pair::no_run_over_a_box_rows`).
 
   **Tier 3's arm on two edges of one loop** drops a refusal's
   escalations where the refusal is about a point they share alone. Two edges

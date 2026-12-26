@@ -2,10 +2,11 @@
 id: a-meeting-over-a-box-decides-no-run-where-a-member-shares-one
 kind: issue
 title: the curve-pair table decides over a box that two lines cross or miss where a member of it shares a run
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-26
 ---
 
 Found by the review of PR 10826 and measured again there. It was so before
