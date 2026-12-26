@@ -1,0 +1,95 @@
+diff --git a/crates/step-import/src/entities/said.rs b/crates/step-import/src/entities/said.rs
+index e69e6550acd..6bebc5de938 100644
+--- a/crates/step-import/src/entities/said.rs
++++ b/crates/step-import/src/entities/said.rs
+@@ -56,6 +56,8 @@ pub(super) fn unread(read: &Read<'_>) -> Result<(), StepImportError> {
+     uses::matched(read, &ties, &standing)
+ }
+ 
++pub(super) fn mutant(n: u32) -> bool { std::env::var("MUT").is_ok_and(|m| m == n.to_string()) }
++
+ /// Where the assembly's placements leave each representation's content.
+ struct Standing {
+     /// The representations that something places.
+@@ -288,7 +290,7 @@ impl Items<'_, '_> {
+         let (motion, _) = r.placed_pair(copy.id, from, onto, band)?;
+         Ok(as_identity(&motion, band).0
+             && (self.ties.tied(copy.source, into)
+-                || (self.standing.in_place(copy.source) && self.standing.all_in_place(into))))
++                || ((mutant(10) || self.standing.in_place(copy.source)) && (mutant(11) || self.standing.all_in_place(into)))))
+     }
+ 
+     /// **Why nothing is known to be wrong without item `id` of the shape
+diff --git a/crates/step-import/src/entities/said/kinds.rs b/crates/step-import/src/entities/said/kinds.rs
+index f23ae193a6f..9b741c3bbbb 100644
+--- a/crates/step-import/src/entities/said/kinds.rs
++++ b/crates/step-import/src/entities/said/kinds.rs
+@@ -449,7 +449,7 @@ pub(super) fn of(instance: &Instance) -> Option<Of> {
+     };
+     let kind = strongest(instance, says)?;
+     let unknown = (instance.records.iter()).any(|(kw, _)| says(kw) == Says::Unknown);
+-    (kind != Of::Shape || !unknown).then_some(kind)
++    (super::mutant(12) || kind != Of::Shape || !unknown).then_some(kind)
+ }
+ 
+ /// What a relationship says of the assembly.
+diff --git a/crates/step-import/src/entities/said/uses.rs b/crates/step-import/src/entities/said/uses.rs
+index 75ccf3c070c..251c48bf20e 100644
+--- a/crates/step-import/src/entities/said/uses.rs
++++ b/crates/step-import/src/entities/said/uses.rs
+@@ -131,7 +131,7 @@ impl Ties {
+         for (one, other) in tied {
+             let (a, b) = (ties.group_of(one), ties.group_of(other));
+             let one_shape = match (shown.get(&one), shown.get(&other)) {
+-                (Some(a), Some(b)) => !a.is_disjoint(b),
++                (Some(a), Some(b)) => super::mutant(8) || !a.is_disjoint(b),
+                 _ => true,
+             };
+             if a == b || !one_shape {
+@@ -336,8 +336,8 @@ pub(super) fn matched(
+             unlinked.push(edge);
+             continue;
+         };
+-        if ties.may_be(edge.rep, of.part) && ties.may_be(edge.into, of.whole) {
+-            *answered.entry(of.id).or_default() += 1;
++        if (super::mutant(1) || ties.may_be(edge.rep, of.part)) && (super::mutant(2) || ties.may_be(edge.into, of.whole)) {
++            if super::mutant(3) && answered.contains_key(&of.id) { unlinked.push(edge); } else { *answered.entry(of.id).or_default() += 1; }
+         }
+     }
+     // A relationship with no transform says that the part stands in its
+@@ -392,7 +392,7 @@ pub(super) fn matched(
+                 uses,
+                 unplaced,
+             });
+-        } else if !unmoved.contains(&id) {
++        } else if super::mutant(6) || !unmoved.contains(&id) {
+             say(r, id, r.instance(part, id)?, PassedOverWhy::StatesNoPlace);
+         }
+     }
+@@ -417,7 +417,7 @@ impl Stands {
+         for rep in filled {
+             let of = ties.products(rep).into_iter().flatten();
+             let used: Vec<u64> = of.filter(|p| counts.contains_key(p)).copied().collect();
+-            if used.len() > 1 || standing.placed.contains(&rep) {
++            if (used.len() > 1 && !super::mutant(4)) || (standing.placed.contains(&rep) && !super::mutant(5)) {
+                 not.extend(used);
+             }
+         }
+@@ -524,7 +524,7 @@ impl Spare {
+                     }
+                     return;
+                 }
+-                left.extend(has.iter().map(|&other| (other, Some(pair))));
++                if !super::mutant(7) { left.extend(has.iter().map(|&other| (other, Some(pair)))); }
+             }
+         }
+         dealt.full.extend(reached.into_keys());
+@@ -559,7 +559,7 @@ fn quantity(r: &Resolver<'_>, occurrence: u64, id: u64) -> Result<usize, StepImp
+     };
+     let n = as_real(id, value, expected)?;
+     // Past any number of placements that a file could state, all are alike.
+-    if n >= 1.0 && n.fract() == 0.0 {
++    if n >= 1.0 && (super::mutant(9) || n.fract() == 0.0) {
+         Ok(n as usize)
+     } else {
+         Err(refuse)
