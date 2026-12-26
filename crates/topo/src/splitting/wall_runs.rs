@@ -22,12 +22,12 @@
 //! the arc arriving before the arc leaving: a germ points into its
 //! sector, so no arc between them has no length.
 //!
-//! A component's parameter does not run past its ends, so an arc that
-//! crosses the seam of a wall closed on itself has no next half and
-//! refuses ([`WallSectionFault::Unpaired`]). *Not yet*: the section lists a
-//! loop about such a wall as a curve with two ends at the seam, and the
-//! boolean refuses it too
-//! (`work/sectarms/every-driven-boolean-on-a-closed-spline-wall-refuses.md`).
+//! An open component's parameter does not run past its ends, and a half
+//! that leaves toward one with none after it refuses
+//! ([`WallSectionFault::Unpaired`]). A closed one, a ring round a wall
+//! closed on itself among them, is taken round: the half that the last one
+//! runs to is the first. It is seated at its least crossing
+//! ([`PairSection::seat`]), so no chord cut from it runs past its span.
 //!
 //! # Loops no crossing stands on
 //!
@@ -318,7 +318,10 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
     if !faces.iter().any(|&f| on_walls.contains_key(f)) {
         let listed = match classified.components() {
             geom_brep::Components::Counted(listed) => listed,
-            // Every component is open, its ends on the chart's sides.
+            // Every component reaches the chart's sides: an open one ends
+            // there, and a ring round the wall crosses its seam, so it
+            // crosses the boundary of any face it runs into, a face being
+            // one disc of its chart.
             geom_brep::Components::Reaching(_) => return Ok(()),
             // Closed branches no list names yet: none is placed. No row
             // reaches this: no pose of a plane and a spline wall is known
@@ -345,15 +348,24 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(|why| refuse(face, why))?,
         );
     }
-    let mut index = BTreeMap::new();
+    // Each component met, at its least foot.
+    let mut seats: BTreeMap<usize, T> = BTreeMap::new();
     for foot in feet.iter().flatten() {
-        index.entry(foot.component).or_insert_with(|| {
-            out.carried.push(CarriedRun {
-                component: carried.components()[foot.component].clone(),
-                lever: carried.lever(),
-                nodes: carried.nodes().to_vec(),
-            });
-            out.carried.len() - 1
+        seats
+            .entry(foot.component)
+            .and_modify(|seat| *seat = seat.min(foot.t))
+            .or_insert(foot.t);
+    }
+    let mut index = BTreeMap::new();
+    for (k, at) in seats {
+        let component = classified
+            .seat(&carried.components()[k], at)
+            .map_err(|e| whole(WallSectionFault::Carry(e)))?;
+        index.insert(k, out.carried.len());
+        out.carried.push(CarriedRun {
+            component,
+            lever: carried.lever(),
+            nodes: carried.nodes().to_vec(),
         });
     }
     for (&face, feet) in faces.iter().zip(&feet) {
@@ -457,7 +469,7 @@ fn foot<T: Decide + crate::props::AtRestPolicy>(
 }
 
 /// **One face's crossings on one component, paired along it** (module
-/// docs, "Pairing").
+/// docs, "Pairing"), round it where it is closed.
 fn pair_along<T: Decide>(
     component: &CarriedComponent<T>,
     feet: &[&Foot<T>],
@@ -468,8 +480,19 @@ fn pair_along<T: Decide>(
     // length to second order, and a verdict is close only where the gap
     // is a few bands wide.
     let gap = |a: T, b: T| (a - b) * component.carrier().deriv(geom::mid_param(a, b)).norm();
-    let runs = super::order::sort_along_runs(feet.len(), |a, b| gap(feet[a].t, feet[b].t), band)
-        .map_err(undecided)?;
+    let between = |a: usize, b: usize| gap(feet[a].t, feet[b].t);
+    let runs = if component.closed() {
+        let (lo, hi) = component.span();
+        super::order::sort_round_runs(
+            feet.len(),
+            between,
+            |first, last| gap(feet[first].t + (hi - lo), feet[last].t),
+            band,
+        )
+    } else {
+        super::order::sort_along_runs(feet.len(), between, band)
+    }
+    .map_err(undecided)?;
     let order: Vec<usize> = runs
         .into_iter()
         .flat_map(|mut run| {
@@ -484,7 +507,10 @@ fn pair_along<T: Decide>(
         if !from.up {
             continue;
         }
-        let Some(&next) = order.get(k + 1) else {
+        let after = order
+            .get(k + 1)
+            .or(order.first().filter(|_| component.closed()));
+        let Some(&next) = after else {
             return Err(WallSectionFault::Unpaired);
         };
         let to = feet[next];
@@ -615,7 +641,8 @@ mod pairing_rows {
     /// **A face's crossings pair in their order along the section, and only
     /// where they alternate.** Each arc runs from a half that leaves forward
     /// to the next one, which leaves backward from its null edge's other
-    /// end; at one point the arc arriving goes before the arc leaving.
+    /// end; at one point the arc arriving goes before the arc leaving, and
+    /// on a loop the last crossing's arc runs to the first.
     #[test]
     fn crossings_pair_along_the_section_where_they_alternate() {
         let band = Band::linear(Tol::witness()).unwrap();
@@ -624,11 +651,11 @@ mod pairing_rows {
         let component = CarriedComponent::closed_loop(&circle, [false; 2]).unwrap();
         let mut keys = slotmap::SlotMap::<HalfEdgeKey, ()>::with_key();
         let halves: Vec<_> = (0..4).map(|_| keys.insert(())).collect();
-        let pairs = |rows: [(f64, bool, bool); 4]| {
+        let pairs = |rows: &[(f64, bool, bool)]| {
             let feet: Vec<_> = rows
-                .into_iter()
+                .iter()
                 .zip(&halves)
-                .map(|((t, up, down), &half)| Foot {
+                .map(|(&(t, up, down), &half)| Foot {
                     half,
                     down,
                     component: 0,
@@ -643,7 +670,7 @@ mod pairing_rows {
         };
         // Out of order, two of them at one point.
         assert_eq!(
-            pairs([
+            pairs(&[
                 (0.5, true, true),
                 (0.5, false, false),
                 (0.1, true, true),
@@ -651,6 +678,34 @@ mod pairing_rows {
             ])
             .unwrap(),
             [[c, b], [a, d]]
+        );
+        // Round the loop from the last crossing to the first, and at one
+        // point either side of where its parameter starts.
+        let turn = core::f64::consts::TAU;
+        assert_eq!(
+            pairs(&[
+                (0.0, false, false),
+                (0.5, true, true),
+                (2.0, false, false),
+                (3.0, true, true),
+            ])
+            .unwrap(),
+            [[b, c], [d, a]]
+        );
+        assert_eq!(
+            pairs(&[
+                (0.0, true, true),
+                (2.0, false, false),
+                (3.0, true, true),
+                (turn - 1e-13, false, false),
+            ])
+            .unwrap(),
+            [[a, b], [c, d]]
+        );
+        // One crossing of the loop: the arc is all of it.
+        assert_eq!(
+            pairs(&[(1.0, true, true), (1.0, false, false)]).unwrap(),
+            [[a, b]]
         );
         for (what, rows) in [
             (
@@ -673,7 +728,7 @@ mod pairing_rows {
             ),
         ] {
             assert!(
-                matches!(pairs(rows), Err(WallSectionFault::Unpaired)),
+                matches!(pairs(&rows), Err(WallSectionFault::Unpaired)),
                 "{what}"
             );
         }

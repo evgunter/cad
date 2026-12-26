@@ -63,8 +63,8 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 
 /// The in-plane `u` axis a section loop `l` on a plane of normal `n` is
 /// charted with: its first chord's component in the plane, normalized,
-/// or for a loop of one corner the in-plane component of its section
-/// conic's principal direction (the conic's `u_ref`). Either way it is a
+/// or for a loop of one corner the in-plane component of its edge's own
+/// direction ([`whole_edge_direction`]). Either way it is a
 /// direction the section already holds, so it moves with the inputs
 /// under a rigid motion (D10 `[placement.frame]`). Which `n` it reads is
 /// the caller's to state.
@@ -76,11 +76,11 @@ pub(super) fn section_frame<T: Real>(plane: geom::Frame<T>, side: PlaneSide) -> 
 ///
 /// # Panics
 ///
-/// On a loop of one corner whose edge is not a whole section conic,
-/// which is a kernel bug. That edge is a self-loop chord, and
-/// [`crate::chord_join`] mints one only as the whole conic or as a lone
-/// site's self-loop with no carrier; the join refuses a loop of those
-/// alone (`DegenerateSection`) before any frame is read.
+/// On a loop of one corner whose edge has no carrier, which is a kernel
+/// bug. That edge is a self-loop chord, and [`crate::chord_join`] mints
+/// one only on a whole closed section or as a lone site's self-loop with
+/// no carrier; the join refuses a loop of those alone
+/// (`DegenerateSection`) before any frame is read.
 pub(super) fn chord_u_ref<T: Decide>(
     body: &Body<T>,
     l: LoopKey,
@@ -109,8 +109,7 @@ pub(super) fn chord_frame<T: Decide>(
 }
 
 /// The direction [`chord_u_ref`] reads before it is taken into the
-/// plane: the loop's first chord, or a one-corner loop's conic
-/// principal direction.
+/// plane: the loop's first chord, or a one-corner loop's edge's own.
 fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) -> Vec3<T> {
     if let [a, b, ..] = points {
         return *b - *a;
@@ -119,19 +118,20 @@ fn chord_direction<T: Real>(body: &Body<T>, l: LoopKey, points: &[Point3<T>]) ->
         Some(LoopBoundary::Cycle { first }) => first,
         other => unreachable!("section loop {l:?} has one corner and is no cycle: {other:?}"),
     };
-    let Some(principal) = whole_conic_principal(body, first) else {
+    let Some(direction) = whole_edge_direction(body, first) else {
         unreachable!(
-            "section loop {l:?} has one corner and no whole section conic: the join refuses a \
+            "section loop {l:?} has one corner and no whole closed section: the join refuses a \
              loop of lone-site self-loops with no carrier before it is charted"
         )
     };
-    principal
+    direction
 }
 
-/// The principal direction (`u_ref`) of the section conic the cycle at
-/// `first` is, when that cycle is one edge on a section conic (an edge
-/// with no carrier has none).
-fn whole_conic_principal<T: Real>(
+/// The direction of the closed section that the cycle at `first` is, when
+/// that cycle is one edge (an edge with no carrier has none): a conic's
+/// principal direction (`u_ref`), and any other carrier's tangent at the
+/// corner, which no regular curve lacks.
+fn whole_edge_direction<T: Real>(
     body: &Body<T>,
     first: crate::entity::HalfEdgeKey,
 ) -> Option<Vec3<T>> {
@@ -142,7 +142,11 @@ fn whole_conic_principal<T: Real>(
     if he.next != first {
         return None;
     }
-    curve.carrier().conic().map(|k| k.plane_basis().0)
+    let carrier = curve.carrier();
+    Some(match carrier.conic() {
+        Some(conic) => conic.plane_basis().0,
+        None => carrier.deriv(curve.params().0),
+    })
 }
 
 /// Why a loop's role could not be read.

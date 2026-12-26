@@ -106,6 +106,8 @@ mod a_closed_cut_leaves_each_ball_one_face;
 mod a_closed_rider_lying_in_a_face;
 #[path = "a_closed_spline_wall_cut_across_its_seam.rs"]
 mod a_closed_spline_wall_cut_across_its_seam;
+#[path = "a_closed_spline_wall_cut_round.rs"]
+mod a_closed_spline_wall_cut_round;
 #[path = "a_coaxial_kiss_along_a_circle.rs"]
 mod a_coaxial_kiss_along_a_circle;
 #[path = "a_cone_across_a_lofted_wall_is_joined_on_its_section_value.rs"]

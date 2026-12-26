@@ -35,12 +35,19 @@
 //! march refused for want of step is the step's refusal
 //! ([`SsiError::MarchStepInBand`]). Each carries the Hermite's
 //! ([`neither`]).
+//!
+//! **A branch that goes once round a closed wall** has its two crossings on
+//! the two sides that the wall closes across, at one point of space. It is
+//! closed where it is made ([`Ends::rings`], [`BranchEnd::Ring`]): fitted by
+//! the periodic cubic a closed march is fitted by, so no reader of the
+//! section has to know that its ends are one point.
 
 use crate::ssi::march::MarchRead;
 use geom::{Curve3, NurbsCurve2, NurbsCurve3, Surface};
+use geom_core::k_stats::decide;
 use geom_core::linalg::svd::Svd;
 use geom_core::spline::KnotVector;
-use geom_core::{Band, Margin, Point2, Point3};
+use geom_core::{Band, Margin, Point2, Point3, Sign};
 
 use super::boundary::{Crossing, KnownRow};
 use super::exhaust::UvRect;
@@ -558,10 +565,18 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
     ) -> Result<(Option<usize>, SsiBranch), SsiError> {
         let (far, states) = self.march_from(a, crossings, used)?;
         let end = match far {
-            Far::Crossing(b) => BranchEnd::Rim {
-                from: a.at,
-                to: crossings[b].at,
-            },
+            Far::Crossing(b) => {
+                let (from, to) = (a.at, crossings[b].at);
+                // A ring no periodic cubic fits at the band (a wall creased
+                // at its seam, a fit out of steps) is still the arc between
+                // its two crossings, and is certified as that.
+                if self.rings(&a, &crossings[b])
+                    && let Ok(ring) = self.finish(&states, BranchEnd::Ring { from, to })
+                {
+                    return Ok((Some(b), ring));
+                }
+                BranchEnd::Rim { from, to }
+            }
             Far::Node(k) => BranchEnd::Node {
                 from: BranchTip::Rim(a.at),
                 to: BranchTip::Node(k),
@@ -576,6 +591,36 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             },
             branch,
         ))
+    }
+
+    /// **Whether the arc from crossing `a` to crossing `b` goes once round
+    /// a closed wall** ([`BranchEnd::Ring`]), on the 1×2 lane: the two
+    /// stand on opposite sides of a channel the wall's net closes in
+    /// ([`crate::spline_net_closes`]), and are one point of space
+    /// (`MarchRead::RingReturn`). The arc leaves the rectangle at the one
+    /// and enters it at the other, so it runs on through that point.
+    /// Anything undecided is no ring: the arc is then listed with its two
+    /// ends, as it was marched.
+    fn rings(&self, a: &Crossing<[f64; N]>, b: &Crossing<[f64; N]>) -> bool {
+        let Operands::Implicit {
+            wall: super::SsiOperand::Nurbs(wall),
+            ..
+        } = &self.operands
+        else {
+            return false;
+        };
+        let (from, to) = (a.at.side, b.at.side);
+        if from.fixed != to.fixed
+            || from.end == to.end
+            || !crate::spline_net_closes(wall.surface(), from.fixed, self.band)
+        {
+            return false;
+        }
+        let apart = self.sys.point(&a.state) - self.sys.point(&b.state);
+        matches!(
+            decide(MarchRead::RingReturn, Margin::norm3(apart), self.band),
+            Ok(Sign::Zero)
+        )
     }
 
     /// The march from crossing `a`, inward, to the crossing on the side
@@ -841,8 +886,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
             self.band,
             |states, limbs| {
                 let points: Vec<Point3<f64>> = states.iter().map(|s| self.sys.point(s)).collect();
-                let fitted =
-                    Fitted::of(&points, end == BranchEnd::Closed)?.on_grid(self.sys.grid())?;
+                let fitted = Fitted::of(&points, end.closes())?.on_grid(self.sys.grid())?;
                 // A node end's grading climbs while the tube's
                 // transversality enclosure is decided a sliver or left
                 // undecided across the band (Self::graded); every other
@@ -863,7 +907,7 @@ impl<const M: usize, const N: usize, S: SectionSystem<M, N>> Ends<'_, S, M, N> {
                     // Only a node end is graded, so a loop's net is its
                     // fit's own, and its certificate is taken on that.
                     let carrier = match end {
-                        BranchEnd::Closed => fitted.clone().carrier(),
+                        BranchEnd::Closed | BranchEnd::Ring { .. } => fitted.clone().carrier(),
                         _ => Curve3::Nurbs(std::sync::Arc::new(carrier)),
                     };
                     match branch_limbs(carrier, lane, self.ctx.extent, self.band, limbs) {

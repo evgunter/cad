@@ -211,6 +211,8 @@ geom_core::decisions! {
         ClosureTangent,
         /// A march is back at its start.
         ClosureReturn,
+        /// A branch's crossings on a closed wall's two sides are one point.
+        RingReturn,
         /// A branch is longer than a step.
         ShortBranch,
         /// A state's residual off the locus, at the state the settle keeps.
@@ -635,6 +637,17 @@ pub enum BranchEnd {
         /// The crossing it ends at.
         to: BoundaryPoint,
     },
+    /// **A ring round a closed wall**, on the 1×2 lane: the branch runs
+    /// from a crossing on one side of a channel the wall closes in to the
+    /// crossing on the other side, and the two are one point of space. Its
+    /// carrier is periodic, as a loop's is, and its image on the wall runs
+    /// once across the channel, from side to side.
+    Ring {
+        /// The crossing it starts at.
+        from: BoundaryPoint,
+        /// The crossing it comes back at, on the opposite side.
+        to: BoundaryPoint,
+    },
     /// Cut ends, on the ℝ³ lane: the trace reached the caller's slab at
     /// both ends, definitely or in the band.
     Cut,
@@ -648,6 +661,14 @@ pub enum BranchEnd {
         /// The tip it ends at.
         to: BranchTip,
     },
+}
+
+impl BranchEnd {
+    /// Whether the branch is a closed curve in space, its carrier periodic.
+    #[must_use]
+    pub fn closes(self) -> bool {
+        matches!(self, Self::Closed | Self::Ring { .. })
+    }
 }
 
 /// **One tip of a branch with a node end** ([`BranchEnd::Node`]).

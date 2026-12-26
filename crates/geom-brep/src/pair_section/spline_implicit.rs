@@ -68,7 +68,9 @@
 //! (`work/sectarms/a-plane-at-the-bands-edge-reads-by-where-its-origin-is-stored.md`). Each piece of the section is a component:
 //!
 //! - a closed branch, which meets no side of the wall's rectangle, is a
-//!   [`ComponentShape::Loop`], with its witness;
+//!   [`ComponentShape::Loop`], with its witness; so is a ring, which goes
+//!   once round a wall closed on itself and crosses its seam once
+//!   ([`BranchEnd::Ring`]);
 //! - an open branch, which runs between two crossings of the wall's
 //!   rectangle, and a `Side` or `Corner` region, where the section runs
 //!   along a side or leaves at a corner within the band, are
@@ -1375,7 +1377,7 @@ fn listed(
     let extent = pose.ball().certified_diameter();
     for b in out.branches {
         let (shape, minted) = match b.end {
-            BranchEnd::Closed => (ComponentShape::Loop, Ok([None, None])),
+            BranchEnd::Closed | BranchEnd::Ring { .. } => (ComponentShape::Loop, Ok([None, None])),
             BranchEnd::Rim { from, to } => (
                 open(ChartReach::side(from.side).or(ChartReach::side(to.side))),
                 Ok([None, None]),

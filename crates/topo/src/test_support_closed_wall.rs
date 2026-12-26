@@ -64,6 +64,41 @@ fn closed_wall(rows: [(f64, f64); 3], period: f64, gap: f64) -> NurbsSurface<f64
     .unwrap()
 }
 
+/// **A wall of revolution on one rational net**: [`barrel`]'s rows, or a
+/// straight wall's (`straight`), turned about the `z` axis from `(1, 0)`.
+/// The unit circle is two quartic arcs over `[0, 1]`, tangent-continuous at
+/// their joint and at the seam: each is the rational quadratic of a half
+/// turn, whose middle weight is nothing, times `1 + 2t(1 − t)`, which leaves
+/// every weight positive.
+///
+/// # Panics
+///
+/// Never: the net is written out.
+#[must_use]
+pub fn round_barrel(straight: bool) -> NurbsSurface<f64> {
+    let ring = [
+        (1.0, 0.0, 1.0),
+        (1.0, 0.5, 1.0),
+        (0.0, 4.0, 1.0 / 3.0),
+        (-1.0, 0.5, 1.0),
+        (-1.0, -0.5, 1.0),
+        (0.0, -4.0, 1.0 / 3.0),
+        (1.0, -0.5, 1.0),
+        (1.0, 0.0, 1.0),
+    ];
+    let rows = if straight { STRAIGHT } else { BARREL };
+    let knots = [vec![0.0; 5], vec![0.5; 3], vec![1.0; 5]].concat();
+    NurbsSurface::new(
+        KnotVector::clamped(knots, 4).unwrap(),
+        KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap(),
+        ring.iter()
+            .flat_map(|&(x, y, _)| rows.map(|(s, z)| Point3::new(s * x, s * y, z)))
+            .collect(),
+        ring.iter().flat_map(|&(.., w)| [w; 3]).collect(),
+    )
+    .unwrap()
+}
+
 /// The area of a [`barrel`]'s section at scale 1: the 16-gon less a third of
 /// the triangle each corner's parabola cuts.
 #[must_use]
@@ -414,7 +449,8 @@ fn iso_rim(
         .step_by(3)
         .copied()
         .collect();
-    let weights = vec![1.0; control.len()];
+    let weights = wall.weights().iter().skip(row).step_by(3).copied();
+    let weights = weights.collect();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(
             key,
@@ -531,6 +567,70 @@ pub fn barrel_solid_split_on_the_seam(
     body.mef(
         chords(top_s.he_minus, top.he_plus),
         iso_rim(wall, key, axis, (0.0, a), 1.0),
+        FaceSurface::Inherit,
+        tol,
+    )
+    .unwrap();
+    capped(body, [floor.face, seed.face], tol)
+}
+
+/// **[`barrel_solid`] with its wall one face**, slit along the wall's own
+/// seam, which is one edge with the face on both sides. Each rim is two
+/// edges, that meet on the seam and across from it.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_of_one_wall(wall: &NurbsSurface<f64>, tol: Tol) -> Body<f64> {
+    let axis = ChartAxis::U;
+    let (near, far) = ((0.0, 0.5), (0.5, 1.0));
+    let mut body = Body::<f64>::new();
+    let seed = body.mvfs(at(wall, 0.0, 0.0), FaceSense::ALONG).unwrap();
+    let key = body
+        .set_face_surface(
+            seed.face,
+            FaceSurface::New {
+                surface: Surface::Nurbs(Arc::new(wall.clone())),
+                sense: FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+    let fan = |he| MevSite::Fan { he1: he, he2: he };
+    let chords = |he1, he2| MefSite::Chords { he1, he2 };
+    let rim = |span, z| iso_rim(wall, key, axis, span, z);
+    let first = body
+        .mev(
+            MevSite::Lone {
+                r#loop: seed.r#loop,
+            },
+            at(wall, 0.5, 0.0),
+            rim(near, 0.0),
+            tol,
+        )
+        .unwrap();
+    let floor = body
+        .mef(
+            chords(first.he_minus, first.he_plus),
+            rim(far, 0.0),
+            FaceSurface::Inherit,
+            tol,
+        )
+        .unwrap();
+    let seam = EdgeCurveSpec {
+        description: EdgeDescriptionSpec::wrap_iso(key, 0.0, 0.0, 1.0, 0.0, 1.0),
+        ..generator(wall, key, axis, 0.0)
+    };
+    let up = body
+        .mev(fan(first.he_plus), at(wall, 0.0, 1.0), seam, tol)
+        .unwrap();
+    // The seed face keeps the side the top's rim leaves it, the top.
+    let top = body
+        .mev(fan(up.he_minus), at(wall, 0.5, 1.0), rim(near, 1.0), tol)
+        .unwrap();
+    body.mef(
+        chords(top.he_minus, top.he_plus),
+        rim(far, 1.0),
         FaceSurface::Inherit,
         tol,
     )

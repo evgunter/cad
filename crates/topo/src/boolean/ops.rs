@@ -2575,9 +2575,8 @@ impl ChartCache {
     /// Does `operand`'s `face` of `body` lift to one sheet — does every
     /// closed curve in its interior lift to a closed curve with zero
     /// winding (W2's premise)? Asked only of a cylinder, cone or torus
-    /// face: no section arm marks a component essential on a plane, a
-    /// sphere or a spline, and a plane and a sphere carry no essential
-    /// curve at all. Read off the loop walk
+    /// face: a plane and a sphere carry no essential curve at all, and a
+    /// spline wall's answer is [`Sheet::Unread`] ([`one_sheet`]). Read off the loop walk
     /// ([`crate::pcurves::loop_windings`]), [`Sheet::One`] when
     ///
     /// 1. every loop off the chart's singular set (a cone's apex) winds
@@ -2615,8 +2614,8 @@ impl ChartCache {
     ///
     /// [`BooleanError::ClassificationInvariant`] for a torn face
     /// ([`WalkRefusal::Torn`]: a state the at-rest pass refuses) or one
-    /// the walk cannot be asked of, and for a face on a plane, a sphere
-    /// or a spline, which no section arm asks about.
+    /// the walk cannot be asked of, and for a face on a plane or a sphere,
+    /// which no section arm asks about. A spline's is [`Sheet::Unread`].
     pub(crate) fn describes<T: crate::props::AtRestPolicy>(
         &mut self,
         operand: Operand,
@@ -2640,15 +2639,15 @@ fn one_sheet<T: crate::props::AtRestPolicy>(
     use geom::Surface as S;
     match surface {
         S::Cylinder { .. } | S::Cone { .. } | S::Torus { .. } => {}
-        S::Plane { .. }
-        | S::Sphere { .. }
-        | S::Spheroid { .. }
-        | S::Spindle { .. }
-        | S::Nurbs(_)
-        | S::Approx(_) => {
+        // A ring round a closed spline wall winds round it
+        // (`geom_brep::BranchEnd::Ring`), but the lemma is not read there:
+        // such a wall may collapse to a point at an end, which the walk does
+        // not count as the apex it is.
+        S::Nurbs(_) | S::Approx(_) => return Ok(Sheet::Unread),
+        S::Plane { .. } | S::Sphere { .. } | S::Spheroid { .. } | S::Spindle { .. } => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "the section certificate's W2 was asked of a face on a plane, a sphere, \
-                       a spheroid, a spindle sheet or a spline, on which no section arm marks a component \
+                       a spheroid or a spindle sheet, on which no section arm marks a component \
                        essential",
             });
         }

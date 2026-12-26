@@ -281,7 +281,9 @@ impl<T: Copy> Banked<T> {
             .branches
             .iter()
             .flat_map(|b| match b.end {
-                BranchEnd::Rim { from, to } => [Some(from), Some(to)],
+                BranchEnd::Rim { from, to } | BranchEnd::Ring { from, to } => {
+                    [Some(from), Some(to)]
+                }
                 BranchEnd::Node { from, to } => [from, to].map(|t| match t {
                     BranchTip::Rim(at) => Some(at),
                     BranchTip::Node(_) | BranchTip::Cut => None,

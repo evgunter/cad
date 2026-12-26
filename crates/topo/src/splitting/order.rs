@@ -127,6 +127,33 @@ pub(super) fn coincident_runs<T: Decide>(
     Ok(runs)
 }
 
+/// [`sort_along_runs`] on a closed section, where `round(first, last)` is
+/// the gap from crossing `last` on past where the parameter starts to
+/// crossing `first`: the last run and the first are one where that is
+/// nothing (**`SplitJoinRead::LineGap`** Zero).
+///
+/// # Errors
+///
+/// [`sort_along`]'s.
+pub(super) fn sort_round_runs<T: Decide>(
+    n: usize,
+    gap: impl Fn(usize, usize) -> T,
+    round: impl Fn(usize, usize) -> T,
+    band: Band,
+) -> Result<Vec<Vec<usize>>, Indeterminate> {
+    let mut runs = sort_along_runs(n, &gap, band)?;
+    if let [first, .., last] = &runs[..] {
+        let round = Margin::of(round(first[0], last[0]));
+        let sign = decide(SplitJoinRead::LineGap, round, band).map_err(Escalation::erased)?;
+        if sign == Sign::Zero {
+            let last = runs.pop().unwrap_or_default();
+            runs[0].extend(last);
+            runs[0].sort_unstable();
+        }
+    }
+    Ok(runs)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

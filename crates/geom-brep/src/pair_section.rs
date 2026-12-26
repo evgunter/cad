@@ -3213,7 +3213,7 @@ impl<T: Decide> FittedCarrier<T> {
                     },
                 }
             }
-            (BranchEnd::Rim { .. }, _) => {
+            (BranchEnd::Rim { .. } | BranchEnd::Ring { .. }, _) => {
                 return Err(CarryError::Desync(
                     "an ℝ³ march ended on a chart's side, which it does not trace",
                 ));

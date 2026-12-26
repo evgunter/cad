@@ -48,7 +48,7 @@ use crate::ssi::enclose::{Box3, NurbsBoxes};
 use crate::ssi::exhaust::UvRect;
 use crate::ssi::four::Box4;
 use crate::ssi::pose::Anchor;
-use crate::ssi::{SsiBranch, SsiTube};
+use crate::ssi::{BranchEnd, SsiBranch, SsiTube};
 
 #[cfg(test)]
 mod rows;
@@ -871,7 +871,11 @@ impl Enclosure<TwoWalls<'_>> {
 
 impl Enclosure<OneWall<'_>> {
     /// [`Self::carried_with`], a loop's winding about the partner read
-    /// over its windows ([`Self::winding`]); an open arc claims none.
+    /// over its windows ([`Self::winding`]); an open arc claims none. A
+    /// loop winds about the wall where it is a ring ([`BranchEnd::Ring`]),
+    /// whose image runs once across a channel the wall closes in, and
+    /// about nothing where it closes inside the wall's rectangle, which is
+    /// simply connected.
     pub(super) fn carried(
         &self,
         b: &SsiBranch,
@@ -880,7 +884,12 @@ impl Enclosure<OneWall<'_>> {
     ) -> Result<CarriedComponent<f64>, CarryError> {
         self.carried_with(b, shape, |e, windows| {
             let about = shape == ComponentShape::Loop && e.winding(b, windows)?.essential();
-            Ok([about && partner_first, about && !partner_first])
+            let round = matches!(b.end, BranchEnd::Ring { .. });
+            Ok(if partner_first {
+                [about, round]
+            } else {
+                [round, about]
+            })
         })
     }
 
@@ -894,9 +903,7 @@ impl Enclosure<OneWall<'_>> {
     /// carrier stands within the limb-2 bound of its image. So
     /// each piece's box holds the section's piece and the carrier's
     /// stretch both, as a marched loop's narrow chain does. No box here is
-    /// proved a graph over an axis, so none is read as a gate. About the
-    /// wall it winds not at all: it closes inside the wall's rectangle,
-    /// which is simply connected.
+    /// proved a graph over an axis, so none is read as a gate.
     ///
     /// # Errors
     ///

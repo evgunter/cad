@@ -293,6 +293,13 @@ fn listed(
                 let [ta, tb] = on(to);
                 open([fa.or(ta), fb.or(tb)])
             }
+            BranchEnd::Ring { .. } => {
+                return Err(SectionError::Unaccounted {
+                    cause: "a branch of the spline pair's reading was closed round a wall, which \
+                            the pair's reading does not do"
+                        .to_owned(),
+                });
+            }
             BranchEnd::Node { .. } => {
                 return Err(SectionError::Unaccounted {
                     cause: "a branch of the spline pair's reading ended at a node, which the \
