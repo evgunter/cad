@@ -188,7 +188,7 @@ fn a_step_not_shown_to_close_gives_no_place() {
     let own = |half: f64| over((y, half, half), 0.0, LEFT).unwrap().1;
     assert!(matches!(own(1e-10), Ok(Some(_))));
     let open = own(3e-9).unwrap_err();
-    assert_eq!(open.predicate, Some(super::PolishRead::Closed.erased()));
+    assert_eq!(open.predicate, super::PolishRead::Closed.erased());
 }
 
 /// **Two curves whose points stand still can cross at a moving place**: a

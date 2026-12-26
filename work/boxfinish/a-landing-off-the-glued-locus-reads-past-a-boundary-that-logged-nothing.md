@@ -30,8 +30,9 @@ The first is driven below; the other two are read.
 **Driven 2026-12-26**, by `curved_face_arm` and then `settled_on_locus`, at plain `Interval` and ε = 1e-9.
 A unit wall with a steep rim, against a wall of radius 2 round it that ends at a height near where the rim
 crosses the ruling the two are tangent along, with a vertex on its end's rim where the steep rim passes.
-The vertex is within 7e-10 m of the steep rim, over the box and at the members. The box turns the ruling by
-1e-11 to 1e-10, which slides the crossing by 1 to 30 escalations.
+The box turns the ruling by ±1e-11 to ±3e-10, which slides the crossing by half an escalation to 30. In
+the thirty closed boxes looked at one by one the vertex is within 7e-10 m of the steep rim, at the box's
+middle and at two members.
 
 - Of 90 boxes, 53 closed with nothing on the log: 24 landed in the face, 24 outside it, 5 on the vertex.
 - One of those that landed in the face: ±1e-10, the crossing slid by ±3 escalations, the face's end 1.5
