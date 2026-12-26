@@ -1413,12 +1413,14 @@ pub(crate) fn census_of_arrivals<T: Decide + crate::props::AtRestPolicy + Bounds
 /// gate confirmed already, the first `confirmed` of them, and those this
 /// read has recorded since, which it confirms.
 ///
-/// **For a door that added no material**: a split parts it, and a shell is
-/// its operand less that operand's inward offset. Each solid of the result
-/// lies within the operand solid it descends from, and the two of a pair
-/// read here descend from different ones, so where they overlap, those did:
-/// an overlap found here is that old one, and nothing is said of it. A
-/// touch is read for sides where it stands
+/// **An overlap found here is said nowhere from here.** A split parts
+/// material, and a shell is its operand less that operand's inward offset:
+/// each solid of the result lies within the operand solid it descends from,
+/// and the two of a pair read here descend from different ones, so where
+/// they overlap, those did, and the overlap is the operand's. A door that
+/// adds material states what that material overlaps itself
+/// ([`crate::AddedMaterial`]), so an overlap here is the operand's or one
+/// that is stated already. A touch is read for sides where it stands
 /// ([`read_touch`]): two materials that meet there are the old overlap
 /// again, a rest is handed on for its record, and one that does not read
 /// is said undecided.
@@ -1465,11 +1467,10 @@ enum Asked<'s, 'a> {
     },
 }
 
-/// **`errors` less what a door that added no material carried**
-/// ([`census_of_made`]): an overlap is the operand's, and so is a touch
-/// where the two materials meet. A touch that does not read is said
+/// **`errors` less the overlaps** ([`census_of_made`] says whose each is),
+/// and less each touch where the two materials meet. A touch that does not read is said
 /// undecided, and every other finding stands.
-fn less_the_operands_overlaps<T: geom_brep::ScalarLanes>(
+fn less_the_overlaps<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     geo: &Geo<T>,
     declared: &Declared,
@@ -1675,7 +1676,7 @@ fn census_with<T: Decide + crate::props::AtRestPolicy + Bounds>(
     let unconfirmed = match made {
         None => contacts,
         Some(confirmed) => {
-            errors = less_the_operands_overlaps(body, &geo, &declared, band, errors);
+            errors = less_the_overlaps(body, &geo, &declared, band, errors);
             since.extend(contacts.rows().iter().skip(confirmed).cloned());
             &since
         }
@@ -3854,7 +3855,7 @@ fn edges_overlap<T: geom::StoresFoot>(
 pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
     body: &Body<T>,
     band: Band,
-) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<Vec<CollinearOverlap<T>>, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let pad = sweep_pad(band);
     // cover-reader: prunes — line edges' boxes give the coincident-edge pass its candidates: a loose box hands the parallel screen more pairs, which it parts
@@ -3872,7 +3873,7 @@ pub(crate) fn collinear_overlaps<T: geom::StoresFoot + Bounds>(
                 let met = read.as_ref().ok().map(Option::as_ref);
                 (met_or_clear(met).0, read)
             });
-            if let Some(span) = read.map_err(|why| (edges, why))? {
+            if let Some(span) = read.map_err(|diag| (edges, CollinearMargin { diag }))? {
                 found.push(CollinearOverlap {
                     edges,
                     ends: span_ends(ea, span),
@@ -3902,7 +3903,7 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
     body: &Body<T>,
     pair: [EdgeKey; 2],
     band: Band,
-) -> Result<bool, ([EdgeKey; 2], Indeterminate)> {
+) -> Result<bool, ([EdgeKey; 2], CollinearMargin)> {
     let edges = line_edges(body);
     let Some(ea) = edges.iter().find(|e| e.key == pair[0]) else {
         return Ok(true);
@@ -3915,10 +3916,25 @@ pub(crate) fn line_holds_another_edge<T: geom::StoresFoot>(
         |eb| {
             edges_overlap(body, ea, eb, band)
                 .map(|overlap| overlap.is_some())
-                .map_err(|why| ([ea.key, eb.key], why))
+                .map_err(|diag| ([ea.key, eb.key], CollinearMargin { diag }))
         },
-        |(_, why)| Ok(Refusal::Margin(*why)),
+        |(_, why)| Ok(Refusal::Margin(why.diag)),
     )
+}
+
+/// **An overlap of two straight edges on one line left undecided**, by
+/// whichever of the pass's readings refused it. Only this module builds
+/// one, from [`edges_overlap`]'s refusal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct CollinearMargin {
+    diag: Indeterminate,
+}
+
+impl CollinearMargin {
+    /// The reading.
+    pub(crate) const fn reading(&self) -> Indeterminate {
+        self.diag
+    }
 }
 
 /// The escalation a reading pushed where it returned escalated: the
@@ -14466,6 +14482,7 @@ pub(crate) fn carrier_frame<T: Real>(surface: &geom::Surface<T>) -> Option<[Vec3
         geom::Surface::Cylinder { frame, .. }
         | geom::Surface::Cone { frame, .. }
         | geom::Surface::Sphere { frame, .. }
+        | geom::Surface::Spheroid { frame, .. }
         | geom::Surface::Torus { frame, .. }
         | geom::Surface::Spindle { frame, .. } => {
             let (u_ref, axis) = (frame.u_ref(), frame.axis());
@@ -15174,7 +15191,7 @@ fn sweep_cross_solid_backstop<T: Decide + crate::props::AtRestPolicy + Bounds>(
         errors,
     );
     // Whether one solid lies in another's material is a question of overlaps
-    // alone, and a door that added no material made none.
+    // alone, which a door's read says nothing of ([`census_of_made`]).
     if !matches!(cands.reads, PairScope::Made(_)) {
         backstop_instance_containment(
             body, geo, declared, same_side, answered, band, tol, cands, trace, errors,
@@ -22146,27 +22163,15 @@ mod tests {
     #[test]
     fn the_isolator_pair_answers_false_with_the_door_in_hand_too() {
         let tol = Tol::witness();
-        let post: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.30, 0.20), (0.60, 0.20), (0.60, 0.42), (0.30, 0.42)],
-            0.0,
-            0.5,
-            tol,
-        );
-        let shelf: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
-            &[(0.0, 0.0), (0.9, 0.0), (0.9, 0.30), (0.0, 0.30)],
-            0.5,
-            0.54,
-            tol,
-        );
+        let seat = crate::test_support_fixtures::straddle_seat(tol);
         let block: crate::test_support_fixtures::Prism<f64> = crate::test_support_fixtures::prism_z(
             &[(0.10, 0.30), (0.30, 0.30), (0.30, 0.50), (0.10, 0.50)],
             0.5,
             0.54,
             tol,
         );
-        let post_top = post.top_face;
-        let mut body = post.body;
-        let _ = crate::graft_disjoint_all_keyed(&mut body, &shelf.body).unwrap();
+        let post_top = seat.post_top;
+        let mut body = seat.body;
         let bkeys = crate::graft_disjoint_all_keyed(&mut body, &block.body).unwrap();
         let block_bottom = bkeys.face(block.bottom_face).unwrap();
         for region in [Some(RegionLane::certified()), None] {

@@ -27,3 +27,15 @@ Closing it means reproducing it on main. Where it is red there, bisect it
 and decide whether the tie the join refuses is a real tie at this pose.
 
 - 2026-12-24 (tracker clean-up): P2, banded: it is unverified on a clean main. If the row is red there, an ordinary subtract refuses, and the band rises.
+
+## Read 2026-12-26 (nothing run)
+
+Can a tie between pairs still refuse here? Only in a round that is not all
+mutual. `first_pair` (`crates/topo/src/boolean/join.rs`) now takes
+`FreeOf::Band` where every germ is its nearest's nearest, so such a round
+commits a tied pair instead of returning `JoinPairsTied`; otherwise it stays
+`FreeOf::Nothing` and refuses. A tie between one germ's partners is another
+refusal, `JoinPartnersTied` (`nearest_of`). A rod cut on a symmetric donut
+likely gives mutual pairs, but the round at this pose was not traced. The test
+now uses `rod_y(2.45, 0.1)`, a rod along `y` through `(2.45, 0, 0)`, and its
+doc says it builds at its volume. Next step: one run of the test on main.

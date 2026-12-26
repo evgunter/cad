@@ -49,3 +49,19 @@ reads 33 `Embedded` and 6 `Crosses(Coincidence)`. The coincidences are at
 1.7e-15 to 1.9e-15, between faces such as `7v5` × `13v5`, `14v3` × `17v1`
 and `11v7` × `18v1`, so there is no `Departure` refusal on `1v1` × `18v1`.
 The row was not re-measured on `embedgate/gate`.
+
+## Read 2026-12-26 (nothing run)
+
+- "Presented by no arm" no longer holds for a vertex passed more than once:
+  `crates/topo/src/injective.rs` now has `read_by_visits`, `visited_alone`
+  and `read_visits`, which read one corner per visit of the loops
+  (`Presentation::Sectors`) on a plane or a cylinder.
+- They do not reach this row's pair. `read_by_visits` answers `None` unless
+  the pair shares the vertex and no edge there, and the top face and the
+  wedge wall share the ring's edge `14v3`, which ends at the tie.
+- A plane's visits of two lines are read at any angle (`visit_reads`), so the
+  three sectors at `MEET` are of a kind it reads, were the edge not shared.
+- `PointTies` is still in no file under `crates/`, so on this checkout the
+  three stored vertices are not one shared vertex by that route.
+- What is left is therefore narrower than the title: a multiply passed
+  vertex with one of its edges shared.
