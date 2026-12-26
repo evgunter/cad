@@ -17,7 +17,8 @@
 //!
 //! A curved face of the other solid parts nothing. It is left out where it
 //! is certified clear of the added material. Elsewhere a point that lies in
-//! both is looked for, and where none is found the pair is said undecided.
+//! both is looked for, the cell halved some times over, and where none is
+//! found the pair is said undecided.
 
 use geom_core::interval::{certified_hi, certified_lo, middle_of};
 use geom_core::k_stats::{TestSite, mark_outcome};
@@ -76,6 +77,8 @@ struct Cell<T: Real> {
     faces: Vec<usize>,
     /// The last face of the other solid that parted it off.
     reached: Option<FaceKey>,
+    /// How often it was halved for the curved faces in it.
+    halved: u32,
 }
 
 /// What a point says of the pair, and the face of the other solid there.
@@ -245,6 +248,7 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> 
             ],
             faces: (0..held.len()).collect(),
             reached: None,
+            halved: 0,
         };
         let mut open = vec![whole];
         let mut undecided = None;
@@ -339,29 +343,27 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> 
         let (own, theirs): (Vec<usize>, Vec<usize>) =
             cell.faces.iter().partition(|&&k| held[k].of != Of::Other);
         let own: Vec<usize> = own.into_iter().filter(enters).collect();
-        // Parted by the first of `by`, both parts read with the rest and with
-        // `also`.
-        let two = |by: &[usize], also: &[usize], reached: Option<FaceKey>| {
-            let (first, rest) = (by[0], &by[1..]);
-            let Read::Flat(flat) = &held[first].read else {
-                unreachable!("a cell is parted by a flat face")
-            };
+        // Parted by `sheet`, both parts read with `faces`.
+        let two = |sheet: Sheet<T>, faces: Vec<usize>, reached, halved| {
             let side = |normal| {
                 let mut part = Cell {
                     sides: cell.sides.clone(),
-                    faces: rest.iter().chain(also).copied().collect(),
+                    faces: faces.clone(),
                     reached,
+                    halved,
                 };
-                part.sides.push(Sheet {
-                    normal,
-                    ..flat.sheet
-                });
+                part.sides.push(Sheet { normal, ..sheet });
                 part
             };
-            Part::Two([side(flat.sheet.normal), side(-flat.sheet.normal)])
+            Part::Two([side(sheet.normal), side(-sheet.normal)])
+        };
+        let sheet = |k: usize| match &held[k].read {
+            Read::Flat(flat) => flat.sheet,
+            Read::Curved(_) => unreachable!("a cell is parted by a flat face"),
         };
         if !own.is_empty() {
-            return two(&own, &theirs, cell.reached);
+            let rest = own[1..].iter().chain(&theirs).copied().collect();
+            return two(sheet(own[0]), rest, cell.reached, cell.halved);
         }
 
         let at = centre(&corners);
@@ -393,19 +395,24 @@ impl<T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'_, T> 
         }
         if let Some(&first) = flat.first() {
             let rest: Vec<usize> = flat[1..].iter().chain(&curved).copied().collect();
-            return two(&[first], &rest, Some(held[first].face));
+            return two(sheet(first), rest, Some(held[first].face), cell.halved);
         }
         if !curved.is_empty() {
             let both = |at: &[f64; 3]| {
                 solids.adds(*at, self.band, self.tol) == Adds::Yes
                     && inside(*at) == Some(SolidContainment::In)
             };
-            let near = toward(&corners, at);
-            return near
-                .into_iter()
-                .chain(self.places_of(&curved, held, at))
-                .find(both)
-                .map_or_else(|| found(at, false), |at| found(at, true));
+            let looked = || {
+                let near = toward(&corners, at).into_iter();
+                near.chain(self.places_of(&curved, held, at)).find(both)
+            };
+            return if let Some(at) = (cell.halved == 0).then(looked).flatten() {
+                found(at, true)
+            } else if cell.halved < HALVINGS {
+                two(halving(&corners, at), curved, reached, cell.halved + 1)
+            } else {
+                found(at, false)
+            };
         }
         if there == Some(SolidContainment::Out) {
             Part::Clear
@@ -481,6 +488,35 @@ enum Part<T: Real> {
     Found(Found),
 }
 
+/// How often a cell that curved faces enter is halved in search of a place in
+/// both solids: a recorded run dial, and past it the cell is said undecided.
+// work-bound: cap — says the pair undecided
+const HALVINGS: u32 = 6;
+
+/// The plane through `at` across the longest side of the box of `corners`.
+fn halving<T: geom_core::SpanLocate>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T> {
+    let places = || corners.iter().map(|&x| middle(x));
+    let long = [0, 1, 2].map(|k| {
+        let (lo, hi) = places().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), x| {
+            (lo.min(x[k]), hi.max(x[k]))
+        });
+        hi - lo
+    });
+    let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
+    let (normal, axes) = if long[0] >= long[1] && long[0] >= long[2] {
+        (x, [y, z])
+    } else if long[1] >= long[2] {
+        (y, [z, x])
+    } else {
+        (z, [x, y])
+    };
+    Sheet {
+        at: place(at),
+        normal,
+        axes,
+    }
+}
+
 /// How far from a place on a boundary toward the inside of a cell the places
 /// looked at stand, of the whole way.
 const ALONG: [f64; 3] = [1.0 / 1024.0, 1.0 / 32.0, 0.25];
@@ -491,10 +527,7 @@ fn between(a: [f64; 3], b: [f64; 3], s: f64) -> [f64; 3] {
 }
 
 /// Places from each corner of a cell toward `at`, a place inside it.
-fn toward<T: Real>(corners: &[Point3<T>], at: [f64; 3]) -> Vec<[f64; 3]>
-where
-    T: geom_core::SpanLocate,
-{
+fn toward<T: geom_core::SpanLocate>(corners: &[Point3<T>], at: [f64; 3]) -> Vec<[f64; 3]> {
     corners
         .iter()
         .flat_map(|&corner| ALONG.map(|s| between(middle(corner), at, s)))

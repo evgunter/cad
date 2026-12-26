@@ -159,7 +159,7 @@ fn leaned(others: &[Body<f64>], enclosed: &[Body<Interval>], slope: f64, want: S
 #[test]
 fn what_a_leaning_wall_adds_is_read_against_each_solid() {
     type Spans = [(f64, f64); 3];
-    let rows: [(&str, Spans, Said); 9] = [
+    let rows: [(&str, Spans, Said); 10] = [
         (
             "one it reaches",
             [(4.5, 6.0), (1.0, 2.0), (0.0, 2.0)],
@@ -172,6 +172,11 @@ fn what_a_leaning_wall_adds_is_read_against_each_solid() {
         ),
         (
             "a slab through the wedge",
+            [(3.0, 9.0), (-1.0, 4.0), (1.0, 1.2)],
+            Said::Overlap,
+        ),
+        (
+            "a slab above the wedge",
             [(3.0, 9.0), (-1.0, 4.0), (2.5, 3.0)],
             Said::Clear,
         ),
@@ -279,6 +284,34 @@ fn a_ball_is_read_against_the_wedge() {
     ] {
         println!("r {r}, x {x}, z {z}");
         leaned(&[ball(r, x, z)], &[ball(r, x, z)], 0.5, want);
+    }
+}
+
+/// **A ball that dips into the wedge by little** is never passed over: over
+/// its slope and over its top edge, `dip` deep and as far off. A dip of a
+/// third of its radius is found.
+#[test]
+fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
+    let k = 1.25_f64.sqrt();
+    let diagonal = core::f64::consts::FRAC_1_SQRT_2;
+    for dip in [1e-1_f64, 1e-2, 1e-4] {
+        for (r, sign) in [(0.3, 1.0), (0.3, -1.0), (0.05, 1.0), (0.05, -1.0)] {
+            let away = r - sign * dip.min(r / 2.0);
+            for [x, z] in [
+                [4.85 + away * k, 1.7],
+                [5.0 + away * diagonal, 2.0 + away * diagonal],
+            ] {
+                let ball = ball_poled_z_at(r, Vec3::new(x, 1.5, z), tol());
+                let read = leaned_at::<f64>(&[ball], 0.5);
+                if sign > 0.0 {
+                    assert_ne!(said(&read), Said::Clear, "r {r} by {dip}: {read:?}");
+                    let found = said(&read) == Said::Overlap;
+                    assert!(found || dip < 1e-1, "r {r} by {dip}: {read:?}");
+                } else {
+                    assert_ne!(said(&read), Said::Overlap, "r {r} by {dip}: {read:?}");
+                }
+            }
+        }
     }
 }
 
