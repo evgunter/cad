@@ -128,3 +128,24 @@ solid and `TouchInterference` between two, or
 (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
 The title and list above are narrowed to the point lane, a recorded
 crossing and the vertex confirms.
+
+## Read 2026-12-26 (nothing run)
+
+The lanes this row still lists, read again on main; all are as it says.
+
+- `census/point.rs`, `face_face` takes no `Reading`, so the gate's
+  `Reading::Sides` does not reach it. `sphere_sphere` confirms an internal
+  touch (the smaller sphere inside the larger, `coincident` at
+  `big - small`) as well as an external one. Which of the two is contact
+  depends on the faces' material sides, and `sphere_sphere` is handed only
+  centres, radii and arms.
+- `census.rs`, `confirm_vertex_vertex`, `confirm_vertex_on_edge` and
+  `confirm_vertex_on_face` take no `Reading` either. The first reads one
+  distance and is not handed the body, so a cone test there needs
+  `&Body` added to its arguments.
+- `confirm_edge_edge` has the `Reading`, and drops it at
+  `EdgesMeeting::Point`.
+
+Next step: the point lane is the smallest, since `sphere_sphere` already
+tells the external touch from the internal one and only the two faces'
+senses are missing.

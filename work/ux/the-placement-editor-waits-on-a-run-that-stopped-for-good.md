@@ -48,3 +48,17 @@ draft's bodies between two spaces are never pressable there.
 Next step: a test of "a new space" over a stopped run, and `relating` asked by
 the nodes it reads. If `relating` gets a row of its own, this one can close on
 that test.
+
+## Second read 2026-12-26 (nothing run)
+
+**Not done.** `DocSession::relating` still answers `None` while `busy()`, and
+`relating_shown` (which the placement tool in `pane/create.rs` draws) then
+gives the last answer as not to be pressed. `busy()` needs `run.is_whole()`,
+so it stays true of a `Reach::Stopped` run: that part of the editor still asks
+for the whole run and not for the nodes that it reads. The draft itself does
+ask by node (`run_for_draft`).
+A test does open the editor over a stopped run, which the read above missed:
+`the_app_takes_what_does_not_read_the_row_and_says_what_it_could_not_try`
+(`tests/review_10479.rs`) presses "a new space" on a copy that reads the row
+that ran out, and gets "this could not be tried". Left: the same press on a
+copy that settled, seen taken in the app, and `relating`.

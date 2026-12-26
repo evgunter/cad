@@ -40,3 +40,9 @@ passing it on is no new plumbing. What is missing is the member:
 only, and `wire_clearance` hands it no index values. So a seat that is a
 member's own body likely needs those values passed too, or a witness
 narrowed per member as the loop does with `overlay.at(&bound)`.
+
+`Witnessing::bodies` already reads a node that is a family, as the body
+at `index` among all the bodies the family's read gathers. A member's own
+seat, read under the overlay, likely carries an index within that member
+instead, so handing over the run's witness unchanged could read another
+member's body. That mapping is the part to check first.

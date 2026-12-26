@@ -2,8 +2,9 @@
 id: the-notation-to-unit-map-is-written-four-times-over-three-dimension-enums
 kind: issue
 title: The notation-to-unit map is written four times over three dimension enums
-status: open
+status: closed
 opened: 2026-11-20
+closed: 2026-12-26
 priority: P2
 cost: M
 parent: patherror-display-renders-float-noise
@@ -43,3 +44,10 @@ Whether the four copies still stand: they do not. `quantity::Notation::unit_of` 
 - `viewer::readout::dimension` is `geom_core::Dimension::of(unit.quantity())`.
 
 Three enums remain, each mapped to `UnitQuantity` once, which is the row's second allowed shape. The row looks done; what is left is to confirm that nothing else was wanted and close it.
+
+## Closed
+
+Second read 2026-12-26 (nothing run). The fold the row asks for is in: `quantity::Notation::unit_of` is the one match from a quantity to a notation's unit, and `Notation::with` beside it is its inverse, which has to stay a match of its own.
+`geom_core::Dimension::unit`, the viewer's `WorkingNotation::unit` and `editor_core::UnitSym::canonical_for` all go through `unit_of`. `readout::dimension` is `Dimension::of(unit.quantity())`, and `readout::dimension_of` is gone.
+Each enum is mapped to `UnitQuantity` once: `geom_core::Dimension::quantity` (with its inverse `of`) and `editor_core::Dimension::quantity`, where `Count` is its own `None` arm.
+Outside the row's four sites, `canonical_unit` (`crates/pncad-py/src/errors.rs`) still writes `m` and `rad` by hand over `editor_core::Dimension`. It takes no notation, so it is not one of the copies this row counts.

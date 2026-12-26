@@ -28,3 +28,11 @@ Found by the r1 review of PR 7225 (MINOR 2) and filed by that PR's lane.
   returns the in-trim foot with an `In`. What is missing is only the source of
   candidate points. `face_extreme_points` filters `Crest`s, so a net's feet
   would need to enter beside them.
+
+## Second read 2026-12-26 (nothing run)
+
+Not done. `cover::carrier_crests` still returns `None` for `Surface::Nurbs`
+and `Surface::Approx` (and `Surface::Spheroid`), so `face_extreme_points`
+gives no point there, and nothing else in it adds a net's feet. The docs of
+`ValidationError::SessionBoxUnshown` still say that no point is read on such
+a face. The candidates that "The shape of a fix" names are left to build.

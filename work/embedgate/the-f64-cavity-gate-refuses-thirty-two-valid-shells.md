@@ -359,3 +359,13 @@ So until the switch lands, a shelled document's witness cannot
 certify at its own nominal. The parity test
 (`crates/editor-core/tests/the_lanes_record_alike_at_the_nominal_interval.rs`)
 pins `vessel` and `cup` to this row; the switch removes both pins.
+
+## Read 2026-12-26 (nothing run)
+
+What does the switch still wait on? On main `CavityGate::at` (`crates/topo/src/shell.rs`) still answers
+`WaitsOnTheEngineRows` wherever `clearance_lane` is `None`, and both f64 pins are still in place
+(`shell5_r2_probes`, `a_move_through_a_neighbour_inverts_the_body`). But of the six rows in `refs`, five are
+closed: the thin torus, the eight tour bodies, the plane cap, the departure corner and the cavity ask's
+cost. Only `the-at-rest-gate-certifies-embedding` is open. So the wait as `refs` states it is mostly over,
+and the refusal count in the title is from November. The next step is to ask the listed rows again with the
+switch on.

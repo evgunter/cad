@@ -59,3 +59,24 @@ does not settle it.
 If a second site needs what it drops, the door should carry it: an answer hands
 back what was held, and dropping that takes a reason, as
 `k_stats::OneSided::prunes` does.
+
+## Read 2026-12-26 (nothing run)
+
+On two of the five sites "to settle first":
+
+- `profile/src/seg.rs`, `Screen`: `Screen::before` answers "no contacts" on
+  `clear` and drops `unshown`. The three `Screen::of` closures read here (the
+  line pair's `apart` both ways, line and arc, arc and arc) are each an `||` of
+  proofs, so one proof that holds gives "clear", and what is dropped is an
+  earlier alternative that did not. Likely sound: a member that decides the
+  earlier one otherwise still has the later proof. The reason at the site speaks
+  of "not shown clear" alone, so it is the text that lacks this case.
+- `half_angle.rs`, `certified_subdivision_touching`: on `Ok(walk)` from
+  `walk(false)` it returns `walk.held()` and never looks at `open`. `held`'s doc
+  says that the walk refused nothing it answers, which speaks of refusals and
+  not of `open`. No check there that `open` is empty, so the claim that the walk
+  leaves nothing is not enforced at this site.
+- `curve_face/pose.rs`, the spiric's prune: `spiric_convention` is
+  `geom::spiric_regime`, whose two decisions (off the axis, two ovals) are each
+  taken with `?`. So `Ok(TwoOvals)` likely has nothing undecided beside it, and
+  what is dropped there is the refusal's.
