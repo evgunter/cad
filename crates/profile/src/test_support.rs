@@ -53,6 +53,64 @@ pub fn every_state() -> Vec<TipState> {
     states
 }
 
+/// **Where `text` names a step as one door's code spells it**, one line
+/// each: a call, an `_` name outside backticks, and a name in backticks
+/// whose phrase does not stand before it (`path::words`, "A step in a
+/// sentence"). It cannot see a step that the text names by neither.
+#[must_use]
+pub fn step_misspellings(text: &str) -> Vec<String> {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    // Each name, with the words that say it.
+    let mut names: Vec<(String, Vec<&str>)> = vec![
+        ("arrives_tangent".to_owned(), vec!["arriving tangent"]),
+        ("End".to_owned(), vec!["by its end"]),
+    ];
+    for &verb in Verb::ALL {
+        let spelled = verb.to_string();
+        let name = spelled.split('(').next().unwrap_or(&spelled).to_owned();
+        let mut phrases = vec![verb.phrase()];
+        phrases.extend(verb.states().iter().map(|&at| verb.phrase_at(Some(at))));
+        if verb == Verb::Cusp {
+            phrases.push("cusp");
+        }
+        match names.iter_mut().find(|(known, _)| *known == name) {
+            Some((_, known)) => known.extend(phrases),
+            None => names.push((name, phrases)),
+        }
+    }
+    let mut out = Vec::new();
+    for (name, phrases) in &names {
+        for (at, _) in text.match_indices(name.as_str()) {
+            let (before, after) = (&text[..at], &text[at + name.len()..]);
+            if before.ends_with(word) || after.starts_with(word) {
+                continue;
+            }
+            let wrong = if after.starts_with('(') {
+                "spelled as a call"
+            } else if !(before.ends_with('`') && after.starts_with('`')) {
+                if !name.contains('_') {
+                    continue;
+                }
+                "outside backticks"
+            } else {
+                let lead = &before[..before.len() - 1];
+                let said = lead.strip_suffix(" (").unwrap_or_default();
+                let said = said.trim_end_matches('"');
+                // One act by a choice of steps, the names listed.
+                let listed = (lead.rfind('(')).is_some_and(|open| {
+                    lead[..open].ends_with("give a direction ") && !lead[open..].contains(')')
+                });
+                if listed || phrases.iter().any(|phrase| said.ends_with(phrase)) {
+                    continue;
+                }
+                "without its phrase"
+            };
+            out.push(format!("`{name}` {wrong}: {text}"));
+        }
+    }
+    out
+}
+
 /// **The steps that take a leg end into `state`** — exhaustive, so a
 /// state the lattice gains has to be given a way in before this
 /// compiles. `None` for the entry, which no step reaches.
@@ -77,17 +135,29 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     let beyond = Step::At(Point2::new(-5.0, 25.0));
     Some(match state {
         TipState::Entry => return None,
-        TipState::Open => vec![fillet],
-        TipState::Angle => vec![fillet, Step::Angle(1.5)],
-        TipState::PlainPoint => vec![fillet, beyond],
+        TipState::Open => vec![Step::Tangent, fillet],
+        TipState::Angle => vec![Step::Tangent, fillet, Step::Angle(1.5)],
+        TipState::PlainPoint => vec![Step::Tangent, fillet, beyond],
         TipState::DirectedPoint => vec![],
-        TipState::DirectedPlain => vec![fillet, beyond, Step::Angle(0.75 * core::f64::consts::PI)],
+        TipState::DirectedPlain => vec![
+            Step::Tangent,
+            fillet,
+            beyond,
+            Step::Angle(0.75 * core::f64::consts::PI),
+        ],
         TipState::DirectedIncoming => vec![Step::Turn(0.5)],
-        TipState::RadiusArrival => vec![arrival(radius)],
-        TipState::RadiusArrivalAt => vec![arrival(radius), Step::At(Point2::new(10.0, 10.0))],
-        TipState::RadiusArrivalDir => vec![arrival(radius), Step::Angle(1.5)],
-        TipState::ViaArrival => vec![arrival(via(Target::Point(Point2::new(10.0, 10.0))))],
-        TipState::ViaArrivalStart => vec![arrival(via(Target::Start))],
+        TipState::RadiusArrival => vec![Step::Tangent, arrival(radius)],
+        TipState::RadiusArrivalAt => vec![
+            Step::Tangent,
+            arrival(radius),
+            Step::At(Point2::new(10.0, 10.0)),
+        ],
+        TipState::RadiusArrivalDir => vec![Step::Tangent, arrival(radius), Step::Angle(1.5)],
+        TipState::ViaArrival => vec![
+            Step::Tangent,
+            arrival(via(Target::Point(Point2::new(10.0, 10.0)))),
+        ],
+        TipState::ViaArrivalStart => vec![Step::Tangent, arrival(via(Target::Start))],
         TipState::ArcOnto => vec![Step::ArcOnto(Target::Point(Point2::new(20.0, 10.0)))],
         TipState::ArcOntoStart => vec![Step::ArcOnto(Target::Start)],
         TipState::Closed => vec![
@@ -97,35 +167,48 @@ pub fn way_in(state: TipState) -> Option<Vec<Step<f64>>> {
     })
 }
 
-/// **A program that leaves the tip in `state`**: the shortest lead
-/// that takes each state, then [`way_in`]. The fused and fillet ways
-/// in follow `at, angle 0`, which puts the tip at the origin heading
-/// `+x`; `turn`, `arc_onto` and the closing legs need a leg end, `at`
-/// then a leg to `(10, 0)`.
+/// **A program that leaves the tip in `state`**: the shortest lead that
+/// takes each state, then [`way_in`]. The fused and fillet ways in take
+/// their bearing from `at, angle 0`, which puts the tip at the origin
+/// heading `+x`, in place of the `tangent` that they take at a leg's end;
+/// `turn`, `arc_onto` and the closing legs need a leg end, `at` then a leg
+/// to `(10, 0)`.
 #[must_use]
 pub fn prefix(state: TipState) -> Vec<Step<f64>> {
     let at = Step::At(Point2::new(0.0, 0.0));
-    let lead = match state {
+    match state {
         TipState::Entry => return Vec::new(),
         TipState::PlainPoint => return vec![at],
         TipState::DirectedPlain => return vec![at, Step::Angle(0.0)],
-        TipState::DirectedPoint
-        | TipState::DirectedIncoming
-        | TipState::ArcOnto
-        | TipState::ArcOntoStart
-        | TipState::Closed => {
-            vec![at, Step::LineTo(Target::Point(Point2::new(10.0, 0.0)))]
+        _ => {}
+    }
+    let way = way_in(state).unwrap_or_default();
+    match way.split_first() {
+        Some((Step::Tangent, rest)) => [&prefix(TipState::DirectedPlain), rest].concat(),
+        _ => {
+            let leg = Step::LineTo(Target::Point(Point2::new(10.0, 0.0)));
+            [vec![at, leg], way].concat()
         }
-        _ => prefix(TipState::DirectedPlain),
-    };
-    [lead, way_in(state).unwrap_or_default()].concat()
+    }
 }
 
-/// **Every scalar a validated profile stores but its directions**, in one
+/// The ellipse arm of a match whose fixtures hold none.
+///
+/// # Panics
+///
+/// Always: a fixture that reaches it holds a kind its row does not read.
+#[track_caller]
+#[allow(clippy::panic)] // a fixture helper: a test fails by it
+pub fn no_ellipse_arc() -> ! {
+    panic!("no fixture here holds an ellipse arc")
+}
+
+/// **Every scalar a validated profile stores but its minted directions**, in one
 /// fixed order: the plane's twelve placement components, then per loop
-/// each vertex, each segment's ends, and an arc's centre, radius and
-/// sweep. The walk the rows that hold one canonical form against another
-/// read bits off. The directions a kind holds are left out: a lift
+/// each vertex, each segment's ends, and its carrier's own numbers: an
+/// arc's centre, radius and sweep, or an ellipse arc's centre, principal
+/// direction, semi-axes and sweep. The walk the rows that hold one canonical form against another
+/// read bits off. The directions a kind mints at its vertices are left out: a lift
 /// carries the `f64` mint's directions as points, where validating at an
 /// interval scalar mints them with the scalar's own width, so the two
 /// forms differ there by construction (`validated_map`'s lift row).
@@ -139,8 +222,16 @@ pub fn stored_scalars<T: Real>(vp: &crate::ValidatedProfile<T>) -> Vec<T> {
         }
         for s in lp.segments() {
             out.extend([s.start.x, s.start.y, s.end.x, s.end.y]);
-            if let crate::SegmentKind::Arc { arc, .. } = s.kind {
-                out.extend([arc.centre.x, arc.centre.y, arc.radius, arc.sweep]);
+            match s.kind {
+                crate::SegmentKind::Line { .. } => {}
+                crate::SegmentKind::Arc { arc, .. } => {
+                    out.extend([arc.centre.x, arc.centre.y, arc.radius, arc.sweep]);
+                }
+                crate::SegmentKind::Ellipse { ellipse: e, .. } => {
+                    let u = e.principal.get();
+                    out.extend([e.centre.x, e.centre.y, u.x, u.y]);
+                    out.extend([e.semi_u, e.semi_v, e.sweep]);
+                }
             }
         }
     }
@@ -168,6 +259,9 @@ pub fn decided_facts<T: Real>(vp: &crate::ValidatedProfile<T>) -> String {
                 crate::SegmentKind::Line { .. } => out.push_str(" L"),
                 crate::SegmentKind::Arc { turn, .. } => {
                     let _ = write!(out, " {turn:?}");
+                }
+                crate::SegmentKind::Ellipse { turn, .. } => {
+                    let _ = write!(out, " ellipse {turn:?}");
                 }
             }
         }
@@ -246,7 +340,12 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
-                .tangent_arc_to(Point2::new(l(3.0), q), t)
+                .arc_to(
+                    crate::End {
+                        p: Point2::new(l(3.0), q),
+                    },
+                    t,
+                )
                 .unwrap()
                 .line_to(p(0.0, far), t)
                 .unwrap()
@@ -263,7 +362,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .toward(l(1.0), l(0.0), t)
                 .unwrap()
-                .tangent_arc_to(p(0.25, 1.0), t)
+                .arc_to(crate::End { p: p(0.25, 1.0) }, t)
                 .unwrap()
                 .arc_onto(crate::Start, t)
                 .unwrap()
@@ -362,6 +461,7 @@ pub fn arc_verb_loop<T: crate::ArcCarrierScalar>(
                 .unwrap()
                 .line(l(1.0), t)
                 .unwrap()
+                .tangent()
                 .arc_fillet(
                     crate::Radius {
                         r: q,

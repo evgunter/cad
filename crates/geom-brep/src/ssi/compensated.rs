@@ -25,8 +25,9 @@
 //! infinity, and the reading is `None` (the interval readings stand
 //! alone).
 
-use geom_core::Interval;
+use geom_core::canonical_form::{Constants, FormTerm};
 use geom_core::exact::Dd;
+use geom_core::{Bounds as _, Interval};
 
 /// The unit roundoff, `2⁻⁵³`.
 // bare-rounding: exact-arith — an error-free transformation, computing exactly.
@@ -54,6 +55,27 @@ impl ErrorBounded {
         Self::checked(Dd::of(x), 0.0)
     }
 
+    /// Every real `i` holds: its middle, and how far its ends are from it.
+    /// Poisoned where `i` does not certify, so nothing computed from it has
+    /// an enclosure.
+    pub(crate) fn within(i: Interval) -> Self {
+        let Some(ends) = i.ends() else {
+            return Self::checked(Dd::of(0.0), f64::INFINITY);
+        };
+        let mid = geom_core::bracket_mid(ends.pair());
+        let err = Dd::difference(ends.hi(), mid)
+            .hi()
+            .max(Dd::difference(mid, ends.lo()).hi());
+        Self::checked(Dd::of(mid), if err > 0.0 { up(err) } else { err })
+    }
+
+    /// The value the bound is about, exactly.
+    #[cfg(test)]
+    pub(in crate::ssi) fn middle(self) -> geom_core::exact::Dyadic {
+        use geom_core::test_support::exact;
+        exact(self.value.hi()).plus(&exact(self.value.lo()))
+    }
+
     /// `a − b`, exactly.
     pub(crate) fn difference(a: f64, b: f64) -> Self {
         Self::checked(Dd::difference(a, b), 0.0)
@@ -78,13 +100,6 @@ impl ErrorBounded {
         up(self.value.hi().abs() + self.value.lo().abs())
     }
 
-    fn neg(self) -> Self {
-        Self {
-            value: -self.value,
-            err: self.err,
-        }
-    }
-
     /// The sum ([`Dd`]'s, at most `3u² + 13u³` relative).
     pub(crate) fn add(self, y: Self) -> Self {
         let z = Self::checked(self.value + y.value, 0.0);
@@ -93,7 +108,7 @@ impl ErrorBounded {
     }
 
     pub(crate) fn sub(self, y: Self) -> Self {
-        self.add(y.neg())
+        self.add(-y)
     }
 
     /// The product ([`Dd`]'s, at most `4u²` relative).
@@ -153,6 +168,47 @@ impl ErrorBounded {
     }
 }
 
+impl core::ops::Neg for ErrorBounded {
+    type Output = Self;
+
+    fn neg(self) -> Self {
+        Self {
+            value: -self.value,
+            err: self.err,
+        }
+    }
+}
+
+/// A coordinate at a point: a canonical form over it is the form's value
+/// there, with its bound.
+impl FormTerm<Self> for ErrorBounded {
+    fn plus(&self, other: &Self) -> Self {
+        self.add(*other)
+    }
+
+    fn minus(&self, other: &Self) -> Self {
+        self.sub(*other)
+    }
+
+    fn times(&self, other: &Self) -> Self {
+        self.mul(*other)
+    }
+
+    fn squared(&self) -> Self {
+        self.mul(*self)
+    }
+
+    fn scaled(&self, c: Self) -> Self {
+        c.mul(*self)
+    }
+}
+
+impl Constants<Self> for ErrorBounded {
+    fn raised(&self, c: Self) -> Self {
+        self.add(c)
+    }
+}
+
 /// The `p + 1` B-spline basis values of degree `p` at `u` on span `s`
 /// of the knot list `knots` (Cox–de Boor, as `geom_core`'s basis row):
 /// every knot difference and `u` minus a knot exact, the rest
@@ -188,10 +244,10 @@ pub(crate) struct PointCell<'a> {
     pub(crate) window: &'a [([f64; 3], f64)],
 }
 
-/// An enclosure of the cell's point at `(u, v)`, a few ulps wide
-/// (module docs); `None` where a bound is poisoned or the cell is
-/// malformed.
-pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[Interval; 3]> {
+/// The cell's point at `(u, v)`, its [`ErrorBounded::enclosure`] a few
+/// ulps wide (module docs); `None` where the cell is malformed. A bound
+/// may be poisoned.
+pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[ErrorBounded; 3]> {
     let (pu, pv) = cell.degrees;
     if cell.window.len() != (pu + 1) * (pv + 1) {
         return None;
@@ -210,8 +266,49 @@ pub(crate) fn nurbs_point(cell: &PointCell<'_>, (u, v): (f64, f64)) -> Option<[I
             den = den.add(cw);
         }
     }
-    let [x, y, z] = num.map(|n| n.div(den).enclosure());
-    Some([x?, y?, z?])
+    Some(num.map(|n| n.div(den)))
+}
+
+/// `a · b`.
+pub(crate) fn dot(a: &[ErrorBounded; 3], b: &[ErrorBounded; 3]) -> ErrorBounded {
+    a[0].mul(b[0]).add(a[1].mul(b[1])).add(a[2].mul(b[2]))
+}
+
+/// **The rotation a stored `f64` frame stands for**, by columns: the
+/// polar factor `M(MᵀM)^(−1/2)` of the stored columns `m`, which
+/// [`geom_core::Real::enclose_rotation`] encloses in intervals. It is
+/// `M − ½·M·G` to within `(3/8)/(1 − η)·aᵣ·sⱼ` at row `r` of column `j`
+/// (that door's bound, derived in its implementation for
+/// [`Interval`]), with `G = MᵀM − I`, `η` its norm, `sⱼ` its row
+/// sums and `aᵣ = Σₗ |Mᵣₗ|·sₗ`. `None` for columns that are not a frame's
+/// to rounding (`η` past 2⁻²⁰), which the intervals alone then read.
+pub(crate) fn rotation(m: &[[f64; 3]; 3]) -> Option<[[ErrorBounded; 3]; 3]> {
+    let e = m.map(|c| c.map(ErrorBounded::exact));
+    let one = ErrorBounded::exact(1.0);
+    let g: [[ErrorBounded; 3]; 3] = core::array::from_fn(|i| {
+        core::array::from_fn(|j| {
+            let d = dot(&e[i], &e[j]);
+            if i == j { d.sub(one) } else { d }
+        })
+    });
+    let size = |x: ErrorBounded| up(x.magnitude() + x.err);
+    // Each sum below is of a few terms; the last `up` of each covers it.
+    let sums = g.map(|row| up(size(row[0]) + size(row[1]) + size(row[2])));
+    // The Frobenius norm is at most the sum of every entry's size.
+    let eta = up(sums[0] + sums[1] + sums[2]);
+    if eta.is_nan() || eta > 9.536_743_164_062_5e-7 {
+        return None;
+    }
+    let lever = up(0.375 / (1.0 - eta));
+    let half = ErrorBounded::exact(-0.5);
+    Some(core::array::from_fn(|j| {
+        core::array::from_fn(|r| {
+            let reach = up((0..3).map(|l| m[l][r].abs() * sums[l]).sum());
+            let mg = dot(&[e[0][r], e[1][r], e[2][r]], &g[j]);
+            let x = e[j][r].add(half.mul(mg));
+            ErrorBounded::checked(x.value, up(x.err + up(lever * reach * sums[j])))
+        })
+    }))
 }
 
 #[cfg(test)]
@@ -379,6 +476,69 @@ mod tests {
         }
     }
 
+    /// **A stored frame's rotation is its polar factor, to double-word
+    /// resolution**: a frame rounded off rigid (by `2⁻⁵³` of its entries)
+    /// against its polar factor worked out to 80 digits, whose nearest
+    /// double-words are below (`geom-core`'s
+    /// `polar_enclosure_contains_the_polar_factor`, its first case). Red
+    /// against the stored columns taken as the rotation, and against the
+    /// correction added in place of taken away.
+    #[test]
+    fn a_stored_frames_rotation_is_its_polar_factor() {
+        let stored = [
+            [
+                0.912_550_118_850_116_2,
+                0.397_310_876_097_922_65,
+                -0.096_934_763_222_179_63,
+            ],
+            [
+                -0.330_249_328_532_449_15,
+                0.855_712_849_467_326_7,
+                0.398_360_264_409_459_7,
+            ],
+            [
+                0.241_221_188_104_414_48,
+                -0.331_511_066_166_439_4,
+                0.912_092_512_532_958_6,
+            ],
+        ];
+        let polar = [
+            [
+                (0.912_550_118_850_116_2, -3.735_096_477_162_817e-19),
+                (0.397_310_876_097_922_65, -9.725_113_940_134_392e-18),
+                (-0.096_934_763_222_179_62, -3.405_261_525_450_975_7e-18),
+            ],
+            [
+                (-0.330_249_328_532_449_15, -1.277_325_676_294_998_6e-17),
+                (0.855_712_849_467_326_7, 1.904_019_607_697_056_4e-17),
+                (0.398_360_264_409_459_7, -6.668_885_206_506_417e-19),
+            ],
+            [
+                (0.241_221_188_104_414_5, -1.105_891_473_396_458_8e-17),
+                (-0.331_511_066_166_439_4, -6.015_646_458_024_062e-18),
+                (0.912_092_512_532_958_6, 1.657_412_085_692_033_5e-18),
+            ],
+        ];
+        let got = super::rotation(&stored).expect("a frame to rounding");
+        for (got, want) in got.iter().flatten().zip(polar.iter().flatten()) {
+            let gap = sum(&[
+                dy(got.value.hi()),
+                dy(got.value.lo()),
+                dy(want.0).negated(),
+                dy(want.1).negated(),
+            ]);
+            // The reference is itself rounded, at `2⁻¹⁰⁶` of an entry.
+            let allowed = got.err + 2.0_f64.powi(-106);
+            assert!(
+                gap.abs().minus(&dy(allowed)).sign() != Ordering::Greater,
+                "{got:?} misses {want:?} by more than its bound"
+            );
+            assert!(got.err <= 1e-30, "{got:?} is wide");
+        }
+        let skew = [[1.0, 0.0, 0.0], [1e-3, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        assert!(super::rotation(&skew).is_none(), "no frame's columns");
+    }
+
     /// The double-word bounds' absolute floor on these rows: `16u²` of
     /// terms near one (a sum of nine products, each with its own
     /// double-word error, and the basis's divisions before them).
@@ -411,7 +571,8 @@ mod tests {
         for k in 20..=40 {
             let h = 2.0_f64.powi(-k);
             for u in [0.5 - h, 0.5 + h] {
-                let [_, _, z] = nurbs_point(&cell, (u, 0.25)).expect("a trusted bound");
+                let [_, _, z] = nurbs_point(&cell, (u, 0.25)).expect("a cell of its size");
+                let z = z.enclosure().expect("a trusted bound");
                 let exact = h * h;
                 assert!(
                     z.lo() <= exact && exact <= z.hi(),

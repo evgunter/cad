@@ -146,13 +146,15 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The whole new argument, in order (D9: the order is data),
         /// each read lowered as [`DocEdit::SetParam`]'s read is, and
         /// each index of an indexed member as a slot's formula.
-        members: crate::Bodies<crate::BodyRead<Formula>>,
+        members: crate::Bodies<Formula>,
     },
-    /// **Write a loft's sections whole, each with its station**: the
-    /// edit that adds, drops or reorders a loft's sections, since a
-    /// section after the first stands where its station puts it and
-    /// [`DocEdit::SetMembers`] has none to give one. The list is stated
-    /// in full, as [`Node::Loft`] holds it; the degree is kept.
+    /// **Write a loft's sections whole, each with its station, and the
+    /// match they join by**: the edit that adds, drops or reorders a
+    /// loft's sections, since a section after the first stands where its
+    /// station puts it and [`DocEdit::SetMembers`] has none to give one,
+    /// and the edit that rewrites the match, since a strut ends once on
+    /// every section and so is written with them. Both are stated in
+    /// full, as [`Node::Loft`] holds them; the degree is kept.
     ///
     /// The rewritten loft is lowered by the insert door's own
     /// lowering (`lower_authored`) and written under the checks every
@@ -172,7 +174,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
     /// sections' ids (`names/README.md`, N1), so a kept section's names
     /// keep their spelling wherever it moves. A kept id must be a
     /// section of the loft and stand for one section
-    /// ([`EditError::SectionIdsRefused`]).
+    /// ([`EditError::SectionIdsRefused`]). The struts of `matching` state
+    /// the same by [`crate::LoftStrut::id`], held to the same rule
+    /// ([`EditError::StrutIdsRefused`]).
     SetLoftSections {
         /// The loft.
         node: RecipeNodeId,
@@ -184,6 +188,9 @@ pub enum DocEdit<P: crate::program::ProfilePayload> {
         /// The sections after the first, in skin order, each with its
         /// station and the id it keeps.
         then: Vec<crate::LoftSection<crate::Operand, Formula>>,
+        /// Which points of the sections join, each strut with the id it
+        /// keeps.
+        matching: crate::LoftMatch<Formula>,
         /// The edit's fresh table (VR6): the variables it mints for its
         /// formulas to read as [`Formula::fresh`], entry by entry and
         /// before anything else it mints. An entry's definition may
@@ -1348,14 +1355,20 @@ fn zero_at_its_slots<P: Clone + crate::program::SlotPayload<Formula>>(
 /// # Errors
 ///
 /// [`EditError::SlotDimensionMismatch`].
-pub fn slot_admits(slot: SlotId, formula: &Formula) -> Result<(), EditError> {
-    match slot.dimension_fault(formula) {
+pub fn slot_admits(
+    slot: SlotId,
+    read: profile::ReadAs,
+    formula: &Formula,
+) -> Result<(), EditError> {
+    match slot.dimension_fault(read, formula) {
         Some(SlotDimensionFault {
             slot,
+            read,
             expected,
             found,
         }) => Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         }),
@@ -1434,6 +1447,32 @@ fn lower_operand<P: crate::program::ProfilePayload>(
     expected: crate::SlotKind,
 ) -> Result<VarId, EditError> {
     lower_read(doc, spoken, slot, read, expected, Reader::of(expected))
+}
+
+/// **A mate's side minted in `doc` with no bundle to hold it**, as the
+/// door writing the mate at `seat` mints it: what a reader of two mates no
+/// placement holds yet evaluates ([`crate::mate::finer_mate`]). `None`
+/// where the door would refuse the read.
+pub(crate) fn mint_side<P: crate::program::ProfilePayload>(
+    doc: &mut Doc<P>,
+    seat: crate::OperandSlot,
+    side: &crate::pose::RoleRead<crate::Operand>,
+) -> Option<crate::pose::RoleRead<VarId>> {
+    let expected = match side.role {
+        Some(role) => {
+            crate::pose::role_kind(role.of(), role, seat.kind())?;
+            crate::SlotKind::Is(role.of())
+        }
+        None => seat.kind(),
+    };
+    // Whoever reads this drops the refusal, so the node it would name is
+    // no placement's.
+    let spoken = || SpokenNode::absent(RecipeNodeId::WORLD);
+    let read = lower_operand(doc, &spoken, SlotId::Operand(seat), &side.read, expected).ok()?;
+    Some(crate::pose::RoleRead {
+        read,
+        role: side.role,
+    })
 }
 
 /// [`lower_operand`] read as `reader` reads: the seat's own reader,
@@ -1565,7 +1604,7 @@ fn mint_pose2<P: crate::program::ProfilePayload>(
         let slot = SlotId::AxisLine(at);
         let mut formula = formula.clone();
         zero_at(Some(at.dimension()), &mut formula);
-        slot_admits(slot, &formula)?;
+        slot_admits(slot, profile::ReadAs::default(), &formula)?;
         let var = lowering
             .slot(doc, &formula)
             .map_err(|fault| fault.at(doc, spoken(), ExprSite::Slot(slot)))?;
@@ -1714,19 +1753,19 @@ fn mint_pose<P: crate::program::ProfilePayload>(
     {
         return Err(shape(PoseFault::NotACopy { var: *copy }));
     }
-    let kind = match (stored.kind(), stored.kept()) {
-        (Some(kind), _) => kind,
-        (None, Some(kept)) => kept.role.map_or_else(
-            || {
-                doc.var(kept.read)
-                    .map(Var::kind)
-                    .unwrap_or_else(|| unreachable!("a lowered read is live"))
-            },
-            crate::pose::PoseRole::kind,
-        ),
-        (None, None) => {
-            unreachable!("every arm but a move, a flip and a carried pose states its kind")
-        }
+    let Some(kind) = stored.kind_over(|&read| doc.var(read).map(Var::kind)) else {
+        // A lowered read is live, so only a cut's pair makes no kind.
+        let PoseDef::Cut { pose, by } = &stored else {
+            unreachable!("every definition but a cut has a kind over live reads")
+        };
+        let of = |read: &RoleRead<VarId>| {
+            crate::mate::side_kind(doc, *read)
+                .unwrap_or_else(|| unreachable!("a lowered read is live"))
+        };
+        return Err(shape(PoseFault::NoCut {
+            pose: of(pose),
+            by: of(by),
+        }));
     };
     mint_anonymous(doc, WrittenDef::Pose(kind, stored))
 }
@@ -1818,8 +1857,12 @@ pub(crate) fn written_index<P>(doc: &Doc<P>, index: &Formula) -> Option<u32> {
 /// ([`written_count`] each), one per index, outermost first; `None`
 /// where an index is no written count or no `u32` holds it.
 pub(crate) fn written_member<P>(doc: &Doc<P>, body: &crate::BodyRead<VarId>) -> Option<Vec<u32>> {
-    body.at
-        .iter()
+    written_key(doc, &body.at)
+}
+
+/// The index values the stored key `at` writes ([`written_member`]).
+pub(crate) fn written_key<P>(doc: &Doc<P>, at: &[VarId]) -> Option<Vec<u32>> {
+    at.iter()
         .map(|&index| u32::try_from(written_count(doc, index)?).ok())
         .collect()
 }
@@ -1908,18 +1951,11 @@ fn mint_selection<P: crate::program::ProfilePayload>(
             fault => shape(fault),
         });
     }
-    // Read in a body: "where an instance is" is a body reaching one.
-    let parted = doc.reaches_instance(body.read);
+    let read = doc.read_in(body.read);
     for name in names {
-        if doc.part_spelled(parted, name) {
-            continue;
-        }
-        if !doc.nodes.contains_key(&name.node) {
-            return Err(EditError::DeclareNamesMissingNode {
-                name: doc.spoken_name(name),
-            });
-        }
-        check_name_steps(doc, doc, name, parted)?;
+        check_written_name(doc, doc, read, name, |name| {
+            EditError::DeclareNamesMissingNode { name }
+        })?;
     }
     mint_anonymous(
         doc,
@@ -2133,7 +2169,7 @@ pub(crate) fn pick_fault<P>(doc: &Doc<P>, copy: VarId, of: &[VarId]) -> Option<O
             Reached::Body(var) => var,
         };
         let members = match doc.operation_of(var).and_then(|at| doc.node(at)) {
-            Some(Node::Assemble { members }) => members.rows(),
+            Some(Node::Assemble { members }) => members.seated(),
             _ => return Some(Some(k.saturating_sub(inner))),
         };
         if members.iter().filter(|(_, read)| read.read == step).count() != 1 {
@@ -2291,32 +2327,20 @@ pub fn line_into<P>(doc: &mut Doc<P>, line: crate::Pose2Def) -> VarId {
 }
 
 /// **A pose definition minted into `doc` as given**, outside any edit:
-/// of the definition's kind (a flip's is its read's), reading what it
+/// of the definition's kind ([`crate::pose::PoseDef::kind_over`]), reading what it
 /// reads, with no door around it. The test support's rows build their
 /// poses through it.
 ///
 /// # Panics
 ///
-/// If a flip's read is not live.
+/// If a read is not live, or a cut's two make no pose.
 #[doc(hidden)]
 #[track_caller]
 #[allow(clippy::expect_used)]
 pub fn pose_into<P>(doc: &mut Doc<P>, def: crate::pose::PoseDef) -> VarId {
-    let kind = match def.kind() {
-        Some(kind) => kind,
-        None => {
-            let Some(kept) = def.kept() else {
-                unreachable!("every arm but a move, a flip and a carried pose states its kind")
-            };
-            match kept.role {
-                Some(role) => crate::pose::PoseRole::kind(role),
-                None => doc
-                    .var(kept.read)
-                    .map(Var::kind)
-                    .expect("a move, a flip or a carried pose reads a live pose"),
-            }
-        }
-    };
+    let kind = def
+        .kind_over(|&read| doc.var(read).map(Var::kind))
+        .expect("a pose definition reads live poses, and a cut a pair that makes one");
     let def = WrittenDef::Pose(kind, def);
     let id = doc.mint.declare_anonymous(&def);
     doc.vars_mut().insert(id, Var::written(def));
@@ -2795,6 +2819,35 @@ pub enum LoftFault {
         /// The section, in skin order (the first is `0`).
         section: usize,
     },
+    /// A strut of the match has other than one end for each section.
+    StrutEnds {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The ends written.
+        ends: usize,
+        /// The sections.
+        sections: usize,
+    },
+    /// A strut ends on a piece of another profile than the one its
+    /// section reads, or of a step the document never minted.
+    StrutPiece {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section, in skin order.
+        section: usize,
+    },
+    /// A strut ends on a piece that its section's profile does not draw.
+    /// Only the edit that writes the end is refused: an edit of the
+    /// profile can leave a loft so, which it reports
+    /// ([`Maintenance::StrandedStrut`]), so a file may hold one.
+    StrutUndrawn {
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section, in skin order.
+        section: usize,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
 }
 
 impl LoftFault {
@@ -2817,6 +2870,46 @@ impl LoftFault {
                 " has no station, so it stands in the first \
                  section's plane"
             ),
+            Self::StrutEnds {
+                strut,
+                ends,
+                sections,
+            } => say!(
+                f,
+                format_args!("strut {} of ", geom_core::ordinal(*strut)),
+                node,
+                format_args!(
+                    " has {ends} {} for {sections} sections",
+                    if *ends == 1 { "end" } else { "ends" }
+                )
+            ),
+            Self::StrutUndrawn {
+                strut,
+                section,
+                piece,
+            } => say!(
+                f,
+                format_args!(
+                    "on section {}, strut {} of ",
+                    geom_core::ordinal(*section),
+                    geom_core::ordinal(*strut)
+                ),
+                node,
+                format_args!(
+                    " ends at {}, which that section's profile does not draw",
+                    crate::names::words::role_np(piece.role)
+                )
+            ),
+            Self::StrutPiece { strut, section } => say!(
+                f,
+                format_args!(
+                    "on section {}, strut {} of ",
+                    geom_core::ordinal(*section),
+                    geom_core::ordinal(*strut)
+                ),
+                node,
+                " ends at a piece that is not of that section's profile"
+            ),
         }
     }
 
@@ -2827,6 +2920,12 @@ impl LoftFault {
             Self::EmptyStation { .. } => {
                 "write the moves that carry the first section's plane to its own"
             }
+            Self::StrutEnds { .. } => "end the strut once on each section, in section order",
+            Self::StrutPiece { .. } => {
+                "write the sections and the match together, each strut's end on a piece of the \
+                 profile its section reads"
+            }
+            Self::StrutUndrawn { .. } => "end the strut on a piece that the profile draws",
         }
     }
 }
@@ -2990,8 +3089,8 @@ pub enum EditError {
     /// entity kind the seat reads no selection of, a singleton not
     /// naming one entity, or a set out of its stored order (edges sorted and
     /// deduplicated, faces each once). The construction doors
-    /// ([`Node::fillet`], [`Node::chamfer`], [`Node::shell`]) write the
-    /// stored order; a selection that arrives without it is refused
+    /// ([`Node::fillet`], [`Node::chamfer`], [`Node::shell`],
+    /// [`Node::draft`]) write the stored order; a selection that arrives without it is refused
     /// rather than repaired, because a repair would move the content key
     /// behind the caller's back.
     SelectionShape {
@@ -3064,9 +3163,9 @@ pub enum EditError {
         /// Why.
         fault: crate::LineFault,
     },
-    /// The node this edit writes carries an indexed read its family
-    /// cannot take ([`crate::node::InputFault::IndexedFamily`],
-    /// [`crate::node::InputFault::IndexRank`]).
+    /// The node this edit writes carries an indexed read, or leaves out
+    /// a member, that its family cannot take
+    /// ([`crate::node::InputFault`]).
     IndexedRead {
         /// The node whose read it is.
         node: SpokenNode,
@@ -3148,6 +3247,14 @@ pub enum EditError {
         /// What is wrong with the ids.
         fault: crate::node::SectionIdFault,
     },
+    /// The ids of the struts of a loft's match were refused, as
+    /// [`EditError::SectionIdsRefused`] refuses its sections'.
+    StrutIdsRefused {
+        /// The loft.
+        node: SpokenNode,
+        /// What is wrong with the ids.
+        fault: crate::node::StrutIdFault,
+    },
     /// The node does not carry the named slot.
     UnknownSlot {
         /// The node.
@@ -3161,6 +3268,8 @@ pub enum EditError {
     SlotDimensionMismatch {
         /// The slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
         /// What the slot takes: its dimension's kind, or an operand's
         /// kind, which no expression has.
         expected: crate::SlotKind,
@@ -3172,11 +3281,15 @@ pub enum EditError {
     StructuralSlotNeedsStructuralEdit {
         /// The structural slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// `SetStructuralParam` aimed at a continuous slot.
     NotStructuralSlot {
         /// The continuous slot.
         slot: SlotId,
+        /// What its node's steps are read as, which it is said by.
+        read: profile::ReadAs,
     },
     /// A SLOT expression the edit writes reads a name the document
     /// does not hold. First of the six variable-read arms at this door,
@@ -4146,6 +4259,27 @@ fn section_ids_recourse(
     }
 }
 
+/// [`EditError::StrutIdsRefused`]'s recourse, by the fault, as
+/// [`section_ids_recourse`].
+fn strut_ids_recourse(
+    f: &mut Sentence,
+    tail: Tail,
+    fault: &crate::node::StrutIdFault,
+) -> core::fmt::Result {
+    use crate::node::StrutIdFault as F;
+    match fault {
+        F::Preminted => tail.recourse(f, format_args!("clear the struts' ids first")),
+        F::NotThisLofts { .. } => tail.recourse(
+            f,
+            format_args!("keep only ids of this loft's own struts, and give a new strut none"),
+        ),
+        F::Repeated { .. } => tail.recourse(
+            f,
+            format_args!("keep the id on one of the two struts, and give the other none"),
+        ),
+    }
+}
+
 /// [`EditError::problem`]'s rendering.
 struct Problem<'a>(&'a EditError);
 
@@ -4278,6 +4412,7 @@ impl EditError {
             | Self::SetDrawnOnNonProfile { node }
             | Self::StepIdsRefused { node, fault: _ }
             | Self::SectionIdsRefused { node, fault: _ }
+            | Self::StrutIdsRefused { node, fault: _ }
             | Self::SlotUnknownVarName {
                 node,
                 name: _,
@@ -4467,11 +4602,12 @@ impl EditError {
             | Self::AppearanceBodyNotARead { name: _, body: _ }
             | Self::SlotDimensionMismatch {
                 slot: _,
+                read: _,
                 expected: _,
                 found: _,
             }
-            | Self::StructuralSlotNeedsStructuralEdit { slot: _ }
-            | Self::NotStructuralSlot { slot: _ }
+            | Self::StructuralSlotNeedsStructuralEdit { slot: _, read: _ }
+            | Self::NotStructuralSlot { slot: _, read: _ }
             | Self::UnknownVar { var: _, door: _ }
             | Self::FreshUnheld {
                 index: _,
@@ -4648,24 +4784,26 @@ impl EditError {
                 )?;
                 section_ids_recourse(f, tail, fault)
             }
-            Self::IndexedRead { node, fault } => {
+            Self::StrutIdsRefused { node, fault } => {
                 say!(
                     f,
                     by.mention(node),
-                    format_args!(" cannot read that member: {fault}")
+                    " cannot take the strut ids given: ",
+                    Said(fault, by)
                 )?;
-                tail.recourse(
-                    f,
-                    format_args!(
-                        "read the family whole, or spell its members in a list with one index \
-                         each"
-                    ),
-                )
+                strut_ids_recourse(f, tail, fault)
+            }
+            Self::IndexedRead { node, fault } => {
+                let (refused, recourse) = fault.refused_and_recourse();
+                say!(f, by.mention(node), format_args!(" {refused}: {fault}"))?;
+                tail.recourse(f, format_args!("{recourse}"))
             }
             Self::PoseShape { slot, fault, .. } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
-                    format_args!("the pose defined at {slot} is not one a document stores: "),
+                    format_args!("the pose defined at {seat_said} is not one a document stores: "),
                     Said(fault, by)
                 )?;
                 let kinds = "read a frame through its axes, origin or planes, a plane through its \
@@ -4691,6 +4829,7 @@ impl EditError {
                 found,
                 expected,
             } => {
+                let seat_said = by.slot(node.id(), *slot);
                 match slot {
                     SlotId::Operand(seat) => match seat.selection_entry(*at) {
                         Some(entry) => say!(
@@ -4703,7 +4842,7 @@ impl EditError {
                             f,
                             format_args!("name {at} of "),
                             by.mention(node),
-                            format_args!("'s {slot} is "),
+                            format_args!("'s {seat_said} is "),
                             Said(&name, by)
                         )?,
                     },
@@ -4711,7 +4850,7 @@ impl EditError {
                         f,
                         format_args!("name {at} of "),
                         by.mention(node),
-                        format_args!("'s {slot} is "),
+                        format_args!("'s {seat_said} is "),
                         Said(&name, by)
                     )?,
                 }
@@ -4733,9 +4872,14 @@ impl EditError {
                 )
             }
             Self::PickPath { node, slot, at } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
-                    PicksNoPiece(sentence!(by.mention(node), format_args!("'s {slot}")), *at)
+                    PicksNoPiece {
+                        read: sentence!(by.mention(node), format_args!("'s {seat_said}")),
+                        picks: slot.agree("picks", "pick"),
+                        at: *at,
+                    }
                 )?;
                 tail.recourse(
                     f,
@@ -4746,10 +4890,14 @@ impl EditError {
                 )
             }
             Self::SelectionShape { node, slot, fault } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} is not a selection a document stores: {fault}")
+                    format_args!(
+                        "'s {seat_said} {} not a selection a document stores: {fault}",
+                        slot.agree("is", "are")
+                    )
                 )?;
                 match fault.count_bound() {
                     Some((entity, holds)) => tail.recourse(
@@ -4760,17 +4908,18 @@ impl EditError {
                         f,
                         format_args!(
                             "author the names in the stored order (an edge set sorted, a face \
-                             set naming each face once), as the fillet, chamfer and shell \
-                             builders do"
+                             set naming each face once), as the fillet, chamfer, shell and \
+                             draft builders do"
                         ),
                     ),
                 }
             }
             Self::OperandUnresolved { node, slot, read } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.operand(read),
                     ", which is not a variable of this document"
                 )?;
@@ -4780,10 +4929,11 @@ impl EditError {
                 )
             }
             Self::SourceBodyGone { node, slot, source } => {
+                let seat_said = by.slot(node.id(), *slot);
                 say!(
                     f,
                     by.mention(node),
-                    format_args!("'s {slot} reads "),
+                    format_args!("'s {seat_said} {} ", slot.agree("reads", "read")),
                     by.var(source),
                     ", a source whose body is no longer in this document"
                 )?;
@@ -4794,23 +4944,37 @@ impl EditError {
                 )
             }
             Self::AmbiguousOutput { input, slot, ports } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
                     format_args!(
                         " defines {} outputs ({}), so naming it alone does not say which its \
-                     {slot} reads",
+                     {seat_said} {}",
                         ports.len(),
-                        ports.join(", ")
+                        ports.join(", "),
+                        slot.agree("reads", "read")
                     )
                 )?;
-                tail.recourse(f, format_args!("name the port the {slot} reads"))
+                tail.recourse(
+                    f,
+                    format_args!(
+                        "name the port the {seat_said} {}",
+                        slot.agree("reads", "read")
+                    ),
+                )
             }
             Self::DefinesNothing { input, slot } => {
+                // A seat, which is no step's argument.
+                let seat_said = slot.label(profile::ReadAs::default());
                 say!(
                     f,
                     by.mention(input),
-                    format_args!(" defines nothing a {slot} could read")
+                    format_args!(
+                        " defines nothing {}{seat_said} could read",
+                        slot.agree("a ", "")
+                    )
                 )?;
                 tail.recourse(f, format_args!("read an operation that defines a value"))
             }
@@ -4818,7 +4982,7 @@ impl EditError {
                 say!(
                     f,
                     by.mention(id),
-                    format_args!(" has no slot {}", slot.label())
+                    format_args!(" has no slot {}", by.slot(id.id(), *slot))
                 )?;
                 tail.recourse(f, format_args!("edit a slot this node has"))
             }
@@ -4827,6 +4991,7 @@ impl EditError {
             // clause and nothing more.
             Self::SlotDimensionMismatch {
                 slot,
+                read,
                 expected,
                 found,
             } => {
@@ -4835,6 +5000,7 @@ impl EditError {
                     "{}",
                     SlotDimensionFault {
                         slot: *slot,
+                        read: *read,
                         expected: *expected,
                         found: *found
                     }
@@ -4849,21 +5015,25 @@ impl EditError {
                     other => tail.recourse(f, format_args!("write it as {other}")),
                 }
             }
-            Self::StructuralSlotNeedsStructuralEdit { slot } => {
+            Self::StructuralSlotNeedsStructuralEdit { slot, read } => {
                 write!(
                     f,
                     "slot {} holds a whole number, so a continuous edit cannot set it",
-                    slot.label()
+                    slot.label(*read)
                 )?;
                 tail.recourse(f, format_args!("set it with a structural edit"))
             }
-            Self::NotStructuralSlot { slot } => {
+            Self::NotStructuralSlot { slot, read } => {
                 match slot {
                     // A bound may be a count, and still shapes nothing.
                     SlotId::Bound => {
                         f.write_str("a bound shapes nothing, so a structural edit cannot set it")
                     }
-                    _ => write!(f, "slot {} is continuous, not a whole number", slot.label()),
+                    _ => write!(
+                        f,
+                        "slot {} is continuous, not a whole number",
+                        slot.label(*read)
+                    ),
                 }?;
                 tail.recourse(f, format_args!("set it with a continuous edit"))
             }
@@ -4974,7 +5144,11 @@ impl EditError {
                     say!(
                         f,
                         by.mention(node),
-                        format_args!("'s {} reads ", by.slot(node.id(), *slot)),
+                        format_args!(
+                            "'s {} {} ",
+                            by.slot(node.id(), *slot),
+                            slot.agree("reads", "read")
+                        ),
                         by.var(var),
                         format_args!(
                             ", which is {} {found}, where it takes {expected}",
@@ -4989,7 +5163,14 @@ impl EditError {
                             SlotId::Operand(
                                 crate::OperandSlot::Member(_) | crate::OperandSlot::Cut(_),
                             ),
-                        ) => tail.recourse(f, sentence!("splice it, `…", by.var(var), "`")),
+                        ) => tail.recourse(
+                            f,
+                            sentence!(
+                                "list the members of ",
+                                by.var(var),
+                                ", all of them or all but some"
+                            ),
+                        ),
                         // A family at a seat for one: write the binder,
                         // one node per member, in the seat's own words.
                         (VarKind::Bodies, _) => {
@@ -6187,6 +6368,25 @@ pub enum Maintenance {
         /// The piece.
         piece: crate::DrawnPiece,
     },
+    /// **A loft this edit left with a strut that ends nowhere on one of
+    /// its sections**: `node`'s match ends the strut at `piece`, and the
+    /// edit dropped the piece's step, deleted the profile holding it, or
+    /// kept the step and left it drawing no such piece. The end is never pointed at another piece: evaluation refuses
+    /// `node` as [`crate::NodeErrorKind::LoftStrut`] until an edit writes
+    /// the match again ([`DocEdit::SetLoftSections`]).
+    StrandedStrut {
+        /// The surviving loft.
+        node: SpokenNode,
+        /// The strut's place in the match's list.
+        strut: usize,
+        /// The section it ends on, in skin order.
+        section: usize,
+        /// The profile that drew the piece, spoken from the document the
+        /// edit entered.
+        of: SpokenNode,
+        /// The piece.
+        piece: crate::DrawnPiece,
+    },
     /// **An operand this edit stranded** (D10; DM7 generalised from
     /// names to reads): `node` survives and its `slot` reads `var`, an
     /// output of the operation the edit deleted. The read keeps its id
@@ -6327,6 +6527,7 @@ impl Maintenance {
             }),
             Self::StrandedRead { .. }
             | Self::StrandedAxis { .. }
+            | Self::StrandedStrut { .. }
             | Self::StrandedSpace { .. }
             | Self::ProductOutsideWorld { .. }
             | Self::ValueDropped { .. }
@@ -6471,6 +6672,10 @@ pub enum Took {
     /// A read was re-pointed, and the node that minted the name is no
     /// longer upstream of the node that carries it.
     Reach,
+    /// As [`Self::Reach`], and the read is now of an instance's copy. The
+    /// copy holds the name if its part minted the same id, which no
+    /// document says of another.
+    IntoPart,
     /// The operation defining the body read an appearance key reads
     /// its name in was deleted (NAMES N1: the key is the read's).
     Body,
@@ -6507,7 +6712,7 @@ impl Took {
                         "kept the pieces it names but continued one into the other at the \
                          corner it names",
                     ),
-                    Took::Reach => say!(
+                    Took::Reach | Took::IntoPart => say!(
                         f,
                         "re-pointed a read past ",
                         by.mention(self.1.minter()),
@@ -6520,6 +6725,23 @@ impl Took {
             }
         }
         Said(self, name)
+    }
+
+    /// What a strand row adds once it has said what the edit took: where
+    /// the name can still be found.
+    fn unless(self) -> &'static str {
+        match self {
+            Self::IntoPart => {
+                ", unless the part whose copy is read there now has something by the same name"
+            }
+            Self::Node
+            | Self::Step
+            | Self::Piece
+            | Self::Run
+            | Self::Corner
+            | Self::Reach
+            | Self::Body => "",
+        }
     }
 }
 
@@ -6540,28 +6762,55 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing \
                  until it is rebound"
-                )
+                ),
+                took.unless()
             ),
             Self::StrandedAxis { node, of, piece } => say!(
                 f,
                 by.mention(node),
                 format_args!(
-                    "'s axis runs along a {} that this edit took from ",
-                    piece.role
+                    "'s axis runs along {}, which this edit took from ",
+                    crate::names::words::role_np(piece.role)
                 ),
                 by.mention(of),
                 ", so ",
                 by.mention(node),
                 " refuses until its axis is another line"
             ),
+            Self::StrandedStrut {
+                node,
+                strut,
+                section,
+                of,
+                piece,
+            } => say!(
+                f,
+                by.mention(node),
+                format_args!(
+                    "'s strut {} ends on section {} at {}, which this edit took from ",
+                    geom_core::ordinal(*strut),
+                    geom_core::ordinal(*section),
+                    crate::names::words::role_np(piece.role)
+                ),
+                by.mention(of),
+                ", so ",
+                by.mention(node),
+                " refuses until its match is written again"
+            ),
             Self::StrandedRead { node, slot, var } => say!(
                 f,
-                sentence!(by.mention(node), format_args!("'s {slot} reads ")),
+                sentence!(
+                    by.mention(node),
+                    format_args!("'s {slot} {} ", slot.agree("reads", "read"))
+                ),
                 by.var(var),
                 ", which this edit deleted with its operation, so \
                  ",
                 by.mention(node),
-                format_args!(" refuses until the {slot} reads a live value")
+                format_args!(
+                    " refuses until the {slot} {} a live value",
+                    slot.agree("reads", "read")
+                )
             ),
             Self::StrandedSelection {
                 var,
@@ -6576,7 +6825,8 @@ impl crate::Say for Maintenance {
                     sentence!("; this edit ", Said(&took.said(name), by), ", so "),
                     by.mention(reader),
                     " refuses until the name \
-                     is rebound"
+                     is rebound",
+                    took.unless()
                 ),
                 _ => say!(
                     f,
@@ -6589,7 +6839,8 @@ impl crate::Say for Maintenance {
                     ),
                     by.var(var),
                     " refuses until \
-                     the name is rebound"
+                     the name is rebound",
+                    took.unless()
                 ),
             },
             // The same sentence with the store where the carrying
@@ -6609,7 +6860,8 @@ impl crate::Say for Maintenance {
                     Said(&took.said(name), by),
                     ", so the name resolves to nothing until it is rebound, re-attached in a \
                  live body or cleared"
-                )
+                ),
+                took.unless()
             ),
             Self::StrandedSpace { node, a, b } => say!(
                 f,
@@ -6763,7 +7015,9 @@ fn stranded_references<P: crate::program::ProfilePayload>(
 ) -> Vec<Maintenance> {
     let goes = selections_going(doc);
     doc.name_carriers()
-        .filter(|carrier| carrier.name().node == deleted || body_went(before, *carrier, deleted))
+        .filter(|&carrier| {
+            names_node(before, carrier, deleted) || body_went(before, carrier, deleted)
+        })
         .filter(|carrier| !matches!(carrier, NameCarrier::Select { var, .. } if goes.contains(var)))
         .map(|carrier| match carrier {
             NameCarrier::Payload { node, name } => Maintenance::Strand {
@@ -6780,7 +7034,7 @@ fn stranded_references<P: crate::program::ProfilePayload>(
             NameCarrier::Store { body, name } => Maintenance::StrandedAppearance {
                 body: before.spoken_var(body),
                 name: before.spoken_name(name),
-                took: if name.node == deleted {
+                took: if names_node(before, carrier, deleted) {
                     Took::Node
                 } else {
                     Took::Body
@@ -6788,6 +7042,22 @@ fn stranded_references<P: crate::program::ProfilePayload>(
             },
         })
         .collect()
+}
+
+/// Whether `carrier`'s name was minted by the node `node` of `doc`: not
+/// where it is a part's, whose copy may spell it at the same id
+/// ([`crate::doc::ReadIn`]), nor where the body it is read in is gone:
+/// the delete that took the body reported it, and nothing says since
+/// whether that body was a part's copy.
+fn names_node<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    carrier: NameCarrier<'_>,
+    node: RecipeNodeId,
+) -> bool {
+    let name = carrier.name();
+    let bodiless = matches!(carrier, NameCarrier::Store { body, .. }
+        if doc.read_operation(body).is_none());
+    name.node == node && !bodiless && !doc.read_of(carrier).parts(name)
 }
 
 /// Whether `carrier` is an appearance key or a selection whose body
@@ -6831,6 +7101,29 @@ fn check_section_ids(
         fault: match fault {
             IdFault::Unknown(section) => SectionIdFault::NotThisLofts { section },
             IdFault::Repeated(section) => SectionIdFault::Repeated { section },
+        },
+    })
+}
+
+/// **The strut ids a `SetLoftSections`' match keeps, checked** as
+/// [`check_section_ids`] checks its sections'.
+fn check_strut_ids(
+    node: &SpokenNode,
+    old: &[Option<crate::StrutId>],
+    matching: &crate::LoftMatch<Formula>,
+) -> Result<(), EditError> {
+    use crate::mint::IdFault;
+    use crate::node::StrutIdFault;
+    crate::mint::admit_ids(
+        matching.struts().iter().filter_map(|strut| strut.id),
+        |strut| old.contains(&Some(strut)),
+        &mut std::collections::BTreeSet::new(),
+    )
+    .map_err(|fault| EditError::StrutIdsRefused {
+        node: node.clone(),
+        fault: match fault {
+            IdFault::Unknown(strut) => StrutIdFault::NotThisLofts { strut },
+            IdFault::Repeated(strut) => StrutIdFault::Repeated { strut },
         },
     })
 }
@@ -6900,7 +7193,7 @@ struct Reshaped {
 
 impl Reshaped {
     /// **What the reshaping took from `name`**, judged whole: each
-    /// referent it spells on kept steps ([`StableName::referents`])
+    /// referent it spells on kept steps ([`crate::doc::ReadIn::spells`])
     /// that the old partition holds and the new one does not. A piece
     /// the new structure stops drawing, which another piece took by
     /// construction (N1, "Undrawn pieces vanish rather than alias") or
@@ -6909,9 +7202,10 @@ impl Reshaped {
     /// corner it made a station inside a run, [`Took::Corner`]. `None`
     /// where it took nothing: what the name denotes is still drawn,
     /// or never was in the old partition.
-    fn took(&self, name: &StableName) -> Option<Took> {
-        name.referents()
-            .into_iter()
+    fn took(&self, spelled: &crate::names::SpelledIds) -> Option<Took> {
+        spelled
+            .referents
+            .iter()
             .filter(|r| {
                 r.pieces()
                     .iter()
@@ -6937,7 +7231,7 @@ impl Reshaped {
 
 /// **The partitions a `SetProgram` from `old` to `new` compares**
 /// ([`Reshaped`]), `None` where no name in `doc` spells a piece of a
-/// step it keeps ([`StableName::step_pieces`]), so nothing kept can be
+/// step it keeps ([`crate::doc::ReadIn::spells`]), so nothing kept can be
 /// taken.
 fn reshaped<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
@@ -6955,10 +7249,12 @@ fn reshaped<P: crate::program::ProfilePayload>(
         .filter(|s| !dropped.contains(s))
         .copied()
         .collect();
-    let named = doc
-        .name_carriers()
-        .flat_map(|c| c.name().step_pieces())
-        .any(|p| p.step().is_some_and(|s| kept.contains(&s)));
+    let named = doc.name_carriers().any(|carrier| {
+        !doc.read_of(carrier)
+            .spells(carrier.name())
+            .steps()
+            .is_disjoint(&kept)
+    });
     if !named {
         return Ok(None);
     }
@@ -6975,13 +7271,14 @@ fn reshaped<P: crate::program::ProfilePayload>(
 
 /// **The names a `SetProgram` stranded**: every carried name that
 /// spells a piece of a step the reshaping dropped
-/// (`StableName::spelled_outside`), or denotes a piece, a run or a
+/// ([`crate::doc::ReadIn::spells`]), or denotes a piece, a run or a
 /// corner of kept steps it took ([`Reshaped::took`]) —
 /// [`Maintenance::Strand`] on its carrying node,
 /// [`Maintenance::StrandedAppearance`] on a store key, in that order.
 /// Nothing is rewritten: the name keeps its spelling and resolves
-/// `Vanished`. A step id is unique across the document, so which node
-/// minted the name does not enter. The rows speak their nodes from
+/// `Vanished`. A step id is unique across the document, so which of its
+/// nodes minted the name does not enter; a part's step may have the same
+/// id, and is not asked about. The rows speak their nodes from
 /// `before`, a kept step where `doc` draws it and a dropped one where
 /// it sat in `before` ([`crate::SpokenName::steps_respoken`]).
 fn stranded_steps<P: crate::program::ProfilePayload>(
@@ -7000,14 +7297,10 @@ fn stranded_steps<P: crate::program::ProfilePayload>(
         if matches!(carrier, NameCarrier::Select { var, .. } if goes.contains(&var)) {
             continue;
         }
-        let took = if carrier
-            .name()
-            .step_pieces()
-            .iter()
-            .any(|p| p.step().is_some_and(|s| dropped.contains(&s)))
-        {
+        let spelled = before.read_of(carrier).spells(carrier.name());
+        let took = if !spelled.steps().is_disjoint(dropped) {
             Took::Step
-        } else if let Some(took) = reshaped.and_then(|r| r.took(carrier.name())) {
+        } else if let Some(took) = reshaped.and_then(|r| r.took(&spelled)) {
             took
         } else {
             continue;
@@ -7158,8 +7451,10 @@ pub struct Applied<P> {
 ///   again takes the strand back, and a name that denoted something
 ///   only between two edits of the action strands nothing.
 /// - A [`Maintenance::StrandedAxis`] survives when its revolve is live
-///   at the end, still turns about the piece, and no profile holds the
-///   piece's step.
+///   at the end, still turns about the piece, and no profile draws it.
+/// - A [`Maintenance::StrandedStrut`] survives when its loft is live at
+///   the end, its match still ends a strut on that section at the piece,
+///   and no profile draws it.
 /// - A [`Maintenance::StrandedRead`] survives when its reader is live at
 ///   the end and its operand still reads the removed output: a later
 ///   edit that deleted the reader or re-pointed the operand took it
@@ -7201,14 +7496,7 @@ impl MaintenanceNet {
         self.rows
             .into_iter()
             .filter(|row| match row {
-                Maintenance::Strand { took, name, .. }
-                | Maintenance::StrandedSelection { took, name, .. }
-                | Maintenance::StrandedAppearance { took, name, .. }
-                    if matches!(took, Took::Piece | Took::Run | Took::Corner)
-                        && (drawn(end, name.name()) || !drawn(start, name.name())) =>
-                {
-                    false
-                }
+                row if redrawn(start, end, row) => false,
                 Maintenance::Strand { node, name, .. } => end
                     .node(node.id())
                     .is_some_and(|carrier| carrier.payload_names().contains(&name.name())),
@@ -7219,11 +7507,27 @@ impl MaintenanceNet {
                     end.appearance_of(body.id(), name.name()).is_some()
                 }
                 Maintenance::StrandedAxis { node, piece, .. } => {
-                    end.profile_of_step(piece.step).is_none()
+                    end.profile_drawing(piece).is_none()
                         && end
                             .node(node.id())
                             .and_then(|reader| end.axis_line(reader))
                             .is_some_and(|(_, line)| line.piece() == Some(piece))
+                }
+                Maintenance::StrandedStrut {
+                    node,
+                    section,
+                    piece,
+                    ..
+                } => {
+                    end.profile_drawing(piece).is_none()
+                        && end
+                            .node(node.id())
+                            .and_then(Node::loft_match)
+                            .is_some_and(|matching| {
+                                matching.struts().iter().any(|strut| {
+                                    strut.ends.get(*section).is_some_and(|e| e.piece() == piece)
+                                })
+                            })
                 }
                 Maintenance::StrandedRead { node, slot, var } => {
                     end.node(node.id()).is_some_and(|reader| {
@@ -7247,14 +7551,38 @@ impl MaintenanceNet {
     }
 }
 
-/// **Whether `doc`'s structure draws everything `name` denotes of a
-/// profile** ([`StableName::referents`]): each referent's steps are
+/// **Whether `row` reports a reshaping that took nothing over an
+/// action**: the name denotes what `end`'s structure draws, or what
+/// `start`'s did not.
+fn redrawn<P: crate::program::ProfilePayload>(
+    start: &Doc<P>,
+    end: &Doc<P>,
+    row: &Maintenance,
+) -> bool {
+    let (
+        Maintenance::Strand { took, .. }
+        | Maintenance::StrandedSelection { took, .. }
+        | Maintenance::StrandedAppearance { took, .. },
+        Some(carrier),
+    ) = (row, row.stranded_name())
+    else {
+        return false;
+    };
+    let draws = |doc: &Doc<P>| drawn(doc, &doc.read_of(carrier).spells(carrier.name()));
+    matches!(took, Took::Piece | Took::Run | Took::Corner) && (draws(end) || !draws(start))
+}
+
+/// **Whether `doc`'s structure draws everything a name denotes of a
+/// profile of its** ([`crate::doc::ReadIn::spells`]): each referent's steps are
 /// held by a profile of `doc` whose partition holds it
 /// ([`crate::program::ProfilePayload::partition`]). No value is read, so a value
 /// that leaves a piece undrawn neither keeps a strand nor takes one
 /// back.
-fn drawn<P: crate::program::ProfilePayload>(doc: &Doc<P>, name: &StableName) -> bool {
-    let referents = name.referents();
+fn drawn<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    spelled: &crate::names::SpelledIds,
+) -> bool {
+    let referents = &spelled.referents;
     !referents.is_empty()
         && referents.iter().all(|referent| {
             doc.nodes.values().any(|node| {
@@ -7549,11 +7877,10 @@ pub struct Recorded<P: crate::program::ProfilePayload> {
 /// document this door accepts is one the load door reads back. `doc`
 /// is the document being written, `before` the one the door was handed.
 ///
-/// `parted` is whether the name is read where an instance is (a body
-/// that reaches one, or for a payload a document that holds one). A
-/// copy carries its part's names verbatim, so there each LEVEL of the
-/// name spelled in ids this document never minted is the part's, and
-/// its steps are the part's to answer for: the walk stops at it. The
+/// `read` is where the name is read, in the document being written. A
+/// copy carries its part's names verbatim, so each LEVEL of the name that
+/// is a part's there ([`crate::doc::ReadIn`]) is the part's, and its
+/// steps are the part's to answer for: the walk stops at it. The
 /// levels around it are this document's, and are held to its log (an
 /// operation of the host over an instance's copy carries the part's
 /// name inside its own, `From { read, of: <the part's name> }`). The
@@ -7561,19 +7888,14 @@ pub struct Recorded<P: crate::program::ProfilePayload> {
 /// `a-takeovers-rebind-cannot-reach-part-spelled-names`).
 fn check_name_steps<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
-    doc: &Doc<P>,
+    read: crate::doc::ReadIn<'_, P>,
     name: &StableName,
-    parted: bool,
 ) -> Result<(), EditError> {
-    let part = |n: &StableName| doc.part_spelled(parted, n);
-    if part(name) {
-        return Ok(());
-    }
-    match name
-        .spelled_outside(&part)
-        .steps
+    match read
+        .spells(name)
+        .steps()
         .into_iter()
-        .find(|s| !doc.mint.has_step(*s))
+        .find(|&step| !read.mint().has_step(step))
     {
         None => Ok(()),
         Some(step) => Err(EditError::NameStepNeverMinted {
@@ -7827,7 +8149,13 @@ fn check_definition<P: crate::program::ProfilePayload>(
         check_acyclic(new, None)?;
         return check_source_readers(new, id);
     }
-    let Some(expr) = new.var(id).and_then(|v| v.def().defined()) else {
+    // An index is defined by its count, and by the index it comes after:
+    // either can close a cycle.
+    let Some(expr) = new.var(id).and_then(|v| {
+        let def = v.def();
+        def.defined()
+            .or_else(|| def.index().map(|index| &index.count))
+    }) else {
         return Ok(());
     };
     let var = new.spoken_var(id);
@@ -8020,41 +8348,106 @@ fn check_node_inputs<P: crate::program::ProfilePayload>(
     let Some(fault) = node.input_fault(doc) else {
         return Ok(());
     };
-    let subject = written(doc, id, node);
-    Err(match fault {
-        crate::node::InputFault::IndexedFamily | crate::node::InputFault::IndexRank { .. } => {
-            EditError::IndexedRead {
-                node: subject,
-                fault,
-            }
-        }
+    Err(EditError::IndexedRead {
+        node: written(doc, id, node),
+        fault,
     })
 }
 
+/// **Every member that a list of `new` leaves out, asked of its family
+/// again** ([`Node::input_fault`]), on every arm: an index nested under
+/// another changes how many indices key the family, and a key's index set
+/// at its slot, or its variable's number written, can make two keys one.
+/// No door that writes a list sees either.
+///
+/// A key written for a family of one rank is refused once the family has
+/// another, though it is short enough to be a row's of the new one
+/// ([`crate::Spell`]): what was member 0 is not row 0.
+///
+/// *Not yet*: a member that is read is not asked again
+/// (work/refs/a-rank-change-leaves-readers-unsaveable.md).
+fn check_left_out<P: crate::program::ProfilePayload>(
+    old: &Doc<P>,
+    new: &Doc<P>,
+) -> Result<(), EditError> {
+    for (&id, node) in new.nodes.iter() {
+        let mut keyed = false;
+        for (seat, read) in node.body_reads() {
+            let Some(less) = node.family_read(seat) else {
+                continue;
+            };
+            let row = read.at.len();
+            if row == 0 && less.is_empty() {
+                continue;
+            }
+            keyed = true;
+            let ranks = (old.member_rank(read.read), new.member_rank(read.read));
+            let (Some(was), Some(rank)) = ranks else {
+                continue;
+            };
+            if old.var(read.read).is_none() || was == rank {
+                continue;
+            }
+            let fault = if row > 0 {
+                crate::node::InputFault::IndexRank {
+                    seat,
+                    found: row,
+                    rank,
+                }
+            } else {
+                // Every key was written for the old rank: the first is said.
+                crate::node::InputFault::LeftOutRank {
+                    seat,
+                    key: 0,
+                    found: less.first().map_or(0, Vec::len),
+                    rank,
+                }
+            };
+            return Err(EditError::IndexedRead {
+                node: written(new, id, node),
+                fault,
+            });
+        }
+        if keyed {
+            check_node_inputs(new, id, node)?;
+        }
+    }
+    Ok(())
+}
+
 /// **An appearance key's name, checked as this document's**: its node
-/// live and its steps minted — unless `body` reaches an instance,
-/// whose copy carries its part's names verbatim, spelled in ids this
-/// document never minted (issue
-/// `a-part-name-in-the-host-is-spelled-in-the-parts-ids`). There the
-/// node is checked only where it is one of this document's.
+/// live and its steps minted — unless it is a part's where it is read
+/// ([`crate::doc::ReadIn`]).
 fn check_appearance_name<P: crate::program::ProfilePayload>(
     doc: &Doc<P>,
     new: &Doc<P>,
     body: VarId,
     name: &StableName,
 ) -> Result<(), EditError> {
-    // Read in a body: "where an instance is" is a body reaching one.
-    let parted = new.reaches_instance(body);
-    if new.part_spelled(parted, name) {
+    check_written_name(doc, new, new.read_in(body), name, |name| {
+        EditError::AppearanceNamesMissingNode { name }
+    })
+}
+
+/// **A name an edit writes, read at `read` in `new`**: one an instance's
+/// copy brings in there is its part's to answer for; any other is headed
+/// at a live node (`missing`) and spells only steps this document minted
+/// ([`check_name_steps`]). Spoken from `doc`, the document the door was
+/// handed.
+fn check_written_name<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    new: &Doc<P>,
+    read: crate::doc::ReadIn<'_, P>,
+    name: &StableName,
+    missing: impl FnOnce(SpokenName) -> EditError,
+) -> Result<(), EditError> {
+    if read.brings_in(name) {
         return Ok(());
     }
     if !new.nodes.contains_key(&name.node) {
-        return Err(EditError::AppearanceNamesMissingNode {
-            name: doc.spoken_name(name),
-        });
+        return Err(missing(doc.spoken_name(name)));
     }
-    check_name_steps(doc, new, name, parted)?;
-    Ok(())
+    check_name_steps(doc, read, name)
 }
 
 /// Spec D3 carve-out (ruled): a payload's name refs must point at LIVE
@@ -8073,23 +8466,11 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
     new: &Doc<P>,
     node: &Node<P>,
 ) -> Result<(), EditError> {
-    // A copy carries its source's names, so a face of an instance's
-    // copy is spelled in its part's ids, which this document never
-    // minted: such a name is the part's, held where an instance is,
-    // and its life is the part's (`work/intent/a-part-name-in-the-host-
-    // is-spelled-in-the-parts-ids.md`).
-    // Read in no body: "where an instance is" is a document holding one.
-    let parted = new.holds_instance();
+    let read = new.read_nowhere();
     for name in node.payload_names() {
-        if new.part_spelled(parted, name) {
-            continue;
-        }
-        if !new.nodes.contains_key(&name.node) {
-            return Err(EditError::DeclareNamesMissingNode {
-                name: doc.spoken_name(name),
-            });
-        }
-        check_name_steps(doc, new, name, parted)?;
+        check_written_name(doc, new, read, name, |name| {
+            EditError::DeclareNamesMissingNode { name }
+        })?;
     }
     for at in node.payload_read_sites() {
         if !new.nodes.contains_key(&at) {
@@ -8101,26 +8482,59 @@ fn check_payload_refs<P: crate::program::ProfilePayload>(
     Ok(())
 }
 
-/// **A loft's shape as written**, read off the node alone: fewer than
-/// two sections ([`LoftFault::TooFewSections`]) or a section after the
-/// first with no station ([`LoftFault::EmptyStation`]). No value moves
+/// **A loft's shape as written**: fewer than two sections
+/// ([`LoftFault::TooFewSections`]), a section after the first with no
+/// station ([`LoftFault::EmptyStation`]), a strut without one end a
+/// section ([`LoftFault::StrutEnds`]), or one that ends on a piece of
+/// another profile than its section's ([`LoftFault::StrutPiece`]). A
+/// piece whose step a reshaping dropped, or that its step does not draw,
+/// is evaluation's ([`crate::StrutFault::NotDrawn`]), and the edit that
+/// writes the second is refused ([`undrawn_strut`]). No value moves
 /// it, so the load door asks it of a snapshot
 /// (`SnapshotError::LoftShape`) as the edit doors ask it of what they
 /// write; a station or degree a value makes degenerate is evaluation's
 /// (`LoftError::DegenerateStacking`, the count's range). `None` for any
 /// other node.
 pub(crate) fn loft_structure_fault<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
     node: &Node<P>,
 ) -> Option<LoftFault> {
-    let Node::Loft { then, .. } = node else {
+    let Node::Loft {
+        first,
+        then,
+        matching,
+        ..
+    } = node
+    else {
         return None;
     };
     if then.is_empty() {
         return Some(LoftFault::TooFewSections { have: 1 });
     }
-    then.iter()
-        .position(|s| s.station.is_empty())
-        .map(|k| LoftFault::EmptyStation { section: k + 1 })
+    if let Some(k) = then.iter().position(|s| s.station.is_empty()) {
+        return Some(LoftFault::EmptyStation { section: k + 1 });
+    }
+    let sections: Vec<VarId> = core::iter::once(*first)
+        .chain(then.iter().map(|section| section.profile))
+        .collect();
+    let astray = |read: VarId, piece: &crate::DrawnPiece| match doc.profile_of_step(piece.step) {
+        Some(of) => doc.operation_of(read).is_some_and(|at| at != of),
+        None => !doc.mint.has_step(piece.step),
+    };
+    matching.struts().iter().enumerate().find_map(|(strut, s)| {
+        if s.ends.len() != sections.len() {
+            return Some(LoftFault::StrutEnds {
+                strut,
+                ends: s.ends.len(),
+                sections: sections.len(),
+            });
+        }
+        s.ends
+            .iter()
+            .zip(&sections)
+            .position(|(end, &read)| astray(read, end.piece()))
+            .map(|section| LoftFault::StrutPiece { strut, section })
+    })
 }
 
 /// What of a node a door writes ([`check_written_node`]).
@@ -8147,8 +8561,11 @@ enum Writes {
 ///
 /// - its payload's names and read sites live ([`check_payload_refs`]),
 ///   where the door writes the payload (`writes`);
-/// - DM5 and the list floor ([`check_node_inputs`]);
-/// - a loft's sections ([`loft_structure_fault`]);
+/// - DM5 and the list floor ([`check_node_inputs`]), and no entry of a
+///   list that names one member as a row, or nothing
+///   ([`Node::written_splice_fault`]);
+/// - a loft's sections ([`loft_structure_fault`]) and the pieces its
+///   struts end on ([`undrawn_strut`]);
 /// - the world, which no edit writes;
 /// - the variable every slot and payload expression reads, a measure's
 ///   reference indices, and an assertion's bound against the dimension
@@ -8176,7 +8593,15 @@ fn check_written_node<P: crate::program::ProfilePayload>(
     // Asked of the written document: a read this edit minted (a source
     // or a selection written in place) is held there.
     check_node_inputs(new, id, node)?;
-    if let Some(fault) = loft_structure_fault(node) {
+    if let Some(fault) = node.written_splice_fault(new, doc.nodes.get(&id)) {
+        return Err(EditError::IndexedRead {
+            node: spoken(),
+            fault,
+        });
+    }
+    if let Some(fault) =
+        loft_structure_fault(new, node).or_else(|| undrawn_strut(new, node, doc.nodes.get(&id)))
+    {
         return Err(EditError::LoftShape {
             node: spoken(),
             fault,
@@ -8293,9 +8718,25 @@ fn check_lines<P: crate::program::ProfilePayload>(
     })
 }
 
-/// **Every revolve the edit left turning about a piece no profile holds**
-/// ([`Maintenance::StrandedAxis`]), in document order: its step was
-/// dropped, or the profile holding it deleted.
+/// **The profile an edit took `piece` from**: the one that drew it
+/// before, where none draws it now. The edit dropped the piece's step,
+/// deleted the profile, or kept the step and left it drawing no such
+/// piece.
+fn taken_from<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+    piece: &crate::DrawnPiece,
+) -> Option<SpokenNode> {
+    if new.profile_drawing(piece).is_some() {
+        return None;
+    }
+    before.profile_drawing(piece).map(|was| before.spoken(was))
+}
+
+/// **Every revolve the edit left turning about a piece no profile draws**
+/// ([`Maintenance::StrandedAxis`]), in document order. An edit that keeps
+/// the piece's step and stops drawing the piece is refused
+/// ([`check_lines`]) and so reports none.
 fn stranded_axes<P: crate::program::ProfilePayload>(
     before: &Doc<P>,
     new: &Doc<P>,
@@ -8304,16 +8745,75 @@ fn stranded_axes<P: crate::program::ProfilePayload>(
         .iter()
         .filter_map(|(&id, node)| {
             let piece = new.axis_line(node)?.1.piece()?;
-            let was = before.profile_of_step(piece.step)?;
-            new.profile_of_step(piece.step)
-                .is_none()
-                .then(|| Maintenance::StrandedAxis {
-                    node: before.spoken(id),
-                    of: before.spoken(was),
-                    piece: piece.clone(),
-                })
+            Some(Maintenance::StrandedAxis {
+                node: before.spoken(id),
+                of: taken_from(before, new, piece)?,
+                piece: piece.clone(),
+            })
         })
         .collect()
+}
+
+/// **Every strut end the edit left on a piece no profile draws**
+/// ([`Maintenance::StrandedStrut`]), in document order.
+fn stranded_struts<P: crate::program::ProfilePayload>(
+    before: &Doc<P>,
+    new: &Doc<P>,
+) -> Vec<Maintenance> {
+    let mut out = Vec::new();
+    for (&id, node) in new.nodes.iter() {
+        for (strut, section, end) in strut_ends(node) {
+            let piece = end.piece();
+            if let Some(of) = taken_from(before, new, piece) {
+                out.push(Maintenance::StrandedStrut {
+                    node: before.spoken(id),
+                    strut,
+                    section,
+                    of,
+                    piece: piece.clone(),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// Every strut end of a loft's match, with its strut's place in the list
+/// and its section; none for any other node.
+fn strut_ends<P>(
+    node: &Node<P>,
+) -> impl Iterator<Item = (usize, usize, &crate::LoftStrutEnd<VarId>)> {
+    let struts = node.loft_match().map_or(&[][..], crate::LoftMatch::struts);
+    struts.iter().enumerate().flat_map(|(strut, listed)| {
+        let ends = listed.ends.iter().enumerate();
+        ends.map(move |(section, end)| (strut, section, end))
+    })
+}
+
+/// **A strut end that `node` writes on a piece its profile does not
+/// draw** ([`LoftFault::StrutUndrawn`]), `held` being the node as it
+/// stood: an end on a piece that the loft already ended a strut on was not
+/// written here, so a loft that an edit of a profile stranded takes every
+/// other edit still.
+fn undrawn_strut<P: crate::program::ProfilePayload>(
+    doc: &Doc<P>,
+    node: &Node<P>,
+    held: Option<&Node<P>>,
+) -> Option<LoftFault> {
+    strut_ends(node).find_map(|(strut, section, end)| {
+        let piece = end.piece();
+        let astray = doc.profile_of_step(piece.step).is_some()
+            && doc.profile_drawing(piece).is_none()
+            && !held
+                .into_iter()
+                .flat_map(strut_ends)
+                .any(|(_, _, was)| was.piece() == piece);
+        astray.then(|| LoftFault::StrutUndrawn {
+            strut,
+            section,
+            piece: piece.clone(),
+        })
+    })
 }
 
 /// **The slot door's common half on an operand** (DM6: no edit infers
@@ -8362,19 +8862,41 @@ fn write_reads<P: crate::program::ProfilePayload>(
 /// there could. Payload rows in document order, within a node in
 /// [`Node::payload_names`]' order; then selection rows; then the
 /// appearance keys read in such a body, in key order.
-/// **Whether a re-point took `name` out of reach**: a node its
-/// derivation names (its own head, or the head of a name it embeds — a
-/// boolean's `From`) was reached before and is
-/// not after. Every embedded name is minted upstream of the name that
-/// embeds it, so a head still reached is no strand.
-fn taken_out_of_reach(
-    was: &std::collections::BTreeSet<RecipeNodeId>,
-    after: &std::collections::BTreeSet<RecipeNodeId>,
+/// **What a re-point took of `name`**, read `before` it where `was` is
+/// reached and `after` it where `now` is ([`crate::doc::ReadIn`]): what
+/// its head or a name it carries is of was reached and is not. A carried
+/// name is judged where it is read, and what a part's name carries is the
+/// part's. `None` where the re-point took nothing.
+fn taken_out_of_reach<P: crate::program::ProfilePayload>(
+    (before, was): (
+        crate::doc::ReadIn<'_, P>,
+        &std::collections::BTreeSet<RecipeNodeId>,
+    ),
+    (after, now): (
+        crate::doc::ReadIn<'_, P>,
+        &std::collections::BTreeSet<RecipeNodeId>,
+    ),
     name: &StableName,
-) -> bool {
-    crate::resolve::derivation_nodes(name)
-        .iter()
-        .any(|node| was.contains(node) && !after.contains(node))
+) -> Option<Took> {
+    let judge =
+        |before: crate::doc::ReadIn<'_, P>, after: crate::doc::ReadIn<'_, P>, name: &StableName| {
+            if !before.reached(name, was) {
+                None
+            } else if !after.reached(name, now) {
+                Some(Took::Reach)
+            } else {
+                (!before.parts(name) && after.parts(name)).then_some(Took::IntoPart)
+            }
+        };
+    let took = core::cell::Cell::new(judge(before, after, name));
+    if !before.parts(name) {
+        name.spelled_outside(&|level| {
+            let (before, after) = (before.within(level), after.within(level));
+            took.set(took.get().or_else(|| judge(before, after, level.name)));
+            before.parts(level.name)
+        });
+    }
+    took.get()
 }
 
 fn stranded_by_repoint<P: crate::program::ProfilePayload>(
@@ -8388,7 +8910,6 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         reach.insert(at);
         Some(reach)
     };
-    let stranded = taken_out_of_reach;
     let mut selections: Vec<VarId> = Vec::new();
     let mut rows = Vec::new();
     for (&carrier, node) in new.nodes.iter() {
@@ -8402,11 +8923,19 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         }
         let was = crate::doc::strict_ancestors(before, carrier);
         for name in names {
-            if stranded(&was, &after, name) {
+            let held = NameCarrier::Payload {
+                node: carrier,
+                name,
+            };
+            if let Some(took) = taken_out_of_reach(
+                (before.read_of(held), &was),
+                (new.read_of(held), &after),
+                name,
+            ) {
                 rows.push(Maintenance::Strand {
                     node: before.spoken(carrier),
                     name: before.spoken_name(name),
-                    took: Took::Reach,
+                    took,
                 });
             }
         }
@@ -8439,7 +8968,9 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         // A selection this edit authored at `id` is held to the read
         // it replaced there: a name that read could reach and this one
         // cannot is one the edit took. A name no read there ever
-        // reached is evaluation's to refuse, as at the insert door.
+        // reached is evaluation's to refuse, as at the insert door; and
+        // one the replaced selection did not hold was never read in its
+        // body, so nothing took it from there.
         let replaced = || {
             let slot = new
                 .nodes
@@ -8455,22 +8986,36 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
                 .into_iter()
                 .find(|(at, _)| *at == slot)?
                 .1;
-            reach(before, old)
+            Some(old)
         };
-        let was = match before.selection(var) {
-            Some(_) => reach(before, var),
+        let old = match before.selection(var) {
+            Some(_) => Some(var),
             None => replaced(),
         };
-        let Some(was) = was else {
+        let Some((old, was)) = old.and_then(|old| Some((old, reach(before, old)?))) else {
             continue;
         };
-        for name in &select.names {
-            if stranded(&was, &after, name) {
+        let authored = before.selection(var).is_none();
+        let held_there = |name: &StableName| {
+            before
+                .selection(old)
+                .is_none_or(|select| select.names.contains(name))
+        };
+        for name in select.names.iter().filter(|name| held_there(name)) {
+            let held = |var| NameCarrier::Select { var, name };
+            if let Some(took) = taken_out_of_reach(
+                (before.read_of(held(old)), &was),
+                (new.read_of(held(var)), &after),
+                name,
+            )
+            // One written for the copy is the part's, as it says.
+            .filter(|&took| !(authored && took == Took::IntoPart))
+            {
                 rows.push(Maintenance::StrandedSelection {
                     var: new.spoken_var(var),
                     readers: selection_readers(before, new, var),
                     name: before.spoken_name(name),
-                    took: Took::Reach,
+                    took,
                 });
             }
         }
@@ -8486,13 +9031,18 @@ fn stranded_by_repoint<P: crate::program::ProfilePayload>(
         ) else {
             continue;
         };
+        let held = NameCarrier::of_key(key);
         if (at == id || crate::doc::strict_ancestors(new, at).contains(&id))
-            && stranded(&was, &after, &key.name)
+            && let Some(took) = taken_out_of_reach(
+                (before.read_of(held), &was),
+                (new.read_of(held), &after),
+                &key.name,
+            )
         {
             rows.push(Maintenance::StrandedAppearance {
                 body: new.spoken_var(key.at),
                 name: before.spoken_name(&key.name),
-                took: Took::Reach,
+                took,
             });
         }
     }
@@ -8823,7 +9373,7 @@ impl Recording<'_, crate::ProfileProgram> {
         };
         let tried = apply_spaced(self.doc(), &raw, None);
         let tried = tried.map_err(|e| self.end(e))?;
-        let solved = crate::evaluate(&tried.doc, self.served, cancel, opts, self.tol);
+        let solved = self.solved(&tried.doc, opts, cancel);
         let along = match crate::SolvedPoses::of(&tried.doc, &solved).fault(placement) {
             Some(crate::MateFault::NoChart {
                 why: crate::NoChartWhy::SlidesDoNotSpan { write, .. },
@@ -8902,12 +9452,8 @@ impl Recording<'_, crate::ProfileProgram> {
         read: &'r std::cell::OnceCell<crate::Evaluation<f64>>,
         (opts, cancel): (&crate::EvalOptions, &crate::CancelToken),
     ) -> &'r crate::Evaluation<f64> {
-        use crate::NodeStanding::{NotEvaluated, NotInDocument};
         let held = |ev: &crate::Evaluation<f64>, id| {
-            !matches!(
-                ev.stand(id),
-                Err(NotEvaluated { .. } | NotInDocument { .. })
-            )
+            !matches!(ev.stand(id), Err(crate::NodeStanding::NotInDocument { .. }))
         };
         match self.served {
             Some(ev)
@@ -8930,7 +9476,22 @@ impl Recording<'_, crate::ProfileProgram> {
         opts: &crate::EvalOptions,
         cancel: &crate::CancelToken,
     ) -> crate::Evaluation<f64> {
-        crate::evaluate(self.doc(), self.served, cancel, opts, self.tol)
+        self.solved(self.doc(), opts, cancel)
+    }
+
+    /// `doc` evaluated, or, where the run stopped, as much of it as
+    /// settled: a gesture reads where a copy stands, and where the run
+    /// did not get to it the gesture refuses as it does where nothing
+    /// stands there.
+    fn solved(
+        &self,
+        doc: &Doc<crate::ProfileProgram>,
+        opts: &crate::EvalOptions,
+        cancel: &crate::CancelToken,
+    ) -> crate::Evaluation<f64> {
+        let served = self.served.map(|ev| ev as &dyn crate::PriorRun<f64>);
+        crate::evaluate(doc, served, cancel, opts, self.tol)
+            .unwrap_or_else(|stopped| stopped.settled_alone())
     }
 }
 
@@ -9503,6 +10064,7 @@ fn door<P: Clone + crate::program::ProfilePayload, T>(
             });
         }
     }
+    check_left_out(doc, &new)?;
     // VR2, on EVERY arm: an anonymous variable has one reader, so the
     // edit that gave it a second, or cleared the name two share, refuses
     // until it is named.
@@ -9647,7 +10209,16 @@ fn insert_into<P: Clone + crate::program::ProfilePayload>(
                 fault: crate::node::SectionIdFault::Preminted,
             });
         }
-        node.set_loft_section_ids(mint.sections_of_insert(ids.len()));
+        let sections = mint.sections_of_insert(ids.len());
+        node.set_loft_section_ids(sections);
+        let struts = node.loft_strut_ids().unwrap_or_default();
+        if struts.iter().any(Option::is_some) {
+            return Err(EditError::StrutIdsRefused {
+                node: entering,
+                fault: crate::node::StrutIdFault::Preminted,
+            });
+        }
+        node.set_loft_strut_ids(mint.struts_of_insert(struts.len()));
     }
     // D10: the node defines one variable per port of its signature,
     // minted after its steps. Its inputs are live, but a source's body
@@ -9715,12 +10286,14 @@ fn lower_authored<P: crate::program::ProfilePayload>(
     let node = lower_node(new, &lowering, authored, spoken)?;
     if let Some(SlotDimensionFault {
         slot,
+        read,
         expected,
         found,
     }) = authored.formula_dimension_fault()
     {
         return Err(EditError::SlotDimensionMismatch {
             slot,
+            read,
             expected,
             found,
         });
@@ -10244,13 +10817,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 });
             };
             let spoken = || doc.spoken(*node);
-            // A splice, `…xs`, reads a family whole (D10 `[repetition]`).
-            let spliced = |slot: crate::OperandSlot| match (members, slot) {
-                (
-                    crate::Bodies::Spelled(entries),
-                    crate::OperandSlot::Member(i) | crate::OperandSlot::Cut(i),
-                ) => entries.get(i).is_some_and(crate::Spell::is_splice),
-                _ => false,
+            let mut rewritten = current.clone();
+            let seats = match &rewritten {
+                Node::Subtract { .. } => crate::operand::Seats::CUTS,
+                _ => crate::operand::Seats::MEMBERS,
             };
             let lower =
                 |new: &mut Doc<P>, slot: crate::OperandSlot, member: &crate::BodyRead<Formula>| {
@@ -10259,43 +10829,43 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                         &spoken,
                         SlotId::Operand(slot),
                         &member.read,
-                        if spliced(slot) {
-                            crate::SlotKind::Is(VarKind::Bodies)
-                        } else {
-                            member.kind(slot)
+                        // A splice, `…xs`, reads a family (D10
+                        // `[repetition]`).
+                        match members.family_in(seats, slot) {
+                            Some(_) => crate::SlotKind::Is(VarKind::Bodies),
+                            None => member.kind(slot),
                         },
                     )
                 };
-            let mut rewritten = current.clone();
-            let seats = match &rewritten {
-                Node::Subtract { .. } => crate::operand::Seats::CUTS,
-                _ => crate::operand::Seats::MEMBERS,
-            };
             match &mut rewritten {
                 Node::Union { members: list, .. }
                 | Node::Intersect { members: list, .. }
                 | Node::Assemble { members: list, .. }
                 | Node::Subtract { tool: list, .. } => {
-                    let reads =
-                        members.try_map_in(seats, |slot, member| lower(new, slot, member))?;
-                    let mut indices = Vec::new();
-                    for (seat, member) in members.rows_in(seats) {
-                        let mut at = Vec::new();
-                        for (k, formula) in member.rows() {
-                            at.push(lower_index(
-                                new,
-                                &spoken(),
-                                SlotId::Index { seat, k },
-                                formula,
-                            )?);
-                        }
-                        indices.push(at);
-                    }
-                    let mut indices = indices.into_iter();
-                    *list = reads.try_map(|_, &read| {
-                        let at = indices.next().unwrap_or_default();
-                        Ok::<_, EditError>(crate::BodyRead { read, at })
-                    })?;
+                    // The reads first, then every index, each walked in
+                    // the list's own order.
+                    let mut reads = members
+                        .seated_in(seats)
+                        .into_iter()
+                        .map(|(slot, member)| lower(new, slot, member))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let mut indices = members
+                        .rows(seats)
+                        .into_iter()
+                        .map(|(slot, formula)| lower_index(new, &spoken(), slot, formula))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .into_iter();
+                    let next = |of: Option<VarId>| {
+                        Ok::<_, EditError>(of.unwrap_or_else(|| {
+                            unreachable!("one variable per read and per index, in one order")
+                        }))
+                    };
+                    *list = members.try_map_slots(
+                        seats,
+                        &mut |_| next(indices.next()),
+                        &mut |_, _| next(reads.next()),
+                    )?;
                 }
                 Node::Loft { first, then, .. } => {
                     let crate::Bodies::Spelled(sections) = members else {
@@ -10343,17 +10913,20 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             first,
             first_id,
             then,
+            matching,
             fresh,
         } => {
-            let (v_degree, old) = match new.nodes.get(node) {
+            let (v_degree, old, old_struts) = match new.nodes.get(node) {
                 None => {
                     return Err(EditError::UnknownNode {
                         id: SpokenNode::absent(*node),
                     });
                 }
-                Some(loft @ Node::Loft { v_degree, .. }) => {
-                    (*v_degree, loft.loft_section_ids().unwrap_or_default())
-                }
+                Some(loft @ Node::Loft { v_degree, .. }) => (
+                    *v_degree,
+                    loft.loft_section_ids().unwrap_or_default(),
+                    loft.loft_strut_ids().unwrap_or_default(),
+                ),
                 Some(_) => {
                     return Err(EditError::SetLoftSectionsOnNonLoft {
                         node: doc.spoken(*node),
@@ -10367,16 +10940,19 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     .chain(then.iter().map(|section| section.id))
                     .flatten(),
             )?;
+            check_strut_ids(&doc.spoken(*node), &old_struts, matching)?;
             let authored: Node<P::Authored, Formula> = Node::Loft {
                 first: first.clone(),
                 first_id: *first_id,
                 then: then.clone(),
+                matching: matching.clone(),
                 v_degree: Formula::var(v_degree, SlotId::VDegree.expr_dimension()),
             };
             let (mut rewritten, lowering) =
                 lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
-            let minted = new.mint.set_loft_sections(*node, &rewritten);
-            rewritten.set_loft_section_ids(minted);
+            let (sections, struts) = new.mint.set_loft_sections(*node, &rewritten);
+            rewritten.set_loft_section_ids(sections);
+            rewritten.set_loft_strut_ids(struts);
             let record = write_reads(doc, new, reported, *node, rewritten)?;
             EditRecord {
                 fresh: lowering.finish(new)?,
@@ -10429,8 +11005,9 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 None => Lowering::start(new, fresh)?,
             };
             let loops = lower_loops(new, &lowering, doc.spoken(*node), loops)?;
+            let read = doc.node(*node).and_then(Node::read_as).unwrap_or_default();
             for &(slot, formula) in &rows {
-                slot_admits(slot, formula)?;
+                slot_admits(slot, read, formula)?;
             }
             // The ids FIRST: ids the door could not honour make the
             // program's own fault below moot, and the caller mends the field named
@@ -10476,6 +11053,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             let fresh = lowering.finish(new)?;
             *reported = stranded_steps(doc, new, &dropped, reshaped.as_ref());
             reported.extend(stranded_axes(doc, new));
+            reported.extend(stranded_struts(doc, new));
             // Structural whatever moved: the edit's class is a
             // rewrite of program structure — verbs, order, count —
             // and the record classifies the edit, as
@@ -10523,7 +11101,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if slot.is_structural() {
-                return Err(EditError::StructuralSlotNeedsStructuralEdit { slot: *slot });
+                return Err(EditError::StructuralSlotNeedsStructuralEdit {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let formula = match (slot, value) {
                 (SlotId::Operand(operand), SlotValue::Read(read)) => {
@@ -10581,7 +11162,10 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
             fresh,
         } => {
             if !slot.is_structural() {
-                return Err(EditError::NotStructuralSlot { slot: *slot });
+                return Err(EditError::NotStructuralSlot {
+                    slot: *slot,
+                    read: doc.node(*node).and_then(Node::read_as).unwrap_or_default(),
+                });
             }
             let fresh = set_slot(new, doc, *node, *slot, expr, fresh)?;
             EditRecord {
@@ -10882,30 +11466,27 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                     to: to.kind,
                 });
             }
-            // A body that reaches an instance reads its part's names,
-            // spelled in ids this document never minted: the part's to
-            // check, at evaluation (`work/intent/a-part-name-in-the-host-
-            // is-spelled-in-the-parts-ids.md`).
-            // Read in a body: "where an instance is" is a body reaching
-            // one. An unsited rebind reaches every payload site, so it
+            // An unsited rebind reaches every payload site and key, so it
             // lets no part's name through.
-            let parted = body.is_some_and(|body| new.reaches_instance(body));
-            let foreign = |name: &StableName| new.part_spelled(parted, name);
+            let read = body.map(|body| new.read_in(body));
             // The target must denote a LIVE node (node existence now;
             // name-level resolution at evaluation — the Declare
             // carve-out's split, spec D3).
-            if !foreign(to) {
+            if !read.is_some_and(|read| read.brings_in(to)) {
                 if !new.nodes.contains_key(&to.node) {
                     return Err(EditError::RebindTargetMissingNode {
                         name: doc.spoken_name(to),
                     });
                 }
-                check_name_steps(doc, new, to, parted)?;
+                // One of another instance's copy inside the name is still
+                // that part's.
+                check_name_steps(doc, read.unwrap_or_else(|| new.read_nowhere()), to)?;
             }
             // The source must have ONCE existed (ids are monotone and
             // never reused): dead-but-once-lived is exactly the
-            // NodeGone repair; never-minted is a typo.
-            if !foreign(from) && !new.has_minted(from.node) {
+            // NodeGone repair. Never minted, it is a part's, there or
+            // gone, which a sited repair reaches.
+            if !new.has_minted(from.node) && read.is_none() {
                 return Err(EditError::RebindUnknownName {
                     name: doc.spoken_name(from),
                 });
@@ -10931,11 +11512,14 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
                 // survives would be an auto-pick —
                 // `move_appearance_record` is the one home for that rule.
                 // Each key keeps the body read it is read in (N1): only
-                // the name moves.
+                // the name moves. A key that reads a part's name there
+                // holds another name, spelled alike.
                 let keys: Vec<crate::appearance::AppearanceKey> = new
                     .appearance
                     .keys()
-                    .filter(|key| key.name == *from)
+                    .filter(|key| {
+                        key.name == *from && !new.read_of(NameCarrier::of_key(key)).parts(from)
+                    })
                     .cloned()
                     .collect();
                 for key in keys {
@@ -11375,6 +11959,7 @@ fn remove_node<P: crate::program::ProfilePayload>(
     }
     let mut reported = stranded_reads(before, new, &outputs);
     reported.extend(stranded_axes(before, new));
+    reported.extend(stranded_struts(before, new));
     reported.extend(stranded_references(before, new, id));
     new.witnesses.remove(&id);
     new.labels_mut().remove(&id);
@@ -11518,7 +12103,7 @@ fn lower_index<P>(
     let mut formula = formula.clone();
     zero_at(slot.dimension(), &mut formula);
     let formula = &formula;
-    slot_admits(slot, formula)?;
+    slot_admits(slot, profile::ReadAs::default(), formula)?;
     let var = Lowering::none()
         .slot(new, formula)
         .map_err(|fault| fault.at(new, spoken.clone(), ExprSite::Slot(slot)))?;
@@ -11579,7 +12164,8 @@ fn set_slot<P: Clone + crate::program::ProfilePayload>(
     // rule the node-wide walk asks, of a formula the node does not
     // hold yet. A value claim's bound is held to its value instead
     // (E10), in the words the insert refuses it with.
-    slot_admits(slot, formula)?;
+    let read = before.node(id).and_then(Node::read_as).unwrap_or_default();
+    slot_admits(slot, read, formula)?;
     // Where nothing says what the slot takes, the formula does.
     let dim = takes.unwrap_or(formula.dim());
     if let Some(AssertionBoundFault { measured, bound }) =
@@ -11904,13 +12490,20 @@ mod tests {
 /// **The sentence a pick that picks no piece is refused in**
 /// ([`pick_fault`]'s answer), its subject the read refused: the edit
 /// door's seat, the product slot's read, the load door's variable.
-pub(crate) struct PicksNoPiece<S>(pub(crate) S, pub(crate) Option<usize>);
+pub(crate) struct PicksNoPiece<S> {
+    /// The read refused.
+    pub(crate) read: S,
+    /// The verb, agreeing with it.
+    pub(crate) picks: &'static str,
+    /// The step of the path that names no piece.
+    pub(crate) at: Option<usize>,
+}
 
 impl<S: crate::Put> crate::Put for PicksNoPiece<S> {
     fn put(self, f: &mut Sentence) {
-        crate::Put::put(self.0, f);
-        let _ = f.write_str(" picks no piece: ");
-        let _ = match self.1 {
+        crate::Put::put(self.read, f);
+        let _ = write!(f, " {} no piece: ", self.picks);
+        let _ = match self.at {
             Some(at) => write!(
                 f,
                 "step {} of its path names no one operand of the assemble the walk reaches",
@@ -11984,7 +12577,14 @@ impl crate::Say for ProductReadFault {
                 "it reads a body that reads an index, which is one member at each value; the \
                  product reads a family its binder yields",
             ),
-            Self::Path { at } => say!(f, PicksNoPiece("it", *at)),
+            Self::Path { at } => say!(
+                f,
+                PicksNoPiece {
+                    read: "it",
+                    picks: "picks",
+                    at: *at
+                }
+            ),
         }
     }
 }

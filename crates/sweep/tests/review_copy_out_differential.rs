@@ -113,6 +113,7 @@ fn lofted<T: Driven>() -> Body<T> {
     sweep::test_support::loft_body_construction::<T>(
         &[section(b), section(b)],
         &places,
+        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -236,6 +237,7 @@ fn smooth_junction_loft<T: Driven>() -> sweep::Lofted<T, Body<T>> {
             section(T::one()),
         ],
         &[at(0.0), at(1.0), at(2.0)],
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -268,8 +270,7 @@ fn shared_rows<T: geom_core::Real>(body: &Body<T>) -> usize {
 /// body copies out to the plain build's.
 ///
 /// Red where a dual build states a junction its base states as a shared
-/// row on one wall, as when the reader's net identity is read off the
-/// tangent.
+/// row on one wall, as when the contact's class is read off the tangent.
 #[test]
 fn a_smooth_junction_loft_copies_out_at_dual64() {
     let dual = smooth_junction_loft::<Dual<f64>>();

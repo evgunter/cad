@@ -59,16 +59,21 @@ use geom_core::{Band, CertifiedBounds, Interval, Margin, Point3, Sign};
 
 use super::enclose::{ChartSpeeds, NurbsBoxes, UvWindow};
 use super::exhaust::UvRect;
-use super::march::MarchTol;
+use super::march::{MarchTol, SSI_NEWTON_TOL, Settle, Unsettled};
+use super::pose::Anchor;
 use super::residual::ImplicitForm;
 use super::section::{
     BandVerdict, BoundarySection, SectionRoot, band_verdict, implicit_roots, implicit_section,
-    magnitude, one_signed, settle_implicit_root, sign,
+    magnitude, one_signed, place_implicit_root, settle_implicit_root, sign,
 };
 use super::{ChartAxis, SsiError, TraceDecision};
 
 /// How finely a side's strip is cut along the side to bound its reach:
 /// at most `2^`this pieces (D9, a fixed rule).
+///
+/// A strip that holds at no cut this fine sends its side to a narrower
+/// rung, so the count picks the strip that the side is read by.
+// work-bound: construction — the side is read by a narrower rung's strip
 const STRIP_PIECES_LOG2: u32 = 6;
 use crate::nurbs_iso::{boundary_iso_u, boundary_iso_v};
 
@@ -90,6 +95,8 @@ geom_core::decisions! {
         Crossing,
         /// A point of a side is on the partner.
         OnPartner,
+        /// A box beside what two walls share holds the section only there.
+        ApartReach,
     }
 }
 
@@ -289,20 +296,21 @@ pub(crate) trait Partner {
     fn sine(&self, boxes: &NurbsBoxes<'_, f64>, r: UvRect, inf: f64, speed: f64) -> f64;
 
     /// The state at the root of `φ` in `bracket` along `side`'s `curve`
-    /// of `wall`, settled to `tol` and held there, `uv` the wall's point
-    /// at a parameter along the side; `Ok(None)` where it does not settle.
+    /// of `wall`, settled under `tol` and kept where its residual on the
+    /// wall is within it, `uv` the wall's point at a parameter along the
+    /// side; `Ok(Err(..))` the value a settle not kept stopped at.
     ///
     /// # Errors
     ///
     /// [`SsiError::UnsupportedCertificate`] where the curve does not
-    /// evaluate finitely at the bracket's ends.
+    /// evaluate finitely.
     fn settle(
         &self,
         on: (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, Self::State)>, SsiError>;
+        tol: MarchTol,
+    ) -> Result<Result<(f64, Self::State), Unsettled>, SsiError>;
 
     /// The wall's `(u, v)` of a settled state.
     fn uv(state: &Self::State) -> (f64, f64);
@@ -364,6 +372,7 @@ fn count_window() {
 /// How many pieces a side of a window is cut into where the partner's
 /// partial is read over it ([`Partner::partial`]): a fixed
 /// rule (D9).
+// work-bound: unspendable — every piece is read, and how wide the partial is turns on how many
 const CURVED_PARTIAL_PIECES: u32 = 8;
 
 /// **An implicit partner, as the pass reads it**: its
@@ -466,18 +475,48 @@ impl Partner for &ImplicitForm {
         (wall, curve): (&NurbsSurface<f64>, &geom::NurbsCurve3<f64>),
         bracket: (f64, f64),
         uv: impl Fn(f64) -> (f64, f64),
-        tol: f64,
-    ) -> Result<Option<(f64, [f64; 2])>, SsiError> {
-        let Some(t) = settle_implicit_root(curve, self, bracket, tol) else {
-            return Ok(None);
-        };
-        if t.is_nan() {
-            return Err(SsiError::UnsupportedCertificate {
+        tol: MarchTol,
+    ) -> Result<Result<(f64, [f64; 2]), Unsettled>, SsiError> {
+        // The side, the wall and the partner read about their anchor: the
+        // root's residual and the state's are read on the same stored
+        // numbers, re-posed exactly.
+        let anchor = Anchor::of_net(&[wall], self.surface().frame().map(|f| f.origin()));
+        let partner = anchor.partner(self.surface());
+        let side = curve.map_points(|p| anchor.about(p));
+        let root = settle_implicit_root(&side, &partner, bracket, SSI_NEWTON_TOL * tol.meters())
+            .ok_or(SsiError::UnsupportedCertificate {
                 what: super::exhaust::SIDE_ENCLOSURE_REFUSED,
-            });
-        }
-        let (u, v) = uv(t);
-        Ok((self.residual(wall.eval(u, v)).abs() <= tol).then_some((t, [u, v])))
+            })?;
+        let form =
+            ImplicitForm::of(&partner).map_err(|what| SsiError::UnsupportedCertificate { what })?;
+        let wall = anchor.wall(wall);
+        let at = |t: f64| {
+            let (u, v) = uv(t);
+            let settle = Settle {
+                state: [u, v],
+                residual: crate::implicit_residual(&partner, wall.eval(u, v)).abs(),
+                stop: root.stop,
+            };
+            (t, settle)
+        };
+        // A residual within the tolerance places the root to it over the
+        // sine the side crosses the partner at, which at a shallow angle is
+        // past ε: the root itself is what an arc's end is read against. It is
+        // taken where its state is kept, and the settled one is read
+        // otherwise, so a refusal is on the settle's own residual.
+        let placed = at(place_implicit_root(
+            (&wall, &side),
+            &form,
+            bracket,
+            &uv,
+            root.t,
+        ));
+        let (t, settle) = if placed.1.residual <= tol.meters() {
+            placed
+        } else {
+            at(root.t)
+        };
+        Ok(tol.keep(settle).map(|kept| (t, kept.state)))
     }
 
     fn uv(state: &[f64; 2]) -> (f64, f64) {
@@ -979,7 +1018,7 @@ impl<P: Partner> Pass<'_, P> {
     fn settle(&self, side: ChartSide, root: SectionRoot) -> Result<Crossing<P::State>, SsiError> {
         let ((u0, u1), (v0, v1)) = self.domain();
         let curve = self.curve(side)?;
-        let tol = self.tol.settling();
+        let tol = self.tol;
         let uv = |t: f64| match side.fixed {
             ChartAxis::U => (at((u0, u1), side.end), t),
             ChartAxis::V => (t, at((v0, v1), side.end)),
@@ -987,9 +1026,10 @@ impl<P: Partner> Pass<'_, P> {
         let (t, state) = self
             .partner
             .settle((self.wall, &curve), root.bracket, uv, tol)?
-            .ok_or(SsiError::EndNotOnLocus {
+            .map_err(|unsettled| SsiError::EndNotOnLocus {
                 side,
                 bracket: root.bracket,
+                unsettled,
             })?;
         Ok(Crossing {
             at: BoundaryPoint {
@@ -1673,7 +1713,7 @@ fn graze(side: ChartSide, bracket: (f64, f64), arm: f64, band: Band) -> SsiError
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
-    use super::{Partner as _, UvWindow, partial_reads};
+    use super::{MarchTol, Partner as _, UvWindow, partial_reads};
     use crate::ssi::enclose::NurbsBoxes;
     use crate::ssi::four::tests::bilinear;
     use crate::ssi::residual::ImplicitForm;
@@ -1689,6 +1729,77 @@ mod tests {
     fn since(before: (usize, usize)) -> (usize, usize) {
         let now = partial_reads();
         (now.0 - before.0, now.1 - before.1)
+    }
+
+    /// **A side's crossing is settled where the surfaces meet, and not
+    /// where the residual is small**: on the nearly osculating pair the
+    /// side `u = 0` crosses the sphere at a sine near 2.4e-3, so a point
+    /// whose residual is within the settling tolerance, a hundredth of ε,
+    /// may stand 4 ε along the side from the crossing. Settled from the
+    /// bracket `[0.1, 0.25]` it is within 1e-14 m of it at every
+    /// tolerance. Red against the first point within tolerance taken.
+    #[test]
+    fn a_shallow_crossing_is_settled_where_the_surfaces_meet() {
+        use crate::ssi::enclose::ChartPhi;
+        use geom_core::test_support::RawEnds as _;
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let boxes = NurbsBoxes::new(&wall);
+        let side = super::SIDES[0];
+        let curve = super::side_row(&wall, side).expect("the side's row");
+        let uv = |t: f64| (0.0, t);
+        // How far along the side `t` stands from the crossing, in metres.
+        let off = |t: f64| {
+            let w = UvWindow::new(0.0, 0.0, t, t).expect("a point");
+            let f = ChartPhi(&form).at_point(&boxes, w).expect("a value");
+            let d = wall.ders(0.0, t).dv;
+            let g = form.gradient(form.framed_point(wall.eval(0.0, t)));
+            let slope = Vec3::new(g.x.lo(), g.y.lo(), g.z.lo()).dot(d) / d.norm();
+            (f.lo().abs().max(f.hi().abs()) / slope).abs()
+        };
+        let bracket = (0.1, 0.25);
+        let mut coarse = 0;
+        for tol in [1e-6, 1e-7, 1e-8, 1e-9, 1e-10, 1e-11, 1e-12] {
+            let first = super::settle_implicit_root(&curve, &ball, bracket, tol)
+                .expect("settles")
+                .t;
+            coarse += u32::from(off(first) > 100.0 * tol);
+            let (t, _) = (&form)
+                .settle(
+                    (&wall, &curve),
+                    bracket,
+                    uv,
+                    MarchTol::of(Band::new(tol, 10.0 * tol).expect("a band")),
+                )
+                .expect("the side is read")
+                .expect("the crossing settles");
+            assert!(off(t) <= 1e-14, "at {tol:e} it stands {:e} m off", off(t));
+        }
+        assert!(coarse > 0, "FIXTURE: a first point stands past ε");
+    }
+
+    /// **A crossing is placed inside its bracket**: on the side above, whose
+    /// crossing is near 0.16, a start whose bracket ends short of the
+    /// crossing stays where it is, and one whose bracket holds it moves onto
+    /// it. Red against a step taken past the bracket.
+    #[test]
+    fn a_crossing_is_placed_inside_its_bracket() {
+        let (wall, ball) = crate::ssi::enclose::tests::nearly_osculating();
+        let form = ImplicitForm::of(&ball).expect("a sphere has a form");
+        let curve = super::side_row(&wall, super::SIDES[0]).expect("the side's row");
+        let place = |bracket, t| {
+            crate::ssi::section::place_implicit_root(
+                (&wall, &curve),
+                &form,
+                bracket,
+                &|t: f64| (0.0, t),
+                t,
+            )
+        };
+        let start = 0.15;
+        let root = place((0.1, 0.25), start);
+        assert!((0.155..0.165).contains(&root), "FIXTURE: {root}");
+        assert_eq!(place((0.1, 0.152), start), start);
     }
 
     /// **A plane's partial reads one derivative box per reading** (the

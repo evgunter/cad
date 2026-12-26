@@ -6,9 +6,11 @@
 //! `DefineVar` per source, which every placement reading it follows, and
 //! the `Rebind`s it owes.
 //!
-//! A re-pointed copy reads the result's table, where a name of the body
-//! it copied is carried in by the result (`From { read, of }`, or a
-//! member of a `Merged` set): the old name no longer resolves there. A
+//! A re-pointed copy reads the result's table. A result that continues
+//! the body it copied passes the body's names on, and the old name
+//! resolves there. One that gathers it carries the name in
+//! (`From { read, of }`), and either can hold it in a `Merged` set: then
+//! the old name no longer resolves. A
 //! selection in the source itself (a mate's `on` side, `bracket.top`)
 //! reads that table too, and is rebound the same way.
 //! Resolution does not follow descent on its own (N4, `[identity]`), so
@@ -51,7 +53,7 @@ use crate::names::{Entry, StableName};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
 use crate::var::VarId;
-use crate::{Doc, EvalOptions, Evaluation, Maintenance, Operand};
+use crate::{Doc, EvalOptions, Evaluation, KeptResults, Maintenance, Operand};
 use geom_core::Tol;
 
 /// **One copy a takeover re-pointed**: the read it copied, and the one
@@ -83,7 +85,8 @@ pub struct TakenOver {
     /// copy, and each copy of a copy down its placement chain. Empty
     /// where the door did not evaluate (nothing read a copy).
     pub moved: Moved,
-    /// The door's last evaluation, where it made one, with the document
+    /// The door's last evaluation, where it made one that nothing
+    /// stopped, with the document
     /// it answers ([`Answered`]): a run of the finished document can
     /// start from it, and it answers that document's names only where
     /// the two are one.
@@ -115,21 +118,35 @@ pub struct Answered {
 }
 
 impl Answered {
-    /// **`doc` evaluated**, from `prior` as its memo, under `opts`: the
-    /// one way to make an `Answered`.
+    /// **`doc` evaluated** under `opts`, over its `kept` results where the
+    /// caller holds some ([`crate::evaluate_kept`]): the one way to make an
+    /// `Answered`.
+    ///
+    /// # Errors
+    ///
+    /// The run as far as it got, where it stopped.
     pub fn evaluate(
         doc: Arc<Doc<ProfileProgram>>,
-        prior: Option<&Evaluation<f64>>,
+        kept: Option<&KeptResults<f64>>,
         cancel: &crate::CancelToken,
         opts: &EvalOptions,
         tol: Tol,
-    ) -> Self {
-        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol));
-        Self {
+    ) -> Result<Self, crate::Underway<f64>> {
+        // What an action tries is no state until it is recorded, and then a
+        // run of the state itself says so.
+        let ran = match kept {
+            Some(kept) => {
+                let over = (kept, crate::RunOf::Trial);
+                crate::evaluate_kept(&doc, over, cancel, opts, &crate::RunWatch::new(), tol)
+            }
+            None => crate::evaluate(&doc, None, cancel, opts, tol),
+        };
+        let evaluation = Arc::new(ran?);
+        Ok(Self {
             evaluation,
             doc,
             resolver: opts.resolver.clone(),
-        }
+        })
     }
 
     /// The evaluation.
@@ -177,8 +194,8 @@ impl Recording<'_, ProfileProgram> {
     /// whose name has a successor in the result, at whatever depth the
     /// selection embeds a copy's read. `held` says which drawn copies a
     /// reader outside the document holds names on. The staged document is
-    /// evaluated under `opts` to read the result's table, `prior` its
-    /// memo.
+    /// evaluated under `opts` to read the result's table, over the
+    /// document's `kept` results where its caller holds some.
     ///
     /// **A name's successor is read among the carries of each copy's old
     /// source and of `intact`**: the reads the action wrote that hold the
@@ -212,7 +229,7 @@ impl Recording<'_, ProfileProgram> {
         result: &Operand,
         intact: &[VarId],
         (opts, cancel): (&EvalOptions, &crate::CancelToken),
-        prior: Option<&Evaluation<f64>>,
+        kept: Option<&KeptResults<f64>>,
         held: &dyn Fn(RecipeNodeId) -> bool,
     ) -> Result<TakenOver, EditError> {
         let mut taken = TakenOver::default();
@@ -254,7 +271,10 @@ impl Recording<'_, ProfileProgram> {
                 doc.selection(var).is_some_and(|select| {
                     bodies.contains_key(&select.body.read)
                         || taken.sources.contains_key(&select.body.read)
-                }) || crate::resolve::derivation_reads(name)
+                }) || doc
+                    .read_of(carrier)
+                    .spells(name)
+                    .reads
                     .iter()
                     .any(|r| bodies.contains_key(r))
             }
@@ -276,10 +296,21 @@ impl Recording<'_, ProfileProgram> {
         // reads such a body the door evaluates once.
         // Each round takes the names it moved out of the document, so the
         // rounds end within the depth of the reads.
-        let mut run = Answered::evaluate(Arc::new(doc.clone()), prior, cancel, opts, self.tol());
+        let own = KeptResults::default();
+        let kept = Some(kept.unwrap_or(&own));
+        let mut run = Answered::evaluate(Arc::new(doc.clone()), kept, cancel, opts, self.tol());
         loop {
             let doc = self.doc();
-            let ev = run.evaluation();
+            // Of a run that stopped, what settled: a name it did not get to
+            // is unchecked, as one in a body that did not evaluate is.
+            let settled;
+            let ev = match &run {
+                Ok(whole) => &**whole.evaluation(),
+                Err(stopped) => {
+                    settled = stopped.settled_alone();
+                    &settled
+                }
+            };
             let mut round = rebinds_of(doc, ev, &taken, intact, &chains, &bodies);
             // A pick held outside the document on a chain node is a
             // reader too: where the node's body did not evaluate, where
@@ -294,17 +325,11 @@ impl Recording<'_, ProfileProgram> {
                 taken.moved = round.moved;
                 break;
             }
-            run = Answered::evaluate(
-                Arc::new(self.doc().clone()),
-                Some(run.evaluation()),
-                cancel,
-                opts,
-                self.tol(),
-            );
+            run = Answered::evaluate(Arc::new(self.doc().clone()), kept, cancel, opts, self.tol());
         }
         // The last run answers the document it ran on, which the last
         // round's rebinds, where it wrote any, have moved on from.
-        taken.evaluation = Some(run);
+        taken.evaluation = run.ok();
         Ok(taken)
     }
 }
@@ -334,14 +359,27 @@ fn rebinds_of(
             .is_some_and(|entry| matches!(entry, Entry::Unique(_)))
     };
     let successors_of = |taken: &Taken| {
-        ev.table(taken.now)
-            .map(|table| {
-                let reads: Vec<VarId> = core::iter::once(taken.was)
-                    .chain(intact.iter().copied())
-                    .collect();
-                crate::names::successors(table, &reads)
-            })
-            .unwrap_or_default()
+        let reads: Vec<VarId> = core::iter::once(taken.was)
+            .chain(intact.iter().copied())
+            .collect();
+        let (Some(table), Some(op)) = (ev.table(taken.now), doc.operation_of(taken.now)) else {
+            return BTreeMap::new();
+        };
+        // The operations between the result and a body whose names it
+        // passed on.
+        let passing = doc.passing_reads(taken.now);
+        let from = passing.iter().position(|(read, _)| {
+            let held = |of: &VarId| doc.through_sources(*of).read == *read;
+            reads.iter().any(held)
+        });
+        let placed = from
+            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
+            .and_then(|(part, marked)| (!marked).then_some(part));
+        let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
+            .iter()
+            .map(|&(_, op)| op)
+            .collect();
+        crate::names::successors(table, (op, &passing, placed.as_ref()), &reads)
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by
@@ -440,8 +478,8 @@ struct Round {
 
 /// **Every node that carries a re-pointed copy's names as they are**,
 /// by the re-pointed copy: each re-pointed copy itself, and each node
-/// down a chain of name-carrying edges from it — a copy of the copy, a
-/// mirror of it, a split of it — walked over the one census of those
+/// down a chain of name-carrying edges from it (a copy of the copy, a
+/// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
 /// followed here without being remembered. An instance's copy carries
 /// its part's names, read in no body of this document, and starts no
@@ -452,8 +490,8 @@ fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId
 
 /// **Every node that carries one of `roots`' names as they are**, by the
 /// root it carries them from: each root itself, and each node down a
-/// chain of name-carrying edges from it — a copy, a mirror, a split —
-/// over the one census of those edges (`names::verbatim_edge`). The
+/// chain of name-carrying edges from it (a copy, a mirror, a split, a
+/// draft, today) over the one census of those edges (`names::verbatim_edge`). The
 /// takeover's chains ([`chains`]) and a delete's hand-back
 /// (`continuation`) walk the same reach.
 pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
@@ -472,7 +510,7 @@ pub(crate) fn carrying_chains<P: crate::program::ProfilePayload>(
             if !chains.contains_key(&node)
                 && doc
                     .node(node)
-                    .and_then(crate::names::verbatim_edge)
+                    .and_then(|held| crate::names::verbatim_edge(doc, held))
                     .and_then(|edge| edge.carried_read())
                     .is_some_and(|read| outs.contains(&doc.through_sources(read).read))
             {

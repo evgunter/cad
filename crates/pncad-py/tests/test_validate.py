@@ -59,6 +59,7 @@ from pncad import (
     Doc,
     Formula,
     Frame,
+    LoftMatch,
     Node,
     Open,
     Settle,
@@ -443,7 +444,7 @@ class TestTheRefusalsShape(unittest.TestCase):
             first.findings[0].variant = "something_else"
 
     def test_every_finding_carries_every_attribute(self):
-        """No `getattr` trap. Seven attributes on every finding, `None`
+        """No `getattr` trap. Every attribute on every finding, `None`
         where the arm carries nothing to fill them — so a caller reads
         `subject_kind` without first branching on `variant`."""
         for finding in self.refusal().findings:
@@ -451,6 +452,7 @@ class TestTheRefusalsShape(unittest.TestCase):
                 "variant",
                 "subject_kind",
                 "entity_kind",
+                "pair_kinds",
                 "contact_kind",
                 "crossing_side",
                 "stale_kind",
@@ -473,17 +475,18 @@ class TestTheRefusalsShape(unittest.TestCase):
         """The claim the sequence exists for: ONE raise, several arms,
         each named.
 
-        A cylinder resting on a slab, gathered by `product`, is the
-        smallest scene that reaches two: the flat seat under the
-        cylinder is an unrecorded contact, and the curved face within
-        reach of the slab's is a candidate the census can neither
-        examine nor definitely clear, refused as undecidable rather
+        A cylinder standing half over a slab's edge, gathered by
+        `product`, reaches two: the flat seat under the cylinder is an
+        unrecorded contact, as one patch. The slab's side meets the
+        cylinder's wall at the two points where the rim crosses the
+        edge, a pair that the census can neither examine nor
+        definitely clear, refused as undecidable rather
         than silently not looked at. Before this the two differed only
         in prose.
         """
         doc = Doc()
         seat = slab(doc, (0 * m, 2 * m), (0 * m, 2 * m), 1 * m)
-        post = cylinder(doc, (1 * m, 1 * m), 0.4 * m, 0.5 * m)
+        post = cylinder(doc, (2 * m, 1 * m), 0.4 * m, 0.5 * m)
         doc.place(seat, doc.world)
         placed(doc, post, lift(1 * m))
         assemble_world_copies(doc)
@@ -496,13 +499,24 @@ class TestTheRefusalsShape(unittest.TestCase):
             {f.variant for f in refusal.findings},
             {"unrecorded_contact", "census_undecidable"},
         )
-        # The payload rides only where the arm carries one.
+        self.assertEqual(
+            {
+                f.contact_kind
+                for f in refusal.findings
+                if f.variant == "unrecorded_contact"
+            },
+            {"conformal_patch"},
+        )
+        # The payload rides only where the arm carries one. The pair left
+        # undecided is the wall and the slab's side, or the two parts.
+        undecided = {("face", "face"), ("solid", "solid")}
         for finding in refusal.findings:
             with self.subTest(variant=finding.variant):
                 if finding.variant == "unrecorded_contact":
-                    self.assertEqual(finding.contact_kind, "vertex_on_face")
+                    self.assertIsNone(finding.pair_kinds)
                 else:
                     self.assertIsNone(finding.contact_kind)
+                    self.assertIn(finding.pair_kinds, undecided)
 
     def test_the_arms_this_suite_cannot_reach_are_named(self):
         """WHAT PYTHON CANNOT PRODUCE, said rather than left implied.
@@ -587,7 +601,7 @@ def stacked_loft(doc, sections, length, radius):
                 [StationMove.slide("z", Formula.length_in(length * t, m))],
             )
         )
-    node = doc.insert(Node.loft(first, then, Formula.count(1)))
+    node = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
     run = evaluate(doc)
     assert run.succeeded(node), "the loft fixture evaluates"
     return run.value(node).body()
@@ -627,7 +641,7 @@ def oversized_round_loft_refusal():
             [StationMove.slide("z", Formula.length_in(64000.0, m))],
         )
     ]
-    node = doc.insert(Node.loft(first, then, Formula.count(1)))
+    node = doc.insert(Node.loft(first, then, LoftMatch.in_order(), Formula.count(1)))
     run = evaluate(doc)
     assert not run.succeeded(node), "the 64 km loft is refused at its door"
     try:
@@ -640,8 +654,15 @@ def oversized_round_loft_refusal():
 # The unmet-resolution row's child: a 64 m tapered round loft at the
 # eps its parent sets, its pinned measurement and a deciding predicate run
 # out on the same walls, reported as JSON.
+def _least_eps():
+    """The least eps the tree's rows run at, named once in `.config/least-eps`."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "..", "..", ".config", "least-eps"), encoding="utf-8") as f:
+        return f.read().strip()
+
+
 _UNMET_RESOLUTION = """
-import json, math
+import json, math, os
 from pncad import Doc, Settle, ValidationError, circle_split, m, rad
 from test_validate import stacked_loft
 
@@ -653,7 +674,7 @@ body = stacked_loft(
     64.0,
     lambda t: circle_split((0.0 * m, 0.0 * m), (r0 * (1 - t) + r1 * t) * m, 2, 0.0 * rad),
 )
-meas = body.mass_properties(Settle.resolution(1.28e-10 * m).within(64.0))
+meas = body.mass_properties(Settle.resolution(1024.0 * float(os.environ["CAD_TOLERANCE_EPS"]) / 8.0 * m).within(64.0))
 e = meas.enclosure
 said = {
     "frustum": math.pi * 64.0 * (r0 ** 2 + r0 * r1 + r1 ** 2) / 3.0,
@@ -751,10 +772,10 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
         is all check 7 reads) and still stop short of a resolution: a
         rational wall stops at the budget, its removable width still
         dominant there. The reporting target is `1024 * eps`, a LENGTH that
-        shrinks with the run's tolerance; at eps = 1e-12 the 64 m tapered
-        tube (the largest the session box holds there) meets that target
+        shrinks with the run's tolerance; at the least eps a run admits
+        (`.config/least-eps`) the 64 m tapered tube meets that target
         since its walls are quarter turns, so the row asks for an eighth
-        of it, 1.28e-10 m, where it stops (at the default eps only a part
+        of it, `128 * eps`, where it stops (at the default eps only a part
         far past the session box does). The resolution is a property of
         today's meter, as the sweep crate's `TUBE` scale is: a change to
         the quadrature or to how a wall is cut moves it. The door answers the bracket it reached, with the stop
@@ -770,7 +791,7 @@ class TestGateAndMeasureInOneQuadrature(unittest.TestCase):
             timeout=600,
             check=False,
             cwd=os.path.dirname(os.path.abspath(__file__)),
-            env={**os.environ, "CAD_TOLERANCE_EPS": "1e-12"},
+            env={**os.environ, "CAD_TOLERANCE_EPS": _least_eps()},
         )
         self.assertEqual(child.returncode, 0, child.stderr[-3000:])
         said = json.loads(child.stdout)

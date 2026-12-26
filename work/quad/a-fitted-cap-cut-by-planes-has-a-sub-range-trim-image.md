@@ -89,6 +89,18 @@ finishing at `4(1 + d)` the same way. The other producers named above
 (the twisted loft's NURBS × NURBS section, `split_cache`'s carried
 `General` rows) are not level rows and are untouched.
 
+## 2026-12-23: what the gap costs a section's chords (SECT)
+
+A chord of a carried section is its component's whole carrier and a span,
+but for a chord on a spline wall, which holds the net cut to its span
+(`chord_join::cut_arc`), this refusal being one reason. Stored whole there, a
+cone across a lofted wall and a lofted cylinder less a ball stopped at it
+(three rows of
+`a_cone_across_a_lofted_wall_is_joined_on_its_section_value`, one of
+`a_lofted_cylinder_less_a_ball_holds_its_volume`). What is left of the
+cut is
+`work/sect/a-chord-on-a-spline-wall-holds-its-own-cut-net-and-is-proved-again.md`'s.
+
 ## Closed
 
 The lane splits a stored image at its edge's ends, in certification
@@ -104,3 +116,13 @@ A boolean that cuts a ring's own edge builds by it: the loft prism less a
 brick in the middle of its flat wall, less a second across the first
 pocket's rim, holds its closed form (`sweep`'s
 `a_pocketed_flat_wall_is_measured_meshed_and_cut_again`).
+
+## 2026-12-24: the chords on a spline wall are stored whole (SECT)
+
+`chord_join::cut_arc` is gone, and the lane reads those chords' images over
+their spans. An image cut at its edge's end leaves the end an ulp off the
+chart's own edge, and the straight side it shares the vertex with then ran
+an ulp across a knot: `composite_piece` charged that side's whole column
+at every round, a floor of 1e-3 to 1e-1 on a volume. A side that runs
+along a knot is read up to the knot now, and charged for the strip past it
+(`trimmed.rs`, `composite_piece`).

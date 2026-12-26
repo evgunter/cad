@@ -65,7 +65,7 @@
 //! Everything is comparison-free: `max` and `min` are the [`Real`]
 //! lattice operations.
 
-use geom::cover::{Around, BoxAxes, Core, Cover, ParamWindow, Pieced, Site, Uncovered};
+use geom::cover::{Around, BoxAxes, Core, Cover, Extent, ParamWindow, Pieced, Site, Uncovered};
 use geom::{Conic, Curve3, Ellipse, Line};
 use geom_core::UnitVec3;
 use geom_core::spline::SpanLocate;
@@ -118,8 +118,8 @@ pub enum Forgets<T: Real> {
 /// a reading that consumes the datum takes it from, so a reading over a
 /// face or a verdict over an extent levers nothing past that extent
 /// (`[tolerance.epsilon]`). The one re-anchoring: the coincidence
-/// verdict passes the extent's centre, a face's measure a point of the
-/// face ([`surface_anchored_at`]).
+/// verdict passes the extent's centre. A face's measure re-anchors
+/// nothing: it reads its record as stored.
 #[must_use]
 pub fn anchored_at<T: Real>(datum: Point3<T>, forgets: Forgets<T>, at: Point3<T>) -> Point3<T> {
     match forgets {
@@ -225,7 +225,8 @@ fn anchor_step<T: CertifiedBounds>(x: f64) -> T {
 /// widen the anchored datum by its lever along the orbit. The place is
 /// chosen here, and leaves only inside the anchored datum, which carries
 /// it (`geom_core`'s README, DL5.2's place row): a reader of that datum
-/// as a point reads the place.
+/// as a point reads the place. No production reading takes it
+/// (`work/boxfinish/the-anchors-place-door-has-no-reader-since-a-cylinder-face-reads-its-stored-origin.md`).
 /// With no door (a point scalar, a scalar that carries a tangent), the
 /// anchor is `at` itself.
 #[must_use]
@@ -464,20 +465,20 @@ impl<T: Real> ExtentBall<T> {
     }
 
     /// **The ball about `at` holding a region**: out to `cover`'s far
-    /// distance from `at` ([`Cover::distance_range`]). A region with no
+    /// distance from `at` ([`Cover::farthest_from`]). A region with no
     /// cover (`None`) reads the poison ball ([`Self::of_covered`]), which
     /// a reading levered at it escalates.
     #[must_use]
     pub fn of_cover_from(cover: Option<&Cover<T>>, at: Point3<T>) -> Self {
         cover.map_or_else(
             || Self::of_covered(None),
-            |c| Self::new(at, c.distance_range(&Site::Point(at)).1),
+            |c| Self::new(at, c.farthest_from(&Site::Point(at))),
         )
     }
 
     /// **The ball about a region's world box's centre holding the
     /// region**: out to the nearer of `cover`'s far distance from that
-    /// centre ([`Cover::distance_range`]) and the box's corner. The box
+    /// centre ([`Cover::farthest_from`]) and the box's corner. The box
     /// is the cover's own ([`Cover::box_in`]), so it holds the region,
     /// and the corner bounds the region where its far distance reads
     /// loosely: the far distance of a meet is its nearer part's, which
@@ -487,7 +488,7 @@ impl<T: Real> ExtentBall<T> {
         let (lo, hi) = cover.box_in(&BoxAxes::World);
         let half = (hi - lo) * T::from_f64(0.5);
         let at = lo + half;
-        let far = cover.distance_range(&Site::Point(at)).1;
+        let far = cover.farthest_from(&Site::Point(at));
         Self::new(at, far.min(half.norm()))
     }
 
@@ -505,7 +506,14 @@ impl<T: Real> ExtentBall<T> {
     /// section is read within.
     #[must_use]
     pub fn of_cover_within(cover: &Cover<T>, tolerance: T) -> Self {
-        let (center, radius) = cover.ball();
+        Self::of_extent_within(cover.extent(), tolerance)
+    }
+
+    /// [`Self::of_cover_within`] of a region held by its extent
+    /// ([`Cover::extent`]).
+    #[must_use]
+    pub fn of_extent_within(extent: Extent<T>, tolerance: T) -> Self {
+        let (center, radius) = extent.ball();
         Self::new(center, radius + tolerance)
     }
 
@@ -613,22 +621,24 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 }
 
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
-/// `pivot`**: its cover's far distance ([`Cover::distance_range`]),
+/// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
 fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
-        .map_or_else(|_| poison(), |c| c.distance_range(&Site::Point(pivot)).1)
+        .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))
 }
 
 /// How many pieces an edge's span is cut into where its extent is read
 /// from points of it ([`edge_extent_inf`]'s sampled pairs, the
 /// Lipschitz arms of [`edge_extent_sup`], and the samples' reach from
 /// below of [`edge_reach_bounds`]).
+// work-bound: unspendable — every piece is read, and how near the extent the bounds come turns on how many
 const EXTENT_PIECES: u32 = 16;
 
 /// How many pieces [`edge_extent_sup`]'s ellipse arm reads the arc over,
 /// each from its middle ([`cover_far`] twice per piece).
+// work-bound: unspendable — every piece is read, and how near the arc's extent the bound comes turns on how many
 const ELLIPSE_PIECES: u32 = 16;
 
 /// The farthest distance between two of `points` (zero for fewer than
@@ -678,7 +688,7 @@ fn speed_sup<T: SpanLocate>(carrier: &Curve3<T>) -> T {
             let (big, r) = (major_radius.abs(), minor_radius.abs());
             geom::curves::spiric_rate_bounds(r, *offset, (big - r, big + r), T::one()).0
         }
-        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_range(carrier).1.get(),
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => geom::carrier_speed::speed_sup(carrier).get(),
     }
 }
 
@@ -944,7 +954,7 @@ fn extent_sup<T: SpanLocate>(carrier: &Curve3<T>, t0: T, t1: T, chord: T) -> T {
             let diagonal = ((outer - inner).powi(2) + (two * r).powi(2)).sqrt();
             chord.max((stretch * two * r * fold).min(diagonal).min(lipschitz()))
         }
-        // A poison speed bound (a rational degree past its ceiling) or a
+        // A poison speed bound or a
         // poison net reaches the result: `min`/`max` propagate it, and the
         // reading levered at it escalates rather than taking the other arm.
         Curve3::Nurbs(_) | Curve3::Periodic(_) => match carrier.whole_net() {
@@ -1394,43 +1404,12 @@ impl<T: geom_core::Decide> SideLength<T> {
         names: (N, N),
         x: T,
         band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
+    ) -> Result<geom_core::Sign, N::Escalation> {
         decide_at_lever_off(
             names,
             self.bounds,
             self.gap_to(other),
             |arm| geom_core::Margin::levered(x, arm),
-            band,
-        )
-        .map(|d| d.sign)
-    }
-
-    /// **The dimensionless `x` levered at the middle of a corner between
-    /// sides `a` and `b`**, its bounds' unit difference `chord` long:
-    /// `chord·ab/(a + b)`, the chord between the two bounds' points scaled
-    /// to the harmonic mean of their reaches, both lengths read together
-    /// at each bound ([`decide_at_levers`]); the middle leaves where `a`
-    /// does, and the gap between it and `other` is carried.
-    ///
-    /// # Errors
-    ///
-    /// As [`decide_at_lever`].
-    pub fn decide_middle<N: geom_core::Names>(
-        (a, b): (Self, Self),
-        chord: T,
-        other: Self,
-        names: (N, N),
-        x: T,
-        band: geom_core::Band,
-    ) -> Result<geom_core::Sign, geom_core::Indeterminate> {
-        decide_at_levers(
-            names,
-            (a.bounds, b.bounds),
-            a.gap_to(other),
-            |la, lb| {
-                let (a, b) = (la.length(), lb.length());
-                geom_core::Margin::levered(x * chord * b / (a + b), la)
-            },
             band,
         )
         .map(|d| d.sign)
@@ -1475,8 +1454,8 @@ impl<T: SpanLocate> EdgeReach<T> {
     /// face's vertex a whole-face reading folds over every edge of the
     /// face). What it bounds is the edge's far distance from that point,
     /// which is defined wherever the point is: `cover` the region the edge
-    /// occupies (topo's edge cover, the carrier's hulled with the edge's
-    /// ends), its far distance from `vertex` read here from above
+    /// occupies (topo's edge cover: a line's segment between the edge's ends,
+    /// a curve's carrier hulled with them), its far distance from `vertex` read here from above
     /// ([`ExtentBall::of_cover_from`]; no cover reads the poison ball,
     /// which a reading levered at it escalates), and from below the
     /// edge's samples' greatest distance from `vertex`, each sample a
@@ -1544,7 +1523,7 @@ pub fn decide_at_lever<N: geom_core::Names, T: geom_core::Decide>(
     lever: LeverBounds<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     decide_at_lever_off(names, lever, None, margin, band)
 }
 
@@ -1565,11 +1544,12 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
     gap: Option<T>,
     margin: impl Fn(Lever<T>) -> geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    settle_at_bounds(
+) -> Result<geom_core::Decided, N::Escalation> {
+    both_sides(
         names.1,
-        lever,
-        |l| read_off(names, margin(l), gap, band),
+        &[lever],
+        |side| read_off(names, margin(lever.at(side)), gap, band),
+        |straddle| straddle,
         band,
     )
 }
@@ -1582,9 +1562,8 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
 /// two that differ refused as their straddle under `straddle_name`
 /// (`geom_core::k_stats::straddle`). The door of one lever read at both
 /// bounds under a caller's rule ([`decide_at_lever_off`] with the gap
-/// rule, `topo::link::metric` with the link's slack rule); it and the two
-/// levers read together ([`decide_at_levers`]) agree through one private
-/// `agreed`.
+/// rule, `topo::link::metric` with the link's slack rule); its readings
+/// agree through one private `agreed`.
 ///
 /// # Errors
 ///
@@ -1630,15 +1609,14 @@ impl<T: Real> Bounded for Spread<T> {
 /// is greatest (`most`, the far side's bound from below) with the
 /// positive weights' reaches from below and the negative ones' from
 /// above, least (`least`, its bound from above) the other way round.
-/// Exact where every reach is.
+/// Exact where every reach is: a fact of how the reaches are known, and
+/// not of the weights.
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Spread<T> {
     most: T,
     least: T,
     exact: bool,
 }
-
-impl<T: Real> Spread<T> {}
 
 impl<T: geom_core::Decide> Spread<T> {
     /// One ray of weight 1 reaching `reach`.
@@ -1651,39 +1629,18 @@ impl<T: geom_core::Decide> Spread<T> {
         }
     }
 
-    /// **The sum weighted by `w`**: the bounds kept where `w` is
-    /// positive, swapped where it is negative, both zero where it is the
-    /// point zero. `None` where `w`'s sign is not one for every value it
-    /// stands for (an enclosure about zero): then neither bound is known.
-    /// A structure decision ([`geom_core::structure_ascends`]), not one
-    /// against the band.
+    /// **The sum weighted by `w`**, of either sign or zero: `most` is the
+    /// greater of the two bounds times `w`, `least` the lesser. Nothing is
+    /// asked of `w`'s sign, so an enclosure about zero is weighted as a
+    /// value is, each of its members' bounds held. Whether the sum it goes
+    /// into gives an extent is [`Spread::far_side`]'s.
     #[must_use]
-    pub fn weighted(self, w: T) -> Option<Self> {
-        let zero = T::zero();
-        if geom_core::structure_ascends(zero, w) {
-            Some(Self {
-                most: self.most * w,
-                least: self.least * w,
-                ..self
-            })
-        } else if geom_core::structure_ascends(w, zero) {
-            Some(Self {
-                most: self.least * w,
-                least: self.most * w,
-                ..self
-            })
-        } else if w.point_value() == Some(0.0) {
-            // A weight of exactly zero adds nothing to the sum, whatever
-            // the reach it weighs: both bounds are zero and agree, so the
-            // term is exact even where the reach was known only between
-            // two bounds.
-            Some(Self {
-                most: zero,
-                least: zero,
-                exact: true,
-            })
-        } else {
-            None
+    pub fn weighted(self, w: T) -> Self {
+        let (most, least) = (self.most * w, self.least * w);
+        Self {
+            most: most.max(least),
+            least: most.min(least),
+            ..self
         }
     }
 
@@ -1713,8 +1670,8 @@ impl<T: geom_core::Decide> Spread<T> {
     /// `None` where the least sum or `|v|` is not positive for every value
     /// it stands for (the sum can vanish or change sign, or the rays
     /// cancel): the direction then has no extent, and no lever of
-    /// non-positive length is made. A structure decision, as
-    /// [`Spread::weighted`]'s.
+    /// non-positive length is made. A structure decision
+    /// ([`geom_core::structure_ascends`]), not one against the band.
     #[must_use]
     pub fn far_side(self, norm: T) -> Option<LeverBounds<T>> {
         let zero = T::zero();
@@ -1764,16 +1721,35 @@ pub fn settle_at_sides<
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, E> {
+    both_sides(
+        straddle_name,
+        of,
+        settle,
+        |straddle| E::from(N::erase(straddle)),
+        band,
+    )
+}
+
+/// The body of the both-bounds doors: `settle` once where every length is
+/// exact, else at both sides and [`agreed`], a disagreement refused as
+/// `refuse` makes it of the straddle.
+fn both_sides<N: geom_core::decision::Names, B: Bounded, E>(
+    straddle_name: N,
+    of: &[B],
+    settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
+    refuse: impl FnOnce(N::Escalation) -> E,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
     if of.iter().all(Bounded::is_exact) {
         return settle(LeverSide::Below);
     }
-    Ok(agreed(
+    agreed(
         straddle_name,
         settle(LeverSide::Below)?,
         settle(LeverSide::Above)?,
         band,
     )
-    .map_err(N::erase)?)
+    .map_err(refuse)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
@@ -1784,42 +1760,11 @@ fn read_off<N: geom_core::Names, T: geom_core::Decide>(
     m: geom_core::Margin<T>,
     gap: Option<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::{decide_across_served, decide_reported};
     match gap {
-        None => decide_reported(names.0, m, band).map_err(N::erase),
-        Some(gap) => {
-            decide_across_served([names.0, names.1], m.value(), gap, band).map_err(N::erase)
-        }
-    }
-}
-
-/// [`decide_at_lever`] of a reading set by two lengths at once, each
-/// known exactly or from both sides: read once where both are exact,
-/// else at the two bounds from below together and at the two from
-/// above together, a verdict only where they agree; a `gap` carried as
-/// [`decide_at_lever_off`] carries it.
-///
-/// # Errors
-///
-/// As [`decide_at_lever`].
-pub fn decide_at_levers<N: geom_core::Names, T: geom_core::Decide>(
-    names: (N, N),
-    (a, b): (LeverBounds<T>, LeverBounds<T>),
-    gap: Option<T>,
-    margin: impl Fn(Lever<T>, Lever<T>) -> geom_core::Margin<T>,
-    band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
-    let read = |m| read_off(names, m, gap, band);
-    match (a, b) {
-        (LeverBounds::Exact(a), LeverBounds::Exact(b)) => read(margin(a, b)),
-        _ => agreed(
-            names.1,
-            read(margin(a.below(), b.below()))?,
-            read(margin(a.above(), b.above()))?,
-            band,
-        )
-        .map_err(N::erase),
+        None => decide_reported(names.0, m, band),
+        Some(gap) => decide_across_served([names.0, names.1], m.value(), gap, band),
     }
 }
 
@@ -1837,15 +1782,14 @@ pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
     lower: geom_core::Margin<T>,
     upper: geom_core::Margin<T>,
     band: geom_core::Band,
-) -> Result<geom_core::Decided, geom_core::Indeterminate> {
+) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::decide_reported;
     agreed(
         names.1,
-        decide_reported(names.0, lower, band).map_err(N::erase)?,
-        decide_reported(names.0, upper, band).map_err(N::erase)?,
+        decide_reported(names.0, lower, band)?,
+        decide_reported(names.0, upper, band)?,
         band,
     )
-    .map_err(N::erase)
 }
 
 /// Two readings of one datum, `lower` at the lesser end of what it may
@@ -1883,7 +1827,8 @@ impl<T> From<Lever<T>> for LeverBounds<T> {
 /// **How far an edge reaches from `pivot`, bounded from both sides**,
 /// given `above`, the far distance from `pivot` of the region the edge
 /// occupies, which the caller reads off that region (topo reads its
-/// edge's cover, the carrier's hulled with the edge's ends): the lever
+/// edge's cover, a line's segment between the edge's ends and a curve's
+/// carrier hulled with them): the lever
 /// of a reading that acts on every sign, read from any point (a corner's
 /// departure, a tangent at an interior point, a point off the edge). On
 /// a line or a circle arc that far distance is the reach itself, from a
@@ -1929,6 +1874,7 @@ pub fn span_reach_bounds<T: SpanLocate>(
 }
 
 /// How many pieces [`span_gap_from_below`] reads its first span in.
+// work-bound: unspendable — every piece is read, and how near the gap the floor comes turns on how many
 const GAP_PIECES: usize = 16;
 
 /// [`span_gap_from_below`]'s reading.
@@ -2108,23 +2054,13 @@ impl<T: SpanLocate> Reach<T> {
     }
 }
 
-/// **A cover's range along `dir`, read from `pivot`**: bounds on
-/// `(x − pivot)·dir` over the region the cover holds
-/// ([`Cover::range_along`]), exact on a segment and a conic arc.
-#[must_use]
-pub fn cover_range_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> (T, T) {
-    let base = (pivot - Point3::origin()).dot(dir);
-    let (lo, hi) = cover.range_along(dir);
-    (lo - base, hi - base)
-}
-
 /// **How far the region `cover` holds runs from `pivot` along `dir`**,
 /// `dir` unit, from above: the far end of its range there
-/// ([`cover_range_from`]). The lever of a reading that tilts along `dir`
+/// ([`Cover::range_along`]). The lever of a reading that tilts along `dir`
 /// about `pivot`.
 #[must_use]
 pub fn cover_run_from<T: Real>(cover: &Cover<T>, pivot: Point3<T>, dir: Vec3<T>) -> Lever<T> {
-    Lever::of_consumed_extent(cover_range_from(cover, pivot, dir).1)
+    Lever::of_consumed_extent(cover.range_along(pivot, dir).1)
 }
 
 /// **A face's window along `dir`, read from the point it was measured
@@ -2161,7 +2097,7 @@ impl<T: Real> Reach<T> {
     ///   arm levers its trileans at it. The plane×cylinder row reads a
     ///   face from its hinge instead (`hinge_lever`).
     /// - [`Self::Region`]: the cover's far distance from `pivot`
-    ///   ([`Cover::distance_range`]): exact on a segment and a circle arc.
+    ///   ([`Cover::farthest_from`]): exact on a segment and a circle arc.
     #[must_use]
     pub fn lever_from(&self, pivot: Point3<T>) -> Lever<T> {
         Lever::of_consumed_extent(self.reach_from(pivot))
@@ -2172,7 +2108,7 @@ impl<T: Real> Reach<T> {
             Self::Ball(ball) => ball.reach_from(pivot),
             Self::Measured { lever, .. } => *lever,
             Self::Face { across, .. } => across.length(),
-            Self::Region(cover) => cover.distance_range(&Site::Point(pivot)).1,
+            Self::Region(cover) => cover.farthest_from(&Site::Point(pivot)),
         }
     }
 
@@ -2208,7 +2144,7 @@ impl<T: Real> Reach<T> {
                 let (lo, hi) = face_window(*axis, (*below, *above), *across, dir);
                 (at(*from) + lo, at(*from) + hi)
             }
-            Self::Region(cover) => cover_range_from(cover, pivot, dir),
+            Self::Region(cover) => cover.range_along(pivot, dir),
         }
     }
 
@@ -2307,17 +2243,21 @@ impl<T: Real> Reach<T> {
     }
 
     /// **A cone's reach along its generators**, for the cone about
-    /// `axis` (its origin the apex, its direction unit) of half-angle
-    /// `half_angle`: the reach's window along the axis from the apex
+    /// `axis` (its origin the apex, its direction unit) of slope
+    /// `slope`: the reach's window along the axis from the apex
     /// ([`Self::range_along`]), the half-angle's sine and cosine, and the
     /// farthest a consumed point of the cone stands from the apex along
     /// a generator, the window's larger end over the cosine. One read of
     /// each, for a lane that needs the window and the cosine beside the
     /// lever.
     #[must_use]
-    pub(crate) fn generator_lever(&self, axis: Line<T>, half_angle: T) -> GeneratorReach<T> {
+    pub(crate) fn generator_lever(
+        &self,
+        axis: Line<T>,
+        slope: geom::ConeSlope<T>,
+    ) -> GeneratorReach<T> {
         let window = self.range_along(axis.origin, axis.dir.get());
-        let sin_cos = half_angle.sin_cos();
+        let sin_cos = slope.sin_cos();
         let (lo, hi) = window;
         GeneratorReach {
             window,
@@ -2441,8 +2381,8 @@ impl<T: Real> Reach<T> {
 
 /// **How far a face runs from what it shares with another**: the
 /// supremum, over the face, of the distance from the shared locus (a
-/// shared edge's whole carrier; a shared vertex). Two faces
-/// are compared only where both exist, so a reading of how they part is
+/// shared edge's whole carrier). Two faces are compared only where both
+/// exist, so a reading of how they part is
 /// levered at the lesser of their two runs
 /// (`docs/DESIGN.md` `[topology.tiers]`).
 ///
@@ -2460,8 +2400,12 @@ impl<T: Real> Reach<T> {
 /// The door takes the boundary's geometry (each edge's carrier and
 /// span, a lone vertex's point) and places the stations itself, so no
 /// caller hands it a length.
+///
+/// A reader takes a run from every edge of a face, so the stations are
+/// held in blocks ([`FarPoints`]) and a run reads only those whose block
+/// can hold the farthest.
 #[derive(Clone, Debug)]
-pub struct BoundaryStations<T: Real>(Vec<Point3<T>>);
+pub struct BoundaryStations<T: Real>(FarPoints<T>);
 
 impl<T: SpanLocate> BoundaryStations<T> {
     /// The stations of a face bounded by `edges` (each its carrier and
@@ -2493,13 +2437,13 @@ impl<T: SpanLocate> BoundaryStations<T> {
                 carrier.eval(t1),
             ]);
         }
-        Self(stations)
+        Self(FarPoints::of(stations))
     }
 
     /// The stations, in the order they were placed.
     #[cfg(any(test, feature = "test-support"))]
     pub fn points(&self) -> &[Point3<T>] {
-        &self.0
+        self.0.points()
     }
 
     /// The face's run from the edge on `carrier`, from below: the
@@ -2514,50 +2458,16 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// [`Self::run_from_edge`] of the edge whose locus is `locus`: a
     /// reader of several faces beside one edge builds the locus once.
     pub fn run_from(&self, locus: &EdgeLocus<T>) -> Lever<T> {
-        Lever::of_consumed_extent(
-            self.0
-                .iter()
-                .fold(T::zero(), |far, &p| far.max(locus.0.distance_below(p))),
-        )
-    }
-
-    /// **[`Self::run_from_edge`] with every station read against each
-    /// piece's whole cover** ([`Cover::distance_range`]), the reading
-    /// [`Pieced`] shares the work of: a reference a row holds the run
-    /// to, value for value. An edge on a line, a circle or an ellipse has
-    /// no pieces, and reads as [`Self::run_from_edge`].
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn run_from_edge_by_covers(&self, carrier: &Curve3<T>, _span: (T, T)) -> Lever<T> {
-        let locus = Locus::of(carrier);
-        let covers: Vec<Option<Cover<T>>> = match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => Vec::new(),
-            Locus::Pieces { over, .. } => span_pieces(carrier, *over)
-                .into_iter()
-                .map(|(_, cover)| cover)
-                .collect(),
+        let above = |ball: &ExtentBall<T>| {
+            let centre = locus.0.distance_above(ball.center())?;
+            Some(centre + ball.radius())
         };
-        let below = |p: Point3<T>| match &locus {
-            Locus::About(_) | Locus::Ellipse(_) => locus.distance_below(p),
-            Locus::Pieces { .. } => covers
-                .iter()
-                .map(|cover| {
-                    cover
-                        .as_ref()
-                        .map_or_else(T::zero, |c| c.distance_range(&Site::Point(p)).0)
-                })
-                .reduce(T::min)
-                .unwrap_or_else(T::zero),
-        };
-        Lever::of_consumed_extent(self.0.iter().fold(T::zero(), |far, &p| far.max(below(p))))
-    }
-
-    /// The face's run from `vertex`: the farthest of its stations from
-    /// it, each distance exact.
-    pub fn run_from_vertex(&self, vertex: Point3<T>) -> Lever<T> {
-        points_lever_from(vertex, self.0.iter().copied())
+        Lever::of_consumed_extent(self.0.farthest(|p| locus.0.distance_below(p), above))
     }
 }
 
+mod far_points;
+use far_points::FarPoints;
 mod near_run;
 #[cfg(any(test, feature = "test-support"))]
 pub use near_run::with_near_run_start;
@@ -2595,6 +2505,14 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
         origin: oval_middle(carrier),
         dir: geom_core::UnitVec3::chord(carrier.deriv(T::zero()).cross(far - near)).0,
     })
+}
+
+/// **The whole circle a circle carrier is**, as a region is measured about
+/// it ([`Core`]), its axis read off its own points ([`centre_line`]) and
+/// not off its stored frame; `None` for any other carrier.
+pub(crate) fn circle_core<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Core<T>> {
+    let radius = carrier.as_circle()?.radius();
+    centre_line(carrier).map(|axis| Core { axis, radius })
 }
 
 /// **The middle of a centred oval's points at `0` and `π`**: an end of
@@ -2680,6 +2598,7 @@ fn halved<T: Real>(span: (T, T), halvings: u32, middle: impl Fn(T, T) -> T) -> V
 }
 
 /// How many times a span is halved into pieces ([`span_pieces`]).
+// work-bound: unspendable — every halving is made, and how closely the pieces follow the locus turns on how many
 const LOCUS_HALVINGS: u32 = 6;
 
 /// **A shared edge's locus, as a distance from below is read from it**
@@ -2698,7 +2617,7 @@ impl<T: SpanLocate> EdgeLocus<T> {
 
 /// Each station is read as its own one-point cover about the locus, by
 /// the locus's own distance, or against the locus's pieces' covers
-/// ([`Cover::range_about`], [`Ellipse::distance_below`],
+/// ([`Cover::nearest_about`], [`Ellipse::distance_below`],
 /// [`Pieced::nearest_from`]).
 #[derive(Clone, Debug)]
 enum Locus<T: Real> {
@@ -2710,18 +2629,43 @@ enum Locus<T: Real> {
     /// is not read in pieces: a piece of an ellipse many times longer
     /// than wide is long beside the curve's width, and its cover reads
     /// next to nothing at a station between the ellipse's two sides.
-    Ellipse(Ellipse<T>),
-    /// Any other carrier, over the span `over` of its parameter that
+    Ellipse {
+        ellipse: Ellipse<T>,
+        on: PointsOn<T>,
+    },
+    /// Any other carrier, over the span of its parameter that
     /// holds the whole curve once ([`Locus::of`]), in `2^`
     /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
-    Pieces {
-        // Read only by `run_from_edge_by_covers`, a test-support reference.
-        #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
-        over: (T, T),
-        pieces: Pieced<T>,
-    },
+    Pieces { pieces: Pieced<T>, on: PointsOn<T> },
+}
+
+/// Points of a carrier spaced evenly in its parameter over a span: a
+/// point's distance from the curve is at most its distance from any. Read
+/// on first ask, which a face read whole never makes.
+#[derive(Clone, Debug)]
+struct PointsOn<T: Real> {
+    carrier: Curve3<T>,
+    span: (T, T),
+    points: std::cell::OnceCell<Vec<Point3<T>>>,
+}
+
+impl<T: SpanLocate> PointsOn<T> {
+    fn new(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        Self {
+            carrier: carrier.clone(),
+            span,
+            points: std::cell::OnceCell::new(),
+        }
+    }
+
+    fn get(&self) -> &[Point3<T>] {
+        self.points.get_or_init(|| {
+            let starts = halved(self.span, 3, geom::mid_param).into_iter();
+            starts.map(|(t, _)| self.carrier.eval(t)).collect()
+        })
+    }
 }
 
 /// One turn of a closed conic's or a spiric oval's parameter.
@@ -2746,23 +2690,19 @@ impl<T: SpanLocate> Locus<T> {
     /// points: any one period is the whole loop.
     fn of(carrier: &Curve3<T>) -> Self {
         let pieced = |over: (T, T)| Self::Pieces {
-            over,
             pieces: span_pieced(carrier, over).1,
+            on: PointsOn::new(carrier, over),
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
-            // A circle's axis is read off its own points, as any closed
-            // curve's centre line is, and not off its stored frame.
-            Curve3::Circle(circle) => centre_line(carrier).map_or_else(
+            Curve3::Circle(_) => circle_core(carrier).map_or_else(
                 || pieced(one_turn()),
-                |axis| {
-                    Self::About(Around::Circle(Core {
-                        axis,
-                        radius: circle.radius(),
-                    }))
-                },
+                |core| Self::About(Around::Circle(core)),
             ),
-            Curve3::Ellipse(ellipse) => Self::Ellipse(*ellipse),
+            Curve3::Ellipse(ellipse) => Self::Ellipse {
+                ellipse: *ellipse,
+                on: PointsOn::new(carrier, one_turn()),
+            },
             Curve3::Spiric { .. } => pieced(one_turn()),
             Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
             Curve3::Periodic(spline) => pieced(spline.base_span_in()),
@@ -2775,15 +2715,27 @@ impl<T: SpanLocate> Locus<T> {
             // One point's range about a line or a circle is its distance;
             // a station held as a box is read at its nearest.
             Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.range_about(around).0)
+                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
             }
-            Self::Ellipse(ellipse) => ellipse.distance_below(p),
+            Self::Ellipse { ellipse, .. } => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
                 .nearest_from(&Site::Point(p))
                 .into_iter()
                 .map(|near| near.unwrap_or_else(T::zero))
                 .reduce(T::min)
                 .unwrap_or_else(T::zero),
+        }
+    }
+
+    /// A length no shorter than the distance `p` stands from the locus:
+    /// exact about a line or a circle, elsewhere the distance from the
+    /// nearest of some points of it. `None` where it reads none.
+    fn distance_above(&self, p: Point3<T>) -> Option<T> {
+        match self {
+            Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
+            Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
+                on.get().iter().map(|&q| (p - q).norm()).reduce(T::min)
+            }
         }
     }
 }
@@ -2795,6 +2747,7 @@ mod locus_fuzz;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
+    use super::locus_fuzz::run_by_covers;
     use super::*;
     use geom::Surface;
 
@@ -3751,6 +3704,164 @@ mod tests {
         }
     }
 
+    /// The lever between two bounds at any scalar.
+    fn reach_between<T: Real>(below: f64, above: f64) -> LeverBounds<T> {
+        let lever = |x: f64| Lever::of_consumed_extent(T::from_f64(x));
+        LeverBounds::Between {
+            below: lever(below),
+            above: lever(above),
+        }
+    }
+
+    /// **A weighted sum over a box of weights holds every member's**: for
+    /// a weight boxed above zero, below it, about it and at it, beside a
+    /// second ray's, both bounds of each member's sum lie in the box's, and
+    /// so does its far side wherever the box has one. A seed that varies,
+    /// so a search for a counterexample. Red where `weighted` drops a term
+    /// whose weight may vanish, or refuses it.
+    #[test]
+    fn a_boxed_weights_sum_holds_every_members() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        test_utils::gated_to!["crates/geom-brep/src/extent.rs"];
+        let mut r = test_utils::fuzz::start("extent_weighted_spread");
+        let holds = |outer: Interval, x: f64| outer.lo() <= x && x <= outer.hi();
+        for i in 0..test_utils::fuzz::scaled(400) {
+            let reach = |r: &mut test_utils::fuzz::Rng| {
+                let below = r.log_uniform(1e-3, 1e3);
+                (below, below * r.range(1.0, 3.0))
+            };
+            let (a, b) = (reach(&mut r), reach(&mut r));
+            let (x, y) = (r.range(0.0, 2.0), r.range(0.0, 2.0));
+            let (lo, hi) = match i % 4 {
+                0 => (x.min(y), x.max(y)),
+                1 => (-x.max(y), -x.min(y)),
+                2 => (-x, y),
+                _ => (0.0, 0.0),
+            };
+            let norm = r.log_uniform(1e-2, 1e2);
+            let boxed = Spread::<Interval>::of_reach(reach_between(a.0, a.1))
+                .weighted(Interval::from_bounds(lo, hi));
+            let boxed_sum = boxed.plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let boxed_far = boxed_sum.far_side(Interval::from_f64(norm));
+            for t in [0.0, 0.25, 0.5, r.unit(), 1.0] {
+                let w = (lo + (hi - lo) * t).clamp(lo, hi);
+                let one = Spread::<f64>::of_reach(reach_between(a.0, a.1)).weighted(w);
+                let sum = one.plus(Spread::of_reach(reach_between(b.0, b.1)));
+                assert!(
+                    one.at(LeverSide::Above) <= one.at(LeverSide::Below),
+                    "the least is past the greatest at {w}: {one:?}; {}",
+                    test_utils::fuzz::replay()
+                );
+                for side in [LeverSide::Below, LeverSide::Above] {
+                    assert!(
+                        holds(boxed.at(side), one.at(side))
+                            && holds(boxed_sum.at(side), sum.at(side)),
+                        "{side:?} at {w} of [{lo}, {hi}]: {one:?} off {boxed:?}; {}",
+                        test_utils::fuzz::replay()
+                    );
+                }
+                if let Some(far) = boxed_far {
+                    let own = sum
+                        .far_side(norm)
+                        .expect("a box with a far side has one at every member");
+                    for side in [LeverSide::Below, LeverSide::Above] {
+                        assert!(
+                            holds(far.at(side).length(), own.at(side).length()),
+                            "the far side's {side:?} at {w}: {own:?} off {far:?}; {}",
+                            test_utils::fuzz::replay()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A weighted sum's bounds hold the sum at every reach they stand
+    /// for**: two rays, each reaching some length drawn between its two
+    /// bounds, the first at a drawn weight of either sign, tiny or zero.
+    /// The sum over the drawn lengths lies between the least and the
+    /// greatest, and where it is positive throughout so does the far side.
+    /// Red where either bound is one product alone, whichever it is.
+    #[test]
+    fn a_weighted_sum_holds_every_reach_between_its_bounds() {
+        let mut r = test_utils::fuzz::start("extent_weighted_reaches");
+        for i in 0..test_utils::fuzz::scaled(2000) {
+            let mut reach = || {
+                let below = r.log_uniform(1e-3, 1e3);
+                let above = below * r.range(1.0, 3.0);
+                (below, above, below + (above - below) * r.unit())
+            };
+            let (a, b) = (reach(), reach());
+            let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let w = match i % 5 {
+                0 => 0.0,
+                1 => sign * r.log_uniform(1e-18, 1e-6),
+                _ => sign * r.range(0.0, 2.0),
+            };
+            let sum = Spread::<f64>::of_reach(reach_between(a.0, a.1))
+                .weighted(w)
+                .plus(Spread::of_reach(reach_between(b.0, b.1)));
+            let own = w / a.2 + 1.0 / b.2;
+            // The rounding of the two quotients and their sum.
+            let slack = 1e-14 * (w.abs() / a.0 + 1.0 / b.0);
+            let (least, most) = (sum.at(LeverSide::Above), sum.at(LeverSide::Below));
+            assert!(
+                least - slack <= own && own <= most + slack,
+                "{own} at {w} over {a:?} and {b:?}: {sum:?}; {}",
+                test_utils::fuzz::replay()
+            );
+            match sum.far_side(1.0) {
+                Some(far) => assert!(
+                    far.below().length() * (own - slack) <= 1.0 + 1e-14
+                        && 1.0 <= far.above().length() * (own + slack) + 1e-14,
+                    "the far side {far:?} of {own}; {}",
+                    test_utils::fuzz::replay()
+                ),
+                None => assert!(least <= 0.0, "a positive sum has a far side: {sum:?}"),
+            }
+        }
+    }
+
+    /// **A weight of zero is no special weight**: beside a ray of weight
+    /// one, a second ray weighted zero leaves the first's far side, known as
+    /// the reaches are, at `f64`, at the point zero and at an enclosure
+    /// about zero alike. And where the weight about zero is the whole sum
+    /// there is no far side in any of the three. Red where one lane
+    /// refuses the weight, or calls its term exact where its reach is not.
+    #[test]
+    fn a_weight_of_zero_reads_alike_as_a_value_and_as_an_enclosure() {
+        use geom_core::{Interval, test_support::RawEnds as _};
+        fn far<T: geom_core::Decide>(w: T, one: T) -> (Option<LeverBounds<T>>, bool) {
+            let zero = Spread::of_reach(reach_between::<T>(1.0, 2.0)).weighted(w);
+            let other = Spread::of_reach(LeverBounds::Exact(Lever::of_consumed_extent(
+                T::from_f64(4.0),
+            )));
+            (other.plus(zero).far_side(one), zero.far_side(one).is_some())
+        }
+        let (point, alone) = far(0.0_f64, 1.0);
+        let point = point.expect("the other ray's far side");
+        assert!(
+            !point.is_exact(),
+            "a reach known between two bounds: {point:?}"
+        );
+        assert_eq!((point.below().length(), point.above().length()), (4.0, 4.0));
+        assert!(!alone, "a sum of zero has no far side");
+        for w in [
+            Interval::zero(),
+            Interval::from_bounds(-1e-16, 1e-16),
+            Interval::from_bounds(-1e-3, 2e-3),
+        ] {
+            let (boxed, alone) = far(w, Interval::one());
+            let boxed = boxed.expect("the other ray's far side");
+            assert!(!boxed.is_exact(), "known as at the value: {boxed:?}");
+            for side in [LeverSide::Below, LeverSide::Above] {
+                let l = boxed.at(side).length();
+                assert!(l.lo() <= 4.0 && 4.0 <= l.hi(), "{w:?}, {side:?}: {l:?}");
+            }
+            assert!(!alone, "a sum about zero has no far side: {w:?}");
+        }
+    }
+
     /// **Rounding.** Parts far from the origin, at coordinates whose
     /// ulp is coarse next to their radii: the mean rounds, and each
     /// lever rounds. Sample points on every part's sphere stand within
@@ -3821,7 +3932,7 @@ mod tests {
     /// **A face's run from a line edge is across it, not along it.** A
     /// strip 4 along the `x` axis and 0.05 across: its run from the edge
     /// on the axis is 0.05, where its farthest station from that edge's
-    /// middle is 2.0006. From its corner it runs the diagonal.
+    /// middle is 2.0006.
     #[test]
     fn a_strips_run_from_its_long_edge_is_its_width() {
         let corners = [
@@ -3837,11 +3948,6 @@ mod tests {
         let (long, span) = &edges[0];
         let run = strip.run_from_edge(long, *span).length();
         assert!((run - 0.05).abs() < 1e-12, "across the edge: {run}");
-        let corner = strip.run_from_vertex(corners[0]).length();
-        assert!(
-            (corner - 16.0025_f64.sqrt()).abs() < 1e-12,
-            "from a vertex: {corner}"
-        );
     }
 
     /// **A station held as a box runs its whole enclosure, near side
@@ -3854,7 +3960,7 @@ mod tests {
     /// The second assertion states why this row cannot tell the range's
     /// near bound from its far one: a station is a one-point cover, and
     /// a one-point cover's range about the line is one enclosure at both
-    /// ends. That the run reads the near bound (`range_about(..).0`) is
+    /// ends. That the run reads the near bound (`nearest_about`) is
     /// held by argument at `Locus::distance_below`, its one caller
     /// building one-point covers only, and by no row.
     #[test]
@@ -4056,7 +4162,7 @@ mod tests {
     }
 
     /// **The run is the reading against each piece's whole cover, bit
-    /// for bit** ([`BoundaryStations::run_from_edge_by_covers`]): over a
+    /// for bit** ([`run_by_covers`]): over a
     /// spiric oval, a rational spline and a skew periodic loop run back, at
     /// `f64` and at `Interval`, with each station a point and each a
     /// box. A run past the reference anywhere levers a pair further than
@@ -4071,10 +4177,10 @@ mod tests {
         let (carriers, points) = pieced();
         for (index, (carrier, span)) in carriers.iter().enumerate() {
             for (n, at) in points.iter().enumerate() {
-                let one = BoundaryStations(vec![*at]);
+                let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
-                    one.run_from_edge_by_covers(carrier, *span).length(),
+                    run_by_covers(&one, carrier),
                 );
                 assert_eq!(
                     run.to_bits(),
@@ -4090,10 +4196,14 @@ mod tests {
             let pad = 1e-3;
             let at = points[index % points.len()];
             let boxed = |x: f64| Interval::from_bounds(x - pad, x + pad);
-            let one = BoundaryStations(vec![Point3::new(boxed(at.x), boxed(at.y), boxed(at.z))]);
+            let one = BoundaryStations(FarPoints::of(vec![Point3::new(
+                boxed(at.x),
+                boxed(at.y),
+                boxed(at.z),
+            )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
-                one.run_from_edge_by_covers(&lifted, span).length(),
+                run_by_covers(&one, &lifted),
             );
             assert_eq!(
                 ends(run),
@@ -4307,15 +4417,15 @@ mod tests {
         }
         for (what, carrier, span, at, whole) in cases {
             let truth = sampled(&carrier, whole, at);
-            let run = BoundaryStations(vec![at])
+            let run = BoundaryStations(FarPoints::of(vec![at]))
                 .run_from_edge(&carrier, span)
                 .length();
             let lifted = carrier.fixture_at(geom_core::lift::Stated(Interval::from_f64));
-            let boxed = BoundaryStations(vec![Point3::new(
+            let boxed = BoundaryStations(FarPoints::of(vec![Point3::new(
                 Interval::from_f64(at.x),
                 Interval::from_f64(at.y),
                 Interval::from_f64(at.z),
-            )])
+            )]))
             .run_from_edge(
                 &lifted,
                 (Interval::from_f64(span.0), Interval::from_f64(span.1)),
@@ -4379,7 +4489,7 @@ mod tests {
             (3.0, 1.0),
             v(1.0, 0.0, 0.0),
         );
-        let one = BoundaryStations(vec![p(6.0, 0.0, 0.0)]);
+        let one = BoundaryStations(FarPoints::of(vec![p(6.0, 0.0, 0.0)]));
         let run = one
             .run_from_edge(&long, (0.0, core::f64::consts::TAU))
             .length();
@@ -5369,7 +5479,8 @@ mod geometry_door_rows {
             dir: geom::stated_direction(-Z),
         };
         let reach = segment(Point3::new(0.5, 0.0, 1.0), Point3::new(0.5, 0.0, 3.0));
-        let read = reach.generator_lever(axis, 0.4);
+        let slope = geom::ConeSlope::fixture_half_angle(0.4);
+        let read = reach.generator_lever(axis, slope);
         let want = 9.0 / 0.4_f64.cos();
         let lever = read.lever.length();
         assert!((lever - want).abs() < 1e-12, "{lever} against {want}");
@@ -5378,7 +5489,7 @@ mod geometry_door_rows {
             (lo - 7.0).abs() < 1e-12 && (hi - 9.0).abs() < 1e-12,
             "{lo}, {hi}"
         );
-        assert_eq!(read.sin_cos, 0.4_f64.sin_cos());
+        assert_eq!(read.sin_cos, slope.sin_cos());
     }
 
     /// **Two crossing cylinders' ball is the pair's, whatever reach it is

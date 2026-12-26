@@ -966,6 +966,14 @@ pub enum NameCarrier<'a> {
 }
 
 impl<'a> NameCarrier<'a> {
+    /// The store key `key` as a carrier.
+    pub(crate) fn of_key(key: &'a crate::appearance::AppearanceKey) -> Self {
+        Self::Store {
+            body: key.at,
+            name: &key.name,
+        }
+    }
+
     /// The name, for the callers that ask one question of both
     /// carriers — `inline_part`'s classification, the snapshot
     /// validator's id check, DM7's filter on the deleted node.
@@ -1141,6 +1149,171 @@ impl PassedOn {
             .instance
             .is_some_and(|instance| minter.0.ordinal() < instance.0.ordinal());
         (!either).then_some(Spelled::Here)
+    }
+}
+
+/// **Where a name is read**, and so whose ids it is in: this document's,
+/// or those of a part whose copy carries its names verbatim
+/// (`work/refs/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
+///
+/// **The one question** every door asks before it reads a name's node,
+/// read or step as this document's, of the name and of each level it
+/// carries: an operation over an instance's copy carries the part's
+/// names inside its own. It is answered from the read
+/// ([`Doc::spelled_at`]). Where the read does not say, a node this
+/// document minted is its own, deleted since or not, and stays held to
+/// its rules; any other is a part's, whose copy can be gone or no longer
+/// be what is read here.
+pub struct ReadIn<'d, P> {
+    doc: &'d Doc<P>,
+    /// The node the name is read at.
+    site: Option<RecipeNodeId>,
+}
+
+impl<P> Clone for ReadIn<'_, P> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<P> Copy for ReadIn<'_, P> {}
+
+impl<P: crate::program::ProfilePayload> ReadIn<'_, P> {
+    /// **Whose `name` is.** Every other question here is asked of this.
+    #[must_use]
+    pub fn whose(&self, name: &StableName) -> crate::names::Whose {
+        self.whose_at(name.node)
+    }
+
+    /// Whose a name spelled at `minter` is.
+    pub(crate) fn whose_at(&self, minter: RecipeNodeId) -> crate::names::Whose {
+        use crate::names::{Spelled, Whose};
+        match self.site.map(|site| self.doc.spelled_at(site, minter)) {
+            Some(Some(Spelled::Here)) => Whose::Here,
+            Some(Some(Spelled::Part(instance))) => Whose::Part(Some(instance)),
+            Some(None) | None if !self.doc.has_minted(minter) => Whose::Part(None),
+            Some(None) => Whose::Unknown,
+            // Read at no node, a name is the mint log's to place.
+            None => Whose::Here,
+        }
+    }
+
+    /// **Whether `name` is of something `reach` holds**: the node that
+    /// minted it, or for a part's the instance it came in through, any
+    /// where the read does not say which.
+    pub(crate) fn reached(&self, name: &StableName, reach: &BTreeSet<RecipeNodeId>) -> bool {
+        use crate::names::Whose;
+        match self.whose(name) {
+            Whose::Here | Whose::Unknown => reach.contains(&name.node),
+            Whose::Part(Some(instance)) => reach.contains(&instance),
+            Whose::Part(None) => reach
+                .iter()
+                .any(|&id| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }))),
+        }
+    }
+
+    /// **`name` without the mark of the placed part it is of**, where the
+    /// body it is read in holds that part's names bare once the operations
+    /// `gone` are ([`Doc::placed_part`]). `None` where it stays as it is.
+    pub(crate) fn unmarked_without(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+        name: &StableName,
+    ) -> Option<StableName> {
+        let (part, marked) = self.placed(gone)?;
+        (!marked).then(|| part.unmarked(name)).flatten()
+    }
+
+    /// The placed part whose names are read here, and whether marked
+    /// ([`Doc::placed_part`]).
+    pub(crate) fn placed(
+        &self,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        self.doc.placed_part(self.doc.output(self.site?, 0)?, gone)
+    }
+
+    /// The document's mint log.
+    pub(crate) fn mint(&self) -> &crate::mint::Mint {
+        &self.doc.mint
+    }
+
+    /// Whether `name` is a part's.
+    #[must_use]
+    pub fn parts(&self, name: &StableName) -> bool {
+        matches!(self.whose(name), crate::names::Whose::Part(_))
+    }
+
+    /// **Whether an instance's copy brings `name` in here as the document
+    /// stands**: what a door asks of a name an edit writes, since a part's
+    /// that is gone is no name to write. With no site, any instance can.
+    pub(crate) fn brings_in(&self, name: &StableName) -> bool {
+        let instance =
+            |id: RecipeNodeId| matches!(self.doc.node(id), Some(Node::InstantiatePart { .. }));
+        match self.whose(name) {
+            crate::names::Whose::Part(Some(_)) => true,
+            crate::names::Whose::Part(None) => match self.site {
+                Some(site) => {
+                    instance(site) || strict_ancestors(self.doc, site).into_iter().any(instance)
+                }
+                None => self.doc.holds_instance(),
+            },
+            crate::names::Whose::Here | crate::names::Whose::Unknown => false,
+        }
+    }
+
+    /// **The node of this document `name` came in at**: the one that
+    /// minted it, or for a part's the instance whose copy brought it in,
+    /// else the node it is read at.
+    pub(crate) fn came_in(&self, name: &StableName) -> RecipeNodeId {
+        match self.whose(name) {
+            crate::names::Whose::Part(instance) => instance.or(self.site).unwrap_or(name.node),
+            crate::names::Whose::Here | crate::names::Whose::Unknown => name.node,
+        }
+    }
+
+    /// **`level`, read where the name carrying it says**: at the
+    /// operation a `From` reads, else at the node that spelled the name,
+    /// which cites what it reads. A piece's qualifier on an instance's
+    /// marked name was put there by an operation of this document, above
+    /// the instance, and cites names that are this document's: it is read
+    /// at no node.
+    #[must_use]
+    pub fn within(&self, level: crate::names::Level<'_>) -> Self {
+        let instance = || matches!(self.doc.node(level.at), Some(Node::InstantiatePart { .. }));
+        let site = match level.read.and_then(|read| self.doc.read_operation(read)) {
+            Some(read) => Some(read),
+            None if level.piece && instance() => None,
+            None => Some(level.at),
+        };
+        Self {
+            doc: self.doc,
+            site,
+        }
+    }
+
+    /// **The nearest operation, from here down, that continues a body and
+    /// so decided whether `name` goes on**; `None` where none stands above
+    /// the name's maker.
+    pub(crate) fn last_passed_by(&self, name: &StableName) -> Option<RecipeNodeId> {
+        let way = self.doc.passed_on(self.site?).own;
+        way.into_iter()
+            .take_while(|&op| op != name.node)
+            .find(|&op| self.doc.continues(op))
+    }
+
+    /// Whether the carried `level` is a part's.
+    pub(crate) fn parts_level(&self, level: crate::names::Level<'_>) -> bool {
+        self.within(level).parts(level.name)
+    }
+
+    /// **What `name` spells of this document**
+    /// ([`StableName::spelled_outside`]): nothing, where it is a part's.
+    pub(crate) fn spells(&self, name: &StableName) -> crate::names::SpelledIds {
+        if self.parts(name) {
+            return crate::names::SpelledIds::default();
+        }
+        name.spelled_outside(&|level| self.parts_level(level))
     }
 }
 
@@ -1320,28 +1493,85 @@ impl<P> Doc<P> {
         }
     }
 
-    /// **Whether `name`, read where an instance is, is a part's**: read
-    /// where `parted` says an instance is, and spelled at a node this
-    /// document never minted. A copy carries its part's names verbatim,
-    /// in the part's ids, and an operation over the copy carries them
-    /// inside its own names; such a level is the part's to answer for
-    /// (`work/intent/a-part-name-in-the-host-is-spelled-in-the-parts-ids.md`).
-    ///
-    /// **The one predicate** every door that lets a part's name through
-    /// asks, of each level of a name it walks
-    /// ([`StableName::spelled_outside`](crate::names::StableName)).
-    /// "Where an instance is" is the site's to say: a body that reaches
-    /// one ([`Self::reaches_instance`]) for a name read in a body (a
-    /// selection, an appearance key, a `Rebind` of a body), and a
-    /// document that holds one ([`Self::holds_instance`]) for a payload
-    /// name, which is read in no body.
-    ///
-    /// It asks the mint log, not liveness: a node this document minted
-    /// and since deleted is still this document's, and stays held to its
-    /// rules (a dead reference is the evaluation's to refuse, a
-    /// never-minted one a part's).
-    pub fn part_spelled(&self, parted: bool, name: &StableName) -> bool {
-        parted && !self.has_minted(name.node)
+    /// **A name read in the body `body`** ([`ReadIn`]): a selection's,
+    /// an appearance key's, a `Rebind`'s.
+    #[must_use]
+    pub fn read_in(&self, body: VarId) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.read_where(self.read_operation(body))
+    }
+
+    /// A name read in a body whose operation is `site`: `None` for a body
+    /// no operation defines, which no instance's copy is.
+    fn read_where(&self, site: Option<RecipeNodeId>) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        ReadIn { doc: self, site }
+    }
+
+    /// **A name read in the body `body` reads as authored**
+    /// ([`Self::read_in`]), whether or not the document holds a variable
+    /// for it yet: a pick's, a source's and a selection's operation is the
+    /// one their own body's is.
+    pub(crate) fn read_authored(&self, body: &crate::Operand) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.read_where(self.authored_operation(body))
+    }
+
+    /// The operation `read` reaches, as [`Self::read_operation`] says it
+    /// of the variable the edit door makes of it.
+    fn authored_operation(&self, read: &crate::Operand) -> Option<RecipeNodeId> {
+        match read {
+            crate::Operand::Var(var) => self.read_operation(*var),
+            crate::Operand::Name(name) => self.read_operation(self.var_named(name.as_str())?),
+            crate::Operand::Node(node) | crate::Operand::Output { node, .. } => Some(*node),
+            crate::Operand::Select { body, .. } | crate::Operand::Source(body) => {
+                self.authored_operation(&body.read)
+            }
+            crate::Operand::Pick { placement, .. } => self.authored_operation(placement),
+            crate::Operand::Pose(_) | crate::Operand::Pose2(_) => None,
+        }
+    }
+
+    /// **A name read at the node `site`** ([`ReadIn`]).
+    #[must_use]
+    pub fn read_at(&self, site: RecipeNodeId) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        ReadIn {
+            doc: self,
+            site: Some(site),
+        }
+    }
+
+    /// **A name read in no body** ([`ReadIn`]): a payload's, and one an
+    /// unsited `Rebind` writes.
+    #[must_use]
+    pub fn read_nowhere(&self) -> ReadIn<'_, P> {
+        ReadIn {
+            doc: self,
+            site: None,
+        }
+    }
+
+    /// **Where `carrier`'s name is read** ([`ReadIn`]).
+    pub(crate) fn read_of(&self, carrier: NameCarrier<'_>) -> ReadIn<'_, P>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        match carrier {
+            NameCarrier::Store { body, .. } => self.read_in(body),
+            NameCarrier::Select { var, .. } => {
+                self.read_in(self.selection(var).map_or(var, |select| select.body.read))
+            }
+            NameCarrier::Payload { .. } => self.read_nowhere(),
+        }
     }
 
     /// **Whose ids a name spelled at `minter` is in, read at `site`**.
@@ -1367,6 +1597,18 @@ impl<P> Doc<P> {
         P: crate::program::ProfilePayload,
     {
         let passed = self.passed_on(site);
+        // A node this document minted after the instance is no part's
+        // ([`PassedOn::spelled`]), wherever its name is read. No door
+        // refuses a part that holds an older version of itself, and this
+        // is wrong of one case of that: the part went on from the insert
+        // of this very instance by this document's own edits, and the
+        // instance's pin was then moved to it.
+        if let Some(instance) = passed.entered(minter)
+            && self.has_minted(minter)
+            && minter.0.ordinal() > instance.0.ordinal()
+        {
+            return Some(crate::names::Spelled::Here);
+        }
         if passed.reaches(minter) {
             return passed.spelled(minter);
         }
@@ -1380,34 +1622,138 @@ impl<P> Doc<P> {
         read.all(|other| other == first).then_some(first)?
     }
 
-    /// **The names `site` passes on unchanged**: down from it through each
-    /// placement's copy, split's intact entities and mirror's image
-    /// ([`verbatim_edge`](crate::names::verbatim_edge)), to the first node
-    /// that mints its own names or instances a part.
+    /// **The operations whose names `site` can hold as they spell them**:
+    /// `site`, then down through the body it reads
+    /// ([`Self::passing_reads`]) wherever that body's names pass on
+    /// ([`verbatim_edge`](crate::names::verbatim_edge)): through a copy, a
+    /// split, a mirror and a draft, which mint no name of what they keep,
+    /// and through a cut, a blend and a shell, which mint those of what
+    /// they make. The way ends at the first node that takes no name over,
+    /// or that instances a part.
     #[must_use]
     pub fn passed_on(&self, site: RecipeNodeId) -> PassedOn {
-        use crate::names::{VerbatimEdge, verbatim_edge};
-        let mut passed = PassedOn {
-            own: Vec::new(),
-            instance: None,
-        };
-        let mut at = Some(site);
-        while let Some(id) = at.filter(|id| !passed.own.contains(id)) {
-            let Some(node) = self.node(id) else { break };
-            passed.own.push(id);
-            let edge = verbatim_edge(node);
-            if matches!(edge, Some(VerbatimEdge::Copied { source: None })) {
-                passed.instance = Some(id);
-            }
-            at = edge
-                .and_then(|edge| edge.carried_read())
-                .and_then(|read| self.read_operation(read));
+        let own: Vec<RecipeNodeId> = self
+            .node(site)
+            .map(|node| {
+                let below = crate::names::verbatim_edge(self, node)
+                    .and_then(|edge| edge.carried_read())
+                    .map(|read| self.passing_reads(read));
+                core::iter::once(site)
+                    .chain(below.into_iter().flatten().map(|(_, op)| op))
+                    .collect()
+            })
+            .unwrap_or_default();
+        PassedOn {
+            // Past an operation that continues the body, a part's names hold
+            // its instance's mark, and are this document's.
+            instance: self
+                .part_at_the_end(own.iter().copied(), &|_| false)
+                .filter(|&(_, marked)| !marked)
+                .map(|(part, _)| part.instance),
+            own,
         }
-        passed
+    }
+
+    /// **The body that `op` continues** ([`crate::names::VerbatimEdge::Continued`]):
+    /// `None` where it continues none, and `Some(None)` where the selection
+    /// that says which is no more.
+    pub(crate) fn continued_body(&self, op: RecipeNodeId) -> Option<Option<VarId>> {
+        match crate::names::verbatim_edge(self, self.node(op)?)? {
+            crate::names::VerbatimEdge::Continued { body } => Some(body),
+            _ => None,
+        }
+    }
+
+    /// Whether `op` continues a body, and so decides which of its names go
+    /// on.
+    pub(crate) fn continues(&self, op: RecipeNodeId) -> bool {
+        self.continued_body(op).is_some()
+    }
+
+    /// The placed part at the end of the way `ops`, and whether one of them
+    /// continued the body. `gone` are read as if they were not there.
+    fn part_at_the_end(
+        &self,
+        ops: impl DoubleEndedIterator<Item = RecipeNodeId>,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        let mut up = ops.rev();
+        let instance = up.next()?;
+        matches!(self.node(instance), Some(Node::InstantiatePart { .. })).then(|| {
+            let marked = up.any(|op| !gone(op) && self.continues(op));
+            (crate::names::PlacedPart { instance }, marked)
+        })
+    }
+
+    /// **The reads whose tables a name read at `site` can have come up
+    /// through**, `site` first, each with the operation that defines it:
+    /// the one walk down the bodies whose names pass on.
+    pub(crate) fn passing_reads(&self, site: VarId) -> Vec<(VarId, RecipeNodeId)> {
+        let mut out: Vec<(VarId, RecipeNodeId)> = Vec::new();
+        let mut at = Some(site);
+        while let Some(read) = at.map(|read| self.through_sources(read).read)
+            && let Some(op) = self.operation_of(read)
+            && !out.iter().any(|&(_, seen)| seen == op)
+        {
+            out.push((read, op));
+            at = self
+                .node(op)
+                .and_then(|node| crate::names::verbatim_edge(self, node))
+                .and_then(|edge| edge.carried_read());
+        }
+        out
+    }
+
+    /// **The placed part whose names a body holds**, at the end of
+    /// [`Self::passing_reads`]' way down from `site`, and whether an
+    /// operation on the way continued the body, so that they hold the
+    /// instance's mark ([`crate::names::PlacedPart`]). `gone` are
+    /// operations read as if they were not there.
+    pub(crate) fn placed_part(
+        &self,
+        site: VarId,
+        gone: &dyn Fn(RecipeNodeId) -> bool,
+    ) -> Option<(crate::names::PlacedPart, bool)> {
+        let way = self.passing_reads(site);
+        self.part_at_the_end(way.iter().map(|&(_, op)| op), gone)
+    }
+
+    /// **Whether `minter`'s names can come up to `site`** on the way
+    /// [`Self::passing_reads`] takes, as a recipe can say it: not past a
+    /// split that is read straight, since which half holds an entity is the
+    /// geometry's answer. Under an operation that continues the half, the
+    /// way is that operation's own.
+    pub(crate) fn brings_up(&self, site: VarId, minter: RecipeNodeId) -> bool {
+        let mut continued = false;
+        for (_, op) in self.passing_reads(site) {
+            if op == minter {
+                return true;
+            }
+            continued |= self.continues(op);
+            if !continued && matches!(self.node(op), Some(Node::Split { .. })) {
+                return false;
+            }
+        }
+        false
+    }
+
+    /// **`name`, read above the body `below`, as that body's own table
+    /// spells it**: without the mark of a placed part whose names `below`
+    /// holds bare.
+    pub(crate) fn spelled_below<'n>(
+        &self,
+        below: VarId,
+        name: &'n crate::names::StableName,
+    ) -> std::borrow::Cow<'n, crate::names::StableName> {
+        use std::borrow::Cow;
+        self.placed_part(below, &|_| false)
+            .filter(|&(_, marked)| !marked)
+            .and_then(|(part, _)| part.unmarked(name))
+            .map_or(Cow::Borrowed(name), Cow::Owned)
     }
 
     /// **Whether this document holds an instance**: where a payload name
-    /// may be a part's ([`Self::part_spelled`]).
+    /// may be a part's ([`ReadIn`]).
     pub fn holds_instance(&self) -> bool {
         self.nodes
             .values()
@@ -2216,6 +2562,7 @@ impl<P> Doc<P> {
     /// [`Self::definition_order`], and how many of its variables
     /// Kahn's algorithm placed: the rest are on a cycle or read one.
     fn ordered(&self) -> (Vec<VarId>, usize) {
+        crate::kept::derived();
         let edges = self.definition_edges();
         if !edges.any {
             let placed = edges.ids.len();
@@ -2505,21 +2852,6 @@ impl<P> Doc<P> {
             .filter(|(_, held)| held.def().source().is_some_and(|body| body.read == var))
             .map(|(&id, _)| id)
             .collect()
-    }
-
-    /// **Whether the body `var` reads reaches an instance** — its
-    /// operation, or one upstream of it, is an `InstantiatePart`: its
-    /// names may then be a part's, in the part's ids.
-    pub fn reaches_instance(&self, var: VarId) -> bool
-    where
-        P: crate::program::ProfilePayload,
-    {
-        let Some(at) = self.read_operation(var) else {
-            return false;
-        };
-        core::iter::once(at)
-            .chain(strict_ancestors(self, at))
-            .any(|id| matches!(self.node(id), Some(Node::InstantiatePart { .. })))
     }
 
     /// **The pick `var` is defined by**, if it is one.
@@ -3207,10 +3539,12 @@ impl<P> Doc<P> {
     /// **What reads `node`**, for one question: each node with an operand
     /// seat whose read reaches it ([`Self::operand_reads`]), with that
     /// seat — what [`ReadIndex::read_by`] answers for every node at once.
+    /// It walks the document, so a caller asking of many nodes asks that.
     pub fn read_by(&self, node: RecipeNodeId) -> Vec<(RecipeNodeId, crate::OperandSlot)>
     where
         P: crate::program::ProfilePayload,
     {
+        crate::kept::derived();
         self.nodes
             .keys()
             .flat_map(|&reader| {
@@ -3360,13 +3694,22 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        if found == 0 || self.unresolved_read(read).is_some() {
-            return None;
-        }
-        let rank = self
-            .yielding(self.through_sources(read).read)
-            .map_or(0, |binder| self.binder_indices(binder).len());
-        (found != rank).then_some(rank)
+        (found != 0)
+            .then(|| self.member_rank(read))?
+            .filter(|&rank| found != rank)
+    }
+
+    /// **How many indices key a member of what `read` reads**: its
+    /// binder's, none for a body that is no family; `None` where its body
+    /// is gone.
+    pub(crate) fn member_rank(&self, read: VarId) -> Option<usize>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.unresolved_read(read).is_none().then(|| {
+            self.yielding(self.through_sources(read).read)
+                .map_or(0, |binder| self.binder_indices(binder).len())
+        })
     }
 
     /// **The variable `node`'s first port defines** ([`Self::output`]
@@ -3387,14 +3730,20 @@ impl<P> Doc<P> {
 
     /// **The output reads each read feeds**: for every live operation,
     /// each read it takes as an operand — a selection's body read for a
-    /// selection of it — feeds that operation's outputs. What appearance
-    /// resolution walks downstream from an entry's body read.
+    /// selection of it — feeds that operation's outputs, but for the body
+    /// that an operation continues. What appearance resolution walks
+    /// downstream from an entry's body read: paint stays on that body and
+    /// its copies, and an operation that continues it makes a new one
+    /// (names README, N1), though the names go on.
     pub(crate) fn feeds(&self) -> BTreeMap<VarId, Vec<VarId>>
     where
         P: crate::program::ProfilePayload,
     {
         let mut out: BTreeMap<VarId, Vec<VarId>> = BTreeMap::new();
         for (&id, node) in self.nodes.iter() {
+            if self.continues(id) {
+                continue;
+            }
             let outputs = self.outputs(id);
             for (_, var) in node.operand_rows() {
                 let read = self
@@ -3486,13 +3835,21 @@ impl<P> Doc<P> {
     /// **The read holding output body `body` of `node`'s value**: its one
     /// output, which holds every body of it (a family's members at their
     /// places), or, for an operation with several outputs, the port
-    /// `body` (a split's half). `None` for a node that is not live or
-    /// defines no such port. What a pick — a node and the body the ray
-    /// met — resolves its name in ([`crate::resolve::resolve`]).
+    /// `body`, a split's the port of the half `body` is, whichever
+    /// member's ([`crate::SplitHalf::of_member_body`]). `None` for a node
+    /// that is not live or defines no such port. What a pick — a node and
+    /// the body the ray met — resolves its name in
+    /// ([`crate::resolve::resolve`]).
     pub fn read_of_body(&self, node: RecipeNodeId, body: u32) -> Option<VarId> {
         match self.outputs(node).as_slice() {
             [one] => Some(*one),
-            several => several.get(usize::try_from(body).ok()?).copied(),
+            several => {
+                let port = match self.node(node)? {
+                    Node::Split { .. } => crate::SplitHalf::of_member_body(body).1.output_body(),
+                    _ => body,
+                };
+                several.get(usize::try_from(port).ok()?).copied()
+            }
         }
     }
 
@@ -3815,6 +4172,21 @@ impl<P> Doc<P> {
         })
     }
 
+    /// **[`Self::slots`] of `node`, each with the variable it reads**: a
+    /// reader of all of them asks this, and not [`Self::slot`] of each,
+    /// which walks the node again.
+    pub fn slot_reads(&self, node: RecipeNodeId) -> Vec<(SlotId, VarId)>
+    where
+        P: crate::program::ProfilePayload,
+    {
+        self.nodes.get(&node).map_or_else(Vec::new, |held| {
+            self.slot_rows(held)
+                .into_iter()
+                .map(|(slot, &var)| (slot, var))
+                .collect()
+        })
+    }
+
     /// [`Self::slots`] of `node`, each with the variable it reads.
     pub(crate) fn slot_rows<'d>(&'d self, node: &'d Node<P>) -> Vec<(SlotId, &'d VarId)>
     where
@@ -4076,9 +4448,7 @@ impl<P> Doc<P> {
             .collect();
         let mut env = VarEnv {
             bindings,
-            refused: BTreeMap::new(),
-            written: std::collections::BTreeSet::new(),
-            turns: BTreeMap::new(),
+            ..VarEnv::default()
         };
         self.bind_definitions(&mut env);
         env
@@ -4107,7 +4477,7 @@ impl<P> Doc<P> {
                 env.bindings.remove(&id);
                 env.refused
                     .insert(id, crate::EvalError::OutputRead { var: id });
-                env.written.insert(id);
+                env.written.insert(id, ());
             }
             // An index has a value in one member's evaluation alone
             // ([`Self::bind_member`]).
@@ -4129,20 +4499,19 @@ impl<P> Doc<P> {
     where
         P: crate::program::ProfilePayload,
     {
-        crate::kept::derived();
         for &(index, value) in at {
             env.refused.remove(&index);
             env.bindings.insert(index, ParamValue::Count(value));
         }
-        let mut reach = crate::repetition::Reach::new(self);
-        for id in self.definition_order() {
-            if self.vars.get(&id).and_then(|v| v.def().defined()).is_none() {
-                continue;
-            }
-            let reached = reach.of_var(id);
-            if at.iter().any(|(index, _)| reached.contains(index)) {
-                self.bind_definition(id, env);
-            }
+        // A definition reaching two of the indices is bound once, and
+        // the places put those of every index in one definition order.
+        let reaching: BTreeMap<usize, VarId> = at
+            .iter()
+            .flat_map(|&(index, _)| self.definitions_reaching(index))
+            .copied()
+            .collect();
+        for id in reaching.into_values() {
+            self.bind_definition(id, env);
         }
     }
 
@@ -4160,7 +4529,7 @@ impl<P> Doc<P> {
         if self.var_names.contains_key(&id) {
             env.written.remove(&id);
         } else {
-            env.written.insert(id);
+            env.written.insert(id, ());
         }
         let bound = if expr.dim() == Dimension::Count {
             crate::expr::eval_count(expr, env).map(ParamValue::Count)
@@ -4652,7 +5021,7 @@ mod tests {
         assert_eq!(doc.definition_order(), vec![a, b]);
         assert_eq!(doc.definition_cycle(a), Some(vec![a, b]));
         let env = doc.var_env::<f64>();
-        assert!(env.bindings.is_empty(), "{:?}", env.bindings);
+        assert_eq!(env.values().next(), None, "{:?}", env.bindings);
         assert_eq!(
             env.refused.get(&a),
             Some(&EvalError::UnresolvedVar { var: b })
@@ -4818,7 +5187,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             // A `new_space()` defines a space and builds no body.
             Node::Space => None,
             Node::Union { members } | Node::Intersect { members } | Node::Assemble { members } => {
-                let first = members.rows().first().map(|(_, read)| read.read);
+                let first = members.reads().next().map(|read| read.read);
                 first.and_then(|read| self.var(read))
             }
             Node::Subtract { from, .. } => self.var(from.read),
@@ -4827,7 +5196,7 @@ impl<'d, P: crate::program::SlotPayload<VarId>> SpaceWalk<'d, P> {
             Node::Fillet { selection, .. } | Node::Chamfer { selection, .. } => {
                 self.var(*selection)
             }
-            Node::Shell { open, .. } => self.var(*open),
+            Node::Shell { open: faces, .. } | Node::Draft { walls: faces, .. } => self.var(*faces),
             // A profile drawn on a frame is in the frame's space; a free
             // profile is in none.
             Node::Profile(_) => {

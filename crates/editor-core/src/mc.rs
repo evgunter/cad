@@ -467,10 +467,8 @@ pub fn monte_carlo(
         param_box: Some(Arc::new(ParamBox::of(analyzed).at_nominal())),
         ..lane_opts(stop)
     };
-    let nominal: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &nominal_opts, tol);
-    if let Some(stopped) = crate::Stopped::of(nominal.outcome) {
-        return Err(McRefusal::Stopped(stopped));
-    }
+    let nominal: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &nominal_opts, tol)
+        .map_err(|run| McRefusal::Stopped(run.into()))?;
     if let Some((node, cause)) = crate::drive::first_unusable(doc, &nominal) {
         return Err(McRefusal::NominalDoesNotBuild { node, cause });
     }
@@ -553,10 +551,7 @@ pub fn monte_carlo(
             param_box: Some(Arc::new(ParamBox::from_axes_in(axes, analyzed.order()))),
             ..lane_opts(stop)
         };
-        let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol);
-        if let Some(stopped) = crate::Stopped::of(ev.outcome) {
-            return Err(stopped);
-        }
+        let ev: Evaluation<f64> = evaluate(doc, None, &stop.cancel, &opts, tol)?;
         let readings = sinks
             .iter()
             .map(|&(id, is_measure)| {

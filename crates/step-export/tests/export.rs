@@ -231,11 +231,8 @@ fn product_name_escaping() {
 /// the tilde. The admissible rows also reach a file, so the two
 /// halves cannot drift apart.
 ///
-/// This band is a disclosed copy of `step_import`'s `string_body`
-/// (`quoted`'s docs say why the two are stated separately); the
-/// mirror row is `parser::part21_basic_alphabet_bounds_on_the_read_path`
-/// in `step-import`. The identical band in `stl`'s `SolidName` is an
-/// INDEPENDENT rule that must not move with these two, and its own
+/// The identical band in `stl`'s `SolidName` is an
+/// INDEPENDENT rule that must not move with this one, and its own
 /// row is `crates/stl/tests/export.rs`'s
 /// `the_acceptance_exports_agree_are_honest_and_are_byte_identical`.
 #[test]
@@ -502,90 +499,7 @@ fn a_mid_surgery_body_cannot_reach_the_writer() {
 /// writer. Regenerate deliberately with
 /// `cargo run -p step-export --example export_fixtures -- crates/step-export/tests/fixtures`.
 ///
-/// **Two fixtures [`committed_fixtures_are_byte_golden`] reads are PINNED
-/// at the writer's bytes with a move NOT judged.** `filleted_die.step`
-/// carries PR 6533's move of the filleted die (its 24 edge lines'
-/// origins and the spelling of 12 directions; no vertex), owed a
-/// judgment on
-/// `work/onecopy/the-filleted-dies-body-moved-at-6533-and-is-pinned-unjudged.md`;
-/// `composed_die.step` carries that and PR 6482's, on
-/// `work/onecopy/the-composed-dies-step-bytes-moved-at-6482-and-are-pinned-unjudged.md`.
-///
-/// **Regenerated when a sweep's cap became its station's frame**
-/// (BOXFINISH's `boxfinish/sweep-frames`): 16 lines in six fixtures, every
-/// one a cap's `AXIS2_PLACEMENT_3D` point or direction. The caps of
-/// `boss_union`, `filleted_die`, `notched` and `swept_elbow` place their
-/// origin at the station's origin (sketch `(0, 0)` carried), where it was
-/// a point fitted to the cap's corners; a bottom cap's normal is spelled
-/// `(-0.0, -0.0, -1.0)`, the station's normal negated; `swept_elbow`'s end
-/// cap frame is its turned station's. No vertex, edge or wall moved.
-///
-/// **Regenerated when the station step's least turn took its W1
-/// spelling** (`RigidMotion::least_turn_selected`: Rodrigues where the
-/// pair's `a·b` reads non-negative, the quaternion matrix near the pole):
-/// 5 lines in `swept_elbow`, the end cap's plane reference direction and
-/// its four edges' directions. Each moved by 3 ulps in one component of
-/// size 6.1e-17 (3.7e-32 absolute), a component zero over the reals
-/// that the path's turn by `FRAC_PI_2` leaves behind. Forcing the
-/// quaternion spelling on the same head writes every fixture back byte
-/// for byte. Both spellings are the one turn, so this is rounding: the
-/// reference stays as orthogonal to the cap's normal as it was, and no
-/// point, normal or wall moved.
-///
-/// **Regenerated when the carriers held their frames as rigid motions**
-/// (`work/onehome/carrier-frames-the-types-and-the-lift.md`): 34 lines in
-/// two fixtures, every one a `DIRECTION`, and no point, vertex or edge.
-/// `composed_die`'s 33 are its blend faces' frames, squared from their
-/// two directions where they were stored as computed: a component a
-/// rounding short of one reads `1.0` (21) and a `-0.0` reads `0.0` (12).
-/// `lily_lantern`'s 1 is the axis of its angle-π meridian off the axis,
-/// now its turned placement's own frame, whose axis carries the half
-/// turn's `sin π` (`-1.2246467991473532E-16`) where it was the sketch
-/// normal negated, paired with that placement's direction (a pair a
-/// rounding off square).
-///
-/// **Regenerated when the writer cited one surface entity per surface
-/// key** (`[import]`, "Records follow the file"): nine fixtures, each
-/// face whose key an earlier face wore citing that face's entity, and the
-/// ids after it shifted. Surface entities: `ball` 2 → 1, `boss_union`
-/// 10 → 8, `composed_die` 89 → 68, `cone` 3 → 2, `cut_cylinder` 4 → 3,
-/// `die_pips` 48 → 27, `donut` 2 → 1, `kiss_assembly` 22 → 19,
-/// `lily_lantern` 6 → 4; no face, point or edge moved. `composed_die`
-/// also carries a move main's writer had made and the fixture had not:
-/// 12 `DIRECTION`s `(0.0, 0.0, 1.0)` written `(-0.0, 0.0, 1.0)`, the
-/// last commits of the carrier-frames row (PR 7131) after its own
-/// regeneration. The sign of a zero component is one real number either
-/// way, and nothing reads it: the importer folds it at translation.
-///
-/// **Regenerated when a full revolve's curved wall became one band**
-/// (LATHE, `lathe/full-revolve-one-band`): five fixtures, `ball`,
-/// `cone`, `die_pips`, `composed_die` and `lily_lantern`, each curved
-/// revolve wall one `ADVANCED_FACE` closing on its one seam meridian
-/// where it was two half-bands meeting at a meridian and its π copy.
-/// Faces `ball` 2 → 1, `cone` 3 → 2, `die_pips` 48 → 27,
-/// `composed_die` 89 → 68, `lily_lantern` 6 → 4; every other fixture is
-/// byte for byte what it was.
-/// **Regenerated when the Rodrigues arm spelled its last term
-/// `k × (k × v)/(1 + c)`** (`least_turn_rodrigues`, so that a pair one
-/// direction turns by the identity through the arithmetic): the same 5
-/// lines in `swept_elbow`, each a 6.1e-17 component moved by an ulp or
-/// two. The arm's former spelling on the same head writes every fixture
-/// back byte for byte.
-/// **Regenerated when the cylinder's tilted section was held on its arc**
-/// (CONIC, `a-section-conic-is-anchored-at-a-general-point-of-its-arc`):
-/// `cut_cylinder`'s two `ELLIPSE`s are written major-first along the
-/// stored principal direction, `(0.9553, 0, −0.2955)` with semi-axes
-/// `(1.0468, 1)`, where they were `(0, ∓1, 0)` with `(1, 1.0468)`: the
-/// same ellipse a quarter turn round. Their centre, derived from the
-/// anchor, moves by `1.1e-16` m in `x`, one rounding. Every other fixture
-/// is byte for byte what it was.
-/// **Regenerated when the squaring mints read the seam as `a × (u × a)`**
-/// (ONEROUND, `square_part`): the pip `CIRCLE` references
-/// `(-0.0, 0.0, 1.0)`, four in `die_pips` and eight in `composed_die`,
-/// are written `(0.0, 0.0, 1.0)`, the cross form's zero folded to `+0`,
-/// one real number either way; `cut_cylinder`'s
-/// `ELLIPSE` reference `#74` moves by one ulp in `x`. Every other fixture
-/// is byte for byte what it was.
+/// The PR that regenerates one says what moved and why it is right.
 #[test]
 fn committed_fixtures_are_byte_golden() {
     for (name, body) in common::fixture_corpus() {
@@ -732,8 +646,8 @@ fn boss_union_seam_vertices_are_exactly_on_the_plate_top() {
 
 /// The `ELLIPSE` entities of `text`, each with its placement resolved
 /// through `AXIS2_PLACEMENT_3D` to its `CARTESIAN_POINT` and two
-/// `DIRECTION`s, one line each, entity numbers dropped.
-fn ellipses_resolved(text: &str) -> Vec<String> {
+/// `DIRECTION`s.
+fn ellipses_resolved(text: &str) -> Vec<WrittenEllipse> {
     let entity: std::collections::HashMap<&str, &str> = text
         .lines()
         .filter_map(|l| l.strip_prefix('#')?.split_once(" = "))
@@ -743,22 +657,35 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
         inner.split(", ").map(str::to_owned).collect()
     };
     let at = |r: &str| entity[r.trim_start_matches('#')];
+    let triple = |body: &str| -> [f64; 3] {
+        let inner = &body[body.rfind('(').unwrap() + 1..body.find(')').unwrap()];
+        let parts: Vec<f64> = inner.split(", ").map(|x| x.parse().unwrap()).collect();
+        parts.try_into().unwrap()
+    };
     entity
         .values()
         .filter(|b| b.starts_with("ELLIPSE("))
         .map(|b| {
             let e = args(b);
             let p = args(at(&e[1]));
-            format!(
-                "ELLIPSE {} {} at {} axis {} ref {}",
-                e[2],
-                e[3].trim_end_matches(';'),
-                at(&p[1]),
-                at(&p[2]),
-                at(&p[3])
-            )
+            WrittenEllipse {
+                semi: [&e[2], &e[3]].map(|x| x.parse().unwrap()),
+                centre: triple(at(&p[1])),
+                axis: triple(at(&p[2])),
+                along: triple(at(&p[3])),
+            }
         })
         .collect()
+}
+
+/// An `ELLIPSE` as written: its semi-axes, its placement's centre and axis,
+/// and the direction of its first semi-axis.
+#[derive(Debug)]
+struct WrittenEllipse {
+    semi: [f64; 2],
+    centre: [f64; 3],
+    axis: [f64; 3],
+    along: [f64; 3],
 }
 
 /// **An ellipse held on its arc is written about its derived centre**:
@@ -767,12 +694,12 @@ fn ellipses_resolved(text: &str) -> Vec<String> {
 /// [`geom::CurveDatum::Anchor`]). STEP's `ELLIPSE` is placed at a
 /// centre, so the writer states it about the centre derived from that
 /// anchor (crate docs, the entity table). The resolved entities are
-/// pinned as written. A section held on its arc is not re-seamed
-/// ([`geom::Ellipse::seamed_across`]), so the first semi-axis written is
-/// along its principal direction as minted (the major here), and `ref`
-/// is that direction; a section
-/// half turned would write `ref` negated, the same ellipse, and one
-/// seamed a quarter turn on its semi-axes in the other order.
+/// held to the exact ellipse, to a few roundings. A section held on its arc
+/// is not re-seamed ([`geom::Ellipse::seamed_across`]), so the first
+/// semi-axis written is along its principal direction as minted (the major
+/// here), and `ref` is that direction; a section half turned would write
+/// `ref` negated, the same ellipse, and one seamed a quarter turn on its
+/// semi-axes in the other order.
 #[test]
 fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_centres() {
     use geom_core::{Point3, Vec3};
@@ -810,18 +737,28 @@ fn a_tilted_cut_of_the_cone_writes_its_arc_held_ellipses_about_their_derived_cen
         .expect("the side exports");
         written.extend(ellipses_resolved(&text));
     }
-    let placed = |sign: &str| {
-        format!(
-            "ELLIPSE 0.7331135043265272 0.6432675209026767 at CARTESIAN_POINT('', \
-             (0.2068965517241378, 0.3103448275862071, 0.1379310344827585)); axis \
-             DIRECTION('', ({sign}0.28221626051507914, {sign}0.9407208683835973, \
-             {sign}0.18814417367671946)); ref DIRECTION('', (-0.782727075428324, \
-             0.33918173268560703, -0.5218180502855494));"
-        )
-    };
-    assert_eq!(
-        written,
-        [placed(""), placed("-")],
-        "each side's section ellipse, about its derived centre"
+    // The cone `ρ = 1 − y` cut by `0.3x + (y − 0.4) + 0.2z = 0`, solved by
+    // hand: the centre `(6, 9, 4)/29`, the plane's normal, and the major
+    // axis along the plane's steepest line.
+    let steep = 0.13_f64;
+    let major = 0.6 * (1.0 + steep).sqrt() / (1.0 - steep);
+    let want = (
+        [major, 0.6 / (1.0 - steep).sqrt()],
+        [6.0, 9.0, 4.0].map(|x| x / 29.0),
+        [0.3, 1.0, 0.2].map(|x| x / (1.0 + steep).sqrt()),
+        [-0.3, steep, -0.2].map(|x| x / (steep * (1.0 + steep)).sqrt()),
     );
+    // A few roundings at the cone's size, one metre.
+    let near = |a: &[f64], b: &[f64]| a.iter().zip(b).all(|(x, y)| (x - y).abs() <= 1e-15);
+    assert_eq!(written.len(), 2, "{written:?}");
+    for (e, sign) in written.iter().zip([1.0, -1.0]) {
+        let axis = e.axis.map(|x| x * sign);
+        assert!(
+            near(&e.semi, &want.0)
+                && near(&e.centre, &want.1)
+                && near(&axis, &want.2)
+                && near(&e.along, &want.3),
+            "each side's section ellipse, about its derived centre: {e:?} against {want:?}"
+        );
+    }
 }

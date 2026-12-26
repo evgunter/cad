@@ -12,11 +12,12 @@
 use crate::fixture;
 use editor_core::AuthoredNode;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
     AssertionRelation, CancelToken, CapEnd, ContentPin, Dimension, DocEdit, DocRef, DocumentId,
     EditError, EvalOptions, ExprPath, Formula, FreeVar, InterfaceRecord, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName, evaluate,
+    RecipeNodeId, RoleSeg, SlotId, StepArg, TubeWindow, ValuePayload, VarName,
 };
 use fixture::{ang, len, scl};
 use geom_core::Tol;
@@ -533,6 +534,7 @@ test_utils::f6_variants! {
         Fillet,
         Chamfer,
         Shell,
+        Draft,
         Split,
         Mirror,
         Subtract,
@@ -593,6 +595,15 @@ fn spin_mated(n: u64, turn: f64) -> editor_core::Constraint<Formula> {
     )
 }
 
+/// The leg step `step` draws.
+fn drawn_leg(step: u64) -> editor_core::DrawnPiece {
+    editor_core::DrawnPiece {
+        step: editor_core::StepId::new(0, step),
+        role: profile::PieceRole::Leg,
+        member: Vec::new(),
+    }
+}
+
 /// A `Slide(Z)` value sliding by `by`.
 fn slide_z(n: u64, by: f64) -> editor_core::Constraint<Formula> {
     value(
@@ -620,6 +631,7 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Extrude {
             profile: nid(1).into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
         Node::Revolve {
             profile: nid(1).into(),
@@ -660,6 +672,32 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
                     by: len(1.0),
                 }],
             }],
+            matching: editor_core::LoftMatch::InOrder,
+            v_degree: Formula::count(1),
+            first_id: None,
+        },
+        Node::Loft {
+            first: nid(1).into(),
+            then: vec![editor_core::LoftSection {
+                id: None,
+                profile: nid(2).into(),
+                station: vec![editor_core::StationMove::Slide {
+                    along: editor_core::Axis3::Z,
+                    by: len(1.0),
+                }],
+            }],
+            matching: editor_core::LoftMatch::Struts(vec![editor_core::LoftStrut {
+                ends: vec![
+                    editor_core::LoftStrutEnd::Vertex {
+                        piece: drawn_leg(1),
+                    },
+                    editor_core::LoftStrutEnd::Along {
+                        piece: drawn_leg(2),
+                        fraction: editor_core::test_support::scl(0.25),
+                    },
+                ],
+                id: None,
+            }]),
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -679,6 +717,12 @@ pub(crate) fn one_of_every_node_shape() -> Vec<ProfileNode> {
         Node::Shell {
             thickness: len(0.1),
             open: editor_core::Operand::select(nid(1), Vec::new()),
+        },
+        Node::Draft {
+            walls: editor_core::Operand::select(nid(1), Vec::new()),
+            neutral: nid(2).into(),
+            pull: nid(3).into(),
+            angle: ang(0.1),
         },
         Node::Split {
             target: nid(1).into(),
@@ -806,7 +850,7 @@ fn every_node_kinds_slots_are_all_readable() {
             let Some(expr) = node.expr(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             // A bound's address fixes none: its claim does (E10).
@@ -821,7 +865,7 @@ fn every_node_kinds_slots_are_all_readable() {
                 Some(expr.dim()),
                 expected,
                 "{node:?}'s {} carries another dimension than its address or its claim fixes",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -866,7 +910,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
             let Some(target) = written.expr_mut(slot) else {
                 panic!(
                     "{node:?} names the slot {} and `expr_mut` does not answer for it",
-                    slot.label()
+                    slot.label(profile::ReadAs::Loops)
                 )
             };
             *target = sentinel.clone();
@@ -874,15 +918,15 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 written.expr(slot),
                 Some(&sentinel),
                 "{node:?}: a write to {} through `expr_mut` is not what `expr` reads there",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             for &other in slots.iter().filter(|&&other| other != slot) {
                 assert_eq!(
                     written.expr(other),
                     node.expr(other),
                     "{node:?}: a write to {} through `expr_mut` moved {}",
-                    slot.label(),
-                    other.label()
+                    slot.label(profile::ReadAs::Loops),
+                    other.label(profile::ReadAs::Loops)
                 );
             }
         }
@@ -892,7 +936,7 @@ fn every_node_kinds_expr_mut_writes_the_field_expr_reads() {
                 probe.expr_mut(slot).is_some(),
                 node.expr(slot).is_some(),
                 "{node:?}: `expr_mut` and `expr` disagree on whether {} is carried",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
         }
     }
@@ -991,14 +1035,14 @@ fn every_node_shapes_slot_table_is_pinned() {
                 tagged.expr(slot),
                 Some(tag),
                 "{node:?}: {} does not read back the tag written through it",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             let rendered = format!("{tag:?}");
             assert_eq!(
                 fields.matches(&rendered).count(),
                 1,
                 "{node:?}: the tag written through {} is not in exactly one field",
-                slot.label()
+                slot.label(profile::ReadAs::Loops)
             );
             fields = fields.replace(&rendered, &format!("#{i}"));
         }

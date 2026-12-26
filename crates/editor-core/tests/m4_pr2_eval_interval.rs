@@ -7,9 +7,8 @@
 
 use crate::fixture;
 
-use editor_core::{
-    BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload, evaluate,
-};
+use editor_core::test_support::evaluate;
+use editor_core::{BooleanValue, CancelToken, EvalOptions, Node, ProfileDoc, ValuePayload};
 use fixture::{insert, len, on_frame};
 use geom_core::Interval;
 use geom_core::Tol;
@@ -33,6 +32,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
         Node::Extrude {
             profile: cube_p.into(),
             distance: len(2.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, pip_p) = on_frame(
@@ -47,6 +47,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
         Node::Extrude {
             profile: pip_p.into(),
             distance: len(0.125),
+            slide: editor_core::straight(),
         },
     );
     // The pip stands on the cube's top at (1, 1), its own z reversed so
@@ -94,7 +95,7 @@ fn interval_evaluation_of_a_boolean_doc_brackets_the_oracle() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     let oracle = 8.0 - 0.25 * 0.25 * 0.125;
     assert!(
         vol.lo() <= oracle && oracle <= vol.hi(),
@@ -137,7 +138,7 @@ fn the_die_evaluates_at_interval_and_brackets_the_oracle() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     assert!(
         vol.lo() <= fixture::DIE_VOLUME && fixture::DIE_VOLUME <= vol.hi(),
         "enclosure [{}, {}] must bracket the oracle",

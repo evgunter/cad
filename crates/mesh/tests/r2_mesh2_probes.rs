@@ -41,10 +41,7 @@ fn skewed(nu: f64, loops: Vec<ProfileLoop<f64>>, h: f64) -> topo::AtRestBody<f64
     );
     extrude(
         &validated(plane, loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")

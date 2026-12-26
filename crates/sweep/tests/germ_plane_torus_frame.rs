@@ -35,10 +35,7 @@ use profile::{RawLoop, test_support::bulge_loop};
 use revolve_common::{axis_y, validated};
 use sweep::test_support::finished;
 use sweep::{Revolution, revolve};
-use topo::{
-    AtRestBody, BooleanError, BooleanOp, JoinError, PointInLoopError, Uncrossable,
-    UncrossableCarrier,
-};
+use topo::{AtRestBody, BooleanError, BooleanOp};
 
 /// A ring torus about `y`, `R`, `r`, as one revolve.
 pub(crate) fn torus(big_r: f64, r: f64) -> AtRestBody<f64> {
@@ -339,11 +336,8 @@ fn a_general_pose_builds_to_its_volume() {
             if pose == "B3" && pierce_in_band {
                 assert!(
                     matches!(
-                        &r,
-                        Err(BooleanError::Escalated {
-                            decision: topo::BooleanDecision::PierceCurvature,
-                            ..
-                        })
+                        r.as_ref().err().and_then(BooleanError::escalated),
+                        Some((topo::BooleanDecision::PierceCurvature, _))
                     ),
                     "{pose}, {op}: the run's band escalates the pierce first: {:?}",
                     r.err()
@@ -437,13 +431,19 @@ pub(crate) fn torus_past((big, small): (f64, f64), o: Point3<f64>, n: Vec3<f64>)
 /// to tier 3 and holding the torus's part past the plane (half the
 /// torus, `π²·R·r²`, the torus being symmetric about its centre), the
 /// bar's closed form beside it, to the run's ε ([`at_45_degrees`]).
-#[test]
-fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
-    for (pose, radii) in [
-        ("the donut through its centre", (2.0, 0.5)),
-        ("the (1, 0.6) torus through its centre", (1.0, 0.6)),
-    ] {
-        at_45_degrees(pose, radii, Point3::origin(), 0.0);
+mod a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume {
+    use super::{Point3, at_45_degrees};
+
+    #[test]
+    fn the_donut() {
+        let pose = "the donut through its centre";
+        at_45_degrees(pose, (2.0, 0.5), Point3::origin(), 0.0);
+    }
+
+    #[test]
+    fn the_wider_tube() {
+        let pose = "the (1, 0.6) torus through its centre";
+        at_45_degrees(pose, (1.0, 0.6), Point3::origin(), 0.0);
     }
 }
 
@@ -452,34 +452,44 @@ fn a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume() {
 /// [`a_plane_at_45_degrees_to_the_axis_builds_every_op_to_its_volume`]
 /// moved off the centre, where the torus's part past the plane is no
 /// half and `T ∩ P` and `T ∖ P` differ, so a body holding the wrong
-/// side reads wrong. Against [`torus_past`], whose midpoint rule reads
+/// side reads wrong. A row a pose, since at main's least ε the four together
+/// outlast the nightly's 30 minutes for one test. Against [`torus_past`], whose midpoint rule reads
 /// these poses to within `6·10⁻⁹` of the torus's volume (against four
 /// times its grid).
-#[test]
-fn a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume() {
-    for (pose, radii, o) in [
-        (
-            "the donut through (0, 0.1, 0)",
-            (2.0, 0.5),
-            Point3::new(0.0, 0.1, 0.0),
-        ),
-        (
+mod a_plane_at_45_degrees_off_the_centre_builds_every_op_to_its_volume {
+    use super::{Point3, at_45_degrees};
+
+    #[test]
+    fn the_donut_a_tenth_up_the_axis() {
+        let (pose, o) = ("the donut through (0, 0.1, 0)", Point3::new(0.0, 0.1, 0.0));
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_donut_a_twentieth_up_the_axis() {
+        let (pose, o) = (
             "the donut through (0, 0.05, 0)",
-            (2.0, 0.5),
             Point3::new(0.0, 0.05, 0.0),
-        ),
-        (
+        );
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_donut_a_twentieth_across() {
+        let (pose, o) = (
             "the donut through (0.05, 0, 0)",
-            (2.0, 0.5),
             Point3::new(0.05, 0.0, 0.0),
-        ),
-        (
+        );
+        at_45_degrees(pose, (2.0, 0.5), o, 1e-8);
+    }
+
+    #[test]
+    fn the_wider_tube_a_tenth_up_the_axis() {
+        let (pose, o) = (
             "the (1, 0.6) torus through (0, 0.1, 0)",
-            (1.0, 0.6),
             Point3::new(0.0, 0.1, 0.0),
-        ),
-    ] {
-        at_45_degrees(pose, radii, o, 1e-8);
+        );
+        at_45_degrees(pose, (1.0, 0.6), o, 1e-8);
     }
 }
 
@@ -503,31 +513,7 @@ fn at_45_degrees(pose: &str, (big, small): (f64, f64), o: Point3<f64>, quadratur
         vp - meet,
     ];
     for (k, (op, r)) in six(&t, &p).into_iter().enumerate() {
-        let r = match r {
-            // At 1e-12 every op on the (1, 0.6) torus, through its centre
-            // and through (0, 0.1, 0), in both member orders, marches and
-            // certifies its section, then refuses at ring homing on the
-            // marched edge
-            // (`work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md`).
-            Err(BooleanError::Join(j))
-                if big == 1.0
-                    && Tol::witness().eps() < 1e-10
-                    && matches!(
-                        j.error(),
-                        JoinError::RingHoming(PointInLoopError::Uncrossable(Uncrossable {
-                            carrier: UncrossableCarrier::Spline,
-                            ..
-                        }))
-                    ) =>
-            {
-                test_utils::vacuity::stood_down(
-                    &format!("{pose}, {op}"),
-                    "the body: its ring homing cannot cross the marched edge at this ε",
-                );
-                continue;
-            }
-            r => r.unwrap_or_else(|e| panic!("{pose}, {op}: builds, got {e:?}")),
-        };
+        let r = r.unwrap_or_else(|e| panic!("{pose}, {op}: builds, got {e:?}"));
         let Some(body) = r.body() else {
             panic!("{pose}, {op}: the plane cuts the torus, so a body");
         };

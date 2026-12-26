@@ -6,8 +6,10 @@
 //! volume `(4 − π r²)·d` is known in closed form, so the read door's
 //! enclosure of the role walk's sum (`volume_role_door_reading`) is held
 //! to the exact range of every member, not to another reading. The sum's
-//! value channel, which a refusal reports, is far wider over these boxes
-//! and is not what this row holds.
+//! value channel, which a refusal reports, is not what this row holds:
+//! over the wide boxes it is far wider, or invalid with no ends at all
+//! (the wall's flux divides by its anchor's distance from the axis, whose
+//! interval there holds zero), and the door then reads the expression.
 //!
 //! Boxes: two about the drive's `r = 1/4`, `d = 1/2`, one the
 //! re-derivation read loosely (`r ∈ [0.17, 0.25]`, `d ∈ [0.34, 0.42]`),
@@ -59,17 +61,10 @@ fn plate(r: Boxed, d: Boxed, tol: Tol) -> Reading {
     let profile = ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol)
         .map_err(|e| format!("validate: {e:?}"))?;
-    let body = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: d,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .map_err(|e| format!("extrude: {e:?}"))?
-    .body
-    .into_body();
+    let body = extrude(&profile, Extrusion::straight(d, ExtrudeSide::Along), tol)
+        .map_err(|e| format!("extrude: {e:?}"))?
+        .body
+        .into_body();
     volume_role_door_reading(&body, tol).map_err(|e| format!("volume: {e:?}"))
 }
 
@@ -103,7 +98,8 @@ const BOXES: [Row; 6] = [
 /// reads no volume to hold.
 ///
 /// Red where the enclosure is narrowed to half its width, or moved by
-/// `1e-9` (the millionth-wide box).
+/// `1e-9` (the millionth-wide box), and where the door reads no bracket
+/// of an invalid value (the first three boxes).
 #[test]
 fn a_boxed_plates_volume_holds_every_members_exact_volume() {
     let tol = Tol::witness();
@@ -111,7 +107,7 @@ fn a_boxed_plates_volume_holds_every_members_exact_volume() {
         max_terms: 4096,
         max_degree: 128,
     };
-    let eps = [1e-9, 1e-6, 1e-12]
+    let eps = [1e-9, 1e-6, test_utils::least_eps()]
         .iter()
         .position(|e: &f64| e.to_bits() == tol.eps().to_bits())
         .expect("a matrix ε");

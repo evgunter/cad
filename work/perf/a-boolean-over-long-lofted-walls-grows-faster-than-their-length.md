@@ -38,6 +38,12 @@ profiled.
 A thread will not depend on this lane if its walls are read as a screw
 (`a-thread-cannot-be-authored`). A spring, a horn or a duct will.
 
+(2026-12-24, CANAL) Measure it again before anyone profiles it. A volume
+reading collapsed the whole net of a spline wall at each node, so it grew as
+the spans times the rows, which is this row's shape
+(`work/canal/a-fitted-faces-volume-takes-minutes.md`). PR 10443 took that
+out of every spline wall's reading, polynomial and rational.
+
 ## Done when
 
 The cost is profiled and grows about as the walls' length, or this row

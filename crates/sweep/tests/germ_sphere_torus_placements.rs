@@ -263,14 +263,14 @@ fn every_op_meets_once(ops: &[Op], o: &AtRestBody<f64>, b: &AtRestBody<f64>) {
 /// ball-first ones, and the operands' certified volumes are held to
 /// their closed forms. At ε 1e-12 the ops run from about 13 minutes to
 /// past 20 each, so there this row reads only the operands' volumes, and
-/// [`the_spline_edge_placement_under_every_op_at_1e_12`] holds the six
+/// [`the_spline_edge_placement_under_every_op_at_the_least_eps`] holds the six
 /// ops, `#[ignore]`d: the nightly's full-suite coverage
 /// (`scripts/full-suite-coverage.py`) requires every listed row reported
 /// at every ε, so an `-E` exclusion of this row at 1e-12 would leave it
 /// unreported there.
 #[test]
 fn the_spline_edge_placement_under_every_op() {
-    if Tol::witness().eps() == 1e-12 {
+    if Tol::witness().eps() == test_utils::least_eps() {
         // The operands only: the ops are the ignored sibling's.
         let o = placed(&donut(), Vec3::unit_x(), 0.0, Vec3::new(0.0, 0.0, 0.0));
         operands_at_their_closed_forms(&o, &moved_ball());
@@ -279,19 +279,20 @@ fn the_spline_edge_placement_under_every_op() {
     every_op();
 }
 
-/// **[`the_spline_edge_placement_under_every_op`] at ε 1e-12**, ignored:
-/// the donut-first ∪ and ∖ build in 943 s and 774 s (release), the ∩ runs
-/// past 1200 s, and the ball-first three run past 300 s each, on main as
-/// here
+/// **[`the_spline_edge_placement_under_every_op`] at the least ε**,
+/// ignored: at ε 1e-12 the donut-first ∪ and ∖ built in 943 s and 774 s
+/// (release), the ∩ ran past 1200 s, and the ball-first three past 300 s
+/// each, on main as here
 /// (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`).
-/// Run it with `CAD_TOLERANCE_EPS=1e-12`.
+/// Run it with `CAD_TOLERANCE_EPS` set to `.config/least-eps`.
 #[test]
-#[ignore = "each op runs 13 to 20+ minutes at ε 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
-fn the_spline_edge_placement_under_every_op_at_1e_12() {
+#[ignore = "each op ran 13 to 20+ minutes near the least ε, at 1e-12: work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md"]
+fn the_spline_edge_placement_under_every_op_at_the_least_eps() {
     assert_eq!(
-        Tol::witness().eps(),
-        1e-12,
-        "this row is its sibling's ε 1e-12 reading: run it with CAD_TOLERANCE_EPS=1e-12"
+        test_utils::eps_row(Tol::witness().eps()),
+        "least",
+        "this row is its sibling's least-ε reading: run it with CAD_TOLERANCE_EPS set to \
+         .config/least-eps"
     );
     every_op();
 }
@@ -523,7 +524,36 @@ fn asked(body: &Body<f64>, faces: Vec<topo::FaceKey>) -> (topo::clearance::Embed
 /// pairs then split to the depth floor and refuse.
 #[test]
 fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
-    if Tol::witness().eps() == 1e-12 {
+    // Pinned red at 1e-6, as it has been since PR 10207 landed it: a bound
+    // read up to a line moves by under a flat 1e-11, whatever the run's ε,
+    // and at 1e-6 one torus face's u starts 7.7e-10 before the seam and is
+    // read from 0. Since BORDERS' PR 10527 it stops on the same face's
+    // other bound instead, read 2.8e-10 off, again past the flat slack
+    // (`work/embedgate/the-spline-past-the-seam-rows-flat-slack-is-red-at-1e-6.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a spline ending past the seam",
+        &[
+            "FaceKey(2v3): [(-1.5327708190452132, 0.29227184707957043), (-1.570796328",
+            "read [(-1.5327708190452132, 0.29227184707957043), (-1.570796328",
+        ],
+        a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded_row,
+    );
+}
+
+/// The row
+/// [`a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`]
+/// runs, under its pin.
+fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded_row() {
+    if Tol::witness().eps() == test_utils::least_eps() {
+        test_utils::vacuity::stood_down(
+            "a spline ending past the seam at the least ε",
+            "that the extents are read up to the seam and the tube's top and bottom, and that the \
+             torus faces' pairs are embedded: the donut ∩ the ball, which the \
+             row builds, ran past 20 minutes near that ε \
+             (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
+        );
         return;
     }
     let (body, tori) = donut_in_the_moved_ball();
@@ -570,7 +600,13 @@ fn a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded() {
 /// ([`a_spline_ending_past_the_seam_is_read_up_to_it_and_its_pairs_are_embedded`]).
 #[test]
 fn the_donut_in_the_moved_ball_is_embedded_whole() {
-    if Tol::witness().eps() == 1e-12 {
+    if Tol::witness().eps() == test_utils::least_eps() {
+        test_utils::vacuity::stood_down(
+            "the donut in the moved ball at the least ε",
+            "that the body's seven faces are embedded together: the donut ∩ the ball, which the \
+             row builds, ran past 20 minutes near that ε \
+             (`work/lathe/the-ball-donut-spline-placements-ops-run-for-many-minutes-at-1e-12.md`)",
+        );
         return;
     }
     let (body, _) = donut_in_the_moved_ball();

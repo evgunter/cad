@@ -96,7 +96,7 @@ fn rims() -> [Rim; 4] {
             what: "the cone",
             partner: Surface::Cone {
                 frame: upright(R * cos / sin),
-                half_angle: geom::HalfAngle::fixture(rise),
+                slope: geom::ConeSlope::fixture_half_angle(rise),
             },
             rise,
         },
@@ -272,7 +272,7 @@ fn a_rim_nearly_tangent_at_an_end_is_read_by_its_distance_from_the_node() {
 
 /// **The same at the rim's far end beside a sphere**, the node 0.9 ε past
 /// it, 0.9 ε inside it, and 0.9 ε inside it with the rim tangent at its
-/// start too. Red at ε 1e-12 against a reading at a point taken in the
+/// start too. Red at the least ε against a reading at a point taken in the
 /// partner's seat
 /// ([`ImplicitForm::seated_over`](crate::ssi::residual::ImplicitForm::seated_over)),
 /// whose rounding takes the step past ε.

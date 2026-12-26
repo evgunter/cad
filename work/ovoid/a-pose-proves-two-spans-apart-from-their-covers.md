@@ -2,15 +2,16 @@
 id: a-pose-proves-two-spans-apart-from-their-covers
 kind: unit
 title: the curve-pair pose proves two spans apart from where each can lie before a carrier reading in the band escalates
-status: dispatched
+status: closed
 opened: 2026-11-22
+closed: 2026-12-24
 priority: P0
 cost: H
 branch: ovoid/spans-apart
 ---
 
 
-PLANAR's first unit (`work/planar/plan.md`). It helps every reader of
+PLANAR's first unit (`work/cpair/plan.md`). It helps every reader of
 `meet` today, so it lands first and on its own.
 
 ## The ruled text
@@ -124,7 +125,7 @@ spelling.
 ONECOPY (`work.py territory`). Possibly `crates/geom/src/cover.rs` (no
 program). It changes what `meet` answers for the census
 (`topo/src/census/curved.rs`: ATREST, HELDRECORDS), the boolean
-(ONEHOME), the loft door (CARVEREST): the PR announces on CPAIR's and
+(ONEHOME), the loft door (LOFTMATCH): the PR announces on CPAIR's and
 ONECOPY's logs, and on ATREST's and ONEHOME's where their goldens move.
 
 ## Review
@@ -134,4 +135,15 @@ every curve-pair consumer shares, argued from an interval enclosure; a
 wrong one silently passes bodies.
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
-- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/planar/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+- 2026-12-24 — Moved to OVOID from PLANAR, id kept (Ev, in chat). "This program" and "PLANAR's unit" above still name the seven-unit build in `work/cpair/plan.md`. C5's quoted sentences were re-worded since: read `crates/geom-brep/README.md`, "Two curves".
+
+## Closed (2026-12-24, PR 10340)
+
+Built as `EdgePairPose::SpanClear`. The rule and its limits are in
+`crates/geom-brep/README.md`, "Two curves", and in
+`crates/geom-brep/src/curve_pair/pose.rs`, "Two spans apart". What it
+leaves open has its own rows:
+
+- `a-cover-reads-no-distance-about-an-ellipse`
+- `two-spans-that-share-an-end-escalate-on-a-near-touch-neither-holds`
+  (`work/planar/`)

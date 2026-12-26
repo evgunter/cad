@@ -62,6 +62,7 @@ fn box_part(label: &str, half: f64, height: f64) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     );
     placed_part(doc, body)
@@ -703,7 +704,7 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
     let r64 = reach(&cylinder_part("msolve6-a5-interval-part", 0.3, 0.7));
     // The bracket, read off the certified body directly.
     let part = cylinder_part("msolve6-a5-interval-part", 0.3, 0.7);
-    let evi = editor_core::evaluate::<Interval>(
+    let evi = editor_core::test_support::evaluate::<Interval>(
         &part,
         None,
         &editor_core::CancelToken::new(),
@@ -717,7 +718,7 @@ fn a5_at_interval_the_reach_brackets_the_f64_lanes() {
         ri >= r64 && ri.is_finite(),
         "hi {ri} bounds the f64 reach {r64}"
     );
-    let ev = editor_core::evaluate::<Interval>(
+    let ev = editor_core::test_support::evaluate::<Interval>(
         &doc,
         None,
         &editor_core::CancelToken::new(),
@@ -747,6 +748,7 @@ fn block(label: &str) -> ProfileDoc {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     placed_part(doc, body)

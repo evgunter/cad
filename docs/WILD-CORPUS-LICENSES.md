@@ -30,10 +30,10 @@ the M7-4 record. Findings where the two disagree are in **Deltas**, at the end.
 | `nist/nist_ftc_11_asme1_rb.stp` | nist | ↑ same project | US Gov work, **PD-equivalent** | courtesy only | **YES** | imports since the M7-5 band-seam re-mint (#252); no-endorsement line required |
 | `occ-oss/cq_red_cube_blue_cylinder.step` | occ-oss | `CadQuery/cadquery` → `tests/testdata/red_cube_blue_cylinder.step` | Apache-2.0 | **yes** | **YES** | imports since #252; Onshape header (D4) |
 | `occ-oss/b123d_nema17_bracket.step` | occ-oss | `gumyr/build123d` → `docs/topology_selection/examples/nema-17-bracket.step` | Apache-2.0 | **yes, incl. upstream NOTICE** | **YES** | imports since the reader takes `SURFACE_CURVE` edges; **see D1** |
-| `stepcode/sg1-c5-214.stp` | stepcode | `stepcode/stepcode` → `data/ap214e3/sg1-c5-214.stp` | BSD-3-Clause *as redistributed* — origin unclear | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports; the one import-class exclusion |
+| `stepcode/sg1-c5-214.stp` | stepcode | `stepcode/stepcode` → `data/ap214e3/sg1-c5-214.stp` | BSD-3-Clause *as redistributed* — origin unclear | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports |
 | `stepcode/dm1-id-214.stp` | stepcode | ↑ `data/ap214e3/dm1-id-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`B_SPLINE_SURFACE`) |
-| `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (`\X2\`) |
-| `stepcode/TAIL_TURBINE.stp` | stepcode | ↑ `data/ap214e3/`**`s1-c5-214/`**`TAIL_TURBINE.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses; path misrecorded (D5) |
+| `stepcode/io1-cm-214.stp` | stepcode | ↑ `data/ap214e3/io1-cm-214.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | refuses (a representation that holds an `ADVANCED_FACE`) |
+| `stepcode/TAIL_TURBINE.stp` | stepcode | ↑ `data/ap214e3/`**`s1-c5-214/`**`TAIL_TURBINE.stp` | ↑ same | **yes** | **EXCLUDED — UNCLEAR (D2)** | imports; path misrecorded (D5) |
 
 Source URLs: `github.com/adafruit/Adafruit_CAD_Parts` · `github.com/CadQuery/cadquery`
 · `github.com/gumyr/build123d` · `github.com/stepcode/stepcode` · NIST:
@@ -43,8 +43,8 @@ Source URLs: `github.com/adafruit/Adafruit_CAD_Parts` · `github.com/CadQuery/ca
 EXCLUDED (all stepcode).** Of the 9 cleared, 8 import today (the 5 Adafruit
 files, `nist_ftc_11_asme1_rb`, the CadQuery cube and `b123d_nema17_bracket`);
 `nist_ftc_09_asme1_rd` refuses, so **the montage is exactly those 8** —
-`demos/wild`'s pinned cell set — and it clears cleanly. `sg1-c5-214.stp` is the only file this audit removes from a montage the
-kernel could otherwise produce.
+`demos/wild`'s pinned cell set — and it clears cleanly. `sg1-c5-214.stp` and `TAIL_TURBINE.stp` are the files this audit removes
+from a montage the kernel could otherwise produce.
 
 ## What each license says about a committed render
 
@@ -129,8 +129,8 @@ redistributor's license does not necessarily convey rights it never held. As a
 *test fixture* this is defensible (functional input, upstream's long-standing
 redistribution). As *committed repo artwork* it is a distribution the audit will
 not clear. **EXCLUDED-FROM-MONTAGE: `sg1-c5-214.stp`, `dm1-id-214.stp`,
-`io1-cm-214.stp`, `TAIL_TURBINE.stp`.** Only `sg1-c5-214.stp` costs anything —
-the other three refuse import regardless. Ev can overrule this; it should be
+`io1-cm-214.stp`, `TAIL_TURBINE.stp`.** `sg1-c5-214.stp` and
+`TAIL_TURBINE.stp` cost something: the other two refuse import regardless. Ev can overrule this; it should be
 an explicit decision, not a default.
 
 **D3 — the Adafruit fixtures were renamed and the provenance comments record the
@@ -185,10 +185,10 @@ question above asked of it first.
 | `openbot/Name_Back.step` | `isl-org/OpenBot` | MIT | imports; Siemens NX |
 | `openbot/glue_connector_bottom.step` | ↑ | MIT | refuses (a cone tangent to a plane) |
 | `openbot/glue_connector_top_A.step` | ↑ | MIT | refuses (`DEGENERATE_TOROIDAL_SURFACE`) |
-| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an edge's section at its own end); Autodesk |
+| `low_cost_robot/gripper_trigger.step` | `AlexanderKoch-Koch/low_cost_robot` | MIT | refuses (an edge between two planes nearer than its declared uncertainty); Autodesk |
 | `zoo/cube.step` | `KittyCAD/modeling-app` | MIT | refuses (an untyped uncertainty) |
 | `zoo/helix_defaults_negative_extrude_output.step` | ↑ | MIT | imports; AP242 |
-| `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | refuses (a ring on a curved face); SolidWorks 2017 |
+| `odri/motor_antigravity_4004_custom_shaft.step` | `open-dynamic-robot-initiative/open_robot_actuator_hardware` | BSD-3-Clause | imports at a wider ε_in than it declares, and is refused at its own; SolidWorks 2017 |
 | `partcad/Arm.step` | `partcad/partcad` | Apache-2.0 | imports, five placed solids; no `NOTICE` at the repository's root |
 | `cad_to_dagmc/extrude_rectangle.stp` | `fusion-energy/cad_to_dagmc` | MIT | refuses (an empty component placed); Open CASCADE |
 | `foxtrot/abstract_pca.step` | `Formlabs/foxtrot` | MIT OR Apache-2.0, taken as MIT | refuses (unrecorded contacts); Open CASCADE |

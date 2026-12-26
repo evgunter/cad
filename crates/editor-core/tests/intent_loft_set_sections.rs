@@ -16,7 +16,7 @@ use geom_core::Tol;
 /// volume. A degree-1 loft is ruled between consecutive sections, so a
 /// middle section's station shows in the volume, not in a vertex.
 fn measured(doc: &ProfileDoc, node: RecipeNodeId) -> ([f64; 2], f64) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),
@@ -100,6 +100,7 @@ fn two_section_loft() -> (ProfileDoc, [RecipeNodeId; 3], RecipeNodeId) {
         Node::Loft {
             first: a.into(),
             then: vec![up(b, 1.0)],
+            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -133,6 +134,7 @@ fn set(
                     ..section
                 })
                 .collect(),
+            matching: editor_core::LoftMatch::InOrder,
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -232,6 +234,7 @@ fn set_loft_sections_refuses_a_non_loft() {
                 first: a.into(),
                 first_id: None,
                 then: vec![up(b, 1.0)],
+                matching: editor_core::LoftMatch::InOrder,
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -258,6 +261,7 @@ fn set_loft_sections_refuses_a_non_profile_section() {
         Node::Extrude {
             profile: b.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let err = set(&doc, loft, a, vec![up(block, 1.0)], &[Some(0), Some(1)])
@@ -315,6 +319,7 @@ fn lofted(
     Node::Loft {
         first: a.into(),
         then,
+        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(degree),
         first_id: None,
     }
@@ -335,7 +340,7 @@ fn evaluation_refusal(
     loft: RecipeNodeId,
     refused: &dyn Fn(&editor_core::NodeErrorKind) -> bool,
 ) -> (bool, String) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),
@@ -545,7 +550,7 @@ fn set_members_on_a_loft_names_set_loft_sections() {
 /// The loft's evaluation, which is the skin's refusal of a degenerate
 /// stacking.
 fn assert_degenerate_stacking(doc: &ProfileDoc, loft: RecipeNodeId) {
-    let ev = editor_core::evaluate::<f64>(
+    let ev = editor_core::test_support::evaluate::<f64>(
         doc,
         None,
         &editor_core::CancelToken::new(),

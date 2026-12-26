@@ -76,17 +76,21 @@ mod start_frame {
                      local +Z, off by {off_z}"
                 );
 
-                // In-plane axes: unit, normal to the tangent, and
-                // right-handed with it.
-                let x = m.u().get();
+                // In-plane axes: unit, square to the station's own +Z,
+                // and right-handed with it. The tangent stands off that
+                // +Z by `off_z`, so an axis may lean on the tangent by as
+                // much, and the row above bounds it.
+                let (x, z) = (m.u().get(), m.normal().get());
+                let (off_unit, lean) = ((x.norm() - 1.0).abs(), x.dot(z).abs());
                 assert!(
-                    (x.norm() - 1.0).abs() < 1e-15 && x.dot(tangent).abs() < 1e-15,
-                    "station {i} at roll {roll} must have a unit local +X in the \
-                     normal plane"
+                    off_unit < 1e-15 && lean < 1e-15,
+                    "station {i} at roll {roll} must have a unit local +X in its \
+                     own plane: off unit by {off_unit}, leaning by {lean}"
                 );
+                let off_y = (m.v().get() - z.cross(x)).norm();
                 assert!(
-                    (m.v().get() - tangent.cross(x)).norm() < 1e-15,
-                    "station {i} at roll {roll} must be right-handed"
+                    off_y < 1e-15,
+                    "station {i} at roll {roll} must be right-handed, off by {off_y}"
                 );
 
                 // The turn from the carried +X to this one, measured

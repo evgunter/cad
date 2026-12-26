@@ -142,7 +142,7 @@ pub(crate) fn assertion_claim_rows(
 
 /// **A radio row whose every choice says on hover what a person would
 /// use it for** (`meaning`), each drawn as `label`.
-fn radio_row<T: Copy + PartialEq>(
+pub(super) fn radio_row<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     name: &str,
     held: &mut T,
@@ -1069,7 +1069,7 @@ pub(crate) fn placement_value_row(
     ui: &mut egui::Ui,
     held: &mut PlacementFields,
     reads: PlacementReads<'_>,
-    row: &crate::placement::ValueRow,
+    (name, row): (&'static str, &crate::placement::ValueRow),
     again: Option<String>,
     notices: &mut Vec<frame::Message>,
 ) -> Option<Result<Formula, RefusedNumber>> {
@@ -1078,7 +1078,7 @@ pub(crate) fn placement_value_row(
         held,
         PlacementNumber {
             field: PlacementField::Value(row.coord.clone()),
-            name: row.coord.name(),
+            name,
             by: &row.by,
             dimension: row.coord.dimension(),
             hover: None,
@@ -1140,7 +1140,7 @@ fn last_in_its_space(
 /// is a construction on the target, never a value): a length
 /// ([`placement_number`]) saying how far the row's `to` stands off along
 /// the outward direction of the pose it is read off
-/// ([`crate::placement::offset_role`]). A row with no offset stands off
+/// ([`crate::placement::MateRow::offset_role`]). A row with no offset stands off
 /// by the constant `0`, and a lone `0` entered takes the offset off.
 /// Drawn for a row whose kind takes an offset; answers the offset
 /// entered ([`placement_number`]), and whether the caret entered the
@@ -1153,12 +1153,15 @@ pub(crate) fn mate_offset_row(
     again: Option<String>,
     notices: &mut Vec<frame::Message>,
 ) -> (Option<Result<Option<Formula>, RefusedNumber>>, bool) {
-    let Some(role) = crate::placement::offset_role(row.kind()) else {
+    let Some(role) = row.offset_role() else {
         return (None, false);
     };
     let hover = match role {
-        pncad::document::pose::PoseRole::Normal => {
+        pncad::document::pose::PoseRole::Normal | pncad::document::pose::PoseRole::Plane => {
             "how far `to` stands off along its face's outward normal"
+        }
+        pncad::document::pose::PoseRole::Axis => {
+            "how far `to` stands off along its axis, the way the arrow on it points"
         }
         _ => "how far `to` slides along its frame's z, its edge's line",
     };
@@ -1291,6 +1294,14 @@ pub(crate) const EXTRUDE: &str = "Extrude";
 /// The button that inserts an empty profile.
 pub(crate) const NEW_PROFILE: &str = "New profile";
 
+/// The button that inserts a path, which the profile editor then fills
+/// ([`ViewerBehavior::new_path_ui`]).
+pub(crate) const NEW_PATH: &str = "New path";
+
+/// What [`NEW_PATH`] says on hover: what a path is for.
+const NEW_PATH_HOVER: &str =
+    "a chain of straight and curved legs, open at its end, that a sweep carries a profile along";
+
 crate::vocab::vocabulary! {
     /// **The buttons that insert a datum** (D10 `[placement.datums]`),
     /// in the row's order, each the kind of the placement editor's first
@@ -1323,6 +1334,10 @@ impl NewDatum {
 /// What the revolve button says: it opens the pick of the axis
 /// ([`ToolKind::RevolveAxis`]).
 pub(crate) const REVOLVE: &str = "Revolve…";
+
+/// What the sweep tool's door says beside a selected profile or path,
+/// with Extrude and Revolve; the Add menu's says the tool's name.
+pub(crate) const SWEEP: &str = "Sweep…";
 
 crate::vocab::vocabulary! {
     /// **The tube buttons**, in the rows' order: each inserts a solid
@@ -1486,15 +1501,21 @@ pub(crate) const REMOVED: &str = "removed";
 
 /// The label on the button that puts a removed mate row back.
 pub(crate) const PUT_BACK: &str = "put back";
-/// What the loft panel says of its picks.
-const LOFT_PICKS: &str = "pick two or more profiles, in the recipe graph or by their outlines, in the \
-     order the skin runs through them: each later one stands a step further up the first one's z. \
-     Only the first may be drawn on a face; the later ones are free profiles";
+/// What the sweep panel says of its picks.
+const SWEEP_PICKS: &str = "pick a profile, and the path that carries it, by their outlines or in \
+     the recipe graph, in either order. The body starts at the profile's own origin, square to \
+     it, wherever the path is drawn. No path yet? New path, in the Add menu, makes one and closes \
+     this tool: it opens again, holding the path, from the path's Sweep… button";
 
 /// What the shell panel says of its picks.
 const SHELL_PICKS: &str = "pick the faces to open, in the order they open, on one body: a picked \
      face picked again closes, and picked once more opens last. Or pick the body alone in the recipe \
      graph for a sealed hollow. Its wall is read off the body, and is its row once made";
+
+/// What the draft panel says of its picks.
+const DRAFT_PICKS: &str = "pick the neutral plane first, a face or a datum: the part keeps its size \
+     there. Then pick the walls to lean, on one body. A face picked again is let go. The angle is the \
+     draft's row once made";
 
 /// What the split panel says of its picks.
 const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pick another face to \
@@ -1505,6 +1526,7 @@ const SPLIT_PICKS: &str = "pick a face: its body is split along its plane — pi
 /// `creation_nouns` (below) holds the profile's, the extrude's, the
 /// revolve's, the datum's and the part chooser's to the node their op
 /// mints.
+const PATH_NOUN: &str = "Path";
 const EXTRUDE_NOUN: &str = "Extrude";
 const REVOLVE_NOUN: &str = "Revolve";
 
@@ -1528,7 +1550,8 @@ pub(crate) const ADD_FEATURE: &str = "Add";
 pub(crate) const COMBINE_BODIES: &str = "Combine";
 
 /// The create bar's menu of the tools that reshape a body that exists:
-/// the blend tool, on its edges, and the shell tool, on its faces.
+/// the blend tool, on its edges, and the shell and draft tools, on its
+/// faces.
 pub(crate) const RESHAPE_BODY: &str = "Reshape";
 
 /// The create bar's menu of the tools that place a body: an instance
@@ -1540,10 +1563,10 @@ pub(crate) const ASSEMBLE_PARTS: &str = "Assemble";
 pub(crate) const REQUIREMENTS: &str = "Require";
 
 /// What Extrude and Revolve wait for while no profile is selected.
-pub(crate) const SWEEP_WAITS: &str = "select a profile with a loop";
+pub(crate) const WAITS_FOR_A_PROFILE: &str = "select a profile with a loop";
 
 /// What Extrude and Revolve wait for on a profile with no loop.
-pub(crate) const SWEEP_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
+pub(crate) const PROFILE_HAS_NO_LOOP: &str = "the profile has no loop yet: add one in its editor";
 
 /// **The chooser's answer, drawn**: the directory it read, then the
 /// parts on offer or what it has to say instead — and the entry that
@@ -1614,38 +1637,29 @@ pub(crate) type ClickWork<'a> =
     Box<dyn FnOnce(&Drafts, Notation) -> Result<SessionOp, CommitFault> + 'a>;
 
 /// **An op formed before the click**, as the work a commit row takes.
-fn formed<'a>(op: Result<SessionOp, impl Into<CommitFault>>) -> Result<ClickWork<'a>, CommitFault> {
+pub(super) fn formed<'a>(
+    op: Result<SessionOp, impl Into<CommitFault>>,
+) -> Result<ClickWork<'a>, CommitFault> {
     let op = op.map_err(Into::into)?;
     Ok(Box::new(move |_, _| Ok(op)))
 }
 
 /// **The profile's extent**, `[min, max]` in metres in its own
-/// coordinates, from its value: each loop's vertices and each arc's
-/// whole circle, so the bound is never narrower than the profile. `None`
-/// for a value that is no profile's, or a profile with no loops.
-fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
+/// coordinates, from its value ([`crate::sketch::extent`]). `None` for a
+/// value that is no profile's, or a profile with no loops.
+pub(super) fn profile_extent(value: &pncad::document::NodeValue<f64>) -> Option<[[f64; 2]; 2]> {
     let pncad::document::ValuePayload::Profile(profile) = &value.payload else {
         return None;
     };
-    crate::sketch::span(profile.validated.loops().iter().flat_map(|lp| {
-        let vertices = lp.vertices().iter().map(|p| [[p.x, p.y], [p.x, p.y]]);
-        let arcs = lp.segments().iter().filter_map(|s| match s.kind {
-            pncad::profile::SegmentKind::Line { .. } => None,
-            pncad::profile::SegmentKind::Arc { arc, .. } => {
-                let (c, r) = (arc.centre, arc.radius);
-                Some([[c.x - r, c.y - r], [c.x + r, c.y + r]])
-            }
-        });
-        vertices.chain(arcs).collect::<Vec<_>>()
-    }))
+    crate::sketch::extent(&profile.validated)
 }
 
 /// **The depth an extrude is inserted at**: a quarter
 /// ([`crate::sketch::SCALED_SHARE`]) of the profile's longer side
 /// (`extent`), at one figure in `unit`, so a plate comes
 /// out as a plate whatever its size and its depth row reads like a
-/// number a person typed. Where the extent is not to hand (the profile
-/// still evaluating, or drawing nothing), [`crate::sketch::NOTHING_DRAWN`].
+/// number a person typed. Where there is no extent (a profile that draws
+/// nothing), [`crate::sketch::NOTHING_DRAWN`].
 ///
 /// # Errors
 ///
@@ -1740,7 +1754,7 @@ impl ViewerBehavior<'_> {
     /// or form in it behind its own button, so the pane at rest is the
     /// headers. A form whose op takes the selection is not here: it is
     /// drawn beside the selection while its op admits it
-    /// ([`Self::sweep_ui`]). Each form is minimal — its few required
+    /// ([`Self::outline_acts_ui`]). Each form is minimal — its few required
     /// fields with sensible defaults — and emits exactly one creation
     /// op; the property panel is the editor for everything after the
     /// insert — for a profile, through this section's own path editor
@@ -1750,12 +1764,14 @@ impl ViewerBehavior<'_> {
             crate::widgets::menu(ui, ADD_FEATURE, |ui| {
                 self.new_profile_ui(ui);
                 self.tool_door(ui, ToolKind::ProfileOnFace);
-                self.sweep_buttons(ui);
+                self.new_path_ui(ui);
+                self.extrude_revolve_buttons(ui);
                 ui.separator();
                 self.new_datum_ui(ui);
                 self.new_tube_ui(ui);
                 ui.separator();
                 self.tool_door(ui, ToolKind::Loft);
+                self.tool_door(ui, ToolKind::Sweep);
             });
             // Everything above makes a body out of nothing; everything
             // here takes bodies that exist and makes another one.
@@ -1769,10 +1785,12 @@ impl ViewerBehavior<'_> {
                 self.tool_door(ui, ToolKind::Part);
             });
             // A body that exists, reshaped where its picks say — the
-            // blend at its edges, the shell at the faces it opens.
+            // blend at its edges, the shell at the faces it opens, the
+            // draft at the walls it leans.
             crate::widgets::menu(ui, RESHAPE_BODY, |ui| {
                 self.tool_door(ui, ToolKind::Blend);
                 self.tool_door(ui, ToolKind::Shell);
+                self.tool_door(ui, ToolKind::Draft);
             });
             // The tools that place a body: an instance of a part, and
             // the Place tool, the placement editor.
@@ -1801,7 +1819,9 @@ impl ViewerBehavior<'_> {
             ToolKind::Mirror => self.mirror_tool_ui(ui),
             ToolKind::Assertion => self.assertion_tool_ui(ui),
             ToolKind::Loft => self.loft_tool_ui(ui),
+            ToolKind::Sweep => self.sweep_tool_ui(ui),
             ToolKind::Shell => self.shell_tool_ui(ui),
+            ToolKind::Draft => self.draft_tool_ui(ui),
             ToolKind::Repick => self.repick_tool_ui(ui),
             ToolKind::RevolveAxis => self.axis_tool_ui(ui),
             ToolKind::ProfileOnFace => self.profile_on_face_ui(ui),
@@ -2134,7 +2154,7 @@ impl ViewerBehavior<'_> {
                             ui,
                             &mut self.drafts.placement_fields,
                             reads,
-                            row,
+                            (proposal.freedom_said(reads.doc, row), row),
                             again,
                             self.notices,
                         )
@@ -2186,11 +2206,11 @@ impl ViewerBehavior<'_> {
         for (field, refused) in refused {
             self.typed_refused(field, refused);
         }
-        // **Each change is offered as it is made**, once the picture
-        // answers the committed document: the draft's bundle is derived
-        // against the landed pair, and an edit still evaluating would
-        // derive it against the document before it.
-        let busy = self.session.busy();
+        // **Each change is offered as it is made**, once the document's run
+        // has what the draft reads: its bundle is derived against the
+        // landed pair, and an edit still evaluating would derive it against
+        // the document before it.
+        let busy = self.session.run_for_draft(&edited).is_err();
         let formed = if busy {
             None
         } else {
@@ -2860,8 +2880,40 @@ impl ViewerBehavior<'_> {
     /// so the profile editor opens on it ([`Self::edit_profile_ui`])
     /// and every loop is added there.
     pub(crate) fn new_profile_ui(&mut self, ui: &mut egui::Ui) {
-        if ui.button(NEW_PROFILE).clicked() {
+        let entry = ui.button(NEW_PROFILE);
+        if self.leaves_the_tool(entry) {
             self.push_labelled(PROFILE_NOUN, SessionOp::AddProfile { loops: Vec::new() });
+        }
+    }
+
+    /// Whether `entry`, which makes an outline to be written, was clicked:
+    /// the open tool is then left, since it would stand in place of the
+    /// new node's editor, and its hover says beforehand what goes.
+    fn leaves_the_tool(&mut self, entry: egui::Response) -> bool {
+        let clicked = self.says_what_leaving_loses(Way::Leave, entry).clicked();
+        if clicked {
+            self.tools.leave();
+        }
+        clicked
+    }
+
+    /// **New path**: one button, which inserts a path whose chain only
+    /// starts ([`SessionOp::AddPath`]). It is selected, so the profile
+    /// editor opens on it ([`Self::edit_profile_ui`]) and each leg is a
+    /// step added there.
+    ///
+    /// It starts at the origin, facing nowhere yet: where a path starts
+    /// and which way are of no account to what reads it
+    /// ([`SessionOp::AddSweep`]), so the start is the one step nobody has
+    /// to choose.
+    pub(crate) fn new_path_ui(&mut self, ui: &mut egui::Ui) {
+        let entry = ui.button(NEW_PATH).on_hover_text(NEW_PATH_HOVER);
+        if self.leaves_the_tool(entry) {
+            let zero = || Formula::zero(Dimension::Length);
+            let origin = [zero(), zero()];
+            let start = pncad::document::ProgramStep::At(origin);
+            let chain = pncad::document::LoopProgram::Chain(vec![start]);
+            self.push_labelled(PATH_NOUN, SessionOp::AddPath { chain });
         }
     }
 
@@ -2932,8 +2984,8 @@ impl ViewerBehavior<'_> {
 
     /// **Whether a datum of `kind` is seated on `face` by its first mate
     /// row**: a plane or an axis on a face whose carrier has one
-    /// ([`pncad::document::pose::Carrier::has`]), read off the landed
-    /// evaluation; a frame on none, which a face alone does not fix. A
+    /// ([`pncad::document::pose::Carrier::has`]), read off the last run
+    /// that has the face's body, as its pick is; a frame on none, which a face alone does not fix. A
     /// face it does not read is not fed to the row, so the editor opens
     /// empty rather than holding a pick it cannot measure.
     fn datum_reads(
@@ -2941,13 +2993,17 @@ impl ViewerBehavior<'_> {
         kind: pncad::document::VarKind,
         face: &crate::session::FaceSelection,
     ) -> bool {
-        let Some((_, ev)) = self.session.landed_pair() else {
+        let (Some((doc, _)), Some(ev)) = (
+            self.session.landed_pair(),
+            self.session.picked_in(face.node),
+        ) else {
             return false;
         };
-        // Read where it is drawn (an instance's face is its part's name),
-        // else where it was minted.
-        [face.node, face.name.node]
-            .into_iter()
+        // Read where it is drawn, else where it was minted, where that is a
+        // node of this document's.
+        let ours = doc.read_at(face.node).whose(&face.name) == pncad::select::Whose::Here;
+        core::iter::once(face.node)
+            .chain(ours.then_some(face.name.node))
             // standing-read: admitted — `datum_reads` asks only whether a selected face is one a
             // new datum's first mate row reads, to feed it; a face that does not read is not fed,
             // and the editor opens empty, as it did before
@@ -3210,11 +3266,16 @@ impl ViewerBehavior<'_> {
                             "the trace: ",
                             pncad::document::Said(fault, by)
                         );
+                        // A wait asks nothing of the person.
+                        let tone = match fault {
+                            crate::session::SketchTraceFault::Unevaluated => Tone::Advisory,
+                            _ => Tone::Actionable,
+                        };
                         let followed = crate::widgets::sentence(
                             ui,
                             &said,
                             self.session.doc(),
-                            Some((&self.theme, Tone::Actionable)),
+                            Some((&self.theme, tone)),
                         );
                         self.ops.extend(followed.map(SessionOp::Follow));
                     }
@@ -3283,12 +3344,12 @@ impl ViewerBehavior<'_> {
         );
     }
 
-    /// **The sweeps of the selected profile**: an extrude button and a
-    /// revolve button, drawn while the selection is a profile, by the
-    /// test the door itself refuses with ([`admits`] for
-    /// [`NodeKindWanted::Profile`], over the committed document as
-    /// `DocSession::require_kind` reads it), beside the selection and
-    /// outside the collapsed creation sections ([`Self::create_bar_ui`]).
+    /// **What the selected outline is made into**: for a profile, an
+    /// extrude button, a revolve button and the sweep tool's door; for a
+    /// path, that door alone, which opens holding what is selected. Read
+    /// off the committed document ([`crate::sketch::steps_of`]), and drawn
+    /// beside the selection, outside the collapsed creation sections
+    /// ([`Self::create_bar_ui`]).
     ///
     /// Extrude inserts its node at a default depth, labelled `Kind N`
     /// ([`nodes::proposed_label`]), as one undo step, and the node is
@@ -3297,39 +3358,42 @@ impl ViewerBehavior<'_> {
     /// opens the pick of the line it turns about, since no default is one
     /// a person would keep, and the click in the picture inserts it the
     /// same way ([`Self::axis_clicked`]).
-    pub(crate) fn sweep_ui(&mut self, ui: &mut egui::Ui) {
-        let selected_profile = self
-            .session
-            .selection()
-            .node(self.session.doc())
-            .is_some_and(|node| {
-                admits(self.session.committed_doc(), node, NodeKindWanted::Profile)
-            });
-        if !selected_profile {
-            return;
+    pub(crate) fn outline_acts_ui(&mut self, ui: &mut egui::Ui) {
+        let doc = self.session.committed_doc();
+        let selected = self.session.selection().node(self.session.doc());
+        match selected.and_then(|node| crate::sketch::steps_of(doc, node)) {
+            Some((crate::sketch::ReadAs::Loops, _)) => {
+                crate::widgets::row(ui, |ui| {
+                    self.extrude_revolve_buttons(ui);
+                    self.tool_door_as(ui, ToolKind::Sweep, SWEEP);
+                });
+            }
+            Some((crate::sketch::ReadAs::Path, _)) => {
+                self.tool_door_as(ui, ToolKind::Sweep, SWEEP);
+            }
+            None => {}
         }
-        crate::widgets::row(ui, |ui| self.sweep_buttons(ui));
     }
 
     /// **Whether Extrude and Revolve take the selection**: the selected
     /// profile, where the document gives it a loop, else what they wait
     /// for — the one admission the create bar's entries and the
     /// inspector's acts both read, so they cannot disagree.
-    fn sweep_admission(&self) -> Result<RecipeNodeId, String> {
+    fn extrude_revolve_admission(&self) -> Result<RecipeNodeId, String> {
         let doc = self.session.committed_doc();
         let profile = self
             .session
             .selection()
             .node(doc)
             .filter(|node| admits(doc, *node, NodeKindWanted::Profile))
-            .ok_or_else(|| SWEEP_WAITS.to_owned())?;
+            .ok_or_else(|| WAITS_FOR_A_PROFILE.to_owned())?;
         // The editor open on the profile governs, asked first: loops
         // written that do not close are no loop to sweep, and it says
         // which, in its own words — before the document, which holds
         // no loop until a closed one is written.
         let edited = self
             .drafts
-            .profile_edit
+            .steps_edit
             .as_ref()
             .is_some_and(|edit| edit.node == profile);
         match self.profile_previews.edit.as_ref().filter(|_| edited) {
@@ -3343,31 +3407,36 @@ impl ViewerBehavior<'_> {
         }
         match doc.node(profile) {
             Some(Node::Profile(program)) if !program.loops.is_empty() => Ok(profile),
-            _ => Err(SWEEP_NO_LOOP.to_owned()),
+            _ => Err(PROFILE_HAS_NO_LOOP.to_owned()),
         }
     }
 
     /// **The Extrude and Revolve buttons**, each enabled only while it
-    /// would produce something ([`Self::sweep_admission`]).
-    fn sweep_buttons(&mut self, ui: &mut egui::Ui) {
-        let admitted = self.sweep_admission();
+    /// would produce something ([`Self::extrude_revolve_admission`]), and
+    /// Extrude once the size that its depth is read off is to hand.
+    fn extrude_revolve_buttons(&mut self, ui: &mut egui::Ui) {
+        let admitted = self.extrude_revolve_admission();
         let notation = *self.notation;
-        // Of the document as it stands, so none while its run is awaited.
-        let extent = (admitted.as_ref().ok())
-            .filter(|_| !self.session.busy())
-            .and_then(|profile| self.session.evaluation()?.value(*profile))
-            .and_then(profile_extent);
         let mut pushed: Option<(&'static str, SessionOp)> = None;
-        let mut refused: Option<(FormKind, DimensionError)> = None;
+        let mut refused: Option<(FormKind, String)> = None;
         let waits = admitted.as_ref().err().map(String::as_str);
-        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), waits, None)
+        let sized = (admitted.as_ref().ok())
+            .and_then(|&profile| self.session.profile_unread(profile))
+            .map(|why| why.said(self.session.committed_doc()));
+        let unready = waits.or(sized.as_deref());
+        if crate::widgets::gated_button(ui, egui::Button::new(EXTRUDE), unready, None)
             && let Ok(profile) = admitted
         {
-            match extrude_distance(extent, notation.length) {
+            let depth = (self.session.read_profile(profile, profile_extent))
+                .map_err(|why| why.said(self.session.committed_doc()))
+                .and_then(|extent| {
+                    extrude_distance(extent, notation.length).map_err(|error| error.to_string())
+                });
+            match depth {
                 Ok(distance) => {
                     pushed = Some((EXTRUDE_NOUN, SessionOp::AddExtrude { profile, distance }));
                 }
-                Err(error) => refused = Some((FormKind::Extrude, error)),
+                Err(why) => refused = Some((FormKind::Extrude, why)),
             }
         }
         let goes = self.leaving_loses(Way::Open(ToolKind::RevolveAxis));
@@ -3640,61 +3709,37 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **The loft tool's panel**: the sections held in skin order
-    /// ([`crate::combine::LoftTool`]), and the one committed edit,
-    /// withheld while fewer than two are held. The commit writes each
-    /// later section's station as one slide along the first's `z`, a
-    /// step further than the one before
-    /// ([`crate::combine::loft_op`]); its numbers are slot rows of the
-    /// loft from there.
-    pub(crate) fn loft_tool_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(tool) = self.tools.loft() else {
+    /// **The sweep tool's panel**: the profile and the path held
+    /// ([`crate::combine::SweepTool`]), and the one committed edit,
+    /// withheld while either seat is open. The sweep is inserted at a
+    /// heading of zero, the path's left along the profile's x, and the
+    /// heading is then its Properties slot row, which takes the keyboard.
+    pub(crate) fn sweep_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.sweep().cloned() else {
             return;
         };
-        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
-        let held = Some((tool.picks().len(), Picked::Sections));
-        let session = self.session;
-        let longest = move |sections: &[RecipeNodeId]| {
-            let evaluation = session.evaluation()?;
-            sections
-                .iter()
-                .filter_map(|&node| profile_extent(evaluation.value(node)?))
-                .filter_map(crate::sketch::longer_side)
-                .reduce(f64::max)
-        };
-        let work = tool
-            .sections()
+        let work = self
+            .notation
+            .angle_literal(0.0)
             .map_err(CommitFault::from)
-            .map(|(first, then)| {
-                let work: ClickWork<'_> = Box::new(move |_, notation| {
-                    let all: Vec<RecipeNodeId> = core::iter::once(first)
-                        .chain(then.iter().copied())
-                        .collect();
-                    Ok(crate::combine::loft_op(
-                        first,
-                        &then,
-                        longest(&all),
-                        notation,
-                    )?)
-                });
-                work
-            });
-        crate::widgets::message(ui, ToolKind::Loft.says(&LOFT_PICKS));
+            .and_then(|heading| self.judged(tool.op(heading)));
+        crate::widgets::message(ui, ToolKind::Sweep.says(&SWEEP_PICKS));
         picks_line_ui(
             ui,
             ("line", 0),
-            &line,
+            &crate::seats::seat_line(
+                tool.seats(),
+                frame::landed_speaker(self.session.landed_pair()),
+            ),
             self.session.doc(),
             &self.theme,
             self.ops,
         );
-        if self.tool_commit_row(ui, ToolKind::Loft, held, work) {
-            self.tools.clear_picks();
-        }
+        self.tool_commit_row(ui, ToolKind::Sweep, None, work);
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
-    /// in their order ([`crate::shelltool::ShellTool::line`]), the freeze
+    /// in their order ([`crate::facelist::FaceList::line`]), the freeze
     /// sentence, and the one committed edit, withheld while no body is
     /// held. The shell is inserted at
     /// [`crate::shelltool::default_thickness`], and its thickness is then
@@ -3705,12 +3750,15 @@ impl ViewerBehavior<'_> {
         };
         let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
         let count = tool.count();
-        let shortest = tool.target().and_then(|target| {
-            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
-        });
-        let work = crate::shelltool::default_thickness(self.notation.length, shortest)
-            .map_err(CommitFault::from)
-            .and_then(|thickness| formed(tool.op(thickness)));
+        let work = self
+            .shortest_edge(tool.target().map(|target| (target.node(), target.body())))
+            .and_then(|shortest| {
+                Ok(crate::shelltool::default_thickness(
+                    self.notation.length,
+                    shortest,
+                )?)
+            })
+            .and_then(|thickness| formed(crate::shelltool::op(tool, thickness)));
         crate::widgets::message(ui, ToolKind::Shell.says(&SHELL_PICKS));
         picks_line_ui(
             ui,
@@ -3726,10 +3774,76 @@ impl ViewerBehavior<'_> {
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
     }
 
+    /// **The draft tool's panel**: the neutral plane and the walls held
+    /// ([`crate::drafttool::DraftTool::line`]), which way the walls will
+    /// lean, and the one committed edit, withheld while a pick is missing.
+    /// The draft is inserted at [`crate::drafttool::default_angle`], and its
+    /// angle is then its Properties slot row.
+    pub(crate) fn draft_tool_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(tool) = self.tools.draft().cloned() else {
+            return;
+        };
+        crate::widgets::message(ui, ToolKind::Draft.says(&DRAFT_PICKS));
+        picks_line_ui(
+            ui,
+            ("line", 0),
+            &tool.line(frame::landed_speaker(self.session.landed_pair())),
+            self.session.doc(),
+            &self.theme,
+            self.ops,
+        );
+        super::hold::block(ui, "draft leans", |ui| {
+            // Said of the arrow, so only where one is drawn.
+            if (tool.neutral()).is_some_and(|plane| self.session.plane_taken(&plane).is_some()) {
+                crate::widgets::message(ui, crate::drafttool::LEANS);
+            }
+        });
+        let work = crate::drafttool::default_angle(self.notation.angle)
+            .map_err(CommitFault::from)
+            .and_then(|angle| {
+                self.read_flat(tool.neutral_face())?;
+                self.judged(tool.op(angle, self.session.evaluation()))
+            });
+        let held = Some((tool.count(), Picked::Walls));
+        if self.tool_commit_row(ui, ToolKind::Draft, held, work) {
+            self.tools.clear_picks();
+        }
+        after_a_later_edit(ui, crate::drafttool::FREEZE_NOTE);
+    }
+
+    /// The shortest edge of `body`, which a default size is taken from
+    /// ([`crate::session::shortest_edge`]); `None` where no body is held.
+    ///
+    /// # Errors
+    ///
+    /// What the body waits for: a size taken from no body, or from the one
+    /// before the last change, is not the one that the press would insert.
+    fn shortest_edge(&self, body: Option<(RecipeNodeId, u32)>) -> Result<Option<f64>, CommitFault> {
+        let Some((node, body)) = body else {
+            return Ok(None);
+        };
+        let (_, evaluation) = self.session.run_for([node])?;
+        Ok(crate::session::shortest_edge(evaluation, node, body))
+    }
+
+    /// Whether the document's run can say if `face`, picked for a plane, is
+    /// flat.
+    ///
+    /// # Errors
+    ///
+    /// What the face's body waits for: a face that the run has no body for
+    /// reads as a curved one.
+    fn read_flat(&self, face: Option<&crate::session::FaceSelection>) -> Result<(), CommitFault> {
+        match face {
+            Some(face) => Ok(self.session.run_for([face.node]).map(drop)?),
+            None => Ok(()),
+        }
+    }
+
     /// **`op`, a creation, as a commit row's work**: withheld over what
     /// the session would refuse its press with
     /// ([`crate::session::DocSession::creation_refusal`]).
-    fn judged<'a>(
+    pub(super) fn judged<'a>(
         &self,
         op: Result<SessionOp, impl Into<CommitFault>>,
     ) -> Result<ClickWork<'a>, CommitFault> {
@@ -3764,7 +3878,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Split));
         }
-        let op = tool.offered(self.session.evaluation());
+        let op = (self.read_flat(tool.face()))
+            .and_then(|()| Ok(tool.offered(self.session.evaluation())?));
         let work = self.judged(op);
         self.tool_commit_row(ui, ToolKind::Split, None, work);
     }
@@ -3833,7 +3948,9 @@ impl ViewerBehavior<'_> {
             ToolKind::Repick,
             tool.commit(),
             set,
-            formed(tool.op(self.session.committed_doc(), self.session.evaluation())),
+            (self.read_flat(tool.plane_face())).and_then(|()| {
+                formed(tool.op(self.session.committed_doc(), self.session.evaluation()))
+            }),
         ) {
             self.tools.clear_picks();
         }
@@ -3912,7 +4029,7 @@ impl ViewerBehavior<'_> {
         profile: RecipeNodeId,
     ) -> Result<(pncad::document::Pose2Def<Formula>, String), String> {
         let value = (self.session.profile_as_it_stands(profile)).map_err(|why| match why {
-            NoLines::Waits(waits) => waits.words().to_owned(),
+            NoLines::Waits(waits) => waits.said(self.session.committed_doc()),
             NoLines::Unfinished(needs) => needs,
             NoLines::NoValue => {
                 "the profile does not evaluate, so there is no extent to place a line by".to_owned()
@@ -4003,7 +4120,8 @@ impl ViewerBehavior<'_> {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Mirror));
         }
-        let op = tool.offered(self.session.evaluation());
+        let op = (self.read_flat(tool.face()))
+            .and_then(|()| Ok(tool.offered(self.session.evaluation())?));
         let work = self.judged(op);
         self.tool_commit_row(ui, ToolKind::Mirror, None, work);
     }
@@ -4050,6 +4168,19 @@ impl ViewerBehavior<'_> {
         );
         let work = self.judged(self.pattern_op(&tool));
         self.tool_commit_row(ui, ToolKind::Pattern, None, work);
+        // Under the commit, which stands where it did whatever is picked.
+        let doc = self.session.committed_doc();
+        let Ok(read) = tool.read() else {
+            return;
+        };
+        let keys = crate::session::keys_of(doc, &read).ok();
+        let shared = keys.and_then(|keys| keys.said(doc));
+        let fused = self.drafts.pattern_output == PatternOutputChoice::Fused;
+        let lists = fused.then(|| self.session.fused_in_lists(&read)).flatten();
+        let said: Vec<String> = shared.into_iter().chain(lists).collect();
+        if !said.is_empty() {
+            crate::widgets::message(ui, said.join(" "));
+        }
     }
 
     /// **The pattern `tool`'s commit inserts**, at the defaults the code
@@ -4134,11 +4265,9 @@ impl ViewerBehavior<'_> {
         };
         let (target, count) = (tool.target(), tool.count());
         let kind = self.drafts.blend_kind;
-        let shortest = target.and_then(|target| {
-            crate::session::shortest_edge(self.session.evaluation()?, target.node(), target.body())
-        });
-        let work = crate::blend::default_size(self.notation.length, shortest)
-            .map_err(CommitFault::from)
+        let work = self
+            .shortest_edge(target.map(|target| (target.node(), target.body())))
+            .and_then(|shortest| Ok(crate::blend::default_size(self.notation.length, shortest)?))
             .and_then(|size| match kind {
                 BlendKindChoice::Fillet => formed(tool.fillet_op(size)),
                 BlendKindChoice::Chamfer => formed(tool.chamfer_op(size)),
@@ -4199,9 +4328,23 @@ impl ViewerBehavior<'_> {
             Selection::Node(node) => self.index?.only_body_of(*node),
             selection => DrawnBody::of_selection(selection),
         });
+        // A body whose node is still being worked out has no edges to take
+        // yet, and no part in the index to know it by.
+        let owed = (target
+            .map(|body| body.node())
+            .or(match self.session.selection() {
+                Selection::Node(node) => Some(*node),
+                _ => None,
+            }))
+        .and_then(|node| self.session.waits_for(node));
         let ready = match (self.session.landed_pair(), self.index, target) {
+            _ if owed.is_some() => Err(owed.map_or_else(String::new, |waits| {
+                waits.said(self.session.committed_doc())
+            })),
             (Some(run), Some(index), Some(target)) => Ok((run, index, target)),
-            (run, index, _) => Err(no_edge_set(run.is_some(), index.is_some(), self.indexing)),
+            (run, index, _) => {
+                Err(no_edge_set(run.is_some(), index.is_some(), self.indexing).to_owned())
+            }
         };
         let ((landed, eval), index, target) = match ready {
             Ok(ready) => ready,
@@ -4242,7 +4385,12 @@ impl ViewerBehavior<'_> {
     /// open and holds what is selected as its first pick — both rules
     /// and their arguments live in that value rather than at each door.
     fn tool_door(&mut self, ui: &mut egui::Ui, kind: ToolKind) {
-        let entry = door(ui, kind.button());
+        self.tool_door_as(ui, kind, &kind.button());
+    }
+
+    /// [`Self::tool_door`], its button reading `label`.
+    fn tool_door_as(&mut self, ui: &mut egui::Ui, kind: ToolKind, label: &str) {
+        let entry = door(ui, label);
         let entry = match kind.hover() {
             Some(hover) => entry.on_hover_text(hover),
             None => entry,
@@ -4476,6 +4624,8 @@ pub(crate) enum Picked {
     Sections,
     /// The shell tool's body and faces.
     Faces,
+    /// The draft tool's neutral plane and walls.
+    Walls,
 }
 
 impl Picked {
@@ -4486,6 +4636,7 @@ impl Picked {
             Self::Bodies => "drop every picked body",
             Self::Sections => "drop every picked section",
             Self::Faces => "drop the body and every picked face, and start on any body",
+            Self::Walls => "drop the neutral plane and every picked wall",
         }
     }
 }
@@ -4618,11 +4769,12 @@ mod tests {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: crate::test_support::len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         );
         let (doc, copy) = crate::test_support::placed(&doc, extrude, tol);
-        let evaluation = pncad::document::evaluate(
+        let evaluation = editor_core::test_support::evaluate(
             &doc,
             None,
             &pncad::document::CancelToken::new(),
@@ -5310,6 +5462,42 @@ mod extrude_default_depth {
             (lo - 0.015).abs() < 1e-12 && (hi - 0.025).abs() < 1e-12,
             "the circle's whole width, not its seam's: {lo}..{hi}"
         );
+    }
+
+    #[test]
+    fn an_ellipses_extent_touches_it_on_every_side() {
+        use pncad::geom_core::{Ellipse2, Point2, UnitVec2};
+        for angle in [0.0, 0.3, 1.2, 2.5] {
+            let e = Ellipse2 {
+                centre: Point2::new(0.25, -0.5),
+                principal: UnitVec2::of_angle(angle),
+                semi_u: 3.0,
+                semi_v: 1.0,
+                sweep: core::f64::consts::TAU,
+            };
+            let start = UnitVec2::of_angle(0.0);
+            let kind = pncad::profile::SegmentKind::Ellipse {
+                ellipse: e,
+                turn: pncad::geom_core::ArcSweep::Ccw,
+                phases: [start, start],
+            };
+            let [min, max] = crate::sketch::carrier_extent(kind).expect("an ellipse has an extent");
+            let drawn = (0..100_000).map(|k| {
+                let at = core::f64::consts::TAU * f64::from(k) / 100_000.0;
+                e.on_phase(UnitVec2::of_angle(at)).to_array()
+            });
+            let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+            for p in drawn {
+                for i in 0..2 {
+                    lo[i] = lo[i].min(p[i]);
+                    hi[i] = hi[i].max(p[i]);
+                }
+            }
+            for i in 0..2 {
+                assert!((lo[i] - min[i]).abs() < 1e-8, "{angle}: min {lo:?} {min:?}");
+                assert!((hi[i] - max[i]).abs() < 1e-8, "{angle}: max {hi:?} {max:?}");
+            }
+        }
     }
 
     #[test]

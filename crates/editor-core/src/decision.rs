@@ -7,11 +7,16 @@
 //! what was being decided instead, and reads the words here.
 //!
 //! The words live with each predicate's owner, beside the decision
-//! they describe: the naming layer's (`names::DECISION_WORDS`), this
-//! crate's evaluation's (`eval::DECISION_WORDS`), the mate solve's
-//! (`mate::DECISION_WORDS`), the boolean's
-//! (`topo::decision_words`) and the sketch validator's
-//! (`profile::gate::decision_subject`). This function only consults them, so
+//! they describe:
+//!
+//! - the naming layer's, `names::DECISION_WORDS`;
+//! - this crate's evaluation's, `eval::DECISION_WORDS`;
+//! - the mate solve's, `mate::DECISION_WORDS`;
+//! - the boolean's, `topo::decision_words`;
+//! - the sweeps', `sweep::decision_words`;
+//! - the sketch validator's, `profile::gate::decision_subject`.
+//!
+//! This function only consults them, so
 //! a predicate is given words in one place, where it is decided.
 
 use geom_core::{COINCIDENCE_RECOURSE, EndingKind, Indeterminate};
@@ -24,6 +29,7 @@ pub(crate) fn words(predicate: geom_core::Predicate) -> Option<&'static str> {
         .or_else(|| lookup(crate::eval::DECISION_WORDS, predicate))
         .or_else(|| lookup(crate::mate::DECISION_WORDS, predicate))
         .or_else(|| topo::decision_words(predicate))
+        .or_else(|| sweep::decision_words(predicate))
         .or_else(|| profile::gate::decision_subject(predicate))
 }
 
@@ -44,6 +50,14 @@ const SIZED: EndingKind = EndingKind::Sized(COINCIDENCE_RECOURSE);
 /// No size the user chose (an angle, a direction's gauge, a curve
 /// parameter): the coincidence lever alone.
 const LEVER: EndingKind = EndingKind::Lever(COINCIDENCE_RECOURSE);
+
+/// A lean that its two bounds do not settle: no size of the user's, and
+/// no box to subdivide. What helps is to leave the face to the user.
+const LOOSE_LEAN: EndingKind = EndingKind::Lever(
+    "the bounds on how far this face runs sideways are loose here, so its lean may well not be in \
+     doubt; put a surface kind ahead of the lean, which leaves this face out of the answer, or name \
+     the face by itself",
+);
 
 /// Declares [`Decision`] from one table, so each decision's name and
 /// kind are written once, side by side, and [`Decision::ALL`] holds
@@ -90,9 +104,15 @@ decisions! {
     OnMemberEdge => crate::names::NameRead::OnMemberEdge, SIZED;
     /// Whether a chord lies on its rim: a distance in the result.
     ChordOnRim => crate::names::NameRead::ChordOnRim, SIZED;
+    BesideLost => crate::names::NameRead::BesideLost, SIZED;
     /// A distance from a plane against a stated value: a length the user
     /// wrote.
     SelPlaneDistance => crate::pose::SelectionRead::PlaneDistance, SIZED;
+    /// How far a face runs sideways leaning one way: a distance in the
+    /// result.
+    SelFaceLean => crate::pose::SelectionRead::FaceLean, SIZED;
+    /// The same distance, its two bounds deciding apart.
+    SelFaceLeanStraddle => crate::pose::SelectionRead::FaceLeanStraddle, LOOSE_LEAN;
 }
 
 impl Decision {

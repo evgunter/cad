@@ -89,8 +89,8 @@ GROUP_RE = re.compile(r"^[a-z0-9-]+(/[a-z0-9-]+)*$")
 # says WHAT to do, never WHEN: dispatch order is priority together with cost
 # and with whether design work is open, which is the orchestrator's judgement
 # and is deliberately not a field. Rows carry a band and programs do not: a
-# program's place on the board is computed from its rows (`_board_key`), so it
-# cannot outlive the work that put it there.
+# program's place on the board is computed from its rows and what they unblock
+# (`_board_key`), so it cannot outlive the work that put it there.
 PRIORITIES = ("P0", "P1", "P2", "P3", "P4")
 
 # The cost class is EFFORT only (Ev, in chat, 2026-09-27): E the fix is written
@@ -476,21 +476,61 @@ def _prio_key(it: Item) -> int:
     return PRIORITIES.index(str(v)) if str(v) in PRIORITIES else len(PRIORITIES)
 
 
-def _band_counts(rows: list[Item], statuses: tuple[str, ...]) -> tuple[int, ...]:
-    return tuple(sum(1 for r in rows if r.status in statuses and str(r.get("priority")) == b) for b in PRIORITIES)
+def _band_counts(rows: list[Item]) -> tuple[int, ...]:
+    bands = [str(r.get("priority")) for r in rows]
+    return tuple(bands.count(b) for b in PRIORITIES)
 
 
-def _board_key(rows: list[Item]) -> tuple[int, ...]:
-    """Where a program sits on the board: by its DISPATCHABLE rows' bands,
-    compared band by band from P0 down, so one P0 outranks any number of P1s
-    and among equal tops the deeper slate ranks first. Rows in flight, parked
-    or deferred only break ties: nobody can pick them up next."""
-    live = tuple(s for s in ITEM_STATUS if s != "closed")
-    return tuple(-n for n in _band_counts(rows, DISPATCHABLE) + _band_counts(rows, live))
+def _waiters(items: list[Item]) -> dict[str, list[Item]]:
+    """Each id that a live row's `blocked_on` names, to the rows that name it."""
+    out: dict[str, list[Item]] = defaultdict(list)
+    for it in items:
+        if it.kind != "program" and it.status != "closed":
+            for v in _listed(it, "blocked_on"):
+                if isinstance(v, str):
+                    out[v].append(it)
+    return out
+
+
+def _unblocks(rows: list[Item], waiters: dict[str, list[Item]]) -> list[Item]:
+    """The live rows, of any program, that wait on `rows` directly or through a
+    chain, each once and none of `rows` itself. A row with several blockers is
+    credited to every one of them in full: none of them can be skipped."""
+    seen = {r.id for r in rows}
+    out: list[Item] = []
+    todo = list(rows)
+    while todo:
+        for w in waiters.get(todo.pop().id, []):
+            if w.id not in seen:
+                seen.add(w.id)
+                out.append(w)
+                todo.append(w)
+    return out
+
+
+def _fmt_bands(rows: list[Item]) -> str:
+    """`2 P0, 1 P3`; an unbanded row is not named, as it is not ranked."""
+    return ", ".join(f"{n} {b}" for b, n in zip(PRIORITIES, _band_counts(rows), strict=True) if n)
+
+
+def _dispatchable(rows: list[Item]) -> list[Item]:
+    return [r for r in rows if r.status in DISPATCHABLE]
+
+
+def _board_key(rows: list[Item], waiters: dict[str, list[Item]]) -> tuple[int, ...]:
+    """Where a program sits on the board: by the bands of its DISPATCHABLE rows
+    and of every row they unblock, compared band by band from P0 down, so one
+    P0 outranks any number of P1s and among equal tops the one that moves more
+    work ranks first. The program's own live rows only break ties: one in
+    flight, parked or deferred is nothing to pick up next, and what waits on it
+    is no reason to pick this program up."""
+    ready = _dispatchable(rows)
+    live = [r for r in rows if r.status != "closed"]
+    return tuple(-n for n in _band_counts(ready + _unblocks(ready, waiters)) + _band_counts(live))
 
 
 def _top_band(rows: list[Item]) -> str:
-    counts = _band_counts(rows, DISPATCHABLE)
+    counts = _band_counts(_dispatchable(rows))
     return next((b for b, n in zip(PRIORITIES, counts, strict=True) if n), "—")
 
 
@@ -685,22 +725,26 @@ def lint(root: str, warnings: list[str] | None = None) -> list[str]:
                     warns.append(f"{it.path}: parked on {_say_fired(named)}, which is closed — "
                                  f"that trigger has fired; it still waits on {', '.join(rest)}, "
                                  f"so prune the fired entry")
-            # A blocker inherits the band of what waits on it (work/README.md,
-            # Priority): the part of it that stands in the way is that band's
-            # work, or the parked row is dispatched in its blocker's turn.
-            # A program carries no band, and a band-less row has none to lend.
-            if str(it.get("priority")) in PRIORITIES:
-                for v in _listed(it, "blocked_on"):
-                    if not (isinstance(v, str) and v in by_id):
-                        continue
-                    b = by_id[v]
-                    if b.status == "closed" or b.kind == "program" or _prio_key(b) <= _prio_key(it):
-                        continue
-                    msg = (f"{it.path}: {it.get('priority')} row parked on {_say_fired([v])}, "
-                           f"which is {b.get('priority') or 'unbanded'} — a blocker inherits the band of what "
-                           f"waits on it: re-band the blocker, split off the part that unblocks at "
-                           f"{it.get('priority')} and re-park on that, or open this row")
-                    errors.append(msg)
+        # A blocker inherits the band of what waits on it (work/README.md,
+        # Priority): the part of it that stands in the way is that band's
+        # work, or the row that waits is finished in its blocker's turn. A row
+        # in flight waits as a parked one does, and may be re-banded there. (An
+        # `open` or `spec` row may name no live blocker at all.) A program
+        # carries no band, and a band-less row has none to lend.
+        if it.status in ("parked", *IN_FLIGHT) and str(it.get("priority")) in PRIORITIES:
+            for v in _listed(it, "blocked_on"):
+                if not (isinstance(v, str) and v in by_id):
+                    continue
+                b = by_id[v]
+                if b.status == "closed" or b.kind == "program" or _prio_key(b) <= _prio_key(it):
+                    continue
+                parked = it.status == "parked"
+                errors.append(f"{it.path}: {it.get('priority')} row {'parked' if parked else it.status + ' and waiting'} "
+                              f"on {_say_fired([v])}, "
+                              f"which is {b.get('priority') or 'unbanded'} — a blocker inherits the band of what "
+                              f"waits on it: re-band the blocker, split off the part that unblocks at "
+                              f"{it.get('priority')} and wait on that, or "
+                              f"{'open this row' if parked else 'drop the entry'}")
         # references
         for key in ("parent", "rides_with"):
             v = it.get(key)
@@ -792,8 +836,9 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
     for it in items:
         if it.kind != "program":
             by_program[it.program].append(it)
+    waiters = _waiters(items)
     programs = sorted((it for it in items if it.kind == "program"),
-                      key=lambda p: (_board_key(by_program.get(p.id, [])), _path(p)))
+                      key=lambda p: (_board_key(by_program.get(p.id, []), waiters), _path(p)))
     live = [it for it in items if it.kind != "program" and it.status != "closed"]
     if only_program:
         # a program's id or full path, or a group: the whole subtree under it
@@ -813,8 +858,8 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
     out.append("## Programs")
     out.append("")
     bands = " | ".join(PRIORITIES)
-    out.append(f"| program | top | {bands} | load | status | open | spec | dispatched | review | parked | deferred | closed |")
-    out.append("|---|---|" + "---|" * len(PRIORITIES) + "---|---|---|---|---|---|---|---|---|")
+    out.append(f"| program | top | unblocks | {bands} | load | status | open | spec | dispatched | review | parked | deferred | closed |")
+    out.append("|---|---|---|" + "---|" * len(PRIORITIES) + "---|---|---|---|---|---|---|---|---|")
     totals = {b: 0 for b in PRIORITIES}
     for p in programs:
         rows = by_program.get(p.id, [])
@@ -827,10 +872,10 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
         for b in PRIORITIES:
             totals[b] += band[b]
         cells = " | ".join(str(band[b] or "") for b in PRIORITIES)
-        out.append(f"| `{_path(p)}` | {_top_band(rows)} | {cells} | "
+        out.append(f"| `{_path(p)}` | {_top_band(rows)} | {_fmt_bands(_unblocks(_dispatchable(rows), waiters))} | {cells} | "
                    f"{_fmt_load(rows, p, by_id)} | {p.status} | {c['open']} | {c['spec']} | "
                    f"{c['dispatched']} | {c['review']} | {c['parked']} | {c['deferred']} | {c['closed']} |")
-    out.append("| **all programs** | | " + " | ".join(f"**{totals[b]}**" for b in PRIORITIES)
+    out.append("| **all programs** | | | " + " | ".join(f"**{totals[b]}**" for b in PRIORITIES)
                + " | | | | | | | | | |")
     out.append("")
     out.append("`P0`–`P4` count this program's LIVE rows in each band "
@@ -843,8 +888,10 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
                "unbanded rows that are dispatchable, or parked only on this "
                "program's own unblocked work, against the track's budget "
                "(Track size); bold is over. `top` is the "
-               "highest band among the DISPATCHABLE rows, and the table is "
-               "ordered by those rows' band counts, P0 first (Priority).")
+               "highest band among the DISPATCHABLE rows, `unblocks` counts "
+               "the other live rows, in any program, that wait on them, and "
+               "the table is ordered by the band counts of the two together, "
+               "P0 first (Priority).")
     out.append("")
 
     # per-program slates
@@ -866,14 +913,15 @@ def render(root: str, only_program: str | None = None, today: dt.date | None = N
             out.append("No open items.")
             out.append("")
             continue
-        out.append("| pri | item | kind | cost | status | title | blocked on | PR |")
-        out.append("|---|---|---|---|---|---|---|---|")
-        for r in sorted(rows, key=lambda i: (_prio_key(i), ITEM_STATUS.index(i.status) if i.status in ITEM_STATUS else 9, i.id)):
+        out.append("| pri | item | kind | cost | status | title | unblocks | blocked on | PR |")
+        out.append("|---|---|---|---|---|---|---|---|---|")
+        freed = {r.id: _unblocks([r], waiters) for r in rows}
+        for r in sorted(rows, key=lambda i: (_prio_key(i), tuple(-n for n in _band_counts(freed[i.id])), ITEM_STATUS.index(i.status) if i.status in ITEM_STATUS else 9, i.id)):
             blocked = ", ".join(_fmt_ref(b) for b in _listed(r, "blocked_on"))
             pr = f"#{r.get('pr')}" if r.get("pr") is not None else ""
             cost = (r.get("cost") or "—") + (" +design" if r.get("design") is not None else "")
             out.append(f"| {r.get('priority') or '—'} | `{r.id}` | {r.kind} | {cost} | "
-                       f"{r.status} | {r.get('title')} | {blocked} | {pr} |")
+                       f"{r.status} | {r.get('title')} | {_fmt_bands(freed[r.id])} | {blocked} | {pr} |")
         out.append("")
 
     if only_program:
@@ -1291,6 +1339,10 @@ def selftest() -> int:
         _write(root, "work/mesh/MESH-2.md", orig2.replace("status: open", "status: open\npriority: P2"))
         _write(root, "work/mesh/MESH-1.md", parked_p0.replace("[MESH-2, 1601]", "[MESH-2]"))
         expect("a P0 parked on a P2 errors", lint(root), "a blocker inherits the band")
+        for flying in IN_FLIGHT:
+            _write(root, "work/mesh/MESH-1.md",
+                   parked_p0.replace("[MESH-2, 1601]", "[MESH-2]").replace("status: parked", f"status: {flying}"))
+            expect(f"a P0 in {flying} waiting on a P2 errors", lint(root), "a blocker inherits the band")
         _write(root, "work/mesh/MESH-1.md", parked_p0.replace("[MESH-2, 1601]", "[1601]"))
         warns = []
         expect("a P0 parked on a number is not checked", lint(root, warns) + warns)
@@ -1588,6 +1640,28 @@ def selftest() -> int:
     for on, want in reach_cases:
         if (n := _reach(on)) != want:
             failures.append(f"load (a row parked on {on}): {n}, expected {want}")
+
+    # a program is placed by its dispatchable rows and by what they unblock
+    def _placed(*rows: tuple[str, str, str, list[object]]) -> tuple[int, ...]:
+        """The P0 and P1 counts that place program `p`. `go` is its open P1;
+        each row given is (id, program, status, blocked_on), a P0."""
+        tree = [Item("go.md", "p", {"id": "go", "kind": "unit", "status": "open", "priority": "P1"}, "")]
+        tree += [Item(f"{i}.md", prog, {"id": i, "kind": "unit", "status": st, "priority": "P0", "blocked_on": on}, "")
+                 for i, prog, st, on in rows]
+        return tuple(-n for n in _board_key([i for i in tree if i.program == "p"], _waiters(tree))[:2])
+    for what, got_key, want_key in (
+        ("nothing waits", _placed(), (0, 1)),
+        ("another program's row waits", _placed(("a", "q", "parked", ["go"])), (1, 1)),
+        ("a chain waits", _placed(("a", "q", "parked", ["go"]), ("b", "p", "parked", ["a"])), (2, 1)),
+        ("two paths to one row count it once",
+         _placed(("a", "q", "parked", ["go"]), ("b", "q", "parked", ["go"]), ("c", "q", "parked", ["a", "b"])), (3, 1)),
+        ("a row with another blocker counts in full", _placed(("a", "q", "parked", ["go", 1601])), (1, 1)),
+        ("a cycle ends", _placed(("a", "q", "parked", ["go", "b"]), ("b", "q", "parked", ["a"])), (2, 1)),
+        ("a closed row waits for nothing", _placed(("a", "q", "closed", ["go"])), (0, 1)),
+        ("a row in flight lends nothing", _placed(("a", "p", "dispatched", []), ("b", "q", "parked", ["a"])), (0, 1)),
+    ):
+        if got_key != want_key:
+            failures.append(f"board key ({what}): {got_key}, expected {want_key}")
 
     if failures:
         for f in failures:

@@ -153,7 +153,7 @@ fn partners(drop: f64, placed: &Placed) -> [(&'static str, Surface<f64>); 5] {
                     [half.cos(), 0.0, -half.sin()],
                     [half.sin(), 0.0, half.cos()],
                 ),
-                half_angle: geom::HalfAngle::fixture(half),
+                slope: geom::ConeSlope::fixture_half_angle(half),
             },
         ),
         (
@@ -172,7 +172,7 @@ fn curve(net: NurbsCurve3<f64>) -> Curve3<f64> {
 
 /// The least speed the carrier's net bounds.
 fn floor(carrier: &Curve3<f64>) -> f64 {
-    geom::carrier_speed::speed_range(carrier).0.get()
+    geom::carrier_speed::speed_inf(carrier).get()
 }
 
 type Answer = Result<Crossings<f64>, CrossRefusal<f64>>;
@@ -406,6 +406,7 @@ fn a_fault_beside_a_light_end_is_the_whole_spans_why() {
             band(1e-9),
         )
         .unwrap_err();
+        let refusal = refusal.rests();
         let [ref whole] = refusal.windows[..] else {
             panic!("one window: {refusal:?}")
         };

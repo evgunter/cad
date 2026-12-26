@@ -13,7 +13,7 @@ Found building `kernel-run-evaluations-mint-their-own-cancel-token` (PR 2 of WIR
 - `edit.rs` `Recording::nearest_to_face` (called by `sketch_on_face` with no `orient`): a run canceled or out of member budget has no value for the face, so the orientation falls back to the identity and the sketch commits with it.
 - `edit.rs` `Recording::rebundle_by_geometry` (`constrain`, `remove_mate`): a stopped `mate::solve_document` reports no `NoChart` fault, so the structural bundle commits.
 - `take_over.rs` `Recording::take_over`: a stopped run leaves the copy's names unchecked; the rounds end, and the takeover commits without the rebinds a full run would write.
-- `mate/corner.rs` `corner_frame`: refuses through the node's standing (`NotEvaluated`), which names both stops — typed, but as a pin refusal rather than as the run stopping.
+- `mate/corner.rs` `corner_frame`: refuses through what the stopped run says of the node (`NotStanding::Owed`), which names both stops — typed, but as a pin refusal rather than as the run stopping.
 
 The fix is a typed refusal (an `EditError` arm carrying `crate::Stopped`) where an edit's inner run stopped, so a canceled gesture commits nothing.
 

@@ -170,7 +170,7 @@ pub(super) fn torus_wrapper<T: crate::ScalarLanes>(
         Ok(Pose::Isolated(form)) => torus_method(&span, torus, form.0, band)
             .map_err(DoorRefusal::Invariant)
             .and_then(|walked| super::circle_roots::door_shape(&span, &walked, band)),
-        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag)),
+        Err(PoseRefusal::InBand { diag, .. }) => Err(DoorRefusal::Escalated(diag.reading())),
         Err(PoseRefusal::Meter { row, .. }) => Ok(Err(Unsettled::Meter { row })),
         Err(PoseRefusal::Fault(what)) => Err(DoorRefusal::Invariant(what)),
         // The reader's kernel limit: nothing decides whether the span
@@ -260,18 +260,18 @@ fn torus_data<T: geom_core::Real>(
 /// axis), its centre's height along that axis, and its centre's offset
 /// across it.
 pub(crate) struct Axes<T: geom_core::Real> {
-    pub(super) tilt: T,
-    pub(super) h0: T,
-    pub(super) w_perp: Vec3<T>,
-    pub(super) offset: T,
+    pub(crate) tilt: T,
+    pub(crate) h0: T,
+    pub(crate) w_perp: Vec3<T>,
+    pub(crate) offset: T,
 }
 
 /// [`Axes`] of `circle` against the torus `(center, axis)`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
-pub(super) fn axes<T: Decide>(
+pub(crate) fn axes<T: Decide>(
     circle: &geom::Circle<T>,
     (t_center, t_axis): (Point3<T>, UnitVec3<T>),
 ) -> Axes<T> {
@@ -319,7 +319,7 @@ pub(super) fn coaxial<T: Decide>(
 /// coordinates as large as `|C| + |c|`.
 #[expect(
     clippy::disallowed_methods,
-    reason = "a decision on the circle's stored centre, owed a reading through the position (work/conic/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
 )]
 pub(super) fn meridian<T: Decide>(
     circle: &geom::Circle<T>,
@@ -380,7 +380,7 @@ pub(super) fn meridian<T: Decide>(
 /// The sum is then no bound, but it is never Zero, because its centre
 /// term alone is at least `R/2`, which is past the band.
 #[allow(clippy::too_many_arguments)]
-pub(super) fn meridian_deviation<T: geom_core::Real>(
+pub(crate) fn meridian_deviation<T: geom_core::Real>(
     axis: Vec3<T>,
     radius: T,
     w_perp: Vec3<T>,

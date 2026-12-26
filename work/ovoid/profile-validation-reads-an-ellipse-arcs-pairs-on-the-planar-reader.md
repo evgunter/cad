@@ -86,6 +86,10 @@ defects).
 
 - 2026-12-23 — Banded P0: lily wall 4 (`the-lily-bud-is-an-ovoid-and-wall-4-is-deleted`) went P0 on request in chat and waits on this, and a blocker takes the band of what waits on it.
 
+- 2026-12-24 — From `a-profile-segment-is-an-ellipse-arc`, for whoever builds this:
+  - The refusals to replace are `PairRefusal::EllipseUnbuilt` and `RayRefusal::EllipseUnbuilt` (`crates/profile/src/seg.rs`), which `validate` turns into `ProfileError::EllipsePairUnbuilt` and `ProfileError::EllipseContainmentUnbuilt`. The pair pass runs first, so no profile reaches the second today, and its row is an in-crate one.
+  - An arc between two vertices that is within ε of a full turn refuses `NearFullArc` by the gap across its diameter (`Gate::ArcDiameterClearance`). An ellipse arc is not asked that: its slow end can hold a gap that its sweep reads as open. It cannot validate until its closing segment's pair is read, so the question is this unit's: ask it in the ellipse's metric beside the closing pair.
+
 ## Taken before the other pairs move (2026-12-24)
 
 **This unit no longer waits for profile's lines and arcs to move onto the
@@ -116,7 +120,7 @@ What this unit therefore also does:
   boxed vertex is not read against itself.
 - **Containment is left out.** A loop that lies inside a loop with an
   ellipse needs the ray driver
-  (`work/planar/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
+  (`work/cpair/both-planar-ray-walks-share-one-driver-beside-the-reader.md`),
   and goes on refusing by name. No meridian here has two loops.
 - `NearFullArc` for an ellipse arc is answered here (the note above).
 

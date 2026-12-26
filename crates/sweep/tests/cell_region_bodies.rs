@@ -443,10 +443,7 @@ fn run_extrude(name: &str, loops: &[Vec<((f64, f64), f64)>], h: f64) -> Vec<Grad
     let vp = profile_of(loops);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(h),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(h), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -864,10 +861,7 @@ fn a_plate_with_a_round_hole_drops_the_cells_in_the_hole() {
     let vp = profile_of(&loops);
     let t = extrude(
         &vp,
-        Extrusion::Distance {
-            depth: iv(0.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(0.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap();
@@ -1142,15 +1136,7 @@ fn an_oblique_cylinder_section_decides_beside_its_ellipse() {
     let vp = Profile::new(SketchPlane::<Interval>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let t = extrude(
-        &vp,
-        Extrusion::Distance {
-            depth: iv(2.0),
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap();
+    let t = extrude(&vp, Extrusion::straight(iv(2.0), ExtrudeSide::Along), tol).unwrap();
     let (origin, normal) = ([0.0, 0.0, 1.0], [1.0, 0.0, 2.0]);
     let mut faces = 0usize;
     for (half, side) in split_halves(t.body.into_body(), origin, normal) {
@@ -1457,12 +1443,12 @@ fn grid_f64(
 /// implicit oracle puts on the other side ([`spline_face_oracle`]).
 #[test]
 fn a_cell_off_a_face_a_spline_section_bounds_is_dropped() {
-    // Pinned red at ε 1e-12: the donut's torus face decides no cell either
+    // Pinned red at the least ε: the donut's torus face decides no cell either
     // way there (`work/embedwalk/the-donuts-torus-face-decides-no-cell-at-1e-12.md`).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
-        &[1e-12],
-        "the spline section's faces at ε 1e-12",
+        &[test_utils::least_eps()],
+        "the spline section's faces at the least ε",
         &["FaceKey(3v3) (torus): the face decides cells both ways: inside=0 outside=0"],
         spline_section_faces_decide_cells_both_ways,
     );

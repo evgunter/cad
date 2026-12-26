@@ -116,6 +116,8 @@ pub const fn var_kind_tag(kind: pncad::document::VarKind) -> &'static str {
         VarKind::Axis => "axis",
         VarKind::Axis2 => "axis_line",
         VarKind::Plane => "plane",
+        VarKind::Pivot => "pivot",
+        VarKind::Flag => "flag",
         VarKind::Frame => "frame",
         VarKind::Body => "body",
         VarKind::Bodies => "bodies",
@@ -153,7 +155,9 @@ pub const fn slot_kind_tag(kind: pncad::document::SlotKind) -> &'static str {
 /// `carrier` (a face or an edge, an axis is read off), `centre` (a
 /// face, an edge or a vertex, a point is read off), `sensed` (a pose
 /// with a sense), `slid` (a pose with a position to slide), `heading`
-/// (a direction or an axis, what a slide is along) or `any` (any pose:
+/// (a direction or an axis, what a slide is along), `cut` (a plane, an
+/// axis or a flag, what a cut cuts), `cutter` (a plane or an axis, what it
+/// cuts by) or `any` (any pose:
 /// what a copy carries and a spin turns).
 pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'static str {
     use pncad::document::pose::PoseAdmits as A;
@@ -163,6 +167,8 @@ pub const fn pose_admits_tag(admits: pncad::document::pose::PoseAdmits) -> &'sta
         A::Sensed => "sensed",
         A::Slid => "slid",
         A::Heading => "heading",
+        A::Cut => "cut",
+        A::Cutter => "cutter",
         A::Any => "any",
     }
 }
@@ -418,6 +424,12 @@ pub enum ErrorClass {
     /// that must answer with a pose or not at all, never by
     /// `solve_document`, which records the fault per node instead.
     Mate,
+    /// Two mates that no one mate says together. The Python class keeps
+    /// the Rust type's own name, [`NoFinerMate`](pncad::document::NoFinerMate).
+    ///
+    /// Apart from [`Self::Mate`], whose subject is a constraint the
+    /// document holds: these two are held by nothing yet.
+    FinerMate,
     /// A whole-document gather refused. The Python class is
     /// `ProductError`.
     Product,
@@ -464,8 +476,8 @@ pub enum ErrorClass {
     /// wrapper's.
     NodePick,
     /// The advisory-check registry could not RUN: a placement without
-    /// a value, a tolerance that forms no band, placements that gather
-    /// into no product. The Python class is `ChecksError`.
+    /// a value, or placements that gather into no product. The Python
+    /// class is `ChecksError`.
     ///
     /// Not a finding. A check that ran and disagreed is a value in the
     /// report; this class means nothing was checked, which is the
@@ -596,6 +608,7 @@ impl ErrorClass {
             Self::Identity => "IdentityError",
             Self::Workspace => "WorkspaceError",
             Self::Mate => "MateError",
+            Self::FinerMate => "NoFinerMate",
             Self::Product => "ProductError",
             Self::Split => "SplitError",
             Self::Inline => "InlineError",
@@ -663,6 +676,8 @@ pub enum EvalReason {
     /// node's `kind` carries its refusal's own tag; a poisoned one's
     /// `through` names the nearest failed ancestor.
     Standing(pncad::document::NodeStanding),
+    /// The run stopped before the node, so it has no standing.
+    Owed(pncad::document::Owed),
 }
 
 impl EvalReason {
@@ -887,9 +902,15 @@ pub enum StlRefusal<'a> {
 ///
 /// Two fingerprints, each of which prose in this crate does not carry:
 ///
-/// * `" { "` — the field-brace `std` puts in every struct and
-///   struct-variant rendering, at any nesting depth (`Some(E::V { .. })`
-///   and `[V { .. }]` both carry it).
+/// * `" { "`, then `field:` or `..` — what `std` puts in every struct
+///   and struct-variant rendering, at any nesting depth
+///   (`Some(E::V { .. })` and `[V { .. }]` both carry it). A recourse
+///   that spells a Rust call passes where its first field is
+///   shorthand (`End { p }`, `Center { c, winding, p: Start }`), since
+///   `Debug` writes every field with its colon. One whose first field
+///   has a value (`End { p: Start }`) is letter for letter what `Debug`
+///   writes: nothing in the text tells the two apart, so it fails, and
+///   a recourse must not spell it.
 /// * a message that is one bare CamelCase token — a fieldless
 ///   variant's whole rendering. A sentence is never one word.
 ///
@@ -901,7 +922,7 @@ pub enum StlRefusal<'a> {
 /// verbatim, braces included, and so can carry the struct fingerprint
 /// without any `Debug` being involved. `WorkspaceError`'s path arms are
 /// the live example. Delimiting the echo makes it legible but does not
-/// neutralise it: a caller who names a directory `a { b` turns an
+/// neutralise it: a caller who names a directory `a { b: c` turns an
 /// honest typed refusal into a panic, and because this workspace keeps
 /// `debug_assert` on under release, in a built wheel too. The trade is
 /// deliberate — the fingerprint has to be something prose does not
@@ -909,7 +930,19 @@ pub enum StlRefusal<'a> {
 /// trade, not a free check.
 #[must_use]
 pub fn reads_as_prose(message: &str) -> bool {
-    !message.contains(" { ") && !is_bare_camel_token(message)
+    !has_debug_fields(message) && !is_bare_camel_token(message)
+}
+
+/// Whether `message` carries the brace and first field of a `Debug`
+/// struct, or the `..` of one that hides its fields.
+fn has_debug_fields(message: &str) -> bool {
+    message.match_indices(" { ").any(|(at, brace)| {
+        let inside = &message[at + brace.len()..];
+        let field = inside
+            .find(|c: char| !c.is_alphanumeric() && c != '_')
+            .unwrap_or(inside.len());
+        inside.starts_with("..") || (field > 0 && inside[field..].starts_with(':'))
+    })
 }
 
 /// Whether the whole string is one identifier-shaped word starting

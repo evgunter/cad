@@ -110,12 +110,7 @@ fn is_wrap<T: Real>(body: &Body<T>, edge: EdgeKey) -> bool {
 }
 
 fn extruded(loops: Vec<ProfileLoop<f64>>, depth: f64, side: ExtrudeSide) -> sweep::Extruded<f64> {
-    extrude(
-        &validated(loops),
-        Extrusion::Distance { depth, side },
-        tol(),
-    )
-    .unwrap_or_else(|e| {
+    extrude(&validated(loops), Extrusion::straight(depth, side), tol()).unwrap_or_else(|e| {
         panic!(
             "the extrusion builds: {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -234,10 +229,7 @@ fn one_segment_circles_extrude_at_interval() {
                     };
                     let t = extrude(
                         &validated(loops),
-                        Extrusion::Distance {
-                            depth: Interval::from_f64(h),
-                            side,
-                        },
+                        Extrusion::straight(Interval::from_f64(h), side),
                         tol(),
                     )
                     .unwrap_or_else(|e| {
@@ -266,7 +258,7 @@ fn one_segment_circles_extrude_at_interval() {
                     .expect("the measured body")
                     .met()
                     .expect("the measured body")
-                    .volume;
+                    .volume_bracket();
                     assert!(
                         v.lo() <= want && want <= v.hi(),
                         "{what}: volume {v:?} does not hold the closed form {want}"
@@ -582,7 +574,7 @@ fn one_segment_circles_revolve_at_interval() {
                 .expect("the measured body")
                 .met()
                 .expect("the measured body")
-                .volume;
+                .volume_bracket();
                 assert!(
                     v.lo() <= want && want <= v.hi(),
                     "{what}: volume {v:?} does not hold the closed form {want}"
@@ -628,13 +620,19 @@ fn a_lofted_one_segment_section_is_four_quarter_walls() {
         ),
     ];
     for (what, section, two_arcs, li) in cases {
-        let one = sweep::loft_body::<f64>(&[section.clone(), section.clone()], &places, 1, tol())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the loft builds: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+        let one = sweep::loft_body::<f64>(
+            &[section.clone(), section.clone()],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what}: the loft builds: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
         tiers(&one.body, what);
         assert_eq!(
             one.side_faces[li][0]
@@ -668,6 +666,7 @@ fn a_lofted_one_segment_section_is_four_quarter_walls() {
             match sweep::loft_body::<Interval>(
                 &sweep::test_support::lift_sections::<Interval>(&[loops.clone(), loops]),
                 &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
+                &sweep::LoftMatch::InOrder,
                 1,
                 tol(),
             ) {
@@ -719,13 +718,19 @@ fn every_one_segment_circle_stack_builds_at_every_degree() {
             .iter()
             .map(|_| vec![circle::<f64>(0.0, 0.0, 1.0, TAU)])
             .collect();
-        let lofted =
-            sweep::loft_body::<f64>(&sections, &places, degree, tol()).unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the loft builds: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &places,
+            &sweep::LoftMatch::InOrder,
+            degree,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what}: the loft builds: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
         let slabs = if degree == 1 { z.len() - 1 } else { 1 };
         let mut walls = 0;
         for (k, _) in lofted.body.faces() {
@@ -822,13 +827,19 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
         ),
     ];
     let measure = |what: &str, [a, b]: [ProfileLoop<f64>; 2]| {
-        let lofted = sweep::loft_body::<f64>(&[vec![a], vec![b]], &places, 1, tol())
-            .unwrap_or_else(|e| {
-                panic!(
-                    "{what}: the loft builds: {e_at}",
-                    e_at = e.render(geom_brep::recourse::Reading::Build)
-                )
-            });
+        let lofted = sweep::loft_body::<f64>(
+            &[vec![a], vec![b]],
+            &places,
+            &sweep::LoftMatch::InOrder,
+            1,
+            tol(),
+        )
+        .unwrap_or_else(|e| {
+            panic!(
+                "{what}: the loft builds: {e_at}",
+                e_at = e.render(geom_brep::recourse::Reading::Build)
+            )
+        });
         let m = topo::mass_properties(
             &lofted.body,
             tol(),
@@ -872,7 +883,7 @@ fn a_lofted_one_segment_wall_measures_as_the_two_arc_wall() {
             // read 3.6651914291769425 ± 4.415e-9). The form that
             // measures is still held to the closed form. `None` is only
             // ever a resolution unmet: `measure` panics on a refusal.
-            (None, Some(two)) if tol().eps() == 1e-12 => {
+            (None, Some(two)) if tol().eps() == test_utils::least_eps() => {
                 if let Some(want) = want {
                     close(two, want, &format!("{what}, two arcs"));
                 }
@@ -1215,8 +1226,20 @@ fn segment_curve_converts_a_closed_arc_only_as_one_full_turn() {
 /// fit reproduces exactly. The strut is re-described as that chart's
 /// wrap column; the rims, which the plan of the wrap edge does not
 /// read, stay as the extrude left them.
+///
+/// The ring closes in `u`, so its columns at `u = 0` and `u = 1` are one
+/// curve, and the wrap edge may be stated at either. Each plans at the
+/// column it names.
 #[test]
 fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
+    for u in [0.0, 1.0] {
+        a_wrap_edge_stated_at(u);
+    }
+}
+
+/// [`a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit`], with the wrap
+/// edge stated as the column at `u`, an end of the ring.
+fn a_wrap_edge_stated_at(u: f64) {
     use geom_core::spline::KnotVector;
     let mut body = extruded(vec![circle(0.0, 0.0, 1.0, TAU)], 2.0, ExtrudeSide::Along)
         .body
@@ -1241,7 +1264,9 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("a closed flat ring");
     // The wrap column run top to bottom, on `[−1, 0]`.
-    let column = geom_brep::boundary_iso_u(&tube, false).unwrap().reversed();
+    let column = geom_brep::boundary_iso_u(&tube, u == 1.0)
+        .unwrap()
+        .reversed();
     // Lifts RechartStrandsDescriptions: the strut is re-described onto
     // the new chart next, and only the strut is planned.
     let wall_key = body
@@ -1256,10 +1281,8 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     body.set_edge_curve(
         strut,
         geom_brep::EdgeCurveSpec {
-            description: geom_brep::EdgeDescriptionSpec::wrap_iso(
-                wall_key, 0.0, 1.0, 0.0, -1.0, 0.0,
-            ),
-            carrier: geom::Curve3::Nurbs(std::sync::Arc::new(column)),
+            description: geom_brep::EdgeDescriptionSpec::wrap_iso(wall_key, u, 1.0, 0.0, -1.0, 0.0),
+            carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(column))),
             param_start: -1.0,
             param_end: 0.0,
         },
@@ -1267,17 +1290,18 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
     )
     .expect("the strut is the tube's wrap column");
     let d = 0.05;
-    let spec = topo::offset_edge_specs_for_tests(&body, wall, d, tol())
-        .into_iter()
-        .find(|(edge, _)| *edge == strut)
-        .map(|(_, spec)| spec)
-        .expect("the wrap edge is on the wall's boundary")
-        .unwrap_or_else(|e| {
-            panic!(
-                "the wrap edge plans: {e_at}",
-                e_at = e.render(geom_brep::recourse::Reading::Build)
-            )
-        });
+    let spec =
+        topo::offset_edge_specs_for_tests(&body, wall, d, tol(), geom_core::WorkAllowance::ONE)
+            .into_iter()
+            .find(|(edge, _)| *edge == strut)
+            .map(|(_, spec)| spec)
+            .expect("the wrap edge is on the wall's boundary")
+            .unwrap_or_else(|e| {
+                panic!(
+                    "the wrap edge plans: {e_at}",
+                    e_at = e.render(geom_brep::recourse::Reading::Build)
+                )
+            });
     assert!(
         matches!(
             spec.description,
@@ -1289,10 +1313,10 @@ fn a_moved_closed_walls_wrap_edge_is_a_row_of_its_fit() {
             } if surface == wall_key
                 && matches!(**image, geom_brep::Pcurve::IsoLine { line, rate, .. }
                     if line.axis == geom_brep::ChartAxis::U
-                        && line.value == 0.0
+                        && line.value == u
                         && rate == -1.0)
         ),
-        "the wrap edge is the u = 0 wrap row of the wall's chart, run back \
+        "the wrap edge is the u = {u} wrap row of the wall's chart, run back \
          (`pl = (0, −1)`), got {:?}",
         spec.description
     );

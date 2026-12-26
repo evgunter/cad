@@ -43,6 +43,24 @@ The worst offset is `5.7e-14`. The review's own construction counted
 bodies (72 revolved sphere zones, 54 balls through plates) the verdicts
 and the cell receipts were identical before PR 9030 and after it.
 
+**In a body built or carried by a turn, a last bit decides it.** The
+two-arc lune's hollow (`split_hollow`, 0.05 thick), turned about 6 axes by
+7 angles each, asked whether any pose of a sphere face is granted an extent,
+on the motion step and on the tree that it was built on (`6c485fdc64`):
+
+| | before the motion step | with it |
+|---|---|---|
+| hollowed, then turned: some extent granted | 35 of 42 | 41 of 42 |
+| turned, then hollowed: some extent granted | 36 of 42 | 39 of 42 |
+| the injectivity certificate holds | 84 of 84 | 84 of 84 |
+
+About `(1, 1, 1)`, the solid turned by 1.0 and then hollowed was granted one
+before and is not now, and by 0.1, 2.0 and 2.6 the other way round. No
+granted extent left out a face point on either tree. That `on_sphere` is the
+condition that fails there is inferred from the code, and not traced. A row
+must not ask for a grant that rounding decides: to grant none is a sound
+answer.
+
 **What is open**: whether a row a few ulps off its sphere can be placed
 in a pose without the extent losing the face, and at what cost.
 

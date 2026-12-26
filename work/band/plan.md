@@ -6,7 +6,7 @@ Opened 2026-09-20 by CARVE's priority-seam cut
 (`work/README.md`, Track size). Split 2026-10-26 along its own priority
 seam: its P3 tail of conservative refusals and wide meters went to
 BANDRULE, BANDREACH and BANDMETER, and three chain-walk and corner rows
-to CARVEREST (`work/band/log.md`).
+to LOFTMATCH (`work/band/log.md`).
 
 ## The slate
 
@@ -150,7 +150,6 @@ Track size). The P0 is closed (PR 6779).
 | pri | item | cost | title |
 |---|---|---|---|
 | P3 | `blend-reach-meters-a-nurbs-face-on-its-box-alone` | M | the reach has no surface distance for a NURBS face, so a loft wall whose box meets a band refuses |
-| P3 | `blend-reach-takes-an-open-arc-link-over-the-whole-turn` | M | an open arc link's reach is taken over the whole turn |
 | P3 | `blend-reach-refuses-a-bore-clear-of-a-ruled-cut-offs-sliver` | M | the reach refuses D-rod bores that stay clear of the sliver the cut-off removes |
 | P3 | `the-cross-chain-excuse-misses-an-oblique-cell-past-a-windows-end` | M | the cross-chain excuse misses an oblique cell past a link's window end |
 | P3 | `blend-reach-never-meters-the-bands-of-one-chain-against-each-other` | M | the reach never meters two bands of one chain, or of two chains that meet, against each other |

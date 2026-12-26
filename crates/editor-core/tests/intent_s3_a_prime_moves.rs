@@ -9,10 +9,11 @@
 use crate::fixture::{self, ang, len};
 use editor_core::eval::bound_pose;
 use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, CapEnd, Dimension, DocEdit, EditError, EvalOptions, Evaluation, Formula, Node,
     Operand, OperandSlot, PoseValue, ProfileDoc, RecipeNodeId, SlotId, SlotValue, VarDef, VarId,
-    VarName, evaluate,
+    VarName,
 };
 use geom_core::{Tol, UnitVec3};
 
@@ -48,6 +49,7 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     )
 }

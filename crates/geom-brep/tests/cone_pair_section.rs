@@ -41,7 +41,7 @@ fn cone_about(apex: Point3<f64>, axis: Vec3<f64>, alpha: f64) -> Surface<f64> {
     let axis = axis.normalize();
     Surface::Cone {
         frame: geom::Frame::new(apex, axis, axis.orthonormal_basis().0),
-        half_angle: geom::HalfAngle::fixture(alpha),
+        slope: geom::ConeSlope::fixture_half_angle(alpha),
     }
 }
 
@@ -103,9 +103,9 @@ fn roots_along(partner: &Surface<f64>, b: Point3<f64>, v: Vec3<f64>) -> Vec<f64>
                 w.dot(w) - radius.get() * radius.get(),
             )
         }
-        Surface::Cone { frame, half_angle } => {
+        Surface::Cone { frame, slope } => {
             let d = frame.axis().normalize();
-            let c2 = half_angle.cos().powi(2);
+            let c2 = slope.cos().powi(2);
             let w = b - frame.origin();
             let (dw, dv) = (d.dot(w), d.dot(v));
             (
@@ -225,12 +225,12 @@ fn traced(
     region: ExtentBall<f64>,
     link: f64,
 ) -> Trace {
-    let Surface::Cone { frame, half_angle } = *cone else {
+    let Surface::Cone { frame, slope } = *cone else {
         panic!("the oracle rules a cone")
     };
     let (apex, axis) = (frame.origin(), frame.axis().normalize());
     let (n, m) = axis.orthonormal_basis();
-    let (s, c) = half_angle.sin_cos();
+    let (s, c) = slope.sin_cos();
     let (centre, radius) = (region.center(), region.radius());
     let mut points = Vec::new();
     let mut ruling_of = Vec::new();
@@ -1167,7 +1167,7 @@ fn a_crossing_reads_the_same_wherever_the_cones_seam_stands() {
                 Vec3::unit_z(),
                 Vec3::new(seam.cos(), seam.sin(), 0.0),
             ),
-            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
         };
         let section = built(&cone, &rod, region());
         assert_eq!(section.nodes().len(), 1, "seam {seam:.3}: one crossing");
@@ -1552,9 +1552,9 @@ fn carried_to_the_apex(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1563,18 +1563,18 @@ fn carried_to_the_apex(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - apex).norm() <= 1e-9,
                 "{what}: the carrier's end {k} stands {:e} from the apex",
                 (at - apex).norm()
             );
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = section.nodes()[end.node].ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -1583,7 +1583,7 @@ fn carried_to_the_apex(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -1970,9 +1970,9 @@ fn crossings_carried(
             g == w || g == [w[1], w[0]],
             "{what}: the carried arc ends at {g:?}, the listed one at {w:?}"
         );
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=64 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(
@@ -1981,12 +1981,12 @@ fn crossings_carried(
                 );
             }
         }
-        let middle = c.carrier.eval(0.5 * (t0 + t1));
+        let middle = c.carrier().eval(0.5 * (t0 + t1));
         for (k, (end, t)) in g.into_iter().zip([t0, t1]).enumerate() {
             let Some(end) = end else { continue };
             ends += 1;
             let node = &section.nodes()[end.node];
-            let at = c.carrier.eval(t);
+            let at = c.carrier().eval(t);
             assert!(
                 (at - node.point).norm() <= 1e-6,
                 "{what}: the carrier's end {k} stands {:e} from its node's listed point",
@@ -2002,7 +2002,7 @@ fn crossings_carried(
                 ),
             }
             let sense = if k == 0 { 1.0 } else { -1.0 };
-            let tangent = c.carrier.ders1(t).1 * sense;
+            let tangent = c.carrier().ders1(t).1 * sense;
             let ray = node.ray(end.line, end.sense);
             assert!(
                 tangent.dot(ray) / tangent.norm() > 0.99,
@@ -2011,7 +2011,7 @@ fn crossings_carried(
             let Some(ssi::SsiCertificate {
                 tube: ssi::SsiTube::Spatial { nodes: cubes, .. },
                 ..
-            }) = &c.certificate
+            }) = c.certificate().and_then(|cert| cert.limbs())
             else {
                 panic!("{what}: a marched arc's spatial tube");
             };
@@ -2062,6 +2062,83 @@ fn crossing_rod(theta: f64, r: f64) -> Surface<f64> {
     let (at, n, g) = crossing_point();
     let axis = Vec3::unit_x() * theta.cos() + g * theta.sin();
     cylinder(at + n * r, axis, r)
+}
+
+/// **A crossing is never refused for its pick of ruling**
+/// (`RulingRead::TangencyRuling`). The closed form's two rulings meet in
+/// two places, and a pair walked toward either is refused by an older
+/// reading while the pick is still far from its band: a partner whose
+/// ruling closes on the unit cone's (a rod, and a cone from 2 away), and
+/// one whose apex closes on the crossing. Each refusal names one of those
+/// readings ([`before_the_pick`]), each pair whose rulings have closed to
+/// `1e-3` is refused, and each pair that builds has its node at the
+/// crossing.
+#[test]
+fn a_pair_closing_on_one_ruling_is_refused_before_its_pick() {
+    let (at, n, g) = crossing_point();
+    let z = unit_cone();
+    let across = |w: f64| g * w.cos() + Vec3::unit_x() * w.sin();
+    let cone = |w: f64, beta: f64, from: f64| {
+        let along = across(w);
+        cone_about(at - along * from, along * beta.cos() + n * beta.sin(), beta)
+    };
+    let mut poses = Vec::new();
+    for w in [0.9, 0.3, 0.15, 0.07, 1e-3, 1e-4, 1e-6, 1e-9, 0.0] {
+        let closed = w <= 1e-3;
+        let rod = cylinder(at + n * 0.2, across(w), 0.2);
+        poses.push((format!("a rod at {w:e}"), rod, closed));
+        poses.push((format!("a cone at {w:e}"), cone(w, 0.6, 2.0), closed));
+    }
+    for from in [1.0, 0.3, 0.1, 1e-3, 1e-4, 1e-6, 1e-9] {
+        let near = cone(1.2, 0.2, from);
+        poses.push((format!("an apex {from:e} away"), near, false));
+    }
+    let mut nodes = 0;
+    for (what, partner, closed) in &poses {
+        for (a, b) in [(&z, partner), (partner, &z)] {
+            match read(a, b, region()) {
+                Ok(SectionRead::Built(section)) => {
+                    assert!(!closed, "{what}: built with its rulings closed");
+                    for node in section.nodes() {
+                        let off = (node.point - at).norm();
+                        assert!(off < 1e-12, "{what}: its node is {off:e} off");
+                        nodes += 1;
+                    }
+                }
+                Ok(SectionRead::Elsewhere(_)) => {
+                    assert!(!closed, "{what}: read elsewhere with its rulings closed");
+                }
+                Err(e) => assert!(before_the_pick(&e), "{what}: refused otherwise: {e:?}"),
+            }
+        }
+    }
+    assert!(nodes >= 8, "only {nodes} crossings were read");
+}
+
+/// Whether `e` is one of the readings asked before a crossing's ruling is
+/// picked: the sweep's own, of the discriminant's double root and of where
+/// the ball cuts a sheet, or its cap on the cells it parts the turn into;
+/// and the pose's, of a partner's axis along a ruling, of either apex on
+/// the other surface and of the cone's form there.
+fn before_the_pick(e: &SectionError) -> bool {
+    use geom_brep::{ConeDecision, RulingRead};
+    let read = match e {
+        SectionError::Spent(cap) => return cap.to_string().contains("cells of the ruling's turn"),
+        SectionError::Escalated(why) => why.predicate,
+        SectionError::Pinched { predicate } => Some(*predicate),
+        _ => None,
+    };
+    let before = [
+        RulingRead::Tangency.erased(),
+        RulingRead::Discriminant.erased(),
+        RulingRead::Cut.erased(),
+        RulingRead::CutStraddle.erased(),
+        ConeDecision::GeneratorAlongAxis.erased(),
+        ConeDecision::PartnerApexOnCone.erased(),
+        ConeDecision::ApexOnPartner.erased(),
+        ConeDecision::ApexForm.erased(),
+    ];
+    read.is_some_and(|read| before.contains(&read))
 }
 
 /// A rigid motion off the unit cone's frame: the axis turned to
@@ -2794,9 +2871,9 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
     );
     for (c, l) in carried.components().iter().zip(listed) {
         assert_eq!(c.shape, l.shape, "{what}: the listed shape");
-        let (t0, t1) = c.span;
+        let (t0, t1) = c.span();
         for k in 0..=32 {
-            let x = c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
+            let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
                 let r = geom_brep::implicit_residual(s, x);
                 assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
@@ -2804,7 +2881,7 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
         }
         let w = l.witness.unwrap();
         let near = (0..=512)
-            .map(|k| (c.carrier.eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
+            .map(|k| (c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 512.0) - w).norm())
             .fold(f64::INFINITY, f64::min);
         assert!(
             near < 0.02,
@@ -2862,8 +2939,8 @@ fn cut_ends_meet_their_branchs_ends(
     let ends = l
         .cut_ends
         .unwrap_or_else(|| panic!("{what}: a component listed uncut"));
-    let (t0, t1) = c.span;
-    let got = [c.carrier.eval(t0), c.carrier.eval(t1)];
+    let (t0, t1) = c.span();
+    let got = [c.carrier().eval(t0), c.carrier().eval(t1)];
     for g in got {
         assert!(
             off(g).abs() <= band().zero(),
@@ -3113,7 +3190,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     let rod = (p(0.0, 1.3, 1.0), Vec3::unit_x(), 0.4);
     let bite = || cylinder(rod.0, rod.1, rod.2);
     let narrow = cone_about(p(-5.0, 0.0, 2.0), Vec3::unit_x(), 0.2);
-    // The outcomes pinned at ε `1e-6`, `1e-9` and `1e-12`, the same in
+    // The outcomes pinned at ε `1e-6`, `1e-9` and the least, the same in
     // both orders (local, this box, every pose both ways round). `ONE` and
     // `BOTH` count the ties the carry met ([`graze_ties`]).
     const CARRIED: &str = "carried";
@@ -3131,7 +3208,7 @@ fn a_cut_end_by_a_grazing_crossing_is_read_on_its_own_arc() {
     );
     let mut poses: Vec<Pose> = Vec::new();
     for (r, pinned) in [
-        (0.86, [READ, CARRIED, READ]),
+        (0.86, [READ, CARRIED, CARRIED]),
         (0.88, [OPEN, CARRIED, CARRIED]),
         (0.8822, [BOTH, BOTH, BOTH]),
         (0.8825, [OPEN, BOTH, BOTH]),

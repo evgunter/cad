@@ -120,7 +120,7 @@ HELD); class 3 — 2; class 4 — 0. No site was left unclassified:
 - `section.rs` `SectionError` `Display`, `Corrupt` (~255) — the section door — **2**, likely: a traversal over a tier-1 body does not fail.
 - `topo/src/pieces.rs` `PieceSortError` `Display`, `Move` (~169) — the Boolean's and the split's piece sort (`BooleanError::Pieces`) — **2**, likely: moving a piece the sort just found into its own solid. (`pieces.rs` is in no program's territory; HONE's charter is the nearest.)
 
-### CARVEREST — `crates/sweep/src/swept.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
+### LOFTMATCH — `crates/sweep/src/swept.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
 
 - `swept.rs` `CapPlaneError` `Display`, `Orientation` (~795) — the extrude/revolve/sweep/loft verbs' `CapPlane` — **2**, likely: the type's doc — unreachable from a validated profile, whose winding is certified on the same plane.
 - `swept.rs` `CapPlaneError` `Display`, `EdgeOn` (~801) — same — **2**, likely: as above.
@@ -269,10 +269,10 @@ caller renders them (`topo/src/offset_derive.rs` prints the payload,
 - `TransformError::render`, `NullScaffold` (~202) — `topo::transform_rigid` — **1**, likely: the public `mvfs` → `set_face_surface(plane)` → `Body::mev_null(MevSite::Lone)` leaves a null-scaffold edge, and the tree treats scaffolding as the caller's unfinished edit elsewhere (`Unfinished::SCAFFOLDING_REFUSAL`, blend's breach arm, mesh `NullScaffoldEdge`). Its lever is to finish the edit first. PR 5464 made its build-side `Display` end in `KERNEL_DEFECT_ENDING`. **Fixed by PR 5528**: at a build it ends in `Unfinished::SCAFFOLDING_RECOURSE`; at rest and at import it keeps the door's defect ending.
 - `TransformError::render`, `Corrupt` (~227) — same — **2**, likely: a dangling key is a tier-1 break, and tier 1 holds at every public door (`[failure]`'s closure property).
 
-### CARVEREST — `crates/sweep/src/loft.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
+### LOFTMATCH — `crates/sweep/src/loft.rs` (row `cap-plane-refusals-end-as-typed-kernel-defects`)
 
 - `LoftError` `Display`, `SeamStructure` (~295) — the loft verbs — **2**, likely: a wall that validated re-wraps.
-- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts and mismatched sections first (`SkinError::SectionShapeMismatch`), and a loopless section never leaves profile validation (`stacking_fold`'s doc).
+- `LoftError` `Display`, `SectionStructure` (~300) — the loft verbs — **2**, likely: `validate_loft` refuses counts first and the loft's match refuses sections it does not join (`SkinError::Match`), and a loopless section never leaves profile validation (`stacking_fold`'s doc).
 
 ### BAND — `crates/sweep/src/blend/mod.rs` (row `blend-surgery-invariant-ends-in-a-tag`)
 

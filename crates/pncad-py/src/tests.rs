@@ -118,6 +118,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -167,6 +168,8 @@ fn var_kind_tags_are_stable() {
             VarKind::Axis,
             VarKind::Axis2,
             VarKind::Plane,
+            VarKind::Pivot,
+            VarKind::Flag,
             VarKind::Frame,
             VarKind::Body,
             VarKind::Bodies,
@@ -186,6 +189,8 @@ fn var_kind_tags_are_stable() {
             "axis",
             "axis_line",
             "plane",
+            "pivot",
+            "flag",
             "frame",
             "body",
             "bodies",
@@ -235,6 +240,8 @@ fn pose_admits_tags_are_stable() {
         (A::Sensed, "sensed"),
         (A::Slid, "slid"),
         (A::Heading, "heading"),
+        (A::Cut, "cut"),
+        (A::Cutter, "cutter"),
         (A::Any, "any"),
     ] {
         assert_eq!(crate::errors::pose_admits_tag(admits), word);
@@ -337,6 +344,7 @@ fn error_classes_name_the_python_hierarchy() {
             ErrorClass::Identity => "IdentityError",
             ErrorClass::Workspace => "WorkspaceError",
             ErrorClass::Mate => "MateError",
+            ErrorClass::FinerMate => "NoFinerMate",
             ErrorClass::Product => "ProductError",
             ErrorClass::Split => "SplitError",
             ErrorClass::Inline => "InlineError",
@@ -378,6 +386,7 @@ fn error_classes_name_the_python_hierarchy() {
         ErrorClass::Identity,
         ErrorClass::Workspace,
         ErrorClass::Mate,
+        ErrorClass::FinerMate,
         ErrorClass::Product,
         ErrorClass::Split,
         ErrorClass::Inline,
@@ -587,7 +596,7 @@ fn readback_refusal_tags_are_stable() {
 
     let node = RecipeNodeId::new(0, 0);
     assert_eq!(
-        tag(&E::Standing(S::NotEvaluated { node })),
+        tag(&E::Standing(S::NotInDocument { node })),
         "node_not_evaluated"
     );
     assert_eq!(tag(&E::Standing(S::Failed { node })), "node_failed");
@@ -661,7 +670,7 @@ fn picking_refusal_tags_are_stable() {
 
     let node = RecipeNodeId::new(0, 0);
     let standings = [
-        (S::NotEvaluated { node }, "node_not_evaluated"),
+        (S::NotInDocument { node }, "node_not_evaluated"),
         (S::Failed { node }, "node_failed"),
         (
             S::Poisoned {
@@ -792,7 +801,7 @@ fn every_pick_arm_projects_the_index_numbers_it_carries() {
 
     // Every other arm answers all three by name, not by wildcard.
     for other in [
-        N::Standing(NodeStanding::NotEvaluated { node }),
+        N::Standing(NodeStanding::NotInDocument { node }),
         N::NotABody { node },
         N::NoSuchBody { node, body: 1 },
         N::Tessellate(TessellateError::InvalidChordalTolerance { value: 0.0 }),
@@ -883,6 +892,7 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
         &F::Overconstrained {
             placement: id(1),
             constraints: vec![ConstraintId(MintId::new(2, 2))],
+            finer: None,
             free: 1,
         },
         &["placement", "constraints", "free"],
@@ -899,10 +909,17 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     carries(
         &F::Reversed {
             mate: m(1),
-            side: MateSide::To,
             var: pncad::document::VarId::new(0, 6),
-            both: false,
-            write: pncad::document::MateSense::Opposed,
+            how: pncad::document::Reversal {
+                side: MateSide::To,
+                flips: pncad::document::RefusedFlips {
+                    outside: true,
+                    beside: false,
+                },
+                other: None,
+                write: pncad::document::MateSense::Opposed,
+                negate: false,
+            },
         },
         &["mate", "side", "sense", "var"],
     );
@@ -947,9 +964,21 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
             ConstraintId(MintId::new(9, 9)),
             ConstraintId(MintId::new(16, 16)),
         ],
+        finer: Some(pncad::document::FinerOrder {
+            kind: VarKind::Flag,
+            order: vec![
+                (ConstraintId(MintId::new(16, 16)), VarKind::Plane),
+                (ConstraintId(MintId::new(9, 9)), VarKind::Plane),
+            ],
+        }),
         free: 0,
     };
     let payload = mate_payload(&over);
+    assert_eq!(
+        payload.present(),
+        ["placement", "constraints", "free", "finer"]
+    );
+    assert_eq!(payload.finer.map(|one| one.kind), Some(VarKind::Flag));
     assert_eq!(payload.placement, Some(id(4)));
     assert_eq!(
         payload.constraints,
@@ -1028,16 +1057,10 @@ fn every_mate_fault_arm_projects_the_payload_it_carries() {
     assert_eq!(payload.instance, Some(id(0)));
 }
 
-/// **Each door keeps its word for each standing**, the two absent
-/// arms included.
-///
-/// The standing tells "a canceled run stopped before the node" from
-/// "the id is not in this document"; a door's tag words are frozen, so
-/// each new arm answers the word that door gave the state before. The
-/// evaluation door already told the two apart (`node_not_evaluated`,
-/// `unknown_node`) and keeps both; every other door answered one word
-/// for both, and still does. A row per door and arm, so a word that
-/// moves reds by name.
+/// **Each door keeps its word for each standing**: a door's tag words
+/// are frozen. A row per door and arm, so a word that moves reds by name.
+/// The evaluation door alone is asked of a run that stopped, and its word
+/// for a node such a run owes is held beside its row.
 #[test]
 fn every_door_keeps_its_word_for_each_standing() {
     use crate::errors::EvalReason;
@@ -1055,18 +1078,16 @@ fn every_door_keeps_its_word_for_each_standing() {
     let node = RecipeNodeId::new(0, 0);
     let through = RecipeNodeId::new(0, 1);
     let arms = [
-        S::NotEvaluated { node },
         S::NotInDocument { node },
         S::Failed { node },
         S::Poisoned { node, through },
     ];
-    type Door = (&'static str, fn(S) -> &'static str, [&'static str; 4]);
-    let ladder = [
-        "node_not_evaluated",
-        "node_not_evaluated",
-        "node_failed",
-        "node_poisoned",
-    ];
+    type Door = (&'static str, fn(S) -> &'static str, [&'static str; 3]);
+    let ladder = ["node_not_evaluated", "node_failed", "node_poisoned"];
+    assert_eq!(
+        eval_reason_tag(EvalReason::Owed(pncad::document::Owed::Stopped)),
+        "node_not_evaluated"
+    );
     let doors: [Door; 9] = [
         (
             "hit test",
@@ -1091,42 +1112,27 @@ fn every_door_keeps_its_word_for_each_standing() {
         (
             "evaluation",
             |s| eval_reason_tag(EvalReason::Standing(s)),
-            [
-                "node_not_evaluated",
-                "unknown_node",
-                "node_failed",
-                "poisoned",
-            ],
+            ["unknown_node", "node_failed", "poisoned"],
         ),
         (
             "export",
             |s| export_error_tag(&ExportError::Standing(s)),
-            ["unknown_node", "unknown_node", "node_failed", "poisoned"],
+            ["unknown_node", "node_failed", "poisoned"],
         ),
         (
             "resolution",
             |s| resolve_indeterminate_tag(&ResolveIndeterminate { standing: s }),
-            [
-                "target_not_evaluated",
-                "target_not_evaluated",
-                "target_failed",
-                "target_poisoned",
-            ],
+            ["target_not_evaluated", "target_failed", "target_poisoned"],
         ),
         (
             "product",
             |s| product_error_tag(&ProductError::Read(s)),
-            [
-                "unknown_node",
-                "unknown_node",
-                "read_failed",
-                "read_poisoned",
-            ],
+            ["unknown_node", "read_failed", "read_poisoned"],
         ),
         (
             "checks",
             |s| checks_error_tag(&ChecksError::Placement(s)),
-            ["placement_without_value"; 4],
+            ["placement_without_value"; 3],
         ),
     ];
     for (door, tag, words) in doors {
@@ -1163,7 +1169,7 @@ fn every_door_keeps_its_word_for_each_standing() {
 ///
 /// **The per-arm words are pinned wherever this fixture reaches the
 /// arm**, which is two of six: `node_gone` on the deleted node and
-/// `target_not_evaluated` on the canceled run. `ResolveIndeterminate`
+/// `target_not_evaluated` on the canceled run (`tags::resolve_owed_tag`). `ResolveIndeterminate`
 /// is constructible — it carries a `NodeStanding`, which carries
 /// `RecipeNodeId`s and nothing else — so the other two of ITS three
 /// are pinned as literals below.
@@ -1176,7 +1182,9 @@ fn every_door_keeps_its_word_for_each_standing() {
 /// and that is the honest statement of this pin's reach.
 #[test]
 fn resolution_status_tags_are_stable() {
-    use crate::tags::{resolution_status_tag, resolve_error_tag, resolve_indeterminate_tag};
+    use crate::tags::{
+        resolution_status_tag, resolve_error_tag, resolve_indeterminate_tag, resolve_owed_tag,
+    };
     use pncad::document::{
         CancelToken, DocEdit, EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, apply,
         evaluate,
@@ -1197,7 +1205,7 @@ fn resolution_status_tags_are_stable() {
             },
             "target_poisoned",
         ),
-        (NodeStanding::NotEvaluated { node }, "target_not_evaluated"),
+        (NodeStanding::NotInDocument { node }, "target_not_evaluated"),
     ] {
         assert_eq!(
             resolve_indeterminate_tag(&ResolveIndeterminate { standing }),
@@ -1224,11 +1232,13 @@ fn resolution_status_tags_are_stable() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
 
     let run = |doc: &ProfileDoc, cancel: &CancelToken| {
         evaluate::<f64>(doc, None, cancel, &EvalOptions::default(), tol)
+            .expect("nothing stops the run")
     };
     let live = CancelToken::new();
     let ev = run(&doc, &live);
@@ -1282,30 +1292,14 @@ fn resolution_status_tags_are_stable() {
         other => panic!("a deleted minting node must fail: {other:?}"),
     }
 
-    // INDETERMINATE: the node is still there and the RUN did not reach
-    // it — a canceled run's suffix, which is the one arm of this state
-    // reachable without breaking a feature. The name is unharmed and
-    // the repair is to evaluate again, which is exactly why this must
-    // not answer `failed`.
+    // INDETERMINATE, of a run that stopped: such a run is no evaluation
+    // to resolve in, so the binding answers for it, under this word.
     let canceled = CancelToken::new();
     canceled.cancel();
-    let partial = run(&doc, &canceled);
-    let verdict = resolve(
-        RunCtx {
-            doc: &doc,
-            eval: &partial,
-        },
-        read,
-        &stored,
-    )
-    .expect("the extrude's read, or none");
-    assert_eq!(resolution_status_tag(&verdict), "indeterminate");
-    match &verdict {
-        Resolution::Indeterminate(cause) => {
-            assert_eq!(resolve_indeterminate_tag(cause), "target_not_evaluated");
-        }
-        other => panic!("a canceled run's suffix must be indeterminate: {other:?}"),
-    }
+    let run = evaluate::<f64>(&doc, None, &canceled, &EvalOptions::default(), tol)
+        .expect_err("the token was canceled");
+    let owed = run.owed(extrude).expect("the run did not reach it");
+    assert_eq!(resolve_owed_tag(owed), "target_not_evaluated");
 }
 
 /// LIB-PYSEL: `SelectRefusal` is `#[non_exhaustive]`, so the tag
@@ -1326,7 +1320,7 @@ fn select_refusal_tags_are_stable() {
     use crate::tags::select_refusal_tag;
     use pncad::document::{Dimension, RecipeNodeId};
     use pncad::geom_core::{BandError, BandField};
-    use pncad::select::{EntityKind, InterrogateError, SelectRefusal};
+    use pncad::select::{EntityKind, InterrogateError, LeanUnread, SelectRefusal};
 
     let name = Box::new(pncad::prelude::StableName {
         kind: EntityKind::Edge,
@@ -1343,10 +1337,17 @@ fn select_refusal_tags_are_stable() {
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::Unreadable {
-            name,
+            name: name.clone(),
             error: InterrogateError::NoSuchName,
         }),
         "unreadable"
+    );
+    assert_eq!(
+        select_refusal_tag(&SelectRefusal::LeanUnread {
+            name,
+            error: LeanUnread::Kind(pncad::prelude::SurfaceKind::Nurbs),
+        }),
+        "lean_unread"
     );
     assert_eq!(
         select_refusal_tag(&SelectRefusal::NotAPlane {
@@ -1657,13 +1658,14 @@ fn expression_evaluation_tags_are_stable() {
     );
     let count = counts
         .var_env::<f64>()
-        .bindings
-        .into_values()
+        .values()
+        .map(|(_, &value)| value)
         .next()
         .expect("counts binds its variable");
     let mut wrong = lengths.var_env::<f64>();
-    for value in wrong.bindings.values_mut() {
-        *value = count;
+    let held: Vec<_> = wrong.values().map(|(var, _)| var).collect();
+    for var in held {
+        wrong.bind(var, count);
     }
     assert_eq!(
         tag(&eval(&read, &wrong).expect_err("the kinds disagree")),
@@ -2303,6 +2305,7 @@ fn node_error_tags_are_the_published_words() {
         PieceShape => "piece_shape",
         UnresolvedRead => "unresolved_read",
         AxisPiece => "axis_piece",
+        LoftStrut => "loft_strut",
         SelectResolve => "select_resolve",
         EmptyOperand => "empty_operand",
         NotFinished => "not_finished",
@@ -2313,6 +2316,7 @@ fn node_error_tags_are_the_published_words() {
         PastSessionBoxComputingFrame => "past_session_box_computing_frame",
         UnfinishedLeaf => "unfinished_leaf",
         MemberOutOfRange => "member_out_of_range",
+        MemberLeftOut => "member_left_out",
         MemberRefused => "member_refused",
         TwoBinders => "two_binders",
         YieldsNothing => "yields_nothing",
@@ -2333,6 +2337,8 @@ fn node_error_tags_are_the_published_words() {
         FoldStep => "fold_step",
         Shell => "shell",
         ShellLaneUnsupported => "shell_lane_unsupported",
+        Draft => "draft",
+        DraftLaneUnsupported => "draft_lane_unsupported",
         WitnessBifurcation => "witness_bifurcation",
         PartNoResolver => "part_no_resolver",
         PartNotHeld => "part_not_held",
@@ -2427,6 +2433,13 @@ fn inner_arm_tags_are_stable() {
             refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
         }))),
         ("shell", Some("thickness"))
+    );
+    assert_eq!(
+        pair(&NodeErrorKind::Draft {
+            error: Box::new(pncad::topo::DraftError::NoWalls),
+            site: Box::default(),
+        }),
+        ("draft", Some("no_walls"))
     );
     assert_eq!(
         pair(&NodeErrorKind::Profile(ProfileError::PlaneNotFinite)),
@@ -2771,18 +2784,21 @@ fn every_edit_arm_projects_the_payload_it_carries() {
             slot: SlotId::Distance,
             expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
             found: Dimension::Angle,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot", "expected", "found"],
     );
     carries(
         &E::StructuralSlotNeedsStructuralEdit {
             slot: SlotId::VDegree,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
     carries(
         &E::NotStructuralSlot {
             slot: SlotId::Radius,
+            read: pncad::profile::ReadAs::Loops,
         },
         &["slot"],
     );
@@ -2801,6 +2817,7 @@ fn every_edit_arm_projects_the_payload_it_carries() {
         slot: SlotId::AxisLine(pncad::document::LineMove::SlideY),
         expected: pncad::document::SlotKind::Is(pncad::document::VarKind::Length),
         found: Dimension::Count,
+        read: pncad::profile::ReadAs::Loops,
     };
     let payload = edit_payload(&mismatch);
     assert_eq!(payload.slot, Some("axis_slide_y"));
@@ -3365,7 +3382,7 @@ fn import_report_row_tags_are_stable() {
 
 #[test]
 fn path_error_tags_are_stable() {
-    use pncad::prelude::{Open, Start, circle, p2, polygon};
+    use pncad::prelude::{End, Open, Start, circle, p2, polygon};
 
     let zero = circle(p2(0.0, 0.0), 0.0, Tol::witness()).expect_err("a zero radius refuses");
     assert_eq!(path_error_tag(&zero), "nonpositive_circle_radius");
@@ -3389,7 +3406,7 @@ fn path_error_tags_are_stable() {
         .line_to(p2(1.0, 0.0), Tol::witness())
         .expect("a leg east")
         .tangent()
-        .tangent_arc_to(Start, Tol::witness())
+        .arc_to(End { p: Start }, Tol::witness())
         .expect_err("no arc spans a chord behind the departure");
     assert_eq!(path_error_tag(&degenerate), "degenerate_arc_chord");
 
@@ -3459,6 +3476,18 @@ fn the_prose_rule_separates_a_display_from_a_debug_dump() {
         "not a document id: \"nope\" — an id is 32 hex digits"
     ));
     assert!(reads_as_prose("Tessellate refused"));
+    // A call spelled with a braced argument is prose; a struct that
+    // hides its fields is not.
+    assert!(reads_as_prose(
+        "declare it: .tangent().arc_to(End { p }) for an arc"
+    ));
+    assert!(reads_as_prose(
+        "trim it by fillet_arc(r, Center { c, winding, p: Start })"
+    ));
+    // The rule's limit: a call whose first field has a value is what
+    // `Debug` writes, so no recourse may spell one.
+    assert!(!reads_as_prose("close it by .arc_to(End { p: Start })"));
+    assert!(!reads_as_prose("Session { .. }"));
 }
 
 /// A blend escalation reads as prose for every decision.
@@ -3663,23 +3692,18 @@ fn a_labelled_document_is_the_same_part_every_time() {
 }
 
 /// The registry's two tag namespaces are pinned, and stated honestly:
-/// this constructs every arm the curated surface can BUILD and asserts
-/// its tag. ONE arm still carries a kernel internal with no public
-/// constructor — [`ChecksError::Band`]'s `BandError` — so its tag is
-/// covered by the exhaustive match alone, which is the real alarm
+/// this constructs arms the curated surface can BUILD and asserts
+/// their tags. The exhaustive match is the real alarm
 /// here: neither enum is `#[non_exhaustive]`, so a kernel arm added
-/// without a tag stops this crate compiling. The shell door's refusal
-/// behind `Escalated`/`Unsupported` is no longer one of them:
-/// `pncad::document` carries the type, so both arms are built and the
-/// refusal's own word is asserted beside them.
+/// without a tag stops this crate compiling.
 ///
 /// What the pin adds over the match is the STRINGS. A tag is the
 /// branchable half of a typed refusal, so renaming one is a surface
 /// break the compiler cannot see.
 #[test]
 fn check_registry_tags_are_stable() {
-    use crate::tags::{check_evidence_tag, checks_error_tag, shell_classify_error_tag};
-    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId, ShellClassifyError};
+    use crate::tags::{check_evidence_tag, checks_error_tag};
+    use pncad::document::{CheckEvidence, ChecksError, RecipeNodeId};
 
     assert_eq!(
         checks_error_tag(&ChecksError::Placement(
@@ -3715,26 +3739,6 @@ fn check_registry_tags_are_stable() {
         "at_rest"
     );
 
-    let refused = ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Escalated {
-            source: refused.clone()
-        }),
-        "escalated"
-    );
-    assert_eq!(
-        check_evidence_tag(&CheckEvidence::Unsupported {
-            source: refused.clone()
-        }),
-        "unsupported"
-    );
-    assert_eq!(shell_classify_error_tag(&refused), "zero_volume");
     assert_eq!(
         check_evidence_tag(&CheckEvidence::NotAtRest { errors: Vec::new() }),
         "not_at_rest"
@@ -3749,17 +3753,10 @@ fn check_registry_tags_are_stable() {
 /// read off, and this pin says what each arm puts on the wire: the
 /// exact set it CARRIES, in publication order, with the rest `None`.
 ///
-/// **Every arm is built here.** `Escalated` and `Unsupported` hold the
-/// shell door's refusal, which `pncad::document` carries beside the
-/// evidence that rides it, and `NotAtRest` the validator's findings, so
-/// a value can be named and the table is total: each of those three
-/// carries the refusal's own word beside the sentence it renders.
-///
-/// Some are unreachable from Python entirely (the shell door
-/// escalating on a gathered subject, most of the at-rest check's
-/// could-not-look reasons), so this is where their projection is
-/// pinned at all: `tests/test_checks.py` and `tests/test_interference.py`
-/// read the rest.
+/// Some are unreachable from Python entirely (a body that does not
+/// finish, most of the at-rest check's could-not-look reasons), so this
+/// is where their projection is pinned at all: `tests/test_checks.py` and
+/// `tests/test_interference.py` read the rest.
 #[test]
 fn every_check_evidence_arm_projects_the_payload_it_carries() {
     use crate::check_payload::check_payload;
@@ -3784,33 +3781,8 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
         &["actual", "expected"],
     );
 
-    // The two arms that hold another door's refusal: its sentence and
-    // its own word, which is the half a caller branches on.
-    let refused = pncad::document::ShellClassifyError::ZeroVolume {
-        shell: pncad::topo::ShellKey::default(),
-        verdict: pncad::geom_brep::recourse::Classified {
-            margin: pncad::geom_core::MarginDiag::value(5.0e-10),
-            band: pncad::geom_core::Band::new(1e-9, 1e-8).expect("a band"),
-        },
-    };
-    carries(
-        &E::Escalated {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    carries(
-        &E::Unsupported {
-            source: refused.clone(),
-        },
-        &["reason", "inner_variant"],
-    );
-    assert_eq!(
-        check_payload(&E::Escalated { source: refused }).inner_variant,
-        Some("zero_volume")
-    );
     // The body tier 3 refused: the first finding's sentence and its own
-    // word, as the shell door's refusal crosses.
+    // word, which is the half a caller branches on.
     let not_at_rest = E::NotAtRest {
         errors: vec![pncad::topo::ValidationError::NegativeVolume {
             solid: pncad::topo::SolidKey::default(),
@@ -3918,6 +3890,17 @@ fn every_check_evidence_arm_projects_the_payload_it_carries() {
             "the validator's own sentence for {word}"
         );
     }
+    let capped = at_rest(A::CapReached {
+        node: box_doc("capped").2,
+        refusal: pncad::document::NodeErrorKind::RecordRefused.into(),
+        capped: geom_core::test_support::sample_capped_for_a_refusals_text(
+            pncad::geom_brep::offset_fit::OFFSET_FIT_SAMPLE_CAP,
+            1,
+            1,
+        ),
+    });
+    carries(&capped, &["reason", "at_rest_variant"]);
+    assert_eq!(check_payload(&capped).at_rest_variant, Some("cap_reached"));
     let not_gathered = at_rest(A::NotGathered(
         pncad::document::ProductError::EmptyProduct.into(),
     ));
@@ -3988,12 +3971,6 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
              through `typed_err`, whose assertion is live in every \
              profile. Message: {message}"
         );
-        assert!(
-            !message.contains(" { "),
-            "the struct-brace fingerprint is exactly what \
-             `reads_as_prose` rejects, and a payload that regained a \
-             `Debug` rendering is how it comes back: {message}"
-        );
     }
 
     // The prose names what touched and where, in words — the keys
@@ -4032,42 +4009,60 @@ fn the_census_findings_read_as_prose_by_this_crate_s_own_rule() {
 #[test]
 fn every_validation_finding_carries_every_word_its_arm_has() {
     use crate::validation::{Finding, project};
+    use pncad::prelude::{Band, Indeterminate, MarginDiag};
     use pncad::topo::{
         CensusContact, CensusSubject, CensusUnsupportedCause, ContactReach, ContactRefusal,
-        EntityId, ValidationError,
+        EntityId, Undecidable, ValidationError,
     };
 
     // The arm whose subject is ONE entity: the recourse is that
     // carrier's, so the kind of carrier is the word a caller acts on.
-    assert_eq!(
-        project(&ValidationError::CensusUnsupported {
-            subject: CensusSubject::Entity(EntityId::Edge(Default::default())),
-            // The cause is threaded, not read: this crate projects
-            // the SUBJECT and has no word for the cause yet, which is
-            // LIB's row. `what` is production's own string, from
-            // `topo::boolean::contact_verify`'s Rest-ladder arm.
-            cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
-                what: "a glued face's surface kind is outside the Rest ladder's \
+    // One read to decide a pair says so, and names the pair's kinds too.
+    let edge = EntityId::Edge(Default::default());
+    let face = EntityId::Face(FaceKey::default());
+    let vertex = EntityId::Vertex(Default::default());
+    for (subject, subject_kind, pair_kinds) in [
+        (CensusSubject::Entity(edge), "entity", None),
+        (
+            CensusSubject::CellOfPair {
+                cell: edge,
+                a: vertex,
+                b: face,
+            },
+            "cell_of_pair",
+            Some(("vertex", "face")),
+        ),
+    ] {
+        assert_eq!(
+            project(&ValidationError::CensusUnsupported {
+                subject,
+                // The cause is threaded, not read: this crate projects
+                // the SUBJECT and has no word for the cause yet, which is
+                // LIB's row. `what` is production's own string, from
+                // `topo::boolean::contact_verify`'s Rest-ladder arm.
+                cause: CensusUnsupportedCause::ContactLane(ContactRefusal::NotCertifiable {
+                    what: "a glued face's surface kind is outside the Rest ladder's \
                        inventory (plane, sphere, cylinder, torus, cone)",
-                reach: ContactReach::NoLane,
+                    reach: ContactReach::NoLane,
+                }),
             }),
-        }),
-        Finding {
-            variant: "census_unsupported",
-            subject_kind: Some("entity"),
-            entity_kind: Some("edge"),
-            contact_kind: None,
-            crossing_side: None,
-            stale_kind: None,
-            ring_contact_kind: None,
-            volume: None,
-        }
-    );
+            Finding {
+                variant: "census_unsupported",
+                subject_kind: Some(subject_kind),
+                entity_kind: Some("edge"),
+                pair_kinds,
+                contact_kind: None,
+                crossing_side: None,
+                stale_kind: None,
+                ring_contact_kind: None,
+                volume: None,
+            }
+        );
+    }
 
     // The arm whose subject is a candidate CONTACT: the recourse is
-    // the declaration protocol instead, and both sides are faces by
-    // construction — so there is no entity kind to name, and `None`
-    // says that rather than repeating "face" twice.
+    // the declaration protocol instead, and it is no one entity's, so
+    // there is no entity kind to name.
     assert_eq!(
         project(&ValidationError::CensusLaneUnsupported {
             subject: CensusSubject::FacePair(FaceKey::default(), FaceKey::default()),
@@ -4076,6 +4071,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "census_lane_unsupported",
             subject_kind: Some("face_pair"),
             entity_kind: None,
+            pair_kinds: Some(("face", "face")),
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -4083,6 +4079,32 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             volume: None,
         }
     );
+
+    // The two arms that carry a pair and no subject.
+    let band = Band::new(1e-9, 1e-8).expect("a band");
+    for undecided in [
+        ValidationError::CensusEscalated {
+            a: edge,
+            b: face,
+            cause: Indeterminate {
+                margin: MarginDiag::value(5e-9),
+                band,
+                predicate: None,
+                terminal_sliver: false,
+            },
+        },
+        ValidationError::CensusUndecidable {
+            a: edge,
+            b: face,
+            what: "a reason",
+            fault: None,
+            reason: Undecidable::MayOverlap,
+        },
+    ] {
+        let said = project(&undecided);
+        assert_eq!(said.pair_kinds, Some(("edge", "face")), "{undecided:?}");
+        assert_eq!(said.subject_kind, None, "{undecided:?}");
+    }
 
     // The coincidence arm, whose payload is the branch the issue this
     // unit closes was raised about: declare-this versus
@@ -4101,7 +4123,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
     );
 
     // An arm whose payload projects to no word at all, and the shape
-    // every such arm takes: the variant alone, five `None`s beside it,
+    // every such arm takes: the variant alone, `None`s beside it,
     // so `getattr` never raises on a finding a caller did not expect.
     // Check 7's subject is a solid, and a solid key is not a word.
     assert_eq!(
@@ -4112,6 +4134,7 @@ fn every_validation_finding_carries_every_word_its_arm_has() {
             variant: "negative_volume",
             subject_kind: None,
             entity_kind: None,
+            pair_kinds: None,
             contact_kind: None,
             crossing_side: None,
             stale_kind: None,
@@ -4271,13 +4294,6 @@ fn every_ring_contact_arm_projects_the_payload_it_carries() {
         }),
         Some("edge_edge_point")
     );
-    assert_eq!(
-        word(RingContact::Circles {
-            ring_loop: Default::default(),
-            outer_loop: Default::default(),
-        }),
-        Some("circle_circle")
-    );
 
     // Two rings meeting carry the pair's contact, read by the same words.
     assert_eq!(
@@ -4383,7 +4399,8 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
             // value's number by its constraint, a list's entry by its
             // position, a constraint's side by its constraint and which
             // side, a value's direction or axis by its constraint, an
-            // indexed read's index by its seat, and a drawn
+            // indexed read's index by its seat, a left-out member's by
+            // its entry and its key, and a drawn
             // profile's traced face by its place among the faces it
             // reads, none of which the word carries.
             None => assert!(
@@ -4391,6 +4408,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                     word,
                     "program"
                         | "station_slide"
+                        | "strut_fraction"
                         | "station_spin"
                         | "value_slide"
                         | "value_spin"
@@ -4398,6 +4416,7 @@ fn every_slot_word_reads_back_to_the_slot_it_names() {
                         | "member"
                         | "cut"
                         | "index"
+                        | "left_out"
                         | "measured"
                         | "cleared"
                         | "side"
@@ -4717,7 +4736,7 @@ fn an_empty_profile_is_one_word_at_every_sweep() {
 fn ring_pair_words_are_the_outer_contact_words() {
     use crate::tags::{ring_contact_tag, ring_pair_contact_tag};
     use pncad::topo::{RingContact as O, RingPairContact as P};
-    let (v, e, l) = (VertexKey::default(), Default::default(), Default::default());
+    let (v, e) = (VertexKey::default(), Default::default());
     let pairs = [
         (
             O::Vertex {
@@ -4757,16 +4776,6 @@ fn ring_pair_words_are_the_outer_contact_words() {
             P::OtherVertexOnEdge {
                 other_vertex: v,
                 ring_edge: e,
-            },
-        ),
-        (
-            O::Circles {
-                ring_loop: l,
-                outer_loop: l,
-            },
-            P::Circles {
-                ring_loop: l,
-                other_loop: l,
             },
         ),
         (
@@ -5869,10 +5878,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "ErrorClass::class_name",
-        literals: 35,
+        literals: 36,
         held_by: &[Holder::Test {
             name: "error_classes_name_the_python_hierarchy",
-            holds: "the 36 class names, against a SECOND exhaustive match, so a new \
+            holds: "the 37 class names, against a SECOND exhaustive match, so a new \
                     class stops the build",
         }],
     },
@@ -5967,6 +5976,14 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
         ],
     },
     MintingItem {
+        owner: "has_debug_fields",
+        literals: 4,
+        held_by: &[Holder::Test {
+            name: "the_prose_rule_separates_a_display_from_a_debug_dump",
+            holds: "the predicate over both fingerprints",
+        }],
+    },
+    MintingItem {
         owner: "is_bare_camel_token",
         literals: 1,
         held_by: &[Holder::Test {
@@ -5986,15 +6003,15 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "pose_admits_tag",
-        literals: 6,
+        literals: 8,
         held_by: &[Holder::Test {
             name: "pose_admits_tags_are_stable",
-            holds: "the six words",
+            holds: "the eight words",
         }],
     },
     MintingItem {
         owner: "reads_as_prose",
-        literals: 1,
+        literals: 0,
         held_by: &[Holder::Test {
             name: "the_prose_rule_separates_a_display_from_a_debug_dump",
             holds: "the predicate over both fingerprints",
@@ -6010,10 +6027,10 @@ const ERRORS_MINTING_ITEMS: &[MintingItem] = &[
     },
     MintingItem {
         owner: "var_kind_tag",
-        literals: 16,
+        literals: 18,
         held_by: &[Holder::Test {
             name: "var_kind_tags_are_stable",
-            holds: "the sixteen words, and the scalar kinds against `dimension_tag`",
+            holds: "the eighteen words, and the scalar kinds against `dimension_tag`",
         }],
     },
 ];
@@ -8036,6 +8053,7 @@ const NODE_KIND_ROSTER: &[&str] = &[
     "assertion",
     "chamfer",
     "datum",
+    "draft",
     "extrude",
     "fillet",
     "hollow_tube",
@@ -8206,6 +8224,7 @@ mod product_memo_rows {
             &d::EvalOptions::default(),
             Tol::witness(),
         )
+        .expect("nothing stops the run")
     }
 
     /// Gathers performed while `body` ran.
@@ -8417,8 +8436,9 @@ mod product_memo_rows {
         let (doc, _, _) = box_doc("memo-paired");
         let (other, _, _) = box_doc("memo-paired-other");
         let ev = evaluated(&doc);
-        assert!(ProductMemo::paired(&ev, doc.id()).is_ok());
-        let mispaired = ProductMemo::paired(&ev, other.id()).expect_err("a foreign document");
+        assert!(ProductMemo::paired(ev.document, doc.id()).is_ok());
+        let mispaired =
+            ProductMemo::paired(ev.document, other.id()).expect_err("a foreign document");
         assert_eq!(mispaired.expected, other.id());
         assert_eq!(mispaired.found, doc.id());
     }

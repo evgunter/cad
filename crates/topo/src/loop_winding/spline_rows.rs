@@ -3,13 +3,13 @@
 //! arc, and the windings of loops whose area is their bulges'.
 
 use super::*;
-use crate::loop_winding::LoopWindingRead;
 use core::f64::consts::FRAC_1_SQRT_2;
 use geom::NurbsCurve3;
-use geom_core::Dual64;
+use geom_brep::props::{SegmentKind, SegmentQ, SegmentTerm, closed_segment_term, segment_kind};
 use geom_core::interval::Interval;
 use geom_core::spline::{KnotVector, Knots};
 use geom_core::test_support::RawEnds as _;
+use geom_core::{Dual64, Point3};
 
 fn band() -> geom_core::Band {
     geom_core::Band::linear(geom_core::Tol::witness()).unwrap()
@@ -47,7 +47,7 @@ fn parabola(h: f64, lift: f64) -> Curve3<f64> {
 
 /// The quarter of the circle of radius `r` about the origin from
 /// `(r, 0)` to `(0, r)`, as the rational quadratic.
-fn quarter(r: f64) -> Curve3<f64> {
+pub(crate) fn quarter(r: f64) -> Curve3<f64> {
     spline(
         vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
         2,
@@ -66,12 +66,11 @@ fn lifted(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> (Curve3<Interval>, (In
 
 /// The winding about `+z` of the open run along `carrier` over `span`,
 /// closed by its straight chord.
-fn run_winding(carrier: &Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -> Winding {
+fn run_winding(carrier: &Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -> LoopWinding {
     let (ta, tb) = if forward { (t0, t1) } else { (t1, t0) };
-    Body::<f64>::winding_of_steps(
+    wind_steps(
         &[(carrier.eval(ta), Some(((carrier, (t0, t1)), forward)))],
         carrier.eval(tb),
-        None,
         true,
         Vec3::unit_z(),
         band(),
@@ -110,15 +109,14 @@ fn a_polynomial_arcs_bulge_is_its_closed_form_area() {
     }
 }
 
-/// **A rational arc's bulge is enclosed, and decided at a certifying
-/// scalar**: the quarter circle of radius 2 over `(t0, t1)` cuts
-/// `R²(Δ − sin Δ)/2` off its chord, `Δ` the angle between its ends. The
-/// enclosure holds twice that at the first piece count, under `1e-5` m²
-/// wide, and at the second, under `1e-9`; the run it closes with its chord winds with the arc's
-/// traversal at `f64`, and has no winding at a dual, which holds no
-/// certified lane.
+/// **A rational arc's bulge is enclosed, and decided at every scalar**: the
+/// quarter circle of radius 2 over `(t0, t1)` cuts `R²(Δ − sin Δ)/2` off its
+/// chord, `Δ` the angle between its ends. The enclosure holds twice that at
+/// 16 pieces, under `1e-5` m² wide, and at 128, under `1e-9`; the run it
+/// closes with its chord winds with the arc's traversal at `f64`, and at a
+/// dual, which holds no certified lane and is read on its values.
 #[test]
-fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
+fn a_rational_arc_is_enclosed_and_winds() {
     let r = 2.0;
     let carrier = quarter(r);
     assert_eq!(segment_kind(&carrier), SegmentKind::Enclosed);
@@ -138,13 +136,13 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
             let (c, span) = lifted(&carrier, (t0, t1));
             let edge = SegmentQ::of((&c, span), forward).expect("the enclosure builds");
             let term = |pieces| edge.term(pieces).unwrap().expect("a spline has a term");
-            let SegmentTerm { bulge, length } = term(ENCLOSURE_PIECES[0]);
+            let SegmentTerm { bulge, length } = term(16);
             // The finer count is read one way round: it is the cost.
-            let finer = forward.then(|| (1, term(ENCLOSURE_PIECES[1]).bulge.z, 1e-9));
-            for (count, got, width) in [(0, bulge.z, 1e-5)].into_iter().chain(finer) {
+            let finer = forward.then(|| (128, term(128).bulge.z, 1e-9));
+            for (pieces, got, width) in [(16, bulge.z, 1e-5)].into_iter().chain(finer) {
                 assert!(
                     got.lo() <= want && want <= got.hi() && got.hi() - got.lo() < width,
-                    "{t0}..{t1} forward {forward}, count {count}: [{}, {}] against {want}",
+                    "{t0}..{t1} forward {forward}, {pieces} pieces: [{}, {}] against {want}",
                     got.lo(),
                     got.hi()
                 );
@@ -156,31 +154,30 @@ fn a_rational_arc_is_enclosed_and_winds_at_a_certifying_scalar() {
                 r * delta
             );
             let sign = if forward {
-                Sign::Positive
+                NonzeroSign::Positive
             } else {
-                Sign::Negative
+                NonzeroSign::Negative
             };
             let wound = run_winding(&carrier, (t0, t1), forward);
             assert!(
-                matches!(wound, Ok(Ok(Decided { sign: s, .. })) if s == sign),
+                wound == LoopWinding::Wound(Ok(sign)),
                 "{t0}..{t1} forward {forward}: {wound:?}"
             );
         }
     }
     let dual = carrier.fixture_at(geom_core::lift::Embed);
     let span = (Dual64::constant(0.0), Dual64::constant(1.0));
-    let wound = Body::<Dual64>::winding_of_steps(
+    let wound = wind_steps(
         &[(dual.eval(span.0), Some(((&dual, span), true)))],
         dual.eval(span.1),
-        None,
         true,
         Vec3::unit_z().map(Dual64::constant),
         band(),
     );
     assert_eq!(
-        wound.map(|w| w.map(|d| d.sign)),
-        Err(Unwound::Uncertified),
-        "a dual holds no certified lane"
+        wound,
+        LoopWinding::Wound(Ok(NonzeroSign::Positive)),
+        "at a dual"
     );
 }
 
@@ -204,7 +201,7 @@ fn a_degree_past_the_exact_rule_is_read_by_its_enclosure() {
     let (c, span) = lifted(&carrier, (0.0, 1.0));
     let bulge = SegmentQ::of((&c, span), true)
         .expect("the enclosure builds")
-        .term(ENCLOSURE_PIECES[0])
+        .term(16)
         .unwrap()
         .expect("a spline has a term")
         .bulge;
@@ -217,13 +214,7 @@ fn a_degree_past_the_exact_rule_is_read_by_its_enclosure() {
     );
     let wound = run_winding(&carrier, (0.0, 1.0), true);
     assert!(
-        matches!(
-            wound,
-            Ok(Ok(Decided {
-                sign: Sign::Negative,
-                ..
-            }))
-        ),
+        matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Negative))),
         "{wound:?}"
     );
 }
@@ -248,28 +239,24 @@ fn a_lens_of_two_arcs_winds_by_its_bulges() {
         (a, Some(((&above, span), true))),
         (b, Some(((&below, span), false))),
     ];
-    let wind = |steps: &[Step<'_, f64>]| {
-        Body::<f64>::winding_of_steps(steps, a, None, false, Vec3::unit_z(), band())
+    let wind = |steps: &[(Point3<f64>, Option<Traversed<'_, f64>>)]| {
+        wind_steps(steps, a, false, Vec3::unit_z(), band())
     };
-    let terms: Vec<_> = ccw
-        .iter()
-        .map(|&(p, c)| (p, c.and_then(|(c, fwd)| closed_segment_term(c, fwd))))
-        .collect();
-    let (area, perimeter) = winding_sum(&terms, a, None, false, Vec3::unit_z());
+    let (area, perimeter) = Region::of(step_sides(&ccw, a, false), 0, Vec3::unit_z())
+        .unwrap()
+        .measure()
+        .expect("each arc has a closed form");
     assert!(
         (area - (4.0 / 3.0) * 0.75).abs() <= 1e-15,
         "twice the lens's area: {area}"
     );
     assert!(perimeter >= 2.0, "the lever holds both chords: {perimeter}");
     for (name, steps, want) in [
-        ("counter-clockwise", &ccw, Sign::Positive),
-        ("clockwise", &cw, Sign::Negative),
+        ("counter-clockwise", &ccw, NonzeroSign::Positive),
+        ("clockwise", &cw, NonzeroSign::Negative),
     ] {
         let wound = wind(steps);
-        assert!(
-            matches!(wound, Ok(Ok(Decided { sign, .. })) if sign == want),
-            "{name}: {wound:?}"
-        );
+        assert!(wound == LoopWinding::Wound(Ok(want)), "{name}: {wound:?}");
     }
     // The quarter circle from `(2, 0)` to `(0, 2)` and a parabola
     // sagging toward the origin from its chord.
@@ -281,25 +268,18 @@ fn a_lens_of_two_arcs_winds_by_its_bulges() {
         vec![1.0; 3],
     );
     let (p, q) = (Point3::new(2.0, 0.0, 0.0), Point3::new(0.0, 2.0, 0.0));
-    let wound = Body::<f64>::winding_of_steps(
+    let wound = wind_steps(
         &[
             (p, Some(((&arc, span), true))),
             (q, Some(((&sag, span), false))),
         ],
         p,
-        None,
         false,
         Vec3::unit_z(),
         band(),
     );
     assert!(
-        matches!(
-            wound,
-            Ok(Ok(Decided {
-                sign: Sign::Positive,
-                ..
-            }))
-        ),
+        matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Positive))),
         "the rational lens: {wound:?}"
     );
 }
@@ -318,8 +298,12 @@ fn an_arc_standing_off_the_plane_winds_as_its_projection() {
             off.x != 0.0 || off.y != 0.0,
             "{span:?}: the premise, an arc off the plane: {off:?}"
         );
-        let sign = |c| run_winding(c, span, true).map(|w| w.map(|d| d.sign));
-        assert_eq!(sign(&flat), Ok(Ok(Sign::Negative)), "{span:?}");
+        let sign = |c| run_winding(c, span, true);
+        assert_eq!(
+            sign(&flat),
+            LoopWinding::Wound(Ok(NonzeroSign::Negative)),
+            "{span:?}"
+        );
         assert_eq!(sign(&raised), sign(&flat), "{span:?}");
     }
 }
@@ -378,11 +362,10 @@ fn polygon(carrier: &Curve3<f64>, (t0, t1): (f64, f64), n: u32) -> (f64, f64) {
 
 /// The winding about `+z` at `band` of the open run forward along
 /// `carrier` over `span`, closed by its straight chord.
-fn run_winding_at(carrier: &Curve3<f64>, span: (f64, f64), band: geom_core::Band) -> Winding {
-    Body::<f64>::winding_of_steps(
+fn run_winding_at(carrier: &Curve3<f64>, span: (f64, f64), band: geom_core::Band) -> LoopWinding {
+    wind_steps(
         &[(carrier.eval(span.0), Some(((carrier, span), true)))],
         carrier.eval(span.1),
-        None,
         true,
         Vec3::unit_z(),
         band,
@@ -421,13 +404,7 @@ fn a_quiet_span_of_a_fast_carrier_is_not_wound_zero() {
         );
         let wound = run_winding_at(&carrier, span, micron_band());
         assert!(
-            matches!(
-                wound,
-                Ok(Ok(Decided {
-                    sign: Sign::Negative,
-                    ..
-                }))
-            ),
+            matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Negative))),
             "far {far}: {wound:?}"
         );
     }
@@ -439,9 +416,8 @@ fn a_quiet_span_of_a_fast_carrier_is_not_wound_zero() {
 /// rest, runs past the fast start. Its lever is within a quarter of an
 /// inscribed polygon's length, where the carrier's speed sup times the
 /// span is hundreds to thousands of times it; and at `ε = 10⁻⁶` the run
-/// it closes with its chord, about 5 mm wide, winds clockwise at the
-/// first piece count, where the loose lever escalated at the finest or
-/// read no area.
+/// it closes with its chord, about 5 mm wide, winds clockwise, where the
+/// loose lever would escalate at the finest count or read no area.
 #[test]
 fn a_wide_weight_arc_past_a_fast_start_is_decided() {
     let span = (0.12, 0.9);
@@ -451,7 +427,7 @@ fn a_wide_weight_arc_past_a_fast_start_is_decided() {
         let (c, lifted_span) = lifted(&carrier, span);
         let lever = SegmentQ::of((&c, lifted_span), true)
             .expect("the enclosure builds")
-            .term(ENCLOSURE_PIECES[0])
+            .term(16)
             .unwrap()
             .expect("a spline has a term")
             .length;
@@ -463,13 +439,7 @@ fn a_wide_weight_arc_past_a_fast_start_is_decided() {
         assert!(area < 0.0, "start {start}: the premise, a clockwise run");
         let wound = run_winding_at(&carrier, span, micron_band());
         assert!(
-            matches!(
-                wound,
-                Ok(Ok(Decided {
-                    sign: Sign::Negative,
-                    ..
-                }))
-            ),
+            matches!(wound, LoopWinding::Wound(Ok(NonzeroSign::Negative))),
             "start {start}: {wound:?}"
         );
     }
@@ -488,73 +458,80 @@ fn weight_lens(delta: f64) -> [Curve3<f64>; 2] {
     [quarter(2.0), fatter]
 }
 
-/// The lens's margin at `pieces` per span, at the interval scalar.
-fn lens_margin([out, back]: &[Curve3<f64>; 2], pieces: usize) -> Margin<Interval> {
-    let span = (0.0, 1.0);
-    let point = |p: Point3<f64>| p.map(Interval::from_certified);
-    let term = |c: &Curve3<f64>, forward| {
-        let (c, span) = lifted(c, span);
-        SegmentQ::of((&c, span), forward)
-            .expect("the enclosure builds")
-            .term(pieces)
-            .unwrap()
-    };
-    let (p, q) = (point(out.eval(0.0)), point(out.eval(1.0)));
-    let points = [(p, term(out, true)), (q, term(back, false))];
-    let (area, perimeter) = winding_sum(
-        &points,
-        p,
-        None,
-        false,
-        Vec3::<f64>::unit_z().map(Interval::from_certified),
-    );
-    Margin::over_lever(area, perimeter)
+/// **A turn is read at the coarsest count that settles it, and no count
+/// is taken that was not needed**: a lens between two rational arcs a
+/// hundredth apart in their middle weight, about 5 mm across, is settled
+/// at 4 pieces. Of one a millionth apart, about `5·10⁻⁷` m across,
+/// each enclosure of its area up to 16 pieces straddles zero, and 128 read
+/// the turn at `ε = 10⁻⁹`, one way round and the other.
+#[test]
+fn a_lens_is_read_at_the_coarsest_count_that_settles_it() {
+    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
+    for (delta, counts) in [(1e-2, &[1, 4][..]), (1e-6, &[1, 4, 16, 128])] {
+        let [out, back] = &weight_lens(delta);
+        let (span, p, q) = ((0.0, 1.0), out.eval(0.0), out.eval(1.0));
+        let ways = [
+            ([(p, out, true), (q, back, false)], NonzeroSign::Negative),
+            ([(p, back, true), (q, out, false)], NonzeroSign::Positive),
+        ];
+        for (steps, want) in ways {
+            let steps = steps.map(|(p, c, fwd)| (p, Some(((c, span), fwd))));
+            let region = Region::of(step_sides(&steps, p, false), 0, Vec3::unit_z()).unwrap();
+            assert_eq!(region.turn(band), Ok(want), "{delta}");
+            assert_eq!(region.pieces_read(), counts, "{delta} {want:?}");
+        }
+    }
 }
 
-/// **The refinement ladder reads past its first count on a spline**: a
-/// lens between two rational arcs a millionth apart in their middle
-/// weight has a margin of about `2.5·10⁻⁷` m, which the first count's
-/// enclosure straddles zero on and the second decides at `ε = 10⁻⁹`.
+/// **The area and the length are the loop's from vertex to vertex**: a
+/// quarter disc whose two vertices stand off its arc's ends, the arc a
+/// circle's, in closed form, and a rational spline's, by its enclosure, run either
+/// way. Red where the gaps at an arc's ends are left out of the sum.
 #[test]
-fn a_thin_rational_lens_is_decided_at_a_finer_count() {
-    let band = geom_core::Band::linear_at(geom_core::Tol::witness(), 1e-9).unwrap();
-    let lens = weight_lens(1e-6);
-    let decided = |pieces| {
-        crate::validate::decide(
-            LoopWindingRead::EnclosureRefine,
-            lens_margin(&lens, pieces),
-            band,
-        )
-    };
-    assert!(
-        decided(ENCLOSURE_PIECES[0]).is_err(),
-        "the premise, a first count that does not decide: {:?}",
-        lens_margin(&lens, ENCLOSURE_PIECES[0])
-    );
-    assert_eq!(decided(ENCLOSURE_PIECES[1]), Ok(Sign::Negative));
-    let [out, back] = &lens;
-    let (span, p) = ((0.0, 1.0), out.eval(0.0));
-    let wound = Body::<f64>::winding_of_steps(
-        &[
-            (p, Some(((out, span), true))),
-            (out.eval(1.0), Some(((back, span), false))),
-        ],
-        p,
-        None,
-        false,
+fn a_curved_edges_area_is_joined_to_its_vertices() {
+    let circle = Curve3::circle(
+        Point3::new(0.0, 0.0, 0.0),
         Vec3::unit_z(),
-        band,
+        geom_core::Size::fixture(1.0),
+        Vec3::unit_x(),
     );
-    assert!(
-        matches!(
-            wound,
-            Ok(Ok(Decided {
-                sign: Sign::Negative,
-                ..
-            }))
-        ),
-        "{wound:?}"
-    );
+    let half_pi = core::f64::consts::FRAC_PI_2;
+    let at = |[x, y]: [f64; 2]| Point3::new(x, y, 0.0);
+    let (a, b) = ([1.03, -0.02], [-0.04, 1.01]);
+    // The arc's own, and what the vertex at each end adds to it.
+    let twice = half_pi - a[1] - b[0];
+    let legs = f64::hypot(a[0], a[1]) + f64::hypot(b[0], b[1]);
+    let gaps = f64::hypot(0.03, 0.02) + f64::hypot(0.04, 0.01);
+    let length = half_pi + legs + gaps;
+    for (carrier, span) in [(circle, (0.0, half_pi)), (quarter(1.0), (0.0, 1.0))] {
+        for (from, to, forward, way) in [(a, b, true, 1.0), (b, a, false, -1.0)] {
+            let steps = [
+                (at(from), Some(((&carrier, span), forward))),
+                (at(to), None),
+            ];
+            let centre = at([0.0; 2]);
+            let region = Region::of(step_sides(&steps, centre, true), 0, Vec3::unit_z()).unwrap();
+            let read = region.measure().map_or_else(
+                || region.enclosure(16).unwrap(),
+                |(area, length)| {
+                    (
+                        Interval::from_certified(area),
+                        Interval::from_certified(length),
+                    )
+                },
+            );
+            // An enclosed length is a bound from above.
+            let slack = if region.measure().is_some() {
+                1e-12
+            } else {
+                0.01
+            };
+            for (got, want, over) in [(read.0, way * twice, 1e-12), (read.1, length, slack)] {
+                let held = got.lo() - over <= want && want <= got.hi() + 1e-12;
+                assert!(held, "{carrier:?}: {got:?} for {want}");
+            }
+        }
+    }
 }
 
 /// A clamped non-rational carrier of `degree` over `interior` knots,
@@ -584,7 +561,7 @@ fn wavy(degree: usize, interior: &[f64], scale: f64, offset: f64) -> Curve3<f64>
 /// the origin and at 1 cm and 100 m a thousand sizes off it. The closed
 /// bulge along the normal is the Richardson limit of two inscribed
 /// polygons' to `10⁻⁹` of the scale squared, negated for the reversed
-/// traversal to the bit; the enclosure at the first count holds it and is
+/// traversal to the bit; the enclosure at 16 pieces holds it and is
 /// under `10⁻⁵` of the scale squared wide; and neither length term is
 /// under the polygon's.
 fn closed_form_and_enclosure_agree_with_a_polygon(degree: usize, interior: &[f64]) {
@@ -613,7 +590,7 @@ fn closed_form_and_enclosure_agree_with_a_polygon(degree: usize, interior: &[f64
                 length: bound,
             } = SegmentQ::of((&c, lifted_span), true)
                 .expect("the enclosure builds")
-                .term(ENCLOSURE_PIECES[0])
+                .term(16)
                 .unwrap()
                 .expect("a spline has a term");
             let (lo, hi) = (enclosed.z.lo(), enclosed.z.hi());

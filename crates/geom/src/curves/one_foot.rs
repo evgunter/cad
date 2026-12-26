@@ -27,15 +27,16 @@
 //!   along the carrier as its reach: every candidate the bracket holds
 //!   lies within that length of the admitted one, and the root does.
 //!
-//! **What reaches a node's verdict log** is the admission alone. The
-//! search's decisions are its scalar's route, a proof at one scalar and a
-//! pose at the other, so the two lanes would log rows the other cannot
-//! have; they are held off the log (ledger row F55 in
-//! `docs/predicate-dimension-audit.md`). A search that shows no foot
-//! would forward an escalation it left live; none does today, since each
-//! refused attempt's record is superseded inside it, and a refused search
-//! costs the driver no cue because its callers escalate or decide on
-//! their own.
+//! **What reaches a node's verdict log** depends on what the caller asks
+//! for, and the door it asks through says which (ledger row F55 in
+//! `docs/predicate-dimension-audit.md`). Which decisions a search and its
+//! admission take is the scalar's route: a proof at one scalar and a pose
+//! at the other, and a point can admit a foot where a box holds an end.
+//! - **A place to read on from** ([`crate::Foot`],
+//!   [`crate::Curve3::seek_foot`]) leaves nothing: what is read there
+//!   decides, on its own rows.
+//! - **The foot as the answer** ([`crate::Curve3::settle_foot`]) is one
+//!   question, `FootRead::Found`, whose record is that a foot was found.
 //!
 //! The bracket proves a root, not that it is the only one: a bracket
 //! about a hairpin's two feet holds both, and a reader decides for every
@@ -46,9 +47,15 @@
 //! tangent of the equation the root solves, `dt/dp = −(∂g/∂p)/g′(t)`
 //! with `g′ = C″·(q − C) − |C′|²`, refusing where `g′` is not decided
 //! nonzero (`FootRead::LiftSlope`). No tangent is set to zero.
+//!
+//! **A root of another equation is stored the same way**
+//! ([`StoresFoot::found`]): a closest pair, a contact, a point read at one.
+//! Its search ran on the value channel, its caller has decided what it
+//! needs of it there, and the dual side adds the tangent of the equation
+//! that the caller says it solves.
 
-use geom_core::k_stats::{detached, prove, splice, splice_superseded};
-use geom_core::solved::{Checked, Reach, Unadmitted, decide_admit};
+use geom_core::k_stats::{detached, prove, sealed, splice, splice_superseded};
+use geom_core::solved::{CandidateBound, Checked, Unadmitted, decide_admit};
 use geom_core::{Band, Decide, Dual, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 geom_core::decisions! {
@@ -64,12 +71,17 @@ geom_core::decisions! {
         BandEnd,
         /// Whether every candidate the enclosure holds is a foot.
         On,
+        /// Whether a foot is found, the one question of
+        /// [`crate::Curve3::settle_foot`].
+        Found,
         /// Whether the residual's slope at an admitted foot is off zero, for
         /// a dual's tangent.
         LiftSlope,
-        /// Which of two sound feet of one point is kept: a heuristic's
-        /// choice (ledger row F32).
+        /// Which of two feet of one point is kept (ledger row F32).
         Nearer,
+        /// Whether a clamped spline's two ends are one point (ledger row
+        /// F32).
+        Closes,
     }
 }
 
@@ -118,17 +130,35 @@ pub fn mutant(site: &str) -> bool {
 }
 
 /// The Gauss–Newton steps the search takes at most.
+///
+/// A search that spends them goes on from its last iterate, and the bracket
+/// is widened about that. So a foot is the one that this many steps reach,
+/// and a verdict at the edge of the band can turn on the number.
+// work-bound: construction — the last iterate is what the bracket is widened about
 const SEARCH_STEPS: usize = 32;
 
 /// The bisections that move the candidate to the root inside its proved
-/// bracket.
+/// bracket, and so the resolution it is placed to: `2⁻⁶⁴` of the bracket,
+/// or adjacent floats where those come first, as they do but for a root
+/// near a parameter of zero.
+///
+/// The count is that resolution, and the candidate reached is the foot.
+// work-bound: construction — the candidate reached is the foot
 const REFINE_STEPS: usize = 64;
 
 /// The halvings a Gauss–Newton step is tried at before the search stops.
+///
+/// A step that spends them ends the search where it stands, which is where
+/// the bracket is widened from.
+// work-bound: construction — the search ends where it stands
 const STEP_HALVINGS: usize = 16;
 
 /// The widenings of the bracket the search tries, each twice the last,
 /// from a unit in the last place of `1 + |t|` to about a sixteenth of it.
+///
+/// A foot that spends them has no proved bracket, and some callers go on
+/// with the parameter they had.
+// work-bound: construction — some callers go on with the parameter they had
 const BRACKET_TRIES: usize = 48;
 
 /// **A root of the along-residual and the enclosure its search proved**:
@@ -204,8 +234,8 @@ impl geom_core::solved::Encloses for Enclosed {
         self.bracket
     }
 
-    fn length(&self) -> f64 {
-        self.reach
+    fn length(&self) -> Option<f64> {
+        Some(self.reach)
     }
 }
 
@@ -312,6 +342,27 @@ pub fn with_reads<V: Decide<Value = V>, R>(
         far: &far,
         end: None,
     })
+}
+
+/// **The equation of `q`'s foot at a place of a carrier**, `(c, d1, d2)`
+/// the carrier's point and derivatives there: the along-residual
+/// `g = C′·(q − C)`, and how fast it falls along the carrier,
+/// `|C′|² − C″·(q − C)`, positive at a least distance.
+fn foot_equation<T: Real>(q: Point3<T>, (c, d1, d2): (Point3<T>, Vec3<T>, Vec3<T>)) -> (T, T) {
+    let off = q - c;
+    (d1.dot(off), d1.dot(d1) - d2.dot(off))
+}
+
+/// **The Newton step of `q`'s foot from a place of a carrier**, `(c, d1,
+/// d2)` the carrier's point and derivatives there: for
+/// [`StoresFoot::found`], the step that gives a foot its tangent. Its
+/// divisor is positive where the carrier's radius of curvature there is
+/// past the gap; at a carrier's own centre of curvature there is no foot
+/// to follow, and the step is not real.
+#[must_use]
+pub fn foot_step<T: Real>(q: Point3<T>, jet: (Point3<T>, Vec3<T>, Vec3<T>)) -> T {
+    let (along, fall) = foot_equation(q, jet);
+    along / fall
 }
 
 /// The along-residual `C′·(q − C)` and the speed `|C′|`, read at `T`.
@@ -525,15 +576,11 @@ fn held_end_proved<V: Decide<Value = V>>(
             if mutant("held-end-unproved") {
                 return Some(which);
             }
-            let (r, record) =
-                detached(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))));
-            if r == Ok(out) || r == Ok(Sign::Zero) {
-                splice(record);
-                Some(which)
-            } else {
-                splice_superseded(record);
-                None
-            }
+            let held_there =
+                |r: &Result<Sign, _>| matches!(r, Ok(s) if *s == out || *s == Sign::Zero);
+            let r = sealed(|| prove(FootRead::HeldEnd, Margin::sign_of(residual(which, end))))
+                .splice_where(held_there);
+            held_there(&r).then_some(which)
         })?
     };
     at(lo, Sign::Negative, HeldEnd::Lo).or_else(|| at(hi, Sign::Positive, HeldEnd::Hi))
@@ -786,23 +833,68 @@ pub enum FootUnsettled {
     Refused(FootRefusal),
 }
 
-/// **What [`crate::Curve3::settle_foot`] finds**: the admitted foot with
-/// how far along another candidate could lie, the held end the residual
-/// does not point into, or why neither was found.
-#[derive(Clone, Copy, Debug, PartialEq)]
+impl FootUnsettled {
+    /// The reading the band left undecided, where the foot was refused on
+    /// one: a narrower box may decide it.
+    #[must_use]
+    pub const fn undecided(self) -> Option<Indeterminate> {
+        match self {
+            Self::Refused(
+                FootRefusal::Unadmitted(Unadmitted::Undecided(why))
+                | FootRefusal::FlatSlope(Some(why)),
+            ) => Some(why),
+            Self::Unproved { .. }
+            | Self::Farthest { .. }
+            | Self::Refused(FootRefusal::Unadmitted(_) | FootRefusal::FlatSlope(None)) => None,
+        }
+    }
+}
+
+/// **A foot found** ([`crate::Curve3::settle_foot`],
+/// [`crate::Curve3::seek_foot`]): the admitted foot with how far along
+/// another candidate could lie, or the held end the residual does not
+/// point into.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(any(test, feature = "test-support"), derive(PartialEq))]
 pub enum Settled<T> {
     /// The admitted parameter and its reach along the carrier, metres.
     Admitted {
         /// The parameter.
         t: T,
-        /// How far along another admissible candidate's point could lie.
-        along: f64,
+        /// How far along another admissible candidate's point could lie,
+        /// `None` where the check admits no other.
+        along: Option<geom_core::solved::Reach>,
     },
     /// The held interval's end.
     End(HeldEnd),
-    /// No foot: the search's or the door's refusal.
-    Unsettled(FootUnsettled),
 }
+
+/// [`crate::Curve3::settle_foot`]'s answer: a foot is found.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Found;
+
+impl geom_core::k_stats::Answer for Found {
+    fn says(self) -> geom_core::k_stats::Says {
+        geom_core::k_stats::Says {
+            sign: Sign::Zero,
+            beside: [None, None],
+        }
+    }
+
+    fn carries(self) -> bool {
+        true
+    }
+}
+
+/// The foot beside [`Found`]. **An end held and a foot admitted by it are
+/// one place, read two ways**: a point scalar can admit where a box holds
+/// the end, so which it was is the route and no choice the record owes. A
+/// reader decides on the parameter for every candidate within its reach,
+/// on its own rows, and one that reads which it was may do so only to word
+/// a refusal.
+pub(super) struct FoundAt<T>(pub(super) Settled<T>);
+
+impl<T> geom_core::k_stats::Value for FoundAt<T> {}
 
 impl core::fmt::Display for FootUnsettled {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -870,9 +962,11 @@ mod sealed {
     pub trait Sealed {}
 }
 
-/// **The scalars a foot is stored at** (module docs): the admitting
-/// door where the scalar certifies, the base's door and the root's
-/// tangent at a dual.
+/// **The scalars a root found on the value channel is stored at**: a foot
+/// by its own check ([`Self::store_foot`], module docs), and any other
+/// root, or a number read off one, by the equation it solves
+/// ([`Self::found`]). A scalar that certifies has the admitting door and no
+/// tangent to add; a dual has its base's door and the root's tangent.
 pub trait StoresFoot: Decide + sealed::Sealed {
     /// The foot of `q` the search `found`, admitted on the carrier
     /// `jet` reads at `Self`, `base` the same carrier on the value
@@ -887,24 +981,33 @@ pub trait StoresFoot: Decide + sealed::Sealed {
         jet: Jet<'_, Self>,
         base: Jet<'_, Self::Value>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal>;
+    ) -> Result<(Self, CandidateBound), FootRefusal>;
 
-    /// **`found` with the tangents of the equations it solves**, each value
-    /// bit for bit: `step` reads a step to the solution from `found` held
-    /// fixed, whose own value is dropped and whose tangent is `found`'s. A
-    /// scalar that carries no tangent gives `found` back and never calls
-    /// `step`.
+    /// **`found`, a root on the value channel, at `Self` with the tangents
+    /// of the equations it solves**: `step` reads a step to the solution
+    /// from `found` held fixed, whose own value is dropped and whose tangent
+    /// is `found`'s, each value bit for bit. A scalar that carries no tangent
+    /// gives `found` back and never calls `step`. A search so hands its root
+    /// out as a value, and the root stands at `Self` with the tangent `step`
+    /// gives it and never with another.
+    ///
+    /// **What the caller owes** is that `step` is that of the equations
+    /// `found` solves or, for a number that is a function of such a root,
+    /// that number read at the root's own tangent. Where that number is
+    /// the least over the root, it may be read with the root held fixed: its
+    /// slope along the root is zero there, or the root is an end of its
+    /// range, so the root's motion adds nothing (the envelope theorem). A
+    /// step that hands back what it was given claims that the root stands
+    /// still, and nothing here can tell, so `scripts/gates/from-computed-sites.sh` lists the
+    /// functions that call this.
     ///
     /// Nothing refuses: a step with no bound, over a divisor that is zero or
     /// straddles it, gives a tangent that is not real (ERROR-DESIGN E9).
     #[must_use]
-    fn carried<const N: usize>(
-        found: [Self; N],
+    fn found<const N: usize>(
+        found: [Self::Value; N],
         step: impl FnOnce([Self; N]) -> [Self; N],
-    ) -> [Self; N] {
-        let _ = step;
-        found
-    }
+    ) -> [Self; N];
 }
 
 /// **The admitting door at a scalar that certifies** (module docs): the
@@ -922,7 +1025,7 @@ pub fn admit<T: geom_core::Certifies>(
     q: Point3<T>,
     jet: Jet<'_, T>,
     band: Band,
-) -> Result<(T, Reach), FootRefusal> {
+) -> Result<(T, CandidateBound), FootRefusal> {
     decide_admit(FootRead::On, found.candidate, found, band, |t: T| {
         let (c, d1, _) = jet(t);
         let (g, speed) = along(q, (c, d1));
@@ -947,8 +1050,15 @@ impl StoresFoot for f64 {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -961,8 +1071,15 @@ impl StoresFoot for geom_core::Interval {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -977,8 +1094,15 @@ impl StoresFoot for geom_core::Probe {
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -994,8 +1118,15 @@ where
         jet: Jet<'_, Self>,
         _base: Jet<'_, Self>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         admit(found, q, jet, band)
+    }
+
+    fn found<const N: usize>(
+        found: [Self; N],
+        _step: impl FnOnce([Self; N]) -> [Self; N],
+    ) -> [Self; N] {
+        found
     }
 }
 
@@ -1013,33 +1144,31 @@ where
         jet: Jet<'_, Self>,
         base: Jet<'_, B>,
         band: Band,
-    ) -> Result<(Self, Reach), FootRefusal> {
+    ) -> Result<(Self, CandidateBound), FootRefusal> {
         let qv = Point3::new(q.x.value, q.y.value, q.z.value);
         let (value, reach) = B::store_foot(found, qv, base, base, band)?;
         // `g` at the value held fixed: its tangent is `∂g/∂p`, per slot.
-        let (c, d1, _) = jet(Self::still(value));
-        let held = d1.dot(q - c);
-        let (cb, d1b, d2b) = base(value);
-        let slope = d2b.dot(qv - cb) - d1b.dot(d1b);
+        let (held, _) = foot_equation(q, jet(Self::still(value)));
+        let (_, fall) = foot_equation(qv, base(value));
         match geom_core::k_stats::decide(
             FootRead::LiftSlope,
-            Margin::sign_of(slope),
+            Margin::sign_of(-fall),
             Band::enclosure_sign(),
         ) {
             Ok(Sign::Positive | Sign::Negative) => {
-                Ok((Self::new(value, held.deriv.map(|d| -(d / slope))), reach))
+                Ok((Self::new(value, held.deriv.map(|d| d / fall)), reach))
             }
             Ok(Sign::Zero) => Err(FootRefusal::FlatSlope(None)),
             Err(diag) => Err(FootRefusal::FlatSlope(Some(diag.erased()))),
         }
     }
 
-    fn carried<const N: usize>(
-        found: [Self; N],
+    fn found<const N: usize>(
+        found: [B; N],
         step: impl FnOnce([Self; N]) -> [Self; N],
     ) -> [Self; N] {
-        let steps = step(found.map(|x| Self::still(x.value)));
-        core::array::from_fn(|k| Self::new(found[k].value, steps[k].deriv))
+        let steps = step(found.map(Self::still));
+        core::array::from_fn(|k| Self::new(found[k], steps[k].deriv))
     }
 }
 
