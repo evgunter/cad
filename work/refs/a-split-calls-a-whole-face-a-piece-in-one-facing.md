@@ -2,10 +2,12 @@
 id: a-split-calls-a-whole-face-a-piece-in-one-facing
 kind: issue
 title: A split calls a face that it left whole a piece of itself, in one facing of its plane
-status: open
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: E
+branch: reads/whole-face-by-facing
+closed: 2026-12-26
 ---
 
 
@@ -35,6 +37,11 @@ passes a face on under its own name only if `SplitNaming::face_fragments` has
 no row of its root. These faces have one in one facing. Why the split writes
 that row was not looked into.
 
-**Lean.** A face is whole where it is the only one, over both halves, that
-descends from its root: name it as an uncut one. Then drop the reading of it
-that `rows` makes in the test above, which is what keeps that test green.
+## Closed
+
+A face is whole where one face alone, over both halves, holds any of its
+operand face, a merged face counted for every operand face in it. It keeps
+its own name then, and a face that the split divided is a piece in each half.
+The naming had asked instead whether any division row names the face. By its
+docs the split keeps such a row for a piece that its join unmade again
+(`SplitNaming::face_absorbed`). That was read, and not traced in a run.

@@ -5727,7 +5727,7 @@ impl<T: Decide> KeepsReading<'_, '_, T> {
     }
 }
 
-/// Split faces: pass-through for uncut operand faces; `SplitFragment`
+/// Split faces: pass-through for operand faces left whole; `SplitFragment`
 /// (side-discriminated, same-side multiplicity by `Keeps`) for cut
 /// ones.
 #[allow(clippy::too_many_arguments)]
@@ -5742,12 +5742,20 @@ fn name_split_faces<T: Decide>(
     target_body: &Body<T>,
 ) -> Result<(), NamingError> {
     let (target_node, target_table) = (keeps.target_node, keeps.target_table);
-    // Every root that was ever divided: fragments cover it.
-    let divided: BTreeSet<FaceKey> = frag_rows
-        .rows()
-        .iter()
-        .map(|&(_, p)| frag_rows.root(p))
-        .collect();
+    // How many faces of the two halves hold some of each operand face.
+    let mut holdings: BTreeMap<FaceKey, usize> = BTreeMap::new();
+    for s in sides {
+        for (f, _) in s.body.faces() {
+            let of = match merged.held.get(&f) {
+                Some(held) => held.operand_faces.clone(),
+                None if section_keys.contains(&f) => BTreeSet::new(),
+                None => BTreeSet::from([frag_rows.root(f)]),
+            };
+            for root in of {
+                *holdings.entry(root).or_default() += 1;
+            }
+        }
+    }
     // (root, side) → the side's body and the members.
     type Group<'b, T> = (&'b Body<T>, Vec<FaceKey>);
     let mut groups: BTreeMap<(FaceKey, usize), Group<'_, T>> = BTreeMap::new();
@@ -5757,12 +5765,14 @@ fn name_split_faces<T: Decide>(
                 continue;
             }
             let root = frag_rows.root(f);
-            if root == f && !divided.contains(&root) {
-                // Uncut operand face: pass-through (N1: the split
-                // contributes no segment to survivors). It is still
-                // its (face, side) group's one member, spelled by its
-                // upstream name rather than the group's base.
-                let up = upstream_name(target_table, target_node, ent(0, EntityKey::Face(f)))?;
+            if holdings[&root] == 1 {
+                // A face that the split left whole: pass-through (N1: the
+                // split contributes no segment to survivors). The join may
+                // have divided it and joined it again, so its division rows
+                // do not say. It is still its (face, side) group's one
+                // member, spelled by its upstream name rather than the
+                // group's base.
+                let up = upstream_name(target_table, target_node, ent(0, EntityKey::Face(root)))?;
                 let h = &mut halves[s.slot()];
                 h.rec.record(
                     &split_base(node, up.name.clone()),

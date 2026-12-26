@@ -113,9 +113,6 @@ tells apart only what that variable holds.
     (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
     and a seam that a cut divides, where two cuts made part of its wall
     (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
-    *Not yet* for a face that a split leaves whole and whose edge lies in
-    its plane: in one facing it is named as a piece of itself
-    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through

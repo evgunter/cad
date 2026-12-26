@@ -1665,10 +1665,12 @@ fn the_kite_moats_subtract_names_its_edges_where_its_result_stands() {
     // PR 10682 (a split pairs its crossings face by face, the merge that
     // moved seat 7's and seat 8's split digests), and PERF PR 10961 (a
     // cut passes on the names of what it keeps), whose own re-pin was
-    // taken on a main without 10682.
+    // taken on a main without 10682. Re-cut on 2026-12-26: the
+    // pocket's four walls, which stand on the plane and which the split leaves
+    // whole, keep their own names.
     assert_eq!(
         fixture::digest::digest(&ev),
-        0x8b82_e7fb_1450_0e38,
+        0xa5c4_068e_9f65_d320,
         "the kite moat's evaluation, bodies and name tables"
     );
 }

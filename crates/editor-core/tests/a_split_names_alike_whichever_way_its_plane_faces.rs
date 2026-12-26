@@ -7,6 +7,9 @@
 //! here has a plane that runs along one, is split both ways in one document,
 //! and the two readings of each half are compared whole: every face, edge
 //! and vertex, by its name and where it is.
+//!
+//! The last two tests ask which name a face takes: its own where the split
+//! left it whole, and a piece's in each half where the split divided it.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -15,7 +18,7 @@ use crate::fixture::{self, insert, len, prism, slid};
 use editor_core::{
     Bodies, BodyRead, Evaluation, LoopProgram, NameTable, Node, Operand, ProfileDoc,
     ProfileProgram, RecipeNodeId, RoleSeg, SplitHalf, StableName,
-    names::{EntityKey, Entry},
+    names::{EntityKey, EntityKind, Entry},
 };
 use geom_core::Tol;
 use topo::{Body, EdgeKey};
@@ -109,44 +112,29 @@ fn body_of(ev: &Evaluation<f64>, node: RecipeNodeId, port: u8) -> &Body<f64> {
     framed.expect("the output is a body").body()
 }
 
+/// The places of what a name denotes, one list for each candidate.
+fn stands(body: &Body<f64>, entry: &Entry) -> Vec<Vec<Place>> {
+    let mut at: Vec<_> = match entry {
+        Entry::Unique(r) => vec![places(body, r.key)],
+        Entry::Tied(of) => of.iter().map(|r| places(body, r.key)).collect(),
+    };
+    at.sort_unstable();
+    at
+}
+
 /// Every name of a half with the places of what it names, the split's own id
 /// read as `node`.
-///
-/// A face of the operand that stands whole in the half reads as its own
-/// name. *Not yet:* where it touches the plane along an edge, one facing says
-/// that it is a piece of itself
-/// (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
 fn rows(
     ev: &Evaluation<f64>,
     (cut, half): (RecipeNodeId, SplitHalf),
     node: RecipeNodeId,
-    (operand, operand_body): (&NameTable, &Body<f64>),
 ) -> Vec<(Vec<Vec<Place>>, String)> {
     let body = body_of(ev, cut, half.port());
-    let table = fixture::half(ev, cut, half);
-    let of = |body: &Body<f64>, entry: &Entry| {
-        let mut at: Vec<_> = match entry {
-            Entry::Unique(r) => vec![places(body, r.key)],
-            Entry::Tied(of) => of.iter().map(|r| places(body, r.key)).collect(),
-        };
-        at.sort_unstable();
-        at
-    };
-    let mut out: Vec<_> = table
+    let mut out: Vec<_> = fixture::half(ev, cut, half)
         .iter()
         .map(|(name, entry)| {
-            let at = of(body, entry);
-            let whole = match name.path.as_slice() {
-                [RoleSeg::SplitFragment { parent }] => operand
-                    .denotes(parent)
-                    .is_some_and(|entry| extent(&of(operand_body, entry)) == extent(&at)),
-                _ => false,
-            };
-            let said = match name.path.as_slice() {
-                [RoleSeg::SplitFragment { parent }] if whole => format!("{parent:?}"),
-                _ => format!("{name:?}"),
-            };
-            (at, said.replace(&format!("{cut:?}"), &format!("{node:?}")))
+            let said = format!("{name:?}").replace(&format!("{cut:?}"), &format!("{node:?}"));
+            (stands(body, entry), said)
         })
         .collect();
     out.sort_unstable();
@@ -183,15 +171,13 @@ fn faults((doc, frame, whole): Scene, plane: Plane) -> Vec<String> {
     let operand = ev.table(read).expect("the operand is named");
     let operand_body = body_of(&ev, whole.0, whole.1);
 
-    let whole_part = (operand, operand_body);
-
     let mut out = Vec::new();
     for (half, turned) in [
         (SplitHalf::Above, SplitHalf::Below),
         (SplitHalf::Below, SplitHalf::Above),
     ] {
-        let a = rows(&ev, (up, half), up, whole_part);
-        let b = rows(&ev, (down, turned), up, whole_part);
+        let a = rows(&ev, (up, half), up);
+        let b = rows(&ev, (down, turned), up);
         for (which, of, other) in [("one", &a, &b), ("the other", &b, &a)] {
             for row in of.iter().filter(|row| !other.contains(row)) {
                 out.push(format!("{half:?}, {which} facing only: {row:?}"));
@@ -369,4 +355,124 @@ fn the_pieces_of_a_face_beside_a_corner() {
     let (doc, slot) = block_on(doc, post, (0.5, 1.0), (0.0, 1.75), 0.0, 1.75);
     let (doc, slotted) = minus(doc, whole, slot);
     alike("a slot", (doc, post, (slotted, 0)), SLANT);
+}
+
+/// The faces of an operand, each with where it stands, by whether a split's
+/// plane leaves it whole.
+struct Faces {
+    whole: Vec<(StableName, [Option<(i64, i64)>; 3])>,
+    divided: Vec<(StableName, [Option<(i64, i64)>; 3])>,
+}
+
+/// Reads each face of the operand `of` in both halves of `cut`, whose plane is
+/// `plane`. The plane divides a face that has a corner on each side of it, and
+/// leaves any other whole. A whole one goes by its own name, in one half, and
+/// by no other. A divided one goes by its own name in neither, and has a piece
+/// in each.
+///
+/// # Panics
+///
+/// Where a face goes by another name than that.
+#[track_caller]
+fn faces(ev: &Evaluation<f64>, of: RecipeNodeId, cut: RecipeNodeId, (o, n): Plane) -> Faces {
+    let halves = [SplitHalf::Above, SplitHalf::Below]
+        .map(|h| (fixture::half(ev, cut, h), body_of(ev, cut, h.port())));
+    let operand = ev.table(ev.output_var(of, 0).expect("it builds"));
+    let (operand, body) = (operand.expect("it is named"), body_of(ev, of, 0));
+    let mut out = Faces {
+        whole: Vec::new(),
+        divided: Vec::new(),
+    };
+    let on_faces = |(name, _): &(&StableName, &Entry)| name.kind == EntityKind::Face;
+    for (face, entry) in operand.iter().filter(on_faces) {
+        let corners = stands(body, entry);
+        let was = extent(&corners);
+        #[allow(clippy::cast_precision_loss)]
+        let off = |p: &Place| {
+            (0..3)
+                .map(|i| n[i] * (p[i] as f64 / 1e6 - o[i]))
+                .sum::<f64>()
+        };
+        let on = |side: f64| corners.iter().flatten().any(|p| off(p) * side > 1e-5);
+        let is_whole = !(on(1.0) && on(-1.0));
+        let named = |is: &dyn Fn(&StableName) -> bool| -> Vec<Vec<_>> {
+            let of = |(table, body): &(&NameTable, &Body<f64>)| {
+                let hits = table.iter().filter(|(name, _)| is(name));
+                hits.map(|(_, entry)| extent(&stands(body, entry)))
+                    .collect()
+            };
+            halves.iter().map(of).collect()
+        };
+        let own = named(&|name| name == face);
+        let pieces = named(
+            &|name| matches!(name.path.first(), Some(RoleSeg::SplitFragment { parent }) if **parent == *face),
+        );
+        let own: Vec<_> = own.into_iter().flatten().collect();
+        if is_whole && own == [was] && pieces.iter().all(Vec::is_empty) {
+            out.whole.push((face.clone(), was));
+        } else if !is_whole && own.is_empty() && pieces.iter().all(|p| !p.is_empty()) {
+            out.divided.push((face.clone(), was));
+        } else {
+            panic!("{face:?} at {was:?} is itself at {own:?}, with pieces at {pieces:?}");
+        }
+    }
+    out
+}
+
+/// **A face is whole or in pieces, and says which**, in both facings. The
+/// plane touches two faces of the post along an edge, and goes through others.
+/// A divided face has a piece in each half, and none takes the face's own name
+/// for being the only one in its half. Red where a whole face is called a
+/// piece of itself.
+#[test]
+fn a_face_is_whole_in_one_half_or_a_piece_in_each() {
+    let (doc, post, whole) = bar_and_post();
+    let (at, normal) = SLANT;
+    let (doc, up) = cut(doc, post, (whole, 0), SLANT);
+    let (doc, down) = cut(doc, post, (whole, 0), (at, normal.map(|c| -c)));
+    let ev = run(&doc);
+    let [up, down] = [up, down].map(|cut| faces(&ev, whole, cut, SLANT));
+    assert!(!up.whole.is_empty() && !up.divided.is_empty());
+    assert_eq!(up.whole, down.whole);
+    assert_eq!(up.divided, down.divided);
+}
+
+/// **A divided face that a boolean joins again is not the face it was.** The
+/// union of a split's two halves has every face of the part where it was. A
+/// face that the split left whole is still read by its own name there. One
+/// that it divided is named from its pieces.
+#[test]
+fn a_divided_face_that_a_union_joins_again_is_named_from_its_pieces() {
+    let (at, normal) = SLANT;
+    for plane in [SLANT, (at, normal.map(|c| -c))] {
+        let (doc, post, whole) = bar_and_post();
+        let (doc, cut) = cut(doc, post, (whole, 0), plane);
+        let halves = [0, 1].map(|port| BodyRead::plain(Operand::Output { node: cut, port }));
+        let members = Bodies::spelled(halves.to_vec());
+        let (doc, joined) = insert(doc, Node::Union { members });
+        let ev = run(&doc);
+        if let Some(refused) = fixture::own_failure(&ev, joined) {
+            panic!("the halves join: {:?}", refused.kind);
+        }
+        let (table, body) = (fixture::table(&ev, joined), body_of(&ev, joined, 0));
+        let faces = faces(&ev, whole, cut, plane);
+        let read_as = |face: &StableName| -> Vec<_> {
+            let of_face = |name: &StableName| matches!(name.path.as_slice(), [RoleSeg::From { of, .. }] if **of == *face);
+            let hits = table.iter().filter(|(name, _)| of_face(name));
+            hits.map(|(_, entry)| extent(&stands(body, entry)))
+                .collect()
+        };
+        for (face, was) in &faces.whole {
+            assert_eq!(read_as(face), [*was], "{face:?}");
+        }
+        for (face, was) in &faces.divided {
+            assert!(read_as(face).is_empty(), "{face:?}");
+            let again = table.iter().find(|(name, entry)| {
+                name.kind == EntityKind::Face && extent(&stands(body, entry)) == *was
+            });
+            let (name, _) = again.expect("the union joins its pieces");
+            let from_pieces = format!("SplitFragment {{ parent: {face:?} }}");
+            assert!(format!("{name:?}").contains(&from_pieces), "{name:?}");
+        }
+    }
 }
