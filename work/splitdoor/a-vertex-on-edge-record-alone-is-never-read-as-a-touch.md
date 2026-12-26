@@ -2,12 +2,14 @@
 id: a-vertex-on-edge-record-alone-is-never-read-as-a-touch
 kind: issue
 title: A cross-solid vertex-on-edge record is read only when another meeting at its point is, so a pair whose one meeting is such a record can clear at the gate unread
-status: dispatched
+status: closed
 opened: 2026-10-19
+closed: 2026-12-26
 priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread]
 branch: splitdoor/edge-records-are-read
+pr: PRNUM
 ---
 
 Filed by RESTREAD's link-reading lane (branch `restread/link-touch-reading`).
@@ -46,3 +48,21 @@ Moved from `work/atrest/`, id unchanged. The step that `main-red-near-tangent-pi
 **Bodies show the hole on main's reading.** A frustum sunk up to 0.7 m into a prism, its edges through the prism's corners or across its sides, and its three touches on record as vertex–edge or edge–edge: tier 3′ answers `Ok(())` where the corners stand exactly on the edges (846 of 969 drawn). The records are supplied by hand; no operation is known to build such a body. They are in `crates/topo/src/census/pierce_beside_touch.rs` on `splitdoor/pierce-beside-a-touch`.
 
 **The scope is every kind of record that names an edge**: vertex–edge, edge–edge and edge–face, by one rule. A record licenses a coincidence and never a side (C2; Ev, PR 3422, decision 1), so the sides at each are read. The rest of `declared-only-meetings-clear-at-the-census-gate-unread` stays with ATREST.
+
+## Closed (2026-12-26): every confirmed record but a face pair's is read
+
+The confirm pass runs before any touch is read, and answers the touch of each
+record that it confirms (`Declared::touches`): a vertex on a vertex, an edge or
+a face, two edges that cross or that overlap along a run, an edge in a face.
+Those are what ties cells to a point (`Ties`) and what the gate reads for sides
+(`recorded`), by one rule. A stale or undecided record is its own finding, ties
+nothing and is read nowhere.
+
+The rows are `crates/topo/src/census/edge_records.rs`: four pairs of bars, one
+sunk through the other with no vertex inside, and four resting with the same
+kinds of record.
+
+**What still passes** is a pair whose every recorded touch reads undecided. At
+ε = 1e-6, 4 of 267 pairs drawn with half-widths from 100ε up do, each with a
+bar 108ε to 188ε in half-width; of 733 drawn from 1,000ε up, none. That is the word that
+`declared-only-meetings-clear-at-the-census-gate-unread` keeps.
