@@ -572,3 +572,210 @@ fn probe_fine_mesh() {
         fine(&format!("{name} bar less die"), &cut.unwrap().body, 2.37 * m6_climb());
     }
 }
+
+/// Claim 4: a move, then a cut. Which moves does the cut survive?
+#[test]
+fn probe_moved_then_cut() {
+    use topo::Isometry;
+    let pose = Pose::upright();
+    let (len, over) = (1.3 * P, 0.6 * P);
+    let tap = pose.thread((0.37 * P, 1.0), (-over, len + over));
+    let plate = pose.plate((0.0, len));
+    let (tapped_plate, _) = run(|| topo::subtract(&plate, &tap, tol()));
+    let tapped_plate = tapped_plate.unwrap();
+    let half = 1.0e-4 * 0.5 * P - 0.5 * m6_climb();
+    let left = 1.0e-4 * len - 1.3 * m6_climb();
+    for shift in [
+        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::new(0.0, 0.0, 0.25),
+        Vec3::new(0.5, 0.0, 0.0),
+        Vec3::new(0.4, -0.3, 0.2),
+        Vec3::new(1.0e-3, 2.0e-3, 0.0),
+        Vec3::new(0.001_234_567, -0.002_345_678, 0.000_456_789),
+    ] {
+        let iso = Isometry::Proper(geom_core::RigidMotion::translation(shift).unwrap());
+        let there = Pose { o: Point3::origin() + shift, ..Pose::upright() };
+        // The cut body moved, then cut again.
+        match tapped_plate.body.moved_by(&iso, tol()) {
+            Ok(m) => {
+                let slab = there.plate((0.4 * P, 0.9 * P));
+                let (r, g) = run(|| topo::intersect(&m, &slab, tol()));
+                match r {
+                    Ok(b) => println!("{shift:?}: cut body moved, cut again: {} general {g}", check("moved", &b, half, Some(4))),
+                    Err(e) => println!("{shift:?}: cut body moved, cut again: refused general {g}: {}", e.chars().take(260).collect::<String>()),
+                }
+                // The same cut, built there: the tapped plate made in place, then cut.
+                let (native, _) = run(|| topo::subtract(&there.plate((0.0, len)), &there.thread((0.37 * P, 1.0), (-over, len + over)), tol()));
+                match native {
+                    Ok(n) => {
+                        let (r, g) = run(|| topo::intersect(&n.body, &slab, tol()));
+                        match r {
+                            Ok(b) => println!("{shift:?}: built there, cut twice: {} general {g}", check("native", &b, half, Some(4))),
+                            Err(e) => println!("{shift:?}: built there, cut twice: refused general {g}: {}", e.chars().take(260).collect::<String>()),
+                        }
+                    }
+                    Err(e) => println!("{shift:?}: built there, the first cut refused: {}", e.chars().take(260).collect::<String>()),
+                }
+            }
+            Err(e) => println!("{shift:?}: move refused: {e:?}"),
+        }
+        // The uncut thread moved, then a first cut.
+        match tap.moved_by(&iso, tol()) {
+            Ok(t) => {
+                let (r, g) = run(|| topo::subtract(&there.plate((0.0, len)), &t, tol()));
+                match r {
+                    Ok(b) => println!("{shift:?}: thread moved, first cut: {} general {g}", check("moved tap", &b, left, Some(4))),
+                    Err(e) => println!("{shift:?}: thread moved, first cut: refused general {g}: {}", e.chars().take(260).collect::<String>()),
+                }
+            }
+            Err(e) => println!("{shift:?}: thread move refused: {e:?}"),
+        }
+    }
+}
+
+/// Claim 4: how often a second square cut of a cut wall refuses, over the
+/// heights of the scene and of the cut.
+#[test]
+fn probe_second_cut_prevalence() {
+    let (len, over) = (1.3 * P, 0.6 * P);
+    let mut rng = Rng(0xD1B5_4A32_D192_ED03);
+    let (mut ok, mut refused, mut wrong) = (0, 0, 0);
+    let mut cases: Vec<(Point3<f64>, f64, (f64, f64), bool)> = vec![
+        (Point3::new(0.0, 0.0, 0.25), 0.37, (0.4, 0.9), false),
+        (Point3::new(0.0, 0.0, 0.0), 0.37, (0.4, 0.9), false),
+        (Point3::new(0.0, 0.0, 0.25), 0.37, (0.41, 0.9), false),
+        (Point3::new(0.0, 0.0, 0.25), 0.37, (0.4, 0.91), false),
+        (Point3::new(0.0, 0.0, 0.25), 0.1, (0.4, 0.9), false),
+    ];
+    for _ in 0..14 {
+        let o = Point3::new(rng.range(-0.3, 0.3), rng.range(-0.3, 0.3), rng.range(-0.3, 0.3));
+        let a = rng.range(0.05, 0.6);
+        cases.push((o, rng.range(0.0, 1.0), (a, a + rng.range(0.1, 0.6)), false));
+    }
+    for _ in 0..6 {
+        let a = rng.range(0.05, 0.6);
+        cases.push((Pose::leaning().o, rng.range(0.0, 1.0), (a, a + rng.range(0.1, 0.6)), true));
+    }
+    for (o, slide, (a, b), lean) in cases {
+        let pose = if lean { Pose::leaning() } else { Pose { o, ..Pose::upright() } };
+        let hand = if lean { -1.0 } else { 1.0 };
+        let (first, _) = run(|| topo::subtract(&pose.plate((0.0, len)), &pose.thread((slide * P, hand), (-over, len + over)), tol()));
+        let Ok(first) = first else {
+            println!("{o:?} slide {slide:.3}: the first cut refused");
+            continue;
+        };
+        let slab = pose.plate((a * P, b * P));
+        let want = 1.0e-4 * (b - a) * P - (b - a) * m6_climb();
+        let (r, g) = run(|| topo::intersect(&first.body, &slab, tol()));
+        match r {
+            Ok(body) => {
+                let c = check("second", &body, want, Some(4));
+                if c.starts_with("ok") { ok += 1 } else { wrong += 1 }
+                println!("{o:?} lean {lean} slide {slide:.3} slab [{a:.3},{b:.3}]P: {c} general {g}");
+            }
+            Err(e) => {
+                refused += 1;
+                println!("{o:?} lean {lean} slide {slide:.3} slab [{a:.3},{b:.3}]P: refused general {g}: {}", e.chars().take(330).collect::<String>());
+                // Which edge is it?
+                if let Some(at) = e.find("EdgeKey(") {
+                    let key: String = e[at..].chars().take_while(|c| *c != ')').collect();
+                    for edge in first.body.edge_views() {
+                        if format!("{:?}", edge.key()).starts_with(&key) {
+                            let c = edge.certified().unwrap();
+                            let d: String = format!("{:?}", c.description()).chars().take(200).collect();
+                            println!("    the edge: carrier {:?}, {d}", c.carrier().kind());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    println!("second cuts: {ok} right, {refused} refused, {wrong} wrong");
+}
+
+/// Claim 5: a first cut whose plane stands a whole part of a turn above the
+/// thread's start, in scenes whose heights are not exact.
+#[test]
+fn probe_cut_at_a_knot() {
+    let t = Pose::upright().thread((0.37 * P, 1.0), (0.0, 3.0 * P));
+    let w = &walls_of(&t)[0];
+    let fit = w.spline_chart().unwrap();
+    let kv = fit.knot_values_v();
+    let vals: Vec<f64> = kv.values().to_vec();
+    println!("v knots of a wall of 3 turns: degree {}, {:?}", kv.degree(), vals);
+    let (mut ok, mut refused, mut wrong) = (0, 0, 0);
+    for o in [
+        Point3::new(0.0, 0.0, 0.0),
+        Point3::new(0.0, 0.0, 0.25),
+        Point3::new(0.0, 0.0, 0.1),
+        Point3::new(0.013, -0.021, -0.3),
+        Point3::new(0.0, 0.0, 1.0e-3),
+    ] {
+        for below in [1.0, 2.0, 0.5, 0.25, 0.125, 0.75, 1.0 / 3.0, 0.6, 0.123_456] {
+            let pose = Pose { o, ..Pose::upright() };
+            let thick = 1.0 * P;
+            let past = (below * P, 0.33 * P);
+            let (r, g) = run(|| tapped(&pose, (0.37 * P, 1.0), thick, past).0);
+            let want = 1.0e-4 * thick - m6_climb();
+            match r {
+                Ok(b) => {
+                    let c = check("knot", &b, want, Some(4));
+                    if c.starts_with("ok") { ok += 1 } else { wrong += 1 }
+                    println!("z {} plane {below:.4} turns up: {c} general {g}", o.z);
+                }
+                Err(e) => {
+                    refused += 1;
+                    println!("z {} plane {below:.4} turns up: refused general {g}: {}", o.z, e.chars().take(300).collect::<String>());
+                }
+            }
+        }
+    }
+    println!("first cuts: {ok} right, {refused} refused, {wrong} wrong");
+}
+
+/// Claim 4: the second cut's refusal, on a grid.
+#[test]
+fn probe_second_cut_grid() {
+    let (len, over) = (1.3 * P, 0.6 * P);
+    for o in [Point3::new(0.0, 0.0, 0.25), Pose::leaning().o] {
+        for slide in [0.37] {
+            let pose = if o.x == 0.0 { Pose { o, ..Pose::upright() } } else { Pose::leaning() };
+            let (first, _) = run(|| topo::subtract(&pose.plate((0.0, len)), &pose.thread((slide * P, 1.0), (-over, len + over)), tol()));
+            let first = first.unwrap();
+            for (a, b) in [(0.4, 0.9), (0.525, 0.65), (0.4625, 0.43125 + 0.3), (0.3, 0.6), (0.9 + 1.0e-8, 1.2)] {
+                let slab = pose.plate((a * P, b * P));
+                let want = 1.0e-4 * (b - a) * P - (b - a) * m6_climb();
+                let (r, g) = run(|| topo::intersect(&first.body, &slab, tol()));
+                match r {
+                    Ok(body) => println!("z {} slide {slide} slab [{a},{b}]: {} general {g}", o.z, check("second", &body, want, Some(4))),
+                    Err(e) => {
+                        println!("z {} slide {slide} slab [{a},{b}]: refused general {g}: {}", o.z, e.chars().take(120).collect::<String>());
+                        if let Some(at) = e.find("EdgeKey(") {
+                            let key: String = e[at + 8..].chars().take_while(|c| *c != ')').collect();
+                            if a == 0.4 && slide == 0.37 {
+                                println!("    keys look like {:?}; sought {key}", first.body.edge_views().next().map(|e| e.key()));
+                            }
+                            for edge in first.body.edge_views() {
+                                if format!("{:?}", edge.key()).contains(&key) {
+                                    let c = edge.certified().unwrap();
+                                    let d: String = format!("{:?}", c.description()).chars().take(260).collect();
+                                    let (t0, t1) = c.params();
+                                    let (p0, p1) = (c.carrier().eval(t0), c.carrier().eval(t1));
+                                    println!("    the edge: carrier {:?} from height {:.6} to {:.6} turns over the plate's foot; {d}", c.carrier().kind(), (p0 - o).z / P, (p1 - o).z / P);
+                                }
+                            }
+                        }
+                        if let Some(at) = e.find("face: FaceKey(") {
+                            let key: String = e[at + 14..].chars().take_while(|c| *c != ')').collect();
+                            for (f, _) in slab.faces() {
+                                if format!("{f:?}").contains(&key) {
+                                    println!("    the face: {:?}", slab.face_surface(f).unwrap());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

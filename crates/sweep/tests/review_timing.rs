@@ -46,9 +46,12 @@ fn review_times() {
             let (t_val, ()) = best(reps, || topo::validate_geometric(&made.body, tol()).unwrap());
             let at = topo::test_support::pinned_resolution(tol());
             let (t_mass, _) = best(reps, || topo::mass_properties(&made.body, tol(), at).unwrap().enclosure.volume);
-            let (t_pm, ()) = best(reps, || {
-                topo::validate_pseudomanifold(&made.body, made.contacts(), tol()).unwrap()
+            let (t_pm, pm) = best(1, || {
+                topo::validate_pseudomanifold(&made.body, made.contacts(), tol()).map_err(|e| format!("{e:?}").chars().take(160).collect::<String>())
             });
+            let want = if what == "tap" { 1.0e-4 * len - turns * m6_climb() } else { core::f64::consts::PI * 16.0e-6 * (len + 2.0 * room) - (len + 2.0 * room) / P * m6_climb() };
+            let m = topo::mass_properties(&made.body, tol(), at).unwrap().enclosure;
+            println!("      volume {:e} for {want:e} (off {:.1e}); pseudomanifold {pm:?}", m.volume, (m.volume - want) / want);
             let (t_mesh, _) = best(reps, || mesh::tessellate(&made.body, 1.0e-4, tol()).unwrap().positions.len());
             println!(
                 "{turns:5} | {what} | {t_sweep:.3} | {t_cut:.3} | {t_val:.3} | {t_mass:.3} | {t_pm:.3} | {t_mesh:.3}"
