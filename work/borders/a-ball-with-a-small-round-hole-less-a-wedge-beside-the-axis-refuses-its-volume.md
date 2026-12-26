@@ -1,7 +1,7 @@
 ---
 id: a-ball-with-a-small-round-hole-less-a-wedge-beside-the-axis-refuses-its-volume
 kind: issue
-title: A ball with a round hole, less a wedge beside the axis, refuses: a face's share of the volume is undecided
+title: A ball with a round hole, less a narrow wedge beside the axis, refuses: a face's share of the volume is undecided
 status: open
 opened: 2026-12-26
 priority: P1
@@ -11,8 +11,8 @@ cost: M
 
 ## What a user meets
 
-A ball of radius 1, one full revolve, with one small round hole in its side,
-less a wedge that does not reach the axis:
+A ball of radius 1, one full revolve, with one round hole in its side,
+less a narrow wedge that does not reach the axis:
 
 > the Boolean's result is not a finished body, so no body is returned: a solid's
 > volume could not be computed to check that it is not inside-out: a face's
@@ -28,13 +28,18 @@ the seam.
 | Hole | Ball less wedge | Union, in both orders |
 |---|---|---|
 | radius 0.07 at azimuth 140, height -0.04 | refuses | refuses |
+| radius 0.2 there | refuses | refuses |
 | radius 0.04 at azimuth 0, height -0.37 | refuses | refuses |
+| none, or a sector from azimuth 136 to 144 | builds | builds |
 
-It refuses so with a second hole, and with a second wedge over both poles, too:
-36 results of 1,152 scenes cut down from the review of PR 11306. The same
-wedge past a sector-shaped hole builds.
+The wedge less the ball and the common part build in every line. A wedge with its
+edge at azimuth 200 answers alike. One of 40 degrees, from 230 to 270, builds with
+each hole.
 
 ## Measured further, by the review of PR 11365
+
+(`review-probes/ball-wedge-11306/gen10.py vol`, on the branch
+`doors/lists-keep-their-entries-review`.)
 
 It is on main without PRs 11306 and 11365, and the hole need not be small. Over
 radii from 0.04 to 0.2 and several places of the hole, the off-axis wedge alone
@@ -46,8 +51,9 @@ refuses at 0° and -40°.
 
 ## Not known
 
-Which reading of the face's share is left open, and what the seam's place and
-the off-axis section do to it.
+Which reading of the holed face's share is left open, and what the wedge's width,
+its off-axis section and the seam's place do to it. The wedge's sides cut the ball
+in circles that miss the axis, and a narrow wedge's meet at a sharper corner.
 
 ## Done when
 

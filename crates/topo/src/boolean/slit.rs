@@ -1421,10 +1421,12 @@ impl CutRoots {
 /// minted between its operands. Each step deletes one live piece, the
 /// first in this order of preference, and the reading starts again:
 ///
-/// - a piece between two faces goes with one of them (`kef`). The face
-///   that survives is the one in `held`, a key the operand had before the
-///   cut, where exactly one side is; where neither or both are, the face
-///   on the piece's plus half. The dying face's rings move to the
+/// - a piece between two faces goes with one of them (`kef`). Where it bounds
+///   one of them as a hole, the other lies in that hole and goes: its outline
+///   closes the hole up, and its own holes are the survivor's. Where it is on
+///   both outlines, the face that survives is the one in `held`, a key the
+///   operand had before the cut, where exactly one side is; where neither or
+///   both are, the face on the piece's plus half. The dying face's rings move to the
 ///   survivor first (`ring_move`), as the coplanar merge drains an
 ///   absorbed face, since `kef` takes a face without rings. Either way
 ///   the closing's substitution row reads the dying key onto the
@@ -1447,7 +1449,9 @@ impl CutRoots {
 /// [`BooleanError::JoinDesync`] where a piece lies between faces on two
 /// surfaces, or as [`part_cut`], which answers
 /// [`BooleanError::CutOutlineUndecided`] where no part of a face bounded
-/// by section circles alone has its chart pole beyond it;
+/// by section circles alone has its chart pole beyond it, and where a piece
+/// bounds a hole of both its faces, so neither outline is known to be the
+/// joined face's;
 /// [`BooleanError::JoinDesync`] where a
 /// piece with both ends free is its face's outline, and
 /// [`BooleanError::CurvedFaceClosesAcrossSlit`] where a dangling piece
@@ -1486,16 +1490,20 @@ pub(super) fn close_cuts<T: Decide + crate::props::AtRestPolicy>(
                     what: "a chart cut's piece lies between faces on two surfaces",
                 });
             }
-            let [(_, kept), (he, dying)] =
-                if held.contains(&sides[1].1) && !held.contains(&sides[0].1) {
+            let outlines = sides.map(|(h, face)| {
+                half(body, h).parent_loop == proven(&body.faces, face, EntityId::Face).outer
+            });
+            let [(_, kept), (he, dying)] = match outlines {
+                [true, false] => [sides[1], sides[0]],
+                [false, true] => [sides[0], sides[1]],
+                [true, true] if held.contains(&sides[1].1) && !held.contains(&sides[0].1) => {
                     [sides[1], sides[0]]
-                } else {
-                    [sides[0], sides[1]]
-                };
-            // No measured pose reaches this move yet: in every cut-in row
-            // the dying piece holds no ring (PR 7664's review replaced it
-            // with a no-op and every row stayed green). The pose that does
-            // is `work/orbit/a-chart-cut-kef-onto-a-ringed-piece-has-no-row.md`.
+                }
+                [true, true] => [sides[0], sides[1]],
+                [false, false] => {
+                    return Err(BooleanError::CutOutlineUndecided { face: sides[0].1 });
+                }
+            };
             let rings = proven(&body.faces, dying, EntityId::Face).rings.clone();
             for ring in rings {
                 body.ring_move_minting(ring, kept, tol)?;
